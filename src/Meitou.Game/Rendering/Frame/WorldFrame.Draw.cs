@@ -1171,7 +1171,7 @@ static partial class WorldFrame
         bool traced = MarkTracedSun(ref f);
         bool apart = MarkContactSun(gpu, traced);
         bool lampReceivers = MarkLampReceivers(gpu);
-        bool lampsApart = MarkLampsApart(ref f);
+        bool lampsApart = MarkLampsApart(ref f, s.Frustum);
 
         DrawSceneTerrain(ref f, s);
         if (projectedBlood) CaptureDepth(ref f, 7, gpu.Decals!.CaptureTerrainDepth);
@@ -1256,10 +1256,11 @@ static partial class WorldFrame
     /// Whether linear lighting's lamps are written apart this frame (docs/render-lights.md "Linear lighting": the scene's targets hold their light and
     /// lamps are near); if so the lit fragments write them apart (<see cref="LightModel.Apart"/>) until <see cref="AddLampsApart"/>.
     /// </summary>
-    static bool MarkLampsApart(ref FrameState f)
+    static bool MarkLampsApart(ref FrameState f, Vector4[] frustum)
     {
         f.OpaqueLit = false;
-        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull && f.Gpu.Lamps is { Grid.W: > 0 };
+        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull
+            && f.Gpu.Lamps is { Grid.W: > 0 } lamps && lamps.AnyInFrustum(frustum);
         LightModel.Apart = apart;
         return apart;
     }

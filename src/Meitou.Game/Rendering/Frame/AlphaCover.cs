@@ -107,6 +107,8 @@ static class AlphaCover
     /// </summary>
     static void Histogram(DdsFile dds, int level, Span<int> histogram)
     {
+        if (DdsDecoder.AlphaHistogram(dds, level, histogram)) return;
+
         histogram.Clear();
         byte[] pixels = DdsDecoder.Decode(dds, 0, level).Pixels;
         for (int i = 3; i < pixels.Length; i += 4) histogram[pixels[i]]++;

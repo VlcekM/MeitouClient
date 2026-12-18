@@ -11,6 +11,61 @@ namespace Meitou.Data.Textures;
 public static class DdsDecoder
 {
     /// <summary>
+    /// Counts each 8-bit alpha value (0..255) across mip <paramref name="level"/> of a BC2 or BC3 texture into <paramref name="histogram"/>
+    /// without allocating a decoded pixel buffer; returns false for other formats so callers can fall back to <see cref="Decode(DdsFile, int, int)"/>.
+    /// </summary>
+    public static bool AlphaHistogram(DdsFile file, int level, Span<int> histogram)
+    {
+        if (file.Format is not (DdsFormat.Bc2 or DdsFormat.Bc3)) return false;
+
+        histogram.Clear();
+        var surface = file.Surface(0, level);
+        var data = file.SurfaceData(surface);
+        int width = surface.Width, height = surface.Height;
+        int blocksX = (width + 3) / 4, blocksY = (height + 3) / 4;
+        if (data.Length < blocksX * blocksY * 16) throw new ArgumentException("Surface data too short.", nameof(file));
+
+        Span<byte> channel = stackalloc byte[16];
+        bool bc3 = file.Format == DdsFormat.Bc3;
+        for (int by = 0; by < blocksY; by++)
+        {
+            int rows = Math.Min(4, height - by * 4);
+            for (int bx = 0; bx < blocksX; bx++)
+            {
+                int cols = Math.Min(4, width - bx * 4);
+                var src = data.Slice((by * blocksX + bx) * 16, 16);
+                if (bc3)
+                {
+                    DecodeChannelBlock(src, channel);
+                    if (rows == 4 && cols == 4)
+                    {
+                        for (int i = 0; i < 16; i++) histogram[channel[i]]++;
+                    }
+                    else
+                    {
+                        for (int ty = 0; ty < rows; ty++)
+                            for (int tx = 0; tx < cols; tx++)
+                                histogram[channel[ty * 4 + tx]]++;
+                    }
+                }
+                else
+                {
+                    for (int ty = 0; ty < rows; ty++)
+                    {
+                        for (int tx = 0; tx < cols; tx++)
+                        {
+                            int i = ty * 4 + tx;
+                            int a4 = (src[i / 2] >> (i % 2 * 4)) & 0xF;
+                            histogram[a4 * 17]++;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Decodes one surface. A volume surface's depth slices are stacked vertically.
     /// </summary>
     public static RgbaImage Decode(DdsFile file, int image = 0, int level = 0)

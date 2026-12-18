@@ -234,7 +234,16 @@ sealed class GroundSplashes(GameHost host)
             var layer = c.Animations[k];
             if (ClipGround(c, layer.Definition, worked) is not { } events) continue;
 
-            int at = s.Cursors.FindIndex(x => x.Definition == layer.Definition);
+            int at = -1;
+            var cursors = CollectionsMarshal.AsSpan(s.Cursors);
+            for (int i = 0; i < cursors.Length; i++)
+            {
+                if (cursors[i].Definition == layer.Definition)
+                {
+                    at = i;
+                    break;
+                }
+            }
             if (at < 0)
             {
                 s.Cursors.Add((layer.Definition, default, 0, events));
@@ -245,11 +254,13 @@ sealed class GroundSplashes(GameHost host)
             if (!ReferenceEquals(s.Cursors[at].Events, events)) cursor.Rebase(events);
 
             float fraction = Math.Clamp(GameSound.ClipFraction(layer, library.Definitions[layer.Definition].Loop), 0, 1);
-            cursor.Update(events, fraction, k == dominant, ev => GroundEffect(particles, characters, key, ev, position, speed));
+            cursor.Update(events, fraction, k == dominant, (Self: this, Particles: particles, Characters: characters, Key: key, Position: position, Speed: speed),
+                static (st, ev) => st.Self.GroundEffect(st.Particles, st.Characters, st.Key, ev, st.Position, st.Speed));
             s.Cursors[at] = (layer.Definition, cursor, _splashFrame, events);
         }
 
-        s.Cursors.RemoveAll(x => x.Frame != _splashFrame);
+        for (int i = s.Cursors.Count - 1; i >= 0; i--)
+            if (s.Cursors[i].Frame != _splashFrame) s.Cursors.RemoveAt(i);
     }
 
     /// <summary>

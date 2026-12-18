@@ -39,7 +39,7 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         """;
 
     /// <summary>
-    /// The lamps' linear light at the render size (RGBA16F; null while linear lighting is off).
+    /// The lamps' linear light at the render size (R11G11B10F; null while linear lighting is off).
     /// </summary>
     GpuTexture? _light;
 
@@ -72,8 +72,11 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
         if (_light is { } l && l.Desc.Width == width && l.Desc.Height == height) return l;
 
         Free();
-        _light = gpu.CreateTexture(new TextureDesc(InternalFormat.Rgba16F, width, height,
-            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "linear lamps"));
+        _light = gpu.CreateTexture(new TextureDesc(InternalFormat.R11FG11FB10F, width, height,
+            Use: TextureUse.ColourTarget | TextureUse.Sampled, Name: "linear lamps")
+        {
+            Transient = new TransientLifetime(TransientPhase.OpaqueScene, TransientPhase.FogAndAo),
+        });
         return _light;
     }
 

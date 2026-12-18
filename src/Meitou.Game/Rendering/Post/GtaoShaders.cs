@@ -25,7 +25,8 @@ static class GtaoShaders
     const string GatherDeclarations = """
 
         in vec2 vUv;
-        out vec4 fragColour;
+        layout(location = 0) out vec4 fragColour;
+        layout(location = 1) out vec4 guideOut;
         uniform sampler2D uPacked;          // the view depth at the render size (Pack): 0 the sky, negative on a character's pixel; its coarser levels by DepthLevel
         uniform vec2 uLevels;               // x: the coarsest level a tap may read (0: the pixels alone), y: what a tap's reach in pixels gives up before the level rises
         uniform float uCharacterOccluder;   // how much a character counts as an occluder (1: as anything else)
@@ -233,11 +234,12 @@ static class GtaoShaders
         {
             ivec2 c = ivec2(floor(vUv * uSize));
             float z = abs(texelFetch(uPacked, c, 0).r);
-            if (z == 0.0) { fragColour = vec4(1.0, 60000.0, 0.0, 1.0); return; }
+            if (z == 0.0) { fragColour = vec4(1.0, 60000.0, 0.0, 1.0); guideOut = vec4(0.0); return; }
             vec3 p = offsetAt(c, z);
             vec3 view = normalize(-p);
             float aoFillet = 0.0;
-            vec3 n = normalAt(c, p, z, view, aoFillet);
+            vec3 n, gn;
+            normalAt(c, p, z, view, aoFillet, n, gn);
 
             // The radius in pixels between its bounds, and in the world what that span is: the falloff is of the area actually searched.
             float pixelSize = 2.0 * uTan.y * z / uSize.y;
@@ -259,15 +261,20 @@ static class GtaoShaders
             ao = mix(ao, 1.0, smoothstep(uFadeStart, uFadeEnd, z));
             if (ao < 0.999) ao = mix(1.0, ao, airVisibility(p) * waterVisibility(p));   // 1 - (1 - ao) * visibility
             fragColour = vec4(ao, z, 0.0, 1.0);
+            guideOut = vec4(gn, z);
         }
         """;
 
     /// <summary>
-    /// The normal from the depth alone.
+    /// The normal from the depth alone, used for both the horizon search and the blur's guide.
     /// </summary>
     const string NormalFromDepth = """
 
-        vec3 normalAt(ivec2 c, vec3 p, float z, vec3 view, out float aoFillet) { aoFillet = 0.0; return depthNormal(c, p, z, view); }
+        void normalAt(ivec2 c, vec3 p, float z, vec3 view, out float aoFillet, out vec3 n, out vec3 gn)
+        {
+            aoFillet = 0.0;
+            n = gn = depthNormal(c, p, z, view);
+        }
 
         """;
 
@@ -276,10 +283,11 @@ static class GtaoShaders
     /// blade's (receiver 1 without the resolve's bit 8 or a character's bit 19) is straight up, the normal its lighting takes, as KenshiNative's
     /// occlusion reads the up vector the game's grass writes to the G-buffer (**Verified**, its foliage and fx shaders: grass writes no geometric
     /// normal and the occlusion falls back to the G-buffer's). The blade's face from the depth looked at the eye, so the grass took almost no occlusion.
+    /// The blur's guide (<c>gn</c>, KenshiNative's <c>fx_ao_guide_ps</c>) takes the smooth geometric normal, except on grass blades (up) and sand fillets.
     /// </summary>
     const string NormalFromSurface = """
 
-        vec3 normalAt(ivec2 c, vec3 p, float z, vec3 view, out float aoFillet)
+        void normalAt(ivec2 c, vec3 p, float z, vec3 view, out float aoFillet, out vec3 n, out vec3 gn)
         {
             uvec4 s = texelFetch(uSurface, c, 0);
             bool fillet = (s.w & (2147483648u | 524288u)) == 2147483648u;
@@ -288,77 +296,33 @@ static class GtaoShaders
             {
                 // The band's own normal, the fillet's: at the contact the ground's, so the ground in front of the face is no occluder.
                 vec3 band = giOctDir(vec2(s.xy) / 65535.0 * 2.0 - 1.0);
-                return dot(band, view) > 0.05 ? band : depthNormal(c, p, z, view);
+                n = gn = dot(band, view) > 0.05 ? band : depthNormal(c, p, z, view);
+                return;
             }
-            if ((s.w & (256u | 524288u | 393216u)) == 131072u) return vec3(0.0, 1.0, 0.0);
+            if ((s.w & (256u | 524288u | 393216u)) == 131072u)
+            {
+                n = gn = vec3(0.0, 1.0, 0.0);
+                return;
+            }
+            vec3 dn = depthNormal(c, p, z, view);
+            gn = dn;
             if ((s.w & 256u) != 0u)
             {
-                vec3 n = giOctDir(vec2(s.xy) / 65535.0 * 2.0 - 1.0);
-                if (dot(n, view) > 0.05) return n;
+                vec3 sn = giOctDir(vec2(s.xy) / 65535.0 * 2.0 - 1.0);
+                if (dot(sn, view) > 0.05) { n = sn; return; }
             }
-            return depthNormal(c, p, z, view);
+            n = dn;
         }
 
         """;
 
     /// <summary>
-    /// The horizon search. <paramref name="surface"/>: the program reads the surface target for its normals.
+    /// The horizon search and the blur's guide (MRT 0: visibility + depth; MRT 1: guide normal + depth). <paramref name="surface"/>: the program
+    /// reads the surface target for its normals.
     /// </summary>
     public static string Gather(bool surface) => "#version 330 core\n" + AtmosphereShaders.Functions + FogVolumeShaders.Functions
         + GatherDeclarations + DepthConvention.Glsl + (surface ? SurfaceSampler : "") + Geometry
         + Visibility + (surface ? NormalFromSurface : NormalFromDepth) + GatherMain;
-
-    /// <summary>
-    /// The guide's normal where the surface target is read: a blade's straight up (the up vector the game's grass writes), else the face's from the
-    /// depth.
-    /// </summary>
-    const string GuideNormalFromSurface = Gi.GiShaders.OctDirection + """
-
-        vec3 guideNormal(ivec2 c, vec3 p, float z, vec3 view)
-        {
-            uvec4 s = texelFetch(uSurface, c, 0);
-            if ((s.w & (256u | 524288u | 393216u)) == 131072u) return vec3(0.0, 1.0, 0.0);
-            if ((s.w & (2147483648u | 524288u)) == 2147483648u)
-            {
-                vec3 n = giOctDir(vec2(s.xy) / 65535.0 * 2.0 - 1.0);
-                if (dot(n, view) > 0.05) return n;
-            }
-            return depthNormal(c, p, z, view);
-        }
-
-        """;
-
-    /// <summary>
-    /// The guide's normal without the surface target: the face's from the depth.
-    /// </summary>
-    const string GuideNormalFromDepth = """
-
-        vec3 guideNormal(ivec2 c, vec3 p, float z, vec3 view) { return depthNormal(c, p, z, view); }
-
-        """;
-
-    /// <summary>
-    /// The guide's entry point: at the occlusion's size, the pixel the gather read's normal (xyz) and view depth (w, 0 on the sky).
-    /// </summary>
-    const string GuideMain = """
-
-        void main()
-        {
-            ivec2 c = ivec2(floor(vUv * uSize));
-            float z = abs(texelFetch(uPacked, c, 0).r);
-            if (z == 0.0) { fragColour = vec4(0.0); return; }
-            vec3 p = offsetAt(c, z);
-            fragColour = vec4(guideNormal(c, p, z, normalize(-p)), z);
-        }
-        """;
-
-    /// <summary>
-    /// The blur's guide (KenshiNative's <c>fx_ao_guide_ps</c>): each occlusion texel's normal and depth, read once instead of at every tap. The normal is
-    /// the face's, not the mapped one: Pipi's <c>gtao.ray_geom_basis</c> is "Smooth mesh", the mesh's normal without the normal map, for the
-    /// filtering too. <paramref name="surface"/>: the program reads the surface target for the blades.
-    /// </summary>
-    public static string BlurGuide(bool surface) => "#version 330 core\n" + GatherDeclarations + DepthConvention.Glsl
-        + (surface ? SurfaceSampler : "") + Geometry + (surface ? GuideNormalFromSurface : GuideNormalFromDepth) + GuideMain;
 
     /// <summary>
     /// The blur's inputs: the occlusion (R the visibility, G the view depth, 60000 on the sky), the guide, the characters' mask, one tap's step.
@@ -443,15 +407,15 @@ static class GtaoShaders
         """;
 
     /// <summary>
-    /// The apply's entry point: the depth-weighted upsample of the occlusion and its contrast curve, multiplied onto the scene as it is: KenshiNative
-    /// scales Kenshi's ambient by the visibility with no multi-bounce (its deferred shader; the multi-bounce is only on its GI).
+    /// Depth-weighted visibility upsample shared by <see cref="Apply"/> and <see cref="ApplyTracedSun"/> (direct fetch at full size).
     /// </summary>
-    const string ApplyMain = """
+    const string ApplyVisibility = """
 
         // The occlusion's four nearest texels, weighted by how near each one's depth is to this pixel's; none near: open, never the wrong surface's occlusion.
-        float visibilityAt(ivec2 px, float z)
+        float visibilityAt(ivec2 px, float z, vec2 fullSize)
         {
-            vec2 f = (vec2(px) + 0.5) * uAoSize / uSize - 0.5 - uCurve.w;
+            if (uAoSize == fullSize) return texelFetch(uAo, px, 0).r;
+            vec2 f = (vec2(px) + 0.5) * uAoSize / fullSize - 0.5 - uCurve.w;
             ivec2 i0 = ivec2(floor(f));
             vec2 w = f - vec2(i0);
             float sum = 0.0, total = 0.0;
@@ -466,13 +430,20 @@ static class GtaoShaders
             }
             return total > 1e-4 ? sum / total : 1.0;
         }
+        """;
+
+    /// <summary>
+    /// The apply's entry point: the depth-weighted upsample of the occlusion and its contrast curve, multiplied onto the scene as it is: KenshiNative
+    /// scales Kenshi's ambient by the visibility with no multi-bounce (its deferred shader; the multi-bounce is only on its GI).
+    /// </summary>
+    const string ApplyMain = ApplyVisibility + """
 
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
             float d = texelFetch(uDepth, px, 0).r;
             if (depthIsSky(d)) { fragColour = vec4(1.0); return; }
-            float v = visibilityAt(px, depthViewZ(d, uNearFar));
+            float v = visibilityAt(px, depthViewZ(d, uNearFar), uSize);
             v = mix(1.0, pow(max(v, 0.0), uCurve.x), uCurve.y);   // the curve after the blur: the blur averages visibilities
             fragColour = vec4(vec3(v), 1.0);
         }
@@ -482,4 +453,41 @@ static class GtaoShaders
     /// The finished occlusion as a colour the scene is multiplied by.
     /// </summary>
     public static readonly string Apply = ApplyDeclarations + DepthConvention.Glsl + ApplyMain;
+
+    /// <summary>
+    /// Single-pass GTAO apply keeping the traced sun out of the occlusion: outputs <c>vec4(sun * (1 - v), v)</c> for hardware blend
+    /// <c>One, SrcAlpha</c> over the scene RGB (<c>sun * (1 - v) + scene * v = (scene - sun) * v + sun</c>), avoiding separate subtract and add passes.
+    /// </summary>
+    public static readonly string ApplyTracedSun = "#version 330 core\n" + AtmosphereShaders.Functions + Gi.GiResolveShaders.Reconstruct + """
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uAo;
+        uniform usampler2D uAlbedo;
+        uniform sampler2D uTerm;
+        uniform sampler2D uMask;
+        uniform vec2 uAoSize;
+        uniform vec4 uCurve;
+        """ + ApplyVisibility + """
+
+        void main()
+        {
+            ivec2 px = ivec2(floor(gl_FragCoord.xy));
+            float z = depthAt(px);
+            if (z <= 0.0) { fragColour = vec4(0.0, 0.0, 0.0, 1.0); return; }
+            float v = visibilityAt(px, z, uFullSize);
+            v = mix(1.0, pow(max(v, 0.0), uCurve.x), uCurve.y);
+            vec3 sun = vec3(0.0);
+            if (v < 0.9999 && (texelFetch(uAlbedo, px, 0).w & 65536u) != 0u)
+            {
+                float mask = texelFetch(uMask, px, 0).r;
+                if (mask > 0.0)
+                {
+                    vec3 hazeMul, hazeAdd;
+                    atmoApplyCoefficients(uGiEye, positionAt(px, z), hazeMul, hazeAdd);
+                    sun = texelFetch(uTerm, px, 0).rgb * mask * hazeMul;
+                }
+            }
+            fragColour = vec4(sun * (1.0 - v), v);
+        }
+        """;
 }

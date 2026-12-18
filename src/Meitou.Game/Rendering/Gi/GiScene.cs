@@ -851,7 +851,8 @@ internal sealed unsafe class GiScene : IDisposable
         }
         else
         {
-            if (_foliageReadyInstances.Length < count) _foliageReadyInstances = new InstanceRecord[Math.Max(count, 4096)];
+            if (_foliageReadyInstances.Length < count)
+                _foliageReadyInstances = new InstanceRecord[Math.Max(count, Math.Max(_foliageReadyInstances.Length * 2, 4096))];
             var srcInst = CollectionsMarshal.AsSpan(_foliageBlock);
             var ready = _foliageReadyInstances.AsSpan(0, count);
             uint firstRecU = (uint)firstRecord;

@@ -149,6 +149,40 @@ public sealed unsafe partial class PostProcess
         }
     }
 
+    /// <summary>
+    /// Single-pass GTAO apply keeping the traced sun out of the occlusion (<see cref="GtaoShaders.ApplyTracedSun"/>).
+    /// </summary>
+    sealed class GtaoApplyTracedPass : GiPass
+    {
+        /// <summary>
+        /// The blurred occlusion, the sun term and the filtered sun mask.
+        /// </summary>
+        public readonly SamplerSlot Ao, Term, Mask;
+
+        /// <summary>
+        /// The occlusion's size and the contrast curve.
+        /// </summary>
+        public readonly UniformHandle AoSize, Curve;
+
+        /// <summary>
+        /// Compiles the fused apply and looks up its slots.
+        /// </summary>
+        public GtaoApplyTracedPass(GpuContext gpu) : base(gpu, GtaoShaders.ApplyTracedSun, "post gtao apply traced")
+        {
+            (Ao, Term, Mask) = (P.Sampler("uAo"), P.Sampler("uTerm"), P.Sampler("uMask"));
+            (AoSize, Curve) = (P.Uniform("uAoSize"), P.Uniform("uCurve"));
+        }
+    }
+
+    /// <summary>
+    /// Hardware blend for <see cref="GtaoShaders.ApplyTracedSun"/>: <c>sun * (1 - v) + scene * v = (scene - sun) * v + sun</c> over RGB only.
+    /// </summary>
+    static readonly DrawState AoKeepSunState = PassState with
+    {
+        Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.SrcAlpha),
+        ColourMask = DrawState.Rgb,
+    };
+
     #endregion
 
     #region GTAO
@@ -179,14 +213,9 @@ public sealed unsafe partial class PostProcess
     Target2D? _gtaoPacked;
 
     /// <summary>
-    /// The gathers, each made when first used: [0] without the surface target, [1] with it.
+    /// The gathers (writing both the occlusion and the blur's guide), each made when first used: [0] without the surface target, [1] with it.
     /// </summary>
     readonly GtaoGatherPass?[] _gtaoGather = new GtaoGatherPass?[2];
-
-    /// <summary>
-    /// The blur's guides, each made when first used: [0] without the surface target, [1] with it.
-    /// </summary>
-    readonly GtaoGatherPass?[] _gtaoGuide = new GtaoGatherPass?[2];
 
     /// <summary>
     /// The blur, made when first used.
@@ -194,7 +223,7 @@ public sealed unsafe partial class PostProcess
     GtaoBlurPass? _gtaoBlur;
 
     /// <summary>
-    /// The blur's guide at the occlusion's size (<see cref="GtaoShaders.BlurGuide"/>): each texel's normal and view depth.
+    /// The blur's guide at the occlusion's size: each texel's normal and view depth, written alongside the gather.
     /// </summary>
     Target2D? _gtaoGuideTarget;
 
@@ -202,6 +231,11 @@ public sealed unsafe partial class PostProcess
     /// The apply, made when first used.
     /// </summary>
     GtaoApplyPass? _gtaoApply;
+
+    /// <summary>
+    /// The fused traced-sun apply, made when first used.
+    /// </summary>
+    GtaoApplyTracedPass? _gtaoApplyTraced;
 
     /// <summary>
     /// The gather's far taps read coarser levels of its depth (docs/render-post.md "GTAO"; <c>MEITOU_GTAO_LEVELS=0</c>: every tap reads the pixels,
@@ -249,9 +283,16 @@ public sealed unsafe partial class PostProcess
         if (!_haveScene || _sceneColour is null || _occlusion.A is null) return;
 
         RunGtao();
-        KeepSunOutOfOcclusion(GiSubtractState);
-        DrawGtaoApply();
-        KeepSunOutOfOcclusion(GiAddState);
+        if (_tracedSunRan && _tracedTerm is not null && _tracedMask is not null && _giAlbedo is not null)
+        {
+            DrawGtaoApplyTraced();
+        }
+        else
+        {
+            KeepSunOutOfOcclusion(GiSubtractState);
+            DrawGtaoApply();
+            KeepSunOutOfOcclusion(GiAddState);
+        }
         Stamp("ssao");
         CloseSegment();
         _aoApplied = true;
@@ -295,11 +336,28 @@ public sealed unsafe partial class PostProcess
     void DisposeGtao()
     {
         foreach (var p in _gtaoGather) p?.P.Dispose();
-        foreach (var p in _gtaoGuide) p?.P.Dispose();
         _gtaoBlur?.P.Dispose();
         _gtaoApply?.P.Dispose();
+        _gtaoApplyTraced?.P.Dispose();
         foreach (var p in _gtaoPack) p?.P.Dispose();
         _gtaoDepthLevel?.P.Dispose();
+    }
+
+    /// <summary>
+    /// Single-pass GTAO apply keeping the traced sun out of the occlusion.
+    /// </summary>
+    void DrawGtaoApplyTraced()
+    {
+        var p = _gtaoApplyTraced ??= new GtaoApplyTracedPass(Gpu);
+        SetGiView(p);
+        Bind(p.P, p.Ao, _occlusion.B);
+        Bind(p.P, p.Term, _tracedTerm);
+        Bind(p.P, p.Mask, _tracedMask);
+        p.P.Set(p.AoSize, (float)_occlusion.B!.Width, (float)_occlusion.B.Height);
+        float shift = _occlusion.B.Width < _width ? 0.25f : 0f;
+        p.P.Set(p.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift);
+        p.P.ApplyGlobals();   // the haze's uniforms, through the frame globals
+        Draw(p.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, AoKeepSunState);
     }
 
     /// <summary>
@@ -367,6 +425,8 @@ public sealed unsafe partial class PostProcess
     /// </summary>
     void GtaoGather(bool characters)
     {
+        var ao = _occlusion.A!;
+        EnsureGtaoGuide(ao.Width, ao.Height);
         bool surface = SurfaceReady;
         var g = _gtaoGather[surface ? 1 : 0] ??= new GtaoGatherPass(Gpu, surface);
         Bind(g.P, g.Packed, _gtaoPacked);
@@ -377,7 +437,7 @@ public sealed unsafe partial class PostProcess
         SetGtaoView(g);
         SetGtaoMarch(g);
         g.P.ApplyGlobals();   // the atmosphere's and the fog volumes' uniforms, through the frame globals
-        Draw(g.P, _occlusion.A!);
+        DrawBoth(g.P, ao, _gtaoGuideTarget!);
     }
 
     /// <summary>
@@ -426,7 +486,6 @@ public sealed unsafe partial class PostProcess
     {
         var a = _occlusion.A!;
         var b = _occlusion.B!;
-        DrawGtaoGuide(a.Width, a.Height);
         var bl = _gtaoBlur ??= new GtaoBlurPass(Gpu);
         float spacing = PostOptions.GtaoBlurSpacing(Options.GtaoFullSize);
         Bind(bl.P, bl.Guide, _gtaoGuideTarget);
@@ -448,24 +507,16 @@ public sealed unsafe partial class PostProcess
     }
 
     /// <summary>
-    /// The blur's guide at the occlusion's size <paramref name="w"/> x <paramref name="h"/>, its target made again at a new size.
+    /// Ensures the blur's guide target at the occlusion's size <paramref name="w"/> x <paramref name="h"/>, written alongside the gather.
     /// </summary>
-    void DrawGtaoGuide(int w, int h)
+    void EnsureGtaoGuide(int w, int h)
     {
-        if (_gtaoGuideTarget is null || _gtaoGuideTarget.Width != w || _gtaoGuideTarget.Height != h)
-        {
-            _gtaoGuideTarget?.Texture.Dispose();   // released after the frames in flight
-            using var batch = Gpu.Uploads.Begin();
-            _gtaoGuideTarget = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gtao guide",
-                transient: TransientLifetime.Single(TransientPhase.FogAndAo));
-        }
+        if (_gtaoGuideTarget is not null && _gtaoGuideTarget.Width == w && _gtaoGuideTarget.Height == h) return;
 
-        bool surface = SurfaceReady;
-        var g = _gtaoGuide[surface ? 1 : 0] ??= new GtaoGatherPass(Gpu, GtaoShaders.BlurGuide(surface), "post gtao guide");
-        Bind(g.P, g.Packed, _gtaoPacked);
-        if (surface) Bind(g.P, g.Surface, _giAlbedo);
-        SetGtaoView(g);
-        Draw(g.P, _gtaoGuideTarget);
+        _gtaoGuideTarget?.Texture.Dispose();   // released after the frames in flight
+        using var batch = Gpu.Uploads.Begin();
+        _gtaoGuideTarget = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Nearest, "post gtao guide",
+            transient: TransientLifetime.Single(TransientPhase.FogAndAo));
     }
 
     #endregion

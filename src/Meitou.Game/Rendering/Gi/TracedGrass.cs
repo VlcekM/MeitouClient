@@ -992,7 +992,7 @@ sealed unsafe class TracedGrass : IDisposable
             int n = _shown.Count;
             if (_cachedInstances.Length < n)
             {
-                int cap = Math.Max(n, 256);
+                int cap = Math.Max(n, Math.Max(_cachedInstances.Length * 2, 256));
                 _cachedInstances = new InstanceRecord[cap];
                 _cachedRecords = new GeometryRecord[cap];
             }
