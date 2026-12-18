@@ -121,6 +121,8 @@ sealed class HeadlessGameLoop(GameHost host)
             if (_rconCommands is not null && _site is not null) _rconCommands.Audit = _site.Audit;
         }
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
+        if (host.Nav is not null) host.Nav.Covered = false;
+        WorldFrame.FinishLoadingGc();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
 

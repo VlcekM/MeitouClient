@@ -351,68 +351,84 @@ internal sealed class NavMeshService : IDisposable
     {
         using var gatherer = new ZoneGeometryGatherer(_install, _db, _levels, _collisions, _runtime);
         uint settingsHash = NavMeshCache.SettingsHash(Settings) * 16777619 ^ NavMeshCache.ContentHash(_install, _db, _levels);
-        while (_queue.Take() is { } zone)
+        try
         {
-            if (_disposed) break;
-
-            // Unloaded while it waited, or published by an earlier entry.
-            if (!_pending.TryGetValue(zone, out var started)) continue;
-
-            var watch = Stopwatch.StartNew();
-            try
+            while (_queue.Take(NavTilePool.Clear) is { } zone)
             {
-                int rebuildVersion = _rebuilds.GetValueOrDefault(zone);
-                uint hash = gatherer.BuildingHash(zone);
-                bool fresh = _fresh.TryRemove(zone, out _);
-                var mesh = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, settingsHash);
-                var origin = NavMeshOrigin.Cache;
-                if (mesh is null)
-                {
-                    var geometry = gatherer.Gather(zone, buildingHash: hash);
+                if (_disposed) break;
 
-                    mesh = BuildMesh(gatherer, geometry, zone);
-                    origin = NavMeshOrigin.Built;
-                    try
-                    {
-                        Cache.Save(mesh, hash, settingsHash);
-                    }
-                    catch (IOException)
-                    {
-                        // A read-only or full disk only costs the next build.
-                    }
-                }
+                // Unloaded while it waited, or published by an earlier entry.
+                if (!_pending.TryGetValue(zone, out var started)) continue;
 
-                mesh.Terrain = gatherer.ZoneHeights(zone);
-                int polygons;
-                lock (_publishLock)
-                {
-                    // Unloaded (or replaced by a newer request) while it was built: discard so a stale world's mesh never completes the newer load.
-                    if (!_pending.TryRemove(new KeyValuePair<ZoneCoordinate, TaskCompletionSource<NavZoneReady>>(zone, started))) continue;
-
-                    // A new mesh is published even when its kept set equals the old one's (Publish skips an unchanged set).
-                    _full[zone] = mesh;
-                    _live.Remove(zone);
-
-                    // Neighbours whose kept regions changed with this zone (grown from its border, or no longer kept toward it) are published again.
-                    var world = Publish(Walkability.World, _solver.Update(_full, _standing, [zone]));
-                    polygons = world.Find(zone)!.PolygonCount;
-                    Walkability.SetWorld(world);
-                }
-
-                var ready = new NavZoneReady(zone, origin, watch.Elapsed.TotalMilliseconds, polygons);
-                started.TrySetResult(ready);
-                ZoneReady?.Invoke(ready);
-
-                // The buildings changed while this one was built: it may have missed it.
-                if (_rebuilds.GetValueOrDefault(zone) != rebuildVersion) _ = Rebuild(zone);
+                ProcessZone(gatherer, settingsHash, zone, started);
             }
-            catch (Exception e)
+        }
+        finally
+        {
+            NavTilePool.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Loads <paramref name="zone"/> from cache or builds and caches it, publishes it under <see cref="_publishLock"/>, completes
+    /// <paramref name="started"/> and queues a follow-up rebuild if its buildings changed mid-build.
+    /// </summary>
+    void ProcessZone(ZoneGeometryGatherer gatherer, uint settingsHash, ZoneCoordinate zone, TaskCompletionSource<NavZoneReady> started)
+    {
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            int rebuildVersion = _rebuilds.GetValueOrDefault(zone);
+            uint hash = gatherer.BuildingHash(zone);
+            bool fresh = _fresh.TryRemove(zone, out _);
+            var mesh = fresh ? null : Cache.TryLoad(zone.X, zone.Y, hash, settingsHash);
+            var origin = NavMeshOrigin.Cache;
+            if (mesh is null)
             {
-                // Logged: the zone stays without a mesh, so its characters stand frozen (#1493 had nothing in its log).
-                Console.Error.WriteLine($"nav       zone {zone.X}.{zone.Y} failed to build: {e.GetBaseException()}");
-                if (_pending.TryRemove(new KeyValuePair<ZoneCoordinate, TaskCompletionSource<NavZoneReady>>(zone, started)))
-                    started.TrySetException(e);
+                var geometry = gatherer.Gather(zone, buildingHash: hash);
+
+                mesh = BuildMesh(gatherer, geometry, zone);
+                origin = NavMeshOrigin.Built;
+                try
+                {
+                    Cache.Save(mesh, hash, settingsHash);
+                }
+                catch (IOException)
+                {
+                    // A read-only or full disk only costs the next build.
+                }
             }
+
+            mesh.Terrain = gatherer.ZoneHeights(zone);
+            int polygons;
+            lock (_publishLock)
+            {
+                // Unloaded (or replaced by a newer request) while it was built: discard so a stale world's mesh never completes the newer load.
+                if (!_pending.TryRemove(new KeyValuePair<ZoneCoordinate, TaskCompletionSource<NavZoneReady>>(zone, started))) return;
+
+                // A new mesh is published even when its kept set equals the old one's (Publish skips an unchanged set).
+                _full[zone] = mesh;
+                _live.Remove(zone);
+
+                // Neighbours whose kept regions changed with this zone (grown from its border, or no longer kept toward it) are published again.
+                var world = Publish(Walkability.World, _solver.Update(_full, _standing, [zone]));
+                polygons = world.Find(zone)!.PolygonCount;
+                Walkability.SetWorld(world);
+            }
+
+            var ready = new NavZoneReady(zone, origin, watch.Elapsed.TotalMilliseconds, polygons);
+            started.TrySetResult(ready);
+            ZoneReady?.Invoke(ready);
+
+            // The buildings changed while this one was built: it may have missed it.
+            if (_rebuilds.GetValueOrDefault(zone) != rebuildVersion) _ = Rebuild(zone);
+        }
+        catch (Exception e)
+        {
+            // Logged: the zone stays without a mesh, so its characters stand frozen (#1493 had nothing in its log).
+            Console.Error.WriteLine($"nav       zone {zone.X}.{zone.Y} failed to build: {e.GetBaseException()}");
+            if (_pending.TryRemove(new KeyValuePair<ZoneCoordinate, TaskCompletionSource<NavZoneReady>>(zone, started)))
+                started.TrySetException(e);
         }
     }
 

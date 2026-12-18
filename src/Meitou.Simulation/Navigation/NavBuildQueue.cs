@@ -100,11 +100,20 @@ internal sealed class NavBuildQueue
     }
 
     /// <summary>
-    /// Waits for a queued zone and takes the first in the ranking; null once closed.
+    /// Waits for a queued zone and takes the first in the ranking; null once closed. When the queue is empty before blocking, invokes
+    /// <paramref name="onIdle"/> so transient tile-build scratch can be released.
     /// </summary>
-    public ZoneCoordinate? Take()
+    public ZoneCoordinate? Take(Action? onIdle = null)
     {
-        _count.Wait();
+        if (onIdle is not null && !_count.Wait(0))
+        {
+            onIdle();
+            _count.Wait();
+        }
+        else if (onIdle is null)
+        {
+            _count.Wait();
+        }
         if (_closed) return null;
 
         lock (_zones)
