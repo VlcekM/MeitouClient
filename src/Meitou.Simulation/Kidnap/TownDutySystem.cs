@@ -2033,10 +2033,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (AtStore(world, gn, id))
         {
             TaskStart.Stand(table, g);
-            bool grabbed = d.Kind == TownDutyKind.LootFood || GrabFood(store, gc, into) > 0;
-            if (d.Kind == TownDutyKind.LootFood) LootFirstFood(store, into);
+            bool loot = d.Kind == TownDutyKind.LootFood;
+            bool listed = !loot && FoodToTake(store, gc) is not null;
+            bool grabbed = loot || GrabFood(store, gc, into) > 0;
+            if (loot) LootFirstFood(store, into);
             world.Machines.Touch();
-            if (grabbed) FeedSystem.EatNow(world, g);
+
+            // The food a food run hands over is bitten at once (FeedSystem.EatNow), before a job can move it.
+            if (listed && grabbed) FeedSystem.EatNow(world, g);
 
             // No food moved although the pick found room (room lost on the walk, or a stack the move refuses, as one carrying a trade receipt):
             // the take fails, which only asks a replan (Task_grabOneFood FUN_140340850 sets the failed flag, FUN_14050d080 clears the target and

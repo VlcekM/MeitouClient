@@ -96,7 +96,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// character update (<c>FUN_1405dc650</c>), so a hungry character bites before its jobs can carry the food off again (a "Hauling to" job on the
     /// store it was taken from put it back the next tick, #2876). The limb in the mouth waits for <see cref="SlowWorld"/>. Serial.
     /// </summary>
-    public static void EatNow(World world, int slot) => Look(world, slot, mouth: false);
+    internal static void EatNow(World world, int slot) => Look(world, slot, mouth: false);
 
     /// <summary>
     /// One character's look for a bite (<see cref="SlowWorld"/>): a limb in the mouth when it is due (only with <paramref name="mouth"/>), else

@@ -280,8 +280,12 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
             {
                 item.Item.Mark = mark;
 
-                // Task_Pickup sounds when any of the stack went in.
-                if (item.Item.Quantity < before) world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
+                // Task_Pickup sounds when any of the stack went in; fetched food that went in is bitten at once, as above.
+                if (item.Item.Quantity < before)
+                {
+                    world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
+                    if (fetch) Items.FeedSystem.EatNow(world, s);
+                }
 
                 // The notice is for the player's own characters (engine choice): an NPC or animal whose goal keeps trying an item it has no
                 // room for (ground food, a weapon while unarmed) would post it at every try (#683).

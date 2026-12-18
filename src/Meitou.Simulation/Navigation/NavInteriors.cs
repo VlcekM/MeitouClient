@@ -435,7 +435,7 @@ internal static class NavInteriors
             // edge was cut into a kept piece meeting it over 7.2 and two pieces behind edges of 8.2 and 4.5).
             if (edge > 0 && edgeWidth < SeedPruner.MinPortalWidth)
             {
-                var cutBeside = CutOff(Near(lo, hi, keptOnly: false), kept, neighbours);
+                var cutBeside = CutOff(Near(lo, hi, keptOnly: false).Where(q => areas[q] != NavArea.Door), kept, neighbours);
                 edge += Link(doorway, OpenEdges(cutBeside), $"{doorId} (doorway edge behind a narrow edge)", counted);
             }
             if (edge + behind > 0) return;
