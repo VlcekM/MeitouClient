@@ -59,11 +59,6 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// </summary>
     readonly uint[] _cullBindings = [], _orderBindings = [];
     /// <summary>
-    /// Whether this instance owns the compiled kernels and <see cref="_scratch"/> (transferred to the successor on resize).
-    /// </summary>
-    bool _ownsKernels;
-
-    /// <summary>
     /// Whether this store owns the cull/order compute kernels and <see cref="_scratch"/> (handed off on resize so growing never recompiles shaders
     /// or reallocates the 64 MB scratch ring).
     /// </summary>
