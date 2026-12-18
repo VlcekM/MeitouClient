@@ -320,6 +320,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             DropAll(world, m);
             world.Machines.Remove(m.Site);
+            world.Furniture.Forget(m.Site);
             _sweep = true;
         }
     }
@@ -402,6 +403,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void Rebuild(World world, Machine old, BuildSite site)
     {
+        world.Furniture.Forget(old.Site);
         if (Create(world, site) is not { } m)
         {
             DropAll(world, old);
@@ -529,12 +531,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The clip a turret's gunner holds.
     /// </summary>
     public const string TurretClip = "combatstance";
-
-    /// <summary>
-    /// Each building record's use nodes in its own frame (<see cref="Locks.FixtureRegistry.UseNodes"/>), none for a record without them
-    /// (<see cref="UseNodeMarker"/>; read from the game data, not saved, not hashed).
-    /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Vector3[]> _useNodes = new(StringComparer.Ordinal);
 
     /// <summary>
     /// How far from a point <see cref="SameRoom"/> looks for the walkable face under it (engine choice: a worker or a node stands on one).
@@ -719,7 +715,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
         if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
-        if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators)
+        if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators
+            || !HasFurnitureSpot(world, slot, site, m))
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
         return Unpowered(world, order, site, m) ? OrderCheck.Blocked(Loc.Tr("It needs electricity.")) : OrderCheck.Run;
     }
@@ -835,10 +832,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     Vector3? UseNodeMarker(World world, BuildSite site, Vector3 from, float heightLimit)
     {
-        var nodes = _useNodes.GetOrAdd(site.Record, ReadUseNodes, _db);
+        var nodes = world.Furniture.NodesOf(_db, site.Record);
         if (nodes.Length < 2) return null;
 
-        Span<bool> refused = stackalloc bool[nodes.Length];
+        Span<bool> refused = nodes.Length <= 256 ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
         for (int tries = 0; tries < nodes.Length; tries++)
         {
             int best = -1;
@@ -846,14 +843,14 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             for (int k = 0; k < nodes.Length; k++)
             {
                 if (refused[k]) continue;
-                float d = Vector3.DistanceSquared(site.Position + Vector3.Transform(nodes[k], site.Rotation), from);
+                float d = Vector3.DistanceSquared(site.Position + Vector3.Transform(nodes[k].At, site.Rotation), from);
                 if (d < bestD) (best, bestD) = (k, d);
             }
 
             // None left (or every distance NaN, a broken position).
             if (best < 0) return null;
 
-            var at = site.Position + Vector3.Transform(nodes[best], site.Rotation);
+            var at = site.Position + Vector3.Transform(nodes[best].At, site.Rotation);
             if (SiteReach.OnFloor(world.Walkability, at.X, at.Z, site.Position.Y, heightLimit, out float y))
                 return new Vector3(at.X, y, at.Z);
             refused[best] = true;
@@ -861,12 +858,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         return null;
     }
-
-    /// <summary>
-    /// The use nodes of building record <paramref name="id"/> in its own frame, none for a record without them (<see cref="_useNodes"/>).
-    /// </summary>
-    static Vector3[] ReadUseNodes(string id, GameDatabase db) =>
-        db.Find(id) is { } record && Locks.FixtureRegistry.UseNodes(db, record) is { } nodes ? [.. nodes.Select(u => u.At)] : [];
 
     /// <summary>
     /// Whether <paramref name="a"/> and <paramref name="b"/> stand on the same building's interior navmesh, or both outside any
@@ -908,6 +899,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void WalkToSite(ref CharacterHot n, CharacterCold cold, BuildSite site, Vector3 goal)
     {
         cold.PathFailed = false;   // a failure from before is not this walk's
+        cold.OperateWalkSent = true;
         n.Goal = new Vector2(goal.X, goal.Z);
         n.Flags |= (ushort)MoveFlags.NeedPath;
         (cold.GoalHeight, cold.GoalHeightAt) = (goal.Y, n.Goal);
@@ -981,7 +973,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The one test of a character operating machine <paramref name="m"/> at <paramref name="site"/>: its operate site, unless it is a "Hauling to"
     /// (124) hauler there that only fills it (<see cref="FillsInputs"/>: the original's Task_FillMachine is no Task_OperateMachine).
     /// </summary>
-    static bool OperatesAt(CharacterCold cold, string site, Machine m) => cold.OperateSite == site && !FillsInputs(cold, m);
+    internal static bool OperatesAt(CharacterCold cold, string site, Machine m) => cold.OperateSite == site && !FillsInputs(cold, m);
 
     /// <summary>
     /// Whether a resident stands at training dummy <paramref name="dummy"/> pretend-operating it (<see cref="Ai.AiMind.PretendAt"/>, there as
@@ -1221,12 +1213,25 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        ClearOperateState(world, slot, cold);
+    }
+
+    /// <summary>
+    /// Releases any reserved shared furniture node and clears all operate/haul runtime fields on <paramref name="cold"/>.
+    /// </summary>
+    static void ClearOperateState(World world, int slot, CharacterCold cold)
+    {
+        if (cold.OperateSite is { } oldSite) world.Furniture.Release(oldSite, world.Characters.IdOf(slot));
         cold.OperateSite = null;
         cold.ImplicitCommitUntil = 0;
         cold.ImplicitTaskUntil = 0;
         cold.HaulSite = null;
         cold.HaulFetch = null;
         cold.Operating = false;
+        cold.OperateClipStart = null;
+        cold.CoworkersSince = null;
+        cold.WaitGoal = null;
+        cold.OperateWalkSent = false;
         cold.HaulTo = null;
         cold.HaulItem = null;
     }
@@ -1238,6 +1243,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
+        if (cold.OperateSite is { } prevSite && prevSite != site.Id) world.Furniture.Release(prevSite, table.IdOf(slot));
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
         n.Task = (byte)CharacterTask.Operate;
@@ -1247,6 +1253,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         // A gunner holds "combatstance" (Verified, Task_UseTurret FUN_1403474f0), not its functionality's clip.
         cold.OperateClip = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction ? TurretClip : m.Data.Animation;
+        cold.OperateClipStart = null;
+        cold.CoworkersSince = null;
+        cold.WaitGoal = null;
+        cold.PathFailed = false;
+        cold.OperateWalkSent = false;
         cold.OperateTool = m.Data.Tool;
         cold.OperateToolHeld = false;
         cold.OperateFunctionality = m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction ? null : m.Data.Functionality;
@@ -1261,8 +1272,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // Row 152's plan is 93 (Task_FillMachine) into the target storage or machine: when the hauler already carries output that a target takes
         // (state 67 already met), go straight there instead of walking back to the automatic machine to take more (#1812).
         bool autoHaul = cold.Running is { Row: TaskType.OperateAutomaticMachinery } && !AutoHaulDropped(cold, site.Id);
-        if (autoHaul && OutputStorage(world, site, m, cold, n.Position, RunningJobReach(cold)) is { } carryInto) Go(cold, carryInto, null);
-        else if (!AtSite(world, n, site, m)) WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+        if (autoHaul && OutputStorage(world, site, m, cold, n.Position, RunningJobReach(cold)) is { } carryInto)
+        {
+            Go(cold, carryInto, null);
+        }
+        else if (TryOwnSpot(world, slot, site, m, out var spot, out bool registered, claim: true))
+        {
+            if (!AtWork(world, slot, in n, cold, site, m, in spot)) WalkToSite(ref n, cold, site, spot.At);
+        }
+        else if (registered)
+        {
+            End(world, slot);
+            return;
+        }
+        else if (!AtSite(world, n, site, m))
+        {
+            WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+        }
 
         _sweep = true;
     }
@@ -1279,14 +1305,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         bool followJob = PermaJobs.ListJob(cold, task) is { } job && PermaJobs.Follows(job.Row);
         if (followJob) cold.FollowOrder = CharacterId.None;
         if (followJob || task is CharacterTask.Operate or CharacterTask.Haul or CharacterTask.Sleep) TaskStart.End(world, slot, TaskEnd.Done);
-        cold.OperateSite = null;
-        cold.ImplicitCommitUntil = 0;
-        cold.ImplicitTaskUntil = 0;
-        cold.HaulSite = null;
-        cold.HaulFetch = null;
-        cold.Operating = false;
-        cold.HaulTo = null;
-        cold.HaulItem = null;
+        ClearOperateState(world, slot, cold);
     }
 
     /// <summary>
@@ -1340,12 +1359,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             id = CanonicalOperateSite(world, cold, id);
             if (n.Task != (byte)CharacterTask.Operate)
             {
-                cold.OperateSite = null;
-                cold.ImplicitCommitUntil = 0;
-                cold.ImplicitTaskUntil = 0;
-                cold.HaulSite = null;
-                cold.HaulFetch = null;
-                cold.Operating = false;
+                ClearOperateState(world, i, cold);
                 if (cold.StaggeredUntil > world.Tick) continue;   // a stagger interrupts the work
                 continue;
             }
@@ -1387,7 +1401,25 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         const ushort path = (ushort)MoveFlags.AnyPath;
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction) FindTurretSpot(world, ref n, cold, site, m);
-        if (AtSiteCached(world, i, n, site, m))
+
+        bool haulingToOther = cold.HaulSite is not null;
+        WorkSpot spot = default;
+        bool registered = false;
+        bool hasSpot = !haulingToOther && TryOwnSpot(world, i, site, m, out spot, out registered, claim: true);
+        if (!haulingToOther && registered && !hasSpot)
+        {
+            End(world, i);
+            return;
+        }
+
+        // Check a failed path before AtWork's stopped-walk arrival so an unreachable wall or gate never snaps the worker across it.
+        if (hasSpot && cold.OperateWalkSent && (n.Flags & path) == 0 && cold.PathFailed)
+        {
+            Impossible(world, i, cold, site);
+            return;
+        }
+
+        if (hasSpot ? AtWork(world, i, in n, cold, site, m, in spot) : AtSiteCached(world, i, n, site, m))
         {
             StopWalk(ref n, cold);
             return;
@@ -1402,7 +1434,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         n.TaskTime -= dt;
         if (n.TaskTime > 0) return;
-        WalkToSite(ref n, cold, site, GoalOf(world, site, m, n.Position));
+        WalkToSite(ref n, cold, site, hasSpot ? spot.At : GoalOf(world, site, m, n.Position));
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = PursuitSystem.RepathSeconds;
     }
@@ -1690,6 +1722,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (Hauling(world, cold) is { } haul)
         {
             cold.OperateToolHeld = false;
+            cold.OperateClipStart = null;
+            cold.CoworkersSince = null;
+            cold.WaitGoal = null;
             if (cold.HaulFetch is not null && idleFarm)
             {
                 End(world, i);
@@ -1704,8 +1739,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        if (!AtSiteCached(world, i, n, site, m))
+        bool hasSpot = TryOwnSpot(world, i, site, m, out var ownSpot, out bool registered, claim: true);
+        if (registered && !hasSpot)
         {
+            End(world, i);
+            return;
+        }
+
+        WorkSpot? spot = hasSpot ? ownSpot : null;
+        bool arrived = hasSpot ? AtWork(world, i, in n, cold, site, m, in ownSpot) : AtSiteCached(world, i, n, site, m);
+        if (!arrived)
+        {
+            cold.OperateClipStart = null;
+            cold.CoworkersSince = null;
+            cold.WaitGoal = null;
             if (idleFarm) End(world, i);
             return;
         }
@@ -1721,7 +1768,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             site.Town = NearestOwnTown(world, cold, new Vector2(site.Position.X, site.Position.Z));
         }
 
-        if (UseSpecial(world, i, ref n, cold, site, m, dt)) return;
+        if (UseSpecial(world, i, ref n, cold, site, m, dt, spot)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
 
         // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
@@ -1731,14 +1778,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        WorkMachine(world, i, ref n, cold, site, m, dt, contributions);
+        if (hasSpot && AwaitsCoworkers(world, i, ref n, cold, site, m, in ownSpot)) return;
+
+        WorkMachine(world, i, ref n, cold, site, m, dt, contributions, spot);
     }
 
     /// <summary>
     /// The use of a machine that is not worked for output (one its "Hauling to" hauler fills, a turret, a training dummy, a seat, an automatic
     /// machine); false for any other.
     /// </summary>
-    bool UseSpecial(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
+    bool UseSpecial(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, WorkSpot? spot)
     {
         // A machine worked by hand whose "Hauling to" (124) hauler stands at it, an operable one or not: it fills the inputs and works nothing.
         if (FillsInputs(cold, m))
@@ -1768,8 +1817,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // A training dummy: the user trains the building's stat (docs/game/ai-tasks.md "Finders of the jobs").
         if (m.Data.IsTraining)
         {
-            cold.UseSkill((StatsEnumerated)m.Data.Stat, world.Tick);
-            Train(world, ref n, cold, site, m, dt);
+            Train(world, i, ref n, cold, site, m, dt, spot);
             return true;
         }
 
@@ -1782,7 +1830,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 return true;
             }
 
-            Settle(world, ref n, cold, site, m);
+            Settle(world, i, ref n, cold, site, m, spot);
             OperatingXp(world, cold, m.Data.Stat, dt);
             SitTimer(world, i, cold);
             return true;
@@ -1843,11 +1891,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Works the machine at the operator's skill (<see cref="WorkStep"/>); then the operating XP (at a farm, only while harvesting or clearing).
     /// </summary>
-    void WorkMachine(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, int[] contributions)
+    void WorkMachine(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, int[] contributions,
+        WorkSpot? spot)
     {
-        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
+        if (spot is { } s) StandAtWork(world, i, ref n, cold, site, m, in s);
+        else if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
+
         m.Operators++;
         cold.Operating = WorkStep(world, i, cold, m, dt, contributions);
+        cold.OperateClipStart = spot is not null && cold.Operating ? world.Furniture.ClipClock(world, site.Id, site.Record) : null;
         if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
     }
 

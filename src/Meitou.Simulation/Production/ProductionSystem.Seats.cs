@@ -141,10 +141,15 @@ public sealed partial class ProductionSystem
         if (SeatSite(world, seat) is not { } site) return SeatAnswer.NotASeat;
         if (!CanSitDown(world, cold)) return SeatAnswer.Unable;
 
-        // Another rests there (the AI's sitters too), or one other character is on the operate task for it, walking there included: one sitter per
-        // seat whatever its max operators, since the act-out has only the seat's origin to put a sitter on.
+        // Another rests there (the AI's sitters too), or sitters reach capacity (1 for unregistered seats since the act-out only has the seat's
+        // origin; up to MaxOperators and an allowed free node for a seat registered in World.Furniture).
+        var data = Data(site.Record)!;
+        bool shared = world.Furniture.HasRegistered && world.Furniture.UseOf(site.Record) is not null
+            && world.Furniture.NodesOf(_db, site.Record).Length > 0;
+        int max = shared ? data.MaxOperators : 1;
         int own = cold.OperateSite == seat ? 1 : 0;
-        if (SeatTaken(world, site, seat, slot, own, 1)) return SeatAnswer.Taken;
+        if (SeatTaken(world, site, seat, slot, own, max)) return SeatAnswer.Taken;
+        if (shared && !HasSeatSpot(world, slot, site, data)) return SeatAnswer.Taken;
 
         return ShutTo(world, slot, site.Position) ? SeatAnswer.ShutOut : SeatAnswer.Seated;
     }
@@ -240,7 +245,7 @@ public sealed partial class ProductionSystem
             Record = seat.Record,
             Name = _db.Find(seat.Record)?.Name ?? seat.Record,
             Position = seat.Position,
-            Rotation = SimRotation.AroundAxis(Vector3.UnitY, seat.Yaw),
+            Rotation = SimRotation.AroundAxis(Vector3.UnitY, seat.PlacementYaw),
             Owner = seat.Owner,
             Complete = true,
             Materials = [],

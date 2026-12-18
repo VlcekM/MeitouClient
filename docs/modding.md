@@ -2881,7 +2881,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   chair or throne, of any faction. `CanSit(world, slot, seat)` gives the same answer without starting anything; it changes nothing in the world
   and logs nothing, so a mod picks a free seat with it. `SeatAnswer`: `Seated`; `NotASeat` (also a destroyed seat, a null or empty id);
   `Taken` (someone rests on it, the AI's sitters included but not a member of an AI-run squad living in an outpost, who gives the seat up, or another
-  character is on an operate task for it, walking there included: one sitter per seat, whatever its `max operators`); `Unable` (dead, down, carried,
+  character is on an operate task for it, walking there included: one sitter per seat, whatever its `max operators`, unless registered for
+  [furniture use](#furniture-use), where up to `max operators` sit on distinct allowed nodes); `Unable` (dead, down, carried,
   carrying someone, fleeing, in a bed or cage, or not of the human repertoire: animals, crawlers, one staying low); `ShutOut` (at the call, its
   building is shut to the character as to a player character's walk:
   no lock is picked or cut for it, though one whose faction bashes doors may bash its way in; or the character stands in a shut building with no
@@ -2913,6 +2914,40 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   answers `NotASeat` (one still at its seat sits at once). Without a call nothing changes; a seat that had no machine gets the one the Use order
   makes (`World.Machines`, hashed; a town seat's is not saved, a built chair's is saved with its building, as the Use order's). Engine API, not
   in the original.
+- <a id="furniture-use"></a>**Furniture use** (`Meitou.Simulation.Production.FurnitureUse`, `FurnitureNode`, `IFurniturePolicy`; `ModContext.SetFurnitureUse`):
+  registers a BUILDING record for multi-user shared furniture across machines, training dummies, seats, and beds. Unregistered records pay one
+  boolean check (`World.Furniture.HasRegistered`) and zero allocations, and behave exactly as vanilla.
+  - `SetFurnitureUse(new FurnitureUse(buildingRecord, [...]) { MinUsers = ..., WaitSeconds = ... })` is called during `Initialize`:
+    `Nodes` gives per-node rules matching the record's `NODE_USE` instances by index (in ordinal instance-id order) or by `FurnitureNode.InstanceId`
+    (resolved at registration against the building's `NODE_USE` instances; unknown or duplicate instance ids throw): `Priority` (lower fills first,
+    ties broken by nearest distance), `Clip` (optional per-node animation clip overriding the functionality's clip), `Private` (true: only members
+    of the building's owning faction may take this node), and `FaceNode` (when false, the default, machine/training operators face the building
+    origin and seat sitters face table-aware seat facing plus `node yaw`; when true, both face the building's physical placement yaw plus `node yaw`,
+    ignoring nearby table attraction on seats). `MinUsers` (default 1) and `WaitSeconds` (default 30 game seconds) apply to
+    operable machines and training dummies only (rejected on seats, beds, turrets, automatic machines, or above `max operators` / node count). Last
+    mod in load order wins per building record (matching FCS load order; replacements are logged); register an `IFurniturePolicy` system to compose
+    rules across mods.
+  - **Node reservation (`World.Furniture`)**: machines, training dummies, seats, and beds share one unified reservation registry. Each user claims an
+    allowed free node when starting to use or entering the piece and keeps it until leaving or losing eligibility (entry gates on orders, jobs,
+    `CanSit` / `SitOn`, implicit sitting, `HomeBedClaims`, `SquadAutonomy`, `AiSystem.LieDown`, and `FindBed` / `EnterBed` / `BedSystem` turn users
+    away cleanly when no allowed node is free). After a save load, physically placed users are seeded onto their standing/lying nodes before walkers
+    claim so slot order never steals an occupied spot.
+  - **Minimum crew and waiting**: on registered machines and training dummies with `MinUsers > 1` (or an `IFurniturePolicy`), arrived non-hauling
+    operators stand at their nodes and wait until the crew is ready (HUD shows `"Waiting for coworkers"` or a policy's `WaitGoal`, work and XP pause
+    with progress kept). Job-list workers give up after `WaitSeconds` and mark the site unreachable for `ConstructionSystem.UnreachableSeconds`;
+    direct player orders keep waiting.
+  - **Synchronized clips**: registered machines, training dummies, seats, and beds keep a shared clip clock (`CharacterCold.OperateClipStart`) across
+    local simulation, dedicated-server animation proxy, and replicas so coworkers, sitters, and bed-sharers stay in step (operators at the clip's own
+    `play speed`, sleepers at the bed's flat rate). `ModClip` still takes precedence.
+  - **Composable policies (`IFurniturePolicy`)**: any system registered via `ModContext.AddSystem` implementing `IFurniturePolicy` participates
+    dynamically across registered furniture (`AllowsNode`, `PriorityOf`, `ClipOf`, `CrewReady`, `WaitGoal`). All policies run in system order with
+    fault isolation (a throwing policy keeps the prior answer, logs once, is disabled from the next tick for that world, and its fault enters the
+    state hash); any refusal in `AllowsNode` or `CrewReady` wins so one mod cannot undo another. `AllowsNode` may run concurrently from parallel AI
+    bed searches, so implementations must be pure reads of tick-settled state.
+  - **Querying active users**: `ProductionSystem.FurnitureUsers(world, siteId, list)` (serial phases only) fills `list` with
+    `FurnitureUser(Character, Node, Arrived)` for every active user of a machine, training dummy, seat, or bed fixture (`Node` -1 when unregistered).
+  Not saved or hashed: registrations come from mods on startup, and reservations, wait timers, and clip clocks rebuild cleanly after load. Engine
+  API, not in the original.
 - **Autonomous seat reservations** (`Meitou.Simulation.Ai.IIdleSeatFilter`): register the system through `ModContext.AddSystem`.
   `Allows(World, in IdleSeatAsk)` is asked for each chair or throne considered or held by sitting around (275), reigning (255),
   bar relaxation or staying home. `Seat` is the built site's id or the town layout seat id used by `CanSit` / `SitOn` (null for a spot

@@ -10197,6 +10197,9 @@ msgstr "나이"
 msgid "This player is carrying a Meitou weapon"
 msgstr "이 플레이어는 Meitou 무기를 소지하고 있습니다"
 
+msgid "Waiting for coworkers"
+msgstr "동료를 기다리는 중"
+
 msgid "Machine volume"
 msgstr "기계 음량"
 

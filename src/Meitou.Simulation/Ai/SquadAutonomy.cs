@@ -364,7 +364,8 @@ public sealed class SquadAutonomy(PopulationData data)
         foreach (var site in world.Buildings.All)
         {
             if (site.Parent != id || !site.Complete || world.Fixtures.Find(site.Id + "@bed0") is not { Kind: Locks.FixtureKind.Bed } bed) continue;
-            if (left-- == 0) return world.BedFilters.Pass(world, slot, bed, true) ? bed : null;
+            if (left-- == 0)
+                return world.BedFilters.Pass(world, slot, bed, true) && Locks.FixtureRegistry.CanUseBed(world, slot, bed) ? bed : null;
         }
 
         return null;

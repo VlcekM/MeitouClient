@@ -192,10 +192,14 @@ sealed class TownPlaceClaims(PopulationData data)
     readonly Dictionary<int, SeatClaim> _keptSits = [];
 
     /// <summary>
-    /// The grid query of <see cref="Operated"/>: the characters, the spot and whether an operator stands on it.
+    /// The grid query of <see cref="Operated"/>: the world, the characters, the spot and whether an operator stands on it.
     /// </summary>
     struct OperatorScan
     {
+        /// <summary>
+        /// The world (for registered shared seats whose sitters sit off the seat's origin).
+        /// </summary>
+        public World World;
         /// <summary>
         /// The characters (last tick's positions).
         /// </summary>
@@ -204,6 +208,10 @@ sealed class TownPlaceClaims(PopulationData data)
         /// The spot.
         /// </summary>
         public Vector3 At;
+        /// <summary>
+        /// Whether any shared seat is registered (<see cref="Production.FurnitureRegistry.SharedSeatReach"/> &gt; 0).
+        /// </summary>
+        public bool SharedSeats;
         /// <summary>
         /// An operator stands on the spot.
         /// </summary>
@@ -416,19 +424,40 @@ sealed class TownPlaceClaims(PopulationData data)
     }
 
     /// <summary>
-    /// Whether a character working a machine (<see cref="CharacterTask.Operate"/>) is on the spot, as of the last tick.
+    /// Whether a character working a machine (<see cref="CharacterTask.Operate"/>) is on the spot, as of the last tick. When a mod registered a
+    /// shared seat, also catches sitters seated on one of that seat's use nodes away from its origin (safe in parallel phases:
+    /// <see cref="Production.FurnitureRegistry.SharedSeatReach"/> is precomputed once before the tick loop).
     /// </summary>
     internal static bool Operated(World world, Vector3 at)
     {
-        var scan = new OperatorScan { Table = world.Characters, At = at };
-        world.Grid.Query(at.X, at.Z, 1, ref scan, static (int other, ref OperatorScan st) =>
+        float sharedReach = world.Furniture.SharedSeatReach;
+        float radius = sharedReach > 1 ? sharedReach : 1;
+        var scan = new OperatorScan { World = world, Table = world.Characters, At = at, SharedSeats = sharedReach > 0 };
+        world.Grid.Query(at.X, at.Z, radius, ref scan, static (int other, ref OperatorScan st) =>
         {
             var prev = st.Table.Previous;
             if (st.Found || (uint)other >= (uint)prev.Length || !prev[other].Alive || prev[other].Task != (byte)CharacterTask.Operate) return;
-            st.Found = Vector2.DistanceSquared(Flat(prev[other].Position), Flat(st.At)) < 1
+
+            bool onOrigin = Vector2.DistanceSquared(Flat(prev[other].Position), Flat(st.At)) < 1
                 && MathF.Abs(prev[other].Position.Y - st.At.Y) <= AiSystem.FloorSlack;
+            st.Found = onOrigin || (st.SharedSeats && AtSharedSeat(st.World, other, st.At));
         });
         return scan.Found;
+    }
+
+    /// <summary>
+    /// Whether character <paramref name="slot"/> is seated on a registered shared seat (town or player-built) whose origin is <paramref name="at"/>,
+    /// even while seated on an offset use node.
+    /// </summary>
+    static bool AtSharedSeat(World world, int slot, Vector3 at)
+    {
+        if (world.Characters.Cold(slot) is not { Operating: true, OperateClipStart: not null, OperateSite: { } siteId }) return false;
+        Vector3 origin;
+        if (world.Fixtures.FindSeat(siteId) is { } seat) origin = seat.Position;
+        else if (world.Buildings.Find(siteId) is { } built) origin = built.Position;
+        else return false;
+
+        return Vector2.DistanceSquared(Flat(origin), Flat(at)) < 1 && MathF.Abs(origin.Y - at.Y) <= AiSystem.FloorSlack;
     }
 
     /// <summary>
