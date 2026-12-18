@@ -129,6 +129,12 @@ sealed class InventoryWindows(PlayerInterface player)
     internal static bool IsPinnedBag(string screen) => screen.StartsWith(PinnedBagPrefix, StringComparison.Ordinal);
 
     /// <summary>
+    /// Whether <paramref name="screen"/> is a character window: the inventory, a pinned one, or either's bag. The one way to ask it; never compare
+    /// <see cref="ScreenKind"/> with "inventory" or "bag" by hand.
+    /// </summary>
+    internal static bool IsCharacterWindow(string screen) => ScreenKind(screen) is "inventory" or "bag";
+
+    /// <summary>
     /// The bag window of pinned window <paramref name="slot"/>.
     /// </summary>
     static string PinnedBagOf(string slot) => PinnedBagPrefix + slot[PinnedPrefix.Length..];

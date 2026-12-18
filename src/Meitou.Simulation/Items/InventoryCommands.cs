@@ -321,12 +321,11 @@ public static class InventoryCommands
     public static bool FitsInBag(ItemInstance item) => item.Contents is not { Items.Count: > 0 };
 
     /// <summary>
-    /// Why a building's or a container's grid refuses <paramref name="item"/> ("Container cannot be placed here unless it is empty."), or null
-    /// when it takes it: the original's building grid is a <c>backpack_content</c> section (docs/formats/save.md "Machine inventory sections"),
-    /// which takes a bag only empty (<see cref="SlotRefusal(string, ItemInstance, bool)"/>), so a bag holding items stays out of every storage
-    /// and container. Meitou names that grid <c>main</c>.
+    /// Always null: a building's or a container's grid takes a bag holding items, as the original's does (it refuses one only into a CONTAINER's
+    /// inventory, <see cref="SlotRefusal(string, ItemInstance, bool)"/> with <c>backpack_content</c>). Kept for built mods.
     /// </summary>
-    public static string? SiteGridRefusal(ItemInstance item) => SlotRefusal("backpack_content", item);
+    [Obsolete("A building's grid takes a bag holding items: ask SlotRefusal with the receiving section.")]
+    public static string? SiteGridRefusal(ItemInstance item) => null;
 
     /// <summary>
     /// Whether <see cref="MoveInto"/> would place one unit of <paramref name="item"/> in <paramref name="into"/> (a dry run, nothing changes): the
