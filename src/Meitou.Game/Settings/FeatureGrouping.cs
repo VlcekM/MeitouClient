@@ -94,6 +94,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Blood cells", "Blood cells", []),
         new("Blood on surfaces", "Blood on surfaces", []),
         new("Bolt tracers", "Bolt tracers", []),
+        new("Full-body IK", "Full-body IK", []),
 
         // Sky & weather
         new("Haze", "Haze", ["Haze strength (1 = game)", WorldFrame.HazeDistanceSlider]),

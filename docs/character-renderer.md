@@ -265,6 +265,35 @@ lengths; off for animals, portraits, ragdolls and characters under 40 px tall.
 
 Not built: cloth, hair, shields on the back as separate groups.
 
+### Full-body IK and terrain alignment (Meitou `ik` switch, on by default)
+
+Visual only: the simulation never reads it. `CharacterRenderer.Repose` runs it (`CharacterIk`, `CharacterIkRig`, `IkGround`) between
+`PoseScratch.PoseDerived` and `PoseScratch.WriteSkin`, so gear, weapons, lamps, carried bodies, gear sway, shadows and trails follow the adjusted pose.
+An instance gets it only when its producer asks (`CharacterInstance.Ik`, default off): the world's characters (`CharacterFeed`) and the title's fighters.
+
+- **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
+  `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4
+  overlap; the parallel pose workers only read it. Floor triangles steeper than normal Y 0.35 (walls) are skipped.
+- **Rigs** (`CharacterIkRig`, cached per `SkeletonRig`): upright `Bip01` humanoids (quadrupeds on a `Bip01` skeleton, whose `Foot` is a raised hock,
+  are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips. **Verified** against the base game's 20 humanoid and animal
+  skeletons. Lost limbs are read from the posed segment lengths.
+- **Bipeds**: a probe under each foot (35 % toward the toe). The height both feet share (smoothed at 6 per second) moves the whole body; a foot's
+  own difference is left out under 1 % of the leg's length and followed in full from 3 %, so flat ground keeps the animation's pose bone for bone
+  (**Verified**, `CharacterIkTests`). Steps up are followed at once, steps down at about 35 per second. The hips roll with the slope and the spine
+  rolls back so the shoulders stay level; the pelvis drops only as much as the supporting leg needs (a leg is never held shorter than the
+  animation holds it: the standing idles are at 99.99 % of the leg, where 0.8 % less bends the knee 15 degrees). Legs: 2-bone analytic IK, or
+  3-bone FABRIK for digitigrade legs, with a soft knee near full extension; ankles tilt with the slope up to 40 degrees.
+  **Observed** (the Hub, a new game's character idling, the same instant without and with the IK): knees 1.8 degrees without; with it 1.8 on the
+  bar's, the Longhouse's and a shack's floors (1.6-3 degrees off level) and 6 on a Storm House's (3.9). Jogging on slopes up to 24 degrees, the
+  soles are at most 2 cm lower and 4 cm higher over the ground than over level ground. The female idle holds the soles about 3 degrees heel-up
+  (male 0-1), which the IK keeps.
+- **Many legs**: a least-squares plane through the feet's ground points (at most 35 degrees) tilts the body, by 0.18 to 1 from the footprint's
+  width over the body's height, so tall creatures (Beak Things, Leviathans) stay upright, their neck and head turned back toward level.
+- **Off or faded**: in beds, cages, carried, held or anchored, portraits, the editor, under 18 px on screen (faded 18-32 px); terrain normals,
+  ankle tilt and spine balance fade in over 36-56 px; faded out by a ragdoll's weight and in water 0.45-0.65 of the body's height deep. Crawling,
+  lying and sleeping characters without a ragdoll only tilt to the slope under four points of their footprint.
+- **Metal**: the same code (the shared world frame calls `PrepareGround`); untested on a Mac.
+
 ## Animals and portraits
 
 Animal race/body/mesh/fur/clips/size use shared assembly with animal inputs, not human fallback.

@@ -4709,6 +4709,18 @@ msgstr "게임의 피는 피부에만 남습니다. 방금 사람을 벤 칼날�
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "게임은 칼집에 든 무기, 그 칼집, 등에 멘 석궁을 각자의 뼈에, 배낭을 척추에 고정하여 엉덩이나 등과 한 덩어리로 움직입니다. Meitou는 몸의 움직임보다 조금 늦게 흔들리게 합니다(매달린 지점마다 감쇠 스프링, 게임 시간으로 계산: 무기는 최대 22도, 배낭은 7도. 배낭은 등으로 파고들지 않고 끈은 가슴에 머무름). 볼 수 있을 만큼 가까운 사람에게 적용됩니다 (docs/character-renderer.md \"Gear sway\")"
 
+msgid "Full-body IK"
+msgstr "전신 IK"
+
+msgid "terrain alignment"
+msgstr "지형 정렬"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "발, 다리, 골반, 상체를 지형 경사, 계단 및 바닥에 맞춰 절차적으로 조정합니다."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "원본 게임은 지면 경사와 무관하게 애니메이션을 수평으로 재생해 언덕에서 발이 파묻히고 계단에서 뜹니다. Meitou는 모든 애니메이션에서 발, 다리, 골반, 상체 및 동물 몸체를 지형 경사, 계단, 바닥에 맞춰 절차적으로 정렬합니다(시각 효과 전용; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "게임은 모든 것에 초점을 맞춥니다. Meitou는 실제 렌즈처럼 시야각, F값, 거리에 따라 초점에서 벗어난 것을 흐리게 하며, 자유 카메라와 시네마틱 카메라에 적용됩니다(시네마의 키로 초점과 조리개 설정 가능. docs/render-post.md \"Depth of field\")"
 

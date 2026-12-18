@@ -998,6 +998,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 SkinShading = host.WorldOptions.SkinShading, SkinRaces = host.Config.SkinRaces, EnhancedIcons = host.WorldOptions.MeitouIcons,
                 PoseClock = () => host.RealTime.Elapsed.TotalSeconds,
                 PoseModifiers = host.Modding?.Mods?.PoseModifiers,
+                MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
             };
             _worldGpu.Characters = _characters;
             Console.WriteLine("metal     characters ready (population draw list)");
@@ -1755,6 +1756,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(SwitchToggle("skin"));
             toggles.Add(SwitchToggle("icons"));
             toggles.Add(SwitchToggle("chars2"));
+            toggles.Add(SwitchToggle("ik"));
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
         }
         toggles.Add(SwitchToggle("trails"));

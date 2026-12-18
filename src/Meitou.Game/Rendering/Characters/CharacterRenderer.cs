@@ -556,6 +556,15 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public bool UnitMovement, IsPlayer;
         /// <summary>
+        /// How procedural full-body IK treats this character (<see cref="CharacterIkMode"/>), and how far its world matrix lowers it below its
+        /// standing ground position (<see cref="Lowering"/>).
+        /// </summary>
+        public CharacterIkMode Ik;
+        /// <summary>
+        /// See <see cref="Ik"/>.
+        /// </summary>
+        public float Lowering;
+        /// <summary>
         /// The blood of its first 8 body parts, a byte each (<see cref="CharacterInstance.Blood"/>).
         /// </summary>
         public ulong Blood;
@@ -736,6 +745,25 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// Optional bobblehead spring state (<see cref="BigHeadMode"/>).
         /// </summary>
         public BigHeadMode.State Bobble;
+        /// <summary>
+        /// Persistent procedural IK state for this character (<see cref="CharacterIk"/>).
+        /// </summary>
+        public readonly CharacterIk.State Ik = new();
+    }
+
+    /// <summary>
+    /// Per-frame thread-safe terrain and floor sampler captured before parallel posing (<see cref="PrepareGround"/>).
+    /// </summary>
+    readonly IkGround _ikGround = new();
+
+    /// <summary>
+    /// Captures the terrain height snapshot and nearby building/feature surfaces for this frame's procedural character IK (<see cref="CharacterIk"/>).
+    /// Call on the render thread before <see cref="Update"/>, which uses it once.
+    /// </summary>
+    public void PrepareGround(Terrain.TerrainRenderer? terrain, WorldObjects? objects, Vector3 centre)
+    {
+        if (CharacterIk.Enabled) _ikGround.Capture(terrain, objects, centre, CharacterIk.GroundCaptureRadius);
+        else _ikGround.Capture(null, null, centre, 0);
     }
 
     /// <summary>
@@ -1267,6 +1295,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
         // 2. The bone palettes, posed in parallel straight into the frame's memory.
         PoseLive(eye, boneTotal, partTotal);
+        _ikGround.Expire();
         PoseIcons();
         ApplyStageDye();
         StageClock.Part(StageClock.PartPose);
@@ -1434,6 +1463,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         (l.Anchor, l.Scale) = (inst.World is null ? inst.Anchor : null, scale);
         (l.WeaponDrawn, l.RangedDrawn, l.BackDrawn, l.Shots, l.Bolts) = (inst.WeaponDrawn, inst.RangedDrawn, inst.BackDrawn, inst.Shots, inst.Bolts);
         (l.WeaponsHidden, l.HeadPitch, l.UnitMovement, l.IsPlayer) = (inst.WeaponsHidden, inst.HeadPitch, inst.UnitMovement, inst.IsPlayer);
+        l.Lowering = Lowering(in inst, asset);
+        l.Ik = inst.World is not null || inst.Anchor is not null ? CharacterIkMode.None : inst.Ik;
         (l.Mouth, l.BoneMeshes) = (inst.Mouth, inst.BoneMeshes);
         l.Centre = centre;
         l.Radius = asset.Radius * scale;
@@ -1453,7 +1484,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The character's world matrix: lowered by the body shape's lift, so a short body's feet stay on the ground (CharacterAsset.GroundOffset); an
+    /// The character's world matrix: lowered by its ground offset (CharacterAsset.GroundOffset, the original's body height for its shape); an
     /// animal scaled by its size (its node's scale). A carried body's whole rotation lowers it in its own frame (CharacterRigs.Placement, as the
     /// simulation poses its ragdoll).
     /// </summary>
@@ -1748,8 +1779,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var bones = poseMods is null ? l.Bones : poseMods.ResolveBonePose(in poseContext, l.Bones);
 
         var scratch = rig.Rent();
-        scratch.Pose(asset.Shape, _layers.AsSpan(l.LayerStart, l.LayerCount), state.Bones, bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
+        scratch.PoseDerived(asset.Shape, _layers.AsSpan(l.LayerStart, l.LayerCount), bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
             l.UnitMovement);
+        if (!l.PortraitOnly)
+        {
+            CharacterIk.Solve(scratch, rig, asset.Shape, in l.World, l.Scale, l.Lowering, asset.Height, l.Pixels, l.Ik, bones, snap,
+                _motionSeconds, _ikGround, state.Ik);
+        }
+        scratch.WriteSkin(state.Bones);
         foreach (var part in asset.Parts)
             if (part.AttachIndex >= 0) state.Attach[part.AttachIndex] = scratch.TagTransform(part.Bone, part.Offset);
         foreach (var lamp in asset.Lamps) state.Attach[lamp.AttachIndex] = lamp.Offset * scratch.BoneTransform(lamp.Bone);

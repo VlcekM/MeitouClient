@@ -339,17 +339,20 @@ Calf k uses the signed leg ratio (`@ read_boot_height_n7`, **Observed**): b = wo
 left/right leg LIMB_REPLACEMENT (slot 52/53). Left only: (b+4)/(L+4); right only: x=R, y=b; both: x=R, y=L, then x<y gives
 (x+4)/(y+4), else -(y+4)/(x+4), equal 0. Positive scales the left calf, negative the right, 0 neither (`CharacterShape.LegRatioOf`). Movement translation scaleH unless two unidentified states.
 
-**Feet lift** (**Verified**, decompiled): the same pass (`FUN_140538630`) stores at the character's +0x2cc the lower leg `offset` when both leg slots (52, 53) hold
-a LIMB_REPLACEMENT, else the worn boots' `boot height` (0 without), and `FUN_1405f16a0` places the body mesh's node at Y = +0x2cc − +0x2c8, so the body is
-raised by it. Meitou subtracts it from the ground offset (`CharacterShape.FeetLiftOf`, `CharacterRigs`), so the ragdoll's placement takes it too. Base game: no
-boots have a `boot height`; two Scout legs lift 0.5, two Stealth legs -0.2. Mods use it for heels (issue #126; **Observed**: the Animation Collection Pack's
-2B Boots, `boot height` 1 on the female sandal mesh, a geta whose teeth sank into the ground before).
+**Feet lift** (**Verified**, decompiled): the same pass (`FUN_140538630`) stores at `AnimationClass` +0x2cc the lower leg `offset` when both leg slots
+(52, 53) hold a LIMB_REPLACEMENT, else the worn boots' `boot height` (0 without), which raises the body ("Ground offset" below). Meitou subtracts it
+from the ground offset (`CharacterShape.FeetLiftOf`, `CharacterRigs`), so the ragdoll's placement takes it too. Base game: no boots have a `boot
+height`; two Scout legs lift 0.5, two Stealth legs -0.2. Mods use it for heels (issue #126; **Observed**: the Animation Collection Pack's 2B Boots,
+`boot height` 1 on the female sandal mesh, a geta whose teeth sank into the ground before).
 Muscle normal blends, head poses and skinning follow their own data/shader rules, not bone scale.
 
-**Engine choice** GroundOffset compensates lowest foot/toe bind-pose height change per appearance (not in a bed: [locks](game/locks.md) "Heights");
-it does not re-ground crouches or prove the original controller's mechanism. It is measured with every limb (the sliders only): a lost leg's calf and foot scale to 0, so with
-both legs lost the lowest foot was the knee and the lowering sank a crawler into the ground and a carried body down its carrier's back (**Observed**, sandbox screenshots). Physically moving
-characters/root collision and leg-health/lying/care selection belong in [simulation](simulation.md#animation).
+**Ground offset** (**Verified**, decompiled): `FUN_1405f16a0` places the body mesh's node at Y = `AnimationClass` +0x2cc (the feet lift) − +0x2c8 over the
+character's position, which is the ground (KenshiHarness `state`). `FUN_1405b6750` sets +0x2c8 = (1 − appearance +0x188) × −(`Bip01`'s position Y), and
+`AppearanceHuman` (`FUN_1405338f0`) first writes +0x188 = 2 − g × `Height` / 100 (`FUN_1405334d0`), then on a 30-bone skeleton 2 − H, H = g × `Height` / 100 +
+`Leg length` / 100 − 1 (`FUN_14052e6c0`), then calls `FUN_1405b6750`; g is slot 0x390, 1 for people. So a person is drawn (H − 1) × `Bip01` Y higher; lost limbs
+and the stat-driven build do not change it. **Verified** (memory read with `kh peek`): a female Scorchlander standing on flat ground, H 1.04 and bind `Bip01` Y
+9.9614 in Meitou, has +0x2c8 = −0.3985 in the original, (1.04 − 1) × 9.9614. Meitou: `CharacterRigs.GroundOffset`, also the ragdoll's and a carried body's
+placement (in its own frame, as the node offset is); in a bed only the feet lift ([locks](game/locks.md) "Heights").
 
 ### Stat-driven body
 

@@ -4709,6 +4709,18 @@ msgstr "ゲームの血は肌に残るだけです。人を斬ったばかりの
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "ゲームは鞘に収めた武器、その鞘、背中のクロスボウをそれぞれのボーンに、バックパックを背骨に固定するため、それらは腰や背中と一体になって動きます。Meitou は体の動きから少し遅れて揺れるようにします（吊り下げ点ごとの減衰ばね、ゲーム時間で計算：武器は最大 22 度、バックパックは 7 度。バックパックが背中にめり込むことはなく、ストラップは胸に留まります）。見えるほど近くの人に適用されます (docs/character-renderer.md \"Gear sway\")"
 
+msgid "Full-body IK"
+msgstr "全身IK"
+
+msgid "terrain alignment"
+msgstr "地形合わせ"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "足、脚、骨盤、胴体を地形の傾斜や階段、床に合わせてプロシージャルに調整します。"
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "元のゲームは地面の傾斜に関係なくアニメーションを水平に再生するため、斜面で足が沈んだり階段で浮いたりします。Meitouはあらゆるアニメーションで足、脚、骨盤、胴体、動物の体を地形の傾斜や階段、床にプロシージャルに合わせます（見た目のみ。docs/character-renderer.md \"Full-body IK and terrain alignment\"）"
+
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "ゲームはすべてにピントを合わせます。Meitou は本物のレンズのように、視野角、F 値、距離に応じてピントから外れたものをぼかします。フリーカメラとシネマカメラで有効です（シネマのキーでフォーカスと絞りを設定可能。docs/render-post.md \"Depth of field\"）"
 

@@ -138,6 +138,38 @@ sealed class BuildingFloors(WorldObjects objects)
     }
 
     /// <summary>
+    /// Appends every ready building floor surface whose horizontal reach overlaps the disc (<paramref name="centre"/>, <paramref name="radius"/>)
+    /// into <paramref name="into"/>, requesting the rest lazily. Called once per frame on the render thread so worker threads can sample floors
+    /// lock-free.
+    /// </summary>
+    public void CollectNear(Vector3 centre, float radius, List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces)> into)
+    {
+        using var held = _gate.EnterScope();
+        float reach = ZoneReach + radius;
+        var minZone = WorldLayout.ZoneOf(centre.X - reach, centre.Z - reach);
+        var maxZone = WorldLayout.ZoneOf(centre.X + reach, centre.Z + reach);
+        int x0 = Math.Clamp(minZone.X, 0, WorldLayout.ZoneCount - 1), x1 = Math.Clamp(maxZone.X, 0, WorldLayout.ZoneCount - 1);
+        int z0 = Math.Clamp(minZone.Y, 0, WorldLayout.ZoneCount - 1), z1 = Math.Clamp(maxZone.Y, 0, WorldLayout.ZoneCount - 1);
+        var at = new Vector2(centre.X, centre.Z);
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                foreach (var floor in Listed(new ZoneCoordinate(x, z)))
+                {
+                    var pos = new Vector2(floor.Position.X, floor.Position.Z);
+                    float limit = floor.Reach + radius;
+                    if (Vector2.DistanceSquared(pos, at) > limit * limit) continue;
+
+                    if (floor.Surfaces is { } surfaces) into.Add((pos, floor.Reach * floor.Reach, surfaces));
+                    else floor.Request();
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The buildings whose floors can reach the point (<see cref="BuildingFloor.Reach"/>) and are made (asking for the rest); the list is reused by the next call.
     /// </summary>
     List<(BuildingFloor, FloorSurfaces)> Near(float x, float z)
