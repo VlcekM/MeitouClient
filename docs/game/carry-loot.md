@@ -559,7 +559,7 @@ times a factor, and a nest marker never holds anyone (`FUN_140926d50`). In order
 owners stayed slaves all hour; one that walked past about 4 100 escaped. Meitou: `CharacterCold.StatusTown`, `AiSystem.StatusTownAt`, kept up by `ArrestSystem` on the
 spotting cadence; step 5 is not modelled, step 1 reads the placed towns of the player's faction, steps 2 and 3 (`TownExit.NearGate`) read the placed towns and then the player
 towns, step 4 the nests whose centre is decided (`PopulationSystem.PlacedNests`: a nest gets its centre when it first loads, engine choice) as
-`CampaignTown.Nest` with `AiSystem.NestTownRadius`. A nest status town is its faction's home town (state 95, `ArrestSystem.AtHomeTown`) and a
+`CampaignTown.Nest` with `AiSystem.NestTownRadius`. A nest status town is its faction's home town (state 95, `AiSystem.AtFactionTown`) and a
 bandit nest's own faction answers event 45 there (`SightCrimes`); it is no town for DC 31 and nobody shops in it.
 
 Loading can free an escaped slave at once, because the clock is restored to the minute while the stamp is not. **Observed** with a "The Slaves" save written right after New Game:

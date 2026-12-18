@@ -3577,7 +3577,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// The town a character of a squad with no home town makes for (<c>FUN_140997f00</c> -> <c>FUN_1409279a0</c> over the town list's towns,
     /// <b>Verified</b>): the one nearest it (flat) that its faction (AI vfunc <c>0x8</c>, <c>AI::getFaction</c>) owns or lives in
-    /// (<see cref="Hosts"/>), else the one farthest from it, whoever's. Engine choice: the placed towns only, player towns left out.
+    /// (<see cref="Hosts"/>; any town for no faction, which <c>FUN_1409279a0</c> skips the test for), else the one farthest from it, whoever's.
+    /// Engine choice: the placed towns only, player towns left out.
     /// </summary>
     TownSite? HomelessTown(World world, int slot)
     {
@@ -3592,10 +3593,22 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
             float d = Vector2.DistanceSquared(at, Flat(site.Position));
             if (d > farthestD) (farthest, farthestD) = (site, d);
-            if (d < nearestD && Hosts(site.Index, faction, housed)) (nearest, nearestD) = (site, d);
+            if (d < nearestD && (faction < 0 || Hosts(data, site.Index, faction, housed))) (nearest, nearestD) = (site, d);
         }
 
         return nearest ?? farthest;
+    }
+
+    /// <summary>
+    /// State 95 <c>isAtHomeTown</c> (<c>FUN_140997fe0</c>, <b>Verified</b>): the character's status town <paramref name="status"/> is set and is
+    /// <paramref name="faction"/>'s (Town vfunc <c>0x2c0</c>, <see cref="Hosts"/>), whatever its squad's home town; a nest is its own faction's, a
+    /// player town nobody else's. The planner's state and the arrest's town need (<see cref="Crime.ArrestSystem"/>) ask it.
+    /// </summary>
+    internal static bool AtFactionTown(PopulationData towns, World world, CampaignTown status, int faction)
+    {
+        if (status.Nest > 0) return status.Owner(world, towns) == faction;
+
+        return status.Site >= 0 && Hosts(towns, status.Site, faction, HousedSites(world, faction));
     }
 
     /// <summary>
@@ -3612,12 +3625,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether placed town <paramref name="site"/> is <paramref name="faction"/>'s (Town vfunc <c>0x2c0</c> <c>FUN_140952060</c>, <b>Verified</b>):
-    /// its own faction, else one of its set of factions <c>+0xe8</c>, which the housing <c>FUN_14057f820</c> fills with each housed squad's faction
-    /// (here the <paramref name="housed"/> sites of its town squads). Any town for no faction (<c>FUN_1409279a0</c> skips the test).
+    /// Whether placed town <paramref name="site"/> is <paramref name="faction"/>'s (Town vfunc <c>0x2c0</c> <c>Town::hasResidentHQ</c>,
+    /// <c>FUN_140952060</c>, <b>Verified</b>): its own faction, else one of its set of factions <c>+0xe8</c>, which the town's population fills with
+    /// the <c>faction</c> of each resident it houses (<c>Town::_setMainResident</c>, <c>FUN_14092e4b0</c>) and of each of its bar squad entries
+    /// (<c>FUN_1409fcd20</c>), the town's own faction for a template with none (here the <paramref name="housed"/> sites of its town squads).
     /// </summary>
-    bool Hosts(int site, int faction, HashSet<int> housed) =>
-        faction < 0 || data.FactionOfSite(site) == faction || housed.Contains(site);
+    static bool Hosts(PopulationData towns, int site, int faction, HashSet<int> housed) =>
+        (faction >= 0 && towns.FactionOfSite(site) == faction) || housed.Contains(site);
 
     /// <summary>
     /// The goals that stand at a node of the home building by its type: 20 shopkeeper, 47 general and the guard posts (<c>FUN_14099ec70</c>,
