@@ -228,7 +228,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Tick systems:** `AddSystem(name, factory, anchor)`. `SystemAnchor.Before(part)` goes before the first system of that
   `StandardParts` member, `AfterPart(part)` after its last, `End` after all; a part the world does not build puts the system at the
   end; systems at one place keep registration order. `StandardSystems.Build` builds the standard list first, then splices
-  (`Splice`), so the list without mods is the standard one. Captives and beds have no anchor of their own. A factory gets
+  (`Splice`), so the list without mods is the standard one. Captives, beds and attack moves have no anchor of their own. A factory gets
   `SystemBuildContext` (`Data`, the standard systems, `Find<T>()`); one that throws or returns null leaves its system out of that world
   and logs. A phase of a mod's system that throws (a bug, or a game method the mod was built against that has since changed) is caught and
   logged once with the mod id, the system's name and the phase, and the player gets a notice; the system's tick phases (paused orders'
@@ -2150,16 +2150,18 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   cut to 200 characters. A source that throws or gives a reply without a text or press is logged once and dropped; a press that throws is
   logged. Without a source the conversation window is as before. Engine API, not in the original.
 - **Settings:** `AddSettings(object)`, once per mod: the object's public get/set properties marked
-  `[Setting(label, Hint, Min, Max, Step, Options, SubGroup, VisibleWhen, Look, Tab, Header)]` (`ModSettings.cs`) become one group, in declaration order (a
+  `[Setting(label, Hint, Min, Max, Step, Options, MaxLength, Secret, SubGroup, VisibleWhen, Look, Tab, Header)]` (`ModSettings.cs`) become one group, in declaration order (a
   sub-group's settings together at its first one's place), under the mod's row on the Settings screen's Mods page
   ([native UI](native-ui.md#settings)): `bool` an Off | On switch, `int`/`float`/`double` a slider (Min and Max required; Step 0 = 1 for `int`, a
   hundredth of the range otherwise), an enum or a `string` with Options a list, a `string` without Options a free text box (one line, at most
   `MaxLength` characters, 0 meaning 256, up to 4096; a click types in it, Enter, Tab or a click elsewhere keeps the text, Esc drops it; control
-  characters become spaces, a longer text is cut, and a saved value that is too long or holds a control character is ignored). `SubGroup` puts a setting under a sub-group header of that name (its
+  characters become spaces, a longer text is cut, and a saved value that is too long or holds a control character is ignored; a text longer than
+  the box is cut at its edge and slides with the caret while typed; `Secret`, for a key or a password, shows a star per character, also while
+  typed, and is not copied to the clipboard, but is kept as plain text like the other values). `SubGroup` puts a setting under a sub-group header of that name (its
   own fold, at its first setting's place); `VisibleWhen` names a public `bool` property of the same object and hides the setting while it is false,
   so a switch can hide its dependents (the page reads it every frame; a throw from it is logged and the setting stays shown). Both are optional; a
-  `VisibleWhen` that is not such a property refuses the mod; a game older than both fails reading the attribute, so
-  a mod using them sets `gameVersion`. Another type, a number without a range, a list whose value is not one of its options, a
+  `VisibleWhen` that is not such a property refuses the mod; `Secret` on anything but a free text refuses it too. A game older than
+  `SubGroup`, `VisibleWhen` or `Secret` fails reading the attribute, so a mod using them sets `gameVersion`. Another type, a number without a range, a list whose value is not one of its options, a
   struct (the page would change a copy) or no marked property refuses the mod. The player's values are kept in `meitou.user.json` (`modSettings`: mod
   id, key, invariant text; a default is not kept) and set on the object before `AddSettings` returns, a number clamped to its range, a value that is
   not one of the setting's (or not finite) ignored with a log line; the values the object had are the defaults Reset and Restore defaults put back as
@@ -2182,7 +2184,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the mod's name, typed text: `b:`, `n:`, `s:`) and written as a code mod's are. `register` takes a list of `{ key, label, hint, type, default,
   min, max, step, options }` (`type`: `boolean`, `number` with `min` below `max`, `string`, or `choice` with 1 to 32 `options`; at most 64) and
   shows them as the mod's group on the Mods page, after the code mods' (`ModSetting` with a getter and setter in place of a property: no
-  `VisibleWhen`, `SubGroup`, `Tab` or `Look`); a declared key is set as its row sets it (a number clamped and snapped). It answers `true` or
+  `VisibleWhen`, `SubGroup`, `Tab`, `Look` or `Secret`); a declared key is set as its row sets it (a number clamped and snapped). It answers `true` or
   `false` and why; a second call (a hot reload) replaces the group, keeping the values. `get` of a declared key gives its value; of another, the
   kept value or `default`. Also `camera.worldToScreen(x, y, z)` (viewport pixels and whether the point is on screen; nil without a camera or
   behind it) and `input.isKeyDown(name)` (a `Key` name such as `LeftShift`, held at the host's last frame, read-only; false for another name or

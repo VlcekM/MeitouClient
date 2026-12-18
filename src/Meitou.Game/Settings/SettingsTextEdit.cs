@@ -5,13 +5,19 @@ namespace Meitou.Game.Settings;
 
 /// <summary>
 /// A free-text row of the settings (a mod's <c>string</c> setting without options, docs/modding.md "Settings"): what it shows and keeps, and its
-/// longest text.
+/// longest text, and whether it is a secret.
 /// </summary>
-sealed record TextEntry(string Key, Func<string> Get, Action<string> Set, int MaxLength);
+sealed record TextEntry(string Key, Func<string> Get, Action<string> Set, int MaxLength, bool Secret = false)
+{
+    /// <summary>
+    /// <paramref name="text"/> as the row's box shows it: a star for each character of a secret.
+    /// </summary>
+    internal string Shown(string text) => Secret ? new string('*', text.Length) : text;
+}
 
 /// <summary>
 /// The text row being typed in: a click on the row's box starts it with the text selected; Enter, Tab or a click elsewhere keeps the text, Esc drops
-/// it. While it types, the keys and the text go to it.
+/// it. While it types, the keys and the text go to it. A secret's text is never copied to the clipboard.
 /// </summary>
 sealed class SettingsTextEdit(SettingsMenu menu)
 {
@@ -72,7 +78,7 @@ sealed class SettingsTextEdit(SettingsMenu menu)
     {
         if (key == Key.Escape) Cancel();
         else if (key is Key.Enter or Key.Tab) Commit();
-        else Field.OnKey(key, shift, ctrl, menu.Player.ClipboardRead, menu.Player.ClipboardWrite);
+        else Field.OnKey(key, shift, ctrl, menu.Player.ClipboardRead, Editing is { Secret: true } ? null : menu.Player.ClipboardWrite);
 
         return true;
     }

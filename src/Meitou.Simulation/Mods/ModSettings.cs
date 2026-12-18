@@ -48,6 +48,12 @@ public sealed class SettingAttribute(string label) : Attribute
     public int MaxLength { get; init; }
 
     /// <summary>
+    /// Whether a free text is a secret (a key, a password): the Mods page shows a star for each of its characters, also while it is typed, and
+    /// does not copy it to the clipboard. It is kept as the other values are.
+    /// </summary>
+    public bool Secret { get; init; }
+
+    /// <summary>
     /// The sub-group the setting is shown under on the Mods page: a header row with the setting's rows under it (empty: the mod's group itself).
     /// </summary>
     public string SubGroup { get; init; } = "";
@@ -199,6 +205,9 @@ public sealed class ModSetting
         _options = type.IsEnum ? Enum.GetNames(type) : about.Options;
         if (Kind == ModSettingKind.Slider) (Min, Max, Step) = Range(key, type, about);
         if (Kind == ModSettingKind.Text) MaxLength = TextLength(key, about);
+        if (about.Secret && Kind != ModSettingKind.Text) throw new ArgumentException($"Setting '{key}': Secret needs a free text.");
+
+        Secret = about.Secret;
         if (VisibleWhen.Length > 0) _visibleWhen = VisibleProperty(target, key, VisibleWhen);
         Default = Get();
         if (Kind == ModSettingKind.List && Choice < 0)
@@ -310,6 +319,11 @@ public sealed class ModSetting
     /// A free text's longest length (0 for the other kinds).
     /// </summary>
     public int MaxLength { get; }
+
+    /// <summary>
+    /// Whether a free text is a secret: shown as stars and never copied (<see cref="SettingAttribute.Secret"/>).
+    /// </summary>
+    public bool Secret { get; }
 
     /// <summary>
     /// True for an <c>int</c> slider.
