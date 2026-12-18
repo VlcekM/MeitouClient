@@ -272,6 +272,9 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                     world.SystemOf<Crime.CrimeSystem>()?.StolePickUp(world, s, item.OwnedBy, owner, inside);
                 if (wear) assembly?.RefreshEquipment(c);
                 world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
+
+                // Food fetched to eat (259) is bitten at once, as a food run's take (FeedSystem.EatNow).
+                if (fetch) Items.FeedSystem.EatNow(world, s);
             }
             else
             {

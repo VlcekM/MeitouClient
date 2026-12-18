@@ -16,7 +16,8 @@ public sealed class FeedSettings
 {
     /// <summary>
     /// Ticks between looks at who is hungry. Engine choice: the original looks on every character update (<c>FUN_1405dc650</c>); a bite fills the
-    /// stomach for hours, so a second's delay changes nothing that shows.
+    /// stomach for hours, so a second's delay changes nothing that shows. Food a food run hands over is looked at once
+    /// (<see cref="FeedSystem.EatNow"/>), as the original's next update would, before a job can take it away.
     /// </summary>
     public int CheckEveryTicks { get; init; } = 30;
 }
@@ -86,36 +87,50 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     {
         if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return;
         var table = world.Characters;
-        var state = table.Next;
         for (int i = 0; i < table.HighWater; i++)
+            Look(world, i, mouth: true);
+    }
+
+    /// <summary>
+    /// The look of one character right after a food run handed it food (<c>Task_grabOneFood</c>, 259's fetch): the original looks on every
+    /// character update (<c>FUN_1405dc650</c>), so a hungry character bites before its jobs can carry the food off again (a "Hauling to" job on the
+    /// store it was taken from put it back the next tick, #2876). The limb in the mouth waits for <see cref="SlowWorld"/>. Serial.
+    /// </summary>
+    public static void EatNow(World world, int slot) => Look(world, slot, mouth: false);
+
+    /// <summary>
+    /// One character's look for a bite (<see cref="SlowWorld"/>): a limb in the mouth when it is due (only with <paramref name="mouth"/>), else
+    /// the hungry bite from its own items, its backpack or a mate's.
+    /// </summary>
+    static void Look(World world, int i, bool mouth)
+    {
+        var table = world.Characters;
+        if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold
+            || !CanEat(world, race))
         {
-            if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold
-                || !CanEat(world, race))
-            {
-                continue;
-            }
-            bool animal = !med.HasStatsObject;
-            bool playerOwn = world.Players.Includes(cold);
-
-            // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
-            // option does not matter to it.
-            if (cold.Mouth is { } held)
-            {
-                if (MouthDue(world, cold, med, playerOwn)) EatFromMouth(world, i, cold, med, held);
-                continue;
-            }
-
-            if (animal && (SquadAiRules.For(world, cold) & SquadAi.Feed) == 0) continue;
-            if (!WantsFood(world, cold, med) || med.Fed > 0 || !(med.Hunger < HungryBelow)) continue;
-            Inventory? from = own;
-            var food = Best(own.Items, race, animal);
-            if (food is null && own.Backpack?.Contents is { } bag && Best(bag.Items, race, animal) is { } packed)
-                (from, food) = (bag, packed);
-            if (food is null && world.Players.WithHuman(world, cold) && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
-                (from, food) = FromMates(world, i, cold, race, animal);
-            if (food is null || from is null) continue;
-            Eat(world, i, med, from, food);
+            return;
         }
+
+        bool animal = !med.HasStatsObject;
+
+        // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
+        // option does not matter to it.
+        if (cold.Mouth is { } held)
+        {
+            if (mouth && MouthDue(world, cold, med, world.Players.Includes(cold))) EatFromMouth(world, i, cold, med, held);
+            return;
+        }
+
+        if (animal && (SquadAiRules.For(world, cold) & SquadAi.Feed) == 0) return;
+        if (!WantsFood(world, cold, med) || med.Fed > 0 || !(med.Hunger < HungryBelow)) return;
+        Inventory? from = own;
+        var food = Best(own.Items, race, animal);
+        if (food is null && own.Backpack?.Contents is { } bag && Best(bag.Items, race, animal) is { } packed)
+            (from, food) = (bag, packed);
+        if (food is null && world.Players.WithHuman(world, cold) && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
+            (from, food) = FromMates(world, i, cold, race, animal);
+        if (food is null || from is null) return;
+        Eat(world, i, med, from, food);
     }
 
     /// <summary>
@@ -338,7 +353,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// <summary>
     /// A squad mate's backpack food within <see cref="ShareReach"/> the character would bite, the first mate in squad order; nulls when none.
     /// </summary>
-    (Inventory? From, ItemInstance? Food) FromMates(World world, int slot, CharacterCold cold, RaceData race, bool animal)
+    static (Inventory? From, ItemInstance? Food) FromMates(World world, int slot, CharacterCold cold, RaceData race, bool animal)
     {
         if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return (null, null);
         var table = world.Characters;

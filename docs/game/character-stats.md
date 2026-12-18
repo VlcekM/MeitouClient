@@ -638,6 +638,9 @@ eat task, animation or player command (a right click on food does nothing, [ui-s
 - AI slot 25 (`FUN_140597d30`, the AI's eat desire): 0 unless hungry (`FUN_1405c7f70`, above) with hunger <= 2.4; then 0 while AI +0xb0
   (threat to it) is above 0; else 0.1 when +0xb4 (threat to its allies) > 0 and hunger < 1.2, 0 above; else 1 with no food (types 15, 3) in the
   inventory's own list (`FUN_1403344c0`, the bag not read), else 0. It reads no Feed Animals option.
+- Meitou (`FeedSystem`): the look runs every 30 ticks (engine choice), and at once for a character a food run hands food to (244's take,
+  259's fetched food; `FeedSystem.EatNow`), as the original, which looks on every update, bites it before a job can move it. **Observed**
+  (#2876): with a "Hauling to" job on the store it took from, a hungry character put the food back the next tick, unbitten.
 - **Mouth** (**Verified**, decompile of `FUN_14034f340`, `FUN_1405d0b50`, `FUN_1405c8240`, `FUN_1405d0d20`, `FUN_1405dc650`; the attach point is the string `mouth`,
   `FUN_141534950`). Only a **limb** (item function 17, item `+0x124`) picked up by an animal (vfunc 0x248 non-null) goes to the mouth; any other item, and a limb picked up
   by a person, goes into the inventory (the pickup task, below). Taking it: the limb held before is let go (`FUN_1405c8240`), the new one is flagged held (`+0xd8` = 1), attached to the

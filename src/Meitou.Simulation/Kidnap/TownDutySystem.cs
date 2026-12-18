@@ -2036,6 +2036,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             bool grabbed = d.Kind == TownDutyKind.LootFood || GrabFood(store, gc, into) > 0;
             if (d.Kind == TownDutyKind.LootFood) LootFirstFood(store, into);
             world.Machines.Touch();
+            if (grabbed) FeedSystem.EatNow(world, g);
 
             // No food moved although the pick found room (room lost on the walk, or a stack the move refuses, as one carrying a trade receipt):
             // the take fails, which only asks a replan (Task_grabOneFood FUN_140340850 sets the failed flag, FUN_14050d080 clears the target and
