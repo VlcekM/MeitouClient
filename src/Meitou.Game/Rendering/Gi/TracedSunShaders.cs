@@ -281,6 +281,7 @@ static class TracedSunShaders
         layout(set = 0, binding = 4) uniform accelerationStructureEXT uScene;
         {{GiShaders.GeometryStruct}}
         layout(set = 0, binding = 5, std430) readonly buffer Geometries { Geometry geometries[]; };
+        layout(set = 0, binding = 7, std430) readonly buffer GrassMap { uint grassMap[]; };
         layout(set = 0, binding = 6, std140) uniform Params
         {
             mat4 inverse;      // NDC, jittered as the frame was -> position relative to the eye
@@ -291,6 +292,8 @@ static class TracedSunShaders
             vec4 lod;          // x: the most pixels a drawn rock level may deviate from the mesh the rays see (0: no levels), y: past which distance that grows with it (0: never)
             vec4 fine;         // the fine terrain grid's square relative to the traced origin: x and z of its least corner, then of its greatest (zero: no grid)
             vec4 mid;          // the middle terrain grid's square, the same way
+            vec4 grassMap;     // traced grass height map: corner xz relative to origin, cell size, side (0: none)
+            vec4 grassLift;    // x: scene origin Y, y: map height offset, z: mip levels
         } p;
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer TexCoord { vec2 v; };
         layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer Triangle { uvec3 v; };
@@ -398,12 +401,38 @@ static class TracedSunShaders
 
         // The ground's height fields. Their back faces are skipped as the probes' rays skip them (the drawn ground lies under the grid in a hollow), but an interior's are not: a room
         // dug into a hillside lies under the ground on purpose.
-        float terrainBlocks(vec3 o, vec3 dir, uint mask, float tMin, bool interior)
+        float terrainBlocks(vec3 o, vec3 dir, uint mask, float tMin, float tMax, bool interior)
         {
             rayQueryEXT q;
-            rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT | (interior ? 0u : gl_RayFlagsCullBackFacingTrianglesEXT), mask, o, tMin, dir, 1e5);
+            rayQueryInitializeEXT(q, uScene, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT | (interior ? 0u : gl_RayFlagsCullBackFacingTrianglesEXT), mask, o, tMin, dir, tMax);
             while (rayQueryProceedEXT(q)) { }
             return HIT_T(q);
+        }
+
+        // 2D XZ slab intersection of ray (o, dir) with the fine terrain square p.fine: skips TerrainFine rays that miss it and bounds tMax inside it.
+        bool fineTerrainSpan(vec3 o, vec3 dir, out float t0, out float t1)
+        {
+            vec4 f = p.fine;
+            t0 = 0.0; t1 = 1e5;
+            if (f.z <= f.x) return false;
+            float ax = -1e9, bx = 1e9, az = -1e9, bz = 1e9;
+            if (abs(dir.x) > 1e-6)
+            {
+                float tx0 = (f.x - o.x) / dir.x, tx1 = (f.z - o.x) / dir.x;
+                ax = min(tx0, tx1); bx = max(tx0, tx1);
+            }
+            else if (o.x < f.x || o.x > f.z) return false;
+            if (abs(dir.z) > 1e-6)
+            {
+                float tz0 = (f.y - o.z) / dir.z, tz1 = (f.w - o.z) / dir.z;
+                az = min(tz0, tz1); bz = max(tz0, tz1);
+            }
+            else if (o.z < f.y || o.z > f.w) return false;
+            float enter = max(ax, az), exit = min(bx, bz);
+            if (enter > exit || exit < 0.0) return false;
+            t0 = max(enter - 16.0, 0.0);
+            t1 = min(exit + 16.0, 1e5);
+            return t0 < t1;
         }
 
         // Where the terrain grids are asked from: the ground displaced by the relief (up to its amplitude above or below the fine grid) is taken back to the grid's height, so a
@@ -485,13 +514,39 @@ static class TracedSunShaders
         // pixel, widened along the ray by the sun's diameter read in degrees: KenshiNative's knSunConeSpread takes its sun_size (a diameter in radians) as degrees, 57 times
         // narrower, unless its KN_AB=suncone arm 2 is set, which no build sets by default; so its grass shadows stay sharp. x: the light left (0: blocked), y: how far the
         // blocker is, or where none blocked the nearest card that took light (0: none).
+        // Conservative TracedGrass.Map check: skips the Grass ray query when no traced grass card stands above o.y anywhere along the ray's XZ footprint.
+        bool grassMayBlock(vec3 o, vec3 dir, float rayLen)
+        {
+            int side0 = int(p.grassMap.w);
+            if (side0 <= 0) return true;
+            vec2 endXz = o.xz + dir.xz * rayLen;
+            vec2 lo = min(o.xz, endXz) - p.grassMap.xy;
+            vec2 hi = max(o.xz, endXz) - p.grassMap.xy;
+            float extent = max(hi.x - lo.x, hi.y - lo.y);
+            int levels = int(p.grassLift.z);
+            int lvl = clamp(int(ceil(log2(max(extent / (3.0 * p.grassMap.z), 1.0)))), 0, levels - 1);
+            float cell = p.grassMap.z * exp2(float(lvl));
+            int side = side0 >> lvl;
+            ivec2 c0 = ivec2(floor(lo / cell)), c1 = ivec2(floor(hi / cell));
+            if (c0.x < 0 || c0.y < 0 || c1.x >= side || c1.y >= side) return true;
+            uint base = 0u;
+            for (int l = 0; l < lvl; l++) base += uint((side0 >> l) * (side0 >> l));
+            uint minY = floatBitsToUint(max(o.y + p.grassLift.x + p.grassLift.y - 0.5, 1e-30));
+            for (int z = c0.y; z <= c1.y; z++)
+                for (int x = c0.x; x <= c1.x; x++)
+                    if (grassMap[base + uint(z * side + x)] >= minY) return true;
+            return false;
+        }
+
         vec2 grassBlocks(vec3 o, vec3 dir, float tMin, float clearance, bool card, float pixel, float dist)
         {
             float start = card && dist > {{F(TracedGrass.SwayReach)}} ? max(tMin, p.grass.z) : tMin;
+            float rayLen = max(start + 1.0, p.grass.y / max(dir.y, 0.05));
+            if (!grassMayBlock(o, dir, rayLen)) return vec2(1.0, 0.0);
             float twinEnd = start + 3.0 * max(pixel, 0.125);
             float left = 1.0, nearest = 0.0;
             rayQueryEXT q;
-            rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Grass}}, o, start, dir, max(start + 1.0, p.grass.y / max(dir.y, 0.05)));
+            rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Grass}}, o, start, dir, rayLen);
             while (rayQueryProceedEXT(q))
             {
                 float t = rayQueryGetIntersectionTEXT(q, false);
@@ -556,8 +611,10 @@ static class TracedSunShaders
             if (t <= 0.0)
             {
                 vec3 ground = terrainOrigin(o, dist);
-                t = terrainBlocks(ground, dir, {{(int)TerrainFine}}u, 0.0, interior);
-                if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, coarseStart(ground, dir), interior);
+                float ft0, ft1;
+                if (fineTerrainSpan(ground, dir, ft0, ft1))
+                    t = terrainBlocks(ground, dir, {{(int)TerrainFine}}u, ft0, ft1, interior);
+                if (t <= 0.0) t = terrainBlocks(ground, dir, {{(int)TerrainCoarse}}u, coarseStart(ground, dir), 1e5, interior);
             }
             // Grass fades out over the last quarter of its reach, by how much it takes, not by noise. Light only thinned by cards' coverage is
             // filtered as a shadow whose blocker is the nearest card that took light (KenshiNative's soft-card blocker): kept as it was, the cards'

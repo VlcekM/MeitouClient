@@ -160,13 +160,20 @@ sealed unsafe class PenumbraFilter : IDisposable
 
         float ownName;
 
-        // A tap on the pixel's own surface (normal check before depth unprojection so creased taps skip the matrix multiply).
-        bool onSurfaceTap(ivec2 q, vec4 tap, vec3 at, vec3 n, float tolerance)
+        // Fast unprojection along the pass axis: avoids a full mat4*vec4 multiply on every tap.
+        vec3 pointAtOffset(ivec2 q, int dk, vec4 hPxNoZ, vec4 hAxis)
+        {
+            vec4 h = hPxNoZ + hAxis * float(dk) + p.inverse[2] * texelFetch(uDepth, fullOf(q), 0).r;
+            return h.xyz / h.w;
+        }
+
+        // A tap on the pixel's own surface (normal check before depth unprojection so creased taps skip the unprojection).
+        bool onSurfaceTap(ivec2 q, int dk, vec4 tap, vec3 at, vec3 n, float tolerance, vec4 hPxNoZ, vec4 hAxis)
         {
             if (tap.a < {{F(Kept - 0.25f)}}) return false;
             if (p.options.x > 0.5 && abs(tap.b - ownName) > 0.5) return false;
             if (dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.35) return false;
-            return abs(dot(pointAt(q) - at, n)) < tolerance;
+            return abs(dot(pointAtOffset(q, dk, hPxNoZ, hAxis) - at, n)) < tolerance;
         }
 
         // Whether a neighbour lies on a surface turned sharply away from this one (a wall corner or step, not a smooth tessellated ground ripple).
@@ -181,11 +188,11 @@ sealed unsafe class PenumbraFilter : IDisposable
         }
 
         // World-space step of one filter pixel along axis: matches footprint head-on and grows on grazing ground so a vertical blur does not stretch across dunes.
-        float axisFootprint(ivec2 px, ivec2 axis, vec3 at, float footprint)
+        float axisFootprint(ivec2 px, ivec2 axis, vec3 at, float footprint, vec4 hPxNoZ, vec4 hAxis)
         {
             ivec2 a = px - axis, b = px + axis;
-            float da = inside(a) ? length(at - pointAt(a)) : 1e9;
-            float db = inside(b) ? length(pointAt(b) - at) : 1e9;
+            float da = inside(a) ? length(at - pointAtOffset(a, -1, hPxNoZ, hAxis)) : 1e9;
+            float db = inside(b) ? length(pointAtOffset(b, 1, hPxNoZ, hAxis) - at) : 1e9;
             float stepDist = min(da, db);
             return stepDist < 1e8 ? clamp(stepDist, footprint, footprint * 8.0) : footprint;
         }
@@ -203,8 +210,11 @@ sealed unsafe class PenumbraFilter : IDisposable
         // The penumbra's world-space radius from blockers along this pass's axis whose own radius reaches px (0: none on the surface).
         // Each pass propagates the spread along its own axis up to MaxRadius, so the two separable passes cover the full 2D penumbra support with no
         // hard search-radius cutoff or gaps on diagonal and thin shadows.
-        float searchAxisSpread(ivec2 px, ivec2 axis, int s, int center, vec3 at, vec3 n, float axisFp, float own)
+        float searchAxisSpread(ivec2 px, ivec2 axis, int s, int center, vec3 at, vec3 n, float axisFp, float own, vec4 hPxNoZ, vec4 hAxis,
+            out uint testedMask, out uint validMask)
         {
+            testedMask = 0u;
+            validMask = 0u;
             float sum = own > 0.0 ? own : 0.0;
             float weight = own > 0.0 ? 1.0 : 0.0;
             for (int k = 1; k <= R; k++)
@@ -218,7 +228,11 @@ sealed unsafe class PenumbraFilter : IDisposable
                     float spread = tap.a;
                     if (spread <= 0.0 || radiusFor(spread, axisFp) + 0.5 < float(k)) continue;
                     ivec2 q = px + axis * (k * side);
-                    if (!onSurfaceTap(q, tap, at, n, tolerance)) continue;
+                    uint bit = 1u << uint((k - 1) * 2 + (side > 0 ? 1 : 0));
+                    bool ok = onSurfaceTap(q, k * side, tap, at, n, tolerance, hPxNoZ, hAxis);
+                    testedMask |= bit;
+                    if (!ok) continue;
+                    validMask |= bit;
                     sum += spread * w;
                     weight += w;
                 }
@@ -278,11 +292,17 @@ sealed unsafe class PenumbraFilter : IDisposable
                     blocker = sAlphaAt(strip, center - k) > 0.0 || sAlphaAt(strip, center + k) > 0.0;
                 if (!blocker) { outAt(px, vec4(c.rgb, 0.0)); return; }
             }
-            vec3 at = pointAt(px);
+            ivec2 fpx = fullOf(px);
+            vec4 colX = p.inverse[0] * (2.0 / p.size.x);
+            vec4 colY = p.inverse[1] * (2.0 / p.size.y);
+            vec4 hPxNoZ = colX * (float(fpx.x) + 0.5) - p.inverse[0] + colY * (float(fpx.y) + 0.5) - p.inverse[1] + p.inverse[3];
+            vec4 hAxis = (rows ? colX : colY) * float(STEP);
+            vec3 at = pointAtOffset(px, 0, hPxNoZ, hAxis);
             float footprint = length(at) * p.size.z;
-            vec3 n = texelFetch(uPlanes, fullOf(px), 0).xyz;
-            float axisFp = axisFootprint(px, axis, at, footprint);
-            float worldSpread = searchAxisSpread(px, axis, strip, center, at, n, axisFp, c.a);
+            vec3 n = texelFetch(uPlanes, fpx, 0).xyz;
+            float axisFp = axisFootprint(px, axis, at, footprint, hPxNoZ, hAxis);
+            uint testedMask, validMask;
+            float worldSpread = searchAxisSpread(px, axis, strip, center, at, n, axisFp, c.a, hPxNoZ, hAxis, testedMask, validMask);
             if (worldSpread <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
             float radius = radiusFor(worldSpread, axisFp);
             int reach = int(ceil(radius));
@@ -302,7 +322,9 @@ sealed unsafe class PenumbraFilter : IDisposable
                     int idx = center + k * side;
                     vec4 tap = sInAt(strip, idx);
                     ivec2 q = px + axis * (k * side);
-                    if (!onSurfaceTap(q, tap, at, n, tolerance)) continue;
+                    uint bit = 1u << uint((k - 1) * 2 + (side > 0 ? 1 : 0));
+                    bool ok = (testedMask & bit) != 0u ? (validMask & bit) != 0u : onSurfaceTap(q, k * side, tap, at, n, tolerance, hPxNoZ, hAxis);
+                    if (!ok) continue;
                     sum += tap.rgb * w;
                     weight += w;
                 }

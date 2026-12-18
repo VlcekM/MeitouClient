@@ -82,10 +82,11 @@ static class GtaoShaders
             return abs(texelFetch(uPacked, t, 0).r);
         }
 
+        vec3 gRayDX, gRayDY, gRay0;
+
         vec3 offsetAt(ivec2 t, float z)
         {
-            vec2 ndc = (vec2(t) + 0.5) / uSize * 2.0 - 1.0;
-            return (uRight * ndc.x * uTan.x + uUp * ndc.y * uTan.y - uBack) * z;
+            return (gRay0 + float(t.x) * gRayDX + float(t.y) * gRayDY) * z;
         }
 
         // The face's normal from the depth: each axis' neighbour on the nearer side, so a silhouette does not tilt it.
@@ -102,16 +103,18 @@ static class GtaoShaders
         // One tap's update of a side's horizon cosine: past the radius it fades to straight behind the eye (-1, KenshiNative's fx_gtao_ps; XeGTAO's
         // fade to the surface's own horizon left every faded tap some occlusion), a character counts by its share, a horizon the march has passed
         // decays (uMarch.z), so a thin occluder is not a wall running away from the eye for ever, and none drops below the surface's horizon (low).
-        float horizon(ivec2 t, vec3 p, vec3 view, float radius, float low, float best, int level)
+        float horizon(ivec2 t, vec3 p, vec3 view, float radius, float radiusSq, float invFade, float low, float best, int level)
         {
             if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, ivec2(uSize)))) return best;
             float packed = texelFetch(uPacked, min(t >> level, max(ivec2(uSize) >> level, ivec2(1)) - 1), level).r;
             // Bit 0 of the packed depth carries the terrain-object blend's fillet flag (Pack): sand drifted against a face raises no horizon.
             if (packed == 0.0 || (floatBitsToUint(packed) & 1u) != 0u) return best;
             vec3 v = offsetAt(t, abs(packed)) - p;
-            float len = length(v);
-            if (len < 1e-4) return best;
-            float weight = clamp((radius - len) / max(radius * (1.0 - uReach.w), 1e-4), 0.0, 1.0);
+            float len2 = dot(v, v);
+            if (len2 < 1e-8) return best;
+            if (len2 >= radiusSq && uMarch.z >= 1.0) return best;
+            float len = sqrt(len2);
+            float weight = clamp((radius - len) * invFade, 0.0, 1.0);
             if (uCharacterOccluder < 1.0)
                 weight *= packed < 0.0 ? uCharacterOccluder : 1.0;
             float h = mix(-1.0, dot(v, view) / len, weight);
@@ -128,7 +131,7 @@ static class GtaoShaders
 
         // The visibility seen by a slice (x) and what the same slice sees with nothing on the surface (y). Their ratio over the slices is the
         // occlusion: projLen * (arcs) alone only averages to 1 on open ground over many slices, and with three it would mottle a flat floor.
-        vec2 sliceVisibility(ivec2 c, vec3 p, vec3 view, vec3 n, vec2 screen, float radius, float radiusPixels, float jitter)
+        vec2 sliceVisibility(ivec2 c, vec3 p, vec3 view, vec3 n, vec2 screen, float radius, float radiusSq, float invFade, float radiusPixels, float jitter)
         {
             vec3 dir = normalize(uRight * screen.x * uTan.x / uSize.x + uUp * screen.y * uTan.y / uSize.y);
             vec3 ortho = normalize(dir - view * dot(dir, view));
@@ -149,8 +152,8 @@ static class GtaoShaders
                 ivec2 o = ivec2(round(screen * reach));
                 // A far tap reads a coarser level of the depth (XeGTAO): its texels lie far apart in the picture, in the pyramid they lie together.
                 int level = int(clamp(log2(reach) - uLevels.y, 0.0, uLevels.x) + 0.5);
-                up = horizon(c + o, p, view, radius, lowUp, up, level);
-                down = horizon(c - o, p, view, radius, lowDown, down, level);
+                up = horizon(c + o, p, view, radius, radiusSq, invFade, lowUp, up, level);
+                down = horizon(c - o, p, view, radius, radiusSq, invFade, lowDown, down, level);
             }
             float cu = clamp(up, -1.0, 1.0), cd = clamp(down, -1.0, 1.0);
             float h1 = acos(cu), h0 = -acos(cd);
@@ -242,16 +245,22 @@ static class GtaoShaders
             ivec2 c = ivec2(floor(vUv * uSize));
             float z = abs(texelFetch(uPacked, c, 0).r);
             if (z == 0.0) { fragColour = vec4(1.0, 60000.0, 0.0, 1.0); guideOut = vec4(0.0); return; }
+            gRayDX = uRight * (2.0 * uTan.x / uSize.x);
+            gRayDY = uUp * (2.0 * uTan.y / uSize.y);
+            gRay0 = -uRight * uTan.x - uUp * uTan.y - uBack + 0.5 * (gRayDX + gRayDY);
             vec3 p = offsetAt(c, z);
             vec3 view = normalize(-p);
             float aoFillet = 0.0;
             vec3 n, gn;
             normalAt(c, p, z, view, aoFillet, n, gn);
+            if (z >= uFadeEnd) { fragColour = vec4(1.0, z, 0.0, 1.0); guideOut = vec4(gn, z); return; }
 
             // The radius in pixels between its bounds, and in the world what that span is: the falloff is of the area actually searched.
             float pixelSize = 2.0 * uTan.y * z / uSize.y;
             float radiusPixels = clamp(uReach.x / pixelSize, uReach.z, max(uReach.y, uReach.z));
             float radius = radiusPixels * pixelSize;
+            float radiusSq = radius * radius;
+            float invFade = 1.0 / max(radius * (1.0 - uReach.w), 1e-4);
 
             // Half a turn: a slice searches both ways. The march's offset is decorrelated from the angle, or per-pixel noise becomes a pattern the blur keeps.
             float noise = ign(gl_FragCoord.xy + uMarch.w);
@@ -261,7 +270,7 @@ static class GtaoShaders
             for (int s = 0; s < slices; s++)
             {
                 float phi = (float(s) + noise) * GTAO_PI / float(slices);
-                sum += sliceVisibility(c, p, view, n, vec2(cos(phi), sin(phi)), radius, radiusPixels, jitter);
+                sum += sliceVisibility(c, p, view, n, vec2(cos(phi), sin(phi)), radius, radiusSq, invFade, radiusPixels, jitter);
             }
             float ao = sum.y > 1e-4 ? clamp(sum.x / sum.y, 0.0, 1.0) : 1.0;
             ao = mix(ao, 1.0, aoFillet);

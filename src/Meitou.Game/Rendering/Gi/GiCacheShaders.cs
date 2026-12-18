@@ -499,6 +499,19 @@ static class GiCacheShaders
         {
             uint slot = listed[gl_WorkGroupID.x], i = gl_LocalInvocationID.x;
             Cell cell = cells[slot];
+            uint seed = cacheMix(uint(cell.coord.x) * 73856093u ^ uint(cell.coord.y) * 19349663u ^ uint(cell.coord.z) * 83492791u ^ uint(cell.coord.w));
+            uint mask = uint(cell.normal.w);
+            // A cell traces every vFrame.w frames, its turn by its seed, and its subsets in the ring's order over its own turns: the ring is as long in time at any
+            // frame rate (GiCache.RingSeconds). A still scene's rays give the same light again, so tracing each cell every frame only shortens how fast a change of
+            // light is followed.
+            uint stride = max(vFrame.w, 1u), turn = (vFrame.x + seed % stride) / stride;
+            bool due = (vFrame.x + seed % stride) % stride == 0u;
+            // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat);
+            // when zooming out or turning fast brings thousands of new cells in at once, cap them to one subset so frame times stay smooth.
+            int initSubsets = gl_NumWorkGroups.x > 2048u ? 1 : {{GiCache.FirstSubsets}};
+            int subsets = bitCount(mask) < {{GiCache.FirstSubsets}} ? initSubsets : due ? 1 : 0;
+            if (subsets == 0 && i != 0u) return;
+
             uvec4 a = sums[slot * 2u], b = sums[slot * 2u + 1u];
             int level = cell.coord.w & 255, axis = cell.coord.w >> 8;
             float s = cellSize(level), count = max(float(a.w), 1.0);
@@ -522,46 +535,41 @@ static class GiCacheShaders
             // frame's farthest texel, which the upscaler's jitter moves from frame to frame: the rays left from a new place, a subset's light changed by over
             // GiCache.ChangeShare, the cell dropped its other subsets and blinked dark (docs/render-gi.md "Radiance cache").
             point += n * max(dot(n, frameMean - point), 0.0);
-            // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
-            vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
-            uint seed = cacheMix(uint(cell.coord.x) * 73856093u ^ uint(cell.coord.y) * 19349663u ^ uint(cell.coord.z) * 83492791u ^ uint(cell.coord.w));
-            vec2 shift = vec2(cacheMix(seed), cacheMix(seed ^ 0x68bc21ebu)) / 4294967296.0;
-            uint mask = uint(cell.normal.w);
-            // A cell traces every vFrame.w frames, its turn by its seed, and its subsets in the ring's order over its own turns: the ring is as long in time at any
-            // frame rate (GiCache.RingSeconds). A still scene's rays give the same light again, so tracing each cell every frame only shortens how fast a change of
-            // light is followed.
-            uint stride = max(vFrame.w, 1u), turn = (vFrame.x + seed % stride) / stride;
-            bool due = (vFrame.x + seed % stride) % stride == 0u;
-            // A new (or just changed) cell traces its first subsets at once (the ones before this turn's, which the turns after do not repeat);
-            // when zooming out or turning fast brings thousands of new cells in at once, cap them to one subset so frame times stay smooth.
-            int initSubsets = gl_NumWorkGroups.x > 2048u ? 1 : {{GiCache.FirstSubsets}};
-            int subsets = bitCount(mask) < {{GiCache.FirstSubsets}} ? initSubsets : due ? 1 : 0;
-            for (int j = 0; j < subsets; j++)
+            if (subsets > 0)
             {
-                uint k = ((stride == 1u ? vFrame.z : turn % RING) + RING - uint(j)) % RING;
-                vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
-                partial[i] = rayLight(world, dir, axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
-                barrier();
-                for (uint stride = gl_WorkGroupSize.x / 2u; stride > 0u; stride >>= 1u)
+                // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
+                vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
+                vec2 shift = vec2(cacheMix(seed), cacheMix(seed ^ 0x68bc21ebu)) / 4294967296.0;
+                for (int j = 0; j < subsets; j++)
                 {
-                    if (i < stride) partial[i] += partial[i + stride];
+                    uint k = ((stride == 1u ? vFrame.z : turn % RING) + RING - uint(j)) % RING;
+                    vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
+                    partial[i] = rayLight(world, dir, axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
+                    barrier();
+                    for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
+                    {
+                        if (i < step) partial[i] += partial[i + step];
+                        barrier();
+                    }
+                    if (i == 0u)
+                    {
+                        vec3 traced = partial[0] / float(gl_WorkGroupSize.x);
+                        if (subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
+                        ring[slot * RING + k] = packLight(traced);
+                    }
+                    mask |= 1u << k;
                     barrier();
                 }
-                if (i == 0u)
-                {
-                    vec3 traced = partial[0] / float(gl_WorkGroupSize.x);
-                    if (subsets == 1 && changed(unpackLight(ring[slot * RING + k]), traced, giDecode(cell.light.rgb), (mask & (1u << k)) != 0u)) mask = 0u;
-                    ring[slot * RING + k] = packLight(traced);
-                }
-                mask |= 1u << k;
-                barrier();
             }
             if (i != 0u) return;
-            vec3 total = vec3(0.0);
-            for (uint k = 0u; k < RING; k++)
-                if ((mask & (1u << k)) != 0u) total += unpackLight(ring[slot * RING + k]);
-            float valid = float(bitCount(mask));
-            cells[slot].light = vec4(giEncode(total / valid), valid / float(RING));
+            if (subsets > 0)
+            {
+                vec3 total = vec3(0.0);
+                for (uint k = 0u; k < RING; k++)
+                    if ((mask & (1u << k)) != 0u) total += unpackLight(ring[slot * RING + k]);
+                float valid = float(bitCount(mask));
+                cells[slot].light = vec4(giEncode(total / valid), valid / float(RING));
+            }
             cells[slot].point = vec4(point, min(kept + 1.0, 64.0));
             cells[slot].normal = vec4(normalSum, float(mask));
             sums[slot * 2u] = uvec4(0u);

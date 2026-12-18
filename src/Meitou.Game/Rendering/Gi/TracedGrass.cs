@@ -26,14 +26,14 @@ sealed unsafe class TracedGrass : IDisposable
     public const float MinRange = 1200;
 
     /// <summary>
-    /// The budget: structures built a frame.
+    /// The budget: structures built a frame (still bounded by <see cref="MaxBuildTriangles"/>).
     /// </summary>
-    internal const int MaxBuilds = 4;
+    internal const int MaxBuilds = 24;
 
     /// <summary>
     /// The budget: triangles built a frame.
     /// </summary>
-    internal const int MaxBuildTriangles = 600_000;
+    internal const int MaxBuildTriangles = 300_000;
 
     /// <summary>
     /// The budget: the frames an unused structure is kept.
@@ -243,6 +243,16 @@ sealed unsafe class TracedGrass : IDisposable
     int _cutsHash, _steadyCutsHash;
 
     /// <summary>
+    /// Memory budget for which <see cref="_steadyValid"/> was established (if budget grows later, previously deferred patches can now build).
+    /// </summary>
+    long _steadyBudget;
+
+    /// <summary>
+    /// Monotonic drop counter incremented whenever an entry is dropped or released, used by incremental <see cref="UpdateMap"/>.
+    /// </summary>
+    long _drops;
+
+    /// <summary>
     /// Last frame <see cref="Evict"/> scanned <see cref="_entries"/>.
     /// </summary>
     long _lastEvictFrame;
@@ -429,6 +439,21 @@ sealed unsafe class TracedGrass : IDisposable
     Vector2 _mapOrigin;
 
     /// <summary>
+    /// Widening, drop counter and entry count of the current incremental <see cref="Map"/>.
+    /// </summary>
+    float _mapWiden;
+
+    /// <summary>
+    /// See <see cref="_mapWiden"/>.
+    /// </summary>
+    long _mapDrops;
+
+    /// <summary>
+    /// See <see cref="_mapWiden"/>.
+    /// </summary>
+    int _mapEntryCount;
+
+    /// <summary>
     /// The largest sway of the frame's swaying patches.
     /// </summary>
     float _maxSway;
@@ -542,11 +567,25 @@ sealed unsafe class TracedGrass : IDisposable
         float originZ = MathF.Floor(_eye.Z / MapSnap) * MapSnap + MapSnap / 2 - half;
         var origin = new Vector2(originX, originZ);
         float widen = 2 * _maxSway + 1;
-        int setHash = 0;
-        foreach (var (entry, _, _, _) in _shown)
+        int setHash = 0, inMapCount = 0, newCount = 0;
+        var shownSpan = CollectionsMarshal.AsSpan(_shown);
+        for (int i = 0; i < shownSpan.Length; i++)
+        {
+            var entry = shownSpan[i].Entry;
             setHash ^= HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entry), entry.Built);
+            if (entry.InMap) inMapCount++;
+            else newCount++;
+        }
         int made = HashCode.Combine(origin, widen, _shown.Count, setHash);
         if (_mapReady && made == _mapKey) return;
+
+        bool incremental = _mapReady && _map is not null && origin == _mapOrigin && widen == _mapWiden
+            && _drops == _mapDrops && inMapCount == _mapEntryCount;
+        if (incremental && newCount == 0)
+        {
+            _mapKey = made;
+            return;
+        }
 
         _map ??= DeviceBuffer.Create(_ctx, (ulong)MapTexels * 4, BufferUse.Storage | BufferUse.TransferDst, "traced grass map");
         if (_mapPatches is null)
@@ -559,11 +598,18 @@ sealed unsafe class TracedGrass : IDisposable
             }
         }
 
+        if (!incremental)
+            foreach (var e in _entries.Values) e.InMap = false;
+
         var upload = _mapPatches[_ctx.Frame.Slot];
         var patches = new Span<MapPatch>(upload.Mapped, MaxInstances);
         int count = 0, most = 0;
-        foreach (var (entry, _, _, _) in _shown)
+        for (int i = 0; i < shownSpan.Length; i++)
         {
+            var entry = shownSpan[i].Entry;
+            if (incremental && entry.InMap) continue;
+
+            entry.InMap = true;
             int cards = (int)(entry.Vertices.Size / (VerticesPerQuad * 12));
             if (cards == 0 || count >= MaxInstances) continue;
             patches[count++] = new MapPatch
@@ -577,8 +623,11 @@ sealed unsafe class TracedGrass : IDisposable
 
         var cmd = (CommandList)open();
         cmd.Barrier(BarrierBatch.Full);   // the cards expanded this frame
-        cmd.FillBuffer(_map.Handle, 0, _map.Size, 0);
-        cmd.Barrier(BarrierBatch.Full);
+        if (!incremental)
+        {
+            cmd.FillBuffer(_map.Handle, 0, _map.Size, 0);
+            cmd.Barrier(BarrierBatch.Full);
+        }
         var parameters = new MapParams { Grid = new Vector4(origin, MapCell, MapSide), Extra = new Vector4(widen, MapOffset, 0, 0) };
         var mapInfo = new DescriptorBufferInfo(_ctx.Device.BufferAt(_map.Handle.Index), 0, _map.Size);
         var writes = stackalloc WriteDescriptorSet[3];
@@ -615,7 +664,8 @@ sealed unsafe class TracedGrass : IDisposable
         }
         cmd.Barrier(BarrierBatch.Full);
 
-        (_mapKey, _mapReady, _mapOrigin) = (made, true, origin);
+        (_mapKey, _mapReady, _mapOrigin, _mapWiden, _mapDrops, _mapEntryCount) =
+            (made, true, origin, widen, _drops, shownSpan.Length);
     }
 
     /// <summary>
@@ -677,6 +727,11 @@ sealed unsafe class TracedGrass : IDisposable
         /// The frame the patch was last shown.
         /// </summary>
         public long LastUsed;
+
+        /// <summary>
+        /// Whether this entry's cards are already recorded in the current <see cref="Map"/>.
+        /// </summary>
+        public bool InMap;
     }
 
     /// <summary>
@@ -828,7 +883,7 @@ sealed unsafe class TracedGrass : IDisposable
 
         bool patchesChanged = GatherPatches(foliage, eye);
         PrepareCuts(cuts);
-        if (patchesChanged || _cutsHash != _steadyCutsHash) _steadyValid = false;
+        if (patchesChanged || _cutsHash != _steadyCutsHash || _budget > _steadyBudget) _steadyValid = false;
 
         _swayed.Clear();
         CommandList? list = null;
@@ -865,6 +920,7 @@ sealed unsafe class TracedGrass : IDisposable
         _cachedEmitValid = false;
         _steadyValid = complete && !_patchesRising;
         _steadyCutsHash = _cutsHash;
+        _steadyBudget = _budget;
         SwayedTriangles = swayTriangles;
         MaybeEvict(frame);
     }
@@ -1125,6 +1181,7 @@ sealed unsafe class TracedGrass : IDisposable
         out bool complete)
     {
         int builds = 0, triangles = 0, swayTriangles = 0;
+        bool budgetFull = false;
         complete = true;
         float phase = foliage.RayGrassPhase;
         float pageSize = FoliageRenderer.RayGrassPageSize;
@@ -1136,7 +1193,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (_shown.Count >= MaxInstances) break;
 
             ref readonly var patch = ref patches[i];
-            var entry = Current(open, foliage, in patch, cuts, frame, ref builds, ref triangles, out bool pending);
+            var entry = Current(open, foliage, in patch, cuts, frame, ref builds, ref triangles, ref budgetFull, out bool pending);
             if (pending) complete = false;
             if (entry is null) continue;
 
@@ -1194,7 +1251,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// one, or none, until then).
     /// </summary>
     Entry? Current(Func<IGpuCommandList> open, FoliageRenderer foliage, in FoliageRenderer.RayGrassPatch patch, IReadOnlyList<InteriorMaskCut> cuts,
-        long frame, ref int builds, ref int triangles, out bool pending)
+        long frame, ref int builds, ref int triangles, ref bool budgetFull, out bool pending)
     {
         pending = false;
         int blades = Math.Min(patch.Blades, MaxBlades);
@@ -1211,13 +1268,15 @@ sealed unsafe class TracedGrass : IDisposable
             return entry;   // the old one holds until there is budget
         }
 
-        // At the memory's limit the nearest patches keep theirs: the patches come nearest first, so the farthest structure not yet asked for this
-        // frame goes for this one. Refused instead, a field of dense grass filled the memory and a patch walked up to stayed without shadows, flat,
-        // until the ones left behind aged out.
-        if (_bytes >= _budget && !MakeRoom(frame, patch.Distance))
+        // At the memory's limit the nearest patches keep theirs: the patches come nearest first, so once MakeRoom cannot evict anything for one
+        // patch, no further patch can evict anything either (avoid O(N^2) MakeRoom scans and keep steady state valid until eye/budget changes).
+        if (_bytes >= _budget)
         {
-            pending = true;
-            return entry;
+            if (budgetFull || !MakeRoom(frame, patch.Distance))
+            {
+                budgetFull = true;
+                return entry;
+            }
         }
 
         builds++;
@@ -1485,6 +1544,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// </summary>
     void Drop(object key, Entry entry)
     {
+        _drops++;
         _steadyValid = false;
         _cachedEmitValid = false;
         _bytes -= (long)(entry.Blas.Bytes + entry.Vertices.Size);
