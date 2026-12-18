@@ -1816,7 +1816,7 @@ static partial class WorldFrame
         if (texFb.ActiveThisFrame)
         {
             var cmd = f.Post.Context.BeginNative("texture feedback copy");
-            cmd.Order();
+            cmd.Barrier([new GpuDependency(Access.StorageWrite, Access.TransferSrc)]);
             texFb.RecordCopy(cmd);
             f.Post.Context.EndNative(cmd);
         }
