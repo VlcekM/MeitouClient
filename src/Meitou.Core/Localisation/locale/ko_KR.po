@@ -3886,9 +3886,6 @@ msgstr "물속 가시 거리 (Meitou, 게임 4000)"
 msgid "Water wave resolution"
 msgstr "파도 해상도"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "파도 해상도 (FFT 크기)"
-
 msgid "Weak punch reach"
 msgstr "약한 주먹 사거리"
 

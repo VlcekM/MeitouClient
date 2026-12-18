@@ -3987,9 +3987,6 @@ msgstr "纹理质量 0-4（游戏）"
 msgid "Water grid segments"
 msgstr "水面网格分段"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "水波分辨率（FFT 大小）"
-
 msgid "Reflection samples"
 msgstr "反射采样数"
 

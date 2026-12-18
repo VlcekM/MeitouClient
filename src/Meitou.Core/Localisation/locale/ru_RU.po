@@ -3886,9 +3886,6 @@ msgstr "Видимость сквозь воду (Meitou, в игре 4000)"
 msgid "Water wave resolution"
 msgstr "Разрешение волн воды"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Разрешение волн воды (размер FFT)"
-
 msgid "Weak punch reach"
 msgstr "Дальность слабого удара"
 

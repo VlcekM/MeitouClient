@@ -3133,9 +3133,6 @@ msgstr "Qualidade das texturas 0-4 (jogo)"
 msgid "Water grid segments"
 msgstr "Segmentos da grade da água"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Resolução das ondas (tamanho da FFT)"
-
 msgid "Reflection samples"
 msgstr "Amostras de reflexo"
 

@@ -137,7 +137,7 @@ static class LauncherSchema
         Multiplier(WorldFrame.ReflectionRangeSlider, 0.1f, 50, 0.6f),
         Graphics(WorldFrame.ReflectionSamplesSlider, 0, 3, 1, 2) with { Labels = ["Off", "2x", "4x", "8x"] },
         Graphics(WorldFrame.WaterGridSlider, 64, 1024, 64, WaterRenderer.DefaultGridSegments) with { Logarithmic = true },
-        Graphics(WorldFrame.WaterOceanSlider, 0, 2, 1, 2) with { Name = "Water wave resolution", Labels = ["64", "128", "256"] },
+        Graphics(WorldFrame.WaterOceanSlider, 0, 1, 1, 1) with { Labels = ["128", "256"] },
         Multiplier(WorldFrame.WaterClaritySlider, 0.25f, 8, 0.5f),
         Graphics(WorldFrame.FarWaterClaritySlider, 0, 1, 0.01f, 0.25f) with { Format = "0.00" },
         Graphics(WorldFrame.WaterClearDistanceSlider, 1000, 100000, 100, 10000) with { Logarithmic = true },

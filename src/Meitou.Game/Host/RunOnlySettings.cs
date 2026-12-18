@@ -21,7 +21,7 @@ static class RunOnlySettings
     static readonly (string Option, string[] Keys)[] OptionKeys =
     [
         ("--water-grid", [WorldFrame.WaterGridSlider]),
-        ("--water-ocean", [WorldFrame.WaterOceanSlider]),
+        ("--water-waves", [WorldFrame.WaterOceanSlider]),
         ("--reflection-samples", [WorldFrame.ReflectionSamplesSlider]),
         ("--fog", [WorldFrame.HazeDistanceSlider]),
         ("--material-distance", [WorldFrame.MaterialDistanceSlider]),

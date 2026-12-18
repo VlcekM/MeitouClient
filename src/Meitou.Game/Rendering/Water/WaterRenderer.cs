@@ -2997,6 +2997,9 @@ public sealed unsafe class WaterRenderer : IDisposable
     public void CaptureScene(GpuTexture sceneColour, GpuTexture? sceneDepth, float near, float far)
     {
         bool colour = NeedsRefraction(near), depth = sceneDepth is not null && NeedsDepth(near);
+        string? tmp = Environment.GetEnvironmentVariable("MEITOU_TMP_COPY"); // TMP
+        if (tmp is "none" or "depth") colour = false; // TMP
+        if (tmp is "none" or "colour") depth = false; // TMP
         if (!colour && !depth) return;
 
         var cmd = Gpu.BeginNative("water scene copy");

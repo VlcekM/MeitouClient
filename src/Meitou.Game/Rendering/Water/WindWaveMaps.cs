@@ -93,7 +93,7 @@ sealed class WindWaveMaps : IDisposable
     const float Fetch = 30000;
 
     /// <summary>
-    /// The default wave resolution (<c>--water-ocean</c>): WaveWorks' High, 256² per cascade.
+    /// The default wave resolution (<c>--water-waves</c>): WaveWorks' High, 256² per cascade.
     /// </summary>
     public const int DefaultSize = 256;
 
@@ -241,7 +241,7 @@ sealed class WindWaveMaps : IDisposable
     public Vector4 Uniform => new(Period * UnitsPerMetre, WindWavesParameters.CascadeScale, _whitecaps, Ready ? Size : 0);
 
     /// <summary>
-    /// The simulation for the wave resolution <paramref name="size"/> (64, 128 or 256) and its GPU kernels; the textures come with the first
+    /// The simulation for the wave resolution <paramref name="size"/> (128 or 256) and its GPU kernels; the textures come with the first
     /// <see cref="Record"/>.
     /// </summary>
     public WindWaveMaps(IGpuContext ctx, int size)

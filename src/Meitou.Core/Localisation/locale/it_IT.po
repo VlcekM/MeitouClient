@@ -3886,9 +3886,6 @@ msgstr "Distanza di visibilità nell'acqua (Meitou, gioco 4000)"
 msgid "Water wave resolution"
 msgstr "Risoluzione delle onde"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Risoluzione delle onde (dimensione FFT)"
-
 msgid "Weak punch reach"
 msgstr "Portata del pugno debole"
 

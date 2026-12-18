@@ -358,10 +358,10 @@ static partial class WorldFrame
         ObjectTextureQualitySlider = "Object & foliage texture quality";
 
     /// <summary>
-    /// The rows that were command-line options only (docs/launch-options.md); the water's grid and FFT size are made once with the water
+    /// The rows that were command-line options only (docs/launch-options.md); the water's grid and wave resolution are made once with the water
     /// (<c>Program</c> reads the saved ones before the world loads), the rest apply live. Their labels are the <c>meitou.user.json</c> keys.
     /// </summary>
-    public const string WaterGridSlider = "Water grid segments", WaterOceanSlider = "Water wave resolution (FFT size)",
+    public const string WaterGridSlider = "Water grid segments", WaterOceanSlider = "Water wave resolution",
         ReflectionSamplesSlider = "Reflection samples", HazeDistanceSlider = "Full haze distance",
         MaterialDistanceSlider = "Terrain material distance", ImpostorBudgetSlider = "Impostor memory budget (MB)";
 
@@ -955,18 +955,18 @@ static partial class WorldFrame
         }, "0", Text: v => (int)MathF.Round(v) is var i and > 0 ? $"{1 << i}x" : "off");
 
     /// <summary>
-    /// The Meitou water's grid segments and FFT size: made once with the water, so a new value takes effect at the next start (<c>Program</c> reads
+    /// The Meitou water's grid segments and wave resolution: made once with the water, so a new value takes effect at the next start (<c>Program</c> reads
     /// the saved ones before the world loads).
     /// </summary>
     internal static void AddWaterSizeSliders(List<Slider> sliders, WorldOptions options)
     {
         static int Segments(float v) => Math.Clamp((int)MathF.Round(v / 64) * 64, 64, 1024);
-        static int FftIndex(float v) => Math.Clamp((int)MathF.Round(v), 0, 2);
+        static int WaveSize(float v) => v >= 0.5f ? 256 : 128;
 
         sliders.Add(new Slider(WaterGridSlider, 64, 1024, () => options.WaterGrid, v => options.WaterGrid = Segments(v), "0", Logarithmic: true,
             Step: 64));
-        sliders.Add(new Slider(WaterOceanSlider, 0, 2, () => MathF.Log2(Math.Max(options.WaterOcean, 64) / 64f),
-            v => options.WaterOcean = 64 << FftIndex(v), "0", Text: v => (64 << FftIndex(v)).ToString(CultureInfo.InvariantCulture)));
+        sliders.Add(new Slider(WaterOceanSlider, 0, 1, () => options.WaterOcean >= 256 ? 1 : 0,
+            v => options.WaterOcean = WaveSize(v), "0", Text: v => WaveSize(v).ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>

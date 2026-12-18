@@ -3886,9 +3886,6 @@ msgstr "Sichtweite unter Wasser (Meitou, Spiel 4000)"
 msgid "Water wave resolution"
 msgstr "Auflösung der Wasserwellen"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Auflösung der Wasserwellen (FFT-Größe)"
-
 msgid "Weak punch reach"
 msgstr "Reichweite schwacher Schläge"
 

@@ -353,13 +353,10 @@ static class WorldGpuBuilder
         // The Meitou water's open waves, shore field and reflection are seam-neutral. Metal packs the two biome
         // parameter maps into one array and drops refraction (its scene copy is still Vulkan-only), which
         // leaves the Meitou fragment exactly at Metal's 16-sampler stage limit.
-        // Vulkan always makes the Meitou water, so the Faithful / Meitou switch can turn it on while the game runs; another backend makes
-        // it only when the run starts with it.
-        bool meitouWater = o.MeitouWater, makeMeitou = meitouWater || b.Context is GpuContext;
+        // Both waters are always made, so the Faithful / Meitou switch can change it while the game runs.
         gpu.Water = WaterRenderer.Create(b.Context, b.Install, b.Scene.Database!, b.Assets, gpu.Sky, messages, b.Scene.Coarse, o.WaterGrid,
-            o.WaterOcean,
-            b.Ready(source), makeMeitou, makeMeitou);
-        gpu.Water.Meitou = meitouWater;
+            o.WaterOcean, b.Ready(source), true, true);
+        gpu.Water.Meitou = o.MeitouWater;
 
         b.Step("reflections");
         gpu.Reflection = new ReflectionPass(b.Context)
