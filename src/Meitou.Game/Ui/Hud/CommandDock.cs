@@ -82,9 +82,9 @@ internal sealed class CommandDock
     const float StripGap = 6f;
 
     /// <summary>
-    /// The job queue's drag-to-reorder.
+    /// The job queue's drag-to-reorder, its rows keyed by job (a job's record equals another of the same type and site).
     /// </summary>
-    readonly JobRowDrag _jobDrag = new();
+    readonly QueueRowDrag<CharacterId, PermaJob> _jobDrag = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The tag naming a speed button's speed, drawn over the speed plate after the cached slice.
@@ -737,7 +737,7 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Starts the job queue's drag frame (<see cref="JobRowDrag.Begin"/>) and sends the move of a row let go somewhere new.
+    /// Starts the job queue's drag frame (<see cref="QueueRowDrag{TOwner, TRow}.Begin"/>) and sends the move of a row let go somewhere new.
     /// </summary>
     void BeginJobDrag(PlayerInterface player, CharacterSnapshot own, float top, float pitch, KitCanvas canvas)
     {
@@ -755,7 +755,7 @@ internal sealed class CommandDock
     {
         var jobs = own.Jobs;
         float pitch = rowH + rowGap;
-        if (_jobDrag.Target >= 0) DrawDropSlot(canvas, new UiRect(innerR.X, top + _jobDrag.Target * pitch, innerR.Width, rowH), s);
+        _jobDrag.DrawTargetSlot(canvas, innerR, top, pitch, rowH, s);
 
         for (int i = 0; i < jobs.Count; i++)
         {
@@ -778,18 +778,9 @@ internal sealed class CommandDock
         int i = _jobDrag.Lifted;
         if (i < 0 || i >= own.Jobs.Count) return;
 
-        float y = _jobDrag.LiftedY(canvas.Input, own.Jobs[i], top, innerR.Y, innerR.Y + innerR.Height - rowH);
-        float grow = 3f * s;
-        var rowR = new UiRect(innerR.X - grow, y, innerR.Width + grow * 2f, rowH);
-        canvas.Renderer.Shadow(rowR, 3f * s, 10f * s, 4f * s, canvas.Tokens.Shadow);
+        var rowR = _jobDrag.LiftedBox(canvas, own.Jobs[i], innerR, top, rowH, s);
         DrawJobRow(canvas, player, own, i, rowR, s, jobsEnabled, lifted: true);
     }
-
-    /// <summary>
-    /// Marks the slot the lifted job lands in: an empty recessed row with a faint brass rim.
-    /// </summary>
-    static void DrawDropSlot(KitCanvas canvas, UiRect r, float s) =>
-        canvas.Renderer.Rect(r, UiTokens.Rgba(10, 8, 7, 0.5f), 3f * s, canvas.Tokens.BrassLight with { W = 0.35f }, 1f * s);
 
     /// <summary>
     /// Draws the code mods' job panel buttons (<c>AddJobPanelButtons</c>) in one row at <paramref name="y"/>.
@@ -841,9 +832,9 @@ internal sealed class CommandDock
     static void DrawJobRowFill(KitCanvas canvas, UiRect rowR, float s, bool muted, bool stuck, bool lifted)
     {
         var fill = stuck ? canvas.Tokens.Bad with { W = lifted ? 0.85f : 0.55f }
-            : lifted ? UiTokens.Rgba(52, 44, 37, 0.97f)
+            : lifted ? MeitouPanelHelpers.LiftedRowFill
             : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
-        Vector4? rim = lifted ? canvas.Tokens.BrassLight with { W = 0.55f } : null;
+        Vector4? rim = lifted ? MeitouPanelHelpers.LiftedRowRim(canvas.Tokens) : null;
         canvas.Renderer.Rect(rowR, fill, 3f * s, rim, 1f * s);
     }
 

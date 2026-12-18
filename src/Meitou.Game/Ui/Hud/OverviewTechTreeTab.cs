@@ -136,9 +136,14 @@ internal sealed class OverviewTechTreeTab
     Vector2? _emptyPressAt;
 
     /// <summary>
-    /// Active queue reorder drag index (-1 when not dragging).
+    /// The research queue's drag-to-reorder, its rows keyed by research. A player has one research queue, so its owner never changes.
     /// </summary>
-    int _dragQueueIndex = -1;
+    readonly QueueRowDrag<int, string> _queueDrag = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The research queue's ids, the drag's row keys (refilled each frame).
+    /// </summary>
+    readonly List<string> _queueIds = [];
 
     /// <summary>
     /// Ancestor and descendant node sets for the currently highlighted node (reused across frames).
@@ -1021,85 +1026,154 @@ internal sealed class OverviewTechTreeTab
         float pad = 6f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
         int count = research.Queue.Count;
-
-        if (count == 0)
-        {
-            string msg = research.BenchLevel <= 0
-                ? Loc.Tr("You currently have no research facilities. Build a research bench and assign someone to work there.")
-                : Loc.Tr("No research queued. Double-click an available parchment node or use Queue Research.");
-            canvas.Renderer.DrawWrappedText(msg, innerR.X + 6f * s, innerR.Y + 8f * s, innerR.Width - 12f * s, 11.5f * s,
-                research.BenchLevel <= 0 ? canvas.Tokens.BadBright : canvas.Tokens.GreyedBright, 1.5f * s);
-            _dragQueueIndex = -1;
-            return;
-        }
-
         float rowH = 26f * s, rowGap = 4f * s;
         float contentH = count * (rowH + rowGap);
         ulong scrollId = KitMotion.Id(0x78C0u);
         float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
+        float top = innerR.Y - scroll;
+        bool dragged = _queueDrag.Lifted >= 0;
+        BeginQueueDrag(canvas, player, QueueIds(research), top, rowH + rowGap);
+
+        if (count == 0)
+        {
+            DrawEmptyQueue(canvas, research, innerR, s);
+            return;
+        }
 
         canvas.Renderer.PushClip(innerR);
-        float y = innerR.Y - scroll;
-        int dropTarget = -1;
-        for (int i = 0; i < count; i++)
-        {
-            var (qid, qname, progress, hours) = research.Queue[i];
-            var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
-            if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
-            {
-                bool active = i == 0;
-                var bg = active ? UiTokens.Rgba(42, 35, 28, 0.88f) : UiTokens.Rgba(24, 20, 18, 0.74f);
-                var border = _dragQueueIndex == i ? canvas.Tokens.BrassLight : canvas.Tokens.PlateRimSoft;
-                canvas.Renderer.Rect(rowR, bg, 3f * s, border, 1f);
-
-                if (progress > 0.005f)
-                {
-                    var barR = new UiRect(rowR.X + 2f, rowR.Y + rowR.Height - 3.5f * s, (rowR.Width - 4f) * Math.Clamp(progress, 0f, 1f), 2.5f * s);
-                    canvas.Renderer.Rect(barR, canvas.Tokens.Good, 1f * s);
-                }
-
-                var hitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
-                var (_, pressed, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x78D0u, i), hitR, silent: true);
-                if (pressed && _dragQueueIndex < 0) _dragQueueIndex = i;
-                if (clicked) JumpToNode(research.Tree, qid);
-                if (_dragQueueIndex >= 0 && canvas.Input.PointerIn(rowR)) dropTarget = i;
-
-                float px = 11.5f * s;
-                float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-                string timeText = ProductionWindows.ResearchTime(hours, progress, research.Rate, false);
-                float timeW = canvas.Renderer.MeasureText(timeText, 10.5f * s);
-                float rightBtns = 44f * s;
-                float nameMaxW = MathF.Max(20f, rowR.Width - rightBtns - timeW - 14f * s);
-                string fitted = canvas.Renderer.FitText(qname, nameMaxW, px);
-                canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, ty, px, active ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
-                canvas.Renderer.DrawText(timeText, rowR.X + rowR.Width - rightBtns - timeW - 4f * s, ty, 10.5f * s, canvas.Tokens.GreyedBright);
-
-                float miniW = 17f * s, miniH = 18f * s;
-                float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
-                if (i > 0)
-                {
-                    var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
-                    if (canvas.ForgedButton(KitMotion.Id(0x78E0u, i), upR, "^", fontSize: 10f, uppercase: false))
-                        player.Say(new MoveResearch(qid, research.Queue[i - 1].Id) { Tick = player.Session.CommandTick });
-                }
-
-                var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
-                if (canvas.ForgedButton(KitMotion.Id(0x78F0u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false))
-                    player.Say(new CancelResearch(qid) { Tick = player.Session.CommandTick });
-            }
-
-            y += rowH + rowGap;
-        }
-
-        if (_dragQueueIndex >= 0 && !canvas.Input.LeftDown)
-        {
-            if (dropTarget >= 0 && dropTarget != _dragQueueIndex && _dragQueueIndex < count && dropTarget < count)
-                player.Say(new MoveResearch(research.Queue[_dragQueueIndex].Id, research.Queue[dropTarget].Id) { Tick = player.Session.CommandTick });
-            _dragQueueIndex = -1;
-        }
-
+        DrawQueueRows(canvas, player, research, innerR, top, rowH, rowGap, s, dragged);
         canvas.Renderer.PopClip();
+
+        DrawLiftedQueueRow(canvas, player, research, innerR, top, rowH, s, dragged);
         canvas.Scrollbar(scrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// The drag's row keys for <paramref name="research"/>'s queue: its ids.
+    /// </summary>
+    List<string> QueueIds(ResearchSnapshot research)
+    {
+        _queueIds.Clear();
+        for (int i = 0; i < research.Queue.Count; i++) _queueIds.Add(research.Queue[i].Id);
+
+        return _queueIds;
+    }
+
+    /// <summary>
+    /// Starts the queue's drag frame (<see cref="QueueRowDrag{TOwner, TRow}.Begin"/>) and sends the move of a row let go somewhere new: the
+    /// research onto the one in its landing slot.
+    /// </summary>
+    void BeginQueueDrag(KitCanvas canvas, PlayerInterface player, List<string> ids, float top, float pitch)
+    {
+        if (_queueDrag.Begin(canvas, 0, ids, top, pitch) is not { } move) return;
+
+        player.Say(new MoveResearch(ids[move.From], ids[move.To]) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// The empty queue's note: no research bench, or how to queue research.
+    /// </summary>
+    static void DrawEmptyQueue(KitCanvas canvas, ResearchSnapshot research, UiRect innerR, float s)
+    {
+        string msg = research.BenchLevel <= 0
+            ? Loc.Tr("You currently have no research facilities. Build a research bench and assign someone to work there.")
+            : Loc.Tr("No research queued. Double-click an available parchment node or use Queue Research.");
+        canvas.Renderer.DrawWrappedText(msg, innerR.X + 6f * s, innerR.Y + 8f * s, innerR.Width - 12f * s, 11.5f * s,
+            research.BenchLevel <= 0 ? canvas.Tokens.BadBright : canvas.Tokens.GreyedBright, 1.5f * s);
+    }
+
+    /// <summary>
+    /// Draws the queue's rows from <paramref name="top"/>, each gliding to its slot, the lifted one left for <see cref="DrawLiftedQueueRow"/> and
+    /// its landing slot marked. A row let go after a drag (<paramref name="dragged"/>) does not take the release as a click.
+    /// </summary>
+    void DrawQueueRows(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect innerR, float top, float rowH, float rowGap,
+        float s, bool dragged)
+    {
+        float pitch = rowH + rowGap;
+        _queueDrag.DrawTargetSlot(canvas, innerR, top, pitch, rowH, s);
+
+        for (int i = 0; i < _queueIds.Count; i++)
+        {
+            if (i == _queueDrag.Lifted) continue;
+
+            var rowR = new UiRect(innerR.X, _queueDrag.RowY(canvas.Motion, i, _queueIds[i], top, pitch), innerR.Width, rowH);
+            if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
+                DrawQueueRow(canvas, player, research, i, rowR, s, lifted: false, dragged);
+        }
+
+        _queueDrag.End(_queueIds);
+    }
+
+    /// <summary>
+    /// Draws the lifted queue row under the pointer, over the well's clip.
+    /// </summary>
+    void DrawLiftedQueueRow(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect innerR, float top, float rowH, float s,
+        bool dragged)
+    {
+        int i = _queueDrag.Lifted;
+        if (i < 0 || i >= _queueIds.Count) return;
+
+        var rowR = _queueDrag.LiftedBox(canvas, _queueIds[i], innerR, top, rowH, s);
+        DrawQueueRow(canvas, player, research, i, rowR, s, lifted: true, dragged);
+    }
+
+    /// <summary>
+    /// Draws queue row <paramref name="i"/> in <paramref name="rowR"/>: name, time left and progress, its drag handle (a click jumps to its node,
+    /// unless it ends a drag: <paramref name="dragged"/>), and its raise-priority and cancel buttons. A <paramref name="lifted"/> row is lighter
+    /// with a brass rim.
+    /// </summary>
+    void DrawQueueRow(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, int i, UiRect rowR, float s, bool lifted, bool dragged)
+    {
+        var (qid, qname, progress, hours) = research.Queue[i];
+        bool active = i == 0;
+        var bg = lifted ? MeitouPanelHelpers.LiftedRowFill
+            : active ? UiTokens.Rgba(42, 35, 28, 0.88f)
+            : UiTokens.Rgba(24, 20, 18, 0.74f);
+        var border = lifted ? MeitouPanelHelpers.LiftedRowRim(canvas.Tokens) : canvas.Tokens.PlateRimSoft;
+        canvas.Renderer.Rect(rowR, bg, 3f * s, border, 1f);
+
+        if (progress > 0.005f)
+        {
+            var barR = new UiRect(rowR.X + 2f, rowR.Y + rowR.Height - 3.5f * s, (rowR.Width - 4f) * Math.Clamp(progress, 0f, 1f), 2.5f * s);
+            canvas.Renderer.Rect(barR, canvas.Tokens.Good, 1f * s);
+        }
+
+        var hitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
+        var (_, pressed, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x78D0u, i), hitR, silent: true);
+        _queueDrag.Hold(i, pressed, canvas.Input.Pointer.Y, rowR.Y);
+        if (clicked && !dragged) JumpToNode(research.Tree, qid);
+
+        float px = 11.5f * s;
+        float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        string timeText = ProductionWindows.ResearchTime(hours, progress, research.Rate, false);
+        float timeW = canvas.Renderer.MeasureText(timeText, 10.5f * s);
+        float rightBtns = 44f * s;
+        float nameMaxW = MathF.Max(20f, rowR.Width - rightBtns - timeW - 14f * s);
+        string fitted = canvas.Renderer.FitText(qname, nameMaxW, px);
+        canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, ty, px, active ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+        canvas.Renderer.DrawText(timeText, rowR.X + rowR.Width - rightBtns - timeW - 4f * s, ty, 10.5f * s, canvas.Tokens.GreyedBright);
+
+        DrawQueueRowButtons(canvas, player, research, i, rowR, s);
+    }
+
+    /// <summary>
+    /// Draws queue row <paramref name="i"/>'s raise-priority (not on the first row) and cancel buttons.
+    /// </summary>
+    static void DrawQueueRowButtons(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, int i, UiRect rowR, float s)
+    {
+        string qid = research.Queue[i].Id;
+        float miniW = 17f * s, miniH = 18f * s;
+        float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
+        if (i > 0)
+        {
+            var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
+            if (canvas.ForgedButton(KitMotion.Id(0x78E0u, i), upR, "^", fontSize: 10f, uppercase: false))
+                player.Say(new MoveResearch(qid, research.Queue[i - 1].Id) { Tick = player.Session.CommandTick });
+        }
+
+        var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
+        if (canvas.ForgedButton(KitMotion.Id(0x78F0u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false))
+            player.Say(new CancelResearch(qid) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

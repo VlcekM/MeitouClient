@@ -91,8 +91,9 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     play-speed button's live speed above it while it is hovered, and above the newly chosen one whenever the speed changes (click, key or
     other) for 1.5 s, then fades out over 0.4 s; the pause button has none. It takes no input and is drawn after the dock's cached slice.
     Job queue: every row is drawn alike (the top one is not marked); a job the jobs switch turns off is muted. A grip of six dots at each row's
-    left marks it draggable (`JobRowDrag`): a row held and moved 4 px lifts under the pointer (wider, lighter, brass rim, shadow), the others
-    slide aside and renumber to open its landing slot (a recessed rim), and the dropped order holds until the snapshot shows the move. A job the character would take
+    left marks it draggable (`QueueRowDrag`, shared with the Overview's Crafting and Research queues, #2817): a row held and moved 4 px lifts under
+    the pointer (wider, lighter, brass rim, shadow), the others slide aside and renumber to open its landing slot (a recessed rim), and the dropped
+    order holds until the snapshot shows the move (at most 1.5 s: a refused move glides back). A job the character would take
     up but cannot run is stuck: a muted red row with a "no" sign (ring and diagonal) before its buttons, its cause on hover ("Unable to
     complete action: ..."). The cause is set where the job pass decides the job cannot run (`ProductionSystem.Runnable` / `Blocked` and their
     steps; kept by `DecisionSystem`'s full job walk) and published as `CharacterSnapshot.JobsStuck` (`JobStuck`, `JobStuckMarks`): building
