@@ -318,7 +318,7 @@ static class Program
     /// </summary>
     static int SavedQualityPreset(UserConfig config, string[] args)
     {
-        if (args.Any(a => a is "--meitou" or "--faithful")) return -1;
+        if (RunOnlySettings.SwitchesOnCommandLine(args)) return -1;
 
         int preset = Array.IndexOf(Settings.QualityTiers.PresetNames, config.GraphicsPreset);
         return preset is >= 0 and < Settings.QualityTiers.CustomPreset ? preset : -1;

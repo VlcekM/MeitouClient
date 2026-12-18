@@ -542,10 +542,16 @@ static partial class WorldFrame
     };
 
     /// <summary>
-    /// The switches the <see cref="ChoiceSliders"/> replace on screen.
+    /// The switches the <see cref="ChoiceSliders"/> replace on screen, two per choice in the choices' order (<see cref="ChoiceOf"/>).
     /// </summary>
     public static readonly string[] ChoiceDrivenSwitches =
         ["Shadows", "Traced sun shadows", "Ambient occlusion", "Ground-truth occlusion", "Indirect light", "Hybrid GI"];
+
+    /// <summary>
+    /// The <see cref="ChoiceSliders"/> row standing for the switch labelled <paramref name="label"/>; null for a switch no choice stands for.
+    /// </summary>
+    internal static string? ChoiceOf(string label) =>
+        Array.IndexOf(ChoiceDrivenSwitches, label) is var i and >= 0 ? ChoiceSliders[i / 2] : null;
 
     /// <summary>
     /// The weather particles slider's position for the renderer's state: 0 off, 1 quarter, 2 half, 3 by sprite size (auto), 4 full size.
