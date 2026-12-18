@@ -2150,7 +2150,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.BuilderCounter++;
         float scaled = amount * Settings.BuildingSpeed * _constants.BuildSpeed * Falloff[Math.Min(k, CounterCap)];
         if (Data(site.Record) is { IsDoor: true }) scaled *= DoorWorkFactor;   // the door byte (+0x1a0) of a DoorStuff building, FUN_1405595a0
-        site.Progress = world.Players.OfCharacter(cold) is { FastBuild: true } ? FastBuildProgress(site, dt)
+        site.Progress = world.Players.OfCharacter(cold) is { FastBuild: true } ? FastBuildProgress(world, site, dt)
             : site.Rate > 0 ? site.Progress + site.Rate * scaled
             : site.Target;
         if (site.Progress > 0) SetBroken(world, site, false);
@@ -2167,21 +2167,29 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The site's progress after a tick of build work with the debug "1s build" (<see cref="PlayerFaction.FastBuild"/>): the whole target in
-    /// <see cref="DebugCheats.FastWorkSeconds"/>, an unfinished site no further than its delivered materials.
+    /// <see cref="DebugCheats.FastWorkSeconds"/>, an unfinished site no further than its delivered materials (all of it with "Free building").
     /// </summary>
-    static float FastBuildProgress(BuildSite site, float dt)
+    static float FastBuildProgress(World world, BuildSite site, float dt)
     {
         float next = site.Progress + site.Target * dt / DebugCheats.FastWorkSeconds;
-        float cap = site.Complete ? site.Target : MathF.Max(site.Progress, site.Deliverable);
+        float cap = site.Complete || FreeBuild(world, site) ? site.Target : MathF.Max(site.Progress, site.Deliverable);
         return MathF.Min(next, cap);
     }
 
     /// <summary>
     /// Whether a builder at the site waits for materials (<see cref="BuildSite.Stalled"/>). With <see cref="World.CoveredUpgradeFix"/> (Meitou fix,
     /// #1786) an unfinished site with every material delivered is not: an upgrade to a record that needs no more than was delivered keeps its
-    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing").
+    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing"). Nor is a site of a
+    /// faction with the debug "Free building" on (<see cref="FreeBuild"/>).
     /// </summary>
-    static bool Stalled(World world, BuildSite site) => site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target);
+    static bool Stalled(World world, BuildSite site) =>
+        site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target) && !FreeBuild(world, site);
+
+    /// <summary>
+    /// Whether the site's owner has the debug "Free building" on (<see cref="PlayerFaction.FreeBuild"/>): its build work needs no materials, so
+    /// nothing is fetched or used and a dismantle gives back only what was delivered before.
+    /// </summary>
+    static bool FreeBuild(World world, BuildSite site) => world.Players.Of(site.Owner) is { FreeBuild: true };
 
     /// <summary>
     /// Completes the site: whole, standing, its attached pieces and machine following; the player is told of an own one.

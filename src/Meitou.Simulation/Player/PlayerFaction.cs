@@ -195,6 +195,12 @@ public sealed class PlayerFaction
     public bool FastCraft { get; set; }
 
     /// <summary>
+    /// The debug "Free building" is on: the faction's sites need no materials, its builders raise them without fetching any
+    /// (<see cref="Construction.ConstructionSystem"/>'s stall check). Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool FreeBuild { get; set; }
+
+    /// <summary>
     /// The debug guard is on (<see cref="DebugGuard"/>): kills hostiles within <see cref="GuardRadius"/> of the lead and heals the player's
     /// characters. Not saved: a loaded game starts with it off.
     /// </summary>

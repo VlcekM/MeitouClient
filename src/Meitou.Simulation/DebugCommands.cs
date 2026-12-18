@@ -132,6 +132,11 @@ public sealed record DebugFastBuild(bool On) : DebugCommand;
 public sealed record DebugFastCraft(bool On) : DebugCommand;
 
 /// <summary>
+/// Turns the debug "Free building" on or off (<see cref="PlayerState.FreeBuild"/>): while on, the faction's sites need no materials.
+/// </summary>
+public sealed record DebugFreeBuild(bool On) : DebugCommand;
+
+/// <summary>
 /// Discovers every placed town (not nests) for the giving seat's faction, as reading a map does: each new one is marked recently discovered.
 /// </summary>
 public sealed record DebugDiscoverTowns : DebugCommand;
@@ -1111,6 +1116,9 @@ static class DebugCheats
                 break;
             case DebugFastCraft fastCraft:
                 faction.FastCraft = fastCraft.On;
+                break;
+            case DebugFreeBuild freeBuild:
+                faction.FreeBuild = freeBuild.On;
                 break;
             case DebugGigachadmode chad:
                 (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);

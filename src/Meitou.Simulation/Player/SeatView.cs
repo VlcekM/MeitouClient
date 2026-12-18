@@ -137,6 +137,11 @@ public sealed record SeatView
     public bool FastCraft { get; init; }
 
     /// <summary>
+    /// Debug: building needs no materials (<see cref="PlayerFaction.FreeBuild"/>).
+    /// </summary>
+    public bool FreeBuild { get; init; }
+
+    /// <summary>
     /// Debug: guard mode (<see cref="PlayerFaction.Guard"/>), its radius and whether it guards animals.
     /// </summary>
     public bool Guard { get; init; }
@@ -194,6 +199,7 @@ public sealed record SeatView
             NoStumble = faction.NoStumble,
             FastBuild = faction.FastBuild,
             FastCraft = faction.FastCraft,
+            FreeBuild = faction.FreeBuild,
             Guard = faction.Guard,
             GuardRadius = faction.GuardRadius,
             GuardAnimals = faction.GuardAnimals,
