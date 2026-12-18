@@ -340,8 +340,8 @@ public static class SaveImport
     }
 
     /// <summary>
-    /// Cuts the clans' sidecar down to what the import ticks keep: world-tied slave owners, squad memories and wild camps always clear; buildings,
-    /// research and relations follow their ticks.
+    /// Cuts the clans' sidecar down to what the import ticks keep: world-tied slave owners, squad memories, contracts and wild camps always clear;
+    /// buildings, research and relations follow their ticks.
     /// </summary>
     static void FilterClans(SaveGame game, ImportOptions options)
     {
@@ -350,6 +350,7 @@ public static class SaveImport
         clans.SlaveOwners.Clear();
         clans.DialogueLocks.Clear();
         clans.Memory.Clear();
+        clans.Contracts.Clear();
         bool keepBuildings = (options & ImportOptions.Buildings) != 0;
         bool keepResearch = (options & ImportOptions.Research) != 0;
         bool keepRelations = (options & ImportOptions.Relations) != 0;

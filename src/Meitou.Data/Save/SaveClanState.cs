@@ -104,6 +104,13 @@ public readonly record struct SaveClanMemory(string Platoon, string Clan, bool H
 public readonly record struct SaveClanDialogueLock(Hand Character, string Clan, string Dialogue, bool Locked);
 
 /// <summary>
+/// A contract's mission character that is a clan's (a squad hired by a clan character): the platoon's record id in the original's files, the key the
+/// original writes the handle under (<c>mission target</c> or <c>mission employer</c>) and the clan character's handle. The original's files cannot
+/// name the clan's character, so the contract's character is kept here.
+/// </summary>
+public readonly record struct SaveClanContract(string Platoon, string Key, Hand Character);
+
+/// <summary>
 /// A camp or nest a clan knows: its wild site, TOWN record and the knowledge flags (<c>TownKnowledge</c>).
 /// </summary>
 public readonly record struct SaveClanCamp(int Site, string Town, int Flags);
@@ -330,6 +337,24 @@ static class ClanStateJson
         if (clans.HaulReaches.Count > 0) WriteHaulReaches(w, clans.HaulReaches);
         if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
         if (clans.DialogueLocks.Count > 0) WriteDialogueLocks(w, clans.DialogueLocks);
+        if (clans.Contracts.Count > 0) WriteContracts(w, clans.Contracts);
+    }
+
+    /// <summary>
+    /// The contracts' clan characters, by platoon record id and key.
+    /// </summary>
+    static void WriteContracts(Utf8JsonWriter w, List<SaveClanContract> contracts)
+    {
+        w.WriteStartArray("contracts");
+        foreach (var c in contracts)
+        {
+            w.WriteStartObject();
+            w.WriteString("platoon", c.Platoon);
+            w.WriteString("key", c.Key);
+            WriteHand(w, "character", c.Character);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -637,6 +662,15 @@ static class ClanStateJson
 
             bool locked = item.TryGetProperty("locked", out var flag) && flag.ValueKind == JsonValueKind.True;
             clans.DialogueLocks.Add(new SaveClanDialogueLock(character, clan, dialogue, locked));
+        }
+
+        foreach (var item in SaveClans.Items(root, "contracts"))
+        {
+            if (SaveClans.Text(item, "platoon") is not { Length: > 0 } platoon
+                || SaveClans.Text(item, "key") is not { Length: > 0 } key
+                || ReadHand(item, "character") is not { IsNull: false } character) continue;
+
+            clans.Contracts.Add(new SaveClanContract(platoon, key, character));
         }
     }
 

@@ -225,6 +225,12 @@ internal static class NavInteriors
         p < m.ExteriorCount && SeedPruner.Narrow(m.Vertices, m.Polygons, m.Neighbours, p, k);
 
     /// <summary>
+    /// The polygons of <paramref name="polys"/> that the pruning cut off beside kept ground: not kept, with a kept neighbour (behind a narrow edge).
+    /// </summary>
+    static List<int> CutOff(IEnumerable<int> polys, List<bool> kept, List<int[]> neighbours) =>
+        [.. polys.Where(p => !kept[p] && neighbours[p].Any(n => n >= 0 && kept[n]))];
+
+    /// <summary>
     /// Links the door polygons of one interior (polygons [first, first + count)) to the exterior's door polygons of the same door, or a doorless one
     /// (and any separate doorless component of a doored interior) along its hull.
     /// </summary>
@@ -255,7 +261,7 @@ internal static class NavInteriors
             var ofDoor = Enumerable.Range(0, exteriorCount).Where(p => areas[p] == NavArea.Door && doorOf[p] == door).ToList();
             var outside = ofDoor.Where(p => kept[p]).ToList();
             var pruned = ofDoor.Where(p => !kept[p]).ToList();
-            var cutOff = pruned.Where(p => neighbours[p].Any(n => n >= 0 && kept[n])).ToList();
+            var cutOff = CutOff(pruned, kept, neighbours);
             join.JoinDoor(inside, outside, cutOff, pruned, doorIds[door]);
         }
 
@@ -383,10 +389,10 @@ internal static class NavInteriors
     {
         /// <summary>
         /// Links the interior's polygons of one door to the exterior: to the exterior's polygons of the same door, else to those the pruning cut
-        /// off (<paramref name="cutOff"/>: not kept, beside a kept polygon), else along the hull's edge round the doorway, else from the door's
-        /// approach, else, when the zone keeps none of them, to the door's pruned exterior polygons (<paramref name="pruned"/>,
-        /// <see cref="JoinFromNextZone"/>). A step ends the search only when it links one of the door's polygons the interior's own pruning kept
-        /// (<see cref="KeptOrAll"/>).
+        /// off (<paramref name="cutOff"/>: not kept, beside a kept polygon), else along the hull's edge round the doorway (and to the ground cut off
+        /// beside the kept ground there when the kept ground meets it under a portal's width), else from the door's approach, else, when the zone
+        /// keeps none of them, to the door's pruned exterior polygons (<paramref name="pruned"/>, <see cref="JoinFromNextZone"/>). A step ends the
+        /// search only when it links one of the door's polygons the interior's own pruning kept (<see cref="KeptOrAll"/>).
         /// </summary>
         public void JoinDoor(List<int> inside, List<int> outside, List<int> cutOff, List<int> pruned, string doorId)
         {
@@ -420,7 +426,19 @@ internal static class NavInteriors
             lo -= new Vector2(JoinDistance);
             hi += new Vector2(JoinDistance);
             var near = Near(lo, hi);
-            if (Link(Doorway(inside, openInside, lo, hi), OpenEdges(near), $"{doorId} (doorway edge)", counted) + behind > 0) return;
+            var doorway = Doorway(inside, openInside, lo, hi);
+            int edge = Link(doorway, OpenEdges(near), $"{doorId} (doorway edge)", out float edgeWidth, counted);
+
+            // The kept ground can meet that edge under a portal's width while the rest of the ground outside it is cut off from it by narrow
+            // edges, the same split as a landing behind a narrow edge: so the ground in the box cut off beside the kept ground is joined too, and
+            // the carry keeps it (Observed, issue #2884: the L-House 13-rebirth-INGAME, zone 18.35, whose outside ground at its 16.6-long doorway
+            // edge was cut into a kept piece meeting it over 7.2 and two pieces behind edges of 8.2 and 4.5).
+            if (edge > 0 && edgeWidth < SeedPruner.MinPortalWidth)
+            {
+                var cutBeside = CutOff(Near(lo, hi, keptOnly: false).Where(q => areas[q] != NavArea.Door), kept, neighbours);
+                edge += Link(doorway, OpenEdges(cutBeside), $"{doorId} (doorway edge behind a narrow edge)", counted);
+            }
+            if (edge + behind > 0) return;
 
             // A raised sill reached by steps that cross the hull: the steps' upper part is the interior's (joined to the door polygons), the lower
             // part the exterior's, and the two meet on the hull's edge below the door (Observed: 29- and 27-rebirth-INGAME, zone 18.35). So the

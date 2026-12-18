@@ -34,8 +34,9 @@ public sealed partial class ProductionSystem
     /// What an operator standing at <paramref name="at"/> by its machine does before working; true when it set off for a storage or a machine that
     /// takes its output. <paramref name="autoHaul"/> (row 152, whose plan is 93 at a storage, docs/game/ai-tasks.md "Finished tests") takes an output
     /// that holds any, not only a full one, takes any carried output there and fetches no input (its 124 companion's work).
+    /// <paramref name="fillOnly"/> (a "Hauling to" hauler at a machine it fills, <see cref="FillsInputs"/>) takes none of the machine's output.
     /// </summary>
-    bool StartHaul(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul = false)
+    bool StartHaul(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul = false, bool fillOnly = false)
     {
         if (cold.Inventory is not { } inv) return false;
 
@@ -54,8 +55,8 @@ public sealed partial class ProductionSystem
             return Go(cold, carriedInto, null);
         }
 
-        bool took = TakeFullOutput(world, cold, inv, at, site, m, autoHaul, reach);
-        took |= TakeFullBench(world, cold, inv, at, site, m, reach);
+        bool took = !fillOnly && TakeFullOutput(world, cold, inv, at, site, m, autoHaul, reach);
+        took |= !fillOnly && TakeFullBench(world, cold, inv, at, site, m, reach);
         changed |= took;
         if (changed) world.Machines.Touch();
 

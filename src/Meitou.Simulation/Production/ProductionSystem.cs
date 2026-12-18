@@ -717,7 +717,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
         if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
             return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
-        if (cold.OperateSite == id) return OrderCheck.Run;
+        if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators)
             return OrderCheck.Blocked($"{world.ShownName("place", site.Record, site.Name)} is already in use.", posted: true);
@@ -768,11 +768,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 break;
             default:
                 string? targetSite = CanonicalSiteOf(world, order.Site);
-                if (table.Cold(slot)!.OperateSite != targetSite)
+                if (!AlreadyOperates(world, table.Cold(slot)!, targetSite))
                     TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, order.Row, TaskSource.Order) { Site = targetSite });
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// Whether the character already operates <paramref name="site"/> (<see cref="OperatesAt"/>), so an operate order there keeps its task; one
+    /// only filling the machine on its "Hauling to" job starts to operate it.
+    /// </summary>
+    static bool AlreadyOperates(World world, CharacterCold cold, string? site)
+    {
+        if (site is null || world.Machines.Find(site) is not { } m) return cold.OperateSite == site;
+
+        return OperatesAt(cold, site, m);
     }
 
     /// <summary>
@@ -935,10 +946,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var table = world.Characters;
         var dummy = DummyAt(world, site);
+        var m = world.Machines.Find(site);
         int n = 0;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy)) n++;
+            if (table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy, m)) n++;
         }
 
         return n;
@@ -952,14 +964,26 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         world.Fixtures.Find(site) is { Kind: Locks.FixtureKind.Training } f ? f : null;
 
     /// <summary>
-    /// Whether a living character counts as an operator of <paramref name="site"/> (<see cref="OperatorsOf"/>): on the operate task for it, posted
-    /// there, or pretend-operating <paramref name="dummy"/> (<see cref="DummyAt"/>).
+    /// Whether a living character counts as an operator of <paramref name="site"/> (<see cref="OperatorsOf"/>): working it on the operate task
+    /// (<see cref="OnOperateTask"/>), posted there, or pretend-operating <paramref name="dummy"/> (<see cref="DummyAt"/>).
     /// </summary>
-    static bool Operates(in CharacterHot n, CharacterCold cold, string site, Locks.Fixture? dummy)
+    static bool Operates(in CharacterHot n, CharacterCold cold, string site, Locks.Fixture? dummy, Machine? m)
     {
-        bool job = n.Task == (byte)CharacterTask.Operate && cold.OperateSite == site;
-        return job || cold.Ai?.WorkPost?.RuntimeKey == site || dummy is not null && PretendsAt(in n, cold, dummy);
+        return OnOperateTask(in n, cold, site, m) || cold.Ai?.WorkPost?.RuntimeKey == site || dummy is not null && PretendsAt(in n, cold, dummy);
     }
+
+    /// <summary>
+    /// Whether a character on the operate task works machine <paramref name="m"/> at <paramref name="site"/> (<see cref="OperatesAt"/>); null
+    /// <paramref name="m"/>: a site with no machine record, such as a seat's.
+    /// </summary>
+    static bool OnOperateTask(in CharacterHot n, CharacterCold cold, string site, Machine? m) =>
+        n.Task == (byte)CharacterTask.Operate && (m is null ? cold.OperateSite == site : OperatesAt(cold, site, m));
+
+    /// <summary>
+    /// The one test of a character operating machine <paramref name="m"/> at <paramref name="site"/>: its operate site, unless it is a "Hauling to"
+    /// (124) hauler there that only fills it (<see cref="FillsInputs"/>: the original's Task_FillMachine is no Task_OperateMachine).
+    /// </summary>
+    static bool OperatesAt(CharacterCold cold, string site, Machine m) => cold.OperateSite == site && !FillsInputs(cold, m);
 
     /// <summary>
     /// Whether a resident stands at training dummy <paramref name="dummy"/> pretend-operating it (<see cref="Ai.AiMind.PretendAt"/>, there as
@@ -975,9 +999,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     internal static int JobOperatorsOf(World world, string site)
     {
         var table = world.Characters;
+        var m = world.Machines.Find(site);
         int n = 0;
         for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.Operate && table.Cold(i)?.OperateSite == site) n++;
+            if (table.Next[i].Alive && table.Cold(i) is { } cold && OnOperateTask(in table.Next[i], cold, site, m)) n++;
         return n;
     }
 
@@ -1654,11 +1679,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
+        // A farm needing no work ends its operator's trip and walk (row 87's !62); a "Hauling to" filler fills while the input takes more.
         cold.Operating = false;
+        bool idleFarm = FarmNeedsNoWork(m) && !FillsInputs(cold, m);
         if (Hauling(world, cold) is { } haul)
         {
             cold.OperateToolHeld = false;
-            if (cold.HaulFetch is not null && FarmNeedsNoWork(m))
+            if (cold.HaulFetch is not null && idleFarm)
             {
                 End(world, i);
                 return;
@@ -1674,7 +1701,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (!AtSiteCached(world, i, n, site, m))
         {
-            if (FarmNeedsNoWork(m)) End(world, i);
+            if (idleFarm) End(world, i);
             return;
         }
 
@@ -1703,10 +1730,18 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The use of a machine that is not worked for output (a turret, a training dummy, a seat, an automatic machine); false for any other.
+    /// The use of a machine that is not worked for output (one its "Hauling to" hauler fills, a turret, a training dummy, a seat, an automatic
+    /// machine); false for any other.
     /// </summary>
     bool UseSpecial(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
     {
+        // A machine worked by hand whose "Hauling to" (124) hauler stands at it, an operable one or not: it fills the inputs and works nothing.
+        if (FillsInputs(cold, m))
+        {
+            Fill(world, ref n, cold, site, m);
+            return true;
+        }
+
         // A turret: manned, facing it; the combat system fires it (docs/simulation.md "Combat", turrets). Its gunner counts as an operator, so it
         // draws its power.
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction)
@@ -1753,6 +1788,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         Haul(world, i, ref n, cold, site, m);
         return true;
+    }
+
+    /// <summary>
+    /// Whether the character runs a "Hauling to" (124) job or order at machine <paramref name="m"/> that its hauler fills
+    /// (<see cref="FilledByHauler"/>): it holds no tool, puts in and fetches the inputs (<see cref="StartHaul"/>, taking none of the output: row
+    /// 124 plans no 92) and is no operator of it (<see cref="OperatesAt"/>).
+    /// </summary>
+    static bool FillsInputs(CharacterCold cold, Machine m) => cold.Running is { Row: TaskType.OperateStorage } && FilledByHauler(m);
+
+    /// <summary>
+    /// A "Hauling to" hauler at a machine it fills (<see cref="FillsInputs"/>), between trips.
+    /// </summary>
+    void Fill(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    {
+        cold.OperateToolHeld = false;
+        if (!StartHaul(world, cold, n.Position, site, m, fillOnly: true) && n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
     }
 
     /// <summary>

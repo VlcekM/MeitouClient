@@ -22,6 +22,11 @@ sealed class ClanCaptureExtras
     public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
 
     /// <summary>
+    /// The contracts' mission targets and employers that are clans' characters, by platoon record id.
+    /// </summary>
+    public List<SaveClanContract> Contracts { get; } = [];
+
+    /// <summary>
     /// The handles (container and slot) of the characters written this capture, which the slave rows of the loaded save do not outlive.
     /// </summary>
     public HashSet<(int C, int I)> WrittenCharacters { get; } = [];
@@ -43,6 +48,18 @@ sealed class ClanCaptureExtras
     {
         NotedPlatoons.Add(record.StringId);
         if (data is { Others.Count: > 0 }) Memory.Add((record.StringId, data.Others));
+    }
+
+    /// <summary>
+    /// Notes a contract's mission target or employer (<paramref name="key"/>) that the platoon record could not name, a character of the other side
+    /// (a clan's, hiring a squad of the original's files); the handle of another held-back key (a job's target) is not a contract's and is skipped.
+    /// </summary>
+    public void NoteContract(FcsRecord record, string key, Hand character)
+    {
+        if (key is not (AiSave.TargetKey or AiSave.EmployerKey) || character.IsNull) return;
+
+        Contracts.RemoveAll(c => c.Platoon == record.StringId && c.Key == key);
+        Contracts.Add(new SaveClanContract(record.StringId, key, character));
     }
 
     /// <summary>

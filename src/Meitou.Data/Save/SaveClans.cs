@@ -109,6 +109,11 @@ public sealed class SaveClans
     /// </summary>
     public List<SaveClanDialogueLock> DialogueLocks { get; } = [];
 
+    /// <summary>
+    /// The contracts whose mission target or employer is a clan's character, which the original's files cannot name, by platoon record id.
+    /// </summary>
+    public List<SaveClanContract> Contracts { get; } = [];
+
     #endregion
 
     #region Files
