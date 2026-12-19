@@ -485,6 +485,9 @@ taken and answered with a message posted to the seat's faction ("Clans are only 
 ("The host's seat keeps its faction.": it may invite), and Accept without an invitation, a name another faction has, no character to found with and Leave alone in a faction are answered likewise.
 A seat that moves is put on a faction the hub's `Refresh` notices (the client's overlays start over: `NeedsResync`).
 
+**Gear visibility** (protocol 71). With [viewer-dependent visibility](launch-options.md), the public look shows all gear.
+The faction overlay supplies the cosmetic look when allowed, evaluated each publish against the wearer's position and hostility to the viewer.
+
 **Sparring** (protocol 70, seat command 275). In Clans, a challenge identifies both fighters. Replies must also match its expiry.
 Both HUDs use the pick-up banner with a sparring flag. Acceptance starts two focused melee attacks until knockout or interruption.
 Normal wounds and XP apply. The pair bypasses mutual war without changing treaties or alerting allies.
@@ -1570,7 +1573,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   `noMeitouChatHighlight`, `noFeedbackSaves`.
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,
-  `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
+  `reclaimNotice`, `maxHousesPerTown`, `noPlayerShops`, `localHiddenSlots`, `sharedHiddenSlots`, `chatLocalRadius`, `learnInPlace`. While the Host page's mode is
   Co-op these are greyed, read "Clans only", keep their values and are not passed to the server. With a clans game's save selected (its clans
   file's mode, `MultiplayerDialog.SaveIsClans`) the Host page's mode is Clans and Co-op is greyed, as the game stays in clans.
 - **Not on the page**: the port, transport, mode, admin password and the character caps (the Host page has them), `pauseWhenEmpty`,

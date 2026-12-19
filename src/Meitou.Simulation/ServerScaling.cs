@@ -37,9 +37,14 @@ public sealed record ServerScaling
 
     /// <summary>
     /// Equipment slot visibility toggles (<see cref="Items.SetSlotHidden"/>) hide gear only for the owning faction's own view, while other players
-    /// see the worn gear normally (on by default on a server, off with <c>--shared-hidden-slots</c>).
+    /// see the worn gear normally (<c>--local-hidden-slots</c>).
     /// </summary>
-    public bool LocalHiddenSlots { get; init; } = true;
+    public bool LocalHiddenSlots { get; init; }
+
+    /// <summary>
+    /// Honour hidden slots even for hostile viewers and in PvP zones (<c>--shared-hidden-slots</c>).
+    /// </summary>
+    public bool SharedHiddenSlots { get; init; }
 
     /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").

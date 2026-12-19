@@ -172,8 +172,7 @@ public sealed class CharacterCold
     public CharacterAppearance? Appearance { get; set; }
 
     /// <summary>
-    /// The character's look with <see cref="HiddenSlots"/> omitted (null when no slots are hidden): sent only to the owning faction when the server
-    /// keeps hidden slots local (<see cref="World.LocalHiddenSlots"/>), or used as the public look otherwise.
+    /// The character's look with <see cref="HiddenSlots"/> omitted (null when no slots are hidden): used as a faction override or the public look.
     /// </summary>
     public CharacterAppearance? OwnAppearance { get; set; }
 

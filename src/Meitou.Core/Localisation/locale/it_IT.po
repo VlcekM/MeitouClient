@@ -11191,6 +11191,15 @@ msgstr "Nessun negozio dei giocatori"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "Disattiva gli acquisti ai banconi degli altri giocatori e i loro ordini."
 
+msgid "Hide gear for own clan only"
+msgstr "Nascondi l’equipaggiamento solo al tuo clan"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Gli altri clan vedono sempre il tuo equipaggiamento. Con entrambe le opzioni disattivate, lo vedono nelle zone PvP o se sono ostili."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "I clan ostili vedono questo equipaggiamento. Nelle zone PvP lo vedono tutti gli altri clan."
+
 msgid "Hidden gear hides for all"
 msgstr "L'equipaggiamento nascosto lo è per tutti"
 

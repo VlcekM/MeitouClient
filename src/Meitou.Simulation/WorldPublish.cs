@@ -904,7 +904,7 @@ public sealed partial class World
         var talk = f.Talk;
 
         s.Id = id;
-        s.Appearance = LocalHiddenSlots ? cold?.DrawnAppearance(ModFaults) : cold?.DrawnOwnAppearance(ModFaults);
+        s.Appearance = LocalHiddenSlots || PvpHiddenSlots ? cold?.DrawnAppearance(ModFaults) : cold?.DrawnOwnAppearance(ModFaults);
         s.Lean = cold is { InSomething: Locks.HeldState.Bed, InWhat: { } lainIn } && Fixtures.Find(lainIn) is { } bed
             ? Locks.FixtureRegistry.LeanOf(bed)
             : cold?.ModHold?.Lean;
@@ -1122,9 +1122,20 @@ public sealed partial class World
             && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, s.FightsPlayer);
         s.InPlayerBuilding = IsDownedNpc(i) && cold!.Faction != faction.Index
             && _production?.InPlayerBuilding(this, state[i].Position, faction.Index) == true;
-        s.OwnAppearance = LocalHiddenSlots && cold is { OwnAppearance: not null } && cold.Faction == faction.Index
+
+        s.OwnAppearance = cold is { OwnAppearance: not null } && HideSlotsFor(s, faction, i)
             ? cold.DrawnOwnAppearance(ModFaults)
             : null;
+    }
+
+    /// <summary>
+    /// The owning faction always keeps its cosmetic view. Other factions see the wearer's equipment in PvP.
+    /// </summary>
+    bool HideSlotsFor(CharacterSnapshot wearer, PlayerFaction viewer, int slot)
+    {
+        if (wearer.Faction == viewer.Index) return LocalHiddenSlots || PvpHiddenSlots;
+
+        return PvpHiddenSlots && !wearer.HostileToPlayer && !Factions.PvpZone.Holds(this, slot);
     }
 
     /// <summary>

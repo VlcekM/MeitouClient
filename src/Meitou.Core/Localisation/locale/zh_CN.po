@@ -12000,6 +12000,15 @@ msgstr "禁用玩家商店"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "关闭在其他玩家的商店柜台购物及其订单。"
 
+msgid "Hide gear for own clan only"
+msgstr "仅对本氏族隐藏装备"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "其他氏族始终能看到你的装备。两项均关闭时，只有在 PvP 区域内或双方敌对时才能看到。"
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "敌对氏族能看到这件装备。在 PvP 区域内，所有其他氏族都能看到。"
+
 msgid "Hidden gear hides for all"
 msgstr "隐藏装备对所有人隐藏"
 

@@ -209,6 +209,8 @@ static class ServerRules
             Loc.Mark("The most houses one clan may own or rent in a town (0: no limit).")) with { Whole = true },
         Switch("--no-player-shops", ServerRuleScope.Clans, Loc.Mark("No player shops"),
             Loc.Mark("Turns off buying from other players' shop counters and their orders.")),
+        Switch("--local-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hide gear for own clan only"),
+            Loc.Mark("Other clans always see your gear. With both options off, they see it in PvP zones or when hostile.")),
         Switch("--shared-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hidden gear hides for all"),
             Loc.Mark("A hidden equipment slot is hidden for the other players too.")),
         Number("--chat-local-radius", ServerRuleScope.Clans, 1, HubSettings.MostChatLocalRadius,
@@ -263,7 +265,13 @@ static class ServerRules
     {
         string kept = value.Trim();
         if (kept.Length == 0) settings.Rules.Remove(rule.Key);
-        else settings.Rules[rule.Key] = kept;
+        else
+        {
+            if (rule.Key == "sharedHiddenSlots") settings.Rules.Remove("localHiddenSlots");
+            if (rule.Key == "localHiddenSlots") settings.Rules.Remove("sharedHiddenSlots");
+
+            settings.Rules[rule.Key] = kept;
+        }
     }
 
     /// <summary>

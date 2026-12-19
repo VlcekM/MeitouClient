@@ -574,8 +574,7 @@ public sealed class CharacterSnapshot
     public CharacterAppearance? Appearance { get; internal set; }
 
     /// <summary>
-    /// Its look with hidden equipment slots omitted, sent only to the owning faction when the server keeps hidden slots local
-    /// (<see cref="Session.WorldRules.LocalHiddenSlots"/>); null otherwise.
+    /// Its look with hidden equipment slots omitted, when the viewer has a cosmetic override. Null uses the public look.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public CharacterAppearance? OwnAppearance { get; internal set; }

@@ -28,7 +28,7 @@ static class GameRelaunch
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty", "--public",
             "--freeze-offline", "--no-offline-raids", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--no-sparring", "--learn-in-place",
             "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--no-boss-assassination", "--no-landlords", "--no-meitou-chat-highlight",
-            "--free-building-moves", "--shared-hidden-slots"];
+            "--free-building-moves", "--local-hidden-slots", "--shared-hidden-slots"];
 
     /// <summary>
     /// The options a hosted server takes over from this run: the plain flags, and the ones with a value.

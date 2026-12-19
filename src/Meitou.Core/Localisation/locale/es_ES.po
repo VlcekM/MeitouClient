@@ -11191,6 +11191,15 @@ msgstr "Sin tiendas de jugadores"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "Desactiva la compra en los mostradores de otros jugadores y sus pedidos."
 
+msgid "Hide gear for own clan only"
+msgstr "Ocultar equipo solo para tu clan"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Los demás clanes siempre ven tu equipo. Con ambas opciones desactivadas, lo ven en zonas JcJ o si son hostiles."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "Los clanes hostiles ven este equipo. En zonas JcJ lo ven todos los demás clanes."
+
 msgid "Hidden gear hides for all"
 msgstr "El equipo oculto se oculta para todos"
 

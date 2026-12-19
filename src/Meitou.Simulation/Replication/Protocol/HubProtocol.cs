@@ -592,8 +592,9 @@ public static class HubProtocol
     /// Version 69: clan recruiting upgrades (<see cref="Factions.TransferOwnershipCommand"/>, <see cref="Factions.ClanKickCommand"/>,
     /// <see cref="Factions.ClanWithdrawInviteCommand"/>, and <see cref="Factions.HumanFactionView"/> member/head/squad counts).
     /// Version 70 adds sparring offers and replies.
+    /// Version 71 adds PvP gear visibility to the world rules.
     /// </summary>
-    public const int Version = 70;
+    public const int Version = 71;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

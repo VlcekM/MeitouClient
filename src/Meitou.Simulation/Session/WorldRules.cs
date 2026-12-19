@@ -25,6 +25,11 @@ public sealed record WorldRules
     public bool LocalHiddenSlots { get; init; }
 
     /// <summary>
+    /// Whether other factions see hidden gear in PvP (<see cref="World.PvpHiddenSlots"/>).
+    /// </summary>
+    public bool PvpHiddenSlots { get; init; }
+
+    /// <summary>
     /// The server sends no feedback saves (<see cref="ServerScaling.NoFeedbackSaves"/>).
     /// </summary>
     public bool NoFeedbackSaves { get; init; }
@@ -274,6 +279,7 @@ public sealed record WorldRules
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
         LocalHiddenSlots = world.LocalHiddenSlots,
+        PvpHiddenSlots = world.PvpHiddenSlots,
         NoFeedbackSaves = world.Settings.Server?.NoFeedbackSaves == true,
         VoiceChat = world.Settings.Server?.VoiceChat == true,
         VoiceRadius = world.Settings.Server is { VoiceChat: true } srv ? srv.VoiceRadius : 0,

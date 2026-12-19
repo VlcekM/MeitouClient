@@ -789,10 +789,14 @@ public sealed partial class World : IDisposable
     public bool Landlords => Settings.Server?.NoLandlords != true;
 
     /// <summary>
-    /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>; on by
-    /// default on a server, off with <c>--shared-hidden-slots</c> and in single player).
+    /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
     /// </summary>
-    public bool LocalHiddenSlots => Settings.Server?.LocalHiddenSlots == true;
+    public bool LocalHiddenSlots => Settings.Server is { LocalHiddenSlots: true, SharedHiddenSlots: false };
+
+    /// <summary>
+    /// Other factions see the full outfit in PvP zones and when hostile.
+    /// </summary>
+    public bool PvpHiddenSlots => Settings.Server is { LocalHiddenSlots: false, SharedHiddenSlots: false };
 
     /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.

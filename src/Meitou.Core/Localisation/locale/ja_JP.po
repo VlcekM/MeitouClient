@@ -11187,6 +11187,15 @@ msgstr "プレイヤーの店なし"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "他のプレイヤーの店のカウンターでの購入と注文をオフにします。"
 
+msgid "Hide gear for own clan only"
+msgstr "自クランにのみ装備を非表示"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "他のクランには常に装備が表示されます。両方の設定がオフの場合は、PvPエリア内か敵対時に表示されます。"
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "敵対クランにはこの装備が見えます。PvPエリアでは他のすべてのクランに見えます。"
+
 msgid "Hidden gear hides for all"
 msgstr "非表示の装備を全員に非表示"
 

@@ -42,8 +42,12 @@ sealed class GameOptions
     public bool FreeBuildingMoves { get; set; }
 
     /// <summary>
-    /// Hidden equipment slots hide gear for all players instead of only the owning player's own view (<c>--shared-hidden-slots</c>; without it
-    /// <see cref="Simulation.ServerScaling.LocalHiddenSlots"/> is on).
+    /// Keep hidden equipment private to its owner's faction (<c>--local-hidden-slots</c>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; set; }
+
+    /// <summary>
+    /// Honour hidden equipment even in PvP (<c>--shared-hidden-slots</c>).
     /// </summary>
     public bool SharedHiddenSlots { get; set; }
 
@@ -676,7 +680,8 @@ sealed class GameOptions
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
-          --shared-hidden-slots      with --server: hiding an equipment slot hides it for other players too (default: own view only)
+          --local-hidden-slots       only your faction sees slots as hidden (default: reveal gear to enemies and in PvP zones)
+          --shared-hidden-slots      hide slots for everyone even in PvP
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -1031,7 +1036,12 @@ sealed class GameOptions
             case "--free-building-moves":
                 g.FreeBuildingMoves = true;
                 break;
+            case "--local-hidden-slots":
+                g.LocalHiddenSlots = true;
+                g.SharedHiddenSlots = false;
+                break;
             case "--shared-hidden-slots":
+                g.LocalHiddenSlots = false;
                 g.SharedHiddenSlots = true;
                 break;
             case "--no-player-shops":
@@ -1380,7 +1390,8 @@ sealed class GameOptions
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
-            LocalHiddenSlots = !SharedHiddenSlots,
+            LocalHiddenSlots = LocalHiddenSlots,
+            SharedHiddenSlots = SharedHiddenSlots,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,

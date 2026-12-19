@@ -11195,6 +11195,15 @@ msgstr "Без лавок игроков"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "Отключает покупки с прилавков других игроков и их заказы."
 
+msgid "Hide gear for own clan only"
+msgstr "Скрывать снаряжение только для своего клана"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Другие кланы всегда видят ваше снаряжение. Если обе настройки выключены, его видно в зонах PvP или при вражде."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "Враждебные кланы видят это снаряжение. В зонах PvP его видят все остальные кланы."
+
 msgid "Hidden gear hides for all"
 msgstr "Скрытое снаряжение скрыто для всех"
 

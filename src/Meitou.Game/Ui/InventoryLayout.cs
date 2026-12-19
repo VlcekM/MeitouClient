@@ -323,7 +323,7 @@ sealed class InventoryLayout(PlayerInterface player)
     {
         float scale = player.UiScale;
         float pad = MathF.Round(2f * scale);
-        bool localOnly = player.Session.CurrentSnapshot.Rules.LocalHiddenSlots;
+        var rules = player.Session.CurrentSnapshot.Rules;
         int count = controls.Count;
 
         for (int i = 0; i < count; i++)
@@ -367,12 +367,15 @@ sealed class InventoryLayout(PlayerInterface player)
                 ["TextAlign"] = "Center",
             };
 
-            if (localOnly)
+            if (rules.LocalHiddenSlots || rules.PvpHiddenSlots)
             {
                 props[UiTooltips.Type] = "1";
                 props[UiTooltips.Size] = "2";
                 props[UiTooltips.KeyPrefix + "0"] = tip;
-                props[UiTooltips.KeyPrefix + "1"] = "#777777" + Loc.Tr("Only applies to your own view; other players still see it.");
+                string warning = rules.PvpHiddenSlots
+                    ? Loc.Tr("Hostile clans see this gear. In PvP zones all other clans see it.")
+                    : Loc.Tr("Only applies to your own view; other players still see it.");
+                props[UiTooltips.KeyPrefix + "1"] = "#777777" + warning;
             }
             else
             {
