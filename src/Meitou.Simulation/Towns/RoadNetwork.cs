@@ -42,9 +42,10 @@ public sealed class RoadNetwork
     public const float JunctionReach = 100;
 
     /// <summary>
-    /// A road: its ROAD record's id, its points (X/Z), each point's share of the way along it (0..1), its <c>length</c> and its two junctions.
+    /// A road: its ROAD record's id, its points (X/Z), each point's share of the way along it (0..1), its <c>length</c>, its <c>width</c> and its
+    /// two junctions.
     /// </summary>
-    sealed record Road(string Id, Vector2[] Points, float[] Along, float Length, int From, int To);
+    sealed record Road(string Id, Vector2[] Points, float[] Along, float Length, float Width, int From, int To);
 
     /// <summary>
     /// One road segment placed in a grid cell, with its dense segment id (<c>0.._segmentCount - 1</c>) for stamp deduplication.
@@ -89,9 +90,13 @@ public sealed class RoadNetwork
         /// </summary>
         public PriorityQueue<int, float> Open { get; } = new();
         /// <summary>
-        /// Reconstructed road chain for <see cref="RoutePoints"/>.
+        /// Reconstructed road chain for <see cref="AppendRoutePoints"/>.
         /// </summary>
         public List<(int Road, int To)> Chain { get; } = [];
+        /// <summary>
+        /// Reusable inner-point buffer for <see cref="Route(Vector2, Vector2, float, float)"/>.
+        /// </summary>
+        public List<(Vector2 Point, float Width)> ScratchPoints { get; } = [];
 
         /// <summary>
         /// Advances and returns the next <see cref="SeenStamp"/>, growing <see cref="Seen"/> to <paramref name="segments"/> when needed.
@@ -210,7 +215,7 @@ public sealed class RoadNetwork
 
             int from = Junction(path.Start, points[0]), to = Junction(path.End, points[^1]);
             int index = _roads.Count;
-            _roads.Add(new Road(path.StringId, points, along, path.Length, from, to));
+            _roads.Add(new Road(path.StringId, points, along, path.Length, MathF.Max(0, path.Width), from, to));
             _edges[from].Add(index);
             if (to != from) _edges[to].Add(index);
 
@@ -369,6 +374,25 @@ public sealed class RoadNetwork
         TryFindRoute(from, to, roadPreference, minTrip, out _, out _, out _, out _, out _);
 
     /// <summary>
+    /// As <see cref="Route(Vector2, Vector2, float, float)"/>, returning each point paired with its road's <c>width</c> (ROAD <c>width</c>,
+    /// <c>FUN_14045e760</c> road <c>+0x30</c>, used by <c>FUN_14045b850</c> as the X/Z arrival radius) and 0 for the final destination
+    /// <paramref name="to"/>.
+    /// </summary>
+    internal List<(Vector2 Point, float Width)>? RouteWithWidths(Vector2 from, Vector2 to, float roadPreference, float minTrip)
+    {
+        if (!TryFindRoute(from, to, roadPreference, minTrip, out var entry, out var exit, out int bestJunction, out int stamp, out var scratch))
+            return null;
+
+        var er = _roads[entry.Road];
+        var xr = _roads[exit.Road];
+        var points = new List<(Vector2 Point, float Width)>(16) { (entry.Point, er.Width) };
+        AppendRoutePoints(points, entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
+        points.Add((exit.Point, xr.Width));
+        points.Add((to, 0));
+        return points;
+    }
+
+    /// <summary>
     /// As <see cref="Route(Vector2, Vector2, float)"/>, with <paramref name="minTrip"/> as the straight distance above which roads are tried
     /// (<see cref="LoadedMinTrip"/> for loaded characters, <see cref="MinTrip"/> for off-screen squads).
     /// </summary>
@@ -377,9 +401,11 @@ public sealed class RoadNetwork
         if (!TryFindRoute(from, to, roadPreference, minTrip, out var entry, out var exit, out int bestJunction, out int stamp, out var scratch))
             return null;
 
-        var inner = RoutePoints(entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
+        var inner = scratch.ScratchPoints;
+        inner.Clear();
+        AppendRoutePoints(inner, entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
         var points = new List<Vector2>(inner.Count + 3) { entry.Point };
-        points.AddRange(inner);
+        for (int i = 0; i < inner.Count; i++) points.Add(inner[i].Point);
         points.Add(exit.Point);
         points.Add(to);
         return points;
@@ -387,7 +413,7 @@ public sealed class RoadNetwork
 
     /// <summary>
     /// Runs the road-taking rule and A* search without allocating the returned waypoint list; true when roads win, with the winning entry, exit,
-    /// junction and scratch populated for <see cref="RoutePoints"/>.
+    /// junction and scratch populated for <see cref="AppendRoutePoints"/>.
     /// </summary>
     bool TryFindRoute(Vector2 from, Vector2 to, float roadPreference, float minTrip, out Spot entry, out Spot exit, out int bestJunction,
         out int stamp, out QueryScratch scratch)
@@ -424,8 +450,9 @@ public sealed class RoadNetwork
 
     /// <summary>
     /// The A* between two road points (<b>Verified</b>: edges cost their road's <c>length</c>, the ends link to both junctions of their road at the
-    /// share of its length, the two roads' own edges are not walked, the heuristic is the straight distance to the goal). Stops once the best cost
-    /// cannot beat <paramref name="maxCost"/>. True when a route within <paramref name="maxCost"/> exists.
+    /// share of its length, the two roads' own edges are not walked, the heuristic is the straight distance to the goal). Prunes states whose
+    /// admissible <c>f = g + straight distance</c> cannot beat <paramref name="maxCost"/> (assuming road <c>length</c> is at least Euclidean span).
+    /// True when a route within <paramref name="maxCost"/> exists.
     /// </summary>
     bool Search(Spot entry, Spot exit, float maxCost, QueryScratch scratch, out float bestCost, out int bestJunction, out int stamp)
     {
@@ -468,7 +495,8 @@ public sealed class RoadNetwork
             float g = cost[j];
 
             // Reaching the exit road's junctions finishes along it.
-            if (j == xr.From && g + exit.T * xr.Length < best) (best, bestJunction, found) = (g + exit.T * xr.Length, j, true);
+            if (j == xr.From && g + exit.T * xr.Length < best)
+                (best, bestJunction, found) = (g + exit.T * xr.Length, j, true);
             if (j == xr.To && g + (1 - exit.T) * xr.Length < best)
                 (best, bestJunction, found) = (g + (1 - exit.T) * xr.Length, j, true);
 
@@ -496,19 +524,20 @@ public sealed class RoadNetwork
     }
 
     /// <summary>
-    /// The points of the route <see cref="Search"/> found: along the entry road to its junction, the chain of roads <paramref name="back"/> holds
-    /// to <paramref name="bestJunction"/>, then along the exit road (along the one road when <paramref name="bestJunction"/> is -1).
+    /// Appends the points (and each road's <c>width</c>) of the route <see cref="Search"/> found onto <paramref name="points"/>: along the entry
+    /// road to its junction, the chain of roads <paramref name="back"/> holds to <paramref name="bestJunction"/>, then along the exit road (along
+    /// the one road when <paramref name="bestJunction"/> is -1).
     /// </summary>
-    List<Vector2> RoutePoints(Spot entry, Spot exit, int[] back, int[] costStamp, int stamp, int bestJunction, List<(int Road, int To)> chain)
+    void AppendRoutePoints(List<(Vector2 Point, float Width)> points, Spot entry, Spot exit, int[] back, int[] costStamp, int stamp,
+        int bestJunction, List<(int Road, int To)> chain)
     {
         var er = _roads[entry.Road];
         var xr = _roads[exit.Road];
-        var points = new List<Vector2>();
 
         if (bestJunction < 0)
         {
             AddAlong(points, er, entry.T, exit.T);
-            return points;
+            return;
         }
 
         // Back from the junction the exit road was reached at, to a seed junction.
@@ -528,27 +557,27 @@ public sealed class RoadNetwork
         }
 
         AddAlong(points, xr, bestJunction == xr.From ? 0 : 1, exit.T);
-        return points;
     }
 
     /// <summary>
     /// The road's points strictly between the shares <paramref name="t0"/> and <paramref name="t1"/> of it, in that direction, then its point at
-    /// <paramref name="t1"/>.
+    /// <paramref name="t1"/>, each paired with <paramref name="road"/>'s <c>width</c>.
     /// </summary>
-    static void AddAlong(List<Vector2> points, Road road, float t0, float t1)
+    static void AddAlong(List<(Vector2 Point, float Width)> points, Road road, float t0, float t1)
     {
+        float w = road.Width;
         if (t1 >= t0)
         {
             for (int i = 0; i < road.Points.Length; i++)
-                if (road.Along[i] > t0 && road.Along[i] < t1) points.Add(road.Points[i]);
+                if (road.Along[i] > t0 && road.Along[i] < t1) points.Add((road.Points[i], w));
         }
         else
         {
             for (int i = road.Points.Length - 1; i >= 0; i--)
-                if (road.Along[i] < t0 && road.Along[i] > t1) points.Add(road.Points[i]);
+                if (road.Along[i] < t0 && road.Along[i] > t1) points.Add((road.Points[i], w));
         }
 
-        points.Add(PointAt(road, t1));
+        points.Add((PointAt(road, t1), w));
     }
 
     /// <summary>

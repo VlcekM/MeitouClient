@@ -347,7 +347,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         n.Flags = (ushort)((n.Flags & ~(ushort)MoveFlags.Pending) | (ushort)MoveFlags.NeedPath);
         cold.PathRequest = 0;
         cold.SplicePath = null;
-        ResetRoad(cold);
+        ClearRoad(cold);
     }
 
     /// <summary>
@@ -450,7 +450,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var cold = table.Cold(slot)!;
         cold.PathRequest = 0;
         cold.MoveRoute = null;
-        ResetRoad(cold);
+        ClearRoad(cold);
         cold.FollowHeading = Vector2.Zero;
         cold.WalkEnd = WalkEnd.None;   // stopped from outside: neither arrived nor failed
     }
@@ -981,11 +981,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var route = splice is null && roadWaypoints is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
-        float roadPreference = cold.RoadBypassed && cold.RoadBypassGoal == next.Goal ? 0 : cold.EffectiveRoadPreference;
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,
-            CombatSteering.Radius(cold), WaterCost.Of(cold), roadPreference, route, roadWaypoints);
+            CombatSteering.Radius(cold), WaterCost.Of(cold), cold.EffectiveRoadPreference, route, roadWaypoints);
 
-        cold.RoadContinuationRequest = roadWaypoints is not null ? cold.PathRequest : 0;
         if (splice is null) cold.SplicePath = null;
         else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
 
@@ -993,33 +991,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Clears any committed road route state on <paramref name="cold"/> without clearing <see cref="CharacterCold.RoadBypassed"/>.
+    /// Clears any committed road route state on <paramref name="cold"/>.
     /// </summary>
     static void ClearRoad(CharacterCold cold)
     {
         cold.RoadRoute = null;
         cold.RoadStopCursors = null;
-        cold.RoadContinuationRequest = 0;
-    }
-
-    /// <summary>
-    /// Clears any committed road route and road-bypass flag on <paramref name="cold"/> (called on goal change, stop, or walk end).
-    /// </summary>
-    static void ResetRoad(CharacterCold cold)
-    {
-        ClearRoad(cold);
-        cold.RoadBypassed = false;
-    }
-
-    /// <summary>
-    /// Drops the active road route and bypasses road routing for <paramref name="goal"/> so fallback searches go off-road instead of re-picking the
-    /// same blocked road.
-    /// </summary>
-    static void BypassRoad(CharacterCold cold, Vector2 goal)
-    {
-        ClearRoad(cold);
-        cold.RoadBypassed = true;
-        cold.RoadBypassGoal = goal;
     }
 
     /// <summary>
@@ -1029,10 +1006,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         cold.RoadRoute is { Length: > 0 } && Walks(n.Task) && cold.RoadGoal == n.Goal;
 
     /// <summary>
-    /// Remaining road waypoints for a continuation of <paramref name="cold"/>'s committed road route, or null when no road route applies or
-    /// repeated blocks have exhausted it (bypassing roads for this goal so the caller falls back to an off-road search).
+    /// Remaining road waypoints for a continuation of <paramref name="cold"/>'s committed road route, or null when no road route applies or the
+    /// walker is within <see cref="Navigation.NavmeshWalkability.RoadLeaveDistanceSq"/> of its final goal.
     /// </summary>
-    static Vector3[]? NextRoadWaypoints(in CharacterHot n, CharacterCold cold)
+    static RoadWaypoint[]? NextRoadWaypoints(in CharacterHot n, CharacterCold cold)
     {
         if (!HasRoadRoute(n, cold))
         {
@@ -1040,26 +1017,21 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             return null;
         }
 
-        // At BlockedRepathLimit blocks on the same spot, drop the road route and bypass roads for this goal so an off-road search runs before
-        // DropBlocked gives up (non-OrderMove walkers give up after BlockedRepathLimit).
-        int blocks = Math.Max(cold.BlockedRepaths, cold.ProvisionalBlocked);
-        if (blocks >= BlockedRepathLimit)
+        // Within sqrt(300000) (~547.7) X/Z of the final goal, leave the road for the final goal (CharMovement::update 0x14065ffa0).
+        var pos = new Vector2(n.Position.X, n.Position.Z);
+        if (Vector2.DistanceSquared(pos, n.Goal) < Navigation.NavmeshWalkability.RoadLeaveDistanceSq)
         {
-            BypassRoad(cold, n.Goal);
+            ClearRoad(cold);
             return null;
         }
 
         var road = cold.RoadRoute!;
         int idx = CurrentRoadIndex(n, cold);
 
-        // Advance past any intermediate road waypoint we are already standing on.
-        var pos = new Vector2(n.Position.X, n.Position.Z);
-        while (idx + 1 < road.Length
-            && Vector2.DistanceSquared(pos, new(road[idx].X, road[idx].Z)) <= PathResult.RoadNodeArrive * PathResult.RoadNodeArrive)
+        // Advance past any intermediate road waypoint already within its road's width (FUN_14045b850).
+        while (idx + 1 < road.Length && road[idx].Width > 0
+            && Vector2.DistanceSquared(pos, new(road[idx].Position.X, road[idx].Position.Z)) < road[idx].Width * road[idx].Width)
             idx++;
-
-        // When blocked a second time at the same spot, skip the current intermediate road node (as the original's road follower skips a stuck node).
-        if (blocks >= 2 && idx + 1 < road.Length) idx++;
 
         return idx == 0 ? road : road[idx..];
     }
@@ -1073,15 +1045,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         var road = cold.RoadRoute!;
         var stops = cold.RoadStopCursors;
-        int resolved = stops?.Length ?? 0;
+        if (stops is null) return 0;
         if (n.PathCursor >= cold.PathExact)
-            return Math.Min(resolved + (n.PathCursor - cold.PathExact), road.Length - 1);
-        if (stops is null || resolved == 0) return 0;
+            return Math.Min(stops.Length + (n.PathCursor - cold.PathExact), road.Length - 1);
+        if (stops.Length == 0) return 0;
 
-        for (int k = 0; k < resolved; k++)
+        for (int k = 0; k < stops.Length; k++)
             if (n.PathCursor <= stops[k]) return k;
 
-        return Math.Min(resolved, road.Length - 1);
+        return Math.Min(stops.Length, road.Length - 1);
     }
 
     /// <summary>
@@ -1150,12 +1122,6 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 cold.PathFailed = false;
                 TakePath(world.Walkability, ref n, cold, answer.Path);
             }
-            else if (!answer.Path.Unreachable && answer.Id == cold.RoadContinuationRequest)
-            {
-                // A road continuation failed (road ahead walled off or blocked): drop the road route and fall back to an off-road search.
-                BypassRoad(cold, n.Goal);
-                n.Flags |= (ushort)MoveFlags.NeedPath;
-            }
             else
             {
                 NoPathFound(world, slot, ref n, cold, answer.Path.Unreachable);
@@ -1198,7 +1164,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (cold.IsPlayer && n.Task == (byte)CharacterTask.GoTo && shortHop && !unreachable)
         {
             cold.PathFailed = false;
-            ResetRoad(cold);
+            ClearRoad(cold);
             cold.Path = [new Vector3(n.Goal.X, n.Position.Y, n.Goal.Y)];
             cold.PathStart = n.Position;
             cold.PathExact = int.MaxValue;
@@ -1210,7 +1176,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // No way there: the old path (an order given on the move) is dropped too.
         bool following = (n.Flags & (ushort)MoveFlags.HasPath) != 0;
         cold.PathFailed = true;
-        ResetRoad(cold);
+        ClearRoad(cold);
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
         n.PathCursor = 0;
         n.TaskTime = FailedPathWait;
@@ -1235,10 +1201,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         cold.PathExact = path.IsProvisional ? path.Exact - 1 : int.MaxValue;
         if (adoptRoad)
         {
-            cold.RoadRoute = path.RoadWaypoints;
-            cold.RoadStopCursors = path.RoadStopCursors;
-            cold.RoadGoal = path.RoadWaypoints is not null ? n.Goal : default;
-            cold.RoadContinuationRequest = 0;
+            bool keep = Walks(n.Task) && path.RoadWaypoints is not null;
+            cold.RoadRoute = keep ? path.RoadWaypoints : null;
+            cold.RoadStopCursors = keep ? path.RoadStopCursors : null;
+            cold.RoadGoal = keep ? n.Goal : default;
+        }
+        else
+        {
+            cold.RoadStopCursors = null;
         }
         if (path.Exact > 1) cold.ProvisionalBlocked = 0;
 
@@ -1424,7 +1394,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         cold.PathFailed = true;
-        ResetRoad(cold);
+        ClearRoad(cold);
         return true;
     }
 
@@ -1447,7 +1417,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static void EndWalk(CharacterCold cold, WalkEnd how)
     {
         cold.WalkEnd = how;
-        ResetRoad(cold);
+        ClearRoad(cold);
         if (cold.Ai is { } mind) mind.Replan = true;
     }
 

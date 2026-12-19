@@ -733,7 +733,7 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
     over 10000; loaded walkers use `CharMovement::setDestination` `0x140661270` over 1000; **Verified** unless marked): with
     w = max(0, 1 - `road preference`) < 1, the entry and exit are the nearest projected points on any road within 20000 (X/Z; roads with
     the +8 flag skipped), scored by distance minus a pull towards the travel direction (reversed for the exit) of clamp(w, 0.2, 0.9), and must not
-    fall on the same road and segment. The road is
+    fall on the same road and segment (`FUN_14045a8b0`). The road is
     taken when the two access legs together, and the legs plus w × the A* road length (`FUN_14045da60`), are each no longer
     than the straight line; the mover then heads for the first waypoint, keeping the final destination. Road data: ROAD records (`start`, `end`,
     `length`, `width`, `weight`, `hidden`), their instances the polyline points ([by number](../formats/zones.md), not file order); `start`/`end` are junction numbers, each road one edge costing its

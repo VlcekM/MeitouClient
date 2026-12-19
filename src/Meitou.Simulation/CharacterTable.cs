@@ -334,10 +334,10 @@ public sealed class CharacterCold
     public long LastSplice { get; set; }
 
     /// <summary>
-    /// Active road waypoints for the current walk (ending at <see cref="RoadGoal"/>), kept across zone-load repaths, provisional continuations and
-    /// mid-trip collisions so a committed road trip is not abandoned partway. Not saved, not hashed.
+    /// Active road waypoints for the current walk (ending at <see cref="RoadGoal"/>), kept across zone-load repaths and provisional continuations so
+    /// a committed road trip follows its nodes. Not saved, not hashed.
     /// </summary>
-    internal Vector3[]? RoadRoute { get; set; }
+    internal RoadWaypoint[]? RoadRoute { get; set; }
     /// <summary>
     /// For each resolved prefix entry of <see cref="RoadRoute"/>, the <see cref="Path"/> cursor where that waypoint's exact navmesh leg ends.
     /// </summary>
@@ -346,19 +346,6 @@ public sealed class CharacterCold
     /// The goal <see cref="RoadRoute"/> belongs to; any goal change invalidates the road route.
     /// </summary>
     internal Vector2 RoadGoal { get; set; }
-    /// <summary>
-    /// The in-flight road continuation request id (0: none), so a failed continuation falls back to a full search without dropping the order.
-    /// </summary>
-    internal long RoadContinuationRequest { get; set; }
-    /// <summary>
-    /// Whether road routing is bypassed for <see cref="RoadBypassGoal"/> after a road continuation failed or repeated blocks exhausted the road
-    /// route, so the fallback search goes off-road instead of re-picking the same blocked road. Not saved, not hashed.
-    /// </summary>
-    internal bool RoadBypassed { get; set; }
-    /// <summary>
-    /// The goal <see cref="RoadBypassed"/> applies to.
-    /// </summary>
-    internal Vector2 RoadBypassGoal { get; set; }
 
     /// <summary>
     /// Belongs to the player's faction: can be selected and ordered.

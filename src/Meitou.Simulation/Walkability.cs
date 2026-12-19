@@ -36,22 +36,24 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
     public bool IsProvisional => Exact < Points.Count;
 
     /// <summary>
-    /// Distance (X/Z units) within which a walker counts as having reached an intermediate road waypoint and advances to the next one (engine
-    /// choice matching typical ROAD <c>width</c>, 46-200, median ~100, which <c>FUN_14045b850</c> uses as the road-node advance radius).
+    /// Remaining road waypoints (ending at the final goal, each carrying its road's <c>width</c> or 0 for off-road points) when this path follows
+    /// the road network; null for non-road paths.
     /// </summary>
-    internal const float RoadNodeArrive = 75;
-
-    /// <summary>
-    /// Remaining road waypoints (ending at the final goal) when this path follows the road network; null for non-road paths.
-    /// </summary>
-    internal Vector3[]? RoadWaypoints { get; init; }
+    internal RoadWaypoint[]? RoadWaypoints { get; init; }
 
     /// <summary>
     /// For each resolved prefix entry of <see cref="RoadWaypoints"/>, the index in <c>Points.Skip(1)</c> (movement's <c>Path</c>) where that
-    /// waypoint's exact navmesh leg ends; lets movement know which road node the walker is heading for across splices and blocks.
+    /// waypoint's exact navmesh leg ends; lets movement know which road node the walker is heading for across zone-load repaths and continuations.
     /// </summary>
     internal int[]? RoadStopCursors { get; init; }
 }
+
+/// <summary>
+/// One waypoint of an active road route: its world position and the ROAD <c>width</c> used as its X/Z arrival radius (<b>Verified</b>,
+/// <c>FUN_14045b850</c> checks X/Z distance below road <c>+0x30</c>, loaded from ROAD <c>width</c> in <c>FUN_14045e760</c>; 0 for off-road detour
+/// points and the final goal).
+/// </summary>
+internal readonly record struct RoadWaypoint(Vector3 Position, float Width);
 
 /// <summary>
 /// Where characters can stand and walk (docs/simulation.md, "Movement and paths"). The open-ground stand-in comes first;

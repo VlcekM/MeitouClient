@@ -18,7 +18,7 @@ public readonly record struct PathRequest(
     /// <summary>
     /// Remaining road waypoints for a committed road route continuation (null for an ordinary search).
     /// </summary>
-    internal Vector3[]? RoadWaypoints { get; init; }
+    internal RoadWaypoint[]? RoadWaypoints { get; init; }
 }
 
 /// <summary>
@@ -183,7 +183,7 @@ public sealed class PathService : IDisposable
     /// Queues a request with an optional route to check or road waypoints to continue on the same worker that would search for the path.
     /// </summary>
     internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference,
-        byte[]? route, Vector3[]? roadWaypoints = null)
+        byte[]? route, RoadWaypoint[]? roadWaypoints = null)
     {
         long id = Interlocked.Increment(ref _nextId);
         var request = new PathRequest(id, character, from, to, radius, water, roadPreference)

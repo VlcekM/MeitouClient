@@ -101,7 +101,7 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     /// walker finds none (matching <see cref="FindPath(Vector3, Vector3, float, WaterCost, float)"/>); null when <paramref name="walk"/> has no
     /// navmesh.
     /// </summary>
-    internal static PathResult? ContinueRoad(IWalkability walk, Vector3 from, Vector3 to, Vector3[] waypoints, float footprintRadius,
+    internal static PathResult? ContinueRoad(IWalkability walk, Vector3 from, Vector3 to, RoadWaypoint[] waypoints, float footprintRadius,
         WaterCost water, float roadPreference)
     {
         if (NavmeshWalkability.Of(walk) is not { } nav) return null;
