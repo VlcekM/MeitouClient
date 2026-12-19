@@ -1,4 +1,5 @@
 using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Rendering.Post;
 
 namespace Meitou.Game.Rendering.Upscalers;
@@ -26,6 +27,26 @@ public static class VendorUpscalers
     internal static uint DlssPreset(uint chosen) => DlssPresetOverride ?? chosen;
 
     /// <summary>
+    /// The FSR that runs on <paramref name="device"/> for the settings' <paramref name="chosen"/>; Auto is FSR 4 on an AMD GPU whose device has
+    /// the features of FSR 4's FP8 network or of every INT8 network enabled (<see cref="VulkanDevice.HasFsr4Fp8Features"/>,
+    /// <see cref="VulkanDevice.HasFsr4Int8Features"/>), else FSR 3.1.
+    /// </summary>
+    internal static FsrVersion FsrVersionFor(FsrVersion chosen, VulkanDevice device) =>
+        FsrVersionFor(chosen, device.IsAmd, device.HasFsr4Fp8Features || device.HasFsr4Int8Features);
+
+    /// <summary>
+    /// The FSR that runs for the FSR <paramref name="asked"/> on a GPU that is or is not AMD's and whose device can or cannot run one of FSR 4's
+    /// networks: FSR 4 or FSR 3.1 as asked, Auto FSR 4 only on <paramref name="amd"/> with <paramref name="fsr4Network"/>. Other vendors' GPUs
+    /// stay on FSR 3.1 under Auto, even where a network would run.
+    /// </summary>
+    internal static FsrVersion FsrVersionFor(FsrVersion asked, bool amd, bool fsr4Network)
+    {
+        if (asked != FsrVersion.Auto) return asked;
+
+        return amd && fsr4Network ? FsrVersion.Fsr4 : FsrVersion.Fsr31;
+    }
+
+    /// <summary>
     /// The folder of the DLSS runtime (Streamline's DLLs on Windows, the DLSS model on Linux): <c>MEITOU_DLSS_PATH</c>, else the older
     /// <c>MEITOU_STREAMLINE_PATH</c>; null when neither is set (the executable's folder is searched either way).
     /// </summary>
@@ -37,8 +58,8 @@ public static class VendorUpscalers
                 : null;
 
     /// <summary>
-    /// Makes the upscaler of a kind: FSR, or DLSS through NGX (Linux, or with <paramref name="ngx"/>) else Streamline; null, with the reason logged,
-    /// when it cannot be made.
+    /// Makes the upscaler of a kind: FSR (4 or 3.1 by each frame's choice, <see cref="FsrSelector"/>), or DLSS through NGX (Linux, or with
+    /// <paramref name="ngx"/>) else Streamline; null, with the reason logged, when it cannot be made.
     /// </summary>
     /// <param name="streamline">Streamline, when it was initialised before the device (DLSS on Windows); null otherwise.</param>
     /// <param name="ngx">NGX, when it was initialised before the device (DLSS on Linux, and on Windows with frame generation); null
@@ -49,7 +70,7 @@ public static class VendorUpscalers
         string? reason = null;
 
         if (kind == UpscalerKind.Fsr)
-            upscaler = FsrUpscaler.TryCreate(ctx, out reason);
+            upscaler = FsrSelector.TryCreate(ctx, out reason);
         else if (kind == UpscalerKind.Dlss)
         {
             upscaler = OperatingSystem.IsLinux() || ngx is not null

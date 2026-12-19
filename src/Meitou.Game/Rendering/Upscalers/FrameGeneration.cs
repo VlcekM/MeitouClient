@@ -104,9 +104,10 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     #region Interop structures
 
     /// <summary>
-    /// The descriptor types (ffx_api.h, ffx_framegeneration.h): create, configure, prepare, camera info, and the Vulkan backend.
+    /// The descriptor types (ffx_api.h, ffx_framegeneration.h): create, configure, prepare and camera info (the Vulkan backend's is
+    /// <see cref="FfxApi.BackendVkDeprecatedType"/>, SDK 1.1.x's).
     /// </summary>
-    const ulong CreateType = 0x00020001, ConfigureType = 0x00020002, PrepareType = 0x00020004, CameraInfoType = 0x0002000a, BackendVkType = 0x00000003;
+    const ulong CreateType = 0x00020001, ConfigureType = 0x00020002, PrepareType = 0x00020004, CameraInfoType = 0x0002000a;
 
     /// <summary>
     /// <c>FFX_FRAMEGENERATION_ENABLE_DEBUG_CHECKING</c>: the library checks its inputs.
@@ -117,7 +118,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// <c>ffxCreateContextDescFrameGeneration</c>: the context's flags, the display and largest render sizes, and the back buffer's format.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct CreateDesc
+    internal struct CreateDesc
     {
         /// <summary>
         /// The descriptor's type (<see cref="CreateType"/>) and the backend descriptor after it.
@@ -141,27 +142,10 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     }
 
     /// <summary>
-    /// <c>ffxCreateBackendVKDesc</c>: the Vulkan device the context runs on.
-    /// </summary>
-    [StructLayout(LayoutKind.Sequential)]
-    struct BackendVkDesc
-    {
-        /// <summary>
-        /// The descriptor's type (<see cref="BackendVkType"/>).
-        /// </summary>
-        public Header Header;
-
-        /// <summary>
-        /// The device, the physical device and the loader's <c>vkGetDeviceProcAddr</c>.
-        /// </summary>
-        public nint Device, PhysicalDevice, DeviceProcAddr;
-    }
-
-    /// <summary>
     /// <c>ffxConfigureDescFrameGeneration</c>: the swapchain, the callbacks and whether this frame is generated.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct ConfigureDesc
+    internal struct ConfigureDesc
     {
         /// <summary>
         /// The descriptor's type (<see cref="ConfigureType"/>).
@@ -209,7 +193,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// <c>ffxDispatchDescFrameGenerationPrepare</c>: one rendered frame's depth, motion and camera.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct PrepareDesc
+    internal struct PrepareDesc
     {
         /// <summary>
         /// The descriptor's type (<see cref="PrepareType"/>) and the camera info after it.
@@ -266,7 +250,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// Three floats: a position or direction in <see cref="CameraInfoDesc"/>.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct Float3
+    internal struct Float3
     {
         /// <summary>
         /// The components.
@@ -278,7 +262,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     /// The camera info chained to the prepare dispatch (<see cref="CameraInfoType"/>): the camera's position and axes.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct CameraInfoDesc
+    internal struct CameraInfoDesc
     {
         /// <summary>
         /// The descriptor's type (<see cref="CameraInfoType"/>).
@@ -465,7 +449,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
     static void OnMessage(uint type, char* message)
     {
         string level = type == 0 ? "error" : "warning";
-        Console.WriteLine($"frame generation  {level}: {FsrUpscaler.WideString(message)}");
+        Console.WriteLine($"frame generation  {level}: {WideString(message)}");
     }
 
     /// <summary>
@@ -476,13 +460,7 @@ public sealed unsafe class FrameGeneration : IFrameGenerator
         var size = (displayW, displayH, _layer.SurfaceFormat);
         if (*_contextSlot != 0 && _contextSize == size) return true;
         DestroyContext();
-        *_backendDesc = new BackendVkDesc
-        {
-            Header = new Header { Type = BackendVkType },
-            Device = _device.Device.Handle,
-            PhysicalDevice = _device.PhysicalDevice.Handle,
-            DeviceProcAddr = NativeLibrary.GetExport(NativeLibrary.Load(FsrUpscaler.VulkanLoaderName), "vkGetDeviceProcAddr"),
-        };
+        *_backendDesc = BackendVk(_device, BackendVkDeprecatedType);
         *_createDesc = new CreateDesc
         {
             Header = new Header { Type = CreateType, Next = (nint)_backendDesc },

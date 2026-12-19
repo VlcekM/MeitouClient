@@ -203,7 +203,7 @@ sealed class QualityTiers(SettingsMenu menu)
     internal static readonly IReadOnlySet<string> OutsideTiers = new HashSet<string>(
     [
         // The anti-aliasing's: the player's, by hardware and taste (the launcher benchmark pins TAA).
-        WorldFrame.DlssPresetSlider, WorldFrame.SmaaQualitySlider, WorldFrame.UpscalerSliders[2],
+        WorldFrame.DlssPresetSlider, WorldFrame.FsrVersionSlider, WorldFrame.SmaaQualitySlider, WorldFrame.UpscalerSliders[2],
 
         // Follows the hardware by itself.
         WorldFrame.ImpostorBudgetSlider,

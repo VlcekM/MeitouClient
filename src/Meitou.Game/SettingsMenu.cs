@@ -867,7 +867,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (label is "Time of day" or "Time speed") return "Advanced";
         if (label is "VSync" or "Full screen" or MetalUseUpscalingSlider or MetalPresetSlider or MetalRenderScaleSlider or MetalRenderResolutionSlider
                 or MetalRetinaResolutionSlider or MetalUiResolutionSlider
-            || WorldFrame.UpscalerSliders.Contains(label) || label is WorldFrame.DlssPresetSlider or WorldFrame.SmaaQualitySlider
+            || WorldFrame.UpscalerSliders.Contains(label)
+            || label is WorldFrame.DlssPresetSlider or WorldFrame.FsrVersionSlider or WorldFrame.SmaaQualitySlider
             || label == WorldFrame.FilteringSlider
             || label is WorldFrame.TextureQualitySlider or WorldFrame.CharacterTextureQualitySlider
                 or WorldFrame.TerrainTextureQualitySlider or WorldFrame.ObjectTextureQualitySlider) return "Display";
@@ -1531,8 +1532,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             : v.ToString("0", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// False for a row the catalogue shows only while another setting is at a value (<c>ShownWhen</c>: the DLSS preset, SMAA's quality, the
-    /// upscalers' render scale and sharpness) and that one is not.
+    /// False for a row the catalogue shows only while another setting is at a value (<c>ShownWhen</c>: the DLSS preset, the FSR version, SMAA's
+    /// quality, the upscalers' render scale and sharpness) and that one is not.
     /// </summary>
     bool ShownNow(Entry entry) => entry.Raw is not { } key || (DisplayRowShown?.Invoke(key) ?? true)
         && (LauncherSchema.Find(key)?.ShownWhen is not { } when || when.Holds(SliderValue));

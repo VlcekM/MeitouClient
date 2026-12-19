@@ -32,6 +32,26 @@ public enum UpscalerKind
 }
 
 /// <summary>
+/// Which FSR <see cref="UpscalerKind.Fsr"/> runs: FSR 4 where the GPU runs one of its networks (an AMD GPU with the FP8 or INT8 features
+/// enabled), else FSR 3.1; or either one (docs/render-post.md "FSR 4").
+/// </summary>
+public enum FsrVersion
+{
+    /// <summary>
+    /// FSR 4 on an AMD GPU whose device has the features of FSR 4's FP8 network or of its INT8 networks enabled, else FSR 3.1.
+    /// </summary>
+    Auto,
+    /// <summary>
+    /// FSR 4, falling back to FSR 3.1 where it cannot be had.
+    /// </summary>
+    Fsr4,
+    /// <summary>
+    /// FSR 3.1.
+    /// </summary>
+    Fsr31
+}
+
+/// <summary>
 /// The Frame generation setting: off, AMD's FSR 3 frame-interpolation swapchain, or NVIDIA's DLSS frame generation through Streamline
 /// (docs/render-post.md).
 /// </summary>
@@ -89,6 +109,10 @@ public sealed class UpscaleOptions
     /// </summary>
     public uint DlssPreset;
     /// <summary>
+    /// Which FSR runs when the upscaler is FSR (<see cref="Post.FsrVersion"/>); FSR 3.1 until the player chooses another.
+    /// </summary>
+    public FsrVersion FsrVersion = FsrVersion.Fsr31;
+    /// <summary>
     /// FXAA or SMAA is the anti-aliasing setting's choice: no upscaler, and the render scale (shown only with an upscaler or none) is not applied.
     /// </summary>
     public bool Spatial;
@@ -98,6 +122,12 @@ public sealed class UpscaleOptions
     /// transformer ones.
     /// </summary>
     public static readonly (string Name, uint Number)[] DlssPresets = [("Default", 0), ("J", 10), ("K", 11), ("L", 12), ("M", 13)];
+
+    /// <summary>
+    /// The FSR versions the settings offer, in the row's order (the saved value is the index).
+    /// </summary>
+    public static readonly (string Name, FsrVersion Version)[] FsrVersions = [("Auto", FsrVersion.Auto), ("FSR 4", FsrVersion.Fsr4),
+        ("FSR 3.1", FsrVersion.Fsr31)];
 
     /// <summary>
     /// The quality modes' scales, FSR's and DLSS's shared ratios (1.5, 1.7, 2, 3 per axis).
@@ -142,12 +172,13 @@ public sealed class UpscaleOptions
     }
 
     /// <summary>
-    /// Copies the kind, the preferred kind, the scale, the sharpness, the DLSS preset and <see cref="Spatial"/> from <paramref name="other"/>.
+    /// Copies the kind, the preferred kind, the scale, the sharpness, the DLSS preset, the FSR version and <see cref="Spatial"/> from
+    /// <paramref name="other"/>.
     /// </summary>
     public void CopyFrom(UpscaleOptions other)
     {
         (Kind, Preferred, Scale, Sharpness, DlssPreset) = (other.Kind, other.Preferred, other.Scale, other.Sharpness, other.DlssPreset);
-        Spatial = other.Spatial;
+        (FsrVersion, Spatial) = (other.FsrVersion, other.Spatial);
     }
 
     /// <summary>
@@ -234,6 +265,10 @@ public sealed record UpscaleInputs
     /// DLSS's render preset (<see cref="UpscaleOptions.DlssPreset"/>).
     /// </summary>
     public uint Preset;
+    /// <summary>
+    /// Which FSR runs (<see cref="UpscaleOptions.FsrVersion"/>).
+    /// </summary>
+    public FsrVersion FsrVersion;
     /// <summary>
     /// The render and display sizes.
     /// </summary>

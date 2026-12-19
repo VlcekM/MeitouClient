@@ -30,7 +30,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
     [
         // Display
         new("Upscaling", WorldFrame.UpscalerSliders[0], [WorldFrame.UpscalerSliders[1], WorldFrame.UpscalerSliders[2], WorldFrame.DlssPresetSlider,
-            WorldFrame.SmaaQualitySlider]),
+            WorldFrame.FsrVersionSlider, WorldFrame.SmaaQualitySlider]),
         new("HDR output", "hdr", ["hdrPaperNits", "hdrPeakNits"]),
 
         // Lighting: the shadows first (the sun's switch heads them; the lamps' and the contact shadows are inside)
