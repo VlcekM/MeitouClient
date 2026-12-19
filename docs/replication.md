@@ -1519,7 +1519,7 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `uniqueRespawn` (`--unique-respawn <hours>`, 0-2400, default 0 = never) puts a town's artifacts and its homes' special items back into its
   containers that many game hours after one was first missed ([unique respawn](simulation.md#unique-respawn-meitou-only)); server only, not in
   `WorldRules`.
-- `barRecruitRespawn` (`--bar-recruit-respawn <hours>`, 0-2400, default 48, 0 = never) replenishes depleted non-unique bar recruit squads in living
+- `barRecruitRespawn` (`--bar-recruit-respawn <hours>`, 0-2400, default 24, 0 = never) replenishes depleted non-unique bar recruit squads in living
   non-player towns that many game hours after first found short ([bar recruit respawn](simulation.md#bar-recruit-respawn-meitou-only)); server only,
   not in `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many

@@ -128,7 +128,7 @@ public sealed record ServerScaling
     /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
-    public float BarRecruitRespawnHours { get; init; } = 48;
+    public float BarRecruitRespawnHours { get; init; } = 24;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
