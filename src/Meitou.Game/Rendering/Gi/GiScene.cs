@@ -815,8 +815,8 @@ internal sealed unsafe class GiScene : IDisposable
 
     /// <summary>
     /// The foliage's cached block (rebuilt when stale), moved to this frame's origin, its records with this frame's texture indices (a texture
-    /// can be unloaded or move in the table between rebuilds; the structures cannot, FoliageRenderer.RayGeneration rebuilds the block when a
-    /// mesh goes). With <see cref="Casters"/> it leaves room for the grass and the characters.
+    /// can be unloaded or move in the table between rebuilds). The block's structures stay while it holds them, including frames
+    /// <see cref="SkipWorld"/> leaves the world foliage out. With <see cref="Casters"/> it leaves room for the grass and the characters.
     /// </summary>
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
@@ -1646,9 +1646,19 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
+    /// Whether a structure the cached foliage block still names is no longer in <see cref="_meshes"/>.
+    /// </summary>
+    bool HasMissingFoliageStructures()
+    {
+        foreach (var mesh in _foliageMeshes)
+            if (!_meshes.ContainsKey(mesh.Key)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Whether the foliage block is due again: on the first update, on a commit (else when the eye moved past the hysteresis threshold), when a mesh
-    /// in the block was unloaded, when new plants or levels came in within the block's range, soon after a block that lacked meshes, or when
-    /// <see cref="Casters"/>, the clamped gather range or the caster angle changed significantly.
+    /// in the block was unloaded or its structure is gone, when new plants or levels came in within the block's range, soon after a block that lacked
+    /// meshes, or when <see cref="Casters"/>, the clamped gather range or the caster angle changed significantly.
     /// </summary>
     bool FoliageStale(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
@@ -1660,7 +1670,7 @@ internal sealed unsafe class GiScene : IDisposable
         float moveLimit = FoliageMoveLimitFor(_foliageRange);
         if ((!lazy || commit) && Vector3.DistanceSquared(eye, _foliageEye) > moveLimit * moveLimit)
             return true;
-        if (HasDisposedFoliage()) return true;
+        if (HasDisposedFoliage() || HasMissingFoliageStructures()) return true;
         if (_frame - _foliageFrame >= AppearRebuildFrames && foliage.RayStamp(_foliageEye, _foliageRange) != _foliageAppearStamp) return true;
         return !_foliageComplete && _frame - _foliageFrame >= 2;
     }
@@ -1848,13 +1858,14 @@ internal sealed unsafe class GiScene : IDisposable
     #region Eviction and disposal
 
     /// <summary>
-    /// Drops the meshes' structures not in the scene for <see cref="KeepFrames"/> updates.
+    /// Drops the meshes' structures not in the scene for <see cref="KeepFrames"/> updates. A structure the cached foliage block still names stays,
+    /// even on frames <see cref="SkipWorld"/> does not add that block.
     /// </summary>
     void Evict()
     {
         _stale.Clear();
         foreach (var (key, entry) in _meshes)
-            if (_frame - entry.LastUsed > KeepFrames) _stale.Add(key);
+            if (_frame - entry.LastUsed > KeepFrames && !_foliageEntries.Contains(entry)) _stale.Add(key);
         foreach (var key in _stale) Drop(key, _meshes[key]);
     }
 
