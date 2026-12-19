@@ -183,6 +183,20 @@ Debug aid (`ShaderOverrides`): with `MEITOU_SHADER_DIR=<dir>` every GLSL source 
 and a file there whose text differs from the source is compiled instead, before the SPIR-V caches are keyed. Grep the folder for a
 function, edit the file, start the game again: no rebuild. A changed C# source gets a new hash (a new file); delete the folder to start clean.
 
+### Pipeline creation time
+
+A pipeline missing from `pipeline-cache.bin` (the first start after an update or a driver change) is made on the main thread under the loading
+screen's "the view". The NVIDIA driver's time to make one grows much faster than the number of inlined copies of the Meitou shadow receiver
+(`kenshiShadowMeitou` and its cascade filter `msCascade`, 32 taps each) in it, so each is called from one site: `msCascades` reads a cascade
+and the next one it blends into through one `msCascade` call, and `kenshiLight` takes the sun's and the traced sun's shadow through one
+`kenshiShadow` call, a loop pass each. **Observed** (RTX 5070 Ti, Linux driver 620.85.02, `vkCreateGraphicsPipelines` with no pipeline cache,
+each lit fragment program alone): the two full character colour programs (3 receiver calls) went from 63 s and 61 s to 9 s and 8 s, the
+~3800-line programs from 3-11 s to about 2 s, 37 programs from 273 s to 58 s in all; with an empty cache "the view" took 248 s, 73 s after.
+The launcher benchmark (`shark-flyby`, High, two runs each) drew the same pictures (screenshot differences within run-to-run noise) with the GPU
+time 8-10 % lower (circle-high 9.27 to 8.42 ms, circle-low 12.03 to 10.91 ms, pass 10.07 to 9.32 ms).
+Tried, not kept: the SPIR-V `DontInline` control on the receiver (one body, real calls) made those pipelines fast but the drawn frames hit
+GPU exceptions (Xid 13, warp PC overflow, device lost).
+
 ## Render origin
 
 Every scene pass projects eye-relative positions: a vertex program forms `position - uEye` (exact near the eye) and multiplies it by a view-projection without

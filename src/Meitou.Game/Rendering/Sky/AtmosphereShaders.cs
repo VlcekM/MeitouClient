@@ -773,20 +773,32 @@ static class AtmosphereShaders
             bool sunFaced = max(max(nl, max(diffuseNl.x, max(diffuseNl.y, diffuseNl.z))), 0.0) > 0.0;
             bool sunReaches = sunFaced && max(sunBase.x, max(sunBase.y, sunBase.z)) > 0.0 && atmoSelfShadow > 0.0;
             // The sun shadow term (deferred.hlsl: lightColor * shadow); what the traced sun takes over leaves the colour, shadowed by the characters' layers alone.
-            msCascadesOnly = tracedShare > 0.0;   // the rays' handoff band: its other share is the cascades'
             #ifdef LIGHTING_LEAN
-            vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);   // the shadow pass is off: its receivers' term is 1
+            bool sunShadowed = false;   // the shadow pass is off: its receivers' term is 1
             #else
-            vec3 sun = tracedShare < 1.0 && sunReaches ? sunBase * kenshiShadow(shadowPoint, n) * atmoSelfShadow * (1.0 - tracedShare) : vec3(0.0);
+            bool sunShadowed = tracedShare < 1.0 && sunReaches;
             #endif
-            msCascadesOnly = false;
-            vec3 tracedSun = vec3(0.0);
-            if (tracedShare > 0.0 && sunReaches)
+            bool tracedShadowed = tracedShare > 0.0 && sunReaches;
+            // Both lookups through one call of kenshiShadow, a pass each: two call sites made the NVIDIA driver compile the Meitou receiver
+            // twice (docs/renderer-native.md "Pipeline creation time").
+            float sunShadow = 1.0, tracedShadow = 1.0;
+            for (int pass = 0; pass < 2; pass++)
             {
-                msTraced = (GI_BITS & 8) == 0;   // the rays hold the cascades' casters; the contact shadows' sun keeps its cascades
-                tracedSun = sunBase * kenshiShadow(shadowPoint, n) * atmoSelfShadow * tracedShare;
-                msTraced = false;
+                if (pass == 0 ? !sunShadowed : !tracedShadowed) continue;
+                msCascadesOnly = pass == 0 && tracedShare > 0.0;   // the rays' handoff band: its other share is the cascades'
+                msTraced = pass == 1 && (GI_BITS & 8) == 0;   // the rays hold the cascades' casters; the contact shadows' sun keeps its cascades
+                float shadow = kenshiShadow(shadowPoint, n);
+                if (pass == 0) sunShadow = shadow;
+                else tracedShadow = shadow;
             }
+            msCascadesOnly = false;
+            msTraced = false;
+            #ifdef LIGHTING_LEAN
+            vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);
+            #else
+            vec3 sun = sunShadowed ? sunBase * sunShadow * atmoSelfShadow * (1.0 - tracedShare) : vec3(0.0);
+            #endif
+            vec3 tracedSun = tracedShadowed ? sunBase * tracedShadow * atmoSelfShadow * tracedShare : vec3(0.0);
             msPlaneSet = false;
             gloss = clamp(gloss, 0.0, 1.0);
             float roughness = 1.0 - gloss * 0.99, a = roughness * roughness, a2 = a * a;
