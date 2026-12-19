@@ -11744,3 +11744,45 @@ msgstr "在室内建造商店柜台以出售物品或发布收购订单，将附
 
 msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
 msgstr "将购买的城镇房屋或前哨建筑挂到市场按日出租，租客可使用门锁、储物箱与前哨大门。你还可以出租床铺与关联储物箱经营客栈，或设置四级建筑访问权限。"
+
+msgid "Direct Player Trade"
+msgstr "玩家直接交易"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "右键点击其他玩家的角色并选择“交易”即可打开双向交易窗口。提供附近角色的开元与物品，或直接从背包拖入物品，双方阵营都点击“接受”即可完成交易。"
+
+msgid "Property Transfers & Town Rules"
+msgstr "房产转让与城镇规则"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "选中你拥有的任意房屋或据点并点击“转让”，即可直接转交或出售给其他氏族。服务器可限制单个氏族在每座城镇拥有的房屋数量，城镇也可在公示期结束后通过征用并支付补偿来回收闲置房屋。"
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP、宣战与同意背负"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "在阵营标签页中可向其他氏族宣战或提议和平。开启相互宣战的服务器需要双方同意，而 PvP 区域无需宣战即可自由交战。右键点击友方玩家可发起征得同意的背负，而非敌对绑架。"
+
+msgid "Boss Loot Claims"
+msgstr "首领战利品归属"
+
+msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
+msgstr "击败首领后，你的阵营及联盟盟友将在限定时间内独享其尸体与战利品的拾取权，防止旁观者在计时结束前抢走独特武器和铭刀装备。"
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "聊天、频道与近距离语音"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "可在全服、阵营、联盟和本地聊天频道间切换，使用 @名称 提及玩家，或在聊天中分享地图坐标。近距离语音聊天会随距离衰减传递附近玩家的声音；输入 /players 打开玩家列表并屏蔽任意玩家。"
+
+msgid "Offline Protection & World Rules"
+msgstr "离线保护与世界规则"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "服务器可在你离线时冻结角色、阻止离线抄家，并自动打开离线囚笼以免登出时被困。游戏速度由投票共同决定，服务器规则还可开启商人、首领、巢穴与战利品刷新、玩家独立商人开元以及蓝图找回。"
+
+msgid "Unstuck & Clan Restart"
+msgstr "脱离卡死与重启氏族"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "在聊天中输入 /unstuck 可将选中角色从地形或其他玩家的围墙据点移至最近的安全可行走位置。如果氏族覆灭或想重新开始，可在暂停菜单中使用“重启氏族”开启新旅程。"

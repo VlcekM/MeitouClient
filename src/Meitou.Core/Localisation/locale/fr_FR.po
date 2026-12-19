@@ -10935,3 +10935,45 @@ msgstr "Installez un comptoir en intérieur pour vendre ou publier des ordres d'
 
 msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
 msgstr "Proposez des maisons ou parcelles d'avant-poste en location journalière sur le Marché, donnant aux locataires l'usage des portes, stockages et portails. Vous pouvez aussi louer lits et coffres liés en auberge ou régler l'accès sur quatre niveaux."
+
+msgid "Direct Player Trade"
+msgstr "Échange direct entre joueurs"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "Faites un clic droit sur le personnage d'un autre joueur et choisissez Échanger pour ouvrir une fenêtre de troc bilatérale. Proposez des Cats et des objets des personnages proches ou glissez-les depuis votre inventaire, puis les deux factions cliquent sur Accepter pour finaliser l'échange."
+
+msgid "Property Transfers & Town Rules"
+msgstr "Transferts de propriété et règles de ville"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "Sélectionnez une maison ou un avant-poste vous appartenant et cliquez sur Donner pour le céder ou le vendre directement à un autre clan. Les serveurs peuvent limiter le nombre de maisons par clan dans chaque ville, et les villes peuvent reprendre les maisons inutilisées par expropriation avec indemnisation après préavis."
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP, déclarations de guerre et consentement"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "Déclarez la guerre ou proposez la paix aux autres clans depuis l'onglet Faction. Les serveurs en Guerre mutuelle exigent l'accord des deux camps, tandis qu'une Zone PvP autorise le combat libre sans guerre. Faites un clic droit sur un joueur allié pour proposer de le porter avec son accord plutôt qu'un enlèvement hostile."
+
+msgid "Boss Loot Claims"
+msgstr "Réservation du butin de boss"
+
+msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
+msgstr "Vaincre un boss accorde à votre faction et à vos alliés de Coalition un droit exclusif temporaire sur son corps et son butin, empêchant les passants de dérober les armes uniques et l'équipement Meitou avant la fin du délai."
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "Chat, canaux et voix de proximité"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "Basculez entre les canaux Global, Faction, Coalition et Local, mentionnez un joueur avec @nom ou partagez des repères de carte dans le chat. La voix de proximité porte les voix proches avec atténuation à distance ; tapez /players pour ouvrir la liste et couper le micro d'un joueur."
+
+msgid "Offline Protection & World Rules"
+msgstr "Protection hors ligne et règles du monde"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "Les serveurs peuvent figer vos personnages hors ligne, bloquer les raids hors ligne et ouvrir les cages hors ligne afin que vous ne restiez jamais piégé. La vitesse du jeu est partagée par vote, et les règles peuvent activer la réapparition des marchands, boss, nids et butins, les Cats de marchand par joueur et la récupération de plans."
+
+msgid "Unstuck & Clan Restart"
+msgstr "Déblocage et redémarrage de clan"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "Tapez /unstuck dans le chat pour déplacer les personnages sélectionnés hors du terrain ou d'un avant-poste muré adverse vers l'endroit praticable le plus proche. Si votre clan est décimé ou si vous voulez repartir à zéro, utilisez Redémarrer le clan dans le menu pause."

@@ -10931,3 +10931,45 @@ msgstr "屋内に店舗カウンターを建てて販売や買い注文を行い
 
 msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
 msgstr "購入した町の家や拠点内の建物を市場で日額賃貸に出すと、借主は扉・保管庫・拠点の門を利用できます。ベッドと収納箱を連動させて宿として貸し出したり、4段階の建物アクセス権限を設定することもできます。"
+
+msgid "Direct Player Trade"
+msgstr "プレイヤー間の直接取引"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "他のプレイヤーのキャラクターを右クリックして「取引」を選ぶと、双方向の取引画面が開きます。近くのキャラクターの所持品やキャットを提示するか、インベントリから直接ドラッグし、両派閥が「承認」をクリックすると取引が成立します。"
+
+msgid "Property Transfers & Town Rules"
+msgstr "不動産譲渡と街のルール"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "所有している家や拠点を選択して「譲渡」をクリックすると、他のクランへ直接譲渡または売却できます。サーバーは1クランが街ごとに所有できる家の数を制限でき、街は予告期間の後に補償付きで使われていない家を収用することもできます。"
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP・宣戦布告と同意"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "派閥タブから他のクランに宣戦布告や和平提案を行えます。相互戦争が有効なサーバーでは双方の同意が必要で、PvPゾーンでは宣戦布告なしで自由に戦闘できます。友好プレイヤーを右クリックすると、敵対的な拉致ではなく同意のもとで担ぐ提案ができます。"
+
+msgid "Boss Loot Claims"
+msgstr "ボス戦利品の優先権"
+
+msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
+msgstr "ボスを倒すと、自分の派閥と連合の味方に一定時間の独占ルート権が与えられ、タイマーが切れるまで第三者がユニーク武器やメイトウ装備を横取りするのを防ぎます。"
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "チャット・チャンネル・近接ボイス"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "全体・派閥・連合・ローカルチャットを切り替え、@名前でメンションしたり、マップ上の位置をチャットで共有できます。近接ボイスチャットでは近くのプレイヤーの声が距離に応じて聞こえ、/players で一覧を開いてミュートできます。"
+
+msgid "Offline Protection & World Rules"
+msgstr "オフライン保護とワールドルール"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "サーバーはオフライン中のキャラクター凍結、オフライン拠点襲撃の禁止、ログアウト中の檻の開放を有効にできます。ゲーム速度は投票で共有され、商人・ボス・巣・戦利品の再出現、プレイヤー別商人キャット、設計図の回収も設定できます。"
+
+msgid "Unstuck & Clan Restart"
+msgstr "スタック解除とクラン再スタート"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "チャットで /unstuck と入力すると、選択中のキャラクターを地形や他プレイヤーの壁内拠点から最も近い安全な歩行可能地点へ移動できます。クランが全滅した場合ややり直したい場合は、ポーズメニューの「クラン再スタート」から新しく始められます。"

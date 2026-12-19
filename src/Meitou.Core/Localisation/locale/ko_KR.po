@@ -10931,3 +10931,45 @@ msgstr "실내에 상점 카운터를 지어 판매와 구매 주문을 등록�
 
 msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
 msgstr "구입한 마을 집이나 전초기지 건물을 시장에 일일 임대로 올리면 임차인이 문, 보관함, 성문을 모두 사용할 수 있습니다. 침대와 연결된 상자를 여관으로 임대하거나 4단계 건물 출입 권한을 설정할 수도 있습니다."
+
+msgid "Direct Player Trade"
+msgstr "플레이어 직접 거래"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "다른 플레이어의 캐릭터를 우클릭하고 거래를 선택하면 양측 물물교환 창이 열립니다. 근처 캐릭터의 아이템과 캣을 제안하거나 인벤토리에서 직접 끌어다 놓은 뒤, 양쪽 세력이 모두 수락을 누르면 거래가 완료됩니다."
+
+msgid "Property Transfers & Town Rules"
+msgstr "부동산 양도 및 마을 규칙"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "소유한 집이나 전초기지를 선택하고 양도를 클릭하면 다른 클랜에 직접 넘기거나 판매할 수 있습니다. 서버는 클랜당 마을별 주택 소유 상한을 둘 수 있으며, 마을은 예고 기간 후 보상금을 지급하고 미사용 주택을 수용할 수 있습니다."
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP, 선전포고 및 동의"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "세력 탭에서 다른 클랜에 전쟁을 선포하거나 평화를 제안할 수 있습니다. 상호 전쟁 서버에서는 양측 합의가 필요하며, PvP 구역에서는 선전포고 없이 자유롭게 전투할 수 있습니다. 우호 플레이어를 우클릭하면 적대적 납치 대신 동의를 구해 업을 수 있습니다."
+
+msgid "Boss Loot Claims"
+msgstr "보스 전리품 소유권"
+
+msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
+msgstr "보스를 처치하면 아군 세력과 연합 동맹에게 시체와 전리품에 대한 일정 시간 독점 권한이 부여되어, 타이머가 끝나기 전에 제3자가 고유 무기와 메이토 장비를 가로채는 것을 막아줍니다."
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "채팅, 채널 및 근접 음성"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "전체, 세력, 연합, 지역 채팅을 전환하고 @이름으로 멘션하거나 채팅에 지도 위치를 공유할 수 있습니다. 근접 음성 채팅은 거리에 따라 주변 플레이어의 목소리를 전달하며, /players를 입력해 목록에서 누구든 음소거할 수 있습니다."
+
+msgid "Offline Protection & World Rules"
+msgstr "오프라인 보호 및 월드 규칙"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "서버는 오프라인 중 캐릭터 동결, 오프라인 기지 습격 차단, 로그아웃 중 우리 개방을 설정할 수 있습니다. 게임 속도는 투표로 공유되며, 상인·보스·둥지·전리품 리스폰, 플레이어별 상인 캣, 설계도 복구 규칙도 활성화할 수 있습니다."
+
+msgid "Unstuck & Clan Restart"
+msgstr "끼임 탈출 및 클랜 재시작"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "채팅에 /unstuck을 입력하면 선택한 캐릭터를 지형이나 다른 플레이어의 성벽 전초기지에서 가장 가까운 안전한 이동 가능 지점으로 옮길 수 있습니다. 클랜이 전멸했거나 새로 시작하고 싶다면 일시정지 메뉴의 클랜 재시작을 사용하세요."

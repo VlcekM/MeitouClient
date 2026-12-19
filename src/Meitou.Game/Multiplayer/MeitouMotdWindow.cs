@@ -374,7 +374,10 @@ internal sealed class MeitouMotdWindow
         float left, float right, float y, float height, float s)
     {
         int count = slides.Count;
-        float dotW = 30f * s, dotH = 24f * s, gap = 8f * s;
+        float avail = MathF.Max(40f * s, right - left);
+        float gap = MathF.Min(8f * s, MathF.Max(3f * s, avail * 0.012f));
+        float dotW = MathF.Min(30f * s, MathF.Max(18f * s, (avail - Math.Max(0, count - 1) * gap) / Math.Max(1, count)));
+        float dotH = 24f * s;
         float totalW = count * dotW + Math.Max(0, count - 1) * gap;
         float startX = left + MathF.Max(0f, (right - left - totalW) * 0.5f);
         float dotY = y + (height - dotH) * 0.5f;

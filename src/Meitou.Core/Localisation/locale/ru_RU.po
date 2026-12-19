@@ -10939,3 +10939,45 @@ msgstr "Постройте прилавок внутри здания для п�
 
 msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
 msgstr "Сдавайте купленные городские дома или постройки аванпоста в посуточную аренду на Рынке, давая арендаторам доступ к дверям, складам и воротам. Также можно сдавать кровати с сундуками под постоялый двор или настраивать четыре уровня доступа."
+
+msgid "Direct Player Trade"
+msgstr "Прямая торговля между игроками"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "Нажмите ПКМ по персонажу другого игрока и выберите «Торговля», чтобы открыть двустороннее окно обмена. Предложите каты и предметы ближайших персонажей или перетащите вещи из инвентаря, затем обе фракции нажимают «Принять» для завершения сделки."
+
+msgid "Property Transfers & Town Rules"
+msgstr "Передача собственности и правила городов"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "Выберите свой дом или аванпост и нажмите «Передать», чтобы передать или продать его другому клану. Серверы могут ограничивать число домов одного клана в городе, а города могут изымать пустующие дома с компенсацией после срока уведомления."
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP, объявление войны и согласие"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "Объявляйте войну или предлагайте мир другим кланам во вкладке «Фракция». На серверах с взаимной войной нужно согласие обеих сторон, а в PvP-зоне бой открыт без объявления войны. Нажмите ПКМ по союзнику, чтобы предложить поднять его по согласию вместо похищения."
+
+msgid "Boss Loot Claims"
+msgstr "Право на добычу с боссов"
+
+msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
+msgstr "Победа над боссом даёт вашей фракции и союзникам по коалиции временное исключительное право на его тело и добычу, не позволяя посторонним забрать уникальное оружие и снаряжение Мэйто до истечения таймера."
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "Чат, каналы и голосовой чат по близости"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "Переключайтесь между общим, фракционным, коалиционным и локальным чатом, упоминайте игроков через @имя или делитесь метками карты. Голосовой чат по близости передаёт голоса рядом с затуханием на расстоянии; введите /players, чтобы открыть список и заглушить любого игрока."
+
+msgid "Offline Protection & World Rules"
+msgstr "Защита офлайн и правила мира"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "Серверы могут замораживать ваших персонажей в офлайне, блокировать рейды на базу и открывать клетки, чтобы вы не остались заперты вне игры. Скорость игры задаётся голосованием, а правила могут включать возрождение торговцев, боссов, гнёзд и добычи, личные каты торговцев и восстановление чертежей."
+
+msgid "Unstuck & Clan Restart"
+msgstr "Выход из застревания и перезапуск клана"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "Введите /unstuck в чате, чтобы перенести выбранных персонажей из препятствия или чужого огороженного аванпоста на ближайшую безопасную точку. Если клан уничтожен или вы хотите начать заново, выберите «Перезапустить клан» в меню паузы."
