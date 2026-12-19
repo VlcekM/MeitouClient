@@ -1911,6 +1911,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (!c.InCombat || c.Medical is not { Incapacitated: false } || s.Fights is not { } combat) return;
 
         var (ft, fg) = combat.TargetOf(slot, other.Generation);
+        if (s.World.Players.Sparring.Opponent(slot) == ft) return;
 
         if (ft == s.Self && fg == prev[s.Self].Generation)
         {

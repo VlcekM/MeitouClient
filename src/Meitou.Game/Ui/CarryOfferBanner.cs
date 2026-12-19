@@ -22,9 +22,9 @@ sealed class CarryOfferBanner(PlayerInterface player)
         BannerDeclineButton = "CarryOfferDeclineButton";
 
     /// <summary>
-    /// Offers whose Faithful banner has already chimed (keyed by carrier, target and expiry tick so each chimes once).
+    /// Offers whose Faithful banner has already chimed (keyed by carrier, target, expiry tick and kind so each chimes once).
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announced = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _announced = [];
 
     /// <summary>
     /// The Faithful banner's layout, expanded once.
@@ -131,7 +131,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
 
         if (FirstIncoming(snapshot) is not { } first) return;
 
-        if (_announced.Add((first.Carrier, first.Target, first.Expires))) player.InterfaceSounds.Sound("Thing_Complete");
+        if (_announced.Add((first.Carrier, first.Target, first.Expires, first.Sparring))) player.InterfaceSounds.Sound("Thing_Complete");
 
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
         var (title, detail) = Describe(snapshot, first);

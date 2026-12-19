@@ -86,6 +86,18 @@ internal sealed class Sparring
     }
 
     /// <summary>
+    /// Ends any active match involving <paramref name="slot"/> so a replacement attack order can start.
+    /// </summary>
+    internal void Interrupt(World world, CombatSystem combat, int slot)
+    {
+        for (int i = _active.Count - 1; i >= 0; i--)
+        {
+            var pair = _active[i];
+            if (pair.Carrier.Slot == slot || pair.Target.Slot == slot) End(world, combat, pair);
+        }
+    }
+
+    /// <summary>
     /// Only the challenger can propose and only the challenged character's controller can answer.
     /// </summary>
     internal void Handle(World world, CombatSystem combat, SparCommand command)
@@ -135,11 +147,8 @@ internal sealed class Sparring
         PlayerOrders.Stop(world, a, table.Cold(a)!);
         PlayerOrders.Stop(world, b, table.Cold(b)!);
 
-        if (!combat.EngageOrder(world, a, pair.Target, TaskType.FocusedMeleeAttack, "sparring")
-            || !combat.EngageOrder(world, b, pair.Carrier, TaskType.FocusedMeleeAttack, "sparring"))
-        {
+        if (!combat.OrderSpar(world, a, pair.Target) || !combat.OrderSpar(world, b, pair.Carrier))
             End(world, combat, pair);
-        }
     }
 
     /// <summary>
@@ -165,9 +174,15 @@ internal sealed class Sparring
         && cold.Faction == faction && !Bodies.CharacterFacts.Down(cold);
 
     /// <summary>
-    /// Only interrupt the match, preserving a replacement order.
+    /// Whether <paramref name="id"/> is still running its uninterrupted sparring attack order against <paramref name="other"/>.
     /// </summary>
     static bool Fighting(World world, CharacterId id, CharacterId other) =>
+        InSparFight(world, id, other) && CombatSystem.HasSparOrder(world.Characters.Cold(id.Slot)!, other);
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is currently in its sparring fight task against <paramref name="other"/>.
+    /// </summary>
+    static bool InSparFight(World world, CharacterId id, CharacterId other) =>
         world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { InCombat: true } cold
         && cold.Running?.Target == other;
 
@@ -177,7 +192,18 @@ internal sealed class Sparring
     void End(World world, CombatSystem combat, CarryOffer pair)
     {
         _active.Remove(pair);
-        if (Fighting(world, pair.Carrier, pair.Target)) combat.Disengage(world, pair.Carrier);
-        if (Fighting(world, pair.Target, pair.Carrier)) combat.Disengage(world, pair.Target);
+        StopSide(world, combat, pair.Carrier, pair.Target);
+        StopSide(world, combat, pair.Target, pair.Carrier);
+    }
+
+    /// <summary>
+    /// Ends one fighter's sparring attack and removes its sparring order without touching a replacement order.
+    /// </summary>
+    static void StopSide(World world, CombatSystem combat, CharacterId id, CharacterId opponent)
+    {
+        if (!world.Characters.TryResolveNext(id, out int slot)) return;
+
+        if (InSparFight(world, id, opponent)) combat.Disengage(world, id);
+        CombatSystem.DropSparOrder(world, slot, opponent);
     }
 }

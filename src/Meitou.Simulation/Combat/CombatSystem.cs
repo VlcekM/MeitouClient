@@ -552,6 +552,12 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             {
                 if (table.TryResolveNext(id, out int a))
                 {
+                    if (!order.Queued && world.Players.Sparring.Opponent(a) is { } opponent)
+                    {
+                        if (!order.Unprovoked && table.TryResolveNext(order.Target, out int target) && target == opponent) continue;
+                        world.Players.Sparring.Interrupt(world, this, a);
+                    }
+
                     var entry = new OrderEntry(order.Unprovoked ? TaskType.UnprovokedFocusedMeleeAttack : TaskType.FocusedMeleeAttack, this)
                     {
                         Target = order.Target,
@@ -584,6 +590,39 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
             PlayerOrders.Give(world, g, ShootAt.Order(shoot.Target), shoot.Queued);
         }
+    }
+
+    /// <summary>
+    /// Queues and starts a focused melee attack order for a consensual sparring match (<see cref="Sparring"/>), so the chooser's order step holds
+    /// the fighter in combat against jobs and 14 Idleness sheathing. False when the order cannot start.
+    /// </summary>
+    internal bool OrderSpar(World world, int slot, CharacterId target)
+    {
+        var table = world.Characters;
+        var me = table.IdOf(slot);
+        var order = new AttackOrder([me], target) { Picked = true, Tick = world.Tick, Source = TaskSource.Order, Cause = "sparring" };
+        var entry = new OrderEntry(TaskType.FocusedMeleeAttack, this)
+        {
+            Target = target,
+            Detail = new PickedAttack(order, false, world.Tick, Sparring: true),
+        };
+
+        return PlayerOrders.Give(world, slot, entry, queued: false, show: false).CanRun
+            && table.Cold(slot) is { InCombat: true } cold && cold.Running?.Target == target && HasSparOrder(cold, target);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/>'s front order is a sparring attack on <paramref name="opponent"/>.
+    /// </summary>
+    internal static bool HasSparOrder(CharacterCold cold, CharacterId opponent) =>
+        cold.OrderQueue.Front is { Row: TaskType.FocusedMeleeAttack, Detail: PickedAttack { Sparring: true } } front && front.Target == opponent;
+
+    /// <summary>
+    /// Drops a sparring attack order from <paramref name="slot"/>'s queue when its match ends, leaving any replacement order untouched.
+    /// </summary>
+    internal static void DropSparOrder(World world, int slot, CharacterId opponent)
+    {
+        if (world.Characters.Cold(slot) is { } cold && HasSparOrder(cold, opponent)) cold.OrderQueue.PopFront();
     }
 
     /// <summary>
@@ -678,16 +717,16 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// The player's attack order in a queue: the command, and the victim's combat mode when it was given (read again when the order starts on a
-    /// later tick).
+    /// The player's attack order in a queue: the command, the victim's combat mode when it was given (read again when the order starts on a
+    /// later tick), and whether it belongs to an active consensual sparring match (never saved).
     /// </summary>
-    sealed record PickedAttack(AttackOrder Order, bool VictimFighting, long Tick);
+    sealed record PickedAttack(AttackOrder Order, bool VictimFighting, long Tick, bool Sparring = false);
 
     /// <summary>
     /// The save kind of an order: Saved: the pick is rebuilt from its attacker and target; the victim's combat mode is read when the order starts (a
-    /// tick that is never the world's).
+    /// tick that is never the world's). Sparring orders are runtime-only and are not saved.
     /// </summary>
-    int IOrderOwner.SaveKind(OrderEntry order) => order.Detail is PickedAttack or null ? 0 : -1;
+    int IOrderOwner.SaveKind(OrderEntry order) => order.Detail is PickedAttack { Sparring: false } or null ? 0 : -1;
 
     /// <summary>
     /// The detail of a saved attack order: the pick rebuilt for 5 and 61; none for 4, an engine order's attack, and 16, a loaded entry's.

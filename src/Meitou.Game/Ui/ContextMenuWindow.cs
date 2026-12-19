@@ -563,7 +563,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         var snapshot = player.Session.CurrentSnapshot;
         if (!snapshot.Viewer.SparringEnabled || target.Animal || !CanOfferPickUp(target)) return null;
-        if (player.SelectedIds().Count != 1 || player.Selected().FirstOrDefault() is not { Animal: false, Down: false } fighter) return null;
+        if (player.SelectedIds().Count != 1
+            || player.Selected().FirstOrDefault() is not { Animal: false, Down: false, Prison: null } fighter
+            || !fighter.CarriedBy.IsNone || !fighter.Carrying.IsNone)
+            return null;
 
         if (player.CarryOffers.OutgoingFor(snapshot, target.Id, sparring: true) is { } open && open.Carrier == fighter.Id)
             return (Loc.Mark("Withdraw offer"), () => player.CarryOffers.Decline(open));
