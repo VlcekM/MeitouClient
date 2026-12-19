@@ -633,6 +633,14 @@ audio thread (`AudioOutput.Devices`).
 - **Names** (Verified, OpenAL Soft 1.23.1 on Windows, `alcGetString` printed for each enum): only `ALC_ALL_DEVICES_SPECIFIER` (0x1013, the list with
   no device, the output it plays on with the open one) and `ALC_DEFAULT_ALL_DEVICES_SPECIFIER` (0x1012) carry real names (`OpenAL Soft on
   Speakers (...)`); `ALC_DEVICE_SPECIFIER` and `ALC_DEFAULT_DEVICE_SPECIFIER` give `OpenAL Soft` for every output.
+- **PulseAudio's library on Linux** (Observed, OpenAL Soft 1.23.1 and 1.25.2 on Arch with systemd 262, with `ALSOFT_LOGLEVEL=2` and the
+  loader's `LD_DEBUG=files`): OpenAL Soft drops a backend whose library leaves a loader error (`dlerror`) behind, also when the load
+  worked. `libpulse.so.0` brings in `libsystemd.so.0`, whose start-up code leaves one (it looks up libc functions that are missing, such as
+  `keyctl`), so the PulseAudio backend is lost whenever nothing loaded libsystemd before: the sound then goes through ALSA or JACK, or
+  there is none (`audio     off: no audio output device`) where OpenAL's `drivers` setting names only `pulse`. On Wayland GLFW's start loads
+  libsystemd (libdecor's plugin), on the main thread while a worker opens the sound, so the result differs from one launch to the next.
+  `OpenAlBackend.Preload` (Core) therefore loads `libpulse.so.0` before every first OpenAL call (`AudioOutput`, `AudioCapture`, the
+  launcher's `VideoAudio`): with it loaded already, `AudioOutput.TryOpen` opens the output where it returned none.
 
 ### API for event sources
 
