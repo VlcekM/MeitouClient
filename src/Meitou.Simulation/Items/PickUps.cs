@@ -273,8 +273,9 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                 if (wear) assembly?.RefreshEquipment(c);
                 world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
 
-                // Food fetched to eat (259) is bitten at once, as a food run's take (FeedSystem.EatNow).
-                Items.FeedSystem.EatNow(world, s);
+                // Food fetched to eat (259), or loose food picked up otherwise (a Hiver taking foul raw meat), is
+                // bitten at once, as a food run's take (FeedSystem.EatNow), before a Hauling job can move it back (#2966).
+                if (fetch || Items.FeedSystem.IsFood(item.Item)) Items.FeedSystem.EatNow(world, s);
             }
             else
             {
@@ -284,7 +285,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                 if (item.Item.Quantity < before)
                 {
                     world.EmitSound(SoundKind.PickedUp, s, next[s].Position);
-                    Items.FeedSystem.EatNow(world, s);
+                    if (fetch || Items.FeedSystem.IsFood(item.Item)) Items.FeedSystem.EatNow(world, s);
                 }
 
                 // The notice is for the player's own characters (engine choice): an NPC or animal whose goal keeps trying an item it has no
