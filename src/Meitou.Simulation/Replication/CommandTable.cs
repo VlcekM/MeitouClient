@@ -251,6 +251,10 @@ public static class CommandTable
         new(145, typeof(Scripting.ScriptGiveItems), CommandAccess.Server),
         new(146, typeof(Scripting.ScriptRemoveItems), CommandAccess.Server),
         new(147, typeof(Scripting.ScriptSetBlood), CommandAccess.Server),
+        new(271, typeof(Scripting.ScriptSetAppearance), CommandAccess.Server),
+        new(272, typeof(Scripting.ScriptSetRace), CommandAccess.Server),
+        new(273, typeof(Scripting.ScriptSetStat), CommandAccess.Server),
+        new(274, typeof(Scripting.ScriptSetPartHealth), CommandAccess.Server),
 
         // The code-mod API (no interface sends them)
         new(148, typeof(Ai.SetSquadAutonomy), CommandAccess.Mod),
