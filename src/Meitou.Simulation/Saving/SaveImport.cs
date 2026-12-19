@@ -379,6 +379,8 @@ public static class SaveImport
         {
             clans.Treaties.Clear();
             clans.PlayerKnown.Clear();
+            clans.Coalitions.Clear();
+            clans.Wars.Clear();
         }
     }
 

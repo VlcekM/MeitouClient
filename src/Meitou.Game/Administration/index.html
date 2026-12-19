@@ -70,6 +70,10 @@ dialog{background:#191412}
 #saveTools{margin-bottom:10px}
 #saveStatus{display:block;margin-top:10px}
 #confirmText{margin:12px 0;overflow-wrap:anywhere}
+#importDialog p{margin:8px 0 0;padding:0;border:none;color:#afa68b;font-size:14px}
+#importOptions{display:grid;gap:8px;margin:12px 0 16px;width:100%}
+#importOptions label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+#importOptions input{flex:none;width:auto;min-width:0;padding:0;accent-color:#a8b774}
 .pin span{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#100d0bee;padding:1px 5px;
     color:#f3f1ee;font-size:12px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
 .feed time{color:#afa68b;font-variant-numeric:tabular-nums}
@@ -181,6 +185,7 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <select id="saveMenu" aria-label="Saved worlds" required></select>
         <button type="button" id="reloadSaves">Refresh</button>
         <button type="submit" id="loadButton" disabled>Load</button>
+        <button type="button" id="importButton" disabled>Import...</button>
     </form>
     <small id="saveStatus" role="status"></small>
 </section>
@@ -233,6 +238,21 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
         <button type="submit" id="confirmAction" value="yes">Confirm</button>
     </form>
 </dialog>
+<dialog id="importDialog" aria-labelledby="importTitle">
+    <h2 id="importTitle">Import save</h2>
+    <p>Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost.</p>
+    <form id="importForm">
+        <div id="importOptions">
+            <label><input type="checkbox" id="impReset"> Reset squad positions (near The Hub)</label>
+            <label><input type="checkbox" id="impBuildings" checked> Import Buildings</label>
+            <label><input type="checkbox" id="impResearch" checked> Import Research</label>
+            <label><input type="checkbox" id="impDeadNpcs" checked> Import Dead NPCs</label>
+            <label><input type="checkbox" id="impRelations" checked> Import Relations</label>
+        </div>
+        <button type="button" id="importCancel">Cancel</button>
+        <button type="submit">Import</button>
+    </form>
+</dialog>
 <script>
 "use strict";
 const find = selector => document.querySelector(selector);
@@ -256,6 +276,8 @@ function rcon(line) {
 const menu = find("#saveMenu");
 const saveStatus = find("#saveStatus");
 const confirmation = find("#confirmation");
+const importDialog = find("#importDialog");
+const quoteArg = value => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 let saving = false;
 
 async function listSaves(preferred = menu.value) {
@@ -266,35 +288,75 @@ async function listSaves(preferred = menu.value) {
         if (saves.some(save => save.name === preferred)) menu.value = preferred;
         if (!saves.length) menu.add(new Option("No saved worlds", ""));
         find("#loadButton").disabled = !saves.length;
+        find("#importButton").disabled = !saves.length;
     } catch {
         saveStatus.textContent = "Could not retrieve saves. Try Refresh.";
     }
 }
 
+async function runWorldCommand(line, pendingText, refreshName) {
+    saving = true;
+    saveStatus.textContent = result.textContent = pendingText;
+    try {
+        const response = await rcon(line);
+        saveStatus.textContent = result.textContent = response;
+        if (refreshName && response.startsWith("saved")) await listSaves(refreshName);
+    } catch {
+        saveStatus.textContent = result.textContent = "No reply. Check server status before retrying.";
+    } finally {
+        saving = false;
+    }
+}
+
 function confirmWorld(command, name) {
-    if (saving || confirmation.open) return;
+    if (saving || confirmation.open || importDialog.open) return;
     const load = command === "load";
     const label = load ? "Load" : "Save";
     const warning = load ? "Unsaved progress will be lost for everyone." : "An existing save with this name will be overwritten.";
     find("#confirmText").textContent = label + ' "' + name + '"? ' + warning;
     find("#confirmAction").textContent = label;
     confirmation.returnValue = "";
-    confirmation.onclose = async () => {
+    confirmation.onclose = () => {
         if (confirmation.returnValue !== "yes") return;
 
-        saving = true;
-        saveStatus.textContent = result.textContent = load ? "Requesting load..." : "Saving...";
-        try {
-            const response = await rcon(command + " " + name);
-            saveStatus.textContent = result.textContent = response;
-            if (!load && response.startsWith("saved")) await listSaves(name);
-        } catch {
-            saveStatus.textContent = result.textContent = "No reply. Check server status before retrying.";
-        } finally {
-            saving = false;
-        }
+        runWorldCommand(command + " " + name, load ? "Requesting load..." : "Saving...", load ? null : name);
     };
     confirmation.showModal();
+}
+
+function confirmImportLine(commandLine, summary) {
+    if (saving || confirmation.open || importDialog.open) return;
+    find("#confirmText").textContent = 'Import "' + summary + '"? Unsaved progress will be lost for everyone.';
+    find("#confirmAction").textContent = "Import";
+    confirmation.returnValue = "";
+    confirmation.onclose = () => {
+        if (confirmation.returnValue !== "yes") return;
+
+        runWorldCommand(commandLine, "Requesting import...", null);
+    };
+    confirmation.showModal();
+}
+
+function openImportDialog(name) {
+    if (saving || confirmation.open || importDialog.open) return;
+    find("#importTitle").textContent = 'Import "' + name + '"?';
+    find("#impReset").checked = false;
+    find("#impBuildings").checked = true;
+    find("#impResearch").checked = true;
+    find("#impDeadNpcs").checked = true;
+    find("#impRelations").checked = true;
+    find("#importForm").onsubmit = event => {
+        event.preventDefault();
+        const flags = [];
+        if (find("#impReset").checked) flags.push("--reset-positions");
+        if (!find("#impBuildings").checked) flags.push("--no-buildings");
+        if (!find("#impResearch").checked) flags.push("--no-research");
+        if (!find("#impDeadNpcs").checked) flags.push("--no-dead-npcs");
+        if (!find("#impRelations").checked) flags.push("--no-relations");
+        importDialog.close();
+        runWorldCommand(["import", quoteArg(name), ...flags].join(" "), "Requesting import...", null);
+    };
+    importDialog.showModal();
 }
 
 find("#saveTools").onsubmit = event => {
@@ -306,13 +368,23 @@ find("#loadTools").onsubmit = event => {
     event.preventDefault();
     if (menu.value) confirmWorld("load", menu.value);
 };
+find("#importButton").onclick = () => {
+    if (menu.value) openImportDialog(menu.value);
+};
+find("#importCancel").onclick = () => importDialog.close();
 find("#reloadSaves").onclick = () => listSaves();
 listSaves();
 
 async function run(line) {
-    const world = /^(save|load)(?:\s+(.*))?$/i.exec(line.trim());
+    const trimmed = line.trim();
+    const world = /^(save|load)(?:\s+(.*))?$/i.exec(trimmed);
     if (world) {
         confirmWorld(world[1].toLowerCase(), (world[2] || "").replace(/^"(.*)"$/, "$1").trim() || "quicksave");
+        return;
+    }
+    const imp = /^import(?:\s+(.*))?$/i.exec(trimmed);
+    if (imp) {
+        confirmImportLine(trimmed, (imp[1] || "").trim() || "quicksave");
         return;
     }
 

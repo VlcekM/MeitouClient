@@ -412,7 +412,10 @@ whose fixtures have not registered yet). A level building a clan owns is a fixtu
 the load keeps its loaded `properties` row. What it holds (furniture, containers, town machines, loose items) is written into the zone files by the
 writers of any town building's (`SaveCapture.WriteLocks`, `TownMachineSave`, `FurnitureInventorySave`, `GroundItemSave`). A clan whose id a game data faction
 now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
-loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
+loads as no clans (a note for the latter); nothing is restored when `ApplyRelations` is off. An import preserves the clans, their squads, bindings,
+roles, options and town knowledge (`ResetPositions` moves their squads too; `Buildings` keeps their outposts, sites, properties, rocks and house
+market; `Research` keeps their research; `Relations` keeps their faction rows, known factions, treaties, coalitions and wars; world-tied slaves,
+dialogue locks, line uses, squad memory, contracts and wild camps always clear).
 Seats are not saved, only the `bindings` (a seat that founds or joins another faction moves its player's binding): a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
 A property given between the player and a clan ([property transfer](../simulation.md#property-transfer), **Engine**, only built) changes side at the
 next save: a site now a clan's leaves the zone files (`BuildingSave.Write` counts only sites of no other human faction as live, so the player's old
@@ -535,7 +538,8 @@ generators use fresh construction and switch defaults while player-owned generat
 import filter does not yet write that marker (the NPC platoons are left out, so every town makes its residents anyway). The relation table is shared by the
 data, so an import without Relations first sets it back to the FACTION values (`FactionRelations.Reset`), and every other load that applies the save's
 relations starts its change count again (`FactionRelations.RestartChanges`): the state hash reads that count, so it would otherwise depend on the
-games played before in the session.
+games played before in the session. In `FreeClans` saves, `SaveImport.Filter` preserves all clans alongside the player faction according to the same
+ticks ([Clans](#clans)); on a server (`--server`), an import keeps the save's own difficulty settings instead of overwriting them from local sliders.
 
 ### Reset squad positions (`FUN_14036b370`)
 

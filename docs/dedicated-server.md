@@ -161,6 +161,7 @@ frame thread. The web console runs the same commands:
 - `unstuck <player|identity> [character|--all]`: immediately relocates a player's selected, named or all living characters to the nearest safe walkable spot outside foreign player towns
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)
+- `import [name] [--reset-positions] [--no-buildings] [--no-research] [--no-dead-npcs] [--no-relations]`: validates and queues a save import into a fresh world (default: `quicksave`, keeping buildings, research, dead NPCs and relations, all player factions preserved); the web dashboard's Server saves panel also exposes **Import...** with the five carry-over checkboxes
 - `stop`: saves the world (as `shutdown`) and exits cleanly
 
 Cheats and world edits (the F10 menu's and the dev console's, always on). They apply at once, also while the server is paused (`World.ApplyOperatorCommands`,

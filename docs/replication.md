@@ -967,6 +967,7 @@ Version 65 adds display-only mod clip drawn poses (`CharacterSnapshot.DrawnPose`
 Version 66 adds `WorldRules.CarryUnstoredOutput` back.
 Version 67 adds a coalition's sent invitations (`SeatView.CoalitionInvitesSent`) and `CoalitionWithdrawInviteCommand` (271).
 Version 68 adds the seat flag of a boss kept from assassination (`CharacterSnapshot.BossImmune`).
+Version 72 adds host save import (`HostRequestKind.Import`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1786,11 +1787,11 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   (a new game, an original Kenshi save, which is never written) a new save there, "Hosted game <date time>"; it stops when the write ended, after 60 s without it, and at
   once when there is nothing to save. The Exit and Main menu confirmations of a hosting game say so (`PlayerInterface.HostsServer`).
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the mode, the server's saves
-  with Save (a name or the quicksave) and Load, Mutual war, and Players (the players window, "Moderation"). Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `SetMutualWar` and a text)
+  with Save (a name or the quicksave), Load and Import (opening the five carry-over checkboxes), Mutual war, and Players (the players window, "Moderation"). Each button is a `HostRequest` (`Save`, `Load`, `Import`, `SetMode`, `SetMutualWar` and a text; `Import` sends `<name>\n<ImportOptions flags>` via `HubProtocol.ImportRequestText`)
   answered by a `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `ModeKept`); the saves are the `Query` kind `HostSaves`, answered to the host only. A save name is a
-  save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves and loads for its next loop frame. A save is
+  save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves, loads and imports for its next loop frame. A save is
   answered once its write ended (`Ok`, `Failed`; `IHubHostActions.Save` with its callback), as a feedback save is, so the status line says "Saving the game."
-  from the click until then and "Saved" after; a refusal is answered at once. A load is answered when queued and keeps the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
+  from the click until then and "Saved" after; a refusal is answered at once. A load or import is answered when queued and keeps the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
   A clans game never goes back to co-op (docs/simulation.md "Players", `PlayerModes.MayBecome`): the hub answers `ModeKept`, and the menu greys Co-op
   while the game is in clans, and Mutual war (a clans rule) while it is in co-op.
 - **Feedback save** (`HostRequestKind.FeedbackSave`, [feedback](feedback.md)): any seated player's game asks it with its report's upload token; the server

@@ -34,6 +34,24 @@ static class MultiplayerLayouts
     public const string MotdScreen = "motd";
 
     /// <summary>
+    /// The widgets of the host menu's main page, hidden while its import options page is open.
+    /// </summary>
+    public static readonly string[] HostMainPage =
+    [
+        "lbMode", "ModeCoop", "ModeClans", "MutualWarButton", "lbSaves", "SavesList", "lbSaveName", HostMenuWindow.SaveNameBox,
+        "SaveButton", "QuickSaveButton", "LoadButton", "ImportButton", "PlayersButton", "CancelButton",
+    ];
+
+    /// <summary>
+    /// The widgets of the host menu's import options page, hidden on its main page.
+    /// </summary>
+    public static readonly string[] HostImportPage =
+    [
+        "lbImportSave", "ImportResetButton", "ImportBuildingsButton", "ImportResearchButton", "ImportDeadNpcsButton",
+        "ImportRelationsButton", "lbImportWarning", "ConfirmImportButton", "BackImportButton",
+    ];
+
+    /// <summary>
     /// The widgets of the players window's players page, hidden on its bans page.
     /// </summary>
     public static readonly string[] PlayersPage =
@@ -160,16 +178,26 @@ static class MultiplayerLayouts
         Button("ActionButton", 0.54, 0.915, 0.21, 0.06), Button("CancelButton", 0.77, 0.915, 0.20, 0.06))));
 
     /// <summary>
-    /// The host menu: the mode, mutual war, the saves, Save, Quick save, Load, Players (the players window) and Close.
+    /// The host menu: the mode, mutual war, the saves, Save, Quick save, Load, Import, Players (the players window), Close, and the import options
+    /// page.
     /// </summary>
-    public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.42, 0.74, string.Concat(
-        Label("lbMode", 0.04, 0.09, 0.22, 0.06), Button("ModeCoop", 0.27, 0.09, 0.22, 0.06), Button("ModeClans", 0.51, 0.09, 0.22, 0.06),
-        Button("MutualWarButton", 0.75, 0.09, 0.21, 0.06),
-        Label("lbSaves", 0.04, 0.17, 0.92, 0.04), List("SavesList", 0.04, 0.21, 0.92, 0.33),
-        Label("lbSaveName", 0.04, 0.56, 0.22, 0.06), Edit("SaveNameEdit", 0.27, 0.56, 0.69, 0.06, 80),
-        Button("SaveButton", 0.04, 0.64, 0.2, 0.065), Button("QuickSaveButton", 0.26, 0.64, 0.26, 0.065), Button("LoadButton", 0.54, 0.64, 0.2, 0.065),
-        Button("PlayersButton", 0.76, 0.64, 0.2, 0.065),
-        Label("StatusText", 0.04, 0.73, 0.7, 0.1), Button("CancelButton", 0.76, 0.735, 0.2, 0.065))));
+    public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.44, 0.78, string.Concat(
+        Label("lbMode", 0.04, 0.085, 0.22, 0.055), Button("ModeCoop", 0.27, 0.085, 0.22, 0.055), Button("ModeClans", 0.51, 0.085, 0.22, 0.055),
+        Button("MutualWarButton", 0.75, 0.085, 0.21, 0.055),
+        Label("lbSaves", 0.04, 0.16, 0.92, 0.038), List("SavesList", 0.04, 0.20, 0.92, 0.32),
+        Label("lbSaveName", 0.04, 0.54, 0.22, 0.055), Edit(HostMenuWindow.SaveNameBox, 0.27, 0.54, 0.69, 0.055, 80),
+        Button("SaveButton", 0.04, 0.615, 0.21, 0.06), Button("QuickSaveButton", 0.265, 0.615, 0.25, 0.06),
+        Button("LoadButton", 0.53, 0.615, 0.20, 0.06), Button("ImportButton", 0.745, 0.615, 0.215, 0.06),
+        Button("PlayersButton", 0.04, 0.69, 0.24, 0.06), Button("CancelButton", 0.76, 0.69, 0.20, 0.06),
+        Label("lbImportSave", 0.04, 0.085, 0.92, 0.055),
+        Button("ImportResetButton", 0.04, 0.155, 0.92, 0.062),
+        Button("ImportBuildingsButton", 0.04, 0.23, 0.92, 0.062),
+        Button("ImportResearchButton", 0.04, 0.305, 0.92, 0.062),
+        Button("ImportDeadNpcsButton", 0.04, 0.38, 0.92, 0.062),
+        Button("ImportRelationsButton", 0.04, 0.455, 0.92, 0.062),
+        Label("lbImportWarning", 0.04, 0.535, 0.92, 0.145, "Left Top"),
+        Button("ConfirmImportButton", 0.50, 0.695, 0.23, 0.06), Button("BackImportButton", 0.75, 0.695, 0.21, 0.06),
+        Label("StatusText", 0.04, 0.775, 0.92, 0.14))));
 
     /// <summary>
     /// The players window: two pages of one panel, their widgets hidden by the page (<see cref="PlayersPage"/>, <see cref="BansPage"/>). The players

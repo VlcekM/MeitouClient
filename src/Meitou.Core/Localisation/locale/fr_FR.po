@@ -11436,3 +11436,12 @@ msgstr "Fichiers de Kenshi différents"
 
 msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
 msgstr "Les fichiers de base de Kenshi diffèrent de ceux du serveur. Vérifiez les fichiers du jeu dans Steam ou réinstallez Kenshi."
+
+msgid "Importing the save: the players join the imported world."
+msgstr "Importation de la sauvegarde : les joueurs rejoignent le monde importé."
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "Crée un nouveau monde pour tous les joueurs en conservant toutes les factions de joueurs et les données sélectionnées. La progression non enregistrée sera perdue."
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "Déplace les escouades de chaque faction vers le point de réinitialisation près du Hub. Utile si des escouades sont bloquées ou si des mods ont modifié le terrain."

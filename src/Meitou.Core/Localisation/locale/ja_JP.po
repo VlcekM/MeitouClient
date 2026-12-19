@@ -11432,3 +11432,12 @@ msgstr "Kenshi のゲームファイルが異なります"
 
 msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
 msgstr "Kenshi の基本ファイルがサーバーと異なります。Steam でゲームファイルの整合性を確認するか、Kenshi を再インストールしてください。"
+
+msgid "Importing the save: the players join the imported world."
+msgstr "セーブをインポート中: プレイヤーはインポート後のワールドに参加します。"
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "全プレイヤー向けに新しいワールドを開始し、すべてのプレイヤー勢力と選択したデータを引き継ぎます。未保存の進行状況は失われます。"
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "全勢力の部隊をハブ付近のリセット地点へ移動します。部隊がスタックした場合やMODで地形が変わった場合に便利です。"

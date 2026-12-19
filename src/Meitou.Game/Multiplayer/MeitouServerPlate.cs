@@ -41,10 +41,11 @@ internal sealed class MeitouServerPlate(float logicalWidth, float logicalHeight,
     /// <summary>
     /// Draws the plate while <paramref name="isOpen"/> (and its close fade after): the backdrop, the plate gliding in with its header titled
     /// <paramref name="title"/>, <paramref name="drawBody"/> between the header and the footer (given the body's area and the scale), and the footer
-    /// with <paramref name="status"/>. <paramref name="close"/> runs on the header's X or Close. True when drawn.
+    /// with <paramref name="status"/>. <paramref name="close"/> runs on the header's X or Close; <paramref name="blocked"/> disables input while a
+    /// sub-modal sits over the plate. True when drawn.
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, bool isOpen, string title, (string Text, bool Error) status,
-        Action close, Action<UiRect, float> drawBody)
+        Action close, Action<UiRect, float> drawBody, bool blocked = false)
     {
         _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
         if (_openProgress <= 0.001f) return false;
@@ -53,7 +54,7 @@ internal sealed class MeitouServerPlate(float logicalWidth, float logicalHeight,
         bool prevBlocked = canvas.Input.BlockedByWindow;
         float s = MeitouDialogWidgets.ComputeScale(viewportW, viewportH, logicalWidth, logicalHeight);
         canvas.Scale = s;
-        canvas.Input.BlockedByWindow = !isOpen || player.FaithfulScreens.IsOpen("message");
+        canvas.Input.BlockedByWindow = !isOpen || blocked || player.FaithfulScreens.IsOpen("message");
 
         DrawPlate(canvas, viewportW, viewportH, isOpen, title, status, close, drawBody, s);
 
