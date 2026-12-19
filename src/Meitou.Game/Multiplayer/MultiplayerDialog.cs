@@ -3,6 +3,7 @@ using Meitou.Data.Save;
 using Meitou.Data.Ui;
 using Meitou.Game.Title;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -95,6 +96,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
     string _selection = NewGameRow;
 
     /// <summary>
+    /// The selection last asked whether it is a clans game's save, with the answer (the save's clans file is read once per selection).
+    /// </summary>
+    (string Selection, bool Clans) _savedMode = (NewGameRow, false);
+
+    /// <summary>
     /// The line under the pages, and whether it is an error.
     /// </summary>
     string _status = "";
@@ -148,6 +154,25 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// The Host page's selected row: <see cref="NewGameRow"/> or a save's folder.
     /// </summary>
     internal string Selection => _selection;
+
+    /// <summary>
+    /// Whether the selected save is a clans game's, which stays one however it is hosted (<see cref="PlayerModes.MayBecome"/>): the Co-op choice
+    /// is then off.
+    /// </summary>
+    internal bool SaveIsClans
+    {
+        get
+        {
+            if (_savedMode.Selection != _selection) _savedMode = (_selection, _selection != NewGameRow && SavedAsClans(_selection));
+
+            return _savedMode.Clans;
+        }
+    }
+
+    /// <summary>
+    /// The mode the hosted game plays in (<c>coop</c> or <c>clans</c>): the Host page's choice, or clans for a clans game's save.
+    /// </summary>
+    internal string HostedMode => SaveIsClans ? "clans" : Settings.Mode;
 
     /// <summary>
     /// Whether a server is starting or a join connecting (the pages and the action wait for it).
@@ -414,9 +439,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     void BindMode(UiBindings b)
     {
-        Enable(b, "ModeCoop", "ModeClans");
-        Selected(b, "ModeCoop", Settings.Mode != "clans");
-        Selected(b, "ModeClans", Settings.Mode == "clans");
+        Enable(b, "ModeClans");
+        if (!SaveIsClans) Enable(b, "ModeCoop");
+        Selected(b, "ModeCoop", HostedMode != "clans");
+        Selected(b, "ModeClans", HostedMode == "clans");
     }
 
     /// <summary>
@@ -424,7 +450,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     void BindCaps(UiBindings b)
     {
-        foreach (string name in Settings.Mode == "clans" ? CoopCapWidgets : ClansCapWidgets) b.Hidden.Add(name);
+        foreach (string name in HostedMode == "clans" ? CoopCapWidgets : ClansCapWidgets) b.Hidden.Add(name);
     }
 
     /// <summary>
@@ -606,7 +632,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             ? player.Frontend.Starts[Math.Clamp(player.Frontend.StartIndex, 0, player.Frontend.Starts.Count - 1)].Id : null;
         string? saveFolder = _selection == NewGameRow ? null : _selection;
         string adminPassword = Text(AdminPasswordBox);
-        var request = new HostGameRequest(saveFolder, startId, port, Settings.Mode, Settings.Transport, name)
+        var request = new HostGameRequest(saveFolder, startId, port, HostedMode, Settings.Transport, name)
         {
             AdminPassword = adminPassword,
             MaxPlayers = Settings.MaxPlayers,
@@ -614,7 +640,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             CoopFactionSize = Settings.CoopFactionSize,
             CoopSquadSize = Settings.CoopSquadSize,
             CoopMaxSquads = Settings.CoopMaxSquads,
-            RuleArguments = ServerRules.Arguments(Settings, Settings.Mode),
+            RuleArguments = ServerRules.Arguments(Settings, HostedMode),
         };
         _launcher.Start(request);
         SetStatus("", false);
@@ -664,12 +690,31 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether the save in <paramref name="folder"/> is a clans game's (its clans file's mode, docs/formats/save.md "Clans"); false for a save
+    /// without the file or one that cannot be read.
+    /// </summary>
+    static bool SavedAsClans(string folder)
+    {
+        try
+        {
+            var save = SaveFolder.Open(folder);
+            if (!save.Exists(SaveFolder.ClansName)) return false;
+
+            return SaveClans.ReadJson(save.ReadAllBytes(SaveFolder.ClansName))?.Mode == (int)PlayerMode.FreeClans;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Whether the server takes every rule of the Server rules page; false, with the rule and its range shown, for a number it would refuse (the
     /// server would only stop with an exit code).
     /// </summary>
     bool CheckRules()
     {
-        if (ServerRules.Invalid(Settings, Settings.Mode) is not { } rule) return true;
+        if (ServerRules.Invalid(Settings, HostedMode) is not { } rule) return true;
 
         string min = rule.Min.ToString("0.##", CultureInfo.InvariantCulture), max = rule.Max.ToString("0.##", CultureInfo.InvariantCulture);
         Rules.Select(rule.Key);

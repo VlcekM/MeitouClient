@@ -44,7 +44,7 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="rule"/> does something in the mode the Host page has chosen; a rule that does not is greyed.
     /// </summary>
-    internal bool Live(ServerRule rule) => ServerRules.Applies(rule, dialog.Settings.Mode);
+    internal bool Live(ServerRule rule) => ServerRules.Applies(rule, dialog.HostedMode);
 
     /// <summary>
     /// Whether the switch <paramref name="rule"/> is on.

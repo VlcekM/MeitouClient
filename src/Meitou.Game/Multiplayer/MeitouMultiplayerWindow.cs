@@ -315,8 +315,8 @@ internal sealed class MeitouMultiplayerWindow
     static void DrawModeChoice(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
     {
         var fieldR = DrawLabel(canvas, Loc.Tr("Players"), r, s);
-        int current = dialog.Settings.Mode == "clans" ? 1 : 0;
-        int chosen = canvas.SegmentedSwitch(IdMode, fieldR, [Loc.Tr("Co-op"), Loc.Tr("Clans")], current);
+        int current = dialog.HostedMode == "clans" ? 1 : 0;
+        int chosen = canvas.SegmentedSwitch(IdMode, fieldR, [Loc.Tr("Co-op"), Loc.Tr("Clans")], current, i => i == 0 && dialog.SaveIsClans);
         if (chosen != current) dialog.Settings.Mode = chosen == 1 ? "clans" : "coop";
     }
 
@@ -325,7 +325,7 @@ internal sealed class MeitouMultiplayerWindow
     /// </summary>
     static void DrawCharacterCaps(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
     {
-        if (dialog.Settings.Mode == "clans")
+        if (dialog.HostedMode == "clans")
         {
             DrawBox(canvas, dialog, IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox, Loc.Tr("Characters per player"),
                 Simulation.ServerScaling.DefaultCharactersPerPlayer.ToString(CultureInfo.InvariantCulture), r with { Width = 180f * s }, s);

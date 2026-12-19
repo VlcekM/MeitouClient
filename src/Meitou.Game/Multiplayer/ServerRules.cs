@@ -307,8 +307,9 @@ static class ServerRules
     static bool Accepts(ServerRule rule, string value)
     {
         if (value.Length == 0) return true;
-        if (!double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number)) return false;
-        if (rule.Whole && number != Math.Floor(number)) return false;
+        // A whole number is digits only: the server's integer parse refuses "5.0".
+        var style = rule.Whole ? NumberStyles.None : NumberStyles.AllowDecimalPoint;
+        if (!double.TryParse(value, style, CultureInfo.InvariantCulture, out double number)) return false;
 
         return number >= rule.Min && number <= rule.Max && rule.Refused?.Invoke(number) != true;
     }
