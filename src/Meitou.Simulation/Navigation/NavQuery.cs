@@ -307,6 +307,19 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     }
 
     /// <summary>
+    /// Whether a navmesh corridor exists from <paramref name="from"/> to <paramref name="to"/> for <paramref name="agent"/>, without string-pulling
+    /// the path waypoints.
+    /// </summary>
+    internal bool CanReach(Vector3 from, Vector3 to, NavAgent agent)
+    {
+        if (!TryFindStart(from, out var start, out var startPoint)) return false;
+        if (s_searchScratch is { } last) last.Exhaustive = false;
+        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return false;
+
+        return FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from)) is not null;
+    }
+
+    /// <summary>
     /// The start polygon of a search from <paramref name="from"/>: the nearest within <see cref="StartSnap"/>, else within
     /// <see cref="StrandedStartReach"/>, skipping those <paramref name="skip"/> rules out.
     /// </summary>

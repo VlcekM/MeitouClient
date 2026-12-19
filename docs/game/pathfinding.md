@@ -1149,12 +1149,12 @@ past the Tower of Mist's locked Ancient Lab Ramp Gate): the original does not mo
 impossible: X can't get to Y" (**Verified**, `FUN_14059c6d0`, [arrival](buildings-production.md)): the target is ignored for 20 s and the task
 ends (Meitou: `ProductionSystem.Impossible` for the operators' and haulers' walks; a player's move order is dropped and its straight hop out of a
 hollow, `MovementSystem.StraightOrderReach`, is not taken).
-**Roads** (original, **Verified** in decompile of `0x140661270`, `0x14065fbf0`, `0x14065f940`, `0x140661f90`, `0x14065ffa0`, `0x14045b850`,
-`0x14045b4c0`, `0x14045bbb0`, `0x14045e760`, `0x140148ac0`): `CharMovement::setDestination` (`FUN_140661270`, slot 18) tries the road route
-(`FUN_14065f940`, the off-screen mover's [rule](factions-squads-towns.md#off-screen-world), which has no distance gate of its own; the 10000 gate
-lives in `AbstractMovementBase::setDestination` `0x14065fbf0`) for non-animals and player-owned animals on any trip over 1000 units (3D) when no
-road follower is active, whether or not the destination zone is loaded, with w = max(0, 1 - `road preference`) (CharMovement +0x100, set in
-`FUN_140661f90`). While the follower (`CharMovement +0xf8`) is active, each frame `CharMovement::update` (`0x14065ffa0`) tests arrival
+**Roads** (original, **Verified** in decompile of `0x140661270`, `0x14065fbf0`, `0x14065f940`, `0x140661f90`, `0x140664530`, `0x14065ffa0`,
+`0x14045b850`, `0x14045b4c0`, `0x14045bbb0`, `0x14045e760`, `0x140148ac0`): `CharMovement::setDestination` (`FUN_140661270`, slot 18) tries the road
+route (`FUN_14065f940`, the off-screen mover's [rule](factions-squads-towns.md#off-screen-world), which has no distance gate of its own; the 10000
+gate lives in `AbstractMovementBase::setDestination` `0x14065fbf0`) for non-animals and player-owned animals on any trip over 1000 units (3D) when no
+road follower is active, whether or not the destination zone is loaded, with w = max(0, 1 - `road preference`) (CharMovement +0x100, clamped in
+`AbstractMovementBase::setRoadPreference` `0x140664530`, called from `CharMovement::init` `0x140661f90`). While the follower (`CharMovement +0xf8`) is active, each frame `CharMovement::update` (`0x14065ffa0`) tests arrival
 (`FUN_14045b850`: X/Z distance to the current node below the current road's ROAD `width` at road `+0x30`, loaded in `FUN_14045e760`; advances via
 `FUN_14045b4c0`, setting state 3 when nodes run out), `near` (walk ended at `HavokCharacter +0x88 == 1`, set by `moveAlongPath` `0x140148ac0`, or
 X/Z distance squared to the final goal below `300000.0`, sqrt = 547.7 units, `_UNK_1416fc984`), and `nopath` (`HavokCharacter +0x90 == 3`). On
@@ -1175,25 +1175,33 @@ and the squad walked to and fro through Rot for game hours. Now it walks the roa
 Ours: loaded trips over `RoadNetwork.LoadedMinTrip` (1000) try `RoadNetwork.RouteWithWidths` for non-animals and player-owned animals
 (`NavAgent.RoadPreference`, `CharacterCold.EffectiveRoadPreference`, kept on recruit/dismiss, 0 for NPC animals); client corridor proposals
 (`ClientCorridor`) defer to the server via non-allocating `RoadNetwork.HasRoute` when roads apply. Within loaded zones and `LongRouteReach` (8000),
-both `FindPath` and `ContinueRoad` run `Remembered` and `Exact` first so unreachable goals (`ShutOff` and `_unreachable`) behave identically when a
-road lies between or a destination zone loads mid-walk (`RoadRouteTests`). Engine choice: instead of retargeting one node every frame,
-`NavmeshWalkability.WalkRoadWaypoints` plans chained exact navmesh legs waypoint by waypoint up to `RoadHandover` (1500) along the road, trimming
-each intermediate leg at its road's `RoadPath.Width` (X/Z) and keeping the remaining waypoints on `CharacterCold.RoadRoute` for continuation
-(`NavAdapter.ContinueRoad`) across zone-load repaths and provisional advances. It leaves the road for the final goal within `sqrt(300000)` (547.7
-units X/Z, `RoadLeaveDistanceSq`), skips an intermediate node (no limit) only when no path advances toward it, and when a partial leg advances
-toward a node but ends short of its road `width` circle, walks there, drops the road, and re-runs the full road try from that spot; blocked walkers
-use the existing `BlockedRepathLimit` / `ProvisionalBlockedLimit` rules without road-specific block overrides. Access legs use the navmesh directly
-when local and unobstructed within `RoadHandover` and the terrain grid otherwise (engine choice); a road stretch crossing a player building
-(`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road) becomes a terrain-grid leg round by the gate (engine choice, `RoadRouteTests`).
-Not built: the road fallback after 16 navmesh edge failures (Meitou: no path, [unreachable goals](#unreachable-goals)).
+both `FindPath` and `ContinueRoad` check `Remembered` first, then try the road route before running a full start-to-goal `Exact` search: when a
+loaded road trip extends beyond `RoadHandover` (or stops provisional before reaching the final goal), `NavQuery.CanReach` checks reachability from
+the road exit to the goal (`CanReachGoalFromExit`), and failed initial legs, barrier stops, or dead-end skips inside the road head fall back to
+`Exact` and `UnreachableOrSnap` so locked doors and unreachable goals answer `ShutOff` immediately without paying for a second full start-to-goal
+search on reachable road trips (`RoadRouteTests`; engine choice: a mid-road gap beyond 1500 units whose exit sits on the goal's side is detected
+once continuation reaches it rather than upfront, as the engine has no door-aware world connectivity index). Engine choice: instead of retargeting
+one node every frame, `NavmeshWalkability.WalkRoadWaypoints` plans chained exact navmesh legs waypoint by waypoint up to `RoadHandover` (1500) along
+the road, trimming each intermediate leg at its road's `RoadPath.Width` (X/Z) and keeping the remaining waypoints on `CharacterCold.RoadRoute` for
+continuation (`NavAdapter.ContinueRoad`) across zone-load repaths and provisional advances. It leaves the road for the final goal within
+`sqrt(300000)` (547.7 units X/Z, `RoadLeaveDistanceSq`), skips an intermediate node (no limit) only when no path advances toward it, and when a
+partial leg advances toward a node but ends short of its road `width` circle, walks there, drops the road, and re-runs the full road try from that
+spot; blocked walkers use the existing `BlockedRepathLimit` / `ProvisionalBlockedLimit` rules without road-specific block overrides. Access legs use
+the navmesh directly when local and unobstructed within `LongRouteReach` and the terrain grid otherwise (engine choice); a road stretch crossing a
+player building (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road) becomes a terrain-grid leg round by the gate (engine choice,
+`RoadRouteTests`). Not built: the road fallback after 16 navmesh edge failures (Meitou: no path, [unreachable goals](#unreachable-goals)).
 **Observed** (performance, Windows Release, before vs after): `RoadNetwork.Route` at 0.3 over 10000 (4000 real-map queries) dropped from
-117.8 us (81 KB) taken / 114.0 us (78 KB) rejected to 15.8 us (1.5 KB) taken / 18.1 us (0 B) rejected; over 1000 (10000 queries) 7.9 us (453 B)
-taken / 11.4 us (0 B) rejected. On 200 loaded >1000 queries across Stack (`19.29` and `20.29`, warmed `Coarse`), path-thread mean went from 0.54 ms
-(p50 0.13, p95 2.16) to 0.74 ms (p50 0.25, p95 2.29; 94 road-taken mean 0.78 ms / p50 0.52 ms, 106 rejected mean 0.71 ms / p50 0.09 ms); on Stack's
-road (median of 10), a loaded 2600-unit trip went from 0.39 ms (single `Exact`) to 0.71 ms (`Exact` + chained legs up to 1500), and Stack to Bad
-Teeth's 1500-unit head went from 0.50 ms to 0.41 ms. On the `paths` segment of `PlayBench` (`stress-base-2026-11-26`, 163 player characters, warm
-cache, laptop Core i3-1115G4 / Intel UHD `--headless --low-end`): 18 fps both ways, frame p50 56.6 -> 58.3 ms, p99 88.4 -> 85.2 ms, sim
-14.45 -> 15.63 ms/tick, `MovementSystem` 4.43 -> 4.91 ms/frame, alloc 49 -> 43 MB/s, stutters in `paths` 1 -> 0.
+120.1 us (81.1 KB) taken / 113.6 us (78.4 KB) rejected to 16.0 us (285 B) taken / 17.5 us (0 B) rejected; over 1000 (10000 queries) 8.0 us (134 B)
+taken / 10.0 us (0 B) rejected. On 200 loaded >1000 queries across Stack (`19.29` and `20.29`, warmed `Coarse`, median of 3 reps per pair),
+path-thread mean dropped from 0.466 ms (p50 0.124, p95 1.861, sum 93.3 ms) to 0.382 ms (p50 0.123, p95 1.891, sum 76.4 ms): the 94 road-taken pairs
+dropped from 0.466 ms mean / 0.234 ms p50 / 1.296 ms p95 (`Exact` baseline) to 0.297 ms mean / 0.139 ms p50 / 0.766 ms p95, and the 106 rejected
+pairs stayed at 0.457 ms mean / 0.086 ms p50 / 2.283 ms p95 (baseline 0.458 / 0.079 / 2.257). On Stack's road (median of 10), a loaded 3400-unit
+trip dropped from 2.486 ms (single `Exact`) to 0.434 ms (chained legs up to 1500 + exit `CanReach`), a loaded 2600-unit trip went from 0.360 ms to
+0.383 ms, and Stack to Bad Teeth's 1500-unit head went from 0.450 ms to 0.475 ms (12.472 ms without roads). On the `paths` segment of `PlayBench`
+(`stress-base-2026-11-26`, 163 player characters, 3 alternating runs each way): desktop (`--headless --no-gpu`) sim 6.17-7.98 ms/tick (median 7.90)
+vs 6.23-7.61 ms/tick (median 7.34), frame p50 0.8-1.0 ms both ways, p99 6.7-7.8 vs 6.2-7.2 ms; laptop (Core i3-1115G4 / Intel UHD, `--headless
+--low-end`) 18 fps on all 6 runs, frame p50 56.7-57.2 vs 56.6-57.4 ms, p95 73.7-77.2 vs 68.3-75.0 ms, sim 13.81-15.48 (median 15.21) vs
+14.96-15.10 ms/tick (median 14.99), `MovementSystem` 4.11-4.95 (median 4.79) vs 4.55-4.71 ms/frame (median 4.71).
 **Observed** (`HubNavigationTests`, road points in number order): Hub→Stack walks 23748 for 16898 straight at 0.3, 92 % within 400 of a road; at 0 it
 goes over the terrain.
 Destroyed-part rules (**Verified**, `FUN_14055f6e0` l.144-176): a stairs part with no `destroyed mesh` is dropped. A non-stairs part with `building floor` != 0 and no `destroyed mesh` keeps its

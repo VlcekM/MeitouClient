@@ -280,7 +280,8 @@ public sealed class PathService : IDisposable
     PathAnswer Answer(PathRequest r)
     {
         if (r.RoadWaypoints is { } waypoints
-            && NavAdapter.ContinueRoad(_walkability, r.From, r.To, waypoints, r.Radius, r.Water, r.RoadPreference) is { } roadPath)
+            && NavAdapter.ContinueRoad(_walkability, r.From, r.To, waypoints, r.Radius, r.Water, r.RoadPreference) is { } roadPath
+            && (roadPath.Found || roadPath.Unreachable))
         {
             return new(r.Id, r.Character, roadPath);
         }

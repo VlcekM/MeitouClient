@@ -1208,7 +1208,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
         else
         {
-            cold.RoadStopCursors = null;
+            ClearRoad(cold);
         }
         if (path.Exact > 1) cold.ProvisionalBlocked = 0;
 

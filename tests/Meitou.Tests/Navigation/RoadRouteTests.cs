@@ -122,6 +122,119 @@ public class RoadRouteTests
     }
 
     /// <summary>
+    /// On a connected loaded zone with a road running between start and goal, a locked door closing off the goal or the start still answers
+    /// <see cref="PathResult.ShutOff"/> immediately in both directions even though the road itself is open.
+    /// </summary>
+    [Fact]
+    public void A_locked_door_at_either_end_of_a_loaded_road_trip_is_shut_off()
+    {
+        var zone = new ZoneCoordinate(32, 32);
+        var (ox, oz) = WorldLayout.ZoneOrigin(zone);
+        float x0 = (float)ox, z0 = (float)oz, cz = z0 + 2000;
+        // Four joined rectangles along the road: west street, east street, doorway (lockable), and east room.
+        var mesh = new ZoneNavMesh
+        {
+            ZoneX = zone.X,
+            ZoneZ = zone.Y,
+            Vertices =
+            [
+                new(x0 + 200, Ground, cz - 200), new(x0 + 1800, Ground, cz - 200),
+                new(x0 + 1800, Ground, cz + 200), new(x0 + 200, Ground, cz + 200),
+                new(x0 + 1800, Ground, cz - 200), new(x0 + 3150, Ground, cz - 200),
+                new(x0 + 3150, Ground, cz + 200), new(x0 + 1800, Ground, cz + 200),
+                new(x0 + 3150, Ground, cz - 200), new(x0 + 3250, Ground, cz - 200),
+                new(x0 + 3250, Ground, cz + 200), new(x0 + 3150, Ground, cz + 200),
+                new(x0 + 3250, Ground, cz - 200), new(x0 + 3600, Ground, cz - 200),
+                new(x0 + 3600, Ground, cz + 200), new(x0 + 3250, Ground, cz + 200),
+            ],
+            Polygons = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15]],
+            Neighbours = [[-1, 1, -1, -1], [-1, 2, -1, 0], [-1, 3, -1, 1], [-1, -1, -1, 2]],
+            Areas = [0, 0, NavArea.Door, 0],
+            Kept = [true, true, true, true],
+            DoorIds = ["locked-house"],
+            DoorOf = [-1, -1, 0, -1],
+            BoundsMin = new(x0, z0),
+            BoundsMax = new(x0 + WorldLayout.ZoneSize, z0 + WorldLayout.ZoneSize),
+        };
+
+        var roadPoints = Enumerable.Range(0, 8).Select(i => new Vector3(x0 + 300 + i * 400, Ground, cz)).ToList();
+        var roads = new RoadNetwork([new RoadPath("street", 80, 1, 2, 2800, roadPoints)]);
+        var walk = new NavmeshWalkability((x, z) => Ground) { Roads = roads };
+        walk.SetWorld(NavWorld.Empty.With(mesh));
+
+        var outside = new Vector3(x0 + 400, Ground, cz);
+        var inside = new Vector3(x0 + 3400, Ground, cz);
+        var agent = new NavAgent { RoadPreference = 0.3f };
+
+        Assert.NotNull(roads.Route(new(outside.X, outside.Z), new(inside.X, inside.Z), agent.RoadPreference, RoadNetwork.LoadedMinTrip));
+        Assert.True(walk.FindPath(outside, inside, agent).Found);
+
+        walk.Doors.Close("locked-house");
+
+        var shutOut = walk.FindPath(outside, inside, agent);
+        Assert.False(shutOut.Found);
+        Assert.True(shutOut.Unreachable);
+
+        var shutIn = walk.FindPath(inside, outside, agent);
+        Assert.False(shutIn.Found);
+        Assert.True(shutIn.Unreachable);
+    }
+
+    /// <summary>
+    /// A walker locked in a room whose nearest road entry is more than <see cref="NavmeshWalkability.RoadHandover"/> (1500) units away still gets
+    /// <see cref="PathResult.ShutOff"/> immediately instead of a provisional road step toward the door.
+    /// </summary>
+    [Fact]
+    public void A_shut_in_start_over_road_handover_from_the_road_entry_is_shut_off()
+    {
+        var zone = new ZoneCoordinate(32, 32);
+        var (ox, oz) = WorldLayout.ZoneOrigin(zone);
+        float x0 = (float)ox, z0 = (float)oz, cz = z0 + 2000;
+        // Locked room on the west (x0+200..x0+500), lockable doorway (x0+500..x0+600), open ground east to x0+4400.
+        var mesh = new ZoneNavMesh
+        {
+            ZoneX = zone.X,
+            ZoneZ = zone.Y,
+            Vertices =
+            [
+                new(x0 + 200, Ground, cz - 200), new(x0 + 500, Ground, cz - 200),
+                new(x0 + 500, Ground, cz + 200), new(x0 + 200, Ground, cz + 200),
+                new(x0 + 500, Ground, cz - 200), new(x0 + 600, Ground, cz - 200),
+                new(x0 + 600, Ground, cz + 200), new(x0 + 500, Ground, cz + 200),
+                new(x0 + 600, Ground, cz - 200), new(x0 + 4400, Ground, cz - 200),
+                new(x0 + 4400, Ground, cz + 200), new(x0 + 600, Ground, cz + 200),
+            ],
+            Polygons = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]],
+            Neighbours = [[-1, 1, -1, -1], [-1, 2, -1, 0], [-1, -1, -1, 1]],
+            Areas = [0, NavArea.Door, 0],
+            Kept = [true, true, true],
+            DoorIds = ["west-room"],
+            DoorOf = [-1, 0, -1],
+            BoundsMin = new(x0, z0),
+            BoundsMax = new(x0 + WorldLayout.ZoneSize, z0 + WorldLayout.ZoneSize),
+        };
+
+        // Road starts 1800 units east of the locked room (beyond RoadHandover = 1500) and runs to x0+4200.
+        var roadPoints = Enumerable.Range(0, 6).Select(i => new Vector3(x0 + 2200 + i * 400, Ground, cz)).ToList();
+        var roads = new RoadNetwork([new RoadPath("far-street", 80, 1, 2, 2000, roadPoints)]);
+        var walk = new NavmeshWalkability((x, z) => Ground) { Roads = roads };
+        walk.SetWorld(NavWorld.Empty.With(mesh));
+
+        var inside = new Vector3(x0 + 350, Ground, cz);
+        var outside = new Vector3(x0 + 4250, Ground, cz);
+        var agent = new NavAgent { RoadPreference = 0.3f };
+
+        Assert.NotNull(roads.Route(new(inside.X, inside.Z), new(outside.X, outside.Z), agent.RoadPreference, RoadNetwork.LoadedMinTrip));
+        Assert.True(walk.FindPath(inside, outside, agent).Found);
+
+        walk.Doors.Close("west-room");
+
+        var shutIn = walk.FindPath(inside, outside, agent);
+        Assert.False(shutIn.Found);
+        Assert.True(shutIn.Unreachable);
+    }
+
+    /// <summary>
     /// One road along x = 0 from z 20000 to z -30000, a point every 1000.
     /// </summary>
     static RoadPath Road()
