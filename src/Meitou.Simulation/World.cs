@@ -1808,7 +1808,7 @@ public sealed partial class World : IDisposable
     void RunSchedule(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Schedule;
-        Grid.Build(table.Previous);
+        Grid.Build(table);
         SeatEyes.Gather(this);
         RefreshCadence();
         prof?.Lap(TickProfile.Grid);

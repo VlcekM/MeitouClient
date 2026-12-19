@@ -1231,11 +1231,15 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         VisitShared(ref s);
         s.Gathered = 0;
         s.FarPass = false;
-        s.World.Grid.Query(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
+
+        // The grid passes over those beyond the query's radius from the eye on the ground plane, whom Visit turns away before it changes
+        // anything: the near pass keeps only those within GatherNear, the far pass those within the range or NoiseFar, and the range is
+        // never negative (NewScan's outdoor sight is at least 0), so the larger of the two squared is the far query's radius squared.
+        s.World.Grid.QueryWithin(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
         if (!s.Far || s.Gathered >= GatherCap) return;
 
         s.FarPass = true;
-        s.World.Grid.Query(s.Eye.X, s.Eye.Z, MathF.Max(s.Range, NoiseFar), ref s, Visit);
+        s.World.Grid.QueryWithin(s.Eye.X, s.Eye.Z, MathF.Max(s.Range, NoiseFar), ref s, Visit);
     }
 
     /// <summary>
