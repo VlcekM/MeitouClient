@@ -125,10 +125,10 @@ public sealed record ServerScaling
 
     /// <summary>
     /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
-    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"); 0, the default: never, as in the game. From 0 to
+    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
-    public float BarRecruitRespawnHours { get; init; }
+    public float BarRecruitRespawnHours { get; init; } = 48;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent

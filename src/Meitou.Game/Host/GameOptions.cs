@@ -135,7 +135,7 @@ sealed class GameOptions
     /// A living non-player town's depleted generic bar recruit squads are replenished after this many game hours
     /// (<c>--bar-recruit-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitRespawnHours"/>); 0: never.
     /// </summary>
-    public float BarRecruitRespawn { get; set; }
+    public float BarRecruitRespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitRespawnHours;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
