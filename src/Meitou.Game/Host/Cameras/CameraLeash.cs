@@ -21,20 +21,19 @@ public sealed class CameraLeash
     public Func<IReadOnlyList<Vector3>>? Anchors { get; set; }
 
     /// <summary>
-    /// Pulls the active camera of <paramref name="rig"/> back within the radius of the nearest anchor.
+    /// Pulls the active camera of <paramref name="rig"/> back within the radius of the nearest anchor over a tick of <paramref name="dt"/> seconds.
     /// </summary>
-    internal void Apply(CameraRig rig)
+    internal void Apply(CameraRig rig, float dt)
     {
         if (!Enabled || Anchors?.Invoke() is not { Count: > 0 } anchors) return;
 
         var point = rig.IsFree ? rig.Free.Position : rig.Strategy.Pivot;
         if (Pulled(point, anchors) is not { } pulled) return;
 
-        var strategy = rig.Strategy;
         if (rig.IsFree)
             rig.Free.Leash(pulled);
         else
-            strategy.Place(new Vector2(pulled.X, pulled.Z), strategy.Yaw, strategy.Pitch, strategy.Distance, strategy.Pivot.Y);
+            rig.Strategy.Leash(new Vector2(pulled.X, pulled.Z), dt);
     }
 
     /// <summary>

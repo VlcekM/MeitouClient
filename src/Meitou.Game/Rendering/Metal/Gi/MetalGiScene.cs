@@ -794,14 +794,21 @@ internal sealed unsafe class MetalGiScene : IDisposable
     #region Top level
 
     /// <summary>
+    /// Last frame in which a character or swaying grass bottom-level structure moved, so every frame-ring slot's top level rebuilds at least once
+    /// after any motion rather than reusing stale bounds on alternate slots.
+    /// </summary>
+    long _movedFrame = -1;
+
+    /// <summary>
     /// The slot's top level over this frame's instances, built again only when they differ from its last build's (or every
     /// <see cref="TopRebuildEvery"/> updates).
     /// </summary>
     void BuildTop(Slot slot)
     {
+        if ((_people?.Moved ?? false) || (_grass?.Moved ?? false)) _movedFrame = _frame;
         var bytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances));
         bool unchanged = slot.Built is { } built && built.Length == bytes.Length && bytes.SequenceEqual(built);
-        bool same = unchanged && _frame - slot.BuiltFrame < TopRebuildEvery && !(_people?.Moved ?? false) && !(_grass?.Moved ?? false);
+        bool same = unchanged && _frame - slot.BuiltFrame < TopRebuildEvery && slot.BuiltFrame >= _movedFrame;
         if (same) return;
 
         bytes.CopyTo(new Span<byte>((void*)slot.Instances.Contents, MaxInstances * InstanceBytes));

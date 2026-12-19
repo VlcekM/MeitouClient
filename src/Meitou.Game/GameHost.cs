@@ -537,6 +537,12 @@ sealed partial class GameHost(
     double _effectHeld, _effectAt;
 
     /// <summary>
+    /// The server world epoch last seen on a replica session (0: none yet); a change while connected bumps <see cref="Host.GameSaves.WorldEpoch"/>
+    /// so character draw keys, traced structures and debris trails do not collide across a server reload.
+    /// </summary>
+    long _replicaEpoch;
+
+    /// <summary>
     /// The next frame is saved as a screenshot (the Screenshot action).
     /// </summary>
     internal bool ScreenshotRequested;
@@ -583,6 +589,30 @@ sealed partial class GameHost(
             _effectAt = now;
             return now - _effectHeld;
         }
+    }
+
+    /// <summary>
+    /// Keeps <see cref="Host.GameSaves.WorldEpoch"/> moving when a connected server reloads or restarts its world without swapping the client's
+    /// session, so character draw keys and per-world effect caches never collide with the previous world.
+    /// </summary>
+    internal void SyncReplicaEpoch()
+    {
+        if (Replica is null)
+        {
+            _replicaEpoch = 0;
+            return;
+        }
+
+        long epoch = Session.Epoch;
+        if (_replicaEpoch == epoch) return;
+
+        if (_replicaEpoch != 0)
+        {
+            Saves.WorldEpoch++;
+            Characters.ResetWorld();
+        }
+
+        _replicaEpoch = epoch;
     }
 
     /// <summary>

@@ -53,12 +53,12 @@ sealed class WorldFrameRunner(GameHost host)
     /// <summary>
     /// The world frame's animation time (particles, water, wet surfaces) in <see cref="WorldFrame.Draw"/>'s 1/600 s units, and the wet surfaces'
     /// seconds set from it: game time, so still while paused and faster at higher speeds, as the original's effect clock (dt × speed, 0 paused).
-    /// The clock moves in whole 1/30 s ticks, so it runs on by the alpha the characters are drawn at; at 1x the weather particles otherwise moved
-    /// at 30 Hz. Both hosts' world frames read it.
+    /// Reads <see cref="ClientSession.ShownGameSeconds"/> so motion stays smooth at display frame rate on both local worlds and replicas. Both hosts'
+    /// world frames read it.
     /// </summary>
     internal float ShownGameTime()
     {
-        double shownSeconds = host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds;
+        double shownSeconds = host.Session.ShownGameSeconds;
 
         if (host.Gpu?.Surfaces is { } wetSurfaces) wetSurfaces.Seconds = (float)(shownSeconds % 4096);
 
@@ -66,17 +66,10 @@ sealed class WorldFrameRunner(GameHost host)
     }
 
     /// <summary>
-    /// The time of day at the shown game time (interpolated between 30 Hz simulation ticks by <see cref="ClientSession.SimulationAlpha"/>):
-    /// keeps the sun and its traced shadows advancing smoothly at high frame rates instead of stepping on simulation ticks. Both hosts read it.
+    /// The time of day at the shown game time (<see cref="ClientSession.ShownHourOfDay"/>): keeps the sun and its traced shadows advancing smoothly at
+    /// display frame rate on both local worlds and replicas. Both hosts read it.
     /// </summary>
-    internal float ShownHourOfDay()
-    {
-        double shownSeconds = host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds;
-        double h = host.Session.Clock.TotalHoursAt(shownSeconds) % 24;
-        if (h < 0) h += 24;
-
-        return h >= 24 ? 0 : (float)h;
-    }
+    internal float ShownHourOfDay() => (float)host.Session.ShownHourOfDay;
 
     /// <summary>
     /// Draws one frame of the world: the title's, the character editor's scene, or the world with its clocks and per-frame effects.
@@ -116,6 +109,7 @@ sealed class WorldFrameRunner(GameHost host)
     /// </summary>
     internal void PrepareWorldFrame(float aspect)
     {
+        host.SyncReplicaEpoch();
         FeedFrameClocks();
         UpdateFrameEffects(aspect);
         host.FactionDyePreview.SyncFrame();
@@ -146,18 +140,27 @@ sealed class WorldFrameRunner(GameHost host)
         double seconds = host.EffectSeconds;
         if (host.Gpu?.Foliage is { } foliage && host.WorldOptions.Screenshot is null) foliage.SwaySeconds = seconds;
 
-        // The heat haze's gameTime: game hours since the start (it stops while paused, as in the game).
-        if (host.Gpu is { } gpu) gpu.GameHours = host.Session.Clock.HoursSinceStart;
+        // Smooth visual game hours since the start (WaveWorks wind waves, shore breakers, underwater waves, water ripples, laid foam, buoyancy,
+        // heat haze, stars): stops while paused, decoupled from both local and server ticks.
+        if (host.Gpu is { } gpu) gpu.GameHours = host.Session.ShownHoursSinceStart;
 
-        // The sim's sight counts the interior lamps the renderer shows (the interiorlamps switch).
-        host.Session.InteriorLampsAllDay = host.ActiveLamps?.InteriorAllDay ?? host.WorldOptions.InteriorLamps;
+        // The sim's sight counts the interior lamps the renderer shows (the interiorlamps switch), and pulsing lamps follow the visual game clock.
+        if (host.ActiveLamps is { } lamps)
+        {
+            host.Session.InteriorLampsAllDay = lamps.InteriorAllDay;
+            lamps.EffectSeconds = host.Session.ShownGameSeconds;
+        }
+        else
+        {
+            host.Session.InteriorLampsAllDay = host.WorldOptions.InteriorLamps;
+        }
 
-        // The weather's three time bases: the game day and time of day (the hour DrawFrame passes), the game speed (the last non-zero one while
-        // paused) and the paused flag.
+        // The weather's three time bases: the game day and time of day (both from ShownTotalHours so midnight never jumps back), the game speed (the
+        // last non-zero one while paused) and the paused flag.
         if (host.ActiveWeather is { } weather)
         {
             var sim = host.Session.Simulation;
-            weather.Day = (int)host.Session.Clock.Day;
+            weather.Day = (int)host.Session.ShownDay;
             weather.Paused = sim.IsPaused || host.Transitions.SkyArrival is not null;
             weather.GameSpeed = (float)(sim.Speed > 0 ? sim.Speed : sim.LastNonZeroSpeed);
         }
@@ -228,6 +231,7 @@ sealed class WorldFrameRunner(GameHost host)
     /// </summary>
     internal void StepBetweenTicks(double frameDt)
     {
+        host.SyncReplicaEpoch();
         host.News.Pump();
         host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, the server's save with it
 

@@ -262,8 +262,9 @@ sealed class CharacterAudio(GameHost host)
     /// </summary>
     void UpdateCharacters(CharacterSounds sounds, GameDatabase db)
     {
+        long ticks = Math.Max(host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick, 1);
         float alpha = host.Session.SimulationAlpha;
-        float tick = (float)host.Session.Simulation.TickSeconds;
+        float span = (float)host.Session.Simulation.TickSeconds * ticks;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (c.Appearance is not { } look) continue;
@@ -274,14 +275,14 @@ sealed class CharacterAudio(GameHost host)
             {
                 position = Simulation.Session.Interp.Lerp(before.Position, c.Position, alpha);
                 yaw = Simulation.Session.Interp.LerpAngle(before.Yaw, c.Yaw, alpha);
-                speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / tick;
+                speed = new Vector2(c.Position.X - before.Position.X, c.Position.Z - before.Position.Z).Length() / span;
             }
 
             position += CharacterPoseBlending.CarriedOffset(c, yaw);
             if (!_soundProfiles.TryGetValue(look, out var profile))
                 _soundProfiles.Add(look, profile = CharacterSoundProfile.From(look, db));
             ulong key = SoundKey(c.Id);
-            FillSoundLayers(c, key);
+            FillSoundLayers(c, before, key, alpha, span);
             var loop = LoopOf(c);
             var layers = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_soundLayers);
             sounds.Update(key, profile, position, yaw, speed, layers, loop, c.Down, c.CombatMode);
@@ -341,7 +342,7 @@ sealed class CharacterAudio(GameHost host)
     /// The character's animation layers as sound layers: each with its record's events (its machine's added on the clip it works with) and how far
     /// through its clip it is.
     /// </summary>
-    void FillSoundLayers(CharacterSnapshot c, ulong key)
+    void FillSoundLayers(CharacterSnapshot c, CharacterSnapshot? before, ulong key, float alpha, float span)
     {
         _soundLayers.Clear();
         var work = WorkLayersOf(c, key);
@@ -352,7 +353,8 @@ sealed class CharacterAudio(GameHost host)
             var layer = c.Animations[k];
             bool known = (uint)layer.Definition < (uint)_definitionEvents!.Length;
             var events = !known ? null : Find(work, layer.Definition)?.Events ?? _definitionEvents[layer.Definition];
-            float fraction = ClipFraction(layer, known && _definitionLoops![layer.Definition]);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, span);
+            float fraction = ClipFraction(time, layer.Length, known && _definitionLoops![layer.Definition]);
             var weapons = events is null ? null : _definitionWeapons![layer.Definition];
             _soundLayers.Add(new SoundLayer(layer.Definition, events, fraction, layer.Weight, weapons));
         }
@@ -362,10 +364,15 @@ sealed class CharacterAudio(GameHost host)
     /// How far through its clip a layer is. A looping clip's fraction is wrapped into 0..1 so its events fire on every pass, as the exe's cursor
     /// does when the clip loops (<c>FUN_140064690</c>). A one-shot clip holds below its length.
     /// </summary>
-    internal static float ClipFraction(AnimationLayer layer, bool loops)
+    internal static float ClipFraction(AnimationLayer layer, bool loops) => ClipFraction(layer.Time, layer.Length, loops);
+
+    /// <summary>
+    /// <see cref="ClipFraction(AnimationLayer, bool)"/> at an interpolated clip <paramref name="time"/>.
+    /// </summary>
+    internal static float ClipFraction(float time, float length, bool loops)
     {
-        if (layer.Length <= 0) return 0;
-        float fraction = layer.Time / layer.Length;
+        if (length <= 0) return 0;
+        float fraction = time / length;
         return loops ? fraction - MathF.Floor(fraction) : fraction;
     }
 

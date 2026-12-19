@@ -278,7 +278,7 @@ sealed partial class InteriorView(GameHost host)
         if (_npcCover.Count > characters.Count * 2 + 64) _npcCover.Clear();
         foreach (var c in characters)
         {
-            if (c.IsPlayer) continue;
+            if (IsOwnPlayer(c)) continue;
 
             ref var cover = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_npcCover, c.Id, out _);
             if (InClosedBuilding(objects, host.Characters.TrackedPosition(c), ref cover)) HiddenIndoors.Add(c.Id);

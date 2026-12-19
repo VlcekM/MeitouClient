@@ -46,6 +46,17 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// Drops all per-world snapshot index, floating buoyancy and carrier motion state when a new world replaces the current one.
+    /// </summary>
+    internal void ResetWorld()
+    {
+        IndexedFor = null;
+        PreviousById.Clear();
+        _bobs.Clear();
+        Motions.Clear();
+    }
+
+    /// <summary>
     /// The game seconds between the previous snapshot and the current one, which a looping clip's time is carried across
     /// (<see cref="CharacterPoseBlending.LayerTime"/>): a tick in a world of its own, a send's ticks on a replica (docs/replication.md "Transport
     /// and fan-out"), none while the world stands.
@@ -754,7 +765,7 @@ sealed class CharacterFeed(GameHost host)
         if (c.Appearance is not { Animal: null }) return null;
         Vector3? at = c.LookAt is { } now ? before?.LookAt is { } then ? Vector3.Lerp(then, now, alpha) : now : null;
         bool released = c.Down || !c.CarriedBy.IsNone || c.Ragdoll is not null || host.Config.FixHeadTurnBack && at is null;
-        double clock = host.Session.Clock.GameSeconds + alpha * host.Session.Simulation.TickSeconds;
+        double clock = host.Session.ShownGameSeconds;
         return _headTurning.Pose(c, at, position, yaw, clock, host.PopData?.Bodies.Constants.AnimationBlendRate ?? 4, released);
     }
 

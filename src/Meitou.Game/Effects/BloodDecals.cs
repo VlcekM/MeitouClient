@@ -168,9 +168,8 @@ sealed partial class BloodDecals(GameHost host)
             decals.AgeSurfaces(ticks * tick);
         }
         _footprints.Update(DecalStore);
-        // The pieces move by the game time between frames, the tick count plus the simulation's alpha, so they fly smoothly at the display rate, not
-        // in tick steps.
-        double clock = host.Session.ShownTick + host.Session.SimulationAlpha;   // the shown tick: one run ahead is not on screen yet
+        // The pieces move by the continuous visual tick clock so they fly smoothly at the display rate on both local worlds and replicas.
+        double clock = host.Session.ShownTickPosition;
         host.Debris.UpdateDebris(tick, (float)Math.Clamp((clock - _debrisClock) * tick, 0, 0.5));
         _debrisClock = clock;
     }
@@ -211,7 +210,7 @@ sealed partial class BloodDecals(GameHost host)
         _bloodFor = host.Session.Epoch;
         _pendingWeapons = [];
         _bloodTick = host.Session.CommandTick;
-        _debrisClock = host.Session.ShownTick + host.Session.SimulationAlpha;
+        _debrisClock = host.Session.ShownTickPosition;
         if (DecalStore is not { } store) return;
         store.Clear();
         host.Gpu?.Decals?.ClearFootprints();

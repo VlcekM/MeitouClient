@@ -185,6 +185,12 @@ internal sealed unsafe class GiScene : IDisposable
     public bool LampShadows { get; set; }
 
     /// <summary>
+    /// Characters are kept in the traced scene for their gathered indirect light (<c>PostOptions.CharacterOcclusion</c>, docs/render-gi.md
+    /// "Characters") even when neither <see cref="Traced"/> nor <see cref="LampShadows"/> is active. Set before <see cref="Update"/>.
+    /// </summary>
+    public bool TraceCharacters { get; set; }
+
+    /// <summary>
     /// The scene holds no terrain and no foliage this frame (the character editor's bar; the objects are filtered by
     /// <see cref="WorldObjectRenderer.Isolated"/>).
     /// </summary>
@@ -446,6 +452,16 @@ internal sealed unsafe class GiScene : IDisposable
     /// What the probes leave out is in the scene: the small foliage, the grass and the objects' cut-out maps.
     /// </summary>
     bool Casters => Traced || LampShadows;
+
+    /// <summary>
+    /// Whether characters join the traced scene this frame (traced sun, lamp shadows, or traced character GI).
+    /// </summary>
+    bool HasCharacters => Casters || TraceCharacters;
+
+    /// <summary>
+    /// Instance slots reserved at the end of the top level for traced grass and characters.
+    /// </summary>
+    int DynamicReserve => (Casters ? GrassInstances : 0) + (HasCharacters ? TracedCharacters.MaxCharacters : 0);
 
     /// <summary>
     /// A caster's least radius over its distance (<see cref="CasterPixels"/> at this frame's lens).
@@ -839,7 +855,7 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         var shift = _foliageOrigin - Origin;
-        int reserved = Casters ? GrassInstances + TracedCharacters.MaxCharacters : 0;
+        int reserved = DynamicReserve;
         int count = Math.Min(_foliageBlock.Count, MaxInstances - _instances.Count - reserved);
         int start = _instances.Count;
         CollectionsMarshal.SetCount(_instances, start + count);
@@ -1005,7 +1021,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddFarObjects(WorldObjectRenderer objects, WorldLamps? lamps)
     {
-        int room = MaxInstances - (Casters ? GrassInstances + TracedCharacters.MaxCharacters : 0);
+        int room = MaxInstances - DynamicReserve;
         foreach (var inst in _farObjects)
             if (!TryAddObject(inst, objects, lamps, room)) break;
     }
@@ -1128,7 +1144,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void UpdateCharacters(Vector3 eye, Characters.CharacterRenderer? characters)
     {
-        if (!Casters || characters is null)
+        if (!HasCharacters || characters is null)
         {
             _people?.Release();
             return;
@@ -1697,7 +1713,7 @@ internal sealed unsafe class GiScene : IDisposable
 
         // Room for the terrain and the objects; once all foliage BLASes are built, linear selection picks the exact nearest set without O(N log N) sort.
         float gatherRange = FoliageGatherRange(Casters, Range, foliage);
-        int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
+        int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances : 0) - DynamicReserve;
         bool sortTop = !_foliageComplete;
         int extra = sortTop ? 2048 : 0;
         (_foliageNewest, _foliageAppearStamp) = (0, foliage.RayStamp(eye, gatherRange));

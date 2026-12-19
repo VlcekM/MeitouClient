@@ -469,8 +469,7 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     void ForgetShownWorld()
     {
-        host.Characters.IndexedFor = null;
-        host.Characters.PreviousById.Clear();
+        host.Characters.ResetWorld();
         host.Player.Reset();
         host.Player.Frontend.CloseFrontend();
         host.NotifyWorldSettled();

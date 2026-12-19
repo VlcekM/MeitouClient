@@ -603,7 +603,7 @@ sealed class GameMods(GameHost host)
 
         var glows = Mods.Glows;
         long epoch = host.Session?.Epoch ?? 0;
-        double now = host.Session?.Clock.GameSeconds ?? 0;
+        double now = host.Session?.ShownGameSeconds ?? 0;
         if (_glowsFor.Epoch != epoch)
         {
             _glowsFor = (epoch, now);

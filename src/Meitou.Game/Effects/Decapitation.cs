@@ -218,7 +218,7 @@ sealed class Decapitation(GameHost host)
         UpdateSpurts();
         if (_heads.Count == 0 || host.ActiveCharacters is not { } characters) return;
 
-        double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
+        double clock = host.Session.ShownTickPosition;
         float tick = (float)host.Session.Simulation.TickSeconds;
         foreach (var h in _heads)
         {
@@ -391,7 +391,7 @@ sealed class Decapitation(GameHost host)
     void UpdateSpurts()
     {
         if (_spurts.Count == 0) return;
-        double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
+        double clock = host.Session.ShownTickPosition;
         float tick = (float)host.Session.Simulation.TickSeconds;
         for (int i = _spurts.Count - 1; i >= 0; i--)
         {
