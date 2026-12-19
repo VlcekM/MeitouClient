@@ -632,7 +632,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         var table = world.Characters;
         var prev = table.Previous;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) is { } player)
                 _viewersByFaction[player.Ordinal].Add(Viewer(prev[i].Position));
@@ -679,7 +679,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var prev = world.Characters.Previous;
         _viewers.Clear();
-        for (int i = 0; i < prev.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) == player)
                 _viewers.Add(Viewer(prev[i].Position));
@@ -1035,7 +1035,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         var prev = world.Characters.Previous;
         bool server = world.Settings.Server is not null;
-        for (int i = 0; i < prev.Length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (!prev[i].Alive || world.Characters.Cold(i) is not { IsPlayer: true } cold || world.Squads.IsDormant(cold.SquadId)) continue;
 

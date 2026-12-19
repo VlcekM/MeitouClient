@@ -125,7 +125,7 @@ sealed class CadenceZones
         _ledReach.Clear();
         _midReach.Clear();
 
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (!prev[i].Alive || table.Cold(i) is not { IsPlayer: true } cold || !world.Led(cold)) continue;
 
@@ -203,7 +203,7 @@ sealed class CadenceZones
             if (!prev[i].Alive) continue;
 
             var (target, generation) = combat.TargetOf(i, prev[i].Generation);
-            bool fights = table.Cold(i) is { InCombat: true };
+            bool fights = table.Has(ColdColumn.InCombat, i);
             if (!fights && target < 0) continue;
 
             _fightingStamp[i] = stamp;

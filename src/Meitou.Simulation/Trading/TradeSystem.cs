@@ -930,7 +930,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         _playerBuildings.Clear();
         var table = world.Characters;
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Player))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true }) continue;
 

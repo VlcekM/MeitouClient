@@ -166,7 +166,7 @@ internal sealed class TalkViews
         var table = world.Characters;
         var slots = new List<int>();
 
-        for (int slot = 0; slot < table.HighWater; slot++)
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
             if (table.Previous[slot].Alive && table.Cold(slot) is { IsPlayer: true } c && c.Faction == viewer.Faction) slots.Add(slot);
         }

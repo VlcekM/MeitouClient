@@ -208,8 +208,15 @@ struct ColdSlots
     public bool MoveNext()
     {
         var column = _table.ColumnOf(_column);
-        int slot = ColumnBits.Next(column, _from, _value);
+        int slot = _from;
         if (slot >= column.Length) return false;
+
+        // Where most slots hold the value (the minds) the next one does: one byte's test. The search by words starts past one that does not.
+        if (column[slot] != _value)
+        {
+            slot = ColumnBits.Next(column, slot + 1, _value);
+            if (slot >= column.Length) return false;
+        }
 
         Current = slot;
         _from = slot + 1;

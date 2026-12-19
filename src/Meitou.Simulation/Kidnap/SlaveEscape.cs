@@ -31,7 +31,7 @@ static class SlaveEscape
     public static void Step(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, SlaveMaster: >= 0, IsImprisoned: false } c) continue;
             if (CharacterFacts.Down(c) || c.Save is { Slaver.IsNull: false }) continue;

@@ -189,7 +189,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         }
         int payer = -1;
         float best = Settings.BailRange * Settings.BailRange;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Player))
         {
             if (s == p || !table.Next[s].Alive
                 || table.Cold(s) is not { IsPlayer: true, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } candidate

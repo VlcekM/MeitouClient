@@ -128,7 +128,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         var table = world.Characters;
         Dictionary<int, List<CharacterId>>? owned = null;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, SlaveMaster: >= 0 } c || c.SquadId == c.SlaveMaster) continue;
 

@@ -80,7 +80,7 @@ sealed class WorkSiteViews
         var table = world.Characters;
         var ids = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (int slot = 0; slot < table.HighWater; slot++)
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
             if (!table.Previous[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Jobs.Count: > 0 } cold)
                 continue;

@@ -513,7 +513,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var table = world.Characters;
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.KidnapVictim))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { KidnapVictim: true } c) continue;
 
@@ -550,7 +550,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         if (Towns is null) return;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1 } c) continue;
             if (Kidnap.ObedientSlave.OwnerOf(world, c) is not { } owner)

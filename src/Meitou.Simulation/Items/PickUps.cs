@@ -218,7 +218,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.PickingUpItem))
         {
             if (!next[s].Alive || table.Cold(s) is not { PickingUpItem: { } id } c) continue;
             if (world.GroundItems.Find(id) is not { } item || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone

@@ -410,7 +410,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     void StartRequestedDitches(World world)
     {
         var table = world.Characters;
-        foreach (int s in _ditching.Find(world, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.DitchRequest: true }))
+        foreach (int s in _ditching.Find(world, ColdColumn.Mind, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.DitchRequest: true }))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Ai: { DitchRequest: true } mind } c) continue;
             mind.DitchRequest = false;
@@ -458,7 +458,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     void StartRequestedFetches(World world)
     {
         var table = world.Characters;
-        foreach (int s in _fetching.Find(world, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.FetchRequest: true }))
+        foreach (int s in _fetching.Find(world, ColdColumn.Mind, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.FetchRequest: true }))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Ai: { FetchRequest: true } mind } c) continue;
 

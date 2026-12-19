@@ -411,7 +411,7 @@ internal sealed class TownTravel(PopulationData data)
         if (Interlocked.Exchange(ref _asked, 0) == 0) return;
 
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s)?.Ai is not { TravelAsk: not TravelAsk.None } mind) continue;
 

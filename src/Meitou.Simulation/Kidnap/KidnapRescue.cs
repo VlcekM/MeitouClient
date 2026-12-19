@@ -68,7 +68,7 @@ internal static class KidnapRescue
     {
         var table = world.Characters;
         var id = table.IdOf(carrier);
-        for (int p = 0; p < table.HighWater; p++)
+        foreach (int p in table.Slots(ColdColumn.Player))
         {
             if (!table.Next[p].Alive || table.Cold(p) is not { IsPlayer: true } cold || !Responds(cold, carrierFaction)) continue;
             if (CharacterFacts.Senses(world, p) is not { } senses || !senses.TryGet(id, out var entry) || !entry.Now) continue;

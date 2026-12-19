@@ -87,7 +87,7 @@ internal sealed class NavBuildQueue
 
         var ranking = new Ranking([], []);
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             ref readonly var n = ref table.Previous[i];
             if (!n.Alive || table.Cold(i) is not { IsPlayer: true } cold) continue;

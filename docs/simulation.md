@@ -195,11 +195,16 @@ ticks, Debug, two runs each, before / after): average 17.9 and 17.0 -> 9.9 and 1
 3.7 -> 2.0 and 2.0 ms, Arrest's 1.2 and 1.0 -> 0.17, the schedule phase 4.5 and 4.1 -> 0.75 (`Of` is asked all through the AI). With 100 players and about 300
 characters: the schedule 29.8 -> 5.8 ms, `UpdateStatusTowns` 3.9 -> 0.8. With 20,000 added bare characters (Release, one run each): the slow world 40.0 -> 19.6
 ms, Arrest's 24.5 -> 6.6.
-*Slot sweeps*: the per-slot sweeps of the slow world stay full scans of `0..HighWater`. Each tests state on the character's cold record that many places write (a
-task, a request flag, a fleeing or picking-lock flag), so an active set would have to see every writer, and one it misses changes a result. **Observed** (Release,
-20,000 added bare characters, ms a tick): town duty 3.6-4.2 (its look 3.3: a mind test, then 11 pick-table removals per slot, or the finders and a `TownAt` over all
-towns for a character with a mind), Lock 1.1-1.5, Carry 1.1-1.3, Population 1.0-1.1, Production 0.9-1.0, first aid 0.6-0.8, Flee 0.7, Aggro 0.6-0.7, Body 0.6-0.7,
-Combat 0.4-0.6, Captive 0.4-0.5.
+*Slot sweeps*: the per-slot sweeps of the slow world keep no active sets. Each tests state on the character's cold record that many places write (a task, a
+request flag, a fleeing or picking-lock flag), so an active set would have to see every writer, and one it misses changes a result. A sweep whose first test is a
+value kept as a table column ([World model](#world-model): the player, fleeing, a mind, slave state 1, a kidnap victim, a lock pick, forcing, bash, door job,
+door walk, shackle job or ground pick-up) walks that column instead (`CharacterTable.Slots`): the slot after the last one given is tested first (a column most
+slots hold the value of, the minds, costs a byte a slot), past one that does not hold it a vector compare finds the next that does, 64 slots a step, and the
+sweep's own tests then run on that slot as before. The walk reads the column again from the slot after the last one it gave, and the high-water mark with it,
+so a body that changes a later slot's value or adds a character sees the slots a full scan would. A `SlotFinder` whose test first asks for such a
+flag reads the column on the calling thread and tests only its hits (on the workers once they make `World.ParallelFromJobs` blocks). The cadence's fight marks and
+the sight map's light read the in-combat and player bytes instead of the records. Sweeps that test the task, the medical state, a faction or a squad first still
+scan every slot.
 *Ragdoll limbs*: a server has no camera, so `RagdollSystem.LimbReach` (300, 330 once dangling) is measured from the nearest living character of a human faction
 (`LimbAnchors`, a grid of those positions made once a tick, on the first limb that asks; `PlayerRoster.IsHumanSide`) instead of `World.ViewPosition`, which a
 server ignores here. A crippled limb of a character not near one follows the animation and has no Bepu body, as in play far from the camera; with no human
@@ -497,7 +502,8 @@ does not know yet; the sides meet them serially in character and slot order); th
 character's town from its own place and held town, `AiSystem.StatusTownAt`, which the parallel think asks too, written to its own record; the nests' and owned
 towns' lists it makes on first use are made before the jobs); and the flag sweeps that look at one test of every character and work the few that pass
 (`SlotFinder`: from 4,096 slots the test runs in blocks of 512 on the workers, and the caller works the slots found serially in slot order; the
-test only reads, and the work is the old loop's body, so the result is the scan's); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
+test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag is run only on the
+column's hits, "Slot sweeps" above); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
 a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.

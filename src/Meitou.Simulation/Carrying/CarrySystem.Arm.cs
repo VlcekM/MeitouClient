@@ -33,7 +33,7 @@ public sealed partial class CarrySystem
     internal static HashSet<int> Claimed(CharacterTable table)
     {
         var claimed = new HashSet<int>();
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.PickingUpItem))
             if (IsPickingUp(table, i)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
         return claimed;
     }
@@ -46,7 +46,7 @@ public sealed partial class CarrySystem
     {
         var table = world.Characters;
         var claimed = new HashSet<int>();
-        foreach (int i in _picking.Find(world, IsPickingUp)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
+        foreach (int i in _picking.Find(world, ColdColumn.PickingUpItem, IsPickingUp)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
         return claimed;
     }
 

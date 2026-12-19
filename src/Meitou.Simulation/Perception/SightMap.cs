@@ -446,7 +446,7 @@ public sealed class SightMap
         var table = world.Characters;
         var prev = table.Previous;
 
-        for (int s = 0; s < _count; s++)
+        foreach (int s in table.Slots(ColdColumn.Carried))
         {
             if (prev[s].Alive && table.Cold(s) is { CarriedBy.IsNone: false } c && table.TryResolveNext(c.CarriedBy, out int carrier)
                 && carrier < _count)
@@ -476,7 +476,7 @@ public sealed class SightMap
         for (int s = 0; s < _count && _lanternRooms.Count > 0; s++)
         {
             if (alive[s] == 0 || !_wanted[s] || !Inside(s) || !_lanternRooms.Contains(_place[s])) continue;
-            if (table.Cold(s) is not { IsPlayer: true } && Daylight >= NpcDaylight) continue;
+            if (!table.Has(ColdColumn.Player, s) && Daylight >= NpcDaylight) continue;
 
             FloorOf(s, PreviousAt(table, s));
             foreach (var (owner, _, at) in _carried)
@@ -671,7 +671,7 @@ public sealed class SightMap
     {
         if (!_wanted[slot]) return Daylight;
 
-        bool player = table.Cold(slot) is { IsPlayer: true };
+        bool player = table.Has(ColdColumn.Player, slot);
         if (!player && Daylight >= NpcDaylight) return Daylight;
 
         _wanted[slot] = false;

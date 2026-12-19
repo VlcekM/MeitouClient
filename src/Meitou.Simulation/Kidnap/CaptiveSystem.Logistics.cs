@@ -51,7 +51,7 @@ public sealed partial class CaptiveSystem
                 yield return s;
         }
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, Medical.Dead: false } c) continue;
             if (c.SlaveMaster == squad.Id && c.SquadId != squad.Id) yield return s;

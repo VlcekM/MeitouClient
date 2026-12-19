@@ -108,7 +108,7 @@ public sealed partial class LockSystem
             FindBashers(world);
         }
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Bashing))
         {
             // The bashes follow the fights; a way through a door (StartDoorWay) runs without them too.
             if (!next[s].Alive || table.Cold(s) is not { Bashing: { } doorId } c || Combat is null && c.DoorWay is null) continue;

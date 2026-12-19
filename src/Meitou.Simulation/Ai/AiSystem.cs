@@ -4094,7 +4094,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     static void Place(CharacterTable table)
     {
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s)?.Ai is not { PlaceAt: { } at } mind) continue;
             mind.PlaceAt = null;
@@ -4113,7 +4113,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         var table = world.Characters;
         var carry = world.SystemOf<Carrying.CarrySystem>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { PutDownRequest: true } mind } cold) continue;
             mind.PutDownRequest = false;
@@ -4131,7 +4131,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static void LieDown(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { BedAt: { } id } mind } cold) continue;
             mind.BedAt = null;

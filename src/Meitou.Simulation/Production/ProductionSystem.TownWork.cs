@@ -595,7 +595,7 @@ public sealed partial class ProductionSystem
     {
         var table = world.Characters;
         ClearResearchWork(world);
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Mind))
         {
             if (!table.Next[i].Alive
                 || table.Cold(i) is not { Ai: { WorkOperate: not null } or { CollectFrom: not null } or { FillTo: not null } } cold)
@@ -663,7 +663,7 @@ public sealed partial class ProductionSystem
     void HomePretenders(World world, float dt)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Mind))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Ai: { PretendAt: { Record: { } record } spot } mind } cold) continue;
 

@@ -1438,7 +1438,7 @@ public sealed partial class AiSystem
     {
         var table = world.Characters;
         var population = world.SystemOf<PopulationSystem>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { AnnounceAsk: true } mind }) continue;
 

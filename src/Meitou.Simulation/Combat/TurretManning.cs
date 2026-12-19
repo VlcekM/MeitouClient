@@ -390,7 +390,7 @@ sealed class TurretManning
     {
         var table = world.Characters;
         foreach (var t in _turrets.Values) t.Manned = false;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
             if (table.Cold(i) is { IsPlayer: true }) FindGunner(world, table, i);
         for (int i = 0; i < table.HighWater; i++)
             if (table.Cold(i) is { IsPlayer: false }) FindGunner(world, table, i);

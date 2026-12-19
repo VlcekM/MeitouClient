@@ -94,7 +94,7 @@ public sealed partial class AiSystem
     void SendAssaults(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s)?.Ai is not { } mind || mind.AssaultTarget.IsNone) continue;
 
