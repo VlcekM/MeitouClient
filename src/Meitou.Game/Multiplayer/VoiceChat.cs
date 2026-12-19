@@ -165,6 +165,17 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     public bool ServerEnabled { get; private set; }
 
     /// <summary>
+    /// Whether proximity voice chat is enabled locally (mirrored from <see cref="UserConfig.VoiceChatEnabled"/>; false mutes incoming and outgoing
+    /// proximity voice).
+    /// </summary>
+    public bool Enabled { get; private set; } = true;
+
+    /// <summary>
+    /// Notified when the player toggles proximity voice chat from the HUD so the host can persist <see cref="UserConfig.VoiceChatEnabled"/>.
+    /// </summary>
+    public Action<bool>? EnabledChanged { get; set; }
+
+    /// <summary>
     /// Whether proximity voice chat is active (on a voice-enabled server, audio available and enabled in settings).
     /// </summary>
     public bool Active => _attached is not null;
@@ -197,6 +208,28 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     #endregion
 
     #region Per-frame update and controls
+
+    /// <summary>
+    /// Sets the initial local enablement from config at startup without triggering a save.
+    /// </summary>
+    internal void SetInitialEnabled(bool enabled) => Enabled = enabled;
+
+    /// <summary>
+    /// Enables or mutes proximity voice chat locally (both incoming playback and microphone capture) and persists the choice.
+    /// </summary>
+    public void SetEnabled(bool enabled)
+    {
+        if (Enabled == enabled) return;
+
+        Enabled = enabled;
+        EnabledChanged?.Invoke(enabled);
+        if (!enabled) Stop();
+    }
+
+    /// <summary>
+    /// Toggles proximity voice chat on or muted locally.
+    /// </summary>
+    public void ToggleEnabled() => SetEnabled(!Enabled);
 
     /// <summary>
     /// Toggles local microphone mute on or off.
@@ -237,6 +270,22 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
     }
 
     /// <summary>
+    /// Smoothed speech loudness (0..1) of <paramref name="characterId"/>, or 0 when not speaking.
+    /// </summary>
+    public float CharacterSpeakingLevel(CharacterId characterId)
+    {
+        if (characterId.IsNone) return 0f;
+        if (_transmitting && characterId == _localSpeaker) return MicLevel;
+
+        foreach (var speaker in _speakers)
+        {
+            if (speaker.Speaker == characterId) return speaker.Level;
+        }
+
+        return 0f;
+    }
+
+    /// <summary>
     /// Runs once per frame from <see cref="GameSound.UpdateAudio"/>: syncs server/config enablement, capture state and 3D proximity spatialisation.
     /// </summary>
     public void Update(AudioSystem audio, Vector3 ears, Vector3 front, Vector3 up, Vector3 cameraTarget, Vector3 eye, UserConfig config,
@@ -246,6 +295,7 @@ sealed class VoiceChat(PlayerInterface player) : IDisposable
         var snapshot = player.Session.CurrentSnapshot;
         var rules = snapshot.Rules;
         ServerEnabled = connection is not null && rules.VoiceChat && rules.VoiceRadius > 0f;
+        Enabled = config.VoiceChatEnabled;
 
         if (connection is null || !ServerEnabled || !config.VoiceChatEnabled)
         {

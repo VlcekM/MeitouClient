@@ -1653,9 +1653,11 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   `VoiceRadius` from the camera pivot (with gentle high-zoom attenuation) or the selected character's ears when `HearFromSelected` is on.
 - **Controls, settings and UI**: Audio settings configure enablement, input mode (`Push to talk`, default `V` / `InputAction.PushToTalk` with 200 ms
   holdover, or `Voice activation` with threshold and 350 ms holdover), input device, voice volume, microphone gain, and `InputAction.ToggleVoiceMute`.
-  `/ignore <name>` mutes both text and voice via the shared `SenderTag`, and the Players window (Meitou and Faithful) offers per-player local
-  `Mute voice` / `Unmute voice` to all players. Speaking indicators show on overhead tags (`StealthView`) and in HUD overlays (`MeitouVoiceHud` on
-  Vulkan and Metal, `FaithfulVoiceHud` in Faithful UI). Metal runtime is untested beyond compilation (`-p:MeitouMetal=true`).
+  `/ignore <name>` mutes both text and voice via the shared `SenderTag`, the Players window (Meitou and Faithful) offers per-player local
+  `Mute voice` / `Unmute voice` to all players, and the chat panel's top bar (`MeitouChatPanel` and `FaithfulChatPanel`) includes a `Mute voice`
+  checkbox that toggles and persists `VoiceChatEnabled` while on a voice-enabled server. Speaking indicators show a vector speaker icon on overhead
+  tags (`StealthView` via `UiPainter.SpeakerIconType`) and in HUD overlays (`MeitouVoiceHud` on Vulkan and Metal, `FaithfulVoiceHud` in Faithful UI).
+  Metal runtime is untested beyond compilation (`-p:MeitouMetal=true`).
 
 ## Unstuck
 

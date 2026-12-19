@@ -199,11 +199,12 @@ static class MultiplayerLayouts
     {
         const string text = "Kenshi_TextboxStandardText";
         string tabs = string.Concat(
-            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.16, 0.11),
-            Button(FaithfulChatPanel.TabGlobal, 0.19, 0.03, 0.19, 0.11),
-            Button(FaithfulChatPanel.TabLocal, 0.39, 0.03, 0.18, 0.11),
-            Button(FaithfulChatPanel.TabFaction, 0.58, 0.03, 0.19, 0.11),
-            Button(FaithfulChatPanel.TabCoalition, 0.78, 0.03, 0.20, 0.11));
+            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.11, 0.11),
+            Button(FaithfulChatPanel.TabGlobal, 0.14, 0.03, 0.14, 0.11),
+            Button(FaithfulChatPanel.TabLocal, 0.29, 0.03, 0.13, 0.11),
+            Button(FaithfulChatPanel.TabFaction, 0.43, 0.03, 0.15, 0.11),
+            Button(FaithfulChatPanel.TabCoalition, 0.59, 0.03, 0.17, 0.11),
+            Button(FaithfulChatPanel.MuteVoiceToggle, 0.77, 0.03, 0.21, 0.11));
         string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
         string suggestions = Widget("TextBox", text, FaithfulChatPanel.SuggestionsBox, 0.06, 0.04, 0.88, 0.92, "TextAlign", "Left Top");

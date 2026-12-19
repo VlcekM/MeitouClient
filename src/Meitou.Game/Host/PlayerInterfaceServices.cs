@@ -31,6 +31,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ConnectSaves(ui);
         ConnectMultiplayer(ui);
         ConnectInfoPanel(ui);
+        ConnectVoice(ui);
         ui.InventoryWindows.SplitStacks = host.Config.SplitStacks;
 
         // The region (BIOME_GROUP) under a point, for the biome banner.
@@ -125,6 +126,24 @@ sealed class PlayerInterfaceServices(GameHost host)
     void KeepInfoPanelState(bool extended)
     {
         host.Config.InfoPanelExtended = extended;
+        host.Config.Save();
+    }
+
+    /// <summary>
+    /// Connects proximity voice chat enablement to the user config so the chat-bar mute checkbox persists immediately.
+    /// </summary>
+    void ConnectVoice(PlayerInterface ui)
+    {
+        ui.Voice.SetInitialEnabled(host.Config.VoiceChatEnabled);
+        ui.Voice.EnabledChanged = KeepVoiceChatEnabled;
+    }
+
+    /// <summary>
+    /// Writes the proximity voice chat enabled state to the config at once.
+    /// </summary>
+    void KeepVoiceChatEnabled(bool enabled)
+    {
+        host.Config.VoiceChatEnabled = enabled;
         host.Config.Save();
     }
 

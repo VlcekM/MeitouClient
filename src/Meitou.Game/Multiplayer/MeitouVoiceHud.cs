@@ -1,5 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
 
@@ -101,42 +103,101 @@ internal sealed class MeitouVoiceHud
     }
 
     /// <summary>
-    /// Draws a vector speaker icon inside <paramref name="box"/> with loudness-reactive sound waves when speaking or a cross when muted.
+    /// Draws a vector speaker icon inside <paramref name="box"/> on <paramref name="renderer"/> with loudness-reactive sound waves when speaking or a
+    /// cross when muted.
     /// </summary>
-    static void DrawSpeakerIcon(Rendering.Ui.MeitouUiRenderer renderer, UiRect box, Vector4 colour, float level, bool muted)
+    internal static void DrawSpeakerIcon(MeitouUiRenderer renderer, UiRect box, Vector4 colour, float level, bool muted)
     {
-        float x = box.X, y = box.Y, w = box.Width, h = box.Height;
-        float cy = y + h * 0.5f;
-        float stroke = MathF.Max(1.1f, w * 0.10f);
-
-        var body = new UiRect(x + w * 0.06f, cy - h * 0.16f, w * 0.22f, h * 0.32f);
-        renderer.Rect(body, colour, MathF.Max(0.5f, w * 0.05f));
-
-        var topLeft = new Vector2(x + w * 0.26f, cy - h * 0.16f);
-        var bottomLeft = new Vector2(x + w * 0.26f, cy + h * 0.16f);
-        var topRight = new Vector2(x + w * 0.54f, y + h * 0.15f);
-        var bottomRight = new Vector2(x + w * 0.54f, y + h * 0.85f);
-        renderer.Triangle(topLeft, topRight, bottomRight, colour);
-        renderer.Triangle(topLeft, bottomRight, bottomLeft, colour);
+        var g = SpeakerGeometry.Build(box, level);
+        renderer.Rect(g.Body, colour, g.BodyRadius);
+        renderer.Triangle(g.ConeTopLeft, g.ConeTopRight, g.ConeBottomRight, colour);
+        renderer.Triangle(g.ConeTopLeft, g.ConeBottomRight, g.ConeBottomLeft, colour);
 
         if (muted)
         {
-            renderer.Line(new Vector2(x + w * 0.66f, y + h * 0.33f), new Vector2(x + w * 0.94f, y + h * 0.67f), stroke, colour);
-            renderer.Line(new Vector2(x + w * 0.94f, y + h * 0.33f), new Vector2(x + w * 0.66f, y + h * 0.67f), stroke, colour);
+            renderer.Line(g.CrossA1, g.CrossA2, g.Stroke, colour);
+            renderer.Line(g.CrossB1, g.CrossB2, g.Stroke, colour);
             return;
         }
 
-        float innerAlpha = 0.65f + 0.35f * Math.Clamp(level * 2.5f, 0f, 1f);
-        var innerColour = colour with { W = colour.W * innerAlpha };
-        var innerMid = new Vector2(x + w * 0.75f, cy);
-        renderer.Line(new Vector2(x + w * 0.67f, y + h * 0.32f), innerMid, stroke, innerColour);
-        renderer.Line(innerMid, new Vector2(x + w * 0.67f, y + h * 0.68f), stroke, innerColour);
+        var innerColour = colour with { W = colour.W * g.Wave1Alpha };
+        renderer.Line(g.Wave1Start, g.Wave1Mid, g.Stroke, innerColour);
+        renderer.Line(g.Wave1Mid, g.Wave1End, g.Stroke, innerColour);
 
-        float outerAlpha = 0.25f + 0.75f * Math.Clamp(level * 2.2f, 0f, 1f);
-        var outerColour = colour with { W = colour.W * outerAlpha };
-        var outerMid = new Vector2(x + w * 0.93f, cy);
-        renderer.Line(new Vector2(x + w * 0.82f, y + h * 0.20f), outerMid, stroke, outerColour);
-        renderer.Line(outerMid, new Vector2(x + w * 0.82f, y + h * 0.80f), stroke, outerColour);
+        var outerColour = colour with { W = colour.W * g.Wave2Alpha };
+        renderer.Line(g.Wave2Start, g.Wave2Mid, g.Stroke, outerColour);
+        renderer.Line(g.Wave2Mid, g.Wave2End, g.Stroke, outerColour);
+    }
+
+    /// <summary>
+    /// Draws the same vector speaker icon onto <paramref name="overlay"/> for the Faithful UI painter.
+    /// </summary>
+    internal static void DrawSpeakerIcon(DebugOverlay overlay, UiRect box, Vector4 colour, float level, bool muted)
+    {
+        var g = SpeakerGeometry.Build(box, level);
+        overlay.Rect(g.Body.X, g.Body.Y, g.Body.X + g.Body.Width, g.Body.Y + g.Body.Height, colour);
+        overlay.Triangle(g.ConeTopLeft, g.ConeTopRight, g.ConeBottomRight, colour);
+        overlay.Triangle(g.ConeTopLeft, g.ConeBottomRight, g.ConeBottomLeft, colour);
+
+        if (muted)
+        {
+            overlay.Line(g.CrossA1.X, g.CrossA1.Y, g.CrossA2.X, g.CrossA2.Y, g.Stroke, colour);
+            overlay.Line(g.CrossB1.X, g.CrossB1.Y, g.CrossB2.X, g.CrossB2.Y, g.Stroke, colour);
+            return;
+        }
+
+        var innerColour = colour with { W = colour.W * g.Wave1Alpha };
+        overlay.Line(g.Wave1Start.X, g.Wave1Start.Y, g.Wave1Mid.X, g.Wave1Mid.Y, g.Stroke, innerColour);
+        overlay.Line(g.Wave1Mid.X, g.Wave1Mid.Y, g.Wave1End.X, g.Wave1End.Y, g.Stroke, innerColour);
+
+        var outerColour = colour with { W = colour.W * g.Wave2Alpha };
+        overlay.Line(g.Wave2Start.X, g.Wave2Start.Y, g.Wave2Mid.X, g.Wave2Mid.Y, g.Stroke, outerColour);
+        overlay.Line(g.Wave2Mid.X, g.Wave2Mid.Y, g.Wave2End.X, g.Wave2End.Y, g.Stroke, outerColour);
+    }
+
+    /// <summary>
+    /// Shared vector geometry for a speaker icon inside a bounding box: body, flared cone, and either two sound waves or a mute cross.
+    /// </summary>
+    readonly record struct SpeakerGeometry(
+        UiRect Body, float BodyRadius,
+        Vector2 ConeTopLeft, Vector2 ConeTopRight, Vector2 ConeBottomRight, Vector2 ConeBottomLeft,
+        float Stroke,
+        Vector2 Wave1Start, Vector2 Wave1Mid, Vector2 Wave1End, float Wave1Alpha,
+        Vector2 Wave2Start, Vector2 Wave2Mid, Vector2 Wave2End, float Wave2Alpha,
+        Vector2 CrossA1, Vector2 CrossA2, Vector2 CrossB1, Vector2 CrossB2)
+    {
+        /// <summary>
+        /// Computes all speaker primitives inside <paramref name="box"/> with wave alphas scaled by <paramref name="level"/>.
+        /// </summary>
+        public static SpeakerGeometry Build(UiRect box, float level)
+        {
+            float x = box.X, y = box.Y, w = box.Width, h = box.Height;
+            float cy = y + h * 0.5f;
+            float stroke = MathF.Max(1.1f, w * 0.10f);
+            float innerAlpha = 0.65f + 0.35f * Math.Clamp(level * 2.5f, 0f, 1f);
+            float outerAlpha = 0.25f + 0.75f * Math.Clamp(level * 2.2f, 0f, 1f);
+
+            return new SpeakerGeometry(
+                new UiRect(x + w * 0.06f, cy - h * 0.16f, w * 0.22f, h * 0.32f),
+                MathF.Max(0.5f, w * 0.05f),
+                new Vector2(x + w * 0.26f, cy - h * 0.16f),
+                new Vector2(x + w * 0.54f, y + h * 0.15f),
+                new Vector2(x + w * 0.54f, y + h * 0.85f),
+                new Vector2(x + w * 0.26f, cy + h * 0.16f),
+                stroke,
+                new Vector2(x + w * 0.67f, y + h * 0.32f),
+                new Vector2(x + w * 0.75f, cy),
+                new Vector2(x + w * 0.67f, y + h * 0.68f),
+                innerAlpha,
+                new Vector2(x + w * 0.82f, y + h * 0.20f),
+                new Vector2(x + w * 0.93f, cy),
+                new Vector2(x + w * 0.82f, y + h * 0.80f),
+                outerAlpha,
+                new Vector2(x + w * 0.66f, y + h * 0.33f),
+                new Vector2(x + w * 0.94f, y + h * 0.67f),
+                new Vector2(x + w * 0.94f, y + h * 0.33f),
+                new Vector2(x + w * 0.66f, y + h * 0.67f));
+        }
     }
 
     #endregion
