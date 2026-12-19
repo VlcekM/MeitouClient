@@ -11834,3 +11834,9 @@ msgstr "Desativar duelos de treino"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "Desativa os duelos de treino entre clãs."
+
+msgid "Kenshi game files differ"
+msgstr "Arquivos do Kenshi diferentes"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Os arquivos básicos do Kenshi diferem dos do servidor. Verifique os arquivos do jogo no Steam ou reinstale o Kenshi."

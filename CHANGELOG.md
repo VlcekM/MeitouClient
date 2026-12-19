@@ -3,6 +3,49 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.37.0
+
+### Multiplayer
+
+- Protocol 71 requires the server and all players to update together.
+- Browse public servers in the launcher and game. Hosts can advertise with --public, --server-name and --public-port (#2707).
+- Sort servers, pin favorites, see when you last joined or connect by IP. Listings show the correct player mode from startup.
+- Choose server rules in the Host tab. Clan saves stay in Clans mode, and settings controlled by the host are marked in game.
+- When Kenshi's base files differ, the join prompt recommends verifying or reinstalling Kenshi and lists actual mod issues separately.
+- Clan owners can invite and remove members or transfer ownership. Solo recruits bring their assets and can choose which invitation to accept.
+- Fixed clan headcount limits. Hosts can set how often bar recruits respawn with --bar-recruit-respawn.
+- Withdraw pending coalition invitations or challenge another clan's fighter to a friendly duel until knockout. Hosts can disable sparring.
+- Hostile clans and players in PvP zones see hidden gear by default. The hidename command also hides the admin's clan name tags.
+- Hosts can multiply boss guards, respawn them and prevent stealth knockouts or kidnapping of sleeping unique NPCs.
+- Bosses due to respawn after loading an empty home now return with a squad (#2887).
+- Hosts can set separate healing rates for beds and bedrolls.
+- Speaker icons appear overhead and in the voice HUD. Mute proximity voice from the chat bar.
+- Walk-up conversations no longer freeze a server while waiting for a reply from an empty seat (#3001).
+- Reduced server simulation and replication overhead. Admins can expand live statistics on the server page.
+- Improved text contrast in Faithful multiplayer windows and HUD banners (#2991, #2992).
+
+### Gameplay and controls
+
+- Search crafting recipes and keep the hovered recipe's description visible (#2977, #2950).
+- Squad members no longer circle path corners on open ground (#3008, #2578).
+- Right-click orders now reach selected NPCs under player control.
+- Slaver caravans collect caged player characters for transport (#2954).
+- Picking a cage or pole lock counts as burglary against its owner even when occupied (#2943).
+- Enable Gates stop shots under Fixes to block bolts and lines of fire through closed gates (#2949).
+- Houses can no longer overlap other buildings (#2547).
+- Mouse buttons now work for bound actions including chat, settings and photo mode (#2996).
+- The Meitou squad dock shows the Eaten portrait indicator (#2947).
+
+### Graphics and loading
+
+- Loading progress tracks shader warm-up more closely and shaders compile in parallel to shorten the wait at 99% (#2985).
+- Fixed lighting blotches, lamp shadows, hidden ceiling beams casting shadows and artifacts when zooming quickly (#2986).
+- Reduced lighting costs for foliage and lamps on lower graphics settings.
+- Characters stand more naturally on floors and in the editor (#2995).
+- Adjust robot metal shine in the character editor and turn HUD rust grain all the way down to zero.
+- Building outlines follow the ground under sunken structures (#2965).
+- Building parts with zero chance stay hidden, fixing the floor mesh on Lively Bars stools (#2981).
+
 ## v0.36.0
 
 - Multiplayer: protocol 66, a server and its players all need 0.36.0

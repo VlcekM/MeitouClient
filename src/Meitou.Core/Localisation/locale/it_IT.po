@@ -11418,3 +11418,9 @@ msgstr "Disattiva i duelli amichevoli"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "Disattiva i duelli amichevoli tra clan."
+
+msgid "Kenshi game files differ"
+msgstr "I file di Kenshi sono diversi"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "I file di base di Kenshi sono diversi da quelli del server. Verifica i file di gioco su Steam o reinstalla Kenshi."

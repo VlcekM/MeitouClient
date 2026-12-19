@@ -12227,3 +12227,9 @@ msgstr "禁用切磋"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "禁用不同氏族成员之间的一对一切磋。"
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi 游戏文件不一致"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Kenshi 的基础文件与服务器不一致。请在 Steam 中验证游戏文件的完整性，或重新安装 Kenshi。"

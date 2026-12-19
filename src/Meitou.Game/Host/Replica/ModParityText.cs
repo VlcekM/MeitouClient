@@ -34,13 +34,29 @@ static class ModParityText
     /// </summary>
     public static string Body(ModParityRefusal refusal)
     {
-        var lines = new List<string> { Loc.Tr("{1} runs other mods than you. To join, these must match:", refusal.Address) };
-        lines.AddRange(refusal.Differences.Take(MaxLines).Select(Line));
-        if (refusal.Differences.Count > MaxLines) lines.Add(Loc.Tr("And {1} more.", refusal.Differences.Count - MaxLines));
+        var lines = new List<string>();
+        var core = refusal.Differences
+            .Where(d => d.IsCore)
+            .Select(d => d.Subject)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (refusal.Plan.Unobtainable.Count > 0)
+        if (core.Count > 0)
         {
-            string names = string.Join(", ", refusal.Plan.Unobtainable);
+            lines.Add(Loc.Tr("Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."));
+        }
+
+        var mods = refusal.Differences.Where(d => !d.IsCore).ToList();
+        if (mods.Count > 0)
+        {
+            lines.Add(Loc.Tr("{1} runs other mods than you. To join, these must match:", refusal.Address));
+            lines.AddRange(mods.Take(MaxLines).Select(Line));
+
+            if (mods.Count > MaxLines) lines.Add(Loc.Tr("And {1} more.", mods.Count - MaxLines));
+        }
+
+        string names = string.Join(", ", refusal.Plan.Unobtainable.Where(name => !core.Contains(name)));
+        if (names.Length > 0)
+        {
             lines.Add(Loc.Tr("Steam Workshop items are fetched through Steam only. Install these yourself: {1}", names));
         }
 

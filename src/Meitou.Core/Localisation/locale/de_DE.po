@@ -11418,3 +11418,9 @@ msgstr "Sparring deaktivieren"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "Sparring zwischen zwei Mitgliedern verschiedener Clans deaktivieren."
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi-Spieldateien weichen ab"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Die Grunddateien von Kenshi weichen von denen des Servers ab. Überprüfe die Spieldateien in Steam oder installiere Kenshi neu."

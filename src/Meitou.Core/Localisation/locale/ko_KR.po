@@ -11414,3 +11414,9 @@ msgstr "대련 비활성화"
 
 msgid "Disable one-on-one sparring between clans."
 msgstr "다른 클랜과의 일대일 대련을 비활성화합니다."
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi 게임 파일 불일치"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Kenshi 기본 파일이 서버와 다릅니다. Steam에서 게임 파일의 무결성을 확인하거나 Kenshi를 다시 설치하세요."
