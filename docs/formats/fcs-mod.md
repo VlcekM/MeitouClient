@@ -225,7 +225,8 @@ recomputes them and the output is identical).
 ## Fields Meitou adds
 
 Records may store fields fcs.def does not declare; the game ignores them. Meitou reads ARMOUR `metalness` (float, 0 to 1, -1 none: how
-much of the item's bare-metal parts is metal; [character renderer "Metal"](../character-renderer.md)). The editor lists such a stored field
+much of the item's bare-metal parts is metal; [character renderer "Metal"](../character-renderer.md)) and CHARACTER_APPEARANCE `meitou metal shine`
+(float, 0 to 100: a robot body's metal, set in the character editor; [characters](../characters.md#character-editor)). The editor lists such a stored field
 under `misc` and keeps it, but sets only declared ones (its Set Field Value needs a declared default), so a modder adds
 `metalness: -1.0 "Meitou: metal of the bare parts, 0 to 1; -1 none"` under `[ARMOUR]` in the editor's fcs.def; new armour made in the mod
 then stores -1. **Verified** in the decompiled editor (`ObjectPropertyBox.addGridItem`, `SetFieldValue.bOk_Click`, `Item.setMissingValues`).

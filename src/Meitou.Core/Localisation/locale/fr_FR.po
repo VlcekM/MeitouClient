@@ -8613,6 +8613,9 @@ msgstr "Saturation des cheveux"
 msgid "Hair brightness"
 msgstr "Luminosité des cheveux"
 
+msgid "Metal shine"
+msgstr "Éclat du métal"
+
 msgid "Restart"
 msgstr "Recommencer"
 

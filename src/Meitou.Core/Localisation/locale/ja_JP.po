@@ -8610,6 +8610,9 @@ msgstr "髪の彩度"
 msgid "Hair brightness"
 msgstr "髪の明るさ"
 
+msgid "Metal shine"
+msgstr "金属の光沢"
+
 msgid "Restart"
 msgstr "再スタート"
 

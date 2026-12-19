@@ -8613,6 +8613,9 @@ msgstr "Saturación del pelo"
 msgid "Hair brightness"
 msgstr "Brillo del pelo"
 
+msgid "Metal shine"
+msgstr "Brillo metálico"
+
 msgid "Restart"
 msgstr "Reiniciar"
 

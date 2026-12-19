@@ -417,7 +417,10 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   its arrows do (wheel down: the next); over a slider's bar it moves the bar, elsewhere on the rows it scrolls them.
 - **Tabs** (`FUN_1405ebd50`, Body first): FACE = head list (if more than one) + XML Face ranges + colours; BODY = "Idle stance" slider, then
   `Skin Tone` (vec3 interpolated; only with more than one colour), then XML Body ranges, then other colours (order also seen in the original's
-  screen); HAIR = Hair (attach slot 2) and Beard (13) lists with
+  screen); Meitou adds `Metal shine` (0..100) last on BODY for a race with `is robot` (skeletons; `LookMetalShine`): the float
+  `meitou metal shine` on the look record (the original ignores it; RESET and a new race's look drop it), 65 without it, the metal share of the
+  body's bare parts, seen only with the Advanced materials metal part on, so not in the Faithful look ([character
+  renderer](character-renderer.md), "Metal"); HAIR = Hair (attach slot 2) and Beard (13) lists with
   "None" (if more than one entry), hair colour multi-slider `Hair Colour` / `Hair Saturation` / `Hair Brightness` 0..100. No Personality tab, no
   Age. Plain ranges store the integer as the float key; target ranges store value x 0.01 in `target`, a negative value x -0.01 in
   `target_opposite` (the editor shows the reverse). Meitou: women get no beard list (generator rule).

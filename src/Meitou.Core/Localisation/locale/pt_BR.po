@@ -9037,6 +9037,9 @@ msgstr "Saturação do cabelo"
 msgid "Hair brightness"
 msgstr "Brilho do cabelo"
 
+msgid "Metal shine"
+msgstr "Brilho metálico"
+
 msgid "Restart"
 msgstr "Recomeçar"
 

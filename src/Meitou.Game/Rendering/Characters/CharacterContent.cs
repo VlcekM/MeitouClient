@@ -244,7 +244,8 @@ internal sealed class PartMaterial
 
     /// <summary>
     /// The cloth sheen of the <c>chars2</c> switch (<see cref="ClothSheen"/>): x a worn item's; a body's vest layers in x, y, z. w a worn plate's
-    /// own metalness (<see cref="ArmourMetal"/>), -1 for none. Sent in the record's <c>DiffuseChannel</c>, which only hair reads.
+    /// own metalness (<see cref="ArmourMetal"/>), -1 for none; a robot body's metal share (<see cref="LookMetalShine"/>). Sent in the record's
+    /// <c>DiffuseChannel</c>, which only hair reads.
     /// </summary>
     public Vector4 Sheen;
 
@@ -2527,6 +2528,10 @@ internal sealed class CharacterContent : IDisposable
             m.Sheen[i] = ClothSheen(layer.Record);
         }
         m.Swizzled = true;
+
+        // A robot body's metal share (the character's Metal shine, LookMetalShine) in the sheen's free w: a body has no plate of its own.
+        if (m.Mechanical) m.Sheen.W = LookMetalShine.Share(c.Body?.Record);
+
         BodyBlood(m, c);
         return m;
     }

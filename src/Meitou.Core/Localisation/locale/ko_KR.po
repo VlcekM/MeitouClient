@@ -8610,6 +8610,9 @@ msgstr "머리 채도"
 msgid "Hair brightness"
 msgstr "머리 명도"
 
+msgid "Metal shine"
+msgstr "금속 광택"
+
 msgid "Restart"
 msgstr "다시 시작"
 

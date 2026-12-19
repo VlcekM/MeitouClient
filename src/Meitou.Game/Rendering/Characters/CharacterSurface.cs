@@ -125,7 +125,8 @@ static class CharacterSurface
         }
 
         // How much of a fragment is bare metal. A worn item says so in its colour map (metal); nothing marks it on a robot's body or a held item, so there it is what shines
-        // and has no colour of its own: rust and paint are saturated, and rust is matte. wornMetal: a worn plate's own metalness, -1 for none.
+        // and has no colour of its own: rust and paint are saturated, and rust is matte. wornMetal: a worn plate's own metalness or a robot body's
+        // metal share (the character's Metal shine), -1 for none.
         float surfaceMetal(float metal, vec3 albedo, inout float gloss, uint shading, bool mechanical, bool worn, bool mapped, float wornGlossMap, float heldGlossMap,
             float wornMetal)
         {

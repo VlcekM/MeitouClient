@@ -9431,6 +9431,9 @@ msgstr "发色饱和度"
 msgid "Hair brightness"
 msgstr "发色亮度"
 
+msgid "Metal shine"
+msgstr "金属光泽"
+
 msgid "Restart"
 msgstr "重新开始"
 
