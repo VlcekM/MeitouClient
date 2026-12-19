@@ -1486,7 +1486,10 @@ A drop is ignored if jobs were added, removed or reordered during the drag, incl
 `CraftQueue` is an
 ItemBox of the bench's queue (building `+0x498` deque, filled by `FUN_1402b5ca0`, the ITEMS click `FUN_1402b9770` and the save loader); its tooltip callback `FUN_1402be650` sets the hovered index
 and calls `FUN_1402bcf60`, which writes into `QueueDescriptionPanel2` (the ingredients and the item's own tooltip rows come from `FUN_1402b6b40`, Panel 1 and 2). A hovered ITEMS row
-has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24):
+has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24). It is the row's mouse-move handler
+(`FUN_1402be110` binds it), and nothing clears it when the pointer leaves: the last hovered row's description stays until another row is
+hovered or a queued craft's replaces it. Meitou: hovering a row focuses it (`ProductionWindows.HoverCraftRow`), hovering a queued craft drops
+the focus, in both UI modes (#2950).
 - It makes the item the row crafts with the item factory (`FUN_140580750`): armour at the quality `FUN_14082e6b0` gives level 40 with no critical (Standard),
   everything else at 0; a weapon of the row's model (user strings `id` / `id2`, the `PLAYER_WEAPONS` manufacturer). Panel 2 gets `Estimated Craft Time:` (the
   item's hours, vfunc `0x328`, truncated; "{1,num} hr" / "{1,num} hrs"), then for armour (type 3) `-Materials Cost:` (`FUN_1402b7800`: `total coverage` x 0.01)

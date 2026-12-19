@@ -33,11 +33,6 @@ internal sealed class OverviewCraftTab
     int _hoveredQueueIndex = -1;
 
     /// <summary>
-    /// Recipe key hovered in the Items column this frame (null when none).
-    /// </summary>
-    string? _hoveredItemKey;
-
-    /// <summary>
     /// The Items column's search text (case-insensitive substring match on recipe name).
     /// </summary>
     string _craftSearch = "";
@@ -71,7 +66,6 @@ internal sealed class OverviewCraftTab
         var col3R = new UiRect(col2R.X + col2W + colGap, topR.Y, col3W, topR.Height);
 
         _hoveredQueueIndex = -1;
-        _hoveredItemKey = null;
 
         DrawStationsColumn(canvas, prod, stations, col1R, s);
 
@@ -181,7 +175,7 @@ internal sealed class OverviewCraftTab
                             danger: !opt.Unlocked)
                         : (false, false, false, rowR, canvas.Tokens.Main);
 
-                    if (hovered) _hoveredItemKey = opt.Key;
+                    if (hovered) player.Production.HoverCraftRow(opt.Key);
                     if (clicked)
                     {
                         player.Production.CraftFocus = opt.Key;
@@ -323,7 +317,7 @@ internal sealed class OverviewCraftTab
 
         var bodyHitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
         var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7460u, i), bodyHitR, silent: true);
-        if (hov) _hoveredQueueIndex = i;
+        if (hov) HoverQueueRow(player, i);
         _queueDrag.Hold(i, pressed && site is not null, canvas.Input.Pointer.Y, rowR.Y);
 
         float px = 12f * s;
@@ -333,6 +327,15 @@ internal sealed class OverviewCraftTab
         canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, ty, px, active ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
 
         if (site is not null) DrawQueueRowButtons(canvas, player, site, craft, i, rowR, s);
+    }
+
+    /// <summary>
+    /// Marks queue row <paramref name="i"/> as the one under the pointer, whose description shows instead of the focused craft's.
+    /// </summary>
+    void HoverQueueRow(PlayerInterface player, int i)
+    {
+        _hoveredQueueIndex = i;
+        player.Production.HoverCraftQueue();
     }
 
     /// <summary>
@@ -406,7 +409,7 @@ internal sealed class OverviewCraftTab
         }
         else
         {
-            string? key = _hoveredItemKey ?? player.Production.CraftFocus;
+            string? key = player.Production.CraftFocus;
             if (key is not null && options.FirstOrDefault(o => o.Key == key && o.Listed) is { } opt)
                 (left, right) = player.Production.BuildCraftOptionLines(site, opt);
         }
