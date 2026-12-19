@@ -2199,6 +2199,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   while a text box or the console has the keyboard). None of them touches the simulation. The scripts run in the world's tick
   ([Lua in the tick](simulation.md#lua-in-the-tick)): the store keeps the values under a lock and copies changes into the config on the
   interface's thread each frame and before the settings are saved. Engine API, not in KenshiLua.
+- **Lua bare locals:** MoonSharp 3.0.0-beta.1 (moonsharp-devs/moonsharp#263) starts a bare `local x` inside a generic `for ... in` loop with the
+  loop's hidden iterator values, not `nil`. Every Lua chunk the host loads (scripts, `require`d modules, the `meitou.ui` prelude) goes through
+  `LuaLocalInitializer` first, which gives each bare `local` outside strings and comments an explicit `= nil`: line numbers stay, error columns
+  on such a line shift. **Verified** by `KenshiLuaTests.BareLocalInGenericForLoop_StartsAsNil_AndPreservesStringsAndComments`.
 - **Feature rows:** `Header = true` on a `bool` or a list with a `SubGroup` makes it that sub-group's header row
   (`ModSettingsRows.AddModSubGroup`): its label, hint and control on the header's line and the sub-group's other settings folded under it,
   as a feature's switch on the game's own pages; no arrow while nothing under it is visible (a `VisibleWhen` on the others hides them while

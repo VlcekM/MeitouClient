@@ -113,8 +113,13 @@ public sealed class LuaSandbox
     /// <summary>
     /// Loads and executes a chunk of Lua source under the instruction budget.
     /// </summary>
-    public DynValue Load(string chunkName, string code) =>
-        Faulted ? DynValue.Nil : Budgeted(() => Script.DoString(LuaLocalInitializer.Rewrite(code), null, chunkName));
+    public DynValue Load(string chunkName, string code) => Faulted ? DynValue.Nil : Budgeted(() => Run(chunkName, code));
+
+    /// <summary>
+    /// Runs a chunk of Lua source on the script outside the budget (for a caller already inside a budgeted call, or the host's own prelude),
+    /// with its bare locals given explicit initializers (<see cref="LuaLocalInitializer"/>). Every load of Lua source goes through here.
+    /// </summary>
+    internal DynValue Run(string? chunkName, string code) => Script.DoString(LuaLocalInitializer.Rewrite(code), null, chunkName);
 
     /// <summary>
     /// Evaluates a Lua snippet under the instruction budget.
