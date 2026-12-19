@@ -84,8 +84,12 @@ internal sealed class MeitouVoiceHud
         float w = MathF.Min(maxW, padX * 2f + icon + iconGap + textW);
 
         var pill = new UiRect(x, y, w, h);
-        var fill = Vector4.Lerp(tokens.Plate, accent, 0.14f) with { W = 0.86f };
-        var rim = Vector4.Lerp(tokens.PlateRim, accent, 0.45f) with { W = 0.80f };
+        var fill = muted
+            ? Vector4.Lerp(tokens.Plate, accent, 0.14f) with { W = 0.86f }
+            : tokens.Plate with { W = 0.86f };
+        var rim = muted
+            ? Vector4.Lerp(tokens.PlateRim, accent, 0.45f) with { W = 0.80f }
+            : tokens.PlateRim with { W = 0.80f };
         renderer.Rect(pill, fill, 5f * s, rim);
 
         if (level > 0.01f)
