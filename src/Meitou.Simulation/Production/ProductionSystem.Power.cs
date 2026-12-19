@@ -127,11 +127,22 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// <see cref="Rated(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m)</c>).
     /// </summary>
-    static float Rated(World world, Machine m, BuildSite? site) => m.Data.PowerOutput + UpgradeOf(world, m, site).PowerIncrease;
+    static float Rated(World world, Machine m, BuildSite? site) => Rated(m, UpgradeOf(world, m, site));
+
+    /// <summary>
+    /// <see cref="Rated(World, Machine)"/> with the machine's research upgrade already looked up (<paramref name="upgrade"/>).
+    /// </summary>
+    static float Rated(Machine m, BuildingUpgrade upgrade) => m.Data.PowerOutput + upgrade.PowerIncrease;
+
     /// <summary>
     /// A battery's capacity now (<c>FUN_140297650</c>, <b>Verified</b>): the construction fraction x (capacity + research increase).
     /// </summary>
-    float Capacity(World world, Machine m) => m.Health * (m.Data.PowerCapacity + UpgradeOf(world, m).CapacityIncrease);
+    float Capacity(World world, Machine m) => Capacity(m, UpgradeOf(world, m));
+
+    /// <summary>
+    /// <see cref="Capacity(World, Machine)"/> with the machine's research upgrade already looked up (<paramref name="upgrade"/>).
+    /// </summary>
+    static float Capacity(Machine m, BuildingUpgrade upgrade) => m.Health * (m.Data.PowerCapacity + upgrade.CapacityIncrease);
 
     /// <summary>
     /// Whether a generator has fuel: no fuel sections (wind), or something left in one.
@@ -143,10 +154,15 @@ public sealed partial class ProductionSystem
     /// + increase) while switched on, 0 out of fuel; wind (<c>FUN_140297810</c>) x <see cref="Machine.Wind"/>, nothing below 1. A battery gives the
     /// same health-scaled figure while it holds charge.
     /// </summary>
-    float Output(World world, Machine m)
+    float Output(World world, Machine m) => Output(m, Rated(world, m));
+
+    /// <summary>
+    /// <see cref="Output(World, Machine)"/> with the machine's rated output already worked out (<paramref name="rated"/>).
+    /// </summary>
+    static float Output(Machine m, float rated)
     {
         if (!m.PowerOn || !Fueled(m)) return 0;
-        float output = m.Health * Rated(world, m);
+        float output = m.Health * rated;
         if (m.Data.IsWind && (output *= m.Wind) < 1) return 0;
         return output;
     }
@@ -218,6 +234,18 @@ public sealed partial class ProductionSystem
     /// player towns' layout and the list it was built for; null until first built (<see cref="TownlessByGrid"/>). Replaced whole, never changed.
     /// </summary>
     (int Layout, IReadOnlyList<TownlessBuilding> Source, Dictionary<int, List<TownlessBuilding>> ByGrid)? _townlessByGrid;
+    /// <summary>
+    /// The machines the power step works this tick (none frozen, <see cref="OfflineProtection.FrozenSite"/>) in the registry's order, each with
+    /// the site and power town its first pass resolved (<see cref="JoinGrids"/>); the later passes walk this list. A scratch list.
+    /// </summary>
+    readonly List<PowerEntry> _powerPass = [];
+
+    /// <summary>
+    /// A machine of <see cref="_powerPass"/> with its site (<c>Site(world, m)</c>) and its power town (<see cref="PowerTownOf"/>) as the first pass
+    /// resolved them.
+    /// </summary>
+    readonly record struct PowerEntry(Machine Machine, BuildSite? Site, int Town);
+
     /// <summary>
     /// The grids with machines this tick in ascending key (<see cref="ShareOneTown"/>). A scratch list.
     /// </summary>
@@ -299,41 +327,60 @@ public sealed partial class ProductionSystem
         int layout = TownLayout(world);
         if (layout != _townLayout) _powerTowns.Clear();   // every entry is stale now, and the removed sites' are gone with them
         _townLayout = layout;
-        foreach (var m in world.Machines.All)
-        {
-            if (world.Offline.FrozenSite(world, m.Site)) continue;
-
-            JoinGrid(world, m);
-        }
+        JoinGrids(world);
 
         ShareOneTown(world, dt);
+        BurnGenerators(world, dt);
+        foreach (var entry in _powerPass) PowerState(world, entry);
+    }
+
+    /// <summary>
+    /// The first pass of <see cref="PowerTick"/>: lists the machines it works (<see cref="_powerPass"/>, those not frozen: nothing later in the step
+    /// freezes or thaws a site, and the item use observers <c>BurnFuel</c> calls may not change world state) with their site and power town, and
+    /// each joins its grid.
+    /// </summary>
+    void JoinGrids(World world)
+    {
+        _powerPass.Clear();
         foreach (var m in world.Machines.All)
         {
             if (world.Offline.FrozenSite(world, m.Site)) continue;
 
-            if (m.Data.IsGenerator)
-            {
-                m.Status = (byte)(m.Demand > 0 ? 2 : 0);
-                if (m.Inputs.Length > 0 && m.PowerOn && Live(world, m)) BurnFuel(world, m, dt);
-            }
-        }
-
-        foreach (var m in world.Machines.All)
-        {
-            if (world.Offline.FrozenSite(world, m.Site)) continue;
-
-            PowerState(world, m);
+            var site = Site(world, m);
+            int town = PowerTownOf(world, m, site);
+            JoinGrid(world, m, site, town);
+            _powerPass.Add(new PowerEntry(m, site, town));
         }
     }
 
     /// <summary>
-    /// The first pass of <see cref="PowerTick"/> for one machine: its indoor, active, wind and rain state, and the grid it joins this tick. Its site
-    /// is resolved once: nothing here changes the sites.
+    /// The power town of a machine for its grid and its state (<see cref="PowerTown"/>) when its site <paramref name="site"/> is complete and not a
+    /// town's work; else <see cref="NoPowerTown"/>.
     /// </summary>
-    void JoinGrid(World world, Machine m)
-    {
-        var resolved = Site(world, m);
+    int PowerTownOf(World world, Machine m, BuildSite? site) =>
+        site is { Complete: true } built && !IsTownWork(m.Site) ? PowerTown(world, built) : NoPowerTown;
 
+    /// <summary>
+    /// The second pass of <see cref="PowerTick"/>: each generator's status, and the fuel of each live one that runs is burnt, in machine order.
+    /// </summary>
+    void BurnGenerators(World world, float dt)
+    {
+        foreach (var entry in _powerPass)
+        {
+            var m = entry.Machine;
+            if (!m.Data.IsGenerator) continue;
+
+            m.Status = (byte)(m.Demand > 0 ? 2 : 0);
+            if (m.Inputs.Length > 0 && m.PowerOn && Live(world, m)) BurnFuel(world, m, dt);
+        }
+    }
+
+    /// <summary>
+    /// The first pass of <see cref="PowerTick"/> for one machine: its indoor, active, wind and rain state, and the grid it joins this tick, with
+    /// its site <paramref name="resolved"/> and power town <paramref name="town"/> (<see cref="PowerTownOf"/>) already resolved.
+    /// </summary>
+    void JoinGrid(World world, Machine m, BuildSite? resolved, int town)
+    {
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         m.Indoors = IsIndoors(m.Data, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
@@ -361,7 +408,7 @@ public sealed partial class ProductionSystem
             m.Power = 1;
             return;
         }
-        int town = PowerTown(world, site);
+
         if (town == NoPowerTown)
         {
             // No town at all: the original never registers the machine, so a machine that draws power gets none.
@@ -374,42 +421,57 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The last pass of <see cref="PowerTick"/> for one machine: its health, research multiplier, panel figures, efficiency, power and rotation,
-    /// and a battery's grid flows. Its site is resolved once for its own reads: nothing here changes the sites.
+    /// The last pass of <see cref="PowerTick"/> for one machine of <see cref="_powerPass"/>: its health, research multiplier, panel figures,
+    /// efficiency, power and rotation, and a battery's grid flows. Its site and research upgrade are looked up once for its own reads (nothing here
+    /// changes either); the power town is the first pass's while the site resolves to the same one.
     /// </summary>
-    void PowerState(World world, Machine m)
+    void PowerState(World world, PowerEntry entry)
     {
+        var m = entry.Machine;
         var site = Site(world, m);
         bool built = site is { Complete: true };
         bool townWork = IsTownWork(m.Site);
-        int powerTown = built && !townWork ? PowerTown(world, site!) : NoPowerTown;
+        int powerTown = ReferenceEquals(site, entry.Site) ? entry.Town : PowerTownOf(world, m, site);
+        var upgrade = UpgradeOf(world, m, site);
+        float rated = Rated(m, upgrade);
         m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;
-        m.ProductionMult = UpgradeOf(world, m, site).ProductionMult;
-        if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(world, m);
+        m.ProductionMult = upgrade.ProductionMult;
+        if (m.Data.IsGenerator || m.Data.IsBattery) PanelPower(m, upgrade);
         m.Efficiency = built ? Efficiency(world, m) : 0;
-        m.HasPower = built && (townWork ? TownHasPower(world, m, site) : HasPower(world, m, site, powerTown));
+        m.HasPower = built && (townWork ? TownHasPower(world, m, rated) : HasPower(m, rated, powerTown));
         m.NoTown = built && !townWork && powerTown == NoPowerTown;
-        m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(world, m) * 0.01f : 0) : m.Efficiency;
-        if (m.Data.IsBattery)
-        {
-            // The battery's word reads its town grid's flows, not its own (FUN_140300b40).
-            TownPower grid = default;
-            int gridKey = TownBatteryGrid(m) ?? (built && !townWork ? powerTown : site is not null ? PowerTown(world, site) : NoPowerTown);
-            m.OnGrid = site is not null && _townPower.TryGetValue(gridKey, out grid);
-            m.GridCharging = grid.Charging > 0;
-            m.GridDraining = grid.Draining > 0;
-        }
+        m.Rotation = !built ? 0 : m.Data.IsGenerator ? (m.PowerOn ? Output(m, rated) * 0.01f : 0) : m.Efficiency;
+        if (m.Data.IsBattery) GridFlows(world, m, site, built && !townWork, powerTown);
+    }
+
+    /// <summary>
+    /// A battery's word of its grid's flows (<c>FUN_140300b40</c>: its town grid's, not its own): a town layout's bank its house's town, else the
+    /// power town <paramref name="powerTown"/> of a built player battery (<paramref name="onTown"/>) or the one its site resolves to.
+    /// </summary>
+    void GridFlows(World world, Machine m, BuildSite? site, bool onTown, int powerTown)
+    {
+        TownPower grid = default;
+        int gridKey = TownBatteryGrid(m) ?? (onTown ? powerTown : site is not null ? PowerTown(world, site) : NoPowerTown);
+        m.OnGrid = site is not null && _townPower.TryGetValue(gridKey, out grid);
+        m.GridCharging = grid.Charging > 0;
+        m.GridDraining = grid.Draining > 0;
     }
 
     /// <summary>
     /// What a generator's or battery's panel reads live, finished or not and on a frame or not (<c>UseableStuff::getGUIPower</c>
     /// <c>FUN_140307bf0</c>): the rated output, a generator's output now and a battery's capacity now.
     /// </summary>
-    void PanelPower(World world, Machine m)
+    void PanelPower(World world, Machine m) => PanelPower(m, UpgradeOf(world, m));
+
+    /// <summary>
+    /// <see cref="PanelPower(World, Machine)"/> with the machine's research upgrade already looked up (<paramref name="upgrade"/>).
+    /// </summary>
+    static void PanelPower(Machine m, BuildingUpgrade upgrade)
     {
-        m.Rated = Rated(world, m);
-        m.OutputNow = m.Data.IsGenerator ? Output(world, m) : 0;
-        if (m.Data.IsBattery) m.Store = Capacity(world, m);
+        float rated = Rated(m, upgrade);
+        m.Rated = rated;
+        m.OutputNow = m.Data.IsGenerator ? Output(m, rated) : 0;
+        if (m.Data.IsBattery) m.Store = Capacity(m, upgrade);
     }
 
     /// <summary>
@@ -1095,9 +1157,9 @@ public sealed partial class ProductionSystem
     /// original reads it from the part's render entity, so a generator without one loaded gives nothing; here every built generator has its wind
     /// (engine choice).
     /// </summary>
-    static float WindShare(World world, Machine m)
+    float WindShare(World world, Machine m)
     {
-        m.WindSpeed = world.Buildings.Find(m.Site) is { } site && world.Weather?.At(site.Position.X, site.Position.Z) is { } here ? here.WindSpeed : 0;
+        m.WindSpeed = RegisteredSite(world, m) is { } site && world.Weather?.At(site.Position.X, site.Position.Z) is { } here ? here.WindSpeed : 0;
         return m.WindRotor is { } rotor ? RotorSpec.WindShare(m.WindSpeed, rotor.Min, rotor.Max) : 0;
     }
 
@@ -1142,15 +1204,15 @@ public sealed partial class ProductionSystem
     /// (<see cref="NpcOutput"/>) and any of the player's machines resolved to that town (<see cref="PowerTown"/>), or its batteries in battery
     /// mode; no town: true. A layout object's machine is its house's town's (<see cref="TownSiteOf"/>).
     /// </summary>
-    bool TownHasPower(World world, Machine m) => TownHasPower(world, m, SiteForRated(world, m));
+    bool TownHasPower(World world, Machine m) => m.Data.IsGenerator || TownHasPower(world, m, RatedOfSite(world, m));
 
     /// <summary>
-    /// <see cref="TownHasPower(World, Machine)"/> with the machine's site already resolved (<paramref name="site"/>: <c>Site(world, m)</c>,
-    /// or anything for a generator, which never reads it).
+    /// <see cref="TownHasPower(World, Machine)"/> with the machine's rated output already worked out (<paramref name="rated"/>; anything for a
+    /// generator, which never reads it).
     /// </summary>
-    bool TownHasPower(World world, Machine m, BuildSite? site)
+    bool TownHasPower(World world, Machine m, float rated)
     {
-        if (m.Data.IsGenerator || Rated(world, m, site) == 0) return true;
+        if (m.Data.IsGenerator || rated == 0) return true;
         if (!m.PowerOn) return false;
         if (TownSiteOf(m) is not (>= 0 and var index)) return true;
 
@@ -1162,10 +1224,10 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The site <see cref="TownHasPower(World, Machine, BuildSite?)"/> and <see cref="HasPower(World, Machine, BuildSite?, int)"/> rate a machine by:
-    /// none for a generator, which they never rate, so its site is not looked up, as before they took it.
+    /// The rated output <see cref="TownHasPower(World, Machine)"/> and <see cref="HasPower(World, Machine, int)"/> test a machine that is not a
+    /// generator by (<see cref="Rated(World, Machine)"/>); they never rate a generator, so its site is not looked up.
     /// </summary>
-    BuildSite? SiteForRated(World world, Machine m) => m.Data.IsGenerator ? null : Site(world, m);
+    float RatedOfSite(World world, Machine m) => Rated(world, m, Site(world, m));
 
     /// <summary>
     /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTick"/>).
@@ -1190,15 +1252,15 @@ public sealed partial class ProductionSystem
     /// asked); a machine drawing nothing always; else it must be switched on and its town's generators give power, or its batteries do while the grid
     /// is in battery mode and the machine takes battery power.
     /// </summary>
-    bool HasPower(World world, Machine m, int town) => HasPower(world, m, SiteForRated(world, m), town);
+    bool HasPower(World world, Machine m, int town) => m.Data.IsGenerator || HasPower(m, RatedOfSite(world, m), town);
 
     /// <summary>
-    /// <see cref="HasPower(World, Machine, int)"/> with the machine's site already resolved, as
-    /// <see cref="TownHasPower(World, Machine, BuildSite?)"/>.
+    /// <see cref="HasPower(World, Machine, int)"/> with the machine's rated output already worked out, as
+    /// <see cref="TownHasPower(World, Machine, float)"/>.
     /// </summary>
-    bool HasPower(World world, Machine m, BuildSite? site, int town)
+    bool HasPower(Machine m, float rated, int town)
     {
-        if (m.Data.IsGenerator || Rated(world, m, site) == 0) return true;
+        if (m.Data.IsGenerator || rated == 0) return true;
         if (!m.PowerOn) return false;
         if (!_townSupply.TryGetValue(town, out var supply)) return true;
         return supply.Generators || (m.GetsBattery && _batteryMode.GetValueOrDefault(town) && supply.Batteries);
