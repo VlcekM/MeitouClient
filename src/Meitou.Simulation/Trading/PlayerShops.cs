@@ -20,25 +20,23 @@ static class PlayerShops
     /// <summary>
     /// The storages of the complete, standing shop counters <paramref name="player"/> (a faction) built inside buildings, together with any
     /// shop-stock storages (<see cref="Machine.ShopStock"/>) inside those same buildings, by the building's key, in the order of the player's
-    /// buildings: one pass for every building a refresh looks at.
+    /// buildings: from the counters and storages a refresh found in one pass over the buildings (<paramref name="sites"/>).
     /// </summary>
-    public static Dictionary<string, List<Inventory>> ByBuilding(World world, int player)
+    public static Dictionary<string, List<Inventory>> ByBuilding(World world, PlayerShopSites sites, int player)
     {
         var counters = new Dictionary<string, List<Inventory>>(StringComparer.Ordinal);
 
-        foreach (var site in world.Buildings.All)
+        foreach (var (site, storage) in sites.CountersOf(player))
         {
-            if (CounterOf(world, site, player) is not { } storage) continue;
-
             string key = BuildingOf(world, site);
             (counters.TryGetValue(key, out var list) ? list : counters[key] = []).Add(storage);
         }
 
         if (counters.Count == 0) return counters;
 
-        foreach (var site in world.Buildings.All)
+        foreach (var (site, storage) in sites.StockOf(player))
         {
-            if (site.Parent is null || ShopStorageOf(world, site, player) is not { } storage) continue;
+            if (site.Parent is null) continue;
 
             if (counters.TryGetValue(BuildingOf(world, site), out var list)) list.Add(storage);
         }
@@ -49,17 +47,17 @@ static class PlayerShops
     /// <summary>
     /// The storages of the complete, standing shop counters <paramref name="player"/> built inside buildings it also built (an outpost's), together
     /// with any shop-stock storages (<see cref="Machine.ShopStock"/>) in the same building or the same player outpost, by the site id of the
-    /// building each counter stands in, in the order of the player's buildings.
+    /// building each counter stands in, in the order of the player's buildings: from the counters and storages a refresh found in one pass over
+    /// the buildings (<paramref name="sites"/>).
     /// </summary>
-    public static Dictionary<string, List<Inventory>> InBuiltBuildings(World world, int player)
+    public static Dictionary<string, List<Inventory>> InBuiltBuildings(World world, PlayerShopSites sites, int player)
     {
         var counters = new Dictionary<string, List<Inventory>>(StringComparer.Ordinal);
         var hostTowns = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        foreach (var site in world.Buildings.All)
+        foreach (var (site, storage) in sites.CountersOf(player))
         {
-            if (CounterOf(world, site, player) is not { } storage || world.Buildings.Find(site.Parent!) is not { } host)
-                continue;
+            if (world.Buildings.Find(site.Parent!) is not { } host) continue;
 
             string hostId = site.Parent!;
             if (!counters.TryGetValue(hostId, out var list))
@@ -73,10 +71,8 @@ static class PlayerShops
 
         if (counters.Count == 0) return counters;
 
-        foreach (var site in world.Buildings.All)
+        foreach (var (site, storage) in sites.StockOf(player))
         {
-            if (ShopStorageOf(world, site, player) is not { } storage) continue;
-
             if (site.Parent is not null && counters.TryGetValue(site.Parent, out var direct)) direct.Add(storage);
 
             int storageTown = TownLookup.MemberKey(world.Buildings, site);
