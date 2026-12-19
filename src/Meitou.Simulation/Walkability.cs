@@ -36,16 +36,28 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
     public bool IsProvisional => Exact < Points.Count;
 
     /// <summary>
-    /// Remaining road waypoints (ending at the final goal, each carrying its road's <c>width</c> or 0 for off-road points) when this path follows
-    /// the road network; null for non-road paths.
+    /// Full road waypoints for the active road trip (ending at the final goal, each carrying its road's <c>width</c> or 0 for off-road points) when
+    /// this path follows the road network; null for non-road paths.
     /// </summary>
     internal RoadWaypoint[]? RoadWaypoints { get; init; }
 
     /// <summary>
-    /// For each resolved prefix entry of <see cref="RoadWaypoints"/>, the index in <c>Points.Skip(1)</c> (movement's <c>Path</c>) where that
-    /// waypoint's exact navmesh leg ends; lets movement know which road node the walker is heading for across zone-load repaths and continuations.
+    /// Index in <see cref="RoadWaypoints"/> that <see cref="RoadStopCursors"/> starts from (0 for a fresh road route, the continuation index when
+    /// continuing an existing route without slicing <see cref="RoadWaypoints"/>).
+    /// </summary>
+    internal int RoadStartIndex { get; init; }
+
+    /// <summary>
+    /// For each resolved prefix entry of <see cref="RoadWaypoints"/> starting at <see cref="RoadStartIndex"/>, the index in <c>Points.Skip(1)</c>
+    /// (movement's <c>Path</c>) where that waypoint's exact navmesh leg ends.
     /// </summary>
     internal int[]? RoadStopCursors { get; init; }
+
+    /// <summary>
+    /// The navmesh snapshot and door version on which exit-to-goal reachability was already proved for this road trip, so continuations on an
+    /// unchanged world do not repeat the exit reachability search.
+    /// </summary>
+    internal RoadExitProof RoadExitChecked { get; init; }
 }
 
 /// <summary>
@@ -54,6 +66,12 @@ public sealed record PathResult(IReadOnlyList<Vector3> Points)
 /// points and the final goal).
 /// </summary>
 internal readonly record struct RoadWaypoint(Vector3 Position, float Width);
+
+/// <summary>
+/// Cached proof that the road exit reaches the final goal on a specific navmesh snapshot (<see cref="World"/>) and door table version
+/// (<see cref="DoorsVersion"/>); transient, never saved or hashed.
+/// </summary>
+internal readonly record struct RoadExitProof(object? World, int DoorsVersion);
 
 /// <summary>
 /// Where characters can stand and walk (docs/simulation.md, "Movement and paths"). The open-ground stand-in comes first;

@@ -374,9 +374,10 @@ public sealed class RoadNetwork
         TryFindRoute(from, to, roadPreference, minTrip, out _, out _, out _, out _, out _);
 
     /// <summary>
-    /// As <see cref="Route(Vector2, Vector2, float, float)"/>, returning each point paired with its road's <c>width</c> (ROAD <c>width</c>,
-    /// <c>FUN_14045e760</c> road <c>+0x30</c>, used by <c>FUN_14045b850</c> as the X/Z arrival radius) and 0 for the final destination
-    /// <paramref name="to"/>.
+    /// As <see cref="Route(Vector2, Vector2, float, float)"/>, returning a thread-local scratch buffer of points paired with each road's <c>width</c>
+    /// (ROAD <c>width</c>, <c>FUN_14045e760</c> road <c>+0x30</c>, used by <c>FUN_14045b850</c> as the X/Z arrival radius; 0 for
+    /// <paramref name="to"/>) with zero heap allocation on both taken and rejected steady-state queries. Callers must consume the list synchronously
+    /// query on this thread.
     /// </summary>
     internal List<(Vector2 Point, float Width)>? RouteWithWidths(Vector2 from, Vector2 to, float roadPreference, float minTrip)
     {
@@ -385,7 +386,9 @@ public sealed class RoadNetwork
 
         var er = _roads[entry.Road];
         var xr = _roads[exit.Road];
-        var points = new List<(Vector2 Point, float Width)>(16) { (entry.Point, er.Width) };
+        var points = scratch.ScratchPoints;
+        points.Clear();
+        points.Add((entry.Point, er.Width));
         AppendRoutePoints(points, entry, exit, scratch.Back, scratch.CostStamp, stamp, bestJunction, scratch.Chain);
         points.Add((exit.Point, xr.Width));
         points.Add((to, 0));

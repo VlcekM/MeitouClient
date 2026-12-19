@@ -68,7 +68,8 @@ internal static class ClientCorridor
     internal static byte[]? Plan(NavmeshWalkability nav, Vector3 from, Vector3 to, long deadline, out List<Vector3> preview)
     {
         preview = [];
-        if (nav.Roads?.HasRoute(new(from.X, from.Z), new(to.X, to.Z), Player.RoadPreference, RoadNetwork.LoadedMinTrip) == true)
+        if (Vector3.DistanceSquared(from, to) > RoadNetwork.LoadedMinTrip * RoadNetwork.LoadedMinTrip
+            && nav.Roads?.HasRoute(new(from.X, from.Z), new(to.X, to.Z), Player.RoadPreference, 0) == true)
             return null;
 
         var query = new NavQuery(nav.World, nav.Doors);
@@ -95,15 +96,26 @@ internal static class ClientCorridor
     }
 
     /// <summary>
-    /// Reconstructs every crossing against current server geometry. Reject cycles and expensive detours (twice direct distance plus one door).
+    /// Reconstructs every crossing against current server geometry. Reject cycles, expensive detours (twice direct distance plus one door), and
+    /// trips the road network takes (returning the thread-local road route in <paramref name="roadVia"/> so <see cref="PathService"/> does not
+    /// search the road network a second time).
     /// </summary>
-    internal static PathResult? Validate(IWalkability walkability, PathRequest request, byte[] route)
+    internal static PathResult? Validate(IWalkability walkability, PathRequest request, byte[] route,
+        out List<(Vector2 Point, float Width)>? roadVia, out bool roadsChecked)
     {
+        roadVia = null;
+        roadsChecked = false;
         if (route.Length > MoveRoutes.MaxSteps || NavmeshWalkability.Of(walkability) is not { } nav) return null;
-        if (request.RoadPreference > 0
-            && nav.Roads?.HasRoute(new(request.From.X, request.From.Z), new(request.To.X, request.To.Z), request.RoadPreference,
-                RoadNetwork.LoadedMinTrip) == true)
-            return null;
+        if (request.RoadPreference > 0 && Vector3.DistanceSquared(request.From, request.To) > RoadNetwork.LoadedMinTrip * RoadNetwork.LoadedMinTrip)
+        {
+            roadsChecked = true;
+            if (nav.Roads?.RouteWithWidths(new(request.From.X, request.From.Z), new(request.To.X, request.To.Z), request.RoadPreference, 0)
+                is { } via)
+            {
+                roadVia = via;
+                return null;
+            }
+        }
 
         int version = nav.Doors.Version;
         var query = new NavQuery(nav.World, nav.Doors);
