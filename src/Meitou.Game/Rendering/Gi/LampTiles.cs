@@ -267,9 +267,10 @@ sealed unsafe class LampTiles : IDisposable
     #region Placement
 
     /// <summary>
-    /// World units a tile's texel covers at the end of the lamp's reach, near the eye.
+    /// World units a tile's texel covers at the end of the lamp's reach, within the closest band (<see cref="BandEdges"/>; beyond it the first
+    /// halving returns to 1.25 units per texel).
     /// </summary>
-    const float TexelAtReach = 1.25f;
+    const float TexelAtReach = 0.625f;
 
     /// <summary>
     /// Past this distance from the eye (to the lamp's reach) a lamp has no tile: the traced scene ends about here.
@@ -292,9 +293,10 @@ sealed unsafe class LampTiles : IDisposable
     const float MovingRange = 2000;
 
     /// <summary>
-    /// The distances from the eye where a tile's side halves.
+    /// The distances from the eye where a tile's side halves (close-up band within 300 units gets 2x finer tiles for crisp interior contact
+    /// shadows; beyond 300 units keeps the 1.25-unit texel budget).
     /// </summary>
-    static readonly float[] BandEdges = [1500, 3500];
+    static readonly float[] BandEdges = [300, 1500, 3500];
 
     /// <summary>
     /// Within this distance from the eye a tile waits <see cref="NearRefillFrames"/> before being traced again, past it <see cref="FarRefillFrames"/>.

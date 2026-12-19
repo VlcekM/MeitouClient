@@ -235,6 +235,8 @@ static class LampShadowShaders
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(shadow, false) + rayQueryGetIntersectionGeometryIndexEXT(shadow, false);
                 // Hair's ray passes the hair cards (a character's record whose tint has no alpha, CharacterRenderer.AddRayPart).
                 if (lampHair && geometries[record].kind == {{GeometryRecord.Character}}u && (geometries[record].charTint >> 24) == 0u) continue;
+                // Parts hidden by the floor view (interior bit 1: upper-floor beams, cut-away roofs/shells) must not cast shadows onto drawn surfaces.
+                if ((geometries[record].interior & 2u) != 0u) continue;
                 if ((emitter == 0u || geometries[record].emitter != emitter) && casterKept(record,
                     rayQueryGetIntersectionPrimitiveIndexEXT(shadow, false), rayQueryGetIntersectionBarycentricsEXT(shadow, false), 2.0))
                     rayQueryConfirmIntersectionEXT(shadow);
@@ -1188,6 +1190,8 @@ static class LampShadowShaders
             while (rayQueryProceedEXT(q))
             {
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(q, false) + rayQueryGetIntersectionGeometryIndexEXT(q, false);
+                // Parts hidden by the floor view (interior bit 1: upper-floor beams, cut-away roofs/shells) must not cast shadows onto drawn surfaces.
+                if ((geometries[record].interior & 2u) != 0u) continue;
                 if ((emitter == 0u || geometries[record].emitter != emitter) && casterKept(record,
                     rayQueryGetIntersectionPrimitiveIndexEXT(q, false), rayQueryGetIntersectionBarycentricsEXT(q, false), 2.0))
                     rayQueryConfirmIntersectionEXT(q);

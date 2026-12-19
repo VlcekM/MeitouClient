@@ -50,10 +50,10 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const int FirstSubsets = 4;
 
     /// <summary>
-    /// A subset traced again whose light moved by more than this share of the cell's drops the cell's other subsets (a sudden change of light),
-    /// which are traced again.
+    /// A subset traced again whose light moved by more than this share of the cell's (plus a small linear floor, against both its previous trace
+    /// and the cell's mean) drops the cell's other subsets (a sudden change of light), which are traced again.
     /// </summary>
-    public const float ChangeShare = 0.25f;
+    public const float ChangeShare = 0.50f;
 
     /// <summary>
     /// The finest cell's size.
