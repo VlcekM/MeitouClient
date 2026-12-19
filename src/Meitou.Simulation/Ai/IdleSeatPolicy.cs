@@ -62,7 +62,8 @@ sealed class IdleSeatPolicy : IHookHolder
     {
         _operators.Clear();
         _modOperators.Clear();
-        if (world.Machines.Count == 0) return;
+        bool sharedSeats = world.Furniture.HasSharedSeats;
+        if (world.Machines.Count == 0 && !sharedSeats) return;
 
         var table = world.Characters;
         for (int i = 0; i < table.HighWater; i++)
@@ -73,6 +74,7 @@ sealed class IdleSeatPolicy : IHookHolder
 
             _operators.Add(site);
             if (cold.Running is { } run && (int)run.Row >= SimulationExtensions.FirstModCode) _modOperators.Add(site);
+            if (sharedSeats) world.Furniture.ReserveOperatorSeat(world, i, site);
         }
     }
 
@@ -95,13 +97,14 @@ sealed class IdleSeatPolicy : IHookHolder
     internal bool Allows(World world, CharacterId character, TownBuilding building, HomeSpot spot)
     {
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat or HomeSpotKind.Training)) return true;
-        if (building.RuntimeKey is { } key && !BuiltSeatFree(world, key)) return false;
+        bool sharedSeat = spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && world.Furniture.IsSharedSeat(spot.Record);
+        if (building.RuntimeKey is { } key && !BuiltSeatFree(world, key, sharedSeat)) return false;
 
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat)) return true;
-        if (!_hooks.Active && _modOperators.Count == 0) return true;
+        if (!_hooks.Active && (sharedSeat || _modOperators.Count == 0)) return true;
 
-        string? seat = building.RuntimeKey ?? FixtureRegistry.SeatIdOf(building, spot);
-        if (seat is not null && _modOperators.Contains(seat)) return false;
+        string? seat = FixtureRegistry.SeatKeyOf(building, spot);
+        if (!sharedSeat && seat is not null && _modOperators.Contains(seat)) return false;
 
         bool allowed = true;
         for (int i = 0; i < _hooks.Count; i++)
@@ -118,8 +121,8 @@ sealed class IdleSeatPolicy : IHookHolder
     /// <summary>
     /// Whether the built piece <paramref name="key"/> stands open to idle sitting (<see cref="BuiltSeatOpen"/>) with no explicit operator.
     /// </summary>
-    bool BuiltSeatFree(World world, string key) =>
-        world.Buildings.Find(key) is { } site && BuiltSeatOpen(world, site) && !_operators.Contains(key);
+    bool BuiltSeatFree(World world, string key, bool sharedSeat) =>
+        world.Buildings.Find(key) is { } site && BuiltSeatOpen(world, site) && (sharedSeat || !_operators.Contains(key));
 
     /// <summary>
     /// A filter's answer, with a failure leaving the previous verdict unchanged.

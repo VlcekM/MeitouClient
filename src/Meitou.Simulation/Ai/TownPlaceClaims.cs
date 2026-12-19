@@ -2,8 +2,10 @@ using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Ai;
 
@@ -239,7 +241,12 @@ sealed class TownPlaceClaims(PopulationData data)
         board.StaySeatClaims.Clear();
         board.SeatClaimBuildings.Clear();
         board.UnpoweredSeats.Clear();
-        if (board.Home is null && board.OwnHome is null) return;
+        if (board.Home is null && board.OwnHome is null)
+        {
+            if (world.Furniture.HasSharedSeats)
+                foreach (int slot in _kept.Keys) ReleaseAiHold(world, slot, sitting: false, expectedSquad: squad);
+            return;
+        }
 
         int hour = world.Hour;
         for (int k = 0; k < squad.Members.Count; k++)
@@ -258,6 +265,12 @@ sealed class TownPlaceClaims(PopulationData data)
             relaxes &= TaskStart.Eligible(world, cold, TaskType.RelaxInTownPackage);
             sits &= Seated(world, cold);
             ClaimSeat(world, board, s, id, relaxes, sits && !relaxes, cold.Ai);
+        }
+
+        if (world.Furniture.HasSharedSeats)
+        {
+            foreach (int slot in _kept.Keys)
+                if (!board.SeatClaims.ContainsKey(slot)) ReleaseAiHold(world, slot, sitting: false, expectedSquad: squad);
         }
     }
 
@@ -283,35 +296,91 @@ sealed class TownPlaceClaims(PopulationData data)
         if (!relaxes && !sits || mind.SeatUnreachable || building is null)
         {
             if (kept) Release(world, board, old);
+            ReleaseAiHold(world, slot, sitting: false);
             return;
         }
 
         var seats = SeatsOf(world, building);
         var taken = TakenOf(building);
         int had = kept ? seats.IndexOf(old) : -1;
+        bool hadShared = had >= 0 && IsSharedTownSeat(world, building, seats.At(had));
         if (had >= 0 && !world.IdleSeats.Allows(world, id, building, seats.At(had)))
         {
-            taken.Remove(had);
+            if (hadShared) ReleaseAiHold(world, slot, sitting: false);
+            else taken.Remove(had);
             had = -1;
+            hadShared = false;
         }
-        if (had >= 0 && (Operated(world, seats.At(had).Position) || DummyUsed(seats.At(had)))) had = -1;
+        if (had >= 0 && ((!hadShared && Operated(world, seats.At(had).Position)) || DummyUsed(seats.At(had))))
+        {
+            had = -1;
+            hadShared = false;
+        }
         bool staying = StaysAt(old.Kind) && mind.Goal?.Task.Type == TaskType.StayInHome && !redraw;
         if (had >= 0 && (relaxes || staying))
         {
-            taken.Add(had);
-            Claim(world, board, slot, building, old, !relaxes);
-            return;
+            if (hadShared)
+            {
+                if (ClaimSharedSeat(world, slot, building, seats.At(had), sitting: false))
+                {
+                    Claim(world, board, slot, building, old, !relaxes);
+                    return;
+                }
+
+                ReleaseAiHold(world, slot, sitting: false);
+                had = -1;
+                hadShared = false;
+            }
+            else
+            {
+                taken.Add(had);
+                Claim(world, board, slot, building, old, !relaxes);
+                return;
+            }
         }
 
         // A redraw may draw its own piece again: the reservation of the seats held last pass keeps it from the others only.
-        if (had >= 0) taken.Remove(had);
+        if (had >= 0)
+        {
+            if (hadShared) ReleaseAiHold(world, slot, sitting: false);
+            else taken.Remove(had);
+        }
 
-        int seat = relaxes ? BarSeat(world, id, building, board.BarTable, taken) : FreeFurniture(world, building, seats, taken, id);
+        // Post-load preservation: a character already resting physically on a node of a shared chair reclaims that chair instead of shuffling.
+        if (world.Furniture.HasSharedSeats && !redraw && world.Characters.Next[slot].Task == (byte)CharacterTask.Rest)
+        {
+            int standing = StandingSharedSeat(world, slot, id, building, seats, barOnly: relaxes);
+            if (standing >= 0 && ClaimSharedSeat(world, slot, building, seats.At(standing), sitting: false))
+            {
+                Claim(world, board, slot, building, seats.At(standing), !relaxes);
+                return;
+            }
+        }
+
+        int seat = relaxes ? BarSeat(world, slot, id, building, board.BarTable, taken) : FreeFurniture(world, slot, building, seats, taken, id);
         if (seat < 0 && relaxes && building.IsOutdoorTable) board.SeatClaims[slot] = OutdoorTableSpot(building);
-        if (seat < 0) return;
+        if (seat < 0)
+        {
+            ReleaseAiHold(world, slot, sitting: false);
+            return;
+        }
 
-        taken.Add(seat);
-        Claim(world, board, slot, building, seats.At(seat), !relaxes);
+        var chosen = seats.At(seat);
+        if (IsSharedTownSeat(world, building, chosen))
+        {
+            if (!ClaimSharedSeat(world, slot, building, chosen, sitting: false))
+            {
+                ReleaseAiHold(world, slot, sitting: false);
+                return;
+            }
+        }
+        else
+        {
+            ReleaseAiHold(world, slot, sitting: false);
+            taken.Add(seat);
+        }
+
+        Claim(world, board, slot, building, chosen, !relaxes);
     }
 
     /// <summary>
@@ -350,12 +419,12 @@ sealed class TownPlaceClaims(PopulationData data)
     /// A free seat of the bar for a relaxing member, nearest the squad's table (engine choice; an outdoor table has no seats): a chair, else a bar
     /// node, else a general node; -1: none.
     /// </summary>
-    static int BarSeat(World world, CharacterId who, TownBuilding bar, int table, HashSet<int> taken)
+    static int BarSeat(World world, int slot, CharacterId who, TownBuilding bar, int table, HashSet<int> taken)
     {
         Vector3 near = table < bar.Tables.Count ? bar.Tables[table] : bar.Position;
-        int seat = FreeSeat(world, who, bar, taken, HomeSpotKind.Chair, near);
-        if (seat < 0) seat = FreeSeat(world, who, bar, taken, HomeSpotKind.Bar, near);
-        if (seat < 0) seat = FreeSeat(world, who, bar, taken, HomeSpotKind.General, near);
+        int seat = FreeSeat(world, slot, who, bar, taken, HomeSpotKind.Chair, near);
+        if (seat < 0) seat = FreeSeat(world, slot, who, bar, taken, HomeSpotKind.Bar, near);
+        if (seat < 0) seat = FreeSeat(world, slot, who, bar, taken, HomeSpotKind.General, near);
         return seat;
     }
 
@@ -417,8 +486,9 @@ sealed class TownPlaceClaims(PopulationData data)
     {
         for (int i = 0; i < home.Spots.Count; i++)
         {
-            if (home.Spots[i].Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && !taken.Contains(i)
-                && Operated(world, home.Spots[i].Position))
+            var spot = home.Spots[i];
+            if (spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && !taken.Contains(i)
+                && !IsSharedTownSeat(world, home, spot) && Operated(world, spot.Position))
                 taken.Add(i);
         }
     }
@@ -529,9 +599,11 @@ sealed class TownPlaceClaims(PopulationData data)
             }
 
             bool had = _keptSits.TryGetValue(s, out var old);
+            bool hadShared = had && IsSharedTownSeat(world, old.Building, old.Spot);
             if (!sits || cold.Ai.SeatUnreachable || !Seated(world, cold))   // one that gave its seat up leaves it to the next member
             {
-                if (had) TakenOf(old.Building).Remove(old.Index);
+                if (had && !hadShared) TakenOf(old.Building).Remove(old.Index);
+                ReleaseAiHold(world, s, sitting: true);
                 continue;
             }
 
@@ -546,33 +618,107 @@ sealed class TownPlaceClaims(PopulationData data)
             // Only reigning open: the throne furniture alone (BF_THRONE, mask 0x1000000 of FUN_1408cbd50); sitting around also takes chairs and
             // dummies.
             bool Takes(HomeSpotKind kind) => around ? Sittable(kind, !withPlayer) : kind == HomeSpotKind.ThroneSeat;
-            if (had && Mine(old.Building) && Takes(old.Spot.Kind) && !DummyUsed(old.Spot) && !TakenByOrder(world, old)
-                && world.IdleSeats.Allows(world, id, old.Building, old.Spot))
+            if (had && Mine(old.Building) && Takes(old.Spot.Kind) && !DummyUsed(old.Spot)
+                && (hadShared || !TakenByOrder(world, old)) && world.IdleSeats.Allows(world, id, old.Building, old.Spot))
             {
-                TakenOf(old.Building).Add(old.Index);
-                board.SitClaims[s] = old;
-                continue;
+                if (hadShared)
+                {
+                    int knownOwner = seats.SeatOwners.GetValueOrDefault(old.Building, -1);
+                    if (ClaimSharedSeat(world, s, old.Building, old.Spot, sitting: true, knownOwner))
+                    {
+                        board.SitClaims[s] = old;
+                        continue;
+                    }
+
+                    ReleaseAiHold(world, s, sitting: true);
+                    had = false;
+                    hadShared = false;
+                }
+                else
+                {
+                    TakenOf(old.Building).Add(old.Index);
+                    board.SitClaims[s] = old;
+                    continue;
+                }
             }
 
-            if (had) TakenOf(old.Building).Remove(old.Index);
+            if (had)
+            {
+                if (hadShared) ReleaseAiHold(world, s, sitting: true);
+                else TakenOf(old.Building).Remove(old.Index);
+            }
+
+            // Post-load preservation: a character already resting physically on a node of an eligible shared seat reclaims it before scanning.
+            if (world.Furniture.HasSharedSeats && world.Characters.Next[s].Task == (byte)CharacterTask.Rest)
+            {
+                bool reclaimed = false;
+                for (int i = 0; i < seats.Seats.Count; i++)
+                {
+                    var seat = seats.Seats[i];
+                    if (!Takes(seat.Spot.Kind) || !Mine(seat.Building) || !IsSharedTownSeat(world, seat.Building, seat.Spot)
+                        || !world.IdleSeats.Allows(world, id, seat.Building, seat.Spot))
+                        continue;
+
+                    int knownOwner = seats.SeatOwners.GetValueOrDefault(seat.Building, -1);
+                    if (OnSharedSeatNode(world, s, seat.Building, seat.Spot, knownOwner)
+                        && ClaimSharedSeat(world, s, seat.Building, seat.Spot, sitting: true, knownOwner))
+                    {
+                        board.SitClaims[s] = seat;
+                        reclaimed = true;
+                        break;
+                    }
+                }
+                if (reclaimed) continue;
+            }
+
             int best = -1;
             float bestD = float.MaxValue;
             for (int i = 0; i < seats.Seats.Count; i++)
             {
                 var seat = seats.Seats[i];
+                bool shared = IsSharedTownSeat(world, seat.Building, seat.Spot);
                 if (!Takes(seat.Spot.Kind) || !Mine(seat.Building) || DummyUsed(seat.Spot)
-                    || _seatTaken.TryGetValue(seat.Building, out var taken) && taken.Contains(seat.Index) || TakenByOrder(world, seat)
+                    || (!shared && (_seatTaken.TryGetValue(seat.Building, out var taken) && taken.Contains(seat.Index) || TakenByOrder(world, seat)))
                     || !world.IdleSeats.Allows(world, id, seat.Building, seat.Spot))
                     continue;
+
+                if (shared)
+                {
+                    int knownOwner = seats.SeatOwners.GetValueOrDefault(seat.Building, -1);
+                    if (!HasSharedSeatNode(world, s, seat.Building, seat.Spot, knownOwner)) continue;
+                }
 
                 float d = Vector3.DistanceSquared(seat.Spot.Position, at);
                 if (d < bestD) (best, bestD) = (i, d);
             }
 
-            if (best < 0) continue;
+            if (best < 0)
+            {
+                ReleaseAiHold(world, s, sitting: true);
+                continue;
+            }
+
             var found = seats.Seats[best];
-            TakenOf(found.Building).Add(found.Index);
-            board.SitClaims[s] = found;
+            if (IsSharedTownSeat(world, found.Building, found.Spot))
+            {
+                int knownOwner = seats.SeatOwners.GetValueOrDefault(found.Building, -1);
+                if (ClaimSharedSeat(world, s, found.Building, found.Spot, sitting: true, knownOwner))
+                    board.SitClaims[s] = found;
+                else
+                    ReleaseAiHold(world, s, sitting: true);
+            }
+            else
+            {
+                ReleaseAiHold(world, s, sitting: true);
+                TakenOf(found.Building).Add(found.Index);
+                board.SitClaims[s] = found;
+            }
+        }
+
+        if (world.Furniture.HasSharedSeats)
+        {
+            foreach (int slot in _keptSits.Keys)
+                if (!board.SitClaims.ContainsKey(slot)) ReleaseAiHold(world, slot, sitting: true, expectedSquad: squad);
         }
     }
 
@@ -1021,7 +1167,8 @@ sealed class TownPlaceClaims(PopulationData data)
     /// sitter operates it (<see cref="Operated"/>), so no member claims it. A placed town's pieces are reserved as before
     /// (<see cref="ReserveSeats"/>).
     /// </summary>
-    internal static bool TakenByOrder(World world, SeatClaim seat) => seat.Building.RuntimeKey is not null && Operated(world, seat.Spot.Position);
+    internal static bool TakenByOrder(World world, SeatClaim seat) =>
+        seat.Building.RuntimeKey is not null && !IsSharedTownSeat(world, seat.Building, seat.Spot) && Operated(world, seat.Spot.Position);
 
     /// <summary>
     /// Whether sitting around takes a piece of furniture of this kind (bits CHAIR and THRONE of the mask; TRAINING too unless
@@ -1047,7 +1194,10 @@ sealed class TownPlaceClaims(PopulationData data)
 
             foreach (var spot in board.SeatClaims.Values) Reserve(world, board, spot);
 
-            foreach (var claim in board.SitClaims.Values) TakenOf(claim.Building).Add(claim.Index);
+            foreach (var claim in board.SitClaims.Values)
+            {
+                if (!IsSharedTownSeat(world, claim.Building, claim.Spot)) TakenOf(claim.Building).Add(claim.Index);
+            }
         }
     }
 
@@ -1059,7 +1209,7 @@ sealed class TownPlaceClaims(PopulationData data)
         foreach (var building in Buildings(board))
         {
             if (SeatsOf(world, building).IndexOf(spot) is not (>= 0 and var i)) continue;
-            TakenOf(building).Add(i);
+            if (!IsSharedTownSeat(world, building, spot)) TakenOf(building).Add(i);
             return;
         }
     }
@@ -1074,9 +1224,17 @@ sealed class TownPlaceClaims(PopulationData data)
     /// A piece staying home takes, drawn at random from those no one claimed (the finder draws from its list, <c>FUN_1409fb020</c> with
     /// <c>FUN_1409b3b40</c>), a new draw at each pass (the roll keyed by the tick); -1: none free.
     /// </summary>
-    static int FreeFurniture(World world, TownBuilding building, HomeSeats seats, HashSet<int> taken, CharacterId who)
+    static int FreeFurniture(World world, int slot, TownBuilding building, HomeSeats seats, HashSet<int> taken, CharacterId who)
     {
-        bool Free(int i) => !taken.Contains(i) && StaysAt(seats.At(i).Kind) && world.IdleSeats.Allows(world, who, building, seats.At(i));
+        bool Free(int i)
+        {
+            var spot = seats.At(i);
+            bool shared = IsSharedTownSeat(world, building, spot);
+            if ((!shared && taken.Contains(i)) || !StaysAt(spot.Kind) || !world.IdleSeats.Allows(world, who, building, spot)) return false;
+
+            return !shared || HasSharedSeatNode(world, slot, building, spot);
+        }
+
         int free = 0;
         for (int i = 0; i < seats.Count; i++)
             if (Free(i)) free++;
@@ -1093,19 +1251,272 @@ sealed class TownPlaceClaims(PopulationData data)
     /// The first free spot of <paramref name="kind"/> in <paramref name="bar"/>, or with <paramref name="near"/> the nearest free one to it; -1:
     /// none.
     /// </summary>
-    static int FreeSeat(World world, CharacterId who, TownBuilding bar, HashSet<int> taken, HomeSpotKind kind, Vector3? near = null)
+    static int FreeSeat(World world, int slot, CharacterId who, TownBuilding bar, HashSet<int> taken, HomeSpotKind kind, Vector3? near = null)
     {
         int best = -1;
         float bestD = float.MaxValue;
         for (int i = 0; i < bar.Spots.Count; i++)
         {
-            if (bar.Spots[i].Kind != kind || taken.Contains(i) || !world.IdleSeats.Allows(world, who, bar, bar.Spots[i])) continue;
+            var spot = bar.Spots[i];
+            if (spot.Kind != kind) continue;
+
+            bool shared = IsSharedTownSeat(world, bar, spot);
+            if ((!shared && taken.Contains(i)) || !world.IdleSeats.Allows(world, who, bar, spot)) continue;
+            if (shared && !HasSharedSeatNode(world, slot, bar, spot)) continue;
+
             if (near is not { } p) return i;
-            float d = Vector3.DistanceSquared(bar.Spots[i].Position, p);
+            float d = Vector3.DistanceSquared(spot.Position, p);
             if (d < bestD) (best, bestD) = (i, d);
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="spot"/> in <paramref name="building"/> is a registered shared seat with a canonical seat key.
+    /// </summary>
+    static bool IsSharedTownSeat(World world, TownBuilding building, HomeSpot spot) =>
+        world.Furniture.HasSharedSeats && world.Furniture.IsSharedSeat(spot.Record) && FixtureRegistry.SeatKeyOf(building, spot) is not null;
+
+    /// <summary>
+    /// Resolves the canonical key, owner faction, registered rule, and use nodes for a registered shared town or outpost seat.
+    /// </summary>
+    static bool TrySharedSeat(World world, TownBuilding building, HomeSpot spot, out string key, out int owner, out FurnitureUse use,
+        out UseNode[] nodes, int knownOwner = -1)
+    {
+        key = "";
+        owner = -1;
+        use = null!;
+        nodes = [];
+        if (!world.Furniture.HasSharedSeats || spot.Record is not { } record || !world.Furniture.IsSharedSeat(record)) return false;
+        if (FixtureRegistry.SeatKeyOf(building, spot) is not { } seatKey) return false;
+        if (world.Furniture.UseOf(record) is not { } foundUse) return false;
+        var foundNodes = world.Furniture.NodesOf(record);
+        if (foundNodes.Length == 0) return false;
+
+        key = seatKey;
+        use = foundUse;
+        nodes = foundNodes;
+        owner = SeatOwnerOf(world, building, seatKey, knownOwner);
+        return true;
+    }
+
+    /// <summary>
+    /// The owning faction of a town or outpost seat (-1 when unowned), for <see cref="FurnitureNode.Private"/> and <see cref="IFurniturePolicy"/>.
+    /// </summary>
+    static int SeatOwnerOf(World world, TownBuilding building, string seatKey, int knownOwner)
+    {
+        if (building.RuntimeKey is not null && world.Buildings.Find(seatKey) is { } built) return built.Owner;
+        if (world.Fixtures.FindSeat(seatKey) is { } seatSpot) return seatSpot.Owner;
+        if (knownOwner >= 0) return knownOwner;
+        return world.Fixtures.OwnerOf(building.Key);
+    }
+
+    /// <summary>
+    /// Rotation of a town or player-built seat for matching <see cref="FurnitureRegistry.IsOnNode"/> and <see cref="FurnitureRegistry.SeatNodePose"/>
+    /// (preserves full 3D rotation on tilted player-built benches).
+    /// </summary>
+    static Quaternion SeatRotationOf(World world, TownBuilding building, string seatKey, HomeSpot spot) =>
+        building.RuntimeKey is not null && world.Buildings.Find(seatKey) is { } built
+            ? built.Rotation
+            : SimRotation.AroundAxis(Vector3.UnitY, spot.PlacementYaw);
+
+    /// <summary>
+    /// Whether character <paramref name="slot"/> has an existing or free allowed node on registered shared seat <paramref name="spot"/>. Serial only.
+    /// </summary>
+    static bool HasSharedSeatNode(World world, int slot, TownBuilding building, HomeSpot spot, int knownOwner = -1)
+    {
+        if (!FurnitureRegistry.IsRestingCandidate(world.Characters.Cold(slot))) return false;
+        if (!TrySharedSeat(world, building, spot, out var key, out int owner, out var use, out var nodes, knownOwner)) return false;
+        var rot = SeatRotationOf(world, building, key, spot);
+        return world.Furniture.HoldNode(world, slot, key, spot.Record!, FurnitureKind.Seat, owner, spot.Position, rot, nodes, use,
+            world.Furniture.SeatMaxUsers(spot.Record!), flatOnNode: false, claim: false, machine: world.Machines.Find(key)) >= 0;
+    }
+
+    /// <summary>
+    /// Whether character <paramref name="slot"/> is physically resting on a free allowed node of registered shared seat <paramref name="spot"/>
+    /// (for post-load preservation so seated townspeople keep their exact bench and node).
+    /// </summary>
+    static bool OnSharedSeatNode(World world, int slot, TownBuilding building, HomeSpot spot, int knownOwner = -1)
+    {
+        if (!FurnitureRegistry.IsRestingCandidate(world.Characters.Cold(slot))) return false;
+        if (!TrySharedSeat(world, building, spot, out var key, out int owner, out var use, out var nodes, knownOwner)) return false;
+        var rot = SeatRotationOf(world, building, key, spot);
+        var pos = world.Characters.Next[slot].Position;
+        var me = world.Characters.IdOf(slot);
+        int faction = world.Characters.Cold(slot)?.Faction ?? -1;
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            if (!FurnitureRegistry.IsOnNode(spot.Position, rot, nodes[i].At, pos, flat: false)) continue;
+            var held = world.Furniture.HeldNodeOf(key, me);
+            if (held == i) return world.Furniture.AllowsNode(world, me, faction, key, spot.Record!, FurnitureKind.Seat, owner, use, i);
+            if (world.Furniture.AllowsNode(world, me, faction, key, spot.Record!, FurnitureKind.Seat, owner, use, i))
+                return world.Furniture.HoldNode(world, slot, key, spot.Record!, FurnitureKind.Seat, owner, spot.Position, rot, nodes, use,
+                    world.Furniture.SeatMaxUsers(spot.Record!), flatOnNode: false, claim: false, machine: world.Machines.Find(key)) == i;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Index of a registered shared chair in <paramref name="building"/> whose node character <paramref name="slot"/> is already physically resting on;
+    /// -1 when none matches.
+    /// </summary>
+    static int StandingSharedSeat(World world, int slot, CharacterId who, TownBuilding building, HomeSeats seats, bool barOnly)
+    {
+        int count = barOnly ? building.Spots.Count : seats.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var spot = barOnly ? building.Spots[i] : seats.At(i);
+            if (spot.Kind != HomeSpotKind.Chair || !IsSharedTownSeat(world, building, spot)
+                || !world.IdleSeats.Allows(world, who, building, spot))
+                continue;
+            if (OnSharedSeatNode(world, slot, building, spot)) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Claims (or keeps) a node in <see cref="World.Furniture"/> for autonomous AI sitter <paramref name="slot"/> on registered shared seat
+    /// <paramref name="spot"/>, storing the resolved <see cref="SharedSeatHold"/> (including its serial clip override) on its <see cref="AiMind"/>.
+    /// </summary>
+    static bool ClaimSharedSeat(World world, int slot, TownBuilding building, HomeSpot spot, bool sitting, int knownOwner = -1)
+    {
+        var cold = world.Characters.Cold(slot);
+        if (!FurnitureRegistry.IsRestingCandidate(cold))
+        {
+            ReleaseAiHold(world, slot, sitting);
+            return false;
+        }
+
+        var mind = cold!.Ai!;
+        if (!TrySharedSeat(world, building, spot, out var key, out int owner, out var use, out var nodes, knownOwner)) return false;
+
+        // If switching away from a different shared seat on this claim slot, release the old one first.
+        var previous = mind.SharedSeatOf(sitting);
+        if (previous is { } prev && prev.Key != key) ReleaseAiHold(world, slot, sitting);
+
+        var rot = SeatRotationOf(world, building, key, spot);
+        int node = world.Furniture.HoldNode(world, slot, key, spot.Record!, FurnitureKind.Seat, owner, spot.Position, rot, nodes, use,
+            world.Furniture.SeatMaxUsers(spot.Record!), flatOnNode: false, claim: true, machine: world.Machines.Find(key));
+        if (node < 0) return false;
+
+        var rule = use.Node(node);
+        var (worldPos, yaw) = FurnitureRegistry.SeatNodePose(spot.Position, rot, spot.PlacementYaw, spot.Yaw, in nodes[node], rule);
+        var (_, faithfulYaw) = FurnitureRegistry.SeatNodePose(spot.Position, rot, spot.PlacementYaw, spot.FaithfulYaw, in nodes[node], rule);
+        var clip = world.Furniture.ClipOf(world, world.Characters.IdOf(slot), key, spot.Record!, FurnitureKind.Seat, owner, use, node, spot.SitClip);
+        var hold = new SharedSeatHold(key, spot.Record!, owner, node, worldPos, yaw, faithfulYaw, clip);
+        if (sitting) mind.SitHold = hold;
+        else mind.SeatHold = hold;
+        return true;
+    }
+
+    /// <summary>
+    /// Releases character <paramref name="slot"/>'s autonomous shared-seat node reservation for <paramref name="sitting"/> (sitting-around vs
+    /// bar/stay-home), freeing the node in <see cref="World.Furniture"/> unless in a parallel phase (where serial pruning collects it) or the
+    /// character's other claim slot / explicit operate task still holds the same seat. When <paramref name="expectedSquad"/> is supplied, skips
+    /// releasing if <paramref name="slot"/> now belongs to a different squad (protects reused slots and squad transfers).
+    /// </summary>
+    internal static void ReleaseAiHold(World world, int slot, bool sitting, Squad? expectedSquad = null)
+    {
+        if ((uint)slot >= (uint)world.Characters.HighWater || world.Characters.Cold(slot) is not { Ai: { } mind } cold) return;
+        if (expectedSquad is not null && mind.Squad != expectedSquad) return;
+
+        var current = mind.SharedSeatOf(sitting);
+        if (current is not { } hold) return;
+
+        if (sitting) mind.SitHold = null;
+        else mind.SeatHold = null;
+
+        var other = mind.SharedSeatOf(!sitting);
+        if (world.Characters.Phase != TablePhase.Parallel)
+        {
+            bool explicitSame = world.Characters.Next[slot].Alive && world.Characters.Next[slot].Task == (byte)CharacterTask.Operate
+                && cold.OperateSite == hold.Key;
+            if (other?.Key != hold.Key && !explicitSame)
+                world.Furniture.Release(hold.Key, world.Characters.IdOf(slot));
+        }
+
+        if (other is null) FurnitureRegistry.ClearSeatClipStart(in world.Characters.Next[slot], cold);
+    }
+
+    /// <summary>
+    /// Puts yielding autonomous sitter <paramref name="slot"/> off registered shared seat <paramref name="key"/> for an explicit sitter taking its
+    /// node (<see cref="FurnitureRegistry.HoldNode"/>; serial phases only): drops its hold and claim there and stands it up. One on the node only
+    /// through the on-node grace after a load (no hold or claim there yet) is stood up too, else it stays seated on the node the explicit sitter
+    /// takes until its squad's next claim pass. The caller hands the node over.
+    /// </summary>
+    internal static void EvictFromSeat(World world, int slot, string key)
+    {
+        if ((uint)slot >= (uint)world.Characters.HighWater || world.Characters.Cold(slot) is not { Ai: { } mind } cold) return;
+
+        var board = mind.Squad?.Ai;
+        bool sits = mind.SitHold?.Key == key || SitClaimKey(board, slot) == key;
+        bool seats = mind.SeatHold?.Key == key || SeatClaimKey(board, slot) == key;
+        bool grace = !sits && !seats;
+
+        // The holds are dropped without releasing their nodes: the caller hands the node over itself.
+        if (mind.SitHold?.Key == key) mind.SitHold = null;
+        if (mind.SeatHold?.Key == key) mind.SeatHold = null;
+        if (sits) board?.SitClaims.Remove(slot);
+        if (seats) board?.DropSeatClaim(slot);
+
+        FurnitureRegistry.ClearSeatClipStart(in world.Characters.Next[slot], cold);
+        if (sits || (grace && mind.SitHold is null)) AiSystem.AbandonSeat(world, slot, sitting: true);
+        if (seats || (grace && mind.SeatHold is null)) AiSystem.AbandonSeat(world, slot, sitting: false);
+    }
+
+    /// <summary>
+    /// The seat key of member <paramref name="slot"/>'s sitting-around claim on <paramref name="board"/>; null without one.
+    /// </summary>
+    static string? SitClaimKey(Blackboard? board, int slot) =>
+        board is not null && board.SitClaims.TryGetValue(slot, out var claim)
+            ? FixtureRegistry.SeatKeyOf(claim.Building, claim.Spot)
+            : null;
+
+    /// <summary>
+    /// The seat key of member <paramref name="slot"/>'s bar or staying-home claim on <paramref name="board"/>; null without one.
+    /// </summary>
+    static string? SeatClaimKey(Blackboard? board, int slot) =>
+        board is not null && board.SeatClaims.TryGetValue(slot, out var spot) && board.SeatClaimBuildings.TryGetValue(slot, out var building)
+            ? FixtureRegistry.SeatKeyOf(building, spot)
+            : null;
+
+    /// <summary>
+    /// Whether character <paramref name="slot"/> still validly holds its autonomous <paramref name="hold"/> in <see cref="World.Furniture"/>,
+    /// remains eligible to rest (<see cref="FurnitureRegistry.IsRestingCandidate"/>), and every registered <see cref="IFurniturePolicy"/> still
+    /// permits that node.
+    /// </summary>
+    internal static bool StillHoldsSharedSeat(World world, int slot, CharacterId id, in SharedSeatHold hold)
+    {
+        var cold = world.Characters.Cold(slot);
+        if (!FurnitureRegistry.IsRestingCandidate(cold)) return false;
+        if (world.Furniture.HeldNodeOf(hold.Key, id) != hold.Node) return false;
+        if (world.Furniture.UseOf(hold.Record) is not { } use) return false;
+        return world.Furniture.AllowsNode(world, id, cold!.Faction, hold.Key, hold.Record, FurnitureKind.Seat, hold.Owner, use, hold.Node);
+    }
+
+    /// <summary>
+    /// Refreshes the resolved clip on a validated <see cref="SharedSeatHold"/> serially in <see cref="RevalidateSeats"/> so dynamic
+    /// <see cref="IFurniturePolicy.ClipOf"/> updates take effect without calling policies from parallel <see cref="AiSystem.Think"/>.
+    /// </summary>
+    static void RefreshHoldClip(World world, int slot, CharacterId id, AiMind mind, in SharedSeatHold hold, string? defaultClip, bool sitting)
+    {
+        if (world.Furniture.UseOf(hold.Record) is not { } use) return;
+        var clip = world.Furniture.ClipOf(world, id, hold.Key, hold.Record, FurnitureKind.Seat, hold.Owner, use, hold.Node, defaultClip);
+        if (clip == hold.Clip) return;
+
+        var updated = hold with { Clip = clip };
+        if (sitting) mind.SitHold = updated;
+        else mind.SeatHold = updated;
+        if (world.Characters.Next[slot].Task == (byte)CharacterTask.Rest && mind.SitClip is not null)
+        {
+            var type = mind.Goal?.Task.Type;
+            bool activeGoal = sitting ? type is TaskType.SitAround or TaskType.SitOnThrone
+                : type is TaskType.RelaxInTownPackage or TaskType.StayInHome;
+            if (activeGoal) mind.SitClip = clip;
+        }
     }
 
     #endregion
@@ -1113,8 +1524,34 @@ sealed class TownPlaceClaims(PopulationData data)
     #region Live seat validation
 
     /// <summary>
-    /// Drops invalid claims before characters think or move, including a chair closed while its sitter is en route. This runs on every schedule,
-    /// independently of the package cadence; reservations and the character's own seated task are released together.
+    /// The live check's verdict on a seat claim (<see cref="CheckClaim"/>).
+    /// </summary>
+    enum ClaimCheck
+    {
+        /// <summary>
+        /// The claim stands (also a dead member's, whose shared node was let go).
+        /// </summary>
+        Keep,
+
+        /// <summary>
+        /// The slot now holds a character of another squad: the claim is dropped without touching that character.
+        /// </summary>
+        Stale,
+
+        /// <summary>
+        /// The seat is closed to the member, which held no shared node: the claim, its reservation and its seated task go.
+        /// </summary>
+        Lost,
+
+        /// <summary>
+        /// The seat is closed to the member or its shared node is no longer validly held: the claim, that node and its seated task go.
+        /// </summary>
+        LostHold,
+    }
+
+    /// <summary>
+    /// Drops invalid claims before characters think or move, including a chair closed while its sitter is en route, and refreshes shared-seat clips
+    /// serially. Runs on every schedule, independently of the package cadence; reservations and the character's own seated task are released together.
     /// </summary>
     internal void RevalidateSeats(World world)
     {
@@ -1125,26 +1562,59 @@ sealed class TownPlaceClaims(PopulationData data)
             // Removing a Dictionary entry does not invalidate its enumerator.
             foreach (var (slot, claim) in board.SitClaims)
             {
-                if (!Alive(world, slot) || world.IdleSeats.Allows(world, world.Characters.IdOf(slot), claim.Building, claim.Spot)) continue;
+                var check = CheckClaim(world, squad, slot, claim.Building, claim.Spot, sitting: true);
+                if (check == ClaimCheck.Keep) continue;
 
-                TakenOf(claim.Building).Remove(claim.Index);
+                bool reserved = check == ClaimCheck.Lost || !IsSharedTownSeat(world, claim.Building, claim.Spot);
+                if (check == ClaimCheck.LostHold) ReleaseAiHold(world, slot, sitting: true, expectedSquad: squad);
+                else if (reserved) TakenOf(claim.Building).Remove(claim.Index);
+
                 board.SitClaims.Remove(slot);
-                AiSystem.AbandonSeat(world, slot, sitting: true);
+                if (check != ClaimCheck.Stale) AiSystem.AbandonSeat(world, slot, sitting: true);
             }
 
             foreach (var (slot, spot) in board.SeatClaims)
             {
                 if (!board.SeatClaimBuildings.TryGetValue(slot, out var building)) continue;
-                if (!Alive(world, slot) || world.IdleSeats.Allows(world, world.Characters.IdOf(slot), building, spot)) continue;
 
-                Release(world, board, spot);
-                board.SeatClaims.Remove(slot);
-                board.SeatClaimBuildings.Remove(slot);
-                board.StaySeatClaims.Remove(slot);
-                board.UnpoweredSeats.Remove(slot);
-                AiSystem.AbandonSeat(world, slot, sitting: false);
+                var check = CheckClaim(world, squad, slot, building, spot, sitting: false);
+                if (check == ClaimCheck.Keep) continue;
+
+                bool reserved = check == ClaimCheck.Lost || !IsSharedTownSeat(world, building, spot);
+                if (check == ClaimCheck.LostHold) ReleaseAiHold(world, slot, sitting: false, expectedSquad: squad);
+                else if (reserved) Release(world, board, spot);
+
+                board.DropSeatClaim(slot);
+                if (check != ClaimCheck.Stale) AiSystem.AbandonSeat(world, slot, sitting: false);
             }
         }
+    }
+
+    /// <summary>
+    /// What the live check makes of member <paramref name="slot"/>'s seat claim on <paramref name="spot"/> of <paramref name="building"/>
+    /// (<paramref name="sitting"/>: a sitting-around claim, else a bar or staying-home one). A dead member's claim is kept and its shared node
+    /// let go; a slot that now holds a character of another squad (reused or transferred) is stale; a seat closed to it, or a shared node it no
+    /// longer validly holds, is lost. A kept shared node has its clip refreshed.
+    /// </summary>
+    static ClaimCheck CheckClaim(World world, Squad squad, int slot, TownBuilding building, HomeSpot spot, bool sitting)
+    {
+        if (!Alive(world, slot))
+        {
+            if (world.Furniture.HasSharedSeats) ReleaseAiHold(world, slot, sitting, expectedSquad: squad);
+            return ClaimCheck.Keep;
+        }
+
+        var mind = world.Characters.Cold(slot)?.Ai;
+        if (mind?.Squad != squad) return ClaimCheck.Stale;
+
+        var id = world.Characters.IdOf(slot);
+        var hold = mind.SharedSeatOf(sitting);
+        bool ok = world.IdleSeats.Allows(world, id, building, spot)
+            && (hold is not { } h || StillHoldsSharedSeat(world, slot, id, in h));
+        if (!ok) return hold is null ? ClaimCheck.Lost : ClaimCheck.LostHold;
+
+        if (hold is { } validHold) RefreshHoldClip(world, slot, id, mind, in validHold, spot.SitClip, sitting);
+        return ClaimCheck.Keep;
     }
 
     /// <summary>

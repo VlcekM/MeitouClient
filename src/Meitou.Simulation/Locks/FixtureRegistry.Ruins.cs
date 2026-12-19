@@ -258,7 +258,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void Ruin(World world, TownBuilding b)
     {
-        RemoveSeats(b.Key);
+        RemoveSeats(world, b.Key);
         world.ItemSlots.EmptyBuilding(world, b);
         if (!_byBuilding.TryGetValue(b.Key, out var list)) return;
 
@@ -268,6 +268,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in list.Where(f => !keep.Contains(f.Id)).ToArray())
         {
             LetOut(world, f);
+            world.Furniture.Forget(f.Id);
             list.Remove(f);
             _all.Remove(f);
             _byId.Remove(f.Id);

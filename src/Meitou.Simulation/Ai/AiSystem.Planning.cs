@@ -950,7 +950,7 @@ public sealed partial class AiSystem
                     // Staying home on its claimed chair, else at home.
                     bool staySeat = type == TaskType.StayInHome && _board.StaySeatClaims.Contains(_slot);
                     if (staySeat && _board.SeatClaims.TryGetValue(_slot, out var chair) && !_mind.SeatUnreachable)
-                        return new PlanTarget(Targets.Seat, chair.Position);
+                        return new PlanTarget(Targets.Seat, _mind.SeatHold?.Position ?? chair.Position);
 
                     if (_system.NodeGoalFindsNothing(_mind, _board, type)) return default;
                     return Spot(Targets.Spot, _system.SpotFor(_world, _slot, _mind, _board, AiBehaviour.Post, type));
@@ -979,10 +979,10 @@ public sealed partial class AiSystem
                 case TaskType.SitAround or TaskType.SitOnThrone:
                     // Reigning sits on a throne furniture, no target without one (FUN_1408cbd50)
                     return _board.SitClaims.TryGetValue(_slot, out var sit) && !_mind.SeatUnreachable
-                        ? new PlanTarget(Targets.Seat, sit.Spot.Position) : default;
+                        ? new PlanTarget(Targets.Seat, _mind.SitHold?.Position ?? sit.Spot.Position) : default;
                 case TaskType.RelaxInTownPackage:
                     return _board.SeatClaims.TryGetValue(_slot, out var seat) && !_mind.SeatUnreachable
-                        ? new PlanTarget(Targets.Seat, seat.Position) : default;
+                        ? new PlanTarget(Targets.Seat, _mind.SeatHold?.Position ?? seat.Position) : default;
                 case TaskType.AutoLabouringMines or TaskType.AutoLabouringMinesPretend:
                     // The building it works at: the one it walks to now, else the pick it will make (the same roll, AiMind.WorkEpoch).
                     if (_mind.Behaviour == AiBehaviour.Work && _mind.Goal?.Task.Type == type && _mind.Target is { } current)

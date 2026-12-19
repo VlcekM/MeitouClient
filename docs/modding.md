@@ -2890,8 +2890,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   carrying someone, fleeing, in a bed or cage, or not of the human repertoire: animals, crawlers, one staying low); `ShutOut` (at the call, its
   building is shut to the character as to a player character's walk:
   no lock is picked or cut for it, though one whose faction bashes doors may bash its way in; or the character stands in a shut building with no
-  way out; a door locked during the walk is the walk's business). Any answer but `Seated` changes nothing and logs a line naming the row, once
-  per row, seat and answer; a character already on that seat on that row is left as it is. Both run in the serial phases only and throw in a
+  way out; a door locked during the walk is the walk's business). Any answer but `Seated` logs a line naming the row, once per row, seat and
+  answer, and changes nothing, except a `Taken` from `SitOn` when the operate task started but found no node left on a registered seat: the
+  character's previous task has then already ended. A character already on that seat on that row is left as it is. Both run in the serial phases only and throw in a
   parallel one: a mod's serial step or `Inputs`, a chooser goal's `Start`, `IWorldReady`; never a goal's `Desire`, so
   work free seats out in the mod's serial step and keep them in its state. A character in a fight leaves it, as for any start (it may be drawn
   back in at once).
@@ -2933,9 +2934,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     rules across mods.
   - **Node reservation (`World.Furniture`)**: machines, training dummies, seats, and beds share one unified reservation registry. Each user claims an
     allowed free node when starting to use or entering the piece and keeps it until leaving or losing eligibility (entry gates on orders, jobs,
-    `CanSit` / `SitOn`, implicit sitting, `HomeBedClaims`, `SquadAutonomy`, `AiSystem.LieDown`, and `FindBed` / `EnterBed` / `BedSystem` turn users
-    away cleanly when no allowed node is free). After a save load, physically placed users are seeded onto their standing/lying nodes before walkers
-    claim so slot order never steals an occupied spot.
+    `CanSit` / `SitOn`, implicit sitting, autonomous town sitting across bar relaxation, staying home, sitting around, and reigning, `HomeBedClaims`,
+    `SquadAutonomy`, `AiSystem.LieDown`, and `FindBed` / `EnterBed` / `BedSystem` turn users away cleanly when no allowed node is free). Autonomous
+    townspeople and explicit player/mod sitters share free nodes on the same registered seat; when all nodes on a player-outpost seat are full, any
+    explicit sitter (an order, a job or job-list worker, implicit sitting, `SitOn`) displaces one yielding autonomous player-outpost sitter rather
+    than clearing the whole bench. `IIdleSeatFilter` still applies to
+    autonomous claims alongside `IFurniturePolicy`. After a save load, physically placed users (including resting autonomous sitters) are seeded onto
+    their standing/sitting/lying nodes before walkers claim so slot order never steals an occupied spot.
   - **Minimum crew and waiting**: on registered machines and training dummies with `MinUsers > 1` (or an `IFurniturePolicy`), arrived non-hauling
     operators stand at their nodes and wait until the crew is ready (HUD shows `"Waiting for coworkers"` or a policy's `WaitGoal`, work and XP pause
     with progress kept). Job-list workers give up after `WaitSeconds` and mark the site unreachable for `ConstructionSystem.UnreachableSeconds`;
@@ -2949,7 +2954,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     state hash); any refusal in `AllowsNode` or `CrewReady` wins so one mod cannot undo another. `AllowsNode` may run concurrently from parallel AI
     bed searches, so implementations must be pure reads of tick-settled state.
   - **Querying active users**: `ProductionSystem.FurnitureUsers(world, siteId, list)` (serial phases only) fills `list` with
-    `FurnitureUser(Character, Node, Arrived)` for every active user of a machine, training dummy, seat, or bed fixture (`Node` -1 when unregistered).
+    `FurnitureUser(Character, Node, Arrived)` for every active user of a machine, training dummy, seat (including autonomous sitters on registered
+    shared seats), or bed fixture (`Node` -1 when unregistered).
   Not saved or hashed: registrations come from mods on startup, and reservations, wait timers, and clip clocks rebuild cleanly after load. Engine
   API, not in the original.
 - **Autonomous seat reservations** (`Meitou.Simulation.Ai.IIdleSeatFilter`): register the system through `ModContext.AddSystem`.
