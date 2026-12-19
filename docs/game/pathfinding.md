@@ -1197,21 +1197,25 @@ existing `BlockedRepathLimit` / `ProvisionalBlockedLimit` rules without road-spe
 and unobstructed within `LongRouteReach` and the terrain grid otherwise (engine choice); a road stretch crossing a player building
 (`CoarseRoute.CrossesPlayerBuildings`: a town walled over the road) becomes a terrain-grid leg round by the gate (engine choice, `RoadRouteTests`).
 Not built: the road fallback after 16 navmesh edge failures (Meitou: no path, [unreachable goals](#unreachable-goals)).
-**Observed** (performance, Windows Release, before vs after): `RoadNetwork.Route` at 0.3 over 10000 (4000 real-map queries) dropped from 120.1 us
-(81.1 KB) taken / 113.6 us (78.4 KB) rejected to 33.0 us (285 B) taken / 27.2 us (0 B) rejected; over 1000 (10000 queries) `Route` takes 6.2 us
-(134 B) taken / 6.0 us (0 B) rejected and `RouteWithWidths` (thread-local scratch, used by loaded pathing) takes 3.1 us (0 B) taken / 5.7 us (0 B)
-rejected. On 200 loaded >1000 queries across Stack (`19.29` and `20.29`, warmed `Coarse`, median of 3 reps per pair), path-thread cost is about the
-same as master (all 200 pairs: `NoRoad` `Exact` baseline 0.598 ms mean / 0.158 ms p50 / 2.275 ms p95 / 3751 B/q vs `WithRoadPref` 0.563 ms mean /
-0.141 ms p50 / 2.267 ms p95 / 5857 B/q; 94 road-taken pairs 0.568 / 0.275 / 1.866 ms / 3950 B -> 0.382 / 0.180 / 0.921 ms / 8430 B; 106 rejected
-pairs 0.626 / 0.094 / 2.598 ms / 3576 B -> 0.723 / 0.095 / 3.401 ms / 3576 B). On Stack's road (median of 10), a loaded 3400-unit trip went from
-3.347 ms (14.3 KB, single `Exact`) to 0.533 ms (17.6 KB), a loaded 2600-unit trip from 0.378 ms (4.3 KB) to 0.470 ms (15.5 KB), Stack to Bad Teeth
-(~24000u) from 19.342 ms (74.5 KB, no roads) to 0.616 ms (23 pts, 19.7 KB), and Stack to Heng (~80000u, 226 road waypoints) from 7.620 ms (158.0 KB)
-to 0.974 ms (23 pts, 29.4 KB). Continuing the 80000u (226-waypoint) trip for 50 walkers in a burst took 39.13 ms total (0.783 ms and 13.9 KB per
-walker, 23 pts); on the loaded 3400u trip x50, cached `RoadExitProof` took 30.93 ms (0.619 ms/q) vs 38.19 ms (0.764 ms/q) uncached. On the `paths`
-segment of `PlayBench` (`stress-base-2026-11-26`, 163 player characters, 3 alternating runs each way): desktop (`--headless --no-gpu`) sim
-6.17-7.98 ms/tick (median 7.90) vs 6.23-7.61 ms/tick (median 7.34), frame p50 0.8-1.0 ms both ways, p99 6.7-7.8 vs 6.2-7.2 ms; laptop (Core
-i3-1115G4 / Intel UHD, `--headless --low-end`) 18 fps on all 6 runs, frame p50 56.7-57.2 vs 56.6-57.4 ms, p95 73.7-77.2 vs 68.3-75.0 ms, sim
-13.81-15.48 (median 15.21) vs 14.96-15.10 ms/tick (median 14.99), `MovementSystem` 4.11-4.95 (median 4.79) vs 4.55-4.71 ms/frame (median 4.71).
+**Observed** (performance, Windows Release, before vs after): `RoadNetwork.Route` at 0.3 over 10000 (4000 real-map queries) dropped from
+120.5-139.1 us (81.1 KB) taken / 116.5-128.8 us (78.4 KB) rejected to 16.3-21.8 us (285 B) taken / 17.4-23.8 us (0 B) rejected; over 1000 (10000
+queries) `Route` takes 7.4-12.4 us (134 B) taken / 8.7-12.4 us (0 B) rejected and `RouteWithWidths` (thread-local scratch, used by loaded pathing)
+takes 2.9-7.5 us (0 B) taken / 3.6-10.9 us (0 B) rejected. On 200 loaded >1000 queries across Stack (`19.29` and `20.29`, warmed `Coarse`, 3
+same-session alternating runs, median of 3 reps per pair, 82 road-taken / 118 rejected, compared against same-run `NoRoad` `Exact`): all 200 pairs
+together are about the same as master (mean +1 to +8%: `NoRoad` 0.446-0.476 ms, p50 0.108-0.115, p95 1.600-1.730, 3573 B/q vs `WithRoadPref`
+0.452-0.485 ms, p50 0.122-0.125, p95 1.979-2.155, 5489 B/q); the 82 road-taken trips cost about 16% more at the median and about 2.3x the bytes of a
+single `Exact` (`NoRoad` 0.411-0.439 ms, p50 0.128-0.137, p95 1.418-1.730, 3694 B/q vs `WithRoadPref` 0.422-0.464 ms, p50 0.149-0.162, p95
+1.979-2.228, 8366 B/q); the 118 rejected trips cost the same (`NoRoad` 0.471-0.502 ms, p50 0.094-0.103, p95 1.543-1.669, 3489 B/q vs `WithRoadPref`
+0.473-0.504 ms, p50 0.094-0.102, p95 1.587-1.705, 3489 B/q). On Stack's road (median of 10, 3-run range), long trips are far cheaper than a single
+`Exact` or master's old road allocation: a loaded 3400-unit trip went from 2.600-2.933 ms (14.3 KB) to 0.512-0.537 ms (17.6 KB), a loaded 2600-unit
+trip from 0.373-0.391 ms (4.3 KB) to 0.444-0.515 ms (15.5 KB), Stack to Bad Teeth (~24000u) from 13.752-13.973 ms (74.5 KB, no roads; master road
+170.5 KB) to 0.563-0.582 ms (23 pts, 19.7 KB), and Stack to Heng (~80000u, 226 road waypoints) from 5.750-6.048 ms (158.0 KB; master road 142.0 KB)
+to 0.672-0.784 ms (23 pts, 29.4 KB). Continuing the 80000u (226-waypoint) trip for 50 walkers in a burst took 21.9-25.2 ms total (0.437-0.505 ms and
+13.9 KB per walker, 23 pts); on the loaded 3400u trip x50, cached `RoadExitProof` took 22.0-30.7 ms vs 22.0-28.3 ms uncached. On the `paths` segment
+of `PlayBench` (`stress-base-2026-11-26`, 163 player characters, 3 alternating runs each way): desktop (`--headless --no-gpu`) sim 6.17-7.98 ms/tick
+(median 7.90) vs 6.23-7.61 ms/tick (median 7.34), frame p50 0.8-1.0 ms both ways, p99 6.7-7.8 vs 6.2-7.2 ms; laptop (Core i3-1115G4 / Intel UHD,
+`--headless --low-end`) 18 fps on all 6 runs, frame p50 56.7-57.2 vs 56.6-57.4 ms, p95 73.7-77.2 vs 68.3-75.0 ms, sim 13.81-15.48 (median 15.21) vs
+14.96-15.10 ms/tick (median 14.99), `MovementSystem` 4.11-4.95 (median 4.79) vs 4.55-4.71 ms/frame (median 4.71).
 **Observed** (`HubNavigationTests`, road points in number order): Hub→Stack walks 23748 for 16898 straight at 0.3, 92 % within 400 of a road; at 0 it
 goes over the terrain.
 Destroyed-part rules (**Verified**, `FUN_14055f6e0` l.144-176): a stairs part with no `destroyed mesh` is dropped. A non-stairs part with `building floor` != 0 and no `destroyed mesh` keeps its
