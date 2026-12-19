@@ -2929,7 +2929,8 @@ Damage: wall smashing (`CombatSystem.StrikeWall` via `LockSystem`) and door bash
 - `.../PlacementRules.cs`: `PlacementFailure` (one value per original message), `PlacementTown`,
   `TownBlock(BuildingBuildData, Vector2 at, IReadOnlyList<PlacementTown>, string playerFactionId)`, `Message(PlacementFailure)`
   (the original's texts; `InvalidFloor` is "Invalid placing floor number." because the rest of that text is not in the
-  docs, `NotAvailable` is the engine's "That building is not available yet.").
+  docs, `NotAvailable` is the engine's "That building is not available yet.", `HouseOnBuilding` its "Can't build a house on another building."),
+  `IsHouse`.
 - `Meitou.Simulation/Construction/ConstructionCommands.cs`: `PlannedBuilding(Record, Position, Rotation, Floor, Parent)`;
   `PlaceBuildings(Plans)` (Confirm), `BuildOrder(Characters, Site, Repair)` (orders 2/95), `DismantleOrder(Characters, Site)`
   (96), `ConfirmDismantle(Site)` (the selection panel's Dismantle: the player's site at once, its furniture destroyed, refused while a non-furniture building stands in it;

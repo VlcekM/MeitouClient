@@ -11255,3 +11255,6 @@ msgstr "{1}의 게임"
 
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "이 서버는 내 버전과 다른 버전으로 실행 중입니다. 참가하려면 버전 페이지에서 해당 버전을 선택하세요."
+
+msgid "Can't build a house on another building."
+msgstr "다른 건물 위에는 집을 지을 수 없습니다."

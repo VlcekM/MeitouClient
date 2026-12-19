@@ -12068,3 +12068,6 @@ msgstr "{1} 的游戏"
 
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "此服务器运行的版本与你的不同。请在“版本”页面选择它的版本后再加入。"
+
+msgid "Can't build a house on another building."
+msgstr "不能在其他建筑上建造房屋。"

@@ -467,6 +467,10 @@ public static class PlacementCheck
         if (parent is null && q.Carrier is null && b.IsInteriorFurniture && !b.IsExteriorFurniture && !b.IsNode && Refused(q, PlacementFailure.MustBeInside))
             return PlacementFailure.MustBeInside;
 
+        // A house stands on its own ground, never on or in another building (engine, #2547).
+        if (parent is not null && PlacementRules.IsHouse(b) && Refused(q, PlacementFailure.HouseOnBuilding))
+            return PlacementFailure.HouseOnBuilding;
+
         // A rain collector may not stand on a covered indoor floor; an open roof or wall top is outside.
         if (q.On is { Covered: true } && b.IsRainCollector && Refused(q, PlacementFailure.MustBeOutside))
             return PlacementFailure.MustBeOutside;

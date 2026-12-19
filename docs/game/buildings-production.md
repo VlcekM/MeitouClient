@@ -339,6 +339,9 @@ shows the first failing message in this order (**Verified** unless marked):
   town also blocks (Meitou shows the same). Meitou: `PlacementRules.MayBuildIn`. Multiplayer (Meitou): a building another player's faction owns
   (its site, or a town house it bought, was given or took over) refuses every other faction's ghost with the same text, ruin or not; the host
   refuses such a parent in `PlaceBuildings` and `MoveBuilding` too (`ConstructionSystem.ForeignParent`).
+  Engine (Meitou): a house (a building with an `interior` list that is no piece of a wall line, `PlacementRules.IsHouse`) is refused on the floor,
+  roof or snap node of any other building, "Can't build a house on another building." (`HouseOnBuilding`), so every house is a property of its
+  own ([property transfer](../simulation.md#property-transfer)); furniture, nodes and other buildings keep the rules above.
   The building holding a node is the one whose interior trigger holds it (`FUN_1409b2ba0`), which a ruin keeps, so furniture goes into
   a ruin (**Verified** in the original: a Camp Bed on the floor of the ruined Y-House of the Ruined Holy Outpost is placed and the town's
   panel opens, where one on open ground by the town's centre is refused "Can't build too close to another town."; the quicksave then

@@ -11675,3 +11675,6 @@ msgstr "Jogo de {1}"
 
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Este servidor usa uma versão diferente da sua. Escolha a versão dele na página Versões para entrar."
+
+msgid "Can't build a house on another building."
+msgstr "Não é possível construir uma casa sobre outro edifício."

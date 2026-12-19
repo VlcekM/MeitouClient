@@ -11259,3 +11259,6 @@ msgstr "Partida de {1}"
 
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Este servidor usa una versión distinta de la tuya. Elige su versión en la página Versiones para unirte."
+
+msgid "Can't build a house on another building."
+msgstr "No se puede construir una casa sobre otro edificio."
