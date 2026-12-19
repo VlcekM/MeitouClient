@@ -3319,43 +3319,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     void ActSeated(World world, int slot, AiMind mind, Blackboard board, TaskType type)
     {
-        ref var n = ref world.Characters.Next[slot];
         mind.PretendAt = null;
-
-        // At its claimed seat (a chair or throne, else a node; a training dummy is stood at).
-        HomeSpot claimed = default;
-        bool claim;
         bool sittingClaim = type is TaskType.SitAround or TaskType.SitOnThrone;
-        var id = world.Characters.IdOf(slot);
-
-        if (sittingClaim)
-        {
-            claim = board.SitClaims.TryGetValue(slot, out var sitting);
-            if (claim) claimed = sitting.Spot;
-            if (claim && !world.IdleSeats.Allows(world, id, sitting.Building, claimed))
-            {
-                AbandonSeat(world, slot, sitting: true);
-                return;
-            }
-
-            // A piece the player built that a character took by an order or job since the claim: given up at once, so two never share it.
-            if (claim && TownPlaceClaims.TakenByOrder(world, sitting))
-            {
-                mind.SeatUnreachable = true;
-                Become(world, slot, CharacterTask.Idle);
-                return;
-            }
-        }
-        else
-        {
-            claim = board.SeatClaims.TryGetValue(slot, out claimed);
-            if (claim && board.SeatClaimBuildings.TryGetValue(slot, out var building)
-                && !world.IdleSeats.Allows(world, id, building, claimed))
-            {
-                AbandonSeat(world, slot, sitting: false);
-                return;
-            }
-        }
+        if (!SeatClaimOf(world, slot, mind, board, sittingClaim, out bool claim, out var claimed)) return;
 
         var cold = world.Characters.Cold(slot)!;
         var hold = mind.SharedSeatOf(sittingClaim);
@@ -3365,48 +3331,104 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return;
         }
 
-        if (!claim)
-        {
-            Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
-            if (n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
-            return;
-        }
-
         bool chair = claimed.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat;
         bool pretended = Pretended(claimed.Kind);
-        var seatAt = hold?.Position ?? claimed.Position;
-        bool there = pretended ? AtPiece(world, slot, mind, claimed) : AtSeat(world, slot, mind, claimed, seatAt, chair);
-        if (!there)
+        if (!claim || !AtClaimedSeat(world, slot, mind, claimed, hold, chair, pretended))
         {
-            Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
-            if (n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
+            LeaveSeatPose(world, slot, cold);
             return;
         }
 
-        if (chair)
-        {
-            if (hold is { } h)
-            {
-                n.Position = h.Position;
-                n.Yaw = world.BenchFacingFix ? h.Yaw : h.FaithfulYaw;
-                mind.SitClip = h.Clip;
-                cold.OperateClipStart = world.Furniture.ReadSeatClock(h.Key, world.Tick) ?? cold.OperateClipStart ?? world.Tick;
-            }
-            else
-            {
-                // On the seat's origin, with no offset, facing its way (docs/game/ai-tasks.md "Chairs"): the sitting clip carries the pose.
-                n.Position = claimed.Position;
-                n.Yaw = world.BenchFacingFix ? claimed.Yaw : claimed.FaithfulYaw;
-                mind.SitClip = claimed.SitClip;
-                Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
-            }
-
-            mind.SitTool = claimed.SitTool;
-            mind.SitHungerRate = claimed.HungerRate;
-        }
-
+        if (chair) SitOnChair(world, slot, mind, cold, claimed, hold);
         if (pretended) PretendOperate(world, slot, mind, claimed);
         Become(world, slot, pretended || StandsAtTable(board, type) ? CharacterTask.Idle : CharacterTask.Rest);
+    }
+
+    /// <summary>
+    /// <see cref="ActSeated"/>'s claimed seat (a chair or throne, else a node; a training dummy is stood at): <paramref name="claim"/> says whether
+    /// the character has one. False: the claim was given up here and the character already acted, because the idle-seat filters refuse the piece
+    /// now, or a character took the player-built piece by an order or job since the claim.
+    /// </summary>
+    bool SeatClaimOf(World world, int slot, AiMind mind, Blackboard board, bool sittingClaim, out bool claim, out HomeSpot claimed)
+    {
+        var id = world.Characters.IdOf(slot);
+        if (!sittingClaim)
+        {
+            claim = board.SeatClaims.TryGetValue(slot, out claimed);
+            if (!claim || !board.SeatClaimBuildings.TryGetValue(slot, out var building)) return true;
+            if (world.IdleSeats.Allows(world, id, building, claimed)) return true;
+
+            AbandonSeat(world, slot, sitting: false);
+            return false;
+        }
+
+        claim = board.SitClaims.TryGetValue(slot, out var sitting);
+        claimed = claim ? sitting.Spot : default;
+        if (!claim) return true;
+
+        if (!world.IdleSeats.Allows(world, id, sitting.Building, claimed))
+        {
+            AbandonSeat(world, slot, sitting: true);
+            return false;
+        }
+
+        // A piece the player built that a character took by an order or job since the claim: given up at once, so two never share it.
+        if (TownPlaceClaims.TakenByOrder(world, sitting))
+        {
+            mind.SeatUnreachable = true;
+            Become(world, slot, CharacterTask.Idle);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the character of <see cref="ActSeated"/> is at its claimed piece, walking there otherwise: a pretend-operated one by
+    /// <see cref="AtPiece"/>, a seat by <see cref="AtSeat"/>, at its held node when the seat is shared.
+    /// </summary>
+    bool AtClaimedSeat(World world, int slot, AiMind mind, HomeSpot claimed, SharedSeatHold? hold, bool chair, bool pretended)
+    {
+        if (pretended) return AtPiece(world, slot, mind, claimed);
+
+        return AtSeat(world, slot, mind, claimed, hold?.Position ?? claimed.Position, chair);
+    }
+
+    /// <summary>
+    /// A character of <see cref="ActSeated"/> with no seat, or not at it yet: its sitting clip's start is cleared and it stops resting.
+    /// </summary>
+    void LeaveSeatPose(World world, int slot, CharacterCold cold)
+    {
+        ref var n = ref world.Characters.Next[slot];
+        Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
+        if (n.Task == (byte)CharacterTask.Rest) Become(world, slot, CharacterTask.Idle);
+    }
+
+    /// <summary>
+    /// Puts the character of <see cref="ActSeated"/> on its chair or throne: on its node of a shared seat, with that node's clip on the seat's
+    /// shared clock, else on the seat's origin.
+    /// </summary>
+    static void SitOnChair(World world, int slot, AiMind mind, CharacterCold cold, HomeSpot claimed, SharedSeatHold? hold)
+    {
+        ref var n = ref world.Characters.Next[slot];
+        if (hold is { } h)
+        {
+            n.Position = h.Position;
+            n.Yaw = world.BenchFacingFix ? h.Yaw : h.FaithfulYaw;
+            mind.SitClip = h.Clip;
+            cold.OperateClipStart = world.Furniture.ReadSeatClock(h.Key, world.Tick) ?? cold.OperateClipStart ?? world.Tick;
+        }
+        else
+        {
+            // On the seat's origin, with no offset, facing its way (docs/game/ai-tasks.md "Chairs"): the sitting clip carries the pose.
+            n.Position = claimed.Position;
+            n.Yaw = world.BenchFacingFix ? claimed.Yaw : claimed.FaithfulYaw;
+            mind.SitClip = claimed.SitClip;
+            Production.FurnitureRegistry.ClearSeatClipStart(in n, cold);
+        }
+
+        mind.SitTool = claimed.SitTool;
+        mind.SitHungerRate = claimed.HungerRate;
     }
 
     /// <summary>

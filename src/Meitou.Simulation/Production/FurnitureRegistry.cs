@@ -419,84 +419,21 @@ public sealed class FurnitureRegistry : IHookHolder
 
         var holders = EnsureHolders(world, key, record, kind, owner, origin, rotation, nodes, use, flatOnNode, machine, bed);
 
-        // Prune departed holders and count how many OTHER characters currently hold nodes here.
-        int own = -1;
-        int otherHolders = 0;
-        int nonYieldingOthers = 0;
-        for (int i = 0; i < holders.Length; i++)
-        {
-            var h = holders[i];
-            if (h.IsNone) continue;
-            if (h == me)
-            {
-                if (IsActiveUser(table, h, key, machine, kind, origin, rotation, nodes[i].At, flatOnNode, out _)
-                    && (kind == FurnitureKind.Bed || AllowsNode(world, me, faction, key, record, kind, owner, use, i)))
-                {
-                    own = i;
-                }
-                else
-                {
-                    holders[i] = CharacterId.None;
-                }
-                continue;
-            }
-
-            if (IsActiveUser(table, h, key, machine, kind, origin, rotation, nodes[i].At, flatOnNode, out int hSlot))
-            {
-                otherHolders++;
-                if (!(kind == FurnitureKind.Seat && IsYieldingAiSeatHolder(table, hSlot, key, machine))) nonYieldingOthers++;
-            }
-            else
-            {
-                holders[i] = CharacterId.None;
-            }
-        }
-
+        int own = PruneHolders(world, me, faction, key, record, kind, owner, origin, rotation, nodes, use, flatOnNode, machine, holders,
+            out int otherHolders, out int nonYieldingOthers);
         if (own >= 0) return own;
+
         bool canEvictYielding = kind == FurnitureKind.Seat && excludeYieldingAi && nonYieldingOthers < maxUsers;
         if (otherHolders >= maxUsers && !canEvictYielding) return -1;
 
-        // First prefer a free allowed node the character is already physically standing/sitting/lying on (when under capacity).
-        bool skipBad = bed is { BadNodes.Count: > 0 };
         if (otherHolders < maxUsers)
         {
-            for (int i = 0; i < nodes.Length; i++)
+            int free = FreeNodeStoodOn(world, me, faction, key, record, kind, owner, origin, rotation, nodes, use, flatOnNode, holders, from);
+            if (free < 0) free = BestFreeNode(world, me, faction, key, record, kind, owner, origin, rotation, nodes, use, holders, from, bed);
+            if (free >= 0)
             {
-                if (!holders[i].IsNone) continue;
-                if (!AllowsNode(world, me, faction, key, record, kind, owner, use, i)) continue;
-                if (IsOnNode(origin, rotation, nodes[i].At, from, flatOnNode))
-                {
-                    if (claim) holders[i] = me;
-                    return i;
-                }
-            }
-
-            int passes = skipBad ? 2 : 1;
-            int best = -1;
-            for (int pass = 0; pass < passes && best < 0; pass++)
-            {
-                int bestLevel = int.MaxValue;
-                float bestDist = float.MaxValue;
-                for (int i = 0; i < nodes.Length; i++)
-                {
-                    if (!holders[i].IsNone || !AllowsNode(world, me, faction, key, record, kind, owner, use, i)
-                        || (skipBad && pass == 0 && FixtureRegistry.IsBadNode(bed!, i, world.GameHours)))
-                    {
-                        continue;
-                    }
-
-                    var nodeAt = origin + Vector3.Transform(nodes[i].At, rotation);
-                    float d = Vector3.DistanceSquared(nodeAt, from);
-                    int level = PriorityOf(world, me, key, record, kind, owner, use, i);
-                    if (level < bestLevel || (level == bestLevel && d < bestDist))
-                        (best, bestLevel, bestDist) = (i, level, d);
-                }
-            }
-
-            if (best >= 0)
-            {
-                if (claim) holders[best] = me;
-                return best;
+                if (claim) holders[free] = me;
+                return free;
             }
         }
 
@@ -504,6 +441,135 @@ public sealed class FurnitureRegistry : IHookHolder
         if (!canEvictYielding) return -1;
 
         return ClaimByEviction(world, me, faction, key, record, kind, owner, origin, rotation, nodes, use, holders, from, claim, machine);
+    }
+
+    /// <summary>
+    /// <see cref="HoldNode"/>'s first step: clears the nodes of holders that left, and the caller's own when it no longer uses it or may no longer
+    /// have it (a bed occupant keeps its node whatever the policy says), and counts the other holders and those among them that are not yielding
+    /// autonomous sitters. The node the caller keeps, else -1.
+    /// </summary>
+    int PruneHolders(
+        World world,
+        CharacterId me,
+        int faction,
+        string key,
+        string record,
+        FurnitureKind kind,
+        int owner,
+        Vector3 origin,
+        Quaternion rotation,
+        UseNode[] nodes,
+        FurnitureUse use,
+        bool flatOnNode,
+        Machine? machine,
+        CharacterId[] holders,
+        out int otherHolders,
+        out int nonYieldingOthers)
+    {
+        var table = world.Characters;
+        int own = -1;
+        otherHolders = 0;
+        nonYieldingOthers = 0;
+        for (int i = 0; i < holders.Length; i++)
+        {
+            var h = holders[i];
+            if (h.IsNone) continue;
+
+            if (!IsActiveUser(table, h, key, machine, kind, origin, rotation, nodes[i].At, flatOnNode, out int hSlot))
+            {
+                holders[i] = CharacterId.None;
+                continue;
+            }
+
+            if (h == me)
+            {
+                if (kind == FurnitureKind.Bed || AllowsNode(world, me, faction, key, record, kind, owner, use, i)) own = i;
+                else holders[i] = CharacterId.None;
+
+                continue;
+            }
+
+            otherHolders++;
+            if (!(kind == FurnitureKind.Seat && IsYieldingAiSeatHolder(table, hSlot, key, machine))) nonYieldingOthers++;
+        }
+
+        return own;
+    }
+
+    /// <summary>
+    /// <see cref="HoldNode"/>'s first choice under capacity: a free allowed node the character already physically stands, sits or lies on.
+    /// -1: none.
+    /// </summary>
+    int FreeNodeStoodOn(
+        World world,
+        CharacterId me,
+        int faction,
+        string key,
+        string record,
+        FurnitureKind kind,
+        int owner,
+        Vector3 origin,
+        Quaternion rotation,
+        UseNode[] nodes,
+        FurnitureUse use,
+        bool flatOnNode,
+        CharacterId[] holders,
+        Vector3 from)
+    {
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            if (!holders[i].IsNone) continue;
+            if (!AllowsNode(world, me, faction, key, record, kind, owner, use, i)) continue;
+            if (IsOnNode(origin, rotation, nodes[i].At, from, flatOnNode)) return i;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// <see cref="HoldNode"/>'s second choice under capacity: the free allowed node of the lowest priority, then the nearest to
+    /// <paramref name="from"/>; a bed's bad nodes are taken only when no other is left. -1: none.
+    /// </summary>
+    int BestFreeNode(
+        World world,
+        CharacterId me,
+        int faction,
+        string key,
+        string record,
+        FurnitureKind kind,
+        int owner,
+        Vector3 origin,
+        Quaternion rotation,
+        UseNode[] nodes,
+        FurnitureUse use,
+        CharacterId[] holders,
+        Vector3 from,
+        Fixture? bed)
+    {
+        bool skipBad = bed is { BadNodes.Count: > 0 };
+        int passes = skipBad ? 2 : 1;
+        int best = -1;
+        for (int pass = 0; pass < passes && best < 0; pass++)
+        {
+            int bestLevel = int.MaxValue;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!holders[i].IsNone || !AllowsNode(world, me, faction, key, record, kind, owner, use, i)
+                    || (skipBad && pass == 0 && FixtureRegistry.IsBadNode(bed!, i, world.GameHours)))
+                {
+                    continue;
+                }
+
+                var nodeAt = origin + Vector3.Transform(nodes[i].At, rotation);
+                float d = Vector3.DistanceSquared(nodeAt, from);
+                int level = PriorityOf(world, me, key, record, kind, owner, use, i);
+                if (level < bestLevel || (level == bestLevel && d < bestDist))
+                    (best, bestLevel, bestDist) = (i, level, d);
+            }
+        }
+
+        return best;
     }
 
     /// <summary>
