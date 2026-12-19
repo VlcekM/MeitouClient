@@ -51,6 +51,21 @@ sealed class ServerIdentity
     long _readAt;
 
     /// <summary>
+    /// The mode <c>--player-mode</c> asks for; null without it.
+    /// </summary>
+    readonly PlayerMode? _wanted;
+
+    /// <summary>
+    /// The world read last: until it ticks, the hub's command for <see cref="_wanted"/> is still to come.
+    /// </summary>
+    World? _world;
+
+    /// <summary>
+    /// The tick of <see cref="_world"/> at its first reading.
+    /// </summary>
+    long _firstTick;
+
+    /// <summary>
     /// The identity of the server <paramref name="options"/> start, with the mods of <paramref name="parity"/>; nobody plays yet.
     /// </summary>
     public ServerIdentity(GameOptions options, ModParityManifest parity)
@@ -59,7 +74,8 @@ sealed class ServerIdentity
         _name = name.Length > 0 ? name : DefaultName;
         _maxPlayers = options.MaxPlayers;
         _parity = parity;
-        _info = Describe(0, options.PlayerMode ?? PlayerMode.SharedCoop);
+        _wanted = options.PlayerMode;
+        _info = Describe(0, _wanted ?? PlayerMode.SharedCoop);
     }
 
     /// <summary>
@@ -75,7 +91,22 @@ sealed class ServerIdentity
         if (Stopwatch.GetElapsedTime(_readAt) < ReadEvery) return;
 
         _readAt = Stopwatch.GetTimestamp();
-        Volatile.Write(ref _info, Describe(hub.Players.Count(p => p.Connected), world.Players.Mode));
+        Volatile.Write(ref _info, Describe(hub.Players.Count(p => p.Connected), ModeOf(world)));
+    }
+
+    /// <summary>
+    /// The mode of <paramref name="world"/>; until the world ticks after its first reading, the mode <c>--player-mode</c> puts it in where the
+    /// world may change to it: the hub asks for it in its first frame and the next tick carries it out, so the server never names a mode it is
+    /// about to leave (the list service asks in that first second).
+    /// </summary>
+    PlayerMode ModeOf(World world)
+    {
+        if (!ReferenceEquals(world, _world)) (_world, _firstTick) = (world, world.Tick);
+
+        var mode = world.Players.Mode;
+        if (world.Tick != _firstTick || _wanted is not { } wanted) return mode;
+
+        return mode.MayBecome(wanted) ? wanted : mode;
     }
 
     /// <summary>

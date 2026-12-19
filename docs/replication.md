@@ -1883,7 +1883,9 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   sender gains nothing. A listener answers 8 questions a second per address and 256 over all (`QueryBudget`). TCP and Steam listeners have
   no question. No hub message is involved: the protocol version is unchanged.
 - **Identity** (`ServerIdentity`): every `--listen` UDP server answers, listed or not: its `--server-name` (cleaned, `Meitou server` without
-  one), `--max-players`, and the players and mode the frame thread reads once a second.
+  one), `--max-players`, and the players and mode the frame thread reads once a second. Until a world's first tick after the server took it,
+  the mode is the one `--player-mode` asks for where the world may change to it: the hub's mode command lands with that tick, and the list
+  service asks in that first second.
 - **Reader** (`ServerPing`): a plain UDP socket per question; the answer must come from the asked address with the nonce; the round trip is
   the ping. Texts are cleaned as they are read (`ServerText`): a name loses control, format, private-use and unassigned characters, runs of
   white space become one space, and it is cut to 48 characters; the Faithful list writes its `#` as `##`.
