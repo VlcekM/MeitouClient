@@ -188,6 +188,11 @@ public sealed record SeatView
     public IReadOnlyList<Factions.CoalitionInviteView> CoalitionInvites { get; init; } = [];
 
     /// <summary>
+    /// Pending coalition invitations the viewer's faction's coalition has sent.
+    /// </summary>
+    public IReadOnlyList<Factions.CoalitionInviteView> CoalitionInvitesSent { get; init; } = [];
+
+    /// <summary>
     /// Pending N-to-N war proposals involving the viewer's faction.
     /// </summary>
     public IReadOnlyList<Factions.WarProposalView> WarProposals { get; init; } = [];
@@ -223,6 +228,7 @@ public sealed record SeatView
             PeaceOffers = roster.Peace.Involving(faction.Index),
             CarryOffers = roster.CarryOffers.Involving(faction.Index),
             CoalitionInvites = roster.Coalitions.InvitesFor(faction.Index, tick),
+            CoalitionInvitesSent = roster.Coalitions.InvitesSentBy(faction.Index, tick),
             WarProposals = roster.Wars.ProposalsFor(faction.Index, tick),
             WarPeaceOffers = roster.Wars.PeaceOffersFor(faction.Index, tick),
             WarJoinRequests = roster.Wars.JoinRequestsFor(faction.Index, tick),

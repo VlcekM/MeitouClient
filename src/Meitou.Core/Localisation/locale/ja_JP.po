@@ -10973,3 +10973,15 @@ msgstr "スタック解除とクラン再スタート"
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
 msgstr "チャットで /unstuck と入力すると、選択中のキャラクターを地形や他プレイヤーの壁内拠点から最も近い安全な歩行可能地点へ移動できます。クランが全滅した場合ややり直したい場合は、ポーズメニューの「クラン再スタート」から新しく始められます。"
+
+msgid "Invited - withdraw invite"
+msgstr "招待済み - 招待を取り下げる"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "あなたの連合はこの派閥を招待しています。クリックすると招待を取り下げます。"
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "{1}への連合「{2}」の招待を取り下げました。"
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1}は連合「{2}」への招待を取り下げました。"

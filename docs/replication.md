@@ -437,7 +437,7 @@ is `[WireIgnore]`); `TryDecode(reader, seat, out command, out error)` reads one 
 the reason for anything that is not a command (no exception escapes). A key of 0 is a mod's command: a length and the bytes `ModCommands.Encode` makes, read by `ModCommands.TryDecode`
 with the same seat rule. Every built-in codec, and the codecs the hand-written ones use, is built when `CommandWire` first loads (a type that cannot be built fails there, naming the member), so none is built on an I/O thread. A command goes through `CommandWire`, not `WireCodecs.For<SimCommand>()` (the base is not registered).
 
-**Keys** (`CommandTable`, written out so a key never moves): built-in command keys are append-only (through key 267, including coalition, N-to-N war, tactical ping, and 4-tier site access commands on keys 252-267). The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
+**Keys** (`CommandTable`, written out so a key never moves): built-in command keys are append-only (through key 271, including coalition, N-to-N war, tactical ping, and 4-tier site access commands on keys 252-267 and the coalition invite withdrawal on 271). The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
 `SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 127 (1 byte), the rest 128 on (2 bytes).
 
 **Who may send what** (`CommandAccess`; a remote seat is only taken for `Seat`; every type is encodable whatever its access):
@@ -950,6 +950,7 @@ Version 63 adds per-job Haul to storage reach (`PermaJob.HaulReach`, `SetJobHaul
 Version 64 adds coalitions, N-to-N wars, four-tier access, coalition chat, live ally/coalition map pins, and tactical pings.
 Version 65 adds display-only mod clip drawn poses (`CharacterSnapshot.DrawnPose`).
 Version 66 adds `WorldRules.CarryUnstoredOutput` back.
+Version 67 adds a coalition's sent invitations (`SeatView.CoalitionInvitesSent`) and `CoalitionWithdrawInviteCommand` (271).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

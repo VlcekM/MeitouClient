@@ -10973,3 +10973,15 @@ msgstr "끼임 탈출 및 클랜 재시작"
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
 msgstr "채팅에 /unstuck을 입력하면 선택한 캐릭터를 지형이나 다른 플레이어의 성벽 전초기지에서 가장 가까운 안전한 이동 가능 지점으로 옮길 수 있습니다. 클랜이 전멸했거나 새로 시작하고 싶다면 일시정지 메뉴의 클랜 재시작을 사용하세요."
+
+msgid "Invited - withdraw invite"
+msgstr "초대함 - 초대 철회"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "당신의 연합이 이 세력을 초대했습니다. 클릭하면 초대를 철회합니다."
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "{1}에 대한 {2} 연합 초대를 철회했습니다."
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1}이(가) {2} 연합 초대를 철회했습니다."

@@ -124,7 +124,8 @@ sealed class DiplomacySection(PlayerInterface player)
     }
 
     /// <summary>
-    /// Adds coalition status or an Invite to coalition button when the viewer leads a coalition and <paramref name="other"/> can join.
+    /// Adds coalition status or, when the viewer leads a coalition and <paramref name="other"/> can join, an Invite to coalition button that reads
+    /// Invited - withdraw invite while the coalition's invitation to it is pending.
     /// </summary>
     static void AddCoalitionRow(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other)
     {
@@ -141,10 +142,23 @@ sealed class DiplomacySection(PlayerInterface player)
         if (ownCoal.LeadFaction != own || !ClanSection.LeadsFaction(snapshot)) return;
         if (CoalitionOf(snapshot, other) is not null || TreatyOf(snapshot, own, other) == FactionTreaty.War) return;
 
-        string action = ActionPrefix + "coal-invite:" + other.ToString(CultureInfo.InvariantCulture);
-        lines.Add(new(Loc.Tr("Coalition:"), Loc.Tr("Invite to coalition"), Action: action, ButtonWidth: 0.42f,
+        string id = other.ToString(CultureInfo.InvariantCulture);
+        if (CoalitionInvited(snapshot, other))
+        {
+            lines.Add(new(Loc.Tr("Coalition:"), Loc.Tr("Invited - withdraw invite"), Action: ActionPrefix + "coal-withdraw:" + id,
+                ButtonWidth: 0.55f, Tooltip: Loc.Tr("Your coalition has invited this faction. Click to withdraw the invitation.")));
+            return;
+        }
+
+        lines.Add(new(Loc.Tr("Coalition:"), Loc.Tr("Invite to coalition"), Action: ActionPrefix + "coal-invite:" + id, ButtonWidth: 0.55f,
             Tooltip: Loc.Tr("Invite this faction to join your coalition.")));
     }
+
+    /// <summary>
+    /// Whether the viewer's coalition has a pending invitation to <paramref name="other"/>.
+    /// </summary>
+    static bool CoalitionInvited(WorldSnapshot snapshot, int other) =>
+        snapshot.Viewer.CoalitionInvitesSent.Any(i => i.ToFaction == other && i.Expires > snapshot.Tick);
 
     /// <summary>
     /// The server's PvP zone, when it has one (<see cref="Meitou.Simulation.Session.WorldRules.PvpZone"/>).
@@ -703,6 +717,9 @@ sealed class DiplomacySection(PlayerInterface player)
                 return true;
             case "coal-invite":
                 player.Say(new CoalitionInviteCommand(faction) { Tick = tick });
+                return true;
+            case "coal-withdraw":
+                player.Say(new CoalitionWithdrawInviteCommand(faction) { Tick = tick });
                 return true;
             case "coal-accept":
                 player.Say(new CoalitionRespondCommand(faction, Accept: true) { Tick = tick });

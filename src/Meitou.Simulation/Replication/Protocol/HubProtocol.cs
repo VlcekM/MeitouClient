@@ -581,8 +581,10 @@ public static class HubProtocol
     /// Version 65: display-only mod clip drawn pose (<see cref="CharacterSnapshot.DrawnPose"/>).
     /// Version 66: the switch "Workers carry what no storage takes" back in the world rules
     /// (<see cref="Meitou.Simulation.Session.WorldRules.CarryUnstoredOutput"/>, #2910).
+    /// Version 67: a coalition's sent invitations and their withdrawal (<see cref="Player.SeatView.CoalitionInvitesSent"/>,
+    /// <see cref="Factions.CoalitionWithdrawInviteCommand"/>).
     /// </summary>
-    public const int Version = 66;
+    public const int Version = 67;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

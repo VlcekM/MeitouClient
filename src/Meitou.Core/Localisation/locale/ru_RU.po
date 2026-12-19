@@ -10981,3 +10981,15 @@ msgstr "Выход из застревания и перезапуск клан�
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
 msgstr "Введите /unstuck в чате, чтобы перенести выбранных персонажей из препятствия или чужого огороженного аванпоста на ближайшую безопасную точку. Если клан уничтожен или вы хотите начать заново, выберите «Перезапустить клан» в меню паузы."
+
+msgid "Invited - withdraw invite"
+msgstr "Приглашена - отозвать приглашение"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "Ваша коалиция пригласила эту фракцию. Нажмите, чтобы отозвать приглашение."
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "Приглашение {1} в коалицию {2} отозвано."
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1} отозвала приглашение в коалицию {2}."

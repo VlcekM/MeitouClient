@@ -42,6 +42,11 @@ public sealed record CoalitionCreateCommand(string Name) : CoalitionCommand;
 public sealed record CoalitionInviteCommand(int Faction) : CoalitionCommand;
 
 /// <summary>
+/// Withdraws the sender's coalition's pending invitation to human faction <paramref name="Faction"/> (coalition lead faction leaders only).
+/// </summary>
+public sealed record CoalitionWithdrawInviteCommand(int Faction) : CoalitionCommand;
+
+/// <summary>
 /// Accepts or declines an invitation to coalition <paramref name="CoalitionId"/> (leaders only).
 /// </summary>
 public sealed record CoalitionRespondCommand(int CoalitionId, bool Accept) : CoalitionCommand;

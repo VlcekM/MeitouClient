@@ -10977,3 +10977,15 @@ msgstr "Déblocage et redémarrage de clan"
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
 msgstr "Tapez /unstuck dans le chat pour déplacer les personnages sélectionnés hors du terrain ou d'un avant-poste muré adverse vers l'endroit praticable le plus proche. Si votre clan est décimé ou si vous voulez repartir à zéro, utilisez Redémarrer le clan dans le menu pause."
+
+msgid "Invited - withdraw invite"
+msgstr "Invitée - retirer l'invitation"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "Votre coalition a invité cette faction. Cliquez pour retirer l'invitation."
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "Invitation de {1} dans la coalition {2} retirée."
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1} a retiré l'invitation à la coalition {2}."

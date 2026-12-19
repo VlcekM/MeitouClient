@@ -11786,3 +11786,15 @@ msgstr "脱离卡死与重启氏族"
 
 msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
 msgstr "在聊天中输入 /unstuck 可将选中角色从地形或其他玩家的围墙据点移至最近的安全可行走位置。如果氏族覆灭或想重新开始，可在暂停菜单中使用“重启氏族”开启新旅程。"
+
+msgid "Invited - withdraw invite"
+msgstr "已邀请 - 撤回邀请"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "你的联军已邀请此派系。点击撤回邀请。"
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "已撤回对{1}加入联军“{2}”的邀请。"
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1}撤回了加入联军“{2}”的邀请。"

@@ -120,13 +120,29 @@ public sealed class CoalitionRegistry
     /// <summary>
     /// Pending invitations addressed to <paramref name="faction"/> that have not expired at <paramref name="tick"/>.
     /// </summary>
-    public List<CoalitionInviteView> InvitesFor(int faction, long tick)
+    public List<CoalitionInviteView> InvitesFor(int faction, long tick) => InviteViews(i => i.ToFaction == faction, tick);
+
+    /// <summary>
+    /// Pending invitations sent by <paramref name="faction"/>'s coalition (whichever member sent them) that have not expired at
+    /// <paramref name="tick"/>; none when it is in no coalition.
+    /// </summary>
+    public List<CoalitionInviteView> InvitesSentBy(int faction, long tick)
+    {
+        if (OfFaction(faction) is not { } coalition) return [];
+
+        return InviteViews(i => i.CoalitionId == coalition.Id, tick);
+    }
+
+    /// <summary>
+    /// Views of the pending invitations <paramref name="match"/> takes that have not expired at <paramref name="tick"/>.
+    /// </summary>
+    List<CoalitionInviteView> InviteViews(Func<CoalitionInvite, bool> match, long tick)
     {
         var list = new List<CoalitionInviteView>();
         for (int i = 0; i < _invites.Count; i++)
         {
             var inv = _invites[i];
-            if (inv.ToFaction == faction && inv.Expires > tick)
+            if (match(inv) && inv.Expires > tick)
                 list.Add(new(inv.CoalitionId, inv.CoalitionName, inv.FromFaction, inv.ToFaction, inv.Expires));
         }
 
@@ -252,6 +268,9 @@ public sealed class CoalitionRegistry
             case CoalitionInviteCommand invite:
                 Invite(world, data, own, invite.Faction);
                 break;
+            case CoalitionWithdrawInviteCommand withdraw:
+                WithdrawInvite(world, data, own, withdraw.Faction);
+                break;
             case CoalitionRespondCommand respond:
                 Respond(world, data, own, respond.CoalitionId, respond.Accept);
                 break;
@@ -325,18 +344,7 @@ public sealed class CoalitionRegistry
     /// </summary>
     void Invite(World world, PopulationData data, PlayerFaction own, int targetFaction)
     {
-        var coalition = OfFaction(own.Index);
-        if (coalition is null)
-        {
-            world.Post(own, Loc.Tr("Your faction is not in a coalition."));
-            return;
-        }
-
-        if (coalition.LeadFaction != own.Index)
-        {
-            world.Post(own, Loc.Tr("Only the coalition leader can invite factions."));
-            return;
-        }
+        if (LedCoalition(world, own) is not { } coalition) return;
 
         if (world.Players.Of(targetFaction) is not { Exists: true, Dissolved: false } target || target == own)
         {
@@ -374,6 +382,47 @@ public sealed class CoalitionRegistry
 
         world.Post(own, Loc.Tr("Invited {1} to coalition {2}.", Label(data, target), coalition.Name));
         world.Post(target, Loc.Tr("{1} invited you to join coalition {2}.", Label(data, own), coalition.Name));
+    }
+
+    /// <summary>
+    /// Withdraws <paramref name="own"/>'s coalition's pending invitation to <paramref name="targetFaction"/>.
+    /// </summary>
+    void WithdrawInvite(World world, PopulationData data, PlayerFaction own, int targetFaction)
+    {
+        if (LedCoalition(world, own) is not { } coalition) return;
+
+        int removed = _invites.RemoveAll(i => i.CoalitionId == coalition.Id && i.ToFaction == targetFaction && i.Expires > world.Tick);
+        if (removed == 0)
+        {
+            world.Post(own, Loc.Tr("That coalition invitation has expired."));
+            return;
+        }
+
+        if (world.Players.Of(targetFaction) is not { } target) return;
+
+        world.Post(own, Loc.Tr("Withdrew the invitation of {1} to coalition {2}.", Label(data, target), coalition.Name));
+        world.Post(target, Loc.Tr("{1} withdrew the invitation to coalition {2}.", Label(data, own), coalition.Name));
+    }
+
+    /// <summary>
+    /// The coalition <paramref name="own"/> leads; null, after telling it why, when it is in none or another faction leads it.
+    /// </summary>
+    Coalition? LedCoalition(World world, PlayerFaction own)
+    {
+        var coalition = OfFaction(own.Index);
+        if (coalition is null)
+        {
+            world.Post(own, Loc.Tr("Your faction is not in a coalition."));
+            return null;
+        }
+
+        if (coalition.LeadFaction != own.Index)
+        {
+            world.Post(own, Loc.Tr("Only the coalition leader can invite factions."));
+            return null;
+        }
+
+        return coalition;
     }
 
     /// <summary>
