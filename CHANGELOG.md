@@ -3,6 +3,28 @@
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
 notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
 
+## v0.36.0
+
+- Multiplayer: protocol 66, a server and its players all need 0.36.0
+- Multiplayer: coalitions with Coalition chat, N-to-N wars, four-tier access dropdowns, map pin filters, tactical pings and >50% boss loot claim
+- Multiplayer: 12-slide Clans onboarding guide in the expanded MOTD join window (trade, PvP, boss loot, property, chat/voice, rules, recovery)
+- Multiplayer: admin cheats for player-faction relations, clearing corpses/limbs, hiding player names and controlling NPCs
+- Rendering: linear lighting pipeline, normalised PBR/GGX highlights, AgX tone mapping, single exposure and moonlight/night ambient lighting
+- Rendering: analytic volumetric haze and sun halo (`Volumetric haze` switch) with an 8-band atmosphere LUT
+- Rendering: six toggleable water upgrades (animated optical caustics, physical wave opacity, GPU-flattened terrain puddles) and underwater camera view
+- Rendering: terrain-object blending (`Ground blend` switch from High) so sand and soil drift up the base of buildings, rocks and trunks
+- Rendering: character GI gathered on part-fixed surfels (no per-pixel blotches), GI bounce intensity/saturation sliders and flicker-free radiance cache
+- Rendering: full-view traced sun and grass shadows with light-through-grass coverage, isotropic penumbrae, daytime fires (`dayfires`) and lamp grass/specular shadows
+- Animation & characters: full-body procedural IK (`ik` switch) for humanoids and animals on slopes, plus original body height scaling so boots no longer sink
+- Physics: rigid-body decapitation physics so severed heads roll and settle naturally on flat ground and slopes
+- Performance & startup: fix ~4-minute NVIDIA first-start shader compile stall, hide characters/items in closed buildings (`closedinteriors`), plus GPU/CPU render optimizations
+- Gameplay & settings: bring back `Workers carry what no storage takes` (on by default, off in Faithful) (#2910); Faithful grass maps/range; run-only `--meitou`/`--faithful`
+- UI: up to 270 player-faction portraits drawn one per frame (#2809); Meitou UI stat tooltips (#2869), lifted queue drag-and-drop (#2817) and Dialogue log scroll-lock (#2925)
+- Multiplayer & Linux: join servers under Proton via bcrypt P-256 fallback (#2856); servers log taken ports and exit cleanly with code 8 (#2902)
+- Code mods & Lua: multi-user shared furniture (`FurnitureUse`, `IFurniturePolicy`), synced mod clips, shot sound hooks (#2727), secret mod text settings and mod task MP orders
+- Endorsed ports & Lua: endorse `Lost Property Barrel` and `Skill Level Up Info`; fix MoonSharp bare-local `for-in` bug and swapped `LimbState` enum
+- Bug fixes: 27 additional reported issues fixed across gameplay, AI, navmesh, rendering, UI and multiplayer (plus fresh weather on load/new game)
+
 ## v0.35.0
 
 - Multiplayer: protocol 63, a server and its players all need 0.35.0
