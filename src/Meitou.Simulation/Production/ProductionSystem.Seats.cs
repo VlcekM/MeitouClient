@@ -109,7 +109,7 @@ public sealed partial class ProductionSystem
     /// rests on it (<see cref="RestsOn"/>), or its operators (<see cref="OperatorsOf"/>), less <paramref name="own"/>, reach <paramref name="max"/>.
     /// One walk over the table for both, as a mod may ask it of many seats.
     /// </summary>
-    static bool SeatTaken(World world, BuildSite site, string seat, int except, int own, int max)
+    static bool SeatTaken(World world, BuildSite site, string seat, int except, int own, int max, bool checkResting = true)
     {
         var table = world.Characters;
         var dummy = DummyAt(world, seat);
@@ -119,7 +119,7 @@ public sealed partial class ProductionSystem
             if (!table.Next[i].Alive) continue;
 
             var cold = table.Cold(i);
-            if (i != except && RestsOn(in table.Next[i], cold, site)) return true;
+            if (checkResting && i != except && RestsOn(in table.Next[i], cold, site)) return true;
             if (cold is not null && Operates(in table.Next[i], cold, seat, dummy, m: null)) operators++;
         }
 
@@ -144,11 +144,10 @@ public sealed partial class ProductionSystem
         // Another rests there (the AI's sitters too), or sitters reach capacity (1 for unregistered seats since the act-out only has the seat's
         // origin; up to MaxOperators and an allowed free node for a seat registered in World.Furniture).
         var data = Data(site.Record)!;
-        bool shared = world.Furniture.HasRegistered && world.Furniture.UseOf(site.Record) is not null
-            && world.Furniture.NodesOf(_db, site.Record).Length > 0;
+        bool shared = world.Furniture.IsSharedSeat(site.Record);
         int max = shared ? data.MaxOperators : 1;
         int own = cold.OperateSite == seat ? 1 : 0;
-        if (SeatTaken(world, site, seat, slot, own, max)) return SeatAnswer.Taken;
+        if (SeatTaken(world, site, seat, slot, own, max, checkResting: !shared)) return SeatAnswer.Taken;
         if (shared && !HasSeatSpot(world, slot, site, data)) return SeatAnswer.Taken;
 
         return ShutTo(world, slot, site.Position) ? SeatAnswer.ShutOut : SeatAnswer.Seated;
@@ -177,7 +176,13 @@ public sealed partial class ProductionSystem
         if (there && cold.Running is { } running && running.Row == row && running.Runs(CharacterTask.Operate)) return SeatAnswer.Seated;
 
         if (TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Operate, row, source) { Site = seat }) == StartResult.Started)
-            return SeatAnswer.Seated;
+        {
+            if (world.Characters.Next[slot].Task == (byte)CharacterTask.Operate && cold.OperateSite == seat)
+                return SeatAnswer.Seated;
+
+            Refused(world, slot, seat, row, SeatAnswer.Taken);
+            return SeatAnswer.Taken;
+        }
 
         Refused(world, slot, seat, row, SeatAnswer.Unable);
         return SeatAnswer.Unable;

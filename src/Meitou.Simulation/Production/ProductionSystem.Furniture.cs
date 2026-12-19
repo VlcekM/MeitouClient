@@ -72,7 +72,7 @@ public sealed partial class ProductionSystem
 
         var kind = FurnitureKindOf(m);
         return world.Furniture.HasNodeFor(world, slot, site.Id, site.Record, kind, site.Owner, site.Position, site.Rotation, nodes, use,
-            m.Data.MaxOperators, flatOnNode: kind != FurnitureKind.Seat, machine: m);
+            m.Data.MaxOperators, flatOnNode: kind != FurnitureKind.Seat, machine: m, excludeYieldingAi: kind == FurnitureKind.Seat);
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ public sealed partial class ProductionSystem
         if (nodes.Length == 0) return true;
 
         return world.Furniture.HasNodeFor(world, slot, site.Id, site.Record, FurnitureKind.Seat, site.Owner, site.Position, site.Rotation, nodes, use,
-            data.MaxOperators, flatOnNode: false, machine: world.Machines.Find(site.Id));
+            data.MaxOperators, flatOnNode: false, machine: world.Machines.Find(site.Id), excludeYieldingAi: true);
     }
 
     /// <summary>
@@ -107,17 +107,18 @@ public sealed partial class ProductionSystem
         registered = true;
         var kind = FurnitureKindOf(m);
         int node = world.Furniture.HoldNode(world, slot, site.Id, site.Record, kind, site.Owner, site.Position, site.Rotation, nodes, use,
-            m.Data.MaxOperators, flatOnNode: kind != FurnitureKind.Seat, claim: claim, machine: m);
+            m.Data.MaxOperators, flatOnNode: kind != FurnitureKind.Seat, claim: claim, machine: m, excludeYieldingAi: kind == FurnitureKind.Seat);
         if (node < 0) return false;
 
-        var worldNode = site.Position + Vector3.Transform(nodes[node].At, site.Rotation);
         if (kind == FurnitureKind.Seat)
         {
-            float baseYaw = use.Node(node).FaceNode ? TownBuildings.YawOf(site.Rotation) : SeatFacing(world, site, m);
-            float yaw = MathF.IEEERemainder(baseYaw + nodes[node].Yaw, MathF.Tau);
-            spot = new WorkSpot(worldNode, yaw, node, use, kind);
+            var (seatPos, seatYaw) = FurnitureRegistry.SeatNodePose(site.Position, site.Rotation, TownBuildings.YawOf(site.Rotation),
+                SeatFacing(world, site, m), in nodes[node], use.Node(node));
+            spot = new WorkSpot(seatPos, seatYaw, node, use, kind);
             return true;
         }
+
+        var worldNode = site.Position + Vector3.Transform(nodes[node].At, site.Rotation);
 
         var stand = new Vector3(worldNode.X, SpotHeight(world, site, worldNode), worldNode.Z);
         float workYaw = use.Node(node).FaceNode
@@ -289,22 +290,42 @@ public sealed partial class ProductionSystem
         }
 
         string id = CanonicalSiteId(world, siteId);
-        if (Site(world, id) is not { } site || world.Machines.Find(id) is not { } m) return;
+        if (Site(world, id) is not { } site) return;
 
-        bool registered = world.Furniture.HasRegistered && UsesFurnitureSpots(m) && world.Furniture.UseOf(site.Record) is not null;
+        var m = world.Machines.Find(id);
+        bool sharedSeat = world.Furniture.IsSharedSeat(site.Record);
+        if (m is null && !sharedSeat) return;
+
+        bool registered = m is not null && world.Furniture.HasRegistered && UsesFurnitureSpots(m) && world.Furniture.UseOf(site.Record) is not null;
         for (int s = 0; s < table.HighWater; s++)
         {
             ref readonly var n = ref table.Next[s];
-            if (!n.Alive || n.Task != (byte)CharacterTask.Operate) continue;
-            if (table.Cold(s) is not { } cold || !OperatesAt(cold, id, m)) continue;
+            if (!n.Alive) continue;
+            if (table.Cold(s) is not { } cold) continue;
 
-            var charId = table.IdOf(s);
-            WorkSpot spot = default;
-            bool hasSpot = registered && TryOwnSpot(world, s, site, m, out spot, out _, claim: false);
-            int node = hasSpot ? spot.Node : registered ? world.Furniture.HeldNodeOf(id, charId) : -1;
-            bool arrived = cold.HaulSite is null
-                && (hasSpot ? AtWork(world, s, in n, cold, site, m, in spot) : !registered && AtSiteCached(world, s, in n, site, m));
-            users.Add(new FurnitureUser(charId, node, arrived));
+            if (m is not null && n.Task == (byte)CharacterTask.Operate && OperatesAt(cold, id, m))
+            {
+                var charId = table.IdOf(s);
+                WorkSpot spot = default;
+                bool hasSpot = registered && TryOwnSpot(world, s, site, m, out spot, out _, claim: false);
+                int node = hasSpot ? spot.Node : registered ? world.Furniture.HeldNodeOf(id, charId) : -1;
+                bool arrived = cold.HaulSite is null
+                    && (hasSpot ? AtWork(world, s, in n, cold, site, m, in spot) : !registered && AtSiteCached(world, s, in n, site, m));
+                users.Add(new FurnitureUser(charId, node, arrived));
+                continue;
+            }
+
+            if (sharedSeat && FurnitureRegistry.IsRestingCandidate(cold))
+            {
+                var mind = cold.Ai!;
+                SharedSeatHold? held = mind.SeatHold?.Key == id ? mind.SeatHold : mind.SitHold?.Key == id ? mind.SitHold : null;
+                if (held is not { } h) continue;
+
+                var charId = table.IdOf(s);
+                if (world.Furniture.HeldNodeOf(id, charId) != h.Node) continue;
+
+                users.Add(new FurnitureUser(charId, h.Node, AiSystem.IsSeatedAt(in n, mind, h.Position)));
+            }
         }
     }
 }

@@ -1459,12 +1459,7 @@ public sealed partial class FixtureRegistry
     {
         if (!_byBuilding.Remove(buildingInstance, out var list)) return;
         _buildings.Remove(buildingInstance);
-        if (world is not null && world.Furniture.HasRegistered)
-        {
-            foreach (var (seatId, seat) in _seatSpots)
-                if (seat.Building == buildingInstance) world.Furniture.Forget(seatId);
-        }
-        RemoveSeats(buildingInstance);
+        RemoveSeats(world, buildingInstance);
         foreach (var f in list)
         {
             world?.Furniture.Forget(f.Id);
