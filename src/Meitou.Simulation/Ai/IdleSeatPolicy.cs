@@ -64,6 +64,7 @@ sealed class IdleSeatPolicy : IHookHolder
         _modOperators.Clear();
         bool sharedSeats = world.Furniture.HasSharedSeats;
         if (world.Machines.Count == 0 && !sharedSeats) return;
+
         var table = world.Characters;
         for (int i = 0; i < table.HighWater; i++)
         {

@@ -3443,12 +3443,6 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     static bool StandsAtTable(Blackboard board, TaskType type) => type == TaskType.RelaxInTownPackage && board.Home is { IsOutdoorTable: true };
 
     /// <summary>
-    /// Walks to a claimed seat or node; true once there: on its chair already (moved onto it by <see cref="ActSeated"/>, off the floor point the
-    /// walk ended at), else at the spot. A chair is a building target, so a walk that ended short of it is no arrival: it must end within the
-    /// seat's <c>use range</c> and on its floor (docs/game/ai-tasks.md "Chairs"), else it counts as a failed walk; before, a walk that ended on the
-    /// floor above sat it down through the floor (#2024).
-    /// </summary>
-    /// <summary>
     /// Whether an autonomous AI sitter is physically resting on <paramref name="seatAt"/> (the one arrival test shared by <see cref="AtSeat"/> and
     /// <see cref="Production.ProductionSystem.FurnitureUsers"/>).
     /// </summary>
@@ -3457,6 +3451,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         && Vector2.DistanceSquared(Flat(n.Position), Flat(seatAt)) < 1
         && MathF.Abs(n.Position.Y - seatAt.Y) <= FloorSlack;
 
+    /// <summary>
+    /// Walks to a claimed seat or node; true once there: on its chair already (moved onto it by <see cref="ActSeated"/>, off the floor point the
+    /// walk ended at), else at the spot. A chair is a building target, so a walk that ended short of it is no arrival: it must end within the
+    /// seat's <c>use range</c> and on its floor (docs/game/ai-tasks.md "Chairs"), else it counts as a failed walk; before, a walk that ended on the
+    /// floor above sat it down through the floor (#2024).
+    /// </summary>
     bool AtSeat(World world, int slot, AiMind mind, HomeSpot seat, Vector3 seatAt, bool chair)
     {
         ref var n = ref world.Characters.Next[slot];

@@ -454,6 +454,18 @@ public sealed class Blackboard
     public HashSet<int> UnpoweredSeats { get; } = [];
 
     /// <summary>
+    /// Drops member <paramref name="slot"/>'s home or bar seat claim with its building and its staying-home and unpowered marks: the one place that
+    /// removes a <see cref="SeatClaims"/> entry with what hangs off it.
+    /// </summary>
+    internal void DropSeatClaim(int slot)
+    {
+        SeatClaims.Remove(slot);
+        SeatClaimBuildings.Remove(slot);
+        StaySeatClaims.Remove(slot);
+        UnpoweredSeats.Remove(slot);
+    }
+
+    /// <summary>
     /// The furniture each member sitting around (275) claimed (a seat of <see cref="TownBuilding.SeatAt"/> numbering, in any building the finder
     /// allows), as the last serial step found it (derived, not hashed).
     /// </summary>

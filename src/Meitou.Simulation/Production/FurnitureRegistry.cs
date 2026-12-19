@@ -500,11 +500,35 @@ public sealed class FurnitureRegistry : IHookHolder
             }
         }
 
-        // All free spots full or disallowed: an explicit order on a shared seat may displace one yielding autonomous player-outpost sitter.
-        // Pick the best allowed node among free nodes and yielding-AI nodes; if the chosen node is free (capacity full because a yielding AI sits
-        // on a different node), evict one yielding AI holder to stay within maxUsers.
+        // All free spots full or disallowed: an explicit sitter on a shared seat may displace one yielding autonomous player-outpost sitter.
         if (!canEvictYielding) return -1;
 
+        return ClaimByEviction(world, me, faction, key, record, kind, owner, origin, rotation, nodes, use, holders, from, claim, machine);
+    }
+
+    /// <summary>
+    /// <see cref="HoldNode"/>'s last step on a full shared seat: picks the best allowed node among the free ones and those of yielding autonomous
+    /// sitters (<see cref="IsYieldingAiSeatHolder"/>); when the chosen node is free (the seat is full because a yielding sitter holds another node),
+    /// the first yielding sitter found is put off instead, to stay within the seat's users. -1: no such node.
+    /// </summary>
+    int ClaimByEviction(
+        World world,
+        CharacterId me,
+        int faction,
+        string key,
+        string record,
+        FurnitureKind kind,
+        int owner,
+        Vector3 origin,
+        Quaternion rotation,
+        UseNode[] nodes,
+        FurnitureUse use,
+        CharacterId[] holders,
+        Vector3 from,
+        bool claim,
+        Machine? machine)
+    {
+        var table = world.Characters;
         int chosenNode = -1;
         int chosenEvictSlot = -1;
         int chosenLevel = int.MaxValue;
@@ -538,7 +562,7 @@ public sealed class FurnitureRegistry : IHookHolder
 
         if (claim)
         {
-            EvictYieldingAi(world, evictSlot, key);
+            Ai.TownPlaceClaims.EvictFromSeat(world, evictSlot, key);
             if (evictNode != chosenNode) holders[evictNode] = CharacterId.None;
             holders[chosenNode] = me;
         }
@@ -635,45 +659,72 @@ public sealed class FurnitureRegistry : IHookHolder
         // No holder array seeded yet: check capacity for unseeded shared seats (post-load resting townspeople and active operators).
         if (kind == FurnitureKind.Seat)
         {
-            const int stackLimit = 64;
-            Span<bool> takenNodes = nodes.Length <= stackLimit ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
-            int otherCount = 0;
-            for (int s = 0; s < table.HighWater; s++)
-            {
-                ref readonly var n = ref table.Next[s];
-                if (!n.Alive || s == slot) continue;
-                var c = table.Cold(s);
-                if (c is null) continue;
-
-                bool operates = n.Task == (byte)CharacterTask.Operate
-                    && (machine is not null ? ProductionSystem.OperatesAt(c, key, machine) : c.OperateSite == key);
-                bool rests = !operates && n.Task == (byte)CharacterTask.Rest && IsRestingCandidate(c)
-                    && !(excludeYieldingAi && Ai.SquadAutonomy.YieldsSeat(c.Ai!));
-                if (!operates && !rests) continue;
-
-                bool matchedNode = false;
-                for (int i = 0; i < nodes.Length; i++)
-                {
-                    if (!takenNodes[i] && IsOnNode(origin, rotation, nodes[i].At, n.Position, flatOnNode))
-                    {
-                        takenNodes[i] = true;
-                        matchedNode = true;
-                        break;
-                    }
-                }
-
-                if (operates || matchedNode) otherCount++;
-            }
-
-            if (otherCount >= maxUsers) return false;
-            for (int i = 0; i < nodes.Length; i++)
-                if (!takenNodes[i] && AllowsNode(world, me, faction, key, record, kind, owner, use, i)) return true;
-
-            return false;
+            return UnseededSeatHasNode(world, slot, faction, key, record, owner, origin, rotation, nodes, use, maxUsers, flatOnNode, machine,
+                excludeYieldingAi);
         }
 
         for (int i = 0; i < nodes.Length; i++)
             if (AllowsNode(world, me, faction, key, record, kind, owner, use, i)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="HasNodeFor"/> on a shared seat no one holds a node of yet (after a load): counts the characters operating it and those resting on
+    /// one of its nodes (yielding autonomous sitters left out with <paramref name="excludeYieldingAi"/>), then looks for an allowed node none of them
+    /// sits on. Read-only, so safe from parallel searches.
+    /// </summary>
+    bool UnseededSeatHasNode(
+        World world,
+        int slot,
+        int faction,
+        string key,
+        string record,
+        int owner,
+        Vector3 origin,
+        Quaternion rotation,
+        UseNode[] nodes,
+        FurnitureUse use,
+        int maxUsers,
+        bool flatOnNode,
+        Machine? machine,
+        bool excludeYieldingAi)
+    {
+        var table = world.Characters;
+        var me = table.IdOf(slot);
+
+        const int stackLimit = 64;
+        Span<bool> takenNodes = nodes.Length <= stackLimit ? stackalloc bool[nodes.Length] : new bool[nodes.Length];
+        int otherCount = 0;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            ref readonly var n = ref table.Next[s];
+            if (!n.Alive || s == slot) continue;
+            var c = table.Cold(s);
+            if (c is null) continue;
+
+            bool operates = OperatesHere(in n, c, key, machine);
+            bool rests = !operates && n.Task == (byte)CharacterTask.Rest && IsRestingCandidate(c)
+                && !(excludeYieldingAi && Ai.SquadAutonomy.YieldsSeat(c.Ai!));
+            if (!operates && !rests) continue;
+
+            bool matchedNode = false;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (!takenNodes[i] && IsOnNode(origin, rotation, nodes[i].At, n.Position, flatOnNode))
+                {
+                    takenNodes[i] = true;
+                    matchedNode = true;
+                    break;
+                }
+            }
+
+            if (operates || matchedNode) otherCount++;
+        }
+
+        if (otherCount >= maxUsers) return false;
+        for (int i = 0; i < nodes.Length; i++)
+            if (!takenNodes[i] && AllowsNode(world, me, faction, key, record, FurnitureKind.Seat, owner, use, i)) return true;
 
         return false;
     }
@@ -776,44 +827,25 @@ public sealed class FurnitureRegistry : IHookHolder
         cold is { Ai: { SeatUnreachable: false }, IsImprisoned: false, InSomething: HeldState.None, Medical.Incapacitated: not true }
         && cold.CarriedBy.IsNone;
 
+    /// <summary>
+    /// Whether the holder at <paramref name="slot"/> of seat <paramref name="key"/> is an autonomous sitter whose squad yields seats
+    /// (<see cref="Ai.SquadAutonomy.YieldsSeat"/>), so an explicit sitter may put it off; one running an explicit operate task there is not.
+    /// </summary>
     static bool IsYieldingAiSeatHolder(CharacterTable table, int slot, string key, Machine? machine)
     {
         if ((uint)slot >= (uint)table.HighWater || !table.Next[slot].Alive) return false;
         var cold = table.Cold(slot);
         if (cold?.Ai is not { } mind || !Ai.SquadAutonomy.YieldsSeat(mind)) return false;
 
-        // If the character is actually running an explicit Operate task here, it is not an autonomous yielding sitter.
-        if (table.Next[slot].Task == (byte)CharacterTask.Operate
-            && (machine is not null ? ProductionSystem.OperatesAt(cold, key, machine) : cold.OperateSite == key))
-            return false;
-
-        return true;
+        return !OperatesHere(in table.Next[slot], cold, key, machine);
     }
 
-    static void EvictYieldingAi(World world, int slot, string key)
-    {
-        if ((uint)slot >= (uint)world.Characters.HighWater || world.Characters.Cold(slot) is not { Ai: { } mind } cold) return;
-
-        bool wasSit = mind.SitHold?.Key == key;
-        bool wasSeat = mind.SeatHold?.Key == key;
-        if (wasSit) mind.SitHold = null;
-        if (wasSeat) mind.SeatHold = null;
-        if (mind.Squad?.Ai is { } board)
-        {
-            if (wasSit) board.SitClaims.Remove(slot);
-            if (wasSeat)
-            {
-                board.SeatClaims.Remove(slot);
-                board.SeatClaimBuildings.Remove(slot);
-                board.StaySeatClaims.Remove(slot);
-                board.UnpoweredSeats.Remove(slot);
-            }
-        }
-
-        ClearSeatClipStart(in world.Characters.Next[slot], cold);
-        if (wasSit) Ai.AiSystem.AbandonSeat(world, slot, sitting: true);
-        if (wasSeat) Ai.AiSystem.AbandonSeat(world, slot, sitting: false);
-    }
+    /// <summary>
+    /// Whether the character runs an operate task at <paramref name="key"/> (on <paramref name="machine"/> when it is one, else by its operate site):
+    /// the one test of an explicit user for the holder checks.
+    /// </summary>
+    static bool OperatesHere(in CharacterHot n, CharacterCold cold, string key, Machine? machine) =>
+        n.Task == (byte)CharacterTask.Operate && (machine is not null ? ProductionSystem.OperatesAt(cold, key, machine) : cold.OperateSite == key);
 
     static bool IsActiveUser(CharacterTable table, CharacterId id, string key, Machine? machine, FurnitureKind kind, Vector3 origin,
         Quaternion rotation, Vector3 localNode, bool flatOnNode, out int slot)
@@ -827,8 +859,7 @@ public sealed class FurnitureRegistry : IHookHolder
         if (kind == FurnitureKind.Bed)
             return cold.InSomething == HeldState.Bed && cold.InWhat == key;
 
-        if (table.Next[slot].Task == (byte)CharacterTask.Operate)
-            return machine is not null ? ProductionSystem.OperatesAt(cold, key, machine) : cold.OperateSite == key;
+        if (table.Next[slot].Task == (byte)CharacterTask.Operate) return OperatesHere(in table.Next[slot], cold, key, machine);
 
         if (kind == FurnitureKind.Seat && IsRestingCandidate(cold))
         {

@@ -158,7 +158,8 @@ public sealed partial class ProductionSystem
     /// "Seats"): when <see cref="CanSit"/> answers <see cref="SeatAnswer.Seated"/>, the operate task starts through <see cref="TaskStart.Start"/> as
     /// row <paramref name="row"/> (a code mod's, from <see cref="SimulationExtensions.FirstModCode"/> up) from <paramref name="source"/>, so the
     /// character walks there and sits on the seat's origin facing its way; one already on that seat on that row is left as it is. Any other answer
-    /// changes nothing and is logged once per row, seat and answer.
+    /// is logged once per row, seat and answer and changes nothing, except <see cref="SeatAnswer.Taken"/> when the started task found no node left on
+    /// a registered seat: the character's previous task has then already ended.
     /// </summary>
     public SeatAnswer SitOn(World world, int slot, string seat, TaskType row, TaskSource source)
     {

@@ -93,6 +93,10 @@ public sealed partial class FixtureRegistry
         return null;
     }
 
+    /// <summary>
+    /// The seat ids of <paramref name="building"/>'s seats in <see cref="TownBuilding.SeatAt"/> order, numbered as registration numbers them
+    /// (null for a spot that is no registerable seat): the cache entry of <see cref="SeatKeysByBuilding"/>.
+    /// </summary>
     static string?[] BuildSeatKeys(TownBuilding building)
     {
         var keys = new string?[building.SeatCount];

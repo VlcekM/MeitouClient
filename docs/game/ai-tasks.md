@@ -1940,8 +1940,8 @@ passing false: the failed flag's handler `FUN_14050d080`, `underMeleeAttack` `FU
   sitter claims its own `NODE_USE` spot through `World.Furniture` up to `max operators` (respecting priority, `Private`, `FaceNode`, per-node clips,
   and any `IFurniturePolicy`), keeps it, and shares a clip clock. This covers the Use order, jobs, implicit sitting, `CanSit` / `SitOn`, and
   autonomous town sitting (`RelaxInTownPackage`, `StayInHome`, `SitAround`, and `SitOnThrone`, alongside `IIdleSeatFilter`): autonomous townspeople
-  and explicit sitters share free nodes on the same registered bench, and on a full player-outpost bench an explicit order displaces one yielding
-  autonomous player-outpost sitter rather than taking the whole bench. Unregistered seats keep the original one-sitter rule; `TownPlaceClaims.Operated`
+  and explicit sitters share free nodes on the same registered bench, and on a full player-outpost bench any explicit sitter (an order, a job,
+  implicit sitting, `SitOn`) displaces one yielding autonomous player-outpost sitter rather than taking the whole bench. Unregistered seats keep the original one-sitter rule; `TownPlaceClaims.Operated`
   checks up to `World.Furniture.SharedSeatReach` (0 when no seat is registered) for unregistered seats.
 - Reaching a seat (**Verified**, `FUN_1405a2450`: a target that is not a point, hand type 0xb, goes to `AI::isWithinChoppingRange` `FUN_14059c6d0`):
   the seat is a building target, so the finished-path shortcut of a point target does not apply. The sitter arrives within the seat's reach
