@@ -10,7 +10,7 @@ Faithful: flat surface and game shading/reflection rules. Its quad round the eye
 whose lines lie at ±2^-k of the half side (k 0 to 20, `FaithfulLattice`), so no cell is wider than its distance from the eye. **Observed** (#2664, an
 AMD integrated GPU at 1280x720, Faithful water, no reflection): drawn as four corners, the water's normal map showed in screen-aligned blocks about
 16 pixels wide from the shore to the horizon. Meitou: camera-centred polar grid,
-default 1024 segments (a vertex every 0.6 % of its distance from the eye, about 8 pixels at 1080p; 256 was 30); `--water-grid 256` reduces geometry with visible quality differences (Graphics > World > Water: "Water grid segments" and "Water wave resolution", read at start-up). The waves a vertex carries are those its spacing can hold, so their shape at a world point depends on the eye's distance: **Observed** (an open beach, paused, the same moment with 256 and 1024 segments): at 256 the swell 150 to 300 units out was long smooth crests where 1024 draws the choppy waves, and breakers' crests changed shape as the camera moved (the user). The rings are spaced for the eye's height over
+default 1024 segments (a vertex every 0.6 % of its distance from the eye, about 8 pixels at 1080p; 256 was 30); `--water-grid 256` reduces geometry with visible quality differences (Graphics > Water: "Water grid segments" and "Water wave resolution", 128 or 256, read at start-up; like the wave scale, shown only while the water is Meitou). The waves a vertex carries are those its spacing can hold, so their shape at a world point depends on the eye's distance: **Observed** (an open beach, paused, the same moment with 256 and 1024 segments): at 256 the swell 150 to 300 units out was long smooth crests where 1024 draws the choppy waves, and breakers' crests changed shape as the camera moved (the user). The rings are spaced for the eye's height over
 the highest the surface reaches (h, `GridHeight`; 0 within it): grid radius r lies r − h²/4r from the eye's foot (those within h/2 meet there), so
 the spacing is the step times sqrt(radius² + h²), the distance to the eye h above (the vertex stage's `spacing`, which picks the waves a vertex
 carries). The grid's triangles are drawn in bands of 8 ring pairs (5 % of their distance deep) from the outer rings in, in a band its 16 slices
@@ -56,7 +56,10 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   tiles away); both times the open-water scale, and both fading out over the last of the depth (none in 0.5 units of water, all from 6). No crest glow: the swell passes its fixed heights over whole stretches of sea (**Observed**: pale blotches from above).
 - The sea's wind is capped at 12.3 m/s (`WindWaveMaps.MaxSeaWind`, Beaufort force 6, a significant height of about 3 m): the weather's
   wind goes to 20 m/s, which over this period is a storm's 6 m sea.
-- `MEITOU_SEA_SCALE` (k, 0.1 to 10, `WaveSet.SeaScale`): a sea k times as high as the weather's, for storms the game's weather never blows.
+- Wave scale (k, the Graphics > Water setting `Water wave scale x (Meitou)`, 0 to 10 in tenths, 1 by default and at every preset, the look's;
+  `WaveSet.SeaScale`): a sea k times as high as the weather's, from still water (0) to storms the game's weather never blows. It applies live: the
+  sea's wind follows the new value at its usual rate (k^(1/1.46) times faster above 1, never slower). The shore waves' calm-day size is
+  scaled by k below 1 (eased over about ten seconds), so at 0 there are no breakers, run-up or wet band, only the normal maps' ripples.
   The sea's wind (cap included) is scaled by k^(1/1.46), the wind that makes the waves k times higher, so their lengths, periods and foam
   are the table's for that force; past force 12 (40 m/s) and below 1.5 m/s the amplitude makes up the rest. A sea made higher (k over 1) grows to
   its height away from the coast (`WaterRenderer.SeaGrowth`): k^0.3 of the weather's height up to 600 units off the shore

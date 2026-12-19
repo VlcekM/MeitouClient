@@ -355,8 +355,8 @@ sealed class LookPresets(SettingsMenu menu)
         if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure") || S("Bloom") || S("Depth of field") || S("Vignette")
             || S("Film grain") || S("Letterbox")) return "Colour";
 
-        if (label.Contains("clarity", StringComparison.Ordinal) || label.Contains("see-through", StringComparison.Ordinal))
-            return "Water";
+        if (label.Contains("clarity", StringComparison.Ordinal) || label.Contains("see-through", StringComparison.Ordinal)
+            || label == WorldFrame.WaveScaleSlider) return "Water";
 
         return IsDistanceSlider(label) ? "Distances" : "Detail";
     }

@@ -460,6 +460,7 @@ static partial class WorldFrame
         WaterClaritySlider = "Water clarity x (Meitou)",
         FarWaterClaritySlider = "Far water clarity (Meitou)",
         WaterClearDistanceSlider = "Water see-through distance (Meitou, game 4000)",
+        WaveScaleSlider = "Water wave scale x (Meitou)",
         TerrainErrorSlider = "Terrain detail: error px (less = finer)",
         GroundReliefDepthSlider = "Ground relief depth (cm, typical ground)",
         GroundDisplaceDistanceSlider = "Ground displacement distance (m)",
@@ -913,8 +914,16 @@ static partial class WorldFrame
                 Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
             sliders.Add(new Slider(WaterClearDistanceSlider, 1000, 100000, () => water.ClearDistance,
                 v => water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
+            sliders.Add(WaveScale());
         }
     }
+
+    /// <summary>
+    /// How rough the Meitou water's sea is (<see cref="WaveSet.SeaScale"/>, in tenths): read every frame, the sea eases over to a new value.
+    /// Also the Metal panel's.
+    /// </summary>
+    internal static Slider WaveScale() => new(WaveScaleSlider, 0, WaveSet.MaxSeaScale, () => WaveSet.SeaScale,
+        v => WaveSet.SeaScale = MathF.Round(v * 10) / 10, "0.0", Step: 0.1f);
 
     /// <summary>
     /// The haze distance row (<c>--fog</c>): the options' value goes to every frame's draw. Also the Metal panel's.

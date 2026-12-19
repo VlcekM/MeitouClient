@@ -23,6 +23,16 @@ public sealed class WaveSet
     public const float BreakerPeriod = 8;
 
     /// <summary>
+    /// The largest <see cref="SeaScale"/>.
+    /// </summary>
+    internal const float MaxSeaScale = 10;
+
+    /// <summary>
+    /// See <see cref="SeaScale"/>.
+    /// </summary>
+    static float s_seaScale = 1;
+
+    /// <summary>
     /// The game hours of the last <see cref="Step"/> (null: none yet, the next takes its values at once).
     /// </summary>
     double? _lastHours;
@@ -31,6 +41,11 @@ public sealed class WaveSet
     /// The smoothed wind factor.
     /// </summary>
     float _wind;
+
+    /// <summary>
+    /// The shore waves' share of their size that a <see cref="SeaScale"/> under 1 leaves, eased to it as the wind is (1 at a scale of 1 or more).
+    /// </summary>
+    float _calm = 1;
 
     /// <summary>
     /// The shore waves' clock wraps here: 4096 sets of seven waves, so a wave's number (mod 4096, the shader's per-wave noise) and its set do not
@@ -55,29 +70,22 @@ public sealed class WaveSet
     public static float WindFactor(float windSpeed) => Math.Clamp(windSpeed / 60f, 0f, 1.5f);
 
     /// <summary>
-    /// How much higher the sea is than the weather makes it, from <c>MEITOU_SEA_SCALE</c> (0.1 to 10, clamped; 1 when unset or not a number):
-    /// a storm's sea, which the game's weather never blows. The wind waves get the wind that makes them that high (<see cref="WindWaveMaps"/>)
-    /// and a higher sea grows to it away from the coast (<c>seaScales</c> in the water's shaders); the shore waves are sized by the sea as
-    /// it stands at the coast (<see cref="Step(double, Vector2, float, float)"/>). Read once at start-up.
+    /// How much higher the sea is than the weather makes it (the Graphics > Water setting <c>WorldFrame.WaveScaleSlider</c>, 0 to 10, clamped;
+    /// 1 by default): 0 still water, below 1 a calmer sea, above it a storm's, which the game's weather never blows. The wind waves get the wind
+    /// that makes them that high (<see cref="WindWaveMaps"/>) and a higher sea grows to it away from the coast (<c>seaScales</c> in the water's
+    /// shaders); the shore waves are sized by the sea as it stands at the coast (<see cref="Step(double, Vector2, float, float)"/>), and
+    /// below 1 their calm-day size too (<see cref="_calm"/>). Read every frame: the sea eases over to a new value.
     /// </summary>
-    public static float SeaScale { get; } = ReadSeaScale();
+    public static float SeaScale
+    {
+        get => s_seaScale;
+        internal set => s_seaScale = float.IsFinite(value) ? Math.Clamp(value, 0f, MaxSeaScale) : 1;
+    }
 
     /// <summary>
     /// The shore waves' mean period (s).
     /// </summary>
     public static float Period => BreakerPeriod;
-
-    /// <summary>
-    /// See <see cref="SeaScale"/>.
-    /// </summary>
-    static float ReadSeaScale()
-    {
-        string? text = Environment.GetEnvironmentVariable("MEITOU_SEA_SCALE");
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        if (!float.TryParse(text, System.Globalization.NumberStyles.Float, invariant, out float scale) || !float.IsFinite(scale)) return 1;
-
-        return Math.Clamp(scale, 0.1f, 10f);
-    }
 
     /// <summary>
     /// Usable values before the first frame, which then takes its wind at once.
@@ -104,8 +112,11 @@ public sealed class WaveSet
 
         double dt = Advance(gameHours, out bool first);
         float target = WindFactor(windSpeed);
-        _wind = first ? target : _wind + (target - _wind) * (float)(1 - Math.Exp(-dt / 10));
-        SetShore(0.6f + 0.6f * MathF.Min(_wind, 1.5f));
+        float ease = (float)(1 - Math.Exp(-dt / 10));
+        _wind = first ? target : _wind + (target - _wind) * ease;
+        float calm = MathF.Min(SeaScale, 1);
+        _calm = first ? calm : _calm + (calm - _calm) * ease;
+        SetShore((0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * _calm);
     }
 
     /// <summary>
@@ -116,7 +127,7 @@ public sealed class WaveSet
     public void Step(double gameHours, Vector2 windDirection, float windSpeed, float seaHeight)
     {
         Step(gameHours, windDirection, windSpeed);
-        if (seaHeight > 0) SetShore(0.6f + 0.9f * seaHeight / CapSeaHeight);
+        if (seaHeight > 0) SetShore(0.6f * _calm + 0.9f * seaHeight / CapSeaHeight);
     }
 
     /// <summary>

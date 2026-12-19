@@ -3841,6 +3841,15 @@ msgstr "Também mantém carregados os arredores dos membros dos seus outros esqu
 msgid "Water wave resolution"
 msgstr "Resolução das ondas"
 
+msgid "Water wave scale multiplier"
+msgstr "Multiplicador da escala das ondas"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "Escala das ondas x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "O quanto o mar está agitado: 0 água parada, 1 como o clima o deixa, 10 tempestade em toda parte."
+
 msgid "Faithful cascades"
 msgstr "Cascatas Faithful"
 
@@ -4107,8 +4116,8 @@ msgstr "Amostras por pixel do reflexo da água: bordas mais suaves, mais memóri
 msgid "Segments of the water mesh: fewer is cheaper, far waves lose shape."
 msgstr "Segmentos da malha da água: menos é mais barato, ondas distantes perdem forma."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "Tamanho da simulação de ondas: menor é mais barato e mais grosseiro."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "Detalhe da simulação de ondas: 128 é mais barato e mais grosseiro, 256 mais fino."
 
 msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
 msgstr "As cascatas do jogo, as cascatas suaves do Meitou até o horizonte, ou sombras com ray tracing (requerem ray tracing)."

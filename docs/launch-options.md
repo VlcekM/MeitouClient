@@ -440,7 +440,6 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_LOD_DEBUG` | `src/Meitou.Game/Rendering/Objects/WorldObjectRenderer.cs` | `1`: tints objects by LOD level; `2`: wireframe tinted by LOD level. |
 | `MEITOU_FOLIAGE_RANGE` | `src/Meitou.Game/Rendering/Foliage/FoliageRenderer.cs` | Initial foliage range for offscreen tests. |
 | `MEITOU_GRASS_RANGE` | `src/Meitou.Game/Rendering/Foliage/FoliageRenderer.cs` | Initial grass range for offscreen tests. |
-| `MEITOU_SEA_SCALE` | `src/Meitou.Game/Rendering/Water/WaterWaves.cs` | 0.1 to 10 (clamped; default 1): makes the Meitou water's sea that many times higher than the weather's, with longer waves and periods: storms ([water](render-water.md#open-waves)). Drawing only. |
 | `MEITOU_GPU` | `src/Meitou.Game/Rendering/Gpu/Core/GpuChoice.cs` | As `--gpu` (which wins); wins over the Graphics card setting. |
 | `MEITOU_FORCE_INTEGRATED` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs` | `1`: forces integrated-GPU budgets on any graphics card. |
 | `MEITOU_VRAM_BUDGET_MB` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs` | Caps reported VRAM (for testing the memory guard). |

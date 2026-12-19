@@ -95,9 +95,9 @@ sealed class WindWaveMaps : IDisposable
 
     /// <summary>
     /// The sea's wind over the weather's (<see cref="WaveSet.SeaScale"/>): the wind that makes its waves that much higher, so their lengths
-    /// and periods grow with them as a rougher sea's do.
+    /// and periods grow with them as a rougher sea's do (0 for still water: <see cref="SetSpectrumWind"/> takes the amplitude to 0).
     /// </summary>
-    static readonly float WindScale = MathF.Pow(WaveSet.SeaScale, 1 / HeightPerWind);
+    static float WindScale => MathF.Pow(WaveSet.SeaScale, 1 / HeightPerWind);
 
     /// <summary>
     /// Fetch (m): the open water the wind has blown over. Kenshi's seas are lakes; 30 km gives a moderate sea.
@@ -418,11 +418,11 @@ sealed class WindWaveMaps : IDisposable
     /// <summary>
     /// Moves the sea's wind towards the weather's over <paramref name="elapsed"/> game seconds: the speed by <see cref="SeaSpeedRate"/>, the
     /// heading the shorter way round by <see cref="SeaTurnRate"/> (the speed's rate raised with <see cref="WindScale"/>, so a rougher sea
-    /// builds in the same time).
+    /// builds in the same time; never lowered, so a calmer one, still water too, settles at the weather's rate).
     /// </summary>
     void Follow(Vector2 direction, float wind, float elapsed)
     {
-        float rate = SeaSpeedRate * WindScale * elapsed;
+        float rate = SeaSpeedRate * MathF.Max(WindScale, 1) * elapsed;
         _seaSpeed += Math.Clamp(wind - _seaSpeed, -rate, rate);
 
         float cross = _seaDirection.X * direction.Y - _seaDirection.Y * direction.X;
@@ -450,12 +450,13 @@ sealed class WindWaveMaps : IDisposable
     }
 
     /// <summary>
-    /// Whether the wind has turned or changed a step from the one the spectrum was made for.
+    /// Whether the wind has turned or changed a step from the one the spectrum was made for, or has died (still water: a step short of it
+    /// would leave a faint sea).
     /// </summary>
     bool WindMoved(Vector2 direction, float wind)
     {
         float turn = MathF.Acos(Math.Clamp(Vector2.Dot(direction, _windDirection), -1, 1));
-        return turn > SpectrumTurnStep || MathF.Abs(wind - _windSpeed) > SpectrumSpeedStep;
+        return turn > SpectrumTurnStep || MathF.Abs(wind - _windSpeed) > SpectrumSpeedStep || (wind == 0 && _windSpeed != 0);
     }
 
     /// <summary>
