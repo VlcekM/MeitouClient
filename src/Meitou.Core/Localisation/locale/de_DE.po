@@ -6558,6 +6558,12 @@ msgstr "Träger tragen volle Ladungen"
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, wie im Spiel: Ein Arbeiter bringt pro Gang 5 Stück der vollen Ausbeute einer Farm, Mine oder Maschine in ein Lager. Meitou: so viel, wie ins Lager passt und der Arbeiter tragen kann."
 
+msgid "Workers carry what no storage takes"
+msgstr "Arbeiter tragen, was kein Lager nimmt"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful, wie im Spiel: Ein Arbeiter hört an einer vollen Farm, Mine oder Maschine auf, wenn kein Lager ihre Ausbeute nimmt. Meitou: Er trägt die Ausbeute selbst und arbeitet weiter, bis sein Inventar voll ist."
+
 msgid "Stats & Vitals"
 msgstr "Werte & Vitalität"
 

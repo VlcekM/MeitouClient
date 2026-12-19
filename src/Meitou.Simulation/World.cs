@@ -835,6 +835,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
+    /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
+    /// full (Advanced settings, Meitou, on by default there; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the
+    /// full machine, as the game does (#2428, docs/game/buildings-production.md "Hauling"). A world starts with the game's rule until the host sets
+    /// the switch from the settings.
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; }
+    /// <summary>
     /// The build menu offers the copper drills Meitou adds once the Ore Drill research is done, and they can be placed (Advanced settings, Meitou,
     /// on by default; <see cref="Construction.ResearchState.Offered"/>); off, they are not offered, as in the game. Drills already built keep
     /// working, and drills a data mod defines are offered either way (docs/game/buildings-production.md "Copper drills").

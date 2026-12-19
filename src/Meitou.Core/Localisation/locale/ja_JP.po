@@ -6555,6 +6555,12 @@ msgstr "運搬者が満載で運ぶ"
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場・鉱山・機械の産出物を1往復につき5個ずつ倉庫へ運びます。Meitou：倉庫に入る分と作業者が持てる分だけまとめて運びます。"
 
+msgid "Workers carry what no storage takes"
+msgstr "倉庫に入らない産出物も作業者が持つ"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。"
+
 msgid "Stats & Vitals"
 msgstr "能力値と状態"
 

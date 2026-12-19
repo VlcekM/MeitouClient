@@ -1464,6 +1464,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Meitou: as much as the storage has room for and the worker can carry.",
             Toggle: new("Haulers carry full loads", () => menu.Config.FullHaulLoads,
                 v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
+        result.Add(new("Workers carry what no storage takes",
+            "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. "
+            + "Meitou: it carries the output and keeps working until its inventory is full.",
+            Toggle: new("Workers carry what no storage takes", () => menu.Config.CarryUnstoredOutput,
+                v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
         result.Add(new("Copper drills",
             "Copper Ore Drills I, II and III, built on copper rocks as the Ore Drills are on iron, unlock with the same research and mine copper "
             + "without a pickaxe. In the game copper is only mined by hand. Off, they are no longer offered; drills already built keep working.",

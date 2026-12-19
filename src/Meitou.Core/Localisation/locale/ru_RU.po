@@ -6561,6 +6561,12 @@ msgstr "Носильщики носят полный груз"
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, как в игре: работник относит на склад по 5 единиц из заполненной продукции фермы, шахты или машины за один заход. Meitou: столько, сколько поместится на складе и сколько работник сможет унести."
 
+msgid "Workers carry what no storage takes"
+msgstr "Работники носят то, что не берёт ни один склад"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится."
+
 msgid "Stats & Vitals"
 msgstr "Характеристики и состояние"
 

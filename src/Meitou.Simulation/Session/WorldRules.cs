@@ -190,6 +190,11 @@ public sealed record WorldRules
     public bool FullHaulLoads { get; init; }
 
     /// <summary>
+    /// <see cref="World.CarryUnstoredOutput"/>.
+    /// </summary>
+    public bool CarryUnstoredOutput { get; init; }
+
+    /// <summary>
     /// <see cref="World.CopperDrills"/>.
     /// </summary>
     public bool CopperDrills { get; init; }
@@ -300,6 +305,7 @@ public sealed record WorldRules
         CounterTalk = world.CounterTalk,
         AnimalsEatLimbs = world.AnimalsEatLimbs,
         FullHaulLoads = world.FullHaulLoads,
+        CarryUnstoredOutput = world.CarryUnstoredOutput,
         CopperDrills = world.CopperDrills,
         StockBuildings = world.StockBuildings,
         TakeIntoBackpack = world.TakeIntoBackpack,

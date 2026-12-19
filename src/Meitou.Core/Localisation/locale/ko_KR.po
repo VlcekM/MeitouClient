@@ -6555,6 +6555,12 @@ msgstr "운반자가 가득 실어 나름"
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful(게임과 동일): 작업자는 가득 찬 농장, 광산, 기계의 산출물을 한 번에 5개씩 창고로 나릅니다. Meitou: 창고에 들어가고 작업자가 들 수 있는 만큼 나릅니다."
 
+msgid "Workers carry what no storage takes"
+msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
+
 msgid "Stats & Vitals"
 msgstr "능력치 및 상태"
 

@@ -1045,6 +1045,11 @@ sealed class UserConfig
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
+    /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; } = true;
+    /// <summary>
     /// The copper drills Meitou adds are offered once the Ore Drill research is done (Advanced settings, a Faithful / Meitou switch; Faithful: not
     /// offered, as in the game; <c>World.CopperDrills</c>).
     /// </summary>
