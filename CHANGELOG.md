@@ -1,7 +1,9 @@
 # Changelog
 
 What changed in each release, newest first. The release workflow copies the section of the version it builds into the GitHub release
-notes and refuses to release a version without one: add a `## vX.Y.Z` section with one `- ` line per change before running it.
+notes and refuses to release a version without one: add a `## vX.Y.Z` section before running it, grouping `- ` bullets under
+`### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
+than inline `Category:` prefixes.
 
 ## v0.37.0
 
