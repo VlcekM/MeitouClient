@@ -1924,9 +1924,9 @@ worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/H
   outcome (`ReplicationHub.TellHost`), that it is listed and where, or that its port is not open to the internet. Turning *List publicly* on
   puts "Your address becomes public" in the window's status line (the Meitou toggle's tooltip too).
 - **Browsers** (`ServerScan`): the game's Join page and the launcher's Servers page read the list, then ask every server themselves, 24 at
-  once, so players and ping are the server's own and a server that does not answer shows a dash. Pinned servers stay at the top; clicking
+  once, so players and ping are the server's own and a server that does not answer shows a dash. In-game pins stay at the top; clicking
   any column header sorts by that column (reversing direction on repeat click), and the default order puts favorites and joinable servers
-  first, then by players, ping and name. Both browsers show pin/favorite toggles, a *Favorites* filter and relative last-joined time (all
+  first, then by players, ping and name. Both browsers show favorite toggles, a *Favorites* filter and relative last-joined time (all
   shared in `meitou.user.json`). The game compares the protocol version and the build, greys other builds, and shows *Same as yours* where
   the mods hash equals its own (its manifest is made once on a worker when the page first opens); the launcher compares the version Play
   starts ([launcher](launcher.md#servers)).

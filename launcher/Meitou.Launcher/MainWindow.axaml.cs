@@ -566,7 +566,7 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// Gives the Servers page the window's HTTP client, the version Play starts and the game's start on a server.
     /// </summary>
-    void AttachServers() => ServersPage.Attach(new ServersHost(Http, () => PlayVersion, join => StartGame(continueSave: false, join)));
+    void AttachServers() => ServersPage.Attach(new ServersHost(Http, () => PlayVersion, (join, mods) => StartGame(false, join, mods)));
 
     /// <summary>
     /// Gives the Benchmark page the window's HTTP client, installer, settings, release list, Kenshi folder, the game Play starts (for its tier
@@ -3033,10 +3033,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Starts the played version; with continueSave, in the newest save (ContinueSave.cs), not at all when its mods are other ones; with a join, on
-    /// that game (<c>+connect</c>).
+    /// Starts the played version with the newest save's mods for Continue or the server's advertised order for Join.
     /// </summary>
-    async Task StartGame(bool continueSave, JoinTarget? join = null)
+    async Task StartGame(bool continueSave, JoinTarget? join = null, string[]? launchMods = null)
     {
         if (_install is null)
         {
@@ -3059,16 +3058,34 @@ public sealed partial class MainWindow : Window
         }
 
         SaveModSlot? save = null;
-        if (continueSave && (save = await ContinueTarget(_install)) is null) return;
+        if (continueSave)
+        {
+            if (await ContinueTarget(_install) is not { } targetSave) return;
+
+            (save, launchMods) = targetSave;
+        }
+
+        if (launchMods is not null && !await ConfirmCodeMods(launchMods, continueSave)) return;
+        if (_running is { HasExited: false }) return;
+        if (!TryWriteLaunchMods(launchMods, continueSave, out var modsPath)) return;
+
         if (!SaveMods()) return;
         if (_graphicsSave?.IsEnabled == true) SaveGame();
-        if (_running is { HasExited: false })
-            return;   // a second click while the save was checked started the game already
+
+        LaunchGame(exe, version, save, join, modsPath);
+    }
+
+    /// <summary>
+    /// Starts the selected build with the chosen save or server and its load order.
+    /// </summary>
+    void LaunchGame(string exe, string version, SaveModSlot? save, JoinTarget? join, string? modsPath)
+    {
+        if (_install is null) return;
 
         var start = GameStartInfo(exe, _install);
         var steamAppIdFiles = SteamAppIdFiles.SetUp(start, exe, _install, _config.LaunchAsSteamKenshi);
         if (!SetUpRenderer(start, steamAppIdFiles, out string? renderer, out bool metalFallback)) return;
-        AddArguments(start, renderer, save, join);
+        AddArguments(start, renderer, save, join, modsPath);
 
         string started = renderer is null ? Tr("Meitou {1} started.", version)
             : Tr("Meitou {1} started with {2}{3}.", version, RendererLabel(renderer), metalFallback ? " (Vulkan loader missing)" : "");
@@ -3170,9 +3187,16 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// The launch arguments, then the renderer, the save to load and the join.
     /// </summary>
-    void AddArguments(ProcessStartInfo start, string? renderer, SaveModSlot? save, JoinTarget? join)
+    void AddArguments(ProcessStartInfo start, string? renderer, SaveModSlot? save, JoinTarget? join, string? modsPath)
     {
         foreach (var arg in SplitArguments(_config.LaunchArguments)) start.ArgumentList.Add(arg);
+
+        if (modsPath is not null)
+        {
+            start.ArgumentList.Add("--mods-cfg");
+            start.ArgumentList.Add(modsPath);
+        }
+
         if (renderer is not null)
         {
             // Appended last so the selector wins over a hand-written --renderer in Launch arguments.

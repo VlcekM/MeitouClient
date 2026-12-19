@@ -14,10 +14,10 @@ namespace Meitou.Launcher;
 /// What the Servers page takes from the window: the shared HTTP client, the version Play starts (null: none installed) and the start of the
 /// game on a server.
 /// </summary>
-sealed record ServersHost(HttpClient Http, Func<string?> PlayedVersion, Func<JoinTarget, Task> Join);
+sealed record ServersHost(HttpClient Http, Func<string?> PlayedVersion, Func<JoinTarget, string[]?, Task> Join);
 
 /// <summary>
-/// The Servers page (docs/launcher.md "Servers"): the public server list (docs/replication.md "Server list") with pin/favorite toggles,
+/// The Servers page (docs/launcher.md "Servers"): the public server list (docs/replication.md "Server list") with favorite toggles,
 /// players, mode, mods, version, last joined time and ping, sortable headers, a search box, filters and Refresh; Join starts the game on the
 /// server. The list is gathered by the same worker as the game's browser (<see cref="ServerScan"/>). Built in code and in the launcher's
 /// language whenever it is built, so the window's translation walk leaves it alone (<see cref="LauncherText"/>).
@@ -27,22 +27,29 @@ public sealed class ServersPage : UserControl
     #region Page
 
     /// <summary>
-    /// The table's columns: pin/favorite, name, players, mode, mods, version, last joined, ping and Join.
+    /// The table's columns: favorite, name, players, mode, mods, version, last joined, ping and Join.
     /// </summary>
-    const string Columns = "56,*,76,84,64,120,96,56,96";
+    const string Columns = "30,*,76,84,64,120,96,56,96";
 
     /// <summary>
-    /// Vector icon paths (16x16 coordinate space) for the pin and star toggles.
+    /// Vector icon (16x16 coordinate space) for the favorite toggle.
     /// </summary>
-    static readonly Geometry PinGeometry = Geometry.Parse("M5,2 H11 V4 H9.5 V7.5 L12,9.5 V11 H8.7 V15 H7.3 V11 H4 V9.5 L6.5,7.5 V4 H5 Z");
     static readonly Geometry StarGeometry = Geometry.Parse("M8,1.5 L9.9,5.6 L14.4,6.1 L11.1,9.1 L12,13.6 L8,11.3 L4,13.6 L4.9,9.1 L1.6,6.1 L6.1,5.6 Z");
 
     /// <summary>
-    /// Active (brass gold) and inactive icon brushes, and the pinned row tint.
+    /// Brass gold for an active star.
     /// </summary>
     static readonly IBrush ActiveIconBrush = SolidColorBrush.Parse("#d9b56e");
+
+    /// <summary>
+    /// Outline of an inactive star.
+    /// </summary>
     static readonly IBrush InactiveIconBrush = SolidColorBrush.Parse("#6e685d");
-    static readonly IBrush PinnedRowBrush = SolidColorBrush.Parse("#1c816635");
+
+    /// <summary>
+    /// Background tint of a favorite server.
+    /// </summary>
+    static readonly IBrush FavoriteRowBrush = SolidColorBrush.Parse("#1c816635");
 
     /// <summary>
     /// Shows the servers gathered so far while a run is under way.
@@ -75,14 +82,9 @@ public sealed class ServersPage : UserControl
     ServerSort _sort = ServerSort.None;
 
     /// <summary>
-    /// Favorited and pinned server addresses (loaded from <c>meitou.user.json</c>).
+    /// Favorite server addresses (loaded from <c>meitou.user.json</c>).
     /// </summary>
     HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Pinned server addresses (loaded from <c>meitou.user.json</c>).
-    /// </summary>
-    HashSet<string> _pinned = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Last-joined UTC timestamps by server address (loaded from <c>meitou.user.json</c>).
@@ -132,24 +134,22 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// Loads favorites, pinned servers and recent join times from the shared <c>meitou.user.json</c>.
+    /// Loads favorites and recent join times from the shared <c>meitou.user.json</c>.
     /// </summary>
     void LoadUserState()
     {
         var settings = GameSettings.Load();
         _favorites = new(settings.GetMultiplayerStrings("favorites"), StringComparer.OrdinalIgnoreCase);
-        _pinned = new(settings.GetMultiplayerStrings("pinned"), StringComparer.OrdinalIgnoreCase);
         _recent = settings.GetMultiplayerRecent();
     }
 
     /// <summary>
-    /// Saves favorites and pinned servers back to <c>meitou.user.json</c>.
+    /// Saves favorites back to <c>meitou.user.json</c>.
     /// </summary>
     void SaveUserState()
     {
         var settings = GameSettings.Load();
         settings.SetMultiplayerStrings("favorites", _favorites);
-        settings.SetMultiplayerStrings("pinned", _pinned);
         settings.Save(settings.Version ?? 1);
     }
 
@@ -283,16 +283,6 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// Toggles pinned state for <paramref name="address"/>, persists it and refreshes rows.
-    /// </summary>
-    void TogglePinned(string address)
-    {
-        if (!_pinned.Remove(address)) _pinned.Add(address);
-        SaveUserState();
-        ShowServers();
-    }
-
-    /// <summary>
     /// Toggles favorite state for <paramref name="address"/>, persists it and refreshes rows.
     /// </summary>
     void ToggleFavorite(string address)
@@ -315,7 +305,7 @@ public sealed class ServersPage : UserControl
 
         var servers = _scan.Servers;
         var shown = ServerScan.Arrange(servers, _search, _hideFull, _hideOthers, SameVersion, _favoritesOnly,
-            s => _pinned.Contains(s.Entry.Address), s => _favorites.Contains(s.Entry.Address), LastJoinedUtc, _sort);
+            IsFavorite, IsFavorite, LastJoinedUtc, _sort);
         _summary.Text = Summary(servers);
         _rows.Children.Clear();
         for (int i = 0; i < shown.Count; i++) _rows.Children.Add(ServerRow(shown[i], alt: i % 2 == 1, last: i == shown.Count - 1));
@@ -393,40 +383,39 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
-    /// A server's row: pin/favorite toggles, name (address tooltip), players, mode, mod count, version, last joined, ping and Join.
+    /// A server's row: favorite toggles, name (address tooltip), players, mode, mod count, version, last joined, ping and Join.
     /// </summary>
     Border ServerRow(ScannedServer server, bool alt, bool last)
     {
-        bool pinned = _pinned.Contains(server.Entry.Address);
-        bool fav = _favorites.Contains(server.Entry.Address);
+        bool fav = IsFavorite(server);
+        var mods = new ServerMods(server);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), Margin = new(12, 5) };
-        grid.Children.Add(RowIcons(server.Entry.Address, pinned, fav));
+        grid.Children.Add(RowIcons(server.Entry.Address, fav));
 
         var name = Cell(server.Info.Name, 1, "name");
         ToolTip.SetTip(name, server.Entry.Address);
         grid.Children.Add(name);
         grid.Children.Add(Cell(server.PlayersText, 2, "desc"));
         grid.Children.Add(Cell(Tr(server.ModeCaption), 3, "desc"));
-        grid.Children.Add(Cell(server.Info.ModCount.ToString(CultureInfo.InvariantCulture), 4, "desc"));
+        grid.Children.Add(ModsCell(server, mods));
         grid.Children.Add(VersionCell(server));
         grid.Children.Add(Cell(ServerAge.TimeAgo(LastJoinedUtc(server), DateTime.UtcNow, Tr), 6, "desc"));
         grid.Children.Add(Cell(server.PingText, 7, "desc"));
-        grid.Children.Add(JoinButton(server));
+        grid.Children.Add(JoinButton(server, mods));
 
         var row = new Border { Classes = { "table-row" }, Child = grid };
-        if (pinned) row.Background = PinnedRowBrush;
-        row.Classes.Set("alt", alt && !pinned);
+        if (fav) row.Background = FavoriteRowBrush;
+        row.Classes.Set("alt", alt && !fav);
         row.Classes.Set("last", last);
         return row;
     }
 
     /// <summary>
-    /// Compact pin and favorite icon toggles in column 0.
+    /// Favorite toggle in column 0.
     /// </summary>
-    StackPanel RowIcons(string address, bool pinned, bool favorite)
+    StackPanel RowIcons(string address, bool favorite)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(IconToggle(PinGeometry, pinned, pinned ? Tr("Unpin server") : Tr("Pin server"), () => TogglePinned(address)));
         panel.Children.Add(IconToggle(StarGeometry, favorite, favorite ? Tr("Remove favorite") : Tr("Favorite"), () => ToggleFavorite(address)));
         Grid.SetColumn(panel, 0);
         return panel;
@@ -463,6 +452,40 @@ public sealed class ServersPage : UserControl
     }
 
     /// <summary>
+    /// Favorites lead every sort and supply the favorites filter.
+    /// </summary>
+    bool IsFavorite(ScannedServer server) => _favorites.Contains(server.Entry.Address);
+
+    /// <summary>
+    /// Click the count or info glyph to read the server's load order in a dismissible popup.
+    /// </summary>
+    static Button ModsCell(ScannedServer server, ServerMods mods)
+    {
+        var text = new TextBlock { Text = "\u2026", MaxWidth = 340, TextWrapping = TextWrapping.Wrap };
+        var button = new Button
+        {
+            Content = server.Info.ModCount.ToString(CultureInfo.InvariantCulture) + "  \u24D8",
+            Padding = new(4, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Flyout = new Flyout { Content = new ScrollViewer { Content = text, MaxHeight = 260 } },
+        };
+        Grid.SetColumn(button, 4);
+
+        button.Click += async (_, _) =>
+        {
+            var names = await mods.ReadAsync();
+            text.Text = names switch
+            {
+                null => Tr("Unavailable"),
+                [] => Tr("Mods") + " (0)",
+                _ => string.Join("\n", names),
+            };
+        };
+
+        return button;
+    }
+
+    /// <summary>
     /// The version of <paramref name="server"/>; in the warning colour, with what to do as its tooltip, when Play starts another.
     /// </summary>
     TextBlock VersionCell(ScannedServer server)
@@ -477,7 +500,7 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// Join: remembers the join time and starts the game on <paramref name="server"/>.
     /// </summary>
-    Button JoinButton(ScannedServer server)
+    Button JoinButton(ScannedServer server, ServerMods mods)
     {
         var join = new Button
         {
@@ -488,9 +511,13 @@ public sealed class ServersPage : UserControl
         {
             if (_host is not { } host || JoinTarget.ForAddress(server.Entry.Host, server.Entry.Port) is not { } target) return;
 
+            join.IsEnabled = false;
+            var names = await mods.ReadAsync();
+            join.IsEnabled = true;
+
             RememberServer(server.Entry.Address);
             ShowServers();
-            await host.Join(target);
+            await host.Join(target, names);
         };
         return join;
     }

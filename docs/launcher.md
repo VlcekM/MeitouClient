@@ -535,13 +535,9 @@ the names, what happens to workshop and local mods; Cancel / Remove) comes first
 
 ## Continue
 
-**Continue** is the middle part of the Play button, in its larger type,, shown while a save exists, with the newest save's name under it (rescanned
-when the window is activated and when the game exits); Play beside it reads **Main menu** over the version it starts. Continue starts
-the same version with `--load <folder>` (game 0.10.0 and later) for the
-newest slot From save lists (newest `quick.save` over the three roots), only when its CAMERA `mods` list holds the enabled mods, order
-ignored, names compared case-insensitively. Otherwise it starts nothing and the status says why: other mods (which are not enabled,
-which are not in the save), no mod list, an unreadable save, or Launch arguments that already pick a start (`--load`, `--continue`, `--new-game`,
-`--no-population`, `--duel`, `--sandbox`, `--battle`, `--terrain-sandbox`; the game refuses `--load` beside the others).
+**Continue** shows the newest save (rescanned on activation and game exit) beside **Main menu**. It starts the played version with
+`--load <folder>` and the save's CAMERA mod order in a separate `--mods-cfg <data folder>/continue-mods.cfg`. Missing installed mods,
+no mod list, an unreadable save or conflicting start arguments stop the launch with a status message.
 
 ## News
 
@@ -577,13 +573,16 @@ within rounding, sound length matches), and the win-x64 publish contains libvpx 
 ## Servers
 
 The Servers page (`ServersPage.cs`) shows the public server list ([replication](replication.md#server-list)) gathered by the game's own
-worker (`Meitou.Online.ServerScan`): per-row pin and favorite toggles, each server's name (its address as the tooltip), players, mode,
-mod count, version, relative last-joined time and ping. Pinned servers stay at the top; clicking any column header sorts by that column
+worker (`Meitou.Online.ServerScan`): a favorite star, each server's name (its address as the tooltip), players, mode,
+mod count, version, relative last-joined time and ping. Favorites stay at the top; clicking any column header sorts by that column
 (and flips direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
-out; Refresh reads the list again. Pins, favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
+out; Refresh reads the list again. Favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
 than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
-marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. The launcher
-does not read mods, so a server with other mods is met by the game's own mod prompt ([mod parity](replication.md#mod-parity)).
+marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. Clicking the mod
+count opens the load order. For nonzero counts the launcher sends a hashless hello (generated at build time for Native AOT) and checks
+the returned manifest against the scan. Join uses the server order via `--mods-cfg` and the [multiplayer session list](replication.md#mod-parity),
+empty for vanilla. If the manifest is unavailable the game handles parity. Join and Continue preserve the regular selection and ask
+before enabling disabled C# mods.
 
 ## Benchmark
 
