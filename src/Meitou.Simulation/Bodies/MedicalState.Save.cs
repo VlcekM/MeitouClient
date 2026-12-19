@@ -77,13 +77,43 @@ public sealed partial class MedicalState
             floats[keys.Wear] = p.Wear;
             floats[keys.HitMult] = p.HitMult;
             strings[keys.Sid] = p.Template.StringId;
-            if (p.ScriptBaseHp is { } scriptBase && float.IsFinite(scriptBase) && scriptBase > 0)
-                floats[ScriptBaseHpKey + k] = scriptBase;
-            else
-                floats.Remove(ScriptBaseHpKey + k);
         }
 
+        WriteScriptBaseHp(floats);
         if (ints is not null) WriteExtraLimbs(ints);
+    }
+
+    /// <summary>
+    /// Writes <c>meitou basehp&lt;k&gt;</c> (Meitou-only) for each part whose <see cref="HealthPart.ScriptBaseHp"/> is set, after pruning any
+    /// stale keys (including past <see cref="Parts"/> count after a race swap); allocates nothing when no such keys exist.
+    /// </summary>
+    void WriteScriptBaseHp(IDictionary<string, float> floats)
+    {
+        List<string>? stale = null;
+        foreach (string key in floats.Keys)
+            if (IsScriptBaseHpKey(key)) (stale ??= []).Add(key);
+
+        if (stale is not null)
+            foreach (string key in stale) floats.Remove(key);
+
+        for (int k = 0; k < _parts.Length; k++)
+        {
+            if (_parts[k].ScriptBaseHp is { } scriptBase && float.IsFinite(scriptBase) && scriptBase > 0)
+                floats[ScriptBaseHpKey + k] = scriptBase;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> is <c>meitou basehp</c> followed by one or more digits.
+    /// </summary>
+    static bool IsScriptBaseHpKey(string key)
+    {
+        if (key.Length <= ScriptBaseHpKey.Length || !key.StartsWith(ScriptBaseHpKey, StringComparison.Ordinal)) return false;
+
+        foreach (char c in key.AsSpan(ScriptBaseHpKey.Length))
+            if (c is < '0' or > '9') return false;
+
+        return true;
     }
 
     /// <summary>

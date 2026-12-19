@@ -93,6 +93,24 @@ public static class CharacterFacts
         cold.Medical is { Incapacitated: true } or { PlayingDead: true } || !cold.CarriedBy.IsNone || Ragdolls.RagdollSystem.IsRagdoll(cold);
 
     /// <summary>
+    /// The step of the arrival reach on a character (<c>DAT_141e3c5d0</c> 7.0, <b>Verified</b>, <c>AI::isWithinChoppingRange</c>), see
+    /// <see cref="ReachTo"/>.
+    /// </summary>
+    internal const float ReachStep = 7;
+
+    /// <summary>
+    /// The flat reach of <c>AI::isWithinChoppingRange</c> to a character target (<c>FUN_14059c6d0</c>, <b>Verified</b>,
+    /// docs/game/buildings-production.md "Work distance"): its radius (<see cref="CombatSteering.Radius"/>) + <see cref="ReachStep"/> x 3, x 2 for one <see cref="Down"/> (ragdolled or
+    /// carried, <c>FUN_1407d1440</c>), doubled when the one reaching it is not moving (<paramref name="stopped"/>).
+    /// </summary>
+    internal static float ReachTo(CharacterCold target, bool stopped)
+    {
+        float stride = (Down(target) ? ReachStep * 2 : ReachStep * 3) * (stopped ? 2 : 1);
+
+        return CombatSteering.Radius(target) + stride;
+    }
+
+    /// <summary>
     /// <c>isTargetDown</c> (state 7, <c>FUN_14099a5a0</c>, <b>Verified</b>): gone, carried, unconscious or dead, in a bed or cage, or crawling or
     /// playing dead (posture 2 or more; staying low is up).
     /// </summary>

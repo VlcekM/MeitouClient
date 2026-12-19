@@ -153,6 +153,12 @@ static class Diplomacy
     /// </summary>
     static void DeclareWar(World world, PopulationData data, PlayerFaction own, PlayerFaction other, bool automatic = false)
     {
+        if (data.Relations.IsCoalitionMate(own.Index, other.Index))
+        {
+            if (!automatic) world.Post(own, Loc.Tr("Leave your coalition before declaring war on a coalition mate."));
+            return;
+        }
+
         if (data.Relations.Treaty(own.Index, other.Index) == FactionTreaty.War)
         {
             if (!automatic) world.Post(own, Loc.Tr("You are already at war with {1}.", Label(data, other)));
@@ -165,7 +171,7 @@ static class Diplomacy
             return;
         }
 
-        StartWar(world, data, own, other, Loc.Tr("{1} declared war on {2}.", Label(data, own), Label(data, other)));
+        world.Players.Wars.DeclareBloc(world, data, own, other.Index, includeAllies: !automatic, automatic);
     }
 
     /// <summary>
@@ -189,9 +195,8 @@ static class Diplomacy
     /// </summary>
     static void StartWar(World world, PopulationData data, PlayerFaction own, PlayerFaction other, string text)
     {
-        data.Relations.SetTreaty(own.Index, other.Index, FactionTreaty.War);
+        world.Players.Wars.StartWar(world, data, [own.Index], [other.Index], own.Index, other.Index);
         world.Players.Peace.RemoveBetween(own.Index, other.Index);
-        world.Announce(text);
     }
 
     /// <summary>
@@ -314,10 +319,8 @@ static class Diplomacy
     /// </summary>
     static void MakePeace(World world, PopulationData data, PlayerFaction own, PlayerFaction other)
     {
-        data.Relations.SetTreaty(own.Index, other.Index, FactionTreaty.Neutral);
         world.Players.Peace.RemoveBetween(own.Index, other.Index);
-        world.SystemOf<Combat.CombatSystem>()?.EndFightsBetween(world, own.Index, other.Index);
-        Tell(world, own, other, Loc.Tr("{1} and {2} made peace.", Label(data, own), Label(data, other)));
+        world.Players.Wars.MakePairwisePeace(world, data, own.Index, other.Index);
     }
 
     #endregion

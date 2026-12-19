@@ -40,9 +40,9 @@ internal sealed class MeitouChatHistory
     ChatChannel? _viewChannel;
 
     /// <summary>
-    /// The list's furthest scroll as of the last frame (its newest line at the bottom).
+    /// Keeps the list on its newest line while it is scrolled to the end (a line arrived, the search changed), and on its first showing.
     /// </summary>
-    float _end;
+    readonly LogScrollFollow _follow = new();
 
     /// <summary>
     /// Draws the search box, the channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>; a click
@@ -106,7 +106,7 @@ internal sealed class MeitouChatHistory
         float shoutRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: true);
         var rows = ChatRows.Wrap(renderer, entries, inner.Width, px);
         float contentH = ChatRows.TotalHeight(rows, normalRowH, shoutRowH);
-        FollowNewest(canvas.Input, contentH, inner.Height);
+        _follow.Update(canvas.Input, IdScroll, contentH, inner.Height);
         float scroll = canvas.Input.Scroll(IdScroll, r, contentH, viewHeight: inner.Height, barPadY: 8f * s, barHitW: 14f * s);
 
         var (first, count, firstY) = VisibleRange(rows, normalRowH, shoutRowH, scroll, inner.Height);
@@ -145,17 +145,5 @@ internal sealed class MeitouChatHistory
         }
 
         return (first, end - first, firstY);
-    }
-
-    /// <summary>
-    /// Keeps the list on its newest line when its end moves (a line arrived, the search changed) while it was scrolled to the end, and on its first
-    /// showing; scrolled back, it stays where it is.
-    /// </summary>
-    void FollowNewest(KitInput input, float contentH, float viewH)
-    {
-        float end = MathF.Max(0f, contentH - viewH);
-        if (end != _end && input.ScrollOffset(IdScroll) >= _end - 1f) input.SetScroll(IdScroll, end);
-
-        _end = end;
     }
 }

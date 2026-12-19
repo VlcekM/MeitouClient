@@ -459,9 +459,9 @@ public sealed class SightMap
         if (c?.InWhat is { } held && world.Fixtures.Find(held) is { } fixture)
         {
             // In a bed or cage: in its building, on its floor (docs/formats/collision.md "Floor number").
-            _place[s] = _roomOf.GetValueOrDefault(fixture.Building, -1);
+            _place[s] = HolderRoom(world, fixture);
             _onTop[s] = false;
-            _floorOf[s] = FloorOfFixture(fixture);
+            _floorOf[s] = HeldFloor(world, fixture, _place[s]);
             _probed[s] = default;
         }
         else if (_probed[s] is var probed && probed.RoomsRevision == _roomsRevision && probed.Generation == prev[s].Generation && probed.At == at)
@@ -483,6 +483,47 @@ public sealed class SightMap
             _probed[s] = new Probe(at, -1, prev[s].Generation, _roomsRevision);
         }
     }
+
+    /// <summary>
+    /// The room of the building a bed or cage stands in: its own room, else that of the building it is placed in
+    /// (<see cref="Construction.BuildSite.Container"/>, read through <see cref="RoomOfParent"/>), so a character held in a cage placed inside a
+    /// house, a player's or a town's, is in the house; -1 outdoors (docs/game/perception.md "Place"). The original takes the fixture's
+    /// parent alone, one step, and uses that object's handle whatever it is; a room index can name only a building with a room, so this one
+    /// climbs on to the first container that has one.
+    /// </summary>
+    int HolderRoom(World world, Locks.Fixture fixture)
+    {
+        if (_roomOf.TryGetValue(fixture.Building, out int own)) return own;
+
+        var site = world.Buildings.Find(fixture.Building);
+        for (int depth = 0; depth < MaxContainerDepth && site?.Container is { } parent; depth++)
+        {
+            if (RoomOfParent(site, parent) is var room and >= 0) return room;
+            site = world.Buildings.Find(parent);
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The floor of a character held in <paramref name="fixture"/>, in <paramref name="room"/> (<see cref="HolderRoom"/>): the floor the
+    /// fixture stores when it names that room's building (a placed bed or cage stores its parent's, <c>FixtureRegistry.FloorOf</c>), else
+    /// the room's floor at its position; outdoors <see cref="FloorOfFixture(Locks.Fixture)"/>.
+    /// </summary>
+    int HeldFloor(World world, Locks.Fixture fixture, int room)
+    {
+        if (room < 0) return FloorOfFixture(fixture);
+        if (fixture.Floor is { } stored && StoredKey(world, fixture, stored.Building) == _rooms[room].Key) return stored.Floor;
+
+        return _rooms[room].Volume.FloorAt(fixture.Position);
+    }
+
+    /// <summary>
+    /// The room key of <paramref name="building"/> as <paramref name="fixture"/>'s stored floor names it: a placed piece's parent read through
+    /// <see cref="ParentKey"/>, a layout object's building as it is.
+    /// </summary>
+    string StoredKey(World world, Locks.Fixture fixture, string building) =>
+        world.Buildings.Find(fixture.Building) is { } site ? ParentKey(site, building) : building;
 
     /// <summary>
     /// The lights characters carry (lanterns; docs/formats/lights.md "Carried lanterns"), at their owner, lit as their night flag allows.
@@ -559,6 +600,11 @@ public sealed class SightMap
     /// Sentinel in <see cref="_floorOf"/> meaning a character's floor has not been worked out yet at its current probe.
     /// </summary>
     const int UnsetFloor = int.MinValue;
+    /// <summary>
+    /// The most containers <see cref="HolderRoom"/> climbs: a bound against a parent chain that loops back on itself (a corrupt save or
+    /// mod), far over any real nesting (a piece in a house in a compound).
+    /// </summary>
+    const int MaxContainerDepth = 64;
     /// <summary>
     /// Each character's floor in its room (<see cref="UnsetFloor"/>: not known yet, worked out when needed).
     /// </summary>
@@ -828,6 +874,18 @@ public sealed class SightMap
     }
 
     /// <summary>
+    /// The room key for <paramref name="site"/>'s parent: a town building's full key or a player building's site id.
+    /// </summary>
+    string ParentKey(Construction.BuildSite site, string parent) =>
+        parent.Contains(':') || _siteRooms.ContainsKey(parent) ? parent : BuildingKey.Of(site.Zone, parent);
+
+    /// <summary>
+    /// The room of <paramref name="parent"/>, a building <paramref name="site"/> stands in or on, by its key (<see cref="ParentKey"/>); -1 when
+    /// the map holds no room for it.
+    /// </summary>
+    int RoomOfParent(Construction.BuildSite site, string parent) => _roomOf.TryGetValue(ParentKey(site, parent), out int room) ? room : -1;
+
+    /// <summary>
     /// The room a player building's lamps light, -1 for outdoor ones. A lamp standing in a building with a room lights that room, on the floor it
     /// was placed on: the original counts a building's lights as indoor while the building's location is a building and its outside flag is clear
     /// (FUN_140a0af10: the location's type not 0xb outdoors, RootObject +0x240 clear, docs/render-objects.md "Closed interiors"). Placing a ghost
@@ -835,16 +893,11 @@ public sealed class SightMap
     /// one hung from a ceiling is under it. The parent is a town building's instance id when placed in Meitou, its full key when read from the
     /// original's save, and a player building's site id.
     /// </summary>
-    /// <summary>
-    /// The room key for <paramref name="site"/>'s parent: a town building's full key or a player building's site id.
-    /// </summary>
-    string ParentKey(Construction.BuildSite site, string parent) =>
-        parent.Contains(':') || _siteRooms.ContainsKey(parent) ? parent : BuildingKey.Of(site.Zone, parent);
-
     int RoomOfLamp(Construction.BuildSite site)
     {
-        if (site.Parent is not { } parent) return -1;
-        if (!_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return -1;
+        int room = RoomOfSite(site);
+        if (room < 0) return -1;
+
         return _source!.HangsFromCeiling(site.Record) || _rooms[room].Volume.Covered(site.Position) ? room : -1;
     }
 
@@ -883,9 +936,23 @@ public sealed class SightMap
     public int FloorAt(Vector3 at) => RoomAt(at) is var room and >= 0 ? _rooms[room].Volume.FloorAt(at) : 0;
 
     /// <summary>
-    /// The floor of a bed's, cage's or other fixture's object in its building (its <c>getFloor</c>): the floor it stores there
-    /// (<see cref="Locks.Fixture.Floor"/>), else the one at its position (<see cref="FloorAt(string, Vector3)"/>). The one way to ask a fixture's
-    /// floor; never work it out from its position by hand.
+    /// The building a bed or cage is in, as a character held in it is (<see cref="HolderRoom"/>: its own, else the one its piece is placed
+    /// in), by the key <see cref="BuildingOf"/> gives; null outdoors. The one way to ask which building a fixture is in.
+    /// </summary>
+    public string? BuildingOfFixture(World world, Locks.Fixture fixture) =>
+        HolderRoom(world, fixture) is var room and >= 0 ? _rooms[room].Key : null;
+
+    /// <summary>
+    /// The floor of a bed or cage in the building it is in (<see cref="BuildingOfFixture"/>), as a character held in it has it: the floor
+    /// it stores there (<see cref="Locks.Fixture.Floor"/>), else the one at its position; 0 outdoors. The one way to ask a fixture's floor;
+    /// never work it out from its position by hand.
+    /// </summary>
+    public int FloorOfFixture(World world, Locks.Fixture fixture) => HeldFloor(world, fixture, HolderRoom(world, fixture));
+
+    /// <summary>
+    /// The floor of a fixture's object in its own building (its <c>getFloor</c>): the floor it stores there
+    /// (<see cref="Locks.Fixture.Floor"/>), else the one at its position (<see cref="FloorAt(string, Vector3)"/>). A piece placed in another
+    /// building reads 0 here: ask <see cref="FloorOfFixture(World, Locks.Fixture)"/> (this one is kept for built mods).
     /// </summary>
     public int FloorOfFixture(Locks.Fixture fixture) =>
         fixture.Floor is { } stored && stored.Building == fixture.Building ? stored.Floor : FloorAt(fixture.Building, fixture.Position);
@@ -899,8 +966,7 @@ public sealed class SightMap
     /// The room (<see cref="PlaceAt"/>'s numbering) of the building holding <paramref name="site"/>, found by its parent building rather than its
     /// position (a saved origin can lie under its floor or in a wall, #1811); -1 when it has no parent or the map holds no room for it.
     /// </summary>
-    public int RoomOfSite(Construction.BuildSite site) =>
-        site.Parent is { } parent && _roomOf.TryGetValue(ParentKey(site, parent), out int room) ? room : -1;
+    public int RoomOfSite(Construction.BuildSite site) => site.Parent is { } parent ? RoomOfParent(site, parent) : -1;
 
     /// <summary>
     /// Whether <paramref name="place"/> (<see cref="PlaceAt"/>'s numbering) is the room of the building holding <paramref name="site"/>; true for a
@@ -925,10 +991,10 @@ public sealed class SightMap
     /// </summary>
     public float? FloorHeightOf(Construction.BuildSite site)
     {
-        if (site.Parent is not { } parent) return null;
-        return _roomOf.TryGetValue(ParentKey(site, parent), out int room)
-            ? _rooms[room].Volume.HighestFloorUpTo(site.Position.X, site.Position.Z, site.Floor)
-            : null;
+        int room = RoomOfSite(site);
+        if (room < 0) return null;
+
+        return _rooms[room].Volume.HighestFloorUpTo(site.Position.X, site.Position.Z, site.Floor);
     }
 
     /// <summary>
@@ -938,8 +1004,8 @@ public sealed class SightMap
     /// </summary>
     public float? FloorHeightUnder(Construction.BuildSite site, float maxY)
     {
-        if (site.Parent is not { } parent) return null;
-        if (!_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return null;
+        int room = RoomOfSite(site);
+        if (room < 0) return null;
 
         var volume = _rooms[room].Volume;
         for (int floor = site.Floor; floor >= volume.BottomFloor; floor--)

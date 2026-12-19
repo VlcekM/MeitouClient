@@ -420,9 +420,35 @@ sealed class ProductionWindows(PlayerInterface player)
     bool OpensOnSelection(string site) => ProductionSystem.IsNatural(site) || IsPlayerSite(site) || IsPublicUse(site);
 
     /// <summary>
-    /// Whether site <paramref name="site"/> is a building marked for public use (<see cref="Simulation.Construction.BuildSite.PublicUse"/>).
+    /// Whether site <paramref name="site"/> is accessible to the viewer's faction under <see cref="Simulation.Construction.BuildSite.UseAccess"/>.
     /// </summary>
-    bool IsPublicUse(string site) => player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == site) is { PublicUse: true };
+    bool IsPublicUse(string site)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        if (snap.Buildings.FirstOrDefault(s => s.Id == site) is not { } b) return false;
+
+        int viewer = snap.Viewer.Faction;
+        return b.UseAccess switch
+        {
+            Data.Gameplay.AccessTier.Public => true,
+            Data.Gameplay.AccessTier.Coalition => viewer == b.Owner || IsTreatyAlly(snap, viewer, b.Owner) || IsCoalitionMate(snap, viewer, b.Owner),
+            Data.Gameplay.AccessTier.Ally => viewer == b.Owner || IsTreatyAlly(snap, viewer, b.Owner),
+            _ => viewer == b.Owner,
+        };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="a"/> and <paramref name="b"/> hold a permanent alliance treaty in <paramref name="snap"/>.
+    /// </summary>
+    static bool IsTreatyAlly(WorldSnapshot snap, int a, int b) =>
+        snap.Treaties.Any(t => ((t.First == a && t.Second == b) || (t.First == b && t.Second == a))
+            && t.Treaty == Data.Gameplay.FactionTreaty.Allied);
+
+    /// <summary>
+    /// Whether <paramref name="a"/> and <paramref name="b"/> share an active coalition in <paramref name="snap"/>.
+    /// </summary>
+    static bool IsCoalitionMate(WorldSnapshot snap, int a, int b) =>
+        a != b && snap.Coalitions.Any(c => c.Members.Contains(a) && c.Members.Contains(b));
 
     /// <summary>
     /// The machine of a focused site: a natural site's (a rock's, once mined, is no registry building), a town building's or a complete building's;

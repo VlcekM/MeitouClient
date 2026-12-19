@@ -210,6 +210,11 @@ sealed class TownChanges(GameHost host)
     /// they are in.
     /// </summary>
     bool _effectsPending;
+    /// <summary>
+    /// The placements whose effects are no longer the level's (<see cref="ReplaceEffects"/>), by key, whatever shows them now: a ruin the player
+    /// bought is a site by then. <see cref="RestoreLevelEffects"/> gives them back.
+    /// </summary>
+    readonly HashSet<string> _replacedEffects = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Replaces a town building's particle effects (its own and its layouts', under its key and <c>key/item</c>, as the world's are laid out,
@@ -224,12 +229,45 @@ sealed class TownChanges(GameHost host)
             return;
 
         if (host.LevelEffectsPending) _effectsPending = true;
+        _replacedEffects.Add(resolved.Placement.Key);
         particles.RemovePlacementEffects(resolved.Placement.Key);
         if (building.Key != resolved.Placement.Key) particles.RemovePlacementEffects(building.Key);
         if (shown is null) return;
 
-        var standing = BuildingEffects.ForBuilding(db, objects.Levels, resolved with { Placement = shown, Destroyed = false }, objects.Layouts);
-        foreach (var group in standing.GroupBy(e => e.PlacementId)) particles.SetBuildingEffects(group.Key, [.. group]);
+        SetEffects(particles,
+            BuildingEffects.ForBuilding(db, objects.Levels, resolved with { Placement = shown, Destroyed = false }, objects.Layouts));
+    }
+
+    /// <summary>
+    /// A new world: the buildings the old one changed (<see cref="ReplaceEffects"/>) and <paramref name="sites"/>, its level buildings drawn as
+    /// sites, get the level's own effects back, as the world's read laid them. The new world's ruins and bought houses then replace their own.
+    /// Nothing while that read is still to come: it sets every building's.
+    /// </summary>
+    internal void RestoreLevelEffects(IEnumerable<string> sites)
+    {
+        var changed = new HashSet<string>(_replacedEffects, StringComparer.Ordinal);
+        changed.UnionWith(sites);
+        _replacedEffects.Clear();
+        if (changed.Count == 0 || host.LevelEffectsPending || host.ActiveEffects is not { } particles
+                || host.Scene.Database is not { } db || host.Scene.Objects is not { } objects)
+            return;
+
+        foreach (string key in changed) particles.RemovePlacementEffects(key);
+        foreach (var b in objects.Levels.Buildings())
+        {
+            if (!changed.Contains(b.Key)) continue;
+            if (BuildingPlacements.Resolve(b, db, objects.Levels, (x, z) => host.ActiveGround((float)x, (float)z)) is not { } resolved) continue;
+
+            SetEffects(particles, BuildingEffects.ForBuilding(db, objects.Levels, resolved, objects.Layouts));
+        }
+    }
+
+    /// <summary>
+    /// Sets <paramref name="effects"/> under their placements.
+    /// </summary>
+    static void SetEffects(Rendering.Particles.IEffectGroups particles, List<PlacedEffect> effects)
+    {
+        foreach (var group in effects.GroupBy(e => e.PlacementId)) particles.SetBuildingEffects(group.Key, [.. group]);
     }
 
     /// <summary>

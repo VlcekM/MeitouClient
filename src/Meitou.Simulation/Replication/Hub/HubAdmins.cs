@@ -58,7 +58,16 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
         {
             Console.WriteLine($"hub       admin logout by {client.LogName}");
             client.IsAdmin = false;
-            if (client.Seat is { } seat) DropAdminClock(world, seat);
+            if (client.Seat is { } seat)
+            {
+                DropAdminClock(world, seat);
+                seat.HideName = false;
+                if (seat.ControlNpcs)
+                {
+                    seat.ControlNpcs = false;
+                    DebugCheats.PruneNpcSelection(world, seat);
+                }
+            }
         }
 
         replies.AdminGrant(client, AdminAnswer.LoggedOut);

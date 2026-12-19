@@ -245,6 +245,8 @@ internal sealed class KenshiLuaBindings
         _sandbox.Expose("", "__kl_building_by_id", BuildingById);
         _sandbox.Expose("", "__kl_doors", Doors);
         _sandbox.Expose("", "__kl_char_items", CharacterItems);
+        _sandbox.Expose("", "__kl_char_stats", CharacterStatsQuery);
+        _sandbox.Expose("", "__kl_char_appearance", CharacterAppearanceQuery);
     }
 
     /// <summary>
@@ -783,23 +785,44 @@ internal sealed class KenshiLuaBindings
     }
 
     /// <summary>
-    /// Queues updating an organic body part's max health and flesh HP.
+    /// Reads a character's stored stats on demand; nil when unavailable.
+    /// </summary>
+    private DynValue CharacterStatsQuery(CallbackArguments a)
+    {
+        if (!HasSlotAndGen(a)) return DynValue.Nil;
+        IReadOnlyDictionary<string, double>? stats = _bridge.GetCharacterStats((int)a[0].Number, (int)a[1].Number);
+        return stats is null ? DynValue.Nil : DynValue.NewTable(LuaSnapshotTables.StatsTable(_sandbox.Script, stats));
+    }
+
+    /// <summary>
+    /// Reads a character's appearance tables on demand; nil when unavailable.
+    /// </summary>
+    private DynValue CharacterAppearanceQuery(CallbackArguments a)
+    {
+        if (!HasSlotAndGen(a)) return DynValue.Nil;
+        FcsRecord? rec = _bridge.GetCharacterAppearance((int)a[0].Number, (int)a[1].Number);
+        return rec is null ? DynValue.Nil : DynValue.NewTable(LuaSnapshotTables.AppearanceTable(_sandbox.Script, rec));
+    }
+
+    /// <summary>
+    /// Queues updating an organic body part's max health and/or flesh HP (either may be nil).
     /// </summary>
     private DynValue MedSetPart(CallbackArguments a)
     {
-        if (a.Count < 5
-            || a[0].Type != DataType.Number || a[1].Type != DataType.Number
-            || a[2].Type != DataType.Number || a[3].Type != DataType.Number || a[4].Type != DataType.Number
-            || !_trySpendAction())
+        if (a.Count < 5 || a[0].Type != DataType.Number || a[1].Type != DataType.Number || a[2].Type != DataType.Number || !_trySpendAction())
             return DynValue.False;
+
+        double maxHp = a[3].Type == DataType.Number ? a[3].Number : double.NaN;
+        double flesh = a[4].Type == DataType.Number ? a[4].Number : double.NaN;
+        if (!double.IsFinite(maxHp) && !double.IsFinite(flesh)) return DynValue.False;
 
         LuaWorldAction action = new(
             "medical.set_part",
             TargetSlot: (int)a[0].Number,
             TargetGen: (int)a[1].Number,
             Amount: (int)a[2].Number,
-            X: a[3].Number,
-            Y: a[4].Number);
+            X: maxHp,
+            Y: flesh);
         return Enqueue(action);
     }
 
@@ -812,62 +835,86 @@ internal sealed class KenshiLuaBindings
             return DynValue.False;
 
         FcsRecord rec = new();
-        if (a[2].Type == DataType.Table)
-        {
-            foreach (TablePair p in a[2].Table.Pairs)
-                if (p.Key.Type == DataType.String && p.Value.Type == DataType.Number && double.IsFinite(p.Value.Number))
-                    rec.Floats[p.Key.String] = (float)p.Value.Number;
-        }
+        CopyAppearanceFloats(a[2], rec);
+        CopyAppearanceStrings(a[3], rec);
+        CopyAppearanceBools(a[4], rec);
+        CopyAppearanceVectors(a[5], rec);
+        CopyAppearanceReferences(a[6], rec);
 
-        if (a[3].Type == DataType.Table)
-        {
-            foreach (TablePair p in a[3].Table.Pairs)
-                if (p.Key.Type == DataType.String && p.Value.Type == DataType.String)
-                    rec.Strings[p.Key.String] = p.Value.String;
-        }
-
-        if (a[4].Type == DataType.Table)
-        {
-            foreach (TablePair p in a[4].Table.Pairs)
-                if (p.Key.Type == DataType.String && p.Value.Type == DataType.Boolean)
-                    rec.Bools[p.Key.String] = p.Value.Boolean;
-        }
-
-        if (a[5].Type == DataType.Table)
-        {
-            foreach (TablePair p in a[5].Table.Pairs)
-            {
-                if (p.Key.Type != DataType.String || p.Value.Type != DataType.Table) continue;
-                Table vt = p.Value.Table;
-                float vx = vt.Get("x").Type == DataType.Number ? (float)vt.Get("x").Number : 0f;
-                float vy = vt.Get("y").Type == DataType.Number ? (float)vt.Get("y").Number : 0f;
-                float vz = vt.Get("z").Type == DataType.Number ? (float)vt.Get("z").Number : 0f;
-                if (float.IsFinite(vx) && float.IsFinite(vy) && float.IsFinite(vz))
-                    rec.Vector3S[p.Key.String] = new Vector3(vx, vy, vz);
-            }
-        }
-
-        if (a[6].Type == DataType.Table)
-        {
-            foreach (TablePair p in a[6].Table.Pairs)
-            {
-                if (p.Key.Type != DataType.String || p.Value.Type != DataType.Table) continue;
-                List<FcsReference> refs = [];
-                foreach (TablePair item in p.Value.Table.Pairs)
-                    if (item.Value.Type == DataType.String && !string.IsNullOrEmpty(item.Value.String))
-                        refs.Add(new FcsReference(item.Value.String, 0, 0, 0));
-                rec.References[p.Key.String] = refs;
-            }
-        }
-
-        bool rebuild = a.Count < 8 || a[7].CastToBool();
         LuaWorldAction action = new(
             "appearance.apply",
             TargetSlot: (int)a[0].Number,
             TargetGen: (int)a[1].Number,
-            Flag: rebuild,
             Appearance: rec);
         return Enqueue(action);
+    }
+
+    /// <summary>
+    /// Copies finite float entries from a Lua <c>fdata</c> table into <paramref name="rec"/>.
+    /// </summary>
+    private static void CopyAppearanceFloats(DynValue val, FcsRecord rec)
+    {
+        if (val.Type != DataType.Table) return;
+        foreach (TablePair p in val.Table.Pairs)
+            if (p.Key.Type == DataType.String && p.Value.Type == DataType.Number && double.IsFinite(p.Value.Number))
+                rec.Floats[p.Key.String] = (float)p.Value.Number;
+    }
+
+    /// <summary>
+    /// Copies string entries from a Lua <c>sdata</c> table into <paramref name="rec"/>.
+    /// </summary>
+    private static void CopyAppearanceStrings(DynValue val, FcsRecord rec)
+    {
+        if (val.Type != DataType.Table) return;
+        foreach (TablePair p in val.Table.Pairs)
+            if (p.Key.Type == DataType.String && p.Value.Type == DataType.String)
+                rec.Strings[p.Key.String] = p.Value.String;
+    }
+
+    /// <summary>
+    /// Copies boolean entries from a Lua <c>bdata</c> table into <paramref name="rec"/>.
+    /// </summary>
+    private static void CopyAppearanceBools(DynValue val, FcsRecord rec)
+    {
+        if (val.Type != DataType.Table) return;
+        foreach (TablePair p in val.Table.Pairs)
+            if (p.Key.Type == DataType.String && p.Value.Type == DataType.Boolean)
+                rec.Bools[p.Key.String] = p.Value.Boolean;
+    }
+
+    /// <summary>
+    /// Copies finite 3D vector entries from a Lua <c>vecdata</c> table into <paramref name="rec"/>.
+    /// </summary>
+    private static void CopyAppearanceVectors(DynValue val, FcsRecord rec)
+    {
+        if (val.Type != DataType.Table) return;
+        foreach (TablePair p in val.Table.Pairs)
+        {
+            if (p.Key.Type != DataType.String || p.Value.Type != DataType.Table) continue;
+            Table vt = p.Value.Table;
+            float vx = vt.Get("x").Type == DataType.Number ? (float)vt.Get("x").Number : 0f;
+            float vy = vt.Get("y").Type == DataType.Number ? (float)vt.Get("y").Number : 0f;
+            float vz = vt.Get("z").Type == DataType.Number ? (float)vt.Get("z").Number : 0f;
+            if (float.IsFinite(vx) && float.IsFinite(vy) && float.IsFinite(vz))
+                rec.Vector3S[p.Key.String] = new Vector3(vx, vy, vz);
+        }
+    }
+
+    /// <summary>
+    /// Copies reference lists from a Lua appearance <c>lists</c> table into <paramref name="rec"/>.
+    /// </summary>
+    private static void CopyAppearanceReferences(DynValue val, FcsRecord rec)
+    {
+        if (val.Type != DataType.Table) return;
+        foreach (TablePair p in val.Table.Pairs)
+        {
+            if (p.Key.Type != DataType.String || p.Value.Type != DataType.Table) continue;
+            List<FcsReference> refs = [];
+            foreach (TablePair item in p.Value.Table.Pairs)
+                if (item.Value.Type == DataType.String && !string.IsNullOrEmpty(item.Value.String))
+                    refs.Add(new FcsReference(item.Value.String, 0, 0, 0));
+            rec.References[p.Key.String] = refs;
+        }
     }
 
     /// <summary>

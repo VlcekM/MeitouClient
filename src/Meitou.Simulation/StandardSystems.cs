@@ -643,7 +643,8 @@ public static class StandardSystems
                         Assembly = new CharacterAssembly(_data),
                         Construction = _construction,
                         Beds = _beds,
-                        Carry = _carry
+                        Carry = _carry,
+                        Furniture = _o.Extensions?.Furniture
                     });
             }
 

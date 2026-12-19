@@ -223,10 +223,10 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// <see cref="CanUse(World, CharacterCold, int, Fixture?)"/> for a player's standalone building <paramref name="site"/>; <b>Engine</b>: also one
-    /// marked for public use (<see cref="Construction.BuildSite.PublicUse"/>), whatever the carrier's faction.
+    /// whose <see cref="Construction.BuildSite.UseAccess"/> permits <paramref name="carrier"/>'s faction.
     /// </summary>
     public bool CanUse(World world, CharacterCold carrier, Construction.BuildSite site) =>
-        site.PublicUse || CanUse(world, carrier, site.Owner, (Fixture?)null);
+        world.Players.MayUse(carrier, site) || CanUse(world, carrier, site.Owner, (Fixture?)null);
 
     /// <summary>
     /// A building <see cref="CanUse(World, CharacterCold, int, UsedBuilding?)"/> tests: its town, its site (-1: none), the building it stands in or

@@ -9,8 +9,8 @@ namespace Meitou.Game.Host.WorldSync;
 
 /// <summary>
 /// Streams navmesh zones around active population and long routes, caches left zones (a server keeps them up to its zone budget,
-/// <see cref="ServerNavBudget"/>), coalesces repath commands and keeps the simulation's gate region codes up to date (docs/simulation.md,
-/// docs/game/pathfinding.md "Gate codes").
+/// <see cref="ServerNavBudget"/>), coalesces repath commands, logs the player's zones that stay unloaded (<see cref="ZoneStallLog"/>) and keeps
+/// the simulation's gate region codes up to date (docs/simulation.md, docs/game/pathfinding.md "Gate codes").
 /// </summary>
 sealed class NavStreamer(GameHost host)
 {
@@ -72,6 +72,11 @@ sealed class NavStreamer(GameHost host)
     /// The server's zone budget; null in a single player's game and before the server's first <see cref="ServerNavStep"/>.
     /// </summary>
     ServerNavBudget? _budget;
+
+    /// <summary>
+    /// Logs the player's zones that stay unloaded and the characters frozen in them (<see cref="ZoneStallLog"/>).
+    /// </summary>
+    readonly ZoneStallLog _stalls = new();
 
     /// <summary>
     /// When the server last looked at its zone budget (a <see cref="Stopwatch"/> timestamp).
@@ -137,7 +142,13 @@ sealed class NavStreamer(GameHost host)
         if (wait) Task.WaitAll([.. pending]);
 
         SendRepath(pending, wait, now);
+        _stalls.Look(local, host.Nav, host.Population, this, now);
     }
+
+    /// <summary>
+    /// Whether a zone's mesh is being dropped, so it is not asked for until that is done (<see cref="StartUnload"/>).
+    /// </summary>
+    internal bool Dropping(ZoneCoordinate zone) => _navUnloading.Contains(zone);
 
     /// <summary>
     /// A replica's navmesh: the zones round the camera's target and the seat's characters, for the picks and the formation preview (the server's world

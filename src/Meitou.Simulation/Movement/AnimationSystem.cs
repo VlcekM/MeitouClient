@@ -407,7 +407,9 @@ public sealed class AnimationSystem(
     /// <summary>
     /// The library index of the clip named <paramref name="name"/>, looked up once per name; -1 when there is none.
     /// </summary>
-    int SitClipOf(string name) => _sitClips.GetOrAdd(name, Library.IndexOf);
+    int SitClipOf(string name) =>
+        string.IsNullOrEmpty(name) ? -1
+            : _sitClips.TryGetValue(name, out int idx) ? idx : _sitClips.GetOrAdd(name, static (n, lib) => lib.IndexOf(n), Library);
 
     /// <summary>
     /// The whole-body clip held while a character takes a building apart (<c>stonemine</c>, <b>Verified</b>: <c>Task_Dismantle</c>); -1 when the data
@@ -524,7 +526,7 @@ public sealed class AnimationSystem(
     int HeldClip(CharacterTask task, CharacterCold cold, long tick) => task switch
     {
         // A mod's clip (Meitou, Carriers.ModClip) while its tick is current, whatever the task: a seat's, a mod's handiwork.
-        _ when cold.ModClip is { } mod && mod.Until >= tick - 1 && SitClipOf(mod.Name) is >= 0 and var held => held,
+        _ when ModHeld(cold, tick) is >= 0 and var held => held,
         // Standing up from staying low plays the crouch clip backwards
         // (Task_UnCrouch, FUN_140345fb0 / FUN_140346090: squat T at rate -1; see FinishStandUp).
         _ when cold.StandingUp && SquatClip >= 0 => SquatClip,
@@ -667,6 +669,7 @@ public sealed class AnimationSystem(
         var wantedUpper = s_upperScratch ??= [];
         _prisonPoseFix = world.PrisonPoseFix;   // every partition writes the same value
         _cagedAnimalFix = world.CagedAnimalFix;
+        _tickSeconds = world.TickSeconds;
         bool proxy = world.Settings.Server is { AnimationProxy: true };
         for (int i = part.Start; i < part.End; i++)
         {
@@ -1297,6 +1300,7 @@ public sealed class AnimationSystem(
             && HeldClip(pose.Task, cold, tick) is >= 0 and var picking)
         {
             (a.HeldIndex, a.HeldRate) = (picking, cold.PickWork.Rate);
+            ModTiming(a, cold, picking, tick, LengthsOf(a, cold));
             wanted.Add((picking, 1));
             a.Idle = -1;
         }
@@ -1311,7 +1315,7 @@ public sealed class AnimationSystem(
         }
         else if (pose.InCage && technique < 0 && remote is { HeldClip: >= 0 })
         {
-            (a.HeldIndex, a.HeldRate) = (remote.HeldClip, remote.HeldRate);
+            ApplyRemoteHeld(a, remote);
             wanted.Add((remote.HeldClip, 1));
             a.Idle = -1;
         }
@@ -1347,7 +1351,7 @@ public sealed class AnimationSystem(
             if (remote.HeldClip >= 0)
             {
                 wanted.Add((remote.HeldClip, 1));
-                (a.HeldIndex, a.HeldRate, a.HeldFlat) = (remote.HeldClip, remote.HeldRate, remote.Has(AnimationIntentFlags.HeldFlat));
+                ApplyRemoteHeld(a, remote);
             }
             else if (LyingClip >= 0)
             {
@@ -1364,6 +1368,12 @@ public sealed class AnimationSystem(
             wanted.Add((lain, 1));
             (a.HeldIndex, a.HeldRate, a.HeldFlat) = (lain, BedRate, true);
             if (cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (-1, false);   // Task_GetOutOfBed plays the bed clip backwards (FUN_140348480)
+            else
+            {
+                var lengths = LengthsOf(a, cold);
+                ModTiming(a, cold, lain, tick, lengths);
+                ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+            }
         }
 
         // Out cold in a cage: its `animation KO` (the Cage's foetal; the out-of-combat pick @ 140520500, docs/animation.md "In a bed or a cage").
@@ -1418,10 +1428,7 @@ public sealed class AnimationSystem(
         }
         else if (technique < 0 && remote is not null && remote.HeldClip >= 0)
         {
-            a.HeldIndex = remote.HeldClip;
-            a.HeldRate = remote.HeldRate;
-            a.HeldFlat = remote.Has(AnimationIntentFlags.HeldFlat);
-            a.HeldTime = remote.HeldTime;
+            ApplyRemoteHeld(a, remote);
             wanted.Add((remote.HeldClip, 1));
             a.Idle = -1;
         }
@@ -1433,6 +1440,9 @@ public sealed class AnimationSystem(
 
             // In a bed (the only place the sleep task holds a clip): the bed's flat rate.
             if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
+            var lengths = LengthsOf(a, cold);
+            if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
+            ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
 
             wanted.Add((held, 1));
             a.Idle = -1;
@@ -1549,6 +1559,7 @@ public sealed class AnimationSystem(
             a.Idle = -1;
         }
 
+        if (lift >= 0) (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (-1, 1, false, -1);
         return (lift, liftTime);
     }
 
@@ -1576,9 +1587,70 @@ public sealed class AnimationSystem(
         {
             if (Plays(a, cold, wanted[k].Index)) continue;
 
+            if (wanted[k].Index == a.HeldIndex) a.HeldIndex = -1;
             wanted.RemoveAt(k);
             if (k < legs) legs--;
         }
+    }
+
+    /// <summary>
+    /// Copies the remote held-clip fields from <paramref name="remote"/> onto <paramref name="a"/>.
+    /// </summary>
+    static void ApplyRemoteHeld(CharacterAnimation a, AnimationIntent remote) =>
+        (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (remote.HeldClip, remote.HeldRate,
+            remote.Has(AnimationIntentFlags.HeldFlat), remote.HeldTime);
+
+    /// <summary>
+    /// The clip index of the character's current <see cref="Carriers.ModClip"/> (-1: none, not current, or not in the animation library).
+    /// </summary>
+    int ModHeld(CharacterCold cold, long tick) =>
+        cold.ModClip is { Name.Length: > 0 } mod && mod.IsCurrent(tick) && SitClipOf(mod.Name) is >= 0 and var held ? held : -1;
+
+    /// <summary>
+    /// Whether the character is actively holding its current <see cref="Carriers.ModClip"/> at <paramref name="tick"/> (both local and proxy paths).
+    /// </summary>
+    internal bool PlayingModClip(CharacterCold cold, long tick) =>
+        cold.Animation is { HeldIndex: >= 0 } a && ModHeld(cold, tick) == a.HeldIndex;
+
+    /// <summary>
+    /// Applies a current <see cref="Carriers.ModClip"/>'s own rate and shared start clock to <paramref name="a"/> when <paramref name="held"/> is
+    /// that clip. Shared by the local update and the server animation proxy so single-player and multiplayer clients stay in step.
+    /// </summary>
+    void ModTiming(CharacterAnimation a, CharacterCold cold, int held, long tick, AnimationLengths lengths)
+    {
+        if (held < 0 || ModHeld(cold, tick) != held) return;
+
+        var mod = cold.ModClip!.Value;
+        if (mod.Rate is { } rate)
+            (a.HeldRate, a.HeldFlat) = (float.IsFinite(rate) && rate > 0 ? rate : 0, true);
+        if (mod.Start is { } start)
+            a.HeldTime = TimeFrom(held, start, tick, a.HeldRate, a.HeldFlat, lengths);
+    }
+
+    /// <summary>
+    /// Computes the clip time in seconds for a held clip started at tick <paramref name="start"/> at <paramref name="tick"/>, in 64-bit precision
+    /// before wrapping or clamping to the clip's length so long-running worlds never lose single-tick precision.
+    /// </summary>
+    internal float TimeFrom(int held, long start, long tick, float rate, bool flat, AnimationLengths lengths)
+    {
+        var def = Library.Definitions[held];
+        float length = lengths.Of(def.Clip);
+        if (length <= 0) return 0;
+
+        double baseSpeed = def.PlaySpeed > 0 ? def.PlaySpeed : def.Technique ? 1 : 0;
+        double effectiveRate = flat ? rate : baseSpeed * rate;
+        if (!double.IsFinite(effectiveRate) || effectiveRate <= 0) return 0;
+
+        double delta = tick > start ? (double)tick - start : 0;
+        double seconds = delta * _tickSeconds * effectiveRate;
+        if (def.Loop)
+        {
+            double wrapped = seconds % length;
+            if (wrapped < 0) wrapped += length;
+            return (float)wrapped;
+        }
+
+        return (float)Math.Min(seconds, length * 0.999);
     }
 
     /// <summary>
@@ -1752,6 +1824,16 @@ public sealed class AnimationSystem(
         int crawlHeld = remote is not null ? remote.HeldClip : HeldClip(task, cold, tick);
         if (crawlHeld >= 0 && (crawlHeld == CrawlUseClip || crawlHeld == TreatingClip) && CrawlUseClip >= 0)
         {
+            if (remote is not null)
+            {
+                ApplyRemoteHeld(a, remote);
+            }
+            else if (crawlHeld == CrawlUseClip)
+            {
+                (a.HeldIndex, a.HeldRate) = (CrawlUseClip, 1);
+                ModTiming(a, cold, CrawlUseClip, tick, LengthsOf(a, cold));
+            }
+
             wanted.Add((CrawlUseClip, 1));
             a.Idle = -1;
             return true;
@@ -1811,10 +1893,12 @@ public sealed class AnimationSystem(
                 var d = Library.Definitions[index];
 
                 // A clip that never advances (the stances: play speed 0) holds its first frame, as the editor and the portraits show it.
-                float start = d.Loop && !d.IsAction && !d.Technique && index != a.Action && index != lift && (d.PlaySpeed > 0 || d.MoveSpeed != 0)
-                    ? Rng.Float(Rng.Hash(seed, key, RngPurpose.Animation, (ulong)tick ^ ((ulong)index << 32) ^ 0x4C4F4F50UL)) * lengths.Of(d.Clip)
-                    : 0;
-                if (index == a.HeldIndex && a.HeldRate < 0) start = lengths.Of(d.Clip) * 0.999f;   // played backwards from its end
+                float start = index == a.HeldIndex && a.HeldTime >= 0
+                    ? a.HeldTime
+                    : d.Loop && !d.IsAction && !d.Technique && index != a.Action && index != lift && (d.PlaySpeed > 0 || d.MoveSpeed != 0)
+                        ? Rng.Float(Rng.Hash(seed, key, RngPurpose.Animation, (ulong)tick ^ ((ulong)index << 32) ^ 0x4C4F4F50UL)) * lengths.Of(d.Clip)
+                        : 0;
+                if (index == a.HeldIndex && a.HeldRate < 0 && a.HeldTime < 0) start = lengths.Of(d.Clip) * 0.999f;   // played backwards from its end
                 a.Layers[k] = new CharacterAnimation.Layer { Definition = index, Weight = first ? weight : 0, Time = start };
             }
 
@@ -1879,12 +1963,14 @@ public sealed class AnimationSystem(
             float length = lengths.Of(d.Clip);
             layer.Length = length;
             bool synched = d.Synchs;
+            bool heldTimed = layer.Definition == a.HeldIndex && (a.HeldTime >= 0 || a.HeldFlat);
             if (layer.Definition == lift) layer.Time = liftTime;
             else if (layer.Definition == technique) layer.Time = fight.Progress * length;   // the combat system's timing: the blow lands at its frame
             // held at the start while getting up blends out of a ragdoll
             else if (layer.Definition == a.Action) layer.Time = MathF.Max(a.ActionTime, 0);
             else if (layer.Definition == a.HeldIndex && a.HeldTime >= 0) layer.Time = a.HeldTime;
             else if (layer.Target <= 0 && !RunsFading(d, synched)) layer.Time = FadingTime(d, layer, dt);
+            else if (layer.Definition == a.HeldIndex && a.HeldFlat) layer.Time += dt * a.HeldRate;
             else if (IsStrafe(d))
             {
                 // signed: a step the other way plays it backwards
@@ -1892,17 +1978,17 @@ public sealed class AnimationSystem(
             }
             else if (synched) layer.Time = (a.Phase + d.SynchOffset - MathF.Floor(a.Phase + d.SynchOffset)) * length;
             else if (d.MoveSpeed != 0) layer.Time += dt * a.Rate * d.PlaySpeed * speed;
-            else if (layer.Definition == a.HeldIndex && a.HeldFlat) layer.Time += dt * a.HeldRate;
             else if (layer.Definition == BreathClip) layer.Time += dt * RateOf(BreathClip, d.PlaySpeed);
             else layer.Time += dt * (d.PlaySpeed > 0 ? d.PlaySpeed : d.Technique ? 1 : 0) * (layer.Definition == a.HeldIndex ? a.HeldRate : 1);
 
             // a one-shot clip (or a held clip played backwards to exit a posture) holds its end
             bool backwardsHeld = layer.Definition == a.HeldIndex && a.HeldRate < 0;
-            if ((!d.Loop || backwardsHeld) && !synched && !IsStrafe(d))
+            bool freeTimed = heldTimed || !synched && !IsStrafe(d);
+            if ((!d.Loop || backwardsHeld) && freeTimed)
                 layer.Time = Math.Clamp(layer.Time, 0, length * 0.999f);
             if (layer.Time > before && dt > 0) layer.Rate = (layer.Time - before) / dt;
             if (d.Relocates && layer.Time > before) root += (lengths.Root(d.Clip, layer.Time) - lengths.Root(d.Clip, before)) * layer.Weight;
-            if (d.Loop && !backwardsHeld && !synched && !IsStrafe(d)) layer.Time = Wrap(layer.Time, length);
+            if (d.Loop && !backwardsHeld && freeTimed) layer.Time = Wrap(layer.Time, length);
             if (layer.Weight <= 0 && layer.Target <= 0) continue;   // faded out: dropped
 
             a.Layers[kept++] = layer;
@@ -2136,6 +2222,12 @@ public sealed class AnimationSystem(
     /// The forward speed over which the injury hold is not played (<c>FUN_140520000</c>: the constant at <c>141683170</c>).
     /// </summary>
     const float PainHoldMaxSpeed = 50;
+
+    /// <summary>
+    /// The world's <see cref="World.TickSeconds"/>, read each tick (a world's default for an <see cref="Update"/> outside a world): a
+    /// <see cref="Carriers.ModClip.Start"/>'s clock.
+    /// </summary>
+    float _tickSeconds = 1f / 30;
 
     /// <summary>
     /// The world's <see cref="World.PrisonPoseFix"/>, read each tick (true for an <see cref="Update"/> outside a world: tests, the title battle).
@@ -2537,14 +2629,15 @@ public sealed class AnimationSystem(
         int technique = TechniqueAndAction(a, cold, speed, dt, down, carried, fight);
         float actionBefore = a.Action == prevAction ? MathF.Max(prevActionTime, 0) : 0;
 
-        var (heldClip, heldRate, heldFlat, heldTime) = ResolveProxyHeld(a, cold, task, tick, speed, down, carried, crawling, inBed, inCage, swims,
-            technique);
         float liftTime = !down && !carried && cold.LiftTime >= 0 && task is CharacterTask.PickUp or CharacterTask.PutDown or CharacterTask.StealthKo
             ? cold.LiftTime : -1;
         int liftClip = liftTime >= 0 ? task == CharacterTask.StealthKo ? KnockoutClip : LiftClip : -1;
+        var bodyLengths = LengthsOf(a, cold);
+        var (heldClip, heldRate, heldFlat, heldTime) = liftClip >= 0
+            ? (-1, 1f, false, -1f)
+            : ResolveProxyHeld(a, cold, task, tick, speed, down, carried, crawling, inBed, inCage, swims, technique, bodyLengths);
         a.HoldsStill = DisablesMovement(a.Action) || DisablesMovement(technique) || DisablesMovement(heldClip) || DisablesMovement(liftClip);
 
-        var bodyLengths = LengthsOf(a, cold);
         var root = ProxyRootMotion(a, technique, fight.Progress, actionBefore, bodyLengths);
         FinishPosturesProxy(a, cold, dt, bodyLengths);
 
@@ -2575,17 +2668,22 @@ public sealed class AnimationSystem(
     /// Resolves the active held, bed, cage, or crawl-use clip for the server animation proxy and updates <paramref name="a"/>'s held fields.
     /// </summary>
     (int Clip, float Rate, bool Flat, float Time) ResolveProxyHeld(CharacterAnimation a, CharacterCold cold, CharacterTask task, long tick,
-        float speed, bool down, bool carried, bool crawling, bool inBed, bool inCage, bool swims, int technique)
+        float speed, bool down, bool carried, bool crawling, bool inBed, bool inCage, bool swims, int technique, AnimationLengths lengths)
     {
         if (a.Action >= 0 || carried) return (-1, 1, false, -1);
 
         if (down)
         {
-            if (inBed && HeldClip(CharacterTask.Sleep, cold, tick) is >= 0 and var lain)
+            if (inBed && HeldClip(CharacterTask.Sleep, cold, tick) is >= 0 and var lain && (Rigs is null || Plays(a, cold, lain)))
             {
-                (float rate, bool flat) = cold.LeavingBed ? (-1f, false) : (BedRate, true);
-                (a.HeldIndex, a.HeldRate, a.HeldFlat) = (lain, rate, flat);
-                return (lain, rate, flat, -1);
+                (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (lain, BedRate, true, -1);
+                if (cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (-1, false);
+                else
+                {
+                    ModTiming(a, cold, lain, tick, lengths);
+                    ApplyFurnitureTiming(a, cold, CharacterTask.Sleep, lain, tick, lengths);
+                }
+                return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
             }
 
             if (inCage && cold.CageClips.Ko is { } ko && SitClipOf(ko) is >= 0 and var foetal)
@@ -2598,10 +2696,11 @@ public sealed class AnimationSystem(
 
         if (inCage)
         {
-            if (Picking(cold, tick) && HeldClip(task, cold, tick) is >= 0 and var picking)
+            if (Picking(cold, tick) && HeldClip(task, cold, tick) is >= 0 and var picking && (Rigs is null || Plays(a, cold, picking)))
             {
                 (a.HeldIndex, a.HeldRate) = (picking, cold.PickWork.Rate);
-                return (picking, cold.PickWork.Rate, false, -1);
+                ModTiming(a, cold, picking, tick, lengths);
+                return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
             }
 
             if ((crawling ? cold.CageClips.Dazed : cold.CageClips.Idle) is { } cageClip && SitClipOf(cageClip) is >= 0 and var caged)
@@ -2616,18 +2715,64 @@ public sealed class AnimationSystem(
         if (crawling && !inBed)
         {
             int crawlHeld = HeldClip(task, cold, tick);
-            return crawlHeld == TreatingClip && CrawlUseClip >= 0 ? (CrawlUseClip, 1, false, -1) : (-1, 1, false, -1);
+            if (crawlHeld >= 0 && (crawlHeld == CrawlUseClip || crawlHeld == TreatingClip) && CrawlUseClip >= 0
+                && (Rigs is null || Plays(a, cold, CrawlUseClip)))
+            {
+                if (crawlHeld == CrawlUseClip)
+                {
+                    (a.HeldIndex, a.HeldRate) = (CrawlUseClip, 1);
+                    ModTiming(a, cold, CrawlUseClip, tick, lengths);
+                    return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
+                }
+
+                return (CrawlUseClip, 1, false, -1);
+            }
+
+            return (-1, 1, false, -1);
         }
 
-        if (HeldClip(task, cold, tick) is not (>= 0 and var held)) return (-1, 1, false, -1);
+        if (HeldClip(task, cold, tick) is not (>= 0 and var held) || (Rigs is not null && !Plays(a, cold, held)))
+            return (-1, 1, false, -1);
 
-        float heldRate = HeldRateOf(task, cold, held, tick);
-        bool heldFlat = false;
-        float heldTime = held == DismantlingClip && Swinging(cold, tick) ? SwingTime(cold, Library.Definitions[held].PlaySpeed) : -1;
-        if (task == CharacterTask.Sleep && !cold.LeavingBed) (heldRate, heldFlat) = (BedRate, true);
+        a.HeldIndex = held;
+        a.HeldRate = HeldRateOf(task, cold, held, tick);
+        a.HeldFlat = false;
+        a.HeldTime = held == DismantlingClip && Swinging(cold, tick) ? SwingTime(cold, Library.Definitions[held].PlaySpeed) : -1;
+        if (task == CharacterTask.Sleep && !cold.LeavingBed) (a.HeldRate, a.HeldFlat) = (BedRate, true);
+        if (!cold.LeavingBed) ModTiming(a, cold, held, tick, lengths);
+        ApplyFurnitureTiming(a, cold, task, held, tick, lengths);
 
-        (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime) = (held, heldRate, heldFlat, heldTime);
-        return (held, heldRate, heldFlat, heldTime);
+        return (a.HeldIndex, a.HeldRate, a.HeldFlat, a.HeldTime);
+    }
+
+    /// <summary>
+    /// Shared clip timing for registered multi-user furniture (<see cref="CharacterCold.OperateClipStart"/>): sets <see cref="CharacterAnimation.HeldTime"/>
+    /// from the piece's shared start tick so coworkers, sitters and bed-sharers stay in step, at the clip's own <c>play speed</c> for operating/sitting
+    /// (not scaled by skill, which would pull a crew apart) and at <see cref="BedRate"/> for sleeping. Does not override a higher-priority held clip
+    /// (<see cref="CharacterCold.ModClip"/>, crouching, bashing, lockpicking).
+    /// </summary>
+    void ApplyFurnitureTiming(CharacterAnimation a, CharacterCold cold, CharacterTask task, int held, long tick, AnimationLengths lengths)
+    {
+        if (cold.OperateClipStart is not { } start) return;
+        if (ModHeld(cold, tick) >= 0) return;
+        if (cold.StandingUp && SquatClip >= 0 || CrouchGoal(cold) != 0 && SquatClip >= 0 || Swinging(cold, tick) && DismantlingClip >= 0
+            || Picking(cold, tick))
+            return;
+
+        bool hasLength = lengths.Of(Library.Definitions[held].Clip) > 0;
+        if ((task == CharacterTask.Operate && cold.Operating)
+            || (task == CharacterTask.Rest && cold.Ai?.SitClip is not null))
+        {
+            a.HeldRate = 1;
+            a.HeldFlat = false;
+            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: 1, flat: false, lengths) : -1;
+        }
+        else if (task == CharacterTask.Sleep && cold.InSomething == Locks.HeldState.Bed && !cold.LeavingBed)
+        {
+            a.HeldRate = BedRate;
+            a.HeldFlat = true;
+            a.HeldTime = hasLength ? TimeFrom(held, start, tick, rate: BedRate, flat: true, lengths) : -1;
+        }
     }
 
     /// <summary>

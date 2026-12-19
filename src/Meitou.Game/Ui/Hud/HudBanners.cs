@@ -45,9 +45,19 @@ internal sealed class HudBanners
     readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announcedCarryOffers = [];
 
     /// <summary>
-    /// The button scopes of the invite, diplomacy offer and pick-up offer banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// Coalition / N-to-N war alerts locally dismissed with the close button.
     /// </summary>
-    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u, CarryOfferScope = 0xC520u;
+    readonly HashSet<(string Key, long Expires)> _dismissedBlocAlerts = [];
+
+    /// <summary>
+    /// Coalition / N-to-N war alerts that have already chimed.
+    /// </summary>
+    readonly HashSet<(string Key, long Expires)> _announcedBlocAlerts = [];
+
+    /// <summary>
+    /// The button scopes of the invite, diplomacy offer, pick-up offer, and bloc alert banners (<see cref="KitMotion.Id(uint, int, int)"/>).
+    /// </summary>
+    const uint InviteScope = 0xC4E0u, DiplomacyScope = 0xC500u, CarryOfferScope = 0xC520u, BlocAlertScope = 0xC540u;
 
     /// <summary>
     /// An offer banner's height before the scale.
@@ -161,6 +171,9 @@ internal sealed class HudBanners
 
         // 4b. Peace, alliance and war offers to the viewer's faction (closeable without declining)
         cursorY = DrawDiplomacyOffers(canvas, player, centerX, cursorY, viewportW, s);
+
+        // 4b2. Coalition invitations, N-to-N war challenges, bloc peace offers, and war reinforcement requests
+        cursorY = DrawBlocAlerts(canvas, player, centerX, cursorY, viewportW, s);
 
         // 4c. Incoming player pick-up offers to the viewer's faction (closeable without declining)
         cursorY = DrawCarryOffers(canvas, player, centerX, cursorY, viewportW, s);
@@ -582,6 +595,37 @@ internal sealed class HudBanners
         else if (press == OfferPress.Accept) player.FactionWindow.Diplomacy.Press(alert.AcceptAction);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
+    }
+
+    /// <summary>
+    /// Draws closeable banners for incoming coalition invitations, N-to-N war challenges, bloc/separate peace offers, and reinforcement requests.
+    /// </summary>
+    float DrawBlocAlerts(KitCanvas canvas, PlayerInterface player, float centerX, float cursorY, float viewportW, float s)
+    {
+        var snap = player.Session.CurrentSnapshot;
+        var diplomacy = player.FactionWindow.Diplomacy;
+        if (_dismissedBlocAlerts.Count > 0) _dismissedBlocAlerts.RemoveWhere(k => k.Expires <= snap.Tick);
+        if (_announcedBlocAlerts.Count > 0) _announcedBlocAlerts.RemoveWhere(k => k.Expires <= snap.Tick);
+
+        int shown = 0;
+        foreach (var alert in diplomacy.BlocAlerts(snap))
+        {
+            var key = (alert.Key, alert.Expires);
+            if (_dismissedBlocAlerts.Contains(key)) continue;
+            if (shown == 3) break;
+
+            if (_announcedBlocAlerts.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
+            var banner = new OfferBanner(alert.Title, alert.Detail, alert.Accept, Decline: alert.DeclineAction is not null);
+            var press = DrawOfferBanner(canvas, banner, BlocAlertScope, shown, centerX, cursorY, viewportW, s);
+            if (press == OfferPress.Close) _dismissedBlocAlerts.Add(key);
+            else if (press == OfferPress.Decline && alert.DeclineAction is { } decline) diplomacy.Press(decline);
+            else if (press == OfferPress.Accept) diplomacy.Press(alert.AcceptAction);
+
+            cursorY += OfferBannerHeight * s + 8f * s;
+            shown++;
+        }
+
+        return cursorY;
     }
 
     /// <summary>

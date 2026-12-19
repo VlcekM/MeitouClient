@@ -48,8 +48,14 @@ internal static class LuaStatMap
         ("friendlyFire", StatsEnumerated.FriendlyFire),
     ];
 
+    /// <summary>
+    /// Lookup table from KenshiLua <c>CharStats</c> field name to <see cref="StatsEnumerated"/>.
+    /// </summary>
     static readonly Dictionary<string, StatsEnumerated> ByName = BuildMap();
 
+    /// <summary>
+    /// Builds <see cref="ByName"/> from <see cref="All"/>.
+    /// </summary>
     static Dictionary<string, StatsEnumerated> BuildMap()
     {
         Dictionary<string, StatsEnumerated> map = new(All.Length, StringComparer.Ordinal);

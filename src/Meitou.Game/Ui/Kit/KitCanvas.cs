@@ -57,6 +57,18 @@ internal sealed class KitCanvas
     public float Scale { get; set; } = 1f;
 
     /// <summary>
+    /// Shared dropdown controller for deferred unclipped popup menus.
+    /// </summary>
+    public KitDropdown Dropdowns { get; } = new();
+
+    /// <summary>
+    /// Draws a Meitou dropdown selector button with a little downward arrow and queues its popup menu when open.
+    /// </summary>
+    public void Dropdown(ulong id, UiRect rect, string[] options, int selected, Action<int> onSelect, Vector4? valueColour = null,
+        float fontSize = 11f, bool disabled = false, string? tooltip = null) =>
+        Dropdowns.Draw(this, id, rect, options, selected, onSelect, valueColour, fontSize, disabled, tooltip);
+
+    /// <summary>
     /// Creates a kit canvas bound to <paramref name="renderer"/>, <paramref name="tokens"/>, <paramref name="motion"/>, and <paramref name="input"/>;
     /// the input hit-tests against the renderer's clip (<see cref="KitInput.VisibleClip"/>).
     /// </summary>

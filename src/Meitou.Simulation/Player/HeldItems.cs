@@ -651,8 +651,6 @@ sealed class HeldItems(PopulationData? data)
 
         string? refusal = InventoryCommands.SlotRefusal(target.Section, item,
                 item.WearableBy(WearAsks.Of(target.Owner, item.Record, target.Section)));
-        if (refusal is null && target.Section == "main" && (target.Container is not null || target.Machine is not null))
-            refusal = InventoryCommands.SiteGridRefusal(item);
         if (refusal is null && InventoryCommands.SectionClosedFor(target.Owner, target.Section, item))
             refusal = "Can't wear that item.";
         if (refusal is null && target.Section == "main"

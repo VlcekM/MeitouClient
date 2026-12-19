@@ -20,7 +20,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 98 (Public 53, Faction 20, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 118 members (Public 79, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 98 (Public 53, Faction 20, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
@@ -381,7 +381,7 @@ Quantisation is opt-in per member (`[WireQuantised(min, max, bits)]`, `[WirePosi
 element); a member without one is written whole. No view type has one yet (each is a tier of its own measurement).
 
 **Strings.** `WriteInterned` keeps a table of the strings written since the last `Reset` or `ClearStrings`: a new string costs what `WriteString` does (code =
-(bytes + 1) Ã— 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index Ã— 2 + 1), 1
+(bytes + 1) Ã- 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index Ã- 2 + 1), 1
 byte up to index 63 (**Observed**: a 9-character id costs 10 bytes the first time and 1 after). The table belongs to one buffer: a chunk that is read on its own
 starts with an empty table on both sides (`ClearStrings`). `WireStringPool` makes strings read twice one object across packets (bounded: 65,536 strings of at most
 256 bytes; one pool for each reader). The generic codec writes every string interned.
@@ -389,7 +389,8 @@ starts with an empty table on both sides (`ClearStrings`). `WireStringPool` make
 **Hostile input.** Every read checks what is left; a count is checked against the bits left (`ReadCount(minBitsPerElement)`, so a lying count never allocates more than the
 bytes are worth, and a collection whose elements write nothing cannot be built); a varint over 10 bytes, a string longer than the rest, a back-reference to an entry
 the table does not have and nesting deeper than 64 records throw `WireException`. A `WireReader` with `Strict` set (what `CommandWire.TryDecode` does) also refuses a null
-where the type says there is none (a string, or a member a presence bit says is absent) and an enum value the enum does not have (a flags enum: bits it does not have).
+where the type says there is none (a string, or a member a presence bit says is absent) and an enum value the enum does not have (a flags enum: bits it does not have), except a `TaskType` from `SimulationExtensions.FirstModCode` up: a code mod's
+job or goal type, such as a building's offered job a joined player picks (modding.md "Mod jobs"), which the applying system tests.
 **Observed**: no prefix of any command's bytes decodes (5,149 prefixes of the 191 samples), and 300,000 random and mutated inputs gave 0 escaped exceptions and
 about 800 bytes of allocation each.
 
@@ -436,9 +437,8 @@ is `[WireIgnore]`); `TryDecode(reader, seat, out command, out error)` reads one 
 the reason for anything that is not a command (no exception escapes). A key of 0 is a mod's command: a length and the bytes `ModCommands.Encode` makes, read by `ModCommands.TryDecode`
 with the same seat rule. Every built-in codec, and the codecs the hand-written ones use, is built when `CommandWire` first loads (a type that cannot be built fails there, naming the member), so none is built on an I/O thread. A command goes through `CommandWire`, not `WireCodecs.For<SimCommand>()` (the base is not registered).
 
-**Keys** (`CommandTable`, written out so a key never moves): 203 built-in command types; keys are append-only. The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
-`SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 127 (1 byte), the rest 128 to 203
-(2 bytes). The one-byte keys are all taken; new commands take 204 on.
+**Keys** (`CommandTable`, written out so a key never moves): built-in command keys are append-only (through key 267, including coalition, N-to-N war, tactical ping, and 4-tier site access commands on keys 252-267). The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
+`SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 127 (1 byte), the rest 128 on (2 bytes).
 
 **Who may send what** (`CommandAccess`; a remote seat is only taken for `Seat`; every type is encodable whatever its access):
 
@@ -947,6 +947,9 @@ Version 53 adds a faction's Haul to storage (`WorldSnapshot.HaulReach`, `HaulRea
 Version 55 adds the server's character and squad limits to `WorldRules` (`CharactersPerPlayer`, `CoopMaxFactionSize`, `CoopMaxSquadSize`, `CoopMaxSquads`).
 Version 60 adds a storage's shop stock toggle (`MachineSnapshot.ShopStock`, `SetStorageShopStock` 247).
 Version 63 adds per-job Haul to storage reach (`PermaJob.HaulReach`, `SetJobHaulReach` 251).
+Version 64 adds coalitions, N-to-N wars, four-tier access, coalition chat, live ally/coalition map pins, and tactical pings.
+Version 65 adds display-only mod clip drawn poses (`CharacterSnapshot.DrawnPose`).
+Version 66 adds `WorldRules.CarryUnstoredOutput` back.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1517,9 +1520,13 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
-- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). The
-  client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only when its text
-  changed (`MotdPrompt`).
+- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). On a
+  Co-op server the client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only
+  when its text changed (`MotdPrompt`). On a Clans server (`PlayerMode.FreeClans`) it opens a larger two-column modal (`"motd"`,
+  `MeitouMotdWindow` in Meitou UI, `MultiplayerLayouts.Motd` in Faithful UI) with the MOTD and active server rules on the left and a 5-slide
+  Clans onboarding guide (`ClansGuideSlides`, embedded screenshots with forward/backward navigation and arrow keys) on the right; on the player's
+  first join to a Clans server (`MultiplayerSettings.ClansGuideSeen` false) it opens even when the server set no MOTD, and `/motd` in chat
+  reopens it on demand.
 
 ## Chat
 
@@ -1527,8 +1534,8 @@ Whatever the rules, the characters of players who are not there leave the world 
 `ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `ChatPings.cs`, `ChatLocation.cs`, `ChatHelp.cs`, `FaithfulChatPanel.cs`,
 `MeitouChatPanel.cs`.
 
-- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
-  sender's name, sender's tag, text, a flags byte with bit 0 admin and bit 1 Meitou carrier, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction, 3 Coalition; protocol 64) and the text. The hub sends `ServerMessage.Chat` (7: channel,
+  sender's name, sender's tag, text, a flags byte with bit 0 admin and bit 1 Meitou carrier, then the speaker's `CharacterId`, none when the sender has no character selected) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text, 5 no coalition) to
   the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
   works while the world is paused.
 - **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
@@ -1541,7 +1548,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   the rate `TooFast`: per identity `HubSettings.ChatBurst` (5) messages at once, one back each `ChatRefill` (2 s), kept by identity so a reconnect does not
   refill it. A refused message spends no rate.
 - **Audience**: the seated clients (`ClientPhase.Active`), the sender among them on every channel. Global: all. Faction: those whose seat plays the sender's
-  faction (`PlayerFaction.Index`, at send time). Local: the speaker is the first character of the sender's `PlayerSeat.Selection` that lives
+  faction (`PlayerFaction.Index`, at send time). Coalition: seated clients whose faction is in the sender's active coalition (refused with `NoCoalition` if not in one). Local: the speaker is the first character of the sender's `PlayerSeat.Selection` that lives
   (`CharacterTable.IsAlive` and not `MedicalState.Dead`) and is of the seat's faction; each client whose seat's faction has a living player character within `HubSettings.ChatLocalRadius`
   (`--chat-local-radius`, default 2250 world units, the camera leash's `KenshiCamera.LeashRadius`; X/Z distance, from the last publish) of the speaker gets the line once. The camera (`ViewPosition`) never counts; a client out of range
   gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and
@@ -1587,7 +1594,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   human faction's messages (the on-screen feed, shown where the chat panel is hidden). It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
 - **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
-  only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
+  only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/motd` reopens the server's MOTD (and Clans guide on a Clans
+  server), `/unstuck` triggers [Unstuck](#unstuck) for the
   selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,

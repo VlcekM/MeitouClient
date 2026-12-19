@@ -61,7 +61,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// <summary>
     /// The small foliage the traced sun adds: from this radius, at most this many instances (<see cref="GiScene"/>'s).
     /// </summary>
-    const float SmallFoliageMinSize = 6;
+    const float SmallFoliageMinSize = 0.5f;
 
     /// <summary>
     /// See <see cref="SmallFoliageMinSize"/>.
@@ -227,7 +227,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         Characters.CharacterRenderer? characters)
     {
         _frame++;
-        FoliageLodParams = foliage?.RayLodParams ?? default;
+        FoliageLodParams = (foliage?.RayLodParams ?? default) with { Z = Terrain.RockSmoothing.RayDeviation };
         _builds.Begin();
         MoveOrigin(eye);
         _instances.Clear();
@@ -324,12 +324,12 @@ internal sealed unsafe class MetalGiScene : IDisposable
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = emitter;
             record.Interior = interior;
-            if (Casters) (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
+            (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);
         }
 
-        // A part its material cuts makes the instance report candidates, whose records hold the map for the sun.
+        // A part its material cuts makes the instance report candidates, whose records hold the map for the sun and the GI's rays.
         Add(entry, world, TracedSunShaders.Objects, cut ? NoCulling | NotOpaque : NoCulling, first);
         if (Casters) NoteStill(entry, (int)first, inst.Centre, inst.Radius);
     }
@@ -470,9 +470,19 @@ internal sealed unsafe class MetalGiScene : IDisposable
     #region Foliage block
 
     /// <summary>
+    /// The fewest updates between two gatherings that only newly resident plants ask for.
+    /// </summary>
+    const int AppearRebuildFrames = 15;
+
+    /// <summary>
     /// The foliage block: rebuilt now and then (the foliage does not move), not every frame (the walk over every zone is not cheap).
     /// </summary>
     readonly List<(MetalBottomLevel Entry, Matrix4x4 World, FoliageRayMesh Mesh, byte Mask, Vector4 Sphere)> _foliage = [];
+
+    /// <summary>
+    /// The unique foliage meshes referenced by <see cref="_foliage"/>, checked each frame for buffer disposal without global invalidations.
+    /// </summary>
+    readonly HashSet<FoliageRayMesh> _foliageMeshes = [];
 
     /// <summary>
     /// The candidates of a rebuild.
@@ -480,26 +490,61 @@ internal sealed unsafe class MetalGiScene : IDisposable
     readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _rayFoliage = [];
 
     /// <summary>
-    /// The eye, update and foliage generation the block was gathered at, and whether every mesh had its structure.
+    /// The small foliage candidates collected alongside <see cref="_rayFoliage"/> in a single zone scan.
     /// </summary>
-    (Vector3 Eye, long Frame, int Generation, bool Complete) _foliageState = (default, long.MinValue / 2, -1, false);
+    readonly List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> _raySmallFoliage = [];
 
     /// <summary>
-    /// Whether the block was gathered with <see cref="Casters"/>, and the caster angle its small foliage was chosen with.
+    /// The eye, update and residency stamp the block was gathered at, and whether every mesh had its structure.
     /// </summary>
-    (bool Casters, float Angle) _foliageCasters;
+    (Vector3 Eye, long Frame, ulong Stamp, bool Complete) _foliageState = (default, long.MinValue / 2, 0, false);
 
     /// <summary>
-    /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: every 120 updates, when the eye moved 250
-    /// units, when the foliage changed, soon after a block that lacked meshes).
+    /// Whether the block was gathered with <see cref="Casters"/>, the caster angle its small foliage was chosen with, and its range.
+    /// </summary>
+    (bool Casters, float Angle, float Range) _foliageCasters;
+
+    /// <summary>
+    /// How far the eye may move from where the block was gathered for <paramref name="gatherRange"/> before it is gathered again; small foliage is
+    /// gathered as seen from anywhere that close (<see cref="GiScene"/>'s travel slack, without its commit cells).
+    /// </summary>
+    static float FoliageMoveLimitFor(float gatherRange) => MathF.Min(1024f, MathF.Max(512f, gatherRange * 0.10f));
+
+    /// <summary>
+    /// Clamped foliage gather distance for <paramref name="casters"/> and <paramref name="range"/>, capped to <paramref name="foliage"/>'s actual
+    /// draw reach so fog view-distance changes never trigger spurious rebuilds.
+    /// </summary>
+    static float FoliageGatherRange(bool casters, float range, FoliageRenderer foliage) =>
+        MathF.Min(casters ? MathF.Max(FoliageRange, range) : FoliageRange, MathF.Max(foliage.FarReach, FoliageRange));
+
+    /// <summary>
+    /// Whether any GPU buffer backing a mesh in <see cref="_foliage"/> has been disposed.
+    /// </summary>
+    bool HasDisposedFoliage()
+    {
+        foreach (var mesh in _foliageMeshes)
+            if (!mesh.IsAlive) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: on the first update, when the eye moved past
+    /// the hysteresis threshold, when a mesh in the block was unloaded, when plants in range became resident, soon after a block that lacked meshes).
     /// </summary>
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage)
     {
         var s = _foliageState;
-        bool stale = _frame - s.Frame >= 120 || Vector3.DistanceSquared(eye, s.Eye) > 250f * 250f || foliage.RayGeneration != s.Generation
-            || !s.Complete && _frame - s.Frame >= 2 || _foliageCasters.Casters != Casters
+        float gatherRange = FoliageGatherRange(Casters, Range, foliage);
+        float moveLimit = FoliageMoveLimitFor(_foliageCasters.Range);
+        bool stale = s.Frame < 0
+            || MathF.Abs(gatherRange - _foliageCasters.Range) > MathF.Max(1000f, 0.10f * _foliageCasters.Range)
+            || Vector3.DistanceSquared(eye, s.Eye) > moveLimit * moveLimit
+            || HasDisposedFoliage() || !s.Complete && _frame - s.Frame >= 2 || _foliageCasters.Casters != Casters
+            || _frame - s.Frame >= AppearRebuildFrames && foliage.RayStamp(s.Eye, _foliageCasters.Range) != s.Stamp
             || Casters && MathF.Abs(CasterAngle - _foliageCasters.Angle) > 0.15f * _foliageCasters.Angle;
         if (stale) RebuildFoliage(eye, foliage);
+
+        foreach (var mesh in _foliageMeshes) foliage.RefreshRayTextures(mesh);
 
         int count = 0;
         foreach (var (entry, world, mesh, mask, sphere) in _foliage)
@@ -507,7 +552,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
             if (_instances.Count >= MaxInstances || _records.Count + entry.Records.Length > MaxRecords) break;
 
             entry.LastUsed = _frame;
-            AddFoliage(entry, world, mesh, mask, foliage);
+            AddFoliage(entry, world, mesh, mask);
             if (Casters) NoteStill(entry, _records.Count - entry.Records.Length, new Vector3(sphere.X, sphere.Y, sphere.Z), sphere.W);
             count++;
         }
@@ -516,12 +561,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
     }
 
     /// <summary>
-    /// One foliage instance and its records with this frame's textures (a texture may unload or move in the table between rebuilds).
+    /// One foliage instance and its records with this frame's textures (refreshed once per unique mesh in <see cref="AddFoliageBlock"/>).
     /// </summary>
-    void AddFoliage(MetalBottomLevel entry, Matrix4x4 world, FoliageRayMesh mesh, byte mask, FoliageRenderer foliage)
+    void AddFoliage(MetalBottomLevel entry, Matrix4x4 world, FoliageRayMesh mesh, byte mask)
     {
         uint first = (uint)_records.Count;
-        foliage.RefreshRayTextures(mesh);
 
         for (int k = 0; k < entry.Records.Length; k++)
         {
@@ -539,37 +583,41 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// </summary>
     void RebuildFoliage(Vector3 eye, FoliageRenderer foliage)
     {
+        bool sortTop = !_foliageState.Complete;
+        int extra = sortTop ? 2048 : 0;
         _foliage.Clear();
+        _foliageMeshes.Clear();
         _rayFoliage.Clear();
 
-        // The traced sun's trees reach as far as its shadows, nearest first while the budget lasts; the probes' rays are shorter than either.
-        float range = Casters ? MathF.Max(FoliageRange, Range) : FoliageRange;
-        foliage.RayInstances(eye, range, FoliageMinSize, _rayFoliage);
-        _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-        bool complete = GatherFoliage(TracedSunShaders.Foliage, FoliageReserve);
-
-        // The foliage the probes leave out, for the sun alone (a bush casts a shadow as a tree does): the largest on screen first.
+        // The traced sun's trees reach as far as its shadows (clamped to draw reach), nearest first while the budget lasts; the probes' rays are shorter than either.
+        float range = FoliageGatherRange(Casters, Range, foliage);
+        ulong stamp = foliage.RayStamp(eye, range);
+        _raySmallFoliage.Clear();
         if (Casters)
         {
-            _rayFoliage.Clear();
-            foliage.RayInstances(eye, MathF.Max(Range, FoliageRange), SmallFoliageMinSize, _rayFoliage, FoliageMinSize, CasterAngle);
-            _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-            complete &= GatherFoliage(TracedSunShaders.SmallFoliage, FoliageReserve + SmallFoliageInstances);
+            foliage.RayInstancesPair(eye, range, FoliageMinSize, SmallFoliageMinSize, CasterAngle,
+                _rayFoliage, FoliageReserve + extra, _raySmallFoliage, SmallFoliageInstances + extra, FoliageMoveLimitFor(range), sortTop);
         }
+        else foliage.RayInstances(eye, range, FoliageMinSize, _rayFoliage, limit: FoliageReserve + extra, sortTop: sortTop);
 
-        _foliageState = (eye, _frame, foliage.RayGeneration, complete);
-        _foliageCasters = (Casters, CasterAngle);
+        bool complete = GatherFoliage(_rayFoliage, TracedSunShaders.Foliage, FoliageReserve);
+
+        // The foliage the probes leave out, for the sun alone (a bush casts a shadow as a tree does): the largest on screen first.
+        if (Casters) complete &= GatherFoliage(_raySmallFoliage, TracedSunShaders.SmallFoliage, FoliageReserve + SmallFoliageInstances);
+
+        _foliageState = (eye, _frame, stamp, complete);
+        _foliageCasters = (Casters, CasterAngle, range);
     }
 
     /// <summary>
-    /// The candidates of <see cref="_rayFoliage"/> into the block under <paramref name="mask"/> while it holds fewer than <paramref name="room"/>;
+    /// The candidates of <paramref name="source"/> into the block under <paramref name="mask"/> while it holds fewer than <paramref name="room"/>;
     /// false when a mesh's structure was not built yet.
     /// </summary>
-    bool GatherFoliage(byte mask, int room)
+    bool GatherFoliage(List<(FoliageRayMesh Mesh, Matrix4x4 Transform, float Distance, Vector4 Sphere, long Appeared)> source, byte mask, int room)
     {
         bool complete = true;
 
-        foreach (var (mesh, transform, _, sphere, _) in _rayFoliage)
+        foreach (var (mesh, transform, _, sphere, _) in source)
         {
             if (_foliage.Count >= room) break;
 
@@ -582,6 +630,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
 
             var world = transform;
             world.M14 = 0;
+            _foliageMeshes.Add(mesh);
             _foliage.Add((entry, world, mesh, mask, sphere));
         }
 
@@ -693,9 +742,14 @@ internal sealed unsafe class MetalGiScene : IDisposable
     #region Characters
 
     /// <summary>
-    /// The characters the traced sun, the lamps and the characters' gather see (made the first time they are wanted).
+    /// The characters the traced sun, the lamps and the characters' light see (made the first time they are wanted).
     /// </summary>
     MetalTracedCharacters? _people;
+
+    /// <summary>
+    /// The characters in the scene, when it holds them (their gathered light's jobs).
+    /// </summary>
+    internal MetalTracedCharacters? People => _people;
 
     /// <summary>
     /// How many characters the scene holds this frame.

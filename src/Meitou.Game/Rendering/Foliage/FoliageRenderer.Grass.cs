@@ -90,7 +90,7 @@ public sealed unsafe partial class FoliageRenderer
                     ColourBounds = new Vector4(patch.X0, patch.Z0, patch.X1, patch.Z1),
                     Sway = motion || wind ? g.SwayLength : 0f,
                     Range = GrassRange(patch),
-                    Frequency = 2f,
+                    Dense = GrassDenseRange(patch),
                     Flags = flags,
                     Sprite = motion || options.Textures ? spriteId : 0,
                     ColourMap = hasColour ? colourId : 0,

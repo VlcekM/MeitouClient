@@ -142,6 +142,23 @@ public sealed record DebugFreeBuild(bool On) : DebugCommand;
 public sealed record DebugDiscoverTowns : DebugCommand;
 
 /// <summary>
+/// Removes dead non-player corpses (not carried or held in a cage/bed) and severed limbs on the ground, either across the loaded world or within
+/// <see cref="Radius"/> metres of <see cref="At"/> when <see cref="Radius"/> is positive.
+/// </summary>
+public sealed record DebugClearCorpses(Vector2? At = null, float Radius = 0) : DebugCommand;
+
+/// <summary>
+/// Toggles hiding the giving admin seat's player name from overhead nametags and co-selector labels (<see cref="PlayerSeat.HideName"/>).
+/// </summary>
+public sealed record DebugHideName(bool On) : DebugCommand;
+
+/// <summary>
+/// Toggles allowing the giving admin seat to select and issue orders to non-player characters (<see cref="PlayerSeat.ControlNpcs"/>), including
+/// hostile NPCs. Turning it off deselects any non-player characters currently selected by the seat.
+/// </summary>
+public sealed record DebugControlNpcs(bool On) : DebugCommand;
+
+/// <summary>
 /// The console's gigachad mode: "Set stats to 1000" and "Auto heal" together (<see cref="PlayerState.StatsTo1000"/>,
 /// <see cref="PlayerState.AutoHeal"/>).
 /// </summary>
@@ -1047,7 +1064,7 @@ static class DebugCheats
                 data.BodyOptions.GlobalDamageMultiplier = multiplier.Multiplier;
                 break;
             case DebugSetRelation relation when data is not null:
-                SetRelation(world, data.Relations, relation);
+                SetRelation(world, data, relation);
                 break;
             case DebugClearBounties clear:
                 world.Post(clear, $"Bounties cleared: {ClearBounties(world, clear)}.");
@@ -1120,6 +1137,16 @@ static class DebugCheats
             case DebugFreeBuild freeBuild:
                 faction.FreeBuild = freeBuild.On;
                 break;
+            case DebugHideName hideName:
+                if (world.Players.SeatOf(hideName) is { } hideSeat) hideSeat.HideName = hideName.On;
+                break;
+            case DebugControlNpcs controlNpcs:
+                if (world.Players.SeatOf(controlNpcs) is { } controlSeat)
+                {
+                    controlSeat.ControlNpcs = controlNpcs.On;
+                    if (!controlNpcs.On) PruneNpcSelection(world, controlSeat);
+                }
+                break;
             case DebugGigachadmode chad:
                 (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);
                 StatsTick(world, force: true);   // on: boosted and healed at once; off: every raised character gets its stats back
@@ -1129,6 +1156,69 @@ static class DebugCheats
                 (faction.Guard, faction.GuardRadius, faction.GuardAnimals) = (guard.On, guard.Radius, guard.Animals);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Removes any non-player characters from <paramref name="seat"/>'s selection when admin NPC control is turned off.
+    /// </summary>
+    internal static void PruneNpcSelection(World world, PlayerSeat seat)
+    {
+        var table = world.Characters;
+        seat.Selection.RemoveAll(id => !table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true });
+    }
+
+    /// <summary>
+    /// Removes dead non-player corpses (not carried or held) and severed limbs on the ground; must run in <see cref="TablePhase.Commit"/>.
+    /// Returns the number of corpses and severed limbs removed.
+    /// </summary>
+    internal static (int Corpses, int Limbs) ClearCorpses(World world, DebugClearCorpses clear)
+    {
+        if (!float.IsFinite(clear.Radius) || (clear.At is { } check && (!float.IsFinite(check.X) || !float.IsFinite(check.Y))))
+            return (0, 0);
+
+        bool bounded = clear.At is { } centre && clear.Radius > 0;
+        float r2 = clear.Radius * clear.Radius;
+        var table = world.Characters;
+        var corpses = new List<CharacterId>();
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Medical.Dead: true } cold) continue;
+            if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None) continue;
+            if (bounded && !WithinRadius(table.Next[s].Position, clear.At!.Value, r2)) continue;
+
+            corpses.Add(table.IdOf(s));
+        }
+
+        foreach (var id in corpses) Deaths.RemoveBody(world, id);
+
+        int limbs = world.GroundItems.RemoveAll(g => g.Item.ItemFunction == Items.FeedSystem.LimbFunction
+            && (!bounded || WithinRadius(g.Position, clear.At!.Value, r2)));
+
+        world.Post(clear, $"Cleared {corpses.Count} corpse(s) and {limbs} severed limb(s).");
+        return (corpses.Count, limbs);
+    }
+
+    /// <summary>
+    /// Operator-step variant of <see cref="ClearCorpses"/> for RCON and web console calls between ticks.
+    /// </summary>
+    internal static (int Corpses, int Limbs) ClearCorpsesOperator(World world, DebugClearCorpses clear)
+    {
+        (int Corpses, int Limbs) result = default;
+        world.RunOperatorStep(() =>
+        {
+            world.Characters.Phase = TablePhase.Commit;
+            result = ClearCorpses(world, clear);
+        });
+        return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="position"/> lies within squared horizontal distance <paramref name="radiusSquared"/> of <paramref name="centre"/>.
+    /// </summary>
+    static bool WithinRadius(Vector3 position, Vector2 centre, float radiusSquared)
+    {
+        float dx = position.X - centre.X, dz = position.Z - centre.Y;
+        return dx * dx + dz * dz <= radiusSquared;
     }
 
     /// <summary>
@@ -1571,19 +1661,46 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Sets the relations of <see cref="DebugSetRelation"/> both ways through <see cref="PlayerRelations.Add"/>, so the player's row goes to the
-    /// other side's table and a crossed threshold posts its message.
+    /// Sets the relations of <see cref="DebugSetRelation"/> both ways: through <see cref="WarRegistry"/> and treaties for two human factions
+    /// (whose relation is derived from treaties/wars rather than numeric rows), and through <see cref="PlayerRelations.Add"/> otherwise so the
+    /// player's row goes to the other side's table and a crossed threshold posts its message.
     /// </summary>
-    static void SetRelation(World world, FactionRelations relations, DebugSetRelation set)
+    static void SetRelation(World world, PopulationData data, DebugSetRelation set)
     {
+        var relations = data.Relations;
         if (!relations.Knows(set.A)) return;
+
         float value = Math.Clamp(set.Value, -100, 100);
         for (int b = 0; b < relations.Total; b++)
         {
             if (b == set.A || (set.B is { } only && b != only)) continue;
+
+            if (relations.IsHuman(set.A) && relations.IsHuman(b))
+            {
+                SetHumanRelation(world, data, set.A, b, value);
+                continue;
+            }
+
             PlayerRelations.Add(world, relations, set.A, b, value - relations.Get(set.A, b), new(RelationCauseType.Debug));
             PlayerRelations.Add(world, relations, b, set.A, value - relations.Get(b, set.A), new(RelationCauseType.Debug));
         }
+    }
+
+    /// <summary>
+    /// Maps a debug relation value between two human factions onto their war/treaty state: at or below hostile starts a war (-100), at or above
+    /// ally makes peace and sets an alliance (+100), otherwise makes peace and sets neutral (0).
+    /// </summary>
+    static void SetHumanRelation(World world, PopulationData data, int a, int b, float value)
+    {
+        if (value <= FactionRelations.HostileThreshold)
+        {
+            world.Players.Wars.ForcePairwiseWar(world, data, a, b);
+            return;
+        }
+
+        world.Players.Wars.MakePairwisePeace(world, data, a, b);
+        var treaty = value >= FactionRelations.AllyThreshold ? FactionTreaty.Allied : FactionTreaty.Neutral;
+        data.Relations.SetTreaty(a, b, treaty);
     }
 
     /// <summary>

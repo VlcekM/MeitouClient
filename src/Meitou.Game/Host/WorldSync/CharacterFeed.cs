@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data.Characters;
+using Meitou.Data.World;
 using Meitou.Game.Editor;
 using Meitou.Game.Host.Photo;
 using Meitou.Game.Rendering.Characters;
@@ -62,12 +63,24 @@ sealed class CharacterFeed(GameHost host)
         !c.Down && c.CarriedBy.IsNone && !c.InBed ? host.Session.VisualOffset(c.Id) : Vector3.Zero;
 
     /// <summary>
-    /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder).
+    /// Snapshot position used for draw reach and distant placement: <see cref="CharacterSnapshot.DrawnPose"/> when active (and not carried), else
+    /// <see cref="CharacterSnapshot.Position"/>.
+    /// </summary>
+    static Vector3 EffectivePosition(CharacterSnapshot c) =>
+        c.Carry is null && c.DrawnPose is { } pose ? pose.Position : c.Position;
+
+    /// <summary>
+    /// Where a character is drawn: between the last two snapshots, by the simulation's alpha (a carried body on its carrier's left shoulder, or at
+    /// its display-only <see cref="CharacterSnapshot.DrawnPose"/> when active).
     /// </summary>
     internal Vector3 DrawnPosition(CharacterSnapshot c)
     {
         IndexPrevious();
-        var at = PreviousById.TryGetValue(c.Id, out var before)
+        PreviousById.TryGetValue(c.Id, out var before);
+        if (c.Carry is null && c.DrawnPose is { } pose)
+            return before?.DrawnPose is { } prev ? Interp.Lerp(prev.Position, pose.Position, host.Session.SimulationAlpha) : pose.Position;
+
+        var at = before is not null && !CharacterPoseBlending.Reanchored(before, c)
             ? Interp.Lerp(before.Position, c.Position, host.Session.SimulationAlpha)
             : c.Position;
         return at + VisualOffset(c) + (c.Carry is { } carry
@@ -123,6 +136,18 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// How procedural full-body IK treats <paramref name="c"/>: disabled in beds, cages, carried/held/anchored states and the editor; root slope
+    /// alignment only while crawling or lying down; full leg and body IK otherwise.
+    /// </summary>
+    static CharacterIkMode IkModeOf(CharacterSnapshot c, CharacterAnchor? anchor, bool inEditor)
+    {
+        if (inEditor || c.InBed || c.Imprisoned || !c.CarriedBy.IsNone || c.Carry is not null || !c.HeldBy.IsNone || anchor is not null)
+            return CharacterIkMode.None;
+        if (c.Down || c.Asleep || c.StayingLow || c.Body is { Crawling: true }) return CharacterIkMode.GroundAlign;
+        return CharacterIkMode.Full;
+    }
+
+    /// <summary>
     /// The bone <paramref name="c"/> is drawn on (<see cref="CharacterInstance.Anchor"/>): a carried body's carrier's attach bone as the renderer
     /// poses it, so the body follows the drawn shoulder between the ticks (none when the simulation had no skeleton for the carrier); else the one a
     /// code mod gave it (<see cref="CharacterSnapshot.Anchor"/>). Null: none.
@@ -136,6 +161,7 @@ sealed class CharacterFeed(GameHost host)
                 : null;
         }
 
+        if (c.DrawnPose is not null) return null;
         if (c.Anchor is not { } anchor || anchor.Carrier == c.Id || anchor.Carrier.IsNone) return null;
 
         return new CharacterAnchor(DrawKey(anchor.Carrier), anchor.Bone, anchor.Offset, anchor.Rotation);
@@ -276,29 +302,7 @@ sealed class CharacterFeed(GameHost host)
         foreach (var c in current.Characters)
         {
             if (c.Appearance is null) continue;
-            var position = c.Position;
-            float yaw = CharacterPoseBlending.DrawnYaw(c);
-            CharacterSnapshot? before = null;
-            if (PreviousById.TryGetValue(c.Id, out var found))
-            {
-                before = found;
-                if (!CharacterPoseBlending.Reanchored(found, c))
-                {
-                    position = Interp.Lerp(found.Position, c.Position, alpha);
-                    yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
-                }
-            }
-            Quaternion? rotation = null;
-            if (c.Carry is { } carry)
-            {
-                yaw = CarrierYaw(current, c, yaw, alpha);
-                (position, rotation) = CharacterPoseBlending.MixCarry(before?.Carry, carry, alpha).World(position, yaw);
-            }
-            else
-            {
-                position += VisualOffset(c);
-                rotation = CharacterPoseBlending.Leaning(c, yaw);
-            }
+            var (position, yaw, rotation, before) = DrawnPlace(current, c, alpha);
             var head = HeadPose(c, before, position, yaw, alpha);
             var poses = new CharacterPose[CharacterPoseBlending.DrawnLayerCount(before, c) + (head is null ? 0 : 1)];
             CharacterPoseBlending.BlendLayers(before, c, alpha, poses, SnapshotSeconds());
@@ -307,8 +311,9 @@ sealed class CharacterFeed(GameHost host)
                 c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
                 ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
             var look = HatLooks.WorldLook(c, out var hatless);
+            var anchor = AnchorOf(before, c, alpha);
             var instance = Drawn(c, look, position, yaw, poses, rotation, bones, host.Interiors.HiddenIndoors.Contains(c.Id), c.IsPlayer)
-                with { Anchor = AnchorOf(before, c, alpha) };
+                with { Anchor = anchor, Ik = IkModeOf(c, anchor, inEditor: false) };
             list.Add(instance);
             if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
         }
@@ -411,12 +416,13 @@ sealed class CharacterFeed(GameHost host)
         var look = HeldLooks.HeldLook(HatLooks.WorldLook(c, out var hatless), c.HeldTool, out var heldPending);
         host.Decapitation.CutHead(c, look);
         bool hidden = host.Interiors.HiddenIndoors.Contains(c.Id);
-        var instance = new CharacterInstance(DrawKey(c.Id), look, c.Position, CharacterPoseBlending.DrawnYaw(c), [])
+        var pos = EffectivePosition(c);
+        var instance = new CharacterInstance(DrawKey(c.Id), look, pos, CharacterPoseBlending.DrawnYaw(c), [])
             { Scale = c.Scale, Hidden = hidden, Build = c.Build, IsPlayer = c.IsPlayer };
         list.Distant.Add(instance);
         if (hatless is not null) HatLooks.ListHidden(list.Distant, in instance, hatless);
         if (heldPending is not null)
-            list.Distant.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, c.Position, CharacterPoseBlending.DrawnYaw(c), [])
+            list.Distant.Add(new CharacterInstance(DrawKey(c.Id) ^ (1L << 55), heldPending, pos, CharacterPoseBlending.DrawnYaw(c), [])
                 { Hidden = true, IsPlayer = c.IsPlayer });
     }
 
@@ -443,7 +449,7 @@ sealed class CharacterFeed(GameHost host)
             (Vector3 Position, float Yaw, string? Clip)? inBar = null;
             if (c.Appearance is null || editing is { } edited && !EditorDraws(c.Id, edited, out inBar)) continue;
             // The snapshot's place: a tick's motion is well inside InReach's margin.
-            if (reachOf is not null && !reachOf.InReach(c.Position, eye, c.DrawDistanceScale) && !PortraitWanted(c.Id)
+            if (reachOf is not null && !reachOf.InReach(EffectivePosition(c), eye, c.DrawDistanceScale) && !PortraitWanted(c.Id)
                     && c.Id != host.Sandbox.SandboxHero)
             {
                 if (distant) AddDistant(list, c);
@@ -542,8 +548,9 @@ sealed class CharacterFeed(GameHost host)
                 ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
         bool fullRated = editing is not null || _fullRate.Contains(c.Id) || photoPosed && !hidden
             || c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Current is not null;
+        var anchor = AnchorOf(before, c, alpha);
         var instance = Drawn(c, look, position, yaw, poses, rotation, bones, hidden, fullRated)
-            with { Anchor = AnchorOf(before, c, alpha), UnitMovement = c.InBed };
+            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, editing is not null || inBar is not null) };
         if (photoLook.Weapon is { } weaponDrawn) instance = instance with { WeaponDrawn = weaponDrawn };
         if (photoLook.NoWeapon || photoLook.HeadPitch != 0)
             instance = instance with { WeaponsHidden = photoLook.NoWeapon, HeadPitch = photoLook.HeadPitch };
@@ -563,17 +570,19 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     (Vector3 Position, float Yaw, Quaternion? Rotation, CharacterSnapshot? Before) DrawnPlace(WorldSnapshot current, CharacterSnapshot c, float alpha)
     {
+        PreviousById.TryGetValue(c.Id, out var before);
+        if (c.Carry is null && c.DrawnPose is { } pose)
+        {
+            var (posePosition, poseRotation) = CharacterPoseBlending.MixDrawnPose(before?.DrawnPose, pose, alpha);
+            return (posePosition, TownBuildings.YawOf(poseRotation), poseRotation, before);
+        }
+
         var position = c.Position;
         float yaw = CharacterPoseBlending.DrawnYaw(c);
-        CharacterSnapshot? before = null;
-        if (PreviousById.TryGetValue(c.Id, out var found))
+        if (before is not null && !CharacterPoseBlending.Reanchored(before, c))
         {
-            before = found;
-            if (!CharacterPoseBlending.Reanchored(found, c))
-            {
-                position = Interp.Lerp(found.Position, c.Position, alpha);
-                yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(found), CharacterPoseBlending.DrawnYaw(c), alpha);
-            }
+            position = Interp.Lerp(before.Position, c.Position, alpha);
+            yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(before), CharacterPoseBlending.DrawnYaw(c), alpha);
         }
         Quaternion? rotation = null;
         if (c.Carry is { } carry)

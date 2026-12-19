@@ -60,11 +60,12 @@ public sealed partial class FixtureRegistry
     void EmptyInterior(World world, string building, bool spill)
     {
         _emptiedRevision++;
-        RemoveSeats(building);
+        RemoveSeats(world, building);
         if (!_byBuilding.TryGetValue(building, out var list)) return;
         foreach (var f in list.Where(f => f.Kind != FixtureKind.Door && f.Id != building).ToArray())
         {
             LetOut(world, f);
+            world.Furniture.Forget(f.Id);
             if (spill && f.Contents is { } box) Spill(world, f, box);
             list.Remove(f);
             _all.Remove(f);

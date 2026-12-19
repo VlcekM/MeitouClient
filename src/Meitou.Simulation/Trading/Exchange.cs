@@ -468,6 +468,11 @@ internal sealed class Exchange
     }
 
     /// <summary>
+    /// Bumps <see cref="ShopVersion"/> when a counter's trade access changes so market caches refresh.
+    /// </summary>
+    internal void TouchShops() => ShopVersion++;
+
+    /// <summary>
     /// Builds a counter menu for its operator or customer.
     /// </summary>
     void Shop(World world, PlayerSeat seat, string id)
@@ -475,6 +480,11 @@ internal sealed class Exchange
         if (_deals.ContainsKey(seat.Faction)) return;
         if (Disabled || world.Buildings.Find(id) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) return;
         if (world.Players.Factions.FirstOrDefault(f => f.Index == site.Owner && f.Exists) is not { } owner) return;
+        if (owner != seat.Faction && !world.Players.MayTradeSite(seat.Faction.Index, site))
+        {
+            world.Post(seat.Faction, Loc.Tr("This shop counter is not open to your faction."));
+            return;
+        }
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
         var faction = seat.Faction;

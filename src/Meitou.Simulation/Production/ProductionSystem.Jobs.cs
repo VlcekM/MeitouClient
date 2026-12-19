@@ -493,7 +493,7 @@ public sealed partial class ProductionSystem
                 && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => s.Public && Free(world, cold, s, m)) is { } free)
+            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
                 return (TaskType.SitAround, free);
         }
 
@@ -512,10 +512,22 @@ public sealed partial class ProductionSystem
     /// cap (<c>output rate</c>: MkI 6, MkII 11, MkIII 16, whose descriptions promise levels 5, 10 and 15, <b>Observed</b>; the field read as the cap
     /// is +0x1a4, not traced to the record). The gain also depends on the raw stat, not the injured one.
     /// </summary>
-    void Train(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt)
+    void Train(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, WorkSpot? spot)
     {
-        if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
+        if (spot is { } s)
+        {
+            if (AwaitsCoworkers(world, i, ref n, cold, site, m, in s)) return;
+            StandAtWork(world, i, ref n, cold, site, m, in s);
+            cold.OperateClipStart = world.Furniture.ClipClock(world, site.Id, site.Record);
+        }
+        else
+        {
+            if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = StrictMathF.Atan2(site.Position.X - n.Position.X, site.Position.Z - n.Position.Z);
+            cold.OperateClipStart = null;
+        }
+
         HoldForTraining(cold, m.Data.Stat);
+        cold.UseSkill((Meitou.Data.Gameplay.Bodies.StatsEnumerated)m.Data.Stat, world.Tick);
         m.Operators++;
         cold.Operating = true;
         TrainingXp(world, cold, m.Data, dt);
@@ -587,10 +599,10 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Nobody else lies or sits on it.
+    /// Nobody else lies or sits on it, and a registered shared seat still has an allowed node for <paramref name="slot"/>.
     /// </summary>
-    static bool Free(World world, CharacterCold cold, BuildSite site, Machine m) =>
-        OperatorsOf(world, site.Id) - (cold.OperateSite == site.Id ? 1 : 0) < m.Data.MaxOperators;
+    bool Free(World world, int slot, CharacterCold cold, BuildSite site, Machine m) =>
+        OperatorsOf(world, site.Id) - (cold.OperateSite == site.Id ? 1 : 0) < m.Data.MaxOperators && HasFurnitureSpot(world, slot, site, m);
 
     /// <summary>
     /// The player branch of row 98 Sleeping's desire (<c>FUN_1405a0880</c>, <b>Verified</b>; 153 plans into 98, and a node whose desire is 0 is
@@ -859,13 +871,26 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A sitter or sleeper at its chair or bed: on the seat's origin facing its way, as the original's <c>Task_OperateMachine</c>
-    /// (docs/game/ai-tasks.md "Town goals"); a seat playing a bed's clip lies it at its nearest use node with <see cref="World.SeatBedFix"/>.
+    /// A sitter or sleeper at its chair or bed: on its reserved node when registered in <see cref="World.Furniture"/>, else on the seat's origin
+    /// facing its way, as the original's <c>Task_OperateMachine</c> (docs/game/ai-tasks.md "Town goals"); a seat playing a bed's clip lies it at its
+    /// nearest use node with <see cref="World.SeatBedFix"/>.
     /// </summary>
-    void Settle(World world, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m)
+    void Settle(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, WorkSpot? spot)
     {
-        (n.Position, n.Yaw) = world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie ? lie
+        if (spot is { } s)
+        {
+            (n.Position, n.Yaw) = (s.At, s.Yaw);
+            cold.OperateClip = world.Furniture.ClipOf(world, world.Characters.IdOf(i), site.Id, site.Record, FurnitureKind.Seat, site.Owner, s.Use,
+                s.Node, m.Data.Animation);
+            cold.OperateClipStart = world.Furniture.ClipClock(world, site.Id, site.Record);
+        }
+        else
+        {
+            (n.Position, n.Yaw) = world.SeatBedFix && _seatBeds.LieSpot(site, m.Data.Animation, n.Position) is { } lie ? lie
                 : (site.Position, SeatFacing(world, site, m));
+            cold.OperateClipStart = null;
+        }
+
         n.Velocity = default;
         m.Operators++;
         cold.Operating = true;
@@ -1010,17 +1035,17 @@ public sealed partial class ProductionSystem
         switch (job.Type)
         {
             case TaskType.OperateMachinery:
-                return OperateBlocked(world, site, id, m, cold, job.HaulReach);
+                return OperateBlocked(world, slot, site, id, m, cold, job.HaulReach);
             case TaskType.ManATurretPlayerJob:
                 // Turret guard (234, the job a Shift order to man a turret becomes): the building is a turret no one else mans.
                 if (m.Data.Function != ObjectRanges.TurretFunction) return Nothing;
                 if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
-                return Staffed(world, id, m, cold) ? Stuck(JobStuckKind.InUse) : null;
+                return Staffed(world, slot, site, id, m, cold) ? Stuck(JobStuckKind.InUse) : null;
             case TaskType.UseTrainingDummy:
                 // Training (97): a dummy with a place free for a character with an arm that works (the row's state 38; the rest of its conditions,
                 // 73, is Unknown). It goes on at the cap, as the original's has no end.
                 if (!m.Data.IsTraining) return Nothing;
-                if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
+                if (Staffed(world, slot, site, id, m, cold)) return Stuck(JobStuckKind.InUse);
                 return HasWorkingArm(cold) ? null : Stuck(JobStuckKind.NoArm);
             case TaskType.OperateAutomaticMachinery:
                 // The job pass skips 152 at desire x finder 0 or less (its list A is empty, and it has an effect): the trip under way goes on.
@@ -1038,21 +1063,29 @@ public sealed partial class ProductionSystem
     /// Operating machine (87), as <see cref="Blocked"/>: a seat taken (no cause shown), every operator place taken by others, no working arm, or
     /// no work (<see cref="NoWork"/>).
     /// </summary>
-    JobStuck? OperateBlocked(World world, BuildSite site, string id, Machine m, CharacterCold cold, HaulReach? reach = null)
+    JobStuck? OperateBlocked(World world, int slot, BuildSite site, string id, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
-        if (IsSeat(m)) return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators) ? Nothing : null;
+        if (IsSeat(m))
+        {
+            bool shared = world.Furniture.IsSharedSeat(site.Record);
+            return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators, checkResting: !shared)
+                || !HasFurnitureSpot(world, slot, site, m)
+                ? Nothing
+                : null;
+        }
         if (!m.Data.Operable) return Nothing;
-        if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
+        if (Staffed(world, slot, site, id, m, cold)) return Stuck(JobStuckKind.InUse);
         if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
 
         return NoWork(world, site, m, cold, reach);
     }
 
     /// <summary>
-    /// Whether others take every operator place of machine <paramref name="m"/> at site <paramref name="id"/> (the character itself not counted).
+    /// Whether others take every operator place of machine <paramref name="m"/> at site <paramref name="id"/> (the character itself not counted),
+    /// or a registered shared furniture rule leaves no allowed node for <paramref name="slot"/>.
     /// </summary>
-    bool Staffed(World world, string id, Machine m, CharacterCold cold) =>
-        OperatorsOfLook(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= m.Data.MaxOperators;
+    bool Staffed(World world, int slot, BuildSite site, string id, Machine m, CharacterCold cold) =>
+        OperatorsOfLook(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= m.Data.MaxOperators || !HasFurnitureSpot(world, slot, site, m);
 
     /// <summary>
     /// Item function 17 (severed limbs): the only item <c>FurnaceBuilding::canHaveSomeOfThese</c> (<c>FUN_14029cbc0</c>) accepts for hauling.
@@ -1257,16 +1290,27 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Why the output has no room for the operator's work (null: it has room, or the operator can haul it away, <see cref="Unhauled"/>). The game's
-    /// take moves only what the town's storages take, so with none its operator stands idle at the full machine (#2428).
+    /// Why the output has no room for the operator's work (null: it has room, the operator can haul it away, <see cref="Unhauled"/>, or carry it
+    /// with no storage, <see cref="CarriesUnstored"/>).
     /// </summary>
     JobStuck? NoRoom(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
         if (m.Output is not { } o) return Nothing;
         if (!o.Full) return null;
 
-        return Unhauled(world, site, cold, _items.Create(o.Recipe.Item, 1), reach);
+        var one = _items.Create(o.Recipe.Item, 1);
+        if (CarriesUnstored(world, cold, one)) return null;
+
+        return Unhauled(world, site, cold, one, reach);
     }
+
+    /// <summary>
+    /// Whether an operator takes a unit <paramref name="one"/> of a full output into its own inventory whether or not a storage takes it
+    /// (<see cref="World.CarryUnstoredOutput"/>, Meitou, with AutoHaul): a unit fits its inventory or backpack. The game's take moves only what
+    /// the town's storages take, so its operator stands idle at the full machine (#2428).
+    /// </summary>
+    bool CarriesUnstored(World world, CharacterCold cold, ItemInstance? one) =>
+        world.CarryUnstoredOutput && Settings.AutoHaul && one is not null && cold.Inventory is { } inv && inv.HasRoomFor(one);
 
     /// <summary>
     /// Why the operator cannot haul a unit <paramref name="one"/> of a full output or bench away (null: it can): only with AutoHaul (else the

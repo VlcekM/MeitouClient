@@ -998,6 +998,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 SkinShading = host.WorldOptions.SkinShading, SkinRaces = host.Config.SkinRaces, EnhancedIcons = host.WorldOptions.MeitouIcons,
                 PoseClock = () => host.RealTime.Elapsed.TotalSeconds,
                 PoseModifiers = host.Modding?.Mods?.PoseModifiers,
+                MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
             };
             _worldGpu.Characters = _characters;
             Console.WriteLine("metal     characters ready (population draw list)");
@@ -1347,7 +1348,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         hud.Picking.SurfaceBelow = host.Interiors.SurfaceBelow;
         hud.Picking.ClosedBuildingHit = (origin, direction, distance, drawn) => _objects?.ClosedBuildingHit(origin, direction, distance, drawn);
         hud.StealthView.HiddenInWorld = host.Interiors.HiddenIndoors.Contains;
-        hud.StealthView.InClosedBuilding = host.Interiors.InClosedBuilding;
+        hud.StealthView.InClosedBuilding = host.Interiors.InClosedHull;
         hud.StealthView.DrawnHead = id => _characters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
         hud.Picking.ShownInteriorHit = (origin, direction, distance) => _objects?.ShownInteriorHit(origin, direction, distance);
         hud.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
@@ -1470,6 +1471,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     SettingsMenu? _settings;
 
     /// <summary>
+    /// See <see cref="RunOnly"/>.
+    /// </summary>
+    HashSet<string>? _runOnly;
+
+    /// <summary>
+    /// The keys this run neither reads from nor writes to meitou.user.json (<see cref="RunOnlySettings.Keys"/>), made the first time they are asked.
+    /// </summary>
+    HashSet<string> RunOnly => _runOnly ??= RunOnlySettings.Keys(LiveSwitches);
+
+    /// <summary>
     /// The settings dialog over Metal's live settings, with the saved values.
     /// </summary>
     void CreateSettingsMenu(PlayerInterface hud)
@@ -1503,19 +1514,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         };
         var args = Environment.GetCommandLineArgs();
         foreach (var slider in settingsValues.Sliders)
-            if (!RunOnlySettings.Keys().Contains(slider.Label) && !metalDisplayKeys.Contains(slider.Label)
+            if (!RunOnly.Contains(slider.Label) && !metalDisplayKeys.Contains(slider.Label)
                     && !WorldFrame.ChoiceSliders.Contains(slider.Label) && !GameLoop.TextureQualityOverridden(slider.Label, args)
                     && host.Config.Graphics.TryGetValue(slider.Label, out float value))
                 slider.Set(Math.Clamp(value, slider.Min, slider.Max));
 
-        // The switches as saved, the technique choices after them, then the saved preset, as the Vulkan loop (GameLoop.ApplySavedGraphics): unless
-        // the command line chose the switches (--meitou / --faithful).
-        if (!Environment.GetCommandLineArgs().Any(a => a is "--meitou" or "--faithful"))
-        {
-            ApplySavedSwitches(settingsValues);
-            ApplySavedChoices(settingsValues);
-            settings.Tiers.ApplySavedPreset();
-        }
+        // The switches as saved but those the command line sets, the technique choices after them, then the saved preset unless --meitou /
+        // --faithful chose switches, as the Vulkan loop (GameLoop.ApplySavedSwitches).
+        ApplySavedSwitches(settingsValues);
+        ApplySavedChoices(settingsValues);
+        if (!RunOnlySettings.SwitchesOnCommandLine(args)) settings.Tiers.ApplySavedPreset();
 
         if (host.GameOptions.Benchmark is { } tier)
             host.PlayBench.Applied = MetalBenchmark.ApplyTier(settings, settingsValues, tier);
@@ -1536,7 +1544,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void ApplySavedSwitches(SettingsPanel settingsValues)
     {
         foreach (var toggle in settingsValues.Toggles)
-            if (!LookPresets.HiddenSwitch(toggle.Label) && !RunOnlySettings.Keys().Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label)
+            if (!LookPresets.HiddenSwitch(toggle.Label) && !RunOnly.Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label)
                     && host.Config.Graphics.TryGetValue(SettingsMenu.SwitchKeyPrefix + toggle.Label, out float value)
                     && (value >= 0.5f) != toggle.Get())
                 toggle.Set(value >= 0.5f);
@@ -1548,7 +1556,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void ApplySavedChoices(SettingsPanel settingsValues)
     {
-        foreach (var choice in settingsValues.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label)))
+        foreach (var choice in settingsValues.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label) && !RunOnly.Contains(s.Label)))
             if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
                 choice.Set(Math.Clamp(c, choice.Min, choice.Max));
     }
@@ -1748,9 +1756,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             toggles.Add(SwitchToggle("skin"));
             toggles.Add(SwitchToggle("icons"));
             toggles.Add(SwitchToggle("chars2"));
+            toggles.Add(SwitchToggle("ik"));
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
         }
         toggles.Add(SwitchToggle("trails"));
+        toggles.Add(SwitchToggle("normalframe"));
         toggles.Add(new Toggle(WorldFrame.SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v));
         // Ground relief (docs/render-terrain.md): the Tab panel's quality, depth, parallax distance and toggle.
         if (GroundRelief.Enabled)
@@ -1774,6 +1784,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void AddWaterSettings(List<Slider> sliders, List<Toggle> toggles)
     {
         toggles.Add(SwitchToggle("contactfoam"));
+        toggles.Add(SwitchToggle("watershadows"));
+        toggles.Add(SwitchToggle("waterpbr"));
+        toggles.Add(SwitchToggle("waterclouds"));
+        toggles.Add(SwitchToggle("watercaustics"));
+        toggles.Add(SwitchToggle("waterscum"));
+        toggles.Add(SwitchToggle("underwater"));
         // Water reflection: the same game setting and reflection range the Vulkan panel exposes; the reflection pass is seam-neutral.
         if (_worldGpu.Reflection is { } reflection)
         {
@@ -1835,16 +1851,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             foreach (var slider in _settingsValues.Sliders)
             {
                 // These have their own config fields; the rest use the same graphics keys as the Vulkan settings.
-                if (RunOnlySettings.Keys().Contains(slider.Label) || slider.Label == WorldFrame.UpscalerSliders[1] ||
+                if (RunOnly.Contains(slider.Label) || slider.Label == WorldFrame.UpscalerSliders[1] ||
                     slider.Label is SettingsMenu.MetalUseUpscalingSlider or SettingsMenu.MetalPresetSlider or SettingsMenu.MetalRenderScaleSlider
                         or SettingsMenu.MetalRetinaResolutionSlider or SettingsMenu.MetalRenderResolutionSlider
                         or SettingsMenu.MetalUiResolutionSlider) continue;
                 host.Config.Graphics[slider.Label] = slider.Get();
             }
             foreach (var toggle in _settingsValues.Toggles)
-                if (!RunOnlySettings.Keys().Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label))
+                if (!RunOnly.Contains(SettingsMenu.SwitchKeyPrefix + toggle.Label))
                     host.Config.Graphics[SettingsMenu.SwitchKeyPrefix + toggle.Label] = toggle.Get() ? 1 : 0;
-            _settings?.Tiers.SavePreset();
+            if (!RunOnlySettings.SetsSwitches(LiveSwitches)) _settings?.Tiers.SavePreset();   // switches set for the run would read as another preset
         }
         host.Config.Save();
     }
@@ -3358,6 +3374,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var savedClock = host.Scene.Clock;
         var savedWeather = host.Gpu.Weather;
         var savedSkyWeather = _sky.Weather;
+        var savedSkyTint = _sky.SkyColourMultiplierInput;
+        float? savedCloudDensity = _sky.CloudDensityInput;
+        var savedFogInput = _sky.FogInput;
         float? savedCloudCoverage = _sky.CloudCoverage;
         var savedCloudWind = _sky.CloudWind;
         var savedPlanetTurn = _sky.PlanetTurn;
@@ -3398,6 +3417,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             {
                 host.Scene.Clock = savedClock;
                 _sky.Weather = savedSkyWeather;
+                _sky.SkyColourMultiplierInput = savedSkyTint;
+                _sky.CloudDensityInput = savedCloudDensity;
+                _sky.FogInput = savedFogInput;
                 _sky.CloudCoverage = savedCloudCoverage;
                 _sky.CloudWind = savedCloudWind;
                 _sky.PlanetTurn = savedPlanetTurn;
@@ -3439,6 +3461,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             / MathF.Max(host.Scene.Clock.SunDirection(host.TitleScreen.TitleHour).Y, 1e-3f), 0, 1);
         fill = fill * fill * (3 - 2 * fill);
         _sky.Weather = Meitou.Data.World.SkyWeather.Default;
+        _sky.SkyColourMultiplierInput = null;
+        _sky.CloudDensityInput = null;
+        _sky.FogInput = null;
         _sky.CloudCoverage = 0.38f;
         _sky.CloudWind = TitleComposition.CloudWind(host.Camera);
         _sky.PlanetTurn = TitleComposition.MoonTurn(host.Camera);

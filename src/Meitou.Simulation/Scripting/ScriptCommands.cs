@@ -43,14 +43,14 @@ public sealed record ScriptSetBlood(CharacterId Character, float Blood) : Script
 public sealed record ScriptAddFed(CharacterId Character, float Amount) : ScriptCommand(Character);
 
 /// <summary>
-/// Updates the character's appearance record (<c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c>, <c>race</c> reference) and optionally
-/// rebuilds its visual look (<c>updatedAppearanceData = true</c> / <c>reload()</c>).
+/// Updates the character's appearance record (<c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c>, <c>References</c>) merged onto its
+/// existing record (preserving <c>Ints</c>, <c>Vector4S</c>, <c>Filenames</c>, and reference values) and rebuilds its visual look.
 /// </summary>
-public sealed record ScriptSetAppearance(CharacterId Character, FcsRecord Appearance, bool Rebuild = true) : ScriptCommand(Character);
+public sealed record ScriptSetAppearance(CharacterId Character, FcsRecord Appearance) : ScriptCommand(Character);
 
 /// <summary>
-/// Switches the character to the <see cref="FcsRecordType.Race"/> record named by <see cref="RaceId"/>, keeping trained stats and carrying stumps
-/// and prosthetics over onto the new race's body parts (the original's <c>Character::setRace</c>).
+/// Switches the character to the <see cref="FcsRecordType.Race"/> record named by <see cref="RaceId"/>, keeping trained stats and existing
+/// medical vitals and carrying stumps and prosthetics onto the new race's body parts (the original's <c>Character::setRace</c>).
 /// </summary>
 public sealed record ScriptSetRace(CharacterId Character, string RaceId) : ScriptCommand(Character);
 
@@ -60,9 +60,9 @@ public sealed record ScriptSetRace(CharacterId Character, string RaceId) : Scrip
 public sealed record ScriptSetStat(CharacterId Character, int Stat, float Value) : ScriptCommand(Character);
 
 /// <summary>
-/// Sets an organic body part's base max health (clamped to 1..2000) and flesh HP on the character; skips robotic/replaced limbs.
+/// Sets an organic body part's base max health (clamped to 1..2000) and/or flesh HP on the character; skips stumps and robotic/replaced limbs.
 /// </summary>
-public sealed record ScriptSetPartHealth(CharacterId Character, int PartIndex, float MaxHp, float Flesh) : ScriptCommand(Character);
+public sealed record ScriptSetPartHealth(CharacterId Character, int PartIndex, float? MaxHp, float? Flesh) : ScriptCommand(Character);
 
 /// <summary>
 /// Applies the <see cref="ScriptCommand"/>s in the inputs phase (<see cref="Player.PlayerSystem"/>): a command for a character that is gone, or with
@@ -223,36 +223,79 @@ public static class ScriptCommandRules
     }
 
     /// <summary>
-    /// Applies an updated appearance <see cref="FcsRecord"/> onto <paramref name="cold"/> through <see cref="CharacterEditing.ApplyAppearance"/>
-    /// (sanitizing pickers/sliders against the character's race, keeping custom script keys, and rebuilding both shown and own looks).
+    /// Merges the Lua-managed tables (<c>Floats</c>, <c>Strings</c>, <c>Bools</c>, <c>Vector3S</c>, <c>References</c>) from <paramref name="cmd"/>
+    /// onto a copy of <paramref name="cold"/>'s existing appearance <see cref="FcsRecord"/> (preserving <c>Ints</c>, <c>Vector4S</c>,
+    /// <c>Filenames</c>, and reference values) and applies it through <see cref="CharacterEditing.ApplyAppearance"/>.
     /// </summary>
     static void SetAppearance(World world, PopulationData? data, CharacterId id, int slot, CharacterCold cold, ScriptSetAppearance cmd)
     {
-        if (cmd.Appearance is null || data is null || cold.Appearance is not { } look) return;
+        if (cmd.Appearance is null || data is null || cold.Appearance is not { Animal: null } look || cold.Animal is not null) return;
+
+        FcsRecord? current = look.Loadout?.Appearance.Record ?? look.Body?.Record;
+        FcsRecord merged = current is not null ? CharacterDraft.Copy(current) : new FcsRecord();
+        MergeLuaAppearanceTables(cmd.Appearance, merged);
 
         GameRecord targetRace = look.Race;
-        if (cmd.Appearance.References.TryGetValue("race", out var refs) && refs.Count > 0
+        if (merged.References.TryGetValue("race", out var refs) && refs.Count > 0
             && data.Db.Find(refs[0].TargetStringId) is { Type: FcsRecordType.Race } proposed)
         {
             targetRace = proposed;
         }
 
-        CharacterEditing.ApplyAppearance(world, data, id, slot, cold, cmd.Appearance, targetRace, keepStats: true);
+        CharacterEditing.ApplyAppearance(world, data, id, slot, cold, merged, targetRace, keepMedical: true);
+    }
+
+    /// <summary>
+    /// Replaces only the Lua-exposed tables on <paramref name="target"/> with those from <paramref name="source"/>, keeping non-Lua fields
+    /// (<c>Ints</c>, <c>Vector4S</c>, <c>Filenames</c>) and existing reference integer values intact.
+    /// </summary>
+    static void MergeLuaAppearanceTables(FcsRecord source, FcsRecord target)
+    {
+        target.Floats.Clear();
+        foreach (var (k, v) in source.Floats) target.Floats[k] = v;
+        target.Strings.Clear();
+        foreach (var (k, v) in source.Strings) target.Strings[k] = v;
+        target.Bools.Clear();
+        foreach (var (k, v) in source.Bools) target.Bools[k] = v;
+        target.Vector3S.Clear();
+        foreach (var (k, v) in source.Vector3S) target.Vector3S[k] = v;
+
+        foreach (var (listName, refs) in source.References)
+        {
+            if (target.References.TryGetValue(listName, out var existing)
+                && existing.Count == refs.Count
+                && SameRefTargets(existing, refs))
+            {
+                continue;
+            }
+
+            target.References[listName] = [.. refs];
+        }
+    }
+
+    /// <summary>
+    /// Whether two reference lists name the exact same target string ids in order.
+    /// </summary>
+    static bool SameRefTargets(IReadOnlyList<FcsReference> a, IReadOnlyList<FcsReference> b)
+    {
+        for (int i = 0; i < a.Count; i++)
+            if (!string.Equals(a[i].TargetStringId, b[i].TargetStringId, StringComparison.Ordinal)) return false;
+        return true;
     }
 
     /// <summary>
     /// Switches <paramref name="cold"/> to the race named by <paramref name="raceId"/> through <see cref="CharacterEditing.ApplyAppearance"/>,
-    /// preserving trained stats and prosthetics/stumps and rebuilding both shown and own looks.
+    /// preserving trained stats, existing medical vitals, and prosthetics/stumps while rebuilding both shown and own looks.
     /// </summary>
     static void SetRace(World world, PopulationData? data, CharacterId id, int slot, CharacterCold cold, string raceId)
     {
-        if (string.IsNullOrWhiteSpace(raceId) || data is null || cold.Appearance is not { } look) return;
+        if (string.IsNullOrWhiteSpace(raceId) || data is null || cold.Appearance is not { Animal: null } look || cold.Animal is not null) return;
         if (data.Db.Find(raceId) is not { Type: FcsRecordType.Race } proposedRace) return;
 
         FcsRecord? source = look.Loadout?.Appearance.Record ?? look.Body?.Record;
         FcsRecord copy = source is not null ? CharacterDraft.Copy(source) : new FcsRecord();
         copy.References["race"] = [new FcsReference(proposedRace.StringId, 0, 0, 0)];
-        CharacterEditing.ApplyAppearance(world, data, id, slot, cold, copy, proposedRace, keepStats: true);
+        CharacterEditing.ApplyAppearance(world, data, id, slot, cold, copy, proposedRace, keepMedical: true);
     }
 
     /// <summary>
@@ -266,20 +309,27 @@ public static class ScriptCommandRules
     }
 
     /// <summary>
-    /// Scales one organic body part's base max health and flesh HP on <paramref name="cold"/>; robotic/replaced limbs are left untouched.
+    /// Updates an organic body part's base max health and/or flesh HP on <paramref name="cold"/>; skips stumps and robotic/replaced limbs.
     /// </summary>
-    static void SetPartHealth(CharacterCold cold, int partIndex, float maxHp, float flesh)
+    static void SetPartHealth(CharacterCold cold, int partIndex, float? maxHp, float? flesh)
     {
         if (cold.Medical is not { } medical) return;
         if ((uint)partIndex >= (uint)medical.Parts.Count) return;
-        if (!float.IsFinite(maxHp) || !float.IsFinite(flesh)) return;
 
         HealthPart part = medical.Parts[partIndex];
-        if (part.Limb == LimbState.Replaced) return;
+        if (part.Limb is LimbState.Replaced or LimbState.Stump) return;
 
-        float clampedMax = Math.Clamp(maxHp, 1f, 2000f);
-        float scale = MathF.Max(0.01f, part.HpMultiplier * part.BodyScale);
-        part.ScriptBaseHp = (clampedMax + part.Wear) / scale;
-        part.Flesh = Math.Clamp(flesh, -clampedMax * 3f, clampedMax);
+        if (maxHp is { } mh && float.IsFinite(mh))
+        {
+            float clampedMax = Math.Clamp(mh, 1f, 2000f);
+            float scale = MathF.Max(0.01f, part.HpMultiplier * part.BodyScale);
+            part.ScriptBaseHp = (clampedMax + part.Wear) / scale;
+        }
+
+        if (flesh is { } fl && float.IsFinite(fl))
+        {
+            float max = MathF.Max(1f, part.MaxHp);
+            part.Flesh = Math.Clamp(fl, -max * 3f, max);
+        }
     }
 }

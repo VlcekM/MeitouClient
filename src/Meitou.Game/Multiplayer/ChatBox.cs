@@ -298,11 +298,11 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// The next channel (the one before with <paramref name="backwards"/>): Global, Local, Faction.
+    /// The next channel (the one before with <paramref name="backwards"/>): Global, Local, Faction, Coalition.
     /// </summary>
     void Cycle(bool backwards)
     {
-        const int channels = 3;
+        const int channels = 4;
         Channel = (ChatChannel)(((int)Channel + (backwards ? channels - 1 : 1)) % channels);
     }
 
@@ -364,6 +364,9 @@ sealed class ChatBox(PlayerInterface player)
         {
             case "/players":
                 player.Players.Open();
+                return true;
+            case "/motd":
+                if (!player.Motd.OpenFromChat()) Log.Notice(Loc.Tr("This server has no message of the day."));
                 return true;
             case "/unstuck":
                 player.Frontend.RequestUnstuck();

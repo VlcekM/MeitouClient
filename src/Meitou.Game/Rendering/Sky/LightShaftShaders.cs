@@ -377,7 +377,7 @@ static class LightShaftShaders
         ? "sky = imageLoad(uShaftSky, ivec2(0)).rgb;"
         : $$"""
             if (uAtmoMaps.x < 0.5) sky = vec3(1.09, 1.2, 1.51);
-                            else { vec4 t = textureLod(uAtmoIrradiance, vec3(0.0, 1.0, 0.0), {{IrradianceLevel}}); sky = t.rgb * t.a * 4.0; }
+                            else { vec4 t = textureLod(uAtmoIrradiance, vec3(0.0, 1.0, 0.0), {{IrradianceLevel}}); sky = t.rgb * t.a * 4.0 * (1.0 + uAtmoAmbientShape.y); }
                             sky *= uAtmoSunLight.w;
             """;
 
@@ -408,6 +408,7 @@ static class LightShaftShaders
             vec4 uAtmoSun;
             vec4 uAtmoSunLight;   // xyz the sun's light, w the environment light's factor (uAtmoLight.w)
             vec4 uAtmoMaps;
+            vec4 uAtmoAmbientShape;
         };
 
         const float ATMO_PI = 3.14159265358979;

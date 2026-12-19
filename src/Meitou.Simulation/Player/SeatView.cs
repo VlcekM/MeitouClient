@@ -148,6 +148,16 @@ public sealed record SeatView
     public bool FreeBuild { get; init; }
 
     /// <summary>
+    /// Debug: admin seat hides its player name from overhead nametags and co-selector labels (<see cref="PlayerSeat.HideName"/>).
+    /// </summary>
+    public bool HideName { get; init; }
+
+    /// <summary>
+    /// Debug: admin seat may select and order non-player characters (<see cref="PlayerSeat.ControlNpcs"/>).
+    /// </summary>
+    public bool ControlNpcs { get; init; }
+
+    /// <summary>
     /// Debug: guard mode (<see cref="PlayerFaction.Guard"/>), its radius and whether it guards animals.
     /// </summary>
     public bool Guard { get; init; }
@@ -173,9 +183,29 @@ public sealed record SeatView
     public IReadOnlyList<string> MapsRead { get; init; } = [];
 
     /// <summary>
+    /// Pending coalition invitations addressed to the viewer's faction.
+    /// </summary>
+    public IReadOnlyList<Factions.CoalitionInviteView> CoalitionInvites { get; init; } = [];
+
+    /// <summary>
+    /// Pending N-to-N war proposals involving the viewer's faction.
+    /// </summary>
+    public IReadOnlyList<Factions.WarProposalView> WarProposals { get; init; } = [];
+
+    /// <summary>
+    /// Pending bloc or separate peace offers in wars involving the viewer's faction.
+    /// </summary>
+    public IReadOnlyList<Factions.WarPeaceOfferView> WarPeaceOffers { get; init; } = [];
+
+    /// <summary>
+    /// Pending mid-war reinforcement requests involving the viewer's faction or its led wars.
+    /// </summary>
+    public IReadOnlyList<Factions.WarJoinRequestView> WarJoinRequests { get; init; } = [];
+
+    /// <summary>
     /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
-    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster)
+    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster, long tick = 0)
     {
         var faction = seat.Faction;
 
@@ -192,6 +222,10 @@ public sealed record SeatView
             PropertyOffers = roster.Offers.Involving(faction.Index),
             PeaceOffers = roster.Peace.Involving(faction.Index),
             CarryOffers = roster.CarryOffers.Involving(faction.Index),
+            CoalitionInvites = roster.Coalitions.InvitesFor(faction.Index, tick),
+            WarProposals = roster.Wars.ProposalsFor(faction.Index, tick),
+            WarPeaceOffers = roster.Wars.PeaceOffersFor(faction.Index, tick),
+            WarJoinRequests = roster.Wars.JoinRequestsFor(faction.Index, tick),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,
@@ -207,6 +241,8 @@ public sealed record SeatView
             FastBuild = faction.FastBuild,
             FastCraft = faction.FastCraft,
             FreeBuild = faction.FreeBuild,
+            HideName = seat.HideName,
+            ControlNpcs = seat.ControlNpcs,
             Guard = faction.Guard,
             GuardRadius = faction.GuardRadius,
             GuardAnimals = faction.GuardAnimals,

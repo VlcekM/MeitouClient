@@ -54,10 +54,21 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     ReflectedProgram? _colourLean, _solidLean;
 
     /// <summary>
-    /// Feedback-recording variants of the colour, solid, blended and lean programs (used only on feedback-sampling frames; plain variants run with
-    /// zero storage-buffer overhead on all other frames).
+    /// Lean colour and solid variants compiled with <c>NO_GROUND_BLEND</c> for reflections, interiors, props and distant draws.
     /// </summary>
-    ReflectedProgram? _colourFb, _solidFb, _blendedFb, _colourLeanFb, _solidLeanFb;
+    ReflectedProgram? _colourNoBlend, _solidNoBlend, _colourLeanNoBlend, _solidLeanNoBlend;
+
+    /// <summary>
+    /// The ground band pass's programs, full and lean (<see cref="RecordBand"/>, <see cref="BuildingLodShaders.BandNative"/>).
+    /// </summary>
+    ReflectedProgram? _band, _bandLean;
+
+    /// <summary>
+    /// Feedback-recording variants of the colour, solid, blended, lean and no-blend programs (used only on feedback-sampling frames; plain variants
+    /// run with zero storage-buffer overhead on all other frames).
+    /// </summary>
+    ReflectedProgram? _colourFb, _solidFb, _blendedFb, _colourLeanFb, _solidLeanFb, _colourNoBlendFb, _solidNoBlendFb, _colourLeanNoBlendFb,
+        _solidLeanNoBlendFb;
 
     /// <summary>
     /// The objects' texture cache (decoded on workers, mip-streamed; <see cref="Textures"/>).
@@ -247,11 +258,21 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _solidProg.Dispose();
         _colourLean?.Dispose();
         _solidLean?.Dispose();
+        _colourNoBlend?.Dispose();
+        _band?.Dispose();
+        _bandLean?.Dispose();
+        _solidNoBlend?.Dispose();
+        _colourLeanNoBlend?.Dispose();
+        _solidLeanNoBlend?.Dispose();
         _colourFb?.Dispose();
         _solidFb?.Dispose();
         _blendedFb?.Dispose();
         _colourLeanFb?.Dispose();
         _solidLeanFb?.Dispose();
+        _colourNoBlendFb?.Dispose();
+        _solidNoBlendFb?.Dispose();
+        _colourLeanNoBlendFb?.Dispose();
+        _solidLeanNoBlendFb?.Dispose();
         _depthProg.Dispose();
         _blendedProg.Dispose();
         _glassScene.Dispose();
@@ -1115,10 +1136,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         _markedSets.Clear();
         _markedMeshes.Clear();
         if (_streamer.Ahead is { } arrival) MarkArrival(arrival, eye, now);
+        float realZoneMax = RealRange + ObjectStreamer.RequestMargin + 2000f;
+        float standZoneMax = DistantReach + ObjectStreamer.RequestMargin + 2000f;
         foreach (var zone in _streamer.AllZones)
         {
-            foreach (var inst in zone.Real) MarkInstance(inst, RealRange, eye, now);
-            if (!NoDistant) foreach (var inst in zone.Stand) MarkInstance(inst, DistantReach, eye, now);
+            float zoneDist = _streamer.NearZoneXZ(zone, eye);
+            if (zoneDist < realZoneMax)
+                foreach (var inst in zone.Real) MarkInstance(inst, RealRange, eye, now);
+            if (!NoDistant && zoneDist < standZoneMax)
+                foreach (var inst in zone.Stand) MarkInstance(inst, DistantReach, eye, now);
         }
         if (_streamer.LandmarkZone is { } landmarkZone)
         {
@@ -1404,17 +1430,32 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             bool triplanar = m?.Triplanar ?? false;
             // triplanar: a surface edge-on to a projection axis has a footprint smaller than a pixel on that axis, so no bound
             float texel = minTile > 0 && !triplanar ? part.UvScale / minTile : float.PositiveInfinity;
-            result[i] = new ObjectPartMaterial(m, _textureCache.Get(m?.Diffuse, border, deferred: true),
+            result[i] = new ObjectPartMaterial(m, DiffuseMap(m, chosen is not null, border),
                 wantNormal ? _textureCache.Get(m?.Normal, border, deferred: true) : null,
                 second is null ? null : _textureCache.Get(second, border, deferred: true),
                         wantSecond && part.HasTangents ? _textureCache.Get(m?.Normal2, border, deferred: true) : null,
                 texel, triplanar)
             {
                 Dust = placed.Kind == PlacedKind.BuildingPart && !placed.FarmPlant,
+                GroundBlend = placed.Kind is PlacedKind.BuildingPart or PlacedKind.MapFeature or PlacedKind.BuildingDistant
+                    && !placed.FarmPlant && !placed.Interior
+                    && !(m?.Foliage ?? false) && !(m?.Emissive ?? false) && m?.Alpha != AlphaSource.Opacity,
                 MetalMap = m?.Metal is null ? null : _textureCache.Get(m.Metal, border, deferred: true),
             };
         }
         return new ObjectMaterialSet(result);
+    }
+
+    /// <summary>
+    /// A part's diffuse map, made without loading; a MATERIAL_SPEC's (<paramref name="fromSpec"/>) that names a missing file is the template's
+    /// <see cref="BuildingMaterial.MissingDiffuse"/>, after the cache has warned about the name.
+    /// </summary>
+    WorldTexture? DiffuseMap(SurfaceMaterial? m, bool fromSpec, bool border)
+    {
+        var diffuse = _textureCache.Get(m?.Diffuse, border, deferred: true);
+        if (!fromSpec || diffuse is not { State: WorldTexture.Residency.Missing }) return diffuse;
+
+        return _textureCache.Get(BuildingMaterial.MissingDiffuse, border, deferred: true);
     }
 
     #endregion
@@ -1576,6 +1617,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     internal bool AllFloors { get; set; }
 
     /// <summary>
+    /// True while drawing into the half-resolution water reflection pass: skips sub-meter terrain-object ground blending on mirrored surfaces.
+    /// </summary>
+    internal bool InReflection { get; set; }
+
+    /// <summary>
     /// Placement id of the building whose surroundings are hidden this frame (<c>ModFrame.HideSurfaceOutside</c>), or null: while set, floor, face
     /// and closed-building picks ignore other (culled) buildings.
     /// </summary>
@@ -1718,12 +1764,18 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// interior's box was (at most 50 units, over every zone the moved point could ask) or the interiors changed. Standing still inside asks nothing
     /// either: there the distance kept is 0.
     /// </summary>
-    public InteriorVolume? InteriorAt(Vector3 p, ref InteriorMemo memo)
+    public InteriorVolume? InteriorAt(Vector3 p, ref InteriorMemo memo) => InteriorAt(p, 0, ref memo);
+
+    /// <summary>
+    /// <see cref="InteriorAt(Vector3, ref InteriorMemo)"/> with the volumes widened by <paramref name="margin"/>
+    /// (<see cref="InteriorAt(Vector3, float)"/>); one memo is asked with one margin.
+    /// </summary>
+    public InteriorVolume? InteriorAt(Vector3 p, float margin, ref InteriorMemo memo)
     {
         // Strictly nearer: a point on a box's edge can be inside.
         if (memo.Set && memo.Version == _streamer.InteriorVersion && Vector3.DistanceSquared(p,
                 memo.At) is var moved && (moved == 0 || moved < memo.Clear * memo.Clear)) return memo.Volume;
-        float clear = InteriorKeep, reach = InteriorOver + InteriorKeep;
+        float clear = InteriorKeep, reach = InteriorOver + InteriorKeep + margin;
         InteriorVolume? found = null;
         var (lo, hi) = (WorldLayout.ZoneOf(p.X - reach, p.Z - reach), WorldLayout.ZoneOf(p.X + reach, p.Z + reach));
         for (int x = lo.X; x <= hi.X && found is null; x++)
@@ -1734,8 +1786,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 if (zoneDistance > reach) continue;
                 foreach (var v in zone.Interiors)
                 {
-                    clear = MathF.Min(clear, v.Distance(p));
-                    if (zoneDistance <= InteriorOver && v.Contains(p))
+                    clear = MathF.Min(clear, MathF.Max(0, v.Distance(p) - margin));
+                    if (zoneDistance <= InteriorOver + margin && v.Contains(p, margin))
                     {
                         found = v;
                         break;
@@ -1870,16 +1922,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     internal bool RayInterior(ObjectStreamer.Instance inst) => IndoorFurniture(inst);
 
     /// <summary>
-    /// Whether the eye stands inside a building of the interior view, under its cover (<see cref="InteriorVolume.Covered"/>): it then sees
-    /// the rooms from inside, with no floor hidden between it and them (the character editor's bar, a camera brought down into a room).
-    /// </summary>
-    internal bool EyeIndoors(Vector3 eye) =>
-        InteriorView.Count > 0 && InteriorAt(eye) is { } room && InteriorView.ContainsKey(room.PlacementId) && room.Covered(eye);
-
-    /// <summary>
     /// Whether the floor view leaves the instance out of the picture while the rays still hold it (<see cref="LeftOutOfRays"/>): a part or an
-    /// object above the viewed floor of a building in the interior view. What lies under one is a room seen through the cut
-    /// (<c>Gi.RoomMaskPass</c>).
+    /// object above the viewed floor of a building in the interior view.
+    /// (<see cref="Gi.GeometryRecord.Interior"/> bit 1).
     /// </summary>
     internal bool RayHidden(ObjectStreamer.Instance inst) => InteriorHidden(inst.Placed) || StandsAbove(inst);
 
@@ -2044,6 +2089,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
+    /// Whether building <paramref name="placementId"/> is currently closed (not in <see cref="InteriorView"/> and not an open construction site).
+    /// </summary>
+    internal bool IsClosedBuilding(string placementId) =>
+        !InteriorView.ContainsKey(placementId) && _construction?.ContainsKey(placementId) != true;
+
+    /// <summary>
     /// Whether a building placed inside another (<see cref="PlacedMesh.Contained"/>) is hidden: the building whose hull holds it shows its outside
     /// (not in the interior view; a construction site is open). Game: closing an interior hides its contained objects, in every view, except those
     /// flagged outside, which a player's placed building is when nothing of the building stands over it (<see cref="PlacedMesh.OutsideWhenUncovered"/>,
@@ -2060,7 +2111,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         if (outsideWhenUncovered && !answer.Covered) return false;
 
-        return answer.Building is { } holder && holder != placement && !InteriorView.ContainsKey(holder) && _construction?.ContainsKey(holder) != true;
+        return answer.Building is { } holder && holder != placement && IsClosedBuilding(holder);
     }
 
     /// <summary>
@@ -2174,8 +2225,20 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// (<see cref="FloorViewHides(Data.World.LayoutObjectView)"/>), else its building's (<see cref="StandingHidden"/>): a player's campfire on a
     /// floor above the viewed one is out with that floor.
     /// </summary>
-    public bool EffectHidden(Data.World.PlacedEffect effect) =>
-        effect.Layout is { } layout ? FloorViewHides(layout) : effect.Standing is { } standing && StandingHidden(standing);
+    public bool EffectHidden(Data.World.PlacedEffect effect) => ViewHides(effect.Layout, effect.Standing);
+
+    /// <summary>
+    /// Whether the floor view hides a placed building's light, with its meshes and its flame (<see cref="EffectHidden"/>): the game shows a light
+    /// only while its building is visible (docs/formats/lights.md "When a light is on").
+    /// </summary>
+    internal bool LightHidden(Data.World.WorldLight light) => ViewHides(light.Layout, light.Standing);
+
+    /// <summary>
+    /// Whether the floor view hides what goes with a layout object (<paramref name="layout"/>) or a building of its own
+    /// (<paramref name="standing"/>); false with neither.
+    /// </summary>
+    bool ViewHides(Data.World.LayoutObjectView? layout, Data.World.StandingView? standing) =>
+        layout is not null ? FloorViewHides(layout) : standing is not null && StandingHidden(standing);
 
     /// <summary>
     /// <see cref="EffectHidden"/> for the particles' per-frame hand-over, without a delegate made each frame.
@@ -2966,15 +3029,15 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     readonly Dictionary<(int Kind, SegmentPipeline State), int> _segmentByState = [];
 
     /// <summary>
-    /// The last state per segment kind (0 colour, 1 depth, 2 colour wireframe, 3 depth wireframe, 4 solid colour, 5 see-through), for the quick
-    /// compare.
+    /// The last state per segment kind (0 colour, 1 depth, 2 colour wireframe, 3 depth wireframe, 4 solid colour, 5 see-through, 6-8 feedback,
+    /// 9-12 no-blend and no-blend feedback), for the quick compare.
     /// </summary>
-    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[9];
+    readonly SegmentPipeline[] _lastSegment = new SegmentPipeline[14];
 
     /// <summary>
     /// The id of <see cref="_lastSegment"/> per kind (0: none yet).
     /// </summary>
-    readonly int[] _segmentIds = new int[9];
+    readonly int[] _segmentIds = new int[14];
 
     /// <summary>
     /// The segment ids handed out so far.
@@ -3048,6 +3111,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                                 : b.Ghost == 1 ? new Vector3(0.35f, 1f, 0.45f) : b.Ghost == 2 ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.5f, 0.7f, 1f);
                     }
                     if (b.Highlight) d.Push.FlatColour = new Vector3(1f, 1f, 0f);
+                    bool groundBand = Frame.GroundBandShaders.Enabled && !_depthPass && !InReflection && !b.Town && b.Ghost == 0 && !b.Highlight;
+                    if (groundBand && pm.GroundBlend && b.Near < 3600f)
+                    {
+                        float sx = b.Count > 0 ? new Vector3(b.Data[0].M11, b.Data[0].M12, b.Data[0].M13).Length() : 1f;
+                        float maxBand = b.BackCull ? Frame.GroundBandShaders.Height : Frame.GroundBandShaders.RockHeight;
+                        int band = GroundBlendBandCode(b.Mesh, sx, maxBand);
+                        if (band > 0) d.Push.FadeMode |= 4 | (band << 8);   // a low object (a bedroll) takes none
+                    }
 
                     // A part whose diffuse map is not resident yet is drawn plain grey (pop-in the benchmark counts).
                     if (!_depthPass && options.Textures && d.Diffuse == 0 && pm.WantsDiffuse) _untexturedDraws++;
@@ -3061,6 +3132,27 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             }
         }
         if (SolidFirst && !_depthPass && !wire) SolidDrawsFirst();
+    }
+
+    /// <summary>
+    /// Encodes the per-mesh terrain-object blend band height (1/16-unit steps) from the scaled local bounds
+    /// (<see cref="GroundBlendBandCode(Vector3, float)"/>).
+    /// </summary>
+    static int GroundBlendBandCode(GpuObjectMesh mesh, float scale, float maxHeight) =>
+        GroundBlendBandCode((mesh.Max - mesh.Min) * MathF.Max(scale, 0.1f), maxHeight);
+
+    /// <summary>
+    /// Encodes the terrain-object blend band height (1/16-unit steps, 0 for none) from scaled world extents:
+    /// <see cref="Frame.GroundBandShaders.BandHeight"/> of the height and the middle of the three extents capped at <paramref name="maxHeight"/>,
+    /// so walls and boulders keep proportional drifts while thin posts, rails and small props stay subtle.
+    /// </summary>
+    internal static int GroundBlendBandCode(Vector3 ext, float maxHeight = Frame.GroundBandShaders.Height)
+    {
+        if (!(ext.Y > 0.01f)) return Math.Clamp((int)MathF.Round(maxHeight * 16f), 0, 255);
+
+        float middle = MathF.Max(MathF.Min(ext.X, ext.Y), MathF.Min(MathF.Max(ext.X, ext.Y), ext.Z));
+        float band = Frame.GroundBandShaders.BandHeight(ext.Y, middle, maxHeight);
+        return Math.Clamp((int)MathF.Round(band * 16f), 0, 255);
     }
 
     /// <summary>
@@ -3147,7 +3239,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     {
         if (_drawCount == 0) return;
         string label = _depthPass ? "objects depth" : wire ? "objects wire" : "objects";
-        bool fbActive = !_depthPass && !wire && _feedback is { ActiveThisFrame: true };
+        bool fbActive = !_depthPass && !wire && !InReflection && _feedback is { ActiveThisFrame: true };
         if (fbActive) prog = ColourProg(feedback: true);
         int kind = fbActive ? 6 : (_depthPass ? 1 : 0) + (wire ? 2 : 0);
 
@@ -3165,9 +3257,16 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         }
         int segment = SegmentId(kind, prog.P, targets, state);
 
-        // The fully visible draws of a colour pass use the program without a discard (own segment, own pipelines per part).
+        // The fully visible draws of a colour pass use the program without a discard (own segment, own pipelines per part). Every colour draw uses
+        // the NO_GROUND_BLEND variant: the ground band's code held the whole part at its register pressure (+0.68 ms at the Hub, RTX 3060 Laptop at
+        // 1080p, with no band pixel), so the band is drawn after in a pass of its own (RecordBand).
+        bool colourPass = !_depthPass && !wire;
         var solidProg = SolidProg(fbActive);
-        int solidSegment = !_depthPass && !wire ? SegmentId(fbActive ? 7 : 4, solidProg.P, targets, state) : 0;
+        int solidSegment = colourPass ? SegmentId(fbActive ? 7 : 4, solidProg.P, targets, state) : 0;
+        var noBlendProg = colourPass ? ColourProg(fbActive, groundBlend: false) : null;
+        int noBlendSegment = colourPass ? SegmentId(fbActive ? 11 : 9, noBlendProg!.P, targets, state) : 0;
+        var solidNoBlendProg = colourPass ? SolidProg(fbActive, groundBlend: false) : null;
+        int solidNoBlendSegment = colourPass ? SegmentId(fbActive ? 12 : 10, solidNoBlendProg!.P, targets, state) : 0;
         var job = _drawJobs.Rent();
         (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, prog.P, 0);
         job.FeedbackSet = fbActive ? _feedback!.Set : default;
@@ -3189,9 +3288,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             pc.Spare = (pc.Spare & 0xFFu) | (_scaffoldGrid is { Key: not 0 } grid ? (Texture(grid.Key) + 1) << 8 : 0);
             var part = d.Part;
             bool solid = d.Solid && solidSegment != 0;
-            ref var n = ref (_depthPass ? ref part.DepthNative : ref (solid ? ref part.ColourSolidNative : ref part.ColourNative));
-            var drawProg = solid ? solidProg : prog;
-            int drawSegment = solid ? solidSegment : segment;
+            bool noBlend = colourPass;
+            ref var n = ref (_depthPass ? ref part.DepthNative
+                : ref (noBlend ? ref (solid ? ref part.ColourSolidNoBlendNative : ref part.ColourNoBlendNative)
+                    : ref (solid ? ref part.ColourSolidNative : ref part.ColourNative)));
+            var drawProg = noBlend ? (solid ? solidNoBlendProg! : noBlendProg!) : (solid ? solidProg : prog);
+            int drawSegment = noBlend ? (solid ? solidNoBlendSegment : noBlendSegment) : (solid ? solidSegment : segment);
             Current(ref n, part, drawProg);
             job.Draws[i] = new DrawJob.Draw
             {
@@ -3207,7 +3309,67 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         }
         job.Count = _drawCount;
         Gpu.Record(label, job);
+        if (colourPass) RecordBand(job, targets, state);
     }
+
+    /// <summary>
+    /// The ground band pass (docs/render-objects.md "Terrain-object blend"): the colour draws whose parts take the band (push <c>fadeMode</c> bit 4)
+    /// drawn again with <see cref="BuildingLodShaders.BandNative"/>, depth EQUAL without writing it, over what <paramref name="main"/> drew: the
+    /// band's pixels take the full program's colour, the others keep the one without the band, which is the same there.
+    /// </summary>
+    void RecordBand(DrawJob main, PassTargets targets, DrawState state)
+    {
+        var bandProg = LeanLighting.Active || _colourFaulted ? _bandLean ??= NewBandProgram(true) : _band ??= NewBandProgram(false);
+        var (biasConstant, biasSlope) = DepthConvention.TowardViewer(2);
+        var bandState = Gpu.HasClipDistance
+            ? state with { Compare = DepthConvention.SceneCompare, DepthWrite = false, BiasEnable = true, BiasConstant = biasConstant, BiasSlope = biasSlope }
+            : state with { Compare = DepthFunction.Equal, DepthWrite = false };
+        int segment = SegmentId(13, bandProg.P, targets, bandState);
+        DrawJob? job = null;
+        var list = _draws;
+        for (int i = 0; i < _drawCount; i++)
+        {
+            ref var d = ref list[i];
+            if ((d.Push.FadeMode & 4) == 0) continue;
+
+            job ??= BandJob(main, targets, bandState, bandProg);
+            var part = d.Part;
+            ref var n = ref part.BandNative;
+            Current(ref n, part, bandProg);
+            var draw = main.Draws[i];
+            draw.Pipeline = n.SegA == segment ? n.PipeA!.Value : PipelineFor(ref n, bandProg, segment, bandState, targets.Formats, "objects band");
+            draw.Vertices = n.Vertices;
+            draw.Elements = new GpuBufferBinding(n.Elements.Buffer, n.Elements.Offset + (ulong)part.Offset[d.Level] * 4);
+            job.Draws[job.Count++] = draw;
+        }
+        if (job is not null) Gpu.Record("objects band", job);
+    }
+
+    /// <summary>
+    /// The ground band pass's job (<see cref="RecordBand"/>): <paramref name="main"/>'s frame and instance rows, no feedback.
+    /// </summary>
+    DrawJob BandJob(DrawJob main, PassTargets targets, DrawState state, ReflectedProgram prog)
+    {
+        var job = _drawJobs.Rent();
+        (job.Owner, job.Targets, job.State, job.Program, job.Count) = (this, targets, state, prog.P, 0);
+        job.FeedbackSet = default;
+        job.Frame = main.Frame;
+        for (int a = 0; a < 4; a++) job.Rows[a] = main.Rows[a];
+        if (job.Draws.Length < _drawCount) job.Draws = new DrawJob.Draw[Math.Max(_drawCount, job.Draws.Length * 2)];
+        return job;
+    }
+
+    /// <summary>
+    /// A ground band pass program (<see cref="BuildingLodShaders.BandNative"/>), lit lean or in full.
+    /// </summary>
+    ReflectedProgram NewBandProgram(bool lean) => new(Gpu, _nativeFrame, BandVertex(), BuildingLodShaders.BandNative(lean),
+        lean ? "objects band lean" : "objects band", RowLocation);
+
+    /// <summary>
+    /// The band pass's vertex shader: clipped to the band where the device clips by distance, else the scene's (the fragment stage's first test then
+    /// drops the same pixels, each paying for it).
+    /// </summary>
+    string BandVertex() => Gpu.HasClipDistance ? BuildingLodShaders.BandVertexNative() : BuildingLodShaders.VertexNative();
 
     /// <summary>
     /// Guards the building programs with a fallback against a driver fault (<see cref="IGpuContext.GuardPipelines"/>, #2599): whether making each
@@ -3215,14 +3377,20 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     static (bool Colour, bool Solid, bool SeeThrough, bool Feedback) GuardPipelines(IGpuContext gpu)
     {
-        bool colour = gpu.GuardPipelines("objects") == PipelineRecord.Faulted;
-        bool solid = gpu.GuardPipelines("objects solid") == PipelineRecord.Faulted;
+        bool colour = gpu.GuardPipelines("objects") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects no-blend") == PipelineRecord.Faulted;
+        bool solid = gpu.GuardPipelines("objects solid") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects solid no-blend") == PipelineRecord.Faulted;
         bool seeThrough = gpu.GuardPipelines("objects see-through") == PipelineRecord.Faulted;
         bool feedback = gpu.GuardPipelines("objects feedback") == PipelineRecord.Faulted
             | gpu.GuardPipelines("objects solid feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects no-blend feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects solid no-blend feedback") == PipelineRecord.Faulted
             | gpu.GuardPipelines("objects see-through feedback") == PipelineRecord.Faulted
             | gpu.GuardPipelines("objects lean feedback") == PipelineRecord.Faulted
-            | gpu.GuardPipelines("objects solid lean feedback") == PipelineRecord.Faulted;
+            | gpu.GuardPipelines("objects solid lean feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects lean no-blend feedback") == PipelineRecord.Faulted
+            | gpu.GuardPipelines("objects solid lean no-blend feedback") == PipelineRecord.Faulted;
 
         const string earlier = " in an earlier run on this device and driver";
         if (colour) Console.WriteLine("objects   lean colour program: the driver faulted making the objects pipeline" + earlier);
@@ -3235,11 +3403,30 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
     /// <summary>
     /// The main colour program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/> or after a driver fault on
-    /// <c>objects</c>, and the feedback-recording variant when <paramref name="feedback"/> is true.
+    /// <c>objects</c>, the feedback-recording variant when <paramref name="feedback"/> is true, and the <c>NO_GROUND_BLEND</c> variant when
+    /// <paramref name="groundBlend"/> is false.
     /// </summary>
-    ReflectedProgram ColourProg(bool feedback = false)
+    ReflectedProgram ColourProg(bool feedback = false, bool groundBlend = true)
     {
         bool lean = LeanLighting.Active || _colourFaulted;
+        if (!groundBlend)
+        {
+            if (feedback && _feedback is not null)
+            {
+                return !lean
+                    ? _colourNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                        BuildingLodShaders.FragmentNative(feedback: true, groundBlend: false), "objects no-blend feedback", RowLocation,
+                        [_feedback.SetLayout])
+                    : _colourLeanNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                        BuildingLodShaders.FragmentNative(lean: true, feedback: true, groundBlend: false), "objects lean no-blend feedback",
+                        RowLocation, [_feedback.SetLayout]);
+            }
+            return !lean
+                ? _colourNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                    BuildingLodShaders.FragmentNative(groundBlend: false), "objects no-blend", RowLocation)
+                : _colourLeanNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                    BuildingLodShaders.FragmentNative(lean: true, groundBlend: false), "objects lean no-blend", RowLocation);
+        }
         if (feedback && _colourFb is not null)
         {
             return !lean ? _colourFb
@@ -3254,9 +3441,28 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <summary>
     /// The solid colour program for this frame's lighting (<see cref="ColourProg"/>), or the lean one after a driver fault on <c>objects solid</c>.
     /// </summary>
-    ReflectedProgram SolidProg(bool feedback = false)
+    ReflectedProgram SolidProg(bool feedback = false, bool groundBlend = true)
     {
         bool lean = LeanLighting.Active || _solidFaulted;
+        if (!groundBlend)
+        {
+            if (feedback && _feedback is not null)
+            {
+                return !lean
+                    ? _solidNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                        BuildingLodShaders.FragmentNative(solid: true, feedback: true, groundBlend: false), "objects solid no-blend feedback",
+                        RowLocation, [_feedback.SetLayout])
+                    : _solidLeanNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                        BuildingLodShaders.FragmentNative(solid: true, lean: true, feedback: true, groundBlend: false),
+                        "objects solid lean no-blend feedback", RowLocation, [_feedback.SetLayout]);
+            }
+            return !lean
+                ? _solidNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                    BuildingLodShaders.FragmentNative(solid: true, groundBlend: false), "objects solid no-blend", RowLocation)
+                : _solidLeanNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+                    BuildingLodShaders.FragmentNative(solid: true, lean: true, groundBlend: false), "objects solid lean no-blend", RowLocation);
+        }
+
         if (feedback && _solidFb is not null)
         {
             return !lean ? _solidFb
@@ -3483,9 +3689,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             cmd.SetRaster(state.Cull, state.Front);
             cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
             cmd.SetDepthBias(state.BiasEnable, state.BiasConstant, state.BiasSlope);
-            NativeFrame.Record(cmd, Program, in Frame);
-            if (!FeedbackSet.IsNull) cmd.BindSets(Program, 2, [FeedbackSet], []);
             cmd.BindVertexBuffers(RowLocation, Rows);
+
+            // Metal packs bindless arguments per program's active resources, so re-bind frame sets when switching between full and no-blend programs.
+            GpuProgram boundProgram = default;
+            bool frameBound = false;
             ObjectPush last = default;
             bool pushed = false;
             var cull = state.Cull;
@@ -3493,13 +3701,22 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             {
                 ref readonly var d = ref Draws[i];
                 cmd.BindPipeline(d.Pipeline);
+                var drawProgram = d.Pipeline.Desc.Program;
+                if (!frameBound || drawProgram.Index != boundProgram.Index)
+                {
+                    NativeFrame.Record(cmd, drawProgram, in Frame);
+                    if (!FeedbackSet.IsNull) cmd.BindSets(drawProgram, 2, [FeedbackSet], []);
+                    boundProgram = drawProgram;
+                    frameBound = true;
+                    pushed = false;
+                }
                 if (d.Cull != cull) cmd.SetRaster(cull = d.Cull, state.Front);
                 cmd.BindVertexBuffers(0, d.Vertices);
                 cmd.BindIndexBuffer(d.Elements, IndexKind.U32);
                 if (!pushed || !System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<ObjectPush>(in d.Push))
                     .SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<ObjectPush>(in last))))
                 {
-                    cmd.PushConstants(Program, GpuStage.Vertex | GpuStage.Fragment, in d.Push);
+                    cmd.PushConstants(drawProgram, GpuStage.Vertex | GpuStage.Fragment, in d.Push);
                     last = d.Push;
                     pushed = true;
                 }

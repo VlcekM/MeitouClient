@@ -422,6 +422,8 @@ public sealed partial class World
             Players = FactionViews.Players(),
             FactionDirectory = FactionViews.Directory(population),
             Treaties = FactionViews.Treaties,
+            Coalitions = FactionViews.Coalitions,
+            ActiveWars = FactionViews.ActiveWars,
             FactionsRevision = FactionViews.FactionsRevision,
             WeatherRegions = GroundViews.WeatherRegions(),
             WeatherRegionsRevision = GroundViews.WeatherRegionsRevision,
@@ -526,7 +528,40 @@ public sealed partial class World
             TutorialFacts = PublishTutorialFacts(faction, population),
             SeatSelections = SeatSelectionsOf(faction),
             MarketListings = Trading.MarketListings.ForFaction(this, population, faction),
+            CoalitionMapPips = AllyMapPipsOf(faction, population),
+            ActivePings = Players.Coalitions.PingsVisibleTo(faction.Index, population?.Relations, Tick),
         };
+    }
+
+    /// <summary>
+    /// Live world map character pins of all living characters belonging to <paramref name="faction"/>'s coalition mates or permanent allies.
+    /// </summary>
+    IReadOnlyList<Factions.AllyMapPip> AllyMapPipsOf(PlayerFaction faction, PopulationData? population)
+    {
+        if (Players.Factions.Count < 2 || population?.Relations is not { } relations) return [];
+
+        List<Factions.AllyMapPip>? pips = null;
+        var table = Characters;
+        var current = table.Previous;
+        int high = table.HighWater;
+
+        for (int s = 0; s < high; s++)
+        {
+            if (!current[s].Alive) continue;
+            if (table.Cold(s) is not { IsPlayer: true } cold) continue;
+            if (cold.Faction == faction.Index) continue;
+
+            bool isCoal = relations.IsCoalitionMate(faction.Index, cold.Faction);
+            bool isAlly = isCoal || relations.Treaty(faction.Index, cold.Faction) == Meitou.Data.Gameplay.FactionTreaty.Allied;
+            if (!isAlly) continue;
+
+            pips ??= [];
+            var pos = current[s].Position;
+            bool downed = cold.Medical is { Incapacitated: true };
+            pips.Add(new(cold.Faction, table.IdOf(s), cold.Name, pos.X, pos.Z, downed, isCoal));
+        }
+
+        return pips is null ? [] : pips;
     }
 
     /// <summary>
@@ -541,7 +576,7 @@ public sealed partial class World
         List<SeatSelection>? selections = null;
         foreach (var seat in Players.Seats)
         {
-            if (seat.Faction != faction || seat.Away || seat.Selection.Count == 0) continue;
+            if (seat.Faction != faction || seat.Away || seat.HideName || seat.Selection.Count == 0) continue;
             if (seat.Id == 0 && Settings.Server is not null) continue;
 
             selections ??= [];
@@ -904,6 +939,7 @@ public sealed partial class World
         s.HeldBy = cold?.ModHold?.By ?? default;
         s.Carry = cold is { CarriedBy.IsNone: false } ? cold.CarryAttach ?? Carrying.CarryPose.Fallback : null;
         s.Anchor = cold?.DrawAnchor;
+        s.DrawnPose = DrawnModPose(cold);
         s.BoneMeshes = cold?.BoneMeshes ?? [];
         s.Carrying = cold?.Carrying ?? CharacterId.None;
         s.WorkEvents = WorkEventsOf(state[i].Task, cold);
@@ -1441,6 +1477,21 @@ public sealed partial class World
     /// The main grid, when closed (<see cref="ClosedSlotsOf"/>).
     /// </summary>
     static readonly string[] MainGrid = ["main"];
+
+    /// <summary>
+    /// Display-only world root pose for a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
+    /// null otherwise. Fast-paths out with one null check when unused.
+    /// </summary>
+    Carriers.ModClipPose? DrawnModPose(CharacterCold? cold)
+    {
+        if (cold?.ModClip is not { Drawn: { } pose } mod) return null;
+
+        long publishedTick = Tick > 0 ? Tick - 1 : 0;
+        if (!mod.IsCurrent(publishedTick)) return null;
+        if (_animations is Movement.AnimationSystem anim && !anim.PlayingModClip(cold, publishedTick)) return null;
+
+        return pose.Normalized();
+    }
 
     /// <summary>
     /// Where a character is drawn: a character on the water, which the simulation keeps on the navmesh's flat surface, is lowered to what it stands

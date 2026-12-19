@@ -3016,6 +3016,42 @@ msgstr "Rastros no solo"
 msgid "Water contact foam, wakes and ripples"
 msgstr "Espuma de contato, esteiras e ondulações na água"
 
+msgid "Water surface shadows"
+msgstr "Sombras na superfície da água"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Projeta sombras do sol e das nuvens na superfície da água, no brilho solar e nas cáusticas."
+
+msgid "Physical water shading"
+msgstr "Sombreamento físico da água"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Absorção física de dispersão simples, atenuação solar descendente, brilho solar GGX e transição suave na margem."
+
+msgid "Clouds in water reflections"
+msgstr "Nuvens nos reflexos da água"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Inclui nuvens volumétricas e neblina climática no céu refletido."
+
+msgid "Optical wave caustics"
+msgstr "Cáusticas ópticas das ondas"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Foca a luz solar no fundo pela curvatura das ondas em vez de texturas deslizantes."
+
+msgid "Water algae and scum"
+msgstr "Algas e nata na água"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Desenha algas e nata flutuantes em pântanos e águas turvas, iluminadas e sombreadas."
+
+msgid "Underwater view"
+msgstr "Visão subaquática"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Sombreia a cena abaixo da água com janela de Snell, reflexão interna total e feixes de luz."
+
 msgid "foam, waves"
 msgstr "espuma, ondas"
 
@@ -3670,6 +3706,21 @@ msgstr "Ao ver dentro de uma construção com o telhado oculto, não cai chuva n
 msgid "Ground in buried ruins"
 msgstr "Solo em ruínas enterradas"
 
+msgid "Ground normal maps"
+msgstr "Mapas normais do chão"
+
+msgid "as shipped"
+msgstr "como no original"
+
+msgid "mirrored maps fixed"
+msgstr "mapas espelhados corrigidos"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "o jogo ilumina espelhados alguns mapas normais do chão, como os da areia, porque foram criados com o vermelho como inclinação em relação ao u da textura, e as ondulações da areia parecem manchas suaves; o Meitou os reconhece pelo fato de suas inclinações formarem uma superfície no referencial do jogo e inverte o canal vermelho deles"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Ilumina do jeito certo os mapas normais espelhados do chão, para que as ondulações da areia mantenham a forma."
+
 msgid "The ash filling a half-buried Ash Dome ruin stays drawn while your characters are in it, and they are ordered onto it. The game hides the ground inside the ruin, showing buried floors nobody can reach under characters that seem to walk on air."
 msgstr "A cinza que preenche uma ruína de Ash Dome meio enterrada continua desenhada enquanto seus personagens estão nela, e eles recebem ordens sobre ela. O jogo oculta o solo dentro da ruína, mostrando pisos enterrados que ninguém alcança sob personagens que parecem andar no ar."
 
@@ -4188,8 +4239,8 @@ msgstr "As nuvens sombreiam a luz refletida e os raios de luz."
 msgid "A traced cache adds fine indirect light near the camera."
 msgstr "Um cache traçado adiciona luz indireta fina perto da câmera."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Raios captam a luz refletida em cada personagem em vez das sondas. Requer GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Raios captam a luz refletida em cada personagem em vez das sondas."
 
 msgid "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost."
 msgstr "Cada sonda de luz traça 64 raios em vez de 32: menos ruído na luz refletida, cerca do dobro do custo das sondas."
@@ -4223,6 +4274,9 @@ msgstr "Deixa rastros que esmaecem no chão depois de pisar em sangue fresco."
 
 msgid "Give the ground texture depth."
 msgstr "Dá profundidade à textura do solo."
+
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Areia e terra sobem pela base de construções, rochas e troncos em vez de uma linha dura onde tocam o chão."
 
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Pegadas e marcas de arrasto na areia, na lama e na neve; vento e chuva as apagam."
@@ -5119,6 +5173,18 @@ msgstr "o sangue do jogo fica na pele: uma lâmina que acabou de cortar um homem
 
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "o jogo prende uma arma embainhada, sua bainha e uma besta nas costas ao osso delas, e uma mochila à coluna, então elas se movem como um bloco só com o quadril ou as costas; o Meitou deixa que balancem um pouco atrás do movimento do corpo (uma mola amortecida em cada ponto de suspensão, calculada no tempo do jogo: no máximo 22 graus para uma arma, 7 para uma mochila, que nunca balança para dentro das costas e cujas alças ficam no peito) para pessoas perto o bastante para ver (docs/character-renderer.md \"Gear sway\")"
+
+msgid "Full-body IK"
+msgstr "IK de corpo inteiro"
+
+msgid "terrain alignment"
+msgstr "alinhamento ao terreno"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "Adapta pés, pernas, pelve e tronco proceduralmente a inclinações do terreno, escadas e pisos."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "o jogo reproduz animações no plano independentemente da inclinação do solo, fazendo os pés afundarem em encostas e flutuarem em escadas; o Meitou adapta pés, pernas, pelve, tronco e corpos de animais proceduralmente a inclinações, escadas e pisos em qualquer animação (apenas visual; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
 
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "o jogo mantém tudo em foco; o Meitou desfoca o que está fora do foco como uma lente de verdade, pelo campo de visão, pelo número f e pela distância, nas câmeras livre e cinematográfica (as chaves do cinema podem definir foco e abertura; docs/render-post.md \"Depth of field\")"
@@ -6918,6 +6984,12 @@ msgstr "Carregadores levam cargas cheias"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, como no jogo: um trabalhador leva 5 unidades da produção cheia de uma fazenda, mina ou máquina a um depósito por viagem. Meitou: tanto quanto couber no depósito e o trabalhador puder carregar."
+
+msgid "Workers carry what no storage takes"
+msgstr "Trabalhadores carregam o que nenhum depósito aceita"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio."
 
 msgid "Stats & Vitals"
 msgstr "Atributos e sinais vitais"
@@ -10239,6 +10311,96 @@ msgstr "Ver estoque"
 msgid "Player shop"
 msgstr "Loja de jogador"
 
+msgid "PBR highlights"
+msgstr "Brilhos PBR"
+
+msgid "Light through grass"
+msgstr "Luz através da grama"
+
+msgid "light passes"
+msgstr "a luz passa"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Brilhos do sol e das lâmpadas tão intensos quanto a própria iluminação do jogo indica: metal e superfícies molhadas e brilhantes reluzem mais."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "Um pouco de luz do sol atravessa a grama fina nas sombras de grama traçadas, em vez de cada folha detê-la por completo."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "o jogo ilumina os brilhos do sol e das lâmpadas cerca de 7,75 vezes mais fracos do que a sua própria luz difusa indica (seu termo especular omite um fator de pi ao cubo sobre 4); o Meitou restaura o fator, de modo que metal e superfícies molhadas e brilhantes captam o sol e as lâmpadas com a intensidade que o resto da iluminação indica (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "com as sombras de grama traçadas, cada cartão de grama detém o sol por completo ou nada na borda do seu sprite; o Meitou mede quanto do sprite do cartão cobre a área do raio de sombra, de modo que um pouco de luz do sol atravessa a grama fina enquanto uma touceira densa ainda faz sombra (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Mesclagem com o solo"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "o jogo desenha prédios, rochas e troncos enfiados direto no chão, com uma linha dura onde seus polígonos encontram o terreno; o Meitou faz a areia e a terra do próprio chão subirem pela base deles (mais num objeto mais alto, no máximo duas unidades numa parede) e as ilumina como o chão ao lado (a mesclagem com o terreno do KenshiNative; docs/render-objects.md \"Terrain-object blend\")"
+
+msgid "Linear lighting"
+msgstr "Iluminação linear"
+
+msgid "linear"
+msgstr "linear"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "As lâmpadas se somam ao sol, ao céu e umas às outras como a luz faz, ajustadas para que uma lâmpada sozinha pareça a do jogo."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "o jogo soma a luz das lâmpadas à do sol e do céu nos valores codificados que exibe, então as lâmpadas somam pouco demais onde se sobrepõem ou caem sobre uma superfície já iluminada; o Meitou as soma como luz: o sol e o céu do jogo são mantidos, decodificados, a luz das lâmpadas é somada e a soma é codificada de novo, com o decaimento de cada lâmpada ajustado para que uma lâmpada sozinha pareça a do jogo (o visual linear ajustado do KenshiNative; docs/render-lights.md \"Linear lighting\")"
+
+msgid "Fires by day"
+msgstr "Fogos de dia"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "Fogueiras, fogões de chão e tochas iluminam o que está ao redor também de dia, não só à noite."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "as fogueiras, os fogões de chão e as tochas do jogo queimam o dia todo, mas só iluminam o que está ao redor à noite, acendendo de uma vez pouco antes do pôr do sol; o Meitou dá a cada fogo a sua luz enquanto ele queima; as lâmpadas elétricas continuam acesas só à noite (docs/render-lights.md)"
+
+msgid "Sun size x"
+msgstr "Tamanho do sol x"
+
+msgid "Sun size multiplier"
+msgstr "Multiplicador do tamanho do sol"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "O quão largo o sol parece para as sombras traçadas, em sóis reais: mais largo suaviza as bordas, sobretudo atrás de objetos distantes."
+
+msgid "Volumetric haze"
+msgstr "Névoa volumétrica"
+
+msgid "flat blend"
+msgstr "mistura plana"
+
+msgid "air and dust"
+msgstr "ar e poeira"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "o jogo mistura a cor da sua névoa sobre o terreno por uma rampa conforme a distância; o Meitou distribui a névoa, uma poeira fina perto do olho e o ar ao longo da vista como um meio que atenua o que está atrás e espalha nele o brilho do sol e a luz do céu, com a cor de neblina própria do jogo na sua distância longa, de modo que o terreno próximo fica mais claro e suave como através de ar de verdade (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Espalha a névoa e uma poeira fina pelo ar, de modo que o terreno próximo fica mais claro e suave como através de ar de verdade."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensidade do rebatimento da GI (1 = físico)"
+
+msgid "GI bounce intensity"
+msgstr "Intensidade do rebatimento da GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturação do rebatimento da GI (1 = cor da superfície)"
+
+msgid "GI bounce saturation"
+msgstr "Saturação do rebatimento da GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "O quanto é forte a luz rebatida pelas superfícies iluminadas pelo sol e pelas lâmpadas."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "O quanto a luz rebatida assume a cor da superfície em que rebateu."
+
 msgid "Access:"
 msgstr "Acesso:"
 
@@ -10470,6 +10632,9 @@ msgstr "Idade"
 msgid "This player is carrying a Meitou weapon"
 msgstr "Este jogador está carregando uma arma Meitou"
 
+msgid "Waiting for coworkers"
+msgstr "Esperando os colegas"
+
 msgid "Machine volume"
 msgstr "Volume das máquinas"
 
@@ -10652,3 +10817,537 @@ msgstr "Em um servidor: silencia ou reativa o microfone no chat de voz por proxi
 
 msgid "Speaking"
 msgstr "Falando"
+
+msgid "People in closed buildings"
+msgstr "Pessoas em prédios fechados"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "Não desenha as pessoas e os itens de um prédio até que um dos seus personagens entre. Mais rápido nas cidades."
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "o jogo desenha as pessoas e os itens dentro de um prédio visto de fora, onde uma porta ou janela os mostra; o Meitou deixa de fora os que estão sob o telhado até que um dos seus personagens entre, para uma imagem mais rápida nas cidades; eles continuam vivendo como antes (docs/render-objects.md)"
+
+msgid "shown"
+msgstr "visíveis"
+
+msgid "hidden"
+msgstr "ocultas"
+
+msgid "---Active Wars---"
+msgstr "---Guerras ativas---"
+
+msgid "---Coalition---"
+msgstr "---Coalizão---"
+
+msgid "Accept war"
+msgstr "Aceitar guerra"
+
+msgid "Active wars"
+msgstr "Guerras ativas"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "Todos os aliados permanentes e membros de coalizão de ambos os lados entram imediatamente por padrão."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "Todos os aliados permanentes e membros de coalizão de ambos os lados entram por padrão. A guerra começa ao aceitarem."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "Aliados de ambos os lados entram automaticamente ao aceitar."
+
+msgid "Approve"
+msgstr "Aprovar"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "Reforço aprovado; aguardando o líder de guerra adversário."
+
+msgid "Attackers"
+msgstr "Atacantes"
+
+msgid "Attackers ({1} factions)"
+msgstr "Atacantes ({1} facções)"
+
+msgid "Attackers ({1}):"
+msgstr "Atacantes ({1}):"
+
+msgid "Attackers:"
+msgstr "Atacantes:"
+
+msgid "Attackers: {1} players"
+msgstr "Atacantes: {1} jogadores"
+
+msgid "Bloc peace: {1}"
+msgstr "Paz de bloco: {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "Não é possível convidar {1} enquanto estiver em guerra com um membro da coalizão."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "Não é possível entrar em um lado que contém uma facção em guerra com você."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "Não é possível entrar na coalizão {1} enquanto estiver em guerra com um de seus membros."
+
+msgid "Coalition"
+msgstr "Coalizão"
+
+msgid "Coalition ({1})"
+msgstr "Coalizão ({1})"
+
+msgid "Coalition invitations"
+msgstr "Convites de coalizão"
+
+msgid "Coalition invite: {1}"
+msgstr "Convite de coalizão: {1}"
+
+msgid "Coalition name..."
+msgstr "Nome da coalizão..."
+
+msgid "Coalition {1} disbanded."
+msgstr "A coalizão {1} foi dissolvida."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "A coalizão {1} atingiu o limite de facções do servidor."
+
+msgid "Coalition:"
+msgstr "Coalizão:"
+
+msgid "Coalition: {1}"
+msgstr "Coalizão: {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "Coalizões exigem o modo de clãs livres."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "Una forças com outras facções sem fundir bases nem tratados. Membros da coalizão compartilham combate tático, IA de médico/resgate, chat de coalizão e marcadores ao vivo no mapa."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "Controla quem vê a localização e os pedidos de loja deste posto avançado na aba Mercado: Privado, Aliado, Coalizão ou Público."
+
+msgid "Custom pins"
+msgstr "Marcadores próprios"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "Declara guerra a esta facção (inclui todos os aliados de ambos os lados por padrão). A paz exige acordo de ambos os lados."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "Declara guerra a esta facção (inclui todos os aliados de ambos os lados por padrão). Começa quando aceitarem."
+
+msgid "Declare war on {1}"
+msgstr "Declarar guerra a {1}"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "Convite para a coalizão {1} recusado."
+
+msgid "Defend"
+msgstr "Defender"
+
+msgid "Defenders"
+msgstr "Defensores"
+
+msgid "Defenders ({1} factions)"
+msgstr "Defensores ({1} facções)"
+
+msgid "Defenders ({1}):"
+msgstr "Defensores ({1}):"
+
+msgid "Defenders:"
+msgstr "Defensores:"
+
+msgid "Defenders: {1} players"
+msgstr "Defensores: {1} jogadores"
+
+msgid "Disband"
+msgstr "Dissolver"
+
+msgid "Downed"
+msgstr "Caído"
+
+msgid "Filters"
+msgstr "Filtros"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "Forme uma coalizão temporária para lutar ao lado de outras facções."
+
+msgid "Form coalition"
+msgstr "Formar coalizão"
+
+msgid "Formed coalition {1}."
+msgstr "Coalizão {1} formada."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "Transportar ao depósito: {1}. Clique para alternar entre Privado, Aliado, Coalizão e Público."
+
+msgid "In coalition"
+msgstr "Em coalizão"
+
+msgid "Invite this faction to join your coalition."
+msgstr "Convide esta facção para entrar na sua coalizão."
+
+msgid "Invite to coalition"
+msgstr "Convidar para coalizão"
+
+msgid "Invite: {1}"
+msgstr "Convite: {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1} convidada para a coalizão {2}."
+
+msgid "Join Side A"
+msgstr "Entrar no Lado A"
+
+msgid "Join Side B"
+msgstr "Entrar no Lado B"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "Entre em uma coalizão para falar no chat de Coalizão."
+
+msgid "Lead"
+msgstr "Líder"
+
+msgid "Leave coalition"
+msgstr "Sair da coalizão"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "Saia da sua coalizão antes de declarar guerra a um colega de coalizão."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "Saia da sua coalizão antes de entrar em uma guerra contra um colega de coalizão."
+
+msgid "Leave your current coalition before joining another."
+msgstr "Saia da sua coalizão atual antes de entrar em outra."
+
+msgid "Left coalition {1}."
+msgstr "Você saiu da coalizão {1}."
+
+msgid "Make lead"
+msgstr "Tornar líder"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "Guerras entre blocos exigem o modo de clãs livres."
+
+msgid "Need medic"
+msgstr "Preciso de médico"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "Nenhuma guerra ativa. Selecione uma facção em Relações para declarar guerra."
+
+msgid "No coalition"
+msgstr "Sem coalizão"
+
+msgid "Offer bloc peace"
+msgstr "Oferecer paz de bloco"
+
+msgid "Offer to end fighting in {1}."
+msgstr "Oferecer o fim dos combates em {1}."
+
+msgid "Offered {1} in {2}."
+msgstr "{1} oferecida em {2}."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "Apenas o dono ou líder da facção pode gerenciar coalizões."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "Apenas um líder de guerra pode oferecer paz de bloco. Ofereça paz separada em vez disso."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "Apenas o líder da coalizão pode dissolvê-la."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "Apenas o líder da coalizão pode convidar facções."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "Apenas o líder da coalizão pode remover facções."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "Apenas o líder da coalizão pode transferir a liderança."
+
+msgid "Opted out of the proposed war."
+msgstr "Você optou por ficar fora da guerra proposta."
+
+msgid "Other players"
+msgstr "Outros jogadores"
+
+msgid "Own characters"
+msgstr "Seus personagens"
+
+msgid "Own pins"
+msgstr "Seus marcadores"
+
+msgid "Peace from {1}"
+msgstr "Paz de {1}"
+
+msgid "Peace signed: {1} has ended."
+msgstr "Paz assinada: {1} terminou."
+
+msgid "Pin filters"
+msgstr "Filtros do mapa"
+
+msgid "Pings"
+msgstr "Sinais"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Privado: só sua facção. Aliado: aliados permanentes. Coalizão: aliados e membros de coalizão. Público: todos."
+
+msgid "Proposed War:"
+msgstr "Guerra proposta:"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "Guerra proposta: {1} ({2}) contra {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "Guerra proposta contra {1} ({2} contra {3} facções). Começa quando aceitarem."
+
+msgid "Rally"
+msgstr "Reagrupar"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "Pedido para entrar em {1} enviado. Ambos os líderes de guerra devem aprovar."
+
+msgid "Requests to join {1} in {2}."
+msgstr "Pede para entrar em {1} em {2}."
+
+msgid "Send war challenge"
+msgstr "Enviar desafio de guerra"
+
+msgid "Separate peace"
+msgstr "Paz separada"
+
+msgid "Separate peace: {1}"
+msgstr "Paz separada: {1}"
+
+msgid "Side A"
+msgstr "Lado A"
+
+msgid "Side A:"
+msgstr "Lado A:"
+
+msgid "Side B"
+msgstr "Lado B"
+
+msgid "Side B:"
+msgstr "Lado B:"
+
+msgid "Tactical pings"
+msgstr "Sinais táticos"
+
+msgid "Target"
+msgstr "Alvo"
+
+msgid "That coalition invitation has expired."
+msgstr "Esse convite de coalizão expirou."
+
+msgid "That war proposal has expired."
+msgstr "Essa proposta de guerra expirou."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "O saque deste chefe pertence ao grupo que causou mais da metade do dano."
+
+msgid "This shop counter is not open to your faction."
+msgstr "Este balcão não está aberto para sua facção."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "Alterna categorias de marcadores no mapa (próprios, coalizão, aliados, outros jogadores, personalizados, sinais)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "Aguardando o líder de guerra defensor aceitar."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "Desafio de guerra: {1} ({2} contra {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "A guerra começou: {1} ({2} facções) contra {3} ({4} facções)!"
+
+msgid "War lead"
+msgstr "Líder de guerra"
+
+msgid "War reinforcement: {1}"
+msgstr "Reforço de guerra: {1}"
+
+msgid "Wars"
+msgstr "Guerras"
+
+msgid "Wars ({1})"
+msgstr "Guerras ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "Quais depósitos seus personagens escolhem sozinhos para guardar ou pegar itens. Privado: só da sua facção. Aliado: depósitos compartilhados de aliados permanentes. Coalizão: de aliados e membros de coalizão. Público: qualquer depósito público."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Quem pode negociar neste balcão e ver seus anúncios na aba Mercado. Privado: só sua facção. Aliado: aliados permanentes. Coalizão: aliados e membros de coalizão. Público: todos."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Quem pode trabalhar aqui, transportar itens e usar o inventário e a fila de produção. Privado: só sua facção. Aliado: aliados permanentes. Coalizão: aliados e membros de coalizão. Público: todos."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "Sua coalizão atingiu o limite de facções do servidor."
+
+msgid "Your faction is already in a coalition."
+msgstr "Sua facção já está em uma coalizão."
+
+msgid "Your faction is not in a coalition."
+msgstr "Sua facção não está em uma coalizão."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "Sua facção foi removida da coalizão {1}."
+
+msgid "bloc peace"
+msgstr "paz de bloco"
+
+msgid "separate peace"
+msgstr "paz separada"
+
+msgid "{1} (from {2})"
+msgstr "{1} (de {2})"
+
+msgid "{1} Coalition"
+msgstr "Coalizão {1}"
+
+msgid "{1} KO"
+msgstr "{1} KO"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1} recusou o convite para a coalizão {2}."
+
+msgid "{1} declined the war proposal."
+msgstr "{1} recusou a proposta de guerra."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1} recusou sua oferta de paz em {2}."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1} recusou seu pedido para entrar em {2}."
+
+msgid "{1} factions"
+msgstr "{1} facções"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1} facções · {2} jogadores · Convide facções na lista de Relações"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1} convidou você para a coalizão {2}."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1} convidou sua facção para a coalizão deles."
+
+msgid "{1} is already in another coalition."
+msgstr "{1} já está em outra coalizão."
+
+msgid "{1} is already in your coalition."
+msgstr "{1} já está na sua coalizão."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1} agora lidera a coalizão {2}."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1} está resgatando {2}."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1} entrou na coalizão {2}."
+
+msgid "{1} joined {2}!"
+msgstr "{1} entrou em {2}!"
+
+msgid "{1} left coalition {2}."
+msgstr "{1} saiu da coalizão {2}."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1} ofereceu {2} em {3}. Aceite ou recuse na aba Facção."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1} propôs guerra ({2} contra {3} facções). Aceite ou recuse na aba Facção."
+
+msgid "{1} requested to join {2}."
+msgstr "{1} pediu para entrar em {2}."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1} assinou paz separada e saiu de {2}."
+
+msgid "{1} vs {2}"
+msgstr "{1} contra {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1} foi removida da coalizão {2}."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1} retirou sua proposta de guerra."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd mostra a mensagem do dia do servidor e o guia de Clãs."
+
+msgid "{1} per player"
+msgstr "{1} por jogador"
+
+msgid "Clans guide"
+msgstr "Guia de Clãs"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "Coalizões, guerras e pings"
+
+msgid "Disabled"
+msgstr "Desativado"
+
+msgid "Enabled"
+msgstr "Ativado"
+
+msgid "Factions & Character Limits"
+msgstr "Facções e limite de personagens"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "Forme coalizões temporárias na aba Facção para compartilhar aliados, chat da coalizão, pinos no mapa, acesso em quatro níveis e reivindicação de saque de chefes sem fundir bases. Segure Alt e arraste no mundo para marcar pings de Reunir, Alvo, Defender ou Médico."
+
+msgid "House & Inn Renting"
+msgstr "Aluguel de casas e estalagens"
+
+msgid "Character limit"
+msgstr "Limite de personagens"
+
+msgid "Next"
+msgstr "Próximo"
+
+msgid "Open war"
+msgstr "Guerra aberta"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "PvP zone"
+msgstr "Zona PvP"
+
+msgid "Renting"
+msgstr "Aluguel"
+
+msgid "Server message"
+msgstr "Mensagem do servidor"
+
+msgid "Server rules"
+msgstr "Regras do servidor"
+
+msgid "This server has no message of the day."
+msgstr "Este servidor não tem mensagem do dia."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "Use as setas Esquerda/Direita para navegar pelos slides. Digite /motd no chat para reabrir."
+
+msgid "War rules"
+msgstr "Regras de guerra"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "Bem-vindo ao modo Clãs. Cada jogador lidera sua própria facção em um mundo compartilhado, com lojas de jogadores, mercado global, aluguel de imóveis e coalizões."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "Cada jogador inicia sua própria facção em um mundo compartilhado. O limite de personagens cresce com seus jogadores ({1} por jogador neste servidor). O dono também pode delegar o controle de cada esquadrão na aba Esquadrões."
+
+msgid "Clans, Roles & Invites"
+msgstr "Clãs, cargos e convites"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "Abra a aba Clã para convidar outros jogadores, promover líderes que gerenciam diplomacia e comércio, ou sair com personagens escolhidos para fundar um novo clã. Clique com o botão direito em outro jogador para negociar ou convidar."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "Lojas, mercado e pedidos de compra"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "Construa um balcão de loja em ambientes internos para vender ou postar pedidos de compra, vincule estoques próximos como estoque da loja e pendure uma placa fora. Abra a aba Mercado para explorar lojas, pedidos de compra e casas à venda ou aluguel."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "Anuncie casas compradas ou lotes de postos avançados para aluguel diário no Mercado, dando aos inquilinos pleno uso de portas, estoques e portões. Você também pode alugar camas e baús vinculados como estalagem ou definir acesso em quatro níveis."

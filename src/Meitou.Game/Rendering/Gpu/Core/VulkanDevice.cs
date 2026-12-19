@@ -661,6 +661,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasFragmentStoresAndAtomics { get; private set; }
     /// <summary>
+    /// Clip distances are on (the core <c>shaderClipDistance</c> feature; the objects' band pass).
+    /// </summary>
+    public bool HasClipDistance { get; private set; }
+    /// <summary>
     /// Pipeline statistics queries are on (<see cref="VulkanDeviceOptions.TriangleMeasurements"/> and the device has them).
     /// </summary>
     public bool HasPipelineStatistics { get; private set; }
@@ -1668,6 +1672,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         SamplerAnisotropy = core.SamplerAnisotropy;
         HasTessellation = core.TessellationShader;
         HasFragmentStoresAndAtomics = core.FragmentStoresAndAtomics;
+        HasClipDistance = core.ShaderClipDistance;
         HasGeometryShader = core.GeometryShader;
         TextureCompressionBc = core.TextureCompressionBC;
         IndependentBlend = core.IndependentBlend;
@@ -1857,6 +1862,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         SamplerAnisotropy = SamplerAnisotropy,
         TessellationShader = HasTessellation,
         FragmentStoresAndAtomics = HasFragmentStoresAndAtomics,
+        ShaderClipDistance = HasClipDistance,
         GeometryShader = HasGeometryShader,
         TextureCompressionBC = TextureCompressionBc,
         IndependentBlend = IndependentBlend,

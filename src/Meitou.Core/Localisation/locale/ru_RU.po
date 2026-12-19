@@ -1260,6 +1260,9 @@ msgstr "Камера следования: сторона"
 msgid "Font size"
 msgstr "Размер шрифта"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Песок и земля поднимаются к основанию зданий, скал и стволов вместо резкой линии в месте их касания с землёй."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Следы и борозды от волочения на песке, в грязи и снегу; ветер и дождь стирают их."
 
@@ -1433,6 +1436,21 @@ msgstr "Дальность смещения земли (м)"
 
 msgid "Ground in buried ruins"
 msgstr "Земля в засыпанных руинах"
+
+msgid "Ground normal maps"
+msgstr "Карты нормалей земли"
+
+msgid "as shipped"
+msgstr "как в оригинале"
+
+msgid "mirrored maps fixed"
+msgstr "зеркальные карты исправлены"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "игра освещает зеркально некоторые карты нормалей земли, например песка, потому что они созданы с красным как наклоном по оси u текстуры, и рябь на песке выглядит мягкими пятнами; Meitou находит такие карты по тому, образуют ли их наклоны поверхность в системе координат игры, и переворачивает их красный канал"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Освещает зеркальные карты нормалей земли правильной стороной, чтобы рябь на песке сохраняла форму."
 
 msgid "Ground parallax"
 msgstr "Параллакс земли"
@@ -2778,8 +2796,8 @@ msgstr "Трассированные пробы или пробы, вынесе�
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Трассированные тени от солнца: резкие в месте контакта, мягкие с расстоянием. Требуется трассировка лучей."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Лучи собирают отражённый свет на каждом персонаже вместо проб. Требуется GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Лучи собирают отражённый свет на каждом персонаже вместо проб."
 
 msgid "Reach"
 msgstr "Досягаемость"
@@ -3880,6 +3898,42 @@ msgstr "Множитель прозрачности воды (Meitou)"
 msgid "Water contact foam, wakes and ripples"
 msgstr "Пена, следы и рябь при контакте с водой"
 
+msgid "Water surface shadows"
+msgstr "Тени на поверхности воды"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Отбрасывает тени от солнца и облаков на поверхность воды, блики и каустику."
+
+msgid "Physical water shading"
+msgstr "Физическое затенение воды"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Физическое поглощение с однократным рассеянием, ослабление нисходящего света, солнечный блик GGX и плавный блеск у берега."
+
+msgid "Clouds in water reflections"
+msgstr "Облака в отражениях воды"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Включает объёмные облака и погодный туман в отражённом небе."
+
+msgid "Optical wave caustics"
+msgstr "Оптическая каустика волн"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Фокусирует солнечный свет на дне по кривизне волн вместо прокручиваемых текстур."
+
+msgid "Water algae and scum"
+msgstr "Водоросли и ряска на воде"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Отображает плавающие водоросли и ряску на болотах и мутной воде с освещением и тенями."
+
+msgid "Underwater view"
+msgstr "Подводный вид"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Отрисовывает сцену под поверхностью воды с окном Снеллиуса, полным внутренним отражением и лучами света."
+
 msgid "Water grid segments"
 msgstr "Сегменты сетки воды"
 
@@ -4676,6 +4730,18 @@ msgstr "кровь в игре остаётся на коже: клинок, т�
 
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "игра жёстко крепит оружие в ножнах, его ножны и арбалет на спине к их кости, а рюкзак к позвоночнику, поэтому они двигаются одним блоком с бедром или спиной; Meitou позволяет им слегка покачиваться вслед за движением тела (демпфированная пружина в каждой точке подвеса, шаг в игровом времени: не более 22 градусов для оружия, 7 для рюкзака, который никогда не входит в спину и чьи лямки остаются на груди) у людей, достаточно близких, чтобы это видеть (docs/character-renderer.md \"Gear sway\")"
+
+msgid "Full-body IK"
+msgstr "Полная ИК тела"
+
+msgid "terrain alignment"
+msgstr "подстройка под рельеф"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "Процедурно подстраивает ступни, ноги, таз и торс под уклоны рельефа, лестницы и полы."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "игра воспроизводит анимации горизонтально независимо от уклона земли, из-за чего ступни уходят в склоны и висят над лестницами; Meitou процедурно подстраивает ступни, ноги, таз, торс и тела животных под уклоны, лестницы и полы для любой анимации (только визуально; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
 
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "игра держит всё в фокусе; Meitou размывает то, что вне фокуса, как настоящий объектив, по полю зрения, диафрагменному числу и расстоянию, для свободной и кинокамеры (ключи кинокамеры могут задавать фокус и диафрагму; docs/render-post.md \"Depth of field\")"
@@ -6494,6 +6560,12 @@ msgstr "Носильщики носят полный груз"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful, как в игре: работник относит на склад по 5 единиц из заполненной продукции фермы, шахты или машины за один заход. Meitou: столько, сколько поместится на складе и сколько работник сможет унести."
+
+msgid "Workers carry what no storage takes"
+msgstr "Работники носят то, что не берёт ни один склад"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful, как в игре: работник останавливается у заполненной фермы, шахты или машины, если её продукцию не берёт ни один склад. Meitou: он сам носит продукцию и продолжает работать, пока инвентарь не заполнится."
 
 msgid "Stats & Vitals"
 msgstr "Характеристики и состояние"
@@ -9827,6 +9899,96 @@ msgstr "Смотреть товары"
 msgid "Player shop"
 msgstr "Лавка игрока"
 
+msgid "PBR highlights"
+msgstr "PBR-блики"
+
+msgid "Light through grass"
+msgstr "Свет сквозь траву"
+
+msgid "light passes"
+msgstr "свет проходит"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Блики солнца и ламп такой яркости, какую подразумевает собственное освещение игры: металл, мокрые и глянцевые поверхности блестят сильнее."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "В трассированных тенях травы часть солнечного света проходит сквозь редкую траву, а не задерживается целиком каждой травинкой."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "игра освещает блики солнца и ламп примерно в 7,75 раза слабее, чем подразумевает её собственный рассеянный свет (в её зеркальной составляющей не хватает множителя пи в кубе, делённого на 4); Meitou возвращает этот множитель, поэтому металл, мокрые и глянцевые поверхности ловят солнце и лампы так ярко, как говорит остальное освещение (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "с трассированными тенями травы каждая карточка травы задерживает солнце целиком или не задерживает вовсе по краю своего спрайта; Meitou определяет, какую долю следа теневого луча покрывает спрайт карточки, поэтому часть солнечного света проходит сквозь редкую траву, а густой пучок по-прежнему отбрасывает тень (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Слияние с землёй"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "игра ставит здания, скалы и стволы прямо в землю, с жёсткой линией там, где их полигоны встречаются с рельефом; Meitou поднимает песок и почву самой земли к их основанию (выше у более высокого объекта, не больше двух единиц на стене) и освещает их как землю рядом (смешивание с рельефом из KenshiNative; docs/render-objects.md \"Terrain-object blend\")"
+
+msgid "Linear lighting"
+msgstr "Линейное освещение"
+
+msgid "linear"
+msgstr "линейное"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "Лампы складываются с солнцем, небом и друг с другом, как это делает свет, и настроены так, чтобы одна лампа выглядела как в игре."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "игра прибавляет свет ламп к свету солнца и неба в закодированных значениях, которые она показывает, поэтому там, где лампы перекрываются или светят на освещённую поверхность, они добавляют слишком мало; Meitou складывает их как свет: солнце и небо игры сохраняются, декодируются, к ним прибавляется свет ламп, и сумма снова кодируется, а спад каждой лампы настроен так, чтобы одна лампа выглядела как в игре (настроенный линейный вид KenshiNative; docs/render-lights.md \"Linear lighting\")"
+
+msgid "Fires by day"
+msgstr "Свет огня днём"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "Костры, очаги и факелы освещают всё вокруг и днём, а не только ночью."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "костры, очаги и факелы в игре горят весь день, но освещают всё вокруг только ночью, разом загораясь перед самым закатом; в Meitou каждый огонь даёт свет, пока горит; электрические лампы по-прежнему светят только ночью (docs/render-lights.md)"
+
+msgid "Sun size x"
+msgstr "Размер солнца x"
+
+msgid "Sun size multiplier"
+msgstr "Множитель размера солнца"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "Насколько широким солнце видят трассированные тени, в настоящих солнцах: шире смягчает их края, особенно за дальними объектами."
+
+msgid "Volumetric haze"
+msgstr "Объёмная дымка"
+
+msgid "flat blend"
+msgstr "плоское наложение"
+
+msgid "air and dust"
+msgstr "воздух и пыль"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "игра накладывает цвет дымки на местность рампой по расстоянию; Meitou распределяет дымку, тонкую пыль у глаза и воздух вдоль взгляда как среду, которая ослабляет то, что за ней, и рассеивает в себе блеск солнца и свет неба, а на дальней дистанции игры принимает её собственный цвет тумана, так что ближняя местность светлеет и смягчается, как в настоящем воздухе (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Распределяет дымку и тонкую пыль в воздухе, так что ближняя местность светлеет и смягчается, как в настоящем воздухе."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Яркость отражённого света GI (1 = физическая)"
+
+msgid "GI bounce intensity"
+msgstr "Яркость отражённого света GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Насыщенность отражённого света GI (1 = цвет поверхности)"
+
+msgid "GI bounce saturation"
+msgstr "Насыщенность отражённого света GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Насколько ярок свет, отражённый от поверхностей, освещённых солнцем и лампами."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Насколько отражённый свет принимает цвет поверхности, от которой он отразился."
+
 msgid "Access:"
 msgstr "Доступ:"
 
@@ -10058,6 +10220,9 @@ msgstr "Возраст"
 msgid "This player is carrying a Meitou weapon"
 msgstr "У этого игрока с собой оружие Meitou"
 
+msgid "Waiting for coworkers"
+msgstr "Ждёт напарников"
+
 msgid "Machine volume"
 msgstr "Громкость механизмов"
 
@@ -10240,3 +10405,537 @@ msgstr "На сервере: включить или выключить микр
 
 msgid "Speaking"
 msgstr "Говорит"
+
+msgid "People in closed buildings"
+msgstr "Люди в закрытых зданиях"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "Не рисовать людей и предметы внутри здания, пока туда не войдёт ваш персонаж. Быстрее в городах."
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "игра рисует людей и предметы внутри здания, видимого снаружи, там, где их видно через дверь или окно; Meitou не рисует тех, кто под крышей, пока туда не войдёт ваш персонаж, чтобы в городах игра шла быстрее; их жизнь идёт как прежде (docs/render-objects.md)"
+
+msgid "shown"
+msgstr "видны"
+
+msgid "hidden"
+msgstr "скрыты"
+
+msgid "---Active Wars---"
+msgstr "---Текущие войны---"
+
+msgid "---Coalition---"
+msgstr "---Коалиция---"
+
+msgid "Accept war"
+msgstr "Принять войну"
+
+msgid "Active wars"
+msgstr "Текущие войны"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "Все постоянные союзники и участники коалиций обеих сторон вступают сразу по умолчанию."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "Все постоянные союзники и участники коалиций обеих сторон вступают по умолчанию. Война начнётся после принятия."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "Союзники обеих сторон вступят автоматически после принятия."
+
+msgid "Approve"
+msgstr "Одобрить"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "Подкрепление одобрено; ожидание лидера противоположной стороны."
+
+msgid "Attackers"
+msgstr "Нападающие"
+
+msgid "Attackers ({1} factions)"
+msgstr "Нападающие ({1} фракций)"
+
+msgid "Attackers ({1}):"
+msgstr "Нападающие ({1}):"
+
+msgid "Attackers:"
+msgstr "Нападающие:"
+
+msgid "Attackers: {1} players"
+msgstr "Нападающие: {1} игроков"
+
+msgid "Bloc peace: {1}"
+msgstr "Мир блоков: {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "Нельзя пригласить {1}, пока она воюет с участником коалиции."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "Нельзя вступить на сторону, где есть фракция, с которой вы воюете."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "Нельзя вступить в коалицию {1}, воюя с одним из её участников."
+
+msgid "Coalition"
+msgstr "Коалиция"
+
+msgid "Coalition ({1})"
+msgstr "Коалиция ({1})"
+
+msgid "Coalition invitations"
+msgstr "Приглашения в коалицию"
+
+msgid "Coalition invite: {1}"
+msgstr "Приглашение в коалицию: {1}"
+
+msgid "Coalition name..."
+msgstr "Название коалиции..."
+
+msgid "Coalition {1} disbanded."
+msgstr "Коалиция {1} распущена."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "Коалиция {1} достигла лимита фракций сервера."
+
+msgid "Coalition:"
+msgstr "Коалиция:"
+
+msgid "Coalition: {1}"
+msgstr "Коалиция: {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "Для коалиций требуется режим свободных кланов."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "Объединяйте силы с другими фракциями без слияния баз и договоров. Участники коалиции делят тактический бой, ИИ лечения и спасения, чат коалиции и живые метки на карте."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "Определяет, кто видит расположение аванпоста и заказы магазинов на вкладке Рынок: Личное, Союзник, Коалиция или Общее."
+
+msgid "Custom pins"
+msgstr "Свои метки"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "Объявить войну этой фракции (по умолчанию вступают все союзники обеих сторон). Для мира нужно согласие обеих сторон."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "Объявить войну этой фракции (по умолчанию вступают все союзники обеих сторон). Начнётся после принятия."
+
+msgid "Declare war on {1}"
+msgstr "Объявить войну {1}"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "Приглашение в коалицию {1} отклонено."
+
+msgid "Defend"
+msgstr "Защита"
+
+msgid "Defenders"
+msgstr "Защитники"
+
+msgid "Defenders ({1} factions)"
+msgstr "Защитники ({1} фракций)"
+
+msgid "Defenders ({1}):"
+msgstr "Защитники ({1}):"
+
+msgid "Defenders:"
+msgstr "Защитники:"
+
+msgid "Defenders: {1} players"
+msgstr "Защитники: {1} игроков"
+
+msgid "Disband"
+msgstr "Распустить"
+
+msgid "Downed"
+msgstr "Сбит с ног"
+
+msgid "Filters"
+msgstr "Фильтры"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "Создайте временную коалицию, чтобы сражаться плечом к плечу с другими фракциями."
+
+msgid "Form coalition"
+msgstr "Создать коалицию"
+
+msgid "Formed coalition {1}."
+msgstr "Создана коалиция {1}."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "Перенос на склад: {1}. Нажмите, чтобы переключить: Личное, Союзник, Коалиция, Общее."
+
+msgid "In coalition"
+msgstr "В коалиции"
+
+msgid "Invite this faction to join your coalition."
+msgstr "Пригласить эту фракцию в вашу коалицию."
+
+msgid "Invite to coalition"
+msgstr "Пригласить в коалицию"
+
+msgid "Invite: {1}"
+msgstr "Приглашение: {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1} приглашена в коалицию {2}."
+
+msgid "Join Side A"
+msgstr "Вступить за Сторону А"
+
+msgid "Join Side B"
+msgstr "Вступить за Сторону Б"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "Вступите в коалицию, чтобы писать в чат коалиции."
+
+msgid "Lead"
+msgstr "Лидер"
+
+msgid "Leave coalition"
+msgstr "Покинуть коалицию"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "Покиньте коалицию, прежде чем объявлять войну её участнику."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "Покиньте коалицию, прежде чем вступать в войну против её участника."
+
+msgid "Leave your current coalition before joining another."
+msgstr "Покиньте текущую коалицию, прежде чем вступить в другую."
+
+msgid "Left coalition {1}."
+msgstr "Вы покинули коалицию {1}."
+
+msgid "Make lead"
+msgstr "Передать лидерство"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "Войны блоков требуют режима свободных кланов."
+
+msgid "Need medic"
+msgstr "Нужен медик"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "Нет текущих войн. Выберите фракцию в Отношениях, чтобы объявить войну."
+
+msgid "No coalition"
+msgstr "Нет коалиции"
+
+msgid "Offer bloc peace"
+msgstr "Предложить мир блоков"
+
+msgid "Offer to end fighting in {1}."
+msgstr "Предложить прекратить боевые действия в {1}."
+
+msgid "Offered {1} in {2}."
+msgstr "Предложен {1} в {2}."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "Управлять коалициями может только владелец или лидер фракции."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "Только лидер войны может предложить мир блоков. Предложите сепаратный мир."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "Только лидер коалиции может распустить её."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "Только лидер коалиции может приглашать фракции."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "Только лидер коалиции может исключать фракции."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "Только лидер коалиции может передать лидерство."
+
+msgid "Opted out of the proposed war."
+msgstr "Вы отказались от участия в предложенной войне."
+
+msgid "Other players"
+msgstr "Другие игроки"
+
+msgid "Own characters"
+msgstr "Свои персонажи"
+
+msgid "Own pins"
+msgstr "Свои метки"
+
+msgid "Peace from {1}"
+msgstr "Мир от {1}"
+
+msgid "Peace signed: {1} has ended."
+msgstr "Мир подписан: {1} завершена."
+
+msgid "Pin filters"
+msgstr "Фильтры карты"
+
+msgid "Pings"
+msgstr "Сигналы"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Личное: только ваша фракция. Союзник: постоянные союзники. Коалиция: союзники и участники коалиции. Общее: все."
+
+msgid "Proposed War:"
+msgstr "Предложенная война:"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "Предложенная война: {1} ({2}) против {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "Предложена война против {1} ({2} против {3} фракций). Начнётся после принятия."
+
+msgid "Rally"
+msgstr "Сбор"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "Запрос на вступление в {1} отправлен. Оба лидера войны должны одобрить."
+
+msgid "Requests to join {1} in {2}."
+msgstr "Просит вступить в {1} в {2}."
+
+msgid "Send war challenge"
+msgstr "Отправить вызов на войну"
+
+msgid "Separate peace"
+msgstr "Сепаратный мир"
+
+msgid "Separate peace: {1}"
+msgstr "Сепаратный мир: {1}"
+
+msgid "Side A"
+msgstr "Сторона А"
+
+msgid "Side A:"
+msgstr "Сторона А:"
+
+msgid "Side B"
+msgstr "Сторона Б"
+
+msgid "Side B:"
+msgstr "Сторона Б:"
+
+msgid "Tactical pings"
+msgstr "Тактические сигналы"
+
+msgid "Target"
+msgstr "Цель"
+
+msgid "That coalition invitation has expired."
+msgstr "Срок действия приглашения в коалицию истёк."
+
+msgid "That war proposal has expired."
+msgstr "Срок действия предложения войны истёк."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "Добыча этого босса принадлежит группе, нанёсшей более половины урона."
+
+msgid "This shop counter is not open to your faction."
+msgstr "Этот прилавок закрыт для вашей фракции."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "Переключение категорий меток на карте (свои, коалиция, союзники, другие игроки, свои метки, сигналы)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "Ожидание принятия лидером защищающейся стороны."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "Вызов на войну: {1} ({2} против {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "Вспыхнула война: {1} ({2} фракций) против {3} ({4} фракций)!"
+
+msgid "War lead"
+msgstr "Лидер войны"
+
+msgid "War reinforcement: {1}"
+msgstr "Подкрепление в войне: {1}"
+
+msgid "Wars"
+msgstr "Войны"
+
+msgid "Wars ({1})"
+msgstr "Войны ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "Какие склады ваши персонажи выбирают сами для сдачи или забора вещей. Личное: только своей фракции. Союзник: общие склады постоянных союзников. Коалиция: союзников и коалиции. Общее: любые общие склады."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Кто может торговать за этим прилавком и видеть товары на вкладке Рынок. Личное: только ваша фракция. Союзник: постоянные союзники. Коалиция: союзники и участники коалиции. Общее: все."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "Кто может здесь работать, носить грузы и пользоваться инвентарём и очередью крафта. Личное: только ваша фракция. Союзник: постоянные союзники. Коалиция: союзники и участники коалиции. Общее: все."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "Ваша коалиция достигла лимита фракций сервера."
+
+msgid "Your faction is already in a coalition."
+msgstr "Ваша фракция уже состоит в коалиции."
+
+msgid "Your faction is not in a coalition."
+msgstr "Ваша фракция не состоит в коалиции."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "Ваша фракция исключена из коалиции {1}."
+
+msgid "bloc peace"
+msgstr "мир блоков"
+
+msgid "separate peace"
+msgstr "сепаратный мир"
+
+msgid "{1} (from {2})"
+msgstr "{1} (от {2})"
+
+msgid "{1} Coalition"
+msgstr "Коалиция {1}"
+
+msgid "{1} KO"
+msgstr "{1} без сознания"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1} отклонила приглашение в коалицию {2}."
+
+msgid "{1} declined the war proposal."
+msgstr "{1} отклонила предложение войны."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1} отклонила ваше предложение мира в {2}."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1} отклонила вашу просьбу вступить в {2}."
+
+msgid "{1} factions"
+msgstr "Фракций: {1}"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "Фракций: {1} · Игроков: {2} · Приглашайте фракции из списка Отношений"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1} пригласила вас в коалицию {2}."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1} пригласила вашу фракцию в свою коалицию."
+
+msgid "{1} is already in another coalition."
+msgstr "{1} уже состоит в другой коалиции."
+
+msgid "{1} is already in your coalition."
+msgstr "{1} уже состоит в вашей коалиции."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1} теперь возглавляет коалицию {2}."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1} спасает {2}."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1} вступила в коалицию {2}."
+
+msgid "{1} joined {2}!"
+msgstr "{1} вступила в {2}!"
+
+msgid "{1} left coalition {2}."
+msgstr "{1} покинула коалицию {2}."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1} предлагает {2} в {3}. Примите или отклоните на вкладке Фракция."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1} предлагает войну ({2} против {3} фракций). Примите или отклоните на вкладке Фракция."
+
+msgid "{1} requested to join {2}."
+msgstr "{1} просит вступить в {2}."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1} заключила сепаратный мир и вышла из {2}."
+
+msgid "{1} vs {2}"
+msgstr "{1} против {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1} исключена из коалиции {2}."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1} отозвала предложение войны."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd открывает сообщение дня сервера и руководство по режиму Кланов."
+
+msgid "{1} per player"
+msgstr "{1} на игрока"
+
+msgid "Clans guide"
+msgstr "Руководство по Кланам"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "Коалиции, войны и метки"
+
+msgid "Disabled"
+msgstr "Отключено"
+
+msgid "Enabled"
+msgstr "Включено"
+
+msgid "Factions & Character Limits"
+msgstr "Фракции и лимит персонажей"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "Создавайте временные коалиции во вкладке Фракция, чтобы делить союзников, чат коалиции, метки на карте, четыре уровня доступа к зданиям и право на добычу с боссов без слияния баз. Удерживайте Alt и потяните в мире, чтобы поставить метку Сбор, Цель, Защита или Медик."
+
+msgid "House & Inn Renting"
+msgstr "Аренда домов и постоялых дворов"
+
+msgid "Character limit"
+msgstr "Лимит персонажей"
+
+msgid "Next"
+msgstr "Далее"
+
+msgid "Open war"
+msgstr "Открытая война"
+
+msgid "Previous"
+msgstr "Назад"
+
+msgid "PvP zone"
+msgstr "PvP-зона"
+
+msgid "Renting"
+msgstr "Аренда"
+
+msgid "Server message"
+msgstr "Сообщение сервера"
+
+msgid "Server rules"
+msgstr "Правила сервера"
+
+msgid "This server has no message of the day."
+msgstr "На этом сервере нет сообщения дня."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "Используйте стрелки Влево/Вправо для переключения слайдов. Введите /motd в чате, чтобы открыть снова."
+
+msgid "War rules"
+msgstr "Правила войн"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "Добро пожаловать в режим Кланов. Каждый игрок ведёт собственную фракцию в общем мире с магазинами игроков, мировым рынком, арендой недвижимости и коалициями."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "Каждый игрок начинает с собственной фракции в общем мире. Лимит персонажей растёт с числом игроков во фракции ({1} на игрока на этом сервере). Владелец также может выдавать союзникам управление отрядами во вкладке Отряды."
+
+msgid "Clans, Roles & Invites"
+msgstr "Кланы, роли и приглашения"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "Откройте вкладку Клан, чтобы приглашать других игроков, назначать лидеров для дипломатии и торговли или отделиться с выбранными персонажами и основать новый клан. Нажмите ПКМ по персонажу другого игрока для торговли или приглашения."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "Магазины, рынок и заказы на покупку"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "Постройте прилавок внутри здания для продаж и заказов на покупку, привяжите ближайшие склады как товарный запас и повесьте вывеску снаружи. Во вкладке Рынок можно искать магазины игроков, заказы на покупку и дома на продажу или в аренду."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "Сдавайте купленные городские дома или постройки аванпоста в посуточную аренду на Рынке, давая арендаторам доступ к дверям, складам и воротам. Также можно сдавать кровати с сундуками под постоялый двор или настраивать четыре уровня доступа."

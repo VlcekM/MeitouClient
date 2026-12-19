@@ -117,6 +117,24 @@ public sealed class KenshiLuaTests
         /// Records <paramref name="action"/>.
         /// </summary>
         public void EnqueueAction(LuaWorldAction action) => Actions.Add(action);
+
+        /// <summary>
+        /// Optional lazy per-character stats returned by <see cref="GetCharacterStats"/>.
+        /// </summary>
+        public Dictionary<(int Slot, int Gen), IReadOnlyDictionary<string, double>> CharStats { get; } = [];
+
+        /// <summary>
+        /// Optional lazy per-character appearance records returned by <see cref="GetCharacterAppearance"/>.
+        /// </summary>
+        public Dictionary<(int Slot, int Gen), FcsRecord> CharAppearances { get; } = [];
+
+        /// <inheritdoc />
+        public IReadOnlyDictionary<string, double>? GetCharacterStats(int slot, int generation) =>
+            CharStats.TryGetValue((slot, generation), out var s) ? s : null;
+
+        /// <inheritdoc />
+        public FcsRecord? GetCharacterAppearance(int slot, int generation) =>
+            CharAppearances.TryGetValue((slot, generation), out var a) ? a : null;
     }
 
     /// <summary>
@@ -483,7 +501,40 @@ public sealed class KenshiLuaTests
     }
 
     /// <summary>
-    /// Appearance tables, race lookup/swap, stat/limb scaling, gender/human predicates, and C++ event aliases work end to end.
+    /// Bare <c>local x</c> declarations inside generic <c>for ... in</c> loops start as <c>nil</c> (working around
+    /// moonsharp-devs/moonsharp#263) without altering strings, comments, or line numbers.
+    /// </summary>
+    [Fact]
+    public void BareLocalInGenericForLoop_StartsAsNil_AndPreservesStringsAndComments()
+    {
+        LuaSandbox sb = new("LocalNil", new LuaLimits(), 1, _ => { }, _ => { });
+        const string code = """
+            local function check()
+              local keys = { "a", "b", "c" }
+              local out = {}
+              for _, key in ipairs(keys) do
+                local clash
+                local x, y
+                if clash ~= nil or x ~= nil or y ~= nil then return "LEAKED:" .. type(clash) end
+                if key == "b" then clash = "hit" end
+                out[#out + 1] = key
+              end
+              local str = "local untouched"
+              local longStr = [[local also_untouched]]
+              -- local comment_untouched
+              local function helper() return #out end
+              return str .. ":" .. longStr .. ":" .. tostring(helper())
+            end
+            return check()
+            """;
+        var res = sb.Load("local_nil_test", code);
+        Assert.False(sb.Faulted, sb.LastError);
+        Assert.Equal("local untouched:local also_untouched:3", res.String);
+    }
+
+    /// <summary>
+    /// Appearance tables, race lookup/swap, stat/limb scaling (including separate <c>limb._maxHealth</c> and <c>limb.flesh</c> writes),
+    /// gender/human predicates, and C++ event aliases (with OIS scancode mapping) work end to end.
     /// </summary>
     [Fact]
     public void GrowthApis_SupportAppearanceStatsLimbsRaceSwapAndEvents()
@@ -503,10 +554,6 @@ public sealed class KenshiLuaTests
               ad.bdata.GrowthMature = true
               local target = getGameWorld().gamedata:getData('17-gamedata.quack', itemType.RACE)
               c:setRace(target)
-              ad:clearList('race')
-              ad:addToList('race', target.stringID, 0, 0, 0)
-              local ref = ad:getGameDataReferenceObject('race', target.stringID)
-              if ref then ref.ptr = target end
               app.updatedAppearanceData = true
               seen.toughFn = type(c.stats.toughness)
               c.stats._strength = c.stats._strength * 1.1
@@ -536,20 +583,22 @@ public sealed class KenshiLuaTests
 
             LuaBodyPartSnap[] parts =
             [
-                new LuaBodyPartSnap("chest", 80, 0, 80, true, Robotic: false),
-                new LuaBodyPartSnap("left arm", 85, 0, 85, false, Robotic: true),
+                new LuaBodyPartSnap("chest", 80, 0, 120, true, Robotic: false, StoredMaxHp: 80),
+                new LuaBodyPartSnap("left arm", 85, 0, 85, false, Robotic: true, StoredMaxHp: 85),
             ];
-            Dictionary<string, double> stats = new() { ["_strength"] = 10, ["_toughness"] = 15 };
             LuaCharSnap child = new(
                 1, 1, "Aiko", 1, true, 0, 0, 0, 80, false, false, false, 1, parts,
                 RaceId: "Greenlander Child", RaceStringId: "1535099-ChildrenOfKenshi.mod",
-                IsFemale: true, IsHuman: true, Stats: stats, Appearance: appRec);
+                IsFemale: true, IsHuman: true);
 
             FakeWorldBridge bridge = new()
             {
                 SelectedName = "Aiko",
                 Scan = new LuaWorldSnapshot([child], [], []),
             };
+            bridge.CharStats[(1, 1)] = new Dictionary<string, double> { ["_strength"] = 10, ["_toughness"] = 15 };
+            bridge.CharAppearances[(1, 1)] = appRec;
+
             List<string> logs = [];
             using KenshiLuaHost host = new(bridge, log: logs.Add);
             Assert.Equal(1, host.DiscoverEnabledMods([("GrowthKL", modDir)]));
@@ -558,11 +607,11 @@ public sealed class KenshiLuaTests
             host.Tick();
             bridge.SelectedName = null;
             host.Tick();
-            host.NotifyKeyDown(27);
+            host.NotifyKeyDown(0x1B); // VK_ESCAPE -> OIS KC_ESCAPE (1)
 
             Assert.Contains(logs, l => l.Contains("GROW:Aiko:true:true:1535099-ChildrenOfKenshi.mod:function:17-gamedata.quack"));
             Assert.Contains(logs, l => l.Contains("UNSEL:Aiko"));
-            Assert.Contains(logs, l => l.Contains("CPPKEY:27"));
+            Assert.Contains(logs, l => l.Contains("CPPKEY:1"));
 
             Assert.Contains(bridge.Actions, a => a.Kind == "char.set_race" && a.TargetId == "17-gamedata.quack");
             LuaWorldAction appAct = Assert.Single(bridge.Actions, a => a.Kind == "appearance.apply");
@@ -570,11 +619,13 @@ public sealed class KenshiLuaTests
             Assert.Equal(95.5f, appAct.Appearance!.Floats["Height"], 0.01f);
             Assert.Equal("greenlander_child", appAct.Appearance.Strings["GrowthRaceKey"]);
             Assert.True(appAct.Appearance.Bools["GrowthMature"]);
+            // setRace updated the cached appearance race reference even without manual clearList/addToList
             Assert.Equal("17-gamedata.quack", appAct.Appearance.References["race"][0].TargetStringId);
 
             Assert.Contains(bridge.Actions, a => a.Kind == "stat.set" && Math.Abs(a.X - 11.0) < 0.01);
-            // Only the organic chest (part 0) was scaled; the robotic left arm (part 1) was skipped.
-            Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 0 && Math.Abs(a.X - 100.0) < 0.01);
+            // Only the organic chest (part 0) was updated: _maxHealth used pre-filter StoredMaxHp (80 * 1.25 = 100) and flesh was queued separately.
+            Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 0 && Math.Abs(a.X - 100.0) < 0.01 && double.IsNaN(a.Y));
+            Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 0 && double.IsNaN(a.X) && Math.Abs(a.Y - 100.0) < 0.01);
             Assert.DoesNotContain(bridge.Actions, a => a.Kind == "medical.set_part" && a.Amount == 1);
         }
         finally
@@ -584,11 +635,12 @@ public sealed class KenshiLuaTests
     }
 
     /// <summary>
-    /// <see cref="MedicalState.SetRaceParts"/> preserves blood, hunger, and stumps across a race swap, and
-    /// <see cref="HealthPart.ScriptBaseHp"/> round-trips through <see cref="MedicalState.WriteSave"/> / <see cref="MedicalState.ReadSave"/>.
+    /// End-to-end test on a real <see cref="World"/>: <see cref="LuaActionApplier"/> and <see cref="Meitou.Simulation.Scripting.ScriptCommandRules"/>
+    /// apply stat writes, independent organic part max-HP and flesh writes (skipping stumps), and <see cref="MedicalState.SetRaceParts"/>
+    /// (preserving blood/hunger/stumps/prosthetic wear and invalidating cached summaries).
     /// </summary>
     [Fact]
-    public void MedicalState_SetRacePartsPreservesVitals_AndScriptBaseHpSurvivesSaveLoad()
+    public void ScriptCommands_ApplyOnRealWorld_AndPreserveVitalsAndStumps()
     {
         var chest = new Meitou.Data.Gameplay.Bodies.BodyPartTemplate
         {
@@ -611,30 +663,66 @@ public sealed class KenshiLuaTests
             Anatomy = [new(chest, 100, 100f), new(leftArm, 50, 100f)],
         };
 
+        var db = Meitou.Tests.Simulation.SyntheticTown.Database(anatomy: true);
+        using var world = Meitou.Tests.Simulation.SyntheticTown.World(3, 1, db: db, bodies: true, extra: [new Meitou.Simulation.Player.PlayerSystem()]);
+        world.RunTicks(1);
+        int slot = Enumerable.Range(0, world.Characters.HighWater).First(s => world.Characters.Cold(s) is not null);
+        var id = world.Characters.IdOf(slot);
+        var cold = world.Characters.Cold(slot)!;
+        cold.Name = "Aiko";
+        cold.IsPlayer = true;
+        cold.Race = childRace;
+        cold.Stats = new CharacterStats();
+        cold.Stats[Meitou.Data.Gameplay.Bodies.StatsEnumerated.Strength] = 10f;
         var med = MedicalState.Create(childRace, 10f);
         med.Blood = 63.5f;
         med.Hunger = 1.75f;
         med.Fed = 12.5f;
         med.LimbPart(0)!.Limb = LimbState.Stump;
-        med.Parts[0].ScriptBaseHp = 96f;
+        med.LimbPart(0)!.Flesh = -10f;
+        cold.Medical = med;
 
-        // Save/load preserves ScriptBaseHp on the organic chest part
-        var floats = new Dictionary<string, float>();
+        var bridge = new SimulationLuaBridge(db);
+        bridge.Observe(world);
+
+        // Apply stat.set, organic maxHp, organic flesh, and a stump write (which must be ignored) through LuaActionApplier + World.RunTicks
+        bridge.EnqueueAction(new LuaWorldAction("stat.set", TargetSlot: id.Slot, TargetGen: id.Generation, Amount: (int)Meitou.Data.Gameplay.Bodies.StatsEnumerated.Strength, X: 25.0));
+        bridge.EnqueueAction(new LuaWorldAction("medical.set_part", TargetSlot: id.Slot, TargetGen: id.Generation, Amount: 0, X: 96.0, Y: double.NaN));
+        bridge.EnqueueAction(new LuaWorldAction("medical.set_part", TargetSlot: id.Slot, TargetGen: id.Generation, Amount: 0, X: double.NaN, Y: 90.0));
+        bridge.EnqueueAction(new LuaWorldAction("medical.set_part", TargetSlot: id.Slot, TargetGen: id.Generation, Amount: 1, X: 120.0, Y: 120.0));
+        bridge.ApplyQueuedActions(world);
+        world.RunTicks(1);
+
+        Assert.Equal(25f, cold.Stats[Meitou.Data.Gameplay.Bodies.StatsEnumerated.Strength], 0.01f);
+        Assert.Equal(96f, med.Parts[0].MaxHp, 0.01f);
+        Assert.Equal(90f, med.Parts[0].Flesh, 0.01f);
+        // Stump was skipped (not set to 120; still negative after the tick)
+        Assert.Equal(5f, med.Parts[1].MaxHp, 0.01f);
+        Assert.True(med.Parts[1].Flesh < 0f);
+
+        // Save/load preserves ScriptBaseHp and prunes stale keys
+        var floats = new Dictionary<string, float> { ["meitou basehp9"] = 50f };
         var bools = new Dictionary<string, bool>();
         var strings = new Dictionary<string, string>();
         var ints = new Dictionary<string, int>();
         med.WriteSave(floats, bools, strings, ints);
         Assert.Equal(96f, floats["meitou basehp0"], 0.01f);
+        Assert.False(floats.ContainsKey("meitou basehp9"));
+        Assert.False(floats.ContainsKey("meitou basehp1"));
 
-        var loaded = MedicalState.ReadSave(childRace, floats, bools, strings, id => id == "chest" ? chest : leftArm, ints);
+        var loaded = MedicalState.ReadSave(childRace, floats, bools, strings, idStr => idStr == "chest" ? chest : leftArm, ints);
         Assert.Equal(96f, loaded.Parts[0].MaxHp, 0.01f);
 
-        // SetRaceParts rebuilds parts from the adult race while keeping blood, hunger, fed, and stumps
+        // Prime cached summary, then SetRaceParts must invalidate it and keep stump flesh <= 5
+        _ = med.WorstPart;
         med.SetRaceParts(adultRace);
         Assert.Equal(63.5f, med.Blood, 0.01f);
         Assert.Equal(1.75f, med.Hunger, 0.01f);
         Assert.Equal(12.5f, med.Fed, 0.01f);
         Assert.Equal(100f, med.Parts[0].MaxHp, 0.01f);
         Assert.Equal(LimbState.Stump, med.LimbPart(0)!.Limb);
+        Assert.True(med.LimbPart(0)!.Flesh <= 5f);
+        Assert.Equal(100f, med.Parts[0].Flesh, 0.01f);
+        Assert.True(med.WorstPart <= 1f);
     }
 }

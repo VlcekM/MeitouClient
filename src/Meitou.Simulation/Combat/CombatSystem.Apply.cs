@@ -270,6 +270,10 @@ public sealed partial class CombatSystem
         if (medical.Incapacitated) Sound(world, SoundKind.Down, d, a, prev[d].Position, fatal: death);
 
         BlowConsequences(world, a, d, ac, dc, medical, death, defenderWasDown);
+        float dealt = damage.Cut + damage.Blunt + damage.Pierce + damage.ExtraStun;
+        bool newlyDown = (!wasIncapacitated && medical.Incapacitated) || (wasAlive && death);
+        world.Players.BossClaims.RecordHit(world, ac.Faction, table.IdOf(d), dealt, newlyDown);
+        if (newlyDown && ac.IsPlayer && dc.IsPlayer) world.Players.Wars.RecordCasualty(world, ac.Faction, dc.Faction);
         Record(now, a, d, blow, BlowOutcome.Hit, part, damage, knockout, death);
         if (observe && part >= 0)
         {

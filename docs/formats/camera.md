@@ -28,8 +28,8 @@ against the running game; the signs and rates come from reading the code.
   little above the ground; no ceiling was found in its update (**Observed**; a debug-style mode, not the normal camera), but it moves the
   pivot node, so the [leash](#leash) holds it too (**Observed** by code, not tried in the game). It reads the
   mouse movement always (the pointer is pinned), the wheel scales its speed, and the rotate keys roll it.
-- The game's `view distance` setting (5000 in the install's `settings.cfg`, slider given 1500 to 12000) sets the far distance and
-  the haze (D = view distance × 10), not the camera.
+- The game's `view distance` setting (the player's `settings.cfg`, 5000 when missing, slider given 1500 to 12000) sets the far distance and the
+  haze (D = view distance × 10), not the camera.
 
 ## Lens
 
@@ -96,7 +96,8 @@ not the game speed, so the camera works while the game is paused. Several inputs
   **Verified** data value) straight down with mask `0x4000` (group 14: map features, walkable foliage) raises it. The eye's ground is
   the terrain raised by a second `0x4000` ray from the same start, 100 above the pivot, not the eye (**Observed**, decompile reading);
   its building ray (`0x200`.., from 1000 above the eye) can only lower it, gated by `FUN_1409b6d00`.
-  The water surface (a node at the sea height) is the lowest ground of both. The pivot's
+  The water surface (a node at the sea height) is the lowest ground of both (Meitou's Underwater view switch lets the free and photo
+  cameras go down to the seabed, [render-water](../render-water.md)). The pivot's
   goal is its height after coming down to the ground under the eye if that is lower (never below the ground at the pivot), then
   **raised by the shortfall until the eye is `min(0.2 · boom, 20) + 10` above the ground under it**: the pivot rises, the view
   direction is not touched. The pivot then closes on its goal: a gap of 0.1 or less at once, else at **10 × the gap per second**, the

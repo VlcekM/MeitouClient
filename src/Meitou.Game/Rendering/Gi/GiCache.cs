@@ -44,7 +44,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const int RaysPerCell = 32;
 
     /// <summary>
-    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully.
+    /// The subsets a new cell traces in its first frame; from as many on the resolve takes it fully (at 2, cells taken fully on 64 rays showed as
+    /// blotches that changed from frame to frame).
     /// </summary>
     public const int FirstSubsets = 4;
 
@@ -138,7 +139,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         public GiProbes.Constants Probes;
 
         /// <summary>
-        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>.
+        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>, z the smoothed rocks' deviation (<see cref="GiScene.FoliageLodParams"/>).
         /// </summary>
         public Vector4 Reach;
 
@@ -236,7 +237,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         _lastRun = now;
         // With some play, so a frame rate at a boundary does not switch back and forth (a change of stride starts the cells' rings at other subsets).
         double wanted = RingSeconds / (Ring * _frameSeconds);
-        if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
+        if (probes.LightingFast) _stride = 1;
+        else if (wanted < _stride - 0.25 || wanted > _stride + 1.25) _stride = Math.Clamp((int)wanted, 1, 4);
         var view = Constants(v);
         var data = ctx.Frame.Constants.Write(new ReadOnlySpan<ViewConstants>(in view), 256);
         var viewBinding = GpuBinding.Uniform(8, new GpuBufferBinding(data.Handle, data.Offset, (ulong)sizeof(ViewConstants)));
@@ -429,7 +431,7 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     void TraceCells(CommandList cmd, (GpuProgram Program, GpuComputePipeline Pipeline) trace, DescriptorImageInfo* images,
         in GiProbes.Constants probeConstants, in ViewConstants view, bool clouds)
     {
-        var constants = new TraceConstants { Probes = probeConstants, Reach = new Vector4(Reach, SampleClamp, 0, 0), View = view };
+        var constants = new TraceConstants { Probes = probeConstants, Reach = new Vector4(Reach, SampleClamp, scene.FoliageLodParams.Z, 0), View = view };
         var block = ctx.Frame.Constants.Write<TraceConstants>(new ReadOnlySpan<TraceConstants>(&constants, 1), 256);
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR

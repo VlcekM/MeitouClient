@@ -78,6 +78,12 @@
     <EmbeddedResource Include="../../assets/branding/kenshi-logo.png" LogicalName="kenshi-logo.png" Link="Assets/kenshi-logo.png" />
     <!-- The picture under the luckyren Mode setting (SettingsMenuArt). -->
     <EmbeddedResource Include="../../assets/luckyren-mode.png" LogicalName="luckyren-mode.png" Link="Assets/luckyren-mode.png" />
+    <!-- Clans mode onboarding slide screenshots (ClansGuideSlides). -->
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-factions.jpg" LogicalName="clans-slide-factions.jpg" Link="Assets/clans-guide/clans-slide-factions.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-clans.jpg" LogicalName="clans-slide-clans.jpg" Link="Assets/clans-guide/clans-slide-clans.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-market.jpg" LogicalName="clans-slide-market.jpg" Link="Assets/clans-guide/clans-slide-market.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-renting.jpg" LogicalName="clans-slide-renting.jpg" Link="Assets/clans-guide/clans-slide-renting.jpg" />
+    <EmbeddedResource Include="../../assets/clans-guide/clans-slide-coalitions.jpg" LogicalName="clans-slide-coalitions.jpg" Link="Assets/clans-guide/clans-slide-coalitions.jpg" />
     <!-- The high clouds' cirrus wisps, two shapes in R and G (HighClouds). -->
     <EmbeddedResource Include="../../assets/high-cirrus.png" LogicalName="high-cirrus.png" Link="Assets/high-cirrus.png" />
     <!-- How soft each ground texture is, for the ground trails (GroundSoftness). -->

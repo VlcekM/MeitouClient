@@ -97,6 +97,36 @@ internal sealed class SampledImage : IDisposable
     }
 
     /// <summary>
+    /// RGBA8, one level, nearest, clamped to the edge (for per-biome texture index maps).
+    /// </summary>
+    public static SampledImage Rgba8Nearest(IGpuContext ctx, int width, int height, byte[] rgba, string name)
+    {
+        using var batch = ctx.Uploads.Begin();
+        var t = batch.Create(new TextureDesc(InternalFormat.Rgba8, width, height, 1,
+            Use: TextureUse.Sampled | TextureUse.TransferDst, Name: name));
+        batch.Write(t, 0, 0, Rect(width, height), rgba.AsSpan(0, width * height * 4));
+        return new SampledImage(ctx, t, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, TextureWrapMode.Repeat);
+    }
+
+    /// <summary>
+    /// A 2D RGBA8 texture array with one slice per layer in <paramref name="layers"/> and GPU-generated mipmaps when requested.
+    /// </summary>
+    public static SampledImage Rgba8Array(IGpuContext ctx, int width, int height, IReadOnlyList<byte[]> layers, bool repeat, bool mipmaps, string name)
+    {
+        int count = Math.Max(layers.Count, 1);
+        int levels = mipmaps ? 1 + (int)Math.Floor(Math.Log2(Math.Max(Math.Max(width, height), 1))) : 1;
+        using var batch = ctx.Uploads.Begin();
+        var t = batch.Create(new TextureDesc(InternalFormat.Rgba8, width, height, levels, Layers: count, Kind: TextureKind.Texture2DArray,
+            Use: TextureUse.Sampled | TextureUse.TransferDst | TextureUse.TransferSrc, Name: name));
+        int bytes = width * height * 4;
+        for (int i = 0; i < layers.Count; i++)
+            batch.Write(t, 0, i, Rect(width, height), layers[i].AsSpan(0, bytes));
+        if (mipmaps) batch.Commands.GenerateMips(t);
+        return new SampledImage(ctx, t, mipmaps ? TextureMinFilter.LinearMipmapLinear : TextureMinFilter.Linear, TextureMagFilter.Linear,
+            repeat ? TextureWrapMode.Repeat : TextureWrapMode.ClampToEdge, TextureWrapMode.Repeat);
+    }
+
+    /// <summary>
     /// A 2D DDS file with every level it has: BC1 blocks as they are (half a byte a texel), any other format decoded to RGBA8; trilinear, repeating
     /// or clamped to the edge. The sky's starfield and planet maps (4096² and 4096 × 2048 BC1: 11 and 6 MB instead of 85 and 43 MB as RGBA8).
     /// <paramref name="bc3Blocks"/>: BC2 and BC3 as blocks too, which the GPU decodes to the same channels (the debris' limb and item maps: decoding

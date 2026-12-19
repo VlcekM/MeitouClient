@@ -170,13 +170,13 @@ internal static class CommandGuards
     static bool OwnSite(World world, PlayerSeat seat, string site) => world.Buildings.Find(site) is { } found && found.Owner == seat.Faction.Index;
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a building site of the seat's faction, one leased to it as an inn rental, or one marked for public use
-    /// (<see cref="BuildSite.PublicUse"/>): its crafting queue and inventory are usable. An active inn rental restricts access to its tenant alone.
+    /// Whether <paramref name="site"/> is a building site usable by <paramref name="seat"/>'s faction under ownership, inn rental, or
+    /// <see cref="BuildSite.UseAccess"/>. An active inn rental restricts access to its tenant alone.
     /// </summary>
     static bool UsableSite(World world, PlayerSeat seat, string site) =>
         world.Players.InnRentals.TenantOfSite(site) is >= 0 and var tenant
             ? seat.Faction.Index == tenant
-            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { PublicUse: true };
+            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { } found && world.Players.MayUseSite(seat.Faction.Index, found);
 
     /// <summary>
     /// Whether a planned building has a numeric position, rotation and size.

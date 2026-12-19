@@ -1260,6 +1260,9 @@ msgstr "추적 카메라 측면"
 msgid "Font size"
 msgstr "글꼴 크기"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "건물, 바위, 나무줄기 밑동에 모래와 흙이 쌓여 땅과 닿는 곳에 딱딱한 선이 생기지 않습니다."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "모래, 진흙, 눈 위의 발자국과 끌린 자국. 바람과 비에 지워집니다."
 
@@ -1433,6 +1436,21 @@ msgstr "지면 변위 거리 (m)"
 
 msgid "Ground in buried ruins"
 msgstr "묻힌 유적의 지면"
+
+msgid "Ground normal maps"
+msgstr "지면 노멀 맵"
+
+msgid "as shipped"
+msgstr "원작 그대로"
+
+msgid "mirrored maps fixed"
+msgstr "뒤집힌 맵 수정"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "게임은 빨강을 텍스처 u 방향의 기울기로 만든 일부 지면 노멀 맵(모래 등)을 좌우가 뒤집힌 채로 비추어, 모래 물결이 부드러운 얼룩처럼 보입니다. Meitou는 기울기가 게임의 좌표계에서 하나의 면을 이루는지로 그런 맵을 찾아 빨강 채널을 뒤집습니다"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "뒤집힌 지면 노멀 맵을 올바른 방향으로 비추어 모래 물결이 제 모양을 유지하게 합니다."
 
 msgid "Ground parallax"
 msgstr "지면 시차"
@@ -2778,8 +2796,8 @@ msgstr "레이 트레이싱 프로브, 또는 카메라 근처에 추적 광선�
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "레이 트레이싱 태양 그림자: 접촉부에서는 선명하고 거리에 따라 부드러워집니다. 레이 트레이싱이 필요합니다."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "프로브 대신 광선이 각 캐릭터의 반사광을 모읍니다. GTAO가 필요합니다."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "프로브 대신 광선이 각 캐릭터의 반사광을 모읍니다."
 
 msgid "Reach"
 msgstr "범위"
@@ -3880,6 +3898,42 @@ msgstr "물 투명도 x (Meitou)"
 msgid "Water contact foam, wakes and ripples"
 msgstr "물 접촉 거품, 항적, 물결"
 
+msgid "Water surface shadows"
+msgstr "수면 그림자"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "태양과 구름 그림자를 수면, 태양 반짝임, 커스틱스에 드리웁니다."
+
+msgid "Physical water shading"
+msgstr "물리 기반 수면 셰이딩"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "물리적 단일 산란 흡수, 하향 태양광 감쇠, GGX 태양 반짝임, 부드러운 해안 광택을 적용합니다."
+
+msgid "Clouds in water reflections"
+msgstr "수면 반사의 구름"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "반사되는 하늘에 볼류메트릭 구름과 날씨 안개를 포함합니다."
+
+msgid "Optical wave caustics"
+msgstr "광학 파도 커스틱스"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "스크롤 텍스처 대신 파도의 곡률로 바닥에 태양광을 광학적으로 집광합니다."
+
+msgid "Water algae and scum"
+msgstr "수면 조류 및 부유물"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "늪과 탁한 물 위의 부유 조류와 부유물을 조명과 그림자와 함께 그립니다."
+
+msgid "Underwater view"
+msgstr "수중 시점"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "수면 아래 장면을 스넬의 창, 전반사, 수중 빛줄기와 함께 렌더링합니다."
+
 msgid "Water grid segments"
 msgstr "물 격자 분할 수"
 
@@ -4672,6 +4726,18 @@ msgstr "게임의 피는 피부에만 남습니다. 방금 사람을 벤 칼날�
 
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "게임은 칼집에 든 무기, 그 칼집, 등에 멘 석궁을 각자의 뼈에, 배낭을 척추에 고정하여 엉덩이나 등과 한 덩어리로 움직입니다. Meitou는 몸의 움직임보다 조금 늦게 흔들리게 합니다(매달린 지점마다 감쇠 스프링, 게임 시간으로 계산: 무기는 최대 22도, 배낭은 7도. 배낭은 등으로 파고들지 않고 끈은 가슴에 머무름). 볼 수 있을 만큼 가까운 사람에게 적용됩니다 (docs/character-renderer.md \"Gear sway\")"
+
+msgid "Full-body IK"
+msgstr "전신 IK"
+
+msgid "terrain alignment"
+msgstr "지형 정렬"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "발, 다리, 골반, 상체를 지형 경사, 계단 및 바닥에 맞춰 절차적으로 조정합니다."
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "원본 게임은 지면 경사와 무관하게 애니메이션을 수평으로 재생해 언덕에서 발이 파묻히고 계단에서 뜹니다. Meitou는 모든 애니메이션에서 발, 다리, 골반, 상체 및 동물 몸체를 지형 경사, 계단, 바닥에 맞춰 절차적으로 정렬합니다(시각 효과 전용; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
 
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "게임은 모든 것에 초점을 맞춥니다. Meitou는 실제 렌즈처럼 시야각, F값, 거리에 따라 초점에서 벗어난 것을 흐리게 하며, 자유 카메라와 시네마틱 카메라에 적용됩니다(시네마의 키로 초점과 조리개 설정 가능. docs/render-post.md \"Depth of field\")"
@@ -6488,6 +6554,12 @@ msgstr "운반자가 가득 실어 나름"
 
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful(게임과 동일): 작업자는 가득 찬 농장, 광산, 기계의 산출물을 한 번에 5개씩 창고로 나릅니다. Meitou: 창고에 들어가고 작업자가 들 수 있는 만큼 나릅니다."
+
+msgid "Workers carry what no storage takes"
+msgstr "창고가 받지 않는 산출물도 작업자가 들고 있기"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful(게임과 동일): 산출물을 받는 창고가 없으면 작업자는 가득 찬 농장, 광산, 기계 앞에서 멈춥니다. Meitou: 작업자가 산출물을 직접 들고 인벤토리가 가득 찰 때까지 계속 일합니다."
 
 msgid "Stats & Vitals"
 msgstr "능력치 및 상태"
@@ -9819,6 +9891,96 @@ msgstr "재고 보기"
 msgid "Player shop"
 msgstr "플레이어 상점"
 
+msgid "PBR highlights"
+msgstr "PBR 하이라이트"
+
+msgid "Light through grass"
+msgstr "풀을 통과하는 빛"
+
+msgid "light passes"
+msgstr "빛이 통과함"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "태양과 램프의 하이라이트를 게임 자체의 조명이 뜻하는 밝기로 합니다. 금속과 젖은 표면, 광택 있는 표면이 더 빛납니다."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "레이 트레이싱 풀 그림자에서 풀잎마다 햇빛을 완전히 막는 대신, 얇은 풀 사이로 햇빛이 조금 통과합니다."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "게임은 태양과 램프의 하이라이트를 자체 확산광이 뜻하는 것보다 약 7.75배 약하게 비춥니다(정반사 항에 파이의 세제곱을 4로 나눈 계수가 빠져 있습니다). Meitou는 이 계수를 되돌려, 금속과 젖은 표면, 광택 있는 표면이 나머지 조명이 말하는 만큼 밝게 태양과 램프를 받습니다(docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "레이 트레이싱 풀 그림자에서는 풀 카드마다 스프라이트 가장자리에서 햇빛을 완전히 막거나 전혀 막지 않습니다. Meitou는 그림자 광선이 덮는 범위 중 카드의 스프라이트가 차지하는 비율을 읽어, 얇은 풀은 햇빛을 조금 통과시키고 빽빽한 덤불은 여전히 그림자를 드리웁니다(docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "지면 블렌드"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "게임은 건물, 바위, 나무줄기를 땅에 그대로 꽂아 그려서 폴리곤이 지형과 만나는 곳에 뚜렷한 선이 생긴다. Meitou는 땅 자체의 모래와 흙을 그 밑동에 쌓아 올리고(키가 큰 물체일수록 많이, 벽에서는 최대 2유닛) 옆의 땅처럼 비춘다(KenshiNative의 지형 블렌드; docs/render-objects.md \"Terrain-object blend\")"
+
+msgid "Linear lighting"
+msgstr "선형 조명"
+
+msgid "linear"
+msgstr "선형"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "램프 빛이 태양, 하늘, 다른 램프와 실제 빛처럼 더해지며, 램프 하나만 있을 때는 게임과 같아 보이도록 조정됩니다."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "게임은 램프 빛을 화면에 표시하는 인코딩된 값 그대로 태양과 하늘의 빛에 더하므로, 램프가 겹치거나 이미 밝은 면을 비출 때 너무 적게 더해집니다. Meitou는 램프를 빛으로 더합니다. 게임의 태양과 하늘은 그대로 두고 디코딩한 뒤 램프 빛을 더하고 합을 다시 인코딩하며, 각 램프의 감쇠는 램프 하나만 있을 때 게임과 같아 보이도록 조정됩니다(KenshiNative의 조정된 선형 룩, docs/render-lights.md \"Linear lighting\")"
+
+msgid "Fires by day"
+msgstr "낮의 불빛"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "모닥불, 조리용 화덕, 횃불이 밤뿐 아니라 낮에도 주변을 밝힙니다."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "게임의 모닥불, 조리용 화덕, 횃불은 하루 종일 타지만 밤에만 주변을 밝히며, 해가 지기 직전에 한꺼번에 켜집니다. Meitou는 불이 타는 동안 언제나 빛을 내게 합니다. 전등은 그대로 밤에만 켜집니다(docs/render-lights.md)"
+
+msgid "Sun size x"
+msgstr "태양 크기 x"
+
+msgid "Sun size multiplier"
+msgstr "태양 크기 배율"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "추적 그림자가 보는 태양의 폭(실제 태양 기준 배수). 넓을수록 그림자 가장자리가 부드러워지며, 특히 먼 물체 뒤에서 그렇습니다."
+
+msgid "Volumetric haze"
+msgstr "볼류메트릭 안개"
+
+msgid "flat blend"
+msgstr "단순 블렌드"
+
+msgid "air and dust"
+msgstr "공기와 먼지"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "게임은 거리에 따른 램프로 안개 색을 땅 위에 덧입힙니다. Meitou는 안개, 눈 가까이의 옅은 먼지, 시선을 따라 놓인 공기를 하나의 매질로 다루어 뒤에 있는 것을 흐리게 하고 태양의 광채와 하늘의 빛을 그 안에 산란시킵니다. 먼 거리에서는 게임 고유의 안개 색이 되므로, 가까운 땅은 실제 공기를 통해 보듯 밝고 부드러워집니다 (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "안개와 옅은 먼지를 공기 중에 퍼뜨려, 가까운 땅이 실제 공기를 통해 보듯 밝고 부드러워집니다."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI 반사광 강도 (1 = 물리적)"
+
+msgid "GI bounce intensity"
+msgstr "GI 반사광 강도"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI 반사광 채도 (1 = 표면 색)"
+
+msgid "GI bounce saturation"
+msgstr "GI 반사광 채도"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "햇빛과 등불을 받은 표면에서 튕겨 나오는 빛의 밝기입니다."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "반사된 빛이 튕겨 나온 표면의 색을 얼마나 띠는지입니다."
+
 msgid "Access:"
 msgstr "이용 권한:"
 
@@ -10050,6 +10212,9 @@ msgstr "나이"
 msgid "This player is carrying a Meitou weapon"
 msgstr "이 플레이어는 Meitou 무기를 소지하고 있습니다"
 
+msgid "Waiting for coworkers"
+msgstr "동료를 기다리는 중"
+
 msgid "Machine volume"
 msgstr "기계 음량"
 
@@ -10232,3 +10397,537 @@ msgstr "서버에서: 근접 음성 채팅용 마이크를 음소거하거나 �
 
 msgid "Speaking"
 msgstr "말하는 중"
+
+msgid "People in closed buildings"
+msgstr "닫힌 건물 안의 사람들"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "내 캐릭터가 들어가기 전까지 건물 안의 사람과 아이템을 그리지 않습니다. 마을에서 더 빠릅니다."
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "게임은 밖에서 본 건물 안의 사람과 아이템도 문이나 창문으로 보이면 그립니다. Meitou는 내 캐릭터가 들어가기 전까지 지붕 아래에 있는 것을 그리지 않아 마을에서 화면이 더 빠릅니다. 그들의 생활은 전과 같이 계속됩니다(docs/render-objects.md)"
+
+msgid "shown"
+msgstr "표시"
+
+msgid "hidden"
+msgstr "숨김"
+
+msgid "---Active Wars---"
+msgstr "---진행 중인 전쟁---"
+
+msgid "---Coalition---"
+msgstr "---연합---"
+
+msgid "Accept war"
+msgstr "전쟁 수락"
+
+msgid "Active wars"
+msgstr "진행 중인 전쟁"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "양측의 영구 동맹과 연합 구성원은 기본적으로 즉시 참전합니다."
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "양측의 영구 동맹과 연합 구성원은 기본적으로 참전합니다. 상대가 수락하면 전쟁이 시작됩니다."
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "수락하면 양측 동맹이 자동으로 참전합니다."
+
+msgid "Approve"
+msgstr "승인"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "지원군을 승인했습니다. 상대 전쟁 지도자의 승인을 기다리는 중입니다."
+
+msgid "Attackers"
+msgstr "공격측"
+
+msgid "Attackers ({1} factions)"
+msgstr "공격측 ({1}개 세력)"
+
+msgid "Attackers ({1}):"
+msgstr "공격측 ({1}):"
+
+msgid "Attackers:"
+msgstr "공격측:"
+
+msgid "Attackers: {1} players"
+msgstr "공격측: {1}명"
+
+msgid "Bloc peace: {1}"
+msgstr "전면 평화: {1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "연합 구성원과 전쟁 중인 {1}은(는) 초대할 수 없습니다."
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "전쟁 중인 세력이 포함된 진영에는 합류할 수 없습니다."
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "구성원과 전쟁 중이므로 {1} 연합에 합류할 수 없습니다."
+
+msgid "Coalition"
+msgstr "연합"
+
+msgid "Coalition ({1})"
+msgstr "연합 ({1})"
+
+msgid "Coalition invitations"
+msgstr "연합 초대"
+
+msgid "Coalition invite: {1}"
+msgstr "연합 초대: {1}"
+
+msgid "Coalition name..."
+msgstr "연합 이름..."
+
+msgid "Coalition {1} disbanded."
+msgstr "{1} 연합이 해산되었습니다."
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "{1} 연합이 서버 세력 상한에 도달했습니다."
+
+msgid "Coalition:"
+msgstr "연합:"
+
+msgid "Coalition: {1}"
+msgstr "연합: {1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "연합은 자유 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "기지나 조약을 합치지 않고 다른 세력과 힘을 합칩니다. 연합원은 전술 전투, 치료/구조 AI, 연합 채팅, 실시간 지도 핀을 공유합니다."
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "시장 탭에서 이 전초기지의 위치와 상점 주문을 볼 수 있는 대상을 설정합니다: 비공개, 동맹, 연합, 공개."
+
+msgid "Custom pins"
+msgstr "사용자 핀"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "이 세력에 전쟁을 선포합니다 (기본적으로 양측 모든 동맹이 참전). 종전에는 양측 합의가 필요합니다."
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "이 세력에 전쟁을 선포합니다 (기본적으로 양측 모든 동맹이 참전). 상대가 수락하면 시작됩니다."
+
+msgid "Declare war on {1}"
+msgstr "{1}에 전쟁 선포"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "{1} 연합 초대를 거절했습니다."
+
+msgid "Defend"
+msgstr "방어"
+
+msgid "Defenders"
+msgstr "방어측"
+
+msgid "Defenders ({1} factions)"
+msgstr "방어측 ({1}개 세력)"
+
+msgid "Defenders ({1}):"
+msgstr "방어측 ({1}):"
+
+msgid "Defenders:"
+msgstr "방어측:"
+
+msgid "Defenders: {1} players"
+msgstr "방어측: {1}명"
+
+msgid "Disband"
+msgstr "해산"
+
+msgid "Downed"
+msgstr "쓰러짐"
+
+msgid "Filters"
+msgstr "필터"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "다른 세력과 함께 싸우기 위한 임시 연합을 결성합니다."
+
+msgid "Form coalition"
+msgstr "연합 결성"
+
+msgid "Formed coalition {1}."
+msgstr "{1} 연합을 결성했습니다."
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "보관함 운반: {1}. 클릭하여 비공개, 동맹, 연합, 공개 전환."
+
+msgid "In coalition"
+msgstr "연합 소속"
+
+msgid "Invite this faction to join your coalition."
+msgstr "이 세력을 당신의 연합에 초대합니다."
+
+msgid "Invite to coalition"
+msgstr "연합 초대"
+
+msgid "Invite: {1}"
+msgstr "초대: {1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1}을(를) {2} 연합에 초대했습니다."
+
+msgid "Join Side A"
+msgstr "진영 A 참전"
+
+msgid "Join Side B"
+msgstr "진영 B 참전"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "연합 채팅을 사용하려면 연합에 가입하세요."
+
+msgid "Lead"
+msgstr "지도자"
+
+msgid "Leave coalition"
+msgstr "연합 탈퇴"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "연합원에게 전쟁을 선포하기 전에 연합을 탈퇴하세요."
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "연합원에 맞서는 전쟁에 참여하기 전에 연합을 탈퇴하세요."
+
+msgid "Leave your current coalition before joining another."
+msgstr "다른 연합에 가입하기 전에 현재 연합을 탈퇴하세요."
+
+msgid "Left coalition {1}."
+msgstr "{1} 연합을 탈퇴했습니다."
+
+msgid "Make lead"
+msgstr "지도자 위임"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "다자간 전쟁은 자유 클랜 모드에서만 사용할 수 있습니다."
+
+msgid "Need medic"
+msgstr "치료 필요"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "진행 중인 전쟁이 없습니다. 관계에서 세력을 선택해 전쟁을 선포하세요."
+
+msgid "No coalition"
+msgstr "연합 없음"
+
+msgid "Offer bloc peace"
+msgstr "전면 평화 제안"
+
+msgid "Offer to end fighting in {1}."
+msgstr "{1}의 교전 종료를 제안합니다."
+
+msgid "Offered {1} in {2}."
+msgstr "{2}에서 {1}을(를) 제안했습니다."
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "세력 소유자 또는 지도자만 연합을 관리할 수 있습니다."
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "전쟁 지도자만 전면 평화를 제안할 수 있습니다. 대신 단독 강화를 제안하세요."
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "연합 지도자만 연합을 해산할 수 있습니다."
+
+msgid "Only the coalition leader can invite factions."
+msgstr "연합 지도자만 세력을 초대할 수 있습니다."
+
+msgid "Only the coalition leader can remove factions."
+msgstr "연합 지도자만 세력을 추방할 수 있습니다."
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "연합 지도자만 지도권을 위임할 수 있습니다."
+
+msgid "Opted out of the proposed war."
+msgstr "제안된 전쟁 참여를 포기했습니다."
+
+msgid "Other players"
+msgstr "다른 플레이어"
+
+msgid "Own characters"
+msgstr "내 캐릭터"
+
+msgid "Own pins"
+msgstr "내 핀"
+
+msgid "Peace from {1}"
+msgstr "{1}의 평화 제안"
+
+msgid "Peace signed: {1} has ended."
+msgstr "평화 협정 체결: {1}이(가) 종료되었습니다."
+
+msgid "Pin filters"
+msgstr "핀 필터"
+
+msgid "Pings"
+msgstr "핑"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
+msgid "Proposed War:"
+msgstr "제안된 전쟁:"
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "제안된 전쟁: {1} ({2}) 대 {3} ({4})"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "{1}에 전쟁을 제안했습니다 ({2} 대 {3} 세력). 상대가 수락하면 시작됩니다."
+
+msgid "Rally"
+msgstr "집결"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "{1} 참전을 요청했습니다. 양측 전쟁 지도자의 승인이 필요합니다."
+
+msgid "Requests to join {1} in {2}."
+msgstr "{2}의 {1} 참전을 요청합니다."
+
+msgid "Send war challenge"
+msgstr "전쟁 도전 보내기"
+
+msgid "Separate peace"
+msgstr "단독 강화"
+
+msgid "Separate peace: {1}"
+msgstr "단독 강화: {1}"
+
+msgid "Side A"
+msgstr "진영 A"
+
+msgid "Side A:"
+msgstr "진영 A:"
+
+msgid "Side B"
+msgstr "진영 B"
+
+msgid "Side B:"
+msgstr "진영 B:"
+
+msgid "Tactical pings"
+msgstr "전술 핑"
+
+msgid "Target"
+msgstr "목표"
+
+msgid "That coalition invitation has expired."
+msgstr "해당 연합 초대가 만료되었습니다."
+
+msgid "That war proposal has expired."
+msgstr "해당 전쟁 제안이 만료되었습니다."
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "이 보스의 전리품은 전체 피해의 절반 이상을 입힌 집단에 귀속됩니다."
+
+msgid "This shop counter is not open to your faction."
+msgstr "이 판매대는 당신의 세력에 개방되어 있지 않습니다."
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "지도 핀 표시 항목을 전환합니다 (내 캐릭터, 연합, 동맹, 다른 플레이어, 사용자 핀, 핑)."
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "방어측 전쟁 지도자의 수락을 기다리는 중입니다."
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "전쟁 도전: {1} ({2} 대 {3})"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "전쟁이 발발했습니다: {1} ({2}개 세력) 대 {3} ({4}개 세력)!"
+
+msgid "War lead"
+msgstr "전쟁 지도자"
+
+msgid "War reinforcement: {1}"
+msgstr "전쟁 지원군: {1}"
+
+msgid "Wars"
+msgstr "전쟁"
+
+msgid "Wars ({1})"
+msgstr "전쟁 ({1})"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "캐릭터가 물건을 넣거나 꺼낼 때 자동으로 선택하는 보관함 범위. 비공개: 내 세력만. 동맹: 영구 동맹의 공유 보관함. 연합: 동맹 및 연합원의 공유 보관함. 공개: 모든 공개 보관함."
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "이 판매대에서 거래하고 시장 탭에서 품목을 볼 수 있는 대상. 비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "여기서 작업·운반하고 인벤토리와 제작 대기열을 사용할 수 있는 대상. 비공개: 내 세력만. 동맹: 영구 동맹. 연합: 동맹 및 연합원. 공개: 모두."
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "당신의 연합이 서버 세력 상한에 도달했습니다."
+
+msgid "Your faction is already in a coalition."
+msgstr "당신의 세력은 이미 연합에 속해 있습니다."
+
+msgid "Your faction is not in a coalition."
+msgstr "당신의 세력은 연합에 속해 있지 않습니다."
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "당신의 세력이 {1} 연합에서 추방되었습니다."
+
+msgid "bloc peace"
+msgstr "전면 평화"
+
+msgid "separate peace"
+msgstr "단독 강화"
+
+msgid "{1} (from {2})"
+msgstr "{1} ({2}에서)"
+
+msgid "{1} Coalition"
+msgstr "{1} 연합"
+
+msgid "{1} KO"
+msgstr "{1} 기절"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1}이(가) {2} 연합 초대를 거절했습니다."
+
+msgid "{1} declined the war proposal."
+msgstr "{1}이(가) 전쟁 제안을 거절했습니다."
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1}이(가) {2}의 평화 제안을 거절했습니다."
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1}이(가) {2} 참전 요청을 거절했습니다."
+
+msgid "{1} factions"
+msgstr "{1}개 세력"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1}개 세력 · {2}명 · 관계 목록에서 세력을 초대하세요"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1}이(가) {2} 연합에 초대했습니다."
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1}이(가) 당신의 세력을 연합에 초대했습니다."
+
+msgid "{1} is already in another coalition."
+msgstr "{1}은(는) 이미 다른 연합에 속해 있습니다."
+
+msgid "{1} is already in your coalition."
+msgstr "{1}은(는) 이미 당신의 연합에 속해 있습니다."
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1}이(가) 이제 {2} 연합의 지도자입니다."
+
+msgid "{1} is rescuing {2}."
+msgstr "{1}이(가) {2}을(를) 구조하고 있습니다."
+
+msgid "{1} joined coalition {2}."
+msgstr "{1}이(가) {2} 연합에 합류했습니다."
+
+msgid "{1} joined {2}!"
+msgstr "{1}이(가) {2}에 참전했습니다!"
+
+msgid "{1} left coalition {2}."
+msgstr "{1}이(가) {2} 연합을 탈퇴했습니다."
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1}이(가) {3}에서 {2}을(를) 제안했습니다. 세력 탭에서 수락하거나 거절하세요."
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1}이(가) 전쟁을 제안했습니다 ({2} 대 {3} 세력). 세력 탭에서 수락하거나 거절하세요."
+
+msgid "{1} requested to join {2}."
+msgstr "{1}이(가) {2} 참전을 요청했습니다."
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1}이(가) 단독 강화에 서명하고 {2}에서 이탈했습니다."
+
+msgid "{1} vs {2}"
+msgstr "{1} 대 {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1}이(가) {2} 연합에서 추방되었습니다."
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1}이(가) 전쟁 제안을 철회했습니다."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd 는 서버 공지와 클랜 가이드를 다시 엽니다."
+
+msgid "{1} per player"
+msgstr "플레이어당 {1}명"
+
+msgid "Clans guide"
+msgstr "클랜 가이드"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "연합, 전쟁 및 핑"
+
+msgid "Disabled"
+msgstr "비활성화"
+
+msgid "Enabled"
+msgstr "활성화"
+
+msgid "Factions & Character Limits"
+msgstr "세력 및 캐릭터 제한"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "세력 탭에서 임시 연합을 결성하면 기지를 합치지 않고도 아군 판정, 연합 채팅, 실시간 지도 핀, 4단계 건물 출입 권한, 보스 전리품 우선권을 공유합니다. 월드에서 Alt를 누른 채 드래그해 집결, 목표, 방어, 의무병 핑을 찍으세요."
+
+msgid "House & Inn Renting"
+msgstr "주택 및 여관 임대"
+
+msgid "Character limit"
+msgstr "캐릭터 제한"
+
+msgid "Next"
+msgstr "다음"
+
+msgid "Open war"
+msgstr "자유 선전포고"
+
+msgid "Previous"
+msgstr "이전"
+
+msgid "PvP zone"
+msgstr "PvP 구역"
+
+msgid "Renting"
+msgstr "임대"
+
+msgid "Server message"
+msgstr "서버 메시지"
+
+msgid "Server rules"
+msgstr "서버 규칙"
+
+msgid "This server has no message of the day."
+msgstr "이 서버에는 오늘의 메시지가 없습니다."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "좌우 방향키로 슬라이드를 넘길 수 있습니다. 채팅에 /motd 를 입력해 다시 열 수 있습니다."
+
+msgid "War rules"
+msgstr "전쟁 규칙"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "클랜 모드에 오신 것을 환영합니다. 각 플레이어가 공유 월드에서 자신의 세력을 이끌며 플레이어 상점, 세계 시장, 부동산 임대, 연합을 즐길 수 있습니다."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "모든 플레이어가 공유 월드에서 자신의 세력을 시작합니다. 세력의 캐릭터 상한은 소속 플레이어 수에 비례합니다(이 서버에서는 플레이어당 {1}명). 소유자는 부대 탭에서 팀원에게 부대별 제어권을 위임할 수 있습니다."
+
+msgid "Clans, Roles & Invites"
+msgstr "클랜, 역할 및 초대"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "클랜 탭에서 다른 플레이어를 초대하거나 외교와 거래를 담당할 지도자를 임명하고, 선택한 캐릭터와 독립해 새 클랜을 세울 수 있습니다. 다른 플레이어 캐릭터를 우클릭해 거래하거나 초대하세요."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "플레이어 상점, 시장 및 구매 주문"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "실내에 상점 카운터를 지어 판매와 구매 주문을 등록하고, 근처 보관함을 상점 재고로 연결한 뒤 밖에 간판을 거세요. 시장 탭에서 전 세계 플레이어 상점, 구매 주문, 매매 및 임대 주택을 둘러볼 수 있습니다."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "구입한 마을 집이나 전초기지 건물을 시장에 일일 임대로 올리면 임차인이 문, 보관함, 성문을 모두 사용할 수 있습니다. 침대와 연결된 상자를 여관으로 임대하거나 4단계 건물 출입 권한을 설정할 수도 있습니다."

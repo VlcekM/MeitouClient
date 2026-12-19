@@ -102,6 +102,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// Whether the viewer may select <paramref name="c"/>: one of their own characters (<see cref="IsViewers"/>), or any non-player character while
+    /// the admin "Control NPCs" cheat is on.
+    /// </summary>
+    internal bool MaySelect(Simulation.CharacterSnapshot c) =>
+        IsViewers(c) || (Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer);
+
+    /// <summary>
     /// Whether a right click teleports instead of walking: the faction's debug "Move instantly" is on and this session may cheat (in coop a seat that is
     /// not an admin's shares the switch with one that is, and walks).
     /// </summary>
@@ -413,6 +420,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The world map (Overview's MAP tab), after the original's MapScreen (docs/game/ui-screens.md "Map").
     /// </summary>
     internal WorldMap WorldMap => field ??= new(this);
+    /// <summary>
+    /// In-game Alt + click-drag tactical ping menu, screen-space VFX, and ping SFX (<see cref="Ui.TacticalPingOverlay"/>).
+    /// </summary>
+    internal TacticalPingOverlay TacticalPings => field ??= new(this);
     /// <summary>
     /// Trading (docs/simulation.md "Trade", docs/game/ui-screens.md section 6), shown while the world publishes a trade (TradeView), the same in both
     /// UI modes.
@@ -964,6 +975,18 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         public InventoryItemView? Item { get; init; }
 
         /// <summary>
+        /// Optional dropdown choices for Meitou UI (<see cref="Ui.Hud.BuildingInspector"/>): when set, renders a dropdown with a little arrow
+        /// instead of a plain toggle button; selecting index <c>i</c> runs <see cref="Action"/> with argument <c>i</c>. Faithful UI continues to
+        /// draw a cycling button.
+        /// </summary>
+        public string[]? DropdownOptions { get; init; }
+
+        /// <summary>
+        /// Currently selected index in <see cref="DropdownOptions"/> (-1 when not a dropdown).
+        /// </summary>
+        public int DropdownSelected { get; init; } = -1;
+
+        /// <summary>
         /// The line's tooltip user strings (the HUD's Fixed tooltip), null for none; a text tooltip wins over rows.
         /// </summary>
         public Dictionary<string, string>? TipProperties => Tooltip is { Length: > 0 } tip ? UiTooltips.TextProperties(Loc.Tr(tip), "fixed")
@@ -1449,7 +1472,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && !OverHud(p) && LevelEditorPanel.LevelClearAt(p)) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
-        if (button == MouseButton.Left) return LeftDown(p);
+        if (button == MouseButton.Left) return LeftDown(p, alt);
         if (!overPopup && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
         if (button == MouseButton.Right && ContextMenuWindow.CloseContextMenu()) return true;
         if (overPopup) return true;
@@ -1476,7 +1499,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A left press past the HUD's own handlers: the interface, the debug world click, a ground item's label, the build mode, else the start of
     /// a selection drag; always taken.
     /// </summary>
-    bool LeftDown(Vector2 p)
+    bool LeftDown(Vector2 p, bool alt)
     {
         // An open menu takes no press: its rows act on the release, a press beside it does nothing (FUN_1407a7f10).
         if (ContextMenuWindow.OpenMenu is not null) return true;
@@ -1497,6 +1520,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         }
         if (LevelEditorPanel.LevelEditor && LevelEditorPanel.Transform.Press(p)) return true;
         if (Build.BuildClick()) return true;
+
+        // Alt + Left-click drag in the 3D world opens the radial tactical ping menu.
+        if (alt && !TitleOpen && !CharacterEditor.EditorOpen && !Build.Active && !WorldMap.MapTabShown
+            && Ray(p) is { } pingRay && Picking.MoveHit(pingRay.Origin, pingRay.Direction) is { } pingHit)
+        {
+            TacticalPings.BeginDrag(p, pingHit);
+            return true;
+        }
+
         _dragFrom = p;
         Dragging = false;
         return true;
@@ -1674,6 +1706,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // the Foraging animals job on a character.
         var loot = Do(() => SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id,
             () => Say(new Simulation.Carrying.OpenLootOrder([], id) { Tick = tick })));
+        if (selection.Count > 0 && !IsViewers(lead) && c.Faction != lead.Faction)
+        {
+            if (down) return animalsOnly ? null : ("search", id, loot);
+            return ("attk", id, AttackClick(c, selection, lead, tick));
+        }
+
         if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
         if (animalsOnly) return null;
         if (IsViewers(c))
@@ -1766,6 +1804,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public void MouseMove(Vector2 p)
     {
         Mouse = p;
+        if (TacticalPings.Dragging)
+        {
+            TacticalPings.Move(p);
+            if (NativeMeitouHud) HudComposer!.MouseMove(p);
+            return;
+        }
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
         if (LevelEditorPanel.Transform.Drag(p)) return;
         Production.QueuePointerMove(p);
@@ -1785,6 +1829,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         UiInput++;
+        if (button == MouseButton.Left && TacticalPings.Dragging)
+        {
+            TacticalPings.Release(p);
+            if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
+            return;
+        }
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
         if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
         CharacterEditor.EditorPointerUp(button);
@@ -1935,10 +1985,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || !IsViewers(c) || c.Body is { Dead: true };
 
     /// <summary>
-    /// Whether the character is one of the player's that the player leads (a member of an independent squad is clicked as another faction's).
+    /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as
+    /// another faction's), or any non-player character while admin NPC control is on.
     /// </summary>
     bool Own(CharacterId id) =>
-        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && IsViewers(c));
+        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && MaySelect(c));
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).

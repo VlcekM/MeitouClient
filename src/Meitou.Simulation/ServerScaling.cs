@@ -456,6 +456,23 @@ public sealed record ServerScaling
     public float LogoutSeconds { get; init; } = 60;
 
     /// <summary>
+    /// Maximum number of factions permitted in a single temporary coalition (<c>--max-coalition-factions</c>); 0 (default) means unlimited.
+    /// </summary>
+    public int MaxCoalitionFactions { get; init; }
+
+    /// <summary>
+    /// Duration in simulation seconds of the anti-ninja boss loot claim shield granted to a group dealing more than 50% of a unique boss's
+    /// received damage (<c>--boss-loot-claim-seconds</c>; default 120, 0 disables).
+    /// </summary>
+    public float BossLootClaimSeconds { get; init; } = Population.BossLootClaims.DefaultClaimSeconds;
+
+    /// <summary>
+    /// Allows factions to join ongoing wars without requiring both war leaders to approve under <c>--mutual-war</c>
+    /// (<c>--war-open-reinforcements</c>; default false).
+    /// </summary>
+    public bool WarOpenReinforcements { get; init; }
+
+    /// <summary>
     /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,
     /// at least one seat).
     /// </summary>

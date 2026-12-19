@@ -306,7 +306,7 @@ sealed class DevConsoleHost(GameHost host)
         c.SetComplete("equip", (i, typed) => i == 0 ? ConsoleMatch(host.Player.AgentOrders.ControlCarriedItemNames(), typed) : []);
         c.SetComplete("pickup", (i, typed) => i == 0 ? Starting(host.Player.AgentOrders.ControlGroundItemKeys(), typed) : []);
         c.SetComplete("door", (i, typed) => i == 0 ? Starting(["nearest"], typed) : []);
-        foreach (var name in new[] { "gigachadmode", "guard", "tpmap" })
+        foreach (var name in new[] { "gigachadmode", "guard", "tpmap", "hidename", "controlnpcs" })
             c.SetComplete(name, (i, typed) => i == 0 ? Starting(["on", "off"], typed) : []);
         IEnumerable<string> Levels(string typed) => Starting(["1", "2", "3", "4", "5", "underkill", "light", "normal",
             "overkill", "ridiculous"], typed);
@@ -486,6 +486,53 @@ sealed class DevConsoleHost(GameHost host)
 
         Add("research", "research [list | queue <tech>]", "finish every research; research list shows the research state, "
             + "research queue <tech> queues one the way the research window does", ConsoleResearch);
+
+        Add("clearcorpses", "clearcorpses [radius]", "remove dead non-player corpses (not carried or held) and severed limbs on the ground; "
+            + "with a radius in metres, only around the camera target", ConsoleClearCorpses);
+
+        Add("hidename", "hidename [on|off]", "hide or show your admin player name on overhead nametags and co-selector labels",
+            (args, con) =>
+            {
+                if (Need(args, 0, 1, Self("hidename")))
+                    Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.HideName, args.Count > 0 ? args[0] : ""));
+            });
+
+        Add("controlnpcs", "controlnpcs [on|off]", "toggle selecting and issuing orders to non-player characters (including hostile NPCs)",
+            (args, con) =>
+            {
+                if (Need(args, 0, 1, Self("controlnpcs")))
+                    Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.ControlNpcs, args.Count > 0 ? args[0] : ""));
+            });
+    }
+
+    /// <summary>
+    /// The <c>clearcorpses</c> command: removes dead non-player corpses and severed limbs globally or within a radius around the camera target.
+    /// </summary>
+    void ConsoleClearCorpses(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!Need(args, 0, 1, Self("clearcorpses"))) return;
+        if (!host.Session.MayCheat)
+        {
+            con.Error("Admin access required.");
+            return;
+        }
+
+        if (args.Count == 0)
+        {
+            Send(tick => new DebugClearCorpses { Tick = tick });
+            con.Print("clearing corpses and severed limbs");
+            return;
+        }
+
+        if (!float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float radius) || !float.IsFinite(radius) || radius <= 0)
+        {
+            con.Error("usage: clearcorpses [radius]");
+            return;
+        }
+
+        var target = host.Camera.Target;
+        Send(tick => new DebugClearCorpses(new Vector2(target.X, target.Z), radius) { Tick = tick });
+        con.Print($"clearing corpses and severed limbs within {radius:0.#} m");
     }
 
     /// <summary>
@@ -785,7 +832,13 @@ sealed class DevConsoleHost(GameHost host)
                     return;
             }
         }
-        host.DebugMenu.SetMapTeleport(on);
+        string status = host.DebugMenu.SetMapTeleport(on);
+        if (host.DebugMenu.DebugFailed)
+        {
+            con.Error(status);
+            return;
+        }
+
         con.Print(on ? "map teleport on: open the map and click a spot" : "map teleport off");
     }
 

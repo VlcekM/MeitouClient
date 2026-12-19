@@ -310,6 +310,18 @@ internal sealed class BuildingInspector
         var button = new UiRect(row.X + row.Width - buttonW, row.Y + padV, buttonW, MathF.Max(1f, row.Height - padV * 2f));
         canvas.KeyValueRow(row with { Width = MathF.Max(10f, row.Width - buttonW - 6f * s) }, label, "", fontSize: 12f, tooltip: tip);
         ulong id = KitMotion.Id(0x168u, index);
+        if (line.DropdownOptions is { Length: > 0 } options)
+        {
+            var valCol = InspectorDock.ResolveLineColour(line.ValueColour, canvas.Tokens);
+            canvas.Dropdown(id, button, options, line.DropdownSelected, picked =>
+            {
+                const string prefix = "meitou:";
+                string action = line.Action!.StartsWith(prefix, StringComparison.Ordinal) ? line.Action[prefix.Length..] : line.Action;
+                player.ExecuteUiAction(action, picked.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }, valCol, fontSize: 11f, tooltip: tip);
+            return;
+        }
+
         string caption = canvas.Renderer.FitText(Loc.Tr(line.Value), MathF.Max(10f, button.Width - 8f * s), 11f * s);
         bool clicked = canvas.ForgedButton(id, button, caption, selected: line.Switched == true, danger: IsDangerAction(line),
             fontSize: 11f, uppercase: false, tooltip: tip);

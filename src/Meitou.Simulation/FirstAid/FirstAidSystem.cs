@@ -93,12 +93,6 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     #region Orders
 
     /// <summary>
-    /// The step of the arrival reach on a character (<c>DAT_141e3c5d0</c> 7.0, <b>Verified</b>, <c>AI::isWithinChoppingRange</c>), see
-    /// <see cref="ReachOf"/>.
-    /// </summary>
-    const float ReachStep = 7;
-
-    /// <summary>
     /// The <see cref="OrderEntry.Detail"/> of the Medic button's one-shot order: the job's finder looked at after each treatment, then a First aid 25
     /// on its pick (<see cref="IOrderOwner.Repeats"/>). <see cref="Robotics"/>: Robotics 57 was given too, so the look takes robots as well.
     /// </summary>
@@ -459,18 +453,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
-    /// The reach to a patient treated where it is: the treatment rows' <c>isAtLocation</c> on a character (<c>AI::isWithinChoppingRange</c>
-    /// <c>FUN_14059c6d0</c>, <b>Verified</b>, docs/game/buildings-production.md) is the target's radius (<see cref="CombatSteering.Radius"/>) + 7 x 3,
-    /// 7 x 2 for a patient down or carried, doubled once the medic stops; at least <see cref="FirstAidSettings.Reach"/>. A flat reach left a medic
-    /// that a big animal's body held off just out of reach, never treating.
+    /// The reach to a patient treated where it is: the treatment rows' <c>isAtLocation</c> on a character (<see cref="CharacterFacts.ReachTo"/>), at
+    /// least <see cref="FirstAidSettings.Reach"/>. A flat reach left a medic that a big animal's body held off just out of reach, never treating.
     /// </summary>
-    float ReachOf(CharacterCold patient, bool stopped)
-    {
-        bool down = patient.Medical is { Incapacitated: true } or { PlayingDead: true } || !patient.CarriedBy.IsNone;
-        float stride = (down ? ReachStep * 2 : ReachStep * 3) * (stopped ? 2 : 1);
-
-        return MathF.Max(Settings.Reach, CombatSteering.Radius(patient) + stride);
-    }
+    float ReachOf(CharacterCold patient, bool stopped) => MathF.Max(Settings.Reach, CharacterFacts.ReachTo(patient, stopped));
 
     /// <summary>
     /// The reach of a medic that follows no path: twice <see cref="FirstAidSettings.Reach"/>, as the original's arrival at a character doubles its
@@ -1318,6 +1304,20 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     int JobPick(World world, int slot, TaskType type) => JobEntryPick(world, slot, SquadGoals.Of(world), type).Slot;
 
     /// <summary>
+    /// Whether a running job's treatment goes on (<see cref="StillTreats"/>) with its finder's <paramref name="pick"/> (-1: none). A running Robotics
+    /// job is kept by its plain finder, which takes a robot patient at any need above 0: the <c>!133</c> test of <see cref="RoboticsPick"/> is the
+    /// plan's for a new treatment, and the running 60 Repairing is never finished (TaskData <c>+0x15</c>, <c>FUN_14032dee0</c>), so the repair runs
+    /// to its own end rather than stop a limb's 2% (a vital part's 1%) short of full (#2830).
+    /// </summary>
+    bool TreatsOn(World world, int slot, CharacterCold cold, TaskType type, int pick)
+    {
+        if (pick < 0 && type == TaskType.JobRepairRobot)
+            pick = FindPatient(world, slot, SquadGoals.Of(world), robotics: true).Slot;
+
+        return pick >= 0 && StillTreats(world, slot, cold, pick);
+    }
+
+    /// <summary>
     /// Whether a running job's treatment goes on with the finder's <paramref name="pick"/>: it is the patient treated, or the patient treated
     /// still needs this medic (its splint, or its need for the medic's kits, <see cref="Need"/>).
     /// </summary>
@@ -1365,11 +1365,12 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         {
             var table = world.Characters;
             var cold = table.Cold(slot)!;
-            int patient = owner.JobPick(world, slot, cold.Jobs[k].Type);
+            var type = cold.Jobs[k].Type;
+            int patient = owner.JobPick(world, slot, type);
             bool runs = !world.Decisions.ExtraRuns(world, slot)
                     && cold.Running is { Source: TaskSource.Job, Task: CharacterTask.Treat } run && run.Job == k
                     && run.Runs((CharacterTask)table.Next[slot].Task);
-            if (runs && patient >= 0 && owner.StillTreats(world, slot, cold, patient)) return DecisionCheck.Runs;
+            if (runs && owner.TreatsOn(world, slot, cold, type, patient)) return DecisionCheck.Runs;
             if (patient < 0) return DecisionCheck.No(runs ? "its patient needs no more" : "no patient");
 
             _found = (world.Tick, slot, k, patient);

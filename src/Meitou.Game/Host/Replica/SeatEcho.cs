@@ -859,10 +859,12 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// The viewer's faction's player characters in <paramref name="snapshot"/> by id.
+    /// The viewer's faction's player characters (and non-player characters while admin NPC control is on) in <paramref name="snapshot"/> by id.
     /// </summary>
     static Dictionary<CharacterId, CharacterSnapshot> OwnCharacters(WorldSnapshot snapshot) =>
-        snapshot.Characters.Where(c => c.IsPlayer && c.Faction == snapshot.Viewer.Faction).ToDictionary(c => c.Id);
+        snapshot.Characters
+            .Where(c => c.IsPlayer ? c.Faction == snapshot.Viewer.Faction : snapshot.Viewer.ControlNpcs)
+            .ToDictionary(c => c.Id);
 
     /// <summary>
     /// Gets or creates the <see cref="MachinePatch"/> for <paramref name="site"/>.

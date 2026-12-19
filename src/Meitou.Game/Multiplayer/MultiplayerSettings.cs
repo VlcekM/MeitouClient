@@ -148,6 +148,12 @@ public sealed class MultiplayerSettings
     public bool NamePrompted { get; set; }
 
     /// <summary>
+    /// Whether the player has dismissed the Clans mode onboarding guide at least once (shown automatically on first join to a Clans server, even
+    /// when the server has no MOTD).
+    /// </summary>
+    public bool ClansGuideSeen { get; set; }
+
+    /// <summary>
     /// The servers joined, the newest first (at most <see cref="MaxRecent"/>).
     /// </summary>
     public List<RecentServer> Recent { get; set; } = [];

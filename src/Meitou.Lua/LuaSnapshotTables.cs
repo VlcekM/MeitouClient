@@ -54,15 +54,13 @@ internal static class LuaSnapshotTables
         t["is_human"] = c.IsHuman;
 
         t["parts"] = BodyParts(s, c);
-        if (c.Stats is { Count: > 0 } st) t["raw_stats"] = StatsTable(s, st);
-        if (c.Appearance is { } app) t["raw_appearance"] = AppearanceTable(s, app);
         return t;
     }
 
     /// <summary>
     /// A character's stored stat values keyed by KenshiLua <c>CharStats</c> field name.
     /// </summary>
-    private static Table StatsTable(Script s, IReadOnlyDictionary<string, double> stats)
+    internal static Table StatsTable(Script s, IReadOnlyDictionary<string, double> stats)
     {
         Table t = new(s);
         foreach (var (k, v) in stats) t[k] = v;
@@ -71,9 +69,9 @@ internal static class LuaSnapshotTables
 
     /// <summary>
     /// A character's appearance <see cref="Meitou.Data.Fcs.FcsRecord"/> as plain <c>fdata</c>, <c>sdata</c>, <c>bdata</c>, <c>vecdata</c> and
-    /// <c>race_list</c> tables.
+    /// <c>lists</c> tables.
     /// </summary>
-    private static Table AppearanceTable(Script s, Meitou.Data.Fcs.FcsRecord rec)
+    internal static Table AppearanceTable(Script s, Meitou.Data.Fcs.FcsRecord rec)
     {
         Table app = new(s);
 
@@ -146,6 +144,7 @@ internal static class LuaSnapshotTables
         pt["fleshStun"] = p.Stun;
 
         pt["max_hp"] = p.MaxHp;
+        pt["stored_max_hp"] = p.StoredMaxHp > 0 ? p.StoredMaxHp : p.MaxHp;
         pt["fatal"] = p.Fatal;
         pt["robotic"] = p.Robotic;
 

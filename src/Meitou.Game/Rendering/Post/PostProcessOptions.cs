@@ -153,6 +153,16 @@ public sealed class PostOptions
     public bool GiMoreRays;
 
     /// <summary>
+    /// The "GI bounce intensity" row: the sun and lamps at a GI ray's hit are scaled by it (1 = physical), the hit's colour unchanged.
+    /// </summary>
+    public float GiBounceIntensity = Gi.GiProbes.DefaultBounceIntensity;
+
+    /// <summary>
+    /// The "GI bounce saturation" row: the saturation of a GI ray's hit colour (1 = the surface's own colour, 0 = grey).
+    /// </summary>
+    public float GiBounceSaturation = Gi.GiProbes.DefaultBounceSaturation;
+
+    /// <summary>
     /// Whether the probes are relocated this frame: <see cref="GiHybrid"/> with <see cref="GiRelocate"/>.
     /// </summary>
     public bool GiRelocating => GiHybrid && GiRelocate;
@@ -667,14 +677,31 @@ public sealed class PostOptions
     public const float GtaoMinPixels = 12f / 1440;
 
     /// <summary>
+    /// GTAO's reach as the gather and its depth filter read it: the radius in world units, the most and the least render pixels it spans, the share at
+    /// full weight. KenshiNative counts the bounds in the gather target's pixels (its <c>knFrame</c>), so at half size (Pipi's <c>gtao.half_res</c>)
+    /// they span twice the render pixels.
+    /// </summary>
+    public static System.Numerics.Vector4 GtaoReach(int renderHeight, bool fullSize)
+    {
+        float pixels = renderHeight * (fullSize ? 1f : 2f);
+        return new System.Numerics.Vector4(GtaoRadius, GtaoMaxPixels * pixels, GtaoMinPixels * pixels, GtaoFalloff);
+    }
+
+    /// <summary>
     /// The share of GTAO's radius at full weight.
     /// </summary>
     public const float GtaoFalloff = 0.17f;
 
     /// <summary>
-    /// How much of a passed horizon each further tap keeps (1: every occluder is solid behind).
+    /// How much of a passed horizon each further tap keeps (1: every occluder is solid behind; KenshiNative's default and Pipi's <c>gtao.thickness</c>).
     /// </summary>
-    public const float GtaoThickness = 0.9f;
+    public const float GtaoThickness = 1f;
+
+    /// <summary>
+    /// The texels between GTAO's blur taps: one of the half-size occlusion KenshiNative filters (Pipi's <c>gtao.half_res</c>), two at the render size,
+    /// so the filter covers the same part of the picture at every quality.
+    /// </summary>
+    public static float GtaoBlurSpacing(bool fullSize) => fullSize ? 2 : 1;
 
     /// <summary>
     /// GTAO's curve after the blur (KenshiNative's default): the visibility to this power.
@@ -701,11 +728,6 @@ public sealed class PostOptions
     /// How much of the blocked ambient light the characters' traced occlusion takes back.
     /// </summary>
     public const float CharacterOcclusionStrength = 1f;
-
-    /// <summary>
-    /// The albedo of GTAO's multi-bounce term where no lit fragment wrote one to the surface target.
-    /// </summary>
-    public const float GtaoAlbedo = 0.35f;
 
     /// <summary>
     /// The upscaler (render scale, TAA / FSR / DLSS); not part of the presets.
@@ -804,6 +826,8 @@ public sealed class PostOptions
         GiCloudShadows = other.GiCloudShadows;
         GiCache = other.GiCache;
         GiMoreRays = other.GiMoreRays;
+        GiBounceIntensity = other.GiBounceIntensity;
+        GiBounceSaturation = other.GiBounceSaturation;
         CameraEffectsEverywhere = other.CameraEffectsEverywhere;
         DepthOfField = other.DepthOfField;
         DofAperture = other.DofAperture;
@@ -964,4 +988,9 @@ public enum ToneMapOperator
     /// with half the shift in contrast and saturation at 0.5.
     /// </summary>
     Hybrid,
+
+    /// <summary>
+    /// Sobotka's AgX at KenshiNative's exposure (<see cref="PostProcessShaders.AgX"/>): bright colours turn towards white as film does, a paler sky.
+    /// </summary>
+    AgX,
 }

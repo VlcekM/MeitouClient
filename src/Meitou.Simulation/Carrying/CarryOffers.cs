@@ -155,6 +155,15 @@ public sealed class CarryOffers
         }
 
         var carrierCold = table.Cold(carrierSlot)!;
+        if (targetCold.Medical is { Incapacitated: true }
+            && world.Players.Relations?.IsTacticalAlly(carrierFaction.Index, targetFaction.Index) == true
+            && CarrySystem.ConsentLiftable(world, targetCold, carrierCold)
+            && carry.StartConsentedPickUp(world, carrierSlot, command.Target))
+        {
+            world.Post(targetFaction, Loc.Tr("{1} is rescuing {2}.", carrierCold.Name, targetCold.Name));
+            return;
+        }
+
         long expires = world.Tick + Math.Max(1L, (long)Math.Round(LifeSeconds / world.Settings.TickSeconds));
         var offer = new CarryOffer(
             table.IdOf(carrierSlot),

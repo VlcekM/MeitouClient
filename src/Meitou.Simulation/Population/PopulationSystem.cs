@@ -320,6 +320,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public IReadOnlyCollection<ZoneCoordinate> ActiveZones => _active;
     /// <summary>
+    /// The zones of the player's boxes as of the last look (<see cref="AskPlayerBoxes"/>): where the player's characters and platoons stand and are
+    /// about to walk into. May hold zones off the grid, which are never asked for. Refilled at each look: read between ticks only.
+    /// </summary>
+    internal IReadOnlyCollection<ZoneCoordinate> PlayerZones => _boxZones;
+    /// <summary>
     /// The camera's focus of the last <see cref="FocusCommand"/> (null: none yet).
     /// </summary>
     public Vector3? Focus => _focus;
@@ -343,6 +348,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _world = world;
         EnsureArtifacts(world);
         RestoreOverrides(world);
+        world.Players.Relations ??= _data.Relations;
         world.FactionFormations ??= [.. _data.Factions.Select(f => f.SquadFormation)];
         world.ForcedSpeeds ??= _data.Db.OfType(FcsRecordType.SquadTemplate).Concat(_data.Db.OfType(FcsRecordType.UniqueSquadTemplate))
             .Where(r => SquadTemplate.ForceSpeedOf(r) is >= 0 and < Squad.NoForceSpeed).ToDictionary(r => r.StringId,
@@ -354,6 +360,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Players.Leases.Step(world, _data);
         world.Players.InnRentals.Step(world, _data);
         Diplomacy.Step(world, _data);
+        world.Players.Coalitions.Step(world, _data);
+        world.Players.Wars.Step(world, _data);
+        world.Players.BossClaims.Step(world);
         Leadership.Step(world);
         ClanDissolution.Step(world, _data);
         foreach (var c in commands)
@@ -375,6 +384,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 world.Players.InnRentals.Apply(world, _data, c);
             else if (c is Construction.HouseReclaimCommand or Construction.HouseReclaimCancelCommand) world.Players.Reclaims.Apply(world, _data, c);
             else if (c is DiplomacyCommand diplomacy) Diplomacy.Apply(world, _data, diplomacy);
+            else if (c is CoalitionCommand coalition) world.Players.Coalitions.Apply(world, _data, coalition);
+            else if (c is TacticalPingCommand ping) world.Players.Coalitions.ApplyPing(world, _data, ping);
+            else if (c is WarBlocCommand warBloc) world.Players.Wars.Apply(world, _data, warBloc);
             else if (c is LeadershipCommand leadership) Leadership.Apply(world, leadership);
             else if (c is ReleaseCarriedCommand release) ClanShield.Release(world, release);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;

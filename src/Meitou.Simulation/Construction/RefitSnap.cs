@@ -6,7 +6,8 @@ namespace Meitou.Simulation.Construction;
 /// The original's two-step snap of a point onto the navmesh (<b>Verified</b>, the closest-point wrapper <c>FUN_1403a2fa0</c> / <c>FUN_1403a2300</c>,
 /// docs/game/pathfinding.md "Refit snap"): the 3D closest point within a cube of the call's reach, then the nearest point kept the call's extent
 /// clear of the mesh's boundary. A town's centre is snapped with <see cref="Reach"/> and <see cref="Clearance"/>, a rock's walk point with its own
-/// (<c>getPosWithinChoppingRange</c>, docs/game/buildings-production.md "Work distance").
+/// (<c>getPosWithinChoppingRange</c>, docs/game/buildings-production.md "Work distance"), a prisoner leaving a cage with the hold clear's
+/// (docs/game/locks.md "Exit spot").
 /// </summary>
 static class RefitSnap
 {
@@ -39,6 +40,21 @@ static class RefitSnap
         if (first is null) return null;
 
         return Clear(faces, first.Value, extent) ?? first;
+    }
+
+    /// <summary>
+    /// <see cref="Snap(IReadOnlyList{SurfaceFace}, Vector3, float, float)"/> over the faces <paramref name="walk"/> knows round <paramref name="at"/>,
+    /// taken out to the cube plus the clearance step's largest box and its edge reach (5 extents), which may lie round a point found at the cube's
+    /// side. False when the walkability knows no faces there (a stand-in without a navmesh); <paramref name="snapped"/> is null then, and also when
+    /// no face lies within the reach.
+    /// </summary>
+    public static bool TrySnap(IWalkability walk, Vector3 at, float reach, float extent, out Vector3? snapped)
+    {
+        snapped = null;
+        if (walk.SurfaceFaces(at, reach + 5 * extent) is not { } faces) return false;
+
+        snapped = Snap(faces, at, reach, extent);
+        return true;
     }
 
     #region Step 1

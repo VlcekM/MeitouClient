@@ -17,6 +17,7 @@ internal sealed class SiteSnapshots
     readonly record struct Shown(string Record, Vector3 Position, Quaternion Rotation, int Floor, string? Parent, int Owner, float Progress,
         float Target, bool Complete, bool Paused, bool Dismantling, string? WallParent, bool Public, bool Outside, string? TownName,
         string? TownRecord, BuildingPlacement? LevelPlacement, bool Destroyed, string Name, string? CustomName, bool TownBuilt, bool PublicUse,
+        Data.Gameplay.AccessTier EntryAccess, Data.Gameplay.AccessTier UseAccess, Data.Gameplay.AccessTier TradeAccess,
         Carriers.CarrierId? Carrier, Vector3 CarriedAt, Quaternion CarriedTurn, bool Stowed);
 
     /// <summary>
@@ -89,7 +90,8 @@ internal sealed class SiteSnapshots
 
         return new Shown(s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, s.Complete, s.Paused, s.Dismantling,
             s.WallParent, s.Public, s.Outside, registry.TownNameOf(root), root.LevelTown?.Id, s.LevelPlacement, s.Destroyed, s.Name, s.CustomName,
-            s.TownBuilt, s.PublicUse, carried?.Carrier, carried?.Local ?? default, carried?.Turn ?? Quaternion.Identity, s.Stowed);
+            s.TownBuilt, s.PublicUse, s.EntryAccess, s.UseAccess, s.TradeAccess, carried?.Carrier, carried?.Local ?? default,
+            carried?.Turn ?? Quaternion.Identity, s.Stowed);
     }
 
     /// <summary>
@@ -110,6 +112,9 @@ internal sealed class SiteSnapshots
             CustomName = s.CustomName,
             TownBuilt = s.TownBuilt,
             PublicUse = s.PublicUse,
+            EntryAccess = s.EntryAccess,
+            UseAccess = s.UseAccess,
+            TradeAccess = s.TradeAccess,
             Carrier = s.Carrier,
             CarriedAt = s.CarriedAt,
             CarriedTurn = s.CarriedTurn,

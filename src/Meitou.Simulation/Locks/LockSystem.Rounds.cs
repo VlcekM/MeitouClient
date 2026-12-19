@@ -500,15 +500,31 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     };
 
     /// <summary>
-    /// Sends the worker to the round's next target, unless it is within reach already.
+    /// Whether <paramref name="at"/> is on the level of a round's target: a cage's floor (<see cref="FixtureRegistry.OnCageFloor"/>; 110's state 1
+    /// on the prisoner and 77's state 57 on the cage are <c>AI::isWithinChoppingRange</c>, <c>FUN_14059c6d0</c>, <b>Verified</b>: the same floor),
+    /// any height at a door.
     /// </summary>
-    static void Walk(World world, int worker, Round round, Fixture f)
+    static bool OnTargetLevel(World world, Fixture f, Vector3 at) =>
+        f.Kind != FixtureKind.Cage || world.Fixtures.OnCageFloor(f, at, world.Walkability);
+
+    /// <summary>
+    /// Sends the worker to the round's next target; true when it is within reach on its level already. A cage is walked to on its floor
+    /// (<see cref="FixtureRegistry.FloorMarker"/>): a flat goal at its origin resolved to another storey, and jailers freed a prisoner from the floor
+    /// over its cage (#2872).
+    /// </summary>
+    static bool Walk(World world, int worker, Round round, Fixture f)
     {
         round.Phase = RoundPhase.Walk;
         round.Time = 0;
-        var from = Flat(world.Characters.Next[worker].Position);
-        var (at, reach) = RoundSpot(world, round, f, from);
-        if (Vector2.Distance(from, at) > reach) TaskStart.StepTo(world.Characters, worker, at, SpeedMode.Walk);
+        var position = world.Characters.Next[worker].Position;
+        var (at, reach) = RoundSpot(world, round, f, Flat(position));
+        if (Vector2.Distance(Flat(position), at) <= reach && OnTargetLevel(world, f, position)) return true;
+
+        if (f.Kind == FixtureKind.Cage && world.Fixtures.FloorMarker(f.Id, position, world.Walkability) is { } floor)
+            TaskStart.StepTo(world.Characters, worker, floor, SpeedMode.Walk);
+        else TaskStart.StepTo(world.Characters, worker, at, SpeedMode.Walk);
+
+        return false;
     }
 
     /// <summary>
@@ -531,8 +547,8 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         world.Characters.TryResolveNext(r.Prisoner, out int p) && world.Characters.Cold(p) is { IsImprisoned: true } pc && pc.InWhat == r.Targets[0];
 
     /// <summary>
-    /// The walk phase: at the spot (or a walk ended on its own within <see cref="WalkSlack"/>, but for opening a door) the worker stands and works;
-    /// true when the walk ended short (the plan step's lost walk).
+    /// The walk phase: at the spot on its level (or a walk ended on its own within <see cref="WalkSlack"/> on its level, but for opening a door) the
+    /// worker stands and works; true when the walk ended short or on another storey (the plan step's lost walk).
     /// </summary>
     static bool Arrive(World world, Round r, int w, Fixture f)
     {
@@ -542,7 +558,8 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
         var from = Flat(n.Position);
         var (at, reach) = RoundSpot(world, r, f, from);
         float d = Vector2.Distance(from, at);
-        if (d > reach && (r.Kind == RoundKind.UnlockDoors || walking || d > WalkSlack))
+        bool level = OnTargetLevel(world, f, n.Position);
+        if (!level || d > reach && (r.Kind == RoundKind.UnlockDoors || walking || d > WalkSlack))
         {
             r.Lost = !walking;
             return r.Lost;
@@ -570,10 +587,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
             world.EmitSound(r.Kind is RoundKind.LockDoors or RoundKind.LockCages ? SoundKind.Locked : SoundKind.Unlocked, w, table.Next[w].Position);
         if (++r.Index >= r.Targets.Length || world.Fixtures.Find(r.Targets[r.Index]) is not { } next) return true;
 
-        Walk(world, w, r, next);
-        var here = Flat(table.Next[w].Position);
-        var (nextAt, nextReach) = RoundSpot(world, r, next, here);
-        if (Vector2.Distance(here, nextAt) <= nextReach) r.Phase = RoundPhase.Work;   // the next door is where it stands
+        if (Walk(world, w, r, next)) r.Phase = RoundPhase.Work;   // the next door is where it stands
         return false;
     }
 
@@ -605,10 +619,13 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     }
 
     /// <summary>
-    /// Task_LockDoor's end on a door (<c>FUN_140337670</c>): an open door starts to swing shut and the lock is set at once; each locked door whose
-    /// lock is the worker's faction's sets the house flag while no door of the home is open or opening (<c>FUN_1407933a0</c>, <b>Verified</b>: one
-    /// locked door is enough, the others may just be closed). A smashed door neither closes nor takes the lock (<b>engine choice</b>: the original
-    /// sets the locked byte, which a smashed door ignores), but the flag test still runs, so a home with one stops its lock-up as the original's does.
+    /// Task_LockDoor's end on a door (<c>FUN_140337670</c>): an open door starts to swing shut and the lock is set at once; a locked door of the
+    /// worker's own home (the door's building against its squad's home, <see cref="FixtureRegistry.HomeOf"/>, <b>Verified</b>) sets the house flag
+    /// while no door of the home is open or opening (<c>FUN_1407933a0</c>, <b>Verified</b>: one locked door is enough, the others may just be
+    /// closed). A character locking up another's building of its faction it stands in leaves that building's residents' flag alone (#2932). The
+    /// original sets the worker's squad's flag; Meitou keeps one flag per building, so a squad of another faction housed there (a bar squad) does
+    /// not set it for the residents. A smashed door neither closes nor takes the lock (<b>engine choice</b>: the original sets the locked byte,
+    /// which a smashed door ignores), but the flag test still runs, so a home with one stops its lock-up as the original's does.
     /// </summary>
     void LockDoor(World world, Round r, Fixture f, CharacterCold worker)
     {
@@ -618,7 +635,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
             world.Fixtures.SetLocked(f, true);
         }
 
-        if (r.Building is not { } home || worker.Faction != f.Owner) return;
+        if (r.Building is not { } home || worker.Faction != f.Owner || FixtureRegistry.HomeOf(world, worker) != home) return;
 
         foreach (var d in world.Fixtures.OfBuilding(home))
             if (d.Kind == FixtureKind.Door && d.Motion is DoorMotion.Open or DoorMotion.Opening) return;

@@ -228,7 +228,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Tick systems:** `AddSystem(name, factory, anchor)`. `SystemAnchor.Before(part)` goes before the first system of that
   `StandardParts` member, `AfterPart(part)` after its last, `End` after all; a part the world does not build puts the system at the
   end; systems at one place keep registration order. `StandardSystems.Build` builds the standard list first, then splices
-  (`Splice`), so the list without mods is the standard one. Captives and beds have no anchor of their own. A factory gets
+  (`Splice`), so the list without mods is the standard one. Captives, beds and attack moves have no anchor of their own. A factory gets
   `SystemBuildContext` (`Data`, the standard systems, `Find<T>()`); one that throws or returns null leaves its system out of that world
   and logs. A phase of a mod's system that throws (a bug, or a game method the mod was built against that has since changed) is caught and
   logged once with the mod id, the system's name and the phase, and the player gets a notice; the system's tick phases (paused orders'
@@ -430,8 +430,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   pose this frame) keeps an unfrozen character posing every frame, on screen or off, while any modifier answers true.
   `ResolveBonePose(context, current)` runs before the skinning and may return another `BonePose` (null: the animation's own), which the
   attachments, the gear sway and Big Head Mode then follow. `ModifyPalette(context, palette)` runs after the
-  skinning and the sway, before the upload, on the palette's bone matrices. Both run on the pose workers, in parallel across characters,
-  so they must be thread-safe. `PoseModifierContext`: the character's draw key, rig, world matrix, scale, `IsInterior`, `IsPortrait`
+  skinning and the sway, before the upload, on the palette's bone matrices: the rig's bones (`context.Rig.BoneCount`), and for a person
+  wearing a skinned backpack (rig of up to 128 bones, `CharacterAsset.SwayPalette`) a second copy after them, turned by the pack's swing,
+  that the pack's hanging vertices are skinned to; so its length is the rig's bone count or twice it. Both run on the pose workers, in
+  parallel across characters, so they must be thread-safe. `PoseModifierContext`: the character's draw key, rig, world matrix, scale, `IsInterior`, `IsPortrait`
   (posed for a portrait only, not drawn in the world), `Snap` (a first pose or a snap: no blend from the last) and the renderer's motion clock. A throw is logged
   with the mod id and turns that modifier off. The game's world renderer gets them on both backends (`CharacterRenderer.PoseModifiers`, set
   at boot and when the mods load); tools' renderers (icons, the crowd harness) do not. Metal untested. **Verified** by
@@ -471,7 +473,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `vec3 hookAlbedo(vec3 albedo)` (the surface colour before it is lit),
   `vec3 hookLight(vec3 light, vec3 sun, vec3 sky, vec3 n, vec3 v)` (`light`: what the albedo is multiplied by, the diffuse light of the
   sun, the sky or the probes and the lamps; `sun`: the sun as it reaches the point, shadowed, on a surface facing it; `sky`: the light with
-  no sun in it, the sky's or the probes' and the lamps', so `light` never exceeds `sun + sky`; `n` the shading normal, `v` towards the eye)
+  no sun in it, the sky's or the probes' and the lamps', so `light` never exceeds `sun + sky`; `n` the shading normal, `v` towards the eye;
+  with [linear lighting](render-lights.md#linear-lighting) on, the lamps are in neither and are added after the hooks)
   and `vec3 hookLit(vec3 lit, vec3 albedo, vec3 n, vec3 v, vec3 world)` (the lit colour with its speculars, before the haze). It also
   reads `hookSunDirection` (towards the sun), `hookSunColour`, `hookWorld` (the lit point) and `hookSeconds` (the game clock, wrapping at
   4096), set before the hooks run. Hooks of several mods run in load order, each behind its own switch. A parameter is read in the GLSL as
@@ -1648,7 +1651,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     shoulder, a bed, a cage). Its own movement, separation and facing stop, and the snapshot draws it where the mod puts it each tick, leaned
     by `Lean` (`CharacterSnapshot.HeldBy` names the carrier).
   - `CharacterCold.ModClip = new ModClip(name, until)`: the character plays that clip, whatever its task, while the tick is at most
-    `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works.
+    `until` + 1 (`long.MaxValue`: until cleared). A seat's clip; a mod's handiwork, set every tick it works. `Name` is an ANIMATION record's
+    name (a clip only a COMBAT_TECHNIQUE names is not found). Optional: `Start` (a tick) drives the clip's time from the elapsed game seconds
+    since that tick times its rate so characters given the same start play in step (including over multiplayer `AnimationProxy`); `Rate` sets a
+    flat playback rate in seconds of clip per game second, replacing the task's rate and the clip's `play speed` (negative or non-finite values
+    count as 0); `Drawn = new ModClipPose(position, rotation)` sets a display-only world root pose (`CharacterSnapshot.DrawnPose`, replicated)
+    while that clip is actively played, leaving simulation position, `CharacterSnapshot.Position`, collision, and the state hash unchanged
+    (snapping cleanly when entering or leaving the pose, and interpolating between ticks while active; invalid or zero-length rotations are
+    ignored).
   - `CharacterCold.CarriedTurret = new CarriedTurret(key, building) { Position, Yaw }`: the character is the gunner of a turret no building
     site holds, where the mod has it this tick, at efficiency 1, also in a fight.
   - <a id="shots"></a>`CombatSystem.ModShot(world, new ModBolt(shooter, target, from, direction, speed, range, damage)
@@ -2148,16 +2158,18 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   cut to 200 characters. A source that throws or gives a reply without a text or press is logged once and dropped; a press that throws is
   logged. Without a source the conversation window is as before. Engine API, not in the original.
 - **Settings:** `AddSettings(object)`, once per mod: the object's public get/set properties marked
-  `[Setting(label, Hint, Min, Max, Step, Options, SubGroup, VisibleWhen, Look, Tab, Header)]` (`ModSettings.cs`) become one group, in declaration order (a
+  `[Setting(label, Hint, Min, Max, Step, Options, MaxLength, Secret, SubGroup, VisibleWhen, Look, Tab, Header)]` (`ModSettings.cs`) become one group, in declaration order (a
   sub-group's settings together at its first one's place), under the mod's row on the Settings screen's Mods page
   ([native UI](native-ui.md#settings)): `bool` an Off | On switch, `int`/`float`/`double` a slider (Min and Max required; Step 0 = 1 for `int`, a
   hundredth of the range otherwise), an enum or a `string` with Options a list, a `string` without Options a free text box (one line, at most
   `MaxLength` characters, 0 meaning 256, up to 4096; a click types in it, Enter, Tab or a click elsewhere keeps the text, Esc drops it; control
-  characters become spaces, a longer text is cut, and a saved value that is too long or holds a control character is ignored). `SubGroup` puts a setting under a sub-group header of that name (its
+  characters become spaces, a longer text is cut, and a saved value that is too long or holds a control character is ignored; a text longer than
+  the box is cut at its edge and slides with the caret while typed; `Secret`, for a key or a password, shows a star per character, also while
+  typed, and is not copied to the clipboard, but is kept as plain text like the other values). `SubGroup` puts a setting under a sub-group header of that name (its
   own fold, at its first setting's place); `VisibleWhen` names a public `bool` property of the same object and hides the setting while it is false,
   so a switch can hide its dependents (the page reads it every frame; a throw from it is logged and the setting stays shown). Both are optional; a
-  `VisibleWhen` that is not such a property refuses the mod; a game older than both fails reading the attribute, so
-  a mod using them sets `gameVersion`. Another type, a number without a range, a list whose value is not one of its options, a
+  `VisibleWhen` that is not such a property refuses the mod; `Secret` on anything but a free text refuses it too. A game older than
+  `SubGroup`, `VisibleWhen` or `Secret` fails reading the attribute, so a mod using them sets `gameVersion`. Another type, a number without a range, a list whose value is not one of its options, a
   struct (the page would change a copy) or no marked property refuses the mod. The player's values are kept in `meitou.user.json` (`modSettings`: mod
   id, key, invariant text; a default is not kept) and set on the object before `AddSettings` returns, a number clamped to its range, a value that is
   not one of the setting's (or not finite) ignored with a log line; the values the object had are the defaults Reset and Restore defaults put back as
@@ -2180,13 +2192,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   the mod's name, typed text: `b:`, `n:`, `s:`) and written as a code mod's are. `register` takes a list of `{ key, label, hint, type, default,
   min, max, step, options }` (`type`: `boolean`, `number` with `min` below `max`, `string`, or `choice` with 1 to 32 `options`; at most 64) and
   shows them as the mod's group on the Mods page, after the code mods' (`ModSetting` with a getter and setter in place of a property: no
-  `VisibleWhen`, `SubGroup`, `Tab` or `Look`); a declared key is set as its row sets it (a number clamped and snapped). It answers `true` or
+  `VisibleWhen`, `SubGroup`, `Tab`, `Look` or `Secret`); a declared key is set as its row sets it (a number clamped and snapped). It answers `true` or
   `false` and why; a second call (a hot reload) replaces the group, keeping the values. `get` of a declared key gives its value; of another, the
   kept value or `default`. Also `camera.worldToScreen(x, y, z)` (viewport pixels and whether the point is on screen; nil without a camera or
   behind it) and `input.isKeyDown(name)` (a `Key` name such as `LeftShift`, held at the host's last frame, read-only; false for another name or
   while a text box or the console has the keyboard). None of them touches the simulation. The scripts run in the world's tick
   ([Lua in the tick](simulation.md#lua-in-the-tick)): the store keeps the values under a lock and copies changes into the config on the
   interface's thread each frame and before the settings are saved. Engine API, not in KenshiLua.
+- **Lua bare locals:** MoonSharp 3.0.0-beta.1 (moonsharp-devs/moonsharp#263) starts a bare `local x` inside a generic `for ... in` loop with the
+  loop's hidden iterator values, not `nil`. Every Lua chunk the host loads (scripts, `require`d modules, the `meitou.ui` prelude) goes through
+  `LuaLocalInitializer` first, which gives each bare `local` outside strings and comments an explicit `= nil`: line numbers stay, error columns
+  on such a line shift. **Verified** by `KenshiLuaTests.BareLocalInGenericForLoop_StartsAsNil_AndPreservesStringsAndComments`.
 - **Feature rows:** `Header = true` on a `bool` or a list with a `SubGroup` makes it that sub-group's header row
   (`ModSettingsRows.AddModSubGroup`): its label, hint and control on the header's line and the sub-group's other settings folded under it,
   as a feature's switch on the game's own pages; no arrow while nothing under it is visible (a `VisibleWhen` on the others hides them while
@@ -2869,12 +2885,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   chair or throne, of any faction. `CanSit(world, slot, seat)` gives the same answer without starting anything; it changes nothing in the world
   and logs nothing, so a mod picks a free seat with it. `SeatAnswer`: `Seated`; `NotASeat` (also a destroyed seat, a null or empty id);
   `Taken` (someone rests on it, the AI's sitters included but not a member of an AI-run squad living in an outpost, who gives the seat up, or another
-  character is on an operate task for it, walking there included: one sitter per seat, whatever its `max operators`); `Unable` (dead, down, carried,
+  character is on an operate task for it, walking there included: one sitter per seat, whatever its `max operators`, unless registered for
+  [furniture use](#furniture-use), where up to `max operators` sit on distinct allowed nodes); `Unable` (dead, down, carried,
   carrying someone, fleeing, in a bed or cage, or not of the human repertoire: animals, crawlers, one staying low); `ShutOut` (at the call, its
   building is shut to the character as to a player character's walk:
   no lock is picked or cut for it, though one whose faction bashes doors may bash its way in; or the character stands in a shut building with no
-  way out; a door locked during the walk is the walk's business). Any answer but `Seated` changes nothing and logs a line naming the row, once
-  per row, seat and answer; a character already on that seat on that row is left as it is. Both run in the serial phases only and throw in a
+  way out; a door locked during the walk is the walk's business). Any answer but `Seated` logs a line naming the row, once per row, seat and
+  answer, and changes nothing, except a `Taken` from `SitOn` when the operate task started but found no node left on a registered seat: the
+  character's previous task has then already ended. A character already on that seat on that row is left as it is. Both run in the serial phases only and throw in a
   parallel one: a mod's serial step or `Inputs`, a chooser goal's `Start`, `IWorldReady`; never a goal's `Desire`, so
   work free seats out in the mod's serial step and keep them in its state. A character in a fight leaves it, as for any start (it may be drawn
   back in at once).
@@ -2901,6 +2919,45 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   answers `NotASeat` (one still at its seat sits at once). Without a call nothing changes; a seat that had no machine gets the one the Use order
   makes (`World.Machines`, hashed; a town seat's is not saved, a built chair's is saved with its building, as the Use order's). Engine API, not
   in the original.
+- <a id="furniture-use"></a>**Furniture use** (`Meitou.Simulation.Production.FurnitureUse`, `FurnitureNode`, `IFurniturePolicy`; `ModContext.SetFurnitureUse`):
+  registers a BUILDING record for multi-user shared furniture across machines, training dummies, seats, and beds. Unregistered records pay one
+  boolean check (`World.Furniture.HasRegistered`) and zero allocations, and behave exactly as vanilla.
+  - `SetFurnitureUse(new FurnitureUse(buildingRecord, [...]) { MinUsers = ..., WaitSeconds = ... })` is called during `Initialize`:
+    `Nodes` gives per-node rules matching the record's `NODE_USE` instances by index (in ordinal instance-id order) or by `FurnitureNode.InstanceId`
+    (resolved at registration against the building's `NODE_USE` instances; unknown or duplicate instance ids throw): `Priority` (lower fills first,
+    ties broken by nearest distance), `Clip` (optional per-node animation clip overriding the functionality's clip), `Private` (true: only members
+    of the building's owning faction may take this node), and `FaceNode` (when false, the default, machine/training operators face the building
+    origin and seat sitters face table-aware seat facing plus `node yaw`; when true, both face the building's physical placement yaw plus `node yaw`,
+    ignoring nearby table attraction on seats). `MinUsers` (default 1) and `WaitSeconds` (default 30 game seconds) apply to
+    operable machines and training dummies only (rejected on seats, beds, turrets, automatic machines, or above `max operators` / node count). Last
+    mod in load order wins per building record (matching FCS load order; replacements are logged); register an `IFurniturePolicy` system to compose
+    rules across mods.
+  - **Node reservation (`World.Furniture`)**: machines, training dummies, seats, and beds share one unified reservation registry. Each user claims an
+    allowed free node when starting to use or entering the piece and keeps it until leaving or losing eligibility (entry gates on orders, jobs,
+    `CanSit` / `SitOn`, implicit sitting, autonomous town sitting across bar relaxation, staying home, sitting around, and reigning, `HomeBedClaims`,
+    `SquadAutonomy`, `AiSystem.LieDown`, and `FindBed` / `EnterBed` / `BedSystem` turn users away cleanly when no allowed node is free). Autonomous
+    townspeople and explicit player/mod sitters share free nodes on the same registered seat; when all nodes on a player-outpost seat are full, any
+    explicit sitter (an order, a job or job-list worker, implicit sitting, `SitOn`) displaces one yielding autonomous player-outpost sitter rather
+    than clearing the whole bench. `IIdleSeatFilter` still applies to
+    autonomous claims alongside `IFurniturePolicy`. After a save load, physically placed users (including resting autonomous sitters) are seeded onto
+    their standing/sitting/lying nodes before walkers claim so slot order never steals an occupied spot.
+  - **Minimum crew and waiting**: on registered machines and training dummies with `MinUsers > 1` (or an `IFurniturePolicy`), arrived non-hauling
+    operators stand at their nodes and wait until the crew is ready (HUD shows `"Waiting for coworkers"` or a policy's `WaitGoal`, work and XP pause
+    with progress kept). Job-list workers give up after `WaitSeconds` and mark the site unreachable for `ConstructionSystem.UnreachableSeconds`;
+    direct player orders keep waiting.
+  - **Synchronized clips**: registered machines, training dummies, seats, and beds keep a shared clip clock (`CharacterCold.OperateClipStart`) across
+    local simulation, dedicated-server animation proxy, and replicas so coworkers, sitters, and bed-sharers stay in step (operators at the clip's own
+    `play speed`, sleepers at the bed's flat rate). `ModClip` still takes precedence.
+  - **Composable policies (`IFurniturePolicy`)**: any system registered via `ModContext.AddSystem` implementing `IFurniturePolicy` participates
+    dynamically across registered furniture (`AllowsNode`, `PriorityOf`, `ClipOf`, `CrewReady`, `WaitGoal`). All policies run in system order with
+    fault isolation (a throwing policy keeps the prior answer, logs once, is disabled from the next tick for that world, and its fault enters the
+    state hash); any refusal in `AllowsNode` or `CrewReady` wins so one mod cannot undo another. `AllowsNode` may run concurrently from parallel AI
+    bed searches, so implementations must be pure reads of tick-settled state.
+  - **Querying active users**: `ProductionSystem.FurnitureUsers(world, siteId, list)` (serial phases only) fills `list` with
+    `FurnitureUser(Character, Node, Arrived)` for every active user of a machine, training dummy, seat (including autonomous sitters on registered
+    shared seats), or bed fixture (`Node` -1 when unregistered).
+  Not saved or hashed: registrations come from mods on startup, and reservations, wait timers, and clip clocks rebuild cleanly after load. Engine
+  API, not in the original.
 - **Autonomous seat reservations** (`Meitou.Simulation.Ai.IIdleSeatFilter`): register the system through `ModContext.AddSystem`.
   `Allows(World, in IdleSeatAsk)` is asked for each chair or throne considered or held by sitting around (275), reigning (255),
   bar relaxation or staying home. `Seat` is the built site's id or the town layout seat id used by `CanSit` / `SitOn` (null for a spot

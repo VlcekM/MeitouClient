@@ -8,8 +8,8 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 5 (DIALOGUE): full-size worn parchment ledger/journal displaying conversation lines and system notices in high-contrast dark,
-/// umber, and ochre inks with automatic scroll-to-latest behavior. While the game plays on a server a switch on top shows the chat's history
-/// (<see cref="MeitouChatHistory"/>) instead.
+/// umber, and ochre inks, following the newest line while scrolled to the end (<see cref="LogScrollFollow"/>). While the game plays on a server a
+/// switch on top shows the chat's history (<see cref="MeitouChatHistory"/>) instead.
 /// </summary>
 internal sealed class OverviewDialogueTab
 {
@@ -36,6 +36,26 @@ internal sealed class OverviewDialogueTab
     bool _showChat;
 
     /// <summary>
+    /// The Dialogue log's scroll well's widget ID.
+    /// </summary>
+    static readonly ulong IdScroll = KitMotion.Id(0x7600u);
+
+    /// <summary>
+    /// Keeps the Dialogue log on its newest line while it is scrolled to the end, and holds the lines in view while it is scrolled back.
+    /// </summary>
+    readonly LogScrollFollow _follow = new();
+
+    /// <summary>
+    /// Each Dialogue log entry's height with the gap under it as last drawn, oldest first.
+    /// </summary>
+    readonly List<float> _entryHeights = [];
+
+    /// <summary>
+    /// <see cref="DialogueLog.Dropped"/> as of the last drawing.
+    /// </summary>
+    long _dropped;
+
+    /// <summary>
     /// Draws the tab inside <paramref name="r"/>: on a server the Dialogue / Chat switch and the view it picks, else the Dialogue log.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
@@ -59,7 +79,7 @@ internal sealed class OverviewDialogueTab
     /// <summary>
     /// Draws the Dialogue log on a full worn-parchment journal sheet inside <paramref name="r"/>.
     /// </summary>
-    static void DrawDialogue(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawDialogue(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, r, 4f);
 
@@ -77,25 +97,50 @@ internal sealed class OverviewDialogueTab
         float lineStep = canvas.Renderer.LineHeight(px) + 2f * s;
         float entryGap = 4f * s;
 
+        float droppedH = DroppedHeight(player.DialogueLog);
         var wrapped = new List<(IReadOnlyList<string> Lines, MessageTone Tone)>(entries.Count);
         float totalH = 0f;
+        _entryHeights.Clear();
         for (int i = 0; i < entries.Count; i++)
         {
             var lines = canvas.Renderer.WrapText(entries[i].Text, innerR.Width, px);
             wrapped.Add((lines, entries[i].Tone));
-            totalH += Math.Max(1, lines.Count) * lineStep + entryGap;
+            _entryHeights.Add(Math.Max(1, lines.Count) * lineStep + entryGap);
+            totalH += _entryHeights[i];
         }
 
-        ulong scrollId = KitMotion.Id(0x7600u);
-        if (player.DialogueLog.ConsumeScrollToLatest())
-            canvas.Input.SetScroll(scrollId, MathF.Max(0f, totalH - innerR.Height));
-
-        float scroll = canvas.Input.Scroll(scrollId, r, totalH, viewHeight: innerR.Height, barPadY: 8f * s, barHitW: 14f * s);
+        _follow.Update(canvas.Input, IdScroll, totalH, innerR.Height, droppedH);
+        float scroll = canvas.Input.Scroll(IdScroll, r, totalH, viewHeight: innerR.Height, barPadY: 8f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
-        float y = innerR.Y - scroll;
-        var sysInk = UiTokens.Hex(0xd4a45a, 1f);
+        DrawEntries(canvas, wrapped, innerR, innerR.Y - scroll, px, lineStep);
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(IdScroll, r, totalH, innerR.Height, insetRight: 4f, padY: 8f);
+    }
 
+    /// <summary>
+    /// The height of the entries <paramref name="log"/> dropped since the last drawing, as they were last drawn.
+    /// </summary>
+    float DroppedHeight(DialogueLog log)
+    {
+        long dropped = log.Dropped - _dropped;
+        _dropped = log.Dropped;
+
+        float height = 0f;
+        for (int i = 0; i < dropped && i < _entryHeights.Count; i++)
+            height += _entryHeights[i];
+
+        return height;
+    }
+
+    /// <summary>
+    /// Draws the <paramref name="wrapped"/> entries that show in <paramref name="innerR"/>, the first one's top at <paramref name="y"/>, each in
+    /// the ink of its tone.
+    /// </summary>
+    void DrawEntries(KitCanvas canvas, List<(IReadOnlyList<string> Lines, MessageTone Tone)> wrapped, UiRect innerR, float y, float px,
+        float lineStep)
+    {
+        var sysInk = UiTokens.Hex(0xd4a45a, 1f);
         for (int i = 0; i < wrapped.Count; i++)
         {
             var (lines, tone) = wrapped[i];
@@ -117,11 +162,8 @@ internal sealed class OverviewDialogueTab
                 }
             }
 
-            y += entryH + entryGap;
+            y += _entryHeights[i];
         }
-
-        canvas.Renderer.PopClip();
-        canvas.Scrollbar(scrollId, r, totalH, innerR.Height, insetRight: 4f, padY: 8f);
     }
 
     #endregion

@@ -239,29 +239,29 @@ static class MeitouShadowShaders
             return mix(1.0, lit / 8.0, w);
         }
 
-        // The first cascade whose slice and box hold the point, blended into the next over the last part of its slice; 1 in none.
+        // The first cascade whose slice and box hold the point, blended into the next over the last part of its slice; 1 in none. One call of
+        // msCascade serves both reads (the next cascade's on the following step): a second call site made the NVIDIA driver compile the
+        // filter once more per kenshiShadow call (docs/renderer-native.md "Pipeline creation time").
         float msCascades(vec3 world, float depth, vec3 ng, vec3 nl, float noise)
         {
-            int count = int(uShadowForward.w);
-            for (int c = 0; c < {{ShadowSettings.MaxCascades}}; c++)
+            int count = min(int(uShadowForward.w), {{ShadowSettings.MaxCascades}});
+            float s = 1.0, b = 0.0;
+            bool blending = false;
+            for (int c = 0; c < count; c++)
             {
-                if (c >= count || depth > uMsSlice[c].y) continue;
-                float s = msCascade(c, world, ng, nl, noise);
-                if (s < 0.0) continue;   // not in this box: the next, coarser cascade
+                if (!blending && depth > uMsSlice[c].y) continue;
+                float v = msCascade(c, world, ng, nl, noise);
+                if (blending) return v >= 0.0 ? mix(s, v, b) : s;
+                if (v < 0.0) continue;   // not in this box: the next, coarser cascade
+                s = v;
                 // Over the last part of the slice the next cascade is blended in (it covers that band too): no seam.
-                if (c + 1 < count)
-                {
-                    float band = uMsSlice[c + 1].x;
-                    float b = clamp((depth - band) / max(uMsSlice[c].y - band, 1e-3), 0.0, 1.0);
-                    if (b > 0.0)
-                    {
-                        float s2 = msCascade(c + 1, world, ng, nl, noise);
-                        if (s2 >= 0.0) s = mix(s, s2, b);
-                    }
-                }
-                return s;
+                if (c + 1 >= count) return s;
+                float band = uMsSlice[c + 1].x;
+                b = clamp((depth - band) / max(uMsSlice[c].y - band, 1e-3), 0.0, 1.0);
+                if (b <= 0.0) return s;
+                blending = true;
             }
-            return 1.0;
+            return s;
         }
 
         float kenshiShadowMeitou(vec3 world, vec3 n)

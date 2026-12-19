@@ -1,11 +1,13 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Meitou.Game.Rendering.Gi;
 
 /// <summary>
 /// What stands still in the traced scene, for the sun map's cache (<see cref="TracedSunCache"/>): per still solid a key (its structure, its placement
-/// and what its records give the sun's rays) with the sphere it fits in, compared with the last update's. The spheres of those that came, went or
-/// changed wait in <see cref="Pending"/> until the cache marks the texels whose rays cross them. Render thread.
+/// and what its records give the sun's rays) with the sphere it fits in, compared with the last update's. Objects are compared every frame
+/// (<see cref="Note"/> / <see cref="Finish"/>), while the large static foliage block is compared only on frames its stamp changes
+/// (<see cref="UpdateFoliage"/> / <see cref="ClearFoliage"/>). Render thread.
 /// </summary>
 sealed class TracedSunChanges
 {
@@ -33,30 +35,99 @@ sealed class TracedSunChanges
     public bool Overflow { get; private set; }
 
     /// <summary>
-    /// This update's still solids and the last's: key and sphere, in the order the scene took them.
+    /// This update's still objects and the last's: key and sphere, in the order the scene took them.
     /// </summary>
     List<(ulong Key, Vector4 Sphere)> _current = [], _last = [];
 
     /// <summary>
-    /// The keys of one list, to compare the two as sets.
+    /// Last committed foliage block's keys and spheres, retained across frames so unchanged foliage performs zero work.
     /// </summary>
-    readonly HashSet<ulong> _keys = [];
+    ulong[] _lastFoliageKeys = [];
+
+    /// <summary>
+    /// See <see cref="_lastFoliageKeys"/>.
+    /// </summary>
+    Vector4[] _lastFoliageSpheres = [];
+
+    /// <summary>
+    /// Active count in <see cref="_lastFoliageKeys"/> and <see cref="_lastFoliageSpheres"/>.
+    /// </summary>
+    int _lastFoliageCount;
+
+    /// <summary>
+    /// Reusable flat open-addressed power-of-two hash table for set diffs with O(1) stamp clearing.
+    /// </summary>
+    ulong[] _setKeys = [];
+
+    /// <summary>
+    /// Generation stamp per slot of <see cref="_setKeys"/> matching <see cref="_setGen"/> when occupied.
+    /// </summary>
+    int[] _setStamps = [];
+
+    /// <summary>
+    /// Current generation stamp in <see cref="_setStamps"/>.
+    /// </summary>
+    int _setGen;
 
     #endregion
 
     #region Update
 
     /// <summary>
-    /// A still solid of this update: its <paramref name="key"/> (<see cref="Key"/>) and the sphere it fits in, world units.
+    /// A still object of this update: its <paramref name="key"/> (<see cref="Key"/>) and the sphere it fits in, world units.
     /// </summary>
     public void Note(ulong key, Vector3 centre, float radius) => _current.Add((key, new Vector4(centre, radius)));
 
     /// <summary>
-    /// Ends the update: the spheres of the solids that differ from the last update's into <see cref="Pending"/>.
+    /// Diffs a freshly rebuilt or shifted foliage block against the previously committed foliage block and stores the new snapshot.
+    /// Call only when the foliage block's version, origin or texture stamp changed.
+    /// </summary>
+    public void UpdateFoliage(ReadOnlySpan<ulong> keys, ReadOnlySpan<Vector4> spheres)
+    {
+        int n = keys.Length;
+        var lastKeys = _lastFoliageKeys.AsSpan(0, _lastFoliageCount);
+        var lastSpheres = _lastFoliageSpheres.AsSpan(0, _lastFoliageCount);
+
+        if (!Overflow)
+        {
+            if (!CompareFoliagePlaces(keys, spheres, lastKeys, lastSpheres))
+            {
+                AddMissingFoliage(keys, spheres, lastKeys);
+                if (!Overflow) AddMissingFoliage(lastKeys, lastSpheres, keys);
+            }
+        }
+
+        if (_lastFoliageKeys.Length < n)
+        {
+            int cap = Math.Max(n, 4096);
+            _lastFoliageKeys = new ulong[cap];
+            _lastFoliageSpheres = new Vector4[cap];
+        }
+        keys.CopyTo(_lastFoliageKeys);
+        spheres.CopyTo(_lastFoliageSpheres);
+        _lastFoliageCount = n;
+    }
+
+    /// <summary>
+    /// Clears the committed foliage block when foliage leaves the traced scene, noting every previously held foliage sphere as gone.
+    /// </summary>
+    public void ClearFoliage()
+    {
+        if (_lastFoliageCount == 0) return;
+
+        if (!Overflow)
+        {
+            for (int i = 0; i < _lastFoliageCount && !Overflow; i++) Add(_lastFoliageSpheres[i]);
+        }
+        _lastFoliageCount = 0;
+    }
+
+    /// <summary>
+    /// Ends the update: the spheres of the objects that differ from the last update's into <see cref="Pending"/>.
     /// </summary>
     public void Finish()
     {
-        if (!ComparePlaces()) CompareSets();
+        if (!Overflow && !ComparePlaces()) CompareSets();
         (_current, _last) = (_last, _current);
         _current.Clear();
     }
@@ -71,36 +142,129 @@ sealed class TracedSunChanges
     }
 
     /// <summary>
-    /// The lists compared place by place when few places differ (the usual case: the scene takes its solids in the same order): a key at a place
-    /// that holds the same key in both lists was there before and still is, so the other places name every solid that came or went (and maybe
-    /// some that only moved in the list). False when too many differ.
+    /// Ensures the flat open-addressed table has power-of-two capacity at least <c>2 * count</c> and advances <see cref="_setGen"/> in O(1).
+    /// </summary>
+    (int Mask, int Shift, int Gen) BeginSet(int count)
+    {
+        int need = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(count * 2 + 1, 64));
+        if (_setKeys.Length < need)
+        {
+            _setKeys = new ulong[need];
+            _setStamps = new int[need];
+            _setGen = 1;
+        }
+        else if (++_setGen == 0)
+        {
+            Array.Clear(_setStamps);
+            _setGen = 1;
+        }
+        int mask = _setKeys.Length - 1;
+        int shift = 64 - BitOperations.Log2((uint)_setKeys.Length);
+        return (mask, shift, _setGen);
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="key"/> into the open-addressed table.
+    /// </summary>
+    void SetInsert(ulong key, int mask, int shift, int gen)
+    {
+        int slot = (int)((key * 0x9E3779B97F4A7C15UL) >> shift);
+        var keys = _setKeys;
+        var stamps = _setStamps;
+        while (stamps[slot] == gen)
+        {
+            if (keys[slot] == key) return;
+            slot = (slot + 1) & mask;
+        }
+        stamps[slot] = gen;
+        keys[slot] = key;
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="key"/> is present in the open-addressed table.
+    /// </summary>
+    bool SetContains(ulong key, int mask, int shift, int gen)
+    {
+        int slot = (int)((key * 0x9E3779B97F4A7C15UL) >> shift);
+        var keys = _setKeys;
+        var stamps = _setStamps;
+        while (stamps[slot] == gen)
+        {
+            if (keys[slot] == key) return true;
+            slot = (slot + 1) & mask;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Compares two foliage key spans place-by-place when few entries differ; returns false when set comparison is needed.
+    /// </summary>
+    bool CompareFoliagePlaces(ReadOnlySpan<ulong> curKeys, ReadOnlySpan<Vector4> curSpheres, ReadOnlySpan<ulong> lastKeys,
+        ReadOnlySpan<Vector4> lastSpheres)
+    {
+        int common = Math.Min(curKeys.Length, lastKeys.Length);
+        int differing = Math.Max(curKeys.Length, lastKeys.Length) - common;
+        for (int i = 0; i < common && differing <= PlaceLimit; i++)
+            if (curKeys[i] != lastKeys[i]) differing++;
+        if (differing > PlaceLimit) return false;
+
+        int max = Math.Max(curKeys.Length, lastKeys.Length);
+        for (int i = 0; i < max && !Overflow; i++)
+        {
+            bool inCur = i < curKeys.Length, inLast = i < lastKeys.Length;
+            if (inCur && inLast && curKeys[i] == lastKeys[i]) continue;
+
+            if (inCur) Add(curSpheres[i]);
+            if (inLast) Add(lastSpheres[i]);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Notes spheres from <paramref name="fromKeys"/>/<paramref name="fromSpheres"/> absent from <paramref name="otherKeys"/>.
+    /// </summary>
+    void AddMissingFoliage(ReadOnlySpan<ulong> fromKeys, ReadOnlySpan<Vector4> fromSpheres, ReadOnlySpan<ulong> otherKeys)
+    {
+        if (fromKeys.IsEmpty) return;
+
+        var (mask, shift, gen) = BeginSet(otherKeys.Length);
+        for (int i = 0; i < otherKeys.Length; i++) SetInsert(otherKeys[i], mask, shift, gen);
+        for (int i = 0; i < fromKeys.Length && !Overflow; i++)
+            if (!SetContains(fromKeys[i], mask, shift, gen)) Add(fromSpheres[i]);
+    }
+
+    /// <summary>
+    /// The object lists compared place by place when few places differ. False when too many differ.
     /// </summary>
     bool ComparePlaces()
     {
-        int common = Math.Min(_current.Count, _last.Count), differing = Math.Max(_current.Count, _last.Count) - common;
+        var cur = CollectionsMarshal.AsSpan(_current);
+        var last = CollectionsMarshal.AsSpan(_last);
+        int common = Math.Min(cur.Length, last.Length), differing = Math.Max(cur.Length, last.Length) - common;
         for (int i = 0; i < common && differing <= PlaceLimit; i++)
-            if (_current[i].Key != _last[i].Key) differing++;
+            if (cur[i].Key != last[i].Key) differing++;
         if (differing > PlaceLimit) return false;
 
-        for (int i = 0; i < Math.Max(_current.Count, _last.Count); i++)
+        int max = Math.Max(cur.Length, last.Length);
+        for (int i = 0; i < max && !Overflow; i++)
         {
-            bool inCurrent = i < _current.Count, inLast = i < _last.Count;
-            if (inCurrent && inLast && _current[i].Key == _last[i].Key) continue;
+            bool inCurrent = i < cur.Length, inLast = i < last.Length;
+            if (inCurrent && inLast && cur[i].Key == last[i].Key) continue;
 
-            if (inCurrent) Add(_current[i].Sphere);
-            if (inLast) Add(_last[i].Sphere);
+            if (inCurrent) Add(cur[i].Sphere);
+            if (inLast) Add(last[i].Sphere);
         }
 
         return true;
     }
 
     /// <summary>
-    /// The lists compared as sets: the solids of each that the other lacks.
+    /// The object lists compared as sets: the solids of each that the other lacks.
     /// </summary>
     void CompareSets()
     {
         AddMissing(_current, _last);
-        AddMissing(_last, _current);
+        if (!Overflow) AddMissing(_last, _current);
     }
 
     /// <summary>
@@ -108,10 +272,12 @@ sealed class TracedSunChanges
     /// </summary>
     void AddMissing(List<(ulong Key, Vector4 Sphere)> from, List<(ulong Key, Vector4 Sphere)> other)
     {
-        _keys.Clear();
-        foreach (var (key, _) in other) _keys.Add(key);
-        foreach (var (key, sphere) in from)
-            if (!_keys.Contains(key)) Add(sphere);
+        var fromSpan = CollectionsMarshal.AsSpan(from);
+        var otherSpan = CollectionsMarshal.AsSpan(other);
+        var (mask, shift, gen) = BeginSet(otherSpan.Length);
+        for (int i = 0; i < otherSpan.Length; i++) SetInsert(otherSpan[i].Key, mask, shift, gen);
+        for (int i = 0; i < fromSpan.Length && !Overflow; i++)
+            if (!SetContains(fromSpan[i].Key, mask, shift, gen)) Add(fromSpan[i].Sphere);
     }
 
     /// <summary>

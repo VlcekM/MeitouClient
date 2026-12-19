@@ -326,14 +326,17 @@ sealed class LookPresets(SettingsMenu menu)
     /// </summary>
     static string ToggleRole(string label) => label switch
     {
-        "Interior lamps" or "Lamp warmth" => "Advanced",
+        "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
         "Anti-aliasing" or "Weather particles" => "Hidden",
-        "Shadows" or "Indirect light" or "Indoor GI" or "Ambient occlusion" or "Light shafts" or "Planetshine" => "Light",
-        "Haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust" => "Sky",
+        "Shadows" or "Indirect light" or "Indoor GI" or "Ambient occlusion" or "Light shafts" or "Planetshine" or "PBR highlights"
+            or "Linear lighting" or "Light through grass" or "Fires by day" => "Light",
+        "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust"
+            => "Sky",
         "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" or WorldFrame.BloomSwitch
             or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch
             or WorldFrame.LetterboxSwitch => "Colour",
-        "Water" => "Water",
+        "Water" or "Water surface shadows" or "Physical water shading" or "Clouds in water reflections"
+            or "Optical wave caustics" or "Water algae and scum" or "Underwater view" => "Water",
         "Skin" => "Skin",
         "Draw distances" or "Foliage ranges" or "Far impostors" => "Distances",
         _ => "Detail",
@@ -399,18 +402,20 @@ sealed class LookPresets(SettingsMenu menu)
             or "Hybrid GI" or WorldFrame.GiCacheSwitch or WorldFrame.TracedGrassSwitch or WorldFrame.SunShadowsChoice
             or WorldFrame.WaterReflectionSlider or "Ground parallax" or "Render scale (upscaler)" => "High impact",
         "Ambient occlusion" or "Ground-truth occlusion" or WorldFrame.GtaoQualitySlider or "Light shafts" or "Water" or "Clouds" or "Cloud shadows"
-            or "Ground trails" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
+            or "Ground trails" or "Ground blend" or "Ground displacement (tessellation)" or "Ground parallax distance (m)"
             or WorldFrame.ShadowDistanceSlider or WorldFrame.ShadowMapSlider or "Shadow filter 0-2 (Meitou; 0 low-end)" or "Blood on surfaces"
             or "Moving shadows"
             or "Bloody footprints" or "Blood on weapons and gear" or "Water beads" or "Metal on buildings" or "Metal on characters"
-            or "Skin sheen and glow" or "Eye catchlights" or "Anti-aliasing: 0 off 1 FXAA 2 SMAA 3 TAA 4 FSR 5 DLSS" or "Draw distances"
+            or "Fires by day" or "Skin sheen and glow" or "Eye catchlights" or "Anti-aliasing: 0 off 1 FXAA 2 SMAA 3 TAA 4 FSR 5 DLSS" or "Draw distances"
             or WorldFrame.DepthOfFieldSwitch => "Medium impact",
         "Night air" or "Night sky" or "Skin" or "Rock smoothing (tessellation)" or "Cloud shadows in fog" or "Bloom strength (0 = game)" or "Lit dust"
             or WorldFrame.BloomSwitch or "Heat haze" or "Blood cells" or WorldFrame.BloodDrawsSlider or "Item icons" or "Fog" or "Bolt tracers"
-            or "Water contact foam, wakes and ripples" or "Light shafts air (0 = none)" or WorldFrame.ShaftQualitySlider
+            or "Water contact foam, wakes and ripples" or "Water surface shadows" or "Physical water shading"
+            or "Clouds in water reflections" or "Optical wave caustics" or "Water algae and scum" or "Underwater view"
+            or "Light shafts air (0 = none)" or WorldFrame.ShaftQualitySlider
             or WorldFrame.SmaaQualitySlider or WorldFrame.GiRaysSwitch or WorldFrame.ShadowCascadesSlider or "Reflection range x (game 0.6)"
             or WorldFrame.ReflectionSamplesSlider or "Hair highlights" or "Cloth sheen"
-            or "Lamp warmth" or "Soft grazing sun" or "Contact shadows" or "Glass bottles" or "Haze" or "Advanced materials" or "Mesh welding"
+            or "Lamp warmth" or "Soft grazing sun" or "Contact shadows" or "Glass bottles" or "Haze" or "Volumetric haze" or "Advanced materials" or "Mesh welding"
             or WorldFrame.FilteringSlider or WorldFrame.ObjectDistanceSlider or "Foliage draw distance x" or "Grass draw distance x"
             or "Large foliage range (F6 Meitou)" or "Medium foliage range" or "Small foliage range" or "Landmark distance (Meitou)"
             or "Distant towns (zones)" or "Object LOD distance x" or "Foliage LOD distance x (lod Meitou)" or WorldFrame.TerrainErrorSlider
@@ -419,7 +424,8 @@ sealed class LookPresets(SettingsMenu menu)
             or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch or WorldFrame.VignetteStrengthSlider or WorldFrame.GrainStrengthSlider
             or WorldFrame.LetterboxSwitch or WorldFrame.LetterboxAspectSlider
             or "High Altitude Clouds" => "Low impact",
-        "Far impostors" or "Foliage levels" or "Character levels" or "Weather particles" or "Shadows" => "Faster with Meitou",
+        "Far impostors" or "Foliage levels" or "Character levels" or "Weather particles" or "Shadows"
+            or "People in closed buildings" => "Faster with Meitou",
         _ when label == WorldFrame.ParticleSliders[0] || label == WorldFrame.ParticleSliders[1] => "Low impact",
         _ when IsLook(label, false) || IsLook(label, true) => "No impact",
         _ => null,

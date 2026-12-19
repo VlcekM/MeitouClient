@@ -890,6 +890,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public DrawAnchor? Anchor { get; internal set; }
     /// <summary>
+    /// Display-only world root pose set by an active <see cref="Carriers.ModClip.Drawn"/>; null: drawn at <see cref="Position"/>. Does not change
+    /// simulation position or <see cref="Position"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Carriers.ModClipPose? DrawnPose { get; internal set; }
+    /// <summary>
     /// The rigid meshes code mods hang on its bones (<see cref="CharacterCold.BoneMeshes"/>); empty: none.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -1969,7 +1975,27 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<Trading.MarketOutpostListing> MarketListings { get; init; } = [];
     /// <summary>
-    /// Custom user map pins visible to this seat (<see cref="Player.MapPin"/>), filtered by private/faction/allies scope.
+    /// Active temporary coalitions in the world (<see cref="Factions.CoalitionView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.CoalitionView> Coalitions { get; init; } = [];
+    /// <summary>
+    /// Active N-to-N wars in the world (<see cref="Factions.ActiveWarView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.ActiveWarView> ActiveWars { get; init; } = [];
+    /// <summary>
+    /// Live world map character pins of coalition mates and permanent allied factions (<see cref="Factions.AllyMapPip"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Factions.AllyMapPip> CoalitionMapPips { get; init; } = [];
+    /// <summary>
+    /// Live tactical pings visible to the viewer's faction, coalition mates, and permanent allies (<see cref="Factions.TacticalPingView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Factions.TacticalPingView> ActivePings { get; init; } = [];
+    /// <summary>
+    /// Custom user map pins visible to this seat (<see cref="Player.MapPin"/>), filtered by private/faction/allies/coalition scope.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public IReadOnlyList<Player.MapPin> MapPins { get; init; } = [];
@@ -2016,6 +2042,8 @@ public sealed record WorldSnapshot(
             TutorialFacts = faction.TutorialFacts,
             SeatSelections = faction.SeatSelections,
             MarketListings = faction.MarketListings,
+            CoalitionMapPips = faction.CoalitionMapPips,
+            ActivePings = faction.ActivePings,
             Viewer = seat.Viewer,
             ArrivalResult = seat.ArrivalResult,
             PointedVerbs = seat.PointedVerbs,

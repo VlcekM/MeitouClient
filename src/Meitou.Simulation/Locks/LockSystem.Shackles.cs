@@ -67,6 +67,11 @@ public sealed partial class LockSystem
     /// </summary>
     public const float ShackleReach = 25;
     /// <summary>
+    /// The height within which a caged worker reaches another wearer: <c>AI::isWithinChoppingRange</c>'s 35 for a character on the same floor
+    /// (<c>FUN_14059c6d0</c>, <b>Verified</b>); engine stand-in for the floor number, as a storey is about 66 high.
+    /// </summary>
+    const float WearerHeight = 35;
+    /// <summary>
     /// Dialogue events 13 (EV_UNLOCK_MY_CAGE_OR_SHACKLES) and 46 (EV_PRISONER_FREE_TO_GO).
     /// </summary>
     const int UnlockMyCageOrShackles = 13, UnlockMyCageAttempt = 14, PrisonerFreeToGo = 46;
@@ -114,7 +119,8 @@ public sealed partial class LockSystem
     public static bool IsShackles(Items.ItemInstance? item) => item?.Lock is not null;
 
     /// <summary>
-    /// The shackle order: the first named player character able to works on the wearer's shackles (from a cage only its own; cutting needs a tool).
+    /// The shackle order: the first named player character able to works on the wearer's shackles (a caged one its own, or another wearer's in its
+    /// reach, <see cref="PrisonerReachesWearer"/>; cutting needs a tool). The wearer and a prisoner work where they stand, anyone else walks there.
     /// </summary>
     void ShackleInput(World world, ShackleOrder order)
     {
@@ -126,7 +132,8 @@ public sealed partial class LockSystem
                     || !c.CarriedBy.IsNone)
                 continue;
 
-            if (c.IsImprisoned && id != order.Wearer) continue;   // from a cage only its own
+            bool other = id != order.Wearer;
+            if (other && c.IsImprisoned && !PrisonerReachesWearer(world, s, w)) continue;
             if (!TaskStart.Eligible(world, c, RowOf(order.Work))) continue;
             if (order.Work == ShackleWork.Cut && Lockpicking.BestTool(c) is null)
             {
@@ -134,10 +141,28 @@ public sealed partial class LockSystem
                 continue;
             }
 
-            StartWork(world, s, id != order.Wearer ? CharacterTask.GoTo : CharacterTask.Idle, RowOf(order.Work), null, order.Wearer, order.Work,
-                    order.Queued);
+            var task = other && !c.IsImprisoned ? CharacterTask.GoTo : CharacterTask.Idle;
+            StartWork(world, s, task, RowOf(order.Work), null, order.Wearer, order.Work, order.Queued);
             break;
         }
+    }
+
+    /// <summary>
+    /// Whether the prisoner in <paramref name="prisoner"/> reaches the wearer in <paramref name="wearer"/> to work its shackles where it stands: rows
+    /// 201, 185 and 186 are in the imprisoned and chained repertoire, and their <c>isAtLocation</c> on a character holds for one not moving within
+    /// <see cref="CharacterFacts.ReachTo"/> (<c>AI::isWithinChoppingRange</c> <c>FUN_14059c6d0</c>, <b>Verified</b>), on its floor (the same floor
+    /// number, or within <see cref="WearerHeight"/>); no walk brings it nearer (#1594). <b>Verified</b> (#2889, the original 1.0.65 through the
+    /// harness): a character caged in Heft's police station picked the shackles of the prisoner in the next cage, about 18 away, and got no plan for
+    /// those of one about 57 away. Both stand on the floor under their own cage (<see cref="HeldFloor"/>).
+    /// </summary>
+    static bool PrisonerReachesWearer(World world, int prisoner, int wearer)
+    {
+        var table = world.Characters;
+        var at = HeldFloor(world, table.Cold(prisoner)!, table.Next[prisoner].Position);
+        var target = table.Cold(wearer)!;
+        var to = target.IsImprisoned ? HeldFloor(world, target, table.Next[wearer].Position) : table.Next[wearer].Position;
+
+        return Vector2.Distance(Flat(at), Flat(to)) < CharacterFacts.ReachTo(target, stopped: true) && MathF.Abs(at.Y - to.Y) < WearerHeight;
     }
 
     /// <summary>
@@ -240,7 +265,8 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Once a slow tick: each worker in reach of its wearer works the shackles; one out of reach walks on (a wearer that moved is followed).
+    /// Once a slow tick: each worker in reach of its wearer works the shackles; one out of reach walks on (a wearer that moved is followed), a
+    /// caged one gives up.
     /// </summary>
     void ShackleWorkers(World world)
     {
@@ -259,7 +285,13 @@ public sealed partial class LockSystem
                 continue;
             }
 
-            if (w != s)
+            if (w != s && c.IsImprisoned && !PrisonerReachesWearer(world, s, w))
+            {
+                c.Shackles = null;
+                continue;
+            }
+
+            if (w != s && !c.IsImprisoned)
             {
                 float d = Vector2.Distance(Flat(next[s].Position), Flat(next[w].Position));
                 if (d > ShackleReach)

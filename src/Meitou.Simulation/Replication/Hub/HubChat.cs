@@ -51,7 +51,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         }
 
         var speaker = Speaker(world, seat);
-        if (Refusal(identity, channel, text, line, speaker) is { } refused)
+        if (Refusal(world, seat, identity, channel, text, line, speaker) is { } refused)
         {
             Refuse(client, refused);
             return;
@@ -129,11 +129,12 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// Why a message is refused: not a channel or no text (too long before it was cleaned), a muted sender, a Local message without a speaker, the rate
     /// spent; null when it goes out (which spends the rate).
     /// </summary>
-    ChatRefusal? Refusal(string identity, ChatChannel channel, string text, string line, CharacterSnapshot? speaker)
+    ChatRefusal? Refusal(World world, PlayerSeat seat, string identity, ChatChannel channel, string text, string line, CharacterSnapshot? speaker)
     {
         if (!Enum.IsDefined(channel) || line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return ChatRefusal.BadText;
         if (moderation.IsMuted(identity)) return ChatRefusal.Muted;
         if (channel == ChatChannel.Local && speaker is null) return ChatRefusal.NoSpeaker;
+        if (channel == ChatChannel.Coalition && world.Players.Coalitions.OfFaction(seat.Faction.Index) is null) return ChatRefusal.NoCoalition;
 
         return TakeRate(identity) ? null : ChatRefusal.TooFast;
     }
@@ -180,9 +181,21 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         return channel switch
         {
             ChatChannel.Faction => [.. seated.Where(c => c.Seat!.Faction.Index == seat.Faction.Index)],
+            ChatChannel.Coalition => CoalitionAudience(world, seat, seated),
             ChatChannel.Local => LocalAudience(world, speaker!, seated),
             _ => [.. seated],
         };
+    }
+
+    /// <summary>
+    /// The clients of <paramref name="seated"/> whose faction belongs to the same coalition as <paramref name="seat"/>.
+    /// </summary>
+    static List<HubClient> CoalitionAudience(World world, PlayerSeat seat, IEnumerable<HubClient> seated)
+    {
+        var coalition = world.Players.Coalitions.OfFaction(seat.Faction.Index);
+        if (coalition is null) return [];
+
+        return [.. seated.Where(c => coalition.Contains(c.Seat!.Faction.Index))];
     }
 
     /// <summary>

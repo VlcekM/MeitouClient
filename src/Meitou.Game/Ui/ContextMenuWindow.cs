@@ -368,14 +368,21 @@ sealed class ContextMenuWindow(PlayerInterface player)
             return verbs;
         }
 
+        bool npcLeading = selection.Count > 0
+            && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == selection[0]) is { IsPlayer: false } npcLead
+            && npcLead.Faction != target.Faction;
+
         if (target.Prison is { } prison) PrisonerVerbs(verbs, target, prison, selection, down);
-        else if (player.IsViewers(target)) OwnCharacterVerbs(verbs, target, selection, down, carriers.Length < selection.Count);
+        else if (player.IsViewers(target) && !npcLeading) OwnCharacterVerbs(verbs, target, selection, down, carriers.Length < selection.Count);
         else
         {
             OtherCharacterVerbs(verbs, target, selection, down);
             // Meitou only: another player's character offers to invite its player to the viewer's faction, or to pick them up by consent.
-            verbs.AddRange(player.FactionWindow.Clans.InviteVerbs(target));
-            if (OfferPickUpVerb(target) is { } offer) verbs.Add(offer);
+            if (!player.IsViewers(target))
+            {
+                verbs.AddRange(player.FactionWindow.Clans.InviteVerbs(target));
+                if (OfferPickUpVerb(target) is { } offer) verbs.Add(offer);
+            }
         }
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));

@@ -319,8 +319,19 @@ neck height, `robot.mesh` a 5 triangle one; Skeleton MkII and Log Head none (the
 
 The head falls (`Decapitation`, drawing only): when the renderer last drew the character with its head and it is now listed headless, the old look's
 `SeveredHead` (the body's head vertices only, instance flag 29, with hair, beard, hat and its own cap over the rim of its all-head triangles) keeps that frame's bones,
-taken at the cut (`CharacterRenderer.HoldPose`), turns about the head bone and drops (gravity 98.1, as the limbs) 3 to 7 units aside, thrown with the downing blow's ragdoll speed (with "Advanced ragdolls"; `CharacterSnapshot.Knockdown`, [ragdolls](ragdolls.md#initial-state); it then drifts and tumbles that way, spinning 0.1 rad/s faster per unit/s), its clock starting once its look
-is drawn. It moves as a ball over a height (`Decapitation.Step`, steps of 1/120 s): a landing faster than 6 units/s throws it back up with 0.32 of its speed, takes 0.3 of its speed across the ground and half its tumble; on the ground it rolls the way it goes, turning by the ground it covers, slowing by 28 units/s2 until it rests under 0.4 units/s. Its floor is 1.3 above the walkable ground (sandbox floor, terrain, building floor) or a body lying there (spheres round its bones, as last drawn; not its own
+taken at the cut (`CharacterRenderer.HoldPose`), and is carried by a rigid body of its own (`HeadBody`, steps of 1/120 s, gravity 98.1 as the limbs), its clock starting once its look
+is drawn. The body is an ellipsoid of the head's size, set on the head's bones as last drawn (crown bone, jaw's end): half sizes 0.42 / 0.55 / 0.52 of the height from the head bone to the crown, from ear to
+ear, to the crown and to the face, its middle 0.35 up and 0.04 forward of the head bone (**Observed**: the human male body's head vertices span 0.45 / 0.59 / 0.56 of that height about that middle), its weight a
+little off the middle toward the jaw and the face and up to 0.033 to a side (engine choice: an even ellipsoid can balance on an end). It starts with the downing blow's ragdoll speed (with "Advanced ragdolls";
+`CharacterSnapshot.Knockdown`, [ragdolls](ragdolls.md#initial-state)) plus 3 to 7 units aside over its drop when cut off a standing body (a drop of 15 units, `StandingDrop`; the share of that reach its own drop
+is of 15 when cut lower, so a head cut on a block drops by it), tumbling over the way it flies at 2.5 to 5.5 rad/s (0.1 more per unit/s) about an axis up to 24 degrees off. Where it touches, the speed into the surface
+is taken (a landing faster than 12 units/s gives 0.12 of it back), friction 0.7 takes the slide at the contact point, and it loses spin at 4 and speed at 3 per second, a lying head 0.3 of gravity off both each second besides (it holds on a slope up to about 15 degrees); a slow head perched on an end or on its face (its weight more than 1.1 times as far from the surface as it can be) is turned
+the way that lets it down at 25 rad/s2, and it rests once it is under 0.5 units/s and 0.9 rad/s for 0.25 s lying (its weight within 1.1 times
+its lowest: on a side, or tipped toward a cheek), after 1 s slow without lying (wedged), after 2 s under twice those (a head rocking down a gentle
+slope), or after 12 s. **Verified** (`HeadBodyTests`, heads thrown as `Decapitation` throws them from a standing body): on level ground none of
+120 rests on an end or its face or bounces half a unit; on 10 degrees all 20 rest. **Observed** (the same throws, 20 heads per slope): all rest on
+0 to 15 degrees, the slowest 4.3 s after landing; 7 of 20 on 22 degrees and none on 30, which roll on; without the 2 s rule 1 or 2 of 20 crept on
+at 0.2 to 0.6 units/s on 5 and 10 degrees until the 12 s limit stopped them. Its surface is the walkable ground (sandbox floor, terrain with its slope from the heights 0.5 to each side, building floor) or a body lying there (spheres round its bones, as last drawn; not its own
 neck and head, nothing above where it fell from). It is no item and not saved: a load or new game clears the heads (a corpse loaded headless drops none); past the
 dropped-items limit the oldest goes. Both caps are made with each person's body mesh on the loading worker (`CharacterContent.CapMesh`) and uploaded on first use.
 Saved as `meitou decapitated` ([save](../formats/save.md#limbs-medical_state-limbs)).
@@ -935,6 +946,9 @@ Part HP is `HP` to `HP 1` by quality (level x 0.01), rounded to the nearest 5, h
 A race switched in the character creator (`setRace` -> `FUN_14064dd10`, **Verified** by decompile) rebuilds the parts fresh from the new race's
 `combat anatomy` and keeps the 4-slot limb table: a stump or crushed limb stays so, a fitted prosthetic is fitted again; `starting health` is not
 applied again. Meitou: `CharacterEditing.CarryLimbs` (#360, #1491: Rock Bottom's left-arm stump had come back as a healing arm on a skeleton).
+The stats are left as they were: `setRace` (`FUN_1405c93d0`, Character vtable +0x3b8, the editor's only call on a race change) sets the race and
+rebuilds the anatomy, and neither touches the stats object, so no new roll and no new race multipliers (**Verified** by decompile). Meitou keeps
+`cold.Stats` in `CharacterEditing.Remake`, so a custom start's levels survive a race change (#2969).
 
 ### Races
 

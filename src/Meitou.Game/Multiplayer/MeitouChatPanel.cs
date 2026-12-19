@@ -28,9 +28,9 @@ internal sealed class MeitouChatPanel
     const uint ChannelTabIdBase = 0xC4C0u;
 
     /// <summary>
-    /// The ordered channel filter tabs: All (null), then Global, Local, Faction.
+    /// The ordered channel filter tabs: All (null), then Global, Local, Faction, Coalition.
     /// </summary>
-    static readonly ChatChannel?[] ChannelTabs = [null, ChatChannel.Global, ChatChannel.Local, ChatChannel.Faction];
+    static readonly ChatChannel?[] ChannelTabs = [null, ChatChannel.Global, ChatChannel.Local, ChatChannel.Faction, ChatChannel.Coalition];
 
     /// <summary>
     /// Layout in logical pixels: the text size, the padding, the typing well's height and the gap between lines.

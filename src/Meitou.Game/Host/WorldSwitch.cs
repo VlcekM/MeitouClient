@@ -190,6 +190,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FullHaulLoads, (w, on) => w.FullHaulLoads = on);
 
     /// <summary>
+    /// "Workers carry what no storage takes" (<see cref="UserConfig.CarryUnstoredOutput"/>, <see cref="World.CarryUnstoredOutput"/>).
+    /// </summary>
+    internal static readonly WorldSwitch CarryUnstoredOutput = new(c => c.CarryUnstoredOutput, (c, on) => c.CarryUnstoredOutput = on,
+        w => w.CarryUnstoredOutput, (w, on) => w.CarryUnstoredOutput = on);
+
+    /// <summary>
     /// "Copper drills" (<see cref="UserConfig.CopperDrills"/>, <see cref="World.CopperDrills"/>).
     /// </summary>
     internal static readonly WorldSwitch CopperDrills = new(c => c.CopperDrills, (c, on) => c.CopperDrills = on,
@@ -222,7 +228,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
-        CopperDrills, StockBuildings,
+        CarryUnstoredOutput, CopperDrills, StockBuildings,
     ];
 
     /// <summary>

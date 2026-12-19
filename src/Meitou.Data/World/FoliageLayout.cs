@@ -72,7 +72,7 @@ public sealed class FoliageZoneInput
     /// </summary>
     public required FoliageGround Ground { get; init; }
     /// <summary>
-    /// The overlay around the zone; the placer writes grass coverage (R) and grass spots (G) into it.
+    /// The overlay around the zone as its file has it (with the map's paint patches); the placer only reads it.
     /// </summary>
     public required FoliageOverlay Overlay { get; init; }
     /// <summary>
@@ -140,21 +140,19 @@ public static class FoliageLayout
     public static bool IsFarLayer(FoliageLayer layer) => !layer.IsGrass && layer.Visibility >= FoliageVisibility.Far;
 
     /// <summary>
-    /// Whether a mesh layer's placements depend only on its own records, the ground, the roads, the biome map and the towns: none of its meshes
-    /// is <c>limit to grass areas</c>, the only rule that reads what other layers wrote (grass coverage, grass spots; children never test it).
-    /// The layer reseeds its own generator, so such a layer places the same instances whether or not the other layers are placed.
+    /// Whether a layer's placements depend only on its own records, the ground, the overlay file, the roads, the biome map and the towns: every
+    /// mesh layer. The game writes nothing into the overlay while it places (docs/formats/foliage.md, "Overlay"), and a layer reseeds its own
+    /// generator, so a mesh layer places the same instances whether or not the other layers are placed.
     /// </summary>
-    public static bool StandsAlone(FoliageLayer layer) => !layer.IsGrass && layer.Meshes.All(m => !m.Mesh.LimitToGrassAreas);
+    public static bool StandsAlone(FoliageLayer layer) => !layer.IsGrass;
 
     /// <summary>
-    /// Places a zone's foliage. With <paramref name="farOnly"/> only the far layers (<see cref="IsFarLayer"/>) are placed, without the grass
-    /// coverage (the expensive part): exactly the far instances of the full layout, as long as every far layer of the zone
-    /// <see cref="StandsAlone"/>; otherwise the whole zone is placed. <see cref="FoliageZone.Complete"/> says which it was.
+    /// Places a zone's foliage. With <paramref name="farOnly"/> only the far layers (<see cref="IsFarLayer"/>) are placed: exactly the far
+    /// instances of the full layout, as every mesh layer <see cref="StandsAlone"/>. <see cref="FoliageZone.Complete"/> says which it was.
     /// </summary>
     public static FoliageZone Place(FoliageZoneInput input, FoliageCatalog catalog, bool farOnly = false)
     {
         var zone = new FoliageZone { Zone = input.Zone };
-        var overlay = input.Overlay;
         float x0 = input.Ground.X0, z0 = input.Ground.Z0, x1 = x0 + WorldLayout.ZoneSize, z1 = z0 + WorldLayout.ZoneSize;
         bool several = input.Biomes.Count >= 2;
 
@@ -162,18 +160,8 @@ public static class FoliageLayout
         var work = new List<(uint Biome, FoliageLayer Layer)>();
         foreach (uint biome in input.Biomes)
             foreach (var layer in catalog.LayersOf(biome)) work.Add((biome, layer));
-        if (farOnly && work.Any(w => IsFarLayer(w.Layer) && !StandsAlone(w.Layer))) farOnly = false;
         zone.Complete = !farOnly;
         if (farOnly) work = [.. work.Where(w => IsFarLayer(w.Layer))];
-        else
-        {
-            // Grass coverage: R is regenerated from every grass type of every biome in the zone (the larger value wins).
-            overlay.ClearGrass();
-            foreach (uint biome in input.Biomes)
-                foreach (var layer in catalog.LayersOf(biome))
-                    foreach (var (grass, _) in layer.Grass)
-                        Coverage(input, grass, several ? biome : null);
-        }
         work = [.. work.Where(w => w.Layer.IsGrass), .. work.Where(w => !w.Layer.IsGrass)];
 
         var rng = new FoliageRandom(0);
@@ -302,7 +290,6 @@ public static class FoliageLayout
                 Place(c, child, p + dir * (rng.Float(0, r) + child.ChildClusterRadius + mesh.ChildClusterRadius));
             }
         }
-        if (!rejected && mesh.GrassSpot > 0) GrassSpot(input.Overlay, p, mesh.GrassSpot * scale);
         return true;
     }
 
@@ -379,58 +366,6 @@ public static class FoliageLayout
             for (int j = iz0 + 1; j < iz1; j++) if (o.Road(ix0, j) != 0 || o.Road(ix1, j) != 0) return true;
         }
         return false;
-    }
-
-    /// <summary>
-    /// A mesh's <c>grass spot</c>: a disc of grass coverage (G) of radius <c>grass spot × scale</c> around it.
-    /// </summary>
-    static void GrassSpot(FoliageOverlay o, Vector2 p, float r)
-    {
-        int ix0 = o.PixelX(p.X - r), iz0 = o.PixelZ(p.Y - r), ix1 = o.PixelX(p.X + r), iz1 = o.PixelZ(p.Y + r);
-        bool several = ix0 != ix1 || iz0 != iz1;
-        float strength = Math.Clamp(r * 2 / FoliageOverlay.PixelSize, 0.3f, 1f);
-        for (int i = ix0; i <= ix1; i++)
-            for (int j = iz0; j <= iz1; j++)
-            {
-                if (i <= 0 || j <= 0 || i >= FoliageOverlay.TilePixels - 1 || j >= FoliageOverlay.TilePixels - 1) continue;
-                float v = strength;
-                if (several)
-                {
-                    var (cx, cz) = o.PixelCentre(i, j);
-                    float d2 = Vector2.DistanceSquared(new Vector2(cx, cz), p);
-                    v *= 1 - d2 / (r * r) * 0.3f;
-                }
-                o.Set(1, i, j, (byte)(long)(Math.Max(v, 0) * 96));
-            }
-    }
-
-    /// <summary>
-    /// Grass coverage of one GRASS type over the zone's 129² overlay pixels (R, the larger value kept): its noise (and blackout
-    /// noise multiplied in) × 255, faded over 300 units outside its altitude range, 0 on dirt (B above 70), roads (A above 10)
-    /// left untouched. With several biomes only the pixels of <paramref name="biome"/>.
-    /// </summary>
-    static void Coverage(FoliageZoneInput input, FoliageGrass grass, uint? biome)
-    {
-        var o = input.Overlay;
-        double scale = grass.NoiseScale * (FoliageOverlay.PixelSize * 2), blackoutScale = grass.BlackoutNoiseScale * (FoliageOverlay.PixelSize * 2);
-        for (int i = o.ZonePixelX; i < o.ZonePixelX + FoliageGround.Size; i++)
-            for (int j = o.ZonePixelZ; j < o.ZonePixelZ + FoliageGround.Size; j++)
-            {
-                var (x, z) = o.PixelCentre(i, j);
-                if (biome is { } want && input.BiomeAt(x, z) != want) continue;
-                float h = input.Ground.Height(x, z);
-                float fade = 1;
-                if (h < grass.MinAltitude) fade = (h - (grass.MinAltitude - 300)) / 300;
-                else if (h > grass.MaxAltitude) fade = (grass.MaxAltitude + 300 - h) / 300;
-                fade = Math.Clamp(fade, 0, 1);
-                float dirt = o.Get(2, i, j) > 70 ? 0 : 255;
-                float n = FoliageNoise.Coverage(x, z, scale, grass.ZeroCutoff, grass.BrightnessBoost);
-                if (grass.Blackout)
-                    n *= FoliageNoise.Coverage(x + 50007f, z + 50007f, blackoutScale, grass.BlackoutZeroCutoff, grass.BrightnessBoost);
-                if (o.Get(3, i, j) > 10) continue;
-                byte v = (byte)(long)(n * dirt * fade);
-                if (o.Get(0, i, j) < v) o.Set(0, i, j, v);
-            }
     }
 
     /// <summary>

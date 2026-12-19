@@ -301,7 +301,7 @@ internal sealed class MeitouStatsWindow
     {
         string statKey = ((int)stat).ToString(CultureInfo.InvariantCulture);
         ulong id = KitMotion.Id(0x6150u, index);
-        var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, cardR);
+        var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, cardR, HudLineTip(lead, stat));
         if (hovered || clicked) player.StatsWindow.SelectedStat = statKey;
 
         bool selected = player.StatsWindow.SelectedStat == statKey;
@@ -475,7 +475,23 @@ internal sealed class MeitouStatsWindow
         ulong id = KitMotion.Id(0x6300u + (uint)column * 64u, index);
         var (baseVal, baseInt, delta, xpFrac, raceMult) = ReadStat(lead, stat);
         DrawSkillRowCore(canvas, player, id, statKey, StatsWindow.StatLabel(stat), baseInt, delta, xpFrac, raceMult,
-            rowR, clipR, reserveDeltaLane, s);
+            rowR, clipR, reserveDeltaLane, s, HudLineTip(lead, stat));
+    }
+
+    /// <summary>
+    /// The tooltip of the HUD stats line that shows <paramref name="stat"/> (its breakdown of the bonuses and penalties, <see cref="HudTips"/>),
+    /// null when the HUD shows no line for it in the character's current display mode.
+    /// </summary>
+    static string? HudLineTip(CharacterSnapshot? lead, StatsEnumerated stat)
+    {
+        if (lead?.Hud?.Stats is not { } lines) return null;
+
+        foreach (var line in lines)
+        {
+            if (line.Stat == stat) return InspectorDock.FormatTooltip(null, line.Tip);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -496,14 +512,14 @@ internal sealed class MeitouStatsWindow
     }
 
     /// <summary>
-    /// Shared renderer for one skill row inside a column well.
+    /// Shared renderer for one skill row inside a column well; <paramref name="tooltip"/> shows while it is hovered.
     /// </summary>
     static void DrawSkillRowCore(KitCanvas canvas, PlayerInterface player, ulong id, string statKey, string label, int baseInt, int delta,
-        float xpFrac, float raceMult, UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s)
+        float xpFrac, float raceMult, UiRect rowR, UiRect clipR, bool reserveDeltaLane, float s, string? tooltip = null)
     {
         var hitR = rowR.Intersect(clipR);
         var (hovered, _, clicked, _, _) = hitR.Width > 0 && hitR.Height > 0
-            ? canvas.Input.Interact(id, hitR)
+            ? canvas.Input.Interact(id, hitR, tooltip)
             : (false, false, false, false, false);
         if (hovered || clicked) player.StatsWindow.SelectedStat = statKey;
 

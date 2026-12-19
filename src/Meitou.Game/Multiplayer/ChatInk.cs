@@ -96,6 +96,11 @@ static class ChatInk
     const string FactionTag = "0.776 0.675 0.416";
 
     /// <summary>
+    /// The Coalition channel's tag (warm amber gold).
+    /// </summary>
+    const string CoalitionTag = "0.831 0.651 0.353";
+
+    /// <summary>
     /// A player joining or leaving (orange, matching <see cref="ServerName"/>).
     /// </summary>
     const string Presence = ServerName;
@@ -116,6 +121,7 @@ static class ChatInk
         null => PlayerInterface.BadBrightColour,
         ChatChannel.Local => LocalTag,
         ChatChannel.Faction => FactionTag,
+        ChatChannel.Coalition => CoalitionTag,
         _ => PlayerInterface.MainColour,
     };
 

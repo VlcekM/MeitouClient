@@ -191,6 +191,9 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
     public bool HasFragmentStoresAndAtomics => Device.HasFragmentStoresAndAtomics;
 
     /// <inheritdoc/>
+    public bool HasClipDistance => Device.HasClipDistance;
+
+    /// <inheritdoc/>
     public int MaxSampleCount
     {
         get

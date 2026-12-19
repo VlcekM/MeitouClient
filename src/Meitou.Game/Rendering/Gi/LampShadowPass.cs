@@ -226,8 +226,8 @@ sealed unsafe class LampShadowPass : IDisposable
         LightGrid = lamps.Grid,
         Right = new Vector4(view.Right, view.Footprint),
         Up = new Vector4(view.Up, view.Phase),
-        Back = new Vector4(view.Back, 0),
-        Eye = new Vector4(view.Eye, 0),
+        Back = new Vector4(view.Back, Sky.LightModel.Apart ? Sky.LightModel.LampResponse : 0),   // linear lighting's lamps, written apart
+        Eye = new Vector4(view.Eye, Sky.LightModel.NormalisedSpecular ? 1 : 0),
         Origin = origin,
         PlanesTan = new Vector4(view.NearPlanes, view.Tan.X, view.Tan.Y),
         Size = size,
@@ -288,13 +288,15 @@ sealed unsafe class LampShadowPass : IDisposable
     }
 
     /// <summary>
-    /// Clears every layer of <paramref name="target"/> (in the general layout) to <paramref name="red"/>, <paramref name="green"/>, 0 and
-    /// <paramref name="alpha"/>.
+    /// Clears the first <paramref name="layers"/> (0: all) layers of <paramref name="target"/> (in the general layout) to
+    /// <paramref name="red"/>, <paramref name="green"/>, 0 and <paramref name="alpha"/>.
     /// </summary>
-    void Clear(CommandList cmd, GpuTexture target, float red, float green = 0, float alpha = 0)
+    void Clear(CommandList cmd, GpuTexture target, float red, float green = 0, float alpha = 0, int layers = 0)
     {
+        int total = Math.Max(target.Desc.Layers, 1);
+        uint count = (uint)(layers > 0 ? Math.Min(layers, total) : total);
         var clear = new ClearColorValue(red, green, 0f, alpha);
-        var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, (uint)Math.Max(target.Desc.Layers, 1));
+        var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, count);
         _ctx.Device.Vk.CmdClearColorImage(cmd.Handle, _ctx.Device.NativeImage(target), ImageLayout.General, &clear, 1, &range);
     }
 
@@ -479,11 +481,6 @@ sealed unsafe class LampShadowPass : IDisposable
     const int CellSize = 64, MaxCells = LampShadowShaders.MaxCells;
 
     /// <summary>
-    /// How far under a mover's sphere the ground is taken to be, for how far its shadow reaches.
-    /// </summary>
-    const float GroundMargin = 60;
-
-    /// <summary>
     /// The rounds' dispatch arguments, maps and lists (<see cref="LampShadowShaders.Classify"/>, laid out by <see cref="ListLayout"/>).
     /// </summary>
     DeviceBuffer? _lists;
@@ -556,7 +553,7 @@ sealed unsafe class LampShadowPass : IDisposable
     public int RoundsLast { get; private set; }
 
     /// <summary>
-    /// The lamps' rays see the grass (the scene's traced grass, <c>PostOptions.TracedGrass</c>), as far from the eye as it is traced.
+    /// The lamps' rays see the grass (the scene's traced grass, <c>PostOptions.TracedGrass</c>): those of a lamp near the eye (<see cref="SeesGrass"/>).
     /// </summary>
     bool _grass;
 
@@ -564,6 +561,12 @@ sealed unsafe class LampShadowPass : IDisposable
     /// How far from the eye a lamp still traces the grass in its reach.
     /// </summary>
     const float GrassLampRange = 500;
+
+    /// <summary>
+    /// How far from the eye the grass is traced this frame (<see cref="GiScene.GrassRange"/>). Not the traced sun's reach
+    /// (<see cref="GiScene.GrassReach"/>): that is 0 at night and without the traced sun, where a lamp's grass would then cast nothing unless the eye
+    /// stood inside its reach (<see cref="SeesGrass"/>).
+    /// </summary>
     float _grassReach;
 
     /// <summary>
@@ -669,7 +672,7 @@ sealed unsafe class LampShadowPass : IDisposable
     public bool RunPerLamp(GiScene scene, WorldLamps lamps, GpuTexture depth, GpuTexture surface, GpuTexture light, GpuTexture sum,
         in LampShadowView view, in Matrix4x4 inverse, in Meitou.Game.Rendering.Frame.OcclusionView pyramid = default)
     {
-        (_grass, _grassReach) = (scene.GrassShadows, scene.GrassReach);
+        (_grass, _grassReach) = (scene.GrassShadows, scene.GrassRange);
         _grassScene = scene;
         _grassMap = scene.GrassMap;
         PlanAreas(scene, lamps, view, inverse);
@@ -781,7 +784,9 @@ sealed unsafe class LampShadowPass : IDisposable
     {
         int rays = layout.Rays + round * layout.Slices * layout.Cells, cells = layout.CellLists + round * layout.Cells;
         int map = layout.Map + round * layout.Slices * layout.Cells;
-        var size = new Vector4(view.Size, TracedSunShaders.LampMovers | (_grass ? TracedSunShaders.Grass : 0), 0);
+
+        // The round's mask holds the grass for all its lamps; the rays of a lamp further off than GrassLampReach pass it (lostAt's lampGrass).
+        var size = new Vector4(view.Size, TracedSunShaders.LampMovers | (_grass ? TracedSunShaders.Grass : 0), GrassLampReach);
         var parameters = TraceParams(lamps, view, new Vector4(scene.Origin, scene.SkinTable), size);
         (parameters.Cells[0], parameters.Cells[1]) = ((uint)layout.Slices, (uint)layout.Cells);
         (parameters.Cells[2], parameters.Cells[3]) = ((uint)(12 * layout.Rounds + 4 * round), (uint)layout.Own);
@@ -793,10 +798,11 @@ sealed unsafe class LampShadowPass : IDisposable
 
         // Outside a lamp's cells its slice holds no receiver (green -1), not what the last round left there: the filter reads round a pixel, and
         // took another lamp's shadow in at a cell's edge (darker 64-pixel blocks beside a shadow). At half the size the result too: the light
-        // kernel reads the flags round a pixel, past its cell's edge.
-        Clear(cmd, targets.Raw, 0, -1);
-        Clear(cmd, targets.Scratch, 0, -1);
-        if (half) Clear(cmd, targets.Filtered, 0, -1);
+        // kernel reads the flags round a pixel, past its cell's edge. Only clear the slices actually used by this round.
+        int usedSlices = Math.Min(layout.Slices, Math.Max(_layers.Count - round * layout.Slices, 1));
+        Clear(cmd, targets.Raw, 0, -1, layers: usedSlices);
+        Clear(cmd, targets.Scratch, 0, -1, layers: usedSlices);
+        if (half) Clear(cmd, targets.Filtered, 0, -1, layers: usedSlices);
         cmd.Barrier(BarrierBatch.Full);
 
         // The rays over the round's list, the filter on their flags, then the lamps' light where the filtered flags are.
@@ -1024,8 +1030,7 @@ sealed unsafe class LampShadowPass : IDisposable
         // Only near the eye: a blade's shadow from a lamp is under a pixel wide past GrassLampRange, and every such lamp costs its own passes.
         // And only with a traced page that holds blades in the lamp's reach: with no grass about, every lamp round the eye asked every pixel it
         // reaches for nothing.
-        if (_grass && Vector3.Distance(l.Position, view.Eye) < MathF.Min(_grassReach, GrassLampRange) + l.Radius
-            && (_grassScene is not { } traced || traced.GrassWithin(l.Position, l.Radius)))
+        if (SeesGrass(l, view.Eye) && (_grassScene is not { } traced || traced.GrassWithin(l.Position, l.Radius)))
         {
             Vector4 own = new(float.MaxValue, float.MaxValue, float.MinValue, float.MinValue);
             Grow(l.Position, l.Radius, view, toClip, ref own);
@@ -1060,6 +1065,18 @@ sealed unsafe class LampShadowPass : IDisposable
         _areas.Add((row, area, cells!, Grown(cells!, view.Size), movers, grass));
         _areaGrass.Add(grassLamp);
     }
+
+    /// <summary>
+    /// How far from the eye, beyond its own reach, a lamp's rays see the grass: <see cref="GrassLampRange"/> within how far the grass is traced.
+    /// </summary>
+    float GrassLampReach => MathF.Min(_grassReach, GrassLampRange);
+
+    /// <summary>
+    /// Whether the rays of <paramref name="l"/> see the grass, with the eye at <paramref name="eye"/>. A lamp further off casts no grass shadow at
+    /// all: with the grass in its rays it cast it only in its movers' cells, cut off along them (#2913). Two copies of one rule: this plans a
+    /// lamp's grass cells, <c>lampGrass</c> in <see cref="LampShadowShaders"/>' <c>lostAt</c> (over <see cref="GrassLampReach"/>) masks its rays.
+    /// </summary>
+    bool SeesGrass(WorldLight l, Vector3 eye) => _grass && Vector3.Distance(l.Position, eye) < GrassLampReach + l.Radius;
 
     /// <summary>
     /// Whether the pixel box <paramref name="own"/> lies wholly off a screen of <paramref name="size"/>.
@@ -1124,10 +1141,12 @@ sealed unsafe class LampShadowPass : IDisposable
     }
 
     /// <summary>
-    /// Grows <paramref name="box"/> (pixels) by where a sphere's shadow from <paramref name="l"/> can fall: the sphere and its shadow's end on the
-    /// ground under it, or the lamp's reach. False: the lamp cannot reach it.
+    /// Grows <paramref name="box"/> (pixels) by where a sphere's shadow from <paramref name="l"/> can fall: the cone from the lamp round the sphere,
+    /// from the sphere's near side to the lamp's reach (every direction with the lamp inside the sphere, as a lantern its bearer carries). Never less
+    /// than the shadow: where it ends on the ground is the depth's to say (<see cref="LampShadowShaders.Classify"/>), since the ground can drop away
+    /// behind the sphere. False: the lamp cannot reach it.
     /// </summary>
-    static bool Cover(WorldLight l, Vector3 centre, float radius, in LampShadowView view, in Matrix4x4 toClip, ref Vector4 box)
+    internal static bool Cover(WorldLight l, Vector3 centre, float radius, in LampShadowView view, in Matrix4x4 toClip, ref Vector4 box)
     {
         var v = centre - l.Position;
         float dist = v.Length();
@@ -1140,13 +1159,13 @@ sealed unsafe class LampShadowPass : IDisposable
             if (outside > half * 1.04f) return false;
         }
 
-        var dir = dist > 1e-3f ? v / dist : Vector3.UnitY * -1;
-        float along = MathF.Max(l.Radius - dist + radius, 0);
-        if (dir.Y < -1e-3f) along = MathF.Min(along, (centre.Y - radius - GroundMargin - centre.Y) / dir.Y);
-
-        Grow(centre, radius, view, toClip, ref box);
-        float scale = dist > radius ? (dist + along) / dist : 1;
-        Grow(centre + dir * along, radius * scale, view, toClip, ref box);
+        // The cone's points at a distance s from the lamp lie in the ball of radius s sin round the point s cos along its axis (its half-angle's sine and
+        // cosine), and the balls of the distances between two lie in those two's hull: the box of both ends holds the whole cone between them.
+        var dir = dist > 1e-3f ? v / dist : -Vector3.UnitY;
+        float sin = dist > radius ? radius / dist : 1, cos = MathF.Sqrt(1 - sin * sin);
+        float near = MathF.Max(dist - radius, 0);
+        Grow(l.Position + dir * (near * cos), near * sin, view, toClip, ref box);
+        Grow(l.Position + dir * (l.Radius * cos), l.Radius * sin, view, toClip, ref box);
         return true;
     }
 
@@ -1162,9 +1181,22 @@ sealed unsafe class LampShadowPass : IDisposable
             return;
         }
 
-        float x = (clip.X / clip.W + 1) * 0.5f * view.Size.X, y = (clip.Y / clip.W + 1) * 0.5f * view.Size.Y;
-        float rx = radius / (view.Tan.X * clip.W) * 0.5f * view.Size.X + 2, ry = radius / (view.Tan.Y * clip.W) * 0.5f * view.Size.Y + 2;
-        box = new Vector4(MathF.Min(box.X, x - rx), MathF.Min(box.Y, y - ry), MathF.Max(box.Z, x + rx), MathF.Max(box.W, y + ry));
+        var (x0, x1) = Silhouette(clip.X, clip.W, radius, view.Tan.X, view.Size.X);
+        var (y0, y1) = Silhouette(clip.Y, clip.W, radius, view.Tan.Y, view.Size.Y);
+        box = new Vector4(MathF.Min(box.X, x0), MathF.Min(box.Y, y0), MathF.Max(box.Z, x1), MathF.Max(box.W, y1));
+    }
+
+    /// <summary>
+    /// The first and last pixel along one screen axis of a sphere wholly before the eye's plane, 2 pixels wider: where the planes through the eye that
+    /// touch it cross the screen. Its radius over its depth falls short of them close to the eye and towards the screen's edges.
+    /// </summary>
+    static (float First, float Last) Silhouette(float clip, float depth, float radius, float tan, float size)
+    {
+        float across = clip * tan;
+        float scale = 1 / (depth * depth - radius * radius);
+        float middle = across * depth * scale;
+        float half = radius * MathF.Sqrt(across * across + depth * depth - radius * radius) * scale;
+        return (((middle - half) / tan + 1) * 0.5f * size - 2, ((middle + half) / tan + 1) * 0.5f * size + 2);
     }
 
     #endregion

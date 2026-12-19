@@ -204,9 +204,10 @@ static class LightingHooks
     const string LampLine = "lit += albedo * lampDiffuse + lampSpecular;";
 
     /// <summary>
-    /// The lighting function's return: the hooks act before it.
+    /// The line that adds linear lighting's lamps before the lighting function returns: the hooks act before it, so they see the rest of the light
+    /// (docs/render-lights.md "Linear lighting").
     /// </summary>
-    const string ReturnLine = "return lit;";
+    const string ReturnLine = "lit = atmoLinearLamps(lit, lampLinear);";
 
     /// <summary>
     /// What goes before <see cref="SumLine"/> and after <see cref="LampLine"/>: the lamps' diffuse light, which the lamps' block keeps to itself.
@@ -250,8 +251,12 @@ static class LightingHooks
                 giAlbedoOut.w = (giAlbedoOut.w & 4294967040u) | mhStored.b;
             }
             float mhLuma = dot(mhGain, vec3(0.2126, 0.7152, 0.0722));
-            lampDiffuseOut = dot(mhEffective * mhLamp, vec3(1.0 / 3.0));
-            lampSpecularOut *= mhLuma;
+            // Linear lighting's lamps are not hooked: their luminances stay.
+            if (uLightModel.y < 0.5)
+            {
+                lampDiffuseOut = dot(mhEffective * mhLamp, vec3(1.0 / 3.0));
+                lampSpecularOut *= mhLuma;
+            }
             ambientGlossOut *= mhLuma;
             lit = mhAfter;
         }

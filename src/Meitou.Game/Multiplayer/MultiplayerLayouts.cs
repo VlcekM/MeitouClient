@@ -29,6 +29,11 @@ static class MultiplayerLayouts
     public const string PlayersScreen = "players";
 
     /// <summary>
+    /// The unified Clans MOTD &amp; onboarding guide screen id.
+    /// </summary>
+    public const string MotdScreen = "motd";
+
+    /// <summary>
     /// The widgets of the players window's players page, hidden on its bans page.
     /// </summary>
     public static readonly string[] PlayersPage =
@@ -172,6 +177,21 @@ static class MultiplayerLayouts
         Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
 
     /// <summary>
+    /// The unified Clans MOTD &amp; onboarding guide window: MOTD on the left, screenshot slide carousel on the right, Continue at the bottom.
+    /// </summary>
+    public static MyGuiLayout Motd() => MyGuiReader.ParseLayout(Window(0.84, 0.82, string.Concat(
+        Label("lbMotdHeading", 0.03, 0.09, 0.34, 0.04),
+        Widget("TextBox", "Kenshi_TextboxStandardText", "MotdText", 0.03, 0.14, 0.34, 0.72, "TextAlign", "Left Top", "WordWrap", "true"),
+        Label("lbGuideHeading", 0.40, 0.09, 0.44, 0.04),
+        Label("SlideCounter", 0.85, 0.09, 0.12, 0.04, "Right VCenter"),
+        Widget("ImageBox", "ImageBox", "SlideImage", 0.40, 0.14, 0.57, 0.48),
+        Label("SlideTitle", 0.40, 0.635, 0.57, 0.045),
+        Widget("TextBox", "Kenshi_TextboxStandardText", "SlideDesc", 0.40, 0.685, 0.57, 0.155, "TextAlign", "Left Top", "WordWrap", "true"),
+        Button("PrevButton", 0.40, 0.86, 0.15, 0.06),
+        Button("NextButton", 0.57, 0.86, 0.15, 0.06),
+        Button("CloseButton", 0.79, 0.86, 0.18, 0.06))));
+
+    /// <summary>
     /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with channel filter buttons along the
     /// top and the lines over the message being typed, and under it the <c>@</c> name drop-down. Only the channel buttons take the mouse.
     /// </summary>
@@ -179,10 +199,11 @@ static class MultiplayerLayouts
     {
         const string text = "Kenshi_TextboxStandardText";
         string tabs = string.Concat(
-            Button(FaithfulChatPanel.TabAll, 0.03, 0.03, 0.22, 0.11),
-            Button(FaithfulChatPanel.TabGlobal, 0.27, 0.03, 0.22, 0.11),
-            Button(FaithfulChatPanel.TabLocal, 0.51, 0.03, 0.22, 0.11),
-            Button(FaithfulChatPanel.TabFaction, 0.75, 0.03, 0.22, 0.11));
+            Button(FaithfulChatPanel.TabAll, 0.02, 0.03, 0.16, 0.11),
+            Button(FaithfulChatPanel.TabGlobal, 0.19, 0.03, 0.19, 0.11),
+            Button(FaithfulChatPanel.TabLocal, 0.39, 0.03, 0.18, 0.11),
+            Button(FaithfulChatPanel.TabFaction, 0.58, 0.03, 0.19, 0.11),
+            Button(FaithfulChatPanel.TabCoalition, 0.78, 0.03, 0.20, 0.11));
         string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
         string suggestions = Widget("TextBox", text, FaithfulChatPanel.SuggestionsBox, 0.06, 0.04, 0.88, 0.92, "TextAlign", "Left Top");

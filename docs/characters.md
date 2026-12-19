@@ -197,6 +197,10 @@ Boots (slot 9, not `is locked`) on a character with exactly one fitted leg prost
 **Observed** (decompile: `FUN_1405d24b0` sheath attach, `FUN_140535e50` attach, `FUN_1405358a0` attachment object, `FUN_140536210` `setupItemMaterial`; `data/materials/deferred/skin.hlsl`): a weapon's `sheath` mesh is attached like `bare sword` and `mesh`: the attachment copies the weapon item's material record (the saved `material sid` model, `FUN_140535e50` takes the item and the mesh name), so the scabbard wears the same MATERIAL_SPECS_WEAPON model (grade) as the blade. Meitou gave the sheath no model and resolved it as an unowned mesh (the first model of the weapon's manufacturer: a Rusted Junk look on every graded sword); fixed, and the crossbow's model reaches its `mesh`, `extra mesh` and `live ammo` parts the same way. A weapon with no saved model keeps the resolver's choice.
 
 **Verified** (`skin.hlsl`): worn items always `clip(normal.a - 0.6)`, so a normal map whose alpha is low (BC1 punch-through, atlas islands) hides those texels.
+A `normal map` naming a file no resource group has cuts nothing: **Verified** (decompile and the install's files) `setupItemMaterial` builds the
+`Skinned` material through the background loader (`FUN_140841a50` with its loader flag set, `FUN_140845490` -> `ResourceLoader::loadTextureUnit`
+`FUN_14044a2d0`), which logs "Texture '...' is missing." and leaves the unit as the template set it; `skin.material`'s `Skinned` has `normalMap`
+`flat.dds`, opaque BC1. The item is drawn with a flat normal (Iron Will Faction's armour sets name `R-ArmorSet_Usual_NML.dds`, not shipped; #2923).
 
 ### Worn unarmed weapons
 
@@ -240,7 +244,12 @@ white second colour for Bounty Hunters), which paints the colour map's second re
   missing (fcs-mod.md "Merging"). `Appearance::chooseBodyMesh` (`FUN_14052cd20`) reads the race's mesh for the gender (`FUN_14006eaf0`) and, when it
   is empty, returns `human_male.mesh` whatever the gender; there is no fall back to the other gender's mesh. The body is then made by
   `createBody` (`FUN_140539ed0`), which only logs "Error: Character model for race '{1}' not found" when the entity cannot be made.
-Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
+- The body mesh is only ever the race's: `createBody` names the entity by `chooseBodyMesh`, and no reader of the `mesh` key (the literal, or its
+  constant `DAT_1416829f8`) takes a CHARACTER record; they read items, heads, foliage, birds and map features. CHARACTER `mesh` (fcs.def "The mesh
+  of this character") is an editor field the game never uses, so a mod that fills it with its `.bod2` (`HatedMekkr's Workshop - Visors.mod`: Sam,
+  Gail) still has the race's body. **Observed** (harness, the original with that mod: Sam spawned from squad `Visor Trader - MED`, and base
+  `Experienced Man` (shown as Sir Testalot, `mesh` `male_skeleton.mesh`) from `!Experienced Man!`, both drawn with full human bodies).
+Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way and ignores CHARACTER `mesh`. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
 `Hive Scout Drone` `16-HiverScoutmesh.mod`, a stub left by `Animation - Collection Pack.mod` changing a record of a mod that is not loaded; before
 this rule they were never drawn (the look failed to build, cached, silently). A look that still fails to build prints one
 `characters a look failed to build ...` line and is marked by the debug square (`CharacterFeed.DrawMarkers`). Reproduce with

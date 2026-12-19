@@ -35,11 +35,16 @@ sealed class FeatureGrouping(SettingsMenu menu)
 
         // Lighting: the shadows first (the sun's switch heads them; the lamps' and the contact shadows are inside)
         new("Shadows", WorldFrame.SunShadowsChoice, [SettingsMenu.TechniqueKey(WorldFrame.SunShadowsChoice), WorldFrame.TracedGrassSwitch,
+            "Light through grass", WorldFrame.SunSizeSlider,
             WorldFrame.ShadowDistanceSlider, WorldFrame.ShadowMapSlider, WorldFrame.ShadowFilterSlider, WorldFrame.ShadowCascadesSlider,
             "Contact shadows", "Moving shadows", "Lamp shadows"]),
         new("Soft grazing sun", "Soft grazing sun", []),
+        new("PBR highlights", "PBR highlights", []),
+        new("Linear lighting", "Linear lighting", []),
+        new("Fires by day", "Fires by day", []),
         new("Indirect light", "Indirect light", [SettingsMenu.TechniqueKey(WorldFrame.GiChoice), "Indoor GI", WorldFrame.GiRelocateSwitch,
-            WorldFrame.GiCloudShadowsSwitch, WorldFrame.GiCacheSwitch, WorldFrame.GiRaysSwitch, WorldFrame.GiCharactersSwitch],
+            WorldFrame.GiCloudShadowsSwitch, WorldFrame.GiCacheSwitch, WorldFrame.GiRaysSwitch, WorldFrame.GiCharactersSwitch,
+            WorldFrame.GiBounceIntensitySlider, WorldFrame.GiBounceSaturationSlider],
             LauncherHeader: WorldFrame.GiChoice),
         new("Ambient occlusion", "Ambient occlusion", [SettingsMenu.TechniqueKey(WorldFrame.OcclusionChoice), WorldFrame.GtaoQualitySlider],
             LauncherHeader: WorldFrame.OcclusionChoice),
@@ -54,6 +59,12 @@ sealed class FeatureGrouping(SettingsMenu menu)
             WorldFrame.WaterReflectionSlider, WorldFrame.ReflectionRangeSlider, WorldFrame.ReflectionSamplesSlider, WorldFrame.WaterGridSlider,
             WorldFrame.WaterOceanSlider]),
         new("Water contact foam, wakes and ripples", "Water contact foam, wakes and ripples", []),
+        new("Water surface shadows", "Water surface shadows", []),
+        new("Physical water shading", "Physical water shading", []),
+        new("Clouds in water reflections", "Clouds in water reflections", []),
+        new("Optical wave caustics", "Optical wave caustics", []),
+        new("Water algae and scum", "Water algae and scum", []),
+        new("Underwater view", "Underwater view", []),
         new("Reflections", "Reflections", []),
 
         // Terrain
@@ -64,6 +75,8 @@ sealed class FeatureGrouping(SettingsMenu menu)
             WorldFrame.GroundReliefQualitySlider, "Rock smoothing (tessellation)"],
             "Terrain relief", "Depth on the ground and smoother rocks and hills, from tessellation and parallax."),
         new("Ground trails", "Ground trails", []),
+        new("Ground normal maps", "Ground normal maps", []),
+        new("Ground blend", "Ground blend", []),
 
         // Vegetation
         new("Foliage ranges", "Foliage ranges", ["Foliage draw distance x", "Foliage LOD distance x (lod Meitou)", "Large foliage range (F6 Meitou)",
@@ -88,9 +101,10 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Blood cells", "Blood cells", []),
         new("Blood on surfaces", "Blood on surfaces", []),
         new("Bolt tracers", "Bolt tracers", []),
+        new("Full-body IK", "Full-body IK", []),
 
         // Sky & weather
-        new("Haze", "Haze", ["Haze strength (1 = game)", WorldFrame.HazeDistanceSlider]),
+        new("Haze", "Haze", ["Haze strength (1 = game)", WorldFrame.HazeDistanceSlider, "Volumetric haze"]),
         new("Clouds", "Clouds", [WorldFrame.CloudHeightSlider, "Cloud shadows", "Cloud shadows in fog"]),
         new("High Altitude Clouds", "High Altitude Clouds", WorldFrame.HighCloudSliders),
         new("Weather particles", WorldFrame.ParticleSliders[0], [WorldFrame.ParticleSliders[1]]),

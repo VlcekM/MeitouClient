@@ -62,7 +62,7 @@ itemType = itemType or {
 }
 SpecialTypes = SpecialTypes or { GATE = 1, DOOR = 2, WALL = 3, HOUSE = 4 }
 RobotLimbs = RobotLimbs or { LEFT_ARM = 0, RIGHT_ARM = 1, LEFT_LEG = 2, RIGHT_LEG = 3 }
-LimbState = LimbState or { LIMB_ORIGINAL = 0, LIMB_STUMP = 1, LIMB_CRUSHED = 2, LIMB_REPLACED = 3 }
+LimbState = LimbState or { LIMB_ORIGINAL = 0, LIMB_STUMP = 1, LIMB_REPLACED = 2, LIMB_CRUSHED = 3 }
 WaterState = WaterState or { NO_WATER = 0, SHALLOW = 1, DEEP = 2 }
 GroundType = GroundType or { SAND = 0, GRASS = 1, MUD = 2, DIRT = 3, ROCK = 4 }
 BuildingClassType = BuildingClassType or { NORMAL = 0, FARM = 1, WALL = 2, GATE = 3, HOUSE = 4 }
@@ -122,32 +122,36 @@ local TimeStampMT = {
   }
 }
 
-local BodyPartMethods = {
-  maxHealth = function(self) return rawget(self, "max_hp") or 100 end,
-  isRobotic = function(self) return rawget(self, "robotic") == true end,
-}
-
-local BodyPartMT = {
-  __index = function(self, k)
-    if k == "_maxHealth" then return rawget(self, "max_hp") or 100 end
-    return BodyPartMethods[k]
-  end,
-  __newindex = function(self, k, v)
-    if k == "_maxHealth" and type(v) == "number" then
-      rawset(self, "max_hp", v)
-      if rawget(self, "_slot") ~= nil then
-        __kl_med_set_part(rawget(self, "_slot"), rawget(self, "_gen") or 0, rawget(self, "part_index") or 0, v, rawget(self, "flesh") or v)
+local function __kl_wrap_body_part(raw, slot, gen)
+  local methods = {
+    maxHealth = function() return raw.max_hp or 100 end,
+    isRobotic = function() return raw.robotic == true end,
+  }
+  return setmetatable({}, {
+    __index = function(_, k)
+      if k == "_maxHealth" then return raw.stored_max_hp or raw.max_hp or 100 end
+      local m = methods[k]
+      if m ~= nil then return m end
+      return raw[k]
+    end,
+    __newindex = function(_, k, v)
+      if k == "_maxHealth" and type(v) == "number" then
+        raw.stored_max_hp = v
+        raw.max_hp = v
+        if slot ~= nil then
+          __kl_med_set_part(slot, gen or 0, raw.part_index or 0, v, nil)
+        end
+      elseif k == "flesh" and type(v) == "number" then
+        raw.flesh = v
+        if slot ~= nil then
+          __kl_med_set_part(slot, gen or 0, raw.part_index or 0, nil, v)
+        end
+      else
+        raw[k] = v
       end
-    elseif k == "flesh" and type(v) == "number" then
-      rawset(self, "flesh", v)
-      if rawget(self, "_slot") ~= nil then
-        __kl_med_set_part(rawget(self, "_slot"), rawget(self, "_gen") or 0, rawget(self, "part_index") or 0, rawget(self, "max_hp") or 100, v)
-      end
-    else
-      rawset(self, k, v)
     end
-  end
-}
+  })
+end
 
 local HandleMT = {
   __index = {
@@ -237,6 +241,10 @@ local CharMethods = {
     if type(target) == "table" and type(target.name) == "string" and #target.name > 0 then
       rawset(self, "race_id", target.name)
     end
+    local cached = rawget(self, "_appearance")
+    if cached and cached.appearanceData and cached.appearanceData._lists then
+      cached.appearanceData._lists["race"] = { tid }
+    end
     return __kl_char_set_race(self.slot, self.gen or 0, tid)
   end,
   isEnemy            = function(self, other)
@@ -257,7 +265,7 @@ local CharMethods = {
   getAppearance      = function(self)
     local cached = rawget(self, "_appearance")
     if cached then return cached end
-    local raw = rawget(self, "raw_appearance") or {}
+    local raw = __kl_char_appearance(self.slot, self.gen or 0) or {}
     local fdata = raw.fdata or {}
     local sdata = raw.sdata or {}
     local bdata = raw.bdata or {}
@@ -283,22 +291,22 @@ local CharMethods = {
         return { list = listName, id = targetId, ptr = nil }
       end,
     }
-    local function flush(rebuild)
-      return __kl_char_set_appearance(self.slot, self.gen or 0, fdata, sdata, bdata, vecdata, lists, rebuild == true)
+    local function flush()
+      return __kl_char_set_appearance(self.slot, self.gen or 0, fdata, sdata, bdata, vecdata, lists)
     end
     local appStore = {
       appearanceData = ad,
       updatedAppearanceData = false,
       raceData = nil,
-      reload = function() return flush(true) end,
-      createBody = function() return flush(true) end,
+      reload = function() return flush() end,
+      createBody = function() return flush() end,
     }
     local app = setmetatable({}, {
       __index = appStore,
       __newindex = function(_, ak, av)
         appStore[ak] = av
         if ak == "updatedAppearanceData" and av == true then
-          flush(true)
+          flush()
         end
       end,
     })
@@ -337,9 +345,7 @@ local CharMT = {
       local rawParts = rawget(self, "parts") or {}
       local anat = {}
       for i = 1, #rawParts do
-        rawParts[i]._slot = self.slot
-        rawParts[i]._gen = self.gen or 0
-        anat[i] = setmetatable(rawParts[i], BodyPartMT)
+        anat[i] = __kl_wrap_body_part(rawParts[i], self.slot, self.gen or 0)
       end
       local maxB = rawget(self, "max_blood") or 100
       local medStore = {
@@ -377,7 +383,7 @@ local CharMT = {
     if k == "stats" then
       local cached = rawget(self, "_stats_proxy")
       if cached then return cached end
-      local rawStats = rawget(self, "raw_stats") or { _toughness = rawget(self, "toughness") or 1 }
+      local rawStats = __kl_char_stats(self.slot, self.gen or 0) or { _toughness = rawget(self, "toughness") or 1 }
       local st = setmetatable({}, {
         __index = function(_, sk)
           if sk == "toughness" then return function() return rawStats._toughness or 1 end end

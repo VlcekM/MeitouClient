@@ -217,10 +217,10 @@ public sealed class ReplicationParts
     int[]? _machineOwners;
 
     /// <summary>
-    /// Whether each machine of <see cref="PublicMachines"/> stands in a building marked for public use
-    /// (<see cref="Construction.BuildSite.PublicUse"/>), in its order; made with <see cref="_machineOwners"/>.
+    /// The usage access tier (<see cref="Construction.BuildSite.UseAccess"/>) of each machine of <see cref="PublicMachines"/>, in its order; made
+    /// with <see cref="_machineOwners"/>.
     /// </summary>
-    bool[] _machinePublicUse = [];
+    Data.Gameplay.AccessTier[] _machineUseAccess = [];
 
     /// <summary>
     /// The part of <paramref name="faction"/>: made once for the publish, however many seats play it.
@@ -491,27 +491,30 @@ public sealed class ReplicationParts
         if (production is null || _machineOwners is not { } owners) return friendly;
 
         var machines = PublicMachines;
-        var publicUse = _machinePublicUse;
+        var useAccess = _machineUseAccess;
+        var relations = _world.Players.Relations;
         var known = new Dictionary<int, bool>();
 
         for (int i = 0; i < owners.Length; i++)
         {
             if (!known.TryGetValue(owners[i], out bool yes)) known[owners[i]] = yes = production.IsFriendlyOwner(_world, faction, owners[i]);
-            if (yes || publicUse[i]) friendly.Add(machines[i]);
+            bool allowed = useAccess[i] != Data.Gameplay.AccessTier.Private
+                && (relations is not null ? relations.AllowsAccess(useAccess[i], faction.Index, owners[i]) : useAccess[i] == Data.Gameplay.AccessTier.Public);
+            if (yes || allowed) friendly.Add(machines[i]);
         }
 
         return friendly;
     }
 
     /// <summary>
-    /// Finds the owner faction and the public-use mark of each machine of <see cref="PublicMachines"/>, reused while machines and buildings have not
+    /// Finds the owner faction and usage access tier of each machine of <see cref="PublicMachines"/>, reused while machines and buildings have not
     /// changed.
     /// </summary>
     void FindMachineOwners(ProductionSystem? production)
     {
         if (_machineOwners is not null) return;
 
-        (_machineOwners, _machinePublicUse) = _world.FactionParts.MachineOwners(_world, PublicMachines, production);
+        (_machineOwners, _machineUseAccess) = _world.FactionParts.MachineOwners(_world, PublicMachines, production);
     }
 
     /// <summary>

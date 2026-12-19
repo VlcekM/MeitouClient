@@ -67,6 +67,17 @@ public sealed class PlayerSeat
     public static string NameOf(string? playerName, int seat) => playerName ?? Loc.Tr("Player {1}", seat);
 
     /// <summary>
+    /// Admin cheat: hides this seat's player name from overhead nametags and co-selector labels (runtime-only, cleared on admin logout).
+    /// </summary>
+    public bool HideName { get; set; }
+
+    /// <summary>
+    /// Admin cheat: allows this seat to select and issue orders to non-player characters, including hostile NPCs (runtime-only, cleared on admin
+    /// logout).
+    /// </summary>
+    public bool ControlNpcs { get; set; }
+
+    /// <summary>
     /// Whether nobody holds the seat: on a server the replication hub sets it while no connection plays the seat (a client left; it is cleared when
     /// one takes the seat again), and a faction whose seats are all away sleeps as one with no seat does (<see cref="PlayerRoster.PresentSeatsOf"/>,
     /// docs/simulation.md "Server scaling"). Set by the network layer, any thread; not hashed and not saved. A seat starts present.
@@ -110,11 +121,12 @@ public sealed class PlayerSeat
 
     /// <summary>
     /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's, in a squad its player may control
-    /// (<see cref="FactionRoles.MayControl"/>; seat 0 is not asked: <see cref="PlayerRoster.Ordered"/>).
+    /// (<see cref="FactionRoles.MayControl"/>; seat 0 is not asked: <see cref="PlayerRoster.Ordered"/>), or any non-player character while
+    /// <see cref="ControlNpcs"/> is on.
     /// </summary>
     internal bool MayOrder(CharacterTable table, CharacterId id) =>
-        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { } c && c.Faction == Faction.Index
-        && MayControl(c.SquadId);
+        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { } c
+        && (c.IsPlayer ? c.Faction == Faction.Index && MayControl(c.SquadId) : ControlNpcs);
 
     /// <summary>
     /// Whether the seat's player may control the faction's squad <paramref name="squad"/> (<see cref="FactionRoles.MayControl"/>); seat 0, the host's

@@ -860,8 +860,8 @@ public sealed partial class AiSystem
                 || (inHome.RuntimeKey is null ? _world.Sight.LocationBuildingOf(_slot) == inHome.Key
                     : Vector2.DistanceSquared(Flat(Me.Position), Flat(inHome.Position)) <= HomeRadius * HomeRadius),
             StateType.IsAtHome => AtHome(),
-            // Without a town it is never at its home town; its destination town (patrolling in town) is wherever it is.
-            StateType.IsAtHomeTown => !_board.HomeTown.IsNone && _system.AtHomeTown(_world, _mind.Squad, _board, _world.Characters.IdOf(_slot)),
+            // 95 (FUN_140997fe0): its status town is one of its faction's, a squad with no home town's too (the end of 127 Retreating fast).
+            StateType.IsAtHomeTown => AtFactionTown(_system.Data, _world, HeldStatusTown(_system.Data, _world, cold, Me.Position), cold.Faction),
             // 36 and 94 (FUN_140507610): the squad's town with the home fallback against the status town; 32 (FUN_1405075d0) the town without it.
             StateType.AtDestinationTown or StateType.AtDestinationTown94 => SquadTown.Reached(_world, _system.Data, _slot, _mind.Squad, _board),
             StateType.HasDestinationTown => !SquadTown.Of(_world, _mind.Squad, _board, homeFallback: false).IsNone,
@@ -950,7 +950,7 @@ public sealed partial class AiSystem
                     // Staying home on its claimed chair, else at home.
                     bool staySeat = type == TaskType.StayInHome && _board.StaySeatClaims.Contains(_slot);
                     if (staySeat && _board.SeatClaims.TryGetValue(_slot, out var chair) && !_mind.SeatUnreachable)
-                        return new PlanTarget(Targets.Seat, chair.Position);
+                        return new PlanTarget(Targets.Seat, _mind.SeatHold?.Position ?? chair.Position);
 
                     if (_system.NodeGoalFindsNothing(_mind, _board, type)) return default;
                     return Spot(Targets.Spot, _system.SpotFor(_world, _slot, _mind, _board, AiBehaviour.Post, type));
@@ -979,10 +979,10 @@ public sealed partial class AiSystem
                 case TaskType.SitAround or TaskType.SitOnThrone:
                     // Reigning sits on a throne furniture, no target without one (FUN_1408cbd50)
                     return _board.SitClaims.TryGetValue(_slot, out var sit) && !_mind.SeatUnreachable
-                        ? new PlanTarget(Targets.Seat, sit.Spot.Position) : default;
+                        ? new PlanTarget(Targets.Seat, _mind.SitHold?.Position ?? sit.Spot.Position) : default;
                 case TaskType.RelaxInTownPackage:
                     return _board.SeatClaims.TryGetValue(_slot, out var seat) && !_mind.SeatUnreachable
-                        ? new PlanTarget(Targets.Seat, seat.Position) : default;
+                        ? new PlanTarget(Targets.Seat, _mind.SeatHold?.Position ?? seat.Position) : default;
                 case TaskType.AutoLabouringMines or TaskType.AutoLabouringMinesPretend:
                     // The building it works at: the one it walks to now, else the pick it will make (the same roll, AiMind.WorkEpoch).
                     if (_mind.Behaviour == AiBehaviour.Work && _mind.Goal?.Task.Type == type && _mind.Target is { } current)

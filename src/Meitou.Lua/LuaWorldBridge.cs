@@ -9,7 +9,7 @@ namespace Meitou.Lua;
 /// <summary>
 /// Per-part health snapshot exposed to Lua.
 /// </summary>
-public sealed record LuaBodyPartSnap(string Name, double Flesh, double Stun, double MaxHp, bool Fatal, double Wear = 0, double JuryRig = 0, bool Robotic = false);
+public sealed record LuaBodyPartSnap(string Name, double Flesh, double Stun, double MaxHp, bool Fatal, double Wear = 0, double JuryRig = 0, bool Robotic = false, double StoredMaxHp = -1);
 
 /// <summary>
 /// Character snapshot exposed to Lua.
@@ -44,9 +44,7 @@ public sealed record LuaCharSnap(
     string RaceId = "",
     string RaceStringId = "",
     bool IsFemale = false,
-    bool IsHuman = true,
-    IReadOnlyDictionary<string, double>? Stats = null,
-    FcsRecord? Appearance = null);
+    bool IsHuman = true);
 
 /// <summary>
 /// Door/gate snapshot exposed to Lua.
@@ -225,6 +223,16 @@ public interface ILuaWorldBridge
     /// The player's faction (its index in the faction list); -1 before a world is loaded or without one.
     /// </summary>
     int PlayerFaction => -1;
+
+    /// <summary>
+    /// Reads a character's stored stats on demand keyed by KenshiLua <c>CharStats</c> field name; null when the character is gone or has no stats.
+    /// </summary>
+    IReadOnlyDictionary<string, double>? GetCharacterStats(int slot, int generation) => null;
+
+    /// <summary>
+    /// Reads a character's current appearance <see cref="FcsRecord"/> on demand; null when the character is gone or has none.
+    /// </summary>
+    FcsRecord? GetCharacterAppearance(int slot, int generation) => null;
 }
 
 /// <summary>
@@ -378,6 +386,23 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     public int PlayerFaction => _world is { Player.Exists: true } world ? world.Player.Faction : -1;
 
     /// <inheritdoc />
+    public IReadOnlyDictionary<string, double>? GetCharacterStats(int slot, int generation)
+    {
+        if (_world is not { } world) return null;
+        if (!world.Characters.TryResolveNext(new CharacterId(slot, generation), out int resolved)) return null;
+        return LuaWorldScanner.CaptureStats(world.Characters.Cold(resolved)?.Stats);
+    }
+
+    /// <inheritdoc />
+    public FcsRecord? GetCharacterAppearance(int slot, int generation)
+    {
+        if (_world is not { } world) return null;
+        if (!world.Characters.TryResolveNext(new CharacterId(slot, generation), out int resolved)) return null;
+        CharacterCold? cold = world.Characters.Cold(resolved);
+        return cold?.Appearance?.Loadout?.Appearance.Record ?? cold?.Appearance?.Body?.Record;
+    }
+
+    /// <inheritdoc />
     public LuaGameDataRecord? LookupGameData(string name, int? kind)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
@@ -395,7 +420,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
         if (_database is not null)
         {
             if (_database.Find(stringId) is { } rec && MatchesKind(rec.Type, kind))
-                return new LuaGameDataRecord(rec.StringId, rec.Name, (int)rec.Type);
+                return new LuaGameDataRecord(rec.StringId, rec.Name, ToLuaItemType(rec.Type));
             return null;
         }
 
@@ -437,12 +462,12 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
 
             bool named = string.Equals(rec.BaseName, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rec.StringId, name, StringComparison.OrdinalIgnoreCase);
-            if (named) return new LuaGameDataRecord(rec.StringId, rec.Name, (int)rec.Type);
+            if (named) return new LuaGameDataRecord(rec.StringId, rec.Name, ToLuaItemType(rec.Type));
 
             if (shown is null && string.Equals(rec.Name, name, StringComparison.OrdinalIgnoreCase)) shown = rec;
         }
 
-        return shown is null ? null : new LuaGameDataRecord(shown.StringId, shown.Name, (int)shown.Type);
+        return shown is null ? null : new LuaGameDataRecord(shown.StringId, shown.Name, ToLuaItemType(shown.Type));
     }
 
     /// <summary>
@@ -451,10 +476,33 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     static bool MatchesKind(FcsRecordType type, int? kind) => kind switch
     {
         null => true,
-        10 => type == FcsRecordType.Race,
+        1 => type == FcsRecordType.Building,
         2 => type == FcsRecordType.Character,
+        3 => type == FcsRecordType.Weapon,
+        4 => type == FcsRecordType.Armour,
+        5 => type is FcsRecordType.Item or FcsRecordType.Weapon or FcsRecordType.Armour or FcsRecordType.Container or FcsRecordType.Crossbow or FcsRecordType.LimbReplacement,
         6 => type == FcsRecordType.AnimalCharacter,
+        7 => type == FcsRecordType.Container,
+        8 => type == FcsRecordType.Town,
+        9 => type == FcsRecordType.Building,
+        10 => type == FcsRecordType.Race,
         _ => true,
+    };
+
+    /// <summary>
+    /// Maps an <see cref="FcsRecordType"/> to the matching KenshiLua <c>itemType</c> constant.
+    /// </summary>
+    static int ToLuaItemType(FcsRecordType type) => type switch
+    {
+        FcsRecordType.Building => 1,
+        FcsRecordType.Character => 2,
+        FcsRecordType.Weapon => 3,
+        FcsRecordType.Armour => 4,
+        FcsRecordType.AnimalCharacter => 6,
+        FcsRecordType.Container => 7,
+        FcsRecordType.Town => 8,
+        FcsRecordType.Race => 10,
+        _ => 5,
     };
 
     /// <summary>

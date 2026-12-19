@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data.Save;
+using Meitou.Game.Settings;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
@@ -109,6 +110,27 @@ public class ModdingTests
 
         [Setting("Sharpness", Min = 0, Max = 3, SubGroup = "Video", VisibleWhen = nameof(Advanced))]
         public int Sharpness { get; set; } = 1;
+    }
+
+    /// <summary>
+    /// A mod's key kept secret beside a plain free text.
+    /// </summary>
+    sealed class KeySettings
+    {
+        [Setting("Key", Secret = true)]
+        public string Key { get; set; } = "abc";
+
+        [Setting("Name")]
+        public string Name { get; set; } = "Beep";
+    }
+
+    /// <summary>
+    /// A switch marked secret, which only a free text can be.
+    /// </summary>
+    sealed class SecretSwitch
+    {
+        [Setting("On", Secret = true)]
+        public bool On { get; set; }
     }
 
     /// <summary>
@@ -324,6 +346,24 @@ public class ModdingTests
         refill.Reset();
         Assert.Equal(10.0, ores.RefillDays);
         Assert.True(refill.IsDefault);
+    }
+
+    /// <summary>
+    /// A secret free text is shown as a star per character, a plain one as typed, and a secret on anything but a free text refuses the mod.
+    /// </summary>
+    [Fact]
+    public void A_secret_text_shows_stars_and_only_a_free_text_can_be_secret()
+    {
+        var group = Context().AddSettings(new KeySettings());
+        var (key, name) = (group.Settings[0], group.Settings[1]);
+        var keyBox = new TextEntry(key.Key, () => key.Text, _ => { }, key.MaxLength, key.Secret);
+        var nameBox = new TextEntry(name.Key, () => name.Text, _ => { }, name.MaxLength, name.Secret);
+
+        Assert.Equal((ModSettingKind.Text, true), (key.Kind, key.Secret));
+        Assert.False(name.Secret);
+        Assert.Equal("***", keyBox.Shown(keyBox.Get()));
+        Assert.Equal("Beep", nameBox.Shown(nameBox.Get()));
+        Assert.Contains("'On'", Assert.Throws<ArgumentException>(() => Context().AddSettings(new SecretSwitch())).Message);
     }
 
     /// <summary>

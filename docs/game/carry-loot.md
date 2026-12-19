@@ -536,7 +536,9 @@ inheriting `Escaping slave- base`, whose leader goals are Don't be unarmed, Prot
 Meitou: `Kidnap.SlaveEscape`, serially on the arrest system's spotting cadence. The owner is the master squad's leader ([above](#a-slave-far-from-its-owner-escapes)),
 so the hand-over changes nothing and the savior is the leader's defeater (`CharacterCold.DefeatedBy`, set in `CombatSystem.BlowConsequences`); a master squad
 not found runs the 45 s stamp in simulation seconds (`CharacterCold.MasterLostTick`), and a leader gone from a squad still here counts as a downed owner
-(the original had handed the slave on when it went down). A slave without a master squad is left to the far rule. A stored squad that comes back gets a
+(the original had handed the slave on when it went down). A master squad with a member held out of the world for the tick
+(`CharacterTable.Suspend`: a joining player still making their characters, a frozen offline clan) is the original's platoon not active: nothing.
+A slave without a master squad is left to the far rule. A stored squad that comes back gets a
 new id, and the slaves obeying the old one are pointed to it (`PopulationSystem.RepointSlaves`), as the original's owner handle survives the unload.
 
 ### The status town
@@ -559,7 +561,7 @@ times a factor, and a nest marker never holds anyone (`FUN_140926d50`). In order
 owners stayed slaves all hour; one that walked past about 4 100 escaped. Meitou: `CharacterCold.StatusTown`, `AiSystem.StatusTownAt`, kept up by `ArrestSystem` on the
 spotting cadence; step 5 is not modelled, step 1 reads the placed towns of the player's faction, steps 2 and 3 (`TownExit.NearGate`) read the placed towns and then the player
 towns, step 4 the nests whose centre is decided (`PopulationSystem.PlacedNests`: a nest gets its centre when it first loads, engine choice) as
-`CampaignTown.Nest` with `AiSystem.NestTownRadius`. A nest status town is its faction's home town (state 95, `ArrestSystem.AtHomeTown`) and a
+`CampaignTown.Nest` with `AiSystem.NestTownRadius`. A nest status town is its faction's home town (state 95, `AiSystem.AtFactionTown`) and a
 bandit nest's own faction answers event 45 there (`SightCrimes`); it is no town for DC 31 and nobody shops in it.
 
 Loading can free an escaped slave at once, because the clock is restored to the minute while the stamp is not. **Observed** with a "The Slaves" save written right after New Game:

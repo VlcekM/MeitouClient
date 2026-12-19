@@ -339,6 +339,18 @@ sealed class GameOptions
     public string? RconBind;
 
     /// <summary>
+    /// <c>--max-coalition-factions</c>: optional server cap on factions per coalition (0 = unlimited, the default).
+    /// </summary>
+    public int MaxCoalitionFactions;
+    /// <summary>
+    /// <c>--boss-loot-claim-seconds</c>: anti-ninja boss loot claim window in seconds (default 120; 0 disables).
+    /// </summary>
+    public float? BossLootClaimSeconds;
+    /// <summary>
+    /// <c>--war-open-reinforcements</c>: allow factions to join ongoing wars without both war leaders approving under <c>--mutual-war</c>.
+    /// </summary>
+    public bool WarOpenReinforcements;
+    /// <summary>
     /// Optional dedicated administration HTTP port.
     /// </summary>
     public int? AdminPort;
@@ -1004,6 +1016,15 @@ sealed class GameOptions
             case "--coop-max-squads":
                 g.CoopMaxSquads = ParseCharacterCap("--coop-max-squads", Next());
                 break;
+            case "--max-coalition-factions":
+                g.MaxCoalitionFactions = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, 128);
+                break;
+            case "--boss-loot-claim-seconds":
+                g.BossLootClaimSeconds = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 3600f);
+                break;
+            case "--war-open-reinforcements":
+                g.WarOpenReinforcements = true;
+                break;
             case "--chat-local-radius":
                 g.ChatLocalRadius = ParseChatLocalRadius(Next());
                 break;
@@ -1248,6 +1269,9 @@ sealed class GameOptions
             CoopMaxFactionSize = CoopFactionSize ?? defaults.CoopMaxFactionSize,
             CoopMaxSquadSize = CoopSquadSize ?? defaults.CoopMaxSquadSize,
             CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
+            MaxCoalitionFactions = MaxCoalitionFactions,
+            BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
+            WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,

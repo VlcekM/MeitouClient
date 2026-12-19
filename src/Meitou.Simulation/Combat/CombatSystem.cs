@@ -563,9 +563,11 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     static void ShootAtInput(World world, CharacterTable table, ShootAtOrder shoot)
     {
+        bool npcs = world.Players.SeatOf(shoot)?.ControlNpcs == true;
         foreach (var id in world.Ordered(shoot, shoot.Gunners))
         {
-            if (!table.TryResolveNext(id, out int g) || table.Cold(g) is not { IsPlayer: true } cold) continue;
+            if (!table.TryResolveNext(id, out int g) || table.Cold(g) is not { } cold) continue;
+            if (!cold.IsPlayer && !npcs) continue;
             if (shoot.Queued && cold.OrderQueue.Any(e => e.Row == TaskType.ShootAtTarget && e.Target == shoot.Target)) continue;
 
             PlayerOrders.Give(world, g, ShootAt.Order(shoot.Target), shoot.Queued);

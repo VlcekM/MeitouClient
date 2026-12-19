@@ -235,12 +235,20 @@ sealed unsafe class LampTiles : IDisposable
             while (level + 1 <= _top)
             {
                 int parent = MinTile << (level + 1), px = x & ~(parent - 1), py = y & ~(parent - 1), s = MinTile << level;
-                (int, int)[] siblings = [(px, py), (px + s, py), (px, py + s), (px + s, py + s)];
-                bool all = true;
-                foreach (var c in siblings) all &= c == (x, y) || _free[level].Contains(c);
-                if (!all) break;
+                var free = _free[level];
+                var s0 = (px, py);
+                var s1 = (px + s, py);
+                var s2 = (px, py + s);
+                var s3 = (px + s, py + s);
+                var cur = (x, y);
+                if ((s0 != cur && !free.Contains(s0)) || (s1 != cur && !free.Contains(s1))
+                    || (s2 != cur && !free.Contains(s2)) || (s3 != cur && !free.Contains(s3)))
+                    break;
 
-                foreach (var c in siblings) _free[level].Remove(c);
+                free.Remove(s0);
+                free.Remove(s1);
+                free.Remove(s2);
+                free.Remove(s3);
                 (x, y) = (px, py);
                 level++;
             }

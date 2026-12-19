@@ -51,7 +51,7 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
         for (int i = 0; i < _stations.Count; i++)
         {
             var site = _stations[i].Site;
-            if (site.PublicUse || friendly(world, faction, site.Owner)) _picked.Add(ViewOf(i));
+            if (world.Players.MayUseSite(faction.Index, site) || friendly(world, faction, site.Owner)) _picked.Add(ViewOf(i));
         }
 
         while (_lists.Count <= faction.Ordinal) _lists.Add([]);

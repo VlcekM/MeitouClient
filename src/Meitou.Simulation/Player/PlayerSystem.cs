@@ -58,6 +58,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     readonly CharacterUnstuck _unstuck = new();
 
     /// <summary>
+    /// Queued <see cref="DebugClearCorpses"/> commands received in <see cref="Inputs"/> and run in <see cref="SlowWorld"/> (commit phase).
+    /// </summary>
+    readonly List<DebugClearCorpses> _pendingCorpseClears = [];
+
+    /// <summary>
     /// The game data the system was made with (null in data-free tests).
     /// </summary>
     internal PopulationData? Data => data;
@@ -360,6 +365,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case Editing.EditCharacter edit:
                 if (data is not null) Editing.CharacterEditing.Apply(world, data, edit);
                 break;
+            case DebugClearCorpses clear:
+                _pendingCorpseClears.Add(clear);
+                break;
             case DebugCommand debug:
                 DebugCheats.Apply(world, data, _assembly, debug);
                 break;
@@ -490,27 +498,33 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
     /// <summary>
     /// Whether <paramref name="seat"/> may select <paramref name="id"/>: a player character of a squad the player leads (not
-    /// <see cref="Squad.Independent"/>), and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>).
+    /// <see cref="Squad.Independent"/>), and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>); or any non-player
+    /// character when <see cref="PlayerSeat.ControlNpcs"/> is on.
     /// </summary>
     static bool Selectable(World world, PlayerSeat seat, CharacterId id)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } c) return false;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } c) return false;
+        if (!c.IsPlayer) return seat.ControlNpcs;
         if (world.Squads.IsIndependent(c.SquadId)) return false;
 
         return seat.Id == 0 || seat.MayOrder(table, id);
     }
 
     /// <summary>
-    /// Stops player characters (the selection when none named), as the original's stop key (<c>FUN_1407f6470</c>, which gives no order): their
-    /// order queue, second list and goal go (<c>FUN_1405074a0</c>, <see cref="PlayerOrders.Wipe"/>), their task ends, and they no longer follow.
+    /// Stops player characters (or controlled NPCs when <see cref="PlayerSeat.ControlNpcs"/> is on; the selection when none named), as the
+    /// original's stop key (<c>FUN_1407f6470</c>, which gives no order): their order queue, second list and goal go (<c>FUN_1405074a0</c>,
+    /// <see cref="PlayerOrders.Wipe"/>), their task ends, and they no longer follow.
     /// </summary>
     void Stop(World world, StopCommand stop)
     {
+        bool npcs = world.Players.SeatOf(stop)?.ControlNpcs == true;
         var table = world.Characters;
         foreach (var id in world.Ordered(stop, stop.Characters))
         {
-            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+            if (!cold.IsPlayer && !npcs) continue;
+
             PlayerOrders.Stop(world, slot, cold);
         }
     }
@@ -538,6 +552,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         DebugCheats.StatsTick(world);
         DebugCheats.HealTick(world, data, _assembly);
         DebugCheats.GuardTick(world, data, _assembly);
+        if (_pendingCorpseClears.Count > 0)
+        {
+            foreach (var clear in _pendingCorpseClears) DebugCheats.ClearCorpses(world, clear);
+            _pendingCorpseClears.Clear();
+        }
         SquadManagement.BuryDead(world, data?.Db, announce: true);
         world.Players.Prune(world.Characters, world.Squads);
         SquadManagement.KeepActive(world);

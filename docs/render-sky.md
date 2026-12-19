@@ -28,8 +28,14 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   ambient-map colour at night, hue kept, to luminance 0.84 (D6D6DB, the common biome ambient; `SkyRenderer.NightAmbientFloor`, weighted
   `1 - saturate(5 sunY)`, sent as `uAtmoMaps.z - 1`): the swamp's 827A47 (0.47, sun brightness 0.72; **Verified** BIOMES records) otherwise reads
   near black at night with or without GI. Lit surfaces, water foam and the probes' sky rays all read the floored map.
+  Night ambient shape (the same switch, `NightAmbientShape` in `NightSky.cs`, `uAtmoAmbientShape`): the game's irradiance cube is about as bright from
+  below as from above (luminance 1.05 to 1.17), and the planet stands 12 degrees high, so most of a town at night has only an ambient that lights every
+  face alike. The cube's irradiance is multiplied by `1 + n · s`, `s` 0.75 long towards a point 35 degrees over the lit side: the sun's from its height
+  0.2 down, turning to the planet's between -0.05 and -0.25; its mean over all directions is the game's. Surfaces, the probes' sky rays, the water, the
+  dust and the light shafts all take it; portraits keep the plain cube. **Observed** (Hub, (-51400, 3655) yaw 130 pitch 25 zoom 500, GI on, both
+  ambient sliders 0.5, 8-bit luma p90 - p10): 22.4 -> 24.4 at 1:00, 9.8 -> 12.5 at 22:45; at 1:00 with the night slider at 1, 27.5 -> 34.4. Metal untested.
   The "Ambient light strength" slider (ours, default 1) multiplies the environment factor (`uAtmoLight.w`, the `WorldLighting` ambients), so the flat ambient,
-  the probes' sky rays and the GI resolve all scale; the sun's bounce does not. "Night ambient light strength" (ours, default 1 = 1.2x the game's, `SkyRenderer.NightAmbientBase`) multiplies it further,
+  the probes' sky rays and the GI resolve all scale; the sun's bounce does not. "Night ambient light strength" (ours, 1 = 1.2x the game's, `SkyRenderer.NightAmbientBase`; default 0.5, 1 in the Faithful look: **Observed**, the Hub at midnight, clear, mean 8-bit red 84 at 1, 50 at 0.5) multiplies it further,
   weighted `1 - saturate(5 sunY)` like the exposure's night floor. Auto exposure does not undo either at night while the mean scene luminance stays under
   that floor (0.28, so the scale is pinned at 0.55 / 0.28); by day, inside the 0.8..1.2 band, it largely does.
   New shaders include `AtmosphereShaders.Functions` (sky.md, "Using the atmosphere in a new shader"). The old colour model (the simple sky)
@@ -55,3 +61,34 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   read the scene's colour. Drawn first it shaded the whole view, also under the ground. **Observed** (one session, paused frame, alternated): 0.10 to 0.22 ms of
   GPU on views with little or no sky, the pictures differ as two frames of the same setting do. `MEITOU_SKY_FIRST=1` draws it first, for comparing. The water's
   reflection keeps its sky first (no depth test).
+
+## Volumetric haze
+
+The Meitou `volhaze` switch (`SkyRenderer.VolumetricHaze`, on; Faithful off; `AtmosphereMedium`, Sky & weather > Haze) replaces the game's flat haze blend with an analytic medium, a port
+of KenshiNative's `volfog` (`fx_vol_medium_ps`, `kn_vol_distance.hlsl` in KenshiNative's Vulkan shaders, GPL-3.0; the parameters are the preset
+`Pipi.knpreset` `[volfog]`). It runs wherever `atmoKenshiHaze`, `atmoKenshiHazeCoefficients` and `atmoTransmittance` run (every world shader, the grass's
+vertices, the passes that read the haze's transmittance), per fragment, with no froxels or temporal filtering, on Vulkan and Metal (same GLSL; the Metal
+side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
+
+- **Shape (Verified against KN's source).** The aerosol is spread along the view where the game's fog puts it: none nearer than the ramp's start (0.06 D), all of
+  it by its end (0.6 D), its transmittance exactly `1 - ramp`; the weather's is the game's ease reaching `fogColour.a` at `1 / fogDensity` (the fog is a veil of that
+  cover, the haze alone the rest). Rayleigh air (sea-level extinction 5.5e-7, 1.29e-6, 3.15e-6 per unit, scale height 84000 units) rides along. Per ray, four
+  Gauss-Legendre nodes a piece (at most three pieces), closed-form ends.
+- **2D LUT (`AtmosphereVolumeLut`).** Because the optical-depth integrals and `hazeTarget` horizon colour depend only on `(distance, dir.y)` and `(cosSun, calDir.y)`
+  for a given frame's atmosphere parameters, `SkyRenderer.Prepare` precomputes a 128 x 448 `Rgba16F` 2D LUT (7 bands of 128 x 64: haze and weather scattering integrals
+  with ambient packed in alpha, plus the far colour K; 448 KB VRAM) on `PreFrame` via a cross-backend compute shader (skipped when atmosphere parameters are unchanged;
+  Metal compiles with `-p:MeitouMetal=true`, untested on a Mac). Fragment shaders evaluate analytical transmittance, Henyey-Greenstein/Rayleigh phase and sun cap per
+  pixel against the LUT. **Observed** (RTX 4090, `shark-flyby` normalized benchmark, 1440p): terrain -0.40 to -0.68 ms GPU and water reflection -0.44 to -0.97 ms GPU
+  across Medium to Extreme with zero Vulkan validation errors.
+- **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`), its own glow (g 0.88). Unshadowed `volRays` (g 0.98, reach 500) is omitted so the sun never shines through occluding ridges or clouds (shadowed sun shafts are drawn by `LightShaftShaders`). Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
+  times the disc's share above the horizon.
+- **Colour.** The sky light is solved per direction so the medium has the game's fog colour K (`hazeTarget` at D along the ray, the horizon ray below the horizon,
+  mixed with `horizonClouds`) at D, the glow capped to fit under K with one factor; the weather branch is solved so the mix is K eased into the weather colour. So the far
+  colour is the game's and only the shape and the glow differ. `atmoSkyVolume` blends the sky into the same horizon medium without unshadowed rays.
+- **Not ported.** The traced sun-share (`volRays`, handled by `LightShaftShaders` instead), the storm's clumps, the lamps' shafts,
+  the water-plane distance rules. The haze strength (`uAtmoAltitude.y`, Meitou 0.93, KN 1) scales the ramp as before.
+- **Cost (Observed).** 2560 x 1440, `--fps-limit 0`, Howler Maze at 9:35, Meitou High-like settings, `gpu-times 400`, alternated off/on five times each after the GPU clocks settled:
+  7.39 / 7.35 / 7.36 / 7.40 / 7.32 / 7.28 / 7.35 / 7.39 / 7.39 / 7.29 ms total; no cost above the noise (about 0.1 ms).
+- **Against the original + KN (Observed, Howler Maze, 9:35, same camera as the comparison scene).** On against off, linear luminance per screen band: sky 1.00, far hills and lake 1.04 to 1.21,
+  mid ground 1.02 to 1.03, near ground 1.00 to 1.01. By the formulas the medium cannot lift ground nearer than the ramp by more than the near dust's opacity (about 1 % per 300 units), so the
+  original + KN's x1.3 near lift is not this medium (see the report that came with the change).

@@ -16,6 +16,16 @@ namespace Meitou.Game.Ui.Hud;
 internal static class MeitouPanelHelpers
 {
     /// <summary>
+    /// The fill of a queue row lifted by a drag (<see cref="QueueRowDrag{TOwner, TRow}"/>).
+    /// </summary>
+    public static readonly Vector4 LiftedRowFill = UiTokens.Rgba(52, 44, 37, 0.97f);
+
+    /// <summary>
+    /// The rim of a queue row lifted by a drag (<see cref="QueueRowDrag{TOwner, TRow}"/>).
+    /// </summary>
+    public static Vector4 LiftedRowRim(UiTokens tokens) => tokens.BrassLight with { W = 0.55f };
+
+    /// <summary>
     /// Draws an uppercase brass section label with an extending soft hairline rule across <paramref name="r"/>.
     /// </summary>
     public static void DrawSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)

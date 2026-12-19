@@ -20,6 +20,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
         TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
+        TabCoalition = "ChatTabCoalition",
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText";
 
     /// <summary>
@@ -37,6 +38,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         (TabGlobal, ChatChannel.Global),
         (TabLocal, ChatChannel.Local),
         (TabFaction, ChatChannel.Faction),
+        (TabCoalition, ChatChannel.Coalition),
     ];
 
     /// <summary>
@@ -78,7 +80,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="name"/> is one of the clickable channel tab buttons.
     /// </summary>
-    static bool IsTab(string name) => name is TabAll or TabGlobal or TabLocal or TabFaction;
+    static bool IsTab(string name) => name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition;
 
     /// <summary>
     /// The panel's texts, channel button states and the typing line (hidden while not typing).

@@ -127,6 +127,11 @@ public sealed class NavSystem : IDisposable
     public Task<NavZoneReady> LoadZone(ZoneCoordinate zone) => _service.Request(zone);
 
     /// <summary>
+    /// Where a zone whose mesh is not live is on its way (<see cref="NavMeshService.StepOf"/>).
+    /// </summary>
+    internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);
+
+    /// <summary>
     /// Has the builder serve the asked-for zones in the order <paramref name="world"/>'s player characters reach them: those their paths enter,
     /// nearest along the path first, then the others by distance (<see cref="NavBuildQueue"/>). Call between ticks.
     /// </summary>
