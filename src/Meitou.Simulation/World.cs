@@ -101,11 +101,11 @@ public sealed record WorldSettings
     /// <summary>
     /// Partitions per worker thread: more evens out uneven work, fewer cuts overhead.
     /// </summary>
-    public int PartitionsPerThread { get; init; } = 2;
+    public int PartitionsPerThread { get; init; } = 8;
     /// <summary>
-    /// Fewest slots in a partition (small worlds are not cut into crumbs).
+    /// Fewest slots that take a turn in a partition (small worlds are not cut into crumbs).
     /// </summary>
-    public int MinPartitionSize { get; init; } = 32;
+    public int MinPartitionSize { get; init; } = 4;
     /// <summary>
     /// The game hours at tick 0 (day x 24 + hour; the default is day 1 at 13:00, the host's new game): <see cref="World.GameHours"/> starts there.
     /// </summary>
@@ -2232,8 +2232,8 @@ public sealed partial class World : IDisposable
     internal bool Led(CharacterCold cold) => Squads.Find(cold.SquadId) is not ({ Independent: true } or { Dormant: true });
 
     /// <summary>
-    /// Lists the slots that take a turn this tick and splits the slots into partitions: as many as the buffers allow, each of at least
-    /// <see cref="WorldSettings.MinPartitionSize"/>.
+    /// Lists the slots that take a turn this tick and splits the slots into partitions of equally many awake slots: as many as the buffers allow,
+    /// each of at least <see cref="WorldSettings.MinPartitionSize"/>.
     /// </summary>
     void MakePartitions()
     {

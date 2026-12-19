@@ -112,19 +112,29 @@ sealed class PhaseSlots
 
     /// <summary>
     /// Splits the <paramref name="slots"/> slots in use into partitions (after <see cref="Gather"/>): as many as <paramref name="most"/> allows,
-    /// each of at least <paramref name="fewest"/> slots.
+    /// each holding the same number of awake slots, at least <paramref name="fewest"/>. The work of a phase is in its awake slots, and they are
+    /// not spread evenly over the slots (a busy town's characters sit in neighbouring slots, a far or dormant region's cost nothing), so ranges
+    /// of equal width would leave one worker with most of a phase. The ranges still cover every slot, for a loop that walks its range.
     /// </summary>
     public void Cut(int slots, int most, int fewest)
     {
-        int wanted = Math.Max(1, Math.Min(most, slots / Math.Max(fewest, 1)));
+        int wanted = Math.Max(1, Math.Min(most, _awakeCount / Math.Max(fewest, 1)));
         if (_partitions.Length != wanted) Resize(wanted);
 
-        for (int i = 0; i < wanted; i++)
-            _partitions[i] = new Partition(i, (int)((long)slots * i / wanted), (int)((long)slots * (i + 1) / wanted));
+        for (int i = 0; i < wanted; i++) _partitions[i] = new Partition(i, Edge(i, wanted, slots), Edge(i + 1, wanted, slots));
 
         Index(_stepping, _steppingCount, _steppingFrom);
         Index(_awake, _awakeCount, _awakeFrom);
     }
+
+    /// <summary>
+    /// The first slot of partition <paramref name="i"/> of <paramref name="wanted"/>: the first slot of its share of the awake list; the first
+    /// partition starts at slot 0 and the one past the last at <paramref name="slots"/>.
+    /// </summary>
+    int Edge(int i, int wanted, int slots) =>
+        i <= 0 ? 0
+        : i >= wanted ? slots
+        : _awake[(int)((long)_awakeCount * i / wanted)];
 
     /// <summary>
     /// Makes the partition arrays hold <paramref name="count"/> partitions.

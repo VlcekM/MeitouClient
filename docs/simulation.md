@@ -181,7 +181,7 @@ into 116, 14, 38: a seat's view is honoured. The default far period of 8 is twic
 
 **Cores, status towns, ragdoll limbs** (engine choice). *Threads*: `ServerScaling.Threads` (default none) is the simulation thread count; without it a
 server takes all cores but `ReservedCores` (2), at most `MaxAutoThreads` (16), at least 1 (`ThreadsFor`); a single player's game keeps half the cores, 1 to 8. The user
-config's `simThreads` still wins. The worker pool, the partitions (`Threads x PartitionsPerThread` buffers, at least `MinPartitionSize` slots each) and the
+config's `simThreads` still wins. The worker pool, the partitions (`Threads x PartitionsPerThread` buffers, at least `MinPartitionSize` awake slots each) and the
 ragdoll dispatcher take any count, and the result never depends on it. **Observed** (shared 12-core machine at load 11-21, 100 players, 3,000 added bare
 characters, 200 ticks, Debug): 6 threads 27.8 and 57.2 ms a tick, 10 threads 46.2 and 59.8 ms, too noisy to rank them; the 16 cap is a ceiling, not a measurement.
 *Status towns*: the largest cost of a loaded server's slow world was `ArrestSystem.UpdateStatusTowns` (every 15 ticks, every character): `StatusTownAt` asks of
@@ -502,7 +502,11 @@ Randomness: stateless `Rng.Hash(seed,entityKey,purpose,counter)`; changing purpo
 The schedule lists the slots that take a turn this tick (`PhaseSlots`, from the alive, dormant and step columns, 64 slots a step): those alive as of the last tick
 and stepping, and those of them not dormant, ascending. A parallel phase's loop walks its partition's part of a list (`World.Awake`, `World.Stepping`) instead of
 testing every slot of the range; none of the three columns changes between the schedule and the commit, so the lists are the per-slot tests' answers.
-Worker partitions are `threads*2`, minimum 16 slots (game 32: 128 left a 500-character battle 3 partitions). The caller runs partitions
+Worker partitions (engine choice): up to `Threads x PartitionsPerThread` (8), each holding the same number of awake slots, at least `MinPartitionSize` (4:
+**Observed** on a server with 30 seats whose ticks step some 150 awake characters, 12 threads, the think, move and act phases together took 1.07 ms at 32,
+0.86 ms at 8 and 0.72 ms at 4, against 0.71 to 0.75 ms for 24 ranges of equal width; a phase lasts as long as its slowest partition). The ranges are cut at awake slots and together cover every slot in use, so a loop over a range still sees each slot once.
+Ranges of equal width were uneven (a busy town's characters sit in neighbouring slots, a far region's skip their turn): **Observed** on a server with 28 to 32
+players, 20 equal ranges, the slowest range took 1.5 of the 2.0 ms the parallel phases ran. The effects are sorted before the commit, so the cut changes no result. The caller runs partitions
 alongside `threads - 1` above-normal helpers that spin briefly between phases, then park; one thread means caller execution. Navmesh and foliage
 build loops run on their own normal-priority threads (`NavBuildScheduler`, below the above-normal helpers) besides the calling thread, not the normal-priority thread pool.
 Async path and population results enter at tick boundaries and a navmesh zone goes live when its build ends, also in the middle of a tick; arrival
