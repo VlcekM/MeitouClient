@@ -78,6 +78,12 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     public float BaseHp { get; set { if (field != value) { field = value; Version++; } } } = baseHp;
 
     /// <summary>
+    /// Optional script-set base HP override (<see cref="Scripting.ScriptSetPartHealth"/>), saved as <c>meitou basehp&lt;k&gt;</c> when set;
+    /// null for untouched parts (no key written to saves).
+    /// </summary>
+    public float? ScriptBaseHp { get; set { if (field != value) { field = value; Version++; } } }
+
+    /// <summary>
     /// The HP multiplier (the character's scale slot; 1.0 for humans).
     /// </summary>
     public float HpMultiplier { get; set { if (field != value) { field = value; Version++; } } } = 1;
@@ -142,7 +148,7 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     {
         LimbState.Stump => 5,
         LimbState.Replaced when Replacement is not null => Replacement.Hp(ReplacementQuality),
-        _ => BaseHp,
+        _ => ScriptBaseHp ?? BaseHp,
     };
 
     /// <summary>

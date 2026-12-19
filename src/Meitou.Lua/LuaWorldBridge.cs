@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Meitou.Data;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation;
 
@@ -8,7 +9,7 @@ namespace Meitou.Lua;
 /// <summary>
 /// Per-part health snapshot exposed to Lua.
 /// </summary>
-public sealed record LuaBodyPartSnap(string Name, double Flesh, double Stun, double MaxHp, bool Fatal, double Wear = 0, double JuryRig = 0);
+public sealed record LuaBodyPartSnap(string Name, double Flesh, double Stun, double MaxHp, bool Fatal, double Wear = 0, double JuryRig = 0, bool Robotic = false, double StoredMaxHp = -1);
 
 /// <summary>
 /// Character snapshot exposed to Lua.
@@ -40,7 +41,10 @@ public sealed record LuaCharSnap(
     string TemplateId = "",
     bool IsAnimal = false,
     double Age = 1.0,
-    string RaceId = "");
+    string RaceId = "",
+    string RaceStringId = "",
+    bool IsFemale = false,
+    bool IsHuman = true);
 
 /// <summary>
 /// Door/gate snapshot exposed to Lua.
@@ -133,7 +137,8 @@ public sealed record LuaWorldAction(
     bool Flag = false,
     string? Text = null,
     int Amount = 0,
-    int Level = 0);
+    int Level = 0,
+    FcsRecord? Appearance = null);
 
 /// <summary>
 /// Engine abstraction consumed by <see cref="KenshiLuaHost"/> so Lua compatibility can run both
@@ -177,6 +182,11 @@ public interface ILuaWorldBridge
     LuaGameDataRecord? LookupGameData(string name, int? kind);
 
     /// <summary>
+    /// Looks up an FCS record by string id (and optional itemType).
+    /// </summary>
+    LuaGameDataRecord? LookupGameDataById(string stringId, int? kind) => LookupGameData(stringId, kind);
+
+    /// <summary>
     /// Enqueues a world action to be applied on the next simulation tick.
     /// </summary>
     void EnqueueAction(LuaWorldAction action);
@@ -213,6 +223,16 @@ public interface ILuaWorldBridge
     /// The player's faction (its index in the faction list); -1 before a world is loaded or without one.
     /// </summary>
     int PlayerFaction => -1;
+
+    /// <summary>
+    /// Reads a character's stored stats on demand keyed by KenshiLua <c>CharStats</c> field name; null when the character is gone or has no stats.
+    /// </summary>
+    IReadOnlyDictionary<string, double>? GetCharacterStats(int slot, int generation) => null;
+
+    /// <summary>
+    /// Reads a character's current appearance <see cref="FcsRecord"/> on demand; null when the character is gone or has none.
+    /// </summary>
+    FcsRecord? GetCharacterAppearance(int slot, int generation) => null;
 }
 
 /// <summary>
@@ -222,9 +242,10 @@ public interface ILuaWorldBridge
 public sealed class SimulationLuaBridge : ILuaWorldBridge
 {
     /// <summary>
-    /// The most queued actions the bridge holds, and the most it applies in one tick.
+    /// The most queued actions the bridge holds, and the most it applies in one tick: four mods each spending a full
+    /// <c>KenshiLuaHost.MaxActionsPerTick</c> (64) in one tick are all kept.
     /// </summary>
-    const int MaxQueuedActions = 64;
+    const int MaxQueuedActions = 256;
 
     /// <summary>
     /// The FCS database <see cref="LookupGameData"/> searches; null in headless tests.
@@ -366,13 +387,45 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     public int PlayerFaction => _world is { Player.Exists: true } world ? world.Player.Faction : -1;
 
     /// <inheritdoc />
+    public IReadOnlyDictionary<string, double>? GetCharacterStats(int slot, int generation)
+    {
+        if (_world is not { } world) return null;
+        if (!world.Characters.TryResolveNext(new CharacterId(slot, generation), out int resolved)) return null;
+        return LuaWorldScanner.CaptureStats(world.Characters.Cold(resolved)?.Stats);
+    }
+
+    /// <inheritdoc />
+    public FcsRecord? GetCharacterAppearance(int slot, int generation)
+    {
+        if (_world is not { } world) return null;
+        if (!world.Characters.TryResolveNext(new CharacterId(slot, generation), out int resolved)) return null;
+        CharacterCold? cold = world.Characters.Cold(resolved);
+        return cold?.Appearance?.Loadout?.Appearance.Record ?? cold?.Appearance?.Body?.Record;
+    }
+
+    /// <inheritdoc />
     public LuaGameDataRecord? LookupGameData(string name, int? kind)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
 
-        if (_database is not null && FindRecord(_database, name) is { } found) return found;
+        if (_database is not null && FindRecord(_database, name, kind) is { } found) return found;
 
         return new LuaGameDataRecord(name, name, kind ?? 5);
+    }
+
+    /// <inheritdoc />
+    public LuaGameDataRecord? LookupGameDataById(string stringId, int? kind)
+    {
+        if (string.IsNullOrWhiteSpace(stringId)) return null;
+
+        if (_database is not null)
+        {
+            if (_database.Find(stringId) is { } rec && MatchesKind(rec.Type, kind))
+                return new LuaGameDataRecord(rec.StringId, rec.Name, ToLuaItemType(rec.Type));
+            return null;
+        }
+
+        return new LuaGameDataRecord(stringId, stringId, kind ?? 5);
     }
 
     /// <inheritdoc />
@@ -401,20 +454,57 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     /// The first FCS record whose string id or untranslated name (<see cref="GameRecord.BaseName"/>) equals <paramref name="name"/> (ignoring
     /// case), so a script finds the same record in every language; failing that, the first whose shown name does.
     /// </summary>
-    static LuaGameDataRecord? FindRecord(GameDatabase database, string name)
+    static LuaGameDataRecord? FindRecord(GameDatabase database, string name, int? kind)
     {
         GameRecord? shown = null;
         foreach (GameRecord rec in database.Records.Values)
         {
+            if (!MatchesKind(rec.Type, kind)) continue;
+
             bool named = string.Equals(rec.BaseName, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rec.StringId, name, StringComparison.OrdinalIgnoreCase);
-            if (named) return new LuaGameDataRecord(rec.StringId, rec.Name, (int)rec.Type);
+            if (named) return new LuaGameDataRecord(rec.StringId, rec.Name, ToLuaItemType(rec.Type));
 
             if (shown is null && string.Equals(rec.Name, name, StringComparison.OrdinalIgnoreCase)) shown = rec;
         }
 
-        return shown is null ? null : new LuaGameDataRecord(shown.StringId, shown.Name, (int)shown.Type);
+        return shown is null ? null : new LuaGameDataRecord(shown.StringId, shown.Name, ToLuaItemType(shown.Type));
     }
+
+    /// <summary>
+    /// Whether an <see cref="FcsRecordType"/> matches an optional KenshiLua <c>itemType</c> filter.
+    /// </summary>
+    static bool MatchesKind(FcsRecordType type, int? kind) => kind switch
+    {
+        null => true,
+        1 => type == FcsRecordType.Building,
+        2 => type == FcsRecordType.Character,
+        3 => type == FcsRecordType.Weapon,
+        4 => type == FcsRecordType.Armour,
+        5 => type is FcsRecordType.Item or FcsRecordType.Weapon or FcsRecordType.Armour or FcsRecordType.Container or FcsRecordType.Crossbow or FcsRecordType.LimbReplacement,
+        6 => type == FcsRecordType.AnimalCharacter,
+        7 => type == FcsRecordType.Container,
+        8 => type == FcsRecordType.Town,
+        9 => type == FcsRecordType.Building,
+        10 => type == FcsRecordType.Race,
+        _ => true,
+    };
+
+    /// <summary>
+    /// Maps an <see cref="FcsRecordType"/> to the matching KenshiLua <c>itemType</c> constant.
+    /// </summary>
+    static int ToLuaItemType(FcsRecordType type) => type switch
+    {
+        FcsRecordType.Building => 1,
+        FcsRecordType.Character => 2,
+        FcsRecordType.Weapon => 3,
+        FcsRecordType.Armour => 4,
+        FcsRecordType.AnimalCharacter => 6,
+        FcsRecordType.Container => 7,
+        FcsRecordType.Town => 8,
+        FcsRecordType.Race => 10,
+        _ => 5,
+    };
 
     /// <summary>
     /// Turns up to <see cref="MaxQueuedActions"/> queued actions into <paramref name="world"/>'s commands (<see cref="LuaActionApplier"/>); a
