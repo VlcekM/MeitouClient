@@ -1058,12 +1058,18 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
   player's or whose purchase flag +0x3d0 is set, `FUN_140927e40` with 1e8; **Verified** by disassembly). Every town's state saves it as `plevel`
   and a load reads it when present (`FUN_140376b80`, `FUN_1403715c0`), so a level town keeps its level until the next recalculation. Placement-time reassessment merges overlapping same-owner towns: the larger-radius town survives (ties keep the reassessed one) and receives the other town's buildings (`FUN_14054d080`, `FUN_140931840`, `FUN_140927060`):
   over the town's buildings of the player's faction (a `BuildingFinderNearestAllies` through Town slot 89 `FUN_1408d10f0`: every key in the
-  town's zones whose Building +0x1d0 town is this one, kept on the faction alone; no construction, damage or ruin test, so foundations and
-  wrecks count; **Verified** by code) H = with an interior (Building +0x1f0) that are neither walls (slot 89 non-null: WallBuilding only) nor gates
-  (slot 123: GatewayBuilding), T = turrets (key 12), G = gates (key 21), R = the highest research `tech level` (key 3). The key is slot 94's
+  town's zones whose town is this one, kept on the faction alone (the finder's test, `FUN_1408ca5d0`, reads only the owner); the town is
+  that of the object's root (`FUN_1409fb880` tests `FUN_1400f6c20`, which climbs to the root object, furniture through its interior,
+  +0x238 → +0x90, to the building it stands in, and resolves the root's +0x1d0 handle), so furniture counts in its house's town whatever its
+  own handle; no construction, damage or ruin test, so foundations (a placed, unbuilt site) and wrecks count; **Verified** by code) H = with
+  an interior (Building +0x1f0) that are neither walls (slot 89 non-null: WallBuilding only) nor gates (slot 123: GatewayBuilding), T =
+  turrets (key 12), G = gates (key 21), R = the highest research `tech level` (key 3; gamedata's Small Research Bench and Research Bench II
+  to VI have 1 to 6, so any bench of 4 or more meets R > 3). The key is slot 94's
   ([classes](buildings-production.md#classes-and-functions)): `is wall gate` is 21 and `links together` 20 whatever the functionality, so
   Defensive Gate II, with no functionality, is a gate (**Verified**, vtables and gamedata). 1 when R > 1, H > 1, G > 0 or T > 3; with G > 0,
-  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Level`, an outpost over its sites the player's faction owns. Sources: own towns except nests (and, for
+  2 when R > 3, H > 4 or T > 4, 3 when R > 3, H > 4 and T > 6. Meitou: `TownLevels.Level`, an outpost over the sites the player's faction owns whose town, else the town of the
+  building they stand in (`TownLookup.MemberKey`), is the outpost, so furniture loaded with a null town handle counts in its house's outpost
+  (#3043). Sources: own towns except nests (and, for
   factions with `fundamental type` 1 or `offers bounties`, villages, points of interest, prisons, slave camps); the first source in list
   order with one of its 5 nearest candidates within `range far` is the home (**Observed**).
 - World states (`vfunc_2`): every `world state` query equals its val0, and no `special leader` or one with unique state 1 (**Observed**).

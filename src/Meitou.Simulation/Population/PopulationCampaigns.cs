@@ -867,7 +867,9 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// The figures a player town's level is worked out from (<see cref="TownLevels.Count"/>), for the town panel's tier tooltip: an outpost's over its
     /// buildings of the player's faction (<see cref="TownLevel"/>'s), a placed town's twin's over what the next recalculation at the close of build
-    /// mode takes (<see cref="TownLevels.CountOf"/>), so they can be ahead of its kept level.
+    /// mode takes (<see cref="TownLevels.CountOf"/>), so they can be ahead of its kept level. An outpost's building is one whose town, else the town of
+    /// the building it stands in, is the outpost (<see cref="Construction.TownLookup.MemberKey"/>; the original's query takes the town of the
+    /// building's root object, <c>FUN_1400f6c20</c>), so furniture saved without a town of its own counts in its house's outpost (#3043).
     /// </summary>
     internal TownLevelCounts LevelCountsOf(World world, int number)
     {
@@ -876,7 +878,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.CountOf(world, site, owner);
 
         return TownLevels.Count(_data.Db, world.Buildings.All
-            .Where(b => b.Town == number && b.Owner == owner)
+            .Where(b => b.Owner == owner && Construction.TownLookup.MemberKey(world.Buildings, b) == number)
             .Select(static b => b.Record));
     }
 
