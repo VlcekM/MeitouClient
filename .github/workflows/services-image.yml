@@ -1,14 +1,14 @@
-# Reports image: builds services/Meitou.Reports (the game's feedback button), pushes it to GHCR as ghcr.io/vlcekm/meitou-reports,
+# Services image: builds services/Meitou.Services (the game's feedback button), pushes it to GHCR as ghcr.io/vlcekm/meitou-reports,
 # then calls the Cloudovna redeploy webhook. Runs on pushes to master that touch the service or this file, and on demand.
-name: Reports image
+name: Services image
 
 on:
   push:
     branches: [master]
     paths:
-      - "services/Meitou.Reports/**"
+      - "services/Meitou.Services/**"
       - "Directory.Build.props"
-      - ".github/workflows/reports-image.yml"
+      - ".github/workflows/services-image.yml"
   workflow_dispatch:
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: services/Meitou.Reports/Dockerfile
+          file: services/Meitou.Services/Dockerfile
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// A GitHub release as the releases API lists it: its tag, whether it is a prerelease or a draft, when it was published and its notes.
@@ -157,6 +157,6 @@ sealed class Releases(HttpClient http, Config config, GithubAuth github, ILogger
         using var response = await http.SendAsync(request);
         response.EnsureSuccessStatusCode();
 
-        return await response.Content.ReadFromJsonAsync(ReportsJson.Default.ListGithubRelease) ?? [];
+        return await response.Content.ReadFromJsonAsync(ServicesJson.Default.ListGithubRelease) ?? [];
     }
 }

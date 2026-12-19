@@ -192,7 +192,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         Actions?.Save(name.Trim(), done => _savesDone.Enqueue((client, HostRequestKind.Save, done))) ?? HostResult.Busy;
 
     /// <summary>
-    /// Whether <paramref name="token"/> has the form of a reports service upload token (services/Meitou.Reports <c>Feedback.ValidToken</c>): 32
+    /// Whether <paramref name="token"/> has the form of a reports service upload token (services/Meitou.Services <c>Feedback.ValidToken</c>): 32
     /// lower-case hex digits.
     /// </summary>
     static bool IsUploadToken(string token) => token.Length == 32 && token.All(char.IsAsciiHexDigitLower);

@@ -1,0 +1,7 @@
+# Only what the services image needs from the repository root.
+*
+!Directory.Build.props
+!Directory.Build.targets
+!services/Meitou.Services/
+services/Meitou.Services/bin/
+services/Meitou.Services/obj/

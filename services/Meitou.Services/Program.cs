@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
-using Meitou.Reports;
+using Meitou.Services;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,7 +24,7 @@ static void AddServices(WebApplicationBuilder builder, Config config)
 
     // The slim builder: the basic types and no reflection; TLS is opt-in there and the database is reached over it.
     builder.Services.AddSingleton(new NpgsqlSlimDataSourceBuilder(config.ConnectionString).EnableTransportSecurity().EnableArrays().Build());
-    builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, ReportsJson.Default));
+    builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, ServicesJson.Default));
     builder.Services.AddSingleton<Store>();
     builder.Services.AddHttpClient();
     builder.Services.AddSingleton(NewReleases);
@@ -57,7 +57,7 @@ static FixedWindowRateLimiterOptions TenMinuteWindow(int permits) => new() { Per
 // The pages anyone may read: the service's name, its health and the newest versions.
 static void MapPublic(WebApplication app)
 {
-    app.MapGet("/", () => "Meitou feedback. https://github.com/VlcekM/MeitouClient/tree/master/services/Meitou.Reports");
+    app.MapGet("/", () => "Meitou feedback. https://github.com/VlcekM/MeitouClient/tree/master/services/Meitou.Services");
     app.MapGet("/health", () => Results.Ok());
 
     // Public: the newest game versions (full release, and any kind), for the game's feedback form; GitHub is read at most every 10 minutes.
@@ -79,7 +79,7 @@ static void MapFeedback(WebApplication app)
     app.MapPut("/feedback/{token}/{kind}", async (HttpRequest request, string token, string kind, Feedback feedback) =>
     {
         return await feedback.Upload(token, kind, request) is { } refused
-            ? Results.Json(new Refused(refused.Error), ReportsJson.Default.Refused, statusCode: refused.Status)
+            ? Results.Json(new Refused(refused.Error), ServicesJson.Default.Refused, statusCode: refused.Status)
             : Results.NoContent();
     }).RequireRateLimiting("feedback");
     app.MapPost("/feedback/{token}/send", async (string token, Feedback feedback) =>
@@ -122,7 +122,7 @@ static void MapBench(WebApplication app)
     {
         var (id, error) = await bench.Submit(request);
         return id is { } created
-            ? Results.Json(new BenchCreated(created), ReportsJson.Default.BenchCreated, statusCode: StatusCodes.Status201Created)
+            ? Results.Json(new BenchCreated(created), ServicesJson.Default.BenchCreated, statusCode: StatusCodes.Status201Created)
             : Results.BadRequest(new Refused(error!));
     }).RequireRateLimiting("bench");
     app.MapGet("/bench/data", async (HttpContext ctx, Bench bench) =>
@@ -143,7 +143,7 @@ static void MapBench(WebApplication app)
     {
         AllowSite(ctx);
         if (await releases.Targets() is not { } targets)
-            return Results.Json(new Refused("the game's releases can't be read now"), ReportsJson.Default.Refused, statusCode: 503);
+            return Results.Json(new Refused("the game's releases can't be read now"), ServicesJson.Default.Refused, statusCode: 503);
 
         ctx.Response.Headers.CacheControl = "public, max-age=300";
         return Results.Ok(new BenchTargets(targets));
@@ -211,4 +211,4 @@ sealed record Refused(string Error);
 [JsonSerializable(typeof(BenchTargets))]
 [JsonSerializable(typeof(LegacyBody))]
 [JsonSerializable(typeof(LegacyImported))]
-sealed partial class ReportsJson : JsonSerializerContext;
+sealed partial class ServicesJson : JsonSerializerContext;

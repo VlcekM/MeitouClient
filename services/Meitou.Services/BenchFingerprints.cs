@@ -1,4 +1,4 @@
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// Benchmark fingerprints that builds reported for a workload whose fingerprint later changed without the workload changing, each with the

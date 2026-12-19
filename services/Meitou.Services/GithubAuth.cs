@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// The token feedback issues are opened with. With a GitHub App set up (<c>GITHUB_APP_ID</c>, <c>GITHUB_APP_PRIVATE_KEY</c>) the issues are

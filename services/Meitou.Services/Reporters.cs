@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// Who sent a feedback form, as a salted hash only.

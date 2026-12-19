@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- The game's feedback button (forms become GitHub issues), the launcher's benchmarks and the newest game versions. docs/feedback.md.
-       Published Native AOT (Dockerfile): JSON through the ReportsJson source-generated context, Npgsql through its slim builder,
+       Published Native AOT (Dockerfile): JSON through the ServicesJson source-generated context, Npgsql through its slim builder,
        so Npgsql is the only package. -->
   <PropertyGroup>
-    <AssemblyName>meitou-reports</AssemblyName>
-    <RootNamespace>Meitou.Reports</RootNamespace>
+    <AssemblyName>meitou-services</AssemblyName>
+    <RootNamespace>Meitou.Services</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PublishAot>true</PublishAot>
   </PropertyGroup>

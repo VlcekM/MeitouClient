@@ -3,7 +3,7 @@ using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// The launcher's benchmarks: a session (one scenario at one tier on one machine and build, two runs) is submitted for a benchmark target,
@@ -44,7 +44,7 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     /// </summary>
     public async Task<(long? Id, string? Error)> Submit(HttpRequest request)
     {
-        var (body, error) = await ReadJson(request, ReportsJson.Default.BenchBody, BodyMax);
+        var (body, error) = await ReadJson(request, ServicesJson.Default.BenchBody, BodyMax);
         if (body is null) return (null, error);
 
         var (row, refused) = await Validate(body);
@@ -82,7 +82,7 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
 
         string handle = Feedback.Clean(b.Handle, 40, lines: false) ?? "";
         string data = $"{{\"runs\":[{b.Runs![0].GetRawText()},{b.Runs[1].GetRawText()}]}}";
-        string machineJson = JsonSerializer.Serialize(machine, ReportsJson.Default.BenchMachine);
+        string machineJson = JsonSerializer.Serialize(machine, ServicesJson.Default.BenchMachine);
         string sender = reporters.Hash($"install:{installId}");
         string fingerprint = BenchFingerprints.Current(key.Fingerprint);
         var row = new BenchRow(null, sender, handle, machineJson, platform, key.Scenario, key.Game, key.Tier, key.Version, fingerprint,
@@ -264,7 +264,7 @@ sealed class Bench(Store store, Releases releases, Reporters reporters)
     /// </summary>
     public async Task<(int? Count, string? Error)> ImportLegacy(HttpRequest request)
     {
-        var (body, error) = await ReadJson(request, ReportsJson.Default.LegacyBody, LegacyMax);
+        var (body, error) = await ReadJson(request, ServicesJson.Default.LegacyBody, LegacyMax);
         if (body is null) return (null, error);
         if (body.Sessions is not { } sessions) return (null, "no sessions");
 

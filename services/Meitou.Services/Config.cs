@@ -1,6 +1,6 @@
 using Npgsql;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// The service's settings, from environment variables (docs/feedback.md lists them).

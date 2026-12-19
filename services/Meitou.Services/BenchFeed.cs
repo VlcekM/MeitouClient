@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// <c>GET /bench/data</c>: every session cut to what the benchmarks page draws, written one row at a time. A run keeps its summary metrics and

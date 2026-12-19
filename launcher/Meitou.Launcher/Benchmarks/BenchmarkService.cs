@@ -16,7 +16,7 @@ sealed record BenchmarkTarget(string Tag, string Version, string Kind);
 sealed record SubmitAnswer(string? Id, string? Error);
 
 /// <summary>
-/// The benchmark endpoints of the reports service (<c>services/Meitou.Reports</c>, the game's <c>FeedbackSender.ServiceUrl</c>).
+/// The benchmark endpoints of the reports service (<c>services/Meitou.Services</c>, the game's <c>FeedbackSender.ServiceUrl</c>).
 /// </summary>
 sealed class BenchmarkService(HttpClient http)
 {

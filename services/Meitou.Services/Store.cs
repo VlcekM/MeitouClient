@@ -4,7 +4,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Meitou.Reports;
+namespace Meitou.Services;
 
 /// <summary>
 /// One in-game feedback form: what the player wrote, the game's details, the attachments asked for and uploaded, the issue it became.
@@ -140,10 +140,10 @@ sealed class Store(NpgsqlDataSource db)
 
         foreach (var (id, sender, machineJson) in rows)
         {
-            if (JsonSerializer.Deserialize(machineJson, ReportsJson.Default.BenchMachine) is not { } machine) continue;
+            if (JsonSerializer.Deserialize(machineJson, ServicesJson.Default.BenchMachine) is not { } machine) continue;
 
             var updated = machine with { Id = RegeneratedMachineId(sender, machine), Name = "" };
-            string json = JsonSerializer.Serialize(updated, ReportsJson.Default.BenchMachine);
+            string json = JsonSerializer.Serialize(updated, ServicesJson.Default.BenchMachine);
             await using var write = new NpgsqlCommand("update bench_session set machine = $2::jsonb where id = $1", connection, transaction);
             write.Parameters.Add(new() { Value = id });
             write.Parameters.Add(new() { Value = json, NpgsqlDbType = NpgsqlDbType.Text });
