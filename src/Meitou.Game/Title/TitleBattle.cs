@@ -27,6 +27,12 @@ sealed class TitleBattle : IDisposable
     internal const float DisplayScale = 2.5f;
 
     /// <summary>
+    /// How much larger than the gameplay burst the title's parry sparks are: the fight is 1400-1800 units from the eye, where a
+    /// gameplay spark (0.3 units) is under a pixel.
+    /// </summary>
+    internal const float SparkSize = 2f;
+
+    /// <summary>
     /// The fighters' draw-distance multiple: the shortest NPC View Range times this is the longest, so the staged fight shows (and the title's
     /// loading, which waits for its looks, ends) whatever the range.
     /// </summary>
@@ -68,6 +74,11 @@ sealed class TitleBattle : IDisposable
     readonly ConcurrentQueue<CombatHit> _hits = new();
 
     /// <summary>
+    /// The fighters that parried since the last drain (the world's display-only spark feed).
+    /// </summary>
+    readonly ConcurrentQueue<CharacterId> _sparks = new();
+
+    /// <summary>
     /// The easter egg: a rare blow throws its victim up in a twister.
     /// </summary>
     public TitleTornado Tornado { get; } = new();
@@ -104,6 +115,7 @@ sealed class TitleBattle : IDisposable
             // Open on a fight already in progress, rather than six people drawing their weapons together.
             for (int i = 0; i < 90; i++) _world.RunTick();
             _world.CombatHitFeed = _hits;
+            _world.BlockSparks = _sparks;
             Ambush?.Begin();
         }
         catch
@@ -237,6 +249,33 @@ sealed class TitleBattle : IDisposable
     bool IsGoneBeak(CharacterSnapshot c) => Ambush is { Now: TitleAmbush.Step.Gone } gone && c.Id == gone.Beak;
 
     /// <summary>
+    /// The draw key of fighter snapshot <paramref name="i"/> (the wanderer is <c>long.MinValue + 1</c>).
+    /// </summary>
+    internal static long DrawKey(int i) => long.MinValue + 2 + i;
+
+    /// <summary>
+    /// The draw key of <paramref name="id"/> in the current snapshot; false when that character is not in the fight.
+    /// </summary>
+    internal bool TryDrawKey(CharacterId id, out long key)
+    {
+        var current = _world.Snapshot.Characters;
+        for (int i = 0; i < current.Count; i++)
+        {
+            if (current[i].Id != id) continue;
+            key = DrawKey(i);
+            return true;
+        }
+
+        key = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Takes one parry queued since the last drain; false when none remain.
+    /// </summary>
+    internal bool TryTakeBlockSpark(out CharacterId who) => _sparks.TryDequeue(out who);
+
+    /// <summary>
     /// The draw instance of fighter <paramref name="i"/> (snapshot <paramref name="c"/>) at <paramref name="position"/> facing
     /// <paramref name="yaw"/>.
     /// </summary>
@@ -244,10 +283,11 @@ sealed class TitleBattle : IDisposable
     {
         bool beak = Ambush is { } giant && c.Id == giant.Beak;
         bool bloodied = Ambush?.Bloodied(c.Id.Slot) == true;
-        return new CharacterInstance(long.MinValue + 2 + i, c.Appearance!, position, yaw, poses)
+        return new CharacterInstance(DrawKey(i), c.Appearance!, position, yaw, poses)
         {
             WeaponDrawn = c.WeaponDrawn,
             RangedDrawn = c.RangedDrawn,
+            BackDrawn = c.BackDrawn,
             Shots = c.CrossbowShots,
             Scale = c.Scale * DisplayScale * (beak ? BeakSize : 1),
             DrawDistanceScale = DrawReach,

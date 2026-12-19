@@ -202,7 +202,14 @@ while the title draws or shows and cleared when it closes; simulation and saves 
   animation systems with zero damage and no medical tick. Real time advances them while gameplay is paused; their pair centres
   stay at the authored road points despite animation root motion. Bodies and pair spacing render at 2.5× scale for visibility,
   grounded on the road; combat keeps its normal dimensions. Their poses update every frame, exempt from distance throttling.
-  They start three seconds into combat. The world has no fight footwork (pursuit/movement), so `TitleSpacing` holds each pair
+  They start three seconds into combat. Both sides carry a back melee weapon: Paladin's Cross is 10×2 and misses the hip 7×1, so
+  the generator hangs it on the back; Dust Bandits list Horse Chopper in the back pool (**Verified**, `gamedata.base` weapon refs
+  and footprints, and a 90-tick title-fight world: every fighter's snapshot has `WeaponDrawn` and `BackDrawn`). `TitleBattle` copies
+  those flags onto the draw instance, so the back blade shows in the hands and the sheathed back mesh hides. A parry throws `kenshi_sparks`
+  at the fighter's posed `Bip01 Prop2` on the title's own particle scene, as gameplay does ([block sparks](game/combat.md#block-sparks)).
+  The fight centres are 1444-1806 units from the title eye (**Verified**, the title camera and `fullmap.tif`); a gameplay spark is 0.3 units
+  (`all_particle_dimensions` 0.6 × system scale 0.5) and under a pixel there, so the title burst uses size 2. The world has no fight
+  footwork (pursuit/movement), so `TitleSpacing` holds each pair
   at least both radii + 1 apart at the end of every tick; without it they overlapped and face-the-target turned them round each
   tick. Easter egg (`TitleTornado`, display only, off for `--screenshot`): one landed melee blow in 10,000, every blow on 1 April and
   25 October, throws its victim (one fighter at a time) 210 up (fast rise, bobbing hover, falling back), spinning six turns over 4.5 s, inside a funnel of
