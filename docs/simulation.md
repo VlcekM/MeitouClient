@@ -1650,7 +1650,8 @@ combo rentals inside player-owned buildings or outposts.
   and private (`LockSystem` opens a locked door for a passing tenant and closes/re-locks it behind them via `CloseBehindDoors.NoteLocked`).
 - **UI, both styles.** The selected building panel (`InnRentalLines`, from `WorldSnapshot.InspectedInnRental`) lets the owner set rent and link or
   unlink chests, prospective tenants rent, and landlord/tenant view due time and end the lease. Saved in `meitou-house-market.json`
-  ([save](formats/save.md#house-market)).
+  ([save](formats/save.md#house-market)). Whether a record makes a storage chest is read once per record id while the game data's
+  `GameDatabase.Version` stands (`StorageRecords`; not saved or hashed): a seat inspecting a chest asks it every send.
 
 Only built: no live run and no test covers it.
 

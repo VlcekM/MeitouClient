@@ -149,6 +149,12 @@ public sealed class InnRentals
     #region Queries
 
     /// <summary>
+    /// Which BUILDING records make a storage (<see cref="IsChestSite"/>), read once per record: a seat inspecting a chest asks every send. Not saved
+    /// or hashed.
+    /// </summary>
+    readonly StorageRecords _storageRecords = new();
+
+    /// <summary>
     /// Whether any active inn lease sits inside <paramref name="building"/> (a host town building key or player-built house site id).
     /// </summary>
     internal bool HasActiveLeaseInBuilding(World world, string building)
@@ -275,8 +281,8 @@ public sealed class InnRentals
     /// <summary>
     /// Whether <paramref name="site"/> is a completed, standing player-built storage chest or container.
     /// </summary>
-    internal static bool IsChestSite(GameDatabase db, BuildSite site) =>
-        site is { Complete: true, Destroyed: false } && db.Find(site.Record) is { } record && MachineData.From(db, record) is { IsStorage: true };
+    internal bool IsChestSite(GameDatabase db, BuildSite site) =>
+        site is { Complete: true, Destroyed: false } && db.Find(site.Record) is { } record && _storageRecords.IsStorage(db, record);
 
     #endregion
 
