@@ -44,15 +44,40 @@ public struct ParticleInstance
 }
 
 /// <summary>
-/// What a simulation reads from outside, per update: the wind (units per second in x and z) and a multiplier on every emission rate.
+/// What a simulation reads from outside, per update: the wind velocity and its unit direction (x and z), whether this update pushes the wind onto
+/// the system, and a multiplier on every emission rate.
 /// </summary>
 public readonly record struct ParticleEnvironment(
-    Vector2 Wind, float WindSpeedMultiplier, float EmissionScale, bool WindAffected, bool WindDirectionEmission)
+    Vector2 Wind, Vector2 WindDirection, float WindSpeedMultiplier, float EmissionScale, bool WindAffected, bool WindDirectionEmission,
+    bool ApplyWind)
 {
+    /// <summary>
+    /// The signature before the wind direction and the push flag: the direction is taken from <paramref name="wind"/> when it has a length, and
+    /// the wind is not pushed.
+    /// </summary>
+    public ParticleEnvironment(Vector2 wind, float windSpeedMultiplier, float emissionScale, bool windAffected, bool windDirectionEmission)
+        : this(wind, wind.LengthSquared() > 1e-12f ? Vector2.Normalize(wind) : Vector2.UnitX, windSpeedMultiplier, emissionScale, windAffected,
+            windDirectionEmission, false)
+    {
+    }
+
+    /// <summary>
+    /// The deconstruction before the wind direction and the push flag.
+    /// </summary>
+    public void Deconstruct(out Vector2 wind, out float windSpeedMultiplier, out float emissionScale, out bool windAffected,
+        out bool windDirectionEmission)
+    {
+        wind = Wind;
+        windSpeedMultiplier = WindSpeedMultiplier;
+        emissionScale = EmissionScale;
+        windAffected = WindAffected;
+        windDirectionEmission = WindDirectionEmission;
+    }
+
     /// <summary>
     /// No wind and every emission at its script rate.
     /// </summary>
-    public static readonly ParticleEnvironment None = new(Vector2.Zero, 1, 1, false, false);
+    public static readonly ParticleEnvironment None = new(Vector2.Zero, Vector2.UnitX, 1, 1, false, false, false);
 }
 
 /// <summary>
@@ -148,6 +173,10 @@ public sealed class ParticleSimulation
     /// </summary>
     public float Time { get; private set; }
     /// <summary>
+    /// Whether <see cref="ApplyWind"/> has run once. The effect registers with the weather when it starts and is pushed the current wind then.
+    /// </summary>
+    bool _windApplied;
+    /// <summary>
     /// How many particles all techniques hold now.
     /// </summary>
     public int ParticleCount => _techniques.Sum(t => t.Count);
@@ -204,6 +233,15 @@ public sealed class ParticleSimulation
         /// Whether at least one particle was emitted in the current <c>duration</c> cycle.
         /// </summary>
         public bool CycleEmitted;
+        /// <summary>
+        /// The direction a wind push reads: the script <c>direction</c> until the first push, then the unit direction that push stored
+        /// (ParticleUniverse <c>setParticleDirection</c> writes the vector it is given back as the original).
+        /// </summary>
+        public Vector3 OriginalDirection;
+        /// <summary>
+        /// The unit direction particles leave along, before the cone.
+        /// </summary>
+        public Vector3 EmissionDirection;
     }
 
     /// <summary>
@@ -219,6 +257,11 @@ public sealed class ParticleSimulation
         /// Each emitter's state, in the technique's emitter order.
         /// </summary>
         public readonly EmitterState[] Emitters;
+        /// <summary>
+        /// Each affector's live force, starting at the script <c>force_vector</c>. A wind push replaces the force of a <c>LinearForce</c> whose name
+        /// contains <c>Wind</c>.
+        /// </summary>
+        public readonly Vector3[] Forces;
         /// <summary>
         /// The most particles the pool holds: the technique's visual quota.
         /// </summary>
@@ -274,7 +317,12 @@ public sealed class ParticleSimulation
         public TechniqueState(PuTechniqueDef def)
         {
             Def = def;
-            Emitters = [.. def.Emitters.Select(_ => new EmitterState())];
+            Emitters = [.. def.Emitters.Select(e => new EmitterState
+            {
+                OriginalDirection = e.Direction,
+                EmissionDirection = e.Direction.LengthSquared() > 1e-12f ? Vector3.Normalize(e.Direction) : Vector3.UnitY,
+            })];
+            Forces = [.. def.Affectors.Select(a => a.Force)];
             RandomiserClock = new float[def.Affectors.Count];
             HasGravity = def.Affectors.Any(a => a.Type == PuAffectorType.Gravity);
             Capacity = Math.Max(def.VisualQuota, 0);
@@ -372,11 +420,25 @@ public sealed class ParticleSimulation
     }
 
     /// <summary>
+    /// Pushes the wind onto the emitters and the <c>Wind</c> linear forces when the weather asks, and once when the system starts
+    /// (docs/formats/weather.md "Wind on effects").
+    /// </summary>
+    public void PushWind(in ParticleEnvironment env)
+    {
+        if (!env.WindAffected) return;
+        if (_windApplied && !env.ApplyWind) return;
+
+        _windApplied = true;
+        ApplyWind(env);
+    }
+
+    /// <summary>
     /// The system's fast-forward (<c>fast_forward time interval</c>) or <paramref name="seconds"/> when given: steps in the interval's size so a
     /// system starts with its particles in place.
     /// </summary>
     public void Prewarm(float seconds, in ParticleEnvironment environment, float interval = 1f / 30)
     {
+        PushWind(environment);
         for (float t = 0; t < seconds; t += interval) Advance(Math.Min(interval, seconds - t), environment);
     }
 
@@ -400,7 +462,7 @@ public sealed class ParticleSimulation
             if (!EmissionStopped) Emit(t, dt, env);
             Age(t, dt);
             Affect(t, dt, env);
-            Move(t, dt, env);
+            Move(t, dt);
             Observe(t, dt);
         }
     }
@@ -431,7 +493,7 @@ public sealed class ParticleSimulation
             int n = Requested(def, st, rate, unscaled, dt);
             if (Expired(def, st, dt)) continue;
 
-            for (; n > 0 && t.Count < t.Capacity; n--) Spawn(t, e, def, env);
+            for (; n > 0 && t.Count < t.Capacity; n--) Spawn(t, e, def);
         }
     }
 
@@ -529,20 +591,13 @@ public sealed class ParticleSimulation
     /// <summary>
     /// Makes one particle of emitter <paramref name="e"/>: its place, direction, speed, life, size, colour and seed.
     /// </summary>
-    void Spawn(TechniqueState t, int emitterIndex, PuEmitterDef e, in ParticleEnvironment env)
+    void Spawn(TechniqueState t, int emitterIndex, PuEmitterDef e)
     {
         var scale = Scale;
         Vector3 offset = SpawnOffset(e, scale);
         var direction = e.AutoDirection && offset.LengthSquared() > 1e-12f ? Vector3.Normalize(offset)
-            : Cone(e.Direction.LengthSquared() > 1e-12f ? Vector3.Normalize(e.Direction) : Vector3.UnitY, e.Angle.Evaluate(0, _random));
+            : Cone(t.Emitters[emitterIndex].EmissionDirection, e.Angle.Evaluate(0, _random));
         if (!Orientation.IsIdentity && !KeepLocal) direction = Vector3.Transform(direction, Orientation);
-
-        if (env.WindDirectionEmission && env.Wind.LengthSquared() > 1e-6f)
-        {
-            float horizontal = MathF.Sqrt(direction.X * direction.X + direction.Z * direction.Z);
-            var w = Vector2.Normalize(env.Wind) * horizontal;
-            direction = new Vector3(w.X, direction.Y, w.Y);
-        }
 
         // The emitter's attributes are read at the system's age (Verified, the plugin's _initParticleVelocity / TimeToLive / Dimensions).
         float speed = e.Velocity.Evaluate(Time, _random) * ScaleVelocity;
@@ -755,7 +810,7 @@ public sealed class ParticleSimulation
                     AffectTextureRotator(t, excluded, n, dt);
                     break;
                 case PuAffectorType.LinearForce:
-                    AffectLinearForce(t, a, excluded, n, dt);
+                    AffectLinearForce(t, a, t.Forces[k], excluded, n, dt);
                     break;
                 case PuAffectorType.Vortex:
                     AffectVortex(t, a, excluded, n, dt);
@@ -838,9 +893,9 @@ public sealed class ParticleSimulation
     /// <summary>
     /// The linear force: adds the force to the velocity, or with <c>average</c> moves the velocity halfway to it.
     /// </summary>
-    static void AffectLinearForce(TechniqueState t, PuAffectorDef a, bool[]? excluded, int n, float dt)
+    static void AffectLinearForce(TechniqueState t, PuAffectorDef a, Vector3 force, bool[]? excluded, int n, float dt)
     {
-        var f = a.Force * dt;
+        var f = force * dt;
         bool average = a.AverageForce;
         ForRange(n, (lo, hi) =>
         {
@@ -850,9 +905,9 @@ public sealed class ParticleSimulation
                 if (average)
                 {
                     // "average": the velocity moves halfway towards the force vector's direction at its strength
-                    t.Vx[i] = (t.Vx[i] + a.Force.X) * 0.5f;
-                    t.Vy[i] = (t.Vy[i] + a.Force.Y) * 0.5f;
-                    t.Vz[i] = (t.Vz[i] + a.Force.Z) * 0.5f;
+                    t.Vx[i] = (t.Vx[i] + force.X) * 0.5f;
+                    t.Vy[i] = (t.Vy[i] + force.Y) * 0.5f;
+                    t.Vz[i] = (t.Vz[i] + force.Z) * 0.5f;
                 }
                 else
                 {
@@ -862,6 +917,38 @@ public sealed class ParticleSimulation
                 }
             }
         });
+    }
+
+    /// <summary>
+    /// One weather wind push (<c>FUN_1404077c0</c>, <c>FUN_140407610</c>): with <c>wind direction emission</c>, each emitter keeps its original Y and
+    /// takes the unit wind's X and Z, then that vector is normalised and stored as the new original; each <c>LinearForce</c> whose name contains
+    /// <c>Wind</c> gets the wind direction times the speed times <c>wind speed mult</c>.
+    /// </summary>
+    void ApplyWind(in ParticleEnvironment env)
+    {
+        var wind = env.WindDirection.LengthSquared() > 1e-12f ? Vector2.Normalize(env.WindDirection) : Vector2.UnitX;
+        var force = new Vector3(wind.X, 0, wind.Y) * (env.Wind.Length() * env.WindSpeedMultiplier);
+        foreach (var t in _techniques)
+        {
+            if (env.WindDirectionEmission)
+            {
+                for (int e = 0; e < t.Emitters.Length; e++)
+                {
+                    var st = t.Emitters[e];
+                    var rewritten = new Vector3(wind.X, st.OriginalDirection.Y, wind.Y);
+                    if (rewritten.LengthSquared() > 1e-12f) rewritten = Vector3.Normalize(rewritten);
+                    st.OriginalDirection = rewritten;
+                    st.EmissionDirection = rewritten;
+                }
+            }
+
+            var affectors = t.Def.Affectors;
+            for (int k = 0; k < affectors.Count; k++)
+            {
+                var a = affectors[k];
+                if (a.Type == PuAffectorType.LinearForce && a.Name.Contains("Wind", StringComparison.Ordinal)) t.Forces[k] = force;
+            }
+        }
     }
 
     /// <summary>
@@ -1037,18 +1124,18 @@ public sealed class ParticleSimulation
     }
 
     /// <summary>
-    /// Moves every particle by its velocity for <paramref name="dt"/>, plus the wind when the environment says the system is wind-affected.
+    /// Moves every particle by its velocity for <paramref name="dt"/>. Wind reaches a wind-affected system through its emitters and its
+    /// <c>Wind</c> linear forces, not by sliding live particles.
     /// </summary>
-    static void Move(TechniqueState t, float dt, in ParticleEnvironment env)
+    static void Move(TechniqueState t, float dt)
     {
-        var wind = env.WindAffected ? env.Wind * env.WindSpeedMultiplier * dt : Vector2.Zero;
         ForRange(t.Count, (lo, hi) =>
         {
             for (int i = lo; i < hi; i++)
             {
-                t.X[i] += t.Vx[i] * dt + wind.X;
+                t.X[i] += t.Vx[i] * dt;
                 t.Y[i] += t.Vy[i] * dt;
-                t.Z[i] += t.Vz[i] * dt + wind.Y;
+                t.Z[i] += t.Vz[i] * dt;
             }
         });
     }

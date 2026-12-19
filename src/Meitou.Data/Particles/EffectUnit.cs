@@ -265,6 +265,7 @@ public sealed class EffectUnit
         sim.Orientation = Orientation;   // a steered burst turns with what it follows (ParticleRenderer.MoveBurst)
         sim.Stretch = Stretch;
         sim.EmissionStopped = Stopped;
+        sim.PushWind(Environment);
         float left = Pending;
         Pending = 0;
         // A backlog (a unit just woken, or a frame hitch) is caught up in coarser steps (1/10 s) and over several frames: at most MaxStepsPerFrame

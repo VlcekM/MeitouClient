@@ -188,6 +188,8 @@ sealed class HeadlessEffects : IEffectGroups
             Effects = filtered,
             Strength = weather.Strength,
             Wind = weather.Wind,
+            WindDirection = weather.WindDirection,
+            WindPush = weather.WindPush,
             Version = weather.Version,
             Region = weather.Region,
         };
