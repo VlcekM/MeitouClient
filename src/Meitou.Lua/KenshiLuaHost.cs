@@ -867,7 +867,7 @@ public sealed class KenshiLuaHost : IDisposable
 
         string full = ResolveModule(m, modName);
         string code = File.ReadAllText(full);
-        DynValue res = m.Sandbox.Script.DoString(code, null, modName);
+        DynValue res = m.Sandbox.Run(modName, code);
         if (res.IsNil()) res = DynValue.True;
         m.RequireCache[modName] = res;
 

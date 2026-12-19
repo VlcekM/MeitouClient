@@ -477,4 +477,36 @@ public sealed class KenshiLuaTests
         Assert.Contains(bridge.Actions, a => a.Kind == "medical.set_blood" && Math.Abs(a.X - 42) < 0.01);
         Assert.Contains(bridge.Actions, a => a.Kind == "medical.add_fed" && Math.Abs(a.X - 1.5) < 0.01);
     }
+
+    /// <summary>
+    /// Bare <c>local x</c> declarations inside generic <c>for ... in</c> loops start as <c>nil</c> (working around
+    /// moonsharp-devs/moonsharp#263) without altering strings, comments, or line numbers.
+    /// </summary>
+    [Fact]
+    public void BareLocalInGenericForLoop_StartsAsNil_AndPreservesStringsAndComments()
+    {
+        LuaSandbox sb = new("LocalNil", new LuaLimits(), 1, _ => { }, _ => { });
+        const string code = """
+            local function check()
+              local keys = { "a", "b", "c" }
+              local out = {}
+              for _, key in ipairs(keys) do
+                local clash
+                local x, y
+                if clash ~= nil or x ~= nil or y ~= nil then return "LEAKED:" .. type(clash) end
+                if key == "b" then clash = "hit" end
+                out[#out + 1] = key
+              end
+              local str = "local untouched"
+              local longStr = [[local also_untouched]]
+              -- local comment_untouched
+              local function helper() return #out end
+              return str .. ":" .. longStr .. ":" .. tostring(helper())
+            end
+            return check()
+            """;
+        var res = sb.Load("local_nil_test", code);
+        Assert.False(sb.Faulted, sb.LastError);
+        Assert.Equal("local untouched:local also_untouched:3", res.String);
+    }
 }
