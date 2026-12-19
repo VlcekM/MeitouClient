@@ -1963,9 +1963,9 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public HaulReach HaulReach { get; init; }
     /// <summary>
-    /// The last prospecting result of the faction's characters (<see cref="World.Prospected"/>); null for none.
+    /// The last prospecting result ordered by the viewer's seat (<see cref="World.ProspectedOf"/>); null for none.
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Faction)]
+    [SnapshotBucket(SnapshotBucket.Seat)]
     public Production.ProspectReport? Prospected { get; init; }
     /// <summary>
     /// The present seats playing the faction that have characters selected, and whom (<see cref="Factions.SeatSelection"/>): the name tags name the
@@ -2043,13 +2043,13 @@ public sealed record WorldSnapshot(
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
             HaulReach = faction.HaulReach,
-            Prospected = faction.Prospected,
             TutorialFacts = faction.TutorialFacts,
             SeatSelections = faction.SeatSelections,
             MarketListings = faction.MarketListings,
             CoalitionMapPips = faction.CoalitionMapPips,
             ActivePings = faction.ActivePings,
             Viewer = seat.Viewer,
+            Prospected = seat.Prospected,
             ArrivalResult = seat.ArrivalResult,
             PointedVerbs = seat.PointedVerbs,
             Trade = seat.Trade,

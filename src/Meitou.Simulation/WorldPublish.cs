@@ -531,7 +531,6 @@ public sealed partial class World
             StandingsRevision = standingsRevision,
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
             HaulReach = faction.HaulReach,
-            Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
             MarketListings = Trading.MarketListings.ForFaction(this, population, faction),
         };
     }
@@ -682,6 +681,7 @@ public sealed partial class World
             Machines = OpenContainerView(viewer) is { } container ? [.. machines, container] : machines,
             ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
             Viewer = SeatViews.Of(viewer, SystemOf<PopulationSystem>()?.Data),
+            Prospected = ProspectedOf(seat.Id),
             ArrivalResult = ArrivalResultOf(),
             PointedVerbs = vf.Talk.Verbs,
             MapPins = Players.Pins.VisibleTo(seat, SystemOf<PopulationSystem>()?.Data.Relations),
