@@ -107,7 +107,9 @@ and stealth x 5). Each looker keeps a meter per target (`SensoryData::SpottingPe
   hearing (`canHear`) writes none, so a heard sneaker gets no arrow (**Verified**: the callers of `FUN_140855f30` are exactly these two functions).
   The forced sense is called by the perceive-and-tag `FUN_1405cb0a0` (DA_MASSIVE_ALARM, AI tasks), the dialogue actions 6 / 55 / 57 and events 0x21 / 0x37
   (`FUN_140680560`), the landed blow `FUN_140999f00` and bolt `FUN_140999d50` (the victim senses the attacker; the blow's early returns on its `param_4`
-  flag are not decoded), the drop of a carried body `FUN_1405ce1e0`, and the tasks `FUN_14034cd80` / `FUN_14034ffa0` / `FUN_1403552d0` (**Verified**, callee lists).
+  flag are not decoded), the put-down `FUN_1405ce1e0` (only a flagged, awake [kidnap victim](carry-loot.md#the-kidnap-victim-flag) senses its carrier: a carrier gets no
+  entry of the body it drops), 13's finder `FUN_14099c3b0` (the attacker it picks), and the tasks `FUN_14034cd80` (stealth knock-out) / `FUN_14034ffa0` / `FUN_1403552d0`
+  (`Task_Kidnapping`; the victim senses the kidnapper) (**Verified**, callee lists).
   `FUN_1408586d0` shows, for entries younger than 4 s (`DAT_14168bf24`; the loop drops the first stale entry and stops), only for a player-owned sneaker (**Observed**: its faction object's `+0x250` or `FUN_140856bc0`), and none
   for a looker that is being carried (`+0x3d4`, **Verified** [carry-loot](carry-loot.md)), an `arrow.mesh` entity per looker (`FUN_1405dc7d0`, pooled, render
   queue 0x57): dir = looker - sneaker (3D), tail at sneaker + (0, 12, 0) + dir x min(|dir| - 7, 15) (no skip when negative),
@@ -218,12 +220,17 @@ Hearing does not imply ordinary visual cone/line-of-sight eligibility.
   slave state `+0x20`, tag word `+0x30` ([tags](#sense-tags-who-is-an-enemy); also bit 3 KO when down or dead, bit 9 imprisoned, 5/6 slave states, 7/10/11/12/13/14/15 other states), seen
   `+0x38`, heard `+0x39`, alert timer `+0x3c` (counted down by the pass).
 - **Pass** (`FUN_14085a070`, at the start of every AI update `FUN_1405112b0` through `FUN_14085a8d0`, before the task system's update `FUN_140511130` that chooses, so a replan reads a current
-  threats list; skipped once when a squad mate's pass was shared, `FUN_14085a770` +0x1d0): `+0x9c` keeps the last threat total (`+0x88` + `+0x8c`); the counts, threats list, threat sums and nearest enemy (`+0x0`) are cleared;
+  threats list; skipped once after a shared pass, below): `+0x9c` keeps the last threat total (`+0x88` + `+0x8c`); the counts, threats list, threat sums and nearest enemy (`+0x0`) are cleared;
   every existing entry is sensed again first (its character taken out of the gather), then each remaining gathered character (`FUN_1408593d0`): seen (`FUN_140857b10`), else heard
   (`FUN_140857500`). Sensed: the entry is made or refreshed (place, time, seen, heard, tags) and the threats run on it; not sensed: decay. An animal (vfunc 0x248 not null) whose last threat total was 0 and is
   above 0 now says `VO_Creature_Alert`, whatever it does about the threat. Dropped entries are deleted at the end (`FUN_140856330`).
   Meitou: `SenseBlock.LastThreat` and `ThreatRose`; the look runs in the parallel phase, so the voice is an `AggroSystem.AlertEffect` committed serially
   (`SoundKind.Alert`, which the host plays for animals only), and the forced sense's threat of an existing entry, which stands for the replan's pass, gives it when the total was 0 (a faded block's total is the one its fades kept).
+- **Shared pass** (`FUN_14085a770`): runs the pass over a list handed to it when a given other character is within 200 of the looker (100 while the looker's status
+  town `+0x88` is set; `DAT_1416abee4`, `DAT_141683250`), in the same location (slot 59) and on the same floor (vfunc 0x60), in special state 0 and not down; `+0x1d0` then skips
+  the looker's next own gather (`FUN_14085a8d0`). Each character on the list still goes through the looker's own can-see and can-hear, so no sighting is handed over. No call
+  to it was found in the decompile (**Observed**, negative). The entry maker `FUN_1408580d0` is called only by the pass (`FUN_1408593d0`) and the forced sense, so an NPC,
+  whose squad has no `GroupSense` ([summary](#summary)), senses only what its own tests pass or a forced sense hands it.
 - **Counts** (`FUN_1408593d0`, every entry kept or decayed this pass): tagged ENEMY and its character not down (vfunc 0x30), dead (`+0x5bc`) or carried (`+0x3d4`): `numEnemies` `+0x94`
   and the nearest's squared distance at `+0x0`; else tagged NEUTRAL and not down, dead or carried: `numNeutrals` `+0x98`. At a refresh an ALLY standing (posture 0), not out and not dead
   counts at `+0x4c` (conscious allies), any other ALLY at `+0x48`.
@@ -231,8 +238,10 @@ Hearing does not imply ordinary visual cone/line-of-sight eligibility.
   target is the looker; `+0x88` sums their positive aggression, `+0x8c` the aggression of those whose target is of the looker's faction other than the looker itself (`FUN_140854370`, **Verified**: a target equal to the looker adds to `+0x88` only), `+0x90` the intended aggression (status `+0xac`) of every sensed character of another faction not ragdolled or carried (`FUN_1407d1440`), fighting or not (**Verified**; Meitou `SenseBlock.Aggression`).
 - **Decay** (`FUN_140859010`): seen and heard cleared; age = (now − time) in sense units (hours × 3600 / 33 × 0.5, 2 s at 1x); while under 8 (25 when the character is in no building,
   vfunc 0x78 null, that reading **Observed**) the place follows the character's real one; dropped past 30 units, 60 when it is in combat mode, the looker's squad holds a long tag of mask 0x232 on it or it is the
-  looker's slave, 120 for a player-faction character inside the looker's home building (the looker's faction not "not real", `+0x1d0`). A character whose vfunc 0x240 holds is dropped at once.
-- **Forced sense** `FUN_140858f40` (`AI::underMeleeAttack`, massive alarms, a dropped body, a bolt's victim): no entry → one is made as seen (with its threats); then seen set and the
+  looker's slave, 120 (`DAT_1416a1c88`, about 2.2 game hours) for a player-faction character whose location (slot 59, not outdoors) is the looker's home (Ownerships `+0x38`;
+  the looker's faction not "not real", `+0x1d0`). A character whose vfunc 0x240 holds is dropped at once. Meitou (`AggroSystem.SenseLife`) tests the home with
+  `SightMap.BuildingOf`, none on top of a building, not the location (`LocationBuildingOf`).
+- **Forced sense** `FUN_140858f40` (`AI::underMeleeAttack`, massive alarms, a kidnap victim put down, a bolt's victim, the callers listed under [spotting a sneaker](#spotting-a-sneaker)): no entry → one is made as seen (with its threats); then seen set and the
   alert timer 5. An existing entry's threats wait for the next pass, which the replan's AI update runs first. So an attacker is a threat
   of its target by the time it chooses.
 - **AI `+0xbc`** is `numEnemies`: its reach is the gather's (sight range, [summary](#summary)) plus every entry not yet decayed. Readers: goal 16's finder and `FUN_14059fa70` (gate), the
