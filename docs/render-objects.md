@@ -403,7 +403,8 @@ keeping the building's own parts and furniture (`WorldRenderOptions.SurfaceHidde
 ## Lean lighting
 
 While a frame has no sun shadows (the shadow pass off: its receivers' term is 1) and no probe GI (no `GiProbes`: `uGiParams` stays the published zeros,
-so no GI, traced sun or contact sun), the objects' colour and solid programs, the terrain's colour sets and resolve (`TerrainPrograms` keys them by it)
+so no GI, traced sun or contact sun), the objects' colour and solid programs, the terrain's colour sets and resolve (`TerrainPrograms` keys them by it),
+the foliage meshes' colour programs (`FoliageColourPrograms`), the impostors' colour programs (`ImpostorDraw.VariantOf`)
 and the characters' world colour program (not a portrait's) are swapped for ones built with `LIGHTING_LEAN` (`LeanLighting`,
 `AtmosphereShaders.kenshiLight`): the shadow lookup, the traced-sun share and the probe reads are compiled out; the lamps, sky, haze and reflections'
 surface target stay. Decided each frame (`WorldFrame.PrepareTracedSun`), made the first frame it applies; A/B `lean-lighting`.
@@ -412,6 +413,9 @@ GPU frame 21.2 -> 19.7; 10 pixels differ, by 1 / 255. With the terrain too: terr
 distance (GPU 16.0 -> 14.4; 193 scattered pixels differ, as the dust's from run to run). Play bench idle (one run each): GPU 18.1 -> 17.0 ms, 53 -> 56 fps. Stripping the paths one by one in separate runs: the shadow lookup and the probe and traced paths
 about 1 ms together, the lamps about 0.4 more (kept: the night needs them); the ambient map and cloud shadow nothing. The lookups cost their registers
 whether they ran or not.
+The foliage meshes and impostors, **Observed** (2026-12-19, Iris Xe, viewer `--low-end --view swamp --size 1920x1080 --bench-motion still`, paired A/B
+`lean-lighting`, two runs): foliage 3.72 -> 3.48 and 4.41 -> 3.99 ms (the second on a warmer machine); at most 31 pixels differ, by at most
+4 / 255. Metal draws with the same programs: compiled with `-p:MeitouMetal=true`, untested on a Mac.
 
 A world built without probe GI (`WorldGpuBuilder.ProbesWanted`: GI off or no ray queries, fixed for the world's life) defines `LIGHTING_NO_PROBES` in every
 lit program (`LeanLighting.NoProbes`, `GiResolveShaders.WithAlbedo`): the traced-sun share and the probe reads are compiled out as under `LIGHTING_LEAN`,

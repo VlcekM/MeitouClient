@@ -2,9 +2,9 @@ namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
 /// Whether this frame lights its world with no sun shadows (the shadow pass off, its receivers' term 1) and no probe GI (no probes, so no traced sun
-/// or contact sun either): the lighting's lookups for them are dead, and the objects, the terrain and the characters draw with programs built with
-/// <c>LIGHTING_LEAN</c> (<c>AtmosphereShaders.kenshiLight</c>), which leave them out. The picture is the same; the programs are smaller
-/// (docs/render-objects.md "Lean lighting"). Set by the frame before it draws (<c>WorldFrame.PrepareTracedSun</c>).
+/// or contact sun either): the lighting's lookups for them are dead, and the objects, the terrain, the foliage meshes, the impostors and the
+/// characters draw with programs built with <c>LIGHTING_LEAN</c> (<c>AtmosphereShaders.kenshiLight</c>), which leave them out. The picture is the
+/// same; the programs are smaller (docs/render-objects.md "Lean lighting"). Set by the frame before it draws (<c>WorldFrame.PrepareTracedSun</c>).
 /// </summary>
 public static class LeanLighting
 {
@@ -29,6 +29,11 @@ public static class LeanLighting
     /// <paramref name="glsl"/> with <c>LIGHTING_LEAN</c> defined after its version line.
     /// </summary>
     public static string Define(string glsl) => glsl.Insert(glsl.IndexOf('\n') + 1, "#define LIGHTING_LEAN\n");
+
+    /// <summary>
+    /// <paramref name="glsl"/>, lean (<see cref="Define(string)"/>) when <paramref name="lean"/>.
+    /// </summary>
+    public static string Define(string glsl, bool lean) => lean ? Define(glsl) : glsl;
 
     /// <summary>
     /// <paramref name="glsl"/> with <c>LIGHTING_NO_PROBES</c> defined after its version line while <see cref="NoProbes"/>.

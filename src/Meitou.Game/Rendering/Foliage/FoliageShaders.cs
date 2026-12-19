@@ -442,11 +442,13 @@ static class FoliageShaders
     /// <see cref="MeshFragment"/> in the native model; the full one (not <paramref name="solid"/>) also has the interior cut
     /// (<see cref="InteriorMaskRenderer.WithCut"/>, on while the view has it). <paramref name="feedback"/>: enables GPU texture mip feedback
     /// writes to set 2 binding 0. <paramref name="groundBlend"/>: includes terrain-object blend code; false compiles a lean variant without
-    /// ground material sampling for leaf/cut-out materials and water reflections.
+    /// ground material sampling for leaf/cut-out materials and water reflections. <paramref name="lean"/>: lit without the sun shadows and probe
+    /// GI (<see cref="LeanLighting"/>).
     /// </summary>
-    public static string MeshFragmentNative(bool solid = false, bool feedback = false, bool groundBlend = true)
+    public static string MeshFragmentNative(bool solid = false, bool feedback = false, bool groundBlend = true, bool lean = false)
     {
         string f = solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment());
+        f = LeanLighting.Define(f, lean);
         if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
         string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f), inShader: true);
         return feedback ? TextureFeedback.EnableShader(native, earlyDepth: solid) : native;

@@ -59,17 +59,18 @@ internal sealed class ImpostorDraw : IDisposable
     /// </summary>
     readonly ReflectedProgram _plain, _caster, _rock, _prepass, _afterPrepass;
     /// <summary>
-    /// Duty-cycled GPU texture feedback variants of the colour programs, compiled lazily on first feedback draw.
+    /// The colour programs' variants, compiled on first use: with the duty-cycled GPU texture feedback, lit lean (<see cref="LeanLighting"/>), or
+    /// both.
     /// </summary>
-    ReflectedProgram? _plainFb, _rockFb, _afterPrepassFb;
+    readonly Dictionary<(ImpostorProgram Which, bool Feedback, bool Lean), ReflectedProgram> _variants = [];
     /// <summary>
     /// The shared six-entry index buffer (<see cref="Quad"/>).
     /// </summary>
     readonly DeviceBuffer _quad;
     /// <summary>
-    /// The pipelines made so far, by program, feedback toggle, the fixed-function part of the state and the target formats.
+    /// The pipelines made so far, by program, feedback toggle, lean lighting, the fixed-function part of the state and the target formats.
     /// </summary>
-    readonly Dictionary<(ImpostorProgram, bool, DrawStateKey, AttachmentFormats), GpuPipeline> _pipelines = [];
+    readonly Dictionary<(ImpostorProgram, bool, bool, DrawStateKey, AttachmentFormats), GpuPipeline> _pipelines = [];
 
     /// <summary>
     /// What of a <see cref="DrawState"/> is in a pipeline (the dynamic parts are not).
@@ -110,16 +111,19 @@ internal sealed class ImpostorDraw : IDisposable
     public GpuBufferBinding Quad => new(_quad.Handle, 0, _quad.Size);
 
     /// <summary>
-    /// The pipeline for <paramref name="state"/>'s fixed-function part into <paramref name="formats"/>. Render thread (Prepare).
+    /// The pipeline for <paramref name="state"/>'s fixed-function part into <paramref name="formats"/>: a colour program's is the lean one while
+    /// the frame's lighting is lean (<see cref="LeanLighting.Active"/>). Render thread (Prepare).
     /// </summary>
     public GpuPipeline Pipeline(ImpostorProgram which, DrawState state, AttachmentFormats formats, bool feedback = false)
     {
-        bool useFb = feedback && _feedback is { Enabled: true }
-            && which is ImpostorProgram.Plain or ImpostorProgram.Rock or ImpostorProgram.AfterPrepass;
-        var key = (which, useFb, new DrawStateKey(state.Blend, state.ColourMask, state.Polygon, state.AlphaToCoverage, state.DepthClamp), formats);
+        bool colour = which is ImpostorProgram.Plain or ImpostorProgram.Rock or ImpostorProgram.AfterPrepass;
+        bool useFb = feedback && _feedback is { Enabled: true } && colour;
+        bool lean = colour && LeanLighting.Active;
+        var fixedState = new DrawStateKey(state.Blend, state.ColourMask, state.Polygon, state.AlphaToCoverage, state.DepthClamp);
+        var key = (which, useFb, lean, fixedState, formats);
         if (_pipelines.TryGetValue(key, out var p)) return p;
 
-        var program = useFb ? FeedbackProgramOf(which) : ProgramOf(which);
+        var program = useFb || lean ? VariantOf(which, useFb, lean) : ProgramOf(which);
         Span<LegacyProgram.Attribute?> rows = new LegacyProgram.Attribute?[FoliageShaders.InstanceLocation + 4];
         for (int a = 0; a < 4; a++)
             rows[FoliageShaders.InstanceLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, 64, true);
@@ -142,20 +146,28 @@ internal sealed class ImpostorDraw : IDisposable
     };
 
     /// <summary>
-    /// Lazily compiles and returns the GPU texture feedback variant of <paramref name="which"/>.
+    /// The variant of colour program <paramref name="which"/> with the GPU texture feedback (<paramref name="feedback"/>), lit lean
+    /// (<paramref name="lean"/>) or both, compiled on first use.
     /// </summary>
-    ReflectedProgram FeedbackProgramOf(ImpostorProgram which) => which switch
+    ReflectedProgram VariantOf(ImpostorProgram which, bool feedback, bool lean)
     {
-        ImpostorProgram.Rock => _rockFb ??= new ReflectedProgram(_gpu, _frame, ImpostorShaders.RockVertexNative(),
-            TextureFeedback.EnableShader(ImpostorShaders.RockFragmentNative()), "impostors of rocks feedback",
-            FoliageShaders.InstanceLocation, [_feedback!.SetLayout]),
-        ImpostorProgram.AfterPrepass => _afterPrepassFb ??= new ReflectedProgram(_gpu, _frame, ImpostorShaders.VertexNative(),
-            TextureFeedback.EnableShader(ImpostorShaders.FragmentAfterPrepassNative(), earlyDepth: true), "impostors after prepass feedback",
-            FoliageShaders.InstanceLocation, [_feedback!.SetLayout]),
-        _ => _plainFb ??= new ReflectedProgram(_gpu, _frame, ImpostorShaders.VertexNative(),
-            TextureFeedback.EnableShader(ImpostorShaders.FragmentNative()), "impostors feedback",
-            FoliageShaders.InstanceLocation, [_feedback!.SetLayout]),
-    };
+        if (_variants.TryGetValue((which, feedback, lean), out var made)) return made;
+
+        bool rock = which == ImpostorProgram.Rock, afterPrepass = which == ImpostorProgram.AfterPrepass;
+        string vertex = rock ? ImpostorShaders.RockVertexNative() : ImpostorShaders.VertexNative();
+        string fragment = rock ? ImpostorShaders.RockFragmentNative(lean)
+            : afterPrepass ? ImpostorShaders.FragmentAfterPrepassNative(lean)
+            : ImpostorShaders.FragmentNative(lean);
+        if (feedback) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: afterPrepass);
+
+        string name = (rock ? "impostors of rocks" : afterPrepass ? "impostors after prepass" : "impostors")
+            + (lean ? " lean" : "")
+            + (feedback ? " feedback" : "");
+        GpuSetLayout[] own = feedback ? [_feedback!.SetLayout] : [];
+        made = new ReflectedProgram(_gpu, _frame, vertex, fragment, name, FoliageShaders.InstanceLocation, own);
+        _variants[(which, feedback, lean)] = made;
+        return made;
+    }
 
     /// <summary>
     /// Frees the programs and the index buffer.
@@ -167,9 +179,7 @@ internal sealed class ImpostorDraw : IDisposable
         _rock.Dispose();
         _prepass.Dispose();
         _afterPrepass.Dispose();
-        _plainFb?.Dispose();
-        _rockFb?.Dispose();
-        _afterPrepassFb?.Dispose();
+        foreach (var variant in _variants.Values) variant.Dispose();
         _quad.Dispose();
     }
 }

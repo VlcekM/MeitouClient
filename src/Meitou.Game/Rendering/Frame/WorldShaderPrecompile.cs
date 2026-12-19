@@ -78,23 +78,23 @@ static class WorldShaderPrecompile
         if (world.Foliage is not null)
         {
             string fvs = FoliageShaders.MeshVertexNative();
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(groundBlend: false)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true)));
-            native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, groundBlend: false)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(groundBlend: false, lean: lean)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, lean: lean)));
+            native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, groundBlend: false, lean: lean)));
             native.Add((fvs, FoliageShaders.MeshPrepassNative(false)));
             native.Add((fvs, FoliageShaders.MeshPrepassNative(true)));
             if (fb)
             {
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(feedback: true, groundBlend: false)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, feedback: true)));
-                native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, feedback: true, groundBlend: false)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(feedback: true, groundBlend: false, lean: lean)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, feedback: true, lean: lean)));
+                native.Add((fvs, FoliageShaders.MeshFragmentNative(solid: true, feedback: true, groundBlend: false, lean: lean)));
             }
 
             string ivs = ImpostorShaders.VertexNative();
-            native.Add((ivs, ImpostorShaders.FragmentNative()));
-            native.Add((ivs, ImpostorShaders.FragmentAfterPrepassNative()));
+            native.Add((ivs, ImpostorShaders.FragmentNative(lean)));
+            native.Add((ivs, ImpostorShaders.FragmentAfterPrepassNative(lean)));
             native.Add((ivs, ImpostorShaders.PrepassFragmentNative()));
-            native.Add((ivs, ImpostorShaders.RockFragmentNative()));
+            native.Add((ivs, ImpostorShaders.RockFragmentNative(lean)));
         }
     }
 
