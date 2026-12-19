@@ -3186,8 +3186,8 @@ msgstr "Simulation"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "Größe der ab jetzt erzeugten Trupps: Stadtbewohner, umherziehende Trupps und Überfälle (im Spiel: 1). Beeinflusst die Leistung."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "Größe der Wellensimulation: kleiner ist günstiger und gröber."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "Detail der Wellensimulation: 128 ist günstiger und gröber, 256 feiner."
 
 msgid "Skin"
 msgstr "Haut"
@@ -3955,8 +3955,14 @@ msgstr "Sichtweite unter Wasser (Meitou, Spiel 4000)"
 msgid "Water wave resolution"
 msgstr "Auflösung der Wasserwellen"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Auflösung der Wasserwellen (FFT-Größe)"
+msgid "Water wave scale multiplier"
+msgstr "Multiplikator der Wellenstärke"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "Wellenstärke x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "Wie rau die See ist: 0 ruhiges Wasser, 1 wie das Wetter sie macht, 10 überall Sturm."
 
 msgid "Weak punch reach"
 msgstr "Reichweite schwacher Schläge"

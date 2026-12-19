@@ -4035,9 +4035,6 @@ msgstr "纹理质量 0-4（游戏）"
 msgid "Water grid segments"
 msgstr "水面网格分段"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "水波分辨率（FFT 大小）"
-
 msgid "Reflection samples"
 msgstr "反射采样数"
 
@@ -4632,6 +4629,15 @@ msgstr "将镜头看向的点向侧面移动：大于 0 时角色站在中间偏
 msgid "Water wave resolution"
 msgstr "水波分辨率"
 
+msgid "Water wave scale multiplier"
+msgstr "水波幅度倍率"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "水波幅度 x（Meitou）"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "海面的汹涌程度：0 为静水，1 与天气一致，10 处处风暴。"
+
 msgid "Faithful cascades"
 msgstr "原版级联"
 
@@ -4834,8 +4840,8 @@ msgstr "水面反射每像素的采样数：边缘更平滑，显存占用更多
 msgid "Segments of the water mesh: fewer is cheaper, far waves lose shape."
 msgstr "水面网格的分段数：越少开销越小，远处波浪会失去形状。"
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "波浪模拟的大小：越小开销越小也越粗糙。"
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "波浪模拟的精细度：128 开销更小也更粗糙，256 更精细。"
 
 msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
 msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪）。"

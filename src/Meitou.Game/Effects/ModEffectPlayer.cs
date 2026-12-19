@@ -62,7 +62,11 @@ sealed class ModEffectPlayer(GameHost host) : IModEffectSink, IEffectFrameSource
         bool keepLocal = request.Anchor.Kind is EffectAnchorKind.Bone or EffectAnchorKind.Weapon or EffectAnchorKind.Projectile;
         var unit = particles.Burst(request.System, frame.At, frame.Turn, request.Seconds, recolour: request.Tint, stretch: frame.Stretch,
             keepLocal: keepLocal, scatters: request.Anchor.SceneLit);
-        if (unit is not null) unit.FullResolution = request.Anchor.FullResolution;
+        if (unit is not null)
+        {
+            unit.FullResolution = request.Anchor.FullResolution;
+            unit.Translucent = request.Anchor.SceneTranslucent;
+        }
         return unit;
     }
 

@@ -57,7 +57,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         // Water & reflections
         new("Water", "Water", ["Water clarity x (Meitou)", "Far water clarity (Meitou)", "Water see-through distance (Meitou, game 4000)",
             WorldFrame.WaterReflectionSlider, WorldFrame.ReflectionRangeSlider, WorldFrame.ReflectionSamplesSlider, WorldFrame.WaterGridSlider,
-            WorldFrame.WaterOceanSlider]),
+            WorldFrame.WaterOceanSlider, WorldFrame.WaveScaleSlider]),
         new("Water contact foam, wakes and ripples", "Water contact foam, wakes and ripples", []),
         new("Water surface shadows", "Water surface shadows", []),
         new("Physical water shading", "Physical water shading", []),

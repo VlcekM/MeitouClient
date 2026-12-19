@@ -3186,8 +3186,8 @@ msgstr "시뮬레이션"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "앞으로 만들어지는 분대의 규모: 마을 주민, 떠도는 분대, 습격(게임: 1). 성능에 영향을 줍니다."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "파도 시뮬레이션 크기: 작을수록 가볍고 거칩니다."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "파도 시뮬레이션의 세밀함: 128은 가볍고 거칠며, 256은 더 세밀합니다."
 
 msgid "Skin"
 msgstr "피부"
@@ -3955,8 +3955,14 @@ msgstr "물속 가시 거리 (Meitou, 게임 4000)"
 msgid "Water wave resolution"
 msgstr "파도 해상도"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "파도 해상도 (FFT 크기)"
+msgid "Water wave scale multiplier"
+msgstr "파도 크기 배율"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "파도 크기 x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "바다가 얼마나 거친지: 0은 잔잔한 물, 1은 날씨 그대로, 10은 어디서나 폭풍입니다."
 
 msgid "Weak punch reach"
 msgstr "약한 주먹 사거리"

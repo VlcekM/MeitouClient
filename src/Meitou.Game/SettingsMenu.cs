@@ -1042,8 +1042,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 && d.Min > 0, Reversed = d.Reversed, Text = d.Text, Scale = d.Scale };
         }
 
-        // An on / off setting in the catalogue (full screen, VSync; colour grading's two choices) is a switch, whatever the panel's slider.
-        if (d is { Kind: global::Meitou.Settings.SettingKind.Toggle } or { Labels.Length: 2 })
+        // An on / off setting in the catalogue (full screen, VSync; colour grading's Off / On) is a switch, whatever the panel's slider; two
+        // other named values (the wave resolution's 128 and 256) are a choice like any named values.
+        if (d is { Kind: global::Meitou.Settings.SettingKind.Toggle } or { Labels: ["Off", "On"] })
         {
             return new(d?.Name ?? Label(key), SettingHints.SliderHint(slider),
                 Toggle: new(key, () => slider.Get() >= 0.5f, v => slider.Set(v ? 1 : 0)), Raw: CatalogueKey(key));
@@ -1118,7 +1119,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.ShaftQualitySlider => SwitchOn("Light shafts"),
             WorldFrame.PlanetshineStrengthSlider => SwitchOn("Planetshine"),
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
-            WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider => SwitchOn("Water"),
+            WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
+                or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
             WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider

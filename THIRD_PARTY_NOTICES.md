@@ -116,6 +116,38 @@ against the Microsoft C runtime and Windows SDK libraries fetched by `xwin` (Mic
 libraries themselves are not redistributed). The Windows release zip includes `meitou_ngx.dll`, linked the same way with Visual Studio's linker
 by `tools/scripts/package-release.ps1`.
 
+## NVIDIA WaveWorks
+
+`src/Meitou.Game/Rendering/Water/WindWaves/` ports the wind waves simulation of NVIDIA WaveWorks 2.2 (its CPU backend: the
+spectrum, the Gaussian noise, the FFT simulation, the displacement queries, and the constants of its GPU passes) from
+`Source/Simulations/WindWavesSimulation.hpp`, `Source/Simulations/WindWavesSimulationCPU.hpp`, `Source/Internal.h`,
+`Source/WaveWorksImpl.cpp`, `Include/WaveWorks_Settings.h` and `Source/Shaders/WaveWorks_ConstantBuffers.hlsl`,
+https://github.com/NVIDIA-RTX/WaveWorks-Library at commit 1b2ea624758041c86ff15d2d0da172288aee9a56. The GPU passes after it in
+`src/Meitou.Game/Rendering/Water/WindWaveMaps.cs` are ported from that commit's
+`Source/Shaders/WindWaves_BlurFoamAndCalculateGradientsAndMoments.cs.hlsl` and `Source/Shaders/WindWaves_InjectAndBlurFoam.cs.hlsl`.
+
+```
+Copyright (c) 2026, NVIDIA CORPORATION. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
 ## NuGet packages
 
 Used as packages (not copied into this repository); each is distributed under its own license.

@@ -741,6 +741,7 @@ sealed class GameMods(GameHost host)
         {
             mods.Navigation.Nav ??= () => host.Nav;
             if (host.Session is WorldSession local) local.World.NavShapes = mods.Navigation;
+            host.Characters.Motions.Clear();
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }

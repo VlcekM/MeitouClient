@@ -298,7 +298,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--grass-density <x>` | `0.1` to `2` | `1` | Scales grass blade density. |
 | `--no-water` | | off | Disables water rendering. |
 | `--water-grid <n>` | `64` to `1024` | `1024` | Water mesh grid segments around the camera (Graphics > World > Water, steps of 64, startup only). |
-| `--water-ocean <n>` | `64`, `128`, or `256` | `256` | Ocean wave FFT resolution per cascade; defaults to `128` on integrated GPUs (Water wave resolution, startup only). |
+| `--water-waves <n>` | `128` or `256` | `256` | Wave resolution of the Meitou water: the texels a side of each of its four wave maps (Graphics > Water: Water wave resolution, startup only). `--water-ocean <n>`, its old name, is still taken (`64` runs `128`). |
 | `--water-reflection <0..4>` | `0` to `4` | `4` | Water reflection detail (`0` = sky only, `4` = includes trees and rocks). |
 | `--reflection-samples <n>` | samples | `4` | Samples per texel for half-res reflections (Reflection samples: off, 2x, 4x, 8x, live). |
 | `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). |

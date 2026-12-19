@@ -142,11 +142,16 @@ static class LauncherSchema
         Graphics(WorldFrame.WaterReflectionSlider, 0, 4, 1, 2) with { Labels = ["Off", "Landscape", "Characters", "Buildings", "Everything"] },
         Multiplier(WorldFrame.ReflectionRangeSlider, 0.1f, 50, 0.6f),
         Graphics(WorldFrame.ReflectionSamplesSlider, 0, 3, 1, 2) with { Labels = ["Off", "2x", "4x", "8x"] },
-        Graphics(WorldFrame.WaterGridSlider, 64, 1024, 64, WaterRenderer.DefaultGridSegments) with { Logarithmic = true },
-        Graphics(WorldFrame.WaterOceanSlider, 0, 2, 1, 2) with { Name = "Water wave resolution", Labels = ["64", "128", "256"] },
-        Multiplier(WorldFrame.WaterClaritySlider, 0.25f, 8, 0.5f),
-        Graphics(WorldFrame.FarWaterClaritySlider, 0, 1, 0.01f, 0.25f) with { Format = "0.00" },
-        Graphics(WorldFrame.WaterClearDistanceSlider, 1000, 100000, 100, 10000) with { Logarithmic = true },
+        // The Meitou water's own rows: shown while the water is Meitou (the Faithful water has no grid, wave maps or sea).
+        Graphics(WorldFrame.WaterGridSlider, 64, 1024, 64, WaterRenderer.DefaultGridSegments) with
+            { Logarithmic = true, ShownWhen = MeitouWater() },
+        Graphics(WorldFrame.WaterOceanSlider, 0, 1, 1, 1) with { Labels = ["128", "256"], ShownWhen = MeitouWater() },
+        Multiplier(WorldFrame.WaveScaleSlider, 0, WaveSet.MaxSeaScale, 1) with
+            { Step = 0.1f, Format = "0.0", ShownWhen = MeitouWater() },
+        Multiplier(WorldFrame.WaterClaritySlider, 0.25f, 8, 0.5f) with { ShownWhen = MeitouWater() },
+        Graphics(WorldFrame.FarWaterClaritySlider, 0, 1, 0.01f, 0.25f) with { Format = "0.00", ShownWhen = MeitouWater() },
+        Graphics(WorldFrame.WaterClearDistanceSlider, 1000, 100000, 100, 10000) with
+            { Logarithmic = true, ShownWhen = MeitouWater() },
         // Lighting: the technique choices first (WorldFrame.AddChoiceSliders), their defaults as a fresh WorldOptions' switches have them
         Graphics(WorldFrame.SunShadowsChoice, 0, 3, 1, ChoiceDefault(WorldFrame.SunShadowsChoice)) with
             { Labels = ["Off", "Faithful cascades", "Meitou cascades", "Traced (ray tracing)"] },
@@ -265,6 +270,11 @@ static class LauncherSchema
 
         return condition!;
     }
+
+    /// <summary>
+    /// The water switch on its Meitou side.
+    /// </summary>
+    static SettingCondition MeitouWater() => new() { Key = SettingsMenu.SwitchKey("Water"), Value = 1 };
 
     /// <summary>
     /// The sun shadows' choice at its traced position (3): at none of 0, 1 and 2 (an older launcher, which knows no Not, shows the row).

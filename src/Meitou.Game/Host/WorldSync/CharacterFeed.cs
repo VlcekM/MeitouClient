@@ -9,6 +9,7 @@ using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Session;
 
@@ -83,9 +84,115 @@ sealed class CharacterFeed(GameHost host)
         var at = before is not null && !CharacterPoseBlending.Reanchored(before, c)
             ? Interp.Lerp(before.Position, c.Position, host.Session.SimulationAlpha)
             : c.Position;
+        at = Afloat(c, at).Position;
         return at + VisualOffset(c) + (c.Carry is { } carry
             ? CharacterPoseBlending.MixCarry(before?.Carry, carry, host.Session.SimulationAlpha).World(Vector3.Zero, c.Yaw).Position
             : Vector3.Zero);
+    }
+
+    /// <summary>
+    /// The drawn motions of the mods' carriers this frame, which those on them are drawn with.
+    /// </summary>
+    internal readonly CarrierMotions Motions = new();
+
+    /// <summary>
+    /// Where a character interpolated to <paramref name="at"/> is drawn on what moves under it, and the turn it takes from it (null: none): on
+    /// a carrier a mod draws in motion, moved and turned with it (<see cref="CarrierMotions"/>); in the water, lifted by the open waves
+    /// (<see cref="WaveLift"/>).
+    /// </summary>
+    (Vector3 Position, Quaternion? Turn) Afloat(CharacterSnapshot c, Vector3 at)
+    {
+        if (Motions.Of(host.Session.CurrentSnapshot, c, at) is { } motion) return (motion.Moved(at), motion.Turn);
+
+        return (at with { Y = at.Y + WaveLift(c, at) }, null);
+    }
+
+    /// <summary>
+    /// A character's whole rotation (<paramref name="leaning"/>, null: its yaw alone) turned further by its carrier's motion.
+    /// </summary>
+    static Quaternion? Turned(Quaternion? leaning, float yaw, Quaternion? turn) =>
+        turn is { } by ? by * (leaning ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)) : leaning;
+
+    /// <summary>
+    /// How fast a floating body's height follows the surface (rad/s: a bob of about 2.5 s) and its damping ratio; the gap in the waves' clock
+    /// (game seconds) past which a body is put on the surface at once, and the number of bodies kept before the ones not asked for lately go.
+    /// </summary>
+    const float BobRate = 2.5f, BobDamping = 0.5f, BobGap = 0.5f;
+    const int BobKept = 256;
+
+    /// <summary>
+    /// Each floating body's drawn lift, its rate (units/s) and the waves' clock it was taken at (<see cref="WaveLift"/>).
+    /// </summary>
+    readonly Dictionary<CharacterId, (float Lift, float Rate, double Seconds)> _bobs = [];
+
+    /// <summary>
+    /// How far the water's open waves lift <paramref name="c"/>'s body at <paramref name="at"/>: the surface's height there
+    /// (<see cref="Rendering.Water.WaterRenderer.WaveLift"/>) for one as deep in the water as a swimmer is drawn, none down to waist-deep. A
+    /// downed body or a ragdoll is not lowered into the water (it lies at the water's level and floats by its bones): it takes the depth of
+    /// the water under it instead. The body has its inertia: it follows the surface as a damped spring (<see cref="BobRate"/>) on the waves'
+    /// clock, so it lags a wave, overshoots a little and does not take the short chop; asked again in the same frame it answers the same.
+    /// Drawing only: the simulation's water is flat.
+    /// </summary>
+    float WaveLift(CharacterSnapshot c, Vector3 at)
+    {
+        float surface = SurfaceLift(c, at, out var water);
+        if (water is null || (surface == 0 && !_bobs.ContainsKey(c.Id))) return surface;
+
+        double now = water.WaveSeconds;
+        bool known = _bobs.TryGetValue(c.Id, out var bob);
+        float elapsed = (float)(now - bob.Seconds);
+        if (known && elapsed == 0) return bob.Lift;
+
+        bob = known && elapsed > 0 && elapsed <= BobGap ? Bobbed(bob, surface, elapsed) : (surface, 0, now);
+        bob.Seconds = now;
+        if (surface == 0 && MathF.Abs(bob.Lift) < 0.05f && MathF.Abs(bob.Rate) < 0.5f)
+        {
+            _bobs.Remove(c.Id);
+            return 0;
+        }
+
+        if (!known && _bobs.Count >= BobKept) ForgetBobs(now);
+        _bobs[c.Id] = bob;
+        return bob.Lift;
+    }
+
+    /// <summary>
+    /// A body's lift and rate after <paramref name="elapsed"/> seconds of following <paramref name="surface"/> (semi-implicit Euler).
+    /// </summary>
+    static (float Lift, float Rate, double Seconds) Bobbed((float Lift, float Rate, double Seconds) bob, float surface, float elapsed)
+    {
+        float rate = bob.Rate + (BobRate * BobRate * (surface - bob.Lift) - 2 * BobDamping * BobRate * bob.Rate) * elapsed;
+
+        return (bob.Lift + rate * elapsed, rate, bob.Seconds);
+    }
+
+    /// <summary>
+    /// Drops the bodies not asked for within <see cref="BobGap"/> of <paramref name="now"/> (gone, or out of the water).
+    /// </summary>
+    void ForgetBobs(double now)
+    {
+        foreach (var (id, bob) in _bobs)
+        {
+            if (Math.Abs(now - bob.Seconds) > BobGap) _bobs.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// The surface's lift at <paramref name="at"/> for <paramref name="c"/> (see <see cref="WaveLift"/>), without the body's inertia;
+    /// <paramref name="water"/> is null with no water drawn.
+    /// </summary>
+    float SurfaceLift(CharacterSnapshot c, Vector3 at, out Rendering.Water.WaterRenderer? water)
+    {
+        water = host.Gpu?.Water;
+        if (water is null || host.SimWalkability is not { } ground) return 0;
+
+        bool adrift = c.Down || c.Ragdoll is not null;
+        float under = WorldWater.Height - at.Y;
+        if (adrift ? under < -Speed.WaterSlack : under <= Speed.WaistWaterDepth) return 0;
+
+        float bed = ground.TerrainHeight(at.X, at.Z), deep = adrift ? WorldWater.Height - bed : under;
+        float share = Math.Clamp((deep - Speed.WaistWaterDepth) / (Speed.DeepWaterDepth - Speed.WaistWaterDepth), 0, 1);
+        return share > 0 ? water.WaveLift(at.X, at.Z, bed) * share : 0;
     }
 
     /// <summary>
@@ -585,6 +692,7 @@ sealed class CharacterFeed(GameHost host)
             position = Interp.Lerp(before.Position, c.Position, alpha);
             yaw = Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(before), CharacterPoseBlending.DrawnYaw(c), alpha);
         }
+        (position, var turn) = Afloat(c, position);
         Quaternion? rotation = null;
         if (c.Carry is { } carry)
         {
@@ -595,7 +703,7 @@ sealed class CharacterFeed(GameHost host)
         else
         {
             position += VisualOffset(c);
-            rotation = CharacterPoseBlending.Leaning(c, yaw);
+            rotation = Turned(CharacterPoseBlending.Leaning(c, yaw), yaw, turn);
         }
         return (position, yaw, rotation, before);
     }

@@ -3186,8 +3186,8 @@ msgstr "シミュレーション"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "今後作られる部隊の規模：町の住人、放浪部隊、襲撃（ゲーム：1）。パフォーマンスに影響します。"
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "波のシミュレーションのサイズ：小さいほど軽く、粗くなります。"
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "波のシミュレーションの細かさ：128は軽く粗く、256は細かくなります。"
 
 msgid "Skin"
 msgstr "肌"
@@ -3955,8 +3955,14 @@ msgstr "水中の見通し距離（Meitou、ゲーム 4000）"
 msgid "Water wave resolution"
 msgstr "波の解像度"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "波の解像度（FFT サイズ）"
+msgid "Water wave scale multiplier"
+msgstr "波の大きさの倍率"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "波の大きさ x（Meitou）"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "海の荒れ具合：0で静かな水面、1で天候どおり、10でどこも嵐になります。"
 
 msgid "Weak punch reach"
 msgstr "弱いパンチの届く距離"

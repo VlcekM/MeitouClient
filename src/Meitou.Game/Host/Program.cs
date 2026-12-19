@@ -25,7 +25,7 @@ static class Program
     internal const string HardwareProbeFlag = "--recommend-preset";
 
     /// <summary>
-    /// The saved water grid and FFT size before the world loads: the water is made once with them. <c>--water-grid</c> and <c>--water-ocean</c>
+    /// The saved water grid and wave resolution before the world loads: the water is made once with them. <c>--water-grid</c> and <c>--water-waves</c> (or its old name <c>--water-ocean</c>)
     /// choose them for this run instead.
     /// </summary>
     static void ReadSavedWaterSizes(WorldOptions world, UserConfig config, string[] args)
@@ -33,8 +33,11 @@ static class Program
         if (!args.Contains("--water-grid") && config.Graphics.TryGetValue(WorldFrame.WaterGridSlider, out float grid))
             world.WaterGrid = Math.Clamp((int)MathF.Round(grid / 64) * 64, 64, 1024);
 
-        if (!args.Contains("--water-ocean") && config.Graphics.TryGetValue(WorldFrame.WaterOceanSlider, out float ocean))
-            world.WaterOcean = 64 << Math.Clamp((int)MathF.Round(ocean), 0, 2);
+        if (args.Contains("--water-waves") || args.Contains("--water-ocean")) return;
+
+        // The key saved before the wind waves counted 64, 128 and 256 as 0 to 2: only its 256 stays 256.
+        if (config.Graphics.TryGetValue(WorldFrame.WaterOceanSlider, out float ocean)) world.WaterOcean = ocean >= 0.5f ? 256 : 128;
+        else if (config.Graphics.TryGetValue(WorldFrame.WaterOceanSliderBefore, out float before)) world.WaterOcean = before >= 1.5f ? 256 : 128;
     }
 
     /// <summary>

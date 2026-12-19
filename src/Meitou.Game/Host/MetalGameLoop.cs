@@ -1814,10 +1814,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The water reflection, the Meitou water clarity and its contact foam.
+    /// The Faithful / Meitou water switch, the water reflection, the Meitou water clarity and its contact foam.
     /// </summary>
     void AddWaterSettings(List<Slider> sliders, List<Toggle> toggles)
     {
+        if (_water is not null) toggles.Add(SwitchToggle("water"));
         toggles.Add(SwitchToggle("contactfoam"));
         toggles.Add(SwitchToggle("watershadows"));
         toggles.Add(SwitchToggle("waterpbr"));
@@ -1836,8 +1837,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 v => reflection.Range = v, "0.00", Logarithmic: true));
             sliders.Add(WorldFrame.ReflectionSamples(reflection, host.WorldOptions));
         }
-        // Water: the Meitou clarity controls only mean something on the Meitou surface; the faithful surface keeps them hidden.
-        if (_water is { Meitou: true })
+        // Water: the Meitou clarity controls only mean something on the Meitou surface; the menu hides them while the water is Faithful.
+        if (_water is not null)
         {
             sliders.Add(new Slider(WorldFrame.WaterClaritySlider, 0.25f, 8, () => _water.Clarity,
                 v => _water.Clarity = v, "0.00", Logarithmic: true));
@@ -1845,6 +1846,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 v => _water.FarClarity = v, "0.00", Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
             sliders.Add(new Slider(WorldFrame.WaterClearDistanceSlider, 1000, 100000,
                 () => _water.ClearDistance, v => _water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
+            sliders.Add(WorldFrame.WaveScale());
             WorldFrame.AddWaterSizeSliders(sliders, host.WorldOptions);
         }
     }

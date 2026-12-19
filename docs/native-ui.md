@@ -139,8 +139,9 @@ returns to the technique last used. A row shows only while it acts (`RowShown`):
 technique's with that technique (map size, filter and cascade count with the cascades; grass shadows with the traced sun; contact
 shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light and GTAO). The launcher shows the choices as
 drop-downs and hides by `ShownWhen`. A look row that differs from the preset has a brass name and Reset (a header for anything
-inside); a moved quality row shows as Custom. Named values are drop-downs, amounts sliders with right = more (terrain error
-mirrored, `Slider.Reversed`).
+inside); a moved quality row shows as Custom. Named values are drop-downs (two of them too, as the wave resolution's 128 and 256; only Off / On
+is a switch), amounts sliders with right = more (terrain error mirrored, `Slider.Reversed`). The Meitou water's own rows (grid segments, wave
+resolution, wave scale, the clarity rows) show only while the water is Meitou, in the launcher too (`ShownWhen`).
 The `aa` and `particles` switches are hidden and not read back (`HiddenSwitch`): drop-downs cover them. Interior lamps is on
 Advanced (stealth counts its light), and so is Lamp warmth (no look preset sets either). Each Graphics row names its **impact** (No, Low, Medium, High, or Faster with Meitou;
 `ImpactOf`). **Observed** 2026-11-17 (RTX 4090, 1440p, render scale 1, pass meter GPU total, each setting one notch down against a baseline
