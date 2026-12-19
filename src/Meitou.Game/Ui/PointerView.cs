@@ -341,14 +341,19 @@ sealed class PointerView(PlayerInterface player)
     /// <summary>
     /// The chance label over the <c>knockout</c> and <c>lockpick</c> pointers (docs/game/ui-input.md "Pointer chance label", <c>FUN_1406ea070</c>):
     /// the chance f, clamped to 0..1, as int(f x 100) "%", coloured (1 - f, f, 0), its middle on the mouse's x and its bottom 32 pixels at 1080 above
-    /// it. Shown whatever draws the pointer (the Hardware mouse too).
+    /// it. Shown whatever draws the pointer (the Hardware mouse too). Under <c>knockout</c> over a boss the server keeps from assassination
+    /// (<see cref="CharacterSnapshot.BossImmune"/>; Meitou) a second row says why the chance is 0.
     /// </summary>
     internal void AddPointerChance(List<UiControl> controls)
     {
-        if (!player.CanMeasureUiText || PointerChance(Point()) is not { } chance) return;
+        var pointer = Point();
+        if (!player.CanMeasureUiText || PointerChance(pointer) is not { } chance) return;
 
         float f = Math.Clamp(chance, 0, 1);
         var lines = new List<TooltipLine> { new("", ((int)(f * 100)).ToString(CultureInfo.InvariantCulture) + "%") };
+        if (pointer.Name == "knockout" && PointedCharacter(pointer.Target) is { BossImmune: true })
+            lines.Add(new(Loc.Tr("Bosses cannot be assassinated on this server."), Paragraph: true));
+
         string colour = string.Create(CultureInfo.InvariantCulture, $"{1 - f:0.###} {f:0.###} 0");
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
         var width = UiTooltips.Arrange(lines, TooltipKind.Floating, player.Width, player.Height, player.Mouse, null,
@@ -369,10 +374,16 @@ sealed class PointerView(PlayerInterface player)
             (BuildingSelection.SelectedBuilding Building, float T)? Building) p) =>
         p.Name switch
         {
-            "knockout" when p.Target is { } id => player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id)?.StealthKoChance * 0.01f,
+            "knockout" => PointedCharacter(p.Target)?.StealthKoChance * 0.01f,
             "lockpick" => PointedLockChance(p.Target),
             _ => null,
         };
+
+    /// <summary>
+    /// The character the pointer is over (<paramref name="target"/>) in the current snapshot; null: none.
+    /// </summary>
+    CharacterSnapshot? PointedCharacter(CharacterId? target) =>
+        target is { } id ? player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
 
     /// <summary>
     /// The pick chance of the lock under the <c>lockpick</c> pointer, for the selected character nearest it: another faction's caged
@@ -383,7 +394,7 @@ sealed class PointerView(PlayerInterface player)
     float? PointedLockChance(CharacterId? target)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        var caged = target is { } id ? snapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+        var caged = PointedCharacter(target);
         if (caged is { IsPlayer: false, Prison: { LockLevel: >= 0 } prison })
             return player.ContextMenuWindow.LockChance(caged.Position, prison.LockLevel);
 

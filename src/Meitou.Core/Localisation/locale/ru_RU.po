@@ -11075,6 +11075,15 @@ msgstr "Без захвата городов"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "Ни один город не переходит в другие руки и не гибнет, что бы ни случилось с его правителями."
 
+msgid "No boss assassination"
+msgstr "Без убийства боссов"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "Уникального персонажа нельзя оглушить со спины или похитить спящим."
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "На этом сервере боссов нельзя устранить скрытно."
+
 msgid "Release idle 1x votes"
 msgstr "Снимать простаивающие голоса за 1x"
 

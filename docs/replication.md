@@ -959,6 +959,7 @@ Version 64 adds coalitions, N-to-N wars, four-tier access, coalition chat, live 
 Version 65 adds display-only mod clip drawn poses (`CharacterSnapshot.DrawnPose`).
 Version 66 adds `WorldRules.CarryUnstoredOutput` back.
 Version 67 adds a coalition's sent invitations (`SeatView.CoalitionInvitesSent`) and `CoalitionWithdrawInviteCommand` (271).
+Version 68 adds the seat flag of a boss kept from assassination (`CharacterSnapshot.BossImmune`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1513,6 +1514,9 @@ Whatever the rules, the characters of players who are not there leave the world 
   Meitou-grade weapon ([chat](#chat); on by default); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say
   ([no takeovers](simulation.md#no-takeovers-meitou-only)); server only, not in `WorldRules`.
+- `noBossAssassination` (`--no-boss-assassination`) leaves the stealth knock-out and the kidnap of a sleeper no chance against a unique
+  character ([no boss assassination](simulation.md#no-boss-assassination-meitou-only)); not in `WorldRules`: a seat is told per character
+  (`CharacterSnapshot.BossImmune`, protocol 68).
 - `reclaimNotice` (`--reclaim-notice <hours>`, 0-2400, default 24) is the notice a reclaim by [eminent domain](simulation.md#eminent-domain)
   gives a house's holder, and a landlord's notice to a tenant; server only, not in `WorldRules`: clients get it with the reclaim and lease views
   (`NoticeHours`).
@@ -1552,7 +1556,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
 `interactionTime`, `motd`) are moved there the first time the window opens (`ServerRules.AdoptOlderSettings`).
 
 - **Both modes**: `motd`, `noCameraLeash` ("Free camera"), `interactionTime`, `bedHealRate`, `bedrollHealRate`, `vendorRespawn`, `dailyRestock`,
-  `bossRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
+  `bossRespawn`, `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noBossAssassination`, `releaseNormalSpeed`, `noVoice`, `voiceRadius`,
   `noMeitouChatHighlight`, `noFeedbackSaves`.
 - **Clans only** (they act between factions of different players, of which co-op has one): `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
   `mutualWar`, `pvpZone`, `warOpenReinforcements`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `perPlayerVendorCats`, `noLandlords`,

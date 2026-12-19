@@ -142,6 +142,12 @@ public sealed class UniqueCharacters
     public string? RecordOf(CharacterId id) => _byHandle.GetValueOrDefault(id);
 
     /// <summary>
+    /// Whether a character in the world is a boss, as the server's boss rules mean it (the loot claim, no boss assassination): a tracked unique
+    /// (<see cref="RecordOf"/>), a recruitable one and a unique animal too.
+    /// </summary>
+    public bool IsBoss(CharacterId id) => _byHandle.ContainsKey(id);
+
+    /// <summary>
     /// Whether a record is a unique CHARACTER or ANIMAL_CHARACTER.
     /// </summary>
     public static bool IsUnique(GameRecord? record) => record is { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter }

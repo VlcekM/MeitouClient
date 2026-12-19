@@ -66,6 +66,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--blueprint-recovery <days>` | 0, 1-60 | `0` (never) | With `--server`: an ordinary blueprint from a one-time loot site comes back once in its container that many game days after its last copy anywhere was destroyed ([recovery](game/loot-recovery.md#recovery)). |
 | `--no-meitou-chat-highlight` | | off | With `--listen`: disables highlighting the chat names of players carrying a Meitou-grade weapon in yellow with an explanatory tooltip ([chat](replication.md#chat)); on by default. |
 | `--no-takeovers` | | off | With `--server`: no town changes to one of its override versions, whatever the world states say ([no takeovers](simulation.md#no-takeovers-meitou-only)). |
+| `--no-boss-assassination` | | off | With `--server`: a unique character no player plays is never knocked out from behind or kidnapped in its sleep ([no boss assassination](simulation.md#no-boss-assassination-meitou-only)). |
 | `--reclaim-notice <hours>` | 0-2400 | `24` | With `--server`: the notice a reclaim by [eminent domain](simulation.md#eminent-domain) gives a house's holder, and a landlord a tenant, in game hours (0: at once). |
 | `--max-houses-per-town <n>` | 0-1000 | `0` | With `--server`: the most houses one human faction may own or rent in one town ([house cap](simulation.md#house-cap)); 0: no cap. |
 | `--characters-per-player <n>` | 1-256 | `10` | With `--server`: in Clans mode, characters each human player adds to their faction's character cap ([server rules](replication.md#server-rules)). |

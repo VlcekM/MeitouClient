@@ -134,6 +134,12 @@ sealed class GameOptions
     public bool NoTakeovers { get; set; }
 
     /// <summary>
+    /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NoBossAssassination"/>).
+    /// </summary>
+    public bool NoBossAssassination { get; set; }
+
+    /// <summary>
     /// No landlords: houses of outposts are not sold or given on their own, nobody reclaims a house by eminent domain and nothing is rented out
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
@@ -661,6 +667,7 @@ sealed class GameOptions
           --reclaim-notice <hours>   with --server: the notice a reclaim by eminent domain gives a house's holder, 0-2400 game hours (default 24)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
+          --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
@@ -1082,6 +1089,9 @@ sealed class GameOptions
             case "--no-takeovers":
                 g.NoTakeovers = true;
                 break;
+            case "--no-boss-assassination":
+                g.NoBossAssassination = true;
+                break;
             case "--pvp-zone":
                 g.PvpZone = Next();
                 break;
@@ -1332,6 +1342,7 @@ sealed class GameOptions
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
+            NoBossAssassination = NoBossAssassination,
             NoFeedbackSaves = NoFeedbackSaves,
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,

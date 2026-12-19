@@ -588,8 +588,9 @@ public static class HubProtocol
     /// (<see cref="Meitou.Simulation.Session.WorldRules.CarryUnstoredOutput"/>, #2910).
     /// Version 67: a coalition's sent invitations and their withdrawal (<see cref="Player.SeatView.CoalitionInvitesSent"/>,
     /// <see cref="Factions.CoalitionWithdrawInviteCommand"/>).
+    /// Version 68: the seat's flag of a boss the server keeps from assassination (<see cref="CharacterSnapshot.BossImmune"/>).
     /// </summary>
-    public const int Version = 67;
+    public const int Version = 68;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

@@ -546,7 +546,7 @@ public sealed class CharacterSnapshot
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
         (CarriesShackles, HasMedkit, HasSplintKit) = (n.CarriesShackles, n.HasMedkit, n.HasSplintKit);
         (StealthKoChance, KidnapChance, RangedLine, BedRecoveryRate) = (n.StealthKoChance, n.KidnapChance, n.RangedLine, n.BedRecoveryRate);
-        (CanTalk, CanTalkAsCustomer, RegardsLeadFriendly) = (n.CanTalk, n.CanTalkAsCustomer, n.RegardsLeadFriendly);
+        (CanTalk, CanTalkAsCustomer, RegardsLeadFriendly, BossImmune) = (n.CanTalk, n.CanTalkAsCustomer, n.RegardsLeadFriendly, n.BossImmune);
         CanStealthKo = n.CanStealthKo;
     }
 
@@ -1147,6 +1147,12 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public float? KidnapChance { get; internal set; }
+    /// <summary>
+    /// The server keeps this boss from being knocked out from behind or kidnapped in its sleep (<see cref="Carrying.CarrySystem.BossImmune"/>:
+    /// both chances are 0, and the pointer's chance label says why); filled for a shown character, as <see cref="StealthKoChance"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public bool BossImmune { get; internal set; }
     /// <summary>
     /// Whether this NPC answers a Talk from the viewer's lead (<see cref="World.CanTalk"/>; the lead is the selected character nearest to it, with
     /// nothing selected the viewer's nearest). Filled for the NPCs the viewer points at or inspects: false for any other.

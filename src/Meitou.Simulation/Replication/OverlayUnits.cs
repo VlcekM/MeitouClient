@@ -59,6 +59,7 @@ internal static class OverlayUnits
         new("CanTalk", static c => c.CanTalk, static (c, v) => c.CanTalk = v),
         new("CanTalkAsCustomer", static c => c.CanTalkAsCustomer, static (c, v) => c.CanTalkAsCustomer = v),
         new("RegardsLeadFriendly", static c => c.RegardsLeadFriendly, static (c, v) => c.RegardsLeadFriendly = v),
+        new("BossImmune", static c => c.BossImmune, static (c, v) => c.BossImmune = v),
     ]);
 
     /// <summary>

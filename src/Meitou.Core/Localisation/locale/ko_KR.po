@@ -11067,6 +11067,15 @@ msgstr "마을 점령 없음"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "지도자에게 무슨 일이 생겨도 마을의 주인이 바뀌거나 마을이 무너지지 않습니다."
 
+msgid "No boss assassination"
+msgstr "보스 암살 금지"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "고유 캐릭터는 뒤에서 기절시키거나 자는 동안 납치할 수 없습니다."
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "이 서버에서는 보스를 암살할 수 없습니다."
+
 msgid "Release idle 1x votes"
 msgstr "방치된 1x 투표 해제"
 

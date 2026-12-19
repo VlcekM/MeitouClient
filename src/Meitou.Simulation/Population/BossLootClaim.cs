@@ -72,7 +72,7 @@ public sealed class BossLootClaims
 
         float claimSeconds = ClaimDuration(world);
         if (claimSeconds <= 0f) return;
-        if (world.Uniques.RecordOf(victim) is null) return;
+        if (!world.Uniques.IsBoss(victim)) return;
 
         long resetTicks = (long)(LedgerResetSeconds / world.Settings.TickSeconds);
         if (!_ledgers.TryGetValue(victim, out var ledger) || world.Tick - ledger.LastHitTick > resetTicks)

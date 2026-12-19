@@ -3594,6 +3594,23 @@ A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`
 a code mod's `CheckOverrides`), so no town changes version or owner through its world states. A town a save already replaced stays replaced,
 and one replaced but not repopulated yet still gets its new residents. World states themselves are answered as ever (dialogue, campaigns).
 
+### No boss assassination (Meitou only)
+
+A dedicated server's rule, off by default (`--no-boss-assassination`, `noBossAssassination` in
+[`meitou.server.json`](dedicated-server.md#server-config); `ServerScaling.NoBossAssassination`). In the original any character is knocked out
+from behind or kidnapped by the same skill roll ([stealth knock-out](game/combat.md#stealth-knock-out),
+[kidnapping](game/carry-loot.md#kidnapping)). With the rule (`CarrySystem.BossImmune`, the one place it is asked):
+
+- A boss is a unique character in the world (`UniqueCharacters.IsBoss`: the unique table holds its handle, as the
+  [boss loot claim](#boss-loot-claim) reads it; recruitable uniques and unique animals too) that is no player's character. A unique's old body
+  after a [boss respawn](#boss-respawn-meitou-only) is none.
+- The stealth knock-out's chance against it is 0 (`EvaluateChance`, read by the swing's roll and the published figure): the order still
+  runs, the swing misses as any miss does (the victim's line, the alarm, the assault, the miss's XP).
+- A kidnap of one that is not down (a sleeper) never takes (`KidnapChance(World, int, int)`, read by the arrival's roll and the published
+  figure, shown as 0); a down boss is lifted as ever (the original's 100).
+- The seat is told per shown character (`CharacterSnapshot.BossImmune`): the pointer's chance label over it shows its 0% (red, as any 0) and a
+  second row, "Bosses cannot be assassinated on this server." ([pointer chance label](game/ui-input.md#pointer-chance-label)).
+
 ### Shopkeepers of the player's faction (Meitou only)
 
 The original's squad factory fills a shop only for a faction that is not the player's (a faction test, `+0x250 == 0`, gates both fills,

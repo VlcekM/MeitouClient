@@ -761,6 +761,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
     /// <summary>
+    /// The server's no boss assassination (<c>--no-boss-assassination</c>, Meitou, off by default; docs/simulation.md "No boss assassination"):
+    /// the stealth knock-out and kidnap chances against a boss are 0 (<see cref="Carrying.CarrySystem.BossImmune"/>); off, as in the game.
+    /// </summary>
+    public bool NoBossAssassination => Settings.Server?.NoBossAssassination == true;
+    /// <summary>
     /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
     /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).

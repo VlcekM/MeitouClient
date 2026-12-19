@@ -11880,6 +11880,15 @@ msgstr "城镇不易主"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "无论首领遭遇什么，城镇都不会易主或陷落。"
 
+msgid "No boss assassination"
+msgstr "禁止暗杀首领"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "独特角色不会被从背后击晕，也不会在睡梦中被绑架。"
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "此服务器上无法暗杀首领。"
+
 msgid "Release idle 1x votes"
 msgstr "撤销闲置的 1x 投票"
 

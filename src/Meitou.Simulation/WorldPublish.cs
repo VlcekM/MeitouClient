@@ -1310,7 +1310,6 @@ public sealed partial class World
     /// </summary>
     void FillSeatInteraction(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, in ViewerFacts vf)
     {
-        var table = Characters;
         var cold = v.Cold;
         bool shown = seen.Shown;
         int koSlot = vf.KoSlot;
@@ -1321,8 +1320,9 @@ public sealed partial class World
             ? Carrying.CarrySystem.StealthKoChance(this, f.Aggro, koSlot, i, published: true)
             : null;
         s.KidnapChance = shown && leadSlot >= 0 && i != leadSlot && cold is { IsPlayer: false }
-            ? Carrying.CarrySystem.KidnapChance(table.Cold(leadSlot)!, cold, Tick)
+            ? Carrying.CarrySystem.KidnapChance(this, leadSlot, i)
             : null;
+        s.BossImmune = shown && Carrying.CarrySystem.BossImmune(this, i);
         FillTalk(s, v.Id, in vf);
     }
 

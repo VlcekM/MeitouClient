@@ -11067,6 +11067,15 @@ msgstr "町の占領なし"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "指導者に何が起きても、町の支配者が変わったり町が滅んだりしません。"
 
+msgid "No boss assassination"
+msgstr "ボスの暗殺なし"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "ユニークキャラクターは背後から気絶させることも、睡眠中に誘拐することもできません。"
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "このサーバーではボスを暗殺できません。"
+
 msgid "Release idle 1x votes"
 msgstr "放置された1x投票を解除"
 

@@ -11071,6 +11071,15 @@ msgstr "Keine Stadtübernahmen"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "Keine Stadt wechselt den Besitzer oder fällt, was auch immer mit ihren Anführern geschieht."
 
+msgid "No boss assassination"
+msgstr "Keine Boss-Attentate"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "Ein einzigartiger Charakter kann weder hinterrücks bewusstlos geschlagen noch im Schlaf entführt werden."
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "Bosse können auf diesem Server nicht gemeuchelt werden."
+
 msgid "Release idle 1x votes"
 msgstr "Untätige 1x-Stimmen freigeben"
 

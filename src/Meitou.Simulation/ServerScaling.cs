@@ -126,6 +126,12 @@ public sealed record ServerScaling
     public bool NoTakeovers { get; init; }
 
     /// <summary>
+    /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
+    /// the chance against a unique character no player plays is 0, and the pointer says why.
+    /// </summary>
+    public bool NoBossAssassination { get; init; }
+
+    /// <summary>
     /// The server sends no feedback saves (<c>--no-feedback-saves</c>; docs/feedback.md "Multiplayer"): a player's feedback report goes without the
     /// world, and the form says so before sending.
     /// </summary>

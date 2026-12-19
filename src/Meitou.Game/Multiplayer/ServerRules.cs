@@ -160,6 +160,8 @@ static class ServerRules
         },
         Switch("--no-takeovers", ServerRuleScope.Both, Loc.Mark("No town takeovers"),
             Loc.Mark("No town changes hands or falls, whatever happens to its leaders.")),
+        Switch("--no-boss-assassination", ServerRuleScope.Both, Loc.Mark("No boss assassination"),
+            Loc.Mark("A unique character cannot be knocked out from behind or kidnapped in its sleep.")),
         Switch("--release-normal-speed", ServerRuleScope.Both, Loc.Mark("Release idle 1x votes"),
             Loc.Mark("A player's vote for 1x speed is withdrawn after 30 seconds out of combat.")) with
         {

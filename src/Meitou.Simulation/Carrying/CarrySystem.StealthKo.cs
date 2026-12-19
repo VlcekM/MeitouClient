@@ -323,7 +323,7 @@ public sealed partial class CarrySystem
 
     /// <summary>
     /// Evaluates the live stealth knock-out chance and whether the target is aware of the attacker (shared by <see cref="StealthKoChance(World,
-    /// AggroSystem?, int, int, bool)"/> and <see cref="Strike"/>).
+    /// AggroSystem?, int, int, bool)"/> and <see cref="Strike"/>). 0 against a boss the server keeps from it (<see cref="BossImmune"/>).
     /// </summary>
     static (float Chance, bool Aware) EvaluateChance(World world, AggroSystem? aggro, int attacker, int target, bool published = false)
     {
@@ -337,8 +337,19 @@ public sealed partial class CarrySystem
         bool heard = TargetHears(aggro, table, target, attacker, published);
         bool aware = TargetAware(world, aggro, target, attacker, heard);
         bool noticed = targetCold.InCombat && aware && aggro?.Unseen(table, attackerId) == false;
+        if (BossImmune(world, target)) return (0, aware);
+
         return (StealthKoChance(attackerCold, targetCold, spotted, heard, noticed), aware);
     }
+
+    /// <summary>
+    /// The server's no boss assassination (<see cref="World.NoBossAssassination"/>; Meitou, docs/simulation.md "No boss assassination"): whether
+    /// the character in <paramref name="target"/> is a boss (<see cref="Factions.UniqueCharacters.IsBoss"/>) no player plays, against which the
+    /// stealth knock-out (<see cref="EvaluateChance"/>) and the kidnap of one that is not down (<see cref="KidnapChance(World, int, int)"/>)
+    /// have no chance. The one place the rule is asked: the rolls and the interface's figures read it.
+    /// </summary>
+    public static bool BossImmune(World world, int target) =>
+        world.NoBossAssassination && world.Characters.Cold(target) is { IsPlayer: false } && world.Uniques.IsBoss(world.Characters.IdOf(target));
 
     /// <summary>
     /// <see cref="TargetSees"/> with this system's senses.
