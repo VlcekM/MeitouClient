@@ -789,17 +789,19 @@ public sealed unsafe class WaterRenderer : IDisposable
 
         // The open sea at p: x the long waves' scale and y the chop's, z how far the depth is breaking the long waves (0 to 1), w what
         // reaches p of the open sea (fewer waves in sheltered water, none in a river). Each band is held to what the sea can stand here
-        // (seaRoom) as its significant height. A sea made higher than the weather's (uSeaCalm below 1) is that share of itself up to 600
+        // (seaRoom) as its significant height. A sea made higher than the weather's (uSeaCalm below 1) damps the long swells up to 600
         // units off the shore and grows to its own height by the shore field's farthest distance, 4000 (WaterRenderer.SeaGrowth);
-        // further from the coast the wind waves have had longer to grow, up to 30 % more over the same stretch (OffshoreGrowth).
+        // short chop keeps its height (still held to seaRoom), since the JONSWAP tail saturates with wind and damping it by uSeaCalm
+        // would flatten coastal water at high wave scales. Further from the coast both grow up to 30 % more over the same stretch (OffshoreGrowth).
         vec4 seaScales(Shore s)
         {
             float reach = mix(0.3, 1.0, max(s.open, smoothstep(400.0, 1500.0, s.dist))) * (1.0 - s.river);
-            float storm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist)) * (1.0 + 0.3 * smoothstep(600.0, 4000.0, s.dist));
+            float offshore = 1.0 + 0.3 * smoothstep(600.0, 4000.0, s.dist);
+            float storm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist)) * offshore;
             float most = seaRoom(s), left = 1.0 - shoreTrain(s);
             float limit = min(most / max(uSwellHeights.x * storm, 1.0e-3), 1.0);
-            float chop = min(most / max(uSwellHeights.y * storm, 1.0e-3), 1.0);
-            return vec4(reach * limit * storm * left, reach * chop * storm * smoothstep(0.5, 12.0, s.depth), smoothstep(0.0, 0.5, 1.0 - limit) * left, reach);
+            float chop = min(most / max(uSwellHeights.y * offshore, 1.0e-3), 1.0);
+            return vec4(reach * limit * storm * left, reach * chop * offshore * smoothstep(0.5, 12.0, s.depth), smoothstep(0.0, 0.5, 1.0 - limit) * left, reach);
         }
 
         // A breaker's height over its phase: a front (g below 0.5, the shore side) that steepens as it nears the break, and a long back.
@@ -3554,10 +3556,10 @@ public sealed unsafe class WaterRenderer : IDisposable
     const float CoastRise = 0.15f;
 
     /// <summary>
-    /// How much of the sea shown stands at the coast (the shaders' <c>uSeaCalm</c>): 1 unless <see cref="WaveSet.SeaScale"/> makes the sea
-    /// higher, then that scale's <see cref="CoastSeaShare"/> power over it.
+    /// How much of the sea shown stands at the coast (the shaders' <c>uSeaCalm</c>): 1 unless the shown <see cref="WaveSet.SeaScale"/> makes
+    /// the sea higher, then that scale's <see cref="CoastSeaShare"/> power over it.
     /// </summary>
-    float SeaCalm => MathF.Pow(MathF.Max(WaveSet.SeaScale, 1), CoastSeaShare - 1);
+    float SeaCalm => MathF.Pow(MathF.Max(_windWaves is { Ready: true } wind ? wind.ShownScale : WaveSet.SeaScale, 1), CoastSeaShare - 1);
 
     /// <summary>
     /// The open sea's significant height as it stands at the coast (units; 0 without the wind waves): what the shore's train is sized by.

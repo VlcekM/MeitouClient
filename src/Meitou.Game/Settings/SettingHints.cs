@@ -121,7 +121,7 @@ static class SettingHints
         "Foliage ranges" => "Set foliage visibility by mesh size rather than layer.",
         "Far impostors" => "Draw distant foliage using baked billboard images.",
         "Draw distances" => "Use extended object and landmark visibility ranges.",
-        "Water" => "Add animated waves and shoreline surf.",
+        "Water" => "Add animated waves and shoreline surf. WaveWorks integration by deseven.",
         "Water contact foam, wakes and ripples" => "Foam clings to rocks, posts and legs; wading characters leave ripples and wakes.",
         "Water surface shadows" => "Cast sun and cloud shadows onto the water surface, glint and caustics.",
         "Physical water shading" => "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen.",

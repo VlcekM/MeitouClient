@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "Añade luminiscencia nocturna a la bruma de la noche."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "Añade olas animadas y oleaje en la costa."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "Añade olas animadas y oleaje en la costa. Integración de WaveWorks por deseven."
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "Añade sombreado de contacto alrededor de superficies cercanas y pliegues."

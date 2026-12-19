@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "夜のもやに大気光を加えます。"
 
-msgid "Add animated waves and shoreline surf."
-msgstr "アニメーションする波と海岸の打ち寄せる波を加えます。"
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "アニメーションする波と海岸の打ち寄せる波を加えます。WaveWorks統合：deseven。"
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "近くの面やくぼみの周りに接触陰影を加えます。"
