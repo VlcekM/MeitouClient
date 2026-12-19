@@ -11663,3 +11663,84 @@ msgstr "{1}已被移出联军“{2}”。"
 
 msgid "{1} withdrew its war proposal."
 msgstr "{1}撤回了战争提议。"
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd 显示服务器每日消息与氏族指南。"
+
+msgid "{1} per player"
+msgstr "每位玩家 {1} 名"
+
+msgid "Clans guide"
+msgstr "氏族指南"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "联盟、战争与标记"
+
+msgid "Disabled"
+msgstr "已关闭"
+
+msgid "Enabled"
+msgstr "已开启"
+
+msgid "Factions & Character Limits"
+msgstr "派系与角色上限"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "在派系标签页组建临时联盟，无需合并基地即可共享盟友判定、联盟聊天、实时地图标记、四级建筑访问权限以及首领战利品归属权。在世界中按住 Alt 拖动即可发送集合、目标、防守或医疗标记。"
+
+msgid "House & Inn Renting"
+msgstr "房屋与旅馆租赁"
+
+msgid "Character limit"
+msgstr "角色上限"
+
+msgid "Next"
+msgstr "下一页"
+
+msgid "Open war"
+msgstr "自由宣战"
+
+msgid "Previous"
+msgstr "上一页"
+
+msgid "PvP zone"
+msgstr "PvP 区域"
+
+msgid "Renting"
+msgstr "租赁"
+
+msgid "Server message"
+msgstr "服务器消息"
+
+msgid "Server rules"
+msgstr "服务器规则"
+
+msgid "This server has no message of the day."
+msgstr "此服务器未设置每日消息。"
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "使用左右方向键浏览幻灯片。在聊天中输入 /motd 可随时重新打开。"
+
+msgid "War rules"
+msgstr "战争规则"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "欢迎来到氏族模式。每位玩家在共享世界中领导自己的派系，体验玩家商店、全球市场、房产租赁与临时联盟。"
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "每位玩家都在共享世界中创立自己的派系。派系角色上限随人类玩家人数增长（本服务器每位玩家 {1} 名）。派系所有者还可在小队标签页为队友分配单个小队的控制权。"
+
+msgid "Clans, Roles & Invites"
+msgstr "氏族、职位与邀请"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "打开氏族标签页邀请其他玩家加入派系、晋升可负责外交与交易的领袖，或带走所选角色自立新氏族。右键点击其他玩家的角色即可直接交易或发出邀请。"
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "玩家商店、市场与收购订单"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "在室内建造商店柜台以出售物品或发布收购订单，将附近储物箱设为商店库存并在门外挂上招牌。打开市场标签页即可浏览全球玩家商店、收购订单及待售或待租房屋。"
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "将购买的城镇房屋或前哨建筑挂到市场按日出租，租客可使用门锁、储物箱与前哨大门。你还可以出租床铺与关联储物箱经营客栈，或设置四级建筑访问权限。"

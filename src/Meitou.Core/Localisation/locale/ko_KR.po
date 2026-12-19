@@ -10850,3 +10850,84 @@ msgstr "{1}이(가) {2} 연합에서 추방되었습니다."
 
 msgid "{1} withdrew its war proposal."
 msgstr "{1}이(가) 전쟁 제안을 철회했습니다."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd 는 서버 공지와 클랜 가이드를 다시 엽니다."
+
+msgid "{1} per player"
+msgstr "플레이어당 {1}명"
+
+msgid "Clans guide"
+msgstr "클랜 가이드"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "연합, 전쟁 및 핑"
+
+msgid "Disabled"
+msgstr "비활성화"
+
+msgid "Enabled"
+msgstr "활성화"
+
+msgid "Factions & Character Limits"
+msgstr "세력 및 캐릭터 제한"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "세력 탭에서 임시 연합을 결성하면 기지를 합치지 않고도 아군 판정, 연합 채팅, 실시간 지도 핀, 4단계 건물 출입 권한, 보스 전리품 우선권을 공유합니다. 월드에서 Alt를 누른 채 드래그해 집결, 목표, 방어, 의무병 핑을 찍으세요."
+
+msgid "House & Inn Renting"
+msgstr "주택 및 여관 임대"
+
+msgid "Character limit"
+msgstr "캐릭터 제한"
+
+msgid "Next"
+msgstr "다음"
+
+msgid "Open war"
+msgstr "자유 선전포고"
+
+msgid "Previous"
+msgstr "이전"
+
+msgid "PvP zone"
+msgstr "PvP 구역"
+
+msgid "Renting"
+msgstr "임대"
+
+msgid "Server message"
+msgstr "서버 메시지"
+
+msgid "Server rules"
+msgstr "서버 규칙"
+
+msgid "This server has no message of the day."
+msgstr "이 서버에는 오늘의 메시지가 없습니다."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "좌우 방향키로 슬라이드를 넘길 수 있습니다. 채팅에 /motd 를 입력해 다시 열 수 있습니다."
+
+msgid "War rules"
+msgstr "전쟁 규칙"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "클랜 모드에 오신 것을 환영합니다. 각 플레이어가 공유 월드에서 자신의 세력을 이끌며 플레이어 상점, 세계 시장, 부동산 임대, 연합을 즐길 수 있습니다."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "모든 플레이어가 공유 월드에서 자신의 세력을 시작합니다. 세력의 캐릭터 상한은 소속 플레이어 수에 비례합니다(이 서버에서는 플레이어당 {1}명). 소유자는 부대 탭에서 팀원에게 부대별 제어권을 위임할 수 있습니다."
+
+msgid "Clans, Roles & Invites"
+msgstr "클랜, 역할 및 초대"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "클랜 탭에서 다른 플레이어를 초대하거나 외교와 거래를 담당할 지도자를 임명하고, 선택한 캐릭터와 독립해 새 클랜을 세울 수 있습니다. 다른 플레이어 캐릭터를 우클릭해 거래하거나 초대하세요."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "플레이어 상점, 시장 및 구매 주문"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "실내에 상점 카운터를 지어 판매와 구매 주문을 등록하고, 근처 보관함을 상점 재고로 연결한 뒤 밖에 간판을 거세요. 시장 탭에서 전 세계 플레이어 상점, 구매 주문, 매매 및 임대 주택을 둘러볼 수 있습니다."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "구입한 마을 집이나 전초기지 건물을 시장에 일일 임대로 올리면 임차인이 문, 보관함, 성문을 모두 사용할 수 있습니다. 침대와 연결된 상자를 여관으로 임대하거나 4단계 건물 출입 권한을 설정할 수도 있습니다."

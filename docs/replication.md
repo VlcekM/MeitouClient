@@ -1520,9 +1520,13 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
-- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). The
-  client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only when its text
-  changed (`MotdPrompt`).
+- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). On a
+  Co-op server the client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only
+  when its text changed (`MotdPrompt`). On a Clans server (`PlayerMode.FreeClans`) it opens a larger two-column modal (`"motd"`,
+  `MeitouMotdWindow` in Meitou UI, `MultiplayerLayouts.Motd` in Faithful UI) with the MOTD and active server rules on the left and a 5-slide
+  Clans onboarding guide (`ClansGuideSlides`, embedded screenshots with forward/backward navigation and arrow keys) on the right; on the player's
+  first join to a Clans server (`MultiplayerSettings.ClansGuideSeen` false) it opens even when the server set no MOTD, and `/motd` in chat
+  reopens it on demand.
 
 ## Chat
 
@@ -1590,7 +1594,8 @@ Whatever the rules, the characters of players who are not there leave the world 
   human faction's messages (the on-screen feed, shown where the chat panel is hidden). It has no rate. No player's line has an empty tag: a client names
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
 - **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
-  only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
+  only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/motd` reopens the server's MOTD (and Clans guide on a Clans
+  server), `/unstuck` triggers [Unstuck](#unstuck) for the
   selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,

@@ -11270,3 +11270,84 @@ msgstr "{1} foi removida da coalizão {2}."
 
 msgid "{1} withdrew its war proposal."
 msgstr "{1} retirou sua proposta de guerra."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd mostra a mensagem do dia do servidor e o guia de Clãs."
+
+msgid "{1} per player"
+msgstr "{1} por jogador"
+
+msgid "Clans guide"
+msgstr "Guia de Clãs"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "Coalizões, guerras e pings"
+
+msgid "Disabled"
+msgstr "Desativado"
+
+msgid "Enabled"
+msgstr "Ativado"
+
+msgid "Factions & Character Limits"
+msgstr "Facções e limite de personagens"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "Forme coalizões temporárias na aba Facção para compartilhar aliados, chat da coalizão, pinos no mapa, acesso em quatro níveis e reivindicação de saque de chefes sem fundir bases. Segure Alt e arraste no mundo para marcar pings de Reunir, Alvo, Defender ou Médico."
+
+msgid "House & Inn Renting"
+msgstr "Aluguel de casas e estalagens"
+
+msgid "Character limit"
+msgstr "Limite de personagens"
+
+msgid "Next"
+msgstr "Próximo"
+
+msgid "Open war"
+msgstr "Guerra aberta"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "PvP zone"
+msgstr "Zona PvP"
+
+msgid "Renting"
+msgstr "Aluguel"
+
+msgid "Server message"
+msgstr "Mensagem do servidor"
+
+msgid "Server rules"
+msgstr "Regras do servidor"
+
+msgid "This server has no message of the day."
+msgstr "Este servidor não tem mensagem do dia."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "Use as setas Esquerda/Direita para navegar pelos slides. Digite /motd no chat para reabrir."
+
+msgid "War rules"
+msgstr "Regras de guerra"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "Bem-vindo ao modo Clãs. Cada jogador lidera sua própria facção em um mundo compartilhado, com lojas de jogadores, mercado global, aluguel de imóveis e coalizões."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "Cada jogador inicia sua própria facção em um mundo compartilhado. O limite de personagens cresce com seus jogadores ({1} por jogador neste servidor). O dono também pode delegar o controle de cada esquadrão na aba Esquadrões."
+
+msgid "Clans, Roles & Invites"
+msgstr "Clãs, cargos e convites"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "Abra a aba Clã para convidar outros jogadores, promover líderes que gerenciam diplomacia e comércio, ou sair com personagens escolhidos para fundar um novo clã. Clique com o botão direito em outro jogador para negociar ou convidar."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "Lojas, mercado e pedidos de compra"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "Construa um balcão de loja em ambientes internos para vender ou postar pedidos de compra, vincule estoques próximos como estoque da loja e pendure uma placa fora. Abra a aba Mercado para explorar lojas, pedidos de compra e casas à venda ou aluguel."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "Anuncie casas compradas ou lotes de postos avançados para aluguel diário no Mercado, dando aos inquilinos pleno uso de portas, estoques e portões. Você também pode alugar camas e baús vinculados como estalagem ou definir acesso em quatro níveis."

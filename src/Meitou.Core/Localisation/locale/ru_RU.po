@@ -10858,3 +10858,84 @@ msgstr "{1} исключена из коалиции {2}."
 
 msgid "{1} withdrew its war proposal."
 msgstr "{1} отозвала предложение войны."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd открывает сообщение дня сервера и руководство по режиму Кланов."
+
+msgid "{1} per player"
+msgstr "{1} на игрока"
+
+msgid "Clans guide"
+msgstr "Руководство по Кланам"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "Коалиции, войны и метки"
+
+msgid "Disabled"
+msgstr "Отключено"
+
+msgid "Enabled"
+msgstr "Включено"
+
+msgid "Factions & Character Limits"
+msgstr "Фракции и лимит персонажей"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "Создавайте временные коалиции во вкладке Фракция, чтобы делить союзников, чат коалиции, метки на карте, четыре уровня доступа к зданиям и право на добычу с боссов без слияния баз. Удерживайте Alt и потяните в мире, чтобы поставить метку Сбор, Цель, Защита или Медик."
+
+msgid "House & Inn Renting"
+msgstr "Аренда домов и постоялых дворов"
+
+msgid "Character limit"
+msgstr "Лимит персонажей"
+
+msgid "Next"
+msgstr "Далее"
+
+msgid "Open war"
+msgstr "Открытая война"
+
+msgid "Previous"
+msgstr "Назад"
+
+msgid "PvP zone"
+msgstr "PvP-зона"
+
+msgid "Renting"
+msgstr "Аренда"
+
+msgid "Server message"
+msgstr "Сообщение сервера"
+
+msgid "Server rules"
+msgstr "Правила сервера"
+
+msgid "This server has no message of the day."
+msgstr "На этом сервере нет сообщения дня."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "Используйте стрелки Влево/Вправо для переключения слайдов. Введите /motd в чате, чтобы открыть снова."
+
+msgid "War rules"
+msgstr "Правила войн"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "Добро пожаловать в режим Кланов. Каждый игрок ведёт собственную фракцию в общем мире с магазинами игроков, мировым рынком, арендой недвижимости и коалициями."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "Каждый игрок начинает с собственной фракции в общем мире. Лимит персонажей растёт с числом игроков во фракции ({1} на игрока на этом сервере). Владелец также может выдавать союзникам управление отрядами во вкладке Отряды."
+
+msgid "Clans, Roles & Invites"
+msgstr "Кланы, роли и приглашения"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "Откройте вкладку Клан, чтобы приглашать других игроков, назначать лидеров для дипломатии и торговли или отделиться с выбранными персонажами и основать новый клан. Нажмите ПКМ по персонажу другого игрока для торговли или приглашения."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "Магазины, рынок и заказы на покупку"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "Постройте прилавок внутри здания для продаж и заказов на покупку, привяжите ближайшие склады как товарный запас и повесьте вывеску снаружи. Во вкладке Рынок можно искать магазины игроков, заказы на покупку и дома на продажу или в аренду."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "Сдавайте купленные городские дома или постройки аванпоста в посуточную аренду на Рынке, давая арендаторам доступ к дверям, складам и воротам. Также можно сдавать кровати с сундуками под постоялый двор или настраивать четыре уровня доступа."

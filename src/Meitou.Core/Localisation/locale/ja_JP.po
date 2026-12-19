@@ -10850,3 +10850,84 @@ msgstr "{1}は連合「{2}」から除名されました。"
 
 msgid "{1} withdrew its war proposal."
 msgstr "{1}は開戦提案を取り下げました。"
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd でサーバーのメッセージとクランガイドを再表示します。"
+
+msgid "{1} per player"
+msgstr "プレイヤーあたり {1} 人"
+
+msgid "Clans guide"
+msgstr "クランガイド"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "連合・戦争・ピン"
+
+msgid "Disabled"
+msgstr "無効"
+
+msgid "Enabled"
+msgstr "有効"
+
+msgid "Factions & Character Limits"
+msgstr "勢力とキャラクター上限"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "勢力タブで一時的な連合を結成すると、拠点を統合せずに味方判定・連合チャット・マップピン・4段階の建物アクセス・ボス戦利品優先権を共有できます。ワールド上で Alt を押しながらドラッグすると集合・標的・防衛・治療ピンを送れます。"
+
+msgid "House & Inn Renting"
+msgstr "住居・宿の賃貸"
+
+msgid "Character limit"
+msgstr "キャラクター上限"
+
+msgid "Next"
+msgstr "次へ"
+
+msgid "Open war"
+msgstr "自由宣戦"
+
+msgid "Previous"
+msgstr "前へ"
+
+msgid "PvP zone"
+msgstr "PvP エリア"
+
+msgid "Renting"
+msgstr "賃貸"
+
+msgid "Server message"
+msgstr "サーバーメッセージ"
+
+msgid "Server rules"
+msgstr "サーバールール"
+
+msgid "This server has no message of the day."
+msgstr "このサーバーにはメッセージが設定されていません。"
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "左右矢印キーでスライドを切り替えられます。チャットで /motd と入力すると再表示できます。"
+
+msgid "War rules"
+msgstr "戦争ルール"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "クランモードへようこそ。各プレイヤーが共有ワールドで独自の勢力を率い、プレイヤー店舗、世界市場、賃貸、連合を楽しめます。"
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "各プレイヤーは共有ワールドで独自の勢力を開始します。勢力のキャラクター上限は所属プレイヤー数に応じて増えます（このサーバーでは1人あたり {1}）。所有者は部隊タブから仲間に部隊操作権限を委任できます。"
+
+msgid "Clans, Roles & Invites"
+msgstr "クラン・役職・招待"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "クランタブから他プレイヤーを勢力へ招待したり、外交や取引を行うリーダーを任命したり、選んだキャラクターで独立して新クランを設立できます。他プレイヤーのキャラクターを右クリックすると取引や招待が行えます。"
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "プレイヤー店舗・市場・買い注文"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "屋内に店舗カウンターを建てて販売や買い注文を行い、近くの保管庫を店舗在庫に連携して外に看板を掲げましょう。市場タブでは世界中のプレイヤー店舗、買い注文、売買や賃貸に出された建物を検索できます。"
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "購入した町の家や拠点内の建物を市場で日額賃貸に出すと、借主は扉・保管庫・拠点の門を利用できます。ベッドと収納箱を連動させて宿として貸し出したり、4段階の建物アクセス権限を設定することもできます。"

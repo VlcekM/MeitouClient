@@ -10854,3 +10854,84 @@ msgstr "{1} è stata rimossa dalla coalizione {2}."
 
 msgid "{1} withdrew its war proposal."
 msgstr "{1} ha ritirato la propria proposta di guerra."
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd mostra il messaggio del giorno del server e la guida ai Clan."
+
+msgid "{1} per player"
+msgstr "{1} per giocatore"
+
+msgid "Clans guide"
+msgstr "Guida ai Clan"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "Coalizioni, guerre e ping"
+
+msgid "Disabled"
+msgstr "Disattivato"
+
+msgid "Enabled"
+msgstr "Attivato"
+
+msgid "Factions & Character Limits"
+msgstr "Fazioni e limite personaggi"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "Forma coalizioni temporanee nella scheda Fazione per condividere alleati, chat di coalizione, segnalini sulla mappa, accesso su quattro livelli e diritto al bottino dei boss senza unire le basi. Tieni premuto Alt e trascina per piazzare ping Raduno, Bersaglio, Difendi o Medico."
+
+msgid "House & Inn Renting"
+msgstr "Affitto case e locande"
+
+msgid "Character limit"
+msgstr "Limite personaggi"
+
+msgid "Next"
+msgstr "Avanti"
+
+msgid "Open war"
+msgstr "Guerra aperta"
+
+msgid "Previous"
+msgstr "Indietro"
+
+msgid "PvP zone"
+msgstr "Zona PvP"
+
+msgid "Renting"
+msgstr "Affitto"
+
+msgid "Server message"
+msgstr "Messaggio del server"
+
+msgid "Server rules"
+msgstr "Regole del server"
+
+msgid "This server has no message of the day."
+msgstr "Questo server non ha un messaggio del giorno."
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "Usa le frecce Sinistra/Destra per sfogliare le schermate. Scrivi /motd in chat per riaprire."
+
+msgid "War rules"
+msgstr "Regole di guerra"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "Benvenuto in modalità Clan. Ogni giocatore guida la propria fazione in un mondo condiviso, con negozi dei giocatori, mercato globale, affitti di proprietà e coalizioni."
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "Ogni giocatore avvia la propria fazione in un mondo condiviso. Il limite personaggi cresce con i suoi giocatori ({1} per giocatore su questo server). Il proprietario può anche delegare il controllo delle singole squadre dalla scheda Squadre."
+
+msgid "Clans, Roles & Invites"
+msgstr "Clan, ruoli e inviti"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "Apri la scheda Clan per invitare altri giocatori, promuovere capi per gestire diplomazia e commercio, o separarti con i personaggi scelti per fondare un nuovo clan. Fai clic destro su un altro giocatore per commerciare o invitare."
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "Negozi, mercato e ordini d'acquisto"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "Costruisci un bancone negozio al chiuso per vendere oggetti o pubblicare ordini d'acquisto, collega depositi vicini come scorta e appendi un'insegna fuori. Apri la scheda Mercato per sfogliare negozi, ordini d'acquisto e case in vendita o affitto."
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "Metti in affitto giornaliero sul Mercato case di città o lotti d'avamposto, dando agli inquilini pieno uso di porte, depositi e cancelli. Puoi anche affittare letti e casse collegate come locanda o impostare l'accesso su quattro livelli."

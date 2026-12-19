@@ -20,6 +20,7 @@ static class ChatHelp
         yield return Loc.Tr("@location puts your camera's map position in the message.");
         yield return Loc.Tr("#text shouts your message.");
         yield return Loc.Tr("/players opens the list of players.");
+        yield return Loc.Tr("/motd shows the server's message of the day and Clans guide.");
         yield return Loc.Tr("/unstuck frees your selected characters when they are stuck.");
         yield return Loc.Tr("/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore.");
         yield return Loc.Tr("/help shows this list.");
