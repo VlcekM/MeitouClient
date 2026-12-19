@@ -187,14 +187,12 @@ function, edit the file, start the game again: no rebuild. A changed C# source g
 
 A pipeline missing from `pipeline-cache.bin` (the first start after an update or a driver change) is made on the main thread under the loading
 screen's "the view". The NVIDIA driver's time to make one grows much faster than the number of inlined copies of the Meitou shadow receiver
-(`kenshiShadowMeitou` and its cascade filter `msCascade`, 32 taps each) in it, so each is called from one site: `msCascades` reads a cascade
-and the next one it blends into through one `msCascade` call, and `kenshiLight` takes the sun's and the traced sun's shadow through one
-`kenshiShadow` call, a loop pass each. **Observed** (RTX 5070 Ti, Linux driver 620.85.02, `vkCreateGraphicsPipelines` with no pipeline cache,
-each lit fragment program alone): the two full character colour programs (3 receiver calls) went from 63 s and 61 s to 9 s and 8 s, the
-~3800-line programs from 3-11 s to about 2 s, 37 programs from 273 s to 58 s in all; with an empty cache "the view" took 248 s, 73 s after.
-The launcher benchmark (`shark-flyby`, High, two runs each) drew the same pictures (screenshot differences within run-to-run noise) with the GPU
-time 8-10 % lower (circle-high 9.27 to 8.42 ms, circle-low 12.03 to 10.91 ms, pass 10.07 to 9.32 ms).
-Tried, not kept: the SPIR-V `DontInline` control on the receiver (one body, real calls) made those pipelines fast but the drawn frames hit
+(`kenshiShadowMeitou` and its cascade filter `msCascade`, 32 taps each) in it, so two groups of call sites were merged: `msCascades` reads a
+cascade and the next one it blends into through one `msCascade` call, and `kenshiLight` takes the sun's and the traced sun's shadow through one
+`kenshiShadow` call, a loop pass each. Other `kenshiShadow` calls are not merged: the character programs keep one more for the skin light
+entry (`CharacterSurface`) and the water shader has four (`WaterRenderer`). **Observed** (RTX 5070 Ti, Linux driver 620.85.02, no pipeline
+cache): the first start's "the view" took 248 s before and 73 s after, with the same pictures and 8-10 % less GPU time in the launcher benchmark.
+The SPIR-V `DontInline` control on the receiver (one body, real calls) is no alternative: it made those pipelines fast but the drawn frames hit
 GPU exceptions (Xid 13, warp PC overflow, device lost).
 
 ## Render origin
