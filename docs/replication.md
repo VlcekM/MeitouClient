@@ -73,7 +73,8 @@ A send makes the parts of all its seats together (`ReplicationParts.CountFaction
 the characters (`FactionCensus`, with the predicates `SquadManagement.PlayerSquads`, `FactionHeads` and `CappedHeads` use: the single player's publish counts
 its one faction through it too), the faction shops' keepers (`TradeSystem.FactionShopOf`) and the sleepers in each faction's buildings are grouped once per
 publish instead of tested for every faction, and a faction's hostile row is kept while the relations do not change (`FactionViewCache.HostileRowOf`).
-`PrepareFactions` makes the factions' views one after the other as one batch (`FactionViewBatch`, open while they are made: the world does not change in
+`PrepareFactions` makes the factions' views whose makers keep caches (`World.CachedFactionViewsOf`) one after the other as one batch
+(`FactionViewBatch`, open while they are made: the world does not change in
 it), so what they are made from alike is made once for the send and each faction's member picked out of it: the standing crafting stations
 (`CraftStationViews`), the market's settlements (`MarketListingCache`; every counter of a settlement has its place's visibility, so a faction sees all of
 a settlement or none) and each machine's owner and public-use mark (`ReplicationParts.FindMachineOwners`). Outside a batch each call makes its own, as the
@@ -82,13 +83,17 @@ stations, its market listings (a settlement that reads the same is the listing m
 in the same order). A site's owner, name and public-use mark and a counter's stock, prices and orders have no change count, so these are made again for
 each send and compared, not assumed. The research view is not built again while every value it reads is the same
 ([simulation](simulation.md#threading), `RecordResearchInputs`).
-The views stay on the tick thread, in faction order: their makers keep caches of their own and ask the mods' text sources. What is left of a faction runs on
+These views stay on the tick thread, in faction order: their makers keep caches of their own and ask the mods' text sources. What is left of a faction runs on
 the world's workers while the tick thread waits (`World.ParallelFor`, a faction on one worker, from `World.ParallelFromJobs` factions; fewer run on the tick
-thread in order): its singled-out characters' fills and its friendly machines (`FinishFaction`), and the capture's reads of it, the sneakers it may see, its
+thread in order): its views that only read (`World.ScanFaction`: the led and independent squads, the tutorial facts with lists of the job's own, the seats'
+selections, the allies' map pins and the pings; the single player's publish makes them through it too, after the others), its singled-out characters' fills
+and its friendly machines (`FinishFaction`), and the capture's reads of it, the sneakers it may see, its
 seats' details and the zones round its characters (`ReplicationCapture.ReadFactions`). A worker reads the tick's state as the publish's own fills do, the
 publish's characters, the relations and the parts made before it starts (`MakeShared` makes every part made on first use that it reads), and writes its own
 faction's result alone; the results are put together on the tick thread in faction order, so a capture is the same whatever the thread count.
-**Seat parts**: each seat's facts, trade and views are made one after the other (the talk facts are the one step that must be serial), then the fills of
+**Seat parts**: each seat's facts, trade and views are made one after the other on the tick thread (the talk facts change the dialogue's dice and put
+them back; the trade and the dialogue's views come from their sources, which a mod's system may be; the shown storages and the seat view keep caches; the
+inspected building's views name things through the mods' text sources), then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own

@@ -240,13 +240,14 @@ public sealed class ReplicationParts
     public void CountFactions(IEnumerable<PlayerFaction> factions) => _censuses = FactionCensus.Of(_world, factions);
 
     /// <summary>
-    /// Makes the parts of <paramref name="factions"/> that are not made yet, one per <see cref="PlayerFaction.Index"/>: each faction's views one
-    /// after the other, in order, as one batch (<see cref="StartFactions"/>), then what the factions' other members are made from alike
-    /// (<see cref="MakeShared"/>), then each faction's characters and friendly machines (<see cref="FinishFaction"/>) on the world's workers, a
-    /// faction's by one worker, while the calling thread waits (fewer than <see cref="World.ParallelFromJobs"/> factions: on the calling thread,
-    /// in order). A worker reads the tick's state and writes its faction's pending part alone, and the parts are put together here in the order
-    /// given, so the result is the same whatever the thread count. A faction's machines are the list it was handed at the publish before while
-    /// they are the same views (<see cref="FactionPartCache"/>). Called on the thread that ticks the world, between ticks.
+    /// Makes the parts of <paramref name="factions"/> that are not made yet, one per <see cref="PlayerFaction.Index"/>: each faction's views whose
+    /// makers keep caches one after the other, in order, as one batch (<see cref="StartFactions"/>), then what the factions' other members are made
+    /// from alike (<see cref="MakeShared"/>), then each faction's views that only read, its characters and its friendly machines
+    /// (<see cref="FinishFaction"/>) on the world's workers, a faction's by one worker, while the calling thread waits (fewer than
+    /// <see cref="World.ParallelFromJobs"/> factions: on the calling thread, in order). A worker reads the tick's state and writes its faction's
+    /// pending part alone, and the parts are put together here in the order given, so the result is the same whatever the thread count. A faction's
+    /// machines are the list it was handed at the publish before while they are the same views (<see cref="FactionPartCache"/>). Called on the
+    /// thread that ticks the world, between ticks.
     /// </summary>
     internal void PrepareFactions(IReadOnlyCollection<PlayerFaction> factions)
     {
@@ -263,10 +264,11 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// The parts of the factions of <paramref name="factions"/> that have none yet, up to their views and relation rows, in the order given. The
-    /// views are made on the calling thread, one faction after the other: their makers keep caches of their own and ask the mods' text sources.
-    /// They are made as one batch (<see cref="Publishing.FactionViewBatch"/>), so what the factions' views are made from alike (the standing
-    /// crafting stations, the market's settlements) is made once for them all.
+    /// The parts of the factions of <paramref name="factions"/> that have none yet, up to their views whose makers keep caches and their relation
+    /// rows, in the order given (<see cref="World.CachedFactionViewsOf"/>). These are made on the calling thread, one
+    /// faction after the other: their makers keep caches of their own and ask the mods' text sources. They are made as one batch
+    /// (<see cref="Publishing.FactionViewBatch"/>), so what the factions' views are made from alike (the standing crafting stations, the market's
+    /// settlements) is made once for them all.
     /// </summary>
     PendingFaction[] StartFactions(IReadOnlyCollection<PlayerFaction> factions)
     {
@@ -288,17 +290,17 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// A faction's part up to its characters' fills: its views and its relation row.
+    /// A faction's part up to what runs on the workers: its census, its views whose makers keep caches and its relation row.
     /// </summary>
     PendingFaction StartFaction(PlayerFaction faction)
     {
         var census = _censuses is not null && _censuses.TryGetValue(faction, out var counted) ? counted : FactionCensus.Of(_world, [faction])[faction];
-        var views = _world.FactionViewsOf(faction, census);
+        var views = _world.CachedFactionViewsOf(faction, census);
         var relations = _facts.Population?.Relations;
         bool hostileToAll = relations is null || faction.Index < 0;
         IReadOnlyList<bool> hostileRow = hostileToAll ? [] : _world.HostileRowOf(faction, relations!);
 
-        return new PendingFaction(faction, views, hostileToAll, hostileRow);
+        return new PendingFaction(faction, census, views, hostileToAll, hostileRow);
     }
 
     /// <summary>
@@ -320,25 +322,40 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// Fills the characters <paramref name="pending"/>'s faction singles out and picks its friendly machines; run by one worker for a faction,
-    /// beside the other factions'. It reads the tick's state as the publish's own fills do (<see cref="World.ForFaction"/>), the publish's
-    /// characters, the relations and what <see cref="MakeShared"/> made, and writes <paramref name="pending"/> alone: no cache, no shared list.
+    /// Makes the views of <paramref name="pending"/>'s faction that only read (<see cref="World.ScanFaction"/>, with a tutorial scratch of its own)
+    /// and puts them in its views, fills the characters it singles out and picks its friendly machines; run by one worker for a faction, beside
+    /// the other factions'. It reads the tick's state as the publish's own fills do (<see cref="World.ForFaction"/>), the publish's characters,
+    /// the relations, the faction's census and what <see cref="MakeShared"/> made, and writes <paramref name="pending"/> alone: no cache, no
+    /// shared list, no mod, no <see cref="World.ParallelFor(int, System.Action{int})"/> (the pool is not reentrant).
     /// </summary>
     void FinishFaction(PendingFaction pending, ProductionSystem? production)
     {
+        var scan = _world.ScanFaction(pending.Faction, pending.Census, new World.TutorialScratch());
+        pending.Views = World.WithScan(pending.Views, in scan);
         pending.Characters = SingledOutByFaction(pending.Faction);
         pending.Machines = FriendlyMachines(pending.Faction, production);
     }
 
     /// <summary>
-    /// A faction's part while its characters are being filled and its machines picked.
+    /// A faction's part while its views that only read are made, its characters filled and its machines picked.
     /// </summary>
-    sealed class PendingFaction(PlayerFaction faction, WorldSnapshot views, bool hostileToAll, IReadOnlyList<bool> hostileRow)
+    sealed class PendingFaction(PlayerFaction faction, FactionCensus census, WorldSnapshot views, bool hostileToAll, IReadOnlyList<bool> hostileRow)
     {
         /// <summary>
         /// The faction.
         /// </summary>
         public PlayerFaction Faction { get; } = faction;
+
+        /// <summary>
+        /// The faction's squads and heads as the send counted them.
+        /// </summary>
+        public FactionCensus Census { get; } = census;
+
+        /// <summary>
+        /// The faction's views: those whose makers keep caches (<see cref="World.CachedFactionViewsOf"/>), then with those that only read put in
+        /// (<see cref="FinishFaction"/>).
+        /// </summary>
+        public WorldSnapshot Views { get; set; } = views;
 
         /// <summary>
         /// The characters the faction singles out, filled for it, in slot order.
@@ -353,7 +370,7 @@ public sealed class ReplicationParts
         /// <summary>
         /// The part, with the fills made and <paramref name="machines"/> for its friendly machines.
         /// </summary>
-        public FactionPart Finish(IReadOnlyList<MachineSnapshot> machines) => new(Faction, views, Characters, hostileToAll, hostileRow, machines);
+        public FactionPart Finish(IReadOnlyList<MachineSnapshot> machines) => new(Faction, Views, Characters, hostileToAll, hostileRow, machines);
     }
 
     /// <summary>

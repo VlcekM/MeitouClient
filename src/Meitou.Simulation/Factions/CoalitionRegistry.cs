@@ -151,7 +151,7 @@ public sealed class CoalitionRegistry
 
     /// <summary>
     /// Active tactical pings visible to <paramref name="viewerFaction"/> at <paramref name="tick"/>: pings from the viewer's own faction, its
-    /// coalition mates, or its permanent allies.
+    /// coalition mates, or its permanent allies. Runs on a worker in a send's capture (<see cref="World.ScanFaction"/>): reads only, no cache.
     /// </summary>
     public List<TacticalPingView> PingsVisibleTo(int viewerFaction, FactionRelations? relations, long tick)
     {

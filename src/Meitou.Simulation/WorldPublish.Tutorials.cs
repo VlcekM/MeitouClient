@@ -26,31 +26,45 @@ public sealed partial class World
     const int BlueprintFunction = 11;
 
     /// <summary>
-    /// The towns one of a faction's characters can stand in this publish (<see cref="GatherTownsNear"/>); a field for its storage only.
+    /// The lists one walk of <see cref="PublishTutorialFacts"/> fills, for their storage only: the thread that ticks the world keeps one
+    /// (<see cref="_tutorialScratch"/>), and each job that walks a faction beside others' has its own.
     /// </summary>
-    readonly List<TownSite> _tutorialTowns = [];
+    internal sealed class TutorialScratch
+    {
+        /// <summary>
+        /// The towns one of the faction's characters can stand in this publish (<see cref="GatherTutorialCharacters"/>).
+        /// </summary>
+        public readonly List<TownSite> Towns = [];
+
+        /// <summary>
+        /// The living character slots of the faction being walked.
+        /// </summary>
+        public readonly List<int> Slots = [];
+    }
+
     /// <summary>
-    /// The living character slots of the faction currently being scanned by <see cref="PublishTutorialFacts"/>; a field for its storage only.
+    /// The tutorial walk's lists of the thread that ticks the world (<see cref="FactionViewsOf(PlayerFaction)"/>).
     /// </summary>
-    readonly List<int> _tutorialSlots = [];
+    readonly TutorialScratch _tutorialScratch = new();
 
     /// <summary>
     /// What the tutorial triggers of <paramref name="faction"/>'s players read this tick (<see cref="TutorialFacts"/>): its own characters only
     /// (<see cref="PlayerFaction.Includes"/>), so another human faction's never set them. A fact already found is not looked for again, and the walk
-    /// ends once every one is found.
+    /// ends once every one is found. Fills <paramref name="scratch"/> and writes nothing else: runs on a worker in a send's capture
+    /// (<see cref="ScanFaction"/>), with the methods below, so no cache, no mod and no <see cref="ParallelFor(int, Action{int})"/> here.
     /// </summary>
-    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population)
+    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population, TutorialScratch scratch)
     {
         var facts = new TutorialFacts();
         var table = Characters;
-        GatherTutorialCharacters(faction, population);
-        if (_tutorialSlots.Count == 0) return facts;
+        GatherTutorialCharacters(faction, population, scratch);
+        if (scratch.Slots.Count == 0) return facts;
 
-        for (int k = 0; k < _tutorialSlots.Count && !AllFound(facts); k++)
+        for (int k = 0; k < scratch.Slots.Count && !AllFound(facts); k++)
         {
-            int i = _tutorialSlots[k];
+            int i = scratch.Slots[k];
             var c = table.Cold(i)!;
-            if (!facts.InTown && population is not null && InTown(_tutorialTowns, table.Next[i].Position))
+            if (!facts.InTown && population is not null && InTown(scratch.Towns, table.Next[i].Position))
                 facts = facts with { InTown = true };
 
             if (c.Inventory is { } inv) facts = ItemFacts(facts, c, inv, population);
@@ -68,14 +82,16 @@ public sealed partial class World
         Characters.Next[slot].Alive && Characters.Cold(slot) is { IsPlayer: true } c && faction.Includes(c) ? c : null;
 
     /// <summary>
-    /// Collects <paramref name="faction"/>'s living character slots into <see cref="_tutorialSlots"/> in a single scan and, when
-    /// <paramref name="population"/> is present and at least one character exists, fills <see cref="_tutorialTowns"/> with the towns whose radius
-    /// reaches their bounding box.
+    /// Collects <paramref name="faction"/>'s living character slots into <paramref name="scratch"/>'s slots in a single scan and, when
+    /// <paramref name="population"/> is present and at least one character exists, fills its towns with the towns whose radius reaches their
+    /// bounding box.
     /// </summary>
-    void GatherTutorialCharacters(PlayerFaction faction, PopulationData? population)
+    void GatherTutorialCharacters(PlayerFaction faction, PopulationData? population, TutorialScratch scratch)
     {
-        _tutorialSlots.Clear();
-        _tutorialTowns.Clear();
+        var slots = scratch.Slots;
+        var towns = scratch.Towns;
+        slots.Clear();
+        towns.Clear();
         var table = Characters;
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
 
@@ -84,7 +100,7 @@ public sealed partial class World
         {
             if (TutorialCharacter(i, faction) is null) continue;
 
-            _tutorialSlots.Add(i);
+            slots.Add(i);
             var p = table.Next[i].Position;
             if (p.X < minX) minX = p.X;
             if (p.X > maxX) maxX = p.X;
@@ -92,14 +108,14 @@ public sealed partial class World
             if (p.Z > maxZ) maxZ = p.Z;
         }
 
-        if (population is null || _tutorialSlots.Count == 0) return;
+        if (population is null || slots.Count == 0) return;
 
         var sites = population.Sites;
         for (int s = 0; s < sites.Count; s++)
         {
             var at = sites[s].Position;
             float r = MathF.Abs(sites[s].Town.Radius);   // the test below squares the radius, so its sign does not count
-            if (at.X + r >= minX && at.X - r <= maxX && at.Z + r >= minZ && at.Z - r <= maxZ) _tutorialTowns.Add(sites[s]);
+            if (at.X + r >= minX && at.X - r <= maxX && at.Z + r >= minZ && at.Z - r <= maxZ) towns.Add(sites[s]);
         }
     }
 
