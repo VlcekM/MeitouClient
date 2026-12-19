@@ -350,6 +350,7 @@ sealed class GameLoop(GameHost host)
         SettingsLink.ApplyUserConfig(host, host.Player);
         ApplySavedGraphics();
         if (!PrecompileActiveShaders()) return 0;
+        if (!BeginWorldWarm()) return 0;
         host.AgentChannel.SettingsPanel = _panel;
         host.AgentChannel.InitControl();
         SetUpCameraFlights();
@@ -527,7 +528,6 @@ sealed class GameLoop(GameHost host)
             }
             host.BootHost.Boot(_display, interactive: true);
             host.Sound.AttachAudio();
-            host.Transitions.BeginWarm();
             return null;
         }
         catch (LoadingHost.LoadingCancelledException)
@@ -539,23 +539,55 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Precompiles the active settings' cold terrain SPIR-V shaders on workers while pumping the loading screen, then draws one loading frame before
-    /// the first world frame runs so the screen is on "the view" with fresh events. Returns false when the window closed during loading.
+    /// Precompiles the active settings' cold SPIR-V shaders (terrain, sky, GI, traced sun, lamps and post-processing) in parallel on workers while
+    /// pumping the loading screen with live compilation progress. Returns false when the window closed during loading.
     /// </summary>
     bool PrecompileActiveShaders()
     {
         try
         {
-            if (host.Gpu?.Terrain is { } terrain)
+            if (host.Gpu is { } gpu)
             {
-                bool trails = Rendering.Terrain.TerrainTrails.Enabled && host.Gpu.Trails is not null;
-                bool reliefTargets = Rendering.Terrain.TerrainLateColour.Enabled && terrain.ReliefPassWanted;
-                var work = Task.Run(() => terrain.PrecompileActive(host.Render, trails, reliefTargets));
-                if (host.Loader.DrawsLoadingFrames) host.Loader.AwaitLoading(work);
-                else work.GetAwaiter().GetResult();
+                if (host.Loader.DrawsLoadingFrames) host.Loader.LoadingStep("shaders");
+                int compiled = 0, total = 0;
+                var work = Task.Run(() => WorldShaderPrecompile.PrecompileActive(_display.Context, gpu, host.Render, (done, count) =>
+                {
+                    Volatile.Write(ref compiled, done);
+                    Volatile.Write(ref total, count);
+                }));
+                if (host.Loader.DrawsLoadingFrames)
+                {
+                    host.Loader.AwaitLoading(work, () =>
+                    {
+                        int count = Volatile.Read(ref total);
+                        if (count > 0) host.Loader.Screen?.Report(Volatile.Read(ref compiled) / (double)count, null);
+                    });
+                }
+                else
+                {
+                    work.GetAwaiter().GetResult();
+                }
             }
 
             return !host.Loader.DrawsLoadingFrames || host.Loader.LoadingFrame();
+        }
+        catch (LoadingHost.LoadingCancelledException)
+        {
+            Console.WriteLine("loading   cancelled: the window was closed");
+            host.Loader.EndLoadingScreen();
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Starts the view warm-up under the loading screen once saved graphics and active shaders are ready. Returns false when the window closed.
+    /// </summary>
+    bool BeginWorldWarm()
+    {
+        try
+        {
+            host.Transitions.BeginWarm();
+            return true;
         }
         catch (LoadingHost.LoadingCancelledException)
         {

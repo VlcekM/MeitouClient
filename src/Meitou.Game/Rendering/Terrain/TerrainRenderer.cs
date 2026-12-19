@@ -241,6 +241,17 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
+    /// Appends the active terrain SPIR-V stage sources to <paramref name="plain"/> and <paramref name="tess"/> for batched precompilation.
+    /// </summary>
+    internal void CollectPrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets,
+        List<(string, string)> plain, List<(string, string, string, string)> tess)
+    {
+        bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
+        TerrainPrograms.CollectActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
+            Rendering.Frame.LeanLighting.Active, normalMaps, reliefTargets, plain, tess);
+    }
+
+    /// <summary>
     /// Precompiles the SPIR-V stages for the active terrain settings in parallel so the first drawn frame does not stall on cold terrain shaders.
     /// </summary>
     internal void PrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets)

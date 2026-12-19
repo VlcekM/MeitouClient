@@ -482,7 +482,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// The cards of the map's patches into its finest level (<see cref="Map"/>), a thread a card, a row of groups a patch.
     /// </summary>
-    const string MarkSource = """
+    internal const string MarkSource = """
         #version 460
         #extension GL_EXT_buffer_reference : require
         #extension GL_EXT_buffer_reference_uvec2 : require
@@ -529,7 +529,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// <summary>
     /// A coarser level of the map: each cell the largest of the four under it.
     /// </summary>
-    const string MipSource = """
+    internal const string MipSource = """
         #version 460
         layout(local_size_x = 8, local_size_y = 8) in;
         layout(set = 0, binding = 0, std430) buffer Map { uint map[]; };

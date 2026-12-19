@@ -139,7 +139,7 @@ sealed unsafe class TracedCharacters : IDisposable
     /// Vulkan RT treats any triangle with a hidden vertex as inactive) and texture coordinates at <see cref="GpuVertex.UvOffset"/> with stride
     /// <see cref="Stride"/>. The mesh's own index buffer is bound directly to the BLAS and hit records.
     /// </summary>
-    static readonly string SkinIndexed = $$"""
+    internal static readonly string SkinIndexed = $$"""
         #version 460
         #extension GL_EXT_buffer_reference : require
         #extension GL_EXT_buffer_reference_uvec2 : require

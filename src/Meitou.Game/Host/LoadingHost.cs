@@ -27,7 +27,8 @@ sealed class LoadingHost(GameHost host)
         ("objects", "buildings", 0.4), ("foliage", "foliage", 0.35),
         ("shadows", "lighting", 0.3), ("gi", "lighting", 0.15), ("people", "people", 0.3), ("world", "the world", 0.1),
         ("interface", "the interface", 0.3),
-        ("navmesh", "paths", 0.5), ("characters", "characters", 0.2), ("finishing", "finishing", 0.4), ("view", "the view", 8.0),
+        ("navmesh", "paths", 0.5), ("characters", "characters", 0.2), ("finishing", "finishing", 0.4),
+        ("shaders", "shaders", 3.5), ("view", "the view", 3.5),
     ];
 
     /// <summary>
@@ -255,24 +256,38 @@ sealed class LoadingHost(GameHost host)
     /// <summary>
     /// Waits for <paramref name="work"/> drawing loading frames (about 60 a second); the window closing cancels the start.
     /// </summary>
-    internal T AwaitLoading<T>(Task<T> work)
+    internal T AwaitLoading<T>(Task<T> work) => AwaitLoading(work, onTick: null);
+
+    /// <summary>
+    /// Waits for <paramref name="work"/> drawing loading frames (about 60 a second); the window closing cancels the start. When
+    /// <paramref name="onTick"/> is set, it runs before each loading frame so the worker can report live progress to the bar.
+    /// </summary>
+    internal T AwaitLoading<T>(Task<T> work, Action? onTick)
     {
         while (!work.IsCompleted)
         {
+            onTick?.Invoke();
             if (!LoadingFrame()) throw new LoadingCancelledException();
             work.Wait(TimeSpan.FromMilliseconds(15));
         }
+
+        onTick?.Invoke();
         return work.GetAwaiter().GetResult();
     }
 
     /// <summary>
-    /// Waits for <paramref name="work"/> drawing loading frames, as <see cref="AwaitLoading{T}"/>; its exception is thrown here.
+    /// Waits for <paramref name="work"/> drawing loading frames, as <see cref="AwaitLoading{T}(Task{T})"/>; its exception is thrown here.
     /// </summary>
-    internal void AwaitLoading(Task work) => AwaitLoading(work.ContinueWith(t =>
+    internal void AwaitLoading(Task work) => AwaitLoading(work, onTick: null);
+
+    /// <summary>
+    /// Waits for <paramref name="work"/> drawing loading frames, calling <paramref name="onTick"/> before each frame; its exception is thrown here.
+    /// </summary>
+    internal void AwaitLoading(Task work, Action? onTick) => AwaitLoading(work.ContinueWith(t =>
     {
         t.GetAwaiter().GetResult();
         return true;
-    }, TaskScheduler.Default));
+    }, TaskScheduler.Default), onTick);
 
     /// <summary>
     /// Frees the loading screen, its overlay and its display.

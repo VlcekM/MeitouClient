@@ -41,17 +41,16 @@ sealed class WarmProgress
     double _sinceShaders = double.PositiveInfinity;
 
     /// <summary>
-    /// Starts again for a new warm-up; returns the label to show before its first frame: the shaders when this build has not warmed up to its end
-    /// before (<see cref="ShaderWork.Primed"/>: the first frames compile them, a still picture for tens of seconds), else none.
+    /// Starts again for a new warm-up; returns the label to show before its first frame (null: active shaders were precompiled in the preceding
+    /// <c>shaders</c> step, and <see cref="Frame"/> still switches to <c>shaders</c> if any late shader compiles).
     /// </summary>
     public string? Begin()
     {
         Array.Clear(_peak);
         _shaderWork = ShaderWork.Total;
-        bool cold = !ShaderWork.Primed;
-        _sinceShaders = cold ? 0 : double.PositiveInfinity;
+        _sinceShaders = double.PositiveInfinity;
 
-        return cold ? "shaders" : null;
+        return null;
     }
 
     /// <summary>

@@ -249,7 +249,7 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
     /// turned from is not asked (the smooth shading goes round the facets). A blocker counts in full up to half the radius, then less, to nothing at
     /// the radius; what is worn from the skin on (a hood lies against the temples), the body's own parts on the body from <see cref="NearStart"/>.
     /// </summary>
-    static readonly string Trace = $$"""
+    internal static readonly string Trace = $$"""
         #version 460
         #extension GL_EXT_ray_query : require
         #extension GL_EXT_buffer_reference : require

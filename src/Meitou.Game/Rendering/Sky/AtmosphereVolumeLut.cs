@@ -58,7 +58,7 @@ sealed class AtmosphereVolumeLut : IDisposable
     /// <summary>
     /// Cross-backend compute kernel (Vulkan and Metal) that fills all 8 bands of <see cref="_lut"/> in 128 workgroups of <c>8×8</c>.
     /// </summary>
-    static readonly string Kernel = $$"""
+    internal static readonly string Kernel = $$"""
         #version 450
         layout(local_size_x = 8, local_size_y = 8) in;
 
