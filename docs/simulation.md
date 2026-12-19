@@ -3503,7 +3503,10 @@ after the unique states are refreshed):
   afresh as a `regenerates` one is (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead, `HoldsAwaited`), so the unique
   has a squad to come back to; so is one whose unique is among its dead but died since the last look, not timed yet (`LostUnique`: the unique
   killed last). Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
-  rather than being dropped, and is made afresh at its next activation, with the unique once due.
+  rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
+  characters; with the option on, a load makes such a platoon whose template names a returning unique that is away or has no entry (the unique
+  table is read before the platoons) a stand-in to be made afresh (`SaveLoader.AwaitsBoss`, as `AwaitsVendor`) instead of leaving it in the
+  save, where the unique, once due, would find no home and its entry be erased with no squad left to make it (#2887).
 - Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)), and non-`FormerUnique`
   player uniques are bound back to `world.Uniques` on load (`SaveLoader.LoadPlayerPlatoon`). A save without a clock starts an away unique's at
   the first look after the load.

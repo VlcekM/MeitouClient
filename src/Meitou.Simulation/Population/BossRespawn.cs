@@ -137,17 +137,23 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Whether a record is a unique the boss respawn brings back: a CHARACTER or ANIMAL_CHARACTER whose <c>unique replacement spawn</c> is not
-    /// itself (the base game's Protector Of The Flame, which the squad factory copies already).
+    /// <see cref="ReturnsRecord"/> of a record id, cached.
     /// </summary>
     bool Returns(string recordId)
     {
         if (_returns.TryGetValue(recordId, out bool known)) return known;
 
-        bool returns = data.Db.Find(recordId) is { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter } record && !NamesItself(record);
+        bool returns = ReturnsRecord(data.Db.Find(recordId));
         _returns[recordId] = returns;
         return returns;
     }
+
+    /// <summary>
+    /// Whether a record is a unique the boss respawn brings back: a CHARACTER or ANIMAL_CHARACTER whose <c>unique replacement spawn</c> is not
+    /// itself (the base game's Protector Of The Flame, which the squad factory copies already).
+    /// </summary>
+    static bool ReturnsRecord(GameRecord? record) =>
+        record is { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter } && !NamesItself(record);
 
     /// <summary>
     /// Whether a unique's first <c>unique replacement spawn</c> is the unique itself.
@@ -251,42 +257,64 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     }
 
     /// <summary>
-    /// Where a squad template's returning uniques stand: its <c>leader</c> as the leader, its <c>choosefrom</c> as the leader when it names none,
-    /// else as squad members, its <c>squad</c> and <c>squad2</c>, and its <c>animals</c> (leading when nothing precedes them) and <c>animals2</c>,
-    /// each record once, in that order.
+    /// Whether a squad template has a post (<see cref="PostsIn"/>) for a returning unique that is away (dead or imprisoned) or free to be made (no
+    /// entry): its town squad saved with no one in it is that unique's home, kept by the boss respawn, so a load makes it a stand-in to be made
+    /// afresh (<see cref="Saving.SaveLoader"/>). A unique alive elsewhere does not keep it.
+    /// </summary>
+    internal static bool NamesMissingBoss(GameDatabase db, UniqueCharacters uniques, string templateId)
+    {
+        foreach (var post in PostsIn(db, templateId))
+            if (uniques.Find(post.Record) is not { Away: false }) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="PostsIn"/> of a squad template, cached.
     /// </summary>
     IReadOnlyList<UniquePost> PostsOf(string templateId)
     {
         if (_posts.TryGetValue(templateId, out var known)) return known;
 
-        var posts = new List<UniquePost>();
-        if (data.Db.Find(templateId) is { } record && SquadFactory.IsTemplate(record))
-        {
-            var template = SquadTemplate.From(record);
-            if (template.Leader is { } leader) AddPost(posts, leader.Id, SquadRole.Leader);
-
-            var chosen = template.Leader is null ? SquadRole.Leader : SquadRole.Squad1;
-            foreach (var entry in template.ChooseFrom) AddPost(posts, entry.Id, chosen);
-            foreach (var entry in template.Squad) AddPost(posts, entry.Id, SquadRole.Squad1);
-            foreach (var entry in template.Squad2) AddPost(posts, entry.Id, SquadRole.Squad2);
-
-            bool animalLeads = template.Leader is null && template.ChooseFrom.Count == 0
-                && template.Squad.Count == 0 && template.Squad2.Count == 0;
-            for (int i = 0; i < template.Animals.Count; i++)
-                AddPost(posts, template.Animals[i].Id, animalLeads && i == 0 ? SquadRole.Leader : SquadRole.Squad1);
-            foreach (var entry in template.Animals2) AddPost(posts, entry.Id, SquadRole.Squad2);
-        }
-
+        var posts = PostsIn(data.Db, templateId);
         _posts[templateId] = posts;
+        return posts;
+    }
+
+    /// <summary>
+    /// Where a squad template's returning uniques stand: its <c>leader</c> as the leader, its <c>choosefrom</c> as the leader when it names none,
+    /// else as squad members, its <c>squad</c> and <c>squad2</c>, and its <c>animals</c> (leading when nothing precedes them) and <c>animals2</c>,
+    /// each record once, in that order.
+    /// </summary>
+    static List<UniquePost> PostsIn(GameDatabase db, string templateId)
+    {
+        var posts = new List<UniquePost>();
+        if (db.Find(templateId) is not { } record || !SquadFactory.IsTemplate(record)) return posts;
+
+        var template = SquadTemplate.From(record);
+        if (template.Leader is { } leader) AddPost(db, posts, leader.Id, SquadRole.Leader);
+
+        var chosen = template.Leader is null ? SquadRole.Leader : SquadRole.Squad1;
+        foreach (var entry in template.ChooseFrom) AddPost(db, posts, entry.Id, chosen);
+        foreach (var entry in template.Squad) AddPost(db, posts, entry.Id, SquadRole.Squad1);
+        foreach (var entry in template.Squad2) AddPost(db, posts, entry.Id, SquadRole.Squad2);
+
+        bool animalLeads = template.Leader is null && template.ChooseFrom.Count == 0
+            && template.Squad.Count == 0 && template.Squad2.Count == 0;
+        for (int i = 0; i < template.Animals.Count; i++)
+            AddPost(db, posts, template.Animals[i].Id, animalLeads && i == 0 ? SquadRole.Leader : SquadRole.Squad1);
+        foreach (var entry in template.Animals2) AddPost(db, posts, entry.Id, SquadRole.Squad2);
+
         return posts;
     }
 
     /// <summary>
     /// Adds the post of CHARACTER <paramref name="recordId"/> in <paramref name="role"/> when it is a returning unique not listed yet.
     /// </summary>
-    void AddPost(List<UniquePost> posts, string recordId, SquadRole role)
+    static void AddPost(GameDatabase db, List<UniquePost> posts, string recordId, SquadRole role)
     {
-        if (!UniqueCharacters.IsUnique(data.Db.Find(recordId)) || !Returns(recordId)) return;
+        var record = db.Find(recordId);
+        if (!UniqueCharacters.IsUnique(record) || !ReturnsRecord(record)) return;
         if (posts.Exists(p => p.Record == recordId)) return;
 
         posts.Add(new UniquePost(recordId, role));
