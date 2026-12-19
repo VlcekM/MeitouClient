@@ -57,6 +57,11 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
+    /// The gathers a requested zone waits for before it loads (<see cref="ZoneRead"/>): its buildings, map features and foliage.
+    /// </summary>
+    static readonly Kind[] ReadKinds = [Kind.Buildings, Kind.Features, Kind.Foliage];
+
+    /// <summary>
     /// Gathers the zones' building, feature and foliage collision (the navmesh's foliage left out); used under <see cref="_gatherLock"/>.
     /// </summary>
     readonly ZoneGeometryGatherer _gatherer;
@@ -321,10 +326,26 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     public bool ZoneRead(ZoneCoordinate zone)
     {
-        bool buildings = Ask(zone, Kind.Buildings).IsCompleted;
-        bool features = Ask(zone, Kind.Features).IsCompleted;
-        bool foliage = Ask(zone, Kind.Foliage).IsCompleted;
-        return buildings && features && foliage;
+        bool read = true;
+        foreach (var kind in ReadKinds) read &= Ask(zone, kind).IsCompleted;
+
+        return read;
+    }
+
+    /// <summary>
+    /// The gathers <see cref="ZoneRead"/> waits for that are not done for the zone (one not asked for counts), as lower-case kind names joined by
+    /// commas, empty when none; asks for nothing (the log of a zone that stays unloaded).
+    /// </summary>
+    internal string ZoneReadPending(ZoneCoordinate zone)
+    {
+        var pending = new List<string>(ReadKinds.Length);
+        foreach (var kind in ReadKinds)
+        {
+            if (!_zones.TryGetValue((zone, kind), out var entry) || !Volatile.Read(ref entry.Task).IsCompleted)
+                pending.Add(kind.ToString().ToLowerInvariant());
+        }
+
+        return string.Join(", ", pending);
     }
 
     /// <summary>

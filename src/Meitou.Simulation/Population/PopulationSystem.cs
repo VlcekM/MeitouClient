@@ -320,6 +320,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public IReadOnlyCollection<ZoneCoordinate> ActiveZones => _active;
     /// <summary>
+    /// The zones of the player's boxes as of the last look (<see cref="AskPlayerBoxes"/>): where the player's characters and platoons stand and are
+    /// about to walk into. May hold zones off the grid, which are never asked for. Refilled at each look: read between ticks only.
+    /// </summary>
+    internal IReadOnlyCollection<ZoneCoordinate> PlayerZones => _boxZones;
+    /// <summary>
     /// The camera's focus of the last <see cref="FocusCommand"/> (null: none yet).
     /// </summary>
     public Vector3? Focus => _focus;
