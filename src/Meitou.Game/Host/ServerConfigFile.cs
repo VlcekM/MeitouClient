@@ -32,7 +32,7 @@ static class ServerConfigFile
         ("--bedroll-heal-rate", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--per-player-vendor-cats", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
-        ("--unique-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-chat-highlight", false),
+        ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false), ("--no-boss-assassination", false),
         ("--no-player-shops", false), ("--no-feedback-saves", false), ("--max-houses-per-town", true), ("--chat-local-radius", true),
         ("--no-voice", false), ("--voice-radius", true),

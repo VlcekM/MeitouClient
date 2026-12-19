@@ -102,6 +102,13 @@ public sealed record ServerScaling
     public float UniqueRespawnHours { get; init; }
 
     /// <summary>
+    /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"); 0, the default: never, as in the game. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BarRecruitRespawnHours { get; init; }
+
+    /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
     /// domain"); <see cref="Construction.HouseReclaims.DefaultNoticeHours"/> by default. From 0 (at once) to <see cref="MaxRespawnHours"/>.
     /// </summary>

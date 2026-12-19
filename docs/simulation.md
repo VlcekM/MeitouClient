@@ -224,7 +224,7 @@ camera, where a single player's world has one); beyond the leash it loads and sp
 focus viewer and research costs (`ProductionSystem`). The dialogue's camera range is the conversation's seat's own camera (`PopulationSystem.FocusOf`). `--server` switches the loading pause off (one camera's load must not hold the world).
 *Host:* `NavStreamer` loads the navmesh for `PopulationSystem.ActiveZones` and the building collision follows the requested zones (`HoldZones`), so the zones of every anchor load with no
 second set; a load of a save with `--server` also waits for the navmesh round every human faction's characters (the player's and the clans'), not the first one's.
-*Caps:* in Clans mode a human faction holds at most `CharactersPerPlayer` (10 by default, `--characters-per-player`) characters per human seat in the faction (at least one seat, seat 0 excluded); in Co-op mode the shared faction uses separate Co-op limits (`CoopMaxFactionSize` 30, `CoopMaxSquadSize` 20, `CoopMaxSquads` 10; `--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`), independent of singleplayer Advanced sliders (`SquadManagement.HeadCap`, `SquadSizeCap`, `MaxSquadsCap`). Clients read the server's caps from `WorldRules` (protocol 55; `SquadPanel.FactionHeadCap`, `SquadPanel.SquadSizeCap`). Enforced at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`), clan moves (`ClanMembership`), squad creation/moves (`SquadManagement`) and a code mod's
+*Caps:* in Clans mode a human faction holds at most `CharactersPerPlayer` (10 by default, `--characters-per-player`) characters per distinct human member in the faction (at least one, seat 0 excluded, offline bound members included via `PlayerRoster.HumanMembersOf`); in Co-op mode the shared faction uses separate Co-op limits (`CoopMaxFactionSize` 30, `CoopMaxSquadSize` 20, `CoopMaxSquads` 10; `--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`), independent of singleplayer Advanced sliders (`SquadManagement.HeadCap`, `SquadSizeCap`, `MaxSquadsCap`). Clients read the server's caps from `WorldRules` (protocol 55; `SquadPanel.FactionHeadCap`, `SquadPanel.SquadSizeCap`) and each faction's member/head/squad counts from `HumanFactionView` (protocol 69). Enforced at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`), clan moves (`ClanMembership`), squad creation/moves (`SquadManagement`) and a code mod's
 `SpawnIntoPlayerSquad` / `JoinPlayerSquad` (`PlayerSquadFull`, now the squad's own faction's count, and the join goes to the squad's own faction). Not capped: the debug menu's recruit,
 a mod's spawn with `IgnoreCaps`, the start squads of `StartClan` and the characters `FoundClanCommand` moves between factions. *Sleepers:* a human faction no seat plays (a loaded
 clan nobody has taken up again), or whose every seat is `PlayerSeat.Away` (the replication hub sets it when the seat's client disconnects, [replication](replication.md#transport-and-fan-out); no path removes a seat), is put to sleep after `OfflineSleepSeconds` (300 game seconds; 0 turns it off): each squad
@@ -1305,11 +1305,11 @@ its selection becomes those characters, its active squad their new squad, its mo
 the old faction's completed research and known factions at the split (`Clans.Settle`). Later encounters belong to each faction separately.
 Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes `<player>'s Faction` in the host's language (`ClanMembership.DefaultName`;
 numbered when taken), as does a clan founded on joining or a restart; a clan's new squad is named after its first character. The faction
-left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
-the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, and a repeat replaces it. `ClanAcceptCommand(from, characters)` moves the invited seat
-to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters (none named: none) into a new squad there, as many as the faction's character cap
+left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` (owner only) asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
+the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, a repeat replaces it, and `ClanWithdrawInviteCommand(seat)` withdraws it. `ClanAcceptCommand(from, characters)` moves the invited seat
+to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters into new squad(s) there, as many as the faction's character cap
 (`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares.
-When no seat plays the faction left any more, its money moves to the new faction (`ClanMembership.BringMoney`, posted as "{1} brought {2} cats."). `ClanDeclineCommand` closes one.
+When a solo player accepts an invitation (leaving no member in their old faction), all of their living characters, money (`ClanMembership.BringMoney`), houses/outposts/buildings (`PropertyTransfers.TransferAll`), completed research (`ResearchState.Merge`) and known factions transfer automatically into the target faction. `ClanDeclineCommand` closes one. `ClanKickCommand(member)` (owner only) moves another member (not seat 0) into a fresh clan of their own, keeping completed research and known factions and taking any living characters in squads exclusively delegated to them (leaving at least one character behind).
 Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
 server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
 `ClanLeaveCommand(characters)` (with optional `Name`) is founding for a seat that shares its faction (alone in it there is nothing to leave). The host's seat (0) keeps faction 0: it may invite, never
@@ -1455,7 +1455,7 @@ fails the start. A point is in the zone when its zone cell's group is (`WeatherA
   owner left it, or that has none (a new game, an old save), gets its first leader still in it, else its first seat a player plays, else its first bound player
   id; the faction is told when the owner changes. The members are the faction's seats (seat 0 only when the world is not a dedicated server's) and the player
   ids bound to it. So the host owns the first faction; on a dedicated server the first player to join it does. Leaving drops a player's owner and leader roles.
-- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`). The owner and leaders declare war
+- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`), or transfers ownership to another member (`TransferOwnershipCommand(seat)`, making the former owner a leader). The owner and leaders declare war
   (`DeclareWarCommand`, also Declare war back with mutual war); a member's is refused with "Only your faction's leaders can declare war.". A member's
   Attack Unprovoked that would declare war (clans mode without mutual war, on another human faction's character not at war: `Diplomacy.WouldProvoke`)
   waits blocked with that message (`Leadership.Refusal` in `OrderQueue.CanRun`, the order carrying its seat), also when it was queued during a war that
@@ -3586,6 +3586,18 @@ and nothing did over the next four.
 **Verified** for the saved clocks (2026-12-13, the same kind of run with the three options at 3 h): a book taken from that building's opened container
 and an item picked up at the Dust Bandit Camp, saved an hour and a half later (the three keys were in the save's files) and loaded by a new server:
 nothing differed after the load; within four game hours the building held a new roll, a unique book was back and the camp's place had an item.
+
+### Bar recruit respawn (Meitou only)
+
+A dedicated server's rule, off by default (`--bar-recruit-respawn <hours>`, `barRecruitRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.BarRecruitRespawnHours`). In the original, bar squads spawn once when a town is built and are not tracked in the resident pool, so on
+a multi-clan server bars empty out permanently. Engine rules (`Population/BarRecruitRespawn`, on the roam check, serial):
+
+- Only living, started, loaded non-player towns are checked, and only bar squad entries whose template names no `unique` character or animal (unique
+  recruits stay governed by `BossRespawn`).
+- When a town has fewer living squads of a generic bar entry than `PopulationSystem.BarCount` rolled for it, `SitePools.BarRecruitsSince` starts
+  (saved as `meitou bar recruits since`). Once `BarRecruitRespawnHours` game hours elapse, missing squads spawn at the town's guard nodes or centre
+  (`PopulationSystem.SpawnBarSquad`) with fresh RNG keys and the clock clears.
 
 ### No takeovers (Meitou only)
 

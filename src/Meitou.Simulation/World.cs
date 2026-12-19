@@ -745,6 +745,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float UniqueRespawnHours => Settings.Server?.UniqueRespawnHours ?? 0;
     /// <summary>
+    /// The server's bar recruit respawn (<c>--bar-recruit-respawn</c>, Meitou, off by default; docs/simulation.md "Bar recruit respawn"): a living
+    /// non-player town's depleted generic bar squads are replenished this many game hours after first found short
+    /// (<see cref="Population.BarRecruitRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
     /// </summary>

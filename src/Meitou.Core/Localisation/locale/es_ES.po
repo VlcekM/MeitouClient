@@ -11310,3 +11310,69 @@ msgstr "hace {1} año(s)"
 
 msgid "Can't build a house on another building."
 msgstr "No se puede construir una casa sobre otro edificio."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "Solo el propietario de tu facción puede invitar jugadores."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "Solo el propietario de tu facción puede expulsar jugadores."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "Ese jugador no puede ser expulsado de tu facción."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} fue expulsado de {2}."
+
+msgid "You were kicked from {1}."
+msgstr "Te expulsaron de {1}."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} trajo {2,num} propiedades."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} transfirió la propiedad de la facción a {2}."
+
+msgid "---Accept invitation---"
+msgstr "---Aceptar invitación---"
+
+msgid "Joining"
+msgstr "Uniéndose"
+
+msgid "Target capacity"
+msgstr "Capacidad del destino"
+
+msgid "Target squads"
+msgstr "Escuadrones del destino"
+
+msgid "Confirm join"
+msgstr "Confirmar unión"
+
+msgid "Join this faction with the picked characters."
+msgstr "Únete a esta facción con los personajes elegidos."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "La facción destino no tiene espacio; te unirás sin personajes."
+
+msgid "Make owner"
+msgstr "Hacer propietario"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "Transfiere la propiedad de la facción a este jugador; pasarás a ser líder."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "Expulsa a este jugador de tu facción a un clan propio."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "Únete a esta facción y trae todos tus personajes, cats, propiedades e investigación."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "Elige qué personajes traer a esta facción."
+
+msgid "Withdraw your pending invitation."
+msgstr "Retira tu invitación pendiente."
+
+msgid "Bar recruit respawn"
+msgstr "Reaparición de reclutas de bar"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "Los escuadrones genéricos de reclutas de bar agotados en ciudades vivas se reponen tras tantas horas de juego (0: nunca)."

@@ -128,6 +128,39 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// How many distinct human players belong to <paramref name="faction"/>: remote seats (1 and up) plus offline bound player ids
+    /// (<see cref="Bindings"/>), so a server restart never shrinks a faction's character cap while members have not reconnected yet.
+    /// </summary>
+    public int HumanMembersOf(PlayerFaction faction)
+    {
+        int count = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Id > 0 && seat.Faction == faction) count++;
+        }
+
+        foreach (var (playerId, bound) in _bindings)
+        {
+            if (bound == faction && !IsSeatedOn(playerId, faction)) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="playerId"/> holds a remote seat (1 and up) on <paramref name="faction"/>.
+    /// </summary>
+    bool IsSeatedOn(string playerId, PlayerFaction faction)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Id > 0 && seat.Faction == faction && seat.PlayerId == playerId) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether any remote seat (1 and up) is not <see cref="PlayerSeat.Away"/>: a player is connected to the server.
     /// </summary>
     public bool AnyPresent() => _seats.Any(seat => seat.Id > 0 && !seat.Away);

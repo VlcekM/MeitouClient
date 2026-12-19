@@ -589,8 +589,10 @@ public static class HubProtocol
     /// Version 67: a coalition's sent invitations and their withdrawal (<see cref="Player.SeatView.CoalitionInvitesSent"/>,
     /// <see cref="Factions.CoalitionWithdrawInviteCommand"/>).
     /// Version 68: the seat's flag of a boss the server keeps from assassination (<see cref="CharacterSnapshot.BossImmune"/>).
+    /// Version 69: clan recruiting upgrades (<see cref="Factions.TransferOwnershipCommand"/>, <see cref="Factions.ClanKickCommand"/>,
+    /// <see cref="Factions.ClanWithdrawInviteCommand"/>, and <see cref="Factions.HumanFactionView"/> member/head/squad counts).
     /// </summary>
-    public const int Version = 68;
+    public const int Version = 69;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

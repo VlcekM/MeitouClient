@@ -197,6 +197,7 @@ public sealed partial class PopulationSystem
             EnsurePools(world);
             GrowPools(world);
             _nestRespawn.Step(world);
+            _barRecruits.Step(world);
             CheckTownWipes(world);
             FillPools(world);
             StepHomeless(world);

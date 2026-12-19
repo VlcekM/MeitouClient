@@ -116,6 +116,12 @@ sealed class GameOptions
     public float UniqueRespawn { get; set; }
 
     /// <summary>
+    /// A living non-player town's depleted generic bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitRespawnHours"/>); 0: never.
+    /// </summary>
+    public float BarRecruitRespawn { get; set; }
+
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.ReclaimNoticeHours"/>); null: the default.
     /// </summary>
@@ -1041,6 +1047,9 @@ sealed class GameOptions
             case "--unique-respawn":
                 g.UniqueRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--bar-recruit-respawn":
+                g.BarRecruitRespawn = ParseRespawnHours(Next(), a);
+                break;
             case "--reclaim-notice":
                 g.ReclaimNotice = ParseRespawnHours(Next(), a);
                 break;
@@ -1339,6 +1348,7 @@ sealed class GameOptions
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
+            BarRecruitRespawnHours = BarRecruitRespawn,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,

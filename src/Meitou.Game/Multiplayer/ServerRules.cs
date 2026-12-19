@@ -153,6 +153,8 @@ static class ServerRules
             Loc.Mark("Camp loot is laid again and town containers are refilled after this many game hours (0: never).")),
         Hours("--unique-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Unique item respawn"),
             Loc.Mark("A town's artifacts and special items are put back after this many game hours (0: never).")),
+        Hours("--bar-recruit-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Bar recruit respawn"),
+            Loc.Mark("Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never).")),
         Number("--blueprint-recovery", ServerRuleScope.Both, 0, LootRecovery.MaxDelayDays, "0", Loc.Mark("Blueprint recovery"),
             Loc.Mark("A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never).")) with
         {

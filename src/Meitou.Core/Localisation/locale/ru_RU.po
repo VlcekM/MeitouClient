@@ -11314,3 +11314,69 @@ msgstr "{1} г назад"
 
 msgid "Can't build a house on another building."
 msgstr "Нельзя строить дом на другом здании."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "Приглашать игроков может только владелец вашей фракции."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "Исключать игроков может только владелец вашей фракции."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "Этого игрока нельзя исключить из вашей фракции."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} исключён из {2}."
+
+msgid "You were kicked from {1}."
+msgstr "Вас исключили из {1}."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} передал {2,num} объектов недвижимости."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} передал владение фракцией игроку {2}."
+
+msgid "---Accept invitation---"
+msgstr "---Принять приглашение---"
+
+msgid "Joining"
+msgstr "Вступление"
+
+msgid "Target capacity"
+msgstr "Лимит цели"
+
+msgid "Target squads"
+msgstr "Отряды цели"
+
+msgid "Confirm join"
+msgstr "Подтвердить вступление"
+
+msgid "Join this faction with the picked characters."
+msgstr "Вступить в эту фракцию с выбранными персонажами."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "В целевой фракции нет мест; вы вступите без персонажей."
+
+msgid "Make owner"
+msgstr "Передать владение"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "Передать владение фракцией этому игроку; вы станете лидером."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "Исключить этого игрока из фракции в собственный клан."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "Вступить в эту фракцию и перенести всех персонажей, каты, недвижимость и исследования."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "Выберите персонажей, которых заберёте в эту фракцию."
+
+msgid "Withdraw your pending invitation."
+msgstr "Отозвать отправленное приглашение."
+
+msgid "Bar recruit respawn"
+msgstr "Пополнение рекрутов в барах"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "Опустевшие обычные отряды рекрутов в барах живых городов пополняются через указанное число игровых часов (0: никогда)."

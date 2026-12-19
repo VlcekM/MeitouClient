@@ -16,3 +16,8 @@ public sealed record FactionRoleCommand(int Member, bool Leader) : LeadershipCom
 /// (<paramref name="Allowed"/>) or not.
 /// </summary>
 public sealed record SquadControlCommand(int Squad, int Member, bool Allowed) : LeadershipCommand;
+
+/// <summary>
+/// The owner transfers faction ownership to the player of seat <paramref name="Member"/>, of the same faction, becoming a leader themselves.
+/// </summary>
+public sealed record TransferOwnershipCommand(int Member) : LeadershipCommand;

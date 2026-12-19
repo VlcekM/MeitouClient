@@ -107,6 +107,17 @@ public sealed class SitePools
     public const string UniquesSinceKey = "meitou uniques since";
 
     /// <summary>
+    /// The game hour (<see cref="World.GameHours"/>) the server's bar recruit respawn first found one of the town's generic bar squads depleted
+    /// (<see cref="BarRecruitRespawn"/>; Meitou, saved as <see cref="BarRecruitsSinceKey"/> while set); below 0: none is missing, or not looked at yet.
+    /// </summary>
+    public double BarRecruitsSince { get; set; } = -1;
+
+    /// <summary>
+    /// The save key of <see cref="BarRecruitsSince"/> in a town's state (float, Meitou's own; docs/formats/save.md).
+    /// </summary>
+    public const string BarRecruitsSinceKey = "meitou bar recruits since";
+
+    /// <summary>
     /// Both pools as the original grows them (<c>FUN_1408f6760</c>): residents, then roaming once the residents are within 1 of full. A roaming pool
     /// not grown keeps its stamp, so the time it waited is credited when it grows again (<b>Verified</b>, <c>FUN_1408f4c20</c>).
     /// </summary>
@@ -130,6 +141,7 @@ public sealed class SitePools
             WipedSince = state.Floats.TryGetValue(WipedSinceKey, out float since) ? since : -1,
             LootSince = state.Floats.TryGetValue(LootSinceKey, out float loot) ? loot : -1,
             UniquesSince = state.Floats.TryGetValue(UniquesSinceKey, out float uniques) ? uniques : -1,
+            BarRecruitsSince = state.Floats.TryGetValue(BarRecruitsSinceKey, out float bars) ? bars : -1,
         };
         p.Residents.Current = state.Floats.GetValueOrDefault("pop");
         p.Residents.Desired = (int)state.Floats.GetValueOrDefault("popd");
@@ -155,6 +167,7 @@ public sealed class SitePools
         WriteClock(state, WipedSinceKey, WipedSince);
         WriteClock(state, LootSinceKey, LootSince);
         WriteClock(state, UniquesSinceKey, UniquesSince);
+        WriteClock(state, BarRecruitsSinceKey, BarRecruitsSince);
     }
 
     /// <summary>
@@ -746,6 +759,44 @@ public sealed partial class PopulationSystem
         var id = squad.Members[0];
         Log($"{site.Town.Name}: {squad.Name} gets a new {world.Characters.Cold(id.Slot)?.Name}");
         return id;
+    }
+
+    /// <summary>
+    /// Whether town <paramref name="siteIndex"/> is currently loaded in the world.
+    /// </summary>
+    internal bool TownLoaded(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length && _states[siteIndex].Status == SiteStatus.Loaded;
+
+    /// <summary>
+    /// Squad ids currently registered on loaded town <paramref name="siteIndex"/>.
+    /// </summary>
+    internal IReadOnlyList<int> TownSquads(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length ? _states[siteIndex].Squads : [];
+
+    /// <summary>
+    /// One new pinned bar squad of <paramref name="template"/> in the loaded town at <paramref name="site"/> (the server's bar recruit respawn,
+    /// <see cref="BarRecruitRespawn"/>), placed at a guard node or the town's centre as <see cref="AddBarSquads"/> places one. Null when the
+    /// template plans no one. Serial.
+    /// </summary>
+    internal Squad? SpawnBarSquad(World world, TownSite site, SquadTemplate template, ulong key)
+    {
+        int townFaction = site.Town.Faction is { } fid ? _data.FactionIndex(fid) : -1;
+        var townFactionRecord = townFaction >= 0 ? _data.FactionRecord(townFaction) : null;
+        if (townFaction < 0 || _data.IsPlayerFaction(world, townFaction)) return null;
+
+        var guardNodes = TownGuardNodes.Of(_data.Db, site.Buildings, world.Walkability);
+        var spot = GuardSpot(guardNodes, world.Seed, key);
+        var at = spot is { } node ? new Vector2(node.X, node.Z) : new Vector2(site.Position.X, site.Position.Z);
+        var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
+            customizers: CustomizersOf(world), tick: world.Tick);
+        if (built is null) return null;
+
+        if (spot is { } n) built = built with { NearY = n.Y + SpotLift };
+        using var setup = world.BeginCharacterSetup();
+        var squad = SpawnSquad(world, built, site, site.Town.SizeRadius * site.Town.TownRadiusMult, pinned: true);
+        setup.Complete();
+        if (squad.Members.Count == 0) return null;
+
+        _states[site.Index].Squads.Add(squad.Id);
+        return squad;
     }
 
     /// <summary>

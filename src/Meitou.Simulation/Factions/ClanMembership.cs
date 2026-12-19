@@ -42,6 +42,12 @@ static class ClanMembership
             case ClanDeclineCommand decline:
                 world.Players.Invites.Remove(seat.Id, decline.From);
                 break;
+            case ClanKickCommand kick:
+                Kick(world, data, seat, kick);
+                break;
+            case ClanWithdrawInviteCommand withdraw:
+                WithdrawInvite(world, seat, withdraw);
+                break;
         }
     }
 
@@ -168,10 +174,16 @@ static class ClanMembership
     #region Invitations
 
     /// <summary>
-    /// Invites the seat <paramref name="invite"/> names to play the giving seat's faction.
+    /// Invites the seat <paramref name="invite"/> names to play the giving seat's faction (owner only).
     /// </summary>
     static void Invite(World world, PopulationData data, PlayerSeat seat, ClanInviteCommand invite)
     {
+        if (!Leadership.Owns(world, seat))
+        {
+            world.Post(invite, Loc.Tr("Only the owner of your faction can invite players."));
+            return;
+        }
+
         var players = world.Players;
         var target = invite.Invitee >= 0 ? players.Seat(invite.Invitee)
             : players.Seats.FirstOrDefault(s => invite.InviteePlayer is not null && s.PlayerId == invite.InviteePlayer);
@@ -190,6 +202,76 @@ static class ClanMembership
         players.Invites.Add(new ClanInvite(seat.Id, target.Id, seat.Faction.Index, expires));
         world.Post(seat.Faction, Loc.Tr("Invited {1} to play {2}.", target.Name, FactionLabel(data, seat.Faction)));
         world.Post(target.Faction, Loc.Tr("{1} invited you to play {2}.", seat.Name, FactionLabel(data, seat.Faction)));
+    }
+
+    /// <summary>
+    /// Withdraws a pending invitation sent by <paramref name="seat"/>.
+    /// </summary>
+    static void WithdrawInvite(World world, PlayerSeat seat, ClanWithdrawInviteCommand withdraw)
+    {
+        if (world.Players.Invites.Find(withdraw.Invitee, seat.Id) is null) return;
+
+        world.Players.Invites.Remove(withdraw.Invitee, seat.Id);
+    }
+
+    /// <summary>
+    /// Kicks another member of <paramref name="seat"/>'s faction into a clan of their own (owner only), keeping completed research and known factions
+    /// and bringing exclusively delegated living characters that are not selected by another player.
+    /// </summary>
+    static void Kick(World world, PopulationData data, PlayerSeat seat, ClanKickCommand kick)
+    {
+        if (!Leadership.Owns(world, seat))
+        {
+            world.Post(kick, Loc.Tr("Only the owner of your faction can kick players."));
+            return;
+        }
+
+        var players = world.Players;
+        if (players.Seat(kick.Member) is not { } other || other.Faction != seat.Faction || other == seat || other.Id == 0)
+        {
+            world.Post(kick, Loc.Tr("That player cannot be kicked from your faction."));
+            return;
+        }
+
+        var from = seat.Faction;
+        string shown = FreeName(world, data, DefaultName(other.Name));
+        if (Clans.Add(world, data, FreeId(data), shown) is not { } clan) return;
+
+        var movers = KickMovers(world, data, other);
+        clan.Research.Set(data.Db, from.Research.Completed);
+        clan.KnownFactions = from.KnownFactions;
+        var squad = movers.Count > 0 ? Clans.Join(world, data, clan, movers) : null;
+        Release(world, other);
+        Move(world, other, clan, movers, squad);
+        SquadManagement.KeepActive(world);
+        world.Post(from, Loc.Tr("{1} was kicked from {2}.", other.Name, FactionLabel(data, from)));
+        world.Post(clan, Loc.Tr("You were kicked from {1}.", FactionLabel(data, from)));
+    }
+
+    /// <summary>
+    /// Living characters in squads exclusively delegated to <paramref name="member"/>, excluding any held by another present player, leaving at least
+    /// one character behind in the faction.
+    /// </summary>
+    static List<CharacterId> KickMovers(World world, PopulationData data, PlayerSeat member)
+    {
+        var roles = member.Faction.Roles;
+        var table = world.Characters;
+        var held = HeldByOthers(world, member);
+        var movers = new List<CharacterId>();
+        int limit = SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize);
+        foreach (var squad in SquadManagement.PlayerSquads(world, member.Faction))
+        {
+            if (roles.ControllersOf(squad.Id) is not { Count: 1 } controllers || controllers[0] != member.MemberKey) continue;
+
+            foreach (var id in squad.Members)
+            {
+                if (movers.Count >= limit) break;
+                if (!held.Contains(id) && Clans.Movable(table, member, id)) movers.Add(id);
+            }
+        }
+
+        int heads = SquadManagement.FactionHeads(world, member.Faction);
+        return movers.Count >= heads ? movers.Take(Math.Max(0, heads - 1)).ToList() : movers;
     }
 
     /// <summary>
@@ -222,25 +304,89 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// Seats <paramref name="seat"/> on <paramref name="target"/> and moves the characters it names into a new squad there, as many as the faction's
-    /// size and squad limits take.
+    /// Seats <paramref name="seat"/> on <paramref name="target"/> and moves its characters into new squad(s) there, as many as the faction's size
+    /// and squad limits take. When <paramref name="seat"/> was the sole member of its old faction, all living characters, money, houses/outposts,
+    /// completed research and known factions are merged automatically.
     /// </summary>
     static void Join(World world, PopulationData data, PlayerSeat seat, PlayerFaction target, ClanAcceptCommand accept)
     {
         var from = seat.Faction;
-        var movers = Movers(world, data, seat, accept, accept.Characters);
+        bool wasSolo = from != target && world.Players.SeatsOf(from) <= 1 && world.Players.HumanMembersOf(from) <= 1;
+        var movers = wasSolo ? AllMovable(world, seat, from) : Movers(world, data, seat, accept, accept.Characters);
         Release(world, seat);
         world.Players.MoveSeat(seat, target);
         world.Players.Invites.RemoveHeldBy(seat.Id);
         BringMoney(world, seat, from, target);
+        if (wasSolo) MergeSoloAssets(world, data, seat, from, target);
 
-        var brought = Admitted(world, data, target, movers);
+        var (brought, firstSquad) = JoinIntoTarget(world, data, target, movers);
         if (brought.Count < movers.Count) world.Post(target, Loc.Tr("Not every character could join {1}.", FactionLabel(data, target)));
 
-        var squad = brought.Count > 0 ? Clans.Join(world, data, target, brought) : null;
         seat.Selection.AddRange(brought);
-        seat.Squad = squad?.Id ?? -1;
+        seat.Squad = firstSquad?.Id ?? -1;
         SquadManagement.KeepActive(world);
+    }
+
+    /// <summary>
+    /// All living movable characters of <paramref name="faction"/>, in squad order (used when a solo player joins another clan).
+    /// </summary>
+    static List<CharacterId> AllMovable(World world, PlayerSeat seat, PlayerFaction faction)
+    {
+        var table = world.Characters;
+        var list = new List<CharacterId>();
+        var seen = new HashSet<CharacterId>();
+        foreach (var squad in SquadManagement.PlayerSquads(world, faction))
+        {
+            foreach (var id in squad.Members)
+            {
+                if (seen.Add(id) && Clans.Movable(table, seat, id)) list.Add(id);
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Transfers all properties, completed research and known factions of a solo player's vacated faction <paramref name="from"/> into
+    /// <paramref name="target"/>.
+    /// </summary>
+    static void MergeSoloAssets(World world, PopulationData data, PlayerSeat seat, PlayerFaction from, PlayerFaction target)
+    {
+        int properties = Construction.PropertyTransfers.TransferAll(world, from.Index, target.Index);
+        if (properties > 0)
+            world.Post(target, Loc.Tr("{1} brought {2,num} properties.", seat.Name, properties));
+
+        target.Research.Merge(data.Db, from.Research.Completed);
+        if (from.KnownFactions.Count > 0) target.KnownFactions = new HashSet<int>(target.KnownFactions.Concat(from.KnownFactions));
+    }
+
+    /// <summary>
+    /// Moves as many of <paramref name="movers"/> as fit under <paramref name="target"/>'s character and squad limits, splitting across multiple new
+    /// squads when needed. Returns the moved characters and the first squad created (null when none moved).
+    /// </summary>
+    static (List<CharacterId> Brought, Squad? FirstSquad) JoinIntoTarget(World world, PopulationData data, PlayerFaction target,
+        List<CharacterId> movers)
+    {
+        var brought = new List<CharacterId>();
+        Squad? first = null;
+        int squadCap = SquadManagement.MaxSquadsCap(world, data.Bodies.MaxSquads);
+        int squadSize = SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize);
+        int room = Math.Max(0, SquadManagement.HeadCap(world, target, data.Bodies.MaxFactionSize) - SquadManagement.CappedHeads(world, target));
+        int offset = 0;
+        while (offset < movers.Count && room > 0 && SquadManagement.LedSquads(world, target).Count < squadCap)
+        {
+            int take = Math.Min(movers.Count - offset, Math.Min(room, squadSize));
+            if (take <= 0) break;
+
+            var chunk = movers.GetRange(offset, take);
+            var squad = Clans.Join(world, data, target, chunk);
+            first ??= squad;
+            brought.AddRange(chunk);
+            offset += take;
+            room -= take;
+        }
+
+        return (brought, first);
     }
 
     /// <summary>
@@ -395,13 +541,13 @@ static class ClanMembership
 
     /// <summary>
     /// Seats <paramref name="seat"/> on <paramref name="clan"/>, which it selects <paramref name="movers"/> of, its active squad being
-    /// <paramref name="squad"/>.
+    /// <paramref name="squad"/> (null when empty).
     /// </summary>
-    static void Move(World world, PlayerSeat seat, PlayerFaction clan, List<CharacterId> movers, Squad squad)
+    static void Move(World world, PlayerSeat seat, PlayerFaction clan, List<CharacterId> movers, Squad? squad)
     {
         world.Players.MoveSeat(seat, clan);
         seat.Selection.AddRange(movers);
-        seat.Squad = squad.Id;
+        seat.Squad = squad?.Id ?? -1;
     }
 
     /// <summary>

@@ -369,6 +369,9 @@ public static class CommandTable
         new(266, typeof(Factions.WarOfferPeaceCommand), CommandAccess.Seat),
         new(267, typeof(Factions.WarRespondPeaceCommand), CommandAccess.Seat),
         new(271, typeof(Factions.CoalitionWithdrawInviteCommand), CommandAccess.Seat),
+        new(272, typeof(Factions.TransferOwnershipCommand), CommandAccess.Seat),
+        new(273, typeof(Factions.ClanKickCommand), CommandAccess.Seat),
+        new(274, typeof(Factions.ClanWithdrawInviteCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

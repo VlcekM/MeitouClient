@@ -12119,3 +12119,69 @@ msgstr "{1}年前"
 
 msgid "Can't build a house on another building."
 msgstr "不能在其他建筑上建造房屋。"
+
+msgid "Only the owner of your faction can invite players."
+msgstr "只有派系所有者才能邀请玩家。"
+
+msgid "Only the owner of your faction can kick players."
+msgstr "只有派系所有者才能踢出玩家。"
+
+msgid "That player cannot be kicked from your faction."
+msgstr "无法将该玩家踢出你的派系。"
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} 已被踢出 {2}。"
+
+msgid "You were kicked from {1}."
+msgstr "你已被踢出 {1}。"
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} 带来了 {2,num} 处房产。"
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} 已将派系所有权转让给 {2}。"
+
+msgid "---Accept invitation---"
+msgstr "---接受邀请---"
+
+msgid "Joining"
+msgstr "加入"
+
+msgid "Target capacity"
+msgstr "目标容量"
+
+msgid "Target squads"
+msgstr "目标小队"
+
+msgid "Confirm join"
+msgstr "确认加入"
+
+msgid "Join this faction with the picked characters."
+msgstr "携带所选角色加入该派系。"
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "目标派系已满员；你将不带角色加入。"
+
+msgid "Make owner"
+msgstr "设为所有者"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "将派系所有权转让给该玩家，你将成为领袖。"
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "将该玩家移出你的派系，使其自建部族。"
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "加入该派系并带入你的所有角色、开币、房产与研究。"
+
+msgid "Choose which characters to bring into this faction."
+msgstr "选择要带入该派系的角色。"
+
+msgid "Withdraw your pending invitation."
+msgstr "撤回你发出的邀请。"
+
+msgid "Bar recruit respawn"
+msgstr "酒馆新兵补充"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "存活城镇中耗尽的普通酒馆新兵小队将在指定游戏小时后补充（0：从不）。"

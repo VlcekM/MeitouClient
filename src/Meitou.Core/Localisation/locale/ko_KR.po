@@ -11306,3 +11306,69 @@ msgstr "{1}년 전"
 
 msgid "Can't build a house on another building."
 msgstr "다른 건물 위에는 집을 지을 수 없습니다."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "세력 소유자만 플레이어를 초대할 수 있습니다."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "세력 소유자만 플레이어를 추방할 수 있습니다."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "해당 플레이어는 세력에서 추방할 수 없습니다."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} 님이 {2}에서 추방되었습니다."
+
+msgid "You were kicked from {1}."
+msgstr "{1}에서 추방되었습니다."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} 님이 부동산 {2,num}개를 가져왔습니다."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} 님이 세력 소유권을 {2} 님에게 이전했습니다."
+
+msgid "---Accept invitation---"
+msgstr "---초대 수락---"
+
+msgid "Joining"
+msgstr "합류 대상"
+
+msgid "Target capacity"
+msgstr "대상 정원"
+
+msgid "Target squads"
+msgstr "대상 분대"
+
+msgid "Confirm join"
+msgstr "합류 확인"
+
+msgid "Join this faction with the picked characters."
+msgstr "선택한 캐릭터와 함께 이 세력에 합류합니다."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "대상 세력에 자리가 없어 캐릭터 없이 합류합니다."
+
+msgid "Make owner"
+msgstr "소유자 지정"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "이 플레이어에게 세력 소유권을 넘기고 본인은 리더가 됩니다."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "이 플레이어를 세력에서 내보내 별도의 클랜으로 분리합니다."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "이 세력에 합류하여 모든 캐릭터, 캣, 부동산 및 연구를 함께 옮깁니다."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "이 세력에 데려갈 캐릭터를 선택합니다."
+
+msgid "Withdraw your pending invitation."
+msgstr "보낸 초대를 철회합니다."
+
+msgid "Bar recruit respawn"
+msgstr "술집 신병 보충"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "살아 있는 마을에서 소진된 일반 술집 신병 분대가 지정한 게임 시간 후에 보충됩니다(0: 안 함)."

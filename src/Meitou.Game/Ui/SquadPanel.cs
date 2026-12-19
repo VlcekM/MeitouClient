@@ -90,15 +90,48 @@ sealed class SquadPanel(PlayerInterface player)
     /// The most characters the viewer's faction may hold, as the squads screens show it
     /// (<see cref="SquadManagement.HeadCap(ServerScaling?, PlayerMode, int, int)"/>): on a server the server's cap from
     /// <see cref="WorldSnapshot.Rules"/> (Co-op's <see cref="ServerScaling.CoopMaxFactionSize"/>, or Clans'
-    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human seat in <paramref name="snapshot"/>), else <c>max faction size</c>.
+    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human member, offline bound members included), else <c>max faction size</c>.
     /// </summary>
-    internal int FactionHeadCap(WorldSnapshot snapshot)
+    internal int FactionHeadCap(WorldSnapshot snapshot) => FactionHeadCap(snapshot, snapshot.Viewer.Faction);
+
+    /// <summary>
+    /// The most characters the human faction <paramref name="factionIndex"/> may hold, with <paramref name="extraMembers"/> added to its member
+    /// count (e.g. +1 when previewing room for a player about to join that faction).
+    /// </summary>
+    internal int FactionHeadCap(WorldSnapshot snapshot, int factionIndex, int extraMembers = 0)
     {
         int maxFactionSize = SquadLimits?.Invoke()?.MaxFactionSize ?? Host.UserConfig.DefaultMaxFactionSize;
         var server = ServerCaps(snapshot);
-        int humanSeats = snapshot.Players.Count(seat => seat.Seat > 0 && seat.Faction == snapshot.Viewer.Faction);
+        int humanMembers = HumanMembersOf(snapshot, factionIndex) + extraMembers;
 
-        return SquadManagement.HeadCap(server, snapshot.Viewer.Mode, humanSeats, maxFactionSize);
+        return SquadManagement.HeadCap(server, snapshot.Viewer.Mode, humanMembers, maxFactionSize);
+    }
+
+    /// <summary>
+    /// Distinct human members of <paramref name="factionIndex"/> from <see cref="WorldSnapshot.HumanFactions"/> (falling back to seated remote
+    /// players when unset).
+    /// </summary>
+    internal static int HumanMembersOf(WorldSnapshot snapshot, int factionIndex)
+    {
+        foreach (var hf in snapshot.HumanFactions)
+        {
+            if (hf.Index == factionIndex && hf.HumanMembers > 0) return hf.HumanMembers;
+        }
+
+        return snapshot.Players.Count(seat => seat.Seat > 0 && seat.Faction == factionIndex);
+    }
+
+    /// <summary>
+    /// The most squads a player faction may create in <paramref name="snapshot"/>.
+    /// </summary>
+    internal int MaxSquadsCap(WorldSnapshot snapshot)
+    {
+        var limits = SquadLimits?.Invoke();
+        int localMax = player.Chat.OnServer
+            ? snapshot.Rules.Body?.MaxSquads ?? limits?.Constants.MaxSquads ?? Host.UserConfig.DefaultMaxSquads
+            : limits?.MaxSquads ?? Host.UserConfig.DefaultMaxSquads;
+
+        return SquadManagement.MaxSquadsCap(ServerCaps(snapshot), snapshot.Viewer.Mode, localMax);
     }
 
     /// <summary>

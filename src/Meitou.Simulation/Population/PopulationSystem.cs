@@ -111,6 +111,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly NestRespawn _nestRespawn;
     /// <summary>
+    /// The server's bar recruit respawn (<see cref="World.BarRecruitRespawnHours"/>): depleted generic bar squads are replenished.
+    /// </summary>
+    readonly BarRecruitRespawn _barRecruits;
+    /// <summary>
     /// The server's loot respawn for camps (<see cref="World.LootRespawnHours"/>): a camp's items that are gone are laid again.
     /// </summary>
     readonly CampLootRespawn _campLoot;
@@ -231,6 +235,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _vendors = new ShopVendorRespawn(this, data);
         _bosses = new BossRespawn(this, data);
         _nestRespawn = new NestRespawn(this, data, this._settings);
+        _barRecruits = new BarRecruitRespawn(this, data);
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
