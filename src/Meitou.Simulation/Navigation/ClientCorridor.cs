@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Navigation;
 
@@ -17,9 +18,10 @@ internal static class ClientCorridor
     static HashSet<long>? s_seen;
 
     /// <summary>
-    /// Estimate a player human's costs with the player faction discount. The server checks the actual character's dimensions and water costs.
+    /// Estimate a player human's costs with the player faction discount. The server checks the actual character's dimensions, water costs and road
+    /// preference.
     /// </summary>
-    static readonly NavAgent Player = NavAgent.Human with { Water = WaterCost.Uniform(NavAgent.Human.Water.Min * 0.5f) };
+    static readonly NavAgent Player = NavAgent.Human with { Water = WaterCost.Uniform(NavAgent.Human.Water.Min * 0.5f), RoadPreference = 0.3f };
 
     /// <summary>
     /// Both ends on the same immutable view of the loaded meshes.
@@ -60,11 +62,15 @@ internal static class ClientCorridor
     }
 
     /// <summary>
-    /// Searches on the replica within the order's time budget. The preview stays local.
+    /// Searches on the replica within the order's time budget. Trips that the road network takes are left to the server so client previews never
+    /// bypass road routing. The preview stays local.
     /// </summary>
     internal static byte[]? Plan(NavmeshWalkability nav, Vector3 from, Vector3 to, long deadline, out List<Vector3> preview)
     {
         preview = [];
+        if (nav.Roads?.HasRoute(new(from.X, from.Z), new(to.X, to.Z), Player.RoadPreference, RoadNetwork.LoadedMinTrip) == true)
+            return null;
+
         var query = new NavQuery(nav.World, nav.Doors);
         if (Resolve(query, from, to) is not { } ends) return null;
 
@@ -94,6 +100,10 @@ internal static class ClientCorridor
     internal static PathResult? Validate(IWalkability walkability, PathRequest request, byte[] route)
     {
         if (route.Length > MoveRoutes.MaxSteps || NavmeshWalkability.Of(walkability) is not { } nav) return null;
+        if (request.RoadPreference > 0
+            && nav.Roads?.HasRoute(new(request.From.X, request.From.Z), new(request.To.X, request.To.Z), request.RoadPreference,
+                RoadNetwork.LoadedMinTrip) == true)
+            return null;
 
         int version = nav.Doors.Version;
         var query = new NavQuery(nav.World, nav.Doors);

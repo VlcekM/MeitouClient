@@ -566,7 +566,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         var next = table.Next;
         var water = WaterCost.Of(cold);
         var path = world.Walkability is IAgentWalkability agent
-            ? agent.FindPath(next[i].Position, prev[t].Position, CombatSteering.Radius(cold), water, cold.RoadPreference)
+            ? agent.FindPath(next[i].Position, prev[t].Position, CombatSteering.Radius(cold), water, cold.EffectiveRoadPreference)
             : world.Walkability.FindPath(next[i].Position, prev[t].Position);
 
         if (path.Points.Count == 0) return false;

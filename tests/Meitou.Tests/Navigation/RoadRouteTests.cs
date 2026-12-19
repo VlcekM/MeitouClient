@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.World;
+using Meitou.Simulation;
 using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Towns;
 
@@ -68,6 +69,56 @@ public class RoadRouteTests
 
         Assert.True(path.Found);
         Assert.All(path.Points, p => Assert.InRange(p.X, -200, 200));
+    }
+
+    /// <summary>
+    /// An unreachable goal over <see cref="RoadNetwork.LoadedMinTrip"/> away on loaded ground still returns <see cref="PathResult.ShutOff"/> (and
+    /// is remembered unreachable) even when a road runs between start and goal.
+    /// </summary>
+    [Fact]
+    public void An_unreachable_goal_over_loaded_min_trip_with_a_road_between_is_shut_off()
+    {
+        var zone = new ZoneCoordinate(32, 32);
+        var (ox, oz) = WorldLayout.ZoneOrigin(zone);
+        float x0 = (float)ox, z0 = (float)oz;
+        float cz = z0 + 2000;
+        var mesh = new ZoneNavMesh
+        {
+            ZoneX = zone.X,
+            ZoneZ = zone.Y,
+            Vertices =
+            [
+                new(x0 + 200, Ground, cz - 200), new(x0 + 600, Ground, cz - 200),
+                new(x0 + 600, Ground, cz + 200), new(x0 + 200, Ground, cz + 200),
+                new(x0 + 3200, Ground, cz - 200), new(x0 + 3600, Ground, cz - 200),
+                new(x0 + 3600, Ground, cz + 200), new(x0 + 3200, Ground, cz + 200),
+            ],
+            Polygons = [[0, 1, 2, 3], [4, 5, 6, 7]],
+            Neighbours = [[-1, -1, -1, -1], [-1, -1, -1, -1]],
+            Areas = [0, 0],
+            Kept = [true, true],
+            BoundsMin = new(x0, z0),
+            BoundsMax = new(x0 + WorldLayout.ZoneSize, z0 + WorldLayout.ZoneSize),
+        };
+
+        var roadPoints = Enumerable.Range(0, 10).Select(i => new Vector3(x0 + 200 + i * 400, Ground, cz)).ToList();
+        var roads = new RoadNetwork([new RoadPath("across", 80, 1, 2, 3600, roadPoints)]);
+        var walk = new NavmeshWalkability((x, z) => Ground) { Roads = roads };
+        walk.SetWorld(NavWorld.Empty.With(mesh));
+
+        var from = new Vector3(x0 + 400, Ground, cz);
+        var to = new Vector3(x0 + 3400, Ground, cz);
+        var agent = new NavAgent { RoadPreference = 0.3f };
+
+        Assert.NotNull(roads.Route(new(from.X, from.Z), new(to.X, to.Z), agent.RoadPreference, RoadNetwork.LoadedMinTrip));
+
+        var first = walk.FindPath(from, to, agent);
+        Assert.False(first.Found);
+        Assert.True(first.Unreachable);
+
+        var remembered = walk.FindPath(from + new Vector3(10, 0, 0), to, agent);
+        Assert.False(remembered.Found);
+        Assert.True(remembered.Unreachable);
     }
 
     /// <summary>
