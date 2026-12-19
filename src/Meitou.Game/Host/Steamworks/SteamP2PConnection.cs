@@ -190,6 +190,26 @@ sealed unsafe class SteamP2PConnection : IConnection
     }
 
     /// <summary>
+    /// Sends a single unreliable datagram prefixed with <see cref="SteamMessageFraming.Unreliable"/> without blocking or consuming the reliable chunk stream.
+    /// </summary>
+    public bool TrySendUnreliable(ReadOnlySpan<byte> message)
+    {
+        if (!IsOpen || message.Length > IConnection.MaxUnreliableBytes) return false;
+
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(message.Length + 1);
+        try
+        {
+            buffer[0] = SteamMessageFraming.Unreliable;
+            message.CopyTo(buffer.AsSpan(1));
+            fixed (byte* data = buffer) return _sockets.SendUnreliable(Handle, data, message.Length + 1) == SteamSockets.ResultOk;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>
     /// Queues the chunks of <paramref name="message"/>. False when the first is refused (nothing sent); a refusal after that closes the link, since the
     /// peer would otherwise read half a message.
     /// </summary>
@@ -238,6 +258,17 @@ sealed unsafe class SteamP2PConnection : IConnection
     /// </summary>
     internal void Deliver(ReadOnlySpan<byte> chunk)
     {
+        if (chunk.Length > 0 && chunk[0] == SteamMessageFraming.Unreliable)
+        {
+            var body = chunk[1..];
+            if (body.Length <= IConnection.MaxUnreliableBytes && _inbound.Bytes <= MaxInboundBytes / 2)
+            {
+                Interlocked.Add(ref _bytesReceived, body.Length);
+                _inbound.TryWrite(body);
+            }
+            return;
+        }
+
         try
         {
             if (!_assembler.TryAdd(chunk, out var message)) return;

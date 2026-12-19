@@ -64,6 +64,16 @@ sealed class SeenCharacter
     public bool Down, Dead;
 
     /// <summary>
+    /// Whether it was threatened (an animal's alert state, <see cref="CharacterSnapshot.Threatened"/>).
+    /// </summary>
+    public bool Threatened;
+
+    /// <summary>
+    /// How many bolts were loaded in its crossbow (<see cref="CharacterSnapshot.CrossbowShots"/>).
+    /// </summary>
+    public int CrossbowShots;
+
+    /// <summary>
     /// Whether a hit reaction clip was playing: the clip's root motion moves the character while the simulation's velocity, which the blood follows,
     /// is zero.
     /// </summary>

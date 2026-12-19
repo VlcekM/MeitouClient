@@ -44,7 +44,7 @@ public sealed partial class DialogueSystem
             world.Variables.Apply(_data.Db, line.SetVariables, line.AddToVariables);
 
         var mc = Cold(world, me);
-        if (mc is not null) RunLocks(c, line, mc);
+        if (mc is not null) RunLocks(world, c, line, mc);
         if (line.Interrupt is { } interrupt)
         {
             _interrupts[me] = interrupt;
@@ -63,12 +63,13 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// The line's <c>unlocks</c> (and, with any, the conversation's root locked), <c>unlock but keep me</c> and <c>locks</c> on the speaker.
     /// </summary>
-    void RunLocks(Conversation c, DialogueNode line, CharacterCold mc)
+    void RunLocks(World world, Conversation c, DialogueNode line, CharacterCold mc)
     {
-        foreach (string d in line.Unlocks) Lock(mc, d, false);
-        if (line.Unlocks.Count > 0 && c.Root is { } root) Lock(mc, root.StringId, true);
-        foreach (string d in line.UnlockButKeepMe) Lock(mc, d, false);
-        foreach (string d in line.Locks) Lock(mc, d, true);
+        int scope = ClanScope(world, mc, Cold(world, c.Player));
+        foreach (string d in line.Unlocks) Lock(mc, scope, d, false);
+        if (line.Unlocks.Count > 0 && c.Root is { } root) Lock(mc, scope, root.StringId, true);
+        foreach (string d in line.UnlockButKeepMe) Lock(mc, scope, d, false);
+        foreach (string d in line.Locks) Lock(mc, scope, d, true);
     }
 
     /// <summary>
@@ -203,7 +204,7 @@ public sealed partial class DialogueSystem
                 _bailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
                 return true;
             case DialogueActions.LockThisDialog when mc is not null && c.Root is { } current:
-                Lock(mc, current.StringId, true);
+                Lock(mc, ClanScope(world, mc, Cold(world, target)), current.StringId, true);
                 return false;
             default:
                 return false;
@@ -311,8 +312,8 @@ public sealed partial class DialogueSystem
             // (Character::canAssignBounties, Verified).
             case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value <= 0 && Arrests is { } booker
                 && _data.Db.Find(mc.RecordId)?.GetBool("assigns bounties") == true && world.Characters.TryResolveNext(target, out int culprit):
-                // for the law faction (getLawEnforcementFaction)
-                booker.Crimes.Book(world, culprit, booker.Crimes.Factions.BookingOf(mc.Faction), me);
+                // for the speaker's faction, which Book keys through its booking faction (getLawEnforcementFaction; none: the null key)
+                booker.Crimes.Book(world, culprit, mc.Faction, me);
                 break;
             case DialogueActions.CrimeAlarm when tc is not null && mc is not null && Arrests is { } law
                 && world.Characters.TryResolveNext(me, out int alarmer) && world.Characters.TryResolveNext(target, out int alarmed):
@@ -344,13 +345,19 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// <c>DA_ASSIGN_BOUNTY</c> with an amount (<c>FUN_140853e20</c>, <b>Verified</b>): marks the target's pending crime booked, then adds the amount
-    /// to the speaker's faction's booking entry (none kept without one) and stamps the time of its last raise (<see cref="Crime.CrimeSystem.Raise"/>),
-    /// reported as a booking with the speaker as the witness (<see cref="Crime.CrimeEventKind.Booked"/>).
+    /// to the speaker's faction's booking entry and stamps the time of its last raise (<see cref="Crime.CrimeSystem.Raise"/>), reported as a booking
+    /// with the speaker as the witness (<see cref="Crime.CrimeEventKind.Booked"/>). A faction with no booking faction raises the null key's entry
+    /// (<see cref="Crime.BountyLedger.NoFaction"/>), reported as no booking.
     /// </summary>
     void AssignBounty(World world, int amount, CharacterId me, CharacterCold mc, CharacterId target, CharacterCold tc)
     {
         if (tc.Pending is { } pending) pending.Booked = true;
-        if (Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction) is not (var key and >= 0)) return;
+        int key = Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction);
+        if (key < 0)
+        {
+            Crime.CrimeSystem.Raise(world, tc, Crime.BountyLedger.NoFaction, "", amount);
+            return;
+        }
 
         var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.FactionRecord(key).Name, amount);
         if (!world.Characters.TryResolveNext(target, out int culprit)) return;
@@ -464,8 +471,7 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// <c>give item</c> (<c>FUN_140680560</c>): each listed item made and put into the target's inventory, val0 2..49 its stack count, and "Received
-    /// &lt;name&gt;" posted. What does not fit is dropped at the target's feet (engine choice; the original's add has no such case in this code). A
-    /// server's Meitou limit holds each item (<see cref="Trading.MeitouLimit"/>).
+    /// &lt;name&gt;" posted. What does not fit is dropped at the target's feet (engine choice; the original's add has no such case in this code).
     /// </summary>
     void GiveItems(World world, DialogueNode line, CharacterId target, CharacterCold tc)
     {
@@ -473,7 +479,6 @@ public sealed partial class DialogueSystem
         {
             if (_data.Items.Create(id, count is >= 2 and <= 49 ? count : 1) is not { } item) continue;
 
-            world.MeitouLimit.Admit(world, item);
             string name = item.ShownName();
             if (tc.Inventory?.Add(item) != true && Position(world, target) is { } at) world.GroundItems.Drop(item, at, 0);
             world.PostAbout(tc, $"{Loc.Tr("Received")} {name}");
@@ -540,9 +545,14 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Sets the character's lock on the dialogue (true: locked, false: unlocked).
+    /// Sets the character's lock on the dialogue (true: locked, false: unlocked) for <paramref name="scope"/> (0: the character's main lock table;
+    /// &gt; 0: that clan's lock table in <see cref="PlayerMode.FreeClans"/>).
     /// </summary>
-    static void Lock(CharacterCold cold, string dialogue, bool locked) => (cold.DialogueLocks ??= new(StringComparer.Ordinal))[dialogue] = locked;
+    static void Lock(CharacterCold cold, int scope, string dialogue, bool locked)
+    {
+        if (scope > 0) (cold.ClanDialogueLocks ??= new(ClanKeyComparer))[(scope, dialogue)] = locked;
+        else (cold.DialogueLocks ??= new(StringComparer.Ordinal))[dialogue] = locked;
+    }
 
     /// <summary>
     /// Changes the relation of factions <paramref name="a"/> and <paramref name="b"/> by the amount, posting the notice when one is the player's
@@ -802,7 +812,7 @@ public sealed partial class DialogueSystem
             ?? Pick(world, swapTalk, swap.Children, 0, walkTarget, retarget: false);
         if (picked is not { } p) return "";
 
-        StampSwapUse(world, swap, p);
+        StampSwapUse(world, me, walkTarget, swap, p);
         string template = PickText(world, p.Speaker, p.Line);
         if (!showing) return Expand(world, swapTalk, p.Line, template, me, other, depth + 1);
 
@@ -826,13 +836,14 @@ public sealed partial class DialogueSystem
     /// Stamps a chosen word-swap line and its parents (the swap, the interjection nodes and any root the walk went through) used at this game hour
     /// (<c>FUN_140675630</c>).
     /// </summary>
-    void StampSwapUse(World world, DialogueNode swap, Picked p)
+    void StampSwapUse(World world, CharacterId me, CharacterId walkTarget, DialogueNode swap, Picked p)
     {
+        int scope = ClanScope(world, Cold(world, me), Cold(world, walkTarget));
         double now = world.GameHours;
-        _lastUse[p.Line.StringId] = now;
-        _lastUse[swap.StringId] = now;
-        foreach (var node in p.Through) _lastUse[node.StringId] = now;
-        if (p.Root is { } through) _lastUse[through.StringId] = now;
+        StampUse(scope, p.Line.StringId, now);
+        StampUse(scope, swap.StringId, now);
+        foreach (var node in p.Through) StampUse(scope, node.StringId, now);
+        if (p.Root is { } through) StampUse(scope, through.StringId, now);
     }
 
     /// <summary>

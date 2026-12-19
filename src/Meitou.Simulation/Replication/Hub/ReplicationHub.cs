@@ -61,6 +61,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubChat _chat;
 
     /// <summary>
+    /// The proximity voice relay.
+    /// </summary>
+    readonly HubVoice _voice;
+
+    /// <summary>
     /// Optional dedicated operator feed of accepted messages on the tick thread.
     /// </summary>
     internal Action<ChatLine>? Published
@@ -102,7 +107,8 @@ public sealed class ReplicationHub : IDisposable
         _host = new HubHost(_settings, _replies, allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
         _chat = new HubChat(_settings, _moderation);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat);
+        _voice = new HubVoice(_settings, _moderation, _chat);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat, _voice);
         _joiner = new SeatJoiner(_settings, _replies);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
@@ -153,6 +159,7 @@ public sealed class ReplicationHub : IDisposable
         _clients.Clear();
         _replies.Dispose();
         _chat.Dispose();
+        _voice.Dispose();
     }
 
     #endregion
@@ -174,7 +181,7 @@ public sealed class ReplicationHub : IDisposable
         EnsureCollector(world);
         _inbound.Accept(_listener, _clients);
         _inbound.Receive(world, _clients);
-        _host.AnswerFeedbackSaves();
+        _host.AnswerEndedSaves();
         int sendRate = Math.Max(1, server.SendRate);
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
@@ -233,6 +240,12 @@ public sealed class ReplicationHub : IDisposable
 
         return _chat.Announce(world, _clients, text) ? HostResult.Ok : HostResult.BadText;
     }
+
+    /// <summary>
+    /// Tells the hosted game's player alone <paramref name="text"/> in the chat, as the server (what a server has to say of itself: its public
+    /// listing), on the tick thread. False while no host is seated to read it.
+    /// </summary>
+    public bool TellHost(string text) => _chat.TellHost(_clients, text);
 
     /// <summary>
     /// The players' list the host and the admins are shown (empty before the first frame).

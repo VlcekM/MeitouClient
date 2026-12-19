@@ -356,7 +356,8 @@ public sealed class FoliageGrass
     /// </summary>
     public float WindFactor { get; init; } = 1;
     /// <summary>
-    /// <c>noise scale</c> of the coverage noise (five octaves at <c>noise scale × 72</c>).
+    /// <c>noise scale</c> of the coverage noise (five octaves at <c>noise scale × 72</c>). The coverage noise fields feed only the game's overlay
+    /// rebuild, which normal play never runs: drawn grass follows the overlay file (docs/formats/foliage.md, "Overlay").
     /// </summary>
     public float NoiseScale { get; init; } = 1.5f;
     /// <summary>
@@ -368,7 +369,7 @@ public sealed class FoliageGrass
     /// </summary>
     public float BrightnessBoost { get; init; } = 3;
     /// <summary>
-    /// <c>cap</c>: listed for the coverage noise, but the game never reads it (the noise clamps to 1; docs/formats/foliage.md, "Noise").
+    /// <c>cap</c>: the coverage noise's ceiling while the game's overlay rebuild runs for this record (docs/formats/foliage.md, "Noise").
     /// </summary>
     public float Cap { get; init; } = 1;
     /// <summary>

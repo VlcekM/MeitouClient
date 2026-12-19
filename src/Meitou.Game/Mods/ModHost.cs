@@ -338,6 +338,11 @@ public sealed class ModHost
     internal ModCameraModifiers CameraModifiers => _registry.CameraModifiers;
 
     /// <summary>
+    /// Every mod's shot sound filters (docs/modding.md "Shot sounds"), in load order.
+    /// </summary>
+    internal ModShotSounds ShotSounds => _registry.ShotSounds;
+
+    /// <summary>
     /// The mods' character stats panel contributors (docs/modding.md "Stats panel content"), which the stats window calls as it builds.
     /// </summary>
     internal ModStatsExtensions StatsContent => _registry.StatsContent;

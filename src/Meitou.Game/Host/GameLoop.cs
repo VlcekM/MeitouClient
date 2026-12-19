@@ -106,9 +106,21 @@ sealed class GameLoop(GameHost host)
     bool _lowEnd;
 
     /// <summary>
-    /// The keys this run leaves as saved (--bloom).
+    /// The keys this run leaves as saved (<see cref="RunOnlySettings.Keys"/>).
     /// </summary>
     HashSet<string> _runOnly = [];
+
+    /// <summary>
+    /// The command line sets Faithful / Meitou switches for this run (<see cref="RunOnlySettings.SetsSwitches"/>): the saved quality preset is left as
+    /// saved.
+    /// </summary>
+    bool _switchesRunOnly;
+
+    /// <summary>
+    /// The saved look (<see cref="UserConfig.FaithfulLook"/>), Given when <c>--meitou</c> / <c>--faithful</c> chose this run's
+    /// (<see cref="ApplyCommandLineLook"/>): written back in its place.
+    /// </summary>
+    (bool? Look, bool Given) _savedLook;
 
     // The cinematic camera and the squad tour; while either holds the drawn camera the rig's state is not applied.
     /// <summary>
@@ -251,6 +263,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool _frameGenTried;
     /// <summary>
+    /// The window got the focus back: the next frame goes out without AMD's frame generation, which restarts its frame pacing.
+    /// </summary>
+    bool _frameGenPacingRestart;
+    /// <summary>
     /// The headless run's backbuffer.
     /// </summary>
     GpuTexture? _headlessTarget;
@@ -334,6 +350,7 @@ sealed class GameLoop(GameHost host)
         SettingsLink.ApplyUserConfig(host, host.Player);
         ApplySavedGraphics();
         if (!PrecompileActiveShaders()) return 0;
+        if (!BeginWorldWarm()) return 0;
         host.AgentChannel.SettingsPanel = _panel;
         host.AgentChannel.InitControl();
         SetUpCameraFlights();
@@ -511,7 +528,6 @@ sealed class GameLoop(GameHost host)
             }
             host.BootHost.Boot(_display, interactive: true);
             host.Sound.AttachAudio();
-            host.Transitions.BeginWarm();
             return null;
         }
         catch (LoadingHost.LoadingCancelledException)
@@ -523,23 +539,55 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Precompiles the active settings' cold terrain SPIR-V shaders on workers while pumping the loading screen, then draws one loading frame before
-    /// the first world frame runs so the screen is on "the view" with fresh events. Returns false when the window closed during loading.
+    /// Precompiles the active settings' cold SPIR-V shaders (terrain, sky, GI, traced sun, lamps and post-processing) in parallel on workers while
+    /// pumping the loading screen with live compilation progress. Returns false when the window closed during loading.
     /// </summary>
     bool PrecompileActiveShaders()
     {
         try
         {
-            if (host.Gpu?.Terrain is { } terrain)
+            if (host.Gpu is { } gpu)
             {
-                bool trails = Rendering.Terrain.TerrainTrails.Enabled && host.Gpu.Trails is not null;
-                bool reliefTargets = Rendering.Terrain.TerrainLateColour.Enabled && terrain.ReliefPassWanted;
-                var work = Task.Run(() => terrain.PrecompileActive(host.Render, trails, reliefTargets));
-                if (host.Loader.DrawsLoadingFrames) host.Loader.AwaitLoading(work);
-                else work.GetAwaiter().GetResult();
+                if (host.Loader.DrawsLoadingFrames) host.Loader.LoadingStep("shaders");
+                int compiled = 0, total = 0;
+                var work = Task.Run(() => WorldShaderPrecompile.PrecompileActive(_display.Context, gpu, host.Render, (done, count) =>
+                {
+                    Volatile.Write(ref compiled, done);
+                    Volatile.Write(ref total, count);
+                }));
+                if (host.Loader.DrawsLoadingFrames)
+                {
+                    host.Loader.AwaitLoading(work, () =>
+                    {
+                        int count = Volatile.Read(ref total);
+                        if (count > 0) host.Loader.Screen?.Report(Volatile.Read(ref compiled) / (double)count, null);
+                    });
+                }
+                else
+                {
+                    work.GetAwaiter().GetResult();
+                }
             }
 
             return !host.Loader.DrawsLoadingFrames || host.Loader.LoadingFrame();
+        }
+        catch (LoadingHost.LoadingCancelledException)
+        {
+            Console.WriteLine("loading   cancelled: the window was closed");
+            host.Loader.EndLoadingScreen();
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Starts the view warm-up under the loading screen once saved graphics and active shaders are ready. Returns false when the window closed.
+    /// </summary>
+    bool BeginWorldWarm()
+    {
+        try
+        {
+            host.Transitions.BeginWarm();
+            return true;
         }
         catch (LoadingHost.LoadingCancelledException)
         {
@@ -585,7 +633,8 @@ sealed class GameLoop(GameHost host)
         _meitou = new MeitouToggle(_switches);
         _lowEnd = Environment.GetCommandLineArgs().Contains("--low-end") || host.GameOptions.BenchmarkBaseline
             || host.GameOptions.Benchmark is not null;
-        _runOnly = RunOnlySettings.Keys();
+        _runOnly = RunOnlySettings.Keys(_switches);
+        _switchesRunOnly = RunOnlySettings.SetsSwitches(_switches);
         if (_overlay is null) return;
         var values = WorldFrame.CreateSettingsPanel(_overlay, host.Gpu, host.Render,
             getHour: () => (float)host.Session.Clock.HourOfDay,
@@ -631,42 +680,59 @@ sealed class GameLoop(GameHost host)
     };
 
     /// <summary>
-    /// The saved sliders, the look the command line chose, then the saved switches and preset (unless the command line chose them).
+    /// The saved sliders, the look the command line chose, then the saved switches and preset.
     /// </summary>
     void ApplySavedGraphics()
     {
         var args = Environment.GetCommandLineArgs();
         if (_panel is not null && !_lowEnd)
             foreach (var slider in _panel.Sliders)
-                // the saved one was applied before the boot (Program)
-                if (!_runOnly.Contains(slider.Label) && host.Config.Graphics.TryGetValue(slider.Label, out float v)
+                // the saved one was applied before the boot (Program); the technique choices set switches, so they come after the switches below,
+                // and not at all when the command line chose the look (a saved GTAO choice would turn --faithful's occlusion back on)
+                if (!_runOnly.Contains(slider.Label) && !WorldFrame.ChoiceSliders.Contains(slider.Label)
+                        && host.Config.Graphics.TryGetValue(slider.Label, out float v)
                         && !(host.WorldOptions.Post.Upscale.Explicit && WorldFrame.UpscalerSliders.Contains(slider.Label))
                         && !TextureQualityOverridden(slider.Label, args))
                     slider.Set(Math.Clamp(v, slider.Min, slider.Max));
-        // The look as the command line chose it: Faithful or Meitou for "all", else read from the switches (not saved).
-        if (CommandLineLook() is var (given, faithfulLook) && given) host.Config.FaithfulLook = faithfulLook;
-        // The switches as saved, then the saved preset (one the launcher chose), unless the command line chose them (--meitou / --faithful):
-        // switches it moved would read as another preset.
-        if (_panel is not null && !_lowEnd && !Environment.GetCommandLineArgs().Any(a => a is "--meitou" or "--faithful"))
-        {
-            foreach (var toggle in _panel.Toggles)
-                if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))
-                        && host.Config.Graphics.TryGetValue(SwitchKey(toggle.Label), out float v) && (v >= 0.5f) != toggle.Get())
-                    toggle.Set(v >= 0.5f);
-
-            // The technique choices after the switches they stand for: the launcher writes the choice alone, and it wins (a file of switches only
-            // keeps them).
-            foreach (var choice in _panel.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label)))
-            {
-                if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
-                    choice.Set(Math.Clamp(c, choice.Min, choice.Max));
-            }
-
-            _panel.Tiers.ApplySavedPreset();
-        }
+        ApplyCommandLineLook();
+        if (_panel is not null && !_lowEnd) ApplySavedSwitches();
         if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
         if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
         if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
+    }
+
+    /// <summary>
+    /// The look as the command line chose it: Faithful or Meitou for "all", else read from the switches; the saved look stays saved
+    /// (<see cref="SaveSettings"/>).
+    /// </summary>
+    void ApplyCommandLineLook()
+    {
+        if (CommandLineLook() is not (true, var faithfulLook)) return;
+
+        _savedLook = (host.Config.FaithfulLook, true);
+        host.Config.FaithfulLook = faithfulLook;
+    }
+
+    /// <summary>
+    /// The switches as saved but those the command line sets (<see cref="RunOnlySettings.Keys"/>), then the saved preset (one the launcher chose)
+    /// unless <c>--meitou</c> / <c>--faithful</c> chose switches: it would move them.
+    /// </summary>
+    void ApplySavedSwitches()
+    {
+        foreach (var toggle in _panel!.Toggles)
+            if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))
+                    && host.Config.Graphics.TryGetValue(SwitchKey(toggle.Label), out float v) && (v >= 0.5f) != toggle.Get())
+                toggle.Set(v >= 0.5f);
+
+        // The technique choices after the switches they stand for: the launcher writes the choice alone, and it wins (a file of switches only
+        // keeps them).
+        foreach (var choice in _panel.Sliders.Where(s => WorldFrame.ChoiceSliders.Contains(s.Label) && !_runOnly.Contains(s.Label)))
+        {
+            if (host.Config.Graphics.TryGetValue(choice.Label, out float c) && MathF.Round(c) != MathF.Round(choice.Get()))
+                choice.Set(Math.Clamp(c, choice.Min, choice.Max));
+        }
+
+        if (!RunOnlySettings.SwitchesOnCommandLine(Environment.GetCommandLineArgs())) _panel.Tiers.ApplySavedPreset();
     }
 
     /// <summary>
@@ -792,6 +858,7 @@ sealed class GameLoop(GameHost host)
         host.Player.ScreenAction += OnScreenAction;
         if (_window is not null) _window.FocusChanged += focused =>
         {
+            if (focused && !_windowFocused) _frameGenPacingRestart = true;
             _windowFocused = focused;
             if (!focused)
             {
@@ -1982,7 +2049,11 @@ sealed class GameLoop(GameHost host)
         bool frameGenWanted = _frameGenerationLoaded != FrameGenerationMethod.Off
             && !host.Transitions.Covered && !host.Transitions.TitleHidesWorld && !host.ScreenshotRequested && !host.FeedbackCapture.FeedbackShotRequested && takeFile is null
             && !_photo.WorldMarksShown;   // photo mode's marks and gizmos follow the real frames only (PhotoMode.WorldMarksShown)
-        _frameGen?.BeginFrame(frameGenWanted, size.X, size.Y);
+
+        // Back from another window, one frame without AMD's frame generation restarts its pacing (docs/render-post.md, "Frame generation").
+        bool pacingRestart = _frameGenPacingRestart && _frameGen is FrameGeneration;
+        _frameGenPacingRestart = false;
+        _frameGen?.BeginFrame(frameGenWanted && !pacingRestart, size.X, size.Y);
         host.Gpu.Post!.FrameGen = _frameGen;
         // The interface draws into a transparent layer of its own, laid over the backbuffer just before the present.
         _uiLayer ??= new UiLayer(_display.Context);
@@ -2013,7 +2084,11 @@ sealed class GameLoop(GameHost host)
         if (sceneLoading && host.Transitions.SkyArrival is { AtStars: true })
             WorldFrame.DrawLoadingSky(host.Gpu, host.Scene, host.Camera, size.X, size.Y, host.Transitions.PresentationHour ?? 0, (float)host.AnimSeconds,
                 host.WorldOptions.FogDistance);
-        else if (host.Transitions.TitleHidesWorld) ClearBackbuffer(size);
+        else if (host.Transitions.TitleHidesWorld)
+        {
+            ClearBackbuffer(size);
+            host.FrameRunner.DrawTitleStage(size.X, size.Y);
+        }
         else if (!sceneLoading || host.Transitions.SkyArrival is not null)
         {
             // The duel's laps and recorded flights replay exactly, and the play benchmark is deterministic from its save: their ticks stay in step
@@ -2080,7 +2155,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The markers, the steering, the HUD (or the speech alone with the interface hidden), and the sandbox's and the battle's own panels.
+    /// The markers, the steering, the HUD (or what stays visible with the interface hidden), and the sandbox's and the battle's own panels.
     /// </summary>
     void DrawHud(Vector2D<int> size, bool ui, bool covered, bool take)
     {
@@ -2093,7 +2168,7 @@ sealed class GameLoop(GameHost host)
         host.Player.MoveMarker.FadeMarker();
         if (ui && _overlay is not null && !host.GameOptions.NoPopulation) host.Player.Draw(_overlay, size.X, size.Y);
         else if (host.AgentChannel.InterfaceHidden && !_cinema.Clean && !take && !covered && _overlay is not null && !host.GameOptions.NoPopulation)
-            host.Player.DrawSpeechOnly(_overlay, size.X, size.Y);
+            host.Player.DrawSpeechOnly(_overlay, size.X, size.Y, speech: _photo.Active);
         if (ui && _overlay is not null && host.Sandbox.IsSandbox) host.Sandbox.DrawSandbox(_overlay, size.X, size.Y);
         if (ui && _overlay is not null && host.Battle.IsBattle) host.Battle.DrawBattleCounter(_overlay, size.X, size.Y);
         StageClock.UiPart(StageClock.UiHud);
@@ -2376,7 +2451,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Saves a picture as the next screenshot in the install's <c>_screens</c> folder.
+    /// Saves a picture to the next screenshot path (<see cref="GameScreenshots.Next"/>).
     /// </summary>
     void SaveScreenshot(GpuContext context, GpuTexture picture, int width, int height, bool topDown = false)
     {
@@ -2600,7 +2675,8 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The settings into meitou.user.json; the command line's window and vsync overrides alone stay this run's.
+    /// The settings into meitou.user.json; the command line's window and vsync overrides, and the keys and look it sets for one run
+    /// (<see cref="_runOnly"/>, <see cref="_savedLook"/>), stay this run's.
     /// </summary>
     void SaveSettings()
     {
@@ -2625,13 +2701,30 @@ sealed class GameLoop(GameHost host)
                     host.Config.Graphics[SwitchKey(toggle.Label)] = toggle.Get() ? 1 : 0;
             }
 
-            _panel.Tiers.SavePreset();
+            if (!_switchesRunOnly) _panel.Tiers.SavePreset();
         }
         host.Config.Bindings = host.Session.Bindings.ToDictionary();
         host.Config.ModBindings = host.Session.Bindings.ModChanges(host.Config.ModBindings);
         if (!host.GameOptions.LowEnd || host.Player.UiMode != Data.Ui.UiMode.Faithful)
             host.Config.UiMode = host.Player.UiMode;   // --low-end's Faithful UI is for the run
+        SaveConfig();
+    }
+
+    /// <summary>
+    /// Writes meitou.user.json with the saved look in place of the one the command line chose for this run (<see cref="_savedLook"/>).
+    /// </summary>
+    void SaveConfig()
+    {
+        if (!_savedLook.Given)
+        {
+            host.Config.Save();
+            return;
+        }
+
+        bool? runLook = host.Config.FaithfulLook;
+        host.Config.FaithfulLook = _savedLook.Look;
         host.Config.Save();
+        host.Config.FaithfulLook = runLook;
     }
 
     /// <summary>

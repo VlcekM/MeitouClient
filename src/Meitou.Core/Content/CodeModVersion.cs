@@ -26,6 +26,17 @@ public readonly record struct CodeModVersion(int Major, int Minor, int Patch) : 
     public bool IsPrerelease => Prerelease.Length > 0;
 
     /// <summary>
+    /// <paramref name="text"/> as a version (<see cref="TryParse"/>); null when null or not one.
+    /// </summary>
+    public static CodeModVersion? ParseOrNull(string? text) => text is not null && TryParse(text, out var version) ? version : null;
+
+    /// <summary>
+    /// A game build's tag (<c>v0.33.0</c>, <c>v0.33.0-nightly.20261216</c>) as the version <c>gameVersion</c> ranges are checked against; null for
+    /// none or one that is not a version (a build without a tag passes every range).
+    /// </summary>
+    public static CodeModVersion? OfTag(string? tag) => ParseOrNull(tag?.TrimStart('v'));
+
+    /// <summary>
     /// Parses a SemVer 2.0.0 version (<c>1.2.3</c>, <c>1.2.3-beta.1</c>, <c>1.2.3+abc</c>); false when <paramref name="text"/> is not one.
     /// </summary>
     public static bool TryParse(string text, out CodeModVersion version)

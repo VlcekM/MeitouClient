@@ -147,6 +147,11 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion InventorySlotDisabled { get; }
 
     /// <summary>
+    /// Vanilla biome banner underline (<c>Kenshi_WhiteLine2</c>, <c>429, 300, 291, 8</c>).
+    /// </summary>
+    public AtlasRegion BiomeLine { get; }
+
+    /// <summary>
     /// Message banner skin (<c>MessageSkin</c>, <c>761, 251, 170, 70</c>).
     /// </summary>
     public AtlasRegion MessageBanner { get; }
@@ -358,6 +363,7 @@ internal sealed class MeitouAtlas : IDisposable
         ButtonPressed = Region(w, h, 741, 766, 118, 45);
         InventorySlot = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "normal", default);
         InventorySlotDisabled = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "disabled", default);
+        BiomeLine = SkinBoundsRegion(resources, w, h, "Kenshi_WhiteLine2", "normal", new(429, 300, 291, 8));
         MessageBanner = Region(w, h, 761, 251, 170, 70);
         CloseNormal = Region(w, h, 697, 542, 31, 32);
         CloseHover = Region(w, h, 733, 542, 31, 32);
@@ -522,6 +528,33 @@ internal sealed class MeitouAtlas : IDisposable
                 if (part.States.TryGetValue("normal", out var r) && r.Width > 0 && r.Height > 0)
                     return Region(atlasW, atlasH, r.X, r.Y, r.Width, r.Height);
             }
+        }
+
+        return Region(atlasW, atlasH, fallback.X, fallback.Y, fallback.Width, fallback.Height);
+    }
+
+    /// <summary>
+    /// Reads the union rectangle of all parts of <paramref name="skinName"/> in <paramref name="state"/> (for multi-part strips such as
+    /// <c>Kenshi_WhiteLine2</c>), falling back to <paramref name="fallback"/> when absent.
+    /// </summary>
+    static AtlasRegion SkinBoundsRegion(MyGuiResources resources, float atlasW, float atlasH, string skinName, string state, UiRect fallback)
+    {
+        if (resources.Skins.TryGetValue(skinName, out var skin))
+        {
+            float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+            foreach (var part in skin.Parts)
+            {
+                if (!part.States.TryGetValue(state, out var r) && !part.States.TryGetValue("normal", out r)) continue;
+                if (r.Width <= 0 || r.Height <= 0) continue;
+
+                minX = MathF.Min(minX, r.X);
+                minY = MathF.Min(minY, r.Y);
+                maxX = MathF.Max(maxX, r.X + r.Width);
+                maxY = MathF.Max(maxY, r.Y + r.Height);
+            }
+
+            if (maxX > minX && maxY > minY) return Region(atlasW, atlasH, minX, minY, maxX - minX, maxY - minY);
         }
 
         return Region(atlasW, atlasH, fallback.X, fallback.Y, fallback.Width, fallback.Height);

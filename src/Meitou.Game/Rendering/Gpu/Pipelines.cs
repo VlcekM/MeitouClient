@@ -59,15 +59,31 @@ public readonly record struct AttachmentFormats(InternalFormat Colour, InternalF
     InternalFormat Extra = InternalFormat.None, InternalFormat Extra2 = InternalFormat.None)
 {
     /// <summary>
-    /// The rendering's colour attachments: the main one, <see cref="Extra"/> and <see cref="Extra2"/> (location 2, only after <see cref="Extra"/>).
+    /// A fourth colour attachment (location 3; the lamps' linear light, <c>PostProcess.LampLightTarget</c>), written only by programs whose fragment
+    /// shader declares that output.
     /// </summary>
-    public uint ColourCount => Colour == InternalFormat.None
+    public InternalFormat Extra3 { get; init; }
+
+    /// <summary>
+    /// The rendering's colour attachments: the main one, <see cref="Extra"/> and <see cref="Extra2"/> (location 2, only after <see cref="Extra"/>),
+    /// then <see cref="Extra3"/> (<see cref="CountOf"/>).
+    /// </summary>
+    public uint ColourCount => CountOf(Colour != InternalFormat.None, Extra != InternalFormat.None, Extra2 != InternalFormat.None,
+        Extra3 != InternalFormat.None);
+
+    /// <summary>
+    /// How many colour attachments a rendering has: none without the main one; up to the third only as far as they follow each other; all four
+    /// with the fourth, whatever is missing before it bound as none (what is written to it is dropped).
+    /// </summary>
+    internal static uint CountOf(bool colour, bool extra, bool extra2, bool extra3) => !colour
         ? 0u
-        : Extra == InternalFormat.None
-            ? 1u
-            : Extra2 == InternalFormat.None
-                ? 2u
-                : 3u;
+        : extra3
+            ? 4u
+            : !extra
+                ? 1u
+                : !extra2
+                    ? 2u
+                    : 3u;
 }
 
 /// <summary>
@@ -137,7 +153,17 @@ public static unsafe class PipelineFactory
     public static Pipeline CreateGraphics(VulkanDevice device, ShaderModule vertex, ShaderModule fragment, PipelineLayout layout,
         ReadOnlySpan<VertexInput> inputs, PrimitiveType topology, AttachmentFormats targets, BlendState blendState,
         ColorMask colourMask, PolygonKind polygon, bool alphaToCoverage, bool depthClamp, ColorMask extraMask = 0,
-        ShaderModule tessControl = default, ShaderModule tessEvaluation = default, ColorMask extra2Mask = 0, bool fullRate = false)
+        ShaderModule tessControl = default, ShaderModule tessEvaluation = default, ColorMask extra2Mask = 0, bool fullRate = false) =>
+        CreateGraphics(device, vertex, fragment, layout, inputs, topology, targets, blendState, colourMask, polygon, alphaToCoverage, depthClamp,
+            extraMask, tessControl, tessEvaluation, extra2Mask, fullRate, 0);
+
+    /// <summary>
+    /// Creates a graphics pipeline that also writes <paramref name="extra3Mask"/> of the fourth colour attachment (<see cref="AttachmentFormats.Extra3"/>).
+    /// </summary>
+    public static Pipeline CreateGraphics(VulkanDevice device, ShaderModule vertex, ShaderModule fragment, PipelineLayout layout,
+        ReadOnlySpan<VertexInput> inputs, PrimitiveType topology, AttachmentFormats targets, BlendState blendState,
+        ColorMask colourMask, PolygonKind polygon, bool alphaToCoverage, bool depthClamp, ColorMask extraMask,
+        ShaderModule tessControl, ShaderModule tessEvaluation, ColorMask extra2Mask, bool fullRate, ColorMask extra3Mask)
     {
         var entry = "main"u8;
         int n = inputs.Length;
@@ -159,17 +185,18 @@ public static unsafe class PipelineFactory
         var raster = RasterizationState(device, depthClamp, polygon);
         var multisample = MultisampleState(targets, alphaToCoverage);
         var depthStencil = new PipelineDepthStencilStateCreateInfo { SType = StructureType.PipelineDepthStencilStateCreateInfo };
-        var attachments = stackalloc PipelineColorBlendAttachmentState[3];
-        uint colourCount = FillBlendAttachments(device, blendState, colourMask, extraMask, extra2Mask, targets, attachments);
+        var attachments = stackalloc PipelineColorBlendAttachmentState[4];
+        uint colourCount = FillBlendAttachments(device, blendState, colourMask, (extraMask, extra2Mask, extra3Mask), targets, attachments);
         var blend = ColourBlendState(colourCount, attachments);
         fixed (DynamicState* dynamics = Dynamic)
         {
             var dynamic = DynamicStateInfo(dynamics);
-            var colourFormats = stackalloc Format[3]
+            var colourFormats = stackalloc Format[4]
             {
                 GlConventions.VkFormatOrUndefined(targets.Colour),
                 GlConventions.VkFormatOrUndefined(targets.Extra),
                 GlConventions.VkFormatOrUndefined(targets.Extra2),
+                GlConventions.VkFormatOrUndefined(targets.Extra3),
             };
             var rendering = RenderingInfo(targets, colourCount, colourFormats);
             var rate = ShadingRateState(fullRate);
@@ -209,6 +236,7 @@ public static unsafe class PipelineFactory
                 };
                 var result = device.Vk.CreateGraphicsPipelines(device.Device, device.PipelineCache, 1, &info, null, out var pipeline);
                 VulkanException.Check(result, "vkCreateGraphicsPipelines");
+                Shaders.ShaderWork.CountPipeline();
                 return pipeline;
             }
         }
@@ -274,8 +302,8 @@ public static unsafe class PipelineFactory
     /// <summary>
     /// Fills the colour attachments' blend state (the extra attachment is never blended) and returns the colour attachment count.
     /// </summary>
-    static uint FillBlendAttachments(VulkanDevice device, BlendState blendState, ColorMask colourMask, ColorMask extraMask, ColorMask extra2Mask,
-        AttachmentFormats targets, PipelineColorBlendAttachmentState* attachments)
+    static uint FillBlendAttachments(VulkanDevice device, BlendState blendState, ColorMask colourMask,
+        (ColorMask Extra, ColorMask Extra2, ColorMask Extra3) masks, AttachmentFormats targets, PipelineColorBlendAttachmentState* attachments)
     {
         attachments[0] = new PipelineColorBlendAttachmentState
         {
@@ -289,14 +317,16 @@ public static unsafe class PipelineFactory
             ColorWriteMask = GlConventions.VkColorMask(colourMask),
         };
 
-        // The extra attachment (location 1) is never blended: written by the programs that declare it (extraMask), else left as it is.
-        attachments[1] = new PipelineColorBlendAttachmentState { BlendEnable = false, ColorWriteMask = GlConventions.VkColorMask(extraMask) };
-        attachments[2] = new PipelineColorBlendAttachmentState { BlendEnable = false, ColorWriteMask = GlConventions.VkColorMask(extra2Mask) };
+        // The extra attachments (locations 1 to 3) are never blended: written by the programs that declare them (the masks), else left as they are.
+        attachments[1] = new PipelineColorBlendAttachmentState { BlendEnable = false, ColorWriteMask = GlConventions.VkColorMask(masks.Extra) };
+        attachments[2] = new PipelineColorBlendAttachmentState { BlendEnable = false, ColorWriteMask = GlConventions.VkColorMask(masks.Extra2) };
+        attachments[3] = new PipelineColorBlendAttachmentState { BlendEnable = false, ColorWriteMask = GlConventions.VkColorMask(masks.Extra3) };
         uint colourCount = targets.ColourCount;
         if (colourCount >= 2 && blendState.Enable && !device.IndependentBlend)
         {
-            attachments[1] = attachments[0] with { ColorWriteMask = GlConventions.VkColorMask(extraMask) };
-            attachments[2] = attachments[0] with { ColorWriteMask = GlConventions.VkColorMask(extra2Mask) };
+            attachments[1] = attachments[0] with { ColorWriteMask = GlConventions.VkColorMask(masks.Extra) };
+            attachments[2] = attachments[0] with { ColorWriteMask = GlConventions.VkColorMask(masks.Extra2) };
+            attachments[3] = attachments[0] with { ColorWriteMask = GlConventions.VkColorMask(masks.Extra3) };
         }
 
         return colourCount;
@@ -429,6 +459,7 @@ public static unsafe class PipelineFactory
             };
             var result = device.Vk.CreateComputePipelines(device.Device, device.PipelineCache, 1, &info, null, out var pipeline);
             VulkanException.Check(result, "vkCreateComputePipelines");
+            Shaders.ShaderWork.CountPipeline();
             return pipeline;
         }
     }
@@ -623,13 +654,14 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         var fragmentModule = fragment.Handle != 0 ? fragment : p.FragmentModule;
         var extraMask = p.FragmentReflection?.Outputs.Any(o => o.Location == 1) == true ? DrawState.Rgba : ColorMask.None;
         var extra2Mask = p.FragmentReflection?.Outputs.Any(o => o.Location == 2) == true ? DrawState.Rgba : ColorMask.None;
+        var extra3Mask = p.FragmentReflection?.Outputs.Any(o => o.Location == 3) == true ? DrawState.Rgba : ColorMask.None;
         LogCreation(d, p);
         Pipeline handle;
         using (var making = _faults.Enter(d.Name, p.Name))
         {
             handle = PipelineFactory.CreateGraphics(_device, p.VertexModule, fragmentModule, p.Layout, d.Vertex.Inputs, d.Topology, d.Targets,
                 d.Blend, d.ColourMask, d.Polygon, d.AlphaToCoverage, d.DepthClamp, extraMask, p.TessControlModule, p.TessEvaluationModule,
-                extra2Mask, fullRate: p.FragmentDiscards);
+                extra2Mask, p.FragmentDiscards, extra3Mask);
             making.Made();
         }
 

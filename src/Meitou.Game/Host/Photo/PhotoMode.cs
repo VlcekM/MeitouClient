@@ -1373,27 +1373,15 @@ sealed class PhotoMode
     }
 
     /// <summary>
-    /// The folder pictures go to when no file is named: the Pictures folder's Meitou folder.
+    /// The folder pictures go to when no file is named: the OS Pictures folder's Meitou folder (<see cref="GameScreenshots.PicturesFolder"/>).
     /// </summary>
-    static string PicturesFolder()
-    {
-        string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-        if (pictures.Length == 0) pictures = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pictures");
-        return Path.Combine(pictures, "Meitou");
-    }
+    static string PicturesFolder() => GameScreenshots.PicturesFolder() ?? Path.Combine("Pictures", "Meitou");
 
     /// <summary>
     /// Where a picture goes when no file is named: <see cref="PicturesFolder"/>, named by the local time; a second picture within the same second
     /// takes " (2)", " (3)"... rather than replacing the first.
     /// </summary>
-    static string DefaultPath()
-    {
-        string folder = PicturesFolder();
-        string stamp = $"Meitou {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
-        string path = Path.Combine(folder, stamp + ".png");
-        for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"{stamp} ({n}).png");
-        return path;
-    }
+    static string DefaultPath() => GameScreenshots.TimestampedPath(PicturesFolder());
 
     #endregion
 

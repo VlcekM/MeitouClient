@@ -857,8 +857,9 @@ public sealed class ResourceField
     }
 
     /// <summary>
-    /// The farm's crop match C = <c>arid</c> x the arid coverage + <c>green</c> x green + <c>swamp</c> x swamp; 1 when the farm stands inside a
-    /// building (<b>Verified</b>, <c>FUN_1400dfe10</c>: only its isIndoors handle (slot 59) decides, not the farm's fertility effect 0).
+    /// The farm's crop match C = <c>arid</c> x the arid coverage + <c>green</c> x green + <c>swamp</c> x swamp; 1 when the farm stands in or on a
+    /// building, an open roof included (<b>Verified</b>, <c>FUN_1400dfe10</c>: only its isIndoors handle (slot 59) decides, not the farm's
+    /// fertility effect 0 nor its outside byte).
     /// </summary>
     public float CropMatch(FarmData farm, float x, float z, bool indoors)
     {

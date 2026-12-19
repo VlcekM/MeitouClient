@@ -166,6 +166,7 @@ Used as packages (not copied into this repository); each is distributed under it
 | Markdig 1.4.2 | `launcher/Meitou.Launcher` (news posts) | BSD-2-Clause |
 | NVorbis 0.10.5 | `src/Meitou.Data`, `src/Meitou.Game/Audio`, `launcher/Meitou.Launcher` (news video sound) | MIT |
 | Silk.NET.OpenAL.Soft.Native 1.23.1 (ships OpenAL Soft: `soft_oal.dll`, `libopenal.so`, `libopenal.dylib`) | `src/Meitou.Game/Audio`, `launcher/Meitou.Launcher` (news video sound; a separate library, loaded at run time) | LGPL-2.1-or-later (OpenAL Soft) |
+| Concentus 2.2.3 (pure-managed C# Opus codec) | `src/Meitou.Game/Audio`, `src/Meitou.Game/Multiplayer` (multiplayer proximity voice chat) | BSD-3-Clause |
 | Lib.Harmony 3.0.0-rc.7 (ships `0Harmony.dll` with MonoMod and Mono.Cecil merged in; notices under [Harmony](#harmony)) | `src/Meitou.Game` (Mods/; code mods patch the game through it) | MIT |
 | LiteNetLib 2.1.5 | `src/Meitou.Simulation/Replication/Transport` (the UDP replication transport: reliable-ordered channels, fragmentation, MTU discovery, keep-alive over UDP) | MIT. Copyright (c) 2025 Ruslan Pyrch |
 | BepuPhysics, BepuUtilities 2.4.0 | `src/Meitou.Simulation` (ragdoll physics); also in the code-mod reference package `Meitou.References`, with the licence text in its `licenses/Apache-2.0.txt` | Apache-2.0 |

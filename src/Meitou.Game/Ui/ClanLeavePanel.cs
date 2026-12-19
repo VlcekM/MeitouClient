@@ -25,6 +25,11 @@ sealed class ClanLeavePanel(PlayerInterface player)
     int _faction = -1;
 
     /// <summary>
+    /// The invitation being accepted when open in accept mode; null when open in leave mode.
+    /// </summary>
+    ClanInvite? _accepting;
+
+    /// <summary>
     /// The characters currently ticked to leave with the viewer.
     /// </summary>
     readonly HashSet<CharacterId> _picked = [];
@@ -50,25 +55,55 @@ sealed class ClanLeavePanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the picker is open for <paramref name="snapshot"/>; closes itself if the viewer can no longer leave or changed faction.
+    /// Whether the picker is open for <paramref name="snapshot"/>; closes itself if the viewer can no longer leave/accept or changed faction.
     /// </summary>
     internal bool IsActive(WorldSnapshot snapshot)
     {
         if (!_active) return false;
-        if (CanLeave(snapshot) && snapshot.Viewer.Faction == _faction) return true;
+        if (snapshot.Viewer.Faction != _faction || snapshot.Viewer.Mode != PlayerMode.FreeClans || snapshot.Viewer.SeatId == 0)
+        {
+            Close();
+            return false;
+        }
+
+        if (_accepting is { } invite)
+        {
+            if (snapshot.Viewer.Invites.Any(i => i.From == invite.From && i.Faction == invite.Faction && i.Expires > snapshot.Tick)) return true;
+
+            Close();
+            return false;
+        }
+
+        if (CanLeave(snapshot)) return true;
 
         Close();
         return false;
     }
 
     /// <summary>
-    /// Opens the picker for <paramref name="snapshot"/>, pre-picking delegated squads (or the viewer's selection).
+    /// Opens the picker in leave mode for <paramref name="snapshot"/>, pre-picking delegated squads (or the viewer's selection).
     /// </summary>
     internal void Open(WorldSnapshot snapshot)
     {
         if (!CanLeave(snapshot)) return;
 
         _active = true;
+        _accepting = null;
+        _faction = snapshot.Viewer.Faction;
+        Search = "";
+        PickDefaults(snapshot);
+    }
+
+    /// <summary>
+    /// Opens the picker in accept mode for <paramref name="invite"/>, pre-picking delegated squads (or the viewer's selection) up to the target
+    /// faction's available room.
+    /// </summary>
+    internal void OpenAccept(WorldSnapshot snapshot, ClanInvite invite)
+    {
+        if (snapshot.Viewer.Mode != PlayerMode.FreeClans || snapshot.Viewer.SeatId == 0) return;
+
+        _active = true;
+        _accepting = invite;
         _faction = snapshot.Viewer.Faction;
         Search = "";
         PickDefaults(snapshot);
@@ -80,6 +115,7 @@ sealed class ClanLeavePanel(PlayerInterface player)
     internal void Close()
     {
         _active = false;
+        _accepting = null;
         _faction = -1;
         _picked.Clear();
         Search = "";
@@ -90,12 +126,14 @@ sealed class ClanLeavePanel(PlayerInterface player)
     #region Layout
 
     /// <summary>
-    /// Left-column lines: new clan name box, Confirm leave / Cancel buttons, and the character count summary.
+    /// Left-column lines: new clan name box (leave mode) or target room preview (accept mode), Confirm / Cancel buttons, and character count summary.
     /// </summary>
     internal List<PlayerInterface.HudLine> LeftLines(WorldSnapshot snapshot, string prefix, out int nameLine)
     {
         var context = BuildContext(snapshot);
         PrunePicked(context);
+
+        if (_accepting is { } invite) return AcceptLeftLines(snapshot, invite, context, prefix, out nameLine);
 
         var lines = new List<PlayerInterface.HudLine>
         {
@@ -109,13 +147,53 @@ sealed class ClanLeavePanel(PlayerInterface player)
             Tooltip: Loc.Tr("Leave this faction with the picked characters and found your new clan.")));
         lines.Add(new(ClanSection.BoxLabel, Loc.Tr("Cancel"), Action: prefix + "leave:cancel", ButtonWidth: ClanSection.ButtonShare));
 
+        AddCountLines(lines, context, prefix, accepting: false);
+        return lines;
+    }
+
+    /// <summary>
+    /// Left-column lines in accept mode: target faction name, live head/squad room preview, Confirm join / Cancel, and taking count.
+    /// </summary>
+    List<PlayerInterface.HudLine> AcceptLeftLines(WorldSnapshot snapshot, ClanInvite invite, LeaveContext context, string prefix, out int nameLine)
+    {
+        nameLine = -1;
+        var target = snapshot.HumanFactions.FirstOrDefault(hf => hf.Index == invite.Faction);
+        int cap = player.SquadWindows.FactionHeadCap(snapshot, invite.Faction, extraMembers: 1);
+        int maxSquads = player.SquadWindows.MaxSquadsCap(snapshot);
+        string room = target.CappedHeads.ToString(CultureInfo.InvariantCulture) + " / " + cap.ToString(CultureInfo.InvariantCulture);
+        string squads = target.SquadCount.ToString(CultureInfo.InvariantCulture) + " / " + maxSquads.ToString(CultureInfo.InvariantCulture);
+
+        var lines = new List<PlayerInterface.HudLine>
+        {
+            new(Loc.Tr("---Accept invitation---"), "", PlayerInterface.GreyColour),
+            new(Loc.Tr("Joining"), player.ShownFactionName(invite.Faction) ?? ""),
+            new(Loc.Tr("Target capacity"), room),
+            new(Loc.Tr("Target squads"), squads),
+            new(ClanSection.BoxLabel, Loc.Tr("Confirm join"), Action: prefix + "leave:confirm", ButtonWidth: ClanSection.ButtonShare,
+                Tooltip: Loc.Tr("Join this faction with the picked characters.")),
+            new(ClanSection.BoxLabel, Loc.Tr("Cancel"), Action: prefix + "leave:cancel", ButtonWidth: ClanSection.ButtonShare),
+        };
+
+        AddCountLines(lines, context, prefix, accepting: true);
+        return lines;
+    }
+
+    /// <summary>
+    /// Appends the taking counter, hint text and Default / Clear buttons to the left column.
+    /// </summary>
+    void AddCountLines(List<PlayerInterface.HudLine> lines, LeaveContext context, string prefix, bool accepting)
+    {
         string count = context.MaxTake > 0
             ? _picked.Count.ToString(CultureInfo.InvariantCulture) + " / " + context.MaxTake.ToString(CultureInfo.InvariantCulture)
             : "0";
         lines.Add(new(Loc.Tr("Taking"), count));
 
-        if (context.MaxTake == 0) lines.Add(new(Loc.Tr("Your faction must keep at least one character."), "", PlayerInterface.GreyColour));
-        else if (_picked.Count == 0) lines.Add(new(Loc.Tr("Pick at least one character to take with you."), "", PlayerInterface.GreyColour));
+        if (accepting && context.MaxTake == 0)
+            lines.Add(new(Loc.Tr("Target faction has no room; you will join without characters."), "", PlayerInterface.GreyColour));
+        else if (!accepting && context.MaxTake == 0)
+            lines.Add(new(Loc.Tr("Your faction must keep at least one character."), "", PlayerInterface.GreyColour));
+        else if (!accepting && _picked.Count == 0)
+            lines.Add(new(Loc.Tr("Pick at least one character to take with you."), "", PlayerInterface.GreyColour));
 
         if (context.Eligible.Count > 0 && context.MaxTake > 0)
         {
@@ -124,8 +202,6 @@ sealed class ClanLeavePanel(PlayerInterface player)
             lines.Add(new(ClanSection.BoxLabel, Loc.Tr("Clear"), Action: prefix + "leave:clear", ButtonWidth: ClanSection.ButtonShare,
                 Tooltip: Loc.Tr("Unpick every character.")));
         }
-
-        return lines;
     }
 
     /// <summary>
@@ -298,7 +374,7 @@ sealed class ClanLeavePanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Sends <see cref="ClanLeaveCommand"/> for the picked characters and closes the picker; refuses with a notice when none are picked.
+    /// Sends <see cref="ClanLeaveCommand"/> or <see cref="ClanAcceptCommand"/> for the picked characters and closes the picker.
     /// </summary>
     bool Confirm(WorldSnapshot snapshot, string clanName, long tick)
     {
@@ -306,6 +382,13 @@ sealed class ClanLeavePanel(PlayerInterface player)
         PrunePicked(context);
 
         var ids = context.Eligible.Where(_picked.Contains).Take(context.MaxTake).ToList();
+        if (_accepting is { } invite)
+        {
+            player.Say(new ClanAcceptCommand(invite.From, ids) { Tick = tick });
+            Close();
+            return false;
+        }
+
         if (ids.Count == 0)
         {
             string message = context.MaxTake == 0
@@ -435,8 +518,17 @@ sealed class ClanLeavePanel(PlayerInterface player)
             }
         }
 
-        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? ClanSection.MaxWireMovers;
+        int squadSize = player.SquadWindows.SquadSizeCap(snapshot);
         int maxTake = Math.Min(Math.Min(squadSize, ClanSection.MaxWireMovers), Math.Max(0, snapshot.FactionHeads - 1));
+        if (_accepting is { } invite)
+        {
+            var target = snapshot.HumanFactions.FirstOrDefault(hf => hf.Index == invite.Faction);
+            int targetCap = player.SquadWindows.FactionHeadCap(snapshot, invite.Faction, extraMembers: 1);
+            int targetMaxSquads = player.SquadWindows.MaxSquadsCap(snapshot);
+            int targetRoom = target.SquadCount >= targetMaxSquads ? 0 : Math.Max(0, targetCap - target.CappedHeads);
+            maxTake = Math.Min(maxTake, targetRoom);
+        }
+
         return new(groups, held, eligible, eligibleSet, maxTake);
     }
 

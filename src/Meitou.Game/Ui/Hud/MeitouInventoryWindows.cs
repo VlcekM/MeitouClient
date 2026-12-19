@@ -112,7 +112,7 @@ internal sealed class MeitouInventoryWindows
             var c = controls[i];
             if (c.Type == "Window" || IsWindowChrome(c)) continue;
             if (progressBars is not null && IsProgressBarPart(c, progressBars)) continue;
-            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.TooSmall(c)) continue;
             if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             // Clip to the control's clip rect when set
@@ -442,11 +442,15 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Draws a compact, unintrusive corner eye/crossed-eye button for toggling per-character equipment slot visibility.
+    /// Draws a compact, pixel-aligned corner eye/crossed-eye button for toggling per-character equipment slot visibility.
     /// </summary>
     static void DrawSlotVisibilityToggle(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, float s)
     {
-        var r = c.Bounds;
+        float rx = MathF.Round(c.Bounds.X);
+        float ry = MathF.Round(c.Bounds.Y);
+        int rw = Math.Max(1, (int)MathF.Round(c.Bounds.Width));
+        int rh = Math.Max(1, (int)MathF.Round(c.Bounds.Height));
+        var r = new UiRect(rx, ry, rw, rh);
         bool hidden = string.Equals(c.Properties.GetValueOrDefault(InventoryLayout.SlotHiddenProp), "true", StringComparison.OrdinalIgnoreCase);
         bool hovered = r.Contains(ptr.X, ptr.Y);
         bool pressed = hovered && mouseDown;
@@ -457,31 +461,47 @@ internal sealed class MeitouInventoryWindows
         var rim = hidden
             ? (hovered ? canvas.Tokens.PaperLight with { W = 0.75f } : UiTokens.Hex(0xc86448) with { W = 0.72f })
             : (hovered ? canvas.Tokens.PaperLight with { W = 0.65f } : canvas.Tokens.Main with { W = 0.28f });
-        float rad = MathF.Max(2f, 2.5f * s);
+        float rad = MathF.Max(2f, MathF.Round(2.5f * s));
         canvas.Renderer.Rect(r, bg, rad, rim, 1f);
 
-        float cx = r.X + r.Width * 0.5f;
-        float cy = r.Y + r.Height * 0.5f;
-        float eyeW = MathF.Max(6f, r.Width * 0.62f);
-        float eyeH = MathF.Max(3.5f, r.Height * 0.34f);
+        int stroke = Math.Max(1, (int)MathF.Round(1.1f * s));
+        int eyeW = SnapParity(rw * 0.62f, rw, 6);
+        int eyeH = SnapParity(rh * 0.38f, rh, 4);
+        int maxPupil = Math.Max(2, eyeH - stroke * 2 - 2);
+        int pupil = SnapParity(MathF.Min(2.4f * s, maxPupil), rw, 2);
         var ink = hidden
             ? (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.75f })
             : (hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main with { W = 0.80f });
 
-        // Geometric eye outline (rounded capsule) + centered pupil dot.
-        var eyeR = new UiRect(cx - eyeW * 0.5f, cy - eyeH * 0.5f, eyeW, eyeH);
-        canvas.Renderer.Rect(eyeR, Vector4.Zero, eyeH * 0.5f, ink, MathF.Max(1f, 1.1f * s));
-        float pupil = MathF.Max(2f, MathF.Round(2.6f * s));
-        canvas.Renderer.Rect(new UiRect(cx - pupil * 0.5f, cy - pupil * 0.5f, pupil, pupil), ink, pupil * 0.5f);
+        // Pixel-aligned eye outline (rounded capsule) + centered pupil dot sharing the button's parity so all margins are whole pixels.
+        var eyeR = new UiRect(rx + (rw - eyeW) / 2, ry + (rh - eyeH) / 2, eyeW, eyeH);
+        canvas.Renderer.Rect(eyeR, Vector4.Zero, eyeH * 0.5f, ink, stroke);
+        var pupilR = new UiRect(rx + (rw - pupil) / 2, ry + (rh - pupil) / 2, pupil, pupil);
+        canvas.Renderer.Rect(pupilR, ink, pupil * 0.5f);
 
         if (hidden)
         {
             // Diagonal slash across the eye when the slot is hidden.
-            float dx = r.Width * 0.34f;
-            float dy = r.Height * 0.34f;
+            float cx = rx + rw * 0.5f;
+            float cy = ry + rh * 0.5f;
+            float dx = MathF.Round(rw * 0.34f);
+            float dy = MathF.Round(rh * 0.34f);
             var slashCol = hovered ? canvas.Tokens.PaperLight : UiTokens.Hex(0xe07050);
-            canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, 1.5f * s), slashCol);
+            canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, MathF.Round(1.5f * s)), slashCol);
         }
+    }
+
+    /// <summary>
+    /// Rounds <paramref name="value"/> to an integer of at least <paramref name="min"/> that matches the even/odd parity of <paramref name="target"/>
+    /// so <c>(target - result) / 2</c> is an exact pixel offset.
+    /// </summary>
+    static int SnapParity(float value, int target, int min)
+    {
+        int v = Math.Max(min, (int)MathF.Round(value));
+        if ((v & 1) != (target & 1))
+            v += value >= v || v - 1 < min ? 1 : -1;
+
+        return v;
     }
 
     /// <summary>

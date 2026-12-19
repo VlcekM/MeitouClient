@@ -5,8 +5,9 @@ namespace Meitou.Data.World;
 /// grass loader's rule: <c>density × 0.005 × area × grass density setting</c> candidates, each at a uniform random point;
 /// kept when the ground's slope there is at most the grass's <c>max slope</c>, a random number is below the density map
 /// (0..1) there, and (when either altitude limit is set) the height is inside them. A kept blade gets one random scale
-/// (0..1, used for both width and height) and a random yaw. The game's page layout and random numbers depend on its
-/// camera; this field is seeded by page and grass instead, so it is deterministic but not the game's exact blades.
+/// (0..1, used for both width and height) and a random yaw. The game draws its numbers from a table it fills from the clock
+/// each time a zone is loaded (docs/formats/foliage.md, "Grass blades"), so its blades stand elsewhere every session; this
+/// field is seeded by page and grass instead: deterministic, by the same rule.
 /// </summary>
 public static class FoliageGrassField
 {
@@ -116,18 +117,17 @@ public static class FoliageGrassField
     }
 
     /// <summary>
-    /// Whether a sample of the patch's density map that <see cref="DensityAt"/> can read anywhere in the square is above 0 (a cell's margin on each
-    /// side).
+    /// Whether a sample of the patch's density map that <see cref="DensityAt"/> can read anywhere in the square is above 0.
     /// </summary>
     static bool AnyDensity(FoliageGrassPatch patch, float x0, float z0, float size)
     {
         const int n = FoliageGround.Size;
         if (x0 + size < patch.X0 || x0 > patch.X1 || z0 + size < patch.Z0 || z0 > patch.Z1) return false;
-        float su = (n - 1) / (patch.X1 - patch.X0), sv = (n - 1) / (patch.Z1 - patch.Z0);
-        int i0 = Math.Clamp((int)MathF.Floor((x0 - patch.X0) * su) - 1, 0, n - 1);
-        int i1 = Math.Clamp((int)MathF.Floor((x0 + size - patch.X0) * su) + 2, 0, n - 1);
-        int j0 = Math.Clamp((int)MathF.Floor((z0 - patch.Z0) * sv) - 1, 0, n - 1);
-        int j1 = Math.Clamp((int)MathF.Floor((z0 + size - patch.Z0) * sv) + 2, 0, n - 1);
+
+        int i0 = Math.Clamp((int)MapCoordinate(x0, patch.X0, patch.X1), 0, n - 1);
+        int i1 = Math.Clamp((int)MapCoordinate(x0 + size, patch.X0, patch.X1) + 1, 0, n - 1);
+        int j0 = Math.Clamp((int)MapCoordinate(z0, patch.Z0, patch.Z1), 0, n - 1);
+        int j1 = Math.Clamp((int)MapCoordinate(z0 + size, patch.Z0, patch.Z1) + 1, 0, n - 1);
         var d = patch.Density;
         for (int j = j0; j <= j1; j++)
             for (int i = i0; i <= i1; i++)
@@ -136,18 +136,36 @@ public static class FoliageGrassField
     }
 
     /// <summary>
-    /// The patch's density (0..1) at a world point, bilinear over its 129² map; 0 outside the zone.
+    /// The patch's density (0..1) at a world point, by the game's bilinear density map read (<c>FUN_140a6bd10</c>, <b>Verified</b> by disassembly):
+    /// 0 outside [left, right) × [top, bottom) of the zone, the map coordinate from <see cref="MapCoordinate"/>, 0 when it reaches the last column
+    /// or row, and each texel scaled to 0..1 before the two blends (X, then Z).
     /// </summary>
     public static float DensityAt(FoliageGrassPatch patch, float x, float z)
     {
         const int n = FoliageGround.Size;
-        if (x < patch.X0 || x > patch.X1 || z < patch.Z0 || z > patch.Z1) return 0;
-        float u = (x - patch.X0) / (patch.X1 - patch.X0) * (n - 1), v = (z - patch.Z0) / (patch.Z1 - patch.Z0) * (n - 1);
-        int i = Math.Min((int)u, n - 2), j = Math.Min((int)v, n - 2);
+        if (x < patch.X0 || x >= patch.X1 || z < patch.Z0 || z >= patch.Z1) return 0;
+
+        float u = MapCoordinate(x, patch.X0, patch.X1), v = MapCoordinate(z, patch.Z0, patch.Z1);
+        int i = (int)u, j = (int)v;
+        if (i >= n - 1 || j >= n - 1) return 0;
+
         float fu = u - i, fv = v - j;
         var d = patch.Density;
-        float top = d[j * n + i] * (1 - fu) + d[j * n + i + 1] * fu;
-        float bottom = d[(j + 1) * n + i] * (1 - fu) + d[(j + 1) * n + i + 1] * fu;
-        return (top * (1 - fv) + bottom * fv) / 255f;
+        float top = (1 - fu) * Texel(d, j * n + i) + fu * Texel(d, j * n + i + 1);
+        float bottom = (1 - fu) * Texel(d, (j + 1) * n + i) + fu * Texel(d, (j + 1) * n + i + 1);
+        return (1 - fv) * top + fv * bottom;
     }
+
+    /// <summary>
+    /// A world coordinate as a density map coordinate, texel <c>k</c> at <c>k</c> (<c>FUN_140a6bd10</c>): (map size − 2) × the distance from the
+    /// zone's edge / its width − 0.5, then + 1.0 in double, so the edge lies half a texel in and the 129 texels span 127 cells. Float arithmetic as
+    /// the game's.
+    /// </summary>
+    static float MapCoordinate(float v, float left, float right) =>
+        (float)((double)((FoliageGround.Size - 2) * (v - left) / (right - left) - 0.5f) + 1.0);
+
+    /// <summary>
+    /// A density map byte as 0..1 (× the game's 1/255 constant).
+    /// </summary>
+    static float Texel(byte[] d, int index) => d[index] * (1f / 255f);
 }

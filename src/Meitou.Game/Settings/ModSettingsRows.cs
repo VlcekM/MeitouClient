@@ -391,11 +391,17 @@ sealed class ModSettingsRows(SettingsMenu menu)
         {
             ModSettingKind.Switch => entry with { Toggle = new Toggle(raw, () => setting.Get() is true, v => SetModSetting(setting, v)) },
             ModSettingKind.Slider => entry with { Slider = ModSlider(setting, raw) },
-            ModSettingKind.Text => entry with { Text = new(raw, () => setting.Text, v => SetModSetting(setting, v), setting.MaxLength) },
+            ModSettingKind.Text => entry with { Text = ModText(setting, raw) },
             ModSettingKind.Action => entry with { Run = () => ChangeModSetting(setting, setting.Press), RunLabel = shown.Shown(setting.Button) },
             _ => entry with { Choice = new(() => ShownOptions(setting), () => setting.Choice, i => SetModSetting(setting, setting.Options[i])) },
         };
     }
+
+    /// <summary>
+    /// A free text setting's box; its key is the row's, so two mods' texts of one name stay apart.
+    /// </summary>
+    TextEntry ModText(ModSetting setting, string raw) =>
+        new(raw, () => setting.Text, v => SetModSetting(setting, v), setting.MaxLength, setting.Secret);
 
     /// <summary>
     /// A list's choices as the page shows them: in the mod's translation (the saved value stays the choice's own).

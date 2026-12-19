@@ -190,7 +190,13 @@ sealed class MarketTab(PlayerInterface player)
 
             any = true;
             bool pinned = player.WorldMap.IsMarketOutpostPinned(outpost);
-            string visTag = outpost.Visibility == OutpostTradeVisibility.AlliesOnly ? " [" + Loc.Tr("Allies") + "]" : "";
+            string visTag = outpost.Visibility switch
+            {
+                OutpostTradeVisibility.AlliesOnly => " [" + Loc.Tr("Allies") + "]",
+                OutpostTradeVisibility.Coalition => " [" + Loc.Tr("Coalition") + "]",
+                OutpostTradeVisibility.Private => " [" + Loc.Tr("Private") + "]",
+                _ => "",
+            };
             string title = outpost.OutpostName + " (" + outpost.OwnerName + ")" + visTag;
             lines.Add(new(title, pinned ? Loc.Tr("Pinned") : Loc.Tr("Pin on map"),
                 Action: ActionPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.3f) { Switched = pinned });

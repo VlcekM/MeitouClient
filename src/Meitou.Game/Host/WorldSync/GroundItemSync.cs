@@ -358,18 +358,28 @@ sealed class GroundItemSync(GameHost host)
     readonly Dictionary<int, (InteriorVolume Building, Vector3 At, int Floor)> _groundFloors = [];
 
     /// <summary>
+    /// By ground item, its last closed-building answer
+    /// (<see cref="InteriorView.InClosedBuilding(Rendering.Objects.IObjectSpace, Vector3, ref ClosedCover)"/>).
+    /// </summary>
+    readonly Dictionary<int, ClosedCover> _groundCover = [];
+
+    /// <summary>
     /// After the interior view each frame: which ground items are above their building's shown floor (as <see
     /// cref="InteriorView.AboveViewedFloor"/>, the building the one <see cref="InteriorView.ViewedUnder"/> finds: on furniture on an open deck an item
     /// lies above the hull), and which lie on the floor of a carrier cut away from view (<see cref="InteriorView.Carriers"/>). An item's floor is worked
     /// out again only when it is drawn somewhere else or found in another building: a still item stays on its floor, only the shown floor changes.
+    /// With the <c>closedinteriors</c> switch, those covered inside a closed building too.
     /// </summary>
     internal void UpdateGroundVisibility()
     {
-        HiddenGround.Clear();
-        HiddenGroundKeys.Clear();
+        ClearHiddenGround();
+        bool closedHide = Rendering.Objects.ClosedBuildings.HideInside;
+        if (host.Interiors.InteriorFloors.Count == 0 && host.Interiors.Carriers.Hidden.Count == 0 && !closedHide) return;
+
+        if (_groundCover.Count > _groundPoses.Count * 2 + 128) _groundCover.Clear();
         foreach (var (id, pose) in _groundPoses)
         {
-            if (host.Interiors.Carriers.Hides(pose.At))
+            if (host.Interiors.Carriers.Hides(pose.At) || ClosedIn(id, pose.At))
             {
                 if (HiddenGround.Add(id)) HiddenGroundKeys.Add(pose.Key);
                 continue;
@@ -384,6 +394,26 @@ sealed class GroundItemSync(GameHost host)
         }
     }
 
+    /// <summary>
+    /// In place of <see cref="UpdateGroundVisibility"/> while nothing looks (<see cref="InteriorView.UpdateInteriorView"/>): no ground item is
+    /// hidden, and the closed-building answers kept are dropped so the next frame that looks asks afresh. The drawn poses (<see cref="DrawnPose"/>,
+    /// what a save writes) are <see cref="UpdateGroundItems"/>'s and stay.
+    /// </summary>
+    internal void ForgetGroundVisibility()
+    {
+        ClearHiddenGround();
+        _groundCover.Clear();
+    }
+
+    /// <summary>
+    /// Empties <see cref="HiddenGround"/> and <see cref="HiddenGroundKeys"/>.
+    /// </summary>
+    void ClearHiddenGround()
+    {
+        if (HiddenGround.Count > 0) HiddenGround.Clear();
+        if (HiddenGroundKeys.Count > 0) HiddenGroundKeys.Clear();
+    }
+
     #endregion
 
     #region Picking
@@ -392,6 +422,18 @@ sealed class GroundItemSync(GameHost host)
     /// Each record's collision mesh for <see cref="GroundShape"/>, by record and whether its physics file is used; read once.
     /// </summary>
     readonly Dictionary<(string Record, bool File), IReadOnlyList<(Vector3[] Vertices, int[] Indices)>> _groundShapes = [];
+    /// <summary>
+    /// Whether the <c>closedinteriors</c> switch leaves out ground item <paramref name="id"/> at <paramref name="at"/>: covered inside a closed
+    /// building.
+    /// </summary>
+    bool ClosedIn(int id, Vector3 at)
+    {
+        if (!Rendering.Objects.ClosedBuildings.HideInside || host.ObjectSpace is not { } objects) return false;
+
+        ref var cover = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_groundCover, id, out _);
+        return host.Interiors.InClosedBuilding(objects, at, ref cover);
+    }
+
     /// <summary>
     /// What <see cref="GroundCollisionOf"/> read of each record, by record id.
     /// </summary>

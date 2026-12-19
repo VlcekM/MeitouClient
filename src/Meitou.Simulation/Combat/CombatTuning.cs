@@ -10,7 +10,7 @@ public static class CombatTuning
     /// <summary>
     /// Seconds a fighter waits after its attack by how its last blow ended (<b>Verified</b>, FUN_14060a2f0, docs/game/combat.md "Pacing"): 0.6 after
     /// a hit, 0.3 blocked, 0.2 dodged; a swing that finds nobody in its attack zone keeps the 0.5 s deciding set (+0x148). A hit that finds no
-    /// reaction clip still cancels the swing and waits <see cref="InterruptPause"/>.
+    /// reaction clip writes <see cref="InterruptPause"/> (0.2 s, <c>calculateDeadTime(4)</c>) into <c>+0x148</c> without cancelling the swing.
     /// </summary>
     public const float HitPause = 0.6f, BlockedPause = 0.3f, DodgedPause = 0.2f, MissedPause = 0.5f, InterruptPause = 0.2f;
 

@@ -168,6 +168,12 @@ public sealed partial class LockSystem
                     fixtures.SetPublic(open.Building, open.Public);
 
                 break;
+            case Construction.SetSiteAccessTier access when access.Target == Construction.AccessTarget.Entry
+                && Enum.IsDefined(access.Tier) && world.Buildings.Find(access.Site) is null or { LevelPlacement: not null }:
+                if (world.Fixtures.OwnsBuilding(access.Site, faction))
+                    fixtures.SetAccess(access.Site, access.Tier);
+
+                break;
         }
     }
 
@@ -314,7 +320,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.DoorJob))
         {
             if (!next[s].Alive || table.Cold(s) is not { DoorJob: { } job } c) continue;
             ref var n = ref next[s];
@@ -382,7 +388,7 @@ public sealed partial class LockSystem
     void DoorWalkers(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.DoorWalk))
         {
             if (table.Cold(s) is { DoorWalk: { } wanted } c) DoorWalkStep(world, s, c, wanted);
         }
@@ -497,7 +503,7 @@ public sealed partial class LockSystem
                 if (site is { Destroyed: false, Upgrading: true } or { Destroyed: false, Complete: true })
                     carried[b] = [.. list];
 
-                fixtures.Unregister(b);
+                fixtures.Unregister(world, b);
             }
         }
 
@@ -558,9 +564,9 @@ public sealed partial class LockSystem
     void OpenForWalkers(World world)
     {
         var fixtures = world.Fixtures;
-        foreach (var f in fixtures.All)
+        foreach (var f in fixtures.DoorFixtures)
         {
-            if (f.Kind != FixtureKind.Door || f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
+            if (f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
             bool frozen = world.Offline.Frozen(f.Owner);
             if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || fixtures.DoorSpotOf(f) is not { } spot) continue;
             var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
@@ -670,7 +676,7 @@ public sealed partial class LockSystem
     static bool Worked(World world, string doorId)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Bashing))
             if (table.Next[s].Alive && table.Cold(s) is { DoorWay: not null, Bashing: { } id } && id == doorId) return true;
 
         return false;
@@ -756,9 +762,9 @@ public sealed partial class LockSystem
     static void HoldAtLeaves(World world)
     {
         var fixtures = world.Fixtures;
-        foreach (var f in fixtures.All)
+        foreach (var f in fixtures.DoorFixtures)
         {
-            if (f.Kind != FixtureKind.Door || f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot)
+            if (f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot)
                 continue;
 
             var scan = new LeafScan { World = world, Spot = spot };

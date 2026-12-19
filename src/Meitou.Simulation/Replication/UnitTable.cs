@@ -22,6 +22,12 @@ internal sealed class UnitTable
     readonly byte[][] _defaults;
 
     /// <summary>
+    /// The set of no characters of the table (<see cref="CharSet.Empty"/>), made once: a set is never changed, so every empty zone shares it (two
+    /// threads may each make one at first, which are alike).
+    /// </summary>
+    public CharSet EmptySet => field ??= new(this, [], [0], [], null, []);
+
+    /// <summary>
     /// A table of <paramref name="units"/>.
     /// </summary>
     public UnitTable(CharacterUnit[] units)

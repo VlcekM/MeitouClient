@@ -119,6 +119,11 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Advanced materials", false, true, true, High: true),
         new("Ground trails", false, true, true, High: true),
         new("Water contact foam, wakes and ripples", false, true, true, High: true),
+        // The water surface shadows and the caustics: each within the runs' noise (0.15 ms of the GPU frame) at Shark (RTX 3060 Laptop, 1080p, default
+        // settings, rain, switched in one session, two sessions), left at their start values. The underwater view draws nothing above water.
+        new("Water surface shadows", false, true, true, High: true),
+        new("Optical wave caustics", false, false, true, High: true),
+        new("Underwater view", false, true, true, High: true),
         new(WorldFrame.GrassCoverSwitch, false, true, true, High: true),
 
         // Effects whose cost shows only in their content (Radeon 8060S, 1080p, High; Observed with fresh blood, in forced rain): the blood on walls
@@ -126,6 +131,10 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Blood on surfaces", false, false, true, High: true),
         new("Water beads", false, false, true, High: true),
         new("Rain drops and puddles", false, false, true, High: true),
+
+        // The terrain-object blend (docs/render-objects.md "Terrain-object blend"): GPU +0.9 ms at the Hub and +0.5 ms in Heft's rocks (RTX 3060
+        // Laptop, 1080p, switched in one session), the objects' band pass and the ground side pass. On from High.
+        new("Ground blend", false, false, true, High: true),
 
         // The contact shadows: 0.4-0.8 ms at High (same machine). From Ultra, where they act only without the traced sun (it replaces them).
         new("Contact shadows", false, false, true, High: false),
@@ -201,12 +210,8 @@ sealed class QualityTiers(SettingsMenu menu)
 
         // A matter of taste or content, not of cost.
         WorldFrame.NearTreeFadeDistanceSlider,
-        .. SwitchKeys("Gear sway", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
+        .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
             "Item icons", "Portrait and editor sun", "Character editor bar"),
-
-        // The sky's or the ground's art, not cost.
-        SettingsMenu.SwitchKey("High Altitude Clouds"), WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider,
-        WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
 
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),
@@ -219,12 +224,10 @@ sealed class QualityTiers(SettingsMenu menu)
         .. SwitchKeys("Character levels", "Foliage levels", "Far impostors"),
 
         // No measurable cost (same machine and tier, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at their start
-        // values. The water at 128 segments or the smallest wave grid, the GI parts (with the hybrid GI on) and the characters' and buildings'
-        // detail effects off all stayed within the noise.
-        // With fresh blood about the decal cap (64 to 2048), the blood cells, the bloody footprints and the blood on weapons and gear too.
+        // values. The water at 128 segments or the smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed
+        // within the noise.
         WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
-        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch, "Hair highlights", "Cloth sheen", "Skin sheen and glow",
-            "Eye catchlights", "Metal on characters", "Metal on buildings"),
+        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch),
 
         // The game's NPC View Range: the simulation's on-screen test reads it too (docs/formats/settings.md), so a tier would change play. Observed:
         // 8000 to 2000 saved 0.5 ms at High and 2.0 at Ultra in a wide low view, nothing near.

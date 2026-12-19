@@ -115,6 +115,14 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public bool GetUpUnasked { get; init; }
 
     /// <summary>
+    /// Whether this step holds the character's periodic turn (<c>threadedUpdatePeriodic</c>, <see cref="MedicalTimeBudget"/>): a knockout ends
+    /// only on one (or on a treatment's collapse reassessment), and the character gets up only on a later one
+    /// (<see cref="MedicalState.KnockoutOver"/>). Null: the caller keeps no periodic round (a bare medical tick), and the knockout ends and the
+    /// character gets up on the same step.
+    /// </summary>
+    public bool? PeriodicTurn { get; init; }
+
+    /// <summary>
     /// The hunger level the character is kept at for free (character slot <c>0x348</c>, <c>FUN_1405c9ca0</c>, read by the hunger update
     /// <c>FUN_14064da70</c>; docs/game/character-stats.md "Free food"): below it, with an empty stomach, the stomach gets min(floor - hunger, 0.04).
     /// -10 (the default) for the player's characters: they must eat.

@@ -369,8 +369,41 @@ sealed class DebugRelationsEditor(PlayerInterface player)
             float standing = player.StandingTo(_subject).Value;
             return (standing, standing, true);
         }
+        var snapshot = player.Session.CurrentSnapshot;
+        if (ReplicaHumanRelation(snapshot, _subject, other) is { } humanRelation)
+            return (humanRelation, humanRelation, true);
+
         var key = _subject < other ? (_subject, other) : (other, _subject);
         return _replicaSent.TryGetValue(key, out float sent) ? (sent, sent, true) : (0f, 0f, false);
+    }
+
+    /// <summary>
+    /// Live relation between two human factions read from the replica's replicated treaties and coalitions; null when either faction is not human.
+    /// </summary>
+    static float? ReplicaHumanRelation(WorldSnapshot snapshot, int a, int b)
+    {
+        bool humanA = false, humanB = false;
+        foreach (var h in snapshot.HumanFactions)
+        {
+            if (h.Index == a) humanA = true;
+            if (h.Index == b) humanB = true;
+        }
+        if (!humanA || !humanB) return null;
+
+        int lo = Math.Min(a, b), hi = Math.Max(a, b);
+        foreach (var t in snapshot.Treaties)
+        {
+            if (t.First != lo || t.Second != hi) continue;
+            if (t.Treaty == FactionTreaty.War) return -100f;
+            if (t.Treaty == FactionTreaty.Allied) return 100f;
+        }
+
+        foreach (var c in snapshot.Coalitions)
+        {
+            if (c.Members.Contains(a) && c.Members.Contains(b)) return 100f;
+        }
+
+        return 0f;
     }
 
     /// <summary>

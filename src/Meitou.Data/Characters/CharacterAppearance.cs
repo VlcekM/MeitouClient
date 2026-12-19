@@ -261,6 +261,12 @@ public sealed record CharacterOptions
     public IReadOnlyList<GameReference>? RaceOverride { get; init; }
 
     /// <summary>
+    /// With <see cref="Seed"/>: optional set of allowed RACE string ids that narrows the candidate pool (race override, CHARACTER races, or faction
+    /// races) while preserving relative weights; falls back to the normal race roll when no candidate matches.
+    /// </summary>
+    public IReadOnlySet<string>? AllowedRaces { get; init; }
+
+    /// <summary>
     /// With <see cref="Seed"/>: the squad template's <c>crossbow levels</c>, around which a rolled crossbow's grade spreads (1 with no template,
     /// <see cref="SquadTemplate.CrossbowLevelsOf"/>).
     /// </summary>
@@ -313,6 +319,29 @@ public sealed class CharacterAppearance
     public bool Female { get; private init; }
 
     /// <summary>
+    /// Cached result of <see cref="CharacterShape.MovementScaleOf"/>; <see cref="float.NaN"/> before first read. Not on the wire (a receiver computes
+    /// it).
+    /// </summary>
+    [NonSerialized]
+    float _movementScale = float.NaN;
+
+    /// <summary>
+    /// Cached movement scale from <see cref="Body"/> (<see cref="CharacterShape.MovementScaleOf"/>).
+    /// </summary>
+    internal float MovementScale
+    {
+        get
+        {
+            if (!float.IsNaN(_movementScale)) return _movementScale;
+            if (Body is not { } body) return _movementScale = 1;
+
+            float h = body.Floats.TryGetValue("Height", out var height) ? height : 100;
+            float l = body.Floats.TryGetValue("Leg length", out var leg) ? leg : 100;
+            return _movementScale = h * 0.01f + l * 0.01f - 1;
+        }
+    }
+
+    /// <summary>
     /// Its appearance: the loadout's, else the body file (.bod2) read for it; null when none.
     /// </summary>
     public AppearanceFile? Body { get; private init; }
@@ -333,7 +362,7 @@ public sealed class CharacterAppearance
     public GameRecord? Faction { get; private init; }
 
     /// <summary>
-    /// Race <c>male mesh</c> / <c>female mesh</c>, or CHARACTER <c>mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>).
+    /// Race <c>male mesh</c> / <c>female mesh</c>, or a code mod's body (<see cref="LookExtras.Body"/>); CHARACTER <c>mesh</c> is not read.
     /// </summary>
     public string BodyMesh { get; private set; } = "";
 
@@ -429,6 +458,11 @@ public sealed class CharacterAppearance
     /// The colour tints code mods lay over the skin (<see cref="ModLooks.Extras"/>, docs/modding.md "Look extras"); none without them.
     /// </summary>
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
+
+    /// <summary>
+    /// The combined radial edits code mods apply to this look (<see cref="WithBulges"/>); none for every look the game builds.
+    /// </summary>
+    public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
 
     /// <summary>
     /// What the build could not resolve or chose to leave out, as readable lines.
@@ -539,7 +573,8 @@ public sealed class CharacterAppearance
     static Loadout? RollLoadout(GameDatabase db, string installRoot, GameRecord record, CharacterOptions options, GameRecord? faction)
     {
         return options.Loadout ?? (options.Seed is { } seed
-            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels)
+            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels,
+                options.AllowedRaces)
             : null);
     }
 
@@ -635,7 +670,11 @@ public sealed class CharacterAppearance
         GameRecord? faction, Random? random, List<string> notes)
     {
         string g = female ? "female" : "male";
-        string bodyMesh = character?.GetPath("mesh") is { Length: > 0 } own ? own : race.GetPath($"{g} mesh");
+
+        // Only the race names the body: the original's chooseBodyMesh never reads CHARACTER "mesh" (docs/characters.md "Characters that
+        // cannot be drawn").
+        string bodyMesh = race.GetPath($"{g} mesh");
+
         // A race with no body mesh: a mod's record left as a stub when the mod that defines it is not loaded.
         if (bodyMesh.Length == 0)
         {
@@ -1293,6 +1332,25 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
+    /// This look with <paramref name="bulges"/> moving the body and every part worn on the shared skeleton together (docs/modding.md
+    /// "Look bulges"); this look itself when it has those bulges already.
+    /// </summary>
+    public CharacterAppearance WithBulges(IReadOnlyList<LookBulge> bulges)
+    {
+        if (ReferenceEquals(bulges, Bulges) || bulges.SequenceEqual(Bulges)) return this;
+
+        var copy = CopyLook();
+        copy.Bulges = bulges;
+        copy.HiddenLimbs = HiddenLimbs;
+        copy.HiddenParts = HiddenParts;
+        copy.HiddenHands = HiddenHands;
+        copy.Headless = Headless;
+        copy.Lights.AddRange(Lights);
+        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        return copy;
+    }
+
+    /// <summary>
     /// This look without its hat (Meitou's Hide hats setting): built again from its loadout with <see cref="CharacterOptions.HideHat"/>, so the
     /// hair and beard the hat hid show and the body parts it hid are drawn. This look itself when it wears no hat ARMOUR or was not built from a
     /// CHARACTER's loadout.
@@ -1337,6 +1395,7 @@ public sealed class CharacterAppearance
             Beard = Beard,
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
+            Bulges = Bulges,
             HairColour = HairColour,
         };
         copy.Parts.AddRange(Parts);

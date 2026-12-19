@@ -75,6 +75,11 @@ public readonly record struct SaveBinding(string PlayerId, string Faction);
 public sealed record SaveFactionRoles(string Faction, string? Owner, IReadOnlyList<string> Leaders);
 
 /// <summary>
+/// A human faction's Haul to storage (<c>HaulReach</c>: 1 ally, 2 public) by the faction's id; Private, the default, has no row.
+/// </summary>
+public readonly record struct SaveHaulReach(string Faction, int Reach);
+
+/// <summary>
 /// A saved custom map pin: its label, world XZ coordinates, sharing scope (0 = Private, 1 = Faction, 2 = Allies), owning faction id, owner member
 /// key, displayed owner name, and colour index.
 /// </summary>
@@ -91,6 +96,35 @@ public readonly record struct SaveClanSlave(Hand Slave, string Clan, Hand Slaver
 /// entry for the whole clan (null: none) and its TEMP_ALLY flag for it. Times are game hours.
 /// </summary>
 public readonly record struct SaveClanMemory(string Platoon, string Clan, bool HasEntry, double Time, uint Long, uint Short, bool TempAlly);
+
+/// <summary>
+/// One dialogue lock a character holds for a clan in <c>FreeClans</c> mode: the character's handle, the clan's faction id, the DIALOGUE string id
+/// and whether it is locked.
+/// </summary>
+public readonly record struct SaveClanDialogueLock(Hand Character, string Clan, string Dialogue, bool Locked);
+
+/// <summary>
+/// A saved temporary coalition: its id, name, lead faction id, and member faction ids.
+/// </summary>
+public sealed record SaveCoalition(int Id, string Name, string LeadFaction, IReadOnlyList<string> Members);
+
+/// <summary>
+/// One faction's casualty count in a saved <see cref="SaveActiveWar"/>.
+/// </summary>
+public readonly record struct SaveWarCasualty(string Faction, int Count);
+
+/// <summary>
+/// A saved first-class N-to-N war: its id, name, war leaders, side rosters, start clock hour, and casualty counters.
+/// </summary>
+public sealed record SaveActiveWar(int Id, string Name, string LeaderA, string LeaderB, IReadOnlyList<string> SideA, IReadOnlyList<string> SideB,
+    double StartedHours, IReadOnlyList<SaveWarCasualty> Casualties);
+
+/// <summary>
+/// A contract's mission character that is a clan's (a squad hired by a clan character): the platoon's record id in the original's files, the key the
+/// original writes the handle under (<c>mission target</c> or <c>mission employer</c>) and the clan character's handle. The original's files cannot
+/// name the clan's character, so the contract's character is kept here.
+/// </summary>
+public readonly record struct SaveClanContract(string Platoon, string Key, Hand Character);
 
 /// <summary>
 /// A camp or nest a clan knows: its wild site, TOWN record and the knowledge flags (<c>TownKnowledge</c>).
@@ -316,7 +350,104 @@ static class ClanStateJson
 
         if (clans.Memory.Count > 0) WriteMemory(w, clans.Memory);
         if (clans.Roles.Count > 0) WriteRoles(w, clans.Roles);
+        if (clans.HaulReaches.Count > 0) WriteHaulReaches(w, clans.HaulReaches);
         if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
+        if (clans.DialogueLocks.Count > 0) WriteDialogueLocks(w, clans.DialogueLocks);
+        if (clans.Contracts.Count > 0) WriteContracts(w, clans.Contracts);
+        if (clans.Coalitions.Count > 0) WriteCoalitions(w, clans.Coalitions);
+        if (clans.Wars.Count > 0) WriteWars(w, clans.Wars);
+    }
+
+    /// <summary>
+    /// Writes active temporary coalitions as a JSON array.
+    /// </summary>
+    static void WriteCoalitions(Utf8JsonWriter w, List<SaveCoalition> coalitions)
+    {
+        w.WriteStartArray("coalitions");
+        foreach (var c in coalitions)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", c.Id);
+            w.WriteString("name", c.Name);
+            w.WriteString("lead", c.LeadFaction);
+            w.WriteStartArray("members");
+            foreach (string m in c.Members) w.WriteStringValue(m);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Writes active N-to-N wars as a JSON array.
+    /// </summary>
+    static void WriteWars(Utf8JsonWriter w, List<SaveActiveWar> wars)
+    {
+        w.WriteStartArray("wars");
+        foreach (var war in wars)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", war.Id);
+            w.WriteString("name", war.Name);
+            w.WriteString("leaderA", war.LeaderA);
+            w.WriteString("leaderB", war.LeaderB);
+            w.WriteNumber("startedHours", war.StartedHours);
+            w.WriteStartArray("sideA");
+            foreach (string f in war.SideA) w.WriteStringValue(f);
+            w.WriteEndArray();
+            w.WriteStartArray("sideB");
+            foreach (string f in war.SideB) w.WriteStringValue(f);
+            w.WriteEndArray();
+            if (war.Casualties.Count > 0)
+            {
+                w.WriteStartArray("casualties");
+                foreach (var cas in war.Casualties)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("faction", cas.Faction);
+                    w.WriteNumber("count", cas.Count);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The contracts' clan characters, by platoon record id and key.
+    /// </summary>
+    static void WriteContracts(Utf8JsonWriter w, List<SaveClanContract> contracts)
+    {
+        w.WriteStartArray("contracts");
+        foreach (var c in contracts)
+        {
+            w.WriteStartObject();
+            w.WriteString("platoon", c.Platoon);
+            w.WriteString("key", c.Key);
+            WriteHand(w, "character", c.Character);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The per-clan dialogue locks held on NPCs.
+    /// </summary>
+    static void WriteDialogueLocks(Utf8JsonWriter w, List<SaveClanDialogueLock> locks)
+    {
+        w.WriteStartArray("dialogueLocks");
+        foreach (var l in locks)
+        {
+            w.WriteStartObject();
+            WriteHand(w, "character", l.Character);
+            w.WriteString("clan", l.Clan);
+            w.WriteString("dialogue", l.Dialogue);
+            w.WriteBoolean("locked", l.Locked);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -361,6 +492,22 @@ static class ClanStateJson
     }
 
     /// <summary>
+    /// The human factions' Haul to storage that is not Private.
+    /// </summary>
+    static void WriteHaulReaches(Utf8JsonWriter w, List<SaveHaulReach> reaches)
+    {
+        w.WriteStartArray("haulReach");
+        foreach (var r in reaches)
+        {
+            w.WriteStartObject();
+            w.WriteString("faction", r.Faction);
+            w.WriteNumber("reach", r.Reach);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
     /// The squads' memories of the clans.
     /// </summary>
     static void WriteMemory(Utf8JsonWriter w, List<SaveClanMemory> memory)
@@ -396,6 +543,7 @@ static class ClanStateJson
         if (clan.Sites.Count > 0) WriteSites(w, clan.Sites);
         if (clan.Properties.Count > 0) WriteProperties(w, clan.Properties);
         if (clan.Rocks is { IsEmpty: false } rocks) WriteKeys(w, "rocks", rocks);
+        if (clan.LineUses.Count > 0) WriteMap(w, "lineUses", clan.LineUses, (wr, k, v) => wr.WriteNumber(k, v));
     }
 
     /// <summary>
@@ -565,6 +713,12 @@ static class ClanStateJson
             clans.Roles.Add(new SaveFactionRoles(faction, owner, [.. SaveClans.Strings(item, "leaders")]));
         }
 
+        foreach (var item in SaveClans.Items(root, "haulReach"))
+        {
+            if (SaveClans.Text(item, "faction") is { Length: > 0 } faction && SaveClans.Int(item, "reach") is { } reach)
+                clans.HaulReaches.Add(new SaveHaulReach(faction, reach));
+        }
+
         foreach (var item in SaveClans.Items(root, "pins"))
         {
             if (SaveClans.Text(item, "name") is not { Length: > 0 } name
@@ -573,6 +727,55 @@ static class ClanStateJson
 
             clans.Pins.Add(new SaveMapPin(name, SaveClans.Float(item, "x"), SaveClans.Float(item, "z"), SaveClans.Int(item, "scope") ?? 0,
                 faction, ownerKey, SaveClans.Text(item, "ownerName") ?? "", SaveClans.Int(item, "colour") ?? 0));
+        }
+
+        foreach (var item in SaveClans.Items(root, "dialogueLocks"))
+        {
+            if (ReadHand(item, "character") is not { } character
+                || SaveClans.Text(item, "clan") is not { Length: > 0 } clan
+                || SaveClans.Text(item, "dialogue") is not { Length: > 0 } dialogue) continue;
+
+            bool locked = item.TryGetProperty("locked", out var flag) && flag.ValueKind == JsonValueKind.True;
+            clans.DialogueLocks.Add(new SaveClanDialogueLock(character, clan, dialogue, locked));
+        }
+
+        foreach (var item in SaveClans.Items(root, "coalitions"))
+        {
+            if (SaveClans.Text(item, "lead") is not { Length: > 0 } lead) continue;
+
+            var members = SaveClans.Strings(item, "members").ToArray();
+            if (members.Length == 0) continue;
+
+            clans.Coalitions.Add(new SaveCoalition(SaveClans.Int(item, "id") ?? 0, SaveClans.Text(item, "name") ?? "", lead, members));
+        }
+
+        foreach (var item in SaveClans.Items(root, "wars"))
+        {
+            if (SaveClans.Text(item, "leaderA") is not { Length: > 0 } leaderA
+                || SaveClans.Text(item, "leaderB") is not { Length: > 0 } leaderB) continue;
+
+            var sideA = SaveClans.Strings(item, "sideA").ToArray();
+            var sideB = SaveClans.Strings(item, "sideB").ToArray();
+            if (sideA.Length == 0 || sideB.Length == 0) continue;
+
+            var casualties = new List<SaveWarCasualty>();
+            foreach (var c in SaveClans.Items(item, "casualties"))
+            {
+                if (SaveClans.Text(c, "faction") is { Length: > 0 } fac && SaveClans.Int(c, "count") is { } cnt)
+                    casualties.Add(new(fac, cnt));
+            }
+
+            clans.Wars.Add(new SaveActiveWar(SaveClans.Int(item, "id") ?? 0, SaveClans.Text(item, "name") ?? "", leaderA, leaderB,
+                sideA, sideB, Double(item, "startedHours"), casualties));
+        }
+
+        foreach (var item in SaveClans.Items(root, "contracts"))
+        {
+            if (SaveClans.Text(item, "platoon") is not { Length: > 0 } platoon
+                || SaveClans.Text(item, "key") is not { Length: > 0 } key
+                || ReadHand(item, "character") is not { IsNull: false } character) continue;
+
+            clans.Contracts.Add(new SaveClanContract(platoon, key, character));
         }
     }
 
@@ -604,6 +807,12 @@ static class ClanStateJson
         {
             clan.Rocks = new SaveKeys();
             ReadKeys(item, "rocks", clan.Rocks);
+        }
+
+        if (item.TryGetProperty("lineUses", out var lineUses) && lineUses.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in lineUses.EnumerateObject())
+                if (p.Value.ValueKind == JsonValueKind.Number && p.Value.TryGetSingle(out float hours)) clan.LineUses[p.Name] = hours;
         }
     }
 

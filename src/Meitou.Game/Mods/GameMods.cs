@@ -240,7 +240,7 @@ sealed class GameMods(GameHost host)
     {
         // The world's body options were made from the config before this, so settings taken in from a mod reach them here.
         _builtInNotices = BuiltInMods.Adopt(host.Config, host.Install);
-        Meitou.Game.Settings.BodyRates.Apply(host.Config, data.BodyOptions);
+        Meitou.Game.Settings.BodyRates.Apply(host.Config, data.BodyOptions, includeLimits: !host.GameOptions.Server);
 
         if (host.DataPhase?.Mods is { } prepared) StartPrepared(prepared, host.DataPhase.Enabled, db, data);
         else LoadMods(db, data);
@@ -670,8 +670,7 @@ sealed class GameMods(GameHost host)
     /// This build's nearest game tag (<c>v*</c>, Meitou.Game.csproj) as a version for <c>gameVersion</c> ranges; null for a build without one (no git
     /// history), which passes every range.
     /// </summary>
-    internal static Content.CodeModVersion? RunningVersion() =>
-        Content.CodeModVersion.TryParse(BuildVersion.Tag.TrimStart('v'), out var version) ? version : null;
+    internal static Content.CodeModVersion? RunningVersion() => Content.CodeModVersion.OfTag(BuildVersion.Tag);
 
     /// <summary>
     /// The code mods running (none without code mods), tagged with this build's version.

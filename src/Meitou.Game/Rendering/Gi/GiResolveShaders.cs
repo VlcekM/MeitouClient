@@ -32,11 +32,7 @@ static partial class GiResolveShaders
     private static partial Regex ColourOutRegex();
 
     /// <summary>
-    /// <paramref name="fragment"/> (a final, native-ported fragment shader) with the albedo output at location 1: its <c>main</c> renamed and a new
-    /// one that calls it and then writes <c>giAlbedoOut</c> (set by <c>kenshiLight</c>), so early returns and discards keep working.
-    /// <paramref name="inShader"/>: the program keeps reading the probes itself (foliage, grass, characters, impostors) and writes 0;
-    /// <paramref name="none"/>: a fragment without <c>kenshiLight</c> (the water) that only clears the target where it draws. Location 2 is the
-    /// traced sun's term (<c>tracedSunOut</c>, docs/render-shadows.md "Traced sun"), written the same way; it goes nowhere without that attachment.
+    /// The reader of the three luminances <see cref="WithAlbedo"/> packs into the sun term's alpha.
     /// </summary>
     internal const string TermLuminances = """
         // The three luminances a lit fragment packed into the sun term's alpha (WithAlbedo): x the lamps' diffuse light it took, y their specular, z what it
@@ -50,6 +46,30 @@ static partial class GiResolveShaders
 
         """;
 
+    /// <summary>
+    /// The readers of the gloss and specular colour a lit fragment stored in its surface (<c>giAlbedoOut</c>, AtmosphereShaders' <c>kenshiLight</c>).
+    /// </summary>
+    internal const string StoredGloss = """
+        // The stored gloss, below 0 where none is.
+        float storedGloss(uvec4 surface) { return (float((surface.w >> 10) & 63u) - 1.0) / 62.0; }
+        // The surface's specular colour: a dielectric's unless the lit fragment stored a metal's (bit 28).
+        vec3 storedSpecular(uvec4 surface)
+        {
+            if ((surface.w & 268435456u) == 0u) return vec3(0.04);   // KenshiLighting.DielectricSpecular
+            vec3 s = vec3(float((surface.z >> 16) & 255u), float(surface.z >> 24), float((surface.w >> 20) & 255u)) / 255.0;
+            return s * s;
+        }
+
+        """;
+
+    /// <summary>
+    /// <paramref name="fragment"/> (a final, native-ported fragment shader) with the albedo output at location 1: its <c>main</c> renamed and a new
+    /// one that calls it and then writes <c>giAlbedoOut</c> (set by <c>kenshiLight</c>), so early returns and discards keep working.
+    /// <paramref name="inShader"/>: the program keeps reading the probes itself (foliage, grass, characters, impostors) and writes 0;
+    /// <paramref name="none"/>: a fragment without <c>kenshiLight</c> (the water) that only clears the target where it draws. Location 2 is the
+    /// traced sun's term (<c>tracedSunOut</c>, docs/render-shadows.md "Traced sun"), written the same way; it goes nowhere without that attachment.
+    /// Location 3 (not with <paramref name="none"/>) is linear lighting's lamps (<c>lampLightOut</c>, <see cref="Post.LinearLightPass"/>), the same.
+    /// </summary>
     public static string WithAlbedo(string fragment, bool inShader = false, bool none = false)
     {
         if (!MainRegex().IsMatch(fragment))
@@ -58,17 +78,13 @@ static partial class GiResolveShaders
 
         // With two outputs every one needs its location: the colour's is 0.
         body = ColourOutRegex().Replace(body, "layout(location = 0) out vec4 fragColour;", 1);
-        if (inShader)
-        {
-            int line = body.IndexOf('\n');
-            if (line < 0 || !body.StartsWith("#version", StringComparison.Ordinal))
-                throw new InvalidOperationException("WithAlbedo: no #version line");
-            body = GiShaders.Relocating(body[..(line + 1)] + "#define GI_IN_SHADER\n" + body[(line + 1)..]);
-        }
+        if (inShader) body = GiShaders.Relocating(AfterVersion(body, "#define GI_IN_SHADER\n"));
+        if (!none) body = AfterVersion(body, "#define LAMPS_APART\n");
         return body + $$"""
 
             layout(location = 1) out uvec4 oGiAlbedo;
             layout(location = 2) out vec4 oTracedSun;
+            {{(none ? "" : "layout(location = 3) out vec4 oLampLight;")}}
             // A level (0 to 16) as a whole number below levels, logarithmic. The term's alpha holds three in its 24 exact bits and its sign: the lamps' diffuse
             // light the fragment took (1023 levels, steps of 0.8 %), their specular (8 bits, the eighth the sign) and what it took of the sky beside its diffuse
             // light (7 bits); TermLuminances reads them back. The specular is rounded up: read back below what the fragment took, a blocked lamp's highlight
@@ -76,13 +92,25 @@ static partial class GiResolveShaders
             float giPackLuminance(float x, float levels) { return floor(clamp(log2(1.0 + max(x, 0.0) * 256.0) / 12.0, 0.0, 1.0) * (levels - 1.0) + 0.5); }
             float giPackTerm(float diffuse, float specular, float gloss)
             {
+                if (diffuse <= 0.0 && specular <= 0.0) return gloss <= 0.0 ? 1.0 : giPackLuminance(gloss, 128.0) + 1.0;
                 float s = min(ceil(clamp(log2(1.0 + max(specular, 0.0) * 256.0) / 12.0, 0.0, 1.0) * 255.0 - 1e-3), 255.0), top = floor(s / 128.0);
                 float whole = giPackLuminance(diffuse, 1023.0) * 16384.0 + (s - top * 128.0) * 128.0 + giPackLuminance(gloss, 128.0) + 1.0;
                 return top > 0.5 ? -whole : whole;
             }
-            void main() { giLitMain(); oGiAlbedo = {{(none ? "uvec4(0u)" : "giAlbedoOut")}}; oTracedSun = {{(none ? "vec4(0.0)" : "vec4(tracedSunOut, giPackTerm(lampDiffuseOut, lampSpecularOut, ambientGlossOut))")}}; }
+            void main() { giLitMain(); oGiAlbedo = {{(none ? "uvec4(0u)" : "giAlbedoOut")}}; oTracedSun = {{(none ? "vec4(0.0)" : "vec4(tracedSunOut, giPackTerm(lampDiffuseOut, lampSpecularOut, ambientGlossOut))")}};{{(none ? "" : " oLampLight = vec4(lampLightOut, 0.0);")}} }
 
             """;
+    }
+
+    /// <summary>
+    /// <paramref name="body"/> with <paramref name="line"/> after its <c>#version</c> line.
+    /// </summary>
+    static string AfterVersion(string body, string line)
+    {
+        int end = body.IndexOf('\n');
+        if (end < 0 || !body.StartsWith("#version", StringComparison.Ordinal))
+            throw new InvalidOperationException("WithAlbedo: no #version line");
+        return body[..(end + 1)] + line + body[(end + 1)..];
     }
 
     /// <summary>
@@ -159,14 +187,18 @@ static partial class GiResolveShaders
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 v = normalize(uGiEye - p);
             bool interior = (surface.w & 512u) != 0u;
+            float cacheTrust = 0.0;
             vec4 gi = giIrradiance(p, n, v, interior);
             float share = giWeight(gi.a, interior);
             // A viewed building's face lit as the street (surface bit 30) takes the probes by their trust (giTrust): next to the cut-away room its probes
             // stand in the walls and the hidden storey, and its plinth read their dark, black with a speckled edge (Observed, save lamp, the Storm
-            // House's base); the sky's ambient takes the rest. Other outdoor points keep the probes' share (nooks between buildings stay shaded).
-            if (!interior && (surface.w & 1073741824u) != 0u) share *= giTrust();
-            vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(p).rgb * uAtmoLight.w;
-            gi.rgb = giSurfaceIrradiance(gi.rgb, sky, interior);
+            // House's base); the sky's ambient takes the rest. Where the radiance cache covers the texel (its rays pass hidden walls), keep full share.
+            if (!interior && (surface.w & 1073741824u) != 0u) share *= mix(giTrust(), 1.0, cacheTrust);
+            if (interior)
+            {
+                vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(p).rgb * uAtmoLight.w;
+                gi.rgb = giSurfaceIrradiance(gi.rgb, sky, true);
+            }
             // The haze is linear in the colour (colour · T + in-scattering): T (atmoTransmittance), so the added light is hazed as the fragment's was.
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             fragColour = vec4(gi.rgb * share * transmittance, interior ? -z : z);
@@ -196,17 +228,29 @@ static partial class GiResolveShaders
             throw new InvalidOperationException("ResolveFor: no probe read");
 
         string taken = $$"""
-
                 vec4 cached = texelFetch(uGiCache, ivec2(floor(gl_FragCoord.xy)), 0);
-                // Where the cache is unsure (a below 1: cells just made, cells only on another plane) the probes fill in, but no brighter than the cache's own light
-                // there (they do not see the texel's contact shade), fading to the probes alone towards the cache's end.
-                float bound = cached.a > 0.0 ? 1.0 - smoothstep({{F(0.75f * GiCache.Range)}}, {{F(GiCache.Range)}}, length(p - uGiEye)) : 0.0;
-                vec3 fill = mix(gi.rgb, min(gi.rgb, cached.rgb), bound);
-                gi = vec4(mix(fill, cached.rgb, cached.a), mix(gi.a, 1.0, cached.a));
-                giKept = mix(giKept, 1.0, cached.a);   // the cache's light is its own texel's, not probes the point barely sees (giWeight's trust)
+                vec4 gi;
+                if (cached.a >= 1.0)
+                {
+                    gi = vec4(cached.rgb, 1.0);
+                    giKept = 1.0;
+                    cacheTrust = 1.0;
+                }
+                else
+                {
+                    gi = giIrradiance(p, n, v, interior);
+                    // Where the cache is unsure (a below 1: cells just made, cells only on another plane) the probes fill in, bounded by the cache's own
+                    // light in proportion to its confidence (so freshly created low-confidence cells during fast camera motion do not clamp probes to black),
+                    // fading to the probes alone towards the cache's end.
+                    float bound = cached.a * (1.0 - smoothstep({{F(0.75f * GiCache.Range)}}, {{F(GiCache.Range)}}, length(p - uGiEye)));
+                    vec3 fill = mix(gi.rgb, min(gi.rgb, cached.rgb), bound);
+                    gi = vec4(mix(fill, cached.rgb, cached.a), mix(gi.a, 1.0, cached.a));
+                    giKept = mix(giKept, 1.0, cached.a);   // the cache's light is its own texel's, not probes the point barely sees (giWeight's trust)
+                    cacheTrust = cached.a;
+                }
             """;
         return resolve.Replace(ResolveUniforms, ResolveUniforms + "\nuniform sampler2D uGiCache;", StringComparison.Ordinal)
-            .Replace(ProbesRead, ProbesRead + taken, StringComparison.Ordinal);
+            .Replace(ProbesRead, taken, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -286,6 +330,7 @@ static partial class GiResolveShaders
 
         {{UpsamplePair}}
 
+            if (total <= 1e-6 && best >= 1e9) discard;
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
             vec3 sky = atmoIrradiance(n) * {{F(1 - KenshiLighting.DielectricSpecular)}} * atmoAmbientMapAt(positionAt(px, z)).rgb * uAtmoLight.w;

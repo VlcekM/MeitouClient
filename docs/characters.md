@@ -43,7 +43,14 @@ clamped.
 
 **Verified** (compared both gender configs in `data/editor/editor_data_human.xml` and `editor_data_sundemon.xml`):
 Greenlanders have six `Skin Tone` stops, from RGB (255, 255, 255) to (67, 64, 69). Scorchlanders use
-(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops.
+(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops. Shek (`editor_data_bone_people.xml`) have the Greenlanders' six.
+
+**Verified** (decompilation: `FUN_1405ebd50` builds the slider, `FUN_1405ea870` → `FUN_14006e340` turns a position into the colour,
+`FUN_14006e460` the stored colour back into a position; harness: a Shek's slider ends at 50): a `ColourRange` of n stops is a slider of
+0..(n-1)×10; position p is stop ⌊p/10⌋ lerped towards the next by the remainder/10, written as the `Skin Tone` vec3. The shader then takes
+1 − that colour (`FUN_140531430`) into the formula below. Meitou (`AppearanceColourRange.ColourAt`, `CharacterDraft.Nearest`) is the same.
+**Observed** (#2746: female Shek at 50 in the original's editor and Meitou's Faithful stage): skin about 25 of 255 and darkened horns in
+both. The Meitou looks (the bar, the `previewsun` studio) light the same albedo brighter, so the darkest tone reads dark grey-brown there.
 
 **Observed** (Kenshi x64 disassembly: template initialization `@ 140073fb2`, randomizers'
 final copies `@ 14007acc2`, `@ 14007bc2d`, `@ 14007bfda`): randomization restores `Posture`
@@ -86,6 +93,13 @@ have separate parameters. Material runtime facts: [runtime-materials](formats/ru
 **Verified** (`character.hlsl`: diffuse × (1 − `skintone` × body mask red); `human_male`/`human_female_body_mask_HI.dds` red: 1 on skin, 0 on the
 underwear, 0.75 on the feet islands, palms and hand outlines): a dark skin tone darkens the feet less, so they show lighter, with a sharp line at
 the ankle's UV seam. The original shows it too (#1774: a Scorchlander in the harness, the reporter's save); not a Meitou fault.
+**Glowing eyes.** The head mask's green is the eyes' glow: `character.hlsl` ("Glowy eyes") writes G-buffer 1's alpha as 0.5 + green / 2 (0 where green
+is under 1/255), and the lighting (`deferred.hlsl`, `rtt.hlsl`) adds albedo × (alpha − 0.5) × 6.4 after the light, so albedo × 3.2 × green at any
+hour, brightest against a dark night; the inventory icons (`rtticons.hlsl`) have none. Only the Scorchlanders' masks fill green
+(`skins/sun/human_male_head_mask_eyes_HI.dds` and the female one, set by `rebirth.mod`'s heads: the eye's island, up to 0.6); the human, cannibal and
+bone masks have none (**Verified**, the shaders read and the masks' green decoded). Meitou: `eyeGlow` in `CharacterShaders.Fragment`, every lit view
+but the icons (Vulkan and Metal share the shader). **Observed** (a Scorchlander at 23:05 in the rain on the open sand at 84987, -25482, frontal at 5
+and 30 units): glowing yellow eyes as in the original's frame of the same scene, dull grey before.
 Bone/positional sizes and face morph deltas apply before skinning; meshes with their own LOD or
 manual linked LOD need compatible remaps/bone weights. Skin/head/hair colour-space assumptions
 remain scoped to tested shader/screenshots, not every asset.
@@ -127,7 +141,7 @@ player squad, floor(weirdness x 10) goes into the generated morph mesh's name (w
 
 CHARACTER `race` overrides the body file's race (fcs.def "will override race in .body file"; the viewer
 follows this, not traced). The candidates (`Faction::chooseARace` `FUN_1407ff1a0`, **Verified** in outline): the squad template's
-`race override` (7 templates) when one is given, else the CHARACTER's `race`, else the faction's `races` (the faction the character is made for: a squad member's is its squad's, the template's `faction` else the town's, which `createRandomSquad` `FUN_140583a10` hands every member and a `slaves` squad its own template's, **Verified** decompile; so the `UC town racists` (template faction United Heroes League) draw from its Greenlander-only `races` in any town, #1050); a weighted draw by the reference value, where an entry of value 0 or less is never drawn (**Verified** for the faction list, `FUN_1407fe270`, and for the CHARACTER's and the override's lists, whose reader `FUN_1409b9400` adds only entries above 0). A CHARACTER whose `race` list is not empty but has no entry above 0 gets the list's first entry instead of the faction's races (**Verified**: `FUN_1407ff1a0` returns the list's first reference when the draw's map is empty and the list is not; Interesting Recruits' Katharciss `Cannibal` and Delend `Cannibal Skav`, both value 0, #2157; `CharacterGenerator.RaceCandidates`). The body file is not consulted for the race (**Verified**: `FUN_140581770` calls `chooseARace` with the CHARACTER and fills the chosen race's appearance from the body afterwards, `FUN_1406c3a70` has no race read); Meitou uses the body file's race only after
+`race override` (7 templates) when one is given, else the CHARACTER's `race`, else the faction's `races` (the faction the character is made for: a squad member's is its squad's, the template's `faction` else the town's, which `createRandomSquad` `FUN_140583a10` hands every member and a `slaves` squad its own template's, **Verified** decompile; so the `UC town racists` (template faction United Heroes League) draw from its Greenlander-only `races` in any town, #1050); a weighted draw by the reference value, where an entry of value 0 or less is never drawn (**Verified** for the faction list, `FUN_1407fe270`, and for the CHARACTER's and the override's lists, whose reader `FUN_1409b9400` adds only entries above 0 whose target it finds as a RACE record by id, `FUN_1406bfe60`: a record that only a change created counts, #2773). A CHARACTER whose `race` list is not empty but has no entry above 0 gets the list's first entry instead of the faction's races (**Verified**: `FUN_1407ff1a0` returns the list's first reference when the draw's map is empty and the list is not; Interesting Recruits' Katharciss `Cannibal` and Delend `Cannibal Skav`, both value 0, #2157; `CharacterGenerator.RaceCandidates`). The body file is not consulted for the race (**Verified**: `FUN_140581770` calls `chooseARace` with the CHARACTER and fills the chosen race's appearance from the body afterwards, `FUN_1406c3a70` has no race read); Meitou uses the body file's race only after
 when all of those give none (engine fallback; the 19 base-game CHARACTERs with a body and no race list either have an old-format body without a type 66 record or are mod characters). Whenever a character loads a body file, `CharacterGenerator.Generate` stamps the chosen `race` and `sex female` onto the loaded body record so later look rebuilds and saves keep them. With no candidate the original logs "Missing race" and uses RACE `17-gamedata.quack` (Greenlander) **by id**
 (`FUN_140074f00`, `FUN_140538360`, **Verified** read), so a translation mod that renames it changes nothing.
 
@@ -183,6 +197,10 @@ Boots (slot 9, not `is locked`) on a character with exactly one fitted leg prost
 **Observed** (decompile: `FUN_1405d24b0` sheath attach, `FUN_140535e50` attach, `FUN_1405358a0` attachment object, `FUN_140536210` `setupItemMaterial`; `data/materials/deferred/skin.hlsl`): a weapon's `sheath` mesh is attached like `bare sword` and `mesh`: the attachment copies the weapon item's material record (the saved `material sid` model, `FUN_140535e50` takes the item and the mesh name), so the scabbard wears the same MATERIAL_SPECS_WEAPON model (grade) as the blade. Meitou gave the sheath no model and resolved it as an unowned mesh (the first model of the weapon's manufacturer: a Rusted Junk look on every graded sword); fixed, and the crossbow's model reaches its `mesh`, `extra mesh` and `live ammo` parts the same way. A weapon with no saved model keeps the resolver's choice.
 
 **Verified** (`skin.hlsl`): worn items always `clip(normal.a - 0.6)`, so a normal map whose alpha is low (BC1 punch-through, atlas islands) hides those texels.
+A `normal map` naming a file no resource group has cuts nothing: **Verified** (decompile and the install's files) `setupItemMaterial` builds the
+`Skinned` material through the background loader (`FUN_140841a50` with its loader flag set, `FUN_140845490` -> `ResourceLoader::loadTextureUnit`
+`FUN_14044a2d0`), which logs "Texture '...' is missing." and leaves the unit as the template set it; `skin.material`'s `Skinned` has `normalMap`
+`flat.dds`, opaque BC1. The item is drawn with a flat normal (Iron Will Faction's armour sets name `R-ArmorSet_Usual_NML.dds`, not shipped; #2923).
 
 ### Worn unarmed weapons
 
@@ -226,7 +244,12 @@ white second colour for Bounty Hunters), which paints the colour map's second re
   missing (fcs-mod.md "Merging"). `Appearance::chooseBodyMesh` (`FUN_14052cd20`) reads the race's mesh for the gender (`FUN_14006eaf0`) and, when it
   is empty, returns `human_male.mesh` whatever the gender; there is no fall back to the other gender's mesh. The body is then made by
   `createBody` (`FUN_140539ed0`), which only logs "Error: Character model for race '{1}' not found" when the entity cannot be made.
-Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
+- The body mesh is only ever the race's: `createBody` names the entity by `chooseBodyMesh`, and no reader of the `mesh` key (the literal, or its
+  constant `DAT_1416829f8`) takes a CHARACTER record; they read items, heads, foliage, birds and map features. CHARACTER `mesh` (fcs.def "The mesh
+  of this character") is an editor field the game never uses, so a mod that fills it with its `.bod2` (`HatedMekkr's Workshop - Visors.mod`: Sam,
+  Gail) still has the race's body. **Observed** (harness, the original with that mod: Sam spawned from squad `Visor Trader - MED`, and base
+  `Experienced Man` (shown as Sir Testalot, `mesh` `male_skeleton.mesh`) from `!Experienced Man!`, both drawn with full human bodies).
+Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way and ignores CHARACTER `mesh`. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
 `Hive Scout Drone` `16-HiverScoutmesh.mod`, a stub left by `Animation - Collection Pack.mod` changing a record of a mod that is not loaded; before
 this rule they were never drawn (the look failed to build, cached, silently). A look that still fails to build prints one
 `characters a look failed to build ...` line and is marked by the debug square (`CharacterFeed.DrawMarkers`). Reproduce with
@@ -258,7 +281,9 @@ the look of those 11 materials is not checked against the game. The icon path al
 platoon faction's scheme, 7,634 the `color` of some CHARACTER (the wearer's record was not matched), 1,632 their record's own, 98 other (looted, mod colours). No uncoloured worn piece is in a faction with
 a scheme. 31 of 103 base FACTIONs have one; 42 of 142 ARMOUR records have `dont colorise` false.
 Meitou: `ItemColours`, `ItemInstance.ColourId` (factory: the record's; `CharacterAssembly.Dye`: the scheme, for any item outside the main grid), `LoadoutItem.Colour`,
-`CharacterPart.Colour`. Meitou uses the current faction. A vest texture (body layer) takes
+`CharacterPart.Colour`. Meitou uses the current faction. The faction tab's colour picker (Meitou only; `SetFactionColourCommand`, any seat of a
+human faction or clan, applied in a paused world too) sets that faction's scheme (`PlayerFaction.FactionColour`, a `meitou-color-` id) and re-dyes its
+members' items outside the main grid whose colour is empty or the previous scheme; others (a record's own `color`, looted) keep theirs. A vest texture (body layer) takes
 its item's colour like the meshes (the shader has one shirt colour: the first dyed vest's).
 Vest slot (**Observed**, decompile `FUN_140533b50`): the body's `vestDiffuse` / `vestNormal` / `colorMap` come only from the attachment in the `shirt` slot; an
 ARMOUR in another slot draws its mesh alone, its vest fields unread. All 15 base ARMOURs with a vest texture are shirts (slot 8); the Re Final Fantasy - Viera mod
@@ -392,7 +417,10 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   its arrows do (wheel down: the next); over a slider's bar it moves the bar, elsewhere on the rows it scrolls them.
 - **Tabs** (`FUN_1405ebd50`, Body first): FACE = head list (if more than one) + XML Face ranges + colours; BODY = "Idle stance" slider, then
   `Skin Tone` (vec3 interpolated; only with more than one colour), then XML Body ranges, then other colours (order also seen in the original's
-  screen); HAIR = Hair (attach slot 2) and Beard (13) lists with
+  screen); Meitou adds `Metal shine` (0..100) last on BODY for a race with `is robot` (skeletons; `LookMetalShine`): the float
+  `meitou metal shine` on the look record (the original ignores it; RESET and a new race's look drop it), 65 without it, the metal share of the
+  body's bare parts, seen only with the Advanced materials metal part on, so not in the Faithful look ([character
+  renderer](character-renderer.md), "Metal"); HAIR = Hair (attach slot 2) and Beard (13) lists with
   "None" (if more than one entry), hair colour multi-slider `Hair Colour` / `Hair Saturation` / `Hair Brightness` 0..100. No Personality tab, no
   Age. Plain ranges store the integer as the float key; target ranges store value x 0.01 in `target`, a negative value x -0.01 in
   `target_opposite` (the editor shows the reverse). Meitou: women get no beard list (generator rule).

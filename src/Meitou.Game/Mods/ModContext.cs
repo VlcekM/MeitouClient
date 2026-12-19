@@ -2,6 +2,7 @@ using HarmonyLib;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Ui;
+using Meitou.Game.Audio;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -234,7 +235,7 @@ public sealed class ModContext
     /// </summary>
     bool PostLoose(string sound, CharacterId on, System.Numerics.Vector3 at, bool onInterface, ref Simulation.SoundHandle handle)
     {
-        if (!sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!ModSoundPosts.IsLooseName(sound)) return false;
 
         if (ResolveSound(sound) is { } path)
             _world()?.PostSound(new Simulation.PostedSound(path), on, at, out handle, onInterface);
@@ -257,7 +258,7 @@ public sealed class ModContext
     {
         ArgumentException.ThrowIfNullOrEmpty(sound);
         handle = Simulation.SoundHandle.None;
-        if (!float.IsFinite(volume) || volume < 0 || volume > 4 || ResolveSound(sound) is not { } name) return false;
+        if (!ModSoundPosts.IsVolume(volume) || ResolveSound(sound) is not { } name) return false;
         if (SoundPlace(at) is not var (on, point)) return false;
 
         _world()?.PostSound(new Simulation.PostedSound(name) { Volume = volume }, on, point, out handle);
@@ -288,7 +289,7 @@ public sealed class ModContext
     /// </summary>
     string? ResolveSound(string sound)
     {
-        if (!sound.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return sound;
+        if (!ModSoundPosts.IsLooseName(sound)) return sound;
 
         string folder = Path.GetFullPath(Folder);
         string full = Path.GetFullPath(Path.Combine(folder, sound));
@@ -497,6 +498,18 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A layer of look bulges for this mod (docs/modding.md "Look bulges"): its systems set each character's list on it with
+    /// <see cref="Simulation.ModLookBulges.Set"/>, and the drawn look combines every mod's layer in load order. A mod may add several.
+    /// </summary>
+    public Simulation.ModLookBulges AddLookBulges()
+    {
+        CheckOpen();
+        var layer = new Simulation.ModLookBulges(Id);
+        Pending.LookBulges.Add(layer);
+        return layer;
+    }
+
+    /// <summary>
     /// A skill (docs/modding.md "Skills") listed at the foot of its <see cref="Simulation.Bodies.ModSkill.Column"/> on the stats window (under its
     /// <see cref="Simulation.Bodies.ModSkill.Group"/>'s heading when it names one), with its own description pane; the mod's systems read, set and
     /// train each character's level through it, and saves keep the levels. An id another skill has refuses it; a column of more lines than it
@@ -622,6 +635,99 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Configures how several characters share a BUILDING record's furniture at once (docs/modding.md "Furniture use"): machines, training dummies,
+    /// seats, and beds of that record put each user at a use node of its own (by priority then distance), play each node's clip in step, and enforce
+    /// private nodes and composable <see cref="Simulation.Production.IFurniturePolicy"/> rules; machines and training dummies work only once
+    /// <see cref="Simulation.Production.FurnitureUse.MinUsers"/> stand at their nodes. Nodes may be listed positionally or matched by FCS
+    /// <see cref="Simulation.Production.FurnitureNode.InstanceId"/>. One static registration per building record (a later call or later mod replaces
+    /// the static entry; register an <see cref="Simulation.Production.IFurniturePolicy"/> system to compose rules across mods).
+    /// </summary>
+    public void SetFurnitureUse(Simulation.Production.FurnitureUse use)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(use);
+        if (use.Refusal() is { } refusal) throw new ArgumentException(refusal, nameof(use));
+        if (Data.Find(use.Building) is not { Type: global::Meitou.Data.Fcs.FcsRecordType.Building } building)
+            throw new ArgumentException($"'{use.Building}' is not a BUILDING of the loaded data.", nameof(use));
+
+        var nodeIds = Simulation.Locks.FixtureRegistry.UseNodeIds(Data, building) ?? [];
+        CheckCrew(use, building, nodeIds.Length);
+        var resolvedNodes = ResolveFurnitureNodes(use, nodeIds);
+
+        Pending.Furniture[use.Building] = use with { Nodes = resolvedNodes };
+    }
+
+    /// <summary>
+    /// Validates <see cref="Simulation.Production.FurnitureUse.MinUsers"/> when above 1: only operable machines and training dummies wait for a crew
+    /// (not seats, beds, turrets, or automatic machines), and the minimum must not exceed <c>max operators</c> or the building's use-node count.
+    /// </summary>
+    void CheckCrew(Simulation.Production.FurnitureUse use, GameRecord building, int nodeCount)
+    {
+        if (use.MinUsers <= 1) return;
+
+        var machine = global::Meitou.Data.Gameplay.Construction.MachineData.From(Data, building);
+        if (machine is null || machine.IsSeat || machine.IsAutomatic
+            || machine.Function == global::Meitou.Data.World.ObjectRanges.TurretFunction
+            || !(machine.Operable || machine.IsTraining))
+        {
+            throw new ArgumentException($"MinUsers {use.MinUsers} on '{use.Building}' is only supported on operable machines and training dummies (not seats, beds, turrets, or automatic machines).",
+                nameof(use));
+        }
+
+        if (use.MinUsers > machine.MaxOperators)
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the max operators {machine.MaxOperators} of '{use.Building}', so nobody would work it.",
+                nameof(use));
+
+        if (use.MinUsers > nodeCount)
+            throw new ArgumentException($"MinUsers {use.MinUsers} is above the {nodeCount} use nodes of '{use.Building}', so nobody would work it.",
+                nameof(use));
+    }
+
+    /// <summary>
+    /// Maps any <see cref="Simulation.Production.FurnitureNode.InstanceId"/> entries onto their canonical use-node index in instance-id order,
+    /// preserving positional entries for nodes without an <c>InstanceId</c>.
+    /// </summary>
+    static Simulation.Production.FurnitureNode[] ResolveFurnitureNodes(Simulation.Production.FurnitureUse use, string[] nodeIds)
+    {
+        bool anyNamed = false;
+        for (int i = 0; i < use.Nodes.Count; i++)
+        {
+            if (use.Nodes[i].InstanceId is not null) { anyNamed = true; break; }
+        }
+
+        if (!anyNamed) return [.. use.Nodes];
+
+        int count = Math.Max(nodeIds.Length, use.Nodes.Count);
+        var resolved = new Simulation.Production.FurnitureNode[count];
+        for (int i = 0; i < resolved.Length; i++) resolved[i] = Simulation.Production.FurnitureUse.Default;
+        var assigned = new bool[count];
+
+        for (int i = 0; i < use.Nodes.Count; i++)
+        {
+            var entry = use.Nodes[i];
+            if (entry.InstanceId is null)
+            {
+                if (assigned[i])
+                    throw new ArgumentException($"Use node index {i} on BUILDING '{use.Building}' was specified more than once.", nameof(use));
+                assigned[i] = true;
+                resolved[i] = entry;
+                continue;
+            }
+
+            int target = Array.IndexOf(nodeIds, entry.InstanceId);
+            if (target < 0)
+                throw new ArgumentException($"Use node instance id '{entry.InstanceId}' was not found on BUILDING '{use.Building}'.", nameof(use));
+            if (assigned[target])
+                throw new ArgumentException($"Use node instance id '{entry.InstanceId}' on BUILDING '{use.Building}' was specified more than once.", nameof(use));
+
+            assigned[target] = true;
+            resolved[target] = entry with { InstanceId = null };
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
     /// A goal type of the mod's own (docs/modding.md "Chooser goals and jobs"): a task type number (<see cref="SimulationExtensions.FirstModCode"/>
     /// and up, so never a game task) that AI_TASK records of a data mod name in AI packages and goal lists; characters whose lists hold it weigh it in
     /// the AI's chooser by the desire of the goal one of the mod's systems registers (<see cref="Meitou.Simulation.Ai.IChooserOwner"/>), and the
@@ -742,6 +848,30 @@ public sealed class ModContext
         CheckOpen();
         ArgumentNullException.ThrowIfNull(modifier);
         Pending.PoseModifiers.Add(modifier);
+    }
+
+    /// <summary>
+    /// Registers a shot sound filter (docs/modding.md "Shot sounds"): asked on the host thread whenever a crossbow, a turret or a mod's bolt with
+    /// one of the game's turret sounds is heard firing, with the shot and the answer of the mods before it (<see cref="ShotSoundChoice.Keep"/>
+    /// for the first), and giving its own: keep the game's sound, silence it, or play a bank event or a <c>.wav</c> under this mod's folder
+    /// instead. Every mod's filter has its say in load order; return the answer handed in to leave a shot as the mods before chose. Zero
+    /// simulation or <c>World.StateHash</c> impact; a throw, or a sound that cannot play, turns the filter off and logs once.
+    /// <paramref name="sounds"/> names the <c>.wav</c> files it may play (relative paths under this mod's folder), read at load so no shot reads
+    /// a file; one not named is read the first time it plays.
+    /// </summary>
+    public void AddShotSound(Func<ShotSound, ShotSoundChoice, ShotSoundChoice> choose, params string[] sounds)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(choose);
+        ArgumentNullException.ThrowIfNull(sounds);
+
+        var preload = new List<string>();
+        foreach (string sound in sounds)
+        {
+            if (!string.IsNullOrEmpty(sound) && ModSoundPosts.IsLooseName(sound) && ResolveSound(sound) is { } path) preload.Add(path);
+        }
+
+        Pending.ShotSounds.Add(new ModShotSoundFilter(choose, ResolveSound, preload));
     }
 
     /// <summary>

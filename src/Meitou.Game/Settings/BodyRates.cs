@@ -9,18 +9,26 @@ namespace Meitou.Game.Settings;
 static class BodyRates
 {
     /// <summary>
-    /// Copies <paramref name="config"/>'s XP rates, healing rate and limits into <paramref name="options"/>; returns <paramref name="options"/>.
+    /// Copies <paramref name="config"/>'s XP rates, healing rate and (when <paramref name="includeLimits"/> is set) singleplayer faction and squad
+    /// limits into <paramref name="options"/>; returns <paramref name="options"/>.
     /// </summary>
-    internal static BodyOptions Apply(UserConfig config, BodyOptions options)
+    internal static BodyOptions Apply(UserConfig config, BodyOptions options, bool includeLimits = true)
     {
         options.SquadXp = config.SquadXp;
         options.SquadSkillXp = SkillXp.Rates(config.SquadSkillXp);
         options.OthersXp = config.OthersXp;
         options.HealingRate = config.HealingRate;
 
-        options.MaxFactionSize = config.MaxFactionSize;
-        options.MaxSquadSize = config.MaxSquadSize;
-        options.MaxSquads = config.MaxSquads;
+        if (includeLimits)
+        {
+            options.MaxFactionSize = config.MaxFactionSize;
+            options.MaxSquadSize = config.MaxSquadSize;
+            options.MaxSquads = config.MaxSquads;
+        }
+        else
+        {
+            options.MaxFactionSize = options.MaxSquadSize = options.MaxSquads = null;
+        }
 
         return options;
     }

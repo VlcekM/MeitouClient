@@ -282,6 +282,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         connection.Mods = host.Modding.WorldExtensions;
         var session = new Replica.ReplicaSession(connection, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability, bindings);
         session.Derive(() => host.Scene.Database, () => host.AnimationLibrary);
+        if (host.AnimationLibrary is { } library && host.AnimationLengths is { } lengths && host.PopData is { } animData)
+            session.Animations = new ReplicaAnimations(library, lengths, host.CharacterRigs, animData.Bodies.Constants.AnimationBlendRate);
+
         if (host.CharacterRigs is { } rigs && host.PopData is { } data)
             session.Ragdolls = new ReplicaRagdolls(rigs, host.RagdollGeometry, data.BodyOptions, walkability);
 
@@ -352,7 +355,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
                 Dismemberment = host.Saves.Gameplay.Dismemberment,
                 Decapitation = host.Config.Decapitation,
                 AdvancedRagdolls = host.Config.AdvancedRagdolls,
-            }),
+            }, includeLimits: !host.GameOptions.Server),
             ZoneReady = ready => host.NavStreamer.NoteZoneReady(ready.Zone),
         };
 
@@ -513,7 +516,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
 
         host.Player.Floor = (() => host.Interiors.ViewedFloorValue, host.Interiors.StepFloor);
         host.Player.StealthView.HiddenInWorld = host.Interiors.HiddenIndoors.Contains;
-        host.Player.StealthView.InClosedBuilding = host.Interiors.InClosedBuilding;
+        host.Player.StealthView.InClosedBuilding = host.Interiors.InClosedHull;
         host.Player.StealthView.DrawnHead = id => host.ActiveCharacters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
         host.Player.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
         host.Player.Furniture.FloorAboveViewed = host.Interiors.FloorAboveViewed;

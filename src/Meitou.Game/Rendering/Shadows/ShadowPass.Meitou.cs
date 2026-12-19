@@ -1012,7 +1012,7 @@ public sealed unsafe partial class ShadowPass
         UpdateLandmarks(view, toSun, landmarks);
         _timer.End();
 
-        float far = Math.Max(EffectiveRange, 1000);
+        float far = Math.Max(TracedRange, 1000);
         Cascades = [];
         TracedCascades = 1;
         TracedDepth = far;
@@ -1078,7 +1078,9 @@ public sealed unsafe partial class ShadowPass
         var mapUp = Vector3.Cross(toward, mapRight);
         var layers = new Vector4[SunMapLayers];
         var texels = new Vector4(0);
-        SunMapMask = PlaceSunMapLayers(view, far, mapRight, mapUp, toward, data, layers, ref texels);
+        // The widest square spans the shadow distance, not the traced reach: over the whole view its texels grew to hundreds of units and the
+        // receivers that read it (the shafts, the lit dust) lost the sun near the eye.
+        SunMapMask = PlaceSunMapLayers(view, Math.Max(EffectiveRange, 1000), mapRight, mapUp, toward, data, layers, ref texels);
         SunMap = (mapRight, mapUp, toward, layers);
 
         int slice = SunMapSlot * 4;

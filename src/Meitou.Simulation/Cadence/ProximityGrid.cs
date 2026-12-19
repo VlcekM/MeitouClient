@@ -61,8 +61,11 @@ sealed class ProximityGrid
     {
         _count = 0;
         _widest = 0;
+        if (!_builtGrid) return;
+
         _first.Clear();
         _reach.Clear();
+        _builtGrid = false;
     }
 
     /// <summary>
@@ -115,12 +118,18 @@ sealed class ProximityGrid
     float _cell = 1;
 
     /// <summary>
+    /// Whether <see cref="_first"/> and <see cref="_reach"/> hold entries from the last <see cref="Build"/>.
+    /// </summary>
+    bool _builtGrid;
+
+    /// <summary>
     /// Lists the added discs in their cells; call after the last <see cref="Add"/>, before <see cref="Covers"/>.
     /// </summary>
     public void Build()
     {
         if (_count <= ScanLimit) return;
 
+        _builtGrid = true;
         _cell = MathF.Max(_widest * 1.001f, 1);
         for (int i = 0; i < _count; i++)
         {

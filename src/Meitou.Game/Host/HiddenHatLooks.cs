@@ -57,7 +57,7 @@ sealed class HiddenHatLooks(GameHost host)
     internal CharacterAppearance WorldLook(CharacterSnapshot c, out CharacterAppearance? hidden)
     {
         hidden = null;
-        var look = c.Appearance!;
+        var look = c.DrawnLook()!;
         if (!Applies(c) || Bare(look) is not { } bare || ReferenceEquals(bare, look)) return look;
 
         bool everywhere = host.Config.HideHats == HideHats.On;

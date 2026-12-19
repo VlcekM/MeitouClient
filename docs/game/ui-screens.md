@@ -306,6 +306,10 @@ The camera keeps a fixed Y yaw axis.
 - Loading reads GAMESTATE_CHARACTER `portrait_serial` (`CharacterAnimal::vfunc_18`), or takes the handle's serial when the key is missing.
 - Saving writes it back (`FUN_1406280a0`).
 
+**Atlas** (**Verified**, the portrait manager's constructor `FUN_140414380` and its cell picker `FUN_140413310`): one texture
+`portraits_texture` of 2048 x 2048 with 128 x 128 cells, so 16 x 16 = 256 portraits, each cell taken from a used-flag array of that size.
+Meitou: [character-renderer](../character-renderer.md#meitou-stage-and-portraits), "Atlas layout".
+
 So each character keeps one random angle for life. Most come out three-quarter, some nearly frontal; none are profiles. **Observed**:
 the user's base-game save atlas shows a near-frontal face. Serials are not unique: **Observed** (2026-11-17, a census of 11 saves read with
 `SaveGame`), in a base-game save of 1296 characters 58 share their serial with another (1266 distinct values), while no two characters of any of
@@ -530,7 +534,9 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
       `Encumbrance penalty:` signed (int)−(0.8 (1 − e) × skill); `Strength XP:` (int)((1 − e) × 100)`%` (the label is the exe's); `Damage:` (int) the fists' damage (`FUN_1408868b0`).
       Value (int)(lerp(e, 0.2, 1) × (bonus + skill)), change bonus + the encumbrance term, bonus = `+0x2c` (+ the weapon indoors field `+0x28` indoors) − dust (`FUN_140884580`).
     - Attack: `Total equipment bonuses:` signed `+0x20`; `Weapon indoors penalty:` signed `+0x28` (the weapon's `indoors mod`) indoors else `-`; `Weather penalty:`; `Base hit chance:` the value `%`.
-      Value (int)(bonus + skill), change the bonus (`FUN_1408844c0`, `FUN_140884e80`). The skill is the CharStats float at `+0x120` (**Observed** to be the effective level `FUN_140884ac0(stat, 0)`, whose writer was not traced), i.e. the stored stat already times the full stat multiplier `FUN_1406457e0` (injuries, hunger, weather, light, gear: the six flags of `FUN_140884ac0`), and the tooltip lists none of those: only the equipment bonus, the weapon's indoors modifier and the dust term. So a stored 92 can read 58 with `(-6)` beside it (the value formula is **Verified** in `FUN_140884e80`; that the original shows the same gap follows from it; Meitou matches). The weather also acts twice, in the multiplier and as the explicit `-(int)(dust × 10)`. Indoors (`+0x28` added to the bonus, a positive bonus first dropped under a negative modifier) is location type not 0xb, vfunc `0x1e0` false and the building's `+0xc2` clear (Meitou: in a building's indoor volume, `SightMap.Inside`). An animal (`Character::isAnimal` vfunc `0x248`) shows `Age:` first, its age word ([animals](animals.md#ageing)) with a
+      Value (int)((bonus + skill) × age), change the bonus (`FUN_1408844c0`, `FUN_140884e80`). **Verified** (disassembly of `FUN_140884e80`,
+      `FUN_140884e00`, `FUN_140884f50`): Attack (`+0x120`), Martial Arts (`+0x10c`), and Defense (`+0x124`) all read the raw stored skill with no
+      `FUN_1406457e0` injury/hunger multiplier. Indoors (`+0x28` added to the bonus, a positive bonus first dropped under a negative modifier) is location type not 0xb, vfunc `0x1e0` false and the building's `+0xc2` clear (Meitou: in a building's indoor volume, `SightMap.Inside`). An animal (`Character::isAnimal` vfunc `0x248`) shows `Age:` first, its age word ([animals](animals.md#ageing)) with a
       `Stat Multiplier:` `{age:0.00}x` row (slot 0x398), then Attack in place of Martial Arts, with the fighting values × the age, and no Defense. Strength, Dexterity and Toughness show the stat × the age too, Dodge the raw stat (**Observed**, original: an Iron Spider with Strength 40 and Dodge 4 at age 0.5 shows 20 and 4; a Bonedog at 0.5, a Pack Beast at 1.0 and a Garru pup at 0.18 alike). Dexterity also takes the gear's factor as for a person ([animals](animals.md#pack-animals), the observed naked bonus). Defense: `Total equipment bonuses:` signed `+0x24`; `Defensive combat mode:` Good `+20` in defensive mode; `Weapon indoors penalty:` (in any building);
       the row "Your defense skill is your chance of blocking enemy attacks."; value bonus (+ `+0x28` indoors) + skill + 20 in defensive mode, change bonus (+20).
     - Strength: `Strength XP rate:` `{n}%`; `Max carry weight:` (int)(effective strength + `encumbrance base`) with a `%` (the exe's format); `Blunt weapon damage:` (int)
@@ -616,10 +622,11 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   "Imprisoned:" belongs to the Lockpicking section. Meitou: `World.StatusOf`, `PlayerInterface.StatusLine` / `StatusRows` / `SlaveRows` (slave hints for
   player characters only; engine choice); the entry's title is the `BountyText` line; Diplomatic Status is `CharacterCold.NpcClass` Diplomat.
 - Bounty panel (`FUN_1405d2da0`, **Observed**; colour strings **Verified**: their static initialisers `FUN_14158a2a0` `#afa68b` Main, `FUN_14158a320` `#492620` Title,
-  `FUN_14158a460` `#444444` Greyed). The *local faction* (`FUN_140852010`): while imprisoned (`+0x2f8 == 2`) the owner of the cage at `+0x300`, else the faction of the
-  status object's `+0x88` (Meitou: the town the character stands in, nearest whose radius holds it).
+  `FUN_14158a460` `#444444` Greyed). The *local faction* (`FUN_140852010` asked with no faction, **Verified**): the booking key ([economy 11.2](economy.md#112-how-a-bounty-is-gained)) of
+  the cage's owner at `+0x300` while imprisoned (`+0x2f8 == 2`) and the cage resolves, else of the faction of the status object's `+0x88`; the null key ([economy 11.1](economy.md#111-ledger))
+  outside a town or when that faction books none, so a null-key bounty counts as local there. Meitou: `CrimeSystem.LocalKey` (`KeyOf` with no faction; the status town, `StandingTown`).
   - `BountyText`: `Bounty:` in Title and the local bounty in Main; not wanted locally, both Greyed with the *largest* bounty (`FUN_140853740` takes the max, not the sum).
-  - Tooltip (attached to `BountyPanel` in `FUN_14072d3b0`), rows per faction: name and `c.{1,num}` (Main for the local one, else Greyed); `-Wanted For: ` and the first
+  - Tooltip (attached to `BountyPanel` in `FUN_14072d3b0`), rows per faction, none for the null key (**Verified**, the loop skips a null key): name and `c.{1,num}` (Main for the local one, else Greyed); `-Wanted For: ` and the first
     four crimes joined by `, `, a row keyed `" "` with the rest (untagged for the local faction, Greyed otherwise). Then, imprisoned: "Imprisoned, sentence time:" `FOREVER`
     (length >= 2000), "Imprisoned, sentence time remaining:" ceil(length - elapsed) `{1,num} hr(s)` (both values Title), or "Imprisoned" / "Waiting to be released";
     otherwise a `-------------------------` row and "This character is wanted by the authorities. Turn them in for a reward." with, after a line break, `FUN_1405d1110`:
@@ -732,12 +739,15 @@ also finds `MessagesTextBox`). The tag replaces the `Kenshi_EditBoxStandardText`
 character, test `FUN_1407916d0`), the conversation window's NPC line (`140674170`, ML_NORMAL), the player's chosen reply (`140683df0`, the player character's name or
 "Player", ML_PLAYER) and each MessageRoller message (`140724a20`, empty owner, ML_SYSTEM).
 
-**Observed** (Steam 1.0.68 `14049a130` and MyGUI 3.2.2 `EditBox::setCaption`): the visible Dialogue tab refreshes when new lines arrive.
-Replacing the caption moves the cursor to the end of the text and scrolls it into view.
+**Verified** (harness, 1.0.65, a town fight: the tab scrolled to its top, new lines arrived, the view was back on the newest line): new lines move the
+visible Dialogue tab to the newest one, wherever the player had scrolled. **Observed** (Steam 1.0.68 `14049a130` and MyGUI 3.2.2 `EditBox::setCaption`): the
+visible tab refreshes when new lines arrive, and replacing the caption moves the cursor to the end of the text and scrolls it into view.
 
 Meitou: `World.Said` from `DialogueSystem` (bubble lines, conversation lines, replies) → `DialogueLog.LogMessage`, each line tagged with its colour (ML_NORMAL is
 the kit's Main colour in the Meitou mode, for its dark panel); notices log as ML_SYSTEM without the `[`. The newest 200 lines are kept; not saved.
-The tab scrolls to the newest line when it shows an updated log. Manual scrolling holds its position between updates.
+The Faithful UI's tab scrolls to the newest line when it shows an updated log, as the original; manual scrolling holds its position between updates.
+The Meitou UI's tab (`OverviewDialogueTab`), like its chat history, follows the newest line only while scrolled to the end; scrolled back, the lines in view
+stay put, also when the oldest are dropped (`LogScrollFollow`).
 
 ### Inline colour tags
 
@@ -1186,7 +1196,8 @@ open ([Meitou fix](../optional-fixes.md#two-storage-windows-at-once-1590)). Open
 moves. Every inventory window is entered in the manager's link table when made (`FUN_1406e5260` → `FUN_14070f2a0`; an order then sets the pair's trade and take/put flags), and a right click on an item moves it
 to the first other window in that table, that window's bag first (`FUN_140714a20` → `FUN_14070dcd0`, the move `FUN_140713d20`). The table
 is a tree keyed by the window's address, so with three windows of different owners open the partner is not fixed. Meitou (`WorldMap`): an
-item of the inventory goes to the shown (target) window, one of a machine window to the inventory. Esc (`FUN_140917120`): with an inventory window, the prospecting window, the options panel or the overview shown, one press closes every
+item of the inventory goes to the shown (target) window, one of a machine or loot window to the inventory, or while it is closed to the
+pinned window on top (`WorldMap.WindowPartner`, #2915). Esc (`FUN_140917120`): with an inventory window, the prospecting window, the options panel or the overview shown, one press closes every
 inventory window (`FUN_1406e5740`) and hides the options, prospecting and in-game New Game panels (with its advanced options), and no game menu
 opens. **Observed** with the harness (1.0.65, 1920 x 1080, 2026-11-17): Esc with only the overview open closes it and opens no menu; Esc with
 the inventory and the overview, or the inventory and the stats window, closes both in one press, and the next Esc opens the game menu; Esc
@@ -1247,7 +1258,11 @@ interface scale.
 
 **Levels and Next Level** (**Verified** decompile): a row's value is `floorf(stat × character vfunc 0x398)` (`FUN_1408aaa10`), the bar and its
 `{1,num}%` the fraction `stat - floorf(stat)` (`FUN_1408ab4d0`); both read the raw stat (`FUN_140884ac0` with flag 1, no injury factor). So
-the number only rises when the bar fills.
+the number only rises when the bar fills. No row shows a bonus, a penalty or their sources, and no row has a tooltip (**Verified**: no tooltip in
+`Kenshi_StatsWindow.layout` or the row code `FUN_1408b9ef0`; **Observed** in the original 1.0.65 via kh: pointing at Melee attack only fills the
+description; the HUD's Attack line shows its tooltip rows). The sources are the HUD stat lines' tooltips
+([HUD stats panel](#4-hud-mainbargui)). Meitou UI's window (`MeitouStatsWindow`) adds the effective change beside each level, and a stat with
+a HUD line shows that line's tooltip.
 
 **Stats Affected numbers** (**Verified** decompile of `FUN_1408b1250`, one branch per stat; constants from the loader `FUN_14086b2b0`, which writes them as floats from
 `0x142133dd0`): the left panel is a DataPanel of label/value rows, `Stats Affected:` and `Ways To Train:` in Main, each row label "-" + the text; most rows have no value.
@@ -1262,8 +1277,8 @@ and `Wound deterioration speed:` lerp(t, `degeneration mult 1`, `degeneration mu
 run value V (`FUN_140883db0`, units per second, no unit), `Current run speed:` (int) CharStats `+0x17c`, `Athletics XP bonus:` (int)(`FUN_1408c5ec0`(stats, `+0x17c`) × 100) `%`.
 Swimming (0x17) `Max swim speed:` / `Current swim speed:` (int) `FUN_140883e30` / `FUN_140885eb0`. The other skills, from the effective level L (`FUN_140884ac0`) through `FUN_140889990`: the work rate R = lerp(L/100, 0.5, 1.4) (`FUN_1408852a0`, unclamped) as `{1,num,p=2}x`
 for Assassination `Stealthy knock-outs:`, Engineering `Building things:` / `Repairing things:`, Science `Research rate:`, Labouring `Mining:` / `Using machinery:`, Farming
-`Harvesting speed:`, Cooking `Cooking:` and the smiths' `Crafting weapons / armour / crossbows / crossbow bolts (speed):`; Medic (9) `First aid skills:` lerp(L/100, 1, 15) x
-`medic speed mult` (constant 0x16) as `{1,num,p=2}x`; Turrets (0xb) and Crossbows (0x23) `Accuracy:` and `Rate of fire:` both (int)((L + perception (0x18)) x 0.005 x 100) `%`
+`Harvesting speed:`, Cooking `Cooking:` and the smiths' `Crafting weapons / armour / crossbows / crossbow bolts (speed):`; Medic (9) `First aid skills:` lerp(raw `+0x98`/100, 1, 15) x
+`medic speed mult` (constant 0x16, raw Medic with no `FUN_1406457e0` multiplier, **Verified** `FUN_140889990`) as `{1,num,p=2}x`; Turrets (0xb) and Crossbows (0x23) `Accuracy:` and `Rate of fire:` both (int)((L + perception (0x18)) x 0.005 x 100) `%`
 (`FUN_140435160`); stat 0x24 `Friendly fire avoidance:` (int)(min(L x 0.015, 1) x 100) `%` (`FUN_140440300`); Farming `Harvesting yield:` (int)(clamp(lerp(L/100, 0.5, 2), 0,
 1) x 100) `%` (the farm curve `FUN_1400e40a0` without a farm); Martial Arts `Affects damage` the fists' damage as Strength's; `Weapon quality:` "[" + the name of the
 `PLAYER_WEAPONS` `weapon models` entry with the highest v0 above 0 and at or below L, else `913-gamedata.base`'s + "]" (`FUN_1408b0f90`); `Armour quality:` / `Crossbow quality:`
@@ -1353,7 +1368,9 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   item is used up; with none: "You already know all these locations, no new information can be learned." and it stays. Never camps or nests. Its
   tooltip (`1407b4e50`) runs the same pick: "[Right-click to learn new map locations]", "Towns:" and the names (a count for repeats), or "[Location
   already known]". The original seeds the draws from the item instance; Meitou from the world seed and the MAP_ITEM record. Multiplayer's
-  [Learn in place](loot-recovery.md#learn-in-place) reads a map in any window and keeps it.
+  [Learn in place](loot-recovery.md#learn-in-place) reads a map in any window and keeps it; a faction reads each MAP_ITEM there once, every copy
+  of it (read again, it reveals nothing and its tooltip says "[Location already known]"), as a learned blueprint, where the original's map is
+  used up by its read.
 - **Tooltip** (`14048fd10`, `140922e60`; [Tooltips](#tooltips), type 4): only an explored town or camp, in the Overview's `ToolTip` (`Kenshi_GenericTextBoxSkin`): the name, "Faction:"
   name, "Relations:" the player faction's relation, then population rows ("Residents max:", "Actual Num Residents:", "Roaming currentMax/desiredMax:",
   "Roaming Population:", "Num Roaming Squads:", "???" when the manager has no numbers) and, for towns, "Residents:" with a line per resident faction and
@@ -1541,7 +1558,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   The faction change (Character slot 20 `FUN_1405cbac0` → `FUN_14050a9d0`) empties the goal lists; the job list goes (`FUN_140507280`) and the plan is
   emptied (`FUN_14050d1b0` on `+0x300`); nothing empties the order deque, so its orders stay, the front planned again (**Verified**, `FUN_14048fa30`).
   Recruiting (DA 3 / 18, `FUN_1407ff8b0`) changes the faction through the same vfunc `0xa0` and drops the jobs (`FUN_140507280`): its goals go, its orders stay (**Verified**, `FUN_1407ff8b0`).
-- Meitou: a portrait clicked without dragging selects the character (engine choice); a box is dragged by its frame. The installed
+- Meitou: a portrait clicked without dragging selects the character (engine choice; Shift toggles, as the squad bar's); a box is dragged by its frame. The installed
   `Kenshi_SquadBox.layout` sets `NeedMouse=false` and `InheritsPick=true` on the cell root (**Observed**). Meitou makes the arranged frame
   pickable beneath its child controls.
 - **Observed** (installed `Kenshi_OverviewWindow.layout`, `kenshi_templates.xml`): `DismissCharPanel` expands to a transparent `PanelEmpty` ItemBox;
@@ -1599,6 +1616,11 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     dragged onto the ground go back to his loot window while the looter's own pants drop (**Observed**, original 1.0.65 via KenshiHarness). Meitou, with Drop from loot (Advanced settings, `World.DropFromLoot`, on): an
     open character loot window drops too, after the pickpocket roll as a take, marking the theft and butchering a downed body whose death item is
     dropped (`HeldItems.DropHeldItem`); off, as the game.
+    Where it lands (**Verified**, decompile): the window's owner drops it (`RootObject::dropItem`, vfunc `0x38`; so does the way back to its origin, `FUN_14070d860`, when nothing takes it): a building's machine or
+    container (`UseableStuff::dropItem` `FUN_14054e630`) at its own origin, at the floor's height under the origin raised 30, plus 1, unrotated,
+    so a crop dragged out of a farm lies in the middle of the field. Meitou (`HeldItems.DropSpot`): a building's window (a player's, a town's
+    container, seat or work building, a rock, a training dummy) at `ConstructionSystem.ItemSpot` of its origin; a character's, a bag's on the
+    ground or a mod's container a little ahead of the character's feet; either turned at random (engine choices).
   - Closing its window (**Verified**, decompile: the window removal `FUN_1406e53d0` returns the held item through `FUN_14070dbd0` when the removed window is `MouseInventory+0x68`, its source): the item goes back to its origin; other open windows do not keep it. **Observed** (#1482, the reporter's video of the original): an item lifted from the inventory goes back when the inventory closes, one lifted from a copper node's window stays on the mouse. Meitou: `InventoryWindows.ValidateInventoryDrag`, the source being any open window showing its owner.
   - Back to origin (`FUN_14070d860`): its old cell if still free, else auto-added to that inventory, else that inventory is arranged and it is tried again, else it is dropped on the ground.
     For a live animal the auto-add leaves its shut grid out: Raw Meat swapped out of a pack beast's Garru Backpack and sent back with Esc, its cell now taken, goes into a free
@@ -1713,7 +1735,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       worn gear is its equipment slot, and only if none takes it any general grid section (type 7); then `RClickAutoTrade` (`Sell_Item` for a sale) is posted. Shift (**Verified**: scancodes 0x2a / 0x36 set `DAT_142133449`) repeats the move until one fails, so the whole stack. Failures use the codes of the
       messages below (no room, can't afford). Into another owner's character (`FUN_14070dcd0`): its open bag window first, then its character window when the bag has no room; sections of the
       item's slot type first (the owner tag, **Observed** in the disassembly of the lift `FUN_140713d20` and the drop `FUN_140715560`; each inventory window is registered (`FUN_14070f2a0`) with a flag "owned by the player's faction" (`Faction+0x250`). An unowned item crossing a non-player window takes that window's owner as its proper owner (slot 0x348); an owned item crossing into the window of its owner, or of a member of the owner's faction, has the owner cleared (`setProperOwner` slot 0x2b0 with an empty handle). In a trade, an equipped item of a non-player owner does not lift: "That's not for sale." (code 0xc)), then general sections other than `out`.
-    - *Money is never split* (**Verified**, `FUN_140713d20`: the one-unit split `FUN_14057c030` is skipped for item function 14 at `+0x124`, as for a stack of 1): a right click on cats moves the whole stack to the other window with or without Shift, and into the player's window it becomes cats (`FUN_14075f700`, the item is removed). A drag differs (**Verified**, `FUN_1407139a0` has no money case): one unit is lifted unless Shift / Ctrl. Meitou: `InventoryCommands.ClickCount` makes a right click's count 0 for money (loot, container, storage).
+    - *Money is never split* (**Verified**, `FUN_140713d20`: the one-unit split `FUN_14057c030` is skipped for item function 14 at `+0x124`, as for a stack of 1): a right click on cats moves the whole stack to the other window with or without Shift, and into the player's window it becomes cats (`FUN_14075f700`, the item is removed; the move tests only that the target window is registered as the player's faction's, whatever window it came from, so cats right-clicked out of a container or a storage become cats too). A drag differs (**Verified**, `FUN_1407139a0` has no money case): one unit is lifted unless Shift / Ctrl. Meitou: `InventoryCommands.ClickCount` makes a right click's count 0 for money (loot, container, storage); `PlayerSystem.CashTaken` turns money a player's character takes into cats (out of a loot, a container or a machine's storage, into its own window or a squadmate's).
     - *Own windows only* (owner of the player's faction): a blueprint (RESEARCH-type item) is learned and used up ("Research already known" / "Failed to learn from blueprint: Technology
       requirements not met"); a MAP_ITEM reveals its places ("{1,num} location(s) added to the map." and used up, else "You already know all these locations, no new information can be
       learned."); money (item function 14) gives "{1,num} cats added." and is removed (money moved across a player / non-player window boundary converts the same way). Otherwise inside its own
@@ -2150,7 +2172,10 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
     Blood: "Unconscious below {1}, dead at {2}." (`HudView.BloodDownBelow`, -capacity). A vital part: "Vital part. Knocked out when hit below 0,
     down for good below {1}, dead at {2}." (KO point, -M). An arm "If damaged or lost, may prevent certain actions.", a leg "If damaged, may slow
     running or prevent standing.", "Robot limb." before either when robotic, then "Not fatal. Can be cut off below {1}." (-M) when a blow can cut it
-    off (`HealthPartView.Severable`), else "Not fatal."; none on a stump. Hunger (the text tooltip): "Stat penalty below {1}, passes out below {2},
-    starves at 0." (200, `HudView.StarvationKoPoint` x 100), without the middle clause when that point is at or below 0.
+    off (`HealthPartView.Severable`), else "Not fatal."; none on a stump. Under a non-stump part's thresholds, `TooltipRuntime.PartArmour` adds the
+    combined worn armour protecting that part (`HealthPartView.Armour`, from `ArmourStack.ForPart`: overall coverage, expected blunt, cut,
+    cut-efficiency when below 100%, and harpoon resistances with the full-stack maximum in parentheses when partial coverage raises the whole
+    number, plus each covering piece in worn order; "No Armour Coverage" in grey when uncovered on a non-animal). Hunger (the text tooltip): "Stat
+    penalty below {1}, passes out below {2}, starves at 0." (200, `HudView.StarvationKoPoint` x 100), without the middle clause when that point is at or below 0.
 - **Stats line tooltips:** the HUD stats and extended lines' row tooltips are described under [section 4](#4-hud-mainbargui) ("Stat tooltips").
 - **Other users:** the Overview's AI tab options (a Static tooltip in `AIToolTip`), map places (type 4), trade and inventory items.

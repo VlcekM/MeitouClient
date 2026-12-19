@@ -261,10 +261,10 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// The foreground's pieces, the plateau's vertices in the world and the height of its top (the wanderer is stood on it).
+    /// The foreground's pieces, the plateau's vertices in the world and the height of its top.
     /// </summary>
-    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top) Ridge(GameInstall install, GameDatabase database,
-        WorldCamera view, Func<float, float, float> ground)
+    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top) Ridge(
+        GameInstall install, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
     {
         var fallbackLook = RidgeRecord(database)
             ?? FeatureRecord(database, "FLatTop_Pillar01.mesh")
@@ -483,6 +483,7 @@ sealed class TitleComposition
         {
             Build = SavedBuild,
             FullRateAnimation = fleeing is not null,
+            Ik = Rendering.Characters.CharacterIkMode.None,
         });
     }
 

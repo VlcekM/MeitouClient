@@ -210,6 +210,20 @@ public readonly record struct GatePost(TownBuilding Building, Vector3 Door, Vect
 }
 
 /// <summary>
+/// A reserved use-node spot on a registered shared seat (<see cref="Production.FurnitureUse"/>) held by an autonomous AI character for its bar,
+/// staying-home, or sitting-around seat claim. Derived on the serial cadence, not saved or hashed; read-only in parallel planning.
+/// </summary>
+internal readonly record struct SharedSeatHold(
+    string Key,
+    string Record,
+    int Owner,
+    int Node,
+    Vector3 Position,
+    float Yaw,
+    float FaithfulYaw,
+    string? Clip);
+
+/// <summary>
 /// A seat a member sitting around claimed: the piece <paramref name="Index"/> (<see cref="TownBuilding.SeatAt"/>) of <paramref name="Building"/>;
 /// for a town guard post (<see cref="Post"/>), the <paramref name="Index"/>-th guard post off <paramref name="Building"/>'s doors.
 /// </summary>
@@ -411,6 +425,11 @@ public sealed class Blackboard
     public Dictionary<int, HomeSpot> SeatClaims { get; } = [];
 
     /// <summary>
+    /// The building of each home or bar seat claim, for exact seat identity and live eligibility checks.
+    /// </summary>
+    internal Dictionary<int, TownBuilding> SeatClaimBuildings { get; } = [];
+
+    /// <summary>
     /// The bed of the home (a fixture id) each member going to bed or lying in one claimed, as the last serial step found it
     /// (<see cref="HomeBedClaims"/>; derived, not hashed).
     /// </summary>
@@ -423,10 +442,28 @@ public sealed class Blackboard
     public HashSet<int> BedAwake { get; } = [];
 
     /// <summary>
+    /// The slots of <see cref="SeatClaims"/> whose seat is a staying-home piece in <see cref="OwnHome"/> rather than a bar seat for
+    /// <c>RelaxInTownPackage</c> (derived with the claims, not hashed).
+    /// </summary>
+    public HashSet<int> StaySeatClaims { get; } = [];
+
+    /// <summary>
     /// The slots of <see cref="SeatClaims"/> whose seat is a workstation without power (state 93 false for row 221 there, so staying home has no
     /// plan; derived with the claims, not hashed).
     /// </summary>
     public HashSet<int> UnpoweredSeats { get; } = [];
+
+    /// <summary>
+    /// Drops member <paramref name="slot"/>'s home or bar seat claim with its building and its staying-home and unpowered marks: the one place that
+    /// removes a <see cref="SeatClaims"/> entry with what hangs off it.
+    /// </summary>
+    internal void DropSeatClaim(int slot)
+    {
+        SeatClaims.Remove(slot);
+        SeatClaimBuildings.Remove(slot);
+        StaySeatClaims.Remove(slot);
+        UnpoweredSeats.Remove(slot);
+    }
 
     /// <summary>
     /// The furniture each member sitting around (275) claimed (a seat of <see cref="TownBuilding.SeatAt"/> numbering, in any building the finder
@@ -1370,6 +1407,24 @@ public sealed class AiMind
     /// hashed.
     /// </summary>
     public float SitHungerRate { get; set; } = 1;
+
+    /// <summary>
+    /// Reserved node on a registered shared seat for this character's <see cref="Blackboard.SeatClaims"/> entry (bar relaxation or staying home);
+    /// null when unclaimed or on an unregistered seat. Derived, not saved or hashed.
+    /// </summary>
+    internal SharedSeatHold? SeatHold { get; set; }
+
+    /// <summary>
+    /// Reserved node on a registered shared seat for this character's <see cref="Blackboard.SitClaims"/> entry (sitting around or reigning);
+    /// null when unclaimed or on an unregistered seat. Derived, not saved or hashed.
+    /// </summary>
+    internal SharedSeatHold? SitHold { get; set; }
+
+    /// <summary>
+    /// The shared-seat node reservation matching <paramref name="sitting"/> (<see cref="SitHold"/> for sitting around/reigning, else
+    /// <see cref="SeatHold"/>).
+    /// </summary>
+    internal SharedSeatHold? SharedSeatOf(bool sitting) => sitting ? SitHold : SeatHold;
 
     /// <summary>
     /// Clears the chair sitting clip, held tool and hunger rate; the one place that resets an AI seat pose.

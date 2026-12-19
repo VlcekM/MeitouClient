@@ -101,11 +101,11 @@ public sealed record WorldSettings
     /// <summary>
     /// Partitions per worker thread: more evens out uneven work, fewer cuts overhead.
     /// </summary>
-    public int PartitionsPerThread { get; init; } = 2;
+    public int PartitionsPerThread { get; init; } = 8;
     /// <summary>
-    /// Fewest slots in a partition (small worlds are not cut into crumbs).
+    /// Fewest slots that take a turn in a partition (small worlds are not cut into crumbs).
     /// </summary>
-    public int MinPartitionSize { get; init; } = 32;
+    public int MinPartitionSize { get; init; } = 4;
     /// <summary>
     /// The game hours at tick 0 (day x 24 + hour; the default is day 1 at 13:00, the host's new game): <see cref="World.GameHours"/> starts there.
     /// </summary>
@@ -176,18 +176,14 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly List<Effect> _effects = [];
     /// <summary>
-    /// The partitions of the slots the parallel phases run over.
+    /// The partitions of the slots the parallel phases run over, and the slots of each that take a turn.
     /// </summary>
-    Partition[] _partitions = [];
+    readonly PhaseSlots _phaseSlots = new();
 
     /// <summary>
-    /// The far cadence (RefreshCadence): per slot, the ticks this tick's step covers (0: skipped this tick) and the tick of its last step.
+    /// The far cadence's step columns (<see cref="RefreshCadence"/>): per slot, the ticks this tick's step covers and the tick of its last step.
     /// </summary>
-    byte[] _stepTicks = [];
-    /// <summary>
-    /// The tick of each slot's last step (see <see cref="_stepTicks"/>).
-    /// </summary>
-    long[] _lastStep = [];
+    readonly Cadence.CadenceSteps _steps = new();
     /// <summary>
     /// Who is near whom, for the cadence (<see cref="RefreshCadence"/>).
     /// </summary>
@@ -266,6 +262,7 @@ public sealed partial class World : IDisposable
         _projectiles = this._systems.OfType<IProjectileSource>().FirstOrDefault();
         _trades = this._systems.OfType<Trading.ITradeSource>().FirstOrDefault();
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
+        if (_production is not null) Furniture.Configure(_production.Database, _production.Furniture);
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
         PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
@@ -280,7 +277,8 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
+            CoalitionObservers, WarObservers, Furniture,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -692,6 +690,18 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SlaveSaleFix { get; set; } = true;
     /// <summary>
+    /// A failed stealth knock-out provokes an awake, non-friendly NPC victim into treating the attacker as an active threat for 32 Self preservation
+    /// (<see cref="Carrying.CarrySystem"/>, <see cref="Aggro.AggroSystem.Provoke"/>; Fixes settings, Meitou, #2683); off, neutral NPCs that book no
+    /// crimes ignore missed attempts unless their speech triggers hostility, as in the game (docs/optional-fixes.md "Failed stealth KO ignored by neutral NPCs").
+    /// </summary>
+    public bool StealthKoRetaliationFix { get; set; } = true;
+    /// <summary>
+    /// Robot races with a positive <see cref="Data.Gameplay.Bodies.RaceData.HungerRate"/> (such as the Hive Queen, <c>57335-Newwworld.mod</c>) eat food and fetch it from
+    /// storage (<see cref="Items.FeedSystem.CanEat"/>; Fixes settings, Meitou); off, robot races never eat, so a captured or recruited Hive Queen
+    /// starves (docs/optional-fixes.md "Hungry robots never eat").
+    /// </summary>
+    public bool HungryRobotsEatFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>
@@ -735,6 +745,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float UniqueRespawnHours => Settings.Server?.UniqueRespawnHours ?? 0;
     /// <summary>
+    /// The server's bar recruit respawn (<c>--bar-recruit-respawn</c>, Meitou, off by default; docs/simulation.md "Bar recruit respawn"): a living
+    /// non-player town's depleted generic bar squads are replenished this many game hours after first found short
+    /// (<see cref="Population.BarRecruitRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
     /// </summary>
@@ -751,6 +767,21 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
     /// <summary>
+    /// The server's no boss assassination (<c>--no-boss-assassination</c>, Meitou, off by default; docs/simulation.md "No boss assassination"):
+    /// the stealth knock-out and kidnap chances against a boss are 0 (<see cref="Carrying.CarrySystem.BossImmune"/>); off, as in the game.
+    /// </summary>
+    public bool NoBossAssassination => Settings.Server?.NoBossAssassination == true;
+    /// <summary>
+    /// The server's boss guards factor (<c>--boss-guards</c>, Meitou; docs/simulation.md "Boss guards"): what a living boss's guards at home are
+    /// multiplied by (<see cref="Population.BossGuards"/>); 1: as in the game.
+    /// </summary>
+    public float BossGuardFactor => Settings.Server?.BossGuardFactor ?? 1;
+    /// <summary>
+    /// The server's boss guard respawn (<c>--boss-guard-respawn</c>, Meitou): the game hours boosted guards stay under their size before they
+    /// are made again; 0: never.
+    /// </summary>
+    public float BossGuardRespawnHours => Settings.Server?.BossGuardRespawnHours ?? 0;
+    /// <summary>
     /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
     /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).
@@ -758,15 +789,10 @@ public sealed partial class World : IDisposable
     public bool Landlords => Settings.Server?.NoLandlords != true;
 
     /// <summary>
-    /// Whether the server's Meitou limit is on (Meitou, on for a server unless its <c>--no-meitou-limit</c>, off without one; docs/simulation.md
-    /// "Meitou limit"): a Meitou-grade weapon of a kind with a living copy is made an Edge Type 3 (<see cref="Trading.MeitouLimit"/>).
+    /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>; on by
+    /// default on a server, off with <c>--shared-hidden-slots</c> and in single player).
     /// </summary>
-    public bool LimitsMeitou => Settings.Server is { NoMeitouLimit: false };
-
-    /// <summary>
-    /// The server's Meitou limit, which every new item passes (<see cref="LimitsMeitou"/>).
-    /// </summary>
-    internal Trading.MeitouLimit MeitouLimit { get; } = new();
+    public bool LocalHiddenSlots => Settings.Server?.LocalHiddenSlots == true;
 
     /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.
@@ -784,6 +810,13 @@ public sealed partial class World : IDisposable
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
     /// </summary>
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
+
+    /// <summary>
+    /// The server's <see cref="ServerScaling.BedrollHealRate"/> for a <paramref name="bedroll"/>, else its <see cref="ServerScaling.BedHealRate"/>
+    /// (Meitou, <c>--bedroll-heal-rate</c>, <c>--bed-heal-rate</c>): what a BF_BED's healing bonus is multiplied by; 1 without a server.
+    /// </summary>
+    public float BedHealRate(bool bedroll) => (bedroll ? Settings.Server?.BedrollHealRate : Settings.Server?.BedHealRate) ?? 1;
+
     /// <summary>
     /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
     /// </summary>
@@ -827,16 +860,24 @@ public sealed partial class World : IDisposable
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
     /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
-    /// full (Advanced settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the full
-    /// machine, as the game does (#2428, docs/game/buildings-production.md "Hauling").
+    /// full (Advanced settings, Meitou, on by default there; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the
+    /// full machine, as the game does (#2428, docs/game/buildings-production.md "Hauling"). A world starts with the game's rule until the host sets
+    /// the switch from the settings.
     /// </summary>
-    public bool CarryUnstoredOutput { get; set; } = true;
+    public bool CarryUnstoredOutput { get; set; }
     /// <summary>
     /// The build menu offers the copper drills Meitou adds once the Ore Drill research is done, and they can be placed (Advanced settings, Meitou,
     /// on by default; <see cref="Construction.ResearchState.Offered"/>); off, they are not offered, as in the game. Drills already built keep
     /// working, and drills a data mod defines are offered either way (docs/game/buildings-production.md "Copper drills").
     /// </summary>
     public bool CopperDrills { get; set; } = true;
+    /// <summary>
+    /// The build menu offers the stock town buildings Meitou adds (the swamp towns' buildings, the Metal Wallhouse and Warehouse, the Hive Commune
+    /// Hut and its pieces) once their research is done, and they can be placed (Advanced settings, off by default;
+    /// <see cref="Construction.ResearchState.Offered(bool, bool)"/>); off, they are not offered, as in the game. Those already built stay
+    /// (docs/game/buildings-production.md "Stock town buildings").
+    /// </summary>
+    public bool StockBuildings { get; set; }
     /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
@@ -950,6 +991,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Population.OffscreenFightRules OffscreenFightRules { get; } = new();
     /// <summary>
+    /// The systems customizing fresh character spawns (<see cref="Population.ISpawnCustomizer"/>).
+    /// </summary>
+    internal Population.SpawnCustomizers SpawnCustomizers { get; } = new();
+    /// <summary>
     /// The systems filtering experience gains (<see cref="Bodies.IExperienceFilter"/>).
     /// </summary>
     internal Bodies.ExperienceFilters ExperienceFilters { get; } = new();
@@ -996,6 +1041,30 @@ public sealed partial class World : IDisposable
     /// </summary>
     internal Combat.CombatEngageFilters CombatEngageFilters { get; } = new();
     /// <summary>
+    /// The systems told when coalitions change (<see cref="Factions.ICoalitionObserver"/>).
+    /// </summary>
+    internal Factions.CoalitionObservers CoalitionObservers { get; } = new();
+    /// <summary>
+    /// The systems told when active wars change (<see cref="Factions.IWarObserver"/>).
+    /// </summary>
+    internal Factions.WarObservers WarObservers { get; } = new();
+
+    /// <summary>
+    /// Notifies registered <see cref="Factions.ICoalitionObserver"/> hooks.
+    /// </summary>
+    internal void NotifyCoalitionChanged()
+    {
+        if (CoalitionObservers.Active) CoalitionObservers.Notify(this);
+    }
+
+    /// <summary>
+    /// Notifies registered <see cref="Factions.IWarObserver"/> hooks.
+    /// </summary>
+    internal void NotifyWarChanged()
+    {
+        if (WarObservers.Active) WarObservers.Notify(this);
+    }
+    /// <summary>
     /// The systems asked about a hit's reaction (<see cref="Combat.IBlowReactionFilter"/>).
     /// </summary>
     internal Combat.BlowReactionFilters BlowReactionFilters { get; } = new();
@@ -1032,6 +1101,15 @@ public sealed partial class World : IDisposable
     /// The systems asked whether production of an item at a machine is paused (<see cref="Production.IProductionHold"/>).
     /// </summary>
     internal Production.ProductionHoldHooks ProductionHolds { get; } = new();
+    /// <summary>
+    /// Autonomous furniture permissions and explicit seating reservations.
+    /// </summary>
+    internal Ai.IdleSeatPolicy IdleSeats { get; } = new();
+    /// <summary>
+    /// Code mods' shared furniture rules, composable policies (<see cref="Production.IFurniturePolicy"/>), and unified node reservations across
+    /// machines, training dummies, seats, and beds.
+    /// </summary>
+    public Production.FurnitureRegistry Furniture { get; } = new();
     /// <summary>
     /// The camera the host last passed (<see cref="CameraViewCommand"/>); null: none, nothing is tested against a screen.
     /// </summary>
@@ -1323,6 +1401,20 @@ public sealed partial class World : IDisposable
     /// </summary>
     public int Every(int ticks) => Math.Max(1, ticks) * SpeedSteps;
     /// <summary>
+    /// Meitou (<b>engine choice</b>, docs/simulation.md "Speed steps"): whether this tick ends one of the original's frames at the host's speed, the
+    /// last of each <see cref="SpeedSteps"/> ticks (every tick at 1x). The update budgets run on it (<see cref="Bodies.MedicalTimeBudget"/>), and a
+    /// gain the original pays once a frame pays on it (<see cref="FrameSeconds"/>).
+    /// </summary>
+    public bool FrameTick => Beat(SpeedSteps, SpeedSteps - 1);
+    /// <summary>
+    /// The time a gain the original pays once a frame, over the frame's time x speed, covers this tick: <paramref name="dt"/> x
+    /// <see cref="SpeedSteps"/> on a <see cref="FrameTick"/>, 0 on the other ticks (a gain of 0 changes nothing and asks no mod's filter); a step
+    /// that already covers several ticks (the far cadence, an NPC's body step at speed) pays its own time. So one gain is the original's at 30 fps
+    /// at every speed, and a high stat stops where it stops there (docs/game/character-stats.md "XP below a float step"). The one way to time a
+    /// continuous XP gain; never hand a tick's <c>dt</c> to the XP entries directly.
+    /// </summary>
+    public float FrameSeconds(float dt) => SpeedSteps == 1 || dt > TickSeconds ? dt : FrameTick ? dt * SpeedSteps : 0;
+    /// <summary>
     /// Where the player's camera is (null without one: headless runs, tests). For looks only: the ragdoll system dangles a collapsed limb near it
     /// (<see cref="Ragdolls.RagdollSystem.LimbReach"/>). An input like <see cref="GameHours"/>: not hashed, not saved.
     /// </summary>
@@ -1409,6 +1501,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public ReadOnlySpan<int> TierCounts => _tierCounts;
     /// <summary>
+    /// The ticks between two steps of a middle and of a far character at the last tick's cadence (a near one steps every tick).
+    /// </summary>
+    internal (int Middle, int Far) TierPeriods => (_zones.PeriodOf(Cadence.CadenceTier.Middle), _zones.PeriodOf(Cadence.CadenceTier.Far));
+    /// <summary>
     /// The characters skipped this tick by the far cadence (the play bench's <c>far</c> column).
     /// </summary>
     public int FarSkipped { get; private set; }
@@ -1422,7 +1518,7 @@ public sealed partial class World : IDisposable
     /// server's <see cref="ServerScaling.MidTicks"/> or <see cref="ServerScaling.FarTicks"/> for a middle or far one), 0
     /// when skipped. A slot the tick has not seen yet (outside a tick) steps.
     /// </summary>
-    public int StepTicks(int slot) => slot < _stepTicks.Length ? _stepTicks[slot] : 1;
+    public int StepTicks(int slot) => _steps.Ticks(slot);
     /// <summary>
     /// The game seconds a stepping slot's step covers this tick: the systems' <c>dt</c> for it.
     /// </summary>
@@ -1564,11 +1660,11 @@ public sealed partial class World : IDisposable
     {
         if (prof is null)
         {
-            _pool.ForEach(_partitions.Length, body);
+            _pool.ForEach(_phaseSlots.Count, body);
             return;
         }
 
-        int n = _partitions.Length;
+        int n = _phaseSlots.Count;
         if (_jobTicks.Length < n) _jobTicks = new long[n];
 
         Array.Clear(_jobTicks, 0, n);
@@ -1737,7 +1833,7 @@ public sealed partial class World : IDisposable
     void RunSchedule(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Schedule;
-        Grid.Build(table.Previous);
+        Grid.Build(table);
         SeatEyes.Gather(this);
         RefreshCadence();
         prof?.Lap(TickProfile.Grid);
@@ -1757,6 +1853,9 @@ public sealed partial class World : IDisposable
             prof?.Lap(TickProfile.Schedule, k);
         }
 
+        // Check current seat privacy and explicit reservations only after every system's serial schedule.
+        SystemOf<Ai.AiSystem>()?.RevalidateSeats(this);
+
         // The chooser's serial look, after the systems' (the minds they give), before the think reads it.
         Decisions.Look(this);
         prof?.Part("decision look");
@@ -1771,6 +1870,23 @@ public sealed partial class World : IDisposable
         table.Phase = TablePhase.Parallel;
         ModFaults.Settle();   // a mod system that threw in Inputs or Schedule runs no parallel phase this tick
 
+        // The phases follow each other at once: the helpers stay ready between them.
+        _pool.BeginBurst();
+        try
+        {
+            RunPhases(prof);
+        }
+        finally
+        {
+            _pool.EndBurst();
+        }
+    }
+
+    /// <summary>
+    /// The systems' think, move and act phases in order.
+    /// </summary>
+    void RunPhases(TickProfile? prof)
+    {
         // A system that leaves a phase at its empty default is skipped there: a barrier costs more than the nothing it would wait for.
         foreach (var p in _phases) if (p.Think is { } think) RunParallel(think, prof, TickProfile.Think, p.Index);
         ThinkWithoutMind(prof);
@@ -1799,8 +1915,8 @@ public sealed partial class World : IDisposable
     {
         if (!Decisions.AnyRow) return;
 
-        _thinkWithoutMind ??= i => Decisions.ThinkWithoutMind(this, _partitions[i]);
-        _pool.ForEach(_partitions.Length, _thinkWithoutMind);
+        _thinkWithoutMind ??= i => Decisions.ThinkWithoutMind(this, _phaseSlots[i]);
+        _pool.ForEach(_phaseSlots.Count, _thinkWithoutMind);
         prof?.Part("decision ladder without a mind");
     }
 
@@ -1814,7 +1930,7 @@ public sealed partial class World : IDisposable
         DeathObservers.Sweep(this);   // the deaths of the parallel phases (and of the inputs), before the blows of the commit
 
         _effects.Clear();
-        for (int i = 0; i < _partitions.Length; i++) _effects.AddRange(_buffers[i].Items);
+        for (int i = 0; i < _phaseSlots.Count; i++) _effects.AddRange(_buffers[i].Items);
 
         _effects.Sort(EffectBuffer.Order);
         prof?.Lap(TickProfile.Commit);
@@ -1861,29 +1977,52 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// The slots one job of <see cref="MarkDormant()"/> takes.
+    /// </summary>
+    const int MarkBlock = 512;
+    /// <summary>
+    /// <see cref="MarkDormant(int)"/>, made once.
+    /// </summary>
+    Action<int>? _markDormant;
+
+    /// <summary>
     /// The activity gate (<c>FUN_1405c9410</c>, each logic tick per character, <b>Verified</b>): a character whose zone record is not loaded is
     /// deactivated, one whose zone is loaded active again, and one off the zone grid keeps its state. A deactivated character is not updated
-    /// (<see cref="CharacterHot.Dormant"/>). Without a loaded set (a world with no population) every one is active.
+    /// (<see cref="CharacterHot.Dormant"/>). Without a loaded set (a world with no population) every one is active. A block of slots a job on
+    /// the workers: a slot's flag depends on its own position only.
     /// </summary>
     void MarkDormant()
     {
+        int jobs = (Characters.HighWater + MarkBlock - 1) / MarkBlock;
+        ParallelFor(jobs, ParallelFromJobs, _markDormant ??= MarkDormant);
+    }
+
+    /// <summary>
+    /// <see cref="MarkDormant()"/> over the slots of block <paramref name="job"/>: each slot's own flag from its own position.
+    /// </summary>
+    void MarkDormant(int job)
+    {
         var table = Characters;
         var loaded = LoadedZones;
+        ReadOnlySpan<byte> alive = table.PreviousAlive, dormant = table.PreviousDormant;
+        ReadOnlySpan<float> x = table.PreviousX, z = table.PreviousZ;
 
-        for (int i = 0; i < table.HighWater; i++)
+        for (int i = job * MarkBlock, end = Math.Min(i + MarkBlock, alive.Length); i < end; i++)
         {
-            var at = table.Previous[i];
-            if (!at.Alive) continue;
+            if (alive[i] == 0) continue;
 
             if (loaded is null)
             {
-                if (at.Dormant) table.SetDormant(i, false);
+                if (dormant[i] != 0) table.SetDormant(i, false);
 
                 continue;
             }
 
-            var zone = Data.World.WorldLayout.ZoneOf(at.Position.X, at.Position.Z);
-            if (zone.IsInsideGrid && at.Dormant == loaded.Contains(zone)) table.SetDormant(i, !loaded.Contains(zone));
+            var zone = Data.World.WorldLayout.ZoneOf(x[i], z[i]);
+            if (!zone.IsInsideGrid) continue;
+
+            bool active = loaded.Contains(zone);
+            if (dormant[i] != 0 == active) table.SetDormant(i, !active);
         }
     }
 
@@ -2122,78 +2261,31 @@ public sealed partial class World : IDisposable
     void RefreshCadence()
     {
         int n = Characters.HighWater;
-        GrowCadence(n);
+        _steps.Grow(n);
+        _tierCounts.AsSpan().Clear();
 
         if (!_zones.Active(this))
         {
-            if (FarSkipped > 0) _stepTicks.AsSpan(0, n).Fill(1);
+            if (FarSkipped > 0) _steps.AllStep(n);
 
             FarSkipped = 0;
-            _tierCounts.AsSpan().Clear();
             return;
         }
 
         _zones.Gather(this);
-        _tierCounts.AsSpan().Clear();
-        FarSkipped = StepCadence(n);
+        Count(_steps.Step(this, _zones, n));
     }
 
     /// <summary>
-    /// Makes the cadence's per-slot arrays hold <paramref name="n"/> slots; a new slot steps.
+    /// Takes the cadence pass's counts: the tiers' and the skipped.
     /// </summary>
-    void GrowCadence(int n)
+    void Count(Cadence.CadenceTally tally)
     {
-        if (_stepTicks.Length >= n) return;
-
-        int size = Math.Max(n, _stepTicks.Length * 2);
-        int was = _stepTicks.Length;
-        Array.Resize(ref _stepTicks, size);
-        Array.Resize(ref _lastStep, size);
-        _stepTicks.AsSpan(was).Fill(1);
+        _tierCounts[(int)Cadence.CadenceTier.Near] = tally.Near;
+        _tierCounts[(int)Cadence.CadenceTier.Middle] = tally.Middle;
+        _tierCounts[(int)Cadence.CadenceTier.Far] = tally.Far;
+        FarSkipped = tally.Skipped;
     }
-
-    /// <summary>
-    /// Sets each slot's step for this tick from its period (<see cref="Cadence.CadenceZones.PeriodOf"/>); returns how many are skipped.
-    /// </summary>
-    int StepCadence(int n)
-    {
-        var table = Characters;
-        var prev = table.Previous;
-        int skipped = 0;
-
-        for (int i = 0; i < n; i++)
-        {
-            if (!prev[i].Alive)
-            {
-                _stepTicks[i] = 1;
-                _lastStep[i] = Tick;
-                continue;
-            }
-
-            var cold = table.Cold(i);
-            var tier = _zones.TierOf(i, prev[i].Position, cold, this);
-            _tierCounts[(int)tier]++;
-
-            if (!TakesTurn(i, _zones.PeriodOf(tier), cold))
-            {
-                _stepTicks[i] = 0;
-                skipped++;
-                continue;
-            }
-
-            _stepTicks[i] = (byte)Math.Clamp(Tick - _lastStep[i], 1, _zones.LongestStep);
-            _lastStep[i] = Tick;
-        }
-
-        return skipped;
-    }
-
-    /// <summary>
-    /// Whether the slot steps this tick at <paramref name="period"/>: every tick when near, else on its slot's turn. A sleeping squad's member gets
-    /// no turn: it stands still away from the camera and the led characters.
-    /// </summary>
-    bool TakesTurn(int slot, int period, CharacterCold? cold) =>
-        period <= 1 || (Tick + slot) % period == 0 && !(cold is { IsPlayer: true } && Squads.IsDormant(cold.SquadId));
 
     /// <summary>
     /// Whether a player character is one the player leads for the cadence: not in a squad the player does not lead or one put to sleep.
@@ -2201,16 +2293,36 @@ public sealed partial class World : IDisposable
     internal bool Led(CharacterCold cold) => Squads.Find(cold.SquadId) is not ({ Independent: true } or { Dormant: true });
 
     /// <summary>
-    /// Splits the slots into partitions: as many as the buffers allow, each of at least <see cref="WorldSettings.MinPartitionSize"/>.
+    /// Lists the slots that take a turn this tick and splits the slots into partitions of equally many awake slots: as many as the buffers allow,
+    /// each of at least <see cref="WorldSettings.MinPartitionSize"/>.
     /// </summary>
     void MakePartitions()
     {
-        int slots = Characters.HighWater;
-        int wanted = Math.Max(1, Math.Min(_buffers.Length, slots / Math.Max(Settings.MinPartitionSize, 1)));
-        if (_partitions.Length != wanted) _partitions = new Partition[wanted];
-        for (int i = 0; i < wanted; i++)
-            _partitions[i] = new Partition(i, (int)((long)slots * i / wanted), (int)((long)slots * (i + 1) / wanted));
+        var table = Characters;
+        int slots = table.HighWater;
+        _steps.Grow(slots);
+        _phaseSlots.Gather(table.PreviousAlive, table.PreviousDormant, _steps.Column(slots));
+        _phaseSlots.Cut(slots, _buffers.Length, Settings.MinPartitionSize);
     }
+
+    /// <summary>
+    /// The slots of <paramref name="partition"/> that take a turn this tick and are active: alive and not dormant as of the last tick, and
+    /// stepping (the far cadence, <see cref="Steps"/>), ascending. A parallel phase's loop walks these instead of testing every slot of the
+    /// partition. Holds from the tick's schedule to its commit.
+    /// </summary>
+    internal ReadOnlySpan<int> Awake(Partition partition) => _phaseSlots.Awake(partition);
+
+    /// <summary>
+    /// A host's figures of the last tick's schedule: how many characters took a turn in it (<see cref="Awake"/> over every partition), how
+    /// many the ticks simulate (alive and not dormant, each stepping as often as its tier) and how many are dormant.
+    /// </summary>
+    internal (int Stepped, int Simulated, int Dormant) LastTickCounts =>
+        (_phaseSlots.AwakeCount, _phaseSlots.ActiveCount, _phaseSlots.DormantCount);
+
+    /// <summary>
+    /// <see cref="Awake"/> with the dormant slots included: alive as of the last tick and stepping.
+    /// </summary>
+    internal ReadOnlySpan<int> Stepping(Partition partition) => _phaseSlots.Stepping(partition);
 
     /// <summary>
     /// One part of <see cref="StateHash"/>: adds that part's state to the hasher.

@@ -84,6 +84,6 @@ public static class MeitouUiLuaShim
             return DynValue.True;
         });
 
-        sandbox.Script.DoString(PreludeLua);
+        sandbox.Run(null, PreludeLua);
     }
 }

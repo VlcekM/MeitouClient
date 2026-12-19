@@ -396,7 +396,7 @@ internal sealed class DutyGoals
     void SendStarts(World world, int backoffTicks)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { DutyAsk: true } mind } cold) continue;
 

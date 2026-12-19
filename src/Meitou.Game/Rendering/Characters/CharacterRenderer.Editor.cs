@@ -103,6 +103,10 @@ internal sealed unsafe partial class CharacterRenderer
         set
         {
             if (_look == value) return;
+
+            // The portraits' size changes (PortraitSizeFor): the cells go transparent while they wait their turn to be drawn again, instead of
+            // showing a picture of the other size.
+            if (_look.Enhanced != value.Enhanced) _cleared = false;
             _look = value;
             _portraitShown.Clear();
         }

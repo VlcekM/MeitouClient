@@ -188,7 +188,7 @@ sealed class TownPlaceIndex(PopulationData data)
         var refresh = Begin(world, ai);
 
         refresh.AddTowns();
-        AddOutpostsAndStandIns(world, ai);
+        AddOutpostsAndStandIns(world, ai, refresh.Shops);
     }
 
     /// <summary>
@@ -221,11 +221,12 @@ sealed class TownPlaceIndex(PopulationData data)
     void StartPass(World world, AiSystem ai)
     {
         _pass = Begin(world, ai);
-        AddOutpostsAndStandIns(world, ai);
+        AddOutpostsAndStandIns(world, ai, _pass.Shops);
     }
 
     /// <summary>
-    /// Starts a refresh: the outposts' maps are emptied and a refresher made, with the shop counters and the homes of the squads noted.
+    /// Starts a refresh: the outposts' maps are emptied and a refresher made, with the shop counters (one pass over the buildings) and the homes
+    /// of the squads noted.
     /// </summary>
     Refresher Begin(World world, AiSystem ai)
     {
@@ -233,20 +234,22 @@ sealed class TownPlaceIndex(PopulationData data)
         _outpostShops.Clear();
         _outpostPlaces.Clear();
         _outpostGates.Clear();
-        var refresh = new Refresher(this, world, ai, data);
+        var shops = new Trading.PlayerShopSites(world, data.PlayerFactionsOf(world));
+        var refresh = new Refresher(this, world, ai, data, shops);
 
         refresh.NoteHomes();
         return refresh;
     }
 
     /// <summary>
-    /// The outposts' places, workplaces, shops and gates, then the stand-ins and seat pieces of what no outpost has any more dropped.
+    /// The outposts' places, workplaces, shops (from the shop counters the refresh found, <paramref name="shops"/>) and gates, then the stand-ins
+    /// and seat pieces of what no outpost has any more dropped.
     /// </summary>
-    void AddOutpostsAndStandIns(World world, AiSystem ai)
+    void AddOutpostsAndStandIns(World world, AiSystem ai, Trading.PlayerShopSites shops)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         AddOutposts(world, ai, seen);
-        AddOutpostShops(world, ai, seen);
+        AddOutpostShops(world, ai, seen, shops);
 
         foreach (string gone in _standIns.Keys.Where(id => !seen.Contains(id)).ToList()) _standIns.Remove(gone);
         _outpostSeats.Prune(seen);
@@ -347,13 +350,14 @@ sealed class TownPlaceIndex(PopulationData data)
     /// building of the player's faction with an interior, a function 9 piece in it and public, no residents needed (<c>FUN_1409986e0</c>,
     /// <b>Observed</b>, disassembly), and its list finder takes the shops of the shopper's status town, an outpost when it stands in one
     /// (<c>FUN_1409997f0</c>, <b>Verified</b>, disassembly). So a complete, standing building the player built in an outpost, set public, with a shop counter the player built
-    /// inside (which gives it the interior), is a shop of that outpost; it sells what its counters hold.
+    /// inside (which gives it the interior), is a shop of that outpost; it sells what its counters hold. The counters are those the refresh found
+    /// (<paramref name="sites"/>), for every human faction in its order.
     /// </summary>
-    void AddOutpostShops(World world, AiSystem ai, HashSet<string> seen)
+    void AddOutpostShops(World world, AiSystem ai, HashSet<string> seen, Trading.PlayerShopSites sites)
     {
         var shops = new Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)>();
 
-        foreach (int player in data.PlayerFactionsOf(world)) AddOutpostShopsOf(world, ai, seen, player, shops);
+        foreach (int player in sites.Players) AddOutpostShopsOf(world, ai, seen, sites, player, shops);
 
         foreach (var (number, of) in shops) _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock };
     }
@@ -361,10 +365,10 @@ sealed class TownPlaceIndex(PopulationData data)
     /// <summary>
     /// The shops of faction <paramref name="player"/>'s outposts' buildings, added to <paramref name="shops"/> by outpost number.
     /// </summary>
-    void AddOutpostShopsOf(World world, AiSystem ai, HashSet<string> seen, int player,
+    void AddOutpostShopsOf(World world, AiSystem ai, HashSet<string> seen, Trading.PlayerShopSites sites, int player,
         Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)> shops)
     {
-        foreach (var (id, counters) in Trading.PlayerShops.InBuiltBuildings(world, player))
+        foreach (var (id, counters) in Trading.PlayerShops.InBuiltBuildings(world, sites, player))
         {
             if (world.Buildings.Find(id) is not { Complete: true, Destroyed: false, Public: true } site || site.Owner != player)
                 continue;
@@ -406,9 +410,10 @@ sealed class TownPlaceIndex(PopulationData data)
 
     /// <summary>
     /// One <see cref="Refresh"/>: the shops, bars and public flags noted from the buildings' records and residents, then the places of the squads'
-    /// towns.
+    /// towns; <paramref name="shops"/> are the shop counters and shop-stock storages of every faction a human plays, found in one pass over the
+    /// buildings as the refresh starts.
     /// </summary>
-    sealed class Refresher(TownPlaceIndex index, World world, AiSystem ai, PopulationData data)
+    sealed class Refresher(TownPlaceIndex index, World world, AiSystem ai, PopulationData data, Trading.PlayerShopSites shops)
     {
         /// <summary>
         /// The buildings whose residents trade.
@@ -419,7 +424,7 @@ sealed class TownPlaceIndex(PopulationData data)
         /// The shop counters the players built, by the key of the building each stands in (<see cref="Trading.PlayerShops.ByBuilding"/>, every
         /// faction a human plays, the first player's first).
         /// </summary>
-        readonly Dictionary<string, List<Items.Inventory>> _counters = CountersOf(world, data);
+        readonly Dictionary<string, List<Items.Inventory>> _counters = CountersOf(world, shops);
 
         /// <summary>
         /// The buildings designated bars.
@@ -437,14 +442,19 @@ sealed class TownPlaceIndex(PopulationData data)
         int[]? _humans;
 
         /// <summary>
+        /// The shop counters and shop-stock storages the refresh found, which the outposts' shops are read from too (<see cref="AddOutpostShops"/>).
+        /// </summary>
+        public Trading.PlayerShopSites Shops => shops;
+
+        /// <summary>
         /// The shop counters every human faction built (<see cref="Trading.PlayerShops.ByBuilding"/>), merged by building key.
         /// </summary>
-        static Dictionary<string, List<Items.Inventory>> CountersOf(World world, PopulationData data)
+        static Dictionary<string, List<Items.Inventory>> CountersOf(World world, Trading.PlayerShopSites shops)
         {
             var merged = new Dictionary<string, List<Items.Inventory>>(StringComparer.Ordinal);
-            foreach (int player in data.PlayerFactionsOf(world))
+            foreach (int player in shops.Players)
             {
-                foreach (var (key, list) in Trading.PlayerShops.ByBuilding(world, player))
+                foreach (var (key, list) in Trading.PlayerShops.ByBuilding(world, shops, player))
                 {
                     if (merged.TryGetValue(key, out var held)) held.AddRange(list);
                     else merged[key] = list;

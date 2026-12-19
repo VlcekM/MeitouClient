@@ -16,6 +16,16 @@ namespace Meitou.Game.Ui.Hud;
 internal static class MeitouPanelHelpers
 {
     /// <summary>
+    /// The fill of a queue row lifted by a drag (<see cref="QueueRowDrag{TOwner, TRow}"/>).
+    /// </summary>
+    public static readonly Vector4 LiftedRowFill = UiTokens.Rgba(52, 44, 37, 0.97f);
+
+    /// <summary>
+    /// The rim of a queue row lifted by a drag (<see cref="QueueRowDrag{TOwner, TRow}"/>).
+    /// </summary>
+    public static Vector4 LiftedRowRim(UiTokens tokens) => tokens.BrassLight with { W = 0.55f };
+
+    /// <summary>
     /// Draws an uppercase brass section label with an extending soft hairline rule across <paramref name="r"/>.
     /// </summary>
     public static void DrawSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)
@@ -75,6 +85,11 @@ internal static class MeitouPanelHelpers
     /// nothing shows, not "unclipped".
     /// </summary>
     public static bool ClippedAway(UiControl c) => c.Clip is { } clip && (clip.Width <= 0f || clip.Height <= 0f);
+
+    /// <summary>
+    /// The one way the native painters tell a control too small to draw (half a pixel or less either way); never test its bounds' size inline.
+    /// </summary>
+    public static bool TooSmall(UiControl c) => c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f;
 
     /// <summary>
     /// Draws a weathered dark iron-umber recessed well (warmer and more legible than flat pitch black).
@@ -214,7 +229,7 @@ internal static class MeitouPanelHelpers
                 }
 
                 var rowR = new UiRect(innerR.X, y, innerR.Width, step);
-                if (rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) && !string.IsNullOrEmpty(line.Tooltip))
+                if (canvas.Input.PointerIn(rowR) && !string.IsNullOrEmpty(line.Tooltip))
                 {
                     canvas.Input.HoveredTooltip = line.Tooltip;
                     canvas.Input.HoveredRect = rowR;
@@ -229,6 +244,23 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Draws a building icon for <paramref name="buildingRecord"/> aspect-fitted inside <paramref name="box"/> using the shared
+    /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> when the texture was ready and drawn.
+    /// </summary>
+    public static bool TryDrawBuildingIcon(KitCanvas canvas, PlayerInterface player, string buildingRecord, UiRect box, float radius = 0f)
+    {
+        if (string.IsNullOrEmpty(buildingRecord) || player.UiTextures is not { } textures) return false;
+
+        string? file = player.Build.Services?.IconFile(buildingRecord);
+        string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(buildingRecord) : null;
+        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
+
+        var fit = FitAspect(box, tex.Width, tex.Height);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return true;
+    }
+
+    /// <summary>
     /// Draws a building or item icon for <paramref name="unlock"/> aspect-fitted inside <paramref name="box"/> using the shared
     /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> if the icon texture is ready and drawn.
     /// </summary>
@@ -236,22 +268,14 @@ internal static class MeitouPanelHelpers
     {
         if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return false;
 
-        string? file;
-        string? rendered;
         if (unlock.Field == "enable buildings")
-        {
-            file = player.Build.Services?.IconFile(unlock.RecordId);
-            rendered = file is null ? UiPainter.RenderedBuildingIconTexture(unlock.RecordId) : null;
-        }
-        else
-        {
-            string mat = unlock.MaterialId ?? "";
-            if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
+            return TryDrawBuildingIcon(canvas, player, unlock.RecordId, box, radius);
 
-            file = choice.Source == ItemIconSource.File ? choice.File : null;
-            rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
-        }
+        string mat = unlock.MaterialId ?? "";
+        if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
 
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
         if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);

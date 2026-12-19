@@ -67,6 +67,11 @@ public static class SiteReach
     /// </summary>
     public static bool InBuilding(BuildSite site) => site.Parent is not null && !site.Outside;
 
+    /// <summary>
+    /// A floor-0 site outside any building (no parent, or snapped to a building's outside): an outdoor worker is on its floor whatever the height.
+    /// </summary>
+    internal static bool OutdoorGround(BuildSite site) => (site.Parent is null || site.Outside) && site.Floor == 0;
+
     #endregion
 
     #region Work spot

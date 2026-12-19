@@ -44,13 +44,26 @@ internal sealed class SkeletonRigCache(Func<string, string?> find)
     /// The rig of the skeleton file <paramref name="name"/> linking <paramref name="animationFiles"/> (<see cref="AnimationFiles"/>, FCS paths in
     /// link order); a file not in the install is left out, as the game links only the ones it finds. Null when the skeleton is not in the install.
     /// </summary>
-    public SkeletonRig? Rig(string name, IReadOnlyList<string> animationFiles)
+    public SkeletonRig? Rig(string name, IReadOnlyList<string> animationFiles) =>
+        Rig(name, [.. animationFiles.Select(f => new AnimationFiles.LinkedFile(f, true))]);
+
+    /// <summary>
+    /// The rig of the skeleton file <paramref name="name"/> linking <paramref name="animationFiles"/> with each ANIMATION_FILE's <c>preprocess</c>
+    /// flag; a file not in the install is left out. Null when the skeleton is not in the install.
+    /// </summary>
+    internal SkeletonRig? Rig(string name, IReadOnlyList<AnimationFiles.LinkedFile> animationFiles)
     {
         if (Rig(name) is not { } own) return null;
-        var found = animationFiles.Select(f => find(AnimationFiles.BareName(f))).OfType<string>().ToList();
+
+        var found = new List<(string Path, bool Preprocess)>();
+        foreach (var f in animationFiles)
+            if (find(AnimationFiles.BareName(f.Path)) is { } path) found.Add((path, f.Preprocess));
+
         if (found.Count == 0) return own;
-        return _linkedRigs.GetOrAdd(find(name) + "|" + string.Join("|", found),
-            _ => new Lazy<SkeletonRig>(() => new SkeletonRig(own.Skeleton, [.. found.Select(Source)], LinkedSkeleton))).Value;
+
+        string key = find(name) + "|" + string.Join("|", found.Select(f => f.Preprocess ? f.Path : f.Path + ":raw"));
+        return _linkedRigs.GetOrAdd(key, _ => new Lazy<SkeletonRig>(() =>
+            new SkeletonRig(own.Skeleton, [.. found.Select(f => Source(f.Path))], [.. found.Select(f => f.Preprocess)], LinkedSkeleton))).Value;
     }
 
     /// <summary>

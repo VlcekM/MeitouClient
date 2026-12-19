@@ -14,10 +14,10 @@ namespace Meitou.Simulation.Kidnap;
 /// <summary>
 /// The town duties as goals of the one chooser (docs/simulation.md "Town duties", "Engine goals"): the intruder and corpse lifts 273, 223 and 138,
 /// the carried body's goals 112, 281, 274, 224, 106 and 137, the store runs 243, 131 and 184, the confiscation 212, the shoos 158 and 283 and the
-/// ransack 216. The finders' picks are kept in a serial look for the think to read (<see cref="Look"/>); a goal the chooser starts is acted out by
-/// <see cref="TownDutySystem"/>, which ends it with <see cref="DutyGoals.Done"/> at the original's own end.
+/// ransack 216. The finders' picks are kept in a slow-world look for the think to read (<see cref="Look"/>: serial, a server's a look round); a goal
+/// the chooser starts is acted out by <see cref="TownDutySystem"/>, which ends it with <see cref="DutyGoals.Done"/> at the original's own end.
 /// </summary>
-internal sealed class TownGoals(TownDutySystem owner)
+internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.TownLook>
 {
     #region Picks
 
@@ -43,6 +43,80 @@ internal sealed class TownGoals(TownDutySystem owner)
     /// A character or building a watch finder found (212 a prisoner and its cage, 158 / 283 a stranger, 216 a building and the door it bashes).
     /// </summary>
     readonly record struct WatchPick(CharacterId Id, CharacterId Who, Vector3 At, string? Key, string? Door);
+
+    /// <summary>
+    /// What one look found for its slot (null: none, so the slot's pick goes), and whether a look made on a worker needs the tick thread instead.
+    /// </summary>
+    struct TownLook
+    {
+        /// <summary>
+        /// A look made on a worker met a step that writes or may run a mod's code (<see cref="Find"/>): its picks are dropped and the grant looks
+        /// again on the tick thread.
+        /// </summary>
+        public bool Serial;
+
+        /// <summary>
+        /// 273's pick.
+        /// </summary>
+        public BodyPick? Intruder;
+
+        /// <summary>
+        /// 223's pick.
+        /// </summary>
+        public BodyPick? Guest;
+
+        /// <summary>
+        /// 138's pick.
+        /// </summary>
+        public BodyPick? Corpse;
+
+        /// <summary>
+        /// 137's disposal.
+        /// </summary>
+        public (CharacterId Id, CorpseMachine Machine)? Disposal;
+
+        /// <summary>
+        /// The carried body's pick.
+        /// </summary>
+        public LoadPick? Load;
+
+        /// <summary>
+        /// 243's store.
+        /// </summary>
+        public StorePick? Food;
+
+        /// <summary>
+        /// 131's store.
+        /// </summary>
+        public StorePick? Loot;
+
+        /// <summary>
+        /// 184's storage.
+        /// </summary>
+        public StorePick? Stash;
+
+        /// <summary>
+        /// 212's prisoner.
+        /// </summary>
+        public WatchPick? Prisoner;
+
+        /// <summary>
+        /// 158 / 283's stranger.
+        /// </summary>
+        public WatchPick? Stranger;
+
+        /// <summary>
+        /// 216's building.
+        /// </summary>
+        public WatchPick? Raid;
+    }
+
+    /// <summary>
+    /// The character a look is for: its slot, id and record, its squad, where it stands and the town there; <paramref name="ReadOnly"/> for a
+    /// server's proposal on a worker (<see cref="Find"/>).
+    /// </summary>
+    readonly record struct Looker(World World, int Slot, CharacterId Id, CharacterCold Cold, Squad Squad, Vector3 At, CampaignTown Town,
+        bool ReadOnly);
 
     /// <summary>
     /// 273's pick by slot (hashed).
@@ -106,6 +180,11 @@ internal sealed class TownGoals(TownDutySystem owner)
     bool[] _looked = [];
 
     /// <summary>
+    /// A server's round of the look (<see cref="Look"/>).
+    /// </summary>
+    readonly LookRound<TownLook> _round = new();
+
+    /// <summary>
     /// Notes that the slot's look runs, so its picks are dropped when it is forgotten.
     /// </summary>
     void MarkLooked(int slot)
@@ -116,36 +195,76 @@ internal sealed class TownGoals(TownDutySystem owner)
     }
 
     /// <summary>
-    /// The finders' look (serial, the town duty step), for each NPC with a full mind of its own in a squad on its slot's turn every
+    /// The finders' look (the town duty step), for each NPC with a full mind of its own in a squad on its slot's turn every
     /// <paramref name="every"/> ticks, and every tick for a carrier no goal holds (it chooses its body's goal at once): the finders of the goals its
     /// role, slave or race list holds in the hour (<see cref="AiSystem.WeighsGoal"/>) keep what they find; the think's desire, finder and states read
-    /// the picks (engine: the original's finders run at each score, so a pick is at most a look period old).
+    /// the picks (engine: the original's finders run at each score, so a pick is at most a look period old). Serial in slot order; a server's runs
+    /// as a look round (<see cref="LookRound{T}"/>): no finder reads another slot's pick, so each slot's picks are what the serial look keeps,
+    /// as of the pass's start.
     /// </summary>
     internal void Look(World world, int every)
     {
-        var table = world.Characters;
         owner.BeginCorpseLook(world);
         try
         {
-            for (int s = 0; s < table.HighWater; s++)
-            {
-                var cold = Minded(world, s);
-                if (cold is null)
-                {
-                    Forget(s);
-                    continue;
-                }
-
-                bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
-                if (choosing || world.Turn(s, every)) LookAt(world, s, cold);
-            }
+            bool round = _round.Applies(world);
+            Sweep(world, every, round);
+            if (round) RunRound(world);
         }
         finally
         {
             owner.EndCorpseLook();
         }
 
-        PruneAll(table);
+        PruneAll(world.Characters);
+    }
+
+    /// <summary>
+    /// Every slot: the picks of one the look does not serve are forgotten; one on its turn looks now, or, in a <paramref name="round"/>, takes a turn
+    /// in it.
+    /// </summary>
+    void Sweep(World world, int every, bool round)
+    {
+        if (round) _round.Begin();
+
+        for (int s = 0; s < world.Characters.HighWater; s++)
+        {
+            var cold = Minded(world, s);
+            if (cold is null)
+            {
+                Forget(s);
+                continue;
+            }
+
+            bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
+            if (!choosing && !world.Turn(s, every)) continue;
+
+            if (round) _round.Take(s);
+            else LookAt(world, s, cold);
+        }
+    }
+
+    /// <summary>
+    /// The round of the turns taken: the finders' state readied on the tick thread, the proposals on the workers, the grants in slot order.
+    /// </summary>
+    void RunRound(World world)
+    {
+        owner.PrepareRound(world);
+        _round.Run(world, this);
+    }
+
+    /// <summary>
+    /// A server's proposal for <paramref name="slot"/>: its look made read-only (<see cref="Find"/>).
+    /// </summary>
+    void IRoundLook<TownLook>.Propose(World world, int slot, ref TownLook look) => Find(LookerOf(world, slot, true), ref look);
+
+    /// <summary>
+    /// Keeps <paramref name="slot"/>'s proposed picks, or looks again on the tick thread for a proposal that needed it.
+    /// </summary>
+    void IRoundLook<TownLook>.Grant(World world, int slot, ref TownLook look)
+    {
+        if (look.Serial) LookAgain(world, slot);
+        else Keep(slot, look);
     }
 
     /// <summary>
@@ -171,72 +290,120 @@ internal sealed class TownGoals(TownDutySystem owner)
     }
 
     /// <summary>
-    /// Every finder of the slot's goals: a carrier's body goals, else the lifts; then the disposal, the stores and the watches.
+    /// The look of the slot on the tick thread: every finder of its goals (<see cref="Find"/>), whose picks it keeps.
     /// </summary>
     void LookAt(World world, int slot, CharacterCold cold)
     {
-        MarkLooked(slot);
-        var squad = cold.Ai!.Squad;
-        var id = world.Characters.IdOf(slot);
-        var at = world.Characters.Next[slot].Position;
-        var town = AiSystem.TownAt(owner.PopulationData, world, at);
-        if (cold.Carrying.IsNone) LookForBodies(world, slot, id, cold, squad, town);
-        else LookAtLoad(world, slot, id, cold);
+        var look = new TownLook();
+        Find(LookerOf(world, slot, false, cold), ref look);
+        Keep(slot, look);
+    }
 
-        LookForDisposal(world, slot, id);
-        LookForStores(world, slot, id, cold, squad, at, town);
-        LookForWatches(world, slot, id, cold, squad, town);
+    /// <summary>
+    /// The character in <paramref name="slot"/> as a look sees it (<paramref name="cold"/>: its record, the table's when not given).
+    /// </summary>
+    Looker LookerOf(World world, int slot, bool readOnly, CharacterCold? cold = null)
+    {
+        var table = world.Characters;
+        cold ??= table.Cold(slot)!;
+        var at = table.Next[slot].Position;
+        var town = AiSystem.TownAt(owner.PopulationData, world, at);
+        return new Looker(world, slot, table.IdOf(slot), cold, cold.Ai!.Squad, at, town, readOnly);
+    }
+
+    /// <summary>
+    /// Every finder of the slot's goals into <paramref name="look"/>: a carrier's body goals, else the lifts; then the disposal, the stores and the
+    /// watches. The finders read no pick, so a look writes only <paramref name="look"/> (and, on the tick thread, a town's fixtures registered on
+    /// first need). A read-only look (a server's proposal on a worker) does no step that writes or may run a mod's code: it marks the look
+    /// <see cref="TownLook.Serial"/> instead.
+    /// </summary>
+    void Find(in Looker me, ref TownLook look)
+    {
+        if (me.ReadOnly && NeedsTickThread(me))
+        {
+            look.Serial = true;
+            return;
+        }
+
+        if (me.Cold.Carrying.IsNone) FindBodies(me, ref look);
+        else FindLoad(me, ref look);
+
+        FindDisposal(me, ref look);
+        FindStores(me, ref look);
+        FindWatches(me, ref look);
+    }
+
+    /// <summary>
+    /// Whether a read-only look of <paramref name="me"/> must be left to the tick thread whatever it finds: a carrier's (the bed search's node
+    /// borrowing and bed filters, the cage finder's registration), a raider's (the ransack finder's record memo and door planner, the gate graph
+    /// the lock system rebuilds on demand), and a store finder's while a code mod's storage filter or priority system is registered.
+    /// </summary>
+    static bool NeedsTickThread(in Looker me)
+    {
+        var (world, slot) = (me.World, me.Slot);
+        if (!me.Cold.Carrying.IsNone || AiSystem.WeighsGoal(world, slot, TaskType.RunAroundTownLookingForPeople)) return true;
+        if (!world.StorageHooks.Active) return false;
+
+        return AiSystem.WeighsGoal(world, slot, TaskType.AquireFoodAtHomebase) || AiSystem.WeighsGoal(world, slot, TaskType.LootFoodAndStuff)
+            || AiSystem.WeighsGoal(world, slot, TaskType.PutLootInStorage);
+    }
+
+    /// <summary>
+    /// Whether a step that registers a town's fixtures on first need writes nothing (<paramref name="registered"/>), or the look is on the tick
+    /// thread; a read-only look with a town to register is marked <see cref="TownLook.Serial"/> and skips the step.
+    /// </summary>
+    static bool MayRegister(in Looker me, bool registered, ref TownLook look)
+    {
+        if (!me.ReadOnly || registered) return true;
+
+        look.Serial = true;
+        return false;
     }
 
     /// <summary>
     /// The lift finders of a member carrying nothing: 273's intruder in its own town (with the town test of 273's desire), 223's in its home, 138's
-    /// corpse (also 137's provider); a carrier's body picks go.
+    /// corpse (also 137's provider).
     /// </summary>
-    void LookForBodies(World world, int slot, CharacterId id, CharacterCold cold, Squad squad, CampaignTown town)
+    void FindBodies(in Looker me, ref TownLook look)
     {
-        _loads.Remove(slot);
+        var (world, slot, cold) = (me.World, me.Slot, me.Cold);
         int intruder = -1;
-        if (AiSystem.WeighsGoal(world, slot, TaskType.PickupIntrudersTown) && !town.IsNone && owner.MyTown(world, squad, town))
-            intruder = owner.Intruder(world, slot, cold, town);
+        if (AiSystem.WeighsGoal(world, slot, TaskType.PickupIntrudersTown) && !me.Town.IsNone && owner.MyTown(world, me.Squad, me.Town))
+            intruder = owner.Intruder(world, slot, cold, me.Town);
 
         // 273's pick is kept while its goal holds the member too, for the town test of its desire.
-        bool lifting = owner.ActOf(id, TaskType.PickupIntrudersTown) is not null;
-        bool lets = (intruder >= 0 || lifting) && owner.TownLets(world, cold, town);
-        Keep(world, _intruders, slot, id, intruder, lifting, lets);
+        bool lifting = owner.ActOf(me.Id, TaskType.PickupIntrudersTown) is not null;
+        bool lets = (intruder >= 0 || lifting) && owner.TownLets(world, cold, me.Town);
+        look.Intruder = BodyPickOf(world, me.Id, intruder, lifting, lets);
 
-        int guest = squad.HomeBuilding is { } home && AiSystem.WeighsGoal(world, slot, TaskType.PickupIntruders)
+        int guest = me.Squad.HomeBuilding is { } home && AiSystem.WeighsGoal(world, slot, TaskType.PickupIntruders)
             ? owner.HomeIntruder(world, slot, cold, home) : -1;
-        Keep(world, _guests, slot, id, guest, false, true);
+        look.Guest = BodyPickOf(world, me.Id, guest, false, true);
 
         bool corpses = AiSystem.WeighsGoal(world, slot, TaskType.FindADeadGuy) || AiSystem.WeighsGoal(world, slot, TaskType.DeadGuysGoInThePot);
-        int corpse = corpses && (cold.Orders & CharacterOrders.Hold) == 0 ? owner.Corpse(world, slot, cold) : -1;
-        Keep(world, _corpses, slot, id, corpse, false, true);
+        bool seeks = corpses && (cold.Orders & CharacterOrders.Hold) == 0
+            && MayRegister(me, me.ReadOnly && owner.CandidateTownsRegistered(world, slot, cold), ref look);
+        look.Corpse = BodyPickOf(world, me.Id, seeks ? owner.Corpse(world, slot, cold) : -1, false, true);
     }
 
     /// <summary>
-    /// Keeps a lift finder's pick of the body in <paramref name="body"/> (-1: none, the pick goes unless <paramref name="always"/>).
+    /// A lift finder's pick of the body in <paramref name="body"/>; -1: none, or one with no body when <paramref name="always"/>.
     /// </summary>
-    static void Keep(World world, SortedDictionary<int, BodyPick> picks, int slot, CharacterId id, int body, bool always, bool lets)
+    static BodyPick? BodyPickOf(World world, CharacterId id, int body, bool always, bool lets)
     {
-        if (body >= 0) picks[slot] = new BodyPick(id, world.Characters.IdOf(body), world.Characters.Next[body].Position, lets);
-        else if (always) picks[slot] = new BodyPick(id, CharacterId.None, default, lets);
-        else picks.Remove(slot);
+        if (body >= 0) return new BodyPick(id, world.Characters.IdOf(body), world.Characters.Next[body].Position, lets);
+
+        return always ? new BodyPick(id, CharacterId.None, default, lets) : null;
     }
 
     /// <summary>
-    /// A carrier's body as its goals weigh it (<see cref="LoadPick"/>); the lift picks go. Nothing for a body it no longer holds.
+    /// A carrier's body as its goals weigh it (<see cref="LoadPick"/>); none for a body it no longer holds.
     /// </summary>
-    void LookAtLoad(World world, int slot, CharacterId id, CharacterCold cold)
+    void FindLoad(in Looker me, ref TownLook look)
     {
+        var (world, slot, cold) = (me.World, me.Slot, me.Cold);
         var table = world.Characters;
-        _intruders.Remove(slot);
-        _guests.Remove(slot);
-        _corpses.Remove(slot);
-        if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { Medical: { } medical } body || body.CarriedBy != id)
-        {
-            _loads.Remove(slot);
-            return;
-        }
+        if (!table.TryResolveNext(cold.Carrying, out int b) || table.Cold(b) is not { Medical: { } medical } body || body.CarriedBy != me.Id) return;
 
         bool cages = AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutIn) || AiSystem.WeighsGoal(world, slot, TaskType.FindCageAndPutDeadguyIn);
         float cage = cages ? owner.CageDesire(world, slot, b) : 0;
@@ -246,60 +413,55 @@ internal sealed class TownGoals(TownDutySystem owner)
         var beds = AiSystem.WeighsGoal(world, slot, TaskType.FindBedAndPutIn) ? owner.Beds(world) : null;
         float bed = beds?.PutInDesire(world, slot) ?? 0;
 
-        var cageAt = cage > 0 ? owner.Cage(world, slot, cold, table.Next[slot].Position) : null;
+        var cageAt = cage > 0 ? owner.Cage(world, slot, cold, me.At) : null;
         var bedAt = bed > 0 ? beds!.FindForCarrier(world, slot) : null;
-        _loads[slot] = new LoadPick(id, cold.Carrying, medical.Dead, owner.Carry.Friendly(cold, body), cage, throwOut, bed, cageAt, bedAt);
+        look.Load = new LoadPick(me.Id, cold.Carrying, medical.Dead, owner.Carry.Friendly(cold, body), cage, throwOut, bed, cageAt, bedAt);
     }
 
     /// <summary>
     /// 137's disposal (<see cref="TownDutySystem.DisposalFor"/>) for a member weighing 137.
     /// </summary>
-    void LookForDisposal(World world, int slot, CharacterId id)
+    void FindDisposal(in Looker me, ref TownLook look)
     {
-        if (AiSystem.WeighsGoal(world, slot, TaskType.DeadGuysGoInThePot) && owner.DisposalFor(world, slot) is { } machine)
-            _disposals[slot] = (id, machine);
-        else _disposals.Remove(slot);
+        var (world, slot) = (me.World, me.Slot);
+        if (!AiSystem.WeighsGoal(world, slot, TaskType.DeadGuysGoInThePot)) return;
+        if (!MayRegister(me, me.ReadOnly && owner.DisposalsReady(world, slot, me.Cold), ref look)) return;
+
+        if (owner.DisposalFor(world, slot) is { } machine) look.Disposal = (me.Id, machine);
     }
 
     /// <summary>
     /// The store finders: 243's food store (a player-faction character's among its faction's stores, <see cref="TownDutySystem.FoodPick"/>), 131's
     /// store to loot and 184's storage for stolen goods.
     /// </summary>
-    void LookForStores(World world, int slot, CharacterId id, CharacterCold cold, Squad squad, Vector3 at, CampaignTown town)
+    void FindStores(in Looker me, ref TownLook look)
     {
+        var (world, slot, cold) = (me.World, me.Slot, me.Cold);
+
         // 243 and 131 search the blackboard's target town (Blackboard.Destination), else the current one, else the 3 x 3 zone cells round the member
         // (FUN_1408cb650).
-        var foodTown = squad.Ai is { Destination.IsNone: false } target ? target.Destination : town;
-        bool food = AiSystem.WeighsGoal(world, slot, TaskType.AquireFoodAtHomebase);
-        Keep(_food, slot, food ? owner.FoodPick(world, slot, cold, at, foodTown) : null, id);
+        var foodTown = me.Squad.Ai is { Destination.IsNone: false } target ? target.Destination : me.Town;
+        if (AiSystem.WeighsGoal(world, slot, TaskType.AquireFoodAtHomebase))
+            look.Food = StorePickOf(me.Id, owner.FoodPick(world, slot, cold, me.At, foodTown));
 
-        bool loot = AiSystem.WeighsGoal(world, slot, TaskType.LootFoodAndStuff);
-        Keep(_loot, slot, loot ? owner.LootPick(world, cold, at, foodTown) : null, id);
+        if (AiSystem.WeighsGoal(world, slot, TaskType.LootFoodAndStuff)) look.Loot = StorePickOf(me.Id, owner.LootPick(world, cold, me.At, foodTown));
 
-        bool stash = !town.IsNone && AiSystem.WeighsGoal(world, slot, TaskType.PutLootInStorage);
-        Keep(_stash, slot, stash ? owner.StashStore(world, squad, cold, at, town) : null, id);
+        bool stash = !me.Town.IsNone && AiSystem.WeighsGoal(world, slot, TaskType.PutLootInStorage)
+            && MayRegister(me, me.ReadOnly && owner.StashRegistered(world, me.Squad, me.Town), ref look);
+        if (stash) look.Stash = StorePickOf(me.Id, owner.StashStore(world, me.Squad, cold, me.At, me.Town));
     }
 
     /// <summary>
-    /// Keeps a store finder's pick for the slot (none: the pick goes).
+    /// A store finder's pick for <paramref name="id"/> (none: none).
     /// </summary>
-    static void Keep(SortedDictionary<int, StorePick> picks, int slot, (string Id, Vector2 Spot, float Want, bool Room, bool Fighting)? found,
-        CharacterId id)
-    {
-        if (found is not var (store, spot, want, room, fighting))
-        {
-            picks.Remove(slot);
-            return;
-        }
-
-        picks[slot] = new StorePick(id, store, Spot(spot), want, room, fighting);
-    }
+    static StorePick? StorePickOf(CharacterId id, (string Id, Vector2 Spot, float Want, bool Room, bool Fighting)? found) =>
+        found is var (store, spot, want, room, fighting) ? new StorePick(id, store, Spot(spot), want, room, fighting) : null;
 
     /// <summary>
-    /// Keeps a storage the stash finder found (its room and desire are the goal's own).
+    /// A storage the stash finder found (its room and desire are the goal's own).
     /// </summary>
-    static void Keep(SortedDictionary<int, StorePick> picks, int slot, (string Id, Vector2 Spot)? found, CharacterId id) =>
-        Keep(picks, slot, found is var (store, spot) ? (store, spot, 0, true, false) : null, id);
+    static StorePick? StorePickOf(CharacterId id, (string Id, Vector2 Spot)? found) =>
+        StorePickOf(id, found is var (store, spot) ? (store, spot, 0, true, false) : null);
 
     /// <summary>
     /// A flat spot as a plan target's place (any floor).
@@ -309,22 +471,50 @@ internal sealed class TownGoals(TownDutySystem owner)
     /// <summary>
     /// The watch finders: 212's prisoner with stolen goods in a cage of the member's own town, 158 / 283's stranger in its home, 216's building.
     /// </summary>
-    void LookForWatches(World world, int slot, CharacterId id, CharacterCold cold, Squad squad, CampaignTown town)
+    void FindWatches(in Looker me, ref TownLook look)
     {
-        bool mine = !town.IsNone && owner.MyTown(world, squad, town);
-        if (mine && AiSystem.WeighsGoal(world, slot, TaskType.LootStolenGoods) && owner.Contraband(world, town) is ({ } cage, var prisoner))
-            _prisoners[slot] = new WatchPick(id, prisoner, cage.Position, cage.Id, null);
-        else _prisoners.Remove(slot);
+        var (world, slot) = (me.World, me.Slot);
+        bool mine = !me.Town.IsNone && owner.MyTown(world, me.Squad, me.Town);
+        bool confiscates = mine && AiSystem.WeighsGoal(world, slot, TaskType.LootStolenGoods)
+            && MayRegister(me, me.ReadOnly && TownDutySystem.SiteRegistered(world, me.Town), ref look);
+        if (confiscates && owner.Contraband(world, me.Town) is ({ } cage, var prisoner))
+            look.Prisoner = new WatchPick(me.Id, prisoner, cage.Position, cage.Id, null);
 
         bool shoos = AiSystem.WeighsGoal(world, slot, TaskType.ShooStrangersOutOfMyBuilding)
             || AiSystem.WeighsGoal(world, slot, TaskType.ShooStrangersOutOfMyBuildingIfPrivate);
-        var stranger = shoos ? owner.Stranger(world, slot, squad) : CharacterId.None;
-        if (!stranger.IsNone) _strangers[slot] = new WatchPick(id, stranger, world.Characters.Next[stranger.Slot].Position, null, null);
-        else _strangers.Remove(slot);
+        var stranger = shoos ? owner.Stranger(world, slot, me.Squad) : CharacterId.None;
+        if (!stranger.IsNone) look.Stranger = new WatchPick(me.Id, stranger, world.Characters.Next[stranger.Slot].Position, null, null);
 
-        if (AiSystem.WeighsGoal(world, slot, TaskType.RunAroundTownLookingForPeople) && owner.RansackTarget(world, squad, slot) is var (key, raid, door))
-            _raids[slot] = new WatchPick(id, CharacterId.None, raid, key, door);
-        else _raids.Remove(slot);
+        if (AiSystem.WeighsGoal(world, slot, TaskType.RunAroundTownLookingForPeople) && owner.RansackTarget(world, me.Squad, slot) is var (key, raid, door))
+            look.Raid = new WatchPick(me.Id, CharacterId.None, raid, key, door);
+    }
+
+    /// <summary>
+    /// Keeps a look's picks for <paramref name="slot"/>: each finder's pick, or none (the slot's pick goes).
+    /// </summary>
+    void Keep(int slot, in TownLook look)
+    {
+        MarkLooked(slot);
+        Set(_intruders, slot, look.Intruder);
+        Set(_guests, slot, look.Guest);
+        Set(_corpses, slot, look.Corpse);
+        Set(_disposals, slot, look.Disposal);
+        Set(_loads, slot, look.Load);
+        Set(_food, slot, look.Food);
+        Set(_loot, slot, look.Loot);
+        Set(_stash, slot, look.Stash);
+        Set(_prisoners, slot, look.Prisoner);
+        Set(_strangers, slot, look.Stranger);
+        Set(_raids, slot, look.Raid);
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="pick"/> for the slot, or drops the slot's pick for none.
+    /// </summary>
+    static void Set<T>(SortedDictionary<int, T> picks, int slot, T? pick) where T : struct
+    {
+        if (pick is { } kept) picks[slot] = kept;
+        else picks.Remove(slot);
     }
 
     /// <summary>

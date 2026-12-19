@@ -4,8 +4,8 @@ using Meitou.Simulation.Items;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// What makes two items units of one kind for the server's unique respawn (<see cref="UniqueRespawn"/>) and Meitou limit (<see cref="MeitouLimit"/>):
-/// the record, and a weapon's model and maker ("" for any other item).
+/// What makes two items units of one kind for the server's unique respawn (<see cref="UniqueRespawn"/>): the record, and a weapon's model and maker
+/// ("" for any other item).
 /// </summary>
 readonly record struct ItemKind(string Record, string Material, string Company)
 {

@@ -107,6 +107,11 @@ public sealed unsafe class SkyRenderer : IDisposable
     readonly SkyTextures _textures;
 
     /// <summary>
+    /// Precomputed 2D LUT of <see cref="AtmosphereMedium"/>'s distance-and-elevation basis integrals and opaque-distance target.
+    /// </summary>
+    readonly AtmosphereVolumeLut _volumeLut;
+
+    /// <summary>
     /// The code mods' lighting hooks' textures on this device (made with the frame globals).
     /// </summary>
     LightingHookTextures? _hookTextures;
@@ -601,8 +606,8 @@ public sealed unsafe class SkyRenderer : IDisposable
                 col = mix(col, layer.rgb, layer.a);
             }
             #endif
-            // The game's fog pass over the sky (AtmosphereShaders atmoSkyFog).
-            col = atmoSkyFog(col);
+            // The game's fog pass (and the volumetric medium's horizon/sun halo when on) over the sky.
+            col = atmoSkyVolume(col, dir);
             fragColour = vec4(col, 1.0);
         }
         """;
@@ -660,8 +665,8 @@ public sealed unsafe class SkyRenderer : IDisposable
     public bool KenshiHaze { get; set; } = true;
 
     /// <summary>
-    /// Kenshi's far distance D (<c>view distance × 10</c>, 50000 with the install's setting); its haze ramps in between 0.06 D and 0.6 D.
-    /// Independent of the viewer's far clip: past it the game's own formula goes on.
+    /// Kenshi's far distance D (<c>view distance × 10</c>, set from the install at world build, <c>WorldGpuBuilder</c>; 50000 until then); its haze
+    /// ramps in between 0.06 D and 0.6 D. Independent of the viewer's far clip: past it the game's own formula goes on.
     /// </summary>
     public float HazeDistance { get; set; } = Meitou.Data.World.KenshiHaze.FarDistance(Meitou.Data.World.KenshiHaze.ViewDistanceSetting);
 
@@ -669,6 +674,12 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// The Meitou haze switch: the haze at <see cref="HazeStrength"/>; Faithful is the game's (1).
     /// </summary>
     public bool MeitouHaze { get; set; } = true;
+
+    /// <summary>
+    /// The Meitou <c>volhaze</c> switch: the game's haze as the volumetric medium (<see cref="AtmosphereMedium"/>, docs/render-sky.md "Volumetric haze"); Faithful is
+    /// the game's flat blend. Needs <see cref="KenshiHaze"/>.
+    /// </summary>
+    public bool VolumetricHaze { get; set; } = true;
 
     /// <summary>
     /// The viewer's haze strength (not the game's; 1 = the game's haze): scales how far the atmosphere haze is blended in (the game's ramp, or the
@@ -714,10 +725,16 @@ public sealed unsafe class SkyRenderer : IDisposable
     public float AmbientStrength { get; set; } = 1;
 
     /// <summary>
+    /// <see cref="NightAmbientStrength"/> at start. With the planet lighting the whole night and the ambient shaped to the ground
+    /// (<see cref="NightAmbientShape"/>), 1 made towns at midnight twice as bright on screen as before both.
+    /// </summary>
+    public const float DefaultNightAmbientStrength = 0.5f;
+
+    /// <summary>
     /// A further multiple of the ambient by night (of <see cref="NightAmbientBase"/> times the game's), faded in like the exposure's night floor
     /// (<see cref="KenshiLighting.MinLuminance"/>: full from the horizon down, none from sunY 0.2).
     /// </summary>
-    public float NightAmbientStrength { get; set; } = 1;
+    public float NightAmbientStrength { get; set; } = DefaultNightAmbientStrength;
 
     /// <summary>
     /// The ambient's multiple for a sun height: <see cref="AmbientStrength"/>, times <see cref="NightAmbientBase"/> and <see
@@ -737,6 +754,32 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// </summary>
     public Vector2 NoonLight => new(MathF.PI * Meitou.Data.World.Planetshine.Luminance(KenshiLighting.SunLight(Vector3.UnitY)),
         KenshiLighting.EnvironmentFactor(KenshiLighting.LightDirection(Vector3.UnitY)) * AmbientFor(1));
+
+    /// <summary>
+    /// The ambient brightness factor for <c>Ambient</c> particle sprites (weather dust clouds and storm sheets): follows Kenshi's curve by day and
+    /// tracks the actual night ambient and planetshine irradiance (including <see cref="AmbientStrength"/> and <see cref="NightAmbientStrength"/>)
+    /// below the horizon so night dust clouds never glow above darkened terrain and buildings.
+    /// </summary>
+    public float ParticleAmbient(bool lit)
+    {
+        if (!_state.Valid) return 1f;
+
+        float sunY = _state.Sun.Y;
+        float kenshi = KenshiLighting.EnvironmentFactor(KenshiLighting.LightDirection(_state.Sun));
+        float night = 1f - Math.Clamp(sunY * 5f, 0f, 1f);
+        float dayAmbient = MathF.Max(AmbientStrength, 0f);
+        if (!lit) return Math.Clamp(kenshi * dayAmbient * (1f + (MathF.Max(NightAmbientStrength, 0f) - 1f) * night), 0f, 2f);
+
+        // Upward sky irradiance luminance (irradiance cube up face * dielectric diffuse factor).
+        const float skyUpLuma = 1.151f;
+        const float diffuseSun = MathF.PI * (1f - KenshiLighting.DielectricSpecular);
+        float noonSun = diffuseSun * Meitou.Data.World.Planetshine.Luminance(KenshiLighting.SunLight(Vector3.UnitY));
+        float nowSun = diffuseSun * Meitou.Data.World.Planetshine.Luminance(_state.SunLight);
+        float noonTotal = noonSun + skyUpLuma * KenshiLighting.EnvironmentFactor(Vector3.UnitY);
+        float nowTotal = nowSun + skyUpLuma * _state.Environment * (1 + _state.AmbientShape.Y);
+        float nightRatio = noonTotal > 1e-4f ? nowTotal / noonTotal : kenshi;
+        return Math.Clamp(kenshi * dayAmbient + (nightRatio - kenshi * dayAmbient) * night, 0f, 2f);
+    }
 
     /// <summary>
     /// The sun height the shadow pass tests against its cut-off (<see cref="ShadowPass.MinSunHeight"/>): the real sun's, but while the planet is
@@ -1032,6 +1075,11 @@ public sealed unsafe class SkyRenderer : IDisposable
         public float Environment, MinLuminance, FogDistance;
 
         /// <summary>
+        /// The night ambient's shape (<see cref="NightAmbientShape"/>; zero by day and without the planetshine).
+        /// </summary>
+        public Vector3 AmbientShape;
+
+        /// <summary>
         /// The colours for the simple model and the water.
         /// </summary>
         public SkyColours Colours;
@@ -1060,6 +1108,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     {
         Gpu = gpu;
         _textures = new SkyTextures(gpu);
+        _volumeLut = new AtmosphereVolumeLut(gpu);
         Clouds = new SkyClouds(gpu);
         _simple = new SkyProg(gpu, Vertex, SimpleFragment, "sky simple");
         _sky = new SkyProg(gpu, Vertex, SkyFragment, "sky");
@@ -1118,6 +1167,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         _textures.FollowBiomes();
         if (!Physical) PrepareSimple(sun, fogDistance);
         else PreparePhysical(sun, fogDistance);
+        _volumeLut.Update(Uniforms(), VolumeUniform(), VolumeRaysUniform(), VolumeWeatherUniform());
         PrepareMs = watch.Elapsed.TotalMilliseconds;
         return (_state.Colours, _state.Light);
     }
@@ -1156,7 +1206,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         // SkyX's sky does not depend on the eye's height (its camera is fixed); the light only changes with the sun and the weather.
         var planetshine = (Planetshine, PlanetshineStrength, PlanetAlbedo, NightAir, AmbientStrength, NightAmbientStrength);
         bool changed = !_builtPhysical || !ReferenceEquals(_builtWeather, Weather) || _builtTint != SkyColourMultiplier
-            || (sun - _builtSun).LengthSquared() > 1e-10f || _builtPlanetshine != planetshine;
+            || sun != _builtSun || _builtPlanetshine != planetshine;
         if (changed) RebuildPhysical(sun, fogDistance);
         else
         {
@@ -1195,14 +1245,16 @@ public sealed unsafe class SkyRenderer : IDisposable
         // For the code that still takes a sun colour and an ambient (the water): a white surface facing the sun reflects π · 0.96 · light;
         // the ambient is the irradiance cube's up and down faces (docs/formats/lighting.md) times the environment factor.
         var sunRadiance = planet.SunLight * (MathF.PI * (1 - KenshiLighting.DielectricSpecular));
-        var ambientSky = new Vector3(1.09f, 1.20f, 1.51f) * (env * 0.96f);
-        var ambientGround = new Vector3(1.11f, 1.05f, 0.96f) * (env * 0.96f);
+        var shape = Planetshine ? NightAmbientShape.At(sun) : Vector3.Zero;
+        var ambientSky = new Vector3(1.09f, 1.20f, 1.51f) * (env * 0.96f * (1 + shape.Y));
+        var ambientGround = new Vector3(1.11f, 1.05f, 0.96f) * (env * 0.96f * (1 - shape.Y));
         _state = new State
         {
             Sun = sun,
             SunLight = planet.SunLight,
             LightDirection = planet.LightDirection,
             Environment = env,
+            AmbientShape = shape,
             FogDistance = fogDistance,
             CloudSun = KenshiLighting.SunColour(sun),
             CloudZenith = CloudLayer.ZenithLight(sun, SkyColourMultiplier),
@@ -1321,6 +1373,27 @@ public sealed unsafe class SkyRenderer : IDisposable
     }
 
     /// <summary>
+    /// <c>uAtmoVolume</c>: the volumetric haze's switch and its glows (<see cref="AtmosphereMedium"/>).
+    /// </summary>
+    Vector4 VolumeUniform() => new(VolumetricHaze && KenshiHaze ? 1f : 0f, AtmosphereMedium.NearDust, AtmosphereMedium.HazeGlow, AtmosphereMedium.NearGlow);
+
+    /// <summary>
+    /// <c>uAtmoVolumeRays</c>: the light rays' strength, glow and reach, and 1 / the aerosol's scale height.
+    /// </summary>
+    static Vector4 VolumeRaysUniform() =>
+        new(AtmosphereMedium.Rays, AtmosphereMedium.RaysGlow, AtmosphereMedium.RaysReach, 1f / AtmosphereMedium.ScaleHeight);
+
+    /// <summary>
+    /// <c>uAtmoVolumeWeather</c>: the weather aerosol's albedo (the fog colour, at most <see cref="AtmosphereMedium.MaxAlbedo"/>) and the sun's light scale.
+    /// </summary>
+    Vector4 VolumeWeatherUniform()
+    {
+        var rgb = FogInput?.Colour ?? Weather.FogColour;
+        var albedo = Vector3.Clamp(rgb, Vector3.Zero, new Vector3(AtmosphereMedium.MaxAlbedo));
+        return new Vector4(albedo, AtmosphereMedium.SunScale);
+    }
+
+    /// <summary>
     /// Publishes the atmosphere to the frame globals (docs/renderer-native.md 4.3): the uniform values (what the GL <c>Apply</c> set on a program),
     /// and the three textures, natively (phase 8 stage 2; before, the GL texture units <c>BindUnits</c> bound them to). Both appear once the sky has
     /// a state (<see cref="Prepare(Vector3, float, float)"/>), as the GL code set them from then on; before that the readers get the stand-in. A
@@ -1349,6 +1422,13 @@ public sealed unsafe class SkyRenderer : IDisposable
         g.PublishUniform("uAtmoAltitude", () => Published().Altitude, Valid);
         g.PublishUniform("uAtmoMaps", () => Published().Maps, Valid);
         g.PublishUniform("uAtmoNight", () => Published().Night, Valid);
+        g.PublishUniform("uAtmoAmbientShape", () => new Vector4(_state.AmbientShape, 0), Valid);
+        g.PublishUniform("uAtmoVolume", VolumeUniform, Valid);
+        g.PublishUniform("uAtmoVolumeRays", VolumeRaysUniform, Valid);
+        g.PublishUniform("uAtmoVolumeWeather", VolumeWeatherUniform, Valid);
+        g.PublishUniform("uAtmoVolumeLutParams", () => _volumeLut.Params, Valid);
+        g.Publish("uAtmoVolumeLut", () => _volumeLut.Texture);
+        g.PublishUniform("uLightModel", () => LightModel.Uniform);
         g.PublishUniform("uAtmoCloud", CloudShadowUniform, Valid);
         g.PublishUniform("uAtmoCloudWind",
             () =>
@@ -1416,17 +1496,23 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// No GL state is changed (phase 8 stage 2): the GL code turned the depth test and write off around the draw and back on after it, and every
     /// caller turns the depth test on after the sky itself (docs/renderer-native.md 8.6).
     /// </summary>
-    public void Draw(Matrix4x4 viewProjection, SkyColours colours, bool behind = false)
+    public void Draw(Matrix4x4 viewProjection, SkyColours colours, bool behind = false) => Draw(viewProjection, colours, behind, hideClouds: false);
+
+    /// <summary>
+    /// <see cref="Draw(Matrix4x4, SkyColours, bool)"/> with optional suppression of cloud layers (used by the water reflection pass when
+    /// <see cref="Water.WaterFeatures.CloudReflections"/> is off).
+    /// </summary>
+    public void Draw(Matrix4x4 viewProjection, SkyColours colours, bool behind, bool hideClouds)
     {
         if (!Matrix4x4.Invert(viewProjection, out var inverse)) return;
         Poll();   // a timestamp pair is readable only for a few frames after its own (the arena's ring), so collect them as they come
         _skyTimer.Begin();
         var program = !PhysicalDrawn || !_state.Valid
             ? _simple
-            : HighClouds.Enabled && !_highCloudsFaulted
+            : HighClouds.Enabled && !_highCloudsFaulted && !hideClouds
                 ? (_skyHighClouds ??= new SkyProg(Gpu, Vertex, SkyHighCloudsFragment, "sky high clouds"))
                 : _sky;
-        Prepare(program, inverse, colours);
+        Prepare(program, inverse, colours, hideClouds);
         Record(program, behind);
         _skyTimer.End();
     }
@@ -1434,12 +1520,12 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// Sets a program's inverse view-projection, colours (and the physical sky's own uniforms) and applies the frame globals.
     /// </summary>
-    void Prepare(SkyProg program, in Matrix4x4 inverse, SkyColours colours)
+    void Prepare(SkyProg program, in Matrix4x4 inverse, SkyColours colours, bool hideClouds)
     {
         var p = program.P;
         p.Set(program.InverseViewProjection, in inverse);
         program.Colours.Set(p, colours);
-        if (program != _simple) SetSkyUniforms(program);
+        if (program != _simple) SetSkyUniforms(program, hideClouds);
         p.ApplyGlobals();   // the atmosphere's uniforms and textures, through the frame globals
     }
 
@@ -1480,15 +1566,17 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// The physical sky's own uniforms: the stars, the planets and the clouds, then which textures it has and the textures themselves.
     /// </summary>
-    void SetSkyUniforms(SkyProg program)
+    void SetSkyUniforms(SkyProg program, bool hideClouds)
     {
-        float coverage = CloudDensity;
+        float coverage = hideClouds ? 0f : CloudDensity;
         program.SetStars(MeitouStars, _state.Sun.Y, StarLayers, StarSeconds, StarGain);
         program.SetCelestialAxes(Clock, Day, Hour);
         program.SetExtra(PlanetFill, coverage, StarHours);
         program.SetPlanets(Day, Hour, PlanetTurn);
-        program.SetClouds(CloudPass());
-        program.SetHighClouds(HighClouds.Uniform, (float)(_highCloudSeconds % HighClouds.Period));
+        program.SetClouds(hideClouds
+            ? CloudPassValues.Of(in _state, 0f, Vector2.Zero, false, false, Eye, PixelAngle)
+            : CloudPass());
+        program.SetHighClouds(hideClouds ? Vector4.Zero : HighClouds.Uniform, (float)(_highCloudSeconds % HighClouds.Period));
         _textures.SetPresence(program);
         BindSkyTextures(program);
     }
@@ -1633,6 +1721,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     {
         if (Active == this) Active = null;
         _hookTextures?.Dispose();
+        _volumeLut.Dispose();
         _textures.Dispose();
         Clouds.Dispose();
         _simple.Dispose();

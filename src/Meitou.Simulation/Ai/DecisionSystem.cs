@@ -162,6 +162,23 @@ public interface IJobSource
 }
 
 /// <summary>
+/// An engine job contributor whose finders a server's decision look runs as a look round (docs/simulation.md "Look rounds"): before the look, on the
+/// state at its start, for the characters whose turn it is; the contributor's <see cref="IJobSource.CanRun"/> then reads the answers in the look.
+/// </summary>
+internal interface ILookRoundSource
+{
+    /// <summary>
+    /// Runs the round for <paramref name="slots"/> (ascending): the characters the look may ask on their think's turn.
+    /// </summary>
+    void BeginLook(World world, IReadOnlyList<int> slots);
+
+    /// <summary>
+    /// The look is over: the answers are dropped, so a later ask runs the finders again.
+    /// </summary>
+    void EndLook();
+}
+
+/// <summary>
 /// The last decision of a character, filled only while <see cref="DecisionSystem.Tracing"/> is on: the tick, the source that won (or what the step
 /// yielded to) and, per source asked, its answer. Display only: not saved, not hashed.
 /// </summary>
@@ -448,6 +465,14 @@ public sealed class DecisionSystem
     /// Whether the character being looked at was asked for outside its think's turn (<see cref="Asked"/>).
     /// </summary>
     bool _asked;
+    /// <summary>
+    /// The characters a server's look rounds run for (<see cref="BeginRounds"/>).
+    /// </summary>
+    readonly List<int> _roundSlots = [];
+    /// <summary>
+    /// The job contributors whose look round is open (<see cref="BeginRounds"/> to <see cref="EndRounds"/>).
+    /// </summary>
+    readonly List<ILookRoundSource> _roundSources = [];
 
     /// <summary>
     /// Takes the AI's think period (<paramref name="thinkEvery"/>), once when the world is made.
@@ -489,23 +514,82 @@ public sealed class DecisionSystem
 
         _anyRow = false;
         int every = world.Every(_thinkEvery);
-        for (int i = 0; i < table.HighWater; i++)
+        bool round = world.Settings.Server is not null;
+        try
         {
-            if (!table.Previous[i].Alive || table.Previous[i].Dormant || !world.Steps(i) || table.Cold(i) is not { } cold) continue;
-            if (Decides(cold) && Saving.OrderSave.Pending(cold)) Saving.OrderSave.Restore(world, i, cold);
-            if (!Concerns(cold)) continue;
-            bool asked = Asked(world, i, cold);
-            if (!asked && !Turn(world, i, cold, every)) continue;
+            if (round) BeginRounds(world, every);
+            for (int i = 0; i < table.HighWater; i++)
+            {
+                if (Stepping(world, i) is not { } cold) continue;
+                if (Decides(cold) && Saving.OrderSave.Pending(cold)) Saving.OrderSave.Restore(world, i, cold);
+                if (!Concerns(cold)) continue;
+                bool asked = Asked(world, i, cold);
+                if (!asked && !Turn(world, i, cold, every)) continue;
 
-            var row = _rows[i] ??= new ChooserRow();
-            row.Reset(world.Tick, _sources.Count);
-            row.Id = table.IdOf(i);
-            row.Due = true;
-            _anyRow = true;
-            cold.Replan = false;
-            if (InventoryPause.WaitOver(world, cold)) cold.JobsWaitUntil = 0;
-            LookAt(world, i, cold, row, asked);
+                MakeRow(world, i, cold, asked);
+            }
         }
+        finally
+        {
+            if (round) EndRounds();
+        }
+    }
+
+    /// <summary>
+    /// The character at <paramref name="i"/> when the look may make it a row: alive and awake at the tick's start, its slot stepping this tick.
+    /// </summary>
+    static CharacterCold? Stepping(World world, int i)
+    {
+        var table = world.Characters;
+        return table.Previous[i].Alive && !table.Previous[i].Dormant && world.Steps(i) ? table.Cold(i) : null;
+    }
+
+    /// <summary>
+    /// This tick's row of the character at <paramref name="i"/>, made by its look (<see cref="LookAt"/>); the replan bit is used up.
+    /// </summary>
+    void MakeRow(World world, int i, CharacterCold cold, bool asked)
+    {
+        var row = _rows[i] ??= new ChooserRow();
+        row.Reset(world.Tick, _sources.Count);
+        row.Id = world.Characters.IdOf(i);
+        row.Due = true;
+        _anyRow = true;
+        cold.Replan = false;
+        if (InventoryPause.WaitOver(world, cold)) cold.JobsWaitUntil = 0;
+        LookAt(world, i, cold, row, asked);
+    }
+
+    /// <summary>
+    /// A server's look rounds (docs/simulation.md "Look rounds"; never a single player's): every job contributor that runs its finders as one
+    /// (<see cref="ILookRoundSource"/>) does so for the characters a source concerns at the look's start whose think's turn falls on this tick
+    /// (<see cref="TurnTick"/>). One asked outside its turn, or concerned only once a lower slot's look ran, has its finders run in the look.
+    /// </summary>
+    void BeginRounds(World world, int every)
+    {
+        _roundSources.Clear();
+        foreach (var source in _jobs.Values)
+        {
+            if (source is ILookRoundSource round && !_roundSources.Contains(round)) _roundSources.Add(round);
+        }
+
+        if (_roundSources.Count == 0) return;
+
+        _roundSlots.Clear();
+        for (int i = 0; i < world.Characters.HighWater; i++)
+        {
+            if (Stepping(world, i) is { } cold && Concerns(cold) && TurnTick(world, i, every)) _roundSlots.Add(i);
+        }
+
+        foreach (var round in _roundSources) round.BeginLook(world, _roundSlots);
+    }
+
+    /// <summary>
+    /// Ends the look's rounds: their answers are dropped.
+    /// </summary>
+    void EndRounds()
+    {
+        foreach (var round in _roundSources) round.EndLook();
+        _roundSources.Clear();
     }
 
     /// <summary>
@@ -524,8 +608,12 @@ public sealed class DecisionSystem
     /// Whether the character's think's turn runs the chooser this tick (the AI's period anchored at tick + slot, as the think's; engine:
     /// <see cref="TurnAsks"/>).
     /// </summary>
-    static bool Turn(World world, int slot, CharacterCold cold, int every) =>
-        (world.Tick + slot) % every < world.StepTicks(slot) && TurnAsks(world, slot, cold);
+    static bool Turn(World world, int slot, CharacterCold cold, int every) => TurnTick(world, slot, every) && TurnAsks(world, slot, cold);
+
+    /// <summary>
+    /// Whether the character's think's turn falls on this tick (the AI's period anchored at tick + slot, as the think's).
+    /// </summary>
+    static bool TurnTick(World world, int slot, int every) => (world.Tick + slot) % every < world.StepTicks(slot);
 
     /// <summary>
     /// Whether the chooser is asked for the character outside its think's turn, as the original's update replans: its replan bit or its mind's, an
@@ -560,7 +648,8 @@ public sealed class DecisionSystem
 
     /// <summary>
     /// One character's look (<paramref name="asked"/>: outside its think's turn, <see cref="Asked"/>): a stagger's stumble ended by the update's
-    /// replan, the order step's pops, then its sources, the trace lines kept while tracing.
+    /// replan or a body order's stand in place whose hold is over (<see cref="Combat.BodyOrders.UpdateEnds"/>), the order step's pops, then its
+    /// sources, the trace lines kept while tracing.
     /// </summary>
     void LookAt(World world, int slot, CharacterCold cold, ChooserRow row, bool asked)
     {

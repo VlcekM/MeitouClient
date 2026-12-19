@@ -12,9 +12,23 @@ public sealed partial class FloorSurfaces
     /// <paramref name="top"/>, or null when there is none: what a ray cast down from <paramref name="top"/> hits on this building (docs/audio.md
     /// "Surface", the footstep surface).
     /// </summary>
-    public float? HighestBelow(float x, float z, float top)
+    public float? HighestBelow(float x, float z, float top) => Below(x, z, top, walkable: false)?.Height;
+
+    /// <summary>
+    /// The height and upward unit normal of the highest walkable floor or stairs triangle straight below (<paramref name="x"/>,
+    /// <paramref name="z"/>) at or under <paramref name="top"/>, or null when there is none (vertical wall faces are skipped). Thread-safe.
+    /// </summary>
+    public (float Height, Vector3 Normal)? SurfaceBelow(float x, float z, float top) => Below(x, z, top, walkable: true);
+
+    /// <summary>
+    /// The highest floor or stairs triangle straight below (<paramref name="x"/>, <paramref name="z"/>) at or under <paramref name="top"/>, and
+    /// its upward unit normal when <paramref name="walkable"/> (which skips triangles steeper than <see cref="WalkableNormal"/> allows; else the
+    /// normal is up); null when there is none.
+    /// </summary>
+    (float Height, Vector3 Normal)? Below(float x, float z, float top, bool walkable)
     {
         float best = float.NegativeInfinity;
+        var bestNormal = Vector3.UnitY;
         var q = new Vector2(x, z);
 
         foreach (var s in _surfaces)
@@ -23,12 +37,39 @@ public sealed partial class FloorSurfaces
 
             foreach (int i in s.Grid.At(q))
             {
-                if (HeightAt(s.Corners[i], s.Corners[i + 1], s.Corners[i + 2], q) is { } y && y <= top && y > best)
-                    best = y;
+                var a = s.Corners[i];
+                var b = s.Corners[i + 1];
+                var c = s.Corners[i + 2];
+                if (HeightAt(a, b, c, q) is not { } y || y > top || y <= best) continue;
+
+                var n = Vector3.UnitY;
+                if (walkable)
+                {
+                    if (WalkableNormal(a, b, c) is not { } up) continue;
+                    n = up;
+                }
+
+                best = y;
+                bestNormal = n;
             }
         }
 
-        return float.IsNegativeInfinity(best) ? null : best;
+        return float.IsNegativeInfinity(best) ? null : (best, bestNormal);
+    }
+
+    /// <summary>
+    /// The upward unit normal of triangle <paramref name="a"/>, <paramref name="b"/>, <paramref name="c"/>, or null when it is degenerate or a
+    /// near-vertical wall face (normal Y under 0.35).
+    /// </summary>
+    static Vector3? WalkableNormal(Vector3 a, Vector3 b, Vector3 c)
+    {
+        var n = Vector3.Cross(b - a, c - a);
+        float lenSq = n.LengthSquared();
+        if (lenSq < 1e-12f) return null;
+
+        if (n.Y < 0) n = -n;
+        n /= MathF.Sqrt(lenSq);
+        return n.Y < 0.35f ? null : n;
     }
 
     /// <summary>

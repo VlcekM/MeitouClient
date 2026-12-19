@@ -63,6 +63,14 @@ public sealed class ResearchState
     /// </summary>
     public IReadOnlySet<string> UnlockedWithoutCopperDrills { get; private set; } = Nothing;
     /// <summary>
+    /// <see cref="Unlocked"/> without the stock town buildings' copies Meitou added (<see cref="BuiltInBuildings.Offered"/>), replaced with it.
+    /// </summary>
+    IReadOnlySet<string> _withoutStockBuildings = Nothing;
+    /// <summary>
+    /// <see cref="Unlocked"/> without the copper drills or the stock town buildings' copies, replaced with it.
+    /// </summary>
+    IReadOnlySet<string> _withoutBuiltIns = Nothing;
+    /// <summary>
     /// The research queue; the first item is worked.
     /// </summary>
     public IReadOnlyList<ResearchItem> Queue => _queue;
@@ -117,6 +125,34 @@ public sealed class ResearchState
     public void Set(GameDatabase db, IEnumerable<string> ids) => Set(db, ids, [], [], []);
 
     /// <summary>
+    /// Merges <paramref name="completed"/> into this faction's completed research, keeping its queue and partial progress for anything not yet
+    /// finished. Returns true when at least one completion was added.
+    /// </summary>
+    internal bool Merge(GameDatabase db, IEnumerable<string> completed)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string id in completed) counts[id] = counts.GetValueOrDefault(id) + 1;
+
+        bool added = false;
+        foreach (var (id, target) in counts)
+        {
+            int cap = Math.Min(target, RepetitionsOf(db, id));
+            while (Times(id) < cap)
+            {
+                _completed.Add(id);
+                added = true;
+            }
+        }
+
+        if (!added) return false;
+
+        _queue.RemoveAll(q => Times(q.Id) >= RepetitionsOf(db, q.Id));
+        Refresh(db);
+        Touch();
+        return true;
+    }
+
+    /// <summary>
     /// Replaces the whole state (a save's): finished, queued with their seconds, and paid ids.
     /// </summary>
     public void Set(GameDatabase db, IEnumerable<string> ids, IEnumerable<(string Id, float Seconds)> queued, IEnumerable<string> paidIds,
@@ -153,6 +189,8 @@ public sealed class ResearchState
     {
         Unlocked = ResearchGate.Unlocked(db, _completed);
         UnlockedWithoutCopperDrills = CopperDrills.Without(db, Unlocked);
+        _withoutStockBuildings = BuiltInBuildings.Offered(db, Unlocked, copperDrills: true, stockBuildings: false);
+        _withoutBuiltIns = BuiltInBuildings.Offered(db, Unlocked, copperDrills: false, stockBuildings: false);
         var crafts = new HashSet<(CraftKind, string)>();
         foreach (var id in _completed.Distinct(StringComparer.Ordinal))
         {
@@ -285,10 +323,21 @@ public sealed class ResearchState
     /// </summary>
     public bool IsUnlocked(string building) => Unlocked.Contains(building);
     /// <summary>
-    /// The buildings the faction may build: <see cref="Unlocked"/>, without the copper drills Meitou added unless <paramref name="copperDrills"/>
-    /// (<see cref="World.CopperDrills"/>).
+    /// The buildings the faction may build with the stock town buildings switched off: <see cref="Offered(bool, bool)"/>.
     /// </summary>
-    public IReadOnlySet<string> Offered(bool copperDrills) => copperDrills ? Unlocked : UnlockedWithoutCopperDrills;
+    public IReadOnlySet<string> Offered(bool copperDrills) => Offered(copperDrills, stockBuildings: false);
+    /// <summary>
+    /// The one way to read the buildings the faction may build: <see cref="Unlocked"/>, without the copper drills Meitou added unless
+    /// <paramref name="copperDrills"/> (<see cref="World.CopperDrills"/>) and without the stock town buildings' copies unless
+    /// <paramref name="stockBuildings"/> (<see cref="World.StockBuildings"/>). Never test <see cref="Unlocked"/> for what may be built.
+    /// </summary>
+    public IReadOnlySet<string> Offered(bool copperDrills, bool stockBuildings) => (copperDrills, stockBuildings) switch
+    {
+        (true, true) => Unlocked,
+        (false, true) => UnlockedWithoutCopperDrills,
+        (true, false) => _withoutStockBuildings,
+        _ => _withoutBuiltIns,
+    };
     /// <summary>
     /// Whether research <paramref name="id"/> was finished at least once.
     /// </summary>

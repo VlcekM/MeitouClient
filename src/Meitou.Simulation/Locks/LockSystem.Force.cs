@@ -101,7 +101,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.ForcingLock))
         {
             if (!next[s].Alive || table.Cold(s) is not { ForcingLock: { } id } c) continue;
             if (world.Fixtures.Find(id) is not { } f || f.Lock is not { EffectivelyLocked: true } || f.Kind == FixtureKind.Door && f.DoorBroken

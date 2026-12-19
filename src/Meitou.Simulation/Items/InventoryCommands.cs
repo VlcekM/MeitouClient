@@ -321,6 +321,13 @@ public static class InventoryCommands
     public static bool FitsInBag(ItemInstance item) => item.Contents is not { Items.Count: > 0 };
 
     /// <summary>
+    /// Always null: a building's or a container's grid takes a bag holding items, as the original's does (it refuses one only into a CONTAINER's
+    /// inventory, <see cref="SlotRefusal(string, ItemInstance, bool)"/> with <c>backpack_content</c>). Kept for built mods.
+    /// </summary>
+    [Obsolete("A building's grid takes a bag holding items: ask SlotRefusal with the receiving section.")]
+    public static string? SiteGridRefusal(ItemInstance item) => null;
+
+    /// <summary>
     /// Whether <see cref="MoveInto"/> would place one unit of <paramref name="item"/> in <paramref name="into"/> (a dry run, nothing changes): the
     /// worn bag first when <paramref name="bagFirst"/> (never a container holding items), then a free equipment or bag slot, then the main grid,
     /// the unit no death item (as it arrives, so it joins the stacks it tops up). The trade window's right click asks the taker's inventory, else its
@@ -400,7 +407,7 @@ public static class InventoryCommands
             CharacterCold? wearer = null)
     {
         // Outside the grids an item lies as its record has it: a turned one is tried upright, and stays turned when the place refuses it.
-        var moved = from.All().ElementAtOrDefault(token.Index);
+        var moved = HeldItems.Find(from.All(), token);
         bool turned = moved?.Rotated == true;
         if (moved is not null && !IsGridSection(section)) moved.Rotated = false;
         if (TransferAsLying(from, token, into, section, x, y, limbs, wearer)) return true;
@@ -415,11 +422,9 @@ public static class InventoryCommands
     static bool TransferAsLying(Inventory from, InventoryItemToken token, Inventory into, string section, int x, int y, bool limbs,
             CharacterCold? wearer)
     {
-        var item = from.All().ElementAtOrDefault(token.Index);
+        var item = HeldItems.Find(from.All(), token);
         bool Movable(string s) => IsMovableSection(s) || limbs && IsLimbSection(s);
-        if (item is null || item.Record != token.Record || item.Section != token.Section || item.X != token.X || item.Y != token.Y
-                || item.Quantity != token.Quantity || item.Quality != token.Quality ||
-            !Movable(item.Section) || !Movable(section)) return false;
+        if (item is null || !Movable(item.Section) || !Movable(section)) return false;
         if (item.LockedOn && (section != item.Section || into != from)) return false;   // worn locked shackles stay on
         var owner = from.Items.Contains(item) ? from : from.Backpack?.Contents;
         var target = section == "backpack_content" ? into.Backpack?.Contents : into;
@@ -468,8 +473,8 @@ public static class InventoryCommands
     /// </summary>
     public static bool Rotate(Inventory root, InventoryItemToken token)
     {
-        var item = root.All().ElementAtOrDefault(token.Index);
-        if (!HeldItems.Matches(item, token) || !IsGridSection(item!.Section) || item.Width == item.Height) return false;
+        var item = HeldItems.Find(root.All(), token);
+        if (item is null || !IsGridSection(item.Section) || item.Width == item.Height) return false;
         if (HeldItems.HolderOf(root, item) is not { } grid) return false;
 
         // Out of the grid while its new place is looked for, so its own cells count as free; back at its index, which the windows' tokens name.

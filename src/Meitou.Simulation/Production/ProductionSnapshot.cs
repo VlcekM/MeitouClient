@@ -345,9 +345,14 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public bool IsStorage { get; init; }
     /// <summary>
-    /// A function 2 storage, the one a "Hauling to" job or an Auto-Haul order can name (<see cref="MachineData.IsStorageBuilding"/>).
+    /// A function 2 storage, the one an Auto-Haul order can name (<see cref="MachineData.IsStorageBuilding"/>).
     /// </summary>
     public bool IsStorageBuilding { get; init; }
+    /// <summary>
+    /// A building of the original's StorageBuilding cast, which Shift on Inventory gives a "Hauling to" job: a function 2 storage or a production
+    /// building (<see cref="MachineData.IsProductionBuilding"/>).
+    /// </summary>
+    public bool IsProductionBuilding { get; init; }
     /// <summary>
     /// A storage's put priority, set on its panel (<see cref="Machine.PutPriority"/>).
     /// </summary>
@@ -356,6 +361,10 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// A storage's take priority, set on its panel (<see cref="Machine.TakePriority"/>).
     /// </summary>
     public Items.StoragePriority TakePriority { get; init; }
+    /// <summary>
+    /// Whether this storage's inventory is available to its owner's shop (<see cref="Machine.ShopStock"/>).
+    /// </summary>
+    public bool ShopStock { get; init; }
     /// <summary>
     /// Its BUILDING_FUNCTIONALITY <c>function</c> (-1: none; 12 a turret, 14 a furnace).
     /// </summary>
@@ -504,7 +513,13 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
-        var inputs = m.Inputs.Select(i => InputView(m, i, items)).ToArray();
+        MachineSlotView[] inputs;
+        if (m.Inputs.Length == 0) inputs = [];
+        else
+        {
+            inputs = new MachineSlotView[m.Inputs.Length];
+            for (int k = 0; k < m.Inputs.Length; k++) inputs[k] = InputView(m, m.Inputs[k], items);
+        }
         MachineSlotView? output = m.Output is { } o ? OutputView(o, items) : null;
         InventoryView? storage = storageItems && m.Storage is { } s ? StorageView(s, m.Site, holders) : null;
         FarmView? farm = m.Farm is { } f && m.Data.Farm is { } fd
@@ -533,8 +548,10 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             InputsEmpty = m.HasEmptyInputs,
             IsStorage = m.Data.IsStorage,
             IsStorageBuilding = m.Data.IsStorageBuilding,
+            IsProductionBuilding = m.Data.IsProductionBuilding,
             PutPriority = m.PutPriority,
             TakePriority = m.TakePriority,
+            ShopStock = m.ShopStock,
             Function = m.Data.Function,
             StorageLimitName = m.Data.StorageLimit is [var only] ? Name(only) : null,
             StorageCapacity = m.Data.StorageLimit is [_] ? (int)m.Data.StackBonusMult : 0,

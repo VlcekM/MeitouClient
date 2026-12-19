@@ -12,6 +12,11 @@ public interface IConnection : IDisposable
     public const int MaxMessageBytes = 8 * 1024 * 1024;
 
     /// <summary>
+    /// The largest unreliable datagram message (voice frames), kept under a typical path MTU so it never fragments.
+    /// </summary>
+    public const int MaxUnreliableBytes = 1200;
+
+    /// <summary>
     /// A number unique among the connections of this process.
     /// </summary>
     int Id { get; }
@@ -68,6 +73,12 @@ public interface IConnection : IDisposable
     /// lose a message in a sequence treats it as having to resend a keyframe.
     /// </summary>
     bool TrySend(ReadOnlySpan<byte> message);
+
+    /// <summary>
+    /// Sends <paramref name="message"/> best-effort without head-of-line blocking or reliable retransmission where the transport supports it
+    /// (UDP, Steam P2P); falls back to <see cref="TrySend"/> on stream transports. Messages over <see cref="MaxUnreliableBytes"/> are refused.
+    /// </summary>
+    bool TrySendUnreliable(ReadOnlySpan<byte> message) => message.Length <= MaxUnreliableBytes && TrySend(message);
 
     /// <summary>
     /// Takes the oldest received message; false when none is waiting. The caller disposes it. Messages received before the link closed can still be

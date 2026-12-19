@@ -23,9 +23,9 @@ public sealed record SpeechBubble(CharacterId Speaker, string Text, bool Large, 
 public sealed partial class DialogueSystem
 {
     /// <summary>
-    /// A speech-bubble conversation under way (docs/game/dialogue.md "Ambient conversations"): the line said next, by whom, and when.
-    /// <paramref name="Chained"/>: a line after the first, which the original runs on its speaker's own dialogue state (<c>FUN_140684720</c>); the
-    /// first runs on the owner's (<c>FUN_140683f90</c>).
+    /// A speech-bubble conversation under way (docs/game/dialogue.md "Ambient conversations"): the line said next, by whom, and when; once said
+    /// (<see cref="Said"/>), the line whose wait runs until <paramref name="DueTick"/>. <paramref name="Chained"/>: a line after the first, which
+    /// the original runs on its speaker's own dialogue state (<c>FUN_140684720</c>); the first runs on the owner's (<c>FUN_140683f90</c>).
     /// </summary>
     sealed record Bubble(Conversation C, DialogueNode Line, long DueTick, CharacterId Speaker, bool Chained = false)
     {
@@ -45,6 +45,12 @@ public sealed partial class DialogueSystem
         /// never due again, it keeps its speaker talking until something ends the conversation.
         /// </summary>
         public bool Held { get; init; }
+
+        /// <summary>
+        /// The line was said by <see cref="Speaker"/>, who keeps the conversation through its wait; at <see cref="DueTick"/> the chain moves on
+        /// (<see cref="MoveOnAfterWait"/>).
+        /// </summary>
+        public bool Said { get; init; }
     }
 
     /// <summary>
@@ -526,9 +532,17 @@ public sealed partial class DialogueSystem
         SetOf(world, slot).For(ev).Count > 0 && Fire(world, world.Characters.IdOf(slot), world.Characters.IdOf(target), ev);
 
     /// <summary>
-    /// The characters that were down at the last look (the get-up events); hashed.
+    /// Per-slot flag of characters that were down at the last look (the get-up events); hashed with <see cref="_downGen"/>.
     /// </summary>
-    readonly SortedSet<CharacterId> _down = new(Comparer<CharacterId>.Create(CompareIds));
+    bool[] _down = [];
+    /// <summary>
+    /// Generation of each slot marked in <see cref="_down"/>.
+    /// </summary>
+    int[] _downGen = [];
+    /// <summary>
+    /// Number of slots currently marked in <see cref="_down"/>.
+    /// </summary>
+    int _downCount;
 
     /// <summary>
     /// EV_GET_UP_PEACE, EV_GET_UP_FIGHT, EV_GET_UP_UNNECCESSARY_FIGHT.
@@ -544,22 +558,45 @@ public sealed partial class DialogueSystem
     void SeeGettingUp(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        int highWater = table.HighWater;
+        if (_down.Length < highWater)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { } medical } c) continue;
+            int size = Math.Max(highWater, _down.Length * 2);
+            Array.Resize(ref _down, size);
+            Array.Resize(ref _downGen, size);
+        }
+
+        for (int i = 0; i < highWater; i++)
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { Medical: { } medical } c)
+            {
+                ClearDown(i);
+                continue;
+            }
+
             var id = table.IdOf(i);
             if (medical.Dead)
             {
-                _down.Remove(id);
+                ClearDown(i);
                 continue;
             }
+
             // knocked out, staying low or crawling: posture not 0
             if (!medical.Standing)
             {
-                _down.Add(id);
+                if (!_down[i]) _downCount++;
+                _down[i] = true;
+                _downGen[i] = id.Generation;
                 continue;
             }
-            if (!_down.Remove(id)) continue;
+
+            if (!_down[i]) continue;
+
+            int wasGen = _downGen[i];
+            _down[i] = false;
+            _downCount--;
+            if (wasGen != id.Generation) continue;
+
             bool ordered = c.OrderedUp;
             c.OrderedUp = false;
             int ev;
@@ -571,7 +608,22 @@ public sealed partial class DialogueSystem
             else ev = c.InCombat || EnemyNear(world, i, c) ? GetUpFight : GetUpPeace;
             Fire(world, id, CharacterId.None, ev);
         }
-        _down.RemoveWhere(id => !table.TryResolveNext(id, out _));
+
+        if (_downCount > 0)
+        {
+            for (int i = highWater; i < _down.Length; i++) ClearDown(i);
+        }
+    }
+
+    /// <summary>
+    /// Clears slot <paramref name="slot"/> from <see cref="_down"/> when set.
+    /// </summary>
+    void ClearDown(int slot)
+    {
+        if (!_down[slot]) return;
+
+        _down[slot] = false;
+        _downCount--;
     }
 
     /// <summary>
@@ -625,11 +677,24 @@ public sealed partial class DialogueSystem
                 continue;
             }
             if (world.Tick < current.DueTick) continue;
+            if (current.Said)
+            {
+                if (!MoveOnAfterWait(world, k, current))
+                {
+                    k--;
+                    continue;
+                }
+                current = _bubbles[k];
+            }
             if (!world.Characters.TryResolveNext(current.Speaker, out int n) || !CanSpeak(world.Characters, n, current.AwakeAtSource))
             {
                 _bubbles.RemoveAt(k--);
                 continue;
             }
+
+            // Not due while it is said: a step nested in its effects (one starting another conversation) must not say it again.
+            current = current with { DueTick = long.MaxValue, Said = true };
+            _bubbles[k] = current;
             float seconds = SayBubble(world, current, n);
 
             // A crowd trigger's forced starts drop bubbles from the list (this one too when its owner or speaker joins the crowd): find it again.
@@ -666,8 +731,9 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Moves the chain of bubble <paramref name="k"/> on to its next line after <paramref name="seconds"/>, or ends it (an effect ended it, or no
-    /// next line passes). Returns whether it ended (and left the list).
+    /// After bubble <paramref name="k"/>'s line is said: its chain waits <paramref name="seconds"/> (<see cref="MoveOnAfterWait"/> then picks the
+    /// next line), a window line with choices is held, and a window line without choices or a chain an effect ended ends now. Returns whether it
+    /// ended (and left the list).
     /// </summary>
     bool MoveOn(World world, int k, Bubble b, float seconds)
     {
@@ -677,16 +743,38 @@ public sealed partial class DialogueSystem
             Hold(world, k, b);
             return false;
         }
-        if (!c.Ended && NextBubble(world, c, line) is { } next)
+        if (c.Ended) return EndChain(world, k, c, " (ended by an effect)");
+        if (WindowLine(b)) return EndChain(world, k, c, " (a window line with no choices)");
+
+        long due = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
+        _bubbles[k] = b with { DueTick = due, Said = true };
+        return false;
+    }
+
+    /// <summary>
+    /// The end of a said line's wait (<c>FUN_140685090</c>, <b>Verified</b>: it counts the line's two timers down each update and only when both
+    /// have run out picks the next line, <c>FUN_140684720</c>, or ends the chain): the next line's conditions are read now, not when the line before
+    /// was said. Bubble <paramref name="k"/> becomes that line, due now; false when the chain ended instead (and left the list).
+    /// </summary>
+    bool MoveOnAfterWait(World world, int k, Bubble b)
+    {
+        var (c, line, _, _, _) = b;
+        if (c.Ended) return !EndChain(world, k, c, " (ended by an effect)");
+        if (NextBubble(world, c, line) is { } next)
         {
-            long due = world.Tick + (long)MathF.Ceiling(seconds / world.TickSeconds);
-            _bubbles[k] = new Bubble(c, next.Line, due, next.Speaker, Chained: true) { Through = next.Through };
-            return false;
+            _bubbles[k] = new Bubble(c, next.Line, world.Tick, next.Speaker, Chained: true) { Through = next.Through };
+            return true;
         }
 
-        string why = c.Ended ? " (ended by an effect)"
-            : line.Children.Count == 0 ? " (last line)"
-            : " (no next line passes, or its speaker is busy)";
+        string why = line.Children.Count == 0 ? " (last line)" : " (no next line passes, or its speaker is busy)";
+        return !EndChain(world, k, c, why);
+    }
+
+    /// <summary>
+    /// Ends bubble <paramref name="k"/>'s chain and takes it off the list, logging <paramref name="why"/>; always true.
+    /// </summary>
+    bool EndChain(World world, int k, Conversation c, string why)
+    {
         world.DialogueLines.Line(world, "bubble", $"{EventLog.Who(world, c.Npc)}: chain of {DialogueLog.Node(c.Root)} ends{why}");
         EndBubbles(world, c);
         _bubbles.RemoveAt(k);

@@ -253,18 +253,54 @@ public static class SquadManagement
 
     /// <summary>
     /// The most characters the human faction <paramref name="faction"/> may hold (what <see cref="CappedHeads(World, PlayerFaction)"/> is held under):
-    /// CONSTANTS <c>max faction size</c> (<paramref name="maxFactionSize"/>), or on a server (<see cref="WorldSettings.Server"/>) the faction's own cap,
-    /// which replaces it (<see cref="ServerScaling.CharacterCap"/>: a clan's with several seats, else a solo seat's).
+    /// CONSTANTS <c>max faction size</c> (<paramref name="maxFactionSize"/>), or on a server (<see cref="WorldSettings.Server"/>) the server's cap
+    /// (<see cref="ServerScaling.CharacterCap(PlayerMode, int)"/>: <see cref="ServerScaling.CoopMaxFactionSize"/> in Co-op, or
+    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human member in Clans, offline bound members included).
     /// </summary>
     public static int HeadCap(World world, PlayerFaction faction, int maxFactionSize) =>
-        HeadCap(world.Settings.Server, world.Players.SeatsOf(faction), maxFactionSize);
+        HeadCap(world.Settings.Server, world.Players.Mode, world.Players.HumanMembersOf(faction), maxFactionSize);
 
     /// <summary>
-    /// The head cap of a human faction played by <paramref name="seats"/> seats under the server settings <paramref name="server"/> (null: not a
-    /// server, <paramref name="maxFactionSize"/>): the one rule the world holds the faction under and a client's squads screens show.
+    /// The head cap of a human faction played by <paramref name="humanSeats"/> human seats under <paramref name="server"/> and
+    /// <paramref name="mode"/> (null server: <paramref name="maxFactionSize"/>): the one rule the world holds the faction under and a client's squads
+    /// screens show.
+    /// </summary>
+    public static int HeadCap(ServerScaling? server, PlayerMode mode, int humanSeats, int maxFactionSize) =>
+        server is { } rules ? rules.CharacterCap(mode, humanSeats) : maxFactionSize;
+
+    /// <summary>
+    /// Legacy overload kept for binary compatibility; uses Clans per-player scaling when <paramref name="server"/> is set.
     /// </summary>
     public static int HeadCap(ServerScaling? server, int seats, int maxFactionSize) =>
         server is { } rules ? rules.CharacterCap(seats) : maxFactionSize;
+
+    /// <summary>
+    /// The most members one player squad may hold in <paramref name="world"/>: <see cref="ServerScaling.CoopMaxSquadSize"/> on a Co-op server, else
+    /// <paramref name="maxSquadSize"/>.
+    /// </summary>
+    public static int SquadSizeCap(World world, int maxSquadSize) =>
+        SquadSizeCap(world.Settings.Server, world.Players.Mode, maxSquadSize);
+
+    /// <summary>
+    /// The most members one player squad may hold under <paramref name="server"/> and <paramref name="mode"/>:
+    /// <see cref="ServerScaling.CoopMaxSquadSize"/> on a Co-op server, else <paramref name="maxSquadSize"/>.
+    /// </summary>
+    public static int SquadSizeCap(ServerScaling? server, PlayerMode mode, int maxSquadSize) =>
+        server is { } rules && mode == PlayerMode.SharedCoop ? rules.CoopMaxSquadSize : maxSquadSize;
+
+    /// <summary>
+    /// The most squads a player faction may create in <paramref name="world"/>: <see cref="ServerScaling.CoopMaxSquads"/> on a Co-op server, else
+    /// <paramref name="maxSquads"/>.
+    /// </summary>
+    public static int MaxSquadsCap(World world, int maxSquads) =>
+        MaxSquadsCap(world.Settings.Server, world.Players.Mode, maxSquads);
+
+    /// <summary>
+    /// The most squads a player faction may create under <paramref name="server"/> and <paramref name="mode"/>:
+    /// <see cref="ServerScaling.CoopMaxSquads"/> on a Co-op server, else <paramref name="maxSquads"/>.
+    /// </summary>
+    public static int MaxSquadsCap(ServerScaling? server, PlayerMode mode, int maxSquads) =>
+        server is { } rules && mode == PlayerMode.SharedCoop ? rules.CoopMaxSquads : maxSquads;
 
     /// <summary>
     /// A new, empty squad of the player's faction at <paramref name="at"/>, of the SQUAD_TEMPLATE "blank squad" (the original's <c>FUN_1407f4420</c>
@@ -393,7 +429,7 @@ public static class SquadManagement
                 Remove(world, seat.Faction, remove);
                 break;
             case MoveToSquadCommand move:
-                Move(world, seat.Faction, data?.Bodies.MaxSquadSize ?? int.MaxValue, move);
+                Move(world, seat.Faction, data is null ? int.MaxValue : SquadSizeCap(world, data.Bodies.MaxSquadSize), move);
                 break;
             case ReorderSquadCommand reorder:
                 Reorder(world, seat.Faction, reorder);
@@ -463,7 +499,7 @@ public static class SquadManagement
     /// </summary>
     static void Create(World world, PopulationData data, PlayerFaction faction, NewSquadCommand create)
     {
-        if (LedSquads(world, faction).Count >= data.Bodies.MaxSquads)
+        if (LedSquads(world, faction).Count >= MaxSquadsCap(world, data.Bodies.MaxSquads))
         {
             world.Post(faction, "Maximum number of squads reached.");
             return;
@@ -697,6 +733,13 @@ public static class SquadManagement
     internal static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && OwnKind(s);
 
     /// <summary>
+    /// The one way to test whether <paramref name="squad"/> is a living squad of any active (non-dissolved) human player faction (the host's or a
+    /// multiplayer clan); never call <c>PlayerSquads(world).Contains(squad)</c>, which only checks <c>Factions[0]</c> and allocates a list.
+    /// </summary>
+    internal static bool IsPlayerSquad(World world, Squad squad) =>
+        world.Players.Of(squad.Faction) is { Exists: true, Dissolved: false } faction && Mine(faction, squad);
+
+    /// <summary>
     /// Whether a squad is one its faction can own as <see cref="Mine"/> asks, the faction aside: no platoon's and not the squad of the dead.
     /// </summary>
     static bool OwnKind(Squad s) => s.PlatoonId < 0 && !s.Dead;
@@ -798,7 +841,7 @@ public static class SquadManagement
         if (world.Players.OfCharacter(cold) is not { Exists: true, Dissolved: false } faction) return;
 
         var table = world.Characters;
-        var target = FindLivingSquad(world, faction, data.Bodies.MaxSquadSize)
+        var target = FindLivingSquad(world, faction, SquadSizeCap(world, data.Bodies.MaxSquadSize))
             ?? NewSquad(world, faction, data.Db, table.Next[slot].Position, FactionName(faction, data));
 
         deadSquad.Members.Remove(id);

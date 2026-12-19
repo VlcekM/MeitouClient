@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meitou.Content;
+using Meitou.Join;
 using Meitou.Steam;
 
 namespace Meitou.Game.Host;
@@ -7,14 +8,15 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// Starts the game again with other arguments once this run has ended (docs/replication.md "Mod parity"): a client whose mods must change to join a
 /// server needs a clean process, since code mods load into it for good. The new process gets this one's arguments with the session's <c>--mods-cfg</c>,
-/// <c>--connect</c> and <c>--player-id</c> put in place of any given.
+/// the join (<see cref="JoinOptions"/>) and <c>--player-id</c> put in place of any given.
 /// </summary>
 static class Relaunch
 {
     /// <summary>
-    /// The options a relaunch replaces, each followed by its value.
+    /// The options a relaunch replaces, each followed by its value (an invite link, which has none, is replaced too).
     /// </summary>
-    static readonly string[] Replaced = ["--mods-cfg", "--connect", "--player-id"];
+    static readonly string[] Replaced =
+        ["--mods-cfg", "--connect", "--transport", JoinParser.ConnectSwitch, JoinParser.ConnectLobbySwitch, "--player-id"];
 
     /// <summary>
     /// This process's command-line arguments.
@@ -32,11 +34,23 @@ static class Relaunch
     public static void Remember(string[] arguments) => s_arguments = arguments;
 
     /// <summary>
-    /// The arguments of a process that joins <paramref name="address"/> as <paramref name="playerId"/> with the mods of <paramref name="modsCfg"/>:
-    /// this process's arguments with those three options replaced.
+    /// The options that join as <paramref name="game"/> did: its <c>+connect</c> target again (a Steam lobby is looked up again, so its host is joined
+    /// over the Steam transport), else <c>--connect</c> with its <c>--transport</c>.
     /// </summary>
-    public static string[] ArgumentsForJoin(string modsCfg, string address, string playerId) =>
-        [.. WithoutReplaced(s_arguments), "--mods-cfg", modsCfg, "--connect", address, "--player-id", playerId];
+    public static string[] JoinOptions(GameOptions game)
+    {
+        if (game.Join is { } join) return [JoinParser.ConnectSwitch, join.ConnectValue];
+        if (game.Transport is { } transport) return ["--connect", game.Connect!, "--transport", transport];
+
+        return ["--connect", game.Connect!];
+    }
+
+    /// <summary>
+    /// The arguments of a process that joins by <paramref name="join"/> (<see cref="JoinOptions"/>) as <paramref name="playerId"/> with the mods of
+    /// <paramref name="modsCfg"/>: this process's arguments with the mods file, the join and the player id replaced.
+    /// </summary>
+    public static string[] ArgumentsForJoin(string modsCfg, IReadOnlyList<string> join, string playerId) =>
+        [.. WithoutReplaced(s_arguments), "--mods-cfg", modsCfg, .. join, "--player-id", playerId];
 
     /// <summary>
     /// Asks for <paramref name="arguments"/> to be started once this run has ended.
@@ -76,14 +90,14 @@ static class Relaunch
     }
 
     /// <summary>
-    /// <paramref name="arguments"/> without <see cref="Replaced"/> and their values.
+    /// <paramref name="arguments"/> without <see cref="Replaced"/>, their values and an invite link.
     /// </summary>
     static IEnumerable<string> WithoutReplaced(string[] arguments)
     {
         for (int i = 0; i < arguments.Length; i++)
         {
             if (Replaced.Contains(arguments[i])) i++;
-            else yield return arguments[i];
+            else if (!JoinParser.IsLink(arguments[i])) yield return arguments[i];
         }
     }
 }

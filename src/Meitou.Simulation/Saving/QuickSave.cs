@@ -31,7 +31,25 @@ public static class QuickSave
     public const int AutosaveSlots = 3;
 
     /// <summary>
+    /// An autosave slot's name before its number.
+    /// </summary>
+    const string AutosavePrefix = "autosave";
+
+    /// <summary>
     /// The folder of autosave slot <paramref name="index"/> under <paramref name="root"/> (default <see cref="DefaultRoot"/>).
     /// </summary>
-    public static string AutosaveFolder(int index, string? root = null) => Path.Combine(root ?? DefaultRoot, $"autosave{index}");
+    public static string AutosaveFolder(int index, string? root = null) => Path.Combine(root ?? DefaultRoot, AutosavePrefix + index);
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is a slot name the game chooses itself, not the player: <see cref="Name"/> or <c>autosave</c> and a number
+    /// (<see cref="AutosaveFolder"/>), any case.
+    /// </summary>
+    public static bool IsGameNamed(string name)
+    {
+        if (name.Equals(Name, StringComparison.OrdinalIgnoreCase)) return true;
+
+        return name.Length > AutosavePrefix.Length
+            && name.StartsWith(AutosavePrefix, StringComparison.OrdinalIgnoreCase)
+            && !name.AsSpan(AutosavePrefix.Length).ContainsAnyExceptInRange('0', '9');
+    }
 }

@@ -438,7 +438,7 @@ public sealed partial class LockSystem
     {
         int n = 0;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Bashing))
             if (table.Next[s].Alive && table.Cold(s) is { Bashing: { } id } && id == doorId) n++;
         return n;
     }

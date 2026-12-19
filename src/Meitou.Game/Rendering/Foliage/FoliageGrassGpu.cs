@@ -58,6 +58,11 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// Each kernel's storage-buffer bindings at set 0, in order (<see cref="Bindings"/>).
     /// </summary>
     readonly uint[] _cullBindings = [], _orderBindings = [];
+    /// <summary>
+    /// Whether this store owns the cull/order compute kernels and <see cref="_scratch"/> (handed off on resize so growing never recompiles shaders
+    /// or reallocates the 64 MB scratch ring).
+    /// </summary>
+    bool _ownsKernels;
 
     /// <summary>
     /// The pages hidden behind the last frame's surfaces are left out of the main view (docs/render-foliage.md; <c>MEITOU_GRASS_OCCLUSION=0</c>
@@ -89,7 +94,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// Compiles the kernels and makes the per-view memory when the device has them, then the blade arena (<paramref name="arenaBytes"/>), the slot
     /// table and its prefixes (<paramref name="slotCapacity"/> slots) and the counters' read-backs.
     /// </summary>
-    public FoliageGrassGpu(IGpuContext ctx, ulong arenaBytes, int slotCapacity) : this(ctx, arenaBytes, slotCapacity, null)
+    public FoliageGrassGpu(IGpuContext ctx, ulong arenaBytes, int slotCapacity) : this(ctx, arenaBytes, slotCapacity, null, false)
     {
     }
 
@@ -99,10 +104,26 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// here (<see cref="Current"/>). Without <paramref name="from"/>, an empty store.
     /// </summary>
     public FoliageGrassGpu(IGpuContext ctx, ulong arenaBytes, int slotCapacity, FoliageGrassGpu? from)
+        : this(ctx, arenaBytes, slotCapacity, from, from is not null)
+    {
+    }
+
+    /// <summary>
+    /// A store of another size that reuses <paramref name="from"/>'s compiled kernels and per-view scratch without recompiling or reallocating them,
+    /// and copies its blades and slots when <paramref name="takeOver"/> is set.
+    /// </summary>
+    internal FoliageGrassGpu(IGpuContext ctx, ulong arenaBytes, int slotCapacity, FoliageGrassGpu? from, bool takeOver)
     {
         this._ctx = ctx;
         SlotCapacity = slotCapacity;
-        if (Supported(ctx))
+        if (from is { _ownsKernels: true, _cull: not null })
+        {
+            (_cull, _order, _cullPipe, _orderPipe) = (from._cull, from._order, from._cullPipe, from._orderPipe);
+            (_cullBindings, _orderBindings, _scratch) = (from._cullBindings, from._orderBindings, from._scratch);
+            _ownsKernels = true;
+            from._ownsKernels = false;
+        }
+        else if (Supported(ctx))
         {
             var vk = (GpuContext)ctx;
             _cull = ctx.Shaders.Compute(FoliageGrassShaders.CullCompute, "foliage grass cull");
@@ -113,20 +134,21 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
             _orderBindings = Bindings(vk, _order!.Value);
             _scratch = new FrameScratch(vk, "foliage grass scratch",
                 BufferUse.Storage | BufferUse.Indirect | BufferUse.TransferSrc | BufferUse.TransferDst, 64ul << 20);
+            _ownsKernels = true;
         }
 
         // Storage: the traced sun's kernel reads the blades (Gi.TracedGrass).
         // TransferSrc: a store of another size copies them (TakeOver).
         var arenaUse = BufferUse.Vertex | BufferUse.TransferDst | BufferUse.TransferSrc | (ctx is GpuContext ? BufferUse.Storage : 0);
-        _arena = from is null
-            ? new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades")
-            : new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades", from._arena);
+        _arena = takeOver && from is not null
+            ? new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades", from._arena)
+            : new BufferArena(ctx, arenaBytes, arenaUse, "foliage grass blades");
         const BufferUse tableUse = BufferUse.Storage | BufferUse.TransferDst | BufferUse.TransferSrc;
         _slots = DeviceBuffer.Create(ctx, (ulong)slotCapacity * GrassSlot.Size, tableUse, "foliage grass slots");
         _prefixes = DeviceBuffer.Create(ctx, (ulong)slotCapacity * PrefixStride * 4, tableUse, "foliage grass prefixes");
         _counted = new ReadbackBuffer?[ctx.FramesInFlight];
         _countedWritten = new int[ctx.FramesInFlight];
-        if (from is not null) TakeOver(from);
+        if (takeOver && from is not null) TakeOver(from);
     }
 
     /// <summary>
@@ -137,20 +159,28 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
             && vk.Device.MultiDrawIndirect && vk.Device.ShaderDrawParameters;
 
     /// <summary>
-    /// Frees the kernels, the arena, the slot table, the per-view memory and the read-backs.
+    /// Frees the arena, the slot table, the read-backs, and (when still owned) the kernels and per-view memory.
     /// </summary>
     public void Dispose()
     {
-        foreach (var p in new[] { _cull, _order })
-            if (p is not null)
+        if (_ownsKernels)
+        {
+            if (_cull is { } cull)
             {
-                _ctx.Pipelines.Forget(p.Value);
-                _ctx.Shaders.Dispose(p.Value);
+                _ctx.Pipelines.Forget(cull);
+                _ctx.Shaders.Dispose(cull);
             }
+            if (_order is { } order)
+            {
+                _ctx.Pipelines.Forget(order);
+                _ctx.Shaders.Dispose(order);
+            }
+            _scratch?.Dispose();
+            _ownsKernels = false;
+        }
         _arena.Dispose();
         _slots.Dispose();
         _prefixes.Dispose();
-        _scratch?.Dispose();
         foreach (var c in _counted) c?.Dispose();
     }
 

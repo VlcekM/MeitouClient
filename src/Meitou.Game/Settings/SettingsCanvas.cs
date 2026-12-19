@@ -597,19 +597,21 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The entry's restart tag at the name column's right end (filled once a restart is due); the width it takes, 0 without one.
+    /// The entry's tag (a restart due, a row the server decides) at the name column's right end, as wide as its text needs (filled once a
+    /// restart is due); the width it takes, 0 without one.
     /// </summary>
     float DrawTag(SettingsMenu.Entry entry, float y)
     {
         if (entry.Tag is not { } tag) return 0;
 
-        var plate = C(CardPadX + LabelColumnWidth - TagWidth, y + 3, TagWidth, 16);
+        float width = Math.Max(TagWidth, MathF.Ceiling(TextWidth(Loc.Tr(tag), 12)) + 16);
+        var plate = C(CardPadX + LabelColumnWidth - width, y + 3, width, 16);
         Rect(plate, entry.TagHot ? Brass : Brass with { W = 0.16f }, menu.Viewport);
         if (!entry.TagHot) Rect(plate with { Height = menu.Scale }, Brass with { W = 0.5f }, menu.Viewport);
 
         Text(tag, plate, 12, entry.TagHot ? new Vector4(0.08f, 0.07f, 0.05f, 1) : Brass, "HCenter VCenter", menu.Viewport);
 
-        return TagWidth + 6;
+        return width + 6;
     }
 
     /// <summary>
@@ -768,23 +770,38 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A free-text row's box: its text, or the text being typed with its caret; a click starts typing.
+    /// A free-text row's box: its text as the row shows it (<see cref="TextEntry.Shown"/>), cut at the box's edge, or the text being typed; a
+    /// click starts typing.
     /// </summary>
     void DrawTextBox(TextEntry entry, UiRect at)
     {
         Rect(at, new(0.06f, 0.05f, 0.04f, 0.95f), menu.Viewport);
         var textAt = at with { X = at.X + 6 * menu.Scale, Width = at.Width - 12 * menu.Scale };
-        if (!menu.TextEdit.Edits(entry))
+        var clip = textAt.Intersect(menu.Viewport);
+        if (menu.TextEdit.Edits(entry))
         {
-            if (at.Contains(menu.Pointer.X, menu.Pointer.Y)) Rect(at, MainInk with { W = 0.06f }, menu.Viewport);
-            Text(entry.Get(), textAt, 13.5f, LightInk, "Left VCenter", menu.Viewport);
-            if (at.Intersect(menu.Viewport).Height >= at.Height - 1) menu.Hits.Add(new(at, () => menu.TextEdit.Begin(entry, at)));
+            DrawTextEdit(entry, at, textAt, clip);
             return;
         }
 
+        if (at.Contains(menu.Pointer.X, menu.Pointer.Y)) Rect(at, MainInk with { W = 0.06f }, menu.Viewport);
+        Text(entry.Shown(entry.Get()), textAt, 13.5f, LightInk, "Left VCenter", clip, translate: false);
+        if (at.Intersect(menu.Viewport).Height >= at.Height - 1) menu.Hits.Add(new(at, () => menu.TextEdit.Begin(entry, at)));
+    }
+
+    /// <summary>
+    /// The box being typed in, its text with the caret and the selection: a text longer than the box slides left as far as the caret needs to
+    /// stay inside it.
+    /// </summary>
+    void DrawTextEdit(TextEntry entry, UiRect at, UiRect textAt, UiRect clip)
+    {
         var field = menu.TextEdit.Field;
+        string shown = entry.Shown(field.Text);
+        float slide = MathF.Max(0, TextWidth(shown[..field.Caret], 13.5f) * menu.Scale + 2 - textAt.Width);
+        var slid = textAt with { X = textAt.X - slide, Width = textAt.Width + slide };
+
         menu.TextEdit.Bounds = at;
-        menu.Controls.Add(new("settings-text", "EditBox", textAt, field.Text, "", "", true,
+        menu.Controls.Add(new("settings-text", "EditBox", slid, shown, "", "", true,
             new Dictionary<string, string>
             {
                 ["Focused"] = "true",
@@ -793,7 +810,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
                 ["SelectionStart"] = field.SelectionStart.ToString(CultureInfo.InvariantCulture),
                 ["SelectionLength"] = field.SelectionLength.ToString(CultureInfo.InvariantCulture),
                 ["CaretIndex"] = field.Caret.ToString(CultureInfo.InvariantCulture),
-            }, Vector4.Zero, LightInk, Clip: menu.Viewport, Pickable: false));
+            }, Vector4.Zero, LightInk, Clip: clip, Pickable: false));
     }
 
     /// <summary>

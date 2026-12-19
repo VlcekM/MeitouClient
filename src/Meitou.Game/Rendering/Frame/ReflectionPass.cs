@@ -126,9 +126,9 @@ public sealed class ReflectionPass : IDisposable
     int _width, _height, _skipped, _age;
 
     /// <summary>
-    /// Whether the last pass left an image the water may sample.
+    /// Whether the last pass left an image the water may sample, and whether clouds were included in that reflection.
     /// </summary>
-    bool _hasImage;
+    bool _hasImage, _lastClouds;
 
     /// <summary>
     /// The eye the image was drawn from.
@@ -633,10 +633,12 @@ public sealed class ReflectionPass : IDisposable
         var rotation = view with { M41 = 0, M42 = 0, M43 = 0 };
 
         // The sky derives its rays with the backend's clip depths (DEPTH_NEAREST, DEPTH_SKY), so its matrix follows the scene convention.
+        bool drawClouds = Water.WaterFeatures.CloudReflections;
+        _lastClouds = drawClouds;
         var skyProjection = rotation * DepthConvention.Apply(Perspective(camera.FieldOfView, aspect, 1, 1000));
 
         // The fog pass below hides the sky where the volumes are opaque along the reflected ray: no march there (RunFog).
-        sky.PrepareClouds(skyProjection, _width, _height, mirroredEye, reflection: true, fogVolumes: FogVolumes);
+        if (drawClouds) sky.PrepareClouds(skyProjection, _width, _height, mirroredEye, reflection: true, fogVolumes: FogVolumes);
         var cmd = Gpu.BeginNative("reflection");
         bool unlit = NoShadows && !FaithfulShadows;
 
@@ -657,7 +659,7 @@ public sealed class ReflectionPass : IDisposable
         if (secondaries && Gpu is GpuContext vulkanGpu)
             vulkanGpu.Frame.Parallel.Begin((CommandList)cmd, target.Formats, ReflectionStage);
         Lap(4);
-        sky.Draw(skyProjection, colours);
+        sky.Draw(skyProjection, colours, behind: false, hideClouds: !drawClouds);
         Lap(0);
         DrawScene(cmd, camera, aspect, view, clip, rect, mirroredEye, light, terrain, render, drawObjects, unlit);
     }
@@ -732,7 +734,7 @@ public sealed class ReflectionPass : IDisposable
     /// </summary>
     bool CanReuse(WorldCamera camera, int fullWidth, int fullHeight)
     {
-        if (_age >= MaxAge || _builtFor != Samples) return false;
+        if (_age >= MaxAge || _builtFor != Samples || _lastClouds != Water.WaterFeatures.CloudReflections) return false;
 
         // An image at this size, or the no-water verdict at this size (heights stream in, so it is checked again after MaxAge frames like an image).
         int width = Math.Max((int)(fullWidth * RenderScale), 64);

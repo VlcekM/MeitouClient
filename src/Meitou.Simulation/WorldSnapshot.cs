@@ -31,6 +31,11 @@ public readonly record struct AnimationLayer(string Name, float Time, float Weig
     /// Whether the clip loops across <see cref="Length"/> (false for one-shot actions and combat techniques, which never wrap around their end).
     /// </summary>
     public bool Loops { get; init; } = true;
+    /// <summary>
+    /// The ANIMATION or COMBAT_TECHNIQUE record's string id (null: look up by <see cref="Name"/> alone, as for animals or direct clip names), so
+    /// the renderer picks the exact record's clip and track masks when two records share a name.
+    /// </summary>
+    public string? RecordId { get; init; }
 }
 
 /// <summary>
@@ -132,7 +137,33 @@ public sealed record HealthPartView(string Id, string Name, float Flesh, float S
     /// cut-off line.
     /// </summary>
     public bool Severable { get; init; }
+
+    /// <summary>
+    /// Combined worn armour protecting this body part; null for a stump, an animal, or when no worn piece covers it.
+    /// </summary>
+    public PartArmourView? Armour { get; init; }
 }
+
+/// <summary>
+/// One worn armour piece's contribution to a body part: its shown name and coverage percentage on that part.
+/// </summary>
+public readonly record struct PartArmourLayer(string Name, int Coverage);
+
+/// <summary>
+/// Combined worn armour protection of one body part (<see cref="Combat.ArmourStack.ForPart"/>): overall chance at least one piece covers a blow,
+/// expected (average per hit) and full-stack (maximum) cut/blunt/harpoon resistances, expected cut resistance efficiency, and the covering pieces
+/// in worn order.
+/// </summary>
+public sealed record PartArmourView(
+    float Coverage,
+    float Cut,
+    float Blunt,
+    float Pierce,
+    float CutEfficiency,
+    float MaxCut,
+    float MaxBlunt,
+    float MaxPierce,
+    IReadOnlyList<PartArmourLayer> Pieces);
 
 /// <summary>
 /// A line of the HUD's stats panel: the label, the value the character fights with and the value it would have unhurt (docs/game/ui-screens.md
@@ -515,7 +546,7 @@ public sealed class CharacterSnapshot
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
         (CarriesShackles, HasMedkit, HasSplintKit) = (n.CarriesShackles, n.HasMedkit, n.HasSplintKit);
         (StealthKoChance, KidnapChance, RangedLine, BedRecoveryRate) = (n.StealthKoChance, n.KidnapChance, n.RangedLine, n.BedRecoveryRate);
-        (CanTalk, CanTalkAsCustomer, RegardsLeadFriendly) = (n.CanTalk, n.CanTalkAsCustomer, n.RegardsLeadFriendly);
+        (CanTalk, CanTalkAsCustomer, RegardsLeadFriendly, BossImmune) = (n.CanTalk, n.CanTalkAsCustomer, n.RegardsLeadFriendly, n.BossImmune);
         CanStealthKo = n.CanStealthKo;
     }
 
@@ -526,7 +557,9 @@ public sealed class CharacterSnapshot
     void ResetFactionMembers()
     {
         InPlayerBuilding = NeutralValues.InPlayerBuilding;
+        FightsPlayer = NeutralValues.FightsPlayer;
         HostileToPlayer = NeutralValues.HostileToPlayer;
+        OwnAppearance = NeutralValues.OwnAppearance;
     }
 
     /// <summary>
@@ -539,6 +572,18 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public CharacterAppearance? Appearance { get; internal set; }
+
+    /// <summary>
+    /// Its look with hidden equipment slots omitted, sent only to the owning faction when the server keeps hidden slots local
+    /// (<see cref="Session.WorldRules.LocalHiddenSlots"/>); null otherwise.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public CharacterAppearance? OwnAppearance { get; internal set; }
+
+    /// <summary>
+    /// The look to draw for the viewer: <see cref="OwnAppearance"/> when present, else <see cref="Appearance"/>.
+    /// </summary>
+    public CharacterAppearance? DrawnLook() => OwnAppearance ?? Appearance;
     /// <summary>
     /// Where it stands.
     /// </summary>
@@ -554,6 +599,12 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<AnimationLayer> Animations { get; internal set; } = [];
+    /// <summary>
+    /// Compact animation intent published by a server running with <see cref="ServerScaling.AnimationProxy"/> (null otherwise), from which a replica
+    /// runs <see cref="Movement.AnimationSystem"/> locally.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Movement.AnimationIntent? AnimationIntent { get; internal set; }
     /// <summary>
     /// The list <see cref="Animations"/> is published into when the animation system runs the character: owned by this snapshot, refilled on each
     /// publish.
@@ -721,7 +772,7 @@ public sealed class CharacterSnapshot
     /// <summary>
     /// A selected character's trained stats (the host formats them); null for the others and for a character without stats.
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Seat)]
+    [SnapshotBucket(SnapshotBucket.Derived)]
     public SkillSummary? Skills { get; internal set; }
     /// <summary>
     /// A selected or inspected character's skills, by stat (empty for the others).
@@ -812,6 +863,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public CharacterId CarriedBy { get; internal set; } = CharacterId.None;
     /// <summary>
+    /// Whether this character is currently carried following an accepted pick-up offer (<see cref="Carrying.CarryOffers"/>), so its player may
+    /// release itself at any time (<see cref="Factions.ReleaseCarriedCommand"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool CarriedByConsent { get; internal set; }
+    /// <summary>
     /// The carrier whose mod holds the character in place (none: not held; <see cref="Carriers.CharacterHold"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -832,6 +889,12 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public DrawAnchor? Anchor { get; internal set; }
+    /// <summary>
+    /// Display-only world root pose set by an active <see cref="Carriers.ModClip.Drawn"/>; null: drawn at <see cref="Position"/>. Does not change
+    /// simulation position or <see cref="Position"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Carriers.ModClipPose? DrawnPose { get; internal set; }
     /// <summary>
     /// The rigid meshes code mods hang on its bones (<see cref="CharacterCold.BoneMeshes"/>); empty: none.
     /// </summary>
@@ -954,10 +1017,10 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool CombatMode { get; internal set; }
     /// <summary>
-    /// An NPC whose fight's target is one of the player's characters, whatever its faction thinks of the player's (a robbery a dialogue line started,
-    /// a retaliation).
+    /// An NPC whose fight's target is one of the viewer's faction's characters, whatever its faction thinks of the player's (a robbery a dialogue
+    /// line started, a retaliation). Another human faction's fight, an ally's too, does not count: each viewer gets its own faction's value.
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Public)]
+    [SnapshotBucket(SnapshotBucket.Faction)]
     public bool FightsPlayer { get; internal set; }
     /// <summary>
     /// Looting its body is no theft in the pointer's eyes (<c>search</c> instead of <c>scavenge</c>): it is a bandit or a slave (NPC class 8 / 6), or
@@ -1084,6 +1147,12 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public float? KidnapChance { get; internal set; }
+    /// <summary>
+    /// The server keeps this boss from being knocked out from behind or kidnapped in its sleep (<see cref="Carrying.CarrySystem.BossImmune"/>:
+    /// both chances are 0, and the pointer's chance label says why); filled for a shown character, as <see cref="StealthKoChance"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public bool BossImmune { get; internal set; }
     /// <summary>
     /// Whether this NPC answers a Talk from the viewer's lead (<see cref="World.CanTalk"/>; the lead is the selected character nearest to it, with
     /// nothing selected the viewer's nearest). Filled for the NPCs the viewer points at or inspects: false for any other.
@@ -1890,6 +1959,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public int FactionFormation { get; init; }
     /// <summary>
+    /// The faction's Haul to storage as the AI tab shows it (<see cref="Player.PlayerFaction.HaulReach"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public HaulReach HaulReach { get; init; }
+    /// <summary>
     /// The last prospecting result of the faction's characters (<see cref="World.Prospected"/>); null for none.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
@@ -1907,7 +1981,27 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Faction)]
     public IReadOnlyList<Trading.MarketOutpostListing> MarketListings { get; init; } = [];
     /// <summary>
-    /// Custom user map pins visible to this seat (<see cref="Player.MapPin"/>), filtered by private/faction/allies scope.
+    /// Active temporary coalitions in the world (<see cref="Factions.CoalitionView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.CoalitionView> Coalitions { get; init; } = [];
+    /// <summary>
+    /// Active N-to-N wars in the world (<see cref="Factions.ActiveWarView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.ActiveWarView> ActiveWars { get; init; } = [];
+    /// <summary>
+    /// Live world map character pins of coalition mates and permanent allied factions (<see cref="Factions.AllyMapPip"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Factions.AllyMapPip> CoalitionMapPips { get; init; } = [];
+    /// <summary>
+    /// Live tactical pings visible to the viewer's faction, coalition mates, and permanent allies (<see cref="Factions.TacticalPingView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Factions.TacticalPingView> ActivePings { get; init; } = [];
+    /// <summary>
+    /// Custom user map pins visible to this seat (<see cref="Player.MapPin"/>), filtered by private/faction/allies/coalition scope.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public IReadOnlyList<Player.MapPin> MapPins { get; init; } = [];
@@ -1949,10 +2043,13 @@ public sealed record WorldSnapshot(
             Standings = faction.Standings,
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
+            HaulReach = faction.HaulReach,
             Prospected = faction.Prospected,
             TutorialFacts = faction.TutorialFacts,
             SeatSelections = faction.SeatSelections,
             MarketListings = faction.MarketListings,
+            CoalitionMapPips = faction.CoalitionMapPips,
+            ActivePings = faction.ActivePings,
             Viewer = seat.Viewer,
             ArrivalResult = seat.ArrivalResult,
             PointedVerbs = seat.PointedVerbs,

@@ -193,6 +193,39 @@ internal sealed class CustomStartPreviewHost(GameHost host)
     }
 
     /// <summary>
+    /// The preview alone, for a frame that draws none of the world (the Faithful title, <see cref="SceneTransitions.TitleHidesWorld"/>): only the
+    /// preview character is listed and posed, from <paramref name="width"/> x <paramref name="height"/> at <paramref name="fieldOfView"/> as the
+    /// original stage's editor sets the view (<see cref="Meitou.Game.Editor.CharacterEditorHost.DrawEditorStage"/>), and drawn into the stage picture.
+    /// </summary>
+    internal void DrawAlone(int width, int height, float fieldOfView)
+    {
+        if (!_wasActive || host.ActiveCharacters is not { StageRequest: { } request } characters || (request.Key & DrawKeyBit) == 0) return;
+
+        PoseAlone(characters, width, height, fieldOfView);
+        characters.DrawStage();
+        characters.ResolveStage();
+    }
+
+    /// <summary>
+    /// Updates the renderer over the preview character alone: the world's characters, which this frame does not draw, are left out of its list.
+    /// </summary>
+    void PoseAlone(CharacterRenderer characters, int width, int height, float fieldOfView)
+    {
+        var eye = host.Camera.Eye;
+        var gameplay = characters.Source;
+        characters.Source = list => AddInstances(list, eye);
+        try
+        {
+            characters.SetView(width, height, fieldOfView);
+            characters.Update(eye);
+        }
+        finally
+        {
+            characters.Source = gameplay;
+        }
+    }
+
+    /// <summary>
     /// Takes the finished build of the latest request as the pending look and has the renderer prepare it at once, as the character editor's.
     /// </summary>
     void PollBuild(CharacterRenderer characters)

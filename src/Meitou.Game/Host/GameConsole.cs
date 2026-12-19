@@ -144,9 +144,19 @@ static partial class GameConsole
                 "without reinstalling Windows.\n\n" +
                 "If Smart App Control is already off, an App Control policy set by your organisation blocked the file.";
             Console.Error.WriteLine($"blocked   {text.Replace("\n\n", " ")}");
-            MessageBoxW(0, text, "Meitou", MessageBoxIconError | MessageBoxTopmost | MessageBoxSetForeground);
+            ShowErrorBox(text);
             return;
         }
+    }
+
+    /// <summary>
+    /// An error message box over every window, for a game that has to close (Windows; elsewhere the log alone says why).
+    /// </summary>
+    internal static void ShowErrorBox(string text)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        MessageBoxW(0, text, "Meitou", MessageBoxIconError | MessageBoxTopmost | MessageBoxSetForeground);
     }
 
     /// <summary>

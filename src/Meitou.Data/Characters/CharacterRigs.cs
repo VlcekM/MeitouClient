@@ -21,7 +21,7 @@ public sealed class CharacterPoseSetup
     public BodyShapeData? Shape { get; init; }
 
     /// <summary>
-    /// How far the body shape lifts the feet in the bind pose (negative: sinks them); the character is drawn lowered by it.
+    /// How far the character is drawn below its position (negative: above it), as the original places the body (docs/animation.md "Ground offset").
     /// </summary>
     public float GroundOffset { get; init; }
 
@@ -82,9 +82,11 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     public SkeletonRig? Rig(string name, IReadOnlyList<string> animationFiles) => _rigCache.Rig(name, animationFiles);
 
     /// <summary>
-    /// The rig of the skeleton file <paramref name="name"/> as <paramref name="c"/>'s body links it: with its race's and record's animation files.
+    /// The rig of the skeleton file <paramref name="name"/> as <paramref name="c"/>'s body links it: with its race's and record's animation files
+    /// and each file's <c>preprocess</c> flag.
     /// </summary>
-    public SkeletonRig? Rig(string name, CharacterAppearance c) => Rig(name, AnimationFiles.Of(db, c.Race, c.Character ?? c.Animal, c.Female));
+    public SkeletonRig? Rig(string name, CharacterAppearance c) =>
+        _rigCache.Rig(name, AnimationFiles.EntriesOf(db, c.Race, c.Character ?? c.Animal, c.Female));
 
     /// <summary>
     /// The full path of a mesh file, or null.
@@ -112,11 +114,6 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     readonly ConcurrentDictionary<CharacterAppearance, Lazy<CharacterPoseSetup?>> _setups = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// The bones whose lowest bind-pose height is the feet's (<see cref="GroundOffset(SkeletonRig, BodyShapeData?)"/>).
-    /// </summary>
-    static readonly string[] FootBones = ["Bip01 L Foot", "Bip01 R Foot", "Bip01 L Toe0", "Bip01 R Toe0"];
-
-    /// <summary>
     /// The pose setup of <paramref name="c"/> (cached per appearance); null when its body mesh or skeleton cannot be found or read.
     /// </summary>
     public CharacterPoseSetup? For(CharacterAppearance c) =>
@@ -125,11 +122,17 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
 
     /// <summary>
     /// Whether the body of <paramref name="c"/> can play the ANIMATION record <paramref name="record"/>: its skeleton, with the animation files its
-    /// race and record link, has the clip (the renderer finds a layer for it, <see cref="SkeletonRig.Layer"/>). True for an animal (its clips are
-    /// checked by the animation plan) or a body that cannot be read.
+    /// race and record link, has the clip (the renderer finds a layer for it, <see cref="SkeletonRig.Layer(GameDatabase?, string, bool)"/>). True
+    /// for an animal (its clips are checked by the animation plan) or a body that cannot be read.
     /// </summary>
-    public bool Plays(CharacterAppearance c, string record) =>
-        For(c) is not { Animal: false } setup || setup.Rig.Layer(db, record) is not null;
+    public bool Plays(CharacterAppearance c, string record) => Plays(c, record, null);
+
+    /// <summary>
+    /// Whether the body of <paramref name="c"/> can play the ANIMATION or COMBAT_TECHNIQUE record identified by <paramref name="record"/> and
+    /// <paramref name="recordId"/>.
+    /// </summary>
+    public bool Plays(CharacterAppearance c, string record, string? recordId) =>
+        For(c) is not { Animal: false } setup || setup.Rig.Layer(db, record, recordId) is not null;
 
     /// <summary>
     /// The bone shape and ground offset of <paramref name="c"/> with the stat-driven <paramref name="build"/> (its muscle and starvation); null for
@@ -139,7 +142,7 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     {
         if (For(c) is not { Animal: false, Rig: { BoneCount: CharacterShape.HumanBoneCount } rig }) return null;
         var data = Shape(c, rig, build);
-        return (data, GroundOffset(c, rig, data, build));
+        return (data, GroundOffset(c, rig, data));
     }
 
     /// <summary>
@@ -181,50 +184,25 @@ public sealed class CharacterRigs(GameDatabase db, Func<string, string?> findMes
     /// Body-shape sliders as bone sizes (docs/animation.md, "Body shape sliders"); only skeletons with exactly 30 bones, as in Kenshi.
     /// </summary>
     /// <param name="build">The stat-driven body (its muscle and starvation) in place of the appearance's own.</param>
-    /// <param name="whole">With every limb (<see cref="CharacterShapeInput.Missing"/> empty): the shape the ground offset is measured on.</param>
-    BodyShapeData? Shape(CharacterAppearance c, SkeletonRig rig, BodyBuild? build = null, bool whole = false)
+    BodyShapeData? Shape(CharacterAppearance c, SkeletonRig rig, BodyBuild? build = null)
     {
         if (rig.BoneCount != CharacterShape.HumanBoneCount) return null;
         var input = c.Shape ?? CharacterShape.InputFor(db, c);
         if (build is { } b) input = input with { Muscle = b.ShapeMuscle, Starvation = b.ShapeStarvation };
-        if (whole && input.Missing.Count > 0) input = input with { Missing = new HashSet<Limb>() };
         var shape = CharacterShape.Compute(input, name => rig.Handle(name) is not null);
         return rig.Shape(shape.BoneSize, shape.PositionalSize, shape.MovementScale);
     }
 
     /// <summary>
-    /// How far <paramref name="shape"/> raises the lowest foot bone in the bind pose over the neutral shape (docs/animation.md, "Body shape
-    /// sliders"): the bone sizes scale the legs about the hips while <c>Bip01</c> keeps its height, so a short body floats and a tall one sinks. What
-    /// grounds them in Kenshi was not found; lowering the character by this is an engine choice. It is measured with every limb: a lost leg's foot
-    /// shrinks to its knee, and a body with no legs lowered by that would lie under the ground while it crawls and sit low on a carrier's shoulder.
-    /// Less the game's lift from boots and prosthetic legs (<see cref="CharacterShape.FeetLiftOf"/>): high-heeled boots raise the body.
+    /// How far below its position the original draws a person (docs/animation.md, "Ground offset"): raised by (H - 1) times <c>Bip01</c>'s bind
+    /// height, H the shape's movement scale (<c>Height</c> + <c>Leg length</c> - 1) on a 30-bone skeleton, else <c>Height</c> alone, and by the
+    /// lift of boots and prosthetic legs (<see cref="CharacterShape.FeetLiftOf"/>). Lost limbs and the stat-driven build do not change it.
     /// </summary>
-    float GroundOffset(CharacterAppearance c, SkeletonRig rig, BodyShapeData? shape, BodyBuild? build = null) =>
-        (shape is not null && (c.Shape ?? CharacterShape.InputFor(db, c)).Missing.Count > 0 ? GroundOffset(rig, Shape(c, rig, build,
-                whole: true)) : GroundOffset(rig, shape))
-        - CharacterShape.FeetLiftOf(c.Parts);
-
-    /// <summary>
-    /// How far <paramref name="shape"/> raises the lowest foot bone of <paramref name="rig"/> in the bind pose over the neutral shape; 0 without a
-    /// shape or foot bones.
-    /// </summary>
-    static float GroundOffset(SkeletonRig rig, BodyShapeData? shape)
+    float GroundOffset(CharacterAppearance c, SkeletonRig rig, BodyShapeData? shape)
     {
-        if (shape is null) return 0;
-        var handles = FootBones.Select(rig.Handle).OfType<int>().ToArray();
-        if (handles.Length == 0) return 0;
-        var scratch = rig.Rent();
-        try
-        {
-            scratch.PoseDerived(null, []);
-            float neutral = handles.Min(h => scratch.DerivedPosition[h].Y);
-            scratch.PoseDerived(shape, []);
-            return handles.Min(h => scratch.DerivedPosition[h].Y) - neutral;
-        }
-        finally
-        {
-            rig.Return(scratch);
-        }
+        float scale = shape?.MovementScale ?? (c.Body is { } body && body.Floats.TryGetValue("Height", out float height) ? height * 0.01f : 1);
+        float bip01 = rig.Handle("Bip01") is { } root ? rig.BindPosition[root].Y : 0;
+        return -(scale - 1) * bip01 - CharacterShape.FeetLiftOf(c.Parts);
     }
 
     #endregion

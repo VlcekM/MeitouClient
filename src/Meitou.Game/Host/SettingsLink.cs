@@ -1,3 +1,4 @@
+using Meitou.Content;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Tutorials;
 
@@ -22,6 +23,8 @@ static class SettingsLink
         menu.AudioChanged = host.Sound.AudioSettingsChanged;
         menu.AudioDevices = host.Sound.AudioDevices;
         menu.AudioDeviceChanged = host.Sound.AudioDeviceChanged;
+        menu.AudioInputDevices = host.Sound.AudioInputDevices;
+        menu.AudioInputDeviceChanged = host.Sound.AudioInputDeviceChanged;
         menu.SkinRaceList = host.Scene.Database is { } raceDb ? CharacterRenderer.PersonRaces(raceDb) : [];
         menu.SkinRacesChanged = () => { if (host.ActiveCharacters is { } chars) chars.SkinRaces = host.Config.SkinRaces; };
         menu.CameraRotateSpeedChanged = speed => ApplyCameraRotateSpeed(host, speed);
@@ -95,7 +98,7 @@ static class SettingsLink
         KeyMap.SwapButtons = host.Config.SwapMouseButtons == true;
         host.Config.MovementMarker ??= Audio.AudioSystem.Setting(host.Install, "Movement marker", 1) != 0;
         host.Config.RotationMarker ??= Audio.AudioSystem.Setting(host.Install, "Rotation marker", 1) != 0;
-        host.Saves.Tutorials ??= new TutorialManager(Path.Combine(Directory.GetCurrentDirectory(), TutorialManager.FileName));
+        host.Saves.Tutorials ??= new TutorialManager(ResolveTutorialsPath(host.Config.ReadOnly));
         host.Saves.Tutorials.Enabled = host.Config.Tutorials == true;
         if (player is null) return;
 
@@ -103,5 +106,30 @@ static class SettingsLink
         player.InterfaceScale = Math.Clamp(host.Config.InterfaceScale, UserConfig.MinInterfaceScale, UserConfig.MaxInterfaceScale);
         (player.MovementMarker, player.RotationMarker) = (host.Config.MovementMarker == true, host.Config.RotationMarker == true);
         player.TutorialWindow.ConfigureTutorials(host.Saves.Tutorials);
+    }
+
+    /// <summary>
+    /// The tutorial state file in <see cref="DataFolder.Root"/>; copies an existing legacy file from the working directory or next to the
+    /// executable into it on first use (skipped when <paramref name="readOnly"/>).
+    /// </summary>
+    static string ResolveTutorialsPath(bool readOnly)
+    {
+        string target = DataFolder.Folder(TutorialManager.FileName);
+        if (readOnly || File.Exists(target)) return target;
+
+        string? legacy = UserConfig.FindLegacyFile(TutorialManager.FileName, target, [Directory.GetCurrentDirectory(), AppContext.BaseDirectory]);
+        if (legacy is null) return target;
+
+        try
+        {
+            if (Path.GetDirectoryName(target) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
+            File.Copy(legacy, target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"tutorials migrate failed: {e.Message}");
+        }
+
+        return target;
     }
 }

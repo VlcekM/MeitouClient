@@ -34,8 +34,9 @@ public sealed partial class ProductionSystem
     /// What an operator standing at <paramref name="at"/> by its machine does before working; true when it set off for a storage or a machine that
     /// takes its output. <paramref name="autoHaul"/> (row 152, whose plan is 93 at a storage, docs/game/ai-tasks.md "Finished tests") takes an output
     /// that holds any, not only a full one, takes any carried output there and fetches no input (its 124 companion's work).
+    /// <paramref name="fillOnly"/> (a "Hauling to" hauler at a machine it fills, <see cref="FillsInputs"/>) takes none of the machine's output.
     /// </summary>
-    bool StartHaul(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul = false)
+    bool StartHaul(World world, CharacterCold cold, Vector3 at, BuildSite site, Machine m, bool autoHaul = false, bool fillOnly = false)
     {
         if (cold.Inventory is not { } inv) return false;
 
@@ -46,26 +47,27 @@ public sealed partial class ProductionSystem
         // When the worker already carries output that a storage or machine takes (152, or a full machine/bench), deliver what is already carried
         // before taking more from the machine: otherwise, delivering to a machine with less room than TakeCount takes more on every trip until the
         // worker's inventory fills (#1812). A non-full manual machine still skips stray carried output (#388).
+        var reach = RunningJobReach(cold);
         bool full = m.Output is { Full: true } || m.Craft is { } c && CraftFull(c);
-        if ((full || autoHaul) && OutputStorage(world, site, m, cold, at) is { } carriedInto)
+        if ((full || autoHaul) && OutputStorage(world, site, m, cold, at, reach) is { } carriedInto)
         {
             if (changed) world.Machines.Touch();
             return Go(cold, carriedInto, null);
         }
 
-        bool took = TakeFullOutput(world, cold, inv, at, site, m, autoHaul);
-        took |= TakeFullBench(world, cold, inv, at, site, m);
+        bool took = !fillOnly && TakeFullOutput(world, cold, inv, at, site, m, autoHaul, reach);
+        took |= !fillOnly && TakeFullBench(world, cold, inv, at, site, m, reach);
         changed |= took;
         if (changed) world.Machines.Touch();
 
         // The carried output goes to the storage once a full output was taken: if nothing was taken and full/autoHaul held, OutputStorage already
         // returned null above; a non-full manual machine skips stray carried output (#388).
         bool unload = took || full || autoHaul;
-        if (took && OutputStorage(world, site, m, cold, at) is { } into) return Go(cold, into, null);
+        if (took && OutputStorage(world, site, m, cold, at, reach) is { } into) return Go(cold, into, null);
 
         if (autoHaul || m.Craft is { Queue.Count: 0 }) return false;
 
-        return FetchInput(world, cold, inv, at, site, m, unload);
+        return FetchInput(world, cold, inv, at, site, m, unload, reach);
     }
 
     /// <summary>
@@ -73,13 +75,14 @@ public sealed partial class ProductionSystem
     /// takes it, and only as much as that target wants (<see cref="TakeCount"/>); without one the machine stays full, unless the operator carries
     /// it (<see cref="CarriesUnstored"/>: all of it that fits, and it works on). True when any moved.
     /// </summary>
-    bool TakeFullOutput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool autoHaul)
+    bool TakeFullOutput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool autoHaul,
+        Player.HaulReach? reach = null)
     {
         if (m.Output is not { Count: > 0 } output || !(output.Full || autoHaul)) return false;
         if (_items.Create(output.Recipe.Item, 1) is not { } unit) return false;
 
         int before = output.Count;
-        var target = StorageFor(world, site, unit, cold, at);
+        var target = StorageFor(world, site, unit, cold, at, reach);
         if (target is not null) TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target, before), inv);
         else if (!autoHaul && CarriesUnstored(world, cold, unit)) TakeOutput(m, unit.Record, before, inv);
 
@@ -90,10 +93,10 @@ public sealed partial class ProductionSystem
     /// An operator's take at a bench full on its first craft whose first finished item a storage takes (#762): that item up to the target's count
     /// (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>). True when the finished item moved.
     /// </summary>
-    bool TakeFullBench(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m)
+    bool TakeFullBench(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, Player.HaulReach? reach = null)
     {
         if (m.Craft is not { Done: [var done, ..] } craft || !CraftFull(craft)) return false;
-        if (StorageFor(world, site, done, cold, at) is not { } target) return false;
+        if (StorageFor(world, site, done, cold, at, reach) is not { } target) return false;
         int count = TakeCount(world, cold, at, m, done, target, DoneCount(craft, done.Record));
         if (TakeListed(world, inv, m, null, done.Record, count) == 0) return false;
 
@@ -106,16 +109,17 @@ public sealed partial class ProductionSystem
     /// room for a unit of it, carried output goes to a storage first (unless <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the
     /// fetch picks something up instead of looping empty-handed. True when the operator set off.
     /// </summary>
-    bool FetchInput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool unloaded)
+    bool FetchInput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool unloaded,
+        Player.HaulReach? reach = null)
     {
         foreach (var input in m.Inputs)
         {
-            if (input.Rate <= 0 || input.Count > 0 || NearestSource(world, site, input.Item, cold) is not { } from) continue;
+            if (input.Rate <= 0 || input.Count > 0 || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
             if (CanFit(inv, input.Item)) return Go(cold, from, input.Item);
             if (unloaded) continue;
 
             unloaded = true;
-            if (OutputStorage(world, site, m, cold, at) is { } into) return Go(cold, into, null);
+            if (OutputStorage(world, site, m, cold, at, reach) is { } into) return Go(cold, into, null);
         }
 
         return false;
@@ -130,12 +134,17 @@ public sealed partial class ProductionSystem
     /// A storage or machine that takes something <paramref name="cold"/> carries of what <paramref name="m"/> makes (<see cref="CarriedMade"/>);
     /// null when nothing carried fits any target.
     /// </summary>
-    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null) =>
-        cold.Inventory is { } inv
-            ? CarriedMade(inv, m)
-                .Select(i => StorageFor(world, site, i, cold, at))
-                .FirstOrDefault(s => s is not null)
-            : null;
+    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null)
+    {
+        if (cold.Inventory is not { } inv) return null;
+
+        foreach (var item in inv.Searched(carriedBags: false))
+        {
+            if (IsCarriedMade(item, m) && StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Puts the carried items the machine's inputs take into them, up to each input's room; with <paramref name="madeBy"/> only what that machine
@@ -168,11 +177,11 @@ public sealed partial class ProductionSystem
     /// system), when above 0, times <see cref="AutoHaulFinder"/>. The order step pops a 152 order and the job pass skips a 152 job at 0 or less
     /// (docs/game/ai-tasks.md "Finished tests", "Perma-jobs").
     /// </summary>
-    internal float AutoHaulScore(World world, int slot, CharacterCold cold, string site)
+    internal float AutoHaulScore(World world, int slot, CharacterCold cold, string site, Player.HaulReach? reach = null)
     {
         float desire = world.SystemOf<Ai.AiSystem>() is { } ai ? ai.Rows.ForSite(world, slot, TaskType.OperateAutomaticMachinery, site) : 1;
 
-        return desire > 0 ? desire * AutoHaulFinder(world, cold, site) : desire;
+        return desire > 0 ? desire * AutoHaulFinder(world, cold, site, reach) : desire;
     }
 
     /// <summary>
@@ -180,13 +189,13 @@ public sealed partial class ProductionSystem
     /// desire: 1 when a storage or machine of the character's takes the machine's output item (<see cref="StorageFor"/>) and the output holds some or
     /// the character carries some; else 0, so always 0 at a machine with no output (a fuel generator) (docs/game/ai-tasks.md "Finished tests").
     /// </summary>
-    internal float AutoHaulFinder(World world, CharacterCold cold, string siteId)
+    internal float AutoHaulFinder(World world, CharacterCold cold, string siteId, Player.HaulReach? reach = null)
     {
         if (Site(world, siteId) is not { Complete: true } site || world.Machines.Find(siteId) is not { Output: { } output } m) return 0;
         if (output.Count == 0 && !CarriesOutputOf(cold, m)) return 0;
         if (_items.Create(output.Recipe.Item, 1) is not { } one) return 0;
 
-        return StorageFor(world, site, one, cold) is not null ? 1 : 0;
+        return StorageFor(world, site, one, cold, reach: reach) is not null ? 1 : 0;
     }
 
     /// <summary>
@@ -397,21 +406,57 @@ public sealed partial class ProductionSystem
     /// The loose stacks of an ITEM in a character's main grid and backpack.
     /// </summary>
     static IEnumerable<ItemInstance> Carried(Inventory inv, string record) =>
-        inv.Searched(carriedBags: false)
-            .Where(i => i.Record == record && i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null);
+        inv.Searched(carriedBags: false).Where(i => IsCarried(i, record));
+
+    /// <summary>
+    /// Whether a character carries a loose stack of an ITEM (<see cref="Carried"/>) in its main grid or backpack.
+    /// </summary>
+    static bool CarriesLoose(Inventory inv, string record)
+    {
+        foreach (var i in inv.Searched(carriedBags: false))
+        {
+            if (IsCarried(i, record)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a loose stack of <paramref name="record"/> of a character's main grid or backpack (<see cref="IsLoose"/>).
+    /// </summary>
+    static bool IsCarried(ItemInstance i, string record) => i.Record == record && IsLoose(i);
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a loose stack of a character's main grid or backpack: not locked on and no container.
+    /// </summary>
+    static bool IsLoose(ItemInstance i) => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null;
 
     /// <summary>
     /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
     /// </summary>
     static IEnumerable<ItemInstance> CarriedMade(Inventory inv, Machine m) =>
-        inv.Searched(carriedBags: false)
-            .Where(i => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null && Makes(m, i.Record));
+        inv.Searched(carriedBags: false).Where(i => IsCarriedMade(i, m));
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a loose stack (<see cref="IsLoose"/>) of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
+    /// </summary>
+    static bool IsCarriedMade(ItemInstance i, Machine m) => IsLoose(i) && Makes(m, i.Record);
 
     /// <summary>
     /// Whether machine <paramref name="m"/> makes <paramref name="record"/>: its output's item, or one of its bench's crafts.
     /// </summary>
-    static bool Makes(Machine m, string record) =>
-        m.Output?.Recipe.Item == record || m.Data.Craft?.Options.Any(o => o.Item == record) == true;
+    static bool Makes(Machine m, string record)
+    {
+        if (m.Output?.Recipe.Item == record) return true;
+        if (m.Data.Craft is not { } craft) return false;
+
+        foreach (var o in craft.Options)
+        {
+            if (o.Item == record) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether a bench's output takes no more of its first craft (<see cref="OutputFull"/>).
@@ -544,10 +589,10 @@ public sealed partial class ProductionSystem
     /// a storage or a machine, so a miner's stone goes into a stone processor nearer than any storage (#1406). Measured from the operator's spot
     /// <paramref name="at"/>, as the finder measures from the character; without one (a job's look from afar) from the machine.
     /// </summary>
-    string? StorageFor(World world, BuildSite site, ItemInstance item, CharacterCold by, Vector3? at = null)
+    string? StorageFor(World world, BuildSite site, ItemInstance item, CharacterCold by, Vector3? at = null, Player.HaulReach? reach = null)
     {
         string? own = world.Machines.Find(site.Id)?.Data.Id;
-        return NearestStorage(world, site, at ?? site.Position, by, item.Record, s => TakesOutput(s, own, item));
+        return NearestStorage(world, site, at ?? site.Position, by, item.Record, s => TakesOutput(s, own, item), reach);
     }
 
     /// <summary>
@@ -559,10 +604,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool TakesOutput(Machine m, string? own, ItemInstance item)
     {
-        if (m.Data.IsStorage)
-            return m.Data.IsStorageBuilding && m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
+        if (!m.IsPutTarget) return false;
+        if (m.Data.IsStorage) return m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
 
-        return m.Data.Id != own && FillSources.InMask(m.Data.Function) && InputTakes(m, item.Record);
+        return m.Data.Id != own && InputTakes(m, item.Record);
     }
 
     /// <summary>
@@ -594,25 +639,34 @@ public sealed partial class ProductionSystem
     /// The finder measures from the character, who stands at the machine when it fetches (#963: a well 3000 or more away was missed). A producer
     /// counts with any of the item in its output, the one the fetcher operates too (the finder has no operator test: a miner with a processor job
     /// above the mine's takes its first stone over, #1652). A storage is taken only when the storage filters let <paramref name="fetcher"/> take the item from it (<see cref="IStorageFilter"/>); of those, the one
-    /// of the highest take priority (<see cref="IStoragePriority"/>, engine API), the nearest among equals.
+    /// of the highest take priority (<see cref="IStoragePriority"/>, engine API), the nearest among equals. Another faction's public storage or
+    /// producer only as the fetcher's faction's Haul to storage takes it (<see cref="Player.PlayerRoster.StoreReachOf"/>).
     /// </summary>
-    string? NearestSource(World world, BuildSite from, string record, CharacterCold fetcher)
+    string? NearestSource(World world, BuildSite from, string record, CharacterCold fetcher, Player.HaulReach? overrideReach = null)
     {
         string? own = world.Machines.Find(from.Id)?.Data.Id;
+        var reach = world.Players.StoreReachOf(world, fetcher, overrideReach);
         bool Fetchable(BuildSite s, Machine m) => s.Id != from.Id && m.Data.Id != own && InSourceRange(s.Position, from.Position);
         StoragePriority Stored(BuildSite s, Machine m) => m.Data.IsStorageBuilding && Fetchable(s, m) && m.Storage is { } st && StorageHolds(st, record)
             ? world.StorageRank(fetcher, s.Id, StorageUse.Take, record)
             : StoragePriority.Forbidden;
-        bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record));
+        bool Made(BuildSite s, Machine m) =>
+            !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record)) && world.Players.MayPick(fetcher, s, reach);
 
-        return BestStore(world, fetcher, from.Position, IsStore, Stored) ?? NearestSite(world, fetcher, from.Position, float.MaxValue, IsMaker, Made);
+        return BestStore(world, fetcher, from.Position, Stored, overrideReach)
+            ?? NearestSite(world, fetcher, from.Position, float.MaxValue, world.Machines.Suppliers, IsMaker, Made);
     }
 
     /// <summary>
     /// A storage's inventory holding <paramref name="record"/> in its main grid.
     /// </summary>
-    internal static bool StorageHolds(Inventory storage, string record) =>
-        storage.Items.Any(i => i.Record == record && i.Quantity > 0 && i.Section == "main");
+    internal static bool StorageHolds(Inventory storage, string record)
+    {
+        foreach (var i in storage.Items)
+            if (i.Record == record && i.Quantity > 0 && i.Section == "main") return true;
+
+        return false;
+    }
 
     /// <summary>
     /// A producer whose output holds <paramref name="record"/>.
@@ -624,16 +678,21 @@ public sealed partial class ProductionSystem
     /// other than the machine <paramref name="from"/>, that passes <paramref name="ok"/> and the storage filters for putting <paramref name="record"/>
     /// in (<see cref="IStorageFilter"/>; ties: the lower site id); of those, the one of the highest put priority (<see cref="IStoragePriority"/>,
     /// engine API), the nearest among equals. The original's per-item storage finder (<c>FUN_14059acd0</c>) measures from the character (#965: a
-    /// storage 3000 or more away was missed).
+    /// storage 3000 or more away was missed). It walks the registry's put targets (<see cref="MachineRegistry.PutTargets"/>), which hold every
+    /// machine <paramref name="ok"/> passes (<see cref="TakesOutput"/>).
     /// </summary>
-    string? NearestStorage(World world, BuildSite from, Vector3 at, CharacterCold by, string record, Func<Machine, bool> ok)
+    string? NearestStorage(World world, BuildSite from, Vector3 at, CharacterCold by, string record, Func<Machine, bool> ok,
+        Player.HaulReach? overrideReach = null)
     {
         string? best = null;
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
-        foreach (var s in world.Machines.All)
+        var reach = world.Players.StoreReachOf(world, by, overrideReach);
+        var targets = world.Machines.PutTargets;
+        for (int k = 0; k < targets.Count; k++)
         {
-            if (s.Site == from.Id || Site(world, s) is not { Complete: true } site || !StoresFor(world, by, site)) continue;
+            var s = targets[k];
+            if (s.Site == from.Id || Site(world, s) is not { Complete: true } site || !StoresFor(world, by, site, reach)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(s.Site, best) < 0;
@@ -651,11 +710,11 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The storage finder's owner test (<c>FUN_14059acd0</c>, <b>Verified</b>): a storage of the character's own faction, or, for one with a human
-    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction. <b>Engine</b>: also any storage marked for
-    /// public use (<see cref="BuildSite.PublicUse"/>).
+    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction. <b>Engine</b>: also a storage marked for public
+    /// use that <paramref name="reach"/> (the faction's Haul to storage, <see cref="Player.PlayerRoster.StoreReachOf"/>) takes.
     /// </summary>
-    static bool StoresFor(World world, CharacterCold by, BuildSite storage) =>
-        storage.PublicUse
+    static bool StoresFor(World world, CharacterCold by, BuildSite storage, Player.StoreReach reach) =>
+        reach.TakesPublic(storage)
         || storage.Owner == by.Faction
         || world.Players.IsHuman(storage.Owner) && world.Players.WithWhom(world, by)?.Index == storage.Owner;
 
@@ -681,5 +740,16 @@ public sealed partial class ProductionSystem
         if (Site(world, set.Site) is not { Complete: true } site || site.Owner != world.Players.FactionIndexOf(set)) return;
 
         world.Machines.SetPriority(storage, set.Use, set.Level);
+    }
+
+    /// <summary>
+    /// Applies a storage panel's shop stock toggle (<see cref="SetStorageShopStock"/>) to a complete storage of the player's faction.
+    /// </summary>
+    void SetStorageShopStock(World world, SetStorageShopStock set)
+    {
+        if (world.Machines.Find(set.Site) is not { Data.IsStorage: true, Storage: not null } storage) return;
+        if (Site(world, set.Site) is not { Complete: true } site || site.Owner != world.Players.FactionIndexOf(set)) return;
+
+        world.Machines.SetShopStock(storage, set.ShopStock);
     }
 }

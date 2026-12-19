@@ -204,6 +204,12 @@ internal sealed class MeitouControlPainter
                 return;
             }
 
+            if (c.Type == UiPainter.SpeakerIconType)
+            {
+                PaintSpeakerIcon(canvas, c, b);
+                return;
+            }
+
             // Low-VRAM warning: upgrade raw Kenshi_GenericTextBoxSkin to a crisp Meitou danger plate.
             if (c.Name == "MemoryWarning")
             {
@@ -268,6 +274,22 @@ internal sealed class MeitouControlPainter
         if (colour.W <= 0.001f) return;
 
         canvas.Renderer.Line(new Vector2(from.X, from.Y), new Vector2(to.X, to.Y), MathF.Max(1f, thick), colour);
+    }
+
+    /// <summary>
+    /// Draws a vector speaker icon control (<see cref="UiPainter.SpeakerIconType"/>).
+    /// </summary>
+    static void PaintSpeakerIcon(KitCanvas canvas, UiControl c, UiRect b)
+    {
+        float level = float.TryParse(c.Properties.GetValueOrDefault(UiPainter.SpeakerLevel), NumberStyles.Float, CultureInfo.InvariantCulture,
+            out float parsed)
+            ? parsed
+            : 1f;
+        bool muted = c.Properties.GetValueOrDefault(UiPainter.SpeakerMuted) == "true";
+        var colour = c.Background with { W = c.Background.W * ReadAlpha(c.Properties) };
+        if (colour.W <= 0.001f) return;
+
+        Multiplayer.MeitouVoiceHud.DrawSpeakerIcon(canvas.Renderer, b, colour, level, muted);
     }
 
     /// <summary>

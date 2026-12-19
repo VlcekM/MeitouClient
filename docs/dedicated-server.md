@@ -36,9 +36,18 @@ docker run -d --name meitou --restart unless-stopped -p 27015:27015/udp \
   ghcr.io/vlcekm/meitou-server:nightly --player-mode clans
 ```
 
+## Public listing
+
+`--public` (or `"public": true`) puts the server in every player's server browser ([server list](replication.md#server-list)); `--server-name`
+names it there. The list service asks the server on its UDP port from the internet before it lists it, so the port must be published
+(`-p 27015:27015/udp`) and open in the host's firewall. When the published port is not 27015, name it: `-p 28000:27015/udp` needs
+`--public-port 28000`. The log says `listing   listed as <address>` or why not (`listing   not listed: ...`), once per change. The server's
+address is public while it is listed; `docker stop` leaves it listed for up to 3 minutes.
+
 ## Log
 
-**Engine**. Code: `src/Meitou.Game/Host/ServerHubHost.cs`, `src/Meitou.Game/Host/TickProfileText.cs`.
+**Engine**. Code: `src/Meitou.Game/Host/ServerHubHost.cs`, `src/Meitou.Game/Host/TickWindow.cs`, `src/Meitou.Game/Host/TickProfileText.cs`,
+`src/Meitou.Game/Host/ListenFailure.cs`.
 
 Every 10 seconds the hub writes two lines. The `hub` line holds the clients, the bytes sent, the capture, encode, fan-out and pump times, the
 sends and frames, the routes, and ends with `world tick <ms> ms`, the smoothed tick time. The `tickprof` line follows it: the world's tick profile
@@ -51,21 +60,26 @@ and two per parallel job. The line's form:
 <HH:mm:ss> tickprof  <ticks> ticks, <ms> ms a tick; phases: <phase> <ms>, ...; systems: <system> <ms>, ...; slow world: <system> <ms>, ...; parts: <part> <ms>, ...
 ```
 
+A port the server cannot open (the hub's, `--rcon-port` or `--admin-port`: taken by another server or program, reserved, or refused by Steam) is
+logged as one line, `hub       cannot listen:`, `rcon      cannot listen:` or `admin     cannot listen:` and the reason, and the run ends with exit
+code 8.
+
 ## Server config
 
 **Engine**. Code: `src/Meitou.Game/Host/ServerConfigFile.cs`.
 
-`meitou.server.json`, looked for as `meitou.user.json` is (the working directory, then next to the executable), holds a `--server` run's options:
+`meitou.server.json`, looked for in the data folder (`MEITOU_DATA_DIR`), then the working directory, then next to the executable, holds a `--server` run's options:
 each key is a server launch option in camelCase (`--freeze-offline` is `freezeOffline`), a switch `true` or `false`, an option with a value a string
 or a number. Its options are put on the command line ahead of the given ones and checked as they are; a key whose option the command line also
 gives is skipped, so the command line wins. A switch set in the file cannot be turned off from the command line. An unknown key, a wrong value or
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
-Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
-`forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
-`vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
-`uniqueRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouLimit`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`,
+`noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `sharedHiddenSlots`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossRespawn`, `bossGuards`, `bossGuardRespawn`,
+`nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `noBossAssassination`, `noPlayerShops`,
+`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }
@@ -104,13 +118,26 @@ Server load draws two charts from when the server started (its last 24 hours at 
 three or more samples and asks `GET /api/load` every 10 seconds (`since`: Unix seconds, for the samples after it). The tick time is a running
 average, so a stall of a second hardly shows.
 
+Live server stats, below the charts and collapsed until opened, shows the server's figures now (`ServerLive`). While it is open the page asks
+`GET /api/live` every second; the server samples once a second between ticks only while asked (the first request gets `204` and starts it),
+so a closed panel costs nothing. Rates are over the last five seconds.
+- **Characters**, as the last tick counted them: simulated (alive in it and not dormant); stepped last tick (took a turn); the
+  [far cadence](simulation.md#far-cadence) tiers, as how often each steps (a dormant character counts in its tier); dormant (in a zone that is
+  not loaded); left out (of players who are away or still joining, which no tick takes). And everyone in the world now.
+- **World**: active zones, loaded towns, squads, the buildings players built (`BuildingRegistry`), items on the ground.
+- **Tick**: the smoothed tick time, ticks a second, game speed, worker threads, and the last `tickprof` line's window as ms a tick by phase
+  and by system (the 8 largest), each bar its share of the tick.
+- **Network**: players, bytes a second (all, per player, the busiest), the `hub` line's running averages (capture, encode, fan-out, pump)
+  and its counts of sends skipped and abandoned and frames dropped. The line's maxima are not read: reading one starts it over.
+- **Process**: uptime, cores busy, working set, managed heap, allocation rate, the GC's share of the time, collections by generation.
+
 ### Character history
 
 Web administration records player characters from the first observed tick in `characters.sqlite3` under the server data folder.
 The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
-Every cheat or world edit an operator carries out ([RCON](#rcon) or the web console; not the read-only `characters`, `towns` and `meitous`) is an `Admin`
+Every cheat or world edit an operator carries out ([RCON](#rcon) or the web console; not the read-only `characters` and `towns`) is an `Admin`
 entry naming no character, its detail the command line.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
@@ -120,7 +147,7 @@ shutdown. An exhausted queue or repeated database errors can lose events and are
 ## RCON
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `RconCommands.cs`, `RconCheats.cs`, `RconWorldEdits.cs`,
-`RconTargets.cs`, `RconMeitous.cs` in the same folder.
+`RconTargets.cs` in the same folder.
 
 A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
 (or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
@@ -182,7 +209,3 @@ Seats are not saved: after a load a player is found only once they have joined a
 - `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
   `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
 - `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved
-- `meitous`: the [Meitou limit](simulation.md#meitou-limit-meitou-only)'s tracked copies, one line each: copy id (hex), weapon and model, where it
-  is (carrier, container, machine, ground, shop), and for a player's copy the faction with each bound player online or offline (no last-seen is
-  kept); `returnmeitou <copy id>`: returns that copy to the pool: its kind is free at once, its weapon made an Edge Type 3 now, or when next
-  found if the world does not hold it now, and its players told (at their next join when away)

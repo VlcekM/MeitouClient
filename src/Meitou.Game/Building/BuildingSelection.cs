@@ -334,7 +334,7 @@ sealed class BuildingSelection(PlayerInterface player)
             : host.Placement.Plot(camp.Record) is { } plot
                 ? WorldPicking.PlotT(ray, plot.Place(camp.Position, yaw), ground < float.MaxValue ? ground : null)
                 : null;
-        if (t is not { } hit || hit >= ground || player.Hidden(ray, hit)) return null;
+        if (t is not { } hit || hit >= ground || player.Obscured(ray, hit)) return null;
 
         return player.Session.CurrentSnapshot.Beds.Any(b => b.Id == camp.Id + "@bed0") ? null : hit;
     }
@@ -352,7 +352,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var placed = footprint.Place(piece.Position, piece.Rotation);
         var rayT = player.Picking.BuildingRayT(ray, placed, footprint.YMin, footprint.YMax, piece.RecordId, piece.Position, piece.Position.Y,
             piece.Rotation);
-        return rayT is { } t && t < before && !player.Hidden(ray, t) ? t : null;
+        return rayT is { } t && t < before && !player.Obscured(ray, t) ? t : null;
     }
 
     /// <summary>
@@ -497,12 +497,15 @@ sealed class BuildingSelection(PlayerInterface player)
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
         AddAccessLine(site, playerSite, stats);
+        AddShopStockLine(focus, site, playerSite, stats);
         Gifts.AddLines(focus.Instance, stats);
         Reclaims.AddLines(focus.Instance, stats);
         Leases.AddLines(focus.Instance, stats);
         InnRentals.AddLines(focus.Instance, stats);
         var snapshot = player.Session.CurrentSnapshot;
-        if (!snapshot.Viewer.NoPlayerShops && snapshot.Players.Count >= 2
+
+        // A counter trades between human factions (Exchange.Apply refuses with fewer than two): a host's seat 0 makes two seats even when alone.
+        if (!snapshot.Viewer.NoPlayerShops && snapshot.HumanFactions.Count >= 2
             && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
@@ -641,23 +644,30 @@ sealed class BuildingSelection(PlayerInterface player)
         bool playerSite, List<PlayerInterface.HudLine> stats)
     {
         // Not on a player-built site under construction; an owned town house has it while being repaired too.
-        if (mine && site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
+        bool idleSeat = playerSite && site is { Complete: true } && Useable.IsIdleSeat(site.Record);
+        if (mine && (idleSeat || site is not { LevelPlacement: null, TownBuilt: false, Complete: false }
             && (playerSite ? site?.TownName : focus.Town) is { Length: > 0 }
-            && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true })
+            && (site?.Record ?? focus.Record) is { } record && DataOf(record) is { HasInterior: true }))
         {
             // The player's building with an interior in a town (the original's +0x1f0): a Kenshi_Button2 toggle of width 0.3, Public in Good,
             // Private in BadBright (slots 82 / 83).
-            bool open = PublicOf(focus, site, detail);
-            stats.Add(new("Open to public:", open ? "Public" : "Private", PlayerInterface.MainColour,
-                open ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour, Action: "meitou:building-public", ButtonWidth: 0.3f));
+            var entryAccess = EntryAccessOf(focus, site, detail);
+            stats.Add(new("Open to public:", AccessTierLabel(entryAccess), PlayerInterface.MainColour,
+                AccessTierColour(entryAccess), EntryAccessTip, Action: "meitou:building-public", ButtonWidth: 0.36f)
+            {
+                DropdownOptions = AccessTierOptions(),
+                DropdownSelected = (int)entryAccess,
+            });
         }
         else if (!mine && !IsTurret(focus) && (PublicDayOf(focus, detail) || HasInterior(focus)))
         {
             // Another faction's building reads slot 82 at any hour (FUN_140301840; `public night` is never read): a private home says Private.
             // Meitou keeps the line off a private building without an interior (a bed, a rock, a wall).
-            bool open = PublicDayOf(focus, detail);
-            stats.Add(new("Open to public:", open ? "Public" : "Private", PlayerInterface.MainColour,
-                open ? PlayerInterface.GoodColour : PlayerInterface.BadColour));
+            var entryAccess = site is not null
+                ? site.EntryAccess
+                : detail?.EntryAccess ?? (PublicDayOf(focus, detail) ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private);
+            stats.Add(new("Open to public:", AccessTierLabel(entryAccess), PlayerInterface.MainColour,
+                AccessTierColour(entryAccess)));
         }
 
         if (detail?.SalePrice is { } price)
@@ -668,32 +678,111 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Access line of a complete production building or storage (<see cref="Simulation.Construction.BuildSite.PublicUse"/>, Meitou's, both UI
-    /// styles): a Public / Private toggle on the player's own, a caption on another faction's that is public.
+    /// The Access line of a complete storage, crafting station, or shop counter (four tiers: Private, Ally, Coalition, Public; dropdown in Meitou
+    /// UI, cycling button in Faithful UI).
     /// </summary>
     void AddAccessLine(Simulation.Construction.BuildingSnapshot? site, bool playerSite, List<PlayerInterface.HudLine> stats)
     {
-        if (site is not { Complete: true } || !IsWorkplace(player.Production.Machine(site.Id))) return;
-        if (!playerSite && !site.PublicUse) return;
+        var machine = site is { Complete: true } ? player.Production.Machine(site.Id) : null;
+        if (site is null || !IsWorkplace(machine)) return;
 
-        string value = site.PublicUse ? "Public" : "Private";
-        string colour = site.PublicUse ? PlayerInterface.GoodColour : PlayerInterface.BadBrightColour;
+        bool isCounter = machine!.Function == Data.World.TownBuildings.ShopFunction;
+        var tier = isCounter ? site.TradeAccess : site.UseAccess;
+        if (!playerSite && tier == Data.Gameplay.AccessTier.Private) return;
+
+        string value = AccessTierLabel(tier);
+        string colour = AccessTierColour(tier);
+        string tip = isCounter ? CounterAccessTip : AccessTip;
+        string action = isCounter ? "meitou:building-trade-access" : "meitou:building-public-use";
         stats.Add(playerSite
-            ? new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, AccessTip, "meitou:building-public-use", ButtonWidth: 0.3f)
-            : new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, AccessTip));
+            ? new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, tip, action, ButtonWidth: 0.36f)
+            {
+                DropdownOptions = AccessTierOptions(),
+                DropdownSelected = (int)tier,
+            }
+            : new(Loc.Tr("Access:"), value, PlayerInterface.MainColour, colour, tip));
     }
 
     /// <summary>
-    /// Whether a machine is a production building or storage, which the Access line marks public: one with an inventory or one a worker operates,
-    /// not a turret.
+    /// Localized labels for the four <see cref="Data.Gameplay.AccessTier"/> levels in dropdown order.
+    /// </summary>
+    internal static string[] AccessTierOptions() =>
+        [Loc.Tr("Private"), Loc.Tr("Ally"), Loc.Tr("Coalition"), Loc.Tr("Public")];
+
+    /// <summary>
+    /// Localized label for a single <see cref="Data.Gameplay.AccessTier"/> value.
+    /// </summary>
+    internal static string AccessTierLabel(Data.Gameplay.AccessTier tier) => tier switch
+    {
+        Data.Gameplay.AccessTier.Ally => Loc.Tr("Ally"),
+        Data.Gameplay.AccessTier.Coalition => Loc.Tr("Coalition"),
+        Data.Gameplay.AccessTier.Public => Loc.Tr("Public"),
+        _ => Loc.Tr("Private"),
+    };
+
+    /// <summary>
+    /// Display colour string for a single <see cref="Data.Gameplay.AccessTier"/> value.
+    /// </summary>
+    internal static string AccessTierColour(Data.Gameplay.AccessTier tier) => tier switch
+    {
+        Data.Gameplay.AccessTier.Public => PlayerInterface.GoodColour,
+        Data.Gameplay.AccessTier.Coalition => "0.831 0.651 0.353",
+        Data.Gameplay.AccessTier.Ally => "0.812 0.769 0.682",
+        _ => PlayerInterface.BadBrightColour,
+    };
+
+    /// <summary>
+    /// Resolves the effective <see cref="Data.Gameplay.AccessTier"/> for entry privacy on <paramref name="focus"/>.
+    /// </summary>
+    Data.Gameplay.AccessTier EntryAccessOf(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site,
+        Simulation.Locks.BuildingDetail? detail)
+    {
+        if (site is not null) return site.EntryAccess;
+        if (detail?.EntryAccess is { } tier) return tier;
+
+        return PublicOf(focus, site, detail) ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private;
+    }
+
+    /// <summary>
+    /// Whether a machine is a production building, storage, or shop counter that gets an Access dropdown (excludes turrets).
     /// </summary>
     static bool IsWorkplace(Simulation.Production.MachineSnapshot? machine) =>
         machine is not null && machine.Function != Data.World.ObjectRanges.TurretFunction && (machine.Operable || BuildMode.HasInventory(machine));
 
     /// <summary>
-    /// The Access line's tooltip.
+    /// Entry privacy tooltip for buildings.
     /// </summary>
-    static string AccessTip => Loc.Tr("Public: characters of every faction may work here, haul to and from it and use its inventory and crafting queue. Private: only your faction's.");
+    static string EntryAccessTip => Loc.Tr("Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
+
+    /// <summary>
+    /// The Access line's tooltip for storages and crafting stations.
+    /// </summary>
+    static string AccessTip => Loc.Tr("Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
+
+    /// <summary>
+    /// The Access line's tooltip for shop counters.
+    /// </summary>
+    static string CounterAccessTip => Loc.Tr("Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone.");
+
+    /// <summary>
+    /// The Shop stock toggle of a complete storage of the player's (<see cref="Simulation.Production.Machine.ShopStock"/>, Meitou's, both UI
+    /// styles): makes the storage's inventory available to the player's owned shop.
+    /// </summary>
+    void AddShopStockLine(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site, bool playerSite, List<PlayerInterface.HudLine> stats)
+    {
+        if (!playerSite || site is not { Complete: true }) return;
+        if (player.Production.Machine(focus.SiteId) is not { IsStorage: true, HasStorage: true } storage) return;
+
+        string value = storage.ShopStock ? Loc.Tr("On") : Loc.Tr("Off");
+        string colour = storage.ShopStock ? PlayerInterface.GoodColour : PlayerInterface.MainColour;
+        stats.Add(new(Loc.Tr("Shop stock:"), value, PlayerInterface.MainColour, colour, ShopStockTip, "meitou:building-shop-stock",
+            ButtonWidth: 0.3f));
+    }
+
+    /// <summary>
+    /// The Shop stock toggle's tooltip.
+    /// </summary>
+    static string ShopStockTip => Loc.Tr("On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop.");
 
     /// <summary>
     /// A complete storage of the player's: its Put priority and Take priority buttons (<see cref="Simulation.Items.StoragePriority"/>), a click
@@ -1323,20 +1412,20 @@ sealed class BuildingSelection(PlayerInterface player)
 
         if (focus.SiteId is null && detail is { Owned: true })
         {
-            // A town building the player owns: its doors and the public toggle.
-            TownBuildingAction(focus, detail, action);
+            // A town building the player owns: its doors and the entry privacy control.
+            TownBuildingAction(focus, detail, action, argument);
             return;
         }
 
         if (focus.SiteId is not { } id || Simulation.Production.ProductionSystem.IsNatural(id)) return;
 
-        SiteAction(id, action);
+        SiteAction(id, action, argument);
     }
 
     /// <summary>
-    /// The doors, their locks, public toggle and rename action of a town building the player owns.
+    /// The doors, their locks, entry privacy and rename action of a town building the player owns.
     /// </summary>
-    void TownBuildingAction(SelectedBuilding focus, Simulation.Locks.BuildingDetail detail, string action)
+    void TownBuildingAction(SelectedBuilding focus, Simulation.Locks.BuildingDetail detail, string action, string argument)
     {
         if (action == "building-doors")
         {
@@ -1349,8 +1438,12 @@ sealed class BuildingSelection(PlayerInterface player)
         else if (action == "building-public")
         {
             player.InterfaceSounds.Sound("General_Click");
-            var nowPublic = !PublicOf(focus, null, detail);
-            player.Say(new Simulation.Construction.SetBuildingPublic(focus.Instance, nowPublic) { Tick = player.Session.CommandTick });
+            var current = EntryAccessOf(focus, null, detail);
+            var next = ParseOrCycleTier(argument, current);
+            player.Say(new Simulation.Construction.SetSiteAccessTier(focus.Instance, Simulation.Construction.AccessTarget.Entry, next)
+            {
+                Tick = player.Session.CommandTick,
+            });
         }
         else if (action == "building-rename" && detail is { Bed: null, Lock: null })
         {
@@ -1360,9 +1453,9 @@ sealed class BuildingSelection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The buttons of a site of the player's: upgrade, downgrade, public, rename, dismantle, the machines, pause and doors.
+    /// The buttons of a site of the player's: upgrade, downgrade, privacy tiers, rename, dismantle, the machines, pause and doors.
     /// </summary>
-    void SiteAction(string id, string action)
+    void SiteAction(string id, string action, string argument)
     {
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == id);
 
@@ -1373,12 +1466,35 @@ sealed class BuildingSelection(PlayerInterface player)
         else if (action == "building-public" && site is not null)
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.CommandTick });
+            var next = ParseOrCycleTier(argument, site.EntryAccess);
+            player.Say(new Simulation.Construction.SetSiteAccessTier(id, Simulation.Construction.AccessTarget.Entry, next)
+            {
+                Tick = player.Session.CommandTick,
+            });
         }
         else if (action == "building-public-use" && own && site is not null)
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.Say(new Simulation.Construction.SetSitePublicUse(id, !site.PublicUse) { Tick = player.Session.CommandTick });
+            var next = ParseOrCycleTier(argument, site.UseAccess);
+            player.Say(new Simulation.Construction.SetSiteAccessTier(id, Simulation.Construction.AccessTarget.Use, next)
+            {
+                Tick = player.Session.CommandTick,
+            });
+        }
+        else if (action == "building-trade-access" && own && site is not null)
+        {
+            player.InterfaceSounds.Sound("General_Click");
+            var next = ParseOrCycleTier(argument, site.TradeAccess);
+            player.Say(new Simulation.Construction.SetSiteAccessTier(id, Simulation.Construction.AccessTarget.Trade, next)
+            {
+                Tick = player.Session.CommandTick,
+            });
+        }
+        else if (action == "building-shop-stock" && own && site is { Complete: true }
+            && player.Production.Machine(id) is { IsStorage: true, HasStorage: true } shopStorage)
+        {
+            player.InterfaceSounds.Sound("General_Click");
+            player.Say(new Simulation.Production.SetStorageShopStock(id, !shopStorage.ShopStock) { Tick = player.Session.CommandTick });
         }
 
         if (action == "building-rename" && own && site is not null)
@@ -1426,6 +1542,19 @@ sealed class BuildingSelection(PlayerInterface player)
 
         SetPriority(id, storage, action == "building-put-priority", down: true);
         return true;
+    }
+
+    /// <summary>
+    /// Parses an explicit <see cref="Data.Gameplay.AccessTier"/> index from a Meitou dropdown selection, or cycles to the next tier for a Faithful
+    /// UI button press.
+    /// </summary>
+    static Data.Gameplay.AccessTier ParseOrCycleTier(string argument, Data.Gameplay.AccessTier current)
+    {
+        if (argument.Length > 0 && int.TryParse(argument, CultureInfo.InvariantCulture, out int idx)
+            && Enum.IsDefined((Data.Gameplay.AccessTier)idx))
+            return (Data.Gameplay.AccessTier)idx;
+
+        return (Data.Gameplay.AccessTier)(((int)current + 1) % 4);
     }
 
     /// <summary>

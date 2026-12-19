@@ -49,6 +49,41 @@ public sealed class ReplicaDerivedEvents
     readonly DerivedFrame _frame = new();
 
     /// <summary>
+    /// Whether each known building (player-built or nest) was destroyed on the last frame, by building id.
+    /// </summary>
+    readonly Dictionary<string, bool> _buildingDestroyed = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Building ids present in the current frame, used to prune <see cref="_buildingDestroyed"/>.
+    /// </summary>
+    readonly HashSet<string> _buildingsNow = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Building ids that left the snapshot since the last frame, reused to prune <see cref="_buildingDestroyed"/>.
+    /// </summary>
+    readonly List<string> _goneBuildings = [];
+
+    /// <summary>
+    /// Whether each live projectile was stuck in the ground on the last frame, by projectile id.
+    /// </summary>
+    readonly Dictionary<int, bool> _projectileStuck = [];
+
+    /// <summary>
+    /// Projectile ids present in the current frame, used to prune <see cref="_projectileStuck"/>.
+    /// </summary>
+    readonly HashSet<int> _projectilesNow = [];
+
+    /// <summary>
+    /// Projectile ids that left the snapshot since the last frame, reused to prune <see cref="_projectileStuck"/>.
+    /// </summary>
+    readonly List<int> _goneProjectiles = [];
+
+    /// <summary>
+    /// Whether at least one frame has been stepped since <see cref="Forget"/> (the first frame only seeds memory).
+    /// </summary>
+    bool _hasSeenWorld;
+
+    /// <summary>
     /// The world and the tick of the last frame derived from (0: none), and how many frames were.
     /// </summary>
     long _epoch, _tick, _frames;
@@ -97,6 +132,9 @@ public sealed class ReplicaDerivedEvents
     {
         (_epoch, _tick) = (epoch, 0);
         _frame.Seen.Clear();
+        _buildingDestroyed.Clear();
+        _projectileStuck.Clear();
+        _hasSeenWorld = false;
         rules.Combat.Reset();
     }
 
@@ -123,25 +161,35 @@ public sealed class ReplicaDerivedEvents
         rules.Combat.SettleUnexplained(_frame);
         foreach (var (id, c) in _frame.Now) Remember(rules, id, c);
 
+        NoteBuildings(snapshot, in step);
+        NoteProjectiles(snapshot, in step);
+        _hasSeenWorld = true;
         Prune();
     }
 
     /// <summary>
-    /// Makes what a character's change since the frame before shows (it going down, the blood it leaves) and remembers it as it is. A character not
-    /// seen before is only remembered: nothing happened to it that anyone saw.
+    /// Makes what a character's change since the frame before shows (it going down, alerting, firing a bolt, the blood it leaves) and remembers it as
+    /// it is. A character not seen before is only remembered: nothing happened to it that anyone saw.
     /// </summary>
     void Remember(DerivedRules rules, CharacterId id, CharacterSnapshot c)
     {
         bool known = _frame.Seen.TryGetValue(id, out var seen);
         seen ??= _frame.Seen[id] = new SeenCharacter { Position = c.Position, BloodAt = c.Position, BloodAmounts = c.BloodAmounts };
         var step = _frame.Step;
-        if (known && step.Ticks > 0) Downed(c, seen, in step);
+        if (known && step.Ticks > 0)
+        {
+            Downed(c, seen, in step);
+            Alerted(c, seen, in step);
+            Shot(c, seen, in step);
+        }
 
         seen.Frame = _frames;
         seen.Position = c.Position;
         seen.BloodAmounts = c.BloodAmounts;
         seen.Down = c.Body is { Unconscious: true } or { Dead: true };
         seen.Dead = c.Body is { Dead: true };
+        seen.Threatened = c.Threatened;
+        seen.CrossbowShots = c.CrossbowShots;
         RememberLayers(rules, c, seen);
         if (known && step.Ticks > 0) rules.Blood.Trail(c, seen, in step, CarrierVelocity(c), !c.CarriedBy.IsNone);
     }
@@ -156,6 +204,92 @@ public sealed class ReplicaDerivedEvents
 
         var sound = new SoundEvent(SoundKind.Down, c.Id, CharacterId.None, c.Position, Fatal: dead);
         _emit(new SoundWorldEvent(step.Tick, EventAudience.Public, c.Position, in sound, 0));
+    }
+
+    /// <summary>
+    /// The sound of an animal that became threatened since the frame before (<see cref="SoundKind.Alert"/>).
+    /// </summary>
+    void Alerted(CharacterSnapshot c, SeenCharacter seen, in FrameStep step)
+    {
+        if (!c.Animal || !c.Threatened || seen.Threatened) return;
+
+        var sound = new SoundEvent(SoundKind.Alert, c.Id, CharacterId.None, c.Position);
+        _emit(new SoundWorldEvent(step.Tick, EventAudience.Public, c.Position, in sound, 0));
+    }
+
+    /// <summary>
+    /// The sound of a character that fired a crossbow bolt since the frame before (<see cref="SoundKind.Shot"/>).
+    /// </summary>
+    void Shot(CharacterSnapshot c, SeenCharacter seen, in FrameStep step)
+    {
+        if (c.CrossbowShots >= seen.CrossbowShots) return;
+
+        var sound = new SoundEvent(SoundKind.Shot, c.Id, CharacterId.None, c.Position);
+        _emit(new SoundWorldEvent(step.Tick, EventAudience.Public, c.Position, in sound, 0));
+    }
+
+    /// <summary>
+    /// Scans player-built and nest buildings for newly destroyed structures (<see cref="SoundKind.WallBroken"/>) and prunes gone ids.
+    /// </summary>
+    void NoteBuildings(WorldSnapshot snapshot, in FrameStep step)
+    {
+        _buildingsNow.Clear();
+        NoteBuildingList(snapshot.Buildings, in step);
+        NoteBuildingList(snapshot.NestBuildings, in step);
+        if (_buildingDestroyed.Count <= _buildingsNow.Count) return;
+
+        _goneBuildings.Clear();
+        foreach (var id in _buildingDestroyed.Keys)
+            if (!_buildingsNow.Contains(id)) _goneBuildings.Add(id);
+
+        foreach (var id in _goneBuildings) _buildingDestroyed.Remove(id);
+    }
+
+    /// <summary>
+    /// Records each building's destroyed state and emits <see cref="SoundKind.WallBroken"/> on an intact-to-destroyed transition.
+    /// </summary>
+    void NoteBuildingList(IReadOnlyList<Simulation.Construction.BuildingSnapshot> buildings, in FrameStep step)
+    {
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            var b = buildings[i];
+            _buildingsNow.Add(b.Id);
+            if (_hasSeenWorld && b.Destroyed && _buildingDestroyed.TryGetValue(b.Id, out bool wasDestroyed) && !wasDestroyed)
+            {
+                var sound = new SoundEvent(SoundKind.WallBroken, CharacterId.None, CharacterId.None, b.Position);
+                _emit(new SoundWorldEvent(step.Tick, EventAudience.Public, b.Position, in sound, 0));
+            }
+
+            _buildingDestroyed[b.Id] = b.Destroyed;
+        }
+    }
+
+    /// <summary>
+    /// Scans live projectiles for newly stuck bolts (<see cref="SoundKind.BoltStuck"/>) and prunes gone ids.
+    /// </summary>
+    void NoteProjectiles(WorldSnapshot snapshot, in FrameStep step)
+    {
+        _projectilesNow.Clear();
+        for (int i = 0; i < snapshot.Projectiles.Count; i++)
+        {
+            var p = snapshot.Projectiles[i];
+            _projectilesNow.Add(p.Id);
+            if (_hasSeenWorld && p.Stuck && (!_projectileStuck.TryGetValue(p.Id, out bool wasStuck) || !wasStuck))
+            {
+                var sound = new SoundEvent(SoundKind.BoltStuck, CharacterId.None, p.Shooter, p.Position);
+                _emit(new SoundWorldEvent(step.Tick, EventAudience.Public, p.Position, in sound, 0));
+            }
+
+            _projectileStuck[p.Id] = p.Stuck;
+        }
+
+        if (_projectileStuck.Count <= _projectilesNow.Count) return;
+
+        _goneProjectiles.Clear();
+        foreach (var id in _projectileStuck.Keys)
+            if (!_projectilesNow.Contains(id)) _goneProjectiles.Add(id);
+
+        foreach (var id in _goneProjectiles) _projectileStuck.Remove(id);
     }
 
     /// <summary>

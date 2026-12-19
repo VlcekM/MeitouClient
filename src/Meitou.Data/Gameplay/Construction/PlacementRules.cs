@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Localisation;
 
 namespace Meitou.Data.Gameplay.Construction;
 
@@ -79,6 +80,10 @@ public enum PlacementFailure : byte
     /// Engine: a code mod's placement rule refused it (docs/modding.md "Placement rules"); the text shown is the mod's.
     /// </summary>
     RefusedByMod,
+    /// <summary>
+    /// Engine: a house (<see cref="PlacementRules.IsHouse"/>) may not stand on or in another building, so every house is a property of its own (#2547).
+    /// </summary>
+    HouseOnBuilding,
 }
 
 /// <summary>
@@ -246,6 +251,15 @@ public static class PlacementRules
     static float Square(float x) => x * x;
 
     /// <summary>
+    /// Whether the building is a house: it has an interior and is no piece of a wall line (walls, their towers and gates have interiors too).
+    /// </summary>
+    public static bool IsHouse(BuildingBuildData building)
+    {
+        ArgumentNullException.ThrowIfNull(building);
+        return building.HasInterior && !building.LinksTogether;
+    }
+
+    /// <summary>
     /// Whether a ghost may stand in a level building (<b>Verified</b> by decompile, <c>FUN_1404d69c0</c>): one a player faction owns; else, for a
     /// ghost that does not create a player town, a ruin or one whose owner faction is <c>not real</c> (a building without an owner has "nofac",
     /// which is).
@@ -337,6 +351,7 @@ public static class PlacementRules
         PlacementFailure.InvalidFloor => "Invalid placing floor number.",
         PlacementFailure.NotLevel => "Ground needs to be more level.",
         PlacementFailure.NotAvailable => "That building is not available yet.",
+        PlacementFailure.HouseOnBuilding => Loc.Tr("Can't build a house on another building."),
         _ => "",
     };
 }

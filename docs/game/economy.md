@@ -446,6 +446,12 @@ sale, and the same flag selects which price is computed).
 Per-character hash map keyed by faction (`Character+0xf0`). Entry (`FUN_1405e7ee0`): `+8` amount int, `+0xc` crime bitmask
 (`1 << code`), `+0x10` claimed byte, `+0x18` double game-hour timestamp of the last raise (**Verified**: crime add, claim marker
 `FUN_140854170`, save loader `FUN_140625e60` / writer `FUN_1406262b0` agree). Save keys: [save.md](../formats/save.md).
+A bounty whose faction books none (below) is kept under a null key (**Verified**, decompile): `getActualBounty` (`FUN_140854080`) keys every lookup through
+`FUN_140852010`, so a lookup by a faction that books none, or with no faction where the local key is null (outside a town, in a town whose faction books none), reads it;
+so does the largest bounty (`getTotalBounty` `FUN_140853740`, a max over every entry, read only by the bounty panel's builders). The perceived bounty (`FUN_140853fd0`, with or
+without a looker) returns 0 for a null key, and the panel's faction rows (`FUN_1405d2da0`) and the save writer `FUN_1406262b0` skip it. So such a character shows `Bounty:`
+with the amount and no faction row, and has the entry until it expires or the game is saved and loaded. Meitou: `BountyLedger.NoFaction` (`BookedFor` reads it,
+`PerceivedAmount` does not), the key rule `CrimeSystem.KeyOf`.
 
 ### 11.2 How a bounty is gained
 
@@ -453,8 +459,8 @@ Per-character hash map keyed by faction (`Character+0xf0`). Entry (`FUN_1405e7ee
   character's **`NPC class`** (`+0x1a0 -> +0xdc`, the same read as the police test, carry-loot.md 4.3) is not 8 (BANDIT),
   5 (DIPLOMAT) or 1 (LAW_ENFORCEMENT), then the crime's amount is **added** to a ledger entry chosen by `FUN_140852010` from the given faction: a caged character's prison
   owner's, else the given faction's **`legal system`** (`+0x38`, the first FACTION `legal system` reference; **Observed**, its only reader `FUN_1407f4f40`
-  stores it there; e.g. Bounty Hunters and Medics Guild -> United Cities) when it has one, else the given faction itself when its `+0x40` flag is set (else a null key that
-  nothing reads: the flag is still set and the culprit marked recently wanted, but no bounty is kept). `FUN_140851fb0(faction)` is the same choice without the cage rule ("booking
+  stores it there; e.g. Bounty Hunters and Medics Guild -> United Cities) when it has one, else the given faction itself when its `+0x40` flag is set (else the null key of
+  [11.1](#111-ledger); no faction has booked it). `FUN_140851fb0(faction)` is the same choice without the cage rule ("booking
   faction" below). **Verified** (decompile of `FUN_140853ec0`, `FUN_140852010`, `FUN_140851fb0`, `FUN_140853e20`): every ledger read, claim and erase by a faction goes through the
   same key. Meitou: `CrimeSystem.Book` (`BountyBook.Book`; cage owner while imprisoned, `CrimeFactions.BookingOf`), every lookup through `BountyLedger.BookedFor` / `BookedAmount`, the release's erase of the releaser's and the jail's entries too (`FUN_1408539f0`).
   The given faction is the **booking police witness's** (or the police in the hit rule of 11.6), not the victim's (**Observed**: both callers pass their own faction); the crime bit is set, the timestamp is reset to now, and the "wanted" UI is refreshed. The very first crime
@@ -515,7 +521,8 @@ Per-character hash map keyed by faction (`Character+0xf0`). Entry (`FUN_1405e7ee
 - **Spawn bounties** (`FUN_14062b210`, **Observed**): every freshly made character, the player's start characters included (gated only on there being no saved state, the gate of the record's `slave`, **Verified**, [simulation](../simulation.md)): Freedom Seekers' Old Soldier (`bounty chance` 100, 20000, The Holy Nation) starts wanted. CHARACTER `bounty chance` vs an inclusive roll 0..100 (`roll < chance`);
   amount `trunc(bounty amount + 0.5*k)`, `k` an integer in `[0, 2*bounty amount fuzz]` (the fuzz only adds), for each
   `bounty factions` entry (else the faction whose string id is the literal `defaultEmpireFactionSID`, looked up by `FUN_1402e7a20`; in gamedata.base that is United Cities, **Verified** by the install's bytes), added without a crime bit (`FUN_140853e20`), under that faction's booking key
-  (`FUN_140852010`: its legal system, else itself when it books, else a null key nothing reads; argument passing read from registers, **Observed**). fcs.def: "Defaults to the
+  (`FUN_140852010`: its legal system, else itself when it books, else the null key of [11.1](#111-ledger), **Verified**: a mod's faction with neither, such as a
+  military faction with `offers bounties` false, gives its listed characters a bounty the panel shows with no faction row, #2754). fcs.def: "Defaults to the
   empire"; 117 base CHARACTER records have a chance, 64 of them no `bounty factions` (**Verified** by probe). An amount of 0 or less is booked too (`FUN_140853e20` adds and stamps the time unconditionally): the entry stays at 0, since the expiry sweep
   `FUN_1405cbb80` and "has a bounty" only consider amounts above 0 (**Verified**, decompile).
 
@@ -553,6 +560,11 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   (now, double game hours) at ledger `+0x98` and the length at ledger `+0xa0` (float): `trunc(bounty * 0.02 * prison time)` hours,
   999999 above 25000, 16 when the bounty lookup returns 0. Saved as character keys `sentence` (start, truncated int) and `psts` (length,
   float) by `FUN_1406262b0` / `FUN_140625e60`. Its one caller is the cage mode (0x6b) of `FUN_140358670`, so every carry-a-body-into-a-cage flow uses the constant (**Verified**; Meitou: arrest, bounty hunters and the town goals' cage act-out `TownDutySystem` pass `prison time`; a slave's own entry and the delivery handover are not that task). The squad factory's spawn-time caging (`FUN_140583a10` calling `FUN_140330600` / `FUN_14032e2f0` directly) never reaches `FUN_140854950` (it is the only function that does, **Verified** by a search of the whole decompile), but it writes the length itself: 9999999.0 to Character `+0x190` for every `prisoners` member it cages (the ledger is Character `+0xf0`, so `+0x188` / `+0x190` are the start and length above; the start is not written). A spawned prisoner's sentence is thus never served and shows FOREVER (**Verified**); it is no kidnap victim, so getting out is Escaping Prison. Meitou `PopulationSystem.SpawnSentence`.
+- **Kept out of the cage** (**Verified** by decompile: none of these writes ledger `+0x98` / `+0xa0`): getting in by oneself (Task_UseCage 107,
+  `FUN_140358040`, which calls the hold setter `FUN_140330600` directly), getting out (`FUN_1403554b0`), the hold clear (`FUN_140330600` with 0)
+  and the release (`FUN_1403570a0`), nor a put-in of a captive without a bounty there. So a sentence's deadline keeps running while its
+  prisoner is out, and walking from one cage into another neither restarts nor clears it; only a put-in with a bounty writes a new one.
+  Meitou: `FixtureRegistry.GetIn` (the player's Get in, a slave's own entry) sets no sentence, and no hold clear touches it.
 - **Served** when `start + length <= now` (`FUN_1405c9f00`, also false for a character with a nonzero status type, e.g. a slave);
   nothing counts down. Meitou should treat it as served. The status panel (`FUN_1405d2da0`) shows "Imprisoned, sentence time remaining: ceil(length - elapsed) hrs",
   "FOREVER" for a length >= 2000, else "Waiting to be released" (**Observed**). Bounty expiry is paused meanwhile (11.3).
@@ -633,7 +645,7 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   [carry-loot](carry-loot.md#the-status-town)). The first argument is that town's alarm manager (`Town +0x348`); a nest has none
   (`TownBase::getAlarmMgr` `FUN_140951170` returns null), so nothing is raised in a nest. The town keeps its alarms per code; one of the same code and faction is moved (position, building,
   floor), else a new one is made; only the new one sets `+0x24` = 8.0 (the merge path leaves it alone), a life in game seconds that the town update counts down (`FUN_14092bfe0`, `Town::periodicUpdate` dt), the alarm being
-  deleted below 0 whether answered or not (**Verified**). So an alarm dies 8 game s after it was created, however often it is raised again; the next raise then makes a new one. "Alarm raised" when the culprit is the player's, at most every 30 s, queued with system message 9, which closes every inventory window (`FUN_1406e5740`, **Verified**: the literal 9 in the same 30 s branch, KenshiLib 1ce4a16 `SYS_CLOSE_ALL_INVENTORIES`; [closing a trade](#trading-range)).
+  deleted below 0 whether answered or not (**Verified**). So an alarm dies 8 game s after it was created, however often it is raised again; the next raise then makes a new one. "Alarm raised" when the culprit is the player's, at most every 30 s (Meitou: per human faction, so one clan's alarm does not hold back another's), queued with system message 9, which closes every inventory window (`FUN_1406e5740`, **Verified**: the literal 9 in the same 30 s branch, KenshiLib 1ce4a16 `SYS_CLOSE_ALL_INVENTORIES`; [closing a trade](#trading-range)).
 - **Investigators**: goals 209 INVESTIGATE_ALARMS and 210 (the task's flag: only alarms of its own faction), Urgent, weight 0.1, 0-24 h, in 51
   packages of the merged load order (town and gate guards, police, shops, residents, throne rooms; **Verified** by probe). Row 209: effect
   !130 ALARMS_IN_THE_VICINITY, needs 86 atATown. Finder `FUN_14092a810(town, 0, 375, me, faction or 0)`: the nearest alarm of the

@@ -13,15 +13,24 @@ namespace Meitou.Game.Rendering.Terrain;
 public static class NormalHeight
 {
     /// <summary>
+    /// <see cref="FromNormals(byte[], int, out float, float, bool)"/> in the game's frame (the red as stored).
+    /// </summary>
+    public static byte[] FromNormals(byte[] rgba, int size, out float steepness, float tilt = 0) => FromNormals(rgba, size, out steepness, tilt, false);
+
+    /// <summary>
     /// An R8 height (rows top first) from an RGBA8 normal map of <paramref name="size"/>² texels (a power of two), and its steepness: its
     /// root-mean-square slope per texel, the height range counted as 1 (<see cref="Steepness"/>). <paramref name="tilt"/>: each frequency also times
-    /// (cycles a tile / 2)^tilt (0: none).
+    /// (cycles a tile / 2)^tilt (0: none). <paramref name="mirrorU"/>: the red is turned round first, as <see cref="NormalFrame.Fix"/> lights a map
+    /// found mirrored.
     /// </summary>
-    public static byte[] FromNormals(byte[] rgba, int size, out float steepness, float tilt = 0)
+    public static byte[] FromNormals(byte[] rgba, int size, out float steepness, float tilt, bool mirrorU)
     {
         int count = size * size;
         float[] pRe = new float[count], pIm = new float[count], qRe = new float[count], qIm = new float[count];
         SlopeSpectra(rgba, count, pRe, qRe);
+        if (mirrorU)
+            for (int i = 0; i < count; i++) pRe[i] = -pRe[i];
+
         Fft2(pRe, pIm, size, false);
         Fft2(qRe, qIm, size, false);
         var gains = BandGains(pRe, pIm, qRe, qIm, size);
@@ -43,6 +52,52 @@ public static class NormalHeight
             float z = MathF.Sqrt(MathF.Max(1 - x * x - y * y, 0.04f));
             pRe[i] = Math.Clamp(x / z, -5f, 5f);
             qRe[i] = Math.Clamp(-y / z, -5f, 5f);
+        }
+    }
+
+    /// <summary>
+    /// The share of the energy of a normal map's slope field that no height field explains (its curl part, <see cref="BandGains"/>'s split over every
+    /// frequency but the mean), 0 for an exactly integrable map. The slopes are read as <see cref="FromNormals"/> reads them (p, -q), with p turned
+    /// round when <paramref name="mirrorU"/>, from the unclamped z of the stored rgb (a map with a blue of 1 over any red and green reads flat).
+    /// </summary>
+    internal static double CurlShare(byte[] rgba, int size, bool mirrorU)
+    {
+        int count = size * size;
+        float[] pRe = new float[count], pIm = new float[count], qRe = new float[count], qIm = new float[count];
+        Slopes(rgba, count, pRe, qRe);
+        if (mirrorU)
+            for (int i = 0; i < count; i++) pRe[i] = -pRe[i];
+        Fft2(pRe, pIm, size, false);
+        Fft2(qRe, qIm, size, false);
+
+        double gradient = 0, curl = 0;
+        for (int row = 0; row < size; row++)
+        {
+            int fy = row <= size / 2 ? row : row - size;
+            for (int col = 0; col < size; col++)
+            {
+                int fx = col <= size / 2 ? col : col - size, i = row * size + col;
+                if (fx == 0 && fy == 0) continue;
+                float r = MathF.Sqrt(fx * fx + fy * fy), ux = fx / r, uy = fy / r;
+                double gRe = ux * pRe[i] + uy * qRe[i], gIm = ux * pIm[i] + uy * qIm[i];
+                double cRe = -uy * pRe[i] + ux * qRe[i], cIm = -uy * pIm[i] + ux * qIm[i];
+                gradient += gRe * gRe + gIm * gIm;
+                curl += cRe * cRe + cIm * cIm;
+            }
+        }
+        return gradient + curl > 0 ? curl / (gradient + curl) : 0;
+    }
+
+    /// <summary>
+    /// The slopes of the stored normals as read in the terrain frame (p = x / z, q = -y / z, z at least 0.05), unclamped.
+    /// </summary>
+    internal static void Slopes(byte[] rgba, int count, float[] p, float[] q)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float x = rgba[i * 4] / 127.5f - 1, y = rgba[i * 4 + 1] / 127.5f - 1, z = MathF.Max(rgba[i * 4 + 2] / 127.5f - 1, 0.05f);
+            p[i] = x / z;
+            q[i] = -y / z;
         }
     }
 
@@ -146,7 +201,7 @@ public static class NormalHeight
     /// <summary>
     /// In-place 2D FFT of a square power-of-two grid: rows, then columns (the inverse scaled by 1 / n²).
     /// </summary>
-    static void Fft2(float[] re, float[] im, int n, bool inverse)
+    internal static void Fft2(float[] re, float[] im, int n, bool inverse)
     {
         Parallel.For(0, n, row => Fft(re.AsSpan(row * n, n), im.AsSpan(row * n, n), inverse));
         Parallel.For(0, n, () => (new float[n], new float[n]), (col, _, buffers) =>

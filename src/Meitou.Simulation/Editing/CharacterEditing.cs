@@ -253,10 +253,12 @@ public static class CharacterEditing
         var look = cold.Appearance!;
         var record = data.Appearances?.Sanitize(appearance, proposedRace) ?? CharacterDraft.Copy(appearance);
 
-        // A new race at creation: a body of that race (its stats, fresh parts with the old body's limbs kept on them), its walk and footprint.
+        // A new race at creation: a body of that race (fresh parts with the old body's limbs kept on them), its walk and footprint. The stats are kept,
+        // not rolled again nor given the new race's multipliers, as the original's setRace leaves them (a custom start's levels too: #2969).
         if (proposedRace.StringId != look.Race.StringId)
         {
-            var (raceData, stats, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+            var (raceData, rolled, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+            var stats = cold.Stats ?? rolled;
             var medical = MedicalState.Create(raceData, stats.Strength);
             if (!raceData.IsRobot && cold.Medical is { } previous) medical.Hunger = previous.Hunger;
 
@@ -271,14 +273,26 @@ public static class CharacterEditing
 
         // The look: the new record wearing what the character wears now.
         var worn = cold.Inventory is { } inventory ? SavedKit.FromInventory(inventory) : [];
-        var kit = SavedKit.LoadoutOf(record, worn, data.Db, look.Loadout?.Seed ?? 0, null, cold.HiddenSlots);
+        int seed = look.Loadout?.Seed ?? 0;
+        var kit = SavedKit.LoadoutOf(record, worn, data.Db, seed, null, null);
 
         // Stumps and prosthetics stay on the edited look.
-        if (kit is not null) SavedKit.SetLimbs(kit, cold.Medical, data.Db, cold.HiddenSlots);
+        if (kit is not null) SavedKit.SetLimbs(kit, cold.Medical, data.Db, null);
         if (kit is not null && data.Appearances?.Create(cold.RecordId, kit, cold.Shaved) is { } updated)
         {
             cold.Appearance = updated;
             cold.LookEdited = true;
+
+            if (cold.HiddenSlots is { Count: > 0 } hidden
+                && SavedKit.LoadoutOf(record, worn, data.Db, seed, null, hidden) is { } ownKit)
+            {
+                SavedKit.SetLimbs(ownKit, cold.Medical, data.Db, hidden);
+                cold.OwnAppearance = data.Appearances.Create(cold.RecordId, ownKit, cold.Shaved);
+            }
+            else
+            {
+                cold.OwnAppearance = null;
+            }
         }
         else
         {

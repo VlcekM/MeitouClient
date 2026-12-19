@@ -1,43 +1,236 @@
+using Meitou.Data.Ui;
 using Meitou.Game.Host.Replica;
+using Meitou.Game.Title;
+using Meitou.Game.Ui;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The server's greeting (<c>--motd</c>, docs/replication.md "Server rules") in a message box the player closes with Ok, once the joined world shows
-/// and no other box is open. It shows once per join from the title: a lost link joined again shows it only when its text changed.
+/// The server's greeting (<c>--motd</c>, docs/replication.md "Server rules") and, on a Clans server, the Clans mode onboarding guide shown beside it
+/// in a larger two-column window (<see cref="MeitouMotdWindow"/> in the Meitou UI, <see cref="MultiplayerLayouts.Motd"/> in the Faithful UI).
+/// On a Clans server it opens automatically on the first join (even without a server MOTD) and on every subsequent join that carries an MOTD; on a
+/// Co-op server an MOTD still opens in a plain message box. Reopenable at any time on a server with <c>/motd</c>.
 /// </summary>
 sealed class MotdPrompt(PlayerInterface player)
 {
-    /// <summary>
-    /// The greeting shown since the game joined from the title: the server's address as given and the text.
-    /// </summary>
-    (string Remote, string Text)? _shown;
+    #region State
 
     /// <summary>
-    /// Once a frame: shows the connection's greeting when it is new and the game can show it.
+    /// The greeting shown since the game joined from the title: the server's address, its MOTD text, and whether it opened in Clans mode.
+    /// </summary>
+    (string Remote, string Text, bool Clans)? _shown;
+
+    /// <summary>
+    /// The MOTD text captured when the window opened (empty when the server sent no MOTD).
+    /// </summary>
+    string _motdText = "";
+
+    /// <summary>
+    /// The active slide index in <see cref="Slides"/>.
+    /// </summary>
+    int _slideIndex;
+
+    /// <summary>
+    /// Whether the Clans MOTD &amp; guide window is currently open.
+    /// </summary>
+    public bool IsOpen => player.FaithfulScreens.IsOpen(MultiplayerLayouts.MotdScreen);
+
+    /// <summary>
+    /// The server's MOTD text shown in the left pane (empty when the server set none).
+    /// </summary>
+    internal string MotdText => _motdText;
+
+    /// <summary>
+    /// The zero-based index of the slide currently shown in the right pane.
+    /// </summary>
+    internal int SlideIndex => _slideIndex;
+
+    /// <summary>
+    /// The Clans mode onboarding slides tailored to the current server's rules.
+    /// </summary>
+    internal IReadOnlyList<ClansGuideSlides.Slide> Slides =>
+        ClansGuideSlides.Build(player.HostMenu.Connection?.Latest?.Current.Rules ?? player.Session.CurrentSnapshot.Rules);
+
+    #endregion
+
+    #region Entry points
+
+    /// <summary>
+    /// Once a frame: shows the server's greeting (and Clans guide on a Clans server) when it is new and the game can show it.
     /// </summary>
     public void Poll()
     {
         if (player.HostMenu.Connection is not { } connection)
         {
-            _shown = null;
+            Forget();
             return;
         }
 
-        if (connection.Motd is not { Length: > 0 } text) return;
-        if ((connection.Remote, text) == _shown || !CanShow(connection)) return;
+        if (!CanShow(connection)) return;
 
-        _shown = (connection.Remote, text);
-        player.PlainMessageBox(Localisation.Loc.Tr("Message of the day").ToUpperInvariant(), text);
+        var snapshot = connection.Latest!.Current;
+        bool clans = snapshot.Viewer.Mode == PlayerMode.FreeClans;
+        string text = connection.Motd ?? "";
+        bool firstClans = clans && !player.MultiplayerDialog.Settings.ClansGuideSeen;
+
+        if (!firstClans && text.Length == 0) return;
+        if ((connection.Remote, text, clans) == _shown) return;
+
+        _shown = (connection.Remote, text, clans);
+        if (clans) OpenClansWindow(text);
+        else player.PlainMessageBox(Loc.Tr("Message of the day").ToUpperInvariant(), text);
     }
 
     /// <summary>
-    /// Whether the box can open now: seated in a world that shows, with the interface up and no other box open.
+    /// The game left the server: the greeting shown is forgotten (so joining again, even the same server, shows it again) and its window closed.
+    /// Called on leaving too, since the title draws no HUD and so never polls with the connection gone.
+    /// </summary>
+    public void Forget()
+    {
+        _shown = null;
+        if (IsOpen) player.FaithfulScreens.Close(MultiplayerLayouts.MotdScreen);
+    }
+
+    /// <summary>
+    /// Reopens the MOTD window on demand (from <c>/motd</c> in chat): opens the split MOTD and Clans guide window on a Clans server, or the MOTD
+    /// message box on a Co-op server. Returns false when not on a server or when a Co-op server has no MOTD.
+    /// </summary>
+    public bool OpenFromChat()
+    {
+        if (player.HostMenu.Connection is not { State: LinkState.Seated, Latest: { } latest } connection) return false;
+
+        string text = connection.Motd ?? "";
+        if (latest.Current.Viewer.Mode == PlayerMode.FreeClans)
+        {
+            OpenClansWindow(text);
+            return true;
+        }
+
+        if (text.Length == 0) return false;
+
+        player.PlainMessageBox(Loc.Tr("Message of the day").ToUpperInvariant(), text);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the active guide slide by <paramref name="delta"/> (clamped to the slide range).
+    /// </summary>
+    internal void StepSlide(int delta) => SelectSlide(_slideIndex + delta);
+
+    /// <summary>
+    /// Selects slide <paramref name="index"/> (clamped to the slide range).
+    /// </summary>
+    internal void SelectSlide(int index)
+    {
+        int count = Slides.Count;
+        if (count <= 0) return;
+
+        _slideIndex = Math.Clamp(index, 0, count - 1);
+    }
+
+    /// <summary>
+    /// Closes the Clans MOTD &amp; guide window and marks the Clans guide as seen so a server without an MOTD does not reopen it automatically.
+    /// </summary>
+    internal void Close()
+    {
+        if (!IsOpen) return;
+
+        player.FaithfulScreens.Close(MultiplayerLayouts.MotdScreen);
+        var settings = player.MultiplayerDialog.Settings;
+        if (!settings.ClansGuideSeen)
+        {
+            settings.ClansGuideSeen = true;
+            player.MultiplayerDialog.SaveSettings?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Opens the unified Clans MOTD &amp; guide window showing <paramref name="motdText"/> on the left and slide 0 on the right.
+    /// </summary>
+    void OpenClansWindow(string motdText)
+    {
+        _motdText = motdText;
+        _slideIndex = 0;
+        ClansGuideSlides.EnsureImages(player.UiTextures);
+        player.FaithfulScreens.Open(MultiplayerLayouts.MotdScreen);
+    }
+
+    /// <summary>
+    /// Whether the prompt can open now: seated in a world that shows, with the interface up and no other modal open.
     /// </summary>
     bool CanShow(ReplicaConnection connection) =>
         connection is { State: LinkState.Seated, Latest: not null }
         && player.UiVisible
         && !player.TitleOpen
+        && !player.ModalOpen
         && player.Frontend.PendingConfirmation is null;
+
+    #endregion
+
+    #region Faithful screen
+
+    /// <summary>
+    /// Binds the Faithful UI layout (<see cref="MultiplayerLayouts.Motd"/>).
+    /// </summary>
+    internal void Bind(UiBindings b)
+    {
+        ClansGuideSlides.EnsureImages(player.UiTextures);
+        var slides = Slides;
+        int index = Math.Clamp(_slideIndex, 0, Math.Max(0, slides.Count - 1));
+        var slide = slides[index];
+
+        b.Text["lbTitle"] = FrontendScreens.UpperCaption("Message of the day");
+        b.Text["lbMotdHeading"] = Loc.Tr("Message of the day");
+        b.Text["MotdText"] = _motdText.Length > 0 ? _motdText : DefaultClansWelcome();
+        b.Text["lbGuideHeading"] = Loc.Tr("Clans guide");
+        b.Text["SlideCounter"] = Loc.Tr("{1} / {2}", index + 1, slides.Count);
+        b.Text["SlideTitle"] = slide.Title;
+        b.Text["SlideDesc"] = slide.Description;
+
+        b.Properties["SlideImage"] = new Dictionary<string, string> { ["ImageTexture"] = slide.TextureKey };
+
+        BindButton(b, "PrevButton", Loc.Tr("Previous"), enabled: index > 0);
+        BindButton(b, "NextButton", Loc.Tr("Next"), enabled: index + 1 < slides.Count);
+        BindButton(b, "CloseButton", Loc.Tr("Continue"), enabled: true);
+    }
+
+    /// <summary>
+    /// Handles clicks on the Faithful MOTD &amp; guide window.
+    /// </summary>
+    internal void Action(MyGuiEvent e)
+    {
+        switch (e.Widget)
+        {
+            case "PrevButton": StepSlide(-1); break;
+            case "NextButton": StepSlide(1); break;
+            case "CloseButton": Close(); break;
+        }
+    }
+
+    /// <summary>
+    /// Fallback text shown on the left side when a Clans server has no custom <c>--motd</c>.
+    /// </summary>
+    internal static string DefaultClansWelcome() =>
+        Loc.Tr("Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions.");
+
+    /// <summary>
+    /// Enables or disables a Faithful button and writes its caption.
+    /// </summary>
+    static void BindButton(UiBindings b, string widget, string caption, bool enabled)
+    {
+        b.Text[widget] = caption;
+        if (enabled)
+        {
+            b.Disabled.Remove(widget);
+            b.Actions[widget] = widget;
+        }
+        else
+        {
+            b.Disabled.Add(widget);
+        }
+    }
+
+    #endregion
 }

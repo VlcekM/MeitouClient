@@ -7,8 +7,8 @@ namespace Meitou.Simulation.Trading;
 
 /// <summary>
 /// A register of tracked item copies: each carries its id under an item mark (<see cref="ItemTags"/>) and the register keeps what it tracks it
-/// for by id, saved by its owner. The lost blueprint recovery (<see cref="LootRecovery"/>) and the Meitou limit (<see cref="MeitouLimit"/>)
-/// each keep one; <see cref="ItemsGone"/> tells both of items that leave the world.
+/// for by id, saved by its owner. The lost blueprint recovery (<see cref="LootRecovery"/>) keeps one; <see cref="ItemsGone"/> tells it of items
+/// that leave the world.
 /// </summary>
 sealed class CopyRegister<T>(string mark, Action<T>? forgotten = null) : ICopyRegister
 {

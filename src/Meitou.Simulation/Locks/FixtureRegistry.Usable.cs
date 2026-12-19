@@ -98,6 +98,18 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Whether <see cref="TownCandidates"/> for <paramref name="carrier"/> at <paramref name="at"/> would write nothing: its towns are registered and
+    /// the usable data is set, so the call is a pure read (a server's look round asks before a worker makes it).
+    /// </summary>
+    internal bool CandidateTownsRegistered(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    {
+        if (_usableData is null) return false;
+
+        var (town, home) = CandidateTowns(world, data, carrier, at);
+        return (town.Site < 0 || IsRegistered(town.Site)) && (home.Site < 0 || IsRegistered(home.Site));
+    }
+
+    /// <summary>
     /// The towns of <see cref="TownCandidates"/>: the character's status town, else its faction's nearest; and its squad's home town when that
     /// differs (none: <see cref="CampaignTown.None"/>).
     /// </summary>
@@ -223,10 +235,10 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// <see cref="CanUse(World, CharacterCold, int, Fixture?)"/> for a player's standalone building <paramref name="site"/>; <b>Engine</b>: also one
-    /// marked for public use (<see cref="Construction.BuildSite.PublicUse"/>), whatever the carrier's faction.
+    /// whose <see cref="Construction.BuildSite.UseAccess"/> permits <paramref name="carrier"/>'s faction.
     /// </summary>
     public bool CanUse(World world, CharacterCold carrier, Construction.BuildSite site) =>
-        site.PublicUse || CanUse(world, carrier, site.Owner, (Fixture?)null);
+        world.Players.MayUse(carrier, site) || CanUse(world, carrier, site.Owner, (Fixture?)null);
 
     /// <summary>
     /// A building <see cref="CanUse(World, CharacterCold, int, UsedBuilding?)"/> tests: its town, its site (-1: none), the building it stands in or

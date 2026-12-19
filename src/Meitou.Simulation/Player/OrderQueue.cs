@@ -24,6 +24,12 @@ public abstract record OrderCommand : SimCommand
     /// (<see cref="OrderEntry.AtBuilding"/>); false for the other ways of giving it.
     /// </summary>
     public bool Clicked { get; init; }
+
+    /// <summary>
+    /// Optional client routes for the server to validate. Only the hub's command message carries them.
+    /// </summary>
+    [Replication.WireIgnore]
+    internal IReadOnlyDictionary<CharacterId, byte[]>? Routes { get; init; }
 }
 
 /// <summary>
@@ -381,6 +387,10 @@ public static class PlayerOrders
             Settle(world, slot);
         }
 
+        if (order.MoveRoute is null && world.SystemOf<MovementSystem>() is { } movement
+            && movement.TakeIncomingRoute(world.Characters.IdOf(slot)) is { } incoming)
+            order.MoveRoute = incoming;
+
         q.Add(order);
         SetCentre(world, cold, order);
         DecisionSystem.Replan(cold);   // addOrder replans at once: the order's own start below, the fall-through at the decision step
@@ -511,6 +521,7 @@ public static class PlayerOrders
     public static OrderCheck CanRun(World world, int slot, OrderEntry order)
     {
         if (Factions.ClanShield.Refusal(world, slot, order) is { } shielded) return shielded;
+        if (world.Players.BossClaims.Refusal(world, slot, order) is { } claimed) return claimed;
         if (Factions.Leadership.Refusal(world, slot, order) is { } unled) return unled;
 
         var cold = world.Characters.Cold(slot)!;
@@ -546,13 +557,25 @@ public static class PlayerOrders
     public static bool Runs(World world, int slot, OrderEntry order)
     {
         if (!order.Started) return false;
-        var table = world.Characters;
-        var cold = table.Cold(slot)!;
-        var task = (CharacterTask)table.Next[slot].Task;
+        var cold = world.Characters.Cold(slot)!;
+        var task = (CharacterTask)world.Characters.Next[slot].Task;
         bool between = order.Owner is IOrderSteps steps && steps.Between(world, slot, order);
-        if (cold.Running is not { Source: TaskSource.Order } run || !run.Runs(task) || order.IsMove && !cold.OrderMove) return between;
+        if (!ActsOut(world, slot, order)) return between;
 
         return world.Tasks.Of(cold, task) is not { } handler || !handler.Done(world, slot, task) || between;
+    }
+
+    /// <summary>
+    /// Whether the character's task is the started order's act-out: its provenance is an order's that runs the task (a move also needs
+    /// <see cref="CharacterCold.OrderMove"/>), whether or not the row's handler calls it done. The one way to ask that; never test
+    /// <see cref="CharacterCold.Running"/> against the task by hand. A pure read.
+    /// </summary>
+    internal static bool ActsOut(World world, int slot, OrderEntry order)
+    {
+        var cold = world.Characters.Cold(slot)!;
+        var task = (CharacterTask)world.Characters.Next[slot].Task;
+
+        return order.Started && cold.Running is { Source: TaskSource.Order } run && run.Runs(task) && !(order.IsMove && !cold.OrderMove);
     }
 
     /// <summary>
@@ -623,6 +646,12 @@ public static class PlayerOrders
             front.Started = true;
             Plan(world, slot, front);
             front.Owner.Start(world, slot, front);
+            if (front.MoveRoute is { } route)
+            {
+                if ((world.Characters.Next[slot].Flags & (ushort)MoveFlags.NeedPath) != 0)
+                    world.Characters.Cold(slot)!.MoveRoute = route;
+                front.MoveRoute = null;
+            }
             if (q.Front != front || Runs(world, slot, front)) return check;
             q.PopFront();
         }
@@ -650,6 +679,8 @@ public static class PlayerOrders
         next.Planned = null;
         n.Goal = new Vector2(next.Point.X, next.Point.Z);
         (cold.GoalHeight, cold.GoalHeightAt) = (next.Point.Y, n.Goal);   // its clicked height picks the floor (the first move also snaps its point to the floor, MovementSystem.GoToFloor)
+        cold.MoveRoute = next.MoveRoute;
+        next.MoveRoute = null;
         n.Flags |= (ushort)MoveFlags.NeedPath;
         return true;
     }

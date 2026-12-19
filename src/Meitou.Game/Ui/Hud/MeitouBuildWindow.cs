@@ -1973,24 +1973,15 @@ internal sealed class MeitouBuildWindow
     #region Icon & Drawing Helpers
 
     /// <summary>
-    /// Draws a building or furniture icon inside <paramref name="r"/> using <see cref="UiPainter.TryGetIconSampled"/>.
+    /// Draws a building or furniture icon inside <paramref name="r"/> using <see cref="MeitouPanelHelpers.TryDrawBuildingIcon"/>.
     /// </summary>
     static void DrawBuildingIcon(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s)
     {
-        if (player.Build.Services is not { } host || player.UiTextures is not { } textures) return;
+        if (player.Build.Services is null || player.UiTextures is null) return;
+        if (MeitouPanelHelpers.TryDrawBuildingIcon(canvas, player, building.Id, r, radius: 4f * s)) return;
 
-        string? file = host.IconFile(building.Id);
-        string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(building.Id) : null;
-        if (textures.TryGetIconSampled(file, rendered) is { } tex)
-        {
-            var fit = FitAspect(r, tex.Width, tex.Height);
-            canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 4f * s, flipV: tex.FlipV);
-        }
-        else
-        {
-            // Subtle recessed placeholder while async decode or offscreen render finishes.
-            canvas.Renderer.Rect(r, canvas.Tokens.WellFill, 4f * s, canvas.Tokens.PlateRimSoft, 0.8f * s);
-        }
+        // Subtle recessed placeholder while async decode or offscreen render finishes.
+        canvas.Renderer.Rect(r, canvas.Tokens.WellFill, 4f * s, canvas.Tokens.PlateRimSoft, 0.8f * s);
     }
 
     /// <summary>

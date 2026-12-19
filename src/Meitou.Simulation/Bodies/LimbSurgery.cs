@@ -1,6 +1,4 @@
-using System.Numerics;
 using Meitou.Data.Gameplay.Bodies;
-using Meitou.Simulation.Ai;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Population;
 
@@ -85,7 +83,7 @@ public static class LimbSurgery
         var xp = how.Experience ? new XpService(data.Bodies.Constants, data.BodyOptions) : null;
         foreach (var e in events)
         {
-            if (e.Kind == MedicalEventKind.KnockedOut) PutDown(table, slot);
+            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut) BodySystem.PutDown(table, slot, cold);
             else if (e.Kind == MedicalEventKind.PartSevered)
                 LimbCut.Apply(world, slot, cold, medical, e, xp, how.DropLimb);
         }
@@ -152,14 +150,5 @@ public static class LimbSurgery
             if (medical.Parts[i].Template.LimbSlot == limbSlot) return i;
 
         return -1;
-    }
-
-    /// <summary>
-    /// Stops a character a lost leg knocked out: off its seat or machine, not moving.
-    /// </summary>
-    static void PutDown(CharacterTable table, int slot)
-    {
-        TaskStart.Stand(table, slot);
-        table.Next[slot].Velocity = Vector3.Zero;
     }
 }

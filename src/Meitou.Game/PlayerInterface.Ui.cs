@@ -192,6 +192,11 @@ sealed partial class PlayerInterface
     static readonly string[] RosterNameKeys = [.. Enumerable.Range(0, 8).Select(i => $"squad.{i}.name")];
 
     /// <summary>
+    /// The character editor's screen id.
+    /// </summary>
+    internal const string EditorScreen = "editor";
+
+    /// <summary>
     /// The original layouts the faithful mode opens as screens: id, layout file, modal.
     /// </summary>
     internal static readonly (string Id, string File, bool Modal)[] FaithfulScreenFiles =
@@ -277,6 +282,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen, Multiplayer.MultiplayerLayouts.Dialog(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
         FaithfulScreens.Register(ExchangeWindow.ScreenId, ExchangeWindow.Layout(), modal: false);
         FaithfulScreens.Register(Building.ShopSignPicker.ScreenId, Multiplayer.MultiplayerLayouts.ShopSignPicker(), modal: false);
         FeedbackPanel.ButtonLayout = MyGuiTemplates.Expand(FeedbackPanel.FeedbackButtonLayout(), UiResources);
@@ -687,17 +693,26 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
+    /// The character the editor shows, as <paramref name="snapshot"/> has it; null with the editor closed or for one not in the world (a new
+    /// game's recruits before they start).
+    /// </summary>
+    internal static CharacterSnapshot? EditedCharacter(WorldSnapshot snapshot, CharacterId? editing) =>
+        editing is { } id ? snapshot.Characters.FirstOrDefault(c => c.Id == id) : null;
+
+    /// <summary>
     /// Whether a screen of <paramref name="kind"/> shows a character's item cells.
     /// </summary>
     static bool IsItemWindow(string kind) => kind is "inventory" or "bag" or "limbs" or "loot" or "loot-bag";
 
     /// <summary>
-    /// The character <paramref name="screen"/> shows: a character window's own, the NPC talked to, else the selected (the HUD's lead without one).
+    /// The character <paramref name="screen"/> shows: a character window's own, the NPC talked to, the character editor's current one, else the
+    /// selected (the HUD's lead without one).
     /// </summary>
     CharacterSnapshot? ScreenCharacter(string screen, string kind, WorldSnapshot snapshot)
     {
         if (IsItemWindow(kind)) return InventoryWindows.WindowCharacter(screen);
         if (kind == "dialogue") return snapshot.Conversation is { } talk ? snapshot.Characters.FirstOrDefault(c => c.Id == talk.Npc) : null;
+        if (kind == EditorScreen) return EditedCharacter(snapshot, CharacterEditor.EditorFocus?.Character);
 
         var selected = Selected().FirstOrDefault();
         return kind == UiScreens.Hud ? selected ?? Lead() : selected;
@@ -803,6 +818,17 @@ sealed partial class PlayerInterface
     /// Whether any interface extension changes right-click menu rows.
     /// </summary>
     internal bool HasModMenuRows => _uiHost.HasMenuRowOverrides;
+
+    /// <summary>
+    /// The interface extensions' changes to one character's overhead name tag (<see cref="UiHost.NameTagOverride"/>); null without such an
+    /// extension or a change.
+    /// </summary>
+    internal UiNameTagOverride? ModNameTag(in UiNameTagContext context) => _uiHost.HasNameTagOverrides ? _uiHost.NameTagOverride(in context) : null;
+
+    /// <summary>
+    /// Whether any interface extension changes overhead character name tags.
+    /// </summary>
+    internal bool HasModNameTags => _uiHost.HasNameTagOverrides;
 
     /// <summary>
     /// Hands a world map input to the interface extensions (<see cref="UiHost.MapInput"/>); false without such an extension.
@@ -1196,7 +1222,7 @@ sealed partial class PlayerInterface
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen);
+            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1333,7 +1359,8 @@ sealed partial class PlayerInterface
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or ExchangeWindow.ScreenId or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
-                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen or Building.ShopSignPicker.ScreenId
+                or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
+                or Multiplayer.MultiplayerLayouts.MotdScreen or Building.ShopSignPicker.ScreenId
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
@@ -1394,6 +1421,7 @@ sealed partial class PlayerInterface
         if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
         if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
         if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
+        if (!NativeMeitouHud && hud) CarryOffers.AddBanner(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1424,6 +1452,7 @@ sealed partial class PlayerInterface
         DamageFloaters.AddFloaters(_dialogLayer);
         SpeechBubbles.AddSpeech(_dialogLayer);
         if (!NativeMeitouHud && !Chat.Typing) ChatPanel.Add(_dialogLayer);
+        if (!NativeMeitouHud) VoicePanel.Add(_dialogLayer);
 
         _nameTagLayer.AddRange(_dialogLayer);
         _underHudLayer.Clear();
@@ -1570,6 +1599,7 @@ sealed partial class PlayerInterface
         if (SquadWindows.SquadTabClick(c)) return;
         if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
         if (!NativeMeitouHud && Exchange.TryClickBanner(c)) return;
+        if (!NativeMeitouHud && CarryOffers.TryClickBanner(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
             ToggleOverviewTab(c);
@@ -1749,6 +1779,7 @@ sealed partial class PlayerInterface
             BuildingSelection.BuildingAction(action, argument);
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
+        else if (action == "job-reach") OrdersPanel.CycleJobReach(argument);
         else if (action.StartsWith("order.", StringComparison.Ordinal) && Enum.TryParse(action[6..], out CharacterOrders order))
             Say(new OrdersCommand(SelectedIds(), order) { Tick = Session.CommandTick });
         else if (action.StartsWith("runspeed.", StringComparison.Ordinal))
@@ -1846,6 +1877,7 @@ sealed partial class PlayerInterface
     void DrawGameUi(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
         IReadOnlyList<UiControl> controls = ArrangeUi();
+        TacticalPings.UpdateAudio(Session.CurrentSnapshot);
         if (_cameraGrid) DrawCameraGrid(overlay, width, height);
 
         // The same text size as the main call below: the painter's recordings are kept only while it stays the same.
@@ -1858,6 +1890,7 @@ sealed partial class PlayerInterface
             pass?.Flush();
 
             HudComposer!.BeginGameFrame(width, height, UiTextures);
+            HudComposer.DrawWorldPings(this, width, height);
             if (_underHudLayer.Count > 0)
             {
                 HudComposer.DrawControlSlice(this, null, width, height, _underHudLayer, Mouse, SpeedButtonAction,
@@ -1882,11 +1915,15 @@ sealed partial class PlayerInterface
         }
         else
         {
+            // Queued before the painter, which draws what the overlay holds first: the pings go under the interface.
+            TacticalPings.DrawFaithfulWorld(overlay, width, height);
             if (_underHudLayer.Count > 0)
                 UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
             if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
                 controls = [.. controls, .. bar.Controls(UiResources, width, height)];
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            TacticalPings.DrawFaithfulMenu(overlay);
+            overlay.Flush(width, height, null, pass);
         }
     }
 
@@ -1930,15 +1967,15 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// With the interface hidden (F7, <c>hud hide</c>) only the speech bubbles are drawn, so a filmed clean picture keeps the <c>say</c> commentary,
-    /// and the mod overlay nodes that ask to be (<see cref="UiNode.ShowWithHudHidden"/>).
+    /// Draws what stays visible with the interface hidden (F7, <c>hud hide</c>): mod overlay nodes that ask for it
+    /// (<see cref="UiNode.ShowWithHudHidden"/>), and speech bubbles when <paramref name="speech"/> is set (photo mode's Dialogue row).
     /// </summary>
-    public void DrawSpeechOnly(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null)
+    public void DrawSpeechOnly(DebugOverlay overlay, int width, int height, DebugOverlay.OverlayPass? pass = null, bool speech = false)
     {
         Width = width;
         Height = height;
         var controls = new List<UiControl>();
-        SpeechBubbles.AddSpeech(controls);
+        if (speech) SpeechBubbles.AddSpeech(controls);
         controls.AddRange(_uiHost.ArrangeHudHidden(UiMode, width, height));
         if (controls.Count == 0) return;
 
@@ -2100,6 +2137,12 @@ sealed partial class PlayerInterface
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.KeyDown(key, ctrl, shift))
             return true;
+
+        if (Motd.IsOpen && key is Key.Left or Key.Right)
+        {
+            Motd.StepSlide(key == Key.Right ? 1 : -1);
+            return true;
+        }
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
         if (ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
@@ -2178,6 +2221,13 @@ sealed partial class PlayerInterface
         {
             if (UiMode == UiMode.Meitou && OpenOptions is not null) OpenOptions();
             else FaithfulScreens.Open("menu");
+            UpdateMenuPause();
+            return true;
+        }
+
+        if (Motd.IsOpen)
+        {
+            Motd.Close();
             UpdateMenuPause();
             return true;
         }

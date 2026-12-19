@@ -3,27 +3,63 @@ using System.Globalization;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// Where a screenshot goes (docs/game/ui-input.md "Screenshots", the frame-end callback <c>FUN_14082b6e0</c>, <b>Verified</b>):
-/// <c>_screens/screenshot_&lt;n&gt;.&lt;format&gt;</c> in the install folder, <c>n</c> one more than the <c>count</c> of <c>screens.cfg</c> (a
-/// <c>key=value</c> file, the count is written back), always PNG (a deliberate departure: the original also writes the <c>format</c> key's bmp or
-/// jpg).
+/// Where a screenshot goes (docs/game/ui-input.md "Screenshots"): a timestamped PNG in the OS pictures folder's <c>Meitou</c> subfolder
+/// (<see cref="PicturesFolder"/>) where the OS provides one, falling back to the original's <c>_screens/screenshot_&lt;n&gt;.png</c> in the install
+/// folder with <c>screens.cfg</c>'s <c>count</c> raised. Always PNG (a deliberate departure: the original also writes <c>screens.cfg</c>'s
+/// <c>format</c> key as bmp or jpg).
 /// </summary>
 static class GameScreenshots
 {
     /// <summary>
-    /// The <c>key=value</c> file in the install folder that holds the screenshot <c>count</c>.
+    /// The <c>key=value</c> file in the install folder that holds the screenshot <c>count</c> and <c>multiplier</c>.
     /// </summary>
     public const string ConfigFile = "screens.cfg";
+
     /// <summary>
-    /// The folder in the install the screenshots go to.
+    /// The fallback folder in the install when the OS provides no pictures folder.
     /// </summary>
     public const string Folder = "_screens";
 
     /// <summary>
-    /// The next screenshot's path; the count in <paramref name="root"/>'s <c>screens.cfg</c> is raised (the original saves it before the picture is
-    /// taken).
+    /// The OS pictures folder's <c>Meitou</c> subfolder (<c>Pictures/Meitou</c>, or <c>XDG_PICTURES_DIR/Meitou</c> on Linux); null where the OS
+    /// gives neither a pictures folder nor a user profile.
     /// </summary>
-    public static string Next(string root)
+    public static string? PicturesFolder()
+    {
+        string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        if (pictures.Length == 0)
+        {
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (home.Length == 0) return null;
+
+            pictures = Path.Combine(home, "Pictures");
+        }
+
+        return Path.Combine(pictures, "Meitou");
+    }
+
+    /// <summary>
+    /// A timestamped PNG path in <paramref name="folder"/> (<c>Meitou yyyy-MM-dd HH-mm-ss.png</c>); a second picture within the same second takes
+    /// <c> (2)</c>, <c> (3)</c>... rather than replacing the first.
+    /// </summary>
+    public static string TimestampedPath(string folder)
+    {
+        string stamp = $"Meitou {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
+        string path = Path.Combine(folder, stamp + ".png");
+        for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"{stamp} ({n}).png");
+        return path;
+    }
+
+    /// <summary>
+    /// The next screenshot's path: a timestamped PNG in <see cref="PicturesFolder"/> where applicable, otherwise <c>_screens/screenshot_&lt;n&gt;.png</c>
+    /// in <paramref name="root"/> with <c>screens.cfg</c>'s <c>count</c> raised.
+    /// </summary>
+    public static string Next(string root) => PicturesFolder() is { } folder ? TimestampedPath(folder) : NextInInstall(root);
+
+    /// <summary>
+    /// The fallback path in <paramref name="root"/>'s <c>_screens</c> folder; the count in <c>screens.cfg</c> is raised (as the original does).
+    /// </summary>
+    static string NextInInstall(string root)
     {
         string config = Path.Combine(root, ConfigFile);
         var lines = File.Exists(config) ? File.ReadAllLines(config).ToList() : [];

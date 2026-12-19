@@ -161,7 +161,13 @@ public struct AnimationEventCursor
     /// Fires, through <paramref name="fire"/>, the events passed between the last fraction and <paramref name="fraction"/> (those left from the pass
     /// before first when the clip looped); keeps only the fraction while not <paramref name="enabled"/>.
     /// </summary>
-    public void Update<T>(T[] events, float fraction, bool enabled, Action<T> fire) where T : IAnimationEvent
+    public void Update<T>(T[] events, float fraction, bool enabled, Action<T> fire) where T : IAnimationEvent =>
+        Update(events, fraction, enabled, fire, static (cb, ev) => cb(ev));
+
+    /// <summary>
+    /// Allocation-free overload of <see cref="Update{T}(T[], float, bool, Action{T})"/> that forwards <paramref name="state"/> to a static callback.
+    /// </summary>
+    public void Update<T, TState>(T[] events, float fraction, bool enabled, TState state, Action<TState, T> fire) where T : IAnimationEvent
     {
         if (events.Length == 0 || fraction == Last) return;
         bool wrapped = fraction < Last;
@@ -175,7 +181,7 @@ public struct AnimationEventCursor
         while (Next < events.Length)
         {
             if (!wrapped && fraction < events[Next].Fraction) return;
-            fire(events[Next]);
+            fire(state, events[Next]);
             Next++;
             if (wrapped && Next == events.Length)
             {

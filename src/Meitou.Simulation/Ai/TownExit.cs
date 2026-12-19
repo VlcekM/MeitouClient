@@ -48,6 +48,16 @@ public static class TownExit
     [ThreadStatic] static Dictionary<string, bool>? s_playerGates;
 
     /// <summary>
+    /// Cached standing player gate buildings grouped by player town number for a world and <see cref="BuildingRegistry.Revision"/>.
+    /// </summary>
+    sealed record PlayerGateCache(World World, long Revision, Dictionary<int, BuildSite[]> ByTown);
+
+    /// <summary>
+    /// Last built <see cref="PlayerGateCache"/>, replaced atomically when the world or building revision changes.
+    /// </summary>
+    static volatile PlayerGateCache? s_playerGateCache;
+
+    /// <summary>
     /// The database <see cref="s_gates"/> holds records of.
     /// </summary>
     [ThreadStatic] static GameDatabase? s_gatesOf;
@@ -254,21 +264,57 @@ public static class TownExit
     }
 
     /// <summary>
-    /// <see cref="NearGate"/> for a player town.
+    /// Ensures the player-gate cache for <paramref name="world"/> is built on the tick thread before parallel status-town jobs read it.
     /// </summary>
-    static bool NearPlayerGate(World world, PopulationData data, IGateRegions? regions, int playerTown, Vector3 at)
+    internal static void WarmPlayerGates(World world, PopulationData data) => PlayerGatesOf(world, data);
+
+    /// <summary>
+    /// The standing player gate sites of <paramref name="world"/> by town number, rebuilt when <see cref="BuildingRegistry.Revision"/> changes.
+    /// </summary>
+    static Dictionary<int, BuildSite[]> PlayerGatesOf(World world, PopulationData data)
     {
-        BuildSite? best = null;
-        float bestD = float.MaxValue;
+        long revision = world.Buildings.Revision;
+        var cached = s_playerGateCache;
+        if (cached is not null && ReferenceEquals(cached.World, world) && cached.Revision == revision) return cached.ByTown;
+
+        Dictionary<int, List<BuildSite>>? lists = null;
         var sites = world.Buildings.All;
         for (int i = 0; i < sites.Count; i++)
         {
             var site = sites[i];
-            if (site.Town != playerTown || site.Destroyed) continue;
+            if (site.Town == 0 || site.Destroyed || !IsPlayerGate(data.Db, site.Record)) continue;
 
-            // Cheapest first: this runs for every character outside the towns, every tick, over every player building.
+            lists ??= [];
+            if (!lists.TryGetValue(site.Town, out var list)) lists[site.Town] = list = [];
+            list.Add(site);
+        }
+
+        var byTown = lists is null ? new Dictionary<int, BuildSite[]>() : new Dictionary<int, BuildSite[]>(lists.Count);
+        if (lists is not null)
+        {
+            foreach (var (town, list) in lists) byTown[town] = [.. list];
+        }
+
+        s_playerGateCache = new PlayerGateCache(world, revision, byTown);
+        return byTown;
+    }
+
+    /// <summary>
+    /// <see cref="NearGate"/> for a player town.
+    /// </summary>
+    static bool NearPlayerGate(World world, PopulationData data, IGateRegions? regions, int playerTown, Vector3 at)
+    {
+        if (!PlayerGatesOf(world, data).TryGetValue(playerTown, out var gates)) return false;
+
+        BuildSite? best = null;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < gates.Length; i++)
+        {
+            var site = gates[i];
+            if (site.Destroyed) continue;
+
             float d = Vector3.DistanceSquared(site.Position, at);
-            if (d < bestD && IsPlayerGate(data.Db, site.Record)) (best, bestD) = (site, d);
+            if (d < bestD) (best, bestD) = (site, d);
         }
 
         if (best is null) return false;

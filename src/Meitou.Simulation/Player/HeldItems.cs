@@ -99,12 +99,50 @@ sealed class HeldItems(PopulationData? data)
         root.Items.Contains(item) ? root : root.Backpack?.Contents is { } bag && bag.Items.Contains(item) ? bag : null;
 
     /// <summary>
-    /// Whether <paramref name="item"/> is the one the window's token names (its record, cell, quantity and quality, and with
-    /// <paramref name="section"/> its section).
+    /// Whether <paramref name="item"/> is the one the window's token names (its record, cell, quantity and optionally section and quality).
     /// </summary>
-    internal static bool Matches(ItemInstance? item, InventoryItemToken t, bool section = true) => item is not null && item.Record == t.Record
+    internal static bool Matches(ItemInstance? item, InventoryItemToken t, bool section = true, bool checkQuality = true) =>
+        item is not null && item.Record == t.Record
         && (!section || item.Section == t.Section)
-        && item.X == t.X && item.Y == t.Y && item.Quantity == t.Quantity && item.Quality == t.Quality;
+        && item.X == t.X && item.Y == t.Y && item.Quantity == t.Quantity && (!checkQuality || item.Quality == t.Quality);
+
+    /// <summary>
+    /// The item in <paramref name="items"/> matching <paramref name="t"/>: checks <see cref="InventoryItemToken.Index"/> first, then scans for a
+    /// matching item so back-to-back moves in multiplayer do not drop when an earlier removal shifts list indices.
+    /// </summary>
+    internal static ItemInstance? Find(IEnumerable<ItemInstance> items, InventoryItemToken t, bool section = true, bool checkMarks = false,
+        bool checkQuality = true)
+    {
+        if (items is IList<ItemInstance> list)
+        {
+            if ((uint)t.Index < (uint)list.Count && MatchesToken(list[t.Index], t, section, checkMarks, checkQuality)) return list[t.Index];
+            for (int i = 0; i < list.Count; i++)
+                if (MatchesToken(list[i], t, section, checkMarks, checkQuality)) return list[i];
+
+            return null;
+        }
+
+        ItemInstance? fallback = null;
+        int index = 0;
+        foreach (var item in items)
+        {
+            if (MatchesToken(item, t, section, checkMarks, checkQuality))
+            {
+                if (index == t.Index) return item;
+                fallback ??= item;
+            }
+
+            index++;
+        }
+
+        return fallback;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> matches <paramref name="t"/>, optionally checking section, mod tags and quality.
+    /// </summary>
+    static bool MatchesToken(ItemInstance? item, InventoryItemToken t, bool section, bool checkMarks, bool checkQuality) =>
+        Matches(item, t, section, checkQuality) && (!checkMarks || t.MarksOf(item!));
 
     /// <summary>
     /// <paramref name="units"/> of <paramref name="item"/>: the item itself when that is all of it, else a split-off copy of full units (the stack
@@ -167,8 +205,6 @@ sealed class HeldItems(PopulationData? data)
         if (seat.Held is not null || data is null) return;
         if (DebugGiveItem.Make(data, hold.Record, Math.Max(1, hold.Quantity), hold.Quality, hold.Exact) is not { } made) return;
 
-        world.MeitouLimit.Admit(world, made);
-
         seat.Held = new HeldItem { Item = made, From = ItemOwner.Nowhere, Section = "", Actor = hold.Actor };
     }
 
@@ -209,8 +245,8 @@ sealed class HeldItems(PopulationData? data)
     {
         var t = lift.Item;
         if (CharacterWindow(world, seat, lift.From.Character, lift.Actor, out var cold) is not { } root) return;
-        var item = root.All().ElementAtOrDefault(t.Index);
-        if (!Matches(item, t) || !(InventoryCommands.IsMovableSection(item!.Section) || InventoryCommands.IsLimbSection(item.Section))
+        var item = Find(root.All(), t);
+        if (item is null || !(InventoryCommands.IsMovableSection(item.Section) || InventoryCommands.IsLimbSection(item.Section))
                 || HolderOf(root, item) is not { } holder)
             return;
         if (item.LockedOn)
@@ -240,10 +276,10 @@ sealed class HeldItems(PopulationData? data)
         var t = lift.Item;
         if (world.SystemOf<Trading.TradeSystem>()?.OpenStock(world, seat, out var buyer) is not { } stock || buyer != lift.Actor)
             return;
-        var item = stock.All().ElementAtOrDefault(t.Index);
-        if (!Matches(item, t) || HolderOf(stock, item!) is not { } holder) return;
-        if (Trading.BlueprintReading.Refuses(world, item!, seat.Faction)) return;
-        Hold(seat, lift, Split(holder, item!, lift.Count), stock, item!.Section, item.X, item.Y);
+        var item = Find(stock.All(), t);
+        if (item is null || HolderOf(stock, item) is not { } holder) return;
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
+        Hold(seat, lift, Split(holder, item, lift.Count), stock, item.Section, item.X, item.Y);
     }
 
     /// <summary>
@@ -263,8 +299,8 @@ sealed class HeldItems(PopulationData? data)
         {
             if (opener is null || seat.OpenContainer != site) return;
             var grid = container.Contents!;
-            var item = grid.Items.ElementAtOrDefault(t.Index);
-            if (!Matches(item, t, section: false) || ContainerSections.Find(world, site, item!.Section) is not null) return;
+            var item = Find(grid.Items, t, section: false);
+            if (item is null || ContainerSections.Find(world, site, item.Section) is not null) return;
             if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
             if (ContainerSections.GridRefusal(world, site, container, item, lift.Actor, StorageUse.Take) is { } kept)
             {
@@ -288,16 +324,16 @@ sealed class HeldItems(PopulationData? data)
     static void LiftFromSection(World world, PlayerSeat seat, LiftItem lift, ContainerSpot spot)
     {
         var t = lift.Item;
-        var item = spot.Grid.Items.ElementAtOrDefault(t.Index);
-        if (!Matches(item, t) || !ContainerSections.Reached(world, spot, lift.Actor)) return;
-        if (Trading.BlueprintReading.Refuses(world, item!, seat.Faction)) return;
-        if (ContainerSections.TakeRefusal(world, spot, item!, lift.Actor) is { } refusal)
+        var item = Find(spot.Grid.Items, t);
+        if (item is null || !ContainerSections.Reached(world, spot, lift.Actor)) return;
+        if (Trading.BlueprintReading.Refuses(world, item, seat.Faction)) return;
+        if (ContainerSections.TakeRefusal(world, spot, item, lift.Actor) is { } refusal)
         {
             if (refusal.Length > 0) world.Post(seat.Faction, refusal);
             return;
         }
 
-        Hold(seat, lift, Split(spot.Grid, item!, lift.Count), spot.Grid, t.Section, item!.X, item.Y);
+        Hold(seat, lift, Split(spot.Grid, item, lift.Count), spot.Grid, t.Section, item.X, item.Y);
         world.Machines.Touch();
     }
 
@@ -321,8 +357,8 @@ sealed class HeldItems(PopulationData? data)
         var t = lift.Item;
         if (t.Section == "main")
         {
-            if (m.Storage is not { } storage || m.Closed || storage.Items.ElementAtOrDefault(t.Index) is not { } item
-                    || !Matches(item, t, section: false) || Trading.BlueprintReading.Refuses(world, item, seat.Faction))
+            if (m.Storage is not { } storage || m.Closed || Find(storage.Items, t, section: false) is not { } item
+                    || Trading.BlueprintReading.Refuses(world, item, seat.Faction))
                 return;
             Hold(seat, lift, Split(storage, item, lift.Count), storage, "main", item.X, item.Y);
         }
@@ -951,7 +987,7 @@ sealed class HeldItems(PopulationData? data)
     static bool Reaches(World world, PlayerSeat seat, HeldItem held, int s)
     {
         if (held.From.Holder == ItemHolder.Nowhere) return true;
-        if (DropSpot(world, held) is not var (from, _)) return false;
+        if (Beside(world, held) is not var (from, _)) return false;
 
         var at = world.Characters.Next[s].Position;
         float reach = HeldItemTheft.FromPlayerWindow(world, seat, held) ? GiveRange : StealRange;
@@ -964,8 +1000,8 @@ sealed class HeldItems(PopulationData? data)
     /// <summary>
     /// Drops the held item on the ground (<c>FUN_1407136a0</c>): out of the player's own windows (a character of the player's faction, a machine, a
     /// container of the player's faction), and with <see cref="World.DropFromLoot"/> (Meitou) out of an open character loot window too
-    /// (<see cref="DropLoot"/>); otherwise it goes back, as the game sends back anything from a non-player window. It lands at the feet of its
-    /// window's character (else of its holder), a little ahead (engine choice), turned at random.
+    /// (<see cref="DropLoot"/>); otherwise it goes back, as the game sends back anything from a non-player window. It lands where
+    /// <see cref="DropSpot"/> says, turned at random.
     /// </summary>
     void DropHeldItem(World world, PlayerSeat seat)
     {
@@ -1013,10 +1049,41 @@ sealed class HeldItems(PopulationData? data)
     }
 
     /// <summary>
-    /// Where a held item lands on the ground: ahead of its window's character, else of its holder (with that character's slot); null when neither is
-    /// about.
+    /// Where a held item lands on the ground, with the slot of the character it lands by (its holder's for a building's window), null when none is
+    /// about. The window's owner drops it (<b>Verified</b>: <c>FUN_1407136a0</c>, and the way back to its origin <c>FUN_14070d860</c> when nothing
+    /// takes it, call the owner's <c>dropItem</c>): a building's machine or container at its own origin, on the floor there
+    /// (<c>UseableStuff::dropItem</c> <c>FUN_14054e630</c>: the floor's height under the origin raised 30, plus 1; Meitou <see cref="AtBuilding"/>),
+    /// so a crop dragged out of a farm lies in the middle of the field (#2783); a character's window, a bag lying on the ground or a mod's container
+    /// (which the engine does not place) <see cref="Beside"/> the character.
     /// </summary>
     static (Vector3 At, int Slot)? DropSpot(World world, HeldItem held)
+    {
+        if (held.From.Holder != ItemHolder.Site || AtBuilding(world, held.From.Site) is not { } at) return Beside(world, held);
+
+        return (at, world.Characters.TryResolveNext(held.Actor, out int actor) ? actor : 0);
+    }
+
+    /// <summary>
+    /// Where an item put down out of building <paramref name="site"/>'s window lies (<see cref="Construction.ConstructionSystem.ItemSpot"/> of its
+    /// origin): a player's site, a town's container, or a machine's site (a town seat or work building, a rock, a training dummy); null for a bag
+    /// on the ground, a mod's container, or none.
+    /// </summary>
+    static Vector3? AtBuilding(World world, string site)
+    {
+        if (GroundBags.IsKey(site) || ContainerSources.Find(world, site) is not null) return null;
+        var placed = world.Buildings.Find(site);
+        if (placed is null && world.Fixtures.Find(site) is { Contents: not null } box)
+            return Construction.ConstructionSystem.ItemSpot(world, box.Position, furniture: true);
+
+        var building = placed ?? world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, site);
+        return building is null ? null : Construction.ConstructionSystem.ItemSpot(world, building.Position, building.Parent is not null);
+    }
+
+    /// <summary>
+    /// Ahead of the held item's window's character (engine choice: its feet, <see cref="AheadOf"/>), else of its holder, with that character's
+    /// slot; null when neither is about. Also where a give's reach is measured from (<see cref="Reaches"/>).
+    /// </summary>
+    static (Vector3 At, int Slot)? Beside(World world, HeldItem held)
     {
         var table = world.Characters;
         int s = held.From.Holder == ItemHolder.Character && table.TryResolveNext(held.From.Character,

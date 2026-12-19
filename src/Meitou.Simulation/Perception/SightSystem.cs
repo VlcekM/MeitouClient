@@ -24,6 +24,10 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     readonly SortedSet<(CharacterId Npc, CharacterId Player)> _quiet = new(Comparer<(CharacterId, CharacterId)>.Create(
         (a, b) => DialogueSystem.CompareIds(a.Item1, b.Item1) is var c and not 0 ? c : DialogueSystem.CompareIds(a.Item2, b.Item2)));
     /// <summary>
+    /// Number of entries in <see cref="_quiet"/> per NPC, so cursor wrap-arounds skip scanning <see cref="_quiet"/> when the NPC has none.
+    /// </summary>
+    readonly Dictionary<CharacterId, int> _quietCounts = [];
+    /// <summary>
     /// Whether the first look (<see cref="_quiet"/>'s fill) has run.
     /// </summary>
     bool _looked;
@@ -109,7 +113,8 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: false } || aggro.SensesOf(i) is not { } senses) continue;
             foreach (var e in senses.Entries)
-                if (e.Now && SensedPlayer(world, e) is { } pc) _quiet.Add((table.IdOf(i), pc));
+                if (e.Now && SensedPlayer(world, e) is { } pc && _quiet.Add((table.IdOf(i), pc)))
+                    _quietCounts[table.IdOf(i)] = _quietCounts.GetValueOrDefault(table.IdOf(i)) + 1;
         }
         return true;
     }
@@ -135,7 +140,12 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (cursor >= entries.Count)
         {
             _sightCursor.Remove(id);
-            if (_quiet.Count > 0) _quiet.RemoveWhere(q => q.Npc == id && !StillSensed(entries, q.Player));
+            if (_quietCounts.TryGetValue(id, out int count))
+            {
+                int removed = _quiet.RemoveWhere(q => q.Npc == id && !StillSensed(entries, q.Player));
+                if (removed >= count) _quietCounts.Remove(id);
+                else if (removed > 0) _quietCounts[id] = count - removed;
+            }
             return;
         }
 
@@ -178,7 +188,11 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (_quiet.Count == 0 || !_quiet.Contains((npc, target))) return false;
         if (e.Now) return true;
 
-        _quiet.Remove((npc, target));
+        if (_quiet.Remove((npc, target)) && _quietCounts.TryGetValue(npc, out int count))
+        {
+            if (count <= 1) _quietCounts.Remove(npc);
+            else _quietCounts[npc] = count - 1;
+        }
         return false;
     }
 
@@ -277,7 +291,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
         else TagBandit(world, talk, slot, lc, t, tc);
 
-        if (tc.Pending is null && HostilePlayer(world, lc, tc) && !InCampaign(world, lc)) talk.Say(world, slot, t, SeeEnemyPlayer);
+        if (tc.Pending is null && HostilePlayer(world, talk, lc, target, tc) && !InCampaign(world, lc)) talk.Say(world, slot, t, SeeEnemyPlayer);
     }
 
     /// <summary>
@@ -319,8 +333,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
         if (InCampaign(world, lc) || tc.SlaveState == 1) return;
 
-        if (HostilePlayer(world, lc, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
-        else if (enemies == 0) talk.Say(world, slot, t, SeeNeutralSquad);
+        var target = world.Characters.IdOf(t);
+        if (HostilePlayer(world, talk, lc, target, tc)) talk.Say(world, slot, t, SeeEnemyPlayer);
+        else if (enemies == 0 || OtherClanEnemiesOnly(world, slot, tc)) talk.Say(world, slot, t, SeeNeutralSquad);
     }
 
     /// <summary>
@@ -383,11 +398,41 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     bool Allied(int a, int b) => a == b || data.Relations.Knows(a) && data.Relations.Knows(b) && data.Relations.IsAlly(a, b);
 
     /// <summary>
-    /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>).
+    /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>), or in <see cref="Player.PlayerMode.FreeClans"/>
+    /// a human target the looker's squad holds <see cref="MemoryTag.TempEnemy"/> on (so neutral-faction bosses such as Cat-Lon still fire event 66
+    /// when provoked without faction hostility).
     /// </summary>
-    bool HostilePlayer(World world, CharacterCold lc, CharacterCold tc) =>
-        OfPlayerFaction(world, tc) && data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction)
-        && data.Relations.IsHostile(lc.Faction, tc.Faction);
+    bool HostilePlayer(World world, DialogueSystem talk, CharacterCold lc, CharacterId target, CharacterCold tc)
+    {
+        if (!OfPlayerFaction(world, tc)) return false;
+
+        if (data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction) && data.Relations.IsHostile(lc.Faction, tc.Faction))
+            return true;
+
+        return world.Players.Mode == Player.PlayerMode.FreeClans && talk.Memory.HasShort(world, lc.SquadId, target, MemoryTag.TempEnemy);
+    }
+
+    /// <summary>
+    /// In <see cref="Player.PlayerMode.FreeClans"/>, whether every standing enemy <paramref name="slot"/> senses belongs to another human faction
+    /// than <paramref name="tc"/>'s, so lingering hostility towards another clan does not silence neutral-squad greetings (event 3) for a fresh clan.
+    /// </summary>
+    static bool OtherClanEnemiesOnly(World world, int slot, CharacterCold tc)
+    {
+        if (world.Players.Mode != Player.PlayerMode.FreeClans || !OfPlayerFaction(world, tc)) return false;
+        if (world.SystemOf<AggroSystem>()?.SensesOf(slot) is not { } senses) return false;
+
+        var table = world.Characters;
+        foreach (var e in senses.Entries)
+        {
+            if ((e.Tags & SenseTag.Enemy) == 0 || (e.Tags & SenseTag.Ko) != 0) continue;
+
+            var id = new CharacterId(e.Target, e.Generation);
+            if (!table.TryResolveNext(id, out int other) || table.Cold(other) is not { } oc) continue;
+            if (CharacterFacts.Down(oc) || oc.Medical is { Dead: true } || !oc.CarriedBy.IsNone) continue;
+            if (oc.Faction == tc.Faction || !OfPlayerFaction(world, oc)) return false;
+        }
+        return true;
+    }
 
     #endregion
 }

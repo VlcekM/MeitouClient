@@ -106,7 +106,7 @@ numbers from untraced runs.
 Segments: settle, idle, orbit, zoom to the farthest, pan, a 30 s travel at 3000 units/s, return, time x2 and x5, talk, trade, container, doors, pick-up, paths (a squad or each member sent 20-200 m in a random direction every 0.5 s), walk,
 fight (six spawned enemies, `--scene-npc`), loot, the panels opened cold then warm (with limbs and build), a grazing horizon view, the overview, flights (each player character in turn, twice, 6 s each, as a double click on its portrait: a character flight when they are on).
 Each interaction targets the nearest candidate within 150 m and retries every 3 s; a modal message box is closed and logged.
-Graphics are the saved settings (`meitou.user.json` in the working directory, else beside the executable): a saved `graphicsPreset` the
+Graphics are the saved settings (`meitou.user.json` in the data folder, `MEITOU_DATA_DIR`, else migrated from the working directory or beside the executable): a saved `graphicsPreset` the
 settings do not sit at is applied at start, with the indirect light the tier's (off below Ultra), but the anti-aliasing and render scale
 stay as saved (the launcher benchmark pins TAA at scale 1). The log's `settings` line names what the run drew with ([native-ui](native-ui.md)).
 `MEITOU_BENCH_ONLY=settle,zoom` keeps only the named segments (the run is deterministic from the save, so a hitch comes back at its tick).
@@ -139,7 +139,7 @@ Loading the same autosave and resaving after 300 headless ticks gave matching SH
   not applied on Metal, so its numbers do not compare with Vulkan benchmark runs. The GPU foliage cull is the Metal default
   ([metal-gpu-cull-plan](metal-gpu-cull-plan.md)); the Metal numbers below were taken before it became the default.
 - The Metal loop saves vsync, frame limit, full screen, upscaler and graphics at exit whatever the run's options were:
-  point a bench run at a copy of `meitou.user.json` (the file is read from the working directory first).
+  point a bench run at a copy of `meitou.user.json` via `MEITOU_DATA_DIR`.
 
 **Observed** (2026-11-12, Mac mini M6 12-core GPU, 24 GB, macOS 27.2; frozen save `bench-bases-2026-10-27`,
 `settle,idle,orbit,zoom,pan`; full screen 3840x2160, scene 1920x1080, MetalFX temporal 0.50, vsync off; two runs):

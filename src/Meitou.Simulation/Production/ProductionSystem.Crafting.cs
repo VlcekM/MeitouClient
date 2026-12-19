@@ -322,9 +322,11 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// One operator's work on a bench (<b>Observed</b>, <c>CraftingBuilding::vfunc_150</c>): <c>rate x s x option x P x dt / seconds</c> of the first
-    /// craft, clamped to the inputs; the critical is rolled when the craft first gets work; at 0.999 the item is made.
+    /// craft, clamped to the inputs; the critical is rolled when the craft first gets work; at 0.999 the item is made. <paramref name="fast"/>: the
+    /// operator's faction has the debug "1s craft" on (<see cref="PlayerFaction.FastCraft"/>), so the craft takes
+    /// <see cref="DebugCheats.FastWorkSeconds"/>, its inputs still drawn.
     /// </summary>
-    bool CraftStep(World world, Machine m, float skill, float s, float dt)
+    bool CraftStep(World world, Machine m, float skill, float s, float dt, bool fast)
     {
         var state = m.Craft!;
         if (state.Queue.Count == 0)
@@ -360,8 +362,8 @@ public sealed partial class ProductionSystem
             job.Critical = (byte)(roll < chance ? 1 : 0);
         }
 
-        float amount = m.Data.Rate * WorkFactor(world, m) * s * Settings.ProductionOption * _constants.ProductionSpeed * dt
-            / MathF.Max(1e-3f, job.Seconds);
+        float amount = fast ? dt / DebugCheats.FastWorkSeconds
+            : m.Data.Rate * WorkFactor(world, m) * s * Settings.ProductionOption * _constants.ProductionSpeed * dt / MathF.Max(1e-3f, job.Seconds);
         foreach (var input in m.Inputs)
             if (input.Rate > 0 && input.Level + input.Count < input.Rate * amount) amount = (input.Level + input.Count) / input.Rate;
         amount = MathF.Min(amount, 1 - job.Progress);

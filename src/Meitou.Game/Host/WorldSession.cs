@@ -73,6 +73,11 @@ public sealed class WorldSession : ClientSession
     /// The snapshot before <see cref="CurrentSnapshot"/> (held while ticks run ahead).
     /// </summary>
     public override WorldSnapshot PreviousSnapshot => _held ? _heldPrevious! : World.PreviousSnapshot;
+
+    /// <summary>
+    /// Whether multi-tick frames also publish the second-to-last tick for renderer interpolation; headless loops set this false.
+    /// </summary>
+    internal bool PublishPrevious { get; set; } = true;
     /// <summary>
     /// The world tick the shown snapshot is of (<see cref="World.Tick"/> less the ticks run ahead).
     /// </summary>
@@ -362,8 +367,10 @@ public sealed class WorldSession : ClientSession
             if (_aheadTicks == 0) (_held, _heldPrevious, _heldCurrent) = (false, null, null);
         }
         // Only a frame's last two ticks publish: the host draws between those two snapshots, and the ones before would go unseen. Of the two only
-        // the last is shown whole; the host reads the one before for its motion alone.
-        for (int i = 0; i < run; i++) SimulationTick(publish: i >= run - 2, views: i == run - 1);
+        // the last is shown whole; the host reads the one before for its motion alone. Without a renderer (PublishPrevious = false) only the last
+        // tick publishes.
+        int publishFrom = PublishPrevious ? run - 2 : run - 1;
+        for (int i = 0; i < run; i++) SimulationTick(publish: i >= publishFrom, views: i == run - 1);
         if (Simulation.IsPaused) World.ApplyPausedInterfaceCommands();
         return n;
     }

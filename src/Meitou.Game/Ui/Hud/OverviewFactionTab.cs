@@ -89,17 +89,68 @@ internal sealed class OverviewFactionTab
     const float DiplomacyRowH = 28f;
 
     /// <summary>
+    /// Active right-pane sub-view in FreeClans multiplayer: 0 = Faction info, 1 = Coalition, 2 = Active Wars.
+    /// </summary>
+    int _rightMode;
+
+    /// <summary>
+    /// Coalition, N-to-N War Room, and Declare War confirmation panel.
+    /// </summary>
+    readonly OverviewCoalitionPanel _coalitionPanel = new();
+
+    /// <summary>
     /// Draws the Faction tab inside <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
+        var snapshot = player.Session.CurrentSnapshot;
+        bool freeClans = snapshot.Viewer.Mode == PlayerMode.FreeClans && FactionWindow.Multiplayer(snapshot);
+        player.FactionWindow.Diplomacy.OnOpenDeclareWar = freeClans ? _coalitionPanel.OpenDeclareWar : null;
+        if (!freeClans)
+        {
+            _rightMode = 0;
+            _coalitionPanel.CloseDeclareWar();
+        }
+
         float gap = 14f * s;
         float leftW = MathF.Round((r.Width - gap) * 0.44f);
         var leftR = new UiRect(r.X, r.Y, leftW, r.Height);
         var rightR = new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height);
 
         DrawRelationsPane(canvas, player, leftR, s);
-        DrawInfoPane(canvas, player, rightR, s);
+        if (freeClans) DrawMultiplayerRightPane(canvas, player, snapshot, rightR, s);
+        else DrawInfoPane(canvas, player, rightR, s);
+
+        if (_coalitionPanel.DeclareWarOpen) _coalitionPanel.DrawDeclareWarModal(canvas, player, snapshot, r, s);
+    }
+
+    /// <summary>
+    /// Draws the right pane in FreeClans multiplayer with a compact Faction / Coalition / Wars selector bar at the top.
+    /// </summary>
+    void DrawMultiplayerRightPane(KitCanvas canvas, PlayerInterface player, WorldSnapshot snapshot, UiRect r, float s)
+    {
+        float tabH = 24f * s;
+        float gap = 6f * s;
+        float btnW = (r.Width - gap * 2f) / 3f;
+        int warCount = snapshot.ActiveWars.Count + snapshot.Viewer.WarProposals.Count(p => p.Expires > snapshot.Tick);
+        string warLabel = warCount > 0 ? Loc.Tr("Wars ({1})", warCount) : Loc.Tr("Wars");
+        int inviteCount = snapshot.Viewer.CoalitionInvites.Count(i => i.Expires > snapshot.Tick);
+        string coalLabel = inviteCount > 0 ? Loc.Tr("Coalition ({1})", inviteCount) : Loc.Tr("Coalition");
+
+        if (canvas.ForgedButton(KitMotion.Id(0x73B0u), new UiRect(r.X, r.Y, btnW, tabH), Loc.Tr("Faction"), selected: _rightMode == 0,
+            fontSize: 11f, uppercase: false))
+            _rightMode = 0;
+        if (canvas.ForgedButton(KitMotion.Id(0x73B1u), new UiRect(r.X + btnW + gap, r.Y, btnW, tabH), coalLabel, selected: _rightMode == 1,
+            fontSize: 11f, uppercase: false))
+            _rightMode = 1;
+        if (canvas.ForgedButton(KitMotion.Id(0x73B2u), new UiRect(r.X + (btnW + gap) * 2f, r.Y, r.Width - (btnW + gap) * 2f, tabH), warLabel,
+            selected: _rightMode == 2, fontSize: 11f, uppercase: false))
+            _rightMode = 2;
+
+        var contentR = new UiRect(r.X, r.Y + tabH + 8f * s, r.Width, MathF.Max(40f, r.Height - tabH - 8f * s));
+        if (_rightMode == 1) _coalitionPanel.DrawCoalitionPane(canvas, player, snapshot, contentR, s);
+        else if (_rightMode == 2) _coalitionPanel.DrawWarsPane(canvas, player, snapshot, contentR, s);
+        else DrawInfoPane(canvas, player, contentR, s);
     }
 
     /// <summary>

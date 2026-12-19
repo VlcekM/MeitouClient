@@ -216,11 +216,15 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     }
 
     /// <summary>
-    /// The bed a put-in order takes its body to: the one it named, else the nearest free one nobody else is on the way to.
+    /// The bed a put-in order takes its body to: the one it named, else the nearest free one nobody else is on the way to that accepts the carried
+    /// body.
     /// </summary>
-    Fixture? BedFor(World world, int slot, OrderEntry order) =>
-        order.Site is { } given ? world.Fixtures.Find(given)
-                : world.Fixtures.FindBed(world, slot, data.Relations, f => Reserved(world.Characters, f, world.Characters.IdOf(slot)));
+    Fixture? BedFor(World world, int slot, OrderEntry order)
+    {
+        if (order.Site is { } given) return world.Fixtures.Find(given);
+        int sleeper = world.Characters.Cold(slot) is { Carrying.IsNone: false } c && world.Characters.TryResolveNext(c.Carrying, out int b) ? b : slot;
+        return world.Fixtures.FindBedFor(world, slot, sleeper, data.Relations, f => Reserved(world.Characters, f, world.Characters.IdOf(slot)));
+    }
 
     /// <summary>
     /// Sleeping 98 needs the bed and a character that can walk and carries no one (one lying in it already needs nothing more); putting someone in
@@ -439,9 +443,13 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// cold in a bed": a knock-out only sets its time, and no task or AI runs while down).
     /// </summary>
     static bool GetsUp(World world, CharacterTable table, int i) =>
-        table.Next[i].Alive && table.Next[i].Task != (byte)CharacterTask.Sleep
-        && table.Cold(i) is { InSomething: HeldState.Bed, Medical.Incapacitated: not true } sleeper
-        && !Ai.Repertoire.StuckInBed(world, sleeper);
+        table.Next[i].Alive && table.Next[i].Task != (byte)CharacterTask.Sleep && table.Cold(i) is { } sleeper && CanLeave(world, sleeper);
+
+    /// <summary>
+    /// The one test of whether a character lying in a bed can get out of it: not one knocked out and not an animal (<see cref="GetsUp"/>).
+    /// </summary>
+    internal static bool CanLeave(World world, CharacterCold cold) =>
+        cold is { InSomething: HeldState.Bed, Medical.Incapacitated: not true } && !Ai.Repertoire.StuckInBed(world, cold);
 
     /// <summary>
     /// One tick of a trip; false when it is over (in bed, laid in, refused, given up, or another order).
@@ -454,7 +462,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (carrying ? c.Carrying != t.Body : c.InSomething != HeldState.None) return false;
         ref var n = ref table.Next[s];
         var bed = world.Fixtures.Find(t.Bed);
-        if (bed is null || !carrying && !FixtureRegistry.IsFree(table, bed))
+        if (bed is null || !carrying && (!FixtureRegistry.IsFree(table, bed) || !FixtureRegistry.CanUseBed(world, s, bed)))
         {
             if (t.Fixed || carrying
                     || world.Fixtures.FindBed(world, s, data.Relations, f => Reserved(world.Characters, f, t.Character)) is not { } other)
@@ -520,7 +528,8 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             return false;
         }
 
-        if (!Pay(world, s, bed, Cost(world, bed, c.Faction)) || !world.Fixtures.EnterBed(world, table.IdOf(s), bed))
+        if (!FixtureRegistry.CanUseBed(world, s, bed) || !Pay(world, s, bed, Cost(world, bed, c.Faction))
+            || !world.Fixtures.EnterBed(world, table.IdOf(s), bed))
             TaskStart.Stand(table, s);
 
         return false;
@@ -558,10 +567,10 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } bc) return false;
-        if (!FixtureRegistry.IsFree(table, bed))
+        if (!FixtureRegistry.IsFree(table, bed) || !FixtureRegistry.CanUseBed(world, b, bed))
         {
             if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
-            return false;
+            return Refused(world, c, bed);
         }
 
         if (!HasPower(world, c, bed)) return Refused(world, c, bed);
@@ -798,8 +807,18 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// </summary>
     public Fixture? FindForCarrier(World world, int slot)
     {
+        int sleeper = world.Characters.Cold(slot) is { Carrying.IsNone: false } c && world.Characters.TryResolveNext(c.Carrying, out int b) ? b : slot;
+        return FindForCarrier(world, slot, sleeper);
+    }
+
+    /// <summary>
+    /// <see cref="FindForCarrier(World, int)"/> checking registered bed-node eligibility for <paramref name="sleeperSlot"/> (a body about to be
+    /// rescued before it is lifted).
+    /// </summary>
+    internal Fixture? FindForCarrier(World world, int slot, int sleeperSlot)
+    {
         var id = world.Characters.IdOf(slot);
-        return world.Fixtures.FindBedInReach(world, slot, data.Relations, f => Reserved(world.Characters, f, id));
+        return world.Fixtures.FindBedInReachFor(world, slot, sleeperSlot, data.Relations, f => Reserved(world.Characters, f, id));
     }
 
     /// <summary>

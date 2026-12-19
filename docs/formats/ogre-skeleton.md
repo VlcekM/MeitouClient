@@ -22,8 +22,12 @@ race skeleton has the same order. Preserve base-pose/inverse-bind, track offsets
 rotation/scale/position propagation; Ogre/Kenshi positional-size and bone-size factors differ.
 Do not substitute a generic matrix hierarchy for decoded inheritance flags.
 Average/additive blend modes, missing tracks, masks and per-layer weights affect pose composition;
-shape/face poses apply at their researched stages. Formula snippets and open questions below
-retain source scope; [animation](../animation.md) supplies slider/factor definitions.
+shape/face poses apply at their researched stages. **Verified** (`OgreMain_x64.dll` `Skeleton::setAnimationState`, `Animation::apply`,
+`OldNodeAnimationTrack::applyToNode`, `AnimationState::setTimePosition`; live `kh peek` confirms `mBlendState = 1` on characters):
+cumulative blending runs non-override animations in pass 0 then override animations in pass 1; for an override bone with an active non-deleted track,
+`applyToNode` snaps to `mInitialOrientation` at `w >= 0.99` or slerps toward it by `w` below `0.99`, then rotates in local space by
+`nlerp(w, Identity, kf.rot)`; `setTimePosition` wraps looping states modulo length and clamps non-looping states to `0..length`. Formula snippets
+and open questions below retain source scope; [animation](../animation.md) supplies slider/factor definitions.
 
 ### Versions in the base game (Verified)
 

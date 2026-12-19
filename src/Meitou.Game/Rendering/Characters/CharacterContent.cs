@@ -244,7 +244,8 @@ internal sealed class PartMaterial
 
     /// <summary>
     /// The cloth sheen of the <c>chars2</c> switch (<see cref="ClothSheen"/>): x a worn item's; a body's vest layers in x, y, z. w a worn plate's
-    /// own metalness (<see cref="ArmourMetal"/>), -1 for none. Sent in the record's <c>DiffuseChannel</c>, which only hair reads.
+    /// own metalness (<see cref="ArmourMetal"/>), -1 for none; a robot body's metal share (<see cref="LookMetalShine"/>). Sent in the record's
+    /// <c>DiffuseChannel</c>, which only hair reads.
     /// </summary>
     public Vector4 Sheen;
 
@@ -302,10 +303,10 @@ internal sealed class PartMaterial
     /// </summary>
     public bool VertexColoured;
     /// <summary>
-    /// Takes blood (<see cref="CharacterShaders.Bloody"/>; <see cref="BloodFull"/>: the whole mesh at the full amount, a stump):
+    /// Takes blood (<see cref="CharacterShaders.Bloody"/>):
     /// <see cref="Colour1"/> holds the blood colour, <see cref="Colour2"/> x and y the race's <c>blood horizontal</c> and <c>blood vertical</c>.
     /// </summary>
-    public bool Bloody, BloodFull;
+    public bool Bloody;
     /// <summary>
     /// Takes the gear blood (<see cref="CharacterShaders.GearBloody"/>, docs/game/blood-decals.md "On weapons and gear"): a worn item shows the
     /// wearer's body blood, in <see cref="GearColour"/> and <see cref="GearScale"/>; a weapon's blade is described by <see cref="BladeAxis"/>,
@@ -473,7 +474,7 @@ internal sealed class CharacterAsset
     /// </summary>
     public bool Animal;
     /// <summary>
-    /// How far the body shape lifts the feet in the bind pose (negative: sinks them); the renderer lowers the character by it.
+    /// How far the character is drawn below its position (negative: above it), <see cref="CharacterPoseSetup.GroundOffset"/>.
     /// </summary>
     public float GroundOffset;
     /// <summary>
@@ -704,9 +705,9 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway), LoadedMesh?> _meshes = [];
     /// <summary>
-    /// Uploaded armour meshes modified at load time (<see cref="ArmourClipFix"/>), by their base mesh key plus the applied fit.
+    /// Uploaded meshes modified at load time (<see cref="MeshEdits"/>: an armour fit, a look bulge), by their base mesh key plus the edits.
     /// </summary>
-    readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, ArmourClipFix.Spec Fit), LoadedMesh?>
+    readonly Dictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit), LoadedMesh?>
         _fittedMeshes = [];
     /// <summary>
     /// The mesh cache entries used by built assets.
@@ -743,7 +744,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Fitted armour meshes prepared or being prepared on workers, by the key of <see cref="_fittedMeshes"/>.
     /// </summary>
-    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, ArmourClipFix.Spec Fit),
+    readonly ConcurrentDictionary<(string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit),
         Lazy<Prepared>> _fittedPrepared = new();
 
     /// <summary>
@@ -816,16 +817,17 @@ internal sealed class CharacterContent : IDisposable
     /// cache so unmodified wearers keep the original mesh.
     /// </summary>
     LoadedMesh? FittedMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, GearSway.Bake? sway,
-        ArmourClipFix.Spec fit)
+        MeshEdits fit, bool shadowLevels = false, string? partMap = null)
     {
-        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, (string?)null, sway, fit);
+        var key = (path.ToLowerInvariant(), boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway, fit);
         if (_fittedMeshes.TryGetValue(key, out var cached))
         {
             if (cached is not null) cached.LastUsed = Environment.TickCount64;
 
             return cached;
         }
-        var (ready, messages) = PrepareFitted(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, worn, sway, fit).Value;
+        var (ready, messages) = PrepareFitted(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, worn, sway, fit, shadowLevels, partMap)
+            .Value;
         _fittedPrepared[key] = new Lazy<Prepared>(Uploaded);
         Messages.AddRange(messages);
         return _fittedMeshes[key] = ready is null ? null : Upload(ready);
@@ -835,10 +837,10 @@ internal sealed class CharacterContent : IDisposable
     /// The preparation of an armour mesh modified by <paramref name="fit"/>, made once (any thread).
     /// </summary>
     Lazy<Prepared> PrepareFitted(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
-        GearSway.Bake? sway, ArmourClipFix.Spec fit) =>
-        _fittedPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, null, sway, fit),
+        GearSway.Bake? sway, MeshEdits fit, bool shadowLevels = false, string? partMap = null) =>
+        _fittedPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, partMap?.ToLowerInvariant(), sway, fit),
                 _ => new Lazy<Prepared>(
-                    () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn, sway, fit)));
+                    () => PrepareMesh(path, boneCount, lodScale, shadowLevels, pixelsPerRadian, limbs, close, false, partMap, worn, sway, fit)));
 
     /// <summary>
     /// Reads a mesh file and makes its levels and index buffers (no GPU work, any thread): with its skinning weights for a skeleton of
@@ -848,13 +850,15 @@ internal sealed class CharacterContent : IDisposable
     /// swing (<see cref="GearSway.BakeMesh"/>).
     /// </summary>
     static Prepared PrepareMesh(string path, int? boneCount, float lodScale, bool shadowLevels, float pixelsPerRadian, LimbHide? limbs, bool close,
-        bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null, ArmourClipFix.Spec? fit = null)
+        bool icon = false, string? partMap = null, bool worn = false, GearSway.Bake? sway = null, MeshEdits? fit = null)
     {
         var messages = new List<string>();
         try
         {
             var mesh = OgreMeshReader.ReadFile(path);
-            if (fit is not null) ArmourClipFix.Apply(mesh, fit);
+            if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
+            if (fit?.Bulges is { } bulges)
+                foreach (var bulge in bulges) OgreMeshBulge.Apply(mesh, bulge);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);
             var morphs = MeshMorphs.From(mesh, model, messages, Path.GetFileName(path));
@@ -1196,10 +1200,18 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already.
+    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already. A look with bulges has its meshes keyed by the
+    /// bulges placed on its rig, so it is asked only once a mesh of its body was prepared, when <see cref="Start"/> has read the rig already: a
+    /// look that only changed clothes or limbs is built at once instead of waiting on a worker.
     /// </summary>
-    bool AllPrepared(CharacterAppearance c, bool close) =>
-        FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+    bool AllPrepared(CharacterAppearance c, bool close)
+    {
+        if (FindMesh(c.BodyMesh) is not { } body) return false;
+        if (c.Bulges.Count == 0) return IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
+        if (!AnyPrepared(body, close) || BodySkeletonName(body) is not { } name || Rig(name) is not { } rig) return false;
+
+        return IsBulgedBodyPrepared(c, body, close, rig) && c.Parts.All(p => IsBulgedPartPrepared(c, p, close, rig));
+    }
 
     /// <summary>
     /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
@@ -1208,8 +1220,54 @@ internal sealed class CharacterContent : IDisposable
     bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
         FindMesh(p.Mesh) is not { } path
         || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
-            ? IsFittedPrepared(path, close, fit)
+            ? IsFittedPrepared(path, close, new MeshEdits(fit, null))
             : IsPrepared(path, close));
+
+    /// <summary>
+    /// Whether a bulged look's body is prepared with the edits <see cref="Start"/> gives it, found by its whole cache key (no scan, however
+    /// many edited copies there are); its plain mesh when none of the bulges reaches the rig.
+    /// </summary>
+    bool IsBulgedBodyPrepared(CharacterAppearance c, string body, bool close, SkeletonRig rig)
+    {
+        if (MeshEdits.Of(null, c, rig) is not { } edits) return IsPrepared(body, close);
+
+        var key = (body.ToLowerInvariant(), rig.BoneCount, close, PartMapPath(c)?.ToLowerInvariant(), (GearSway.Bake?)null, edits);
+        return IsReady(key);
+    }
+
+    /// <summary>
+    /// Whether part <paramref name="p"/> of a bulged look is prepared with the edits <see cref="Start"/> gives it (its armour fit, and on the
+    /// shared skeleton the bulges placed on <paramref name="rig"/>), found by its whole cache key; true without a mesh.
+    /// </summary>
+    bool IsBulgedPartPrepared(CharacterAppearance c, CharacterPart p, bool close, SkeletonRig rig)
+    {
+        if (FindMesh(p.Mesh) is not { } path) return true;
+
+        bool shared = p.Mode == AttachMode.SharedSkeleton;
+        var fit = ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones);
+        if (MeshEdits.Of(fit, shared ? c : null, rig) is not { } edits) return IsPrepared(path, close);
+
+        var sway = PackSways(c, p) ? PackBake(rig) : null;
+        return IsReady((path.ToLowerInvariant(), shared ? rig.BoneCount : -1, close, null, sway, edits));
+    }
+
+    /// <summary>
+    /// Whether the edited mesh of <paramref name="key"/> has been prepared or uploaded.
+    /// </summary>
+    bool IsReady((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) key) =>
+        _fittedPrepared.TryGetValue(key, out var lazy) && lazy.IsValueCreated;
+
+    /// <summary>
+    /// Whether a mesh file has been prepared plain or with any edits, as a close-up or with its levels.
+    /// </summary>
+    bool AnyPrepared(string path, bool close)
+    {
+        if (IsPrepared(path, close)) return true;
+
+        string key = path.ToLowerInvariant();
+        foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && lazy.IsValueCreated) return true;
+        return false;
+    }
 
     /// <summary>
     /// Whether a mesh file has been prepared (for any skeleton), as a close-up or with its levels.
@@ -1224,7 +1282,7 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// Whether a fitted armour mesh has been prepared (for any skeleton), as a close-up or with its levels.
     /// </summary>
-    bool IsFittedPrepared(string path, bool close, ArmourClipFix.Spec fit)
+    bool IsFittedPrepared(string path, bool close, MeshEdits fit)
     {
         string key = path.ToLowerInvariant();
         foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && k.Fit == fit && lazy.IsValueCreated) return true;
@@ -1249,10 +1307,14 @@ internal sealed class CharacterContent : IDisposable
             {
                 if (BodySkeletonName(bodyPath) is not { } name || Rig(name) is not { } rig) return true;
                 var limbs = LimbHideOf(c, rig);
-                _ = Prepare(bodyPath, rig.BoneCount, 1, true, pixels, limbs, close, partMap: partMap).Value;
-                foreach (var (path, shared, scale, pack, fit) in parts)
+                var bodyEdits = MeshEdits.Of(null, c, rig);
+                _ = (bodyEdits is not null
+                    ? PrepareFitted(bodyPath, rig.BoneCount, 1, pixels, limbs, close, false, null, bodyEdits, true, partMap)
+                    : Prepare(bodyPath, rig.BoneCount, 1, true, pixels, limbs, close, partMap: partMap)).Value;
+                foreach (var (path, shared, scale, pack, armourFit) in parts)
                 {
                     var sway = pack ? PackBake(rig) : null;
+                    var fit = MeshEdits.Of(armourFit, shared ? c : null, rig);
                     _ = (fit is not null
                         ? PrepareFitted(path!, shared ? rig.BoneCount : null, scale, pixels, shared ? limbs : null, close, shared, sway, fit)
                         : Prepare(path!, shared ? rig.BoneCount : null, scale, false, pixels, shared ? limbs : null, close, worn: shared,
@@ -1710,7 +1772,8 @@ internal sealed class CharacterContent : IDisposable
         var grid = ThicknessGrid(v, idx);
         // Each vertex's ray is its own (it reads positions and normals, writes only its own thickness): the vertices are dealt over the cores. On
         // one thread a mod's 60k-triangle hair, its cards dense and curved, took 9 s, and the loading screen waited for it.
-        Parallel.For(0, v.Length, () => new ThicknessScratch(idx.Length / 3), (i, _, scratch) =>
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+        Parallel.For(0, v.Length, options, () => new ThicknessScratch(idx.Length / 3), (i, _, scratch) =>
         {
             v[i].Colour.W = MaxThickness;
             if (v[i].Colour.Z >= 2 && v[i].Normal.LengthSquared() >= 1e-8f) v[i].Colour.W = ThicknessAt(v, idx, grid, scratch, i);
@@ -1945,7 +2008,9 @@ internal sealed class CharacterContent : IDisposable
         }
 
         if (BodyRig(c, bodyPath) is not { } rig) return null;
-        var body = Mesh(bodyPath, rig.BoneCount, shadowLevels: true, limbs: LimbHideOf(c, rig), close: close, partMap: PartMapPath(c));
+        var body = MeshEdits.Of(null, c, rig) is { } bodyEdits
+            ? FittedMesh(bodyPath, rig.BoneCount, 1, LimbHideOf(c, rig), close, false, null, bodyEdits, shadowLevels: true, partMap: PartMapPath(c))
+            : Mesh(bodyPath, rig.BoneCount, shadowLevels: true, limbs: LimbHideOf(c, rig), close: close, partMap: PartMapPath(c));
         if (body is null) return null;
 
         var asset = new CharacterAsset { Appearance = c, Rig = rig, Animal = c.Animal is not null };
@@ -2078,7 +2143,7 @@ internal sealed class CharacterContent : IDisposable
             // An animal's fur is a shell over the whole body (5.5k triangles on the bonedog, more than its body), not a few hair cards: it takes the
             // rule's own distances.
             var sway = PackSways(c, part) ? PackBake(rig) : null;
-            var fit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones);
+            var fit = MeshEdits.Of(ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones), shared ? c : null, rig);
             var loaded = fit is not null
                 ? FittedMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, sway, fit)
                 : Mesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs: limbs, close: close, worn: shared, sway: sway);
@@ -2463,6 +2528,10 @@ internal sealed class CharacterContent : IDisposable
             m.Sheen[i] = ClothSheen(layer.Record);
         }
         m.Swizzled = true;
+
+        // A robot body's metal share (the character's Metal shine, LookMetalShine) in the sheen's free w: a body has no plate of its own.
+        if (m.Mechanical) m.Sheen.W = LookMetalShine.Share(c.Body?.Record);
+
         BodyBlood(m, c);
         return m;
     }
@@ -2700,10 +2769,6 @@ internal sealed class CharacterContent : IDisposable
     {
         var body = BodyMaterial(c);
         body.Description = $"RACE '{c.Race.Name}' body (stump '{item.Name}')";
-
-        // A severed part is far below its health, so the original's per-part blood amount (FUN_140530b30) is 1: the stump is covered in blood
-        // (docs/game/blood-decals.md "On the body").
-        body.BloodFull = body.Bloody;
         return body;
     }
 

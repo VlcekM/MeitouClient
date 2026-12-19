@@ -70,7 +70,9 @@ reason in the row's hint. A software renderer is still used when nothing else is
 log.txt names the device in use (`vulkan    <name>, driver <its name and info> (<version>), Vulkan <API version>`), lists
 every device (`gpu       1: <name>, <kind>, <GB> (in use | skipped: <why>)`), why an asked-for card is not in use, and a
 `warning` line on a software renderer; the game then shows the player a notice after every load and new game (`SoftwareRendererNotice`), and the
-launcher's preset detection names it and recommends Low. Metal (macOS) has one GPU and no such choice.
+launcher's preset detection names it and recommends Low. When no device is usable or there is none (`NoUsableGpuException`), the game exits
+with code 1 instead of crashing: log.txt's `error` line names the requirement with the same `gpu` lines, and a run with the splash tells the
+player in a message box to update the graphics driver. Metal (macOS) has one GPU and no such choice.
 The driver's version is `driverVersion` unpacked the vendor's way (`PackedVersion.Driver`): NVIDIA 10, 8, 8 and 6 bits, Intel on Windows 18 and
 14, else a Vulkan version. **Observed**: vulkan.gpuinfo.org's HD Graphics 620 report 50395 (plain unpacking 0.404.2140) gives Intel's
 101.2140, and an RTX 4070 on Linux gives 620.85.2.0 beside the driver's own "620.85.02".
@@ -180,6 +182,18 @@ Debug aid (`ShaderOverrides`): with `MEITOU_SHADER_DIR=<dir>` every GLSL source 
 `<dir>/<hash>.<stage>.glsl` (first 16 hex digits of its SHA-256; stages `vertex`, `fragment`, `compute`, `tess-control`, `tess-evaluation`),
 and a file there whose text differs from the source is compiled instead, before the SPIR-V caches are keyed. Grep the folder for a
 function, edit the file, start the game again: no rebuild. A changed C# source gets a new hash (a new file); delete the folder to start clean.
+
+### Pipeline creation time
+
+A pipeline missing from `pipeline-cache.bin` (the first start after an update or a driver change) is made on the main thread under the loading
+screen's "the view". The NVIDIA driver's time to make one grows much faster than the number of inlined copies of the Meitou shadow receiver
+(`kenshiShadowMeitou` and its cascade filter `msCascade`, 32 taps each) in it, so two groups of call sites were merged: `msCascades` reads a
+cascade and the next one it blends into through one `msCascade` call, and `kenshiLight` takes the sun's and the traced sun's shadow through one
+`kenshiShadow` call, a loop pass each. Other `kenshiShadow` calls are not merged: the character programs keep one more for the skin light
+entry (`CharacterSurface`) and the water shader has four (`WaterRenderer`). **Observed** (RTX 5070 Ti, Linux driver 620.85.02, no pipeline
+cache): the first start's "the view" took 248 s before and 73 s after, with the same pictures and 8-10 % less GPU time in the launcher benchmark.
+The SPIR-V `DontInline` control on the receiver (one body, real calls) is no alternative: it made those pipelines fast but the drawn frames hit
+GPU exceptions (Xid 13, warp PC overflow, device lost).
 
 ## Render origin
 

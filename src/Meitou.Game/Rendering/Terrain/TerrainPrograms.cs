@@ -386,17 +386,26 @@ sealed class TerrainPrograms : IDisposable
     }
 
     /// <summary>
+    /// Appends the active settings' colour, trails, resolve and relief stage sources to <paramref name="plain"/> and <paramref name="tess"/>.
+    /// </summary>
+    internal static void CollectActive(IGpuContext gpu, bool march, int quality, bool trails, bool simple, bool lean, bool normalMaps,
+        bool reliefTargets, List<(string, string)> plain, List<(string, string, string, string)> tess)
+    {
+        quality = Math.Clamp(quality, 0, 2);
+        AddColourStages(gpu.HasTessellation, march, quality, simple, lean, plain, tess);
+        if (trails) AddTrailedStages(gpu.HasTessellation, march, quality, simple, lean, plain, tess);
+        AddResolveStages(gpu, march, quality, trails, simple, lean, normalMaps, reliefTargets, plain);
+    }
+
+    /// <summary>
     /// Compiles the SPIR-V of the active settings' colour, trails, resolve and relief programs in parallel ahead of the first drawn frame.
     /// </summary>
     internal static void PrecompileActive(IGpuContext gpu, bool march, int quality, bool trails, bool simple, bool lean, bool normalMaps,
         bool reliefTargets)
     {
-        quality = Math.Clamp(quality, 0, 2);
         var plain = new List<(string, string)>();
         var tess = new List<(string, string, string, string)>();
-        AddColourStages(gpu.HasTessellation, march, quality, simple, lean, plain, tess);
-        if (trails) AddTrailedStages(gpu.HasTessellation, march, quality, simple, lean, plain, tess);
-        AddResolveStages(gpu, march, quality, trails, simple, lean, normalMaps, reliefTargets, plain);
+        CollectActive(gpu, march, quality, trails, simple, lean, normalMaps, reliefTargets, plain, tess);
         gpu.Shaders.PrecompileNative(plain);
         if (tess.Count > 0) gpu.Shaders.PrecompileNativeTessellated(tess);
     }

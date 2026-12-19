@@ -37,6 +37,14 @@ public static class TopSpeedDelay
     }
 
     /// <summary>
+    /// The knockout has just ended (<see cref="MedicalState.KnockoutOver"/>): the stats step of the periodic update that ended it, which comes after
+    /// its medical step (<c>FUN_1405d00b0</c>, <b>Verified</b>), recomputes S (a crawler's, <see cref="MedicalState.Crippled"/>), so the mover takes
+    /// it at the next periodic update, the one that gets the character up. Meitou recomputes after a treatment's end of the knockout too (engine
+    /// choice: the original's next recompute is an in-view medical turn or that same get-up update, whose mover copy comes first).
+    /// </summary>
+    internal static void AfterKnockout(CharacterCold cold) => Recompute(cold);
+
+    /// <summary>
     /// The stats' S (the information panel's run speed); <paramref name="now"/> for a character that has none yet (the init's recompute).
     /// </summary>
     public static float Stats(CharacterCold cold, float now) => cold.StatsTopSpeed ??= now;
@@ -57,12 +65,12 @@ public static class TopSpeedDelay
     }
 
     /// <summary>
-    /// CharStats <c>periodicUpdate</c>'s recompute, skipped while unconscious or dead (medical <c>+0x161</c>, <c>+0x164</c>) and before the first
-    /// body step.
+    /// CharStats <c>periodicUpdate</c>'s recompute, skipped while knocked out or dead (medical <c>+0x161</c>, <c>+0x164</c>; one whose knockout is
+    /// over is recomputed though it still lies, <see cref="MedicalState.KnockoutOver"/>) and before the first body step.
     /// </summary>
     static void Recompute(CharacterCold cold)
     {
-        if (cold.Medical is { Unconscious: true } or { Dead: true } || cold.TopSpeedNow is not { } now) return;
+        if (cold.Medical is { KnockedOut: true } or { Dead: true } || cold.TopSpeedNow is not { } now) return;
 
         cold.StatsTopSpeed = now;
     }

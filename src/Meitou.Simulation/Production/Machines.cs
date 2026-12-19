@@ -290,6 +290,10 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     internal ProductionSystem.ResolvedSite? Resolved { get; set; }
     /// <summary>
+    /// Cached level-town site index of a town-work machine (<see cref="int.MinValue"/>: not resolved yet, -1: none). Not saved, not hashed.
+    /// </summary>
+    internal int TownSiteIndex { get; set; } = int.MinValue;
+    /// <summary>
     /// The building's machine data.
     /// </summary>
     public required MachineData Data { get; init; }
@@ -306,6 +310,11 @@ public sealed class Machine : IPowerDraw
     /// <see cref="Position"/>'s value.
     /// </summary>
     System.Numerics.Vector3 _position;
+
+    /// <summary>
+    /// Cached index in <see cref="MachineRegistry.All"/> (-1 when not registered).
+    /// </summary>
+    internal int ListIndex { get; set; } = -1;
 
     /// <summary>
     /// Moves it with the carrier carrying its building (serial phases).
@@ -336,6 +345,21 @@ public sealed class Machine : IPowerDraw
     /// A crafting bench's queue and output.
     /// </summary>
     public CraftState? Craft { get; init; }
+    /// <summary>
+    /// A storage with its grid: what the storage finders pick from (<c>ProductionSystem.BestStore</c>). Fixed for the machine, as its data and grid
+    /// are.
+    /// </summary>
+    internal bool IsStore => Data.IsStorage && Storage is not null;
+    /// <summary>
+    /// A machine the per-item storage finder may put output into (<c>ProductionSystem.TakesOutput</c>): a function 2 storage, or a machine of the
+    /// fill finder's mask (<see cref="FillSources.InMask"/>) that is no storage. Fixed for the machine, as its data is.
+    /// </summary>
+    internal bool IsPutTarget => Data.IsStorage ? Data.IsStorageBuilding : FillSources.InMask(Data.Function);
+    /// <summary>
+    /// A machine a fetch may take its item from (<c>ProductionSystem.NearestSource</c>): no storage, with an output or a bench's finished items.
+    /// Fixed for the machine, as its data and slots are.
+    /// </summary>
+    internal bool IsSupplier => !Data.IsStorage && (Output is not null || Craft is not null);
     /// <summary>
     /// The resource yield (<c>resource mult</c>): 1 without a resource, else the ground's value (0 becomes 0.5); for a farm its fertility factor.
     /// </summary>
@@ -497,6 +521,11 @@ public sealed class Machine : IPowerDraw
     /// things from first. Normal by default. Engine setting, not in the original.
     /// </summary>
     public Items.StoragePriority TakePriority { get; internal set; }
+    /// <summary>
+    /// A storage's shop stock toggle, the player's setting on its panel (save key <c>meitou shop stock</c>): when on, its inventory is available
+    /// to the player's owned shop alongside its shop counters. Off by default. Engine setting, not in the original.
+    /// </summary>
+    public bool ShopStock { get; internal set; }
 
     /// <summary>
     /// The storage's priority for <paramref name="use"/> (<see cref="PutPriority"/> or <see cref="TakePriority"/>).
@@ -523,7 +552,8 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public float Health { get; set; } = 1;
     /// <summary>
-    /// Building slot 59 (<c>isIndoors</c>) is set: its record is <c>is interior furniture</c> and it stands in a building; and slot 164: it works now
+    /// Building slot 59 (<c>isIndoors</c>) is set and it is not under the open sky: its record is <c>is interior furniture</c> and it stands in a
+    /// building, not on an open roof (<c>BuildSite.Outside</c>; a farm's crop match reads slot 59 alone); and slot 164: it works now
     /// (a light building outdoors only while it is not daytime, every other always). An inactive machine draws no power and its efficiency is 0.
     /// Derived each tick; not saved, not hashed.
     /// </summary>
@@ -612,6 +642,7 @@ public sealed class Machine : IPowerDraw
             h.Add((int)PutPriority);
             h.Add((int)TakePriority);
         }
+        if (ShopStock) h.Add(0x53685374);
 
         if (Data.IsFurnace) { h.Add(Burning ? 1 : 0); h.Add(BurnLevel); }
         foreach (var i in Inputs)
@@ -686,6 +717,20 @@ public sealed class MachineRegistry
     /// </summary>
     readonly List<Machine> _seats = [];
     /// <summary>
+    /// The storages among the machines (<see cref="Machine.IsStore"/>), in the order they were made: the storage searches walk these. Made again
+    /// at each change of the set.
+    /// </summary>
+    readonly List<Machine> _stores = [];
+    /// <summary>
+    /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made. Made again
+    /// at each change of the set.
+    /// </summary>
+    readonly List<Machine> _putTargets = [];
+    /// <summary>
+    /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made. Made again at each change of the set.
+    /// </summary>
+    readonly List<Machine> _suppliers = [];
+    /// <summary>
     /// The machines by site id.
     /// </summary>
     readonly Dictionary<string, Machine> _bySite = new(StringComparer.Ordinal);
@@ -706,6 +751,18 @@ public sealed class MachineRegistry
     /// The machines that are seats (<see cref="MachineData.IsSeat"/>), in the order they were made.
     /// </summary>
     public IReadOnlyList<Machine> Seats => _seats;
+    /// <summary>
+    /// The machines that are storages (<see cref="Machine.IsStore"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Stores => _stores;
+    /// <summary>
+    /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> PutTargets => _putTargets;
+    /// <summary>
+    /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Suppliers => _suppliers;
     /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
     /// </summary>
@@ -755,6 +812,17 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
+    /// Sets whether a storage's inventory is available to its owner's shop; serial phases only.
+    /// </summary>
+    internal void SetShopStock(Machine machine, bool on)
+    {
+        if (machine.ShopStock == on) return;
+
+        machine.ShopStock = on;
+        Touch();
+    }
+
+    /// <summary>
     /// Recounts <see cref="AnyStoragePriority"/> from the machines; serial phases only.
     /// </summary>
     internal void RecountPriorities() =>
@@ -765,9 +833,10 @@ public sealed class MachineRegistry
     /// </summary>
     internal void Add(Machine machine)
     {
+        machine.ListIndex = _all.Count;
         _all.Add(machine);
         _bySite[machine.Site] = machine;
-        if (machine.Data.IsSeat) _seats.Add(machine);
+        AddToKinds(machine);
         Revision++;
         RecountPriorities();
         Touch();
@@ -779,12 +848,20 @@ public sealed class MachineRegistry
     /// </summary>
     internal void Replace(Machine machine)
     {
-        int at = _all.FindIndex(m => m.Site == machine.Site);
-        if (at < 0) _all.Add(machine);
-        else _all[at] = machine;
+        int at = _bySite.TryGetValue(machine.Site, out var existing) ? existing.ListIndex : -1;
+        if (at < 0)
+        {
+            machine.ListIndex = _all.Count;
+            _all.Add(machine);
+        }
+        else
+        {
+            machine.ListIndex = at;
+            _all[at] = machine;
+        }
         _bySite[machine.Site] = machine;
         Revision++;
-        CollectSeats();
+        CollectKinds();
         RecountPriorities();
         Touch();
     }
@@ -795,9 +872,20 @@ public sealed class MachineRegistry
     internal bool Remove(string site)
     {
         if (!_bySite.Remove(site, out var m)) return false;
-        _all.Remove(m);
+        int at = m.ListIndex;
+        m.ListIndex = -1;
+        if ((uint)at < (uint)_all.Count && ReferenceEquals(_all[at], m))
+        {
+            _all.RemoveAt(at);
+            for (int i = at; i < _all.Count; i++) _all[i].ListIndex = i;
+        }
+        else
+        {
+            _all.Remove(m);
+            for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
+        }
         Revision++;
-        CollectSeats();
+        CollectKinds();
         RecountPriorities();
         Touch();
         return true;
@@ -808,8 +896,9 @@ public sealed class MachineRegistry
     /// </summary>
     internal void Clear()
     {
+        for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = -1;
         _all.Clear();
-        _seats.Clear();
+        ClearKinds();
         _bySite.Clear();
         Revision++;
         AnyStoragePriority = false;
@@ -817,15 +906,34 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
-    /// Lists the seats again from the machines, in their order; serial phases only.
+    /// Lists the seats, storages, put targets and suppliers again from the machines, in their order; serial phases only.
     /// </summary>
-    void CollectSeats()
+    void CollectKinds()
+    {
+        ClearKinds();
+        foreach (var m in _all) AddToKinds(m);
+    }
+
+    /// <summary>
+    /// Empties the lists of <see cref="CollectKinds"/>.
+    /// </summary>
+    void ClearKinds()
     {
         _seats.Clear();
-        foreach (var m in _all)
-        {
-            if (m.Data.IsSeat) _seats.Add(m);
-        }
+        _stores.Clear();
+        _putTargets.Clear();
+        _suppliers.Clear();
+    }
+
+    /// <summary>
+    /// Appends <paramref name="m"/> to each list of <see cref="CollectKinds"/> it belongs to.
+    /// </summary>
+    void AddToKinds(Machine m)
+    {
+        if (m.Data.IsSeat) _seats.Add(m);
+        if (m.IsStore) _stores.Add(m);
+        if (m.IsPutTarget) _putTargets.Add(m);
+        if (m.IsSupplier) _suppliers.Add(m);
     }
 
     /// <summary>

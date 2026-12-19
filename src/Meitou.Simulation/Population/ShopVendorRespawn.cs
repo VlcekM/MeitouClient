@@ -174,6 +174,12 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
+    /// Whether a squad template plans a vendor (<see cref="PostsOf"/>); false in a world with no dialogue to ask.
+    /// </summary>
+    internal bool KeepsTrader(World world, string templateId) =>
+        world.SystemOf<Dialogue.DialogueSystem>() is { } talk && PostsOf(talk, templateId).Count > 0;
+
+    /// <summary>
     /// Adds the post of CHARACTER <paramref name="recordId"/> in <paramref name="role"/> when it trades there and is not listed yet.
     /// </summary>
     void AddPost(Dialogue.DialogueSystem talk, string templateId, List<VendorPost> posts, string recordId, SquadRole role)

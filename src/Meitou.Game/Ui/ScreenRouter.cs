@@ -40,6 +40,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
         else if (e.Screen == Multiplayer.MultiplayerLayouts.PlayersScreen) player.Players.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.MotdScreen) player.Motd.Action(e);
         else if (e.Screen == Building.ShopSignPicker.ScreenId) player.ShopSignPicker.Action(e);
         else if (e.Screen == DebugCharactersLayout.Screen) player.CharactersWindow.Action(e);
         else if (e.Screen == DebugItemsLayout.Screen) player.ItemsWindow.Action(e);
@@ -151,6 +152,12 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == Multiplayer.MultiplayerLayouts.PlayersScreen)
         {
             player.Players.Bind(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.MotdScreen)
+        {
+            player.Motd.Bind(b);
             return b;
         }
 
@@ -450,10 +457,17 @@ sealed class ScreenRouter(PlayerInterface player)
     }
 
     /// <summary>
-    /// The build, dialogue, character trade, prospecting and machine windows' content and the town panel's mod lines; false for any other screen.
+    /// The build, dialogue, character trade, prospecting and machine windows' content, the town panel's mod lines and the feedback form's fit to its
+    /// texts; false for any other screen.
     /// </summary>
     bool AddFeatureContent(string id, List<UiControl> controls)
     {
+        if (id == FeedbackPanel.FeedbackScreen)
+        {
+            player.FeedbackPanel.FitFeedbackForm(controls);
+            return true;
+        }
+
         if (id == TownPanel.TownScreen)
         {
             player.TownPanel.AddModLines(controls);

@@ -233,13 +233,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// <paramref name="research"/> allows a plan: its record is offered (<see cref="ResearchState.Offered"/>, with the copper drills Meitou added
-    /// when <paramref name="copperDrills"/>), or it is a wall subsection of an unlocked BUILDING (a wall line lays those pieces; no research
-    /// enables them, docs/game/buildings-production.md "Walls").
+    /// <paramref name="research"/> allows a plan: its record is offered (<see cref="ResearchState.Offered(bool, bool)"/>, with the copper drills
+    /// and the stock town buildings Meitou added as <paramref name="world"/>'s switches say), or it is a wall subsection of an unlocked BUILDING (a
+    /// wall line lays those pieces; no research enables them, docs/game/buildings-production.md "Walls") of an offered one.
     /// </summary>
-    bool Unlocked(ResearchState research, string record, bool copperDrills)
+    bool Unlocked(ResearchState research, string record, World world)
     {
-        if (research.Offered(copperDrills).Contains(record)) return true;
+        if (research.Offered(world.CopperDrills, world.StockBuildings).Contains(record)) return true;
         if (_sectionOf is null)
         {
             _sectionOf = new(StringComparer.Ordinal);
@@ -250,7 +250,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             }
         }
 
-        return _sectionOf.TryGetValue(record, out var masters) && masters.Exists(research.IsUnlocked);
+        var offered = research.Offered(world.CopperDrills, world.StockBuildings);
+        return _sectionOf.TryGetValue(record, out var masters) && masters.Exists(offered.Contains);
     }
 
     /// <summary>
@@ -466,10 +467,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Relocates an already-placed player building or furniture piece in place (<see cref="MoveBuilding"/>), keeping its construction progress,
-    /// machine inventory and fixture locks intact while carrying any parented, mounted, or wall-attached child sites along by the same rigid
-    /// transform and updating the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>.
+    /// machine inventory and fixture locks intact while carrying any parented or mounted child sites along by the same rigid transform and updating
+    /// the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>. A wall's short pieces, connectors and
+    /// wedges stay where they are, and a piece moves alone, as in the original's level editor (<b>Verified</b> in 1.0.68: a short dragged away
+    /// left its wall and the other shorts standing, and the wall dragged away left its shorts); the wall links round it are then made again
+    /// (<see cref="Rejoin"/>, an engine choice).
     /// </summary>
-    static void RelocateSite(World world, MoveBuilding move, int faction)
+    void RelocateSite(World world, MoveBuilding move, int faction)
     {
         if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
@@ -482,25 +486,42 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         RelocateOne(world, site, move.Position, rot, move.Floor, move.Parent, move.Outside);
 
-        // Carry furniture, lights, turrets, and wall segments parented inside, mounted on, or attached to this building along by the same rigid
-        // transform.
-        if (move.Position != oldPos || rot != oldRot) RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+        // Carry furniture, lights and turrets parented inside or mounted on this building along by the same rigid transform.
+        if (move.Position != oldPos || rot != oldRot)
+        {
+            RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+            Rejoin(world.Buildings, site);
+        }
 
         world.Buildings.Changed();
     }
 
     /// <summary>
-    /// Whether <paramref name="site"/> is attached to <paramref name="parentId"/> as indoor/rooftop furniture, a mounted turret, or a wall
-    /// connector/wedge segment.
+    /// Whether <paramref name="site"/> is attached to <paramref name="parentId"/> as indoor/rooftop furniture or a mounted turret.
     /// </summary>
     static bool AttachedTo(BuildSite site, string parentId) =>
         string.Equals(site.Parent, parentId, StringComparison.Ordinal)
-        || string.Equals(site.MountedOn, parentId, StringComparison.Ordinal)
-        || string.Equals(site.WallParent, parentId, StringComparison.Ordinal);
+        || string.Equals(site.MountedOn, parentId, StringComparison.Ordinal);
 
     /// <summary>
-    /// Rigid-transforms every non-level, uncarried child site parented to, mounted on, or wall-attached to <paramref name="rootId"/>
-    /// (transitively, cycle-safe), keeping its machine and fixtures aligned with its parent building's move.
+    /// The wall links round a moved wall site made again by the rule a load uses (<see cref="Saving.BuildingSave"/> runs <see cref="AttachWalls"/>
+    /// over every site, the links being unsaved), so the session agrees with the next load: the site's own link and its pieces' links are dropped,
+    /// then every unlinked piece looks for a wall where it now stands, taking that wall's share of progress as on a load. A piece moved away so no
+    /// longer takes its old wall's work, orders or removal, and a piece moved onto another wall joins it (engine choice). Runs once per committed
+    /// move of a wall (level editor only); nothing for a site that is not a wall.
+    /// </summary>
+    void Rejoin(BuildingRegistry reg, BuildSite site)
+    {
+        if (!IsWall(site)) return;
+        site.WallParent = null;
+        foreach (var c in reg.All)
+            if (c.WallParent == site.Id) c.WallParent = null;
+        AttachWalls(reg, Data, reg.All.ToList());
+    }
+
+    /// <summary>
+    /// Rigid-transforms every non-level, uncarried child site parented to or mounted on <paramref name="rootId"/> (transitively, cycle-safe),
+    /// keeping its machine and fixtures aligned with its parent building's move.
     /// </summary>
     static void RelocateChildren(World world, string rootId, Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot)
     {
@@ -633,12 +654,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Level editor right-click clear on a non-level site (<see cref="DebugRemovePlayerBuilding"/>): removes the site, all attached wall pieces
-    /// (<see cref="BuildSite.WallParent"/>) and all nested children (furniture, mounted turrets) at once without material refunds.
+    /// (<see cref="BuildSite.WallParent"/>) and all nested children (furniture, mounted turrets) at once without material refunds. A wall's short
+    /// piece, connector or wedge goes by itself, as the editor selects and moves it by itself.
     /// </summary>
     void RemoveEditorSite(World world, DebugRemovePlayerBuilding remove)
     {
         var reg = world.Buildings;
-        if (Root(reg, reg.Find(remove.Site)) is not { LevelPlacement: null } doomed) return;
+        if (reg.Find(remove.Site) is not { LevelPlacement: null } doomed) return;
 
         var pending = new Queue<BuildSite>();
         var toRemove = new List<BuildSite>();
@@ -795,6 +817,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
 
+            case SetSiteAccessTier access:
+                ApplyAccessTier(world, reg, faction, access);
+                break;
+
             // The panel enables its name box and tick only for a town of the player's faction (FUN_140722de0).
             case RenameTown rename:
                 if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction
@@ -820,6 +846,33 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                     reg.Touch();
                 }
 
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Updates <see cref="BuildSite.EntryAccess"/>, <see cref="BuildSite.UseAccess"/>, or <see cref="BuildSite.TradeAccess"/> on a player-owned
+    /// site according to <paramref name="access"/>.
+    /// </summary>
+    static void ApplyAccessTier(World world, BuildingRegistry reg, int faction, SetSiteAccessTier access)
+    {
+        if (!Enum.IsDefined(access.Tier)) return;
+        if (reg.Find(access.Site) is not { } site || site.Owner != faction) return;
+
+        switch (access.Target)
+        {
+            case AccessTarget.Entry when site.EntryAccess != access.Tier:
+                site.EntryAccess = access.Tier;
+                reg.Touch();
+                break;
+            case AccessTarget.Use when site.UseAccess != access.Tier && world.Machines.Find(site.Id) is not null:
+                site.UseAccess = access.Tier;
+                reg.Touch();
+                break;
+            case AccessTarget.Trade when site.TradeAccess != access.Tier && world.Machines.Find(site.Id) is not null:
+                site.TradeAccess = access.Tier;
+                reg.Touch();
+                world.Players.Exchange.TouchShops();
                 break;
         }
     }
@@ -860,12 +913,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     static bool Swappable(BuildSite site, int faction) => site.Owner == faction && !site.Destroyed && site.WallParent is null;
 
     /// <summary>
-    /// A site's upgrade target with build data (Building slot 77, <see cref="BuildingUpgrades.UnlockedUpgradeOf"/>), whoever owns it.
+    /// A site's upgrade target with build data (Building slot 77, <see cref="BuildingUpgrades.UnlockedUpgradeOf"/>), whoever owns it: one its
+    /// owner's research offers (<see cref="ResearchState.Offered(bool, bool)"/>), as the panel's upgrade button reads.
     /// </summary>
     string? UpgradeTarget(World world, BuildSite site)
     {
-        var research = world.Players.ResearchOf(site.Owner);
-        return BuildingUpgrades.UnlockedUpgradeOf(_db, site.Record, IsWallBuilding(site), research.IsUnlocked) is { } target && Data(target) is not null
+        var offered = world.Players.ResearchOf(site.Owner).Offered(world.CopperDrills, world.StockBuildings);
+        return BuildingUpgrades.UnlockedUpgradeOf(_db, site.Record, IsWallBuilding(site), offered.Contains) is { } target && Data(target) is not null
             ? target
             : null;
     }
@@ -989,7 +1043,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     BuildSite? Place(World world, PlannedBuilding plan, int faction, PlayerSeat? seat = null)
     {
         var data = Data(plan.Record);
-        if (data is null || !Unlocked(world.Players.ResearchOf(faction), plan.Record, world.CopperDrills))
+        if (data is null || !Unlocked(world.Players.ResearchOf(faction), plan.Record, world))
         {
             world.PostAbout(faction, PlacementRules.Message(PlacementFailure.NotAvailable));
             return null;
@@ -1663,15 +1717,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     bool OnSiteFloor(World world, int slot, in CharacterHot n, BuildSite site)
     {
-        if (OutdoorGroundSite(site) && world.Sight.Outdoors(slot)) return true;
+        if (SiteReach.OutdoorGround(site) && world.Sight.Outdoors(slot)) return true;
         return SiteReach.AtHeight(n, site, FloorHeight(world, site), HasDoor(world, site));
     }
-
-    /// <summary>
-    /// A floor-0 site outside any building (no parent, or snapped to a building's outside): an outdoor worker is on its floor whatever the height
-    /// (<see cref="OnSiteFloor"/>).
-    /// </summary>
-    static bool OutdoorGroundSite(BuildSite site) => (site.Parent is null || site.Outside) && site.Floor == 0;
 
     /// <summary>
     /// Whether the site is a building with a door, for <see cref="SiteReach.HeightLimit"/>.
@@ -1680,11 +1728,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// Sends the worker toward its goal: for a site, to its work spot (<see cref="SiteSpot"/>), which <see cref="Arrived"/> then passes; for a ground
-    /// item, to the item. The spot's height is the walk's floor: a site upstairs is walked to, not stood under (#353).
+    /// item, to the floor it lies on or over (<see cref="MovementSystem.ItemApproach"/>). The spot's height is the walk's floor: a site upstairs is
+    /// walked to, not stood under (#353).
     /// </summary>
     void WalkTo(World world, ref CharacterHot n, CharacterCold cold, (Vector3 At, BuildSite? Site, float Reach) goal)
     {
-        var spot = goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : goal.At;
+        var spot = goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : MovementSystem.ItemApproach(world, goal.At);
         n.Goal = new Vector2(spot.X, spot.Z);
         (cold.GoalHeight, cold.GoalHeightAt) = (spot.Y, n.Goal);
         n.Flags |= (ushort)MoveFlags.NeedPath;
@@ -1692,7 +1741,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The spot on the site's floor within <paramref name="reach"/> nearest <paramref name="from"/> (<see cref="SiteReach.WorkSpot"/>). With none, an
-    /// outdoor ground site's (<see cref="OutdoorGroundSite"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the
+    /// outdoor ground site's (<see cref="SiteReach.OutdoorGround"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the
     /// site's position. A Searchlight on a gate's top, 90 over the ground, was walked to at its own height, which no path reaches, so the walk was
     /// impossible at once and the Engineer put its fetched materials back, again and again (#2200, docs/game/buildings-production.md "Work distance").
     /// </summary>
@@ -1703,7 +1752,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
         bool InRoom(Vector3 spot) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(spot));
         if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, InRoom) is { } onFloor) return onFloor;
-        if (!OutdoorGroundSite(site)) return at;
+        if (!SiteReach.OutdoorGround(site)) return at;
 
         float ground = walk.GroundHeight(at.X, at.Z, at.Y);
         return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, InRoom) ?? at;
@@ -1955,14 +2004,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The path of a worker ended short of its target (<c>FUN_14059c6d0</c>, "Task impossible: X can't get to Y"): the site, or the loose item it
     /// fetches, is ignored for <see cref="UnreachableSeconds"/> (readers: <see cref="EngineerWork"/>, <see cref="Source"/>). A fetcher of a loose
-    /// item picks another source (<see cref="FetchFailed"/>); a worker of the site itself ends the work, as the plan step ends a task whose target
-    /// the movement cannot reach (<c>FUN_14050d970</c>, <b>Verified</b>, docs/game/combat.md), so the engineer job picks another site. True when the
-    /// worker left its goal.
+    /// item picks another source, and one on a later stop of <see cref="FetchOnward"/>'s takes its load back (<see cref="FetchFailed"/>); a worker
+    /// of the site itself ends the work, as the plan step ends a task whose target the movement cannot reach (<c>FUN_14050d970</c>, <b>Verified</b>,
+    /// docs/game/combat.md), so the engineer job picks another site. True when the worker left its goal.
     /// </summary>
     bool NoteUnreachable(World world, int slot, CharacterCold cold, BuildSite site)
     {
         bool fetch = world.Characters.Next[slot].Task == (byte)CharacterTask.FetchMaterials;
-        string? key = !fetch ? site.Id : cold.FetchItem is { } item ? LooseSource.Key(item) : null;
+        string? key = !fetch ? site.Id
+            : cold.FetchItem is { } item ? LooseSource.Key(item)
+            : Onward(world, cold, site) ? cold.FetchSite
+            : null;
         if (key is null) return false;
         IgnoreTarget(world, cold, key);
 
@@ -2123,11 +2175,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         site.BuilderCounter++;
         float scaled = amount * Settings.BuildingSpeed * _constants.BuildSpeed * Falloff[Math.Min(k, CounterCap)];
         if (Data(site.Record) is { IsDoor: true }) scaled *= DoorWorkFactor;   // the door byte (+0x1a0) of a DoorStuff building, FUN_1405595a0
-        site.Progress = site.Rate > 0 ? site.Progress + site.Rate * scaled : site.Target;
+        site.Progress = world.Players.OfCharacter(cold) is { FastBuild: true } ? FastBuildProgress(world, site, dt)
+            : site.Rate > 0 ? site.Progress + site.Rate * scaled
+            : site.Target;
         if (site.Progress > 0) SetBroken(world, site, false);
         world.Buildings.Touch();
         cold.UseSkill(StatsEnumerated.Engineering, world.Tick);
-        if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, dt);
+        if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, world.FrameSeconds(dt));
 
         // A repair (a complete building never stalls, so it takes no materials) stops at the target (the clamp is the engine's; Task_Build ends at
         // progress / target >= 1).
@@ -2137,11 +2191,30 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// The site's progress after a tick of build work with the debug "1s build" (<see cref="PlayerFaction.FastBuild"/>): the whole target in
+    /// <see cref="DebugCheats.FastWorkSeconds"/>, an unfinished site no further than its delivered materials (all of it with "Free building").
+    /// </summary>
+    static float FastBuildProgress(World world, BuildSite site, float dt)
+    {
+        float next = site.Progress + site.Target * dt / DebugCheats.FastWorkSeconds;
+        float cap = site.Complete || FreeBuild(world, site) ? site.Target : MathF.Max(site.Progress, site.Deliverable);
+        return MathF.Min(next, cap);
+    }
+
+    /// <summary>
     /// Whether a builder at the site waits for materials (<see cref="BuildSite.Stalled"/>). With <see cref="World.CoveredUpgradeFix"/> (Meitou fix,
     /// #1786) an unfinished site with every material delivered is not: an upgrade to a record that needs no more than was delivered keeps its
-    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing").
+    /// progress at the new target, and its build work then finishes it (docs/optional-fixes.md "Upgrades that owe nothing"). Nor is a site of a
+    /// faction with the debug "Free building" on (<see cref="FreeBuild"/>).
     /// </summary>
-    static bool Stalled(World world, BuildSite site) => site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target);
+    static bool Stalled(World world, BuildSite site) =>
+        site.Stalled && !(world.CoveredUpgradeFix && site.Deliverable >= site.Target) && !FreeBuild(world, site);
+
+    /// <summary>
+    /// Whether the site's owner has the debug "Free building" on (<see cref="PlayerFaction.FreeBuild"/>): its build work needs no materials, so
+    /// nothing is fetched or used and a dismantle gives back only what was delivered before.
+    /// </summary>
+    static bool FreeBuild(World world, BuildSite site) => world.Players.Of(site.Owner) is { FreeBuild: true };
 
     /// <summary>
     /// Completes the site: whole, standing, its attached pieces and machine following; the player is told of an own one.
@@ -2342,7 +2415,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         // A rate of 0 or below, or no target, makes it whole at once (slot 70).
         door.DoorProgress = data is { Rate: > 0, Target: > 0 } ? door.DoorProgress + data.Rate * scaled / data.Target : 1;
         cold.UseSkill(StatsEnumerated.Engineering, world.Tick);
-        if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, dt);
+        if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, world.FrameSeconds(dt));
         if (door.DoorProgress > 0 && door.DoorBroken)
         {
             door.DoorBroken = false;
@@ -2423,11 +2496,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <see cref="MaterialStore"/>), else the nearest player machine whose output holds it.
     /// The buildings are those of the builder's town (<see cref="FixtureRegistry.TownCandidates"/>). Engine choices: no per-material memory of the
     /// last source (the original's is a cache emptied at each AI update, so it changes no answer), the exact record (the original also lets any
-    /// record of the same type stand in for a non-ITEM material).
+    /// record of the same type stand in for a non-ITEM material). With <paramref name="beyondCarried"/> (<see cref="FetchOnward"/>), a material the
+    /// builder already carries all the site owes of is passed over, and the ranges are measured from the site, so a chain of stops stays near it.
     /// </summary>
-    MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site)
+    MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false)
     {
-        var at = world.Characters.Next[slot].Position;
+        var at = beyondCarried ? site.Position : world.Characters.Next[slot].Position;
 
         // The buildings are those of the builder's town (FUN_1408cbea0); a world with no town data has no such limit.
         var data = world.SystemOf<PopulationSystem>()?.Data;
@@ -2436,6 +2510,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             if (material.Required <= material.Delivered) continue;
             string want = material.Item;
+            if (beyondCarried && cold.Inventory is { } inv && Short(site, inv, want) <= 0) continue;
             if (LooseSource.Nearest(world, data, cold, at, want) is { } loose) return new MaterialSource(null, loose.Id, want);
 
             if ((MaterialStore(world, cold, at, want, inTown) ?? MaterialMachine(world, cold, at, want, inTown)) is { } from)
@@ -2495,7 +2570,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     static float? OwnSource(World world, CharacterCold cold, Production.Machine m, Vector3 at, Func<Vector3, bool>? inTown)
     {
-        if (world.Buildings.Find(m.Site) is not { Complete: true } building || !building.PublicUse && building.Owner != cold.Faction)
+        if (world.Buildings.Find(m.Site) is not { Complete: true } building
+            || !world.Players.MayUseSite(WorkOwner(cold), building))
             return null;
 
         float d = Vector3.DistanceSquared(building.Position, at);
@@ -2557,25 +2633,42 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// A fetcher at its source: a loose item goes into the inventory whole (what does not fit stays on the ground, <c>Task_Pickup</c>); a building
     /// gives up to <see cref="PickupUnits"/> units, or with <see cref="World.FetchAllFix"/> the units the site still owes, while the character has
     /// room (<b>Verified</b>, <c>Task_EmptyMachine</c> update <c>FUN_14033cd10</c>; the original takes the first record the building lists, Meitou the
-    /// material). With something taken it goes back to the site, else the work ends.
+    /// material). With something taken it goes on (<see cref="FetchOnward"/>); with nothing taken but something the site owes carried (with
+    /// <see cref="World.FetchAllFix"/>: a later stop of <see cref="FetchOnward"/>'s, emptied meanwhile) it goes on as well, else the work ends.
     /// </summary>
     void FetchStep(World world, int slot, CharacterCold cold, BuildSite site)
     {
-        var table = world.Characters;
         int taken = 0;
         if (cold.Inventory is { } inv && cold.FetchRecord is { } record)
         {
             if (cold.FetchItem is { } id && world.GroundItems.Find(id) is { } loose) taken = PickUpLoose(world, slot, inv, id, loose);
             else if (cold.FetchSite is { } from && world.Machines.Find(from) is { } m)
             {
-                int limit = world.FetchAllFix ? Owed(site, record) - Count(inv, record) : PickupUnits;
+                int limit = world.FetchAllFix ? Short(site, inv, record) : PickupUnits;
                 taken = TakeFrom(world, m, inv, record, limit);
             }
         }
 
-        if (taken > 0) BackToSite(table, slot, cold);
+        if (taken > 0) FetchOnward(world, slot, cold, site);
+        else if (Onward(world, cold, site)) FetchOnward(world, slot, cold, site);
         else if (cold.FetchRecord is { } wanted && !HasRoom(cold, wanted)) NoRoom(world, slot, cold);
         else End(world, slot);
+    }
+
+    /// <summary>
+    /// A fetcher that took something: with <see cref="World.FetchAllFix"/> it goes on to the next source of what the site still owes beyond what it
+    /// carries while a unit of that fits (#2805), so stock spread over several storages is one trip, not one per storage; else, or with no such
+    /// source, back to the site. The original takes 2 units from one building a trip.
+    /// </summary>
+    void FetchOnward(World world, int slot, CharacterCold cold, BuildSite site)
+    {
+        if (world.FetchAllFix && Source(world, slot, cold, site, beyondCarried: true) is { } next && HasRoom(cold, next.Record))
+        {
+            Fetch(world, slot, cold, next);
+            return;
+        }
+
+        BackToSite(world.Characters, slot, cold);
     }
 
     /// <summary>
@@ -2679,6 +2772,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// The units of <paramref name="record"/> the site still owes beyond what <paramref name="inv"/> carries: what a fetch with
+    /// <see cref="World.FetchAllFix"/> takes and goes on for.
+    /// </summary>
+    static int Short(BuildSite site, Inventory inv, string record) => Owed(site, record) - Count(inv, record);
+
+    /// <summary>
+    /// Whether a fetcher is on a later stop of <see cref="FetchOnward"/>'s: the fix is on and it carries something the site owes.
+    /// </summary>
+    static bool Onward(World world, CharacterCold cold, BuildSite site) => world.FetchAllFix && Carries(cold, site);
+
+    /// <summary>
     /// The whole units of <paramref name="record"/> the site still owes (required less delivered, over all its entries of that record).
     /// </summary>
     static int Owed(BuildSite site, string record)
@@ -2768,7 +2872,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     const float RefundSpread = 20;
 
     /// <summary>
-    /// How far from the building's height the floor a refunded item is moved onto may be (<see cref="RefundSpot"/>; engine choice: under the 15
+    /// How far from the building's height the floor a refunded item is moved onto may be (<see cref="ItemSpot"/>; engine choice: under the 15
     /// the ground showed below a house's floor through a research bench's hole, #2662).
     /// </summary>
     const float RefundFloorSlack = 5;
@@ -2808,7 +2912,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         world.Buildings.Touch();
         SyncChildren(world, site);
         cold.UseSkill(StatsEnumerated.Engineering, world.Tick);
-        if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, dt);
+        if (cold.Stats is { } stats && cold.Race is { } race) _xp.Engineering(stats, race, world.FrameSeconds(dt));
         if (site.Progress > 0) return;
         Refund(world, site);
         foreach (var c in world.Buildings.All)
@@ -2883,24 +2987,26 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 ulong stream = 2000 + ((ulong)i << 16) + 2 * (ulong)k;
                 float x = (2 * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, stream)) - 1) * r;
                 float z = (2 * Rng.Float(Rng.Hash(world.Seed, key, RngPurpose.Build, stream + 1)) - 1) * r;
-                world.GroundItems.Drop(item, RefundSpot(world, site, site.Position + new Vector3(x, 0, z)), 0);
+                world.GroundItems.Drop(item, ItemSpot(world, site.Position + new Vector3(x, 0, z), site.Parent is not null), 0);
             }
         }
     }
 
     /// <summary>
-    /// Where a refunded item at <paramref name="spot"/> (the building's height) lies. The original (<b>Verified</b>, <c>FUN_14029dc10</c>) takes the
-    /// navmesh point nearest the spot within 100, else for furniture the building's height or the terrain's if higher, else the ground under it.
-    /// Meitou's nearest point is the walkable floor round the spot at about the building's height (<see cref="IWalkability.FloorNear"/>): furniture
-    /// cuts holes in the floor's mesh, and the ground under the spot lies below an indoor floor (#2662); outdoors at the building's height a slope's
-    /// items hung in the air (#1761).
+    /// The one way to place an item put down at a building's <paramref name="spot"/> (the building's height; <paramref name="furniture"/> for a piece
+    /// standing in a building or a town's container): a refund, a drop out of the building's window (<see cref="Player.HeldItems"/>); never drop one
+    /// at a building's own height. The original's refund (<b>Verified</b>, <c>FUN_14029dc10</c>) takes the navmesh point nearest the spot within
+    /// 100, else for furniture the building's height or the terrain's if higher, else the ground under it; its window drop takes the floor's height
+    /// (<c>FUN_14054e630</c>). Meitou's nearest point is the walkable floor round the spot at about the building's height
+    /// (<see cref="IWalkability.FloorNear"/>): furniture cuts holes in the floor's mesh, and the ground under the spot lies below an indoor floor
+    /// (#2662); outdoors at the building's height a slope's items hung in the air (#1761).
     /// </summary>
-    static Vector3 RefundSpot(World world, BuildSite site, Vector3 spot)
+    internal static Vector3 ItemSpot(World world, Vector3 spot, bool furniture)
     {
         var walk = world.Walkability;
         if (walk.FloorNear(spot.X, spot.Z, spot.Y, RefundFloorSlack) is { } floor) return floor;
 
-        spot.Y = site.Parent is not null
+        spot.Y = furniture
             ? MathF.Max(spot.Y, walk.TerrainHeight(spot.X, spot.Z))
             : walk.GroundHeight(spot.X, spot.Z, spot.Y);
         return spot;
@@ -2953,12 +3059,19 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// The faction whose sites, town houses and material sources <paramref name="cold"/> works for: its master's faction while an obedient slave
+    /// (<c>SlaveState == 1</c>), else its own faction.
+    /// </summary>
+    static int WorkOwner(CharacterCold cold) => cold is { SlaveState: 1, SlaveOwner: >= 0 } ? cold.SlaveOwner : cold.Faction;
+
+    /// <summary>
     /// <see cref="EngineerWork"/>'s pick and its score (0 with none).
     /// </summary>
     (EngineerTarget? Work, float Score) EngineerPick(World world, int slot)
     {
         var reg = world.Buildings;
         var cold = world.Characters.Cold(slot)!;
+        int owner = WorkOwner(cold);
         EngineerTarget? best = null;
         float bestScore = 0;
 
@@ -2967,14 +3080,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         for (int i = 0; i < reg.All.Count; i++)
         {
             var site = reg.All[i];
-            if (site.Owner != cold.Faction) continue;
+            if (site.Owner != owner) continue;
 
             if (site.NeedsWork && EngineerCandidate(world, cold, site)) WeighSite(world, slot, cold, site, ref best, ref bestScore);
             WeighDoors(world, slot, cold, site.Id, ref best, ref bestScore);
         }
 
         // The town houses the faction owns are its buildings too; one that is a site was weighed above.
-        foreach (var house in world.Fixtures.OwnedPropertyKeys(cold.Faction))
+        foreach (var house in world.Fixtures.OwnedPropertyKeys(owner))
         {
             if (reg.Find(house) is null) WeighDoors(world, slot, cold, house, ref best, ref bestScore);
         }

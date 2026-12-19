@@ -116,7 +116,7 @@ static class HardwareProbe
         bool software = false;
         try
         {
-            var options = new VulkanDeviceOptions { Validation = false, Gpu = GpuChoice.Asked(null, UserConfig.Load().Gpu) };
+            var options = new VulkanDeviceOptions { Validation = false, Gpu = GpuChoice.Asked(null, UserConfig.Load(readOnly: true).Gpu) };
             using var device = VulkanDevice.Create(options);
             gpu = device.DeviceName;
             software = device.IsSoftware;

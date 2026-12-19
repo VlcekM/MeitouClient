@@ -14,13 +14,14 @@ namespace Meitou.Game.Host;
 /// One feedback report as the host hands it over: the form, the game's details (with each load order entry's workshop item, null when none), the
 /// screenshot and the navmesh screenshot being encoded, the camera's location and the save being written (a temporary folder), each null when not
 /// sent, the paths of the logs sent (log.txt and the action and dialogue logs, those that exist), the session mode (singleplayer, multiplayer-host,
-/// multiplayer-client or title), and the sanitized <c>meitou.user.json</c> text (null when not sent). In multiplayer the save is the server's:
-/// <paramref name="ServerSave"/> asks the server to save and upload it to the report (given its upload token) and answers null once it has, else why
-/// not.
+/// multiplayer-client or title), and the sanitized <c>meitou.user.json</c> text (null when not sent). <paramref name="Names"/> hides the user name
+/// and the save names in the logs and the form's texts as they are sent (the settings come hidden by it already). In multiplayer the save is the
+/// server's: <paramref name="ServerSave"/> asks the server to save and upload it to the report (given its upload token) and answers null once it has,
+/// else why not.
 /// </summary>
 sealed record FeedbackPackage(FeedbackForm Form, string Version, string Commit, string Platform, IReadOnlyList<string> Mods,
     IReadOnlyList<ulong?> Workshop, Task<byte[]>? Screenshot, Task<byte[]>? Navmesh, string? Location, string? SaveFolder, Task? SaveWritten,
-    IReadOnlyList<string> Logs, string? Mode = null, string? Settings = null, Func<string, Task<string?>>? ServerSave = null);
+    IReadOnlyList<string> Logs, SaveNames Names, string? Mode = null, string? Settings = null, Func<string, Task<string?>>? ServerSave = null);
 
 /// <summary>
 /// A sent report's GitHub issue, or why it was not sent.
@@ -28,15 +29,15 @@ sealed record FeedbackPackage(FeedbackForm Form, string Version, string Commit, 
 readonly record struct FeedbackResult(int Number, string? Url, string? Error);
 
 /// <summary>
-/// Sends a feedback report to the reports service (services/Meitou.Reports, docs/feedback.md): the form first, then each
+/// Sends a feedback report to the reports service (services/Meitou.Services, docs/feedback.md): the form first, then each
 /// attachment as its own upload (Cloudflare takes at most 100 MB a request), then the send that opens the issue.
 /// </summary>
 static class FeedbackSender
 {
     /// <summary>
-    /// The reports service (services/Meitou.Reports).
+    /// The reports service (services/Meitou.Services).
     /// </summary>
-    internal const string ServiceUrl = "https://gear-pastry-chorus.cloudovna.app";
+    internal const string ServiceUrl = Online.MeitouService.Url;
     /// <summary>
     /// The service's limit for the zipped save.
     /// </summary>
@@ -120,7 +121,7 @@ static class FeedbackSender
             long size = await ZipSave(p.SaveFolder, zip);
             if (size > SaveMax) return new(0, null, $"The save is {Mb(size)} zipped, over the 95 MB limit. Untick it to send without it.");
         }
-        byte[]? log = p.Logs.Count == 0 ? null : await Task.Run(() => GzipLogs(p.Logs));
+        byte[]? log = p.Logs.Count == 0 ? null : await Task.Run(() => GzipLogs(p.Logs, p.Names));
         byte[]? settings = p.Settings is null ? null : Encoding.UTF8.GetBytes(p.Settings);
 
         status("Sending...");
@@ -143,8 +144,8 @@ static class FeedbackSender
     {
         var form = new JsonObject
         {
-            ["title"] = p.Form.Title,
-            ["body"] = p.Form.Body,
+            ["title"] = p.Names.Hide(p.Form.Title),
+            ["body"] = p.Names.Hide(p.Form.Body),
             ["version"] = p.Version,
             ["commit"] = p.Commit,
             ["platform"] = p.Platform,
@@ -275,10 +276,10 @@ static class FeedbackSender
 
     /// <summary>
     /// The logs as one gzipped text, the service's single log attachment (GameLog keeps each under 10 MiB), read while the game goes on writing
-    /// them, with the user name hidden (<see cref="UserName"/>: lines written by an older game still hold it). With more than one, each starts
-    /// with a line naming its file.
+    /// them, with the user name and the save names hidden (<see cref="SaveNames.Hide"/>; the files on disk keep the save names, and lines written by
+    /// an older game still hold the user name). With more than one, each starts with a line naming its file.
     /// </summary>
-    static byte[] GzipLogs(IReadOnlyList<string> paths)
+    static byte[] GzipLogs(IReadOnlyList<string> paths, SaveNames names)
     {
         using var packed = new MemoryStream();
         using (var gz = new GZipStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
@@ -288,7 +289,7 @@ static class FeedbackSender
                 if (paths.Count > 1) gz.Write(Encoding.UTF8.GetBytes($"======== {Path.GetFileName(path)} ========\n"));
                 using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var reader = new StreamReader(file, Encoding.UTF8);
-                gz.Write(Encoding.UTF8.GetBytes(UserName.Hide(reader.ReadToEnd())));
+                gz.Write(Encoding.UTF8.GetBytes(names.Hide(reader.ReadToEnd())));
             }
         }
         return packed.ToArray();

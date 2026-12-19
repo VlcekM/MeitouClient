@@ -58,6 +58,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     readonly CharacterUnstuck _unstuck = new();
 
     /// <summary>
+    /// Queued <see cref="DebugClearCorpses"/> commands received in <see cref="Inputs"/> and run in <see cref="SlowWorld"/> (commit phase).
+    /// </summary>
+    readonly List<DebugClearCorpses> _pendingCorpseClears = [];
+
+    /// <summary>
     /// The game data the system was made with (null in data-free tests).
     /// </summary>
     internal PopulationData? Data => data;
@@ -351,11 +356,17 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case SquadFormationCommand formation:
                 SquadAiKeys.SetFormation(world, faction.Index, (int)formation.Formation, data?.Factions);
                 break;
+            case HaulReachCommand reach:
+                if (Enum.IsDefined(reach.Reach)) faction.HaulReach = reach.Reach;
+                break;
             case OrdersCommand or RunSpeedCommand or StandUpCommand or ManoeuvreCommand:
                 Orders.Apply(world, command);
                 break;
             case Editing.EditCharacter edit:
                 if (data is not null) Editing.CharacterEditing.Apply(world, data, edit);
+                break;
+            case DebugClearCorpses clear:
+                _pendingCorpseClears.Add(clear);
                 break;
             case DebugCommand debug:
                 DebugCheats.Apply(world, data, _assembly, debug);
@@ -487,27 +498,33 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
     /// <summary>
     /// Whether <paramref name="seat"/> may select <paramref name="id"/>: a player character of a squad the player leads (not
-    /// <see cref="Squad.Independent"/>), and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>).
+    /// <see cref="Squad.Independent"/>), and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>); or any non-player
+    /// character when <see cref="PlayerSeat.ControlNpcs"/> is on.
     /// </summary>
     static bool Selectable(World world, PlayerSeat seat, CharacterId id)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } c) return false;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } c) return false;
+        if (!c.IsPlayer) return seat.ControlNpcs;
         if (world.Squads.IsIndependent(c.SquadId)) return false;
 
         return seat.Id == 0 || seat.MayOrder(table, id);
     }
 
     /// <summary>
-    /// Stops player characters (the selection when none named), as the original's stop key (<c>FUN_1407f6470</c>, which gives no order): their
-    /// order queue, second list and goal go (<c>FUN_1405074a0</c>, <see cref="PlayerOrders.Wipe"/>), their task ends, and they no longer follow.
+    /// Stops player characters (or controlled NPCs when <see cref="PlayerSeat.ControlNpcs"/> is on; the selection when none named), as the
+    /// original's stop key (<c>FUN_1407f6470</c>, which gives no order): their order queue, second list and goal go (<c>FUN_1405074a0</c>,
+    /// <see cref="PlayerOrders.Wipe"/>), their task ends, and they no longer follow.
     /// </summary>
     void Stop(World world, StopCommand stop)
     {
+        bool npcs = world.Players.SeatOf(stop)?.ControlNpcs == true;
         var table = world.Characters;
         foreach (var id in world.Ordered(stop, stop.Characters))
         {
-            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+            if (!cold.IsPlayer && !npcs) continue;
+
             PlayerOrders.Stop(world, slot, cold);
         }
     }
@@ -535,6 +552,11 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         DebugCheats.StatsTick(world);
         DebugCheats.HealTick(world, data, _assembly);
         DebugCheats.GuardTick(world, data, _assembly);
+        if (_pendingCorpseClears.Count > 0)
+        {
+            foreach (var clear in _pendingCorpseClears) DebugCheats.ClearCorpses(world, clear);
+            _pendingCorpseClears.Clear();
+        }
         SquadManagement.BuryDead(world, data?.Db, announce: true);
         world.Players.Prune(world.Characters, world.Squads);
         SquadManagement.KeepActive(world);
@@ -572,6 +594,28 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         long cats = (long)(data?.Items.Info(item.Record)?.Value ?? 0) * units;
         faction.Money += cats;
         world.Post(faction, $"{cats} cats added.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> taken by <paramref name="taker"/> becomes cats instead of an item: money (<see cref="MoneyFunction"/>) going
+    /// to a character of a played faction, as a right click's move into a window of the player's faction consumes it (<c>FUN_140713d20</c> calls
+    /// <c>MoneyItem::consume</c> <c>FUN_14075f700</c>, <b>Verified</b>). Such a take needs no room.
+    /// </summary>
+    internal static bool BecomesCats(World world, CharacterCold taker, ItemInstance item) =>
+        item.ItemFunction == MoneyFunction && world.Players.IsPlayed(taker.Faction);
+
+    /// <summary>
+    /// The one way money a character takes out of <paramref name="from"/> turns into cats (<see cref="BecomesCats"/>): the whole stack into the purse
+    /// of the taker's faction (<see cref="Cash"/>) and out of <paramref name="from"/>. False, with nothing done, for any other take and in a world
+    /// without item data (no price to pay). Never test <see cref="MoneyFunction"/> and call <see cref="Cash"/> inline for a take.
+    /// </summary>
+    internal static bool CashTaken(World world, PopulationData? data, CharacterCold taker, Inventory from, ItemInstance item)
+    {
+        if (data is null || !BecomesCats(world, taker, item) || world.Players.Played(taker.Faction) is not { } faction) return false;
+
+        Cash(world, data, faction, item, item.Quantity);
+        from.Remove(item);
+        return true;
     }
 
     /// <summary>

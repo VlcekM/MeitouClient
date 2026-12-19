@@ -123,7 +123,8 @@ public sealed class SoundWorldEvent : WorldEvent
     public override WorldEventKind Kind => WorldEventKind.Sound;
 
     /// <inheritdoc />
-    public override bool Derivable => Sound.Kind is SoundKind.Blocked or SoundKind.Hit or SoundKind.Down;
+    public override bool Derivable => Sound.Kind is SoundKind.Blocked or SoundKind.Hit or SoundKind.Down or SoundKind.Alert
+        or SoundKind.WallBroken or SoundKind.Shot or SoundKind.BoltStuck;
 }
 
 /// <summary>

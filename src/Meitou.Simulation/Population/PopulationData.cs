@@ -38,6 +38,13 @@ public interface IAppearanceSource
         Create(recordId, factionId, seed, templateId);
 
     /// <summary>
+    /// As the 4-argument <c>Create</c>, with character-roll overrides (<see cref="SpawnOptions.Female"/>, <see cref="SpawnOptions.AllowedRaces"/>,
+    /// <see cref="SpawnOptions.RaceOverrides"/>). Null or default options match the 4-argument overload with zero extra allocation.
+    /// </summary>
+    CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId, SpawnOptions? options) =>
+        Create(recordId, factionId, seed, templateId);
+
+    /// <summary>
     /// The look of a CHARACTER record drawn from a given loadout (a saved character's appearance and worn items); nothing is rolled. Null: no look.
     /// </summary>
     CharacterAppearance? Create(string recordId, Loadout loadout) => null;
@@ -94,12 +101,38 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
     /// animal's is its species' one look. Null, with a warning once per record, when the look cannot be built.
     /// </summary>
     public CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId) =>
-        Create(recordId, factionId, seed, templateId, db.Find(templateId ?? "")?.GetReferences("race override"));
+        Create(recordId, factionId, seed, templateId, db.Find(templateId ?? "")?.GetReferences("race override"), female: null, allowedRaces: null);
+
+    /// <summary>
+    /// As the 4-argument <c>Create</c>, applying <paramref name="options"/> (<see cref="SpawnOptions.RaceOverrides"/>,
+    /// <see cref="SpawnOptions.AllowedRaces"/>, <see cref="SpawnOptions.Female"/>) when any look override is set.
+    /// </summary>
+    public CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId, SpawnOptions? options)
+    {
+        if (options is null || !options.HasLookOverrides)
+            return Create(recordId, factionId, seed, templateId);
+
+        IReadOnlyList<GameReference>? raceOverride = null;
+        if (options.RaceOverrides is { Count: > 0 } explicitRaces)
+        {
+            List<GameReference>? refs = null;
+            foreach (var rw in explicitRaces)
+            {
+                if (rw.Weight <= 0 || string.IsNullOrEmpty(rw.RaceId)) continue;
+                refs ??= new List<GameReference>(explicitRaces.Count);
+                refs.Add(new GameReference(rw.RaceId, new ReferenceValues(rw.Weight, 0, 0)));
+            }
+            raceOverride = refs;
+        }
+        raceOverride ??= db.Find(templateId ?? "")?.GetReferences("race override");
+        return Create(recordId, factionId, seed, templateId, raceOverride, options.Female, options.AllowedRaces);
+    }
 
     /// <summary>
     /// The look with <paramref name="raceOverride"/> (RACE references, the value 0 the weight) winning over the CHARACTER's races when it has any.
     /// </summary>
-    CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId, IReadOnlyList<GameReference>? raceOverride)
+    CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId, IReadOnlyList<GameReference>? raceOverride,
+        bool? female = null, IReadOnlySet<string>? allowedRaces = null)
     {
         try
         {
@@ -113,7 +146,9 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
             {
                 Seed = seed,
                 Faction = factionId,
+                Female = female,
                 RaceOverride = raceOverride,
+                AllowedRaces = allowedRaces,
                 CrossbowLevels = SquadTemplate.CrossbowLevelsOf(db.Find(templateId ?? "")),
             };
             return CharacterAppearance.Build(db, installRoot, recordId, options);
@@ -544,6 +579,11 @@ public sealed class PopulationData
     /// How many times a site's faction was set (<see cref="SetReplacement"/>): what <see cref="_ownedSites"/> is checked against.
     /// </summary>
     int _siteFactionsVersion;
+
+    /// <summary>
+    /// Monotonic version bumped whenever a site's town or replacement changes (<see cref="SetReplacement"/>).
+    /// </summary>
+    internal int SitesVersion => _siteFactionsVersion;
 
     /// <summary>
     /// The placed towns in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when a site's town was replaced. The parallel

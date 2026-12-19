@@ -59,6 +59,32 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
     }
 
     /// <summary>
+    /// Restores missing town artifacts and <paramref name="home"/>'s missing special items immediately after a boss respawns and its home's
+    /// chests were cleared (skips any building a player is inside or has open).
+    /// </summary>
+    internal void RestoreForBoss(World world, int siteIndex, TownBuilding home)
+    {
+        if (siteIndex < 0 || siteIndex >= data.Sites.Count || world.SystemOf<PopulationSystem>() is not { } population) return;
+
+        var site = data.Sites[siteIndex];
+        if (population.StatusOf(site.Index) != SiteStatus.Loaded || HomesOf(world, site) is not { } homes) return;
+
+        var missing = Missing(world, population, site, homes);
+        if (missing.Count == 0) return;
+
+        ulong key = Rng.Mix(Rng.StableHash(site.InstanceId) ^ (ulong)(long)world.GameHours ^ (ulong)world.Tick);
+        var rng = new RandomStream(world.Seed, key, RngPurpose.Trade);
+        for (int i = 0; i < missing.Count; i++)
+        {
+            var lost = missing[i];
+            if (lost.Home is null)
+                population.PutBackArtifact(world, site.Index, lost.Artifact, Rng.Mix(key ^ (ulong)i), b => trade.PlayerAt(world, b));
+            else if (lost.Home.Building.Key == home.Key)
+                PutBackSpecial(world, lost, ref rng);
+        }
+    }
+
+    /// <summary>
     /// The town's buildings that hold its unique items; null when the town cannot be judged now: a stock container of it is not registered, or a
     /// trade is open on one of its building shops (its window holds the goods meanwhile).
     /// </summary>
@@ -162,15 +188,13 @@ internal sealed class UniqueRespawn(TradeSystem trade, PopulationData data)
     }
 
     /// <summary>
-    /// Makes a home's missing special item, unique as a fill makes it and held to the server's Meitou limit (<see cref="MeitouLimit"/>), and
-    /// places it in the home's containers.
+    /// Makes a home's missing special item, unique as a fill makes it, and places it in the home's containers.
     /// </summary>
     void PutBackSpecial(World world, Lost lost, ref RandomStream rng)
     {
         if (trade.Market(world).Items.Create(lost.Record, lost.Units) is not { } item) return;
 
         item.Unique = true;
-        world.MeitouLimit.Admit(world, item);
         HomeStock.PlaceShuffled(lost.Home!.Boxes, item, ref rng);
         TradeSystem.LockFilled(lost.Home.Boxes);
     }

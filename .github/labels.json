@@ -3,6 +3,7 @@
   { "name": "parity", "color": "c5def5", "description": "Differs from the original game" },
   { "name": "multiplayer", "color": "1d76db", "description": "Issue is specific to multiplayer" },
   { "name": "possible duplicate", "color": "d4c5f9", "description": "The labeller found an earlier issue this may repeat; its comment names it" },
+  { "name": "possible regression", "color": "f9d0c4", "description": "The labeller found a fixed issue this repeats; its comment names the fix" },
   { "name": "startup", "area": true, "color": "ededed", "description": "Startup and saves: new games, the main menu, loading and saving" },
   { "name": "characters", "area": true, "color": "ededed", "description": "Characters: health, needs, stats, equipment and the character editor" },
   { "name": "movement", "area": true, "color": "ededed", "description": "Movement and control: selection, pathfinding, right-click orders, stairs and roofs" },

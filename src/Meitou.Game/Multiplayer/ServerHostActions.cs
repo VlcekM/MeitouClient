@@ -15,20 +15,34 @@ namespace Meitou.Game.Multiplayer;
 sealed class ServerHostActions(GameHost host) : IHubHostActions
 {
     /// <inheritdoc/>
-    public HostResult Save(string name)
+    public HostResult Save(string name) => Save(name, _ => { });
+
+    /// <inheritdoc/>
+    public HostResult Save(string name, Action<HostResult> done)
     {
         if (!host.Saves.SavesAvailable(out _) || Occupied) return HostResult.Busy;
 
-        if (name.Length == 0)
-        {
-            host.Saves.QuickSaveRequested = true;
-            return HostResult.Ok;
-        }
+        string folder = QuickSave.Folder();
+        if (name.Length > 0 && !TryFolder(name, out folder)) return HostResult.BadText;
 
-        if (!TryFolder(name, out string folder)) return HostResult.BadText;
-
-        host.Saves.SaveRequestedFolder = folder;
+        host.Saves.HostSaveRequested = (folder, written => _ = Answer(written, done));
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Says how the host's save ended once its write has (none: nothing was written).
+    /// </summary>
+    static async Task Answer(Task<bool>? written, Action<HostResult> done)
+    {
+        var result = HostResult.Failed;
+        try
+        {
+            if (written is not null && await written) result = HostResult.Ok;
+        }
+        finally
+        {
+            done(result);
+        }
     }
 
     /// <inheritdoc/>

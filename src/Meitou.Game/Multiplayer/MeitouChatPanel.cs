@@ -23,14 +23,19 @@ internal sealed class MeitouChatPanel
     #region Drawing
 
     /// <summary>
-    /// Base widget ID for the chat panel's channel filter buttons (4 consecutive IDs: All, Global, Local, Faction).
+    /// Base widget ID for the chat panel's channel filter buttons (5 consecutive IDs: All, Global, Local, Faction, Coalition).
     /// </summary>
     const uint ChannelTabIdBase = 0xC4C0u;
 
     /// <summary>
-    /// The ordered channel filter tabs: All (null), then Global, Local, Faction.
+    /// Widget ID for the proximity voice mute checkbox on the chat panel's top bar.
     /// </summary>
-    static readonly ChatChannel?[] ChannelTabs = [null, ChatChannel.Global, ChatChannel.Local, ChatChannel.Faction];
+    const uint VoiceMuteId = 0xC4C8u;
+
+    /// <summary>
+    /// The ordered channel filter tabs: All (null), then Global, Local, Faction, Coalition.
+    /// </summary>
+    static readonly ChatChannel?[] ChannelTabs = [null, ChatChannel.Global, ChatChannel.Local, ChatChannel.Faction, ChatChannel.Coalition];
 
     /// <summary>
     /// Layout in logical pixels: the text size, the padding, the typing well's height and the gap between lines.
@@ -78,13 +83,13 @@ internal sealed class MeitouChatPanel
 
         var box = Box(placement, viewportW, viewportH, baseScale);
         LastBounds = box;
-        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !editPreview) return;
+        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !editPreview && !player.Voice.ServerEnabled) return;
 
         bool fromTop = placement.Anchor is HudAnchor.TopLeft or HudAnchor.TopCenter or HudAnchor.TopRight;
 
         // The dock's opacity, but whole while typing so the draft and the scrollback read.
         canvas.Renderer.PushOpacity(chat.Typing ? 1f : placement.Opacity);
-        DrawPanel(canvas, chat, chat.VisibleLines, box, baseScale * placement.Scale, editPreview, fromTop);
+        DrawPanel(canvas, player.Voice, chat, chat.VisibleLines, box, baseScale * placement.Scale, editPreview, fromTop);
         canvas.Renderer.PopOpacity();
     }
 
@@ -103,39 +108,43 @@ internal sealed class MeitouChatPanel
     /// preview), the rows (while typing the whole scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the
     /// typing well.
     /// </summary>
-    void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill, bool fromTop)
+    void DrawPanel(KitCanvas canvas, VoiceChat voice, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill, bool fromTop)
     {
         var renderer = canvas.Renderer;
-        float px = FontSize * s, pad = Pad * s;
-        float rowH = renderer.LineHeight(px) + LineGap * s;
+        float px = FontSize * s, pad = Pad * s, lineGap = LineGap * s;
+        float normalRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: false);
+        float shoutRowH = ChatRows.RowHeight(renderer, px, lineGap, shout: true);
         float tabsH = TabHeight * s + TabBarGap * s;
         float inputH = chat.Typing ? InputHeight * s + pad : 0f;
-        int fit = (int)(MathF.Max(0f, box.Height - tabsH - inputH - pad * 2f) / rowH);
+        float viewBudget = MathF.Max(0f, box.Height - tabsH - inputH - pad * 2f);
+        int fit = (int)(viewBudget / normalRowH);
 
-        // Not typing, only the newest entries can fit: each is a row at least.
+        // Not typing, only the newest entries can fit: each is a normal row at least.
         if (!chat.Typing) entries = Tail(entries, fit);
 
         var rows = ChatRows.Wrap(renderer, entries, box.Width - pad * 2f, px);
-        if (!chat.Typing) rows = Tail(rows, fit);
+        if (!chat.Typing) rows = TailToFit(rows, normalRowH, shoutRowH, viewBudget);
 
-        float contentH = rows.Count * rowH;
+        float contentH = ChatRows.TotalHeight(rows, normalRowH, shoutRowH);
         float height = fill ? box.Height : MathF.Min(box.Height, tabsH + contentH + inputH + pad * 2f);
         float top = fromTop ? box.Y : box.Y + box.Height - height;
         var panel = new UiRect(box.X, top, box.Width, height);
         DrawPlate(canvas, panel, s, chat.Pings.Flash());
 
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
-        bool clicked = DrawChannelTabs(canvas, chat.ViewChannel, tabBar, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, chat.Pings,
+        var tabsArea = voice.ServerEnabled ? DrawVoiceMuteToggle(canvas, voice, tabBar, s, interactive: !fill) : tabBar;
+        bool clicked = DrawChannelTabs(canvas, chat.ViewChannel, tabsArea, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, chat.Pings,
             out var picked);
         if (clicked) chat.SetViewChannel(picked);
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
-        float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, rowH, view.Height) : 0f;
+        float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, normalRowH, shoutRowH, view.Height) : 0f;
         if (rows.Count > 0)
         {
             renderer.PushClip(view);
             var shownRows = CollectionsMarshal.AsSpan(rows);
-            ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, rowH, px, view, fill ? null : chat.ShowPlace);
+            ChatRows.Draw(canvas, shownRows, panel.X + pad, view.Y + view.Height - contentH + back, normalRowH, shoutRowH, px, view,
+                fill ? null : chat.ShowPlace);
             renderer.PopClip();
         }
 
@@ -145,6 +154,83 @@ internal sealed class MeitouChatPanel
         _scrollback.DrawBar(canvas, view, contentH, pad);
         DrawTyping(canvas, chat, well, px);
         DrawSuggestions(canvas, chat.Suggestions, well, px, s, below: fromTop);
+    }
+
+    /// <summary>
+    /// Draws a compact proximity-voice mute checkbox on the right end of <paramref name="bar"/> and returns the remaining area for channel tabs.
+    /// </summary>
+    static UiRect DrawVoiceMuteToggle(KitCanvas canvas, VoiceChat voice, UiRect bar, float s, bool interactive)
+    {
+        var renderer = canvas.Renderer;
+        var tokens = canvas.Tokens;
+        bool muted = !voice.Enabled;
+        float tabPx = TabFontSize * s, gap = TabGap * s, padX = 6f * s;
+        float boxSz = 13f * s, iconSz = 12f * s, innerGap = 4f * s;
+        string label = Loc.Tr("Mute voice");
+        bool showLabel = bar.Width >= 340f * s;
+        float labelW = showLabel ? renderer.MeasureText(label, tabPx) : 0f;
+        float toggleW = padX * 2f + boxSz + innerGap + iconSz + (showLabel ? innerGap + labelW : 0f);
+        var toggleR = new UiRect(bar.X + bar.Width - toggleW, bar.Y, toggleW, bar.Height);
+
+        bool hovered = false;
+        if (interactive)
+        {
+            canvas.Input.RegisterHitArea(toggleR);
+            var (isHovered, _, isClicked, _, _) = canvas.Input.Interact(KitMotion.Id(VoiceMuteId), toggleR, Loc.Tr("Proximity voice chat"));
+            hovered = isHovered;
+            if (isClicked) voice.ToggleEnabled();
+        }
+
+        var accent = muted ? tokens.BadBright : tokens.PaperLight;
+        var fill = muted
+            ? Vector4.Lerp(tokens.Plate, tokens.BadBright, 0.20f) with { W = 0.88f }
+            : hovered
+                ? Vector4.Lerp(tokens.Plate, tokens.Paper, 0.25f) with { W = 0.85f }
+                : tokens.WellFill with { W = 0.65f };
+        var rim = muted
+            ? tokens.BadBright with { W = 0.78f }
+            : hovered
+                ? tokens.BrassLight with { W = 0.65f }
+                : tokens.PlateRim with { W = 0.50f };
+        renderer.Rect(toggleR, fill, 3f * s, rim);
+
+        float cx = toggleR.X + padX;
+        var boxR = new UiRect(cx, toggleR.Y + (toggleR.Height - boxSz) * 0.5f, boxSz, boxSz);
+        DrawMuteCheckbox(renderer, tokens, boxR, muted, hovered, s);
+        cx += boxSz + innerGap;
+
+        var iconR = new UiRect(cx, toggleR.Y + (toggleR.Height - iconSz) * 0.5f, iconSz, iconSz);
+        MeitouVoiceHud.DrawSpeakerIcon(renderer, iconR, muted ? tokens.BadBright : tokens.GreyedBright, muted ? 0f : 0.6f, muted);
+
+        if (showLabel)
+        {
+            float textY = toggleR.Y + (toggleR.Height - renderer.LineHeight(tabPx)) * 0.5f;
+            renderer.DrawText(label, cx + iconSz + innerGap, textY, tabPx, muted ? accent : hovered ? tokens.PaperLight : tokens.GreyedBright);
+        }
+
+        return new UiRect(bar.X, bar.Y, MathF.Max(0f, bar.Width - toggleW - gap), bar.Height);
+    }
+
+    /// <summary>
+    /// Draws the small checkbox square inside the chat bar's voice-mute toggle.
+    /// </summary>
+    static void DrawMuteCheckbox(Rendering.Ui.MeitouUiRenderer renderer, UiTokens tokens, UiRect r, bool isChecked, bool hovered, float s)
+    {
+        var atlas = renderer.Atlas;
+        var region = isChecked ? atlas.TickOn : atlas.TickOff;
+        float bright = hovered ? 1.12f : 1f;
+        if (atlas.HasAtlas && region.Valid)
+        {
+            renderer.Sprite(region, r, new Vector4(bright, bright, bright, 1f));
+            return;
+        }
+
+        renderer.Rect(r, tokens.WellFill, 2.5f * s, tokens.Main with { W = 0.45f }, 1f);
+        if (isChecked)
+        {
+            float inset = 3f * s;
+            renderer.Rect(new UiRect(r.X + inset, r.Y + inset, r.Width - inset * 2f, r.Height - inset * 2f), tokens.BadBright, 1.5f * s);
+        }
     }
 
     /// <summary>
@@ -259,6 +345,25 @@ internal sealed class MeitouChatPanel
     /// The last <paramref name="max"/> of <paramref name="items"/>.
     /// </summary>
     static List<T> Tail<T>(IReadOnlyList<T> items, int max) => [.. items.Skip(Math.Max(0, items.Count - max))];
+
+    /// <summary>
+    /// The newest rows from <paramref name="rows"/> whose cumulative height fits within <paramref name="budget"/>.
+    /// </summary>
+    static List<ChatRow> TailToFit(List<ChatRow> rows, float normalRowH, float shoutRowH, float budget)
+    {
+        float used = 0f;
+        int start = rows.Count;
+        while (start > 0)
+        {
+            float h = ChatRows.HeightOf(rows[start - 1], normalRowH, shoutRowH);
+            if (used + h > budget) break;
+
+            used += h;
+            start--;
+        }
+
+        return start == 0 ? rows : rows.GetRange(start, rows.Count - start);
+    }
 
     #endregion
 

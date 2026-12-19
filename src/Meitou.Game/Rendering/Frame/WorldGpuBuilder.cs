@@ -11,6 +11,7 @@ using Meitou.Game.Rendering.Shadows;
 using Meitou.Game.Rendering.Sky;
 using Meitou.Game.Rendering.Terrain;
 using Meitou.Game.Rendering.Water;
+using Meitou.Localisation;
 
 namespace Meitou.Game.Rendering.Frame;
 
@@ -78,6 +79,19 @@ static class WorldGpuBuilder
         else if (context is GpuContext plainContext) PublishReflectionSurfaces(gpu, plainContext);
         AttachGuard(gpu, context, vramSample);
         return gpu;
+    }
+
+    /// <summary>
+    /// The install's <c>view distance</c> (settings.cfg): the game reads it at start and takes D = 10 times it for the haze. Missing or unreadable
+    /// 5000 (the game's default), under 500 6000 (docs/formats/settings.md).
+    /// </summary>
+    static float ViewDistanceOf(GameInstall install)
+    {
+        string? text = KenshiSettingsFile.Get(install, "view distance");
+        if (!float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value))
+            return KenshiHaze.ViewDistanceSetting;
+
+        return value < 500 ? 6000 : value;
     }
 
     /// <summary>
@@ -251,6 +265,7 @@ static class WorldGpuBuilder
         var sky = gpu.Sky;
         sky.HazeStrength = o.HazeStrength;
         sky.MeitouHaze = o.MeitouHaze;
+        sky.HazeDistance = KenshiHaze.FarDistance(ViewDistanceOf(b.Install));
         sky.NightAir = o.NightAir;
         sky.Planetshine = o.Planetshine;
         sky.PlanetshineStrength = o.PlanetshineStrength;
@@ -258,6 +273,7 @@ static class WorldGpuBuilder
         sky.LitClouds = o.MeitouClouds;
         sky.CloudShadows = o.CloudShadows;
         sky.CloudFog = o.CloudFog;
+        sky.VolumetricHaze = o.VolumetricHaze;
         return gpu;
     }
 

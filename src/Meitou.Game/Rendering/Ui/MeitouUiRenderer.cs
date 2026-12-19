@@ -447,6 +447,19 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// The current scissor clip (all pushed clips intersected) in the space widgets are laid out in, the current offset taken back off as hit
+    /// rects never carry it; null when none is pushed. The kit's hit test keeps widgets drawn under it from taking the pointer outside it
+    /// (<see cref="Meitou.Game.Ui.Kit.KitInput.PointerIn"/>).
+    /// </summary>
+    public UiRect? CurrentClip => _clips.Count == 0 ? null : ClipWithoutOffset(_clips.Peek());
+
+    /// <summary>
+    /// <paramref name="clip"/> moved back by the current offset.
+    /// </summary>
+    UiRect ClipWithoutOffset(UiRect clip) =>
+        _offset == Vector2.Zero ? clip : new UiRect(clip.X - _offset.X, clip.Y - _offset.Y, clip.Width, clip.Height);
+
+    /// <summary>
     /// Pushes an opacity multiplier (<c>0..1</c>) combined with the current opacity for subsequent draws.
     /// </summary>
     public void PushOpacity(float opacity)
@@ -973,16 +986,18 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
 
     /// <summary>
     /// Draws centered display text using Kenshi's western stamp banner font (<c>MailartRubberstamp-Regular.ttf</c>, falling back to the standard
-    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow.
+    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow. Pass <paramref name="uppercase"/> as false to keep
+    /// the font's built-in small caps for mixed-case titles (such as biome names).
     /// </summary>
-    public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true)
+    public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true,
+        bool uppercase = true)
     {
         if (string.IsNullOrEmpty(text) || colour.W <= 0.001f) return;
 
         var (font, scale) = ResolveBannerFont(pixelSize);
         if (font is null) return;
 
-        string shown = text.ToUpperInvariant();
+        string shown = uppercase ? text.ToUpperInvariant() : text;
         font.CheckFallbacks();
         font.Ensure(shown);
         float width = BannerRunWidth(font, shown, scale, letterSpacing);
@@ -1009,14 +1024,14 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// <summary>
     /// The width <see cref="DrawBannerText"/> gives <paramref name="text"/> at <paramref name="pixelSize"/> before any shrink to fit its bounds.
     /// </summary>
-    public float MeasureBannerText(string text, float pixelSize, float letterSpacing = 0f)
+    public float MeasureBannerText(string text, float pixelSize, float letterSpacing = 0f, bool uppercase = true)
     {
         if (string.IsNullOrEmpty(text)) return 0f;
 
         var (font, scale) = ResolveBannerFont(pixelSize);
         if (font is null) return 0f;
 
-        string shown = text.ToUpperInvariant();
+        string shown = uppercase ? text.ToUpperInvariant() : text;
         font.CheckFallbacks();
         font.Ensure(shown);
         return BannerRunWidth(font, shown, scale, letterSpacing);

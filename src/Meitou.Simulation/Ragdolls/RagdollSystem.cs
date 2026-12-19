@@ -693,14 +693,22 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         _order.RemoveAll(id => !_ragdolls.ContainsKey(id));
 
         // 1. Masks, building and pinning: each slot's own look in parallel, then the builds, budgets and physics bodies serially in slot order.
-        var next = table.Next;
-        PrepareAll(world, next.Length);
-        world.Profile.Part("rag look");   // F12: the masks, the carried bodies' hangs and the pins' animated poses, in parallel
+        int highWater = table.HighWater;
+        if (_proxies is not null && _ragdolls.Count == 0)
+        {
+            SetUpProxiesOnly(world, highWater, env, dt, tick);
+            world.Profile.Part("rag setup");
+        }
+        else
+        {
+            PrepareAll(world, highWater);
+            world.Profile.Part("rag look");   // F12: the masks, the carried bodies' hangs and the pins' animated poses, in parallel
 
-        int tilesLeft = TileBudget, startsLeft = StartBudget;
-        for (int i = 0; i < next.Length; i++) SetUp(world, i, env, dt, tick, ref tilesLeft, ref startsLeft);
+            int tilesLeft = TileBudget, startsLeft = StartBudget;
+            for (int i = 0; i < highWater; i++) SetUp(world, i, env, dt, tick, ref tilesLeft, ref startsLeft);
 
-        world.Profile.Part("rag setup");   // F12: the builds, the pins and the ground tiles
+            world.Profile.Part("rag setup");   // F12: the builds, the pins and the ground tiles
+        }
 
         // 2. The step.
         Step(world, dt, stepDt);
@@ -714,6 +722,36 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         world.Profile.Part("rag back");
         _physics.Tiles.Sweep(tick);
         world.Profile.Part("rag sweep");
+    }
+
+    /// <summary>
+    /// Inline fast-path of Step 1 on a server using <see cref="RootProxies"/> with no articulated ragdolls: avoids waking the worker pool and
+    /// skips pin-pose work, while running the exact same proxy setup, carry attach and slide logic per slot.
+    /// </summary>
+    void SetUpProxiesOnly(World world, int count, IRagdollEnvironment env, float dt, long tick)
+    {
+        var table = world.Characters;
+        var next = table.Next;
+        var proxies = _proxies!;
+        bool advanced = _options is { AdvancedRagdolls: true };
+        for (int i = 0; i < count; i++)
+        {
+            if (!next[i].Alive || table.Cold(i) is not { } cold) continue;
+
+            var id = table.IdOf(i);
+            if (!world.Steps(i) && !proxies.IsMoving(id)) continue;
+
+            var attach = cold.CarriedBy.IsNone ? null : cold.Remote is { } remote ? remote.Carry : AttachOf(table, cold);
+            var wanted = WantedNear(world, i, cold, null);
+            if (proxies.SetUp(world, i, wanted, advanced)) continue;
+
+            cold.CarryAttach = attach;
+            if (cold.Save is not null) cold.Save.Ragdoll = null;
+            cold.Blow = null;
+            if (cold.Strike is { } strike) cold.Launch ??= strike.Hit(next[i].Position + new Vector3(0, StruckHeight, 0), Vector3.Zero, 0);
+            cold.Strike = null;
+            Slide(ref next[i], cold, env, dt);
+        }
     }
 
     /// <summary>
@@ -1288,13 +1326,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     void PoseDerived(PoseScratch scratch, CharacterPoseSetup setup, CharacterCold cold)
     {
         var layers = new List<ActiveLayer>();
+        foreach (var (def, time) in setup.Fixed) layers.Add(new ActiveLayer(def, time, 1));
         foreach (var layer in LayersOf(cold))
         {
-            if (setup.Rig.Layer(_rigs.Database, layer.Name, setup.Animal) is { } def)
-                layers.Add(new ActiveLayer(def, MathF.Max(layer.Time, 0), layer.Weight));
+            if (setup.Rig.Layer(_rigs.Database, layer.Name, layer.RecordId, setup.Animal) is { } def)
+                layers.Add(new ActiveLayer(def, MathF.Max(layer.Time, 0), layer.Weight) { Loops = layer.Loops });
         }
 
-        foreach (var (def, time) in setup.Fixed) layers.Add(new ActiveLayer(def, time, 1));
         scratch.PoseDerived(setup.Shape, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(layers));
     }
 

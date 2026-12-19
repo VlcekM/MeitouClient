@@ -13,7 +13,7 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// Bottom-left native Meitou HUD Inspector dock (<c>428 x 248</c> logical units).
 /// Renders Character mode (bounty/status badge, expandable Stats &amp; Vitals drawer, parchment header with optional katana ornament,
-/// left state/stats with two-lane deltas and 2px XP hairlines, right Rib Cage or Clean Bars medical rows)
+/// left state/stats with two-lane deltas and XP hairlines, right Rib Cage or Clean Bars medical rows)
 /// and, while a building is selected, its panel instead (<see cref="BuildingInspector"/>).
 /// Tracks its live top edge so <see cref="PlayerInterface.OwnWindowAnchor"/> keeps building windows cleanly docked above it.
 /// </summary>
@@ -114,7 +114,7 @@ internal sealed class InspectorDock
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null,
-        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false, bool effectiveStats = false)
+        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false, bool effectiveStats = true)
     {
         if (!placement.Visible)
         {
@@ -386,7 +386,7 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Draws the 192px left column: State/Goal/Encumbrance/Skill, 1px rule, 6 two-lane stat rows with optional 2px XP hairlines,
+    /// Draws the 192px left column: State/Goal/Encumbrance/Skill, soft divider rule, 6 two-lane stat rows with optional XP hairlines,
     /// and the bottom speed / Advanced stats toggle button.
     /// </summary>
     void DrawCharacterLeftColumn(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s,
@@ -395,57 +395,53 @@ internal sealed class InspectorDock
         float padX = 12f * s;
         float x = r.X + padX;
         float w = r.Width - padX * 2f;
-        float y = r.Y + 6f * s;
 
         var stateLines = HudPanels.StateLines(lead, player.SpeedUnit);
-        float kvH = 15f * s;
         int stateCount = Math.Min(stateLines.Length, 4);
+        bool compactState = stateCount >= 4;
+        float y = r.Y + (compactState ? 5f : 6f) * s;
+        float kvH = (compactState ? 14f : 15f) * s;
+        float stateFont = compactState ? 12f : 12.5f;
         for (int i = 0; i < stateCount; i++)
         {
             var line = stateLines[i];
             var col = ResolveLineColour(line.ValueColour, canvas.Tokens);
             var rowR = new UiRect(x, y, w, kvH);
-            if (line.Fill is { } fill)
-                DrawReloadProgressBar(canvas, rowR, fill, s);
-            canvas.KeyValueRow(rowR, HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
+            if (line.Fill is { } fill) DrawReloadProgressBar(canvas, rowR, fill, s);
+
+            canvas.KeyValueRow(rowR, HudPanels.WithoutColon(line.Label), line.Value, col, stateFont,
                 FormatTooltip(line.Tooltip, line.TooltipRows));
             y += kvH;
         }
 
-        y += 2f * s;
-        canvas.Rule(x, y, w);
-        y += 3f * s;
+        y += (compactState ? 3f : 4f) * s;
+        canvas.Rule(x, y, w, soft: true);
+        y += (compactState ? 4f : 6f) * s;
 
-        // 6 combat/skill rows with two-lane delta alignment (+N / -N, no parens) + optional 2px XP hairline
         var stats = lead.Hud?.Stats;
-        bool hasAnyDelta = false;
-        if (stats is not null)
-        {
-            for (int i = 0; i < stats.Count; i++)
-            {
-                if (StatRow(lead, stats[i], effectiveStats).Delta != 0)
-                {
-                    hasAnyDelta = true;
-                    break;
-                }
-            }
-        }
+        bool hasAnyDelta = HasAnyStatDelta(lead, stats, effectiveStats);
 
-        float btnH = 23f * s;
-        float btnTopMargin = statHairlines ? 5f * s : 6f * s;
-        float bottomY = r.Y + r.Height - (statHairlines ? 4f : 5f) * s - btnH;
+        float btnH = 22f * s;
+        float btnTopMargin = 5f * s;
+        float bottomY = r.Y + r.Height - 6f * s - btnH;
         float statsAvailH = MathF.Max(16f, bottomY - y - btnTopMargin);
         var modLines = player.ModCharacterLines(lead);
         int statCount = stats?.Count ?? 0;
         int totalRows = statCount + modLines.Count;
-        float rowGap = statHairlines ? 2f * s : 1f * s;
-        float rowDrawH = (statHairlines ? 15f : 15.5f) * s;
+
+        float rowDrawH = (statHairlines ? 14f : 15f) * s;
+        float minGap = (statHairlines ? 3.5f : 2f) * s;
+        float maxGap = (statHairlines ? 5.5f : 3.5f) * s;
+        float rowGap = totalRows > 1 && totalRows <= 6
+            ? Math.Clamp((statsAvailH - totalRows * rowDrawH) / (totalRows - 1), minGap, maxGap)
+            : minGap;
         float rowStep = rowDrawH + rowGap;
         float contentH = totalRows > 0 ? totalRows * rowDrawH + (totalRows - 1) * rowGap : 0f;
 
         var statsArea = new UiRect(x, y, w, statsAvailH);
+        var statsScrollArea = statsArea with { Width = statsArea.Width + padX };
         ulong statsScrollId = KitMotion.Id(0x120u);
-        float scroll = canvas.Input.Scroll(statsScrollId, statsArea, contentH, barPadY: 2f * s, barHitW: 12f * s);
+        float scroll = canvas.Input.Scroll(statsScrollId, statsScrollArea, contentH, barPadY: 2f * s, barHitW: padX);
         canvas.Renderer.PushClip(statsArea);
 
         float rowY = y - scroll;
@@ -468,9 +464,23 @@ internal sealed class InspectorDock
 
         drawModSections?.Invoke(new UiRect(x, rowY, w, MathF.Max(0f, statsArea.Y + statsArea.Height - rowY)), false);
         canvas.Renderer.PopClip();
-        canvas.Scrollbar(statsScrollId, statsArea, contentH, insetRight: 1f, padY: 2f);
+        canvas.Scrollbar(statsScrollId, statsScrollArea, contentH, insetRight: 3f, padY: 2f);
 
         DrawAdvancedStatsButton(canvas, player, lead, new UiRect(x, bottomY, w, btnH), s, dropDown);
+    }
+
+    /// <summary>
+    /// Whether any stat row in <paramref name="stats"/> carries a non-zero modifier delta, so all rows align to a shared delta lane.
+    /// </summary>
+    static bool HasAnyStatDelta(CharacterSnapshot lead, IReadOnlyList<HudStatLine>? stats, bool effectiveStats)
+    {
+        if (stats is null) return false;
+        for (int i = 0; i < stats.Count; i++)
+        {
+            if (StatRow(lead, stats[i], effectiveStats).Delta != 0) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -617,11 +627,12 @@ internal sealed class InspectorDock
         // Clean Bars mode (or >9 rows scrollable)
         float padLeft = 12f * s, padRight = 14f * s, padY = 9f * s;
         var listR = new UiRect(r.X + padLeft, r.Y + padY, r.Width - padLeft - padRight, r.Height - padY * 2f);
+        var medScrollArea = listR with { Width = listR.Width + padRight };
         float rowH = 17f * s;
         float gap = _medicalRows.Count <= 9 ? (listR.Height - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
         float contentH = _medicalRows.Count * (rowH + MathF.Max(gap, 3f * s));
         ulong medScrollId = KitMotion.Id(0x145u);
-        float scroll = canvas.Input.Scroll(medScrollId, listR, contentH, barPadY: 2f * s, barHitW: 12f * s);
+        float scroll = canvas.Input.Scroll(medScrollId, medScrollArea, contentH, barPadY: 2f * s, barHitW: padRight);
 
         canvas.Renderer.PushClip(listR);
         float curY = listR.Y - scroll;
@@ -637,7 +648,7 @@ internal sealed class InspectorDock
         }
 
         canvas.Renderer.PopClip();
-        canvas.Scrollbar(medScrollId, listR, contentH, insetRight: 1f, padY: 2f);
+        canvas.Scrollbar(medScrollId, medScrollArea, contentH, insetRight: 3f, padY: 2f);
     }
 
     #endregion

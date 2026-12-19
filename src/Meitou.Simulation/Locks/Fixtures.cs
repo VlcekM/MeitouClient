@@ -118,6 +118,11 @@ public readonly record struct BedData(int Function, string? Clip, float Material
     /// The nodes a sleeper lies at: the bed's own, else with <paramref name="borrow"/> the lent ones (null: none, the position marker then).
     /// </summary>
     public UseNode[]? NodesFor(bool borrow) => Nodes ?? (borrow ? LentNodes : null);
+
+    /// <summary>
+    /// A bedroll: lain in on the floor (<c>sleeponfloor</c>: Camp Bed, Fish Bed), not in a raised bed (<c>sleepinbed</c>: Bed, Old Bed).
+    /// </summary>
+    public bool OnFloor => Clip == Data.Gameplay.AnimationLibrary.AnimalLyingRecord;
 }
 
 /// <summary>
@@ -505,9 +510,18 @@ public sealed class Fixture
     /// </summary>
     internal DoorSpot? Spot { get; set; }
     /// <summary>
-    /// Doors: whether the door gate was asked for <see cref="Spot"/> already.
+    /// <see cref="SpotAsked"/>'s value: volatile, as the workers read it while one of them fills the spot (<see cref="FixtureRegistry.DoorSpotOf"/>).
     /// </summary>
-    internal bool SpotAsked { get; set; }
+    volatile bool _spotAsked;
+    /// <summary>
+    /// Doors: whether the door gate was asked for <see cref="Spot"/> already. Raised after the spot is written, so whoever reads it raised reads
+    /// the whole spot.
+    /// </summary>
+    internal bool SpotAsked
+    {
+        get => _spotAsked;
+        set => _spotAsked = value;
+    }
 
     /// <summary>
     /// Cages: the functionality's <c>restrains movement</c> (pole, peeler). Cages and beds: <c>use range</c>, and who is in it.
@@ -524,7 +538,7 @@ public sealed class Fixture
     /// </summary>
     public CageClips Clips { get; init; }
     /// <summary>
-    /// Cages: the BUILDING's use nodes (null: none), the nearest of which an occupant leaving it is put at (<see cref="FixtureRegistry.ExitSpot"/>);
+    /// Cages: the BUILDING's use nodes (null: none), the nearest of which an occupant leaves it by (<see cref="FixtureRegistry.ExitSpot"/>);
     /// derived from the data.
     /// </summary>
     public UseNode[]? UseNodes { get; init; }
@@ -730,6 +744,11 @@ public sealed record BuildingDetail(string Instance, IReadOnlyList<DoorDetail> D
     /// The custom name the owner gave this town building (<see cref="Construction.RenameSite"/>; null: none, default name shown).
     /// </summary>
     public string? CustomName { get; init; }
+
+    /// <summary>
+    /// Four-tier entry privacy set on an owned town building (<see cref="Data.Gameplay.AccessTier"/>); null when unset.
+    /// </summary>
+    public Data.Gameplay.AccessTier? EntryAccess { get; init; }
 }
 
 /// <summary>

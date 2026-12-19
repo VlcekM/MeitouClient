@@ -505,7 +505,7 @@ public sealed partial class CombatSystem : IProjectileSource
         bool rangedMode = Orders.RangedMode(cold);
 
         // Block does not stop it: neither the shooting desire (FUN_140598260) nor the gate reads isDefensiveMode.
-        bool want = can && rangedMode && !ImmediateThreat(world, i) && (s.Ranged || s.AttackTech < 0);
+        bool want = can && world.Players.Sparring.Opponent(i) is null && rangedMode && !ImmediateThreat(world, i) && (s.Ranged || s.AttackTech < 0);
         if (want == s.Ranged) return;
 
         s.Ranged = want;
@@ -615,8 +615,9 @@ public sealed partial class CombatSystem : IProjectileSource
         }
 
         s.ReloadLeft -= dt;
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, dt, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Dexterity, dt, RangedFormulas.DexterityReloadXp, ExperienceSource.Ranged);
+        float xpSeconds = world.FrameSeconds(dt);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, xpSeconds, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Dexterity, xpSeconds, RangedFormulas.DexterityReloadXp, ExperienceSource.Ranged);
         if (s.ReloadLeft > 0) return;
 
         s.ReloadLeft = 0;
@@ -710,8 +711,9 @@ public sealed partial class CombatSystem : IProjectileSource
     {
         var x = cold.Fighter!.Crossbow!;
         s.RangedState = (byte)RangedStates.Aiming;
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Perception, dt, RangedFormulas.PerceptionXp, ExperienceSource.Ranged);
-        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, dt, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
+        float xpSeconds = world.FrameSeconds(dt);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Perception, xpSeconds, RangedFormulas.PerceptionXp, ExperienceSource.Ranged);
+        _xp.Continuous(cold.Stats!, cold.Race!, StatsEnumerated.Crossbows, xpSeconds, RangedFormulas.CrossbowXp, ExperienceSource.Ranged);
         if (s.Steady > 0)
         {
             s.Steady -= dt;
@@ -812,7 +814,7 @@ public sealed partial class CombatSystem : IProjectileSource
             Ammo = ammo,
         });
         ShotAt(world, t, ac.Faction);
-        Sound(world, SoundKind.Shot, a, -1, prev[a].Position);
+        Sound(world, SoundKind.Shot, a, -1, prev[a].Position, item: x.Data.StringId);
     }
 
     /// <summary>
@@ -1001,6 +1003,11 @@ public sealed partial class CombatSystem : IProjectileSource
                 p.Id, -1, part, damage, absorbed, prev[v].Position, p.Direction, prev[v].Yaw,
                 -1, false, intended, wasAlive, wasIncapacitated));
         }
+
+        float dealt = damage.Cut + damage.Blunt + damage.Pierce + damage.ExtraStun;
+        bool newlyDown = (!wasIncapacitated && dc.Medical.Incapacitated) || (wasAlive && death);
+        world.Players.BossClaims.RecordHit(world, p.ShooterFaction, table.IdOf(v), dealt, newlyDown);
+        if (newlyDown && p.ShooterIsPlayer && dc.IsPlayer) world.Players.Wars.RecordCasualty(world, p.ShooterFaction, dc.Faction);
 
         if (death) DeathObservers.Report(world, v, shooter, DeathSite.Bolt);
         return true;

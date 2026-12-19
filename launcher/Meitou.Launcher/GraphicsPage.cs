@@ -72,15 +72,21 @@ public sealed partial class MainWindow
     readonly Dictionary<string, List<SettingDescription>> _featureMembers = [];
 
     /// <summary>
+    /// Where the version Play starts keeps its <c>settings-schema.json</c> (beside its executable, which may lack it); null with none installed.
+    /// </summary>
+    string? PlaySchemaPath() => PlayVersion is { } version && Releases.FindGame(Releases.VersionDirectory(version)) is { } exe
+        ? Path.Combine(Path.GetDirectoryName(exe)!, SettingsSchema.FileName)
+        : null;
+
+    /// <summary>
     /// The schema of the version Play starts, and why there is none.
     /// </summary>
     (SettingsSchema? Schema, string? Problem) PlaySchema()
     {
         if (PlayVersion is not { } version)
             return (null, "Install a version first (Versions): its settings are shown here.");
-        if (Releases.FindGame(Releases.VersionDirectory(version)) is not { } exe)
+        if (PlaySchemaPath() is not { } path)
             return (null, $"Meitou {version} is not installed any more.");
-        var path = Path.Combine(Path.GetDirectoryName(exe)!, SettingsSchema.FileName);
         if (SettingsSchema.Read(path) is { } schema) return (schema, null);
         return (null, File.Exists(path)
             ? $"Meitou {version} describes its settings in a newer way than this launcher reads: update the launcher (Settings)."

@@ -816,7 +816,7 @@ public sealed partial class AiSystem
     {
         var table = world.Characters;
         _pendingFights.Clear();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { } mind } cold || mind.FightTarget.IsNone) continue;
             var foe = mind.FightTarget;
@@ -873,7 +873,7 @@ public sealed partial class AiSystem
     void LeaveFights(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { LeaveFight: true } mind } cold) continue;
             mind.LeaveFight = false;
@@ -1188,7 +1188,7 @@ public sealed partial class AiSystem
     {
         var table = world.Characters;
         int held = 0;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { } mind }) continue;
             if (mind.Guard is { } kept && (!GuardsTurret(mind) || Gone(world, kept))) mind.Guard = null;

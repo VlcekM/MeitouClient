@@ -21,6 +21,11 @@ sealed class BiomeBanner(PlayerInterface player)
     const float BiomeHoldSeconds = 5, BiomeCooldownSeconds = 30;
 
     /// <summary>
+    /// Duration (in seconds) of the Meitou HUD bottom line's reveal-from-centre on enter and conceal-to-centre on exit.
+    /// </summary>
+    const float LineExpandSeconds = 1.60f, LineContractSeconds = 0.95f;
+
+    /// <summary>
     /// The host's BIOME_GROUP at a world position: its string id and name; null when there is no weather or areas map.
     /// </summary>
     public Func<float, float, (string Id, string Name)?>? RegionAt { get; set; }
@@ -49,6 +54,43 @@ sealed class BiomeBanner(PlayerInterface player)
     /// The current biome banner opacity (<c>0..1</c>).
     /// </summary>
     internal float BiomeAlpha => _biomeAlpha;
+
+    /// <summary>
+    /// Normalized <c>0..1</c> progress across the banner's full visible lifetime (hold + 1 s fade-out), used to subtly expand letter spacing.
+    /// </summary>
+    internal float BiomeElapsedFraction
+    {
+        get
+        {
+            if (!BiomeShown) return 0f;
+            float elapsed = _biomeHold > 0f
+                ? BiomeHoldSeconds - _biomeHold
+                : BiomeHoldSeconds + (1f - Math.Clamp(_biomeAlpha, 0f, 1f));
+            return Math.Clamp(elapsed / (BiomeHoldSeconds + 1f), 0f, 1f);
+        }
+    }
+
+    /// <summary>
+    /// Eased <c>0..1</c> reveal factor for the Meitou HUD's animated bottom underline: slowly unveils outward from centre on enter, holds at 1, and
+    /// conceals back to centre as the banner fades out.
+    /// </summary>
+    internal float BiomeLineExpand
+    {
+        get
+        {
+            if (!BiomeShown) return 0f;
+            if (_biomeHold > 0f)
+            {
+                float t = Math.Clamp((BiomeHoldSeconds - _biomeHold) / LineExpandSeconds, 0f, 1f);
+                float inv = 1f - t;
+                return 1f - inv * inv * inv;
+            }
+
+            float u = Math.Clamp((1f - Math.Clamp(_biomeAlpha, 0f, 1f)) / LineContractSeconds, 0f, 1f);
+            float ease = u < 0.5f ? 4f * u * u * u : 1f - MathF.Pow(-2f * u + 2f, 3f) * 0.5f;
+            return 1f - ease;
+        }
+    }
 
     /// <summary>
     /// The seconds the banner still holds, the seconds until another may start, and its alpha.

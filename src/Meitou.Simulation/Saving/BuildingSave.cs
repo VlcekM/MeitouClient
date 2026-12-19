@@ -281,12 +281,25 @@ public static class BuildingSave
             Complete = complete,
             Paused = state.Bools.GetValueOrDefault("pause"),
             Public = state.Bools.GetValueOrDefault("is public day", true),
+            EntryAccess = ReadAccessTier(state, "meitou entry access", state.Bools.GetValueOrDefault("is public day", true)
+                ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private),
             Destroyed = state.Bools.GetValueOrDefault("destroyed"),
             CustomName = Construction.RenameSite.Clean(state.Strings.GetValueOrDefault(CustomNameKey)),
             PublicUse = state.Bools.GetValueOrDefault(PublicUseKey),
+            UseAccess = ReadAccessTier(state, "meitou use access", state.Bools.GetValueOrDefault(PublicUseKey)
+                ? Data.Gameplay.AccessTier.Public : Data.Gameplay.AccessTier.Private),
+            TradeAccess = ReadAccessTier(state, "meitou trade access", Data.Gameplay.AccessTier.Public),
             ShopSign = state.Strings.GetValueOrDefault(ShopSignKey) is { Length: > 0 } sign ? sign : null,
         };
     }
+
+    /// <summary>
+    /// Reads an optional <see cref="Data.Gameplay.AccessTier"/> int save key, falling back to <paramref name="fallback"/> for older saves.
+    /// </summary>
+    static Data.Gameplay.AccessTier ReadAccessTier(FcsRecord state, string key, Data.Gameplay.AccessTier fallback) =>
+        state.Ints.TryGetValue(key, out int raw) && Enum.IsDefined((Data.Gameplay.AccessTier)raw)
+            ? (Data.Gameplay.AccessTier)raw
+            : fallback;
 
     /// <summary>
     /// Whether <paramref name="instance"/> is listed outside the zone its position lies in while that zone lists it too. The original lists a
@@ -523,9 +536,12 @@ public static class BuildingSave
             // template's `is public`; `override` is read only for the player's own state and only when present.
             town.Public = player ? state.Bools.GetValueOrDefault("public") : templatePublic;
             if (player)
-                town.TradeVisibility = state.Bools.GetValueOrDefault("meitou trade allies only")
-                    ? OutpostTradeVisibility.AlliesOnly
-                    : OutpostTradeVisibility.Everyone;
+                town.TradeVisibility = state.Ints.TryGetValue("meitou trade visibility", out int visRaw)
+                    && Enum.IsDefined((OutpostTradeVisibility)visRaw)
+                    ? (OutpostTradeVisibility)visRaw
+                    : state.Bools.GetValueOrDefault("meitou trade allies only")
+                        ? OutpostTradeVisibility.AlliesOnly
+                        : OutpostTradeVisibility.Everyone;
             if (player && state.Floats.TryGetValue("override", out float radius)) town.Override = radius;
             else if (player && state.Ints.TryGetValue("override", out int oldRadius)) town.Override = oldRadius;   // earlier Meitou builds wrote an integer
 
@@ -952,6 +968,14 @@ public static class BuildingSave
         else state.Strings.Remove(CustomNameKey);
         if (site.PublicUse) state.Bools[PublicUseKey] = true;
         else state.Bools.Remove(PublicUseKey);
+        if (site.EntryAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
+            state.Ints["meitou entry access"] = (int)site.EntryAccess;
+        else state.Ints.Remove("meitou entry access");
+        if (site.UseAccess is Data.Gameplay.AccessTier.Ally or Data.Gameplay.AccessTier.Coalition)
+            state.Ints["meitou use access"] = (int)site.UseAccess;
+        else state.Ints.Remove("meitou use access");
+        if (site.TradeAccess != Data.Gameplay.AccessTier.Public) state.Ints["meitou trade access"] = (int)site.TradeAccess;
+        else state.Ints.Remove("meitou trade access");
         if (site.ShopSign is { } sign) state.Strings[ShopSignKey] = sign;
         else state.Strings.Remove(ShopSignKey);
         if (site.TownBuilt)
@@ -1054,6 +1078,8 @@ public static class BuildingSave
         state.Bools["public"] = town.Public;   // Town +0x380, the panel's Open to public
         if (town.TradeVisibility == OutpostTradeVisibility.AlliesOnly) state.Bools["meitou trade allies only"] = true;
         else state.Bools.Remove("meitou trade allies only");
+        if (town.TradeVisibility != OutpostTradeVisibility.Everyone) state.Ints["meitou trade visibility"] = (int)town.TradeVisibility;
+        else state.Ints.Remove("meitou trade visibility");
         hand.Write(state, "hand");
         state.Strings["faction"] = playerFactionId;
         state.Strings["instance"] = instanceId;

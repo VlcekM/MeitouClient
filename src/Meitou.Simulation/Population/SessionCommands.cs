@@ -39,22 +39,7 @@ static class SessionCommands
                 Give(world, population, data, give);
                 break;
             case PlayerModeCommand mode:
-                world.Players.Mode = mode.Mode;
-                if (mode.Mode == PlayerMode.FreeClans && world.Players.Factions[0].InCreation)
-                {
-                    var shared = world.Players.Factions[0];
-                    shared.InCreation = false;
-                    shared.InitialCreationMembers = null;
-                    foreach (var s in world.Players.Seats)
-                    {
-                        if (s.Faction == shared && s.OwnsFactionCreation)
-                        {
-                            s.OwnsFactionCreation = false;
-                            s.Starter = CharacterId.None;
-                            s.CreationMembers = null;
-                        }
-                    }
-                }
+                SetMode(world, mode.Mode);
                 break;
             case MutualWarCommand mutual:
                 Diplomacy.SetMutualWar(world, mutual.On);
@@ -62,6 +47,34 @@ static class SessionCommands
             case TreatyCommand treaty:
                 SetTreaty(world, data, treaty);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Puts the roster in <paramref name="mode"/> where the world may change to it (<see cref="PlayerModes.MayBecome"/>: clans stay clans); going
+    /// to clans ends a creation the shared faction was still in.
+    /// </summary>
+    static void SetMode(World world, PlayerMode mode)
+    {
+        if (!world.Players.Mode.MayBecome(mode)) return;
+
+        world.Players.Mode = mode;
+        if (mode == PlayerMode.FreeClans && world.Players.Factions[0].InCreation) EndSharedCreation(world.Players);
+    }
+
+    /// <summary>
+    /// Ends the creation of the shared faction and of the seats that owned it.
+    /// </summary>
+    static void EndSharedCreation(PlayerRoster players)
+    {
+        var shared = players.Factions[0];
+        shared.InCreation = false;
+        shared.InitialCreationMembers = null;
+        foreach (var seat in players.Seats.Where(s => s.Faction == shared && s.OwnsFactionCreation))
+        {
+            seat.OwnsFactionCreation = false;
+            seat.Starter = CharacterId.None;
+            seat.CreationMembers = null;
         }
     }
 

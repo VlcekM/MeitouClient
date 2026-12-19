@@ -201,17 +201,7 @@ public sealed class BuildingFootprints
     public IReadOnlyList<Vector2[]> Obstacles(IEnumerable<BuildingPlacement> placements, WorldLevelData levels, Func<double, double,
             float> terrainHeight)
     {
-        var placed = new List<ResolvedBuilding>();
-        foreach (var b in placements)
-        {
-            if (b.TargetsZoneRecord || BuildingPlacements.Resolve(b, _db, levels, terrainHeight) is not { Destroyed: false } r)
-                continue;
-            var mode = (PathMode)r.Record.GetInt("path mode", (int)PathMode.Obstacle);
-            if (mode == PathMode.Ignore || r.Record.GetBool("is gateway") || mode == PathMode.Walkable && r.Record.GetBool("is feature"))
-                continue;
-            placed.Add(r);
-            _ = Request(r.Record.StringId);
-        }
+        var placed = Standing(placements, levels, terrainHeight, Obstructs);
         float agentHeight = new NavBuildSettings().AgentHeight;
         var result = new List<Vector2[]>(placed.Count);
         foreach (var r in placed)
@@ -219,6 +209,51 @@ public sealed class BuildingFootprints
                     && !((PathMode)r.Record.GetInt("path mode", (int)PathMode.Obstacle) == PathMode.Walkable && footprint.YMax < agentHeight))
                 result.Add(footprint.Place(r.Position, r.Placement.Rotation));
         return result;
+    }
+
+    /// <summary>
+    /// The placed footprints of the gateways (BUILDING <c>is gateway</c>, a wall's gate) that stand: the long-range grid's ways through the walls
+    /// beside them (<see cref="CoarseRoute"/>, the player's layer). Reads every record's footprint (on the pool) before it returns.
+    /// </summary>
+    public IReadOnlyList<Vector2[]> Gateways(IEnumerable<BuildingPlacement> placements, WorldLevelData levels, Func<double, double,
+            float> terrainHeight)
+    {
+        var placed = Standing(placements, levels, terrainHeight, record => record.GetBool("is gateway"));
+        var result = new List<Vector2[]>(placed.Count);
+        foreach (var r in placed)
+            if (Wait(r.Record.StringId) is { } footprint) result.Add(footprint.Place(r.Position, r.Placement.Rotation));
+
+        return result;
+    }
+
+    /// <summary>
+    /// Whether a building of <paramref name="record"/> is one of <see cref="Obstacles"/> by its record alone: not IGNORE <c>path mode</c>, not a
+    /// gateway, not a WALKABLE feature.
+    /// </summary>
+    static bool Obstructs(GameRecord record)
+    {
+        var mode = (PathMode)record.GetInt("path mode", (int)PathMode.Obstacle);
+        return mode != PathMode.Ignore && !record.GetBool("is gateway") && !(mode == PathMode.Walkable && record.GetBool("is feature"));
+    }
+
+    /// <summary>
+    /// The placements that stand (resolved and not destroyed; a placement targeting a zone record left out) whose record passes
+    /// <paramref name="keep"/>, each record's footprint asked for.
+    /// </summary>
+    List<ResolvedBuilding> Standing(IEnumerable<BuildingPlacement> placements, WorldLevelData levels, Func<double, double, float> terrainHeight,
+        Func<GameRecord, bool> keep)
+    {
+        var placed = new List<ResolvedBuilding>();
+        foreach (var b in placements)
+        {
+            if (b.TargetsZoneRecord || BuildingPlacements.Resolve(b, _db, levels, terrainHeight) is not { Destroyed: false } r || !keep(r.Record))
+                continue;
+
+            placed.Add(r);
+            _ = Request(r.Record.StringId);
+        }
+
+        return placed;
     }
 
     /// <summary>

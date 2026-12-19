@@ -102,6 +102,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// Whether the viewer may select <paramref name="c"/>: one of their own characters (<see cref="IsViewers"/>), or any non-player character while
+    /// the admin "Control NPCs" cheat is on.
+    /// </summary>
+    internal bool MaySelect(Simulation.CharacterSnapshot c) =>
+        IsViewers(c) || (Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer);
+
+    /// <summary>
     /// Whether a right click teleports instead of walking: the faction's debug "Move instantly" is on and this session may cheat (in coop a seat that is
     /// not an admin's shares the switch with one that is, and walks).
     /// </summary>
@@ -268,6 +275,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal TownShopsNotice TownShops => field ??= new(this);
     /// <summary>
+    /// Player-to-player pick-up offer formatting, commands and Faithful HUD banner.
+    /// </summary>
+    internal CarryOfferBanner CarryOffers => field ??= new(this);
+    /// <summary>
     /// The shop sign picker of a shop counter's panel.
     /// </summary>
     internal Building.ShopSignPicker ShopSignPicker => field ??= new(this);
@@ -351,6 +362,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.ChatBox Chat => field ??= new(this);
 
     /// <summary>
+    /// Proximity voice chat on a server (docs/replication.md "Proximity voice chat").
+    /// </summary>
+    internal Multiplayer.VoiceChat Voice => field ??= new(this);
+
+    /// <summary>
     /// The server's greeting, shown in a message box after joining.
     /// </summary>
     internal Multiplayer.MotdPrompt Motd => field ??= new(this);
@@ -364,6 +380,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The chat's panel in the Faithful UI.
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
+    /// <summary>
+    /// The proximity voice chat status panel in the Faithful UI.
+    /// </summary>
+    internal Multiplayer.FaithfulVoiceHud VoicePanel => field ??= new(this);
     /// <summary>
     /// The standalone multiplayer trade window and Faithful HUD trade deal notification widget (docs/simulation.md "Multiplayer trade").
     /// </summary>
@@ -400,6 +420,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The world map (Overview's MAP tab), after the original's MapScreen (docs/game/ui-screens.md "Map").
     /// </summary>
     internal WorldMap WorldMap => field ??= new(this);
+    /// <summary>
+    /// In-game Alt + click-drag tactical ping menu, screen-space VFX, and ping SFX (<see cref="Ui.TacticalPingOverlay"/>).
+    /// </summary>
+    internal TacticalPingOverlay TacticalPings => field ??= new(this);
     /// <summary>
     /// Trading (docs/simulation.md "Trade", docs/game/ui-screens.md section 6), shown while the world publishes a trade (TradeView), the same in both
     /// UI modes.
@@ -601,6 +625,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<see cref="UserConfig.LimitBuildMoveDistance"/>).
     /// </summary>
     public bool LimitBuildMoveDistance { get; set; } = true;
+
+    /// <summary>
+    /// Whether the game plays on a server (one it joined or hosts): the world is the server's, so the settings that set the world are the
+    /// server's too (<see cref="Settings.HostRuledRows"/>).
+    /// </summary>
+    internal bool PlaysOnServer => HostMenu.Connection is not null;
 
     /// <summary>
     /// Whether the server this client plays on limits building moves whatever <see cref="LimitBuildMoveDistance"/> says
@@ -945,6 +975,24 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         public bool? Switched { get; init; }
 
         /// <summary>
+        /// The item the line names: its full item tooltip, the one its inventory cell shows, in place of <see cref="Tooltip"/>
+        /// (<see cref="AddLines"/>).
+        /// </summary>
+        public InventoryItemView? Item { get; init; }
+
+        /// <summary>
+        /// Optional dropdown choices for Meitou UI (<see cref="Ui.Hud.BuildingInspector"/>): when set, renders a dropdown with a little arrow
+        /// instead of a plain toggle button; selecting index <c>i</c> runs <see cref="Action"/> with argument <c>i</c>. Faithful UI continues to
+        /// draw a cycling button.
+        /// </summary>
+        public string[]? DropdownOptions { get; init; }
+
+        /// <summary>
+        /// Currently selected index in <see cref="DropdownOptions"/> (-1 when not a dropdown).
+        /// </summary>
+        public int DropdownSelected { get; init; } = -1;
+
+        /// <summary>
         /// The line's tooltip user strings (the HUD's Fixed tooltip), null for none; a text tooltip wins over rows.
         /// </summary>
         public Dictionary<string, string>? TipProperties => Tooltip is { Length: > 0 } tip ? UiTooltips.TextProperties(Loc.Tr(tip), "fixed")
@@ -982,6 +1030,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
+    /// The tooltip user strings of a line naming <paramref name="item"/>: its full item tooltip, kept under <paramref name="key"/>.
+    /// </summary>
+    Dictionary<string, string> ItemTipProperties(string key, InventoryItemView item)
+    {
+        TooltipRuntime.ItemTips[key] = Ui.TooltipRuntime.ItemTip.Of(item);
+        return new() { [Ui.TooltipRuntime.ItemTipKey] = key };
+    }
+
+    /// <summary>
     /// Adds a text panel's lines over the arranged widget <paramref name="panel"/>: one row per line from <paramref name="top"/> down, the label
     /// from 3 % of the width, the value right-aligned to 96 %; the value takes <paramref name="valueFont"/> at <paramref name="valuePixels"/> when
     /// given. With <paramref name="view"/> (a scrolled panel's, <see cref="Ui.StatsTextScroll"/>) the rows lie across it and are cut to it. With
@@ -1002,7 +1059,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var tipProperties = line.TipProperties;
+            var tipProperties = line.Item is { } item ? ItemTipProperties($"{panel}-item-{i}", item) : line.TipProperties;
             // A DatapanelGUI's lines stand on whole pixels, down and across (FUN_1406f9ab0).
             float rowTop = tops?[i] ?? i * rowHeight;
             var row = new UiRect(area.X, area.Y + top + rowTop, area.Width, rowHeight);
@@ -1421,7 +1478,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && !OverHud(p) && LevelEditorPanel.LevelClearAt(p)) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
-        if (button == MouseButton.Left) return LeftDown(p);
+        if (button == MouseButton.Left) return LeftDown(p, alt);
         if (!overPopup && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
         if (button == MouseButton.Right && ContextMenuWindow.CloseContextMenu()) return true;
         if (overPopup) return true;
@@ -1448,7 +1505,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A left press past the HUD's own handlers: the interface, the debug world click, a ground item's label, the build mode, else the start of
     /// a selection drag; always taken.
     /// </summary>
-    bool LeftDown(Vector2 p)
+    bool LeftDown(Vector2 p, bool alt)
     {
         // An open menu takes no press: its rows act on the release, a press beside it does nothing (FUN_1407a7f10).
         if (ContextMenuWindow.OpenMenu is not null) return true;
@@ -1469,6 +1526,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         }
         if (LevelEditorPanel.LevelEditor && LevelEditorPanel.Transform.Press(p)) return true;
         if (Build.BuildClick()) return true;
+
+        // Alt + Left-click drag in the 3D world opens the radial tactical ping menu.
+        if (alt && !TitleOpen && !CharacterEditor.EditorOpen && !Build.Active && !WorldMap.MapTabShown
+            && Ray(p) is { } pingRay && Picking.MoveHit(pingRay.Origin, pingRay.Direction) is { } pingHit)
+        {
+            TacticalPings.BeginDrag(p, pingHit);
+            return true;
+        }
+
         _dragFrom = p;
         Dragging = false;
         return true;
@@ -1504,7 +1570,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         var downed = (alt || ctrl) && GroundItemPicks.LabelAt(p) is null ? Picking.PickDowned(p) : null;
         if (alt && downed is { } loot && TakesAll(loot) && SelectedIds() is { Count: > 0 })
             Say(new Simulation.Carrying.LootOrder([], loot) { Tick = Session.CommandTick });
-        else if (ctrl && downed is { } body && Selected().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
+        else if (ctrl && downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
             Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } lift && SelectedIds() is { Count: > 0 })
             Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
@@ -1629,9 +1695,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         var characters = Session.CurrentSnapshot.Characters;
         if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : IsViewers(o)) is not { } lead) return null;
 
-        // One character's order goes to the nearest selected that stands and is no animal (FUN_1407fae70). With only animals selected (the original's
-        // +0x268: no human among the selection) the click gives only the attack on a standing hostile.
-        var doer = NearestTo(c, characters, o => selection.Contains(o.Id) && !o.Down && !o.Animal)?.Id ?? default;
+        // One character's order goes to the nearest selected that stands and is no animal, a carried one's carrier in its place (FUN_1407fae70).
+        // With only animals selected (the original's +0x268: no human among the selection) the click gives only the attack on a standing hostile.
+        var doer = NearestTo(c, OrderTakers(selection), o => !o.Down && !o.Animal)?.Id ?? default;
         long tick = Session.CommandTick;
         bool give = selection.Count > 0 && characters.Any(o => selection.Contains(o.Id) && !o.Animal);
         bool animalsOnly = selection.Count > 0 && !give;
@@ -1646,6 +1712,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // the Foraging animals job on a character.
         var loot = Do(() => SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id,
             () => Say(new Simulation.Carrying.OpenLootOrder([], id) { Tick = tick })));
+        if (selection.Count > 0 && !IsViewers(lead) && c.Faction != lead.Faction)
+        {
+            if (down) return animalsOnly ? null : ("search", id, loot);
+            return ("attk", id, AttackClick(c, selection, lead, tick));
+        }
+
         if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
         if (animalsOnly) return null;
         if (IsViewers(c))
@@ -1738,6 +1810,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public void MouseMove(Vector2 p)
     {
         Mouse = p;
+        if (TacticalPings.Dragging)
+        {
+            TacticalPings.Move(p);
+            if (NativeMeitouHud) HudComposer!.MouseMove(p);
+            return;
+        }
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
         if (LevelEditorPanel.Transform.Drag(p)) return;
         Production.QueuePointerMove(p);
@@ -1757,6 +1835,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         UiInput++;
+        if (button == MouseButton.Left && TacticalPings.Dragging)
+        {
+            TacticalPings.Release(p);
+            if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
+            return;
+        }
         if (NativeMeitouHud) HudComposer!.MouseUp(button, p, shift);
         if (button == MouseButton.Left) FeedbackPanel.FeedbackButtonUp(p);
         CharacterEditor.EditorPointerUp(button);
@@ -1907,10 +1991,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } c || !IsViewers(c) || c.Body is { Dead: true };
 
     /// <summary>
-    /// Whether the character is one of the player's that the player leads (a member of an independent squad is clicked as another faction's).
+    /// Whether the character is selectable by the viewer: one of the player's that the player leads (a member of an independent squad is clicked as
+    /// another faction's), or any non-player character while admin NPC control is on.
     /// </summary>
     bool Own(CharacterId id) =>
-        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && IsViewers(c));
+        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && MaySelect(c));
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).
@@ -2022,7 +2107,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     }
 
     /// <summary>
-    /// Drops the transient state of the mouse (a drag box, a steering right click): the world it belonged to is gone.
+    /// Drops the transient state of the mouse (a drag box, a steering right click) and the F10 switch "Teleport on map": the world it belonged to is
+    /// gone. A server's client does not offer that switch, so one left on in a game of the player's own would stay on there with no row to end it.
     /// </summary>
     public void Reset()
     {
@@ -2032,6 +2118,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Steering = false;
         Formations.Cancel();
         WorldMap.MapDrag = null;
+        WorldMap.DisarmMapPick();
         (InventoryWindows.Held, InventoryWindows.LiftPress, InventoryWindows.Lifting, InventoryWindows.HeldSerial) = (null, null, null, 0);
         InventoryWindows.Placed = null;
         _selectedFor = null;
@@ -2102,6 +2189,63 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             _selectedFor = snapshot;
         }
         return _selected;
+    }
+
+    IReadOnlyList<CharacterSnapshot> _takers = [];
+    /// <summary>
+    /// The snapshot <see cref="_takers"/> was found for.
+    /// </summary>
+    WorldSnapshot? _takersFor;
+
+    /// <summary>
+    /// The characters an order given to the selection goes to (<see cref="OrderTakers(IReadOnlyList{CharacterId})"/>), found once per snapshot. The
+    /// one way the interface reads who carries out an order from the selection; never test <c>Selected()</c> for carriers or doers directly.
+    /// </summary>
+    internal IReadOnlyList<CharacterSnapshot> OrderTakers()
+    {
+        var snapshot = Session.CurrentSnapshot;
+        if (!ReferenceEquals(snapshot, _takersFor))
+        {
+            _takers = OrderTakers(SelectedIds());
+            _takersFor = snapshot;
+        }
+        return _takers;
+    }
+
+    /// <summary>
+    /// The characters an order given to <paramref name="ids"/> goes to, in their order: each one, or its carrier in its place while one of the
+    /// viewer's characters carries it, each once (<see cref="Takers"/> over the viewer's characters).
+    /// </summary>
+    internal IReadOnlyList<CharacterSnapshot> OrderTakers(IReadOnlyList<CharacterId> ids)
+    {
+        var characters = Session.CurrentSnapshot.Characters;
+        var takers = new List<CharacterSnapshot>(ids.Count);
+        foreach (var id in Takers(ids, Viewers))
+            if (characters.FirstOrDefault(o => o.Id == id) is { } c) takers.Add(c);
+
+        return takers;
+
+        CharacterSnapshot? Viewers(CharacterId id) => characters.FirstOrDefault(o => o.Id == id && IsViewers(o));
+    }
+
+    /// <summary>
+    /// <paramref name="ids"/> as the simulation's giver hands an order to them (<see cref="Simulation.Player.OrderGiver.ToCarriers"/>,
+    /// docs/game/ai-tasks.md "Order givers"), read on the snapshot: each one <paramref name="own"/> finds, carried by another it finds, gives way to
+    /// its carrier, each once and in place of the first it stands for. The simulation's copy reads the world's tables and seats; this one the
+    /// snapshot a client holds, so the two stay apart.
+    /// </summary>
+    internal static IReadOnlyList<CharacterId> Takers(IReadOnlyList<CharacterId> ids, Func<CharacterId, CharacterSnapshot?> own)
+    {
+        List<CharacterId>? swapped = null;
+        for (int k = 0; k < ids.Count; k++)
+        {
+            var id = ids[k];
+            var taker = own(id) is { CarriedBy: { IsNone: false } carrier } && own(carrier) is not null ? carrier : id;
+            if (taker != id && swapped is null) swapped = [.. ids.Take(k)];
+            if (swapped is not null && !swapped.Contains(taker)) swapped.Add(taker);
+        }
+
+        return swapped ?? ids;
     }
 
     /// <summary>

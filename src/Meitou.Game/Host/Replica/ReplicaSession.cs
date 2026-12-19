@@ -3,6 +3,7 @@ using System.Numerics;
 using Meitou.Game.Host.Input;
 using Meitou.Simulation;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Production;
 using Meitou.Simulation.Replication;
 using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Session;
@@ -126,9 +127,10 @@ public sealed class ReplicaSession : ClientSession
     readonly ReplicaTimeline _timeline = new();
 
     /// <summary>
-    /// The sequence number of the last frame given to <see cref="_timeline"/>, and of the last one taken as the shown frame.
+    /// The sequence number of the last frame given to <see cref="_timeline"/>, of the last one taken as the shown frame, and of the newest frame
+    /// fast-tracked for inventory UI state.
     /// </summary>
-    long _fedSequence, _shownSequence;
+    long _fedSequence, _shownSequence, _latestSeenSequence;
 
     /// <summary>
     /// The process epoch of the frames the timeline was last given.
@@ -141,9 +143,25 @@ public sealed class ReplicaSession : ClientSession
     readonly SeatEcho _echo = new();
 
     /// <summary>
+    /// Local echo of inventory item moves on this replica (<see cref="InventoryEcho"/>).
+    /// </summary>
+    readonly InventoryEcho _inventoryEcho = new();
+
+    /// <summary>
     /// The panels the seat's own characters last came with, which the echo shows on one it selects ahead of the server (<see cref="SeatDetailMemory"/>).
     /// </summary>
     readonly SeatDetailMemory _details = new();
+
+    /// <summary>
+    /// The pinned inventory characters last requested via <see cref="ShowInventoryCommand"/>, whose cached grids stay visible while the server's
+    /// snapshot is in flight.
+    /// </summary>
+    IReadOnlyList<CharacterId> _pinnedCharacters = [];
+
+    /// <summary>
+    /// Whether the most recent <see cref="Enqueue"/> updated <see cref="_inventoryEcho"/>.
+    /// </summary>
+    bool _echoedLastInventory;
 
     /// <summary>
     /// <see cref="_frame"/> with the echo played over it; null when it has to be made again (a new frame, a command, a settled command).
@@ -156,6 +174,14 @@ public sealed class ReplicaSession : ClientSession
     (MovePrediction Move, uint Ping, long SentAt)? _prediction;
 
     /// <summary>
+    /// Visual walk-start prediction outside the authoritative snapshots (<see cref="WalkPrediction"/>).
+    /// </summary>
+    readonly WalkPrediction _walk = new();
+
+    /// <inheritdoc/>
+    public override Vector3 VisualOffset(CharacterId id) => _walk.OffsetOf(id);
+
+    /// <summary>
     /// The frame the interface and the effects read: the server's with the echo.
     /// </summary>
     ReplicaFrame Shown => _shown ??= ShowFrame();
@@ -165,10 +191,167 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     ReplicaFrame ShowFrame()
     {
-        var frame = _echo.Apply(_frame, _details);
+        var frame = FastTrackInventory(_frame);
+        var cached = FillCachedInventories(frame.Current);
+        if (!ReferenceEquals(cached, frame.Current)) frame = frame with { Current = cached };
+
+        frame = _echo.Apply(frame, _details);
+        var inv = _inventoryEcho.Apply(frame.Current);
+        if (!ReferenceEquals(inv, frame.Current)) frame = frame with { Current = inv };
+
         if (_prediction is not { } prediction) return frame;
 
         return frame with { Current = prediction.Move.Show(frame.Current) };
+    }
+
+    /// <summary>
+    /// Overlays arrived inventory and window state from the newest server frame onto <paramref name="frame"/> so opening windows and inventory
+    /// updates do not wait behind the 3D interpolation buffer (<see cref="_timeline"/>).
+    /// </summary>
+    ReplicaFrame FastTrackInventory(ReplicaFrame frame)
+    {
+        if (_connection.Latest is not { } latest || latest.Epoch != frame.Epoch || latest.Sequence <= frame.Sequence) return frame;
+
+        var cur = frame.Current;
+        var fresh = latest.Current;
+        var chars = FastTrackCharacters(cur, fresh);
+
+        bool canPromoteLoot = fresh.OpenLoot.IsNone || HasCharacter(cur.Characters, fresh.OpenLoot);
+        var openLoot = canPromoteLoot ? fresh.OpenLoot : cur.OpenLoot;
+        var lootOpener = canPromoteLoot ? fresh.LootOpener : cur.LootOpener;
+
+        bool canPromoteTrade = fresh.Trade is null || HasCharacter(cur.Characters, fresh.Trade.Trader);
+        var trade = canPromoteTrade ? fresh.Trade : cur.Trade;
+
+        bool topChanged = openLoot != cur.OpenLoot
+            || lootOpener != cur.LootOpener
+            || fresh.OpenContainer != cur.OpenContainer
+            || fresh.ContainerOpener != cur.ContainerOpener
+            || !ReferenceEquals(trade, cur.Trade)
+            || !Equals(fresh.Held, cur.Held)
+            || fresh.HeldSerial != cur.HeldSerial
+            || fresh.InventoriesClosed != cur.InventoriesClosed
+            || !ReferenceEquals(fresh.Machines, cur.Machines)
+            || fresh.MachinesVersion != cur.MachinesVersion
+            || !ReferenceEquals(fresh.ContainerSections, cur.ContainerSections);
+
+        if (chars is null && !topChanged) return frame;
+
+        return frame with
+        {
+            Current = cur with
+            {
+                Characters = chars ?? cur.Characters,
+                OpenLoot = openLoot,
+                LootOpener = lootOpener,
+                OpenContainer = fresh.OpenContainer,
+                ContainerOpener = fresh.ContainerOpener,
+                Trade = trade,
+                Held = fresh.Held,
+                HeldSerial = fresh.HeldSerial,
+                InventoriesClosed = fresh.InventoriesClosed,
+                Machines = fresh.Machines,
+                MachinesVersion = fresh.MachinesVersion,
+                ContainerSections = fresh.ContainerSections,
+            },
+        };
+    }
+
+    /// <summary>
+    /// Copies newer non-null inventory grids and slot state from <paramref name="fresh"/> onto matching characters of <paramref name="cur"/>.
+    /// </summary>
+    static CharacterSnapshot[]? FastTrackCharacters(WorldSnapshot cur, WorldSnapshot fresh)
+    {
+        Dictionary<CharacterId, CharacterSnapshot>? byId = null;
+        foreach (var f in fresh.Characters)
+        {
+            if (f.ItemGrid is null) continue;
+            byId ??= [];
+            byId[f.Id] = f;
+        }
+
+        if (byId is null) return null;
+
+        CharacterSnapshot[]? updated = null;
+        for (int i = 0; i < cur.Characters.Count; i++)
+        {
+            var c = cur.Characters[i];
+            if (!byId.TryGetValue(c.Id, out var f)) continue;
+
+            bool same = ReferenceEquals(c.ItemGrid, f.ItemGrid)
+                && ReferenceEquals(c.ClosedSlots, f.ClosedSlots)
+                && ReferenceEquals(c.HiddenSlots, f.HiddenSlots)
+                && c.CarriesShackles == f.CarriesShackles
+                && c.HasMedkit == f.HasMedkit
+                && c.HasSplintKit == f.HasSplintKit;
+            if (same) continue;
+
+            updated ??= [.. cur.Characters];
+            var copy = c.Copy();
+            copy.ItemGrid = f.ItemGrid;
+            copy.ClosedSlots = f.ClosedSlots;
+            copy.HiddenSlots = f.HiddenSlots;
+            copy.CarriesShackles = f.CarriesShackles;
+            copy.HasMedkit = f.HasMedkit;
+            copy.HasSplintKit = f.HasSplintKit;
+            updated[i] = copy;
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="characters"/> contains <paramref name="id"/>.
+    /// </summary>
+    static bool HasCharacter(IReadOnlyList<CharacterSnapshot> characters, CharacterId id)
+    {
+        for (int i = 0; i < characters.Count; i++)
+            if (characters[i].Id == id) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Fills last-known storage grids for open machine windows and last-known character grids for pinned windows while the server's copy is in flight.
+    /// </summary>
+    WorldSnapshot FillCachedInventories(WorldSnapshot snapshot)
+    {
+        CharacterSnapshot[]? chars = null;
+        if (_pinnedCharacters.Count > 0)
+        {
+            for (int i = 0; i < snapshot.Characters.Count; i++)
+            {
+                var c = snapshot.Characters[i];
+                if (c.ItemGrid is not null || !_pinnedCharacters.Contains(c.Id) || _details.GridOf(c.Id) is not { } grid) continue;
+
+                chars ??= [.. snapshot.Characters];
+                var copy = c.Copy();
+                copy.ItemGrid = grid;
+                chars[i] = copy;
+            }
+        }
+
+        MachineSnapshot[]? machines = null;
+        if (_shownMachines.Count > 0)
+        {
+            for (int i = 0; i < snapshot.Machines.Count; i++)
+            {
+                var m = snapshot.Machines[i];
+                if (m.Storage is not null || m.StorageEmpty || !_shownMachines.Contains(m.Site) || _details.StorageOf(m.Site) is not { } storage)
+                    continue;
+
+                machines ??= [.. snapshot.Machines];
+                machines[i] = m with { Storage = storage };
+            }
+        }
+
+        if (chars is null && machines is null) return snapshot;
+
+        return snapshot with
+        {
+            Characters = chars ?? snapshot.Characters,
+            Machines = machines ?? snapshot.Machines,
+        };
     }
 
     /// <inheritdoc/>
@@ -193,6 +376,22 @@ public sealed class ReplicaSession : ClientSession
 
     /// <inheritdoc/>
     public override long Epoch => _frame.Epoch;
+
+    /// <summary>
+    /// The replica's own animations (docs/replication.md "Animations on a replica"), which run <see cref="Simulation.Movement.AnimationSystem"/>
+    /// locally from the server's compact <see cref="CharacterSnapshot.AnimationIntent"/>; null: the server's layers are shown as they come.
+    /// </summary>
+    public ReplicaAnimations? Animations { get; set; }
+
+    /// <summary>
+    /// The snapshot last shown with the replica's own animations on it (the frame before the newest).
+    /// </summary>
+    WorldSnapshot? _animatedBefore;
+
+    /// <summary>
+    /// The epoch of the frames the animations last ran on.
+    /// </summary>
+    long _animationEpoch;
 
     /// <summary>
     /// The replica's own ragdolls (docs/replication.md "Ragdolls on a replica"), which put the bones of every whole body, limb and carried body on
@@ -221,6 +420,13 @@ public sealed class ReplicaSession : ClientSession
         FeedTimeline(recent);
         int moved = recent.Count == 0 ? 0 : ShowFrame(recent);
 
+        if (_connection.Latest is { } latest && latest.Sequence > _latestSeenSequence)
+        {
+            _latestSeenSequence = latest.Sequence;
+            _details.Remember(latest.Current);
+            _shown = null;
+        }
+
         if (_prediction is { } prediction)
         {
             if (SeatEcho.Applied(prediction.Ping, prediction.SentAt, _frame.Tick, _connection.Pings, WaitSeconds)) _prediction = null;
@@ -228,6 +434,10 @@ public sealed class ReplicaSession : ClientSession
         }
 
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
+
+        var newest = _connection.Latest is { } cur && cur.Epoch == _frame.Epoch ? cur : _frame;
+        if (_inventoryEcho.Settle(Math.Max(newest.Tick, _frame.Tick), newest.Current.HeldSerial, _connection.Pings, WaitSeconds)) _shown = null;
+        _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Previous, _frame.Current, _alpha);
         SettleVote(CurrentSnapshot);
 
         SendInterest();
@@ -291,11 +501,12 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
-    /// Makes <paramref name="latest"/> the shown frame: its ragdolls, the clocks, the ground and the derived effects.
+    /// Makes <paramref name="latest"/> the shown frame: its animations, ragdolls, the clocks, the ground and the derived effects.
     /// </summary>
     void Take(ReplicaFrame latest)
     {
-        _frame = WithRagdolls(latest);
+        var animated = WithAnimations(latest);
+        _frame = WithRagdolls(animated);
         _shown = null;
         if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
@@ -304,7 +515,7 @@ public sealed class ReplicaSession : ClientSession
         _details.Remember(latest.Current);
         SettleVote(latest.Current);
         _ground.Take(latest.Current, latest.Epoch);
-        _derived?.Derive(latest.Current, latest.Epoch);
+        _derived?.Derive(_frame.Current, latest.Epoch);
     }
 
     /// <summary>
@@ -316,8 +527,11 @@ public sealed class ReplicaSession : ClientSession
         _cameraEpoch = latest.Epoch;
         _cameraFaction = -1;
         _echo.Clear();
+        _inventoryEcho.Clear();
         _details.Clear();
+        _pinnedCharacters = [];
         _prediction = null;
+        _walk.Clear();
         (_asked, _withdrawn) = (null, false);
         FollowNewFaction(latest.Current);
     }
@@ -342,6 +556,27 @@ public sealed class ReplicaSession : ClientSession
     {
         var view = Camera.Current;
         Camera.Place(new Vector2(lead.Position.X, lead.Position.Z), view.Yaw, view.Pitch, view.Distance, lead.Position.Y);
+    }
+
+    /// <summary>
+    /// <paramref name="latest"/> with the replica's own animations stepped to its tick and their layers on its snapshot; the pair is the last snapshot
+    /// shown and this one. The frame itself without replica animations (<see cref="Animations"/>).
+    /// </summary>
+    ReplicaFrame WithAnimations(ReplicaFrame latest)
+    {
+        if (Animations is not { } animations) return latest;
+
+        if (latest.Epoch != _animationEpoch)
+        {
+            animations.Reset();
+            (_animationEpoch, _animatedBefore) = (latest.Epoch, null);
+        }
+
+        var shown = animations.Take(latest.Current, latest.Previous);
+        var before = _animatedBefore ?? shown;
+        _animatedBefore = shown;
+
+        return latest with { Previous = before, Current = shown };
     }
 
     /// <summary>
@@ -387,6 +622,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     public void Derive(Func<Meitou.Data.GameDatabase?> database, Func<Meitou.Data.Gameplay.AnimationLibrary?> library)
     {
+        _inventoryEcho.Database = database;
         _derived = new ReplicaDerivedEvents(database, library, _events.FeedDerived, _events.Stats.Saw);
         _events.Derives = true;
         _events.WantedChangedByMode();
@@ -466,17 +702,36 @@ public sealed class ReplicaSession : ClientSession
         try
         {
             MovePrediction? prediction = null;
-            if (command is MoveOrder { Queued: false } move)
+            if (command is OrderCommand order)
             {
-                prediction = MovePrediction.Plan(move, ServerSnapshot, _frame.Current, _echo, _walkability);
-                if (prediction is not null) command = move with { Routes = prediction.Routes };
+                prediction = MovePrediction.PlanOrder(order, ServerSnapshot, _frame.Current, _echo, _walkability);
+                if (prediction is not null) command = order with { Routes = prediction.Routes };
             }
 
+            _echoedLastInventory = false;
             if (!_connection.Send(command)) return;
+            if (command is ShowInventoryCommand show)
+            {
+                _pinnedCharacters = show.Targets;
+                _shown = null;
+            }
+
             if (SeatEcho.Echoes(command)) Echo(command);
-            if (command is StopCommand or OrderCommand { Queued: false })
+            if (InventoryEcho.Echoes(command)) EchoInventory(command);
+            if (command is StopCommand stop)
+            {
+                _prediction = null;
+                if (stop.Characters.Count > 0) foreach (var id in stop.Characters) _walk.Cancel(id);
+                else _walk.CancelAll();
+
+                _shown = null;
+            }
+            else if (command is OrderCommand { Queued: false })
             {
                 _prediction = prediction is null ? null : (prediction, _connection.SendPing(), Stopwatch.GetTimestamp());
+                if (prediction is not null) _walk.Begin(prediction, _frame.Current);
+                else _walk.CancelAll();
+
                 _shown = null;
             }
         }
@@ -496,13 +751,25 @@ public sealed class ReplicaSession : ClientSession
     /// <inheritdoc/>
     public override bool MayCheat => _connection.IsAdmin;
 
+    /// <inheritdoc/>
+    internal override bool EchoedLastInventory => _echoedLastInventory;
+
     /// <summary>
     /// Shows the effect of <paramref name="command"/> at once: the server is pinged right after it, whose answer says which snapshot can show it.
     /// </summary>
     void Echo(SimCommand command)
     {
-        _echo.Add(command, _connection.SendPing());
+        _echo.Add(command, _connection.SendPing(), CurrentSnapshot);
         _shown = null;
+    }
+
+    /// <summary>
+    /// Shows the effect of an inventory move <paramref name="command"/> on the next render frame until the server's snapshot catches up.
+    /// </summary>
+    void EchoInventory(SimCommand command)
+    {
+        _echoedLastInventory = _inventoryEcho.Add(command, _connection.SendPing(), CurrentSnapshot);
+        if (_echoedLastInventory) _shown = null;
     }
 
     /// <summary>
@@ -678,6 +945,11 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     bool _interestDue;
 
+    /// <summary>
+    /// Backing list for <see cref="ShownMachines"/>.
+    /// </summary>
+    IReadOnlyList<string> _shownMachines = [];
+
     /// <inheritdoc/>
     public override CharacterId Pointed { get; set; } = CharacterId.None;
 
@@ -685,7 +957,17 @@ public sealed class ReplicaSession : ClientSession
     public override Vector3? HighlightCentre { get; set; }
 
     /// <inheritdoc/>
-    public override IReadOnlyList<string> ShownMachines { get; set; } = [];
+    public override IReadOnlyList<string> ShownMachines
+    {
+        get => _shownMachines;
+        set
+        {
+            if (_shownMachines.SequenceEqual(value)) return;
+
+            _shownMachines = value;
+            _shown = null;
+        }
+    }
 
     /// <inheritdoc/>
     public override bool AllSelectedGrids { get; set; }
@@ -709,14 +991,18 @@ public sealed class ReplicaSession : ClientSession
     public override bool SquadFormations { get; set; }
 
     /// <summary>
-    /// Sends the interest message when it differs from the last one (at most every <see cref="InterestEvery"/> seconds).
+    /// Sends the interest message when it differs from the last one (at most every <see cref="InterestEvery"/> seconds, except open machine/grid
+    /// changes which go out immediately).
     /// </summary>
     void SendInterest()
     {
-        if (Stopwatch.GetElapsedTime(_sentAt).TotalSeconds < InterestEvery) return;
+        bool urgent = _sent is null
+            || AllSelectedGrids != _sent.AllSelectedGrids
+            || !_shownMachines.SequenceEqual(_sent.ShownMachines);
+        if (!urgent && Stopwatch.GetElapsedTime(_sentAt).TotalSeconds < InterestEvery) return;
 
         var message = InterestNow();
-        if (message.Says(_sent) && !_interestDue) return;
+        if (!urgent && message.Says(_sent) && !_interestDue) return;
 
         (_sent, _sentAt, _interestDue) = (message, Stopwatch.GetTimestamp(), false);
         _connection.Send(message);

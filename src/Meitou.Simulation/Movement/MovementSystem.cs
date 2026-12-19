@@ -61,6 +61,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float FloorSlack = 20;
 
     /// <summary>
+    /// How far above a loose item the floor <see cref="ItemApproach"/> walks to may be (engine choice: an item rests on its floor or on furniture
+    /// over it, so only the floor's own unevenness; the level above is 38 or more over the one below at the Hub bar).
+    /// </summary>
+    const float ItemRise = 10;
+
+    /// <summary>
+    /// How far below a loose item the floor <see cref="ItemApproach"/> walks to may be (engine choice: a top shelf, 22.7 over its floor at #2802,
+    /// below the next level; the original's pick-up reach has no height limit, docs/game/buildings-production.md "Work distance").
+    /// </summary>
+    const float ItemDrop = 30;
+
+    /// <summary>
     /// How near a move order's point a building's navmesh lies to be the building the order is on (engine reading: the order carries the point
     /// under the cursor, not the clicked object the original passes).
     /// </summary>
@@ -72,11 +84,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const int MaxModSlots = 256;
 
     /// <summary>
+    /// Proposed client routes for non-move <see cref="OrderCommand"/>s arriving this tick, keyed by character.
+    /// </summary>
+    readonly Dictionary<CharacterId, byte[]> _incomingOrderRoutes = [];
+
+    /// <summary>
+    /// Takes and removes the incoming client route for <paramref name="id"/>, if one arrived with an order this tick.
+    /// </summary>
+    internal byte[]? TakeIncomingRoute(CharacterId id) => _incomingOrderRoutes.Remove(id, out var route) ? route : null;
+
+    /// <summary>
     /// Takes the path answers in, then this tick's movement commands (repaths, sandbox settings, follow and move orders), and rebuilds the squads'
     /// formations that changed (serial).
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
+        _incomingOrderRoutes.Clear();
         ApplyAnswers(world);
         var table = world.Characters;
 
@@ -86,6 +109,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else if (command is SandboxMovement sandbox) ApplySandbox(table, sandbox);
             else if (command is FollowOrder follow) GiveFollow(world, follow);
             else if (command is MoveOrder order) GiveMove(world, order);
+            else if (command is OrderCommand { Seat: > 0, Routes: { Count: > 0 } routes } && world.Settings.Server is not null)
+                StoreIncomingRoutes(routes);
             else if (command is SquadFormationSlots slots) SetModSlots(world, slots);
         }
 
@@ -103,7 +128,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         var table = world.Characters;
         Dictionary<int, List<CharacterId>>? owned = null;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, SlaveMaster: >= 0 } c || c.SquadId == c.SlaveMaster) continue;
 
@@ -261,18 +286,33 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Where a walker goes to reach a body or an item at <paramref name="at"/>: a floor point (<see cref="IWalkability.FloorNear"/>) within
-    /// <see cref="FloorSlack"/> of its height, asked at its height and then lower. One lying on furniture (a counter, a table, a shelf) is over the
-    /// hole the furniture cuts in the floor, where a walker's height snaps to the storey above or below (<b>Observed</b>: a body 16 over the Hub
-    /// bar's floor, under its upper floor 38 over it, was walked to upstairs and never reached; an item on a Vault shelf 11 over its floor was
-    /// walked to on the storey below, #901). Its own point when no floor is found.
+    /// Where a walker goes to reach a body at <paramref name="at"/>: a floor point (<see cref="FloorWithin"/>) within <see cref="FloorSlack"/> of its
+    /// height. One lying on furniture (a counter, a table) is over the hole the furniture cuts in the floor, where a walker's height snaps to the
+    /// level above or below (<b>Observed</b>: a body 16 over the Hub bar's floor, under its upper floor 38 over it, was walked to upstairs and never
+    /// reached).
     /// </summary>
-    public static Vector3 FloorApproach(World world, Vector3 at)
+    public static Vector3 FloorApproach(World world, Vector3 at) => FloorWithin(world, at, FloorSlack, FloorSlack);
+
+    /// <summary>
+    /// Where a walker goes to take a loose item at <paramref name="at"/>: the floor it lies on or over, a floor point (<see cref="FloorWithin"/>) at
+    /// most <see cref="ItemRise"/> above it and <see cref="ItemDrop"/> below it. The one way a walk to a loose item finds its floor; never walk to the
+    /// item's own point, which the path's goal search puts on whichever level is nearest in height (<b>Observed</b>: an item on a Vault shelf 11 over
+    /// its floor was walked to on the level below, #901; one on a top shelf 22.7 over its floor and 20.3 under the floor above was walked to
+    /// upstairs, #2802).
+    /// </summary>
+    public static Vector3 ItemApproach(World world, Vector3 at) => FloorWithin(world, at, ItemRise, ItemDrop);
+
+    /// <summary>
+    /// A floor point (<see cref="IWalkability.FloorNear"/>) at most <paramref name="rise"/> above <paramref name="at"/> and <paramref name="drop"/>
+    /// below it, asked at its height and then lower, so the highest such floor wins; <paramref name="at"/> itself when there is none.
+    /// </summary>
+    static Vector3 FloorWithin(World world, Vector3 at, float rise, float drop)
     {
         const float slack = FloorSlack;
-        for (float drop = 0; drop <= slack; drop += slack / 2)
+        for (float lower = 0; lower <= slack; lower += slack / 2)
         {
-            if (world.Walkability.FloorNear(at.X, at.Z, at.Y - drop, slack) is { } floor && MathF.Abs(floor.Y - at.Y) <= slack) return floor;
+            if (world.Walkability.FloorNear(at.X, at.Z, at.Y - lower, slack) is not { } floor) continue;
+            if (floor.Y <= at.Y + rise && floor.Y >= at.Y - drop) return floor;
         }
 
         return at;
@@ -517,13 +557,21 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
-        var routes = world.Settings.Server is not null && order.Seat > 0 && !order.Queued ? order.Routes : null;
+        var routes = world.Settings.Server is not null && order.Seat > 0 ? order.Routes : null;
         for (int k = 0; k < slots.Count; k++)
         {
             int slot = slots[k];
             var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
             GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
         }
+    }
+
+    /// <summary>
+    /// Records <paramref name="routes"/> from an arriving non-move <see cref="OrderCommand"/> for <see cref="PlayerOrders.Give"/> to consume this tick.
+    /// </summary>
+    void StoreIncomingRoutes(IReadOnlyDictionary<CharacterId, byte[]> routes)
+    {
+        foreach (var (id, route) in routes) _incomingOrderRoutes[id] = route;
     }
 
     /// <summary>
@@ -674,7 +722,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
     {
-        if (squad.Faction < 0 || !world.FormationDragFor(squad.Faction) || !world.Players.IsPlayed(squad.Faction)) return null;
+        if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction) || !world.FormationDragFor(squad.Faction)) return null;
 
         bool advanced = world.SquadFormationsFor(squad.Faction);
         bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
@@ -874,6 +922,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     public void Schedule(World world)
     {
+        _incomingOrderRoutes.Clear();
         Fights ??= world.Systems.OfType<CombatSystem>().FirstOrDefault();
         _carriers = world.CarrierSpaces;
         var table = world.Characters;
@@ -916,7 +965,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var splice = SpliceTarget(next, cold);
         var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
 
-        var route = splice is null && cold.OrderMove && next.Task == (byte)CharacterTask.GoTo ? cold.MoveRoute : null;
+        var route = splice is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,
@@ -1221,6 +1270,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (FailOwnWalk(ref n, cold)) return;
 
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
+        cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         if (n.Task != (byte)CharacterTask.GoTo) return;
 
@@ -1245,6 +1295,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (n.Task is not ((byte)CharacterTask.Talk or (byte)CharacterTask.PickUp)) return false;
 
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
+        cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         cold.PathFailed = true;
         return true;
@@ -1333,10 +1384,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var prev = table.Previous;
         var next = table.Next;
 
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
-
             float dt = world.StepSeconds(i);   // a far character's step covers the ticks since its last (the far cadence, World.StepTicks)
             ref var n = ref next[i];
             var task = (CharacterTask)n.Task;
@@ -1848,10 +1897,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float OnTerrainSlack = 2, SlopeProbe = 4;
 
     /// <summary>
-    /// The rise per unit of the navmesh's terrain slope limit (<see cref="Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees"/>), for
-    /// <see cref="OnSteepTerrain"/>.
+    /// The rise per unit of the navmesh's terrain slope limit, for <see cref="OnSteepTerrain"/>.
     /// </summary>
-    static readonly float SteepRise = StrictMathF.Tan(Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees * MathF.PI / 180);
+    static readonly float SteepRise = Navigation.ZoneGeometryGatherer.TerrainSlopeRise;
 
     /// <summary>
     /// How near the last point of a path counts as arrived (<b>Verified</b>, the nav agent's <c>FUN_140144440</c>: 0.01 squared Havok units, 1 unit);
@@ -2082,10 +2130,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var prev = table.Previous;
         var next = table.Next;
 
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
-
             // A far character's step covers the ticks since its last (the far cadence, World.StepTicks); one off screen moves on twice the time.
             var cold = table.Cold(i)!;
             float dt = world.StepSeconds(i) * OffViewTimeFactor(world, i, cold, prev[i].Position);
@@ -2378,9 +2424,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
             else
             {
-                reached = near && (dist <= CornerReachOf(p, climbs, s.Dt) || Cuts(walk, p.Position, next, climbs, pass))
-                    || CarriedPast(walk, p, to, dist, next, climbs, pass)
-                    || AtFeet(p.Position, next);
+                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt);
             }
 
             if (reached)
@@ -2418,6 +2462,23 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+    }
+
+    /// <summary>
+    /// Whether a walker has passed the corner it heads for (a path point but the last), <paramref name="dist"/> away along
+    /// <paramref name="to"/>: <paramref name="near"/> it and touching it or able to cut to the next point (<see cref="Cuts"/>), carried past it
+    /// (<see cref="CarriedPast"/>), with the next point at its feet (<see cref="AtFeet"/>), or past it on open ground (<see cref="PastOnGround"/>).
+    /// </summary>
+    static bool CornerPassed(IWalkability walk, in CharacterHot p, in CharacterHot n, CharacterCold cold, Vector2 to, float dist, bool near,
+        bool climbs, float pass, float dt)
+    {
+        var corner = cold.Path[n.PathCursor];
+        var next = cold.Path[n.PathCursor + 1];
+
+        return near && (dist <= CornerReachOf(p, climbs, dt) || Cuts(walk, p.Position, next, climbs, pass))
+            || CarriedPast(walk, p, to, dist, next, climbs, pass)
+            || AtFeet(p.Position, next)
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist);
     }
 
     /// <summary>
@@ -2837,7 +2898,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if ((n.Flags & (ushort)MoveFlags.HasPath) == 0 || n.PathCursor >= cold.Path.Length || n.PathCursor >= cold.PathExact) return null;
 
         var to = cold.Path[n.PathCursor];
-        var start = n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+        var start = LegStart(n, cold);
         var leg = new Vector2(to.X - start.X, to.Z - start.Z);
         float length = leg.Length();
         if (length < 1e-3f) return to;
@@ -3091,7 +3152,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static bool LeavesStranding(IWalkability walk, in CharacterHot n, CharacterCold cold, Vector3 from, float x, float z)
     {
-        if (n.PathCursor != 0 || cold.Path.Length == 0 || MathF.Abs(from.Y - walk.TerrainHeight(from.X, from.Z)) > OnTerrainSlack) return false;
+        if (n.PathCursor != 0 || cold.Path.Length == 0 || !OnTerrain(walk, from)) return false;
 
         var first = cold.Path[0];
         float leg = Vector2.Distance(new Vector2(cold.PathStart.X, cold.PathStart.Z), new Vector2(first.X, first.Z));
@@ -3113,13 +3174,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>, not on a building's floor) where it is
+    /// Whether <paramref name="at"/> is on the terrain itself (<see cref="OnTerrain"/>) where it is
     /// steeper than the navmesh's terrain slope limit (<see cref="Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees"/>), measured
     /// <see cref="SlopeProbe"/> to each side.
     /// </summary>
     static bool OnSteepTerrain(IWalkability walk, Vector3 at)
     {
-        if (MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) > OnTerrainSlack) return false;
+        if (!OnTerrain(walk, at)) return false;
 
         float dx = walk.TerrainHeight(at.X + SlopeProbe, at.Z) - walk.TerrainHeight(at.X - SlopeProbe, at.Z);
         float dz = walk.TerrainHeight(at.X, at.Z + SlopeProbe) - walk.TerrainHeight(at.X, at.Z - SlopeProbe);
@@ -3181,6 +3242,40 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var ahead = new Vector2(next.X - p.Position.X, next.Z - p.Position.Z);
         return ahead.X * p.Velocity.X + ahead.Y * p.Velocity.Z > 0 && Cuts(walk, p.Position, next, climbs, pass);
     }
+
+    /// <summary>
+    /// Whether a walker at <paramref name="at"/> on open ground stands past the corner it heads for, <paramref name="dist"/> away: within
+    /// <see cref="ArriveRadius"/> of it and beyond the line through it square to the path's mean heading there (of the leg from
+    /// <paramref name="before"/> and the leg on to <paramref name="next"/>). The original's agent passes a corner once its X/Z position has
+    /// crossed the portal's line, at no radius and with no cut test (<c>FUN_140144330</c>, <b>Verified</b>, docs/game/pathfinding.md). Meitou's
+    /// path keeps no portals, so that line stands in for the portal's (engine choice), and only where the walker, the corner and the next point
+    /// are all on the terrain (<see cref="OnTerrain"/>): one layer lies there, so one past the line is through the portal, which one beside a
+    /// stair's foot is not (#1671). Without it a corner whose cut is refused (<see cref="Cuts"/>) is passed only by touching it
+    /// (<see cref="CornerReachOf"/>), which walkers held apart by their footprints cannot all do: two or three circled it for good (#3008).
+    /// </summary>
+    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist)
+    {
+        if (dist > ArriveRadius || !OnTerrain(walk, at) || !OnTerrain(walk, corner) || !OnTerrain(walk, next)) return false;
+
+        var into = new Vector2(corner.X - before.X, corner.Z - before.Z);
+        var onward = new Vector2(next.X - corner.X, next.Z - corner.Z);
+        if (into.LengthSquared() < 1e-6f || onward.LengthSquared() < 1e-6f) return false;
+
+        var heading = Vector2.Normalize(into) + Vector2.Normalize(onward);
+        return Vector2.Dot(new Vector2(at.X - corner.X, at.Z - corner.Z), heading) > 0;
+    }
+
+    /// <summary>
+    /// Where the leg to the walker's next path point starts: the point before it, or where the path was asked from
+    /// (<see cref="CharacterCold.PathStart"/>).
+    /// </summary>
+    static Vector3 LegStart(in CharacterHot n, CharacterCold cold) => n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>), not on a building's floor, a stair or a
+    /// walkway.
+    /// </summary>
+    static bool OnTerrain(IWalkability walk, Vector3 at) => MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) <= OnTerrainSlack;
 
     /// <summary>
     /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its

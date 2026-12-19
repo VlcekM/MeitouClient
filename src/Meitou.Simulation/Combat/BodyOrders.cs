@@ -125,12 +125,16 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     /// The character's AI update after the stagger (the look, before the order step's pops): the front insert asked a replan, and an update with
     /// one pending stops the running task before its chooser (<c>FUN_140511130</c> → CharBody slot 12 <c>FUN_1405c6770</c>, <b>Verified</b>), so
     /// a running stumble ends there, its clip with it, and the order step starts the interrupted order again (<b>Observed</b>, docs/game/combat.md
-    /// "Stagger outside a fight"). A character no update runs for keeps the clip's hold. Serial phases.
+    /// "Stagger outside a fight"). A character no update runs for keeps the clip's hold. Any other body order's stand in place ends there once its
+    /// hold is over (<see cref="ITaskHandler.Done"/>), as <c>Task_GetUp</c> ends itself (<c>FUN_140334a20</c>, docs/game/ragdolls.md): left
+    /// running, its order provenance would keep the order's hold past the order's pop, so a player-faction mind's goal (an obedient slave's Follow
+    /// slavemaster) could never start over it. Serial phases.
     /// </summary>
     internal static void UpdateEnds(World world, int slot)
     {
         var cold = world.Characters.Cold(slot)!;
-        if (cold.OrderQueue.Front is not { Row: TaskType.StumbleTaskForced } front || !PlayerOrders.Runs(world, slot, front)) return;
+        if (cold.OrderQueue.Front is not { Owner: BodyOrders } front || !PlayerOrders.ActsOut(world, slot, front)) return;
+        if (front.Row != TaskType.StumbleTaskForced && PlayerOrders.Runs(world, slot, front)) return;
 
         TaskStart.End(world, slot, TaskEnd.Done);
     }
@@ -140,6 +144,17 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     /// kidnap clears the bed state itself, so the order's list A (not in bed) holds and it leaves the queue at once.
     /// </summary>
     internal void OutOfBed(World world, int slot) => Give(world, slot, TaskType.GetOutOfBed);
+
+    /// <summary>
+    /// The plan step of an order whose row needs its character out of its bed (a lift's <c>!26</c>, which 28 Standing gives once 116 Getting out
+    /// of bed gave <c>!83</c>; docs/game/ai-tasks.md "Planner"): 116 goes to the front of the queue from the order's start, and the order waits
+    /// unstarted behind it, to be planned again from its start once the character is out (<see cref="PlayerOrders.GiveFront"/>). Serial phases.
+    /// </summary>
+    internal void OutOfBedFirst(World world, int slot)
+    {
+        PlayerOrders.Interrupt(world.Characters.Cold(slot)!);
+        PlayerOrders.GiveFront(world, slot, new OrderEntry(TaskType.GetOutOfBed, this) { Interrupts = true });
+    }
 
     /// <summary>
     /// Whether the character runs a stagger's stumble now (a pure read, any phase): its task is 147's and the stumble's hold lasts.
@@ -158,7 +173,8 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
 
     /// <summary>
     /// Starts the act-out: <c>Task_GetUp</c>'s start ends at once in a bed or a cage (<c>FUN_14033ca10</c>, <b>Verified</b>), so the order leaves;
-    /// 116 gets the sleeper out of its bed first.
+    /// 116 gets the sleeper out of its bed first (<c>Task_GetOutOfBed</c>, <see cref="Locks.FixtureRegistry.GetOutOfBed"/>, which
+    /// <see cref="Locks.BedSystem"/> carries on with while a bed's clip plays backwards).
     /// </summary>
     void IOrderOwner.Start(World world, int slot, OrderEntry order)
     {
@@ -166,7 +182,7 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
         var cold = table.Cold(slot)!;
         bool getUp = order.Row is TaskType.GetUp or TaskType.Aoeu;
         if (getUp && cold.InSomething != Locks.HeldState.None) return;
-        if (order.Row == TaskType.GetOutOfBed && cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
+        if (order.Row == TaskType.GetOutOfBed && cold.InSomething == Locks.HeldState.Bed) world.Fixtures.GetOutOfBed(world, table.IdOf(slot));
 
         var request = new TaskRequest(CharacterTask.Idle, order.Row, TaskSource.Order) { Forced = order.Forced };
         TaskStart.Start(world, slot, request);

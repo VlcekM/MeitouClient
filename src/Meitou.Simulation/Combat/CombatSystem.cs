@@ -94,6 +94,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     long _swappedTick = -1;
     /// <summary>
+    /// The tick whose <see cref="_index"/> was built last, and the table high water it was built for.
+    /// </summary>
+    long _indexedTick = -1;
+    /// <summary>
+    /// The character table high water <see cref="_index"/> was built for on <see cref="_indexedTick"/>.
+    /// </summary>
+    int _indexedSize;
+    /// <summary>
     /// The entries the alerts put on the engaged lists (<see cref="PushAlerted"/>).
     /// </summary>
     readonly AlertedAttackers _alerted = new();
@@ -318,13 +326,21 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// Whether the character in <paramref name="slot"/> fights one of <paramref name="faction"/>'s player characters as of the last tick (the
     /// <c>fightsPlayer</c> of <c>CharacterFacts.HostileToPlayer</c>).
     /// </summary>
-    public bool FightsFaction(World world, int slot, CharacterCold cold, PlayerFaction faction)
+    public bool FightsFaction(World world, int slot, CharacterCold cold, PlayerFaction faction) =>
+        FoughtFaction(world, world.Characters.Next, slot, cold) == faction;
+
+    /// <summary>
+    /// The human faction whose player character the character in <paramref name="slot"/> fights, its target checked alive in
+    /// <paramref name="state"/> (the tick's <see cref="CharacterTable.Next"/>, or a publish's <see cref="CharacterTable.Previous"/>); null when it
+    /// fights none. One faction at most: an ally's fight is not the faction's (<see cref="FightsFaction"/>).
+    /// </summary>
+    internal PlayerFaction? FoughtFaction(World world, ReadOnlySpan<CharacterHot> state, int slot, CharacterCold cold)
     {
         var table = world.Characters;
-        if (!cold.InCombat || StateOf(table.IdOf(slot)) is not { TargetSlot: >= 0 and var fought } fight) return false;
-        if (fought >= table.HighWater || !table.Next[fought].Alive || table.Next[fought].Generation != fight.TargetGeneration) return false;
+        if (!cold.InCombat || StateOf(table.IdOf(slot)) is not { TargetSlot: >= 0 and var fought } fight) return null;
+        if (fought >= state.Length || !state[fought].Alive || state[fought].Generation != fight.TargetGeneration) return null;
 
-        return table.Cold(fought) is { IsPlayer: true } target && world.Players.OfCharacter(target) == faction;
+        return table.Cold(fought) is { IsPlayer: true } target ? world.Players.OfCharacter(target) : null;
     }
 
     /// <summary>
@@ -385,12 +401,12 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// <summary>
     /// The combat state that keeps a mod's move off (<see cref="ModMove"/>): down, a swing or reaction of its own, a stumble, a stun.
     /// </summary>
-    static ModMoveBlock HeldBy(in CombatSlot s, long tick)
+    internal static ModMoveBlock HeldBy(in CombatSlot s, long tick)
     {
         if (s.Down) return ModMoveBlock.Down;
         if (s.AttackTech >= 0) return ModMoveBlock.Attacking;
         if (s.ReactTech >= 0) return ModMoveBlock.Reacting;
-        if (s.StumbleClip >= 0) return ModMoveBlock.Stumbling;
+        if (s.StumbleClip >= 0 && tick < s.StunUntil) return ModMoveBlock.Stumbling;
 
         return tick < s.StunUntil ? ModMoveBlock.Stunned : ModMoveBlock.None;
     }
@@ -416,14 +432,16 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// Grows the state arrays to the table and gives every slot whose character changed (a new generation, or gone) a fresh state.
+    /// Ensures <see cref="_read"/> and <see cref="_write"/> cover the character table and resets slots whose generation changed; returns whether any
+    /// slot changed.
     /// </summary>
-    void Sync(CharacterTable table)
+    bool Sync(CharacterTable table)
     {
         int n = table.HighWater;
         if (_read.Length < n) GrowStateArrays(n);
         if (_inFight.Length < _read.Length) _inFight = new bool[_read.Length];
 
+        bool changed = false;
         var next = table.Next;
         for (int i = 0; i < n; i++)
         {
@@ -432,7 +450,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
             _read[i] = CombatSlot.Fresh(generation);
             _zones.Clear(i);
+            changed = true;
         }
+
+        return changed;
     }
 
     /// <summary>
@@ -474,11 +495,16 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         var table = world.Characters;
         Sync(table);
+        world.Players.Sparring.Step(world, this);
+
         int now = (int)world.Tick;
         foreach (var command in commands)
         {
             switch (command)
             {
+                case SparCommand spar:
+                    world.Players.Sparring.Handle(world, this, spar);
+                    break;
                 case AttackOrder order:
                     AttackOrderInput(world, table, order, now);
                     break;
@@ -542,9 +568,11 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     static void ShootAtInput(World world, CharacterTable table, ShootAtOrder shoot)
     {
+        bool npcs = world.Players.SeatOf(shoot)?.ControlNpcs == true;
         foreach (var id in world.Ordered(shoot, shoot.Gunners))
         {
-            if (!table.TryResolveNext(id, out int g) || table.Cold(g) is not { IsPlayer: true } cold) continue;
+            if (!table.TryResolveNext(id, out int g) || table.Cold(g) is not { } cold) continue;
+            if (!cold.IsPlayer && !npcs) continue;
             if (shoot.Queued && cold.OrderQueue.Any(e => e.Row == TaskType.ShootAtTarget && e.Target == shoot.Target)) continue;
 
             PlayerOrders.Give(world, g, ShootAt.Order(shoot.Target), shoot.Queued);
@@ -1013,13 +1041,19 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     public void Schedule(World world)
     {
-        Sync(world.Characters);
-        Array.Copy(_read, _write, world.Characters.HighWater);
-        _zones.Copy(world.Characters.HighWater);
+        bool synced = Sync(world.Characters);
+        int n = world.Characters.HighWater;
+        Array.Copy(_read, _write, n);
+        _zones.Copy(n);
         _scheduledTick = world.Tick;
         _projectiles.Fly(world, this);
         TickTurrets(world);
-        _index.Build(_read, world.Characters, world.Grid);
+        if (_indexedTick != world.Tick || _indexedSize != n || synced)
+        {
+            _index.Build(_read, world.Characters, world.Grid);
+            _indexedTick = world.Tick;
+            _indexedSize = n;
+        }
     }
 
     /// <summary>
@@ -1033,9 +1067,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         var next = table.Next;
         float dt = world.TickSeconds;
         int now = (int)world.Tick;
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Stepping(part))
         {
-            if (!prev[i].Alive || !world.Steps(i) || next[i].Task != (byte)CharacterTask.Attack) continue;
+            if (next[i].Task != (byte)CharacterTask.Attack) continue;
 
             ref readonly var s = ref _read[i];
             int t = s.TargetSlot;
@@ -1114,6 +1148,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     public void SlowWorld(World world)
     {
+        world.Players.Sparring.FinishInterrupted(world, this);
         BodyOrders.Pass(world);
         RepeatAssaults(world);
         (_read, _write) = (_write, _read);

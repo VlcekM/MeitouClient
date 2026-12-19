@@ -389,7 +389,10 @@ public static class CombatSteering
         for (float r = NearFirst; ; r *= 2)
         {
             (q.Count, q.Overflow, q.Reach) = (0, false, MathF.Min(r, reach));
-            world.Grid.Query(me.X, me.Z, q.Reach, ref q, Gather);
+
+            // Gather turns away anyone not nearer than the reach on the ground plane before it changes anything, so the grid may pass over
+            // those beyond it.
+            world.Grid.QueryWithin(me.X, me.Z, q.Reach, ref q, Gather);
             if (r >= reach) break;
             if (q.Count == q.Capacity && q.Distances[q.Capacity - 1] < r * r)
             {

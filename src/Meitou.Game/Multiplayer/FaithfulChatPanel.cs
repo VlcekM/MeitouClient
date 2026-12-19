@@ -20,6 +20,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     internal const string RootName = "ChatPanel", LinesBox = "ChatLines", InputBox = "ChatInput",
         TabAll = "ChatTabAll", TabGlobal = "ChatTabGlobal", TabLocal = "ChatTabLocal", TabFaction = "ChatTabFaction",
+        TabCoalition = "ChatTabCoalition", MuteVoiceToggle = "ChatMuteVoice",
         SuggestionsRoot = "ChatSuggestions", SuggestionsBox = "ChatSuggestionsText";
 
     /// <summary>
@@ -37,6 +38,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         (TabGlobal, ChatChannel.Global),
         (TabLocal, ChatChannel.Local),
         (TabFaction, ChatChannel.Faction),
+        (TabCoalition, ChatChannel.Coalition),
     ];
 
     /// <summary>
@@ -51,12 +53,12 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     {
         var chat = player.Chat;
         if (!chat.Shown) return;
-        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing) return;
+        if (chat.Log.Lines.Count == 0 && chat.ViewChannel is null && !chat.Typing && !player.Voice.ServerEnabled) return;
 
         var entries = chat.ShownEntries;
         _layout ??= MyGuiTemplates.Expand(MultiplayerLayouts.Chat(), player.UiResources);
         var arranged = MyGuiPresentation.Arrange(_layout, player.Width, player.Height, Bind(chat, entries), player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = IsTab(c.Name) }));
+        controls.AddRange(arranged.Select(c => c with { Pickable = IsTab(c.Name) || c.Name == MuteVoiceToggle }));
     }
 
     /// <summary>
@@ -64,6 +66,12 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     public bool TryClick(UiControl c)
     {
+        if (c.Name == MuteVoiceToggle)
+        {
+            player.Voice.ToggleEnabled();
+            return true;
+        }
+
         foreach (var (name, channel) in Tabs)
         {
             if (c.Name != name) continue;
@@ -78,7 +86,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="name"/> is one of the clickable channel tab buttons.
     /// </summary>
-    static bool IsTab(string name) => name is TabAll or TabGlobal or TabLocal or TabFaction;
+    static bool IsTab(string name) => name is TabAll or TabGlobal or TabLocal or TabFaction or TabCoalition;
 
     /// <summary>
     /// The panel's texts, channel button states and the typing line (hidden while not typing).
@@ -97,6 +105,14 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             b.Text[name] = TabCaption(channel, chat.Pings.Unread(channel));
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = chat.ViewChannel == channel ? "true" : "false" };
         }
+
+        if (player.Voice.ServerEnabled)
+        {
+            bool muted = !player.Voice.Enabled;
+            b.Text[MuteVoiceToggle] = (muted ? "[x] " : "[ ] ") + Loc.Tr("Mute voice");
+            b.Properties[MuteVoiceToggle] = new Dictionary<string, string> { ["StateSelected"] = muted ? "true" : "false" };
+        }
+        else b.Hidden.Add(MuteVoiceToggle);
 
         foreach (string name in new[] { LinesBox, InputBox, SuggestionsBox })
             b.Properties[name] = new Dictionary<string, string> { ["NeedMouse"] = "false" };

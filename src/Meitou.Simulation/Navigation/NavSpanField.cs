@@ -1,5 +1,3 @@
-using System.Buffers;
-
 namespace Meitou.Simulation.Navigation;
 
 /// <summary>
@@ -66,9 +64,9 @@ internal sealed class NavSpanField : IDisposable
     /// </summary>
     public NavSpanField(int columns)
     {
-        _heads = ArrayPool<int>.Shared.Rent(columns);
-        _spans = ArrayPool<NavSpan>.Shared.Rent(columns);
-        _next = ArrayPool<int>.Shared.Rent(_spans.Length);
+        _heads = NavTilePool.Ints.Rent(columns);
+        _spans = NavTilePool.Spans.Rent(columns);
+        _next = NavTilePool.Ints.Rent(_spans.Length);
         _heads.AsSpan(0, columns).Fill(None);
     }
 
@@ -130,9 +128,9 @@ internal sealed class NavSpanField : IDisposable
     /// </summary>
     public void Dispose()
     {
-        ArrayPool<int>.Shared.Return(_heads);
-        ArrayPool<NavSpan>.Shared.Return(_spans);
-        ArrayPool<int>.Shared.Return(_next);
+        NavTilePool.Ints.Return(_heads);
+        NavTilePool.Spans.Return(_spans);
+        NavTilePool.Ints.Return(_next);
     }
 
     /// <summary>
@@ -200,12 +198,12 @@ internal sealed class NavSpanField : IDisposable
     /// </summary>
     void Grow()
     {
-        var spans = ArrayPool<NavSpan>.Shared.Rent(_used * 2);
-        var next = ArrayPool<int>.Shared.Rent(_used * 2);
+        var spans = NavTilePool.Spans.Rent(_used * 2);
+        var next = NavTilePool.Ints.Rent(_used * 2);
         _spans.AsSpan(0, _used).CopyTo(spans);
         _next.AsSpan(0, _used).CopyTo(next);
-        ArrayPool<NavSpan>.Shared.Return(_spans);
-        ArrayPool<int>.Shared.Return(_next);
+        NavTilePool.Spans.Return(_spans);
+        NavTilePool.Ints.Return(_next);
         _spans = spans;
         _next = next;
     }

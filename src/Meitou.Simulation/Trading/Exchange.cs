@@ -165,6 +165,11 @@ public sealed record ExchangeRow(ExchangeRowKind Kind, string Label, string Butt
     /// Multi-line inspection summary (character stats or building type and location) shown on hover or click; empty when none.
     /// </summary>
     public string Info { get; init; } = "";
+
+    /// <summary>
+    /// The item an item row names, for its tooltip (grade, maker, stats); null for other rows and for buy orders, which name a record only.
+    /// </summary>
+    public InventoryItemView? Item { get; init; }
 }
 
 /// <summary>
@@ -186,6 +191,11 @@ public sealed record ExchangeTerm(ExchangeRowKind Kind, string Label, string Det
     /// Multi-line inspection summary (character stats or building type and location) shown on hover or click; empty when none.
     /// </summary>
     public string Info { get; init; } = "";
+
+    /// <summary>
+    /// The item an item row names, for its tooltip (grade, maker, stats); null for other rows and for buy orders, which name a record only.
+    /// </summary>
+    public InventoryItemView? Item { get; init; }
 }
 
 /// <summary>
@@ -284,7 +294,13 @@ internal sealed class Exchange
             return;
         }
 
-        if (!_open.TryGetValue(seat, out var panel) || panel.View.Revision != command.Revision || !panel.Valid(seat)) return;
+        if (!_open.TryGetValue(seat, out var panel)) return;
+        if (panel.View.Revision != command.Revision || !panel.Valid(seat))
+        {
+            // A counter's button pressed on a menu that changed or closed since (another trade rebuilt it, the shop went): nothing trades.
+            if (panel.View.Shop && !command.OfferHeld) world.Post(seat.Faction, Loc.Tr("The offer is no longer open."));
+            return;
+        }
 
         if (command.OfferHeld)
         {
@@ -397,9 +413,9 @@ internal sealed class Exchange
         var rows = new List<ExchangeRow>();
         var actions = new List<Action<ExchangeCommand>>();
         void Add(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail = "", string record = "",
-            int stock = 0, string info = "")
+            int stock = 0, string info = "", InventoryItemView? item = null)
         {
-            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock, Info = info });
+            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock, Info = info, Item = item });
             actions.Add(action);
         }
 
@@ -452,6 +468,11 @@ internal sealed class Exchange
     }
 
     /// <summary>
+    /// Bumps <see cref="ShopVersion"/> when a counter's trade access changes so market caches refresh.
+    /// </summary>
+    internal void TouchShops() => ShopVersion++;
+
+    /// <summary>
     /// Builds a counter menu for its operator or customer.
     /// </summary>
     void Shop(World world, PlayerSeat seat, string id)
@@ -459,6 +480,11 @@ internal sealed class Exchange
         if (_deals.ContainsKey(seat.Faction)) return;
         if (Disabled || world.Buildings.Find(id) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) return;
         if (world.Players.Factions.FirstOrDefault(f => f.Index == site.Owner && f.Exists) is not { } owner) return;
+        if (owner != seat.Faction && !world.Players.MayTradeSite(seat.Faction.Index, site))
+        {
+            world.Post(seat.Faction, Loc.Tr("This shop counter is not open to your faction."));
+            return;
+        }
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
         var faction = seat.Faction;
@@ -470,9 +496,9 @@ internal sealed class Exchange
         var rows = new List<ExchangeRow>();
         var actions = new List<Action<ExchangeCommand>>();
         void Add(ExchangeRowKind kind, string label, string button, Action<ExchangeCommand> action, string detail = "", string record = "",
-            int stock = 0, sbyte qualityGrade = ShopQuality.Any)
+            int stock = 0, sbyte qualityGrade = ShopQuality.Any, InventoryItemView? item = null)
         {
-            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock, QualityGrade = qualityGrade });
+            rows.Add(new(kind, label, button, detail) { Record = record, Stock = stock, QualityGrade = qualityGrade, Item = item });
             actions.Add(c =>
             {
                 action(c);
@@ -482,7 +508,7 @@ internal sealed class Exchange
         }
 
         Add(ExchangeRowKind.Refresh, "", Loc.Tr("Refresh"), _ => { });
-        counter.Options(world, seat, site, stock, Add);
+        counter.Options(world, seat, site, PlayerShops.StockOf(world, site, stock), Add);
         string title = PlayerShops.NameOf(world, PlayerShops.BuildingOf(world, site));
         var view = new ExchangeView(++_revision, title, rows, counter.Summary(), true, owner == faction, counter.Enabled, false, 0, 0)
         {
@@ -650,14 +676,23 @@ sealed class Offer(PlayerFaction owner)
 
             foreach (var (sample, where, count) in GroupCarried(bag))
             {
-                string label = FormatCountLabel(sample.ShownName(), count);
                 string detail = where.Length > 0 ? $"{name} ({where})" : name;
-                yield return new(ExchangeRowKind.OfferItem, label, detail) { Record = sample.Record };
+                yield return new(ExchangeRowKind.OfferItem, ItemLabel(sample, count), detail)
+                {
+                    Record = sample.Record,
+                    Item = ItemView(world, data, sample, count, owner.Index),
+                };
             }
         }
 
         foreach (var (sample, _, count, _) in GroupOfferedItems(world, byHolder: false))
-            yield return new(ExchangeRowKind.OfferItem, FormatCountLabel(sample.ShownName(), count)) { Record = sample.Record };
+        {
+            yield return new(ExchangeRowKind.OfferItem, ItemLabel(sample, count))
+            {
+                Record = sample.Record,
+                Item = ItemView(world, data, sample, count, owner.Index),
+            };
+        }
 
         foreach (var (key, property) in _property)
         {
@@ -671,36 +706,35 @@ sealed class Offer(PlayerFaction owner)
     /// only for characters within trading range of <paramref name="otherFaction"/>.
     /// </summary>
     internal void Options(World world, PopulationData data, PlayerSeat seat, PlayerFaction otherFaction,
-        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, string> add)
+        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, string, InventoryItemView?> add)
     {
         foreach (var (id, name) in _members)
         {
             var (brief, info) = DescribeCharacter(world, id);
-            add(ExchangeRowKind.RemoveMember, name, Loc.Tr("Remove"), _ => _members.Remove(id), brief, "", 0, info);
+            add(ExchangeRowKind.RemoveMember, name, Loc.Tr("Remove"), _ => _members.Remove(id), brief, "", 0, info, null);
 
             if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
 
             foreach (var (sample, where, count) in GroupCarried(bag))
             {
-                string label = FormatCountLabel(sample.ShownName(), count);
                 string detail = where.Length > 0 ? $"{name} ({where})" : name;
-                add(ExchangeRowKind.RemoveItem, label, "", _ => { }, detail, sample.Record, 0, "");
+                var view = ItemView(world, data, sample, count, owner.Index);
+                add(ExchangeRowKind.RemoveItem, ItemLabel(sample, count), "", _ => { }, detail, sample.Record, 0, "", view);
             }
         }
 
         foreach (var (sample, holder, count, sources) in GroupOfferedItems(world, byHolder: true))
         {
-            string label = FormatCountLabel(sample.ShownName(), count);
-            add(ExchangeRowKind.RemoveItem, label, Loc.Tr("Remove"), _ =>
+            add(ExchangeRowKind.RemoveItem, ItemLabel(sample, count), Loc.Tr("Remove"), _ =>
             {
                 foreach (var src in sources) _items.Remove(src);
-            }, holder, sample.Record, 0, "");
+            }, holder, sample.Record, 0, "", ItemView(world, data, sample, count, owner.Index));
         }
 
         foreach (var (key, value) in _property)
         {
             var (detail, info) = DescribeProperty(world, data, key, owner.Index);
-            add(ExchangeRowKind.RemoveProperty, value.Name, Loc.Tr("Remove"), _ => _property.Remove(key), detail, "", 0, info);
+            add(ExchangeRowKind.RemoveProperty, value.Name, Loc.Tr("Remove"), _ => _property.Remove(key), detail, "", 0, info, null);
         }
 
         bool canOfferMoreMembers = SquadManagement.FactionHeads(world, owner) > _members.Count + 1;
@@ -712,16 +746,17 @@ sealed class Offer(PlayerFaction owner)
             if (canOfferMoreMembers)
             {
                 var (brief, info) = DescribeCharacter(world, id);
-                add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => AddMember(id, cold.Name), brief, "", 0, info);
+                add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => AddMember(id, cold.Name), brief, "", 0, info, null);
             }
 
             if (cold.Inventory is not { } bag || !InTradeRange(world, id, otherFaction)) continue;
 
             foreach (var (sample, where, remaining, sources) in GroupOfferableItems(bag))
             {
-                string label = FormatCountLabel(sample.ShownName(), remaining);
                 string detail = where.Length > 0 ? $"{cold.Name} ({where})" : cold.Name;
-                add(ExchangeRowKind.OfferItem, label, Loc.Tr("Offer"), _ => OfferOne(sources, id), detail, sample.Record, 0, "");
+                var view = ItemView(world, data, sample, remaining, owner.Index);
+                add(ExchangeRowKind.OfferItem, ItemLabel(sample, remaining), Loc.Tr("Offer"), _ => OfferOne(sources, id), detail, sample.Record,
+                    0, "", view);
             }
         }
 
@@ -734,7 +769,7 @@ sealed class Offer(PlayerFaction owner)
 
             var value = (scope.Name, scope.Fingerprint);
             var (detail, info) = DescribeProperty(world, data, key, owner.Index);
-            add(ExchangeRowKind.OfferProperty, scope.Name, Loc.Tr("Offer"), _ => _property[key] = value, detail, "", 0, info);
+            add(ExchangeRowKind.OfferProperty, scope.Name, Loc.Tr("Offer"), _ => _property[key] = value, detail, "", 0, info, null);
         }
     }
 
@@ -832,9 +867,17 @@ sealed class Offer(PlayerFaction owner)
     static bool IsStackable(ItemInstance item) => !InventoryCommands.NeverStacks(item.Type) && item.Contents is null;
 
     /// <summary>
-    /// Grouping key for stackable items sharing the same record, material, manufacturer, and location/holder tag.
+    /// Grouping key for stackable items: the fields two stacks join by (<see cref="InventoryCommands.Stackable"/>; keep them in step) and the
+    /// location/holder tag, so a stolen, mod-tagged or death item never shares a row with one that is not.
     /// </summary>
-    readonly record struct StackKey(string Record, string MaterialId, string CompanyId, string Tag);
+    readonly record struct StackKey(string Record, string MaterialId, string CompanyId, string Tags, StolenMark Mark, bool Death, string Tag)
+    {
+        /// <summary>
+        /// The key of <paramref name="item"/> at <paramref name="tag"/>.
+        /// </summary>
+        public static StackKey Of(ItemInstance item, string tag) =>
+            new(item.Record, item.MaterialId, item.CompanyId, item.Tags, item.Mark, item.Death, tag);
+    }
 
     /// <summary>
     /// Groups stackable items in <see cref="CarriedItems"/> by record/material/manufacturer/location while keeping non-stackable gear individual.
@@ -852,7 +895,7 @@ sealed class Offer(PlayerFaction owner)
                 continue;
             }
 
-            var key = new StackKey(item.Record, item.MaterialId, item.CompanyId, where);
+            var key = StackKey.Of(item, where);
             if (index.TryGetValue(key, out int pos))
             {
                 var cur = result[pos];
@@ -888,7 +931,7 @@ sealed class Offer(PlayerFaction owner)
                 continue;
             }
 
-            var key = new StackKey(item.Record, item.MaterialId, item.CompanyId, where);
+            var key = StackKey.Of(item, where);
             if (index.TryGetValue(key, out int pos))
             {
                 var cur = result[pos];
@@ -924,7 +967,7 @@ sealed class Offer(PlayerFaction owner)
                 continue;
             }
 
-            var key = new StackKey(item.Record, item.MaterialId, item.CompanyId, holder);
+            var key = StackKey.Of(item, holder);
             if (index.TryGetValue(key, out int pos))
             {
                 var cur = result[pos];
@@ -946,6 +989,23 @@ sealed class Offer(PlayerFaction owner)
     /// </summary>
     static string FormatCountLabel(string name, int count) =>
         count > 1 ? name + " (" + Loc.Tr("x{1}", count) + ")" : name;
+
+    /// <summary>
+    /// An item row's label: the name with its grade (<see cref="ShopQuality.LabelWithGrade"/>) and the <paramref name="count"/> of its group.
+    /// </summary>
+    static string ItemLabel(ItemInstance sample, int count) => FormatCountLabel(ShopQuality.LabelWithGrade(sample), count);
+
+    /// <summary>
+    /// A trade row's view of its item for the item's tooltip: <paramref name="sample"/> as a group of <paramref name="count"/> (the weight the
+    /// group's), with the stolen mark its holder's inventory shows for faction <paramref name="holder"/> (<see cref="World.WithStolenMark"/>).
+    /// </summary>
+    internal static InventoryItemView ItemView(World world, PopulationData? data, ItemInstance sample, int count, int holder)
+    {
+        var view = world.WithStolenMark(InventoryItemView.Of(0, sample), sample, holder, data);
+        if (count == sample.Quantity || sample.Quantity <= 0) return view;
+
+        return view with { Quantity = count, Weight = sample.Weight / sample.Quantity * count };
+    }
 
     /// <summary>
     /// Finds <paramref name="target"/> (by reference first, else matching record and grade after a stack merge) in <paramref name="bag"/>.
@@ -1312,15 +1372,6 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Formats an item name with its quality grade tag when graded (e.g. <c>Samurai Armour [Specialist]</c>).
-    /// </summary>
-    static string ItemLabelWithGrade(ItemInstance item)
-    {
-        string grade = ShopQuality.ItemGradeLabel(item);
-        return grade.Length > 0 ? item.ShownName() + " [" + grade + "]" : item.ShownName();
-    }
-
-    /// <summary>
     /// Finds the highest-paying active buy order on this counter that <paramref name="item"/> satisfies.
     /// </summary>
     bool TryMatchOrder(ItemInstance item, out BuyOrderKey bestKey, out BuyOrder bestBid)
@@ -1375,20 +1426,20 @@ sealed class Counter(PlayerFaction owner)
     /// <summary>
     /// Lists orders for the owner and matching trades for customers.
     /// </summary>
-    internal void Options(World world, PlayerSeat seat, BuildSite site, Inventory stock,
-        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, sbyte> add)
+    internal void Options(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks,
+        Action<ExchangeRowKind, string, string, Action<ExchangeCommand>, string, string, int, sbyte, InventoryItemView?> add)
     {
         var bags = seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id))
             .Select(id => world.Characters.Cold(id.Slot)!.Inventory)
             .OfType<Inventory>();
-        var stockCounts = CountByRecord(stock);
+        var stockCounts = CountByRecord(stocks);
 
         if (seat.Faction == owner)
         {
             add(ExchangeRowKind.ShopToggle, Loc.Tr("Trade"), Enabled ? Loc.Tr("On") : Loc.Tr("Off"), _ => Enabled = !Enabled, "", "", 0,
-                ShopQuality.Any);
+                ShopQuality.Any, null);
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var item in Goods(stock).Concat(bags.SelectMany(Goods)).DistinctBy(i => i.Record))
+            foreach (var item in stocks.SelectMany(s => Goods(s.Grid)).Concat(bags.SelectMany(Goods)).DistinctBy(i => i.Record))
             {
                 string key = item.Record;
                 var itemType = item.Type;
@@ -1398,9 +1449,10 @@ sealed class Counter(PlayerFaction owner)
                 int inStock = stockCounts.GetValueOrDefault(key);
                 string sellDetail = price > 0 ? "c." + price : "";
                 add(ExchangeRowKind.ShopSellPrice, itemName, Loc.Tr("Sell"), c => SetPrice(key, c.Price), sellDetail, key, inStock,
-                    ShopQuality.Any);
+                    ShopQuality.Any, null);
                 add(ExchangeRowKind.ShopBuyOrder, itemName, Loc.Tr("Buy order"),
-                    c => SetOrder(key, itemType, c.Price, c.Count, itemName, c.QualityGrade, c.ExactQuality), "", key, inStock, ShopQuality.Any);
+                    c => SetOrder(key, itemType, c.Price, c.Count, itemName, c.QualityGrade, c.ExactQuality), "", key, inStock, ShopQuality.Any,
+                    null);
             }
 
             foreach (var (key, price) in _prices)
@@ -1408,7 +1460,7 @@ sealed class Counter(PlayerFaction owner)
                 if (price <= 0 || seen.Contains(key)) continue;
 
                 string name = world.SystemOf<PopulationSystem>()?.Data.Db.Find(key)?.Name ?? key;
-                add(ExchangeRowKind.ShopSellPrice, name, Loc.Tr("Sell"), c => SetPrice(key, c.Price), "c." + price, key, 0, ShopQuality.Any);
+                add(ExchangeRowKind.ShopSellPrice, name, Loc.Tr("Sell"), c => SetPrice(key, c.Price), "c." + price, key, 0, ShopQuality.Any, null);
             }
 
             foreach (var (orderKey, bid) in _orders)
@@ -1418,7 +1470,7 @@ sealed class Counter(PlayerFaction owner)
                 var captured = orderKey;
                 string detail = FormatOrderDetail(bid.Price, bid.Count, bid.Type, captured.QualityGrade, captured.ExactQuality);
                 add(ExchangeRowKind.ShopRemoveOrder, bid.Name, Loc.Tr("Remove"), _ => _orders.Remove(captured), detail, captured.Record,
-                    stockCounts.GetValueOrDefault(captured.Record), captured.QualityGrade);
+                    stockCounts.GetValueOrDefault(captured.Record), captured.QualityGrade, null);
             }
 
             return;
@@ -1426,14 +1478,20 @@ sealed class Counter(PlayerFaction owner)
 
         if (!Enabled) return;
 
-        foreach (var item in Goods(stock))
+        var data = world.SystemOf<PopulationSystem>()?.Data;
+        foreach (var (source, _) in stocks)
         {
-            int price = _prices.GetValueOrDefault(item.Record);
-            if (price <= 0) continue;
+            var capturedSource = source;
+            foreach (var item in Goods(source))
+            {
+                int price = _prices.GetValueOrDefault(item.Record);
+                if (price <= 0) continue;
 
-            sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
-            add(ExchangeRowKind.ShopBuy, ItemLabelWithGrade(item), Loc.Tr("Buy"), _ => Fill(world, seat, site, stock, item, default, price, true),
-                "c." + price, item.Record, stockCounts.GetValueOrDefault(item.Record), grade);
+                sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
+                add(ExchangeRowKind.ShopBuy, ShopQuality.LabelWithGrade(item), Loc.Tr("Buy"),
+                    _ => Fill(world, seat, site, stocks, capturedSource, item, default, price, true), "c." + price, item.Record,
+                    stockCounts.GetValueOrDefault(item.Record), grade, Offer.ItemView(world, data, item, item.Quantity, owner.Index));
+            }
         }
 
         foreach (var item in bags.SelectMany(Goods))
@@ -1443,9 +1501,22 @@ sealed class Counter(PlayerFaction owner)
             var capturedKey = orderKey;
             sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
             string detail = FormatOrderDetail(bid.Price, bid.Count, bid.Type, capturedKey.QualityGrade, capturedKey.ExactQuality);
-            add(ExchangeRowKind.ShopSell, ItemLabelWithGrade(item), Loc.Tr("Sell"),
-                _ => Fill(world, seat, site, stock, item, capturedKey, bid.Price, false), detail, item.Record, bid.Count, grade);
+            add(ExchangeRowKind.ShopSell, ShopQuality.LabelWithGrade(item), Loc.Tr("Sell"),
+                _ => Fill(world, seat, site, stocks, stocks[0].Grid, item, capturedKey, bid.Price, false), detail, item.Record, bid.Count, grade,
+                Offer.ItemView(world, data, item, item.Quantity, seat.Faction.Index));
         }
+    }
+
+    /// <summary>
+    /// Counts stocked units across <paramref name="stocks"/> grouped by item record id.
+    /// </summary>
+    internal static Dictionary<string, int> CountByRecord(IEnumerable<(Inventory Grid, Production.Machine? Storage)> stocks)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (grid, _) in stocks)
+            foreach (var item in Goods(grid)) counts[item.Record] = counts.GetValueOrDefault(item.Record) + item.Quantity;
+
+        return counts;
     }
 
     /// <summary>
@@ -1460,42 +1531,111 @@ sealed class Counter(PlayerFaction owner)
     }
 
     /// <summary>
-    /// Trades one unit at the quoted price only while still in reach, funded, and (for buy orders) matching the quality requirement.
+    /// Trades one unit at the quoted price only while still in reach, funded, and (for buy orders) matching the quality requirement; a trade it
+    /// refuses tells the customer's faction why (<see cref="Terms"/>, <see cref="Hand"/>).
     /// </summary>
-    void Fill(World world, PlayerSeat seat, BuildSite site, Inventory stock, ItemInstance item, BuyOrderKey orderKey, int price, bool buy)
+    void Fill(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks, Inventory stock,
+        ItemInstance item, BuyOrderKey orderKey, int price, bool buy)
     {
-        if (!Enabled) return;
-
-        BuyOrder bid = default;
-        if (buy)
-        {
-            if (_prices.GetValueOrDefault(item.Record) != price) return;
-        }
-        else
-        {
-            if (!_orders.TryGetValue(orderKey, out bid) || bid.Price != price || bid.Count <= 0) return;
-            if (!ShopQuality.Matches(item, orderKey.QualityGrade, orderKey.ExactQuality)) return;
-        }
-
         var payer = buy ? seat.Faction : owner;
         var seller = buy ? owner : seat.Faction;
-        if (payer.Money < price || seller.Money > long.MaxValue - price) return;
-
-        foreach (var id in seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id)))
+        if (Terms(item, orderKey, price, buy, payer, seller, out var bid) is { } refused)
         {
-            if (InventoryCommands.MainClosed(world.Characters.Cold(id.Slot))) continue;
-            if (Vector3.DistanceSquared(world.Characters.Next[id.Slot].Position, site.Position) > 400) continue;
-            if (world.Characters.Cold(id.Slot)?.Inventory is not { } bag) continue;
-
-            var source = buy ? stock : bag;
-            var destination = buy ? bag : stock;
-            if (!Goods(source).Contains(item) || !destination.Add(Unit(item))) continue;
-
-            source.RemoveOne(item);
-            payer.Money -= price;
-            seller.Money += price;
-            if (!buy) _orders[orderKey] = bid with { Count = bid.Count - 1 };
+            world.Post(seat.Faction, refused);
             return;
         }
+
+        if (Hand(world, seat, site, stocks, stock, item, buy) is { } unhanded)
+        {
+            world.Post(seat.Faction, unhanded);
+            return;
+        }
+
+        payer.Money -= price;
+        seller.Money += price;
+        if (!buy) _orders[orderKey] = bid with { Count = bid.Count - 1 };
+    }
+
+    /// <summary>
+    /// Why the counter's terms refuse a trade now: the shop closed, the price or buy order changed since the menu was built (or the item no longer
+    /// meets the order's quality), or the payer short of cats; null when they stand. <paramref name="bid"/> is the buy order a sale fills.
+    /// </summary>
+    string? Terms(ItemInstance item, BuyOrderKey orderKey, int price, bool buy, PlayerFaction payer, PlayerFaction seller, out BuyOrder bid)
+    {
+        bid = default;
+        if (!Enabled) return Loc.Tr("This shop is closed.");
+
+        bool changed = buy
+            ? _prices.GetValueOrDefault(item.Record) != price
+            : !_orders.TryGetValue(orderKey, out bid) || bid.Price != price || bid.Count <= 0
+                || !ShopQuality.Matches(item, orderKey.QualityGrade, orderKey.ExactQuality);
+        if (changed) return Loc.Tr("The offer is no longer open.");
+
+        // the base game's own lines, as the trade window posts them (HeldItems), translated by its catalog
+        if (payer.Money < price) return buy ? "You can't afford that." : "The shopkeeper can't afford that.";
+        if (seller.Money > long.MaxValue - price) return Loc.Tr("The offer is no longer open.");
+
+        return null;
+    }
+
+    /// <summary>
+    /// Moves one unit between the shop and the first of the customer's selected characters with an open inventory within 20 of the counter
+    /// that holds it (selling) or has room for it (buying); null when moved, else why not: no such character selected, none in reach, no room,
+    /// or the unit gone (the counter sold out of it, or no one in reach holds it any more).
+    /// </summary>
+    string? Hand(World world, PlayerSeat seat, BuildSite site, List<(Inventory Grid, Production.Machine? Storage)> stocks, Inventory stock,
+        ItemInstance item, bool buy)
+    {
+        bool any = false, near = false, full = false;
+        foreach (var id in seat.Selection.Where(id => Clans.Movable(world.Characters, seat, id)))
+        {
+            var cold = world.Characters.Cold(id.Slot);
+            if (InventoryCommands.MainClosed(cold) || cold?.Inventory is not { } bag) continue;
+
+            any = true;
+            if (Vector3.DistanceSquared(world.Characters.Next[id.Slot].Position, site.Position) > 400) continue;
+
+            near = true;
+            var source = buy ? stock : bag;
+            if (!Goods(source).Contains(item)) continue;
+
+            if (buy)
+            {
+                if (!bag.Add(Unit(item)))
+                {
+                    full = true;
+                    continue;
+                }
+            }
+            else if (!PlaceIntoShop(stocks, item))
+            {
+                full = true;
+                continue;
+            }
+
+            source.RemoveOne(item);
+            return null;
+        }
+
+        if (!any) return Loc.Tr("No character selected");
+        if (!near) return Loc.Tr("It is too far away.");
+        if (full) return buy ? Loc.Tr("No room to carry {1}.", item.ShownName()) : Loc.Tr("{1} storage is full.", item.ShownName());
+
+        return Loc.Tr("The offer is no longer open.");
+    }
+
+    /// <summary>
+    /// Places one unit of <paramref name="item"/> into the counter first, then any linked shop-stock storage that accepts it.
+    /// </summary>
+    static bool PlaceIntoShop(List<(Inventory Grid, Production.Machine? Storage)> stocks, ItemInstance item)
+    {
+        var unit = Unit(item);
+        foreach (var (grid, storage) in stocks)
+        {
+            if (storage is not null && !storage.Data.Accepts(item.Record, item.Type)) continue;
+            if (grid.Add(unit)) return true;
+        }
+
+        return false;
     }
 }

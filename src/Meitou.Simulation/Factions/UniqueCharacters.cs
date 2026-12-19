@@ -59,6 +59,16 @@ public sealed class UniqueEntry
     /// </summary>
     public bool PlayersOwn { get; set; }
     /// <summary>
+    /// The server's boss guards brought its guards to their boosted size once (<see cref="Population.BossGuards"/>; Meitou, saved as
+    /// <see cref="UniqueCharacters.GuardsKey"/>): from then on they come back only by the respawn clock. Hashed only while set.
+    /// </summary>
+    public bool GuardsBoosted { get; set; }
+    /// <summary>
+    /// The game hour the server's boss guards first found its guards under their boosted size (<see cref="Population.BossGuards"/>; Meitou,
+    /// saved as <see cref="UniqueCharacters.GuardsShortKey"/>); -1: at that size, or not looked at since. Hashed only while set.
+    /// </summary>
+    public double GuardsShortSince { get; set; } = -1;
+    /// <summary>
     /// Not alive: dead or imprisoned. The one test of a unique that is gone, the campaigns' for a <c>special leader</c> (<c>FUN_1409c4ed0</c>: state
     /// 1 passes) and the boss respawn's.
     /// </summary>
@@ -103,6 +113,14 @@ public sealed class UniqueCharacters
     /// Meitou's CAMERA key of <see cref="UniqueEntry.PlayersOwn"/>, then the CHARACTER id (a bool, written only while set).
     /// </summary>
     internal const string OwnKey = "meitou unique own ";
+    /// <summary>
+    /// Meitou's CAMERA key of <see cref="UniqueEntry.GuardsBoosted"/>, then the CHARACTER id (a bool, written only while set).
+    /// </summary>
+    internal const string GuardsKey = "meitou unique guards ";
+    /// <summary>
+    /// Meitou's CAMERA key of <see cref="UniqueEntry.GuardsShortSince"/>, then the CHARACTER id (a float of game hours, written only while set).
+    /// </summary>
+    internal const string GuardsShortKey = "meitou unique guards short ";
 
     /// <summary>
     /// The number of entries.
@@ -140,6 +158,12 @@ public sealed class UniqueCharacters
     /// The unique record of a character in the world (null: not a tracked unique).
     /// </summary>
     public string? RecordOf(CharacterId id) => _byHandle.GetValueOrDefault(id);
+
+    /// <summary>
+    /// Whether a character in the world is a boss, as the server's boss rules mean it (the loot claim, no boss assassination): a tracked unique
+    /// (<see cref="RecordOf"/>), a recruitable one and a unique animal too.
+    /// </summary>
+    public bool IsBoss(CharacterId id) => _byHandle.ContainsKey(id);
 
     /// <summary>
     /// Whether a record is a unique CHARACTER or ANIMAL_CHARACTER.
@@ -310,6 +334,18 @@ public sealed class UniqueCharacters
     }
 
     /// <summary>
+    /// A loaded save's boss guards state of an entry already loaded (<see cref="GuardsKey"/>, <see cref="GuardsShortKey"/>); nothing without
+    /// the entry.
+    /// </summary>
+    public void LoadGuards(string recordId, bool boosted, double shortSince)
+    {
+        if (!_entries.TryGetValue(recordId, out var e)) return;
+
+        e.GuardsBoosted = boosted;
+        e.GuardsShortSince = shortSince;
+    }
+
+    /// <summary>
     /// New game and load (<c>FUN_1409a8970</c>), once per world: the unique leader, squad and squad2 of every SQUAD_TEMPLATE's first <c>prisoners</c>
     /// template are imprisoned and unclaimed. An entry already there (a loaded save's) is kept.
     /// </summary>
@@ -354,6 +390,8 @@ public sealed class UniqueCharacters
             h.Add(e.Handle.IsNone);
             if (e.AwaySince >= 0) h.Add((int)(e.AwaySince * 64));
             if (e.PlayersOwn) h.Add(0x556E4F77);
+            if (e.GuardsBoosted) h.Add(0x47756172);
+            if (e.GuardsShortSince >= 0) h.Add((int)(e.GuardsShortSince * 64));
         }
     }
 }

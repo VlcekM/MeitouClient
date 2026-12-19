@@ -450,6 +450,7 @@ public sealed partial class ProductionSystem
         _townWorkSites.Remove(id);
         SiteSourcesChanged();
         world.Machines.Remove(id);
+        world.Furniture.Forget(id);
         _piecesDestroyed.Add(key);
 
         if (TownPieceOf(key) is { } found && IsPieceMachine(Data(found.Piece.RecordId))) _townWaiting.Add((found.House, found.Piece, found.Owner));
@@ -594,7 +595,7 @@ public sealed partial class ProductionSystem
     {
         var table = world.Characters;
         ClearResearchWork(world);
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Mind))
         {
             if (!table.Next[i].Alive
                 || table.Cold(i) is not { Ai: { WorkOperate: not null } or { CollectFrom: not null } or { FillTo: not null } } cold)
@@ -642,7 +643,7 @@ public sealed partial class ProductionSystem
         {
             m.Operators++;
             cold.Operating = true;
-            TrainingXp(cold, m.Data, dt);
+            TrainingXp(world, cold, m.Data, dt);
             return;
         }
 
@@ -662,14 +663,14 @@ public sealed partial class ProductionSystem
     void HomePretenders(World world, float dt)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Mind))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Ai: { PretendAt: { Record: { } record } spot } mind } cold) continue;
 
             bool there = mind.Behaviour is Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax && (CharacterTask)table.Next[i].Task == CharacterTask.Idle;
             if (!Able(cold) || !there || Data(record) is not { } data) continue;
 
-            if (data.IsTraining) TrainingXp(cold, data, dt);
+            if (data.IsTraining) TrainingXp(world, cold, data, dt);
             else if (spot.Piece is { } piece && TownWork(world, piece) is { } m) PretendOperate(world, i, cold, m, dt);
             else OperatingXp(world, cold, data.Stat, dt);
         }

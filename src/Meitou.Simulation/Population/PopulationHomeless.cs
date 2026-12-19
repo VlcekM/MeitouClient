@@ -42,6 +42,10 @@ public sealed partial class PopulationSystem
     /// </summary>
     readonly Dictionary<ZoneCoordinate, float> _patrolStanding = [];
     /// <summary>
+    /// The functionality cache of <see cref="OutsideTown"/>'s gate tests (main thread only).
+    /// </summary>
+    readonly Dictionary<string, Meitou.Data.GameRecord?> _gateCache = new(StringComparer.Ordinal);
+    /// <summary>
     /// Each homeless squad's home sector, its patrol's tether (<see cref="HomeCell"/>; null: none), by squad id.
     /// </summary>
     readonly Dictionary<int, HomelessHome> _homelessHomes = [];
@@ -427,27 +431,8 @@ public sealed partial class PopulationSystem
         if (count == 0 && biomes.GroupOf(tx, tz) != group)
             return GroupSpot(world, group, key, Roll()) is { } inGroup ? (inGroup, false) : null;
 
-        if (ApproachesTowns(squad.TemplateId))
-        {
-            var target = new ZoneCoordinate(tx, tz);
-            float total = 0;
-            TownSite? pick = null;
-            foreach (var s in _data.Sites)
-            {
-                if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null
-                    || WorldLayout.ZoneOf(s.Position.X, s.Position.Z) != target)
-                    continue;
-
-                int owner = _data.FactionOfSite(s.Index);
-                bool players = _data.PlayerFaction >= 0 && owner == _data.PlayerFaction || world.Players.Of(owner) is not null;
-                if (Rng.Float(Roll()) >= (players ? 0.5f : 0.25f)) continue;
-                float w = players ? 1 : 0.2f;
-                total += w;
-                if (Rng.Float(Roll()) * total < w) pick = s;   // a running weighted pick
-            }
-
-            if (pick is not null) return (OutsideTown(world, pick), true);
-        }
+        if (ApproachesTowns(squad.TemplateId) && TownInSector(world, new ZoneCoordinate(tx, tz), Roll) is { } town)
+            return (OutsideTown(world, town), true);
 
         var spot = PatrolSpot(world, tx, tz, key) ?? GroupSpot(world, group, key, Roll());
         return spot is { } placed ? (placed, false) : null;
@@ -459,7 +444,8 @@ public sealed partial class PopulationSystem
     Vector2? PatrolSpot(World world, int x, int z, ulong key)
     {
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(x, z);
-        return PlaceInSector(minX, minZ, maxX, maxZ, -1, world.Seed, key, world.Walkability, RegionsOf(world), [], spawn: false);
+        return PlaceInSector(minX, minZ, maxX, maxZ, -1, world.Seed, key, world.Walkability, RegionsOf(world), [], SideOf(world).Towns,
+            spawn: false);
     }
 
     /// <summary>
@@ -471,7 +457,7 @@ public sealed partial class PopulationSystem
     Vector2? GroupSpot(World world, int group, ulong key, ulong roll)
     {
         var biomes = _data.Biomes!;
-        var towns = TownZones(_data);
+        var towns = SideOf(world).TownZones;
         var uncounted = UncountedPlatoons(world);
         var active = _active
             .Where(zone => biomes.GroupOf(zone.X, zone.Y) == group)
@@ -531,14 +517,47 @@ public sealed partial class PopulationSystem
     bool InView(ZoneCoordinate zone) => _world?.Settings.Server is not null ? _cameras.InView(zone) : ViewZone() == zone;
 
     /// <summary>
+    /// A patrol's town in the drawn sector (<c>TownList::getTownsInArea</c>, docs/game/factions-squads-towns.md "Patrol task" step 3): the towns
+    /// standing in <paramref name="sector"/>, the placed ones (no nest markers, points of interest or null towns) then those the players built
+    /// (the original's one list holds both), each a player's at even odds with weight 1, another's at 1 in 4 with weight 0.2, a running weighted
+    /// pick; null when none is drawn.
+    /// </summary>
+    CampaignTown? TownInSector(World world, ZoneCoordinate sector, Func<ulong> roll)
+    {
+        var side = SideOf(world);
+        float total = 0;
+        CampaignTown? pick = null;
+        void Offer(CampaignTown town, int owner)
+        {
+            bool players = side.IsPlayer(owner);
+            if (Rng.Float(roll()) >= (players ? 0.5f : 0.25f)) return;
+
+            float w = players ? 1 : 0.2f;
+            total += w;
+            if (Rng.Float(roll()) * total < w) pick = town;
+        }
+
+        foreach (var s in _data.Sites)
+        {
+            if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null || s.Zone != sector) continue;
+            Offer(CampaignTown.OfSite(s.Index), _data.FactionOfSite(s.Index));
+        }
+
+        foreach (var t in side.Towns)
+            if (WorldLayout.ZoneOf(t.Position.X, t.Position.Z) == sector) Offer(CampaignTown.OfPlayer(t.Number), t.Owner);
+        return pick;
+    }
+
+    /// <summary>
     /// A town's patrol waypoint (<c>Town::getPositionOutsideTownGates(200)</c>): the first of its gate set (<c>is gateway</c>), in list order, that
     /// is a gate with a door (not a ruin) outside the town walls (gate code 0, or unknown) or another wall with <c>interior</c> references, moved
-    /// <see cref="TownExit.Offset"/> on as <see cref="TownExit"/> moves it; the town's position when there is none.
+    /// <see cref="TownExit.Offset"/> on as <see cref="TownExit"/> moves it; the town's position when there is none (<see cref="TownExit.Of(World,
+    /// PopulationData, IGateRegions?, CampaignTown, Dictionary{string, Meitou.Data.GameRecord?})"/>: a placed town's or one a player built).
     /// </summary>
-    Vector2 OutsideTown(World world, TownSite town)
+    Vector2 OutsideTown(World world, CampaignTown town)
     {
         _locks ??= world.Systems.OfType<Locks.LockSystem>().FirstOrDefault();
-        return TownExit.Of(town, _locks?.Regions, world.Fixtures.IsDestroyed);
+        return TownExit.Of(world, _data, _locks?.Regions, town, _gateCache);
     }
 
     /// <summary>
@@ -595,7 +614,7 @@ public sealed partial class PopulationSystem
         if (_homelessHomes.TryGetValue(squad.Id, out var known)) return known;
 
         var home = HomelessHome.None;
-        if (!SavedHomeless(world, squad) && HomeOf(squad, zone, at, out int site) is { } place)
+        if (!SavedHomeless(world, squad) && HomeOf(squad, zone, at, SideOf(world).Towns, out int site) is { } place)
             home = new HomelessHome { Cell = WeatherAreas.CellOf(place.X, place.Y), Site = site >= 0 ? site : -2 };
 
         _homelessHomes[squad.Id] = home;
@@ -612,11 +631,12 @@ public sealed partial class PopulationSystem
     /// The one way to read a homeless squad's home town; never repeat the rule inline. A squad with a town of its own (a town's squad, a platoon out
     /// of one) has that town (<c>Task_Patrol</c> reads the platoon's home town, docs/game/factions-squads-towns.md "Patrol task", <b>Verified</b>;
     /// that this is the town the platoon was made out of is Meitou's reading). Else a homeless squad's (<c>FUN_1408f8060</c>, then
-    /// <c>Ownerships::setHomeTown</c>), measured from <paramref name="at"/>: the town nearest its sector's centre when it is of the squad's faction;
-    /// else the faction's nearest town, or its nearest nest when that is 9216 nearer, none beyond 50000. Returns the home's place, null when none
-    /// (no faction, or no town of it); <paramref name="site"/> is the town's site, -1 for a nest or none.
+    /// <c>Ownerships::setHomeTown</c>), measured from <paramref name="at"/>: the town nearest its sector's centre, of the town list with the towns
+    /// the players built (<paramref name="towns"/>), when it is a placed town of the squad's faction; else the faction's nearest town, or its
+    /// nearest nest when that is 9216 nearer, none beyond 50000. Returns the home's place, null when none (no faction, or no town of it);
+    /// <paramref name="site"/> is the town's site, -1 for a nest or none.
     /// </summary>
-    Vector2? HomeOf(Squad squad, ZoneCoordinate zone, Vector2 at, out int site)
+    Vector2? HomeOf(Squad squad, ZoneCoordinate zone, Vector2 at, OutpostSpot[] towns, out int site)
     {
         site = -1;
         if (squad.Town >= 0 && squad.Town < _data.Sites.Count)
@@ -628,10 +648,11 @@ public sealed partial class PopulationSystem
 
         if (squad.Faction < 0) return null;
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(zone.X, zone.Y);
-        if (NearestTown(new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2), out _) is { } local && _data.FactionOfSite(local.Index) == squad.Faction)
+        var centre = new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2);
+        if (NearestTown(_data, centre, towns, out _) is { Site: { } local } town && town.Faction == squad.Faction)
         {
             site = local.Index;
-            return new Vector2(local.Position.X, local.Position.Z);
+            return town.Centre;
         }
 
         return FactionHome(squad.Faction, at, out site);
@@ -688,8 +709,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The area tick's homeless branch (<c>FUN_1408f9240</c>): when the loaded sectors' load (an intact squad 1, another 0.5, a persistent one
     /// nothing; a sector with a town counts at most 2) is below the sum of their shares, one sector is drawn by weight max(0, share + 1 − load),
-    /// halved by its own town, (w + 1) × 2 when nobody stands in it, and 0 when a town stands in it (<see cref="TownZones"/>) or the camera looks at
-    /// it; one whose intact squads are below its share makes one squad (built on the population thread), else the next draw.
+    /// halved by its own town, (w + 1) × 2 when nobody stands in it, and 0 when a town stands in it (<see cref="PlayerSide.TownZones"/>) or the
+    /// camera looks at it; one whose intact squads are below its share makes one squad (built on the population thread), else the next draw.
     /// </summary>
     void RefillSectors(World world)
     {
@@ -701,7 +722,8 @@ public sealed partial class PopulationSystem
         var intactIn = new Dictionary<ZoneCoordinate, int>();
         var sectors = new List<int>();
         var ownTown = new List<bool>();
-        var towns = TownZones(_data);
+        var side = SideOf(world);
+        var towns = side.TownZones;
         HashSet<int>? persistent = null;
         float target = 0, load = 0;
         var roaming = new Dictionary<ZoneCoordinate, float>();
@@ -719,7 +741,7 @@ public sealed partial class PopulationSystem
             if (site.Retired) continue;
 
             sectors.Add(i);
-            ownTown.Add(OwnTown(site));
+            ownTown.Add(OwnTown(site, side.Towns));
             target += _settings.PopulationMultiplier * groups[site.Group].HomelessSpawnAmount;
             held += roaming.GetValueOrDefault(site.Zone);
 
@@ -834,7 +856,10 @@ public sealed partial class PopulationSystem
         var walk = world.Walkability;
         var regions = RegionsOf(world);
         var players = PlayerSpots(world);
+        var side = SideOf(world);
         var worldShare = WorldShareOf(world);
+        var customizers = CustomizersOf(world);
+        long tick = world.Tick;
 
         // One job builds them in order until a squad is made; the sectors it did not reach come back empty so their pending marks clear.
         List<BuiltWild> Build()
@@ -845,7 +870,8 @@ public sealed partial class PopulationSystem
             {
                 var b = made
                     ? new BuiltWild(t.Site.Index, t.LoadId, default, [], TopUp: true)
-                    : BuildSector(t.Site, t.LoadId, seed, walk, regions, players, t.Hold, worldShare, t.Number);
+                    : BuildSector(t.Site, t.LoadId, seed, walk, regions, players, side, t.Hold, worldShare, t.Number,
+                        customizers: customizers, tick: tick);
                 made |= b.Squads.Count > 0;
                 results.Add(b);
             }
@@ -870,13 +896,13 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Whether the town nearest a sector's centre stands in it (<c>FUN_1408f62e0</c>).
+    /// Whether the town nearest a sector's centre stands in it (<c>FUN_1408f62e0</c>), the towns the players built (<paramref name="towns"/>)
+    /// among them.
     /// </summary>
-    bool OwnTown(WildSite site)
+    bool OwnTown(WildSite site, OutpostSpot[] towns)
     {
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(site.Zone.X, site.Zone.Y);
-        return NearestTown(new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2), out _) is { } town
-            && WorldLayout.ZoneOf(town.Position.X, town.Position.Z) == site.Zone;
+        return NearestTown(_data, new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2), towns, out _) is { } town && town.Zone == site.Zone;
     }
 
     /// <summary>
@@ -894,6 +920,18 @@ public sealed partial class PopulationSystem
             else zones.Add(WorldLayout.ZoneOf(s.Position.X, s.Position.Z));
         }
 
+        return zones;
+    }
+
+    /// <summary>
+    /// <see cref="TownZones(PopulationData)"/> with the zone each town the players built (<paramref name="towns"/>) stands in: its record
+    /// (<c>player_town_template</c>, an outpost) runs the same <c>Town::setup</c> (vtable 0x238, called by the player town's maker
+    /// <c>FUN_140934e10</c>; <b>Verified</b> by decompile), with no zone list, so at its position.
+    /// </summary>
+    static HashSet<ZoneCoordinate> TownZones(PopulationData data, OutpostSpot[] towns)
+    {
+        var zones = TownZones(data);
+        foreach (var o in towns) zones.Add(WorldLayout.ZoneOf(o.Position.X, o.Position.Z));
         return zones;
     }
 }

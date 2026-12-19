@@ -181,8 +181,17 @@ public sealed partial class AiSystem
     /// </summary>
     static PlacedTown? NearestSite(PopulationData data, Vector2 at, int faction, World? world = null)
     {
+        if (faction < 0)
+        {
+            int pos = data.TownIndex.Nearest(at).Position;
+            if (pos < 0) return null;
+
+            var site = data.Sites[pos];
+            return new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius);
+        }
+
         // A human side's search looks only at the towns it owns (the same towns in the same order as the full scan below).
-        if (world is not null && faction >= 0) return NearestOf(data, at, data.PlacedSitesOwnedBy(world, faction));
+        if (world is not null) return NearestOf(data, at, data.PlacedSitesOwnedBy(world, faction));
 
         PlacedTown? best = null;
         float bestD = float.MaxValue;
@@ -191,7 +200,7 @@ public sealed partial class AiSystem
         {
             var site = sites[i];
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
-            if (faction >= 0 && !OwnedBy(data, world, data.FactionOfSite(site.Index), faction)) continue;
+            if (!OwnedBy(data, world, data.FactionOfSite(site.Index), faction)) continue;
 
             Nearer(site, at, ref best, ref bestD);
         }
@@ -1429,7 +1438,7 @@ public sealed partial class AiSystem
     {
         var table = world.Characters;
         var population = world.SystemOf<PopulationSystem>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (table.Cold(s) is not { Ai: { AnnounceAsk: true } mind }) continue;
 

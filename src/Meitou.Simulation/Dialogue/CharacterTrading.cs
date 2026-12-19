@@ -231,7 +231,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
         var found = new List<(CharacterId Id, CharacterCold Cold)>();
         string? home = world.Squads.Find(sc.SquadId)?.HomeBuilding?.Key;
         var at = table.Next[slaver].Position;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { SlaveState: 1, Medical.Dead: false } c) continue;
 

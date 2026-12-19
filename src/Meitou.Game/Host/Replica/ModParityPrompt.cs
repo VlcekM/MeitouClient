@@ -117,7 +117,7 @@ static class ModParityPrompt
         string modsCfg = ModSession.WriteModsCfg(refusal.Server);
         if (s_fromTitle) Environment.SetEnvironmentVariable(GameRelaunch.ReturnToTitleVariable, "1");   // the relaunch passes .NET's environment
 
-        Relaunch.Request(Relaunch.ArgumentsForJoin(modsCfg, refusal.Address, refusal.PlayerId));
+        Relaunch.Request(Relaunch.ArgumentsForJoin(modsCfg, refusal.Join, refusal.PlayerId));
         Console.WriteLine($"mods      session mods.cfg {modsCfg}: {refusal.Server.ModFiles.Count()} mods in the server's order");
         player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
     }

@@ -7,19 +7,26 @@ namespace Meitou.Simulation.Combat;
 
 /// <summary>
 /// The numbers of one weapon item, computed once from its quality, the WEAPON record, the WEAPON_MANUFACTURER and the MATERIAL_SPECS_WEAPON model
-/// (<c>FUN_140889cd0</c>, docs/game/combat.md "Stats of a weapon item", <b>Observed</b>).
+/// (<c>FUN_140889cd0</c>, docs/game/combat.md "Weapons and damage", <b>Verified</b>).
 /// </summary>
 /// <param name="Quality">The item's quality fraction q in [0, 1] (the weapon level x 0.01: a manufacturer's model entry gives the level).</param>
 /// <param name="CutMultiplier">lerp(q, 0.3, 2) x the record's cut damage multiplier x the manufacturer's cut damage mod.</param>
 /// <param name="BluntMultiplier">lerp(q, 0, 2) x the record's blunt damage multiplier x the manufacturer's blunt damage mod.</param>
 /// <param name="MinCut">The record's min cut damage mult x the manufacturer's min cut damage.</param>
-/// <param name="Weight">The larger of weight kg x the manufacturer's weight mod and 40 x blunt multiplier x weight mult x the weapon inventory
-/// weight multiplier.</param>
+/// <param name="Weight">The inventory weight (<c>Item +0x120</c>): the larger of <c>weight kg</c> x the manufacturer's <c>weight mod</c> and 40 x
+/// blunt multiplier x <c>weight mult</c> x <c>weapon inventory weight mult</c>.</param>
 /// <param name="AttackMod">The record's attack mod plus the model's.</param>
 /// <param name="DefenceMod">The record's defence mod plus the model's.</param>
 public readonly record struct WeaponStats(float Quality, float CutMultiplier, float BluntMultiplier, float MinCut, float Weight, int AttackMod,
     int DefenceMod, int IndoorsMod)
 {
+    /// <summary>
+    /// The combat weight (<c>Sword +0x230</c>, <c>FUN_140889cd0</c>): the larger of <c>weight kg</c> x the manufacturer's <c>weight mod</c> and
+    /// 40 x blunt multiplier (without <c>weight mult</c> or <c>weapon inventory weight mult</c>), copied into <c>CharStats +0x228</c> for attack
+    /// and block speed and strength XP. Defaults to <see cref="Weight"/> when constructed directly.
+    /// </summary>
+    public float CombatWeight { get; init; } = Weight;
+
     /// <summary>
     /// The numbers of a weapon of <paramref name="quality"/> (clamped to 0..1) from its record, manufacturer and material.
     /// </summary>
@@ -30,10 +37,16 @@ public readonly record struct WeaponStats(float Quality, float CutMultiplier, fl
         float cut = Lerp(q, 0.3f, 2f) * weapon.CutDamageMultiplier * manufacturer.CutDamageMod;
         float blunt = Lerp(q, 0f, 2f) * weapon.BluntDamageMultiplier * manufacturer.BluntDamageMod;
         float minCut = weapon.MinCutDamageMult * manufacturer.MinCutDamage;
-        float weight = MathF.Max(weapon.WeightKg * manufacturer.WeightMod, 40 * blunt * weapon.WeightMult * constants.WeaponInventoryWeightMult);
+        float floor = weapon.WeightKg * manufacturer.WeightMod;
+        float bluntWeight = 40 * blunt;
+        float weight = MathF.Max(floor, bluntWeight * weapon.WeightMult * constants.WeaponInventoryWeightMult);
+        float combatWeight = MathF.Max(floor, bluntWeight);
 
         return new WeaponStats(q, cut, blunt, minCut, weight, weapon.AttackMod + material.AttackMod,
-            weapon.DefenceMod + material.DefenceMod, weapon.IndoorsMod);
+            weapon.DefenceMod + material.DefenceMod, weapon.IndoorsMod)
+        {
+            CombatWeight = combatWeight,
+        };
     }
 
     /// <summary>

@@ -123,27 +123,36 @@ internal sealed class MeitouHostMenuWindow
     {
         var fieldR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Mode"), r, s) with { Height = FieldHeight * s };
         int current = menu.Mode == PlayerMode.FreeClans ? 1 : 0;
-        int chosen = canvas.SegmentedSwitch(IdMode, fieldR, [Loc.Tr("Co-op"), Loc.Tr("Clans")], current);
-        if (chosen != current) menu.SetMode(chosen == 1 ? PlayerMode.FreeClans : PlayerMode.SharedCoop);
+        int chosen = canvas.SegmentedSwitch(IdMode, fieldR, [Loc.Tr("Co-op"), Loc.Tr("Clans")], current, i => !menu.MayChoose(ModeAt(i)));
+        if (chosen != current) menu.SetMode(ModeAt(chosen));
 
         string meaning = current == 1
             ? Loc.Tr("Each player can found a clan of their own; the game runs at the slowest speed anyone votes for.")
             : Loc.Tr("Everyone plays one faction; the game runs at the slowest speed anyone picks.");
+        if (!menu.MayChoose(PlayerMode.SharedCoop)) meaning += " " + Loc.Tr(HostMenuWindow.ClansStayText);
+
         var meaningR = new UiRect(r.X, fieldR.Y + fieldR.Height + 6f * s, r.Width, 32f * s);
         MeitouServerPlate.DrawWrapped(canvas, meaning, meaningR, 11f * s, canvas.Tokens.GreyedBright);
     }
 
     /// <summary>
-    /// The mutual war switch, with what it means under it.
+    /// The mode of the mode switch's option <paramref name="index"/>.
+    /// </summary>
+    static PlayerMode ModeAt(int index) => index == 1 ? PlayerMode.FreeClans : PlayerMode.SharedCoop;
+
+    /// <summary>
+    /// The mutual war switch, with what it means under it; greyed in co-op, whose one faction has nobody to be at war with.
     /// </summary>
     static void DrawMutualWar(KitCanvas canvas, HostMenuWindow menu, UiRect r, float s)
     {
         var fieldR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Mutual war"), r, s) with { Height = FieldHeight * s };
         int current = menu.MutualWar ? 1 : 0;
-        int chosen = canvas.SegmentedSwitch(IdMutualWar, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current);
+        int chosen = canvas.SegmentedSwitch(IdMutualWar, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current, _ => !menu.MutualWarOffered);
         if (chosen != current) menu.SetMutualWar(chosen == 1);
 
-        string meaning = Loc.Tr("A war needs both factions to declare it; factions not at war cannot attack or rob each other.");
+        string meaning = menu.MutualWarOffered
+            ? Loc.Tr("A war needs both factions to declare it; factions not at war cannot attack or rob each other.")
+            : Loc.Tr(ServerRules.ClansOnlyText);
         var meaningR = new UiRect(r.X, fieldR.Y + fieldR.Height + 6f * s, r.Width, 32f * s);
         MeitouServerPlate.DrawWrapped(canvas, meaning, meaningR, 11f * s, canvas.Tokens.GreyedBright);
     }

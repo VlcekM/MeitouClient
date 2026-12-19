@@ -134,16 +134,12 @@ public sealed record CodeModEnvironment(string GameVersion, IReadOnlyList<CodeMo
     {
         if (saved.Version == running.Version) return null;
         string from = saved.Version ?? "no version", to = running.Version ?? "no version";
-        string note = Parse(saved.Version) is { } a && Parse(running.Version) is { } b
+        string note = CodeModVersion.ParseOrNull(saved.Version) is { } a && CodeModVersion.ParseOrNull(running.Version) is { } b
             ? b.CompareTo(a) < 0 ? " (older than the save's)" : b.Major != a.Major ? " (a major update: its saved data may not fit)" : ""
             : "";
         return $"{running.Name} ('{running.Id}') was {from} when this was saved and is {to} now{note}";
     }
 
-    /// <summary>
-    /// <paramref name="text"/> as a version; null when null or not a valid one.
-    /// </summary>
-    static CodeModVersion? Parse(string? text) => text is not null && CodeModVersion.TryParse(text, out var v) ? v : null;
 
     /// <summary>
     /// Whether the mods running both then and now load in a different relative order.

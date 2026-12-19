@@ -1,0 +1,208 @@
+using System.Globalization;
+using Meitou.Data.Ui;
+using Meitou.Game.Title;
+using Meitou.Game.Ui;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The Server rules page of the Multiplayer window (docs/replication.md "Host and join"): the list of <see cref="ServerRules"/> with each rule's
+/// value, and under it the selected rule's hint and its switch or box. A clans rule is greyed while the window hosts a co-op game: its value
+/// is kept and reads "Clans only". Both UIs show this state: the Faithful one binds the widgets of <see cref="MultiplayerLayouts.Dialog"/>,
+/// the Meitou one draws it (<see cref="MeitouMultiplayerWindow"/>).
+/// </summary>
+sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
+{
+    #region State
+
+    /// <summary>
+    /// The page's widgets: the list, the selected rule's hint, its switch, and its box with the box's label.
+    /// </summary>
+    internal const string ListName = "RulesList", HintLabel = "lbRuleHint", SwitchButton = "RuleSwitchButton", ValueLabel = "lbRuleValue",
+        ValueBox = "RuleValueEdit";
+
+    /// <summary>
+    /// The widgets only this page shows.
+    /// </summary>
+    internal static readonly string[] Widgets = [ListName, HintLabel, SwitchButton, ValueLabel, ValueBox];
+
+    /// <summary>
+    /// The selected rule's key.
+    /// </summary>
+    string _selected = ServerRules.All[0].Key;
+
+    /// <summary>
+    /// The settings the rules are kept in (the window's).
+    /// </summary>
+    internal MultiplayerSettings Settings => dialog.Settings;
+
+    /// <summary>
+    /// The selected rule.
+    /// </summary>
+    internal ServerRule Selected => ServerRules.All.First(rule => rule.Key == _selected);
+
+    /// <summary>
+    /// Whether <paramref name="rule"/> does something in the mode the Host page has chosen; a rule that does not is greyed.
+    /// </summary>
+    internal bool Live(ServerRule rule) => ServerRules.Applies(rule, dialog.HostedMode);
+
+    /// <summary>
+    /// Whether the switch <paramref name="rule"/> is on.
+    /// </summary>
+    internal bool IsOn(ServerRule rule) => ServerRules.Value(dialog.Settings, rule) == ServerRules.On;
+
+    /// <summary>
+    /// What the list shows as <paramref name="rule"/>'s value: "Clans only" for a rule the chosen mode has no use for, On or Off, or the number
+    /// or text kept (the server's own number, or a dash, without one).
+    /// </summary>
+    internal string Shown(ServerRule rule)
+    {
+        if (!Live(rule)) return Loc.Tr(ServerRules.ClansOnlyText);
+        if (rule.Kind == ServerRuleKind.Switch) return IsOn(rule) ? Loc.Tr("On") : Loc.Tr("Off");
+
+        string value = ServerRules.Value(dialog.Settings, rule);
+        if (value.Length > 0) return value;
+
+        return rule.Default.Length > 0 ? rule.Default : "-";
+    }
+
+    /// <summary>
+    /// Whether <paramref name="rule"/> has a value of its own (the list marks it).
+    /// </summary>
+    internal bool IsSet(ServerRule rule) => Live(rule) && ServerRules.Value(dialog.Settings, rule).Length > 0;
+
+    /// <summary>
+    /// The selected rule's hint, behind "Clans only" for a rule the chosen mode has no use for.
+    /// </summary>
+    internal string Hint(ServerRule rule) =>
+        Live(rule) ? Loc.Tr(rule.Hint) : Loc.Tr("{1}: {2}", Loc.Tr(ServerRules.ClansOnlyText), Loc.Tr(rule.Hint));
+
+    #endregion
+
+    #region Actions
+
+    /// <summary>
+    /// Shows the page as the window opens: the first rule selected, its value in the box.
+    /// </summary>
+    internal void Open() => Select(ServerRules.All[0].Key);
+
+    /// <summary>
+    /// Selects the rule of <paramref name="key"/> and puts its value in the box; an unknown key keeps the selection.
+    /// </summary>
+    internal void Select(string key)
+    {
+        if (ServerRules.All.FirstOrDefault(rule => rule.Key == key) is not { } rule) return;
+
+        _selected = key;
+        dialog.SetText(ValueBox, rule.Kind == ServerRuleKind.Switch ? "" : ServerRules.Value(dialog.Settings, rule));
+    }
+
+    /// <summary>
+    /// Turns the selected switch on or off.
+    /// </summary>
+    internal void SetOn(bool on)
+    {
+        var rule = Selected;
+        if (rule.Kind == ServerRuleKind.Switch && Live(rule)) ServerRules.Set(dialog.Settings, rule, on ? ServerRules.On : "");
+    }
+
+    /// <summary>
+    /// The box was typed in: its text is the selected rule's value (checked when the game is hosted, <see cref="ServerRules.Invalid"/>).
+    /// </summary>
+    internal void Typed(string text)
+    {
+        var rule = Selected;
+        if (rule.Kind == ServerRuleKind.Switch || !Live(rule)) return;
+
+        dialog.SetText(ValueBox, text);
+        ServerRules.Set(dialog.Settings, rule, text);
+    }
+
+    /// <summary>
+    /// An event of the page's widgets in the Faithful UI: a rule picked, the switch pressed, or the box typed in. False for another widget's.
+    /// </summary>
+    public bool Action(MyGuiEvent e)
+    {
+        switch (e.Widget)
+        {
+            case ListName when e.Action == "select": Select(e.Text); break;
+            case SwitchButton: SetOn(!IsOn(Selected)); break;
+            case ValueBox when e.Action == "text": Typed(dialog.Text(ValueBox)); break;
+            default: return false;
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Bindings
+
+    /// <summary>
+    /// The page in the Faithful UI: the rules with their values, the selected rule's hint, and its switch or its box.
+    /// </summary>
+    public void Bind(UiBindings b)
+    {
+        BindList(b);
+        var rule = Selected;
+        b.Text[HintLabel] = Hint(rule);
+        if (rule.Kind == ServerRuleKind.Switch) BindSwitch(b, rule);
+        else BindBox(b, rule);
+    }
+
+    /// <summary>
+    /// The list: a rule and its value a row, in the rules' own order.
+    /// </summary>
+    void BindList(UiBindings b)
+    {
+        float scale = player.UiScale;
+        b.Columns[ListName] = [new(Loc.Tr("Rule"), 170 * scale, MyGuiResizingPolicy.Fill), new(Loc.Tr("Value"), 150 * scale)];
+        b.Sorts[ListName] = (0, true);
+        var rows = ServerRules.All.Select(Row).ToList();
+        b.Lists[ListName] = rows;
+        b.SelectedItems[ListName] = rows.FindIndex(row => row.Id == _selected);
+    }
+
+    /// <summary>
+    /// The list's row of <paramref name="rule"/>, sorted by its place <paramref name="index"/> in the rules.
+    /// </summary>
+    UiListItem Row(ServerRule rule, int index)
+    {
+        string caption = Loc.Tr(rule.Caption), order = index.ToString("D3", CultureInfo.InvariantCulture);
+        return new(rule.Key, caption, [caption, Shown(rule)], [order, order]);
+    }
+
+    /// <summary>
+    /// The selected switch: its button down while on, dead for a rule the chosen mode has no use for; the box hidden.
+    /// </summary>
+    void BindSwitch(UiBindings b, ServerRule rule)
+    {
+        b.Hidden.Add(ValueLabel);
+        b.Hidden.Add(ValueBox);
+        b.Text[SwitchButton] = FrontendScreens.UpperCaption(IsOn(rule) ? "On" : "Off");
+        b.Properties[SwitchButton] = new Dictionary<string, string> { ["StateSelected"] = IsOn(rule) && Live(rule) ? "true" : "false" };
+        if (!Live(rule)) return;
+
+        b.Disabled.Remove(SwitchButton);
+        b.Actions[SwitchButton] = SwitchButton;
+    }
+
+    /// <summary>
+    /// The selected number or text: its box under "Value" (the server's own number in brackets), hidden for a rule the chosen mode has no use
+    /// for; the switch hidden.
+    /// </summary>
+    void BindBox(UiBindings b, ServerRule rule)
+    {
+        b.Hidden.Add(SwitchButton);
+        if (!Live(rule))
+        {
+            b.Hidden.Add(ValueLabel);
+            b.Hidden.Add(ValueBox);
+            return;
+        }
+
+        b.Text[ValueLabel] = rule.Default.Length > 0 ? Loc.Tr("Value (default {1})", rule.Default) : Loc.Tr("Value");
+    }
+
+    #endregion
+}

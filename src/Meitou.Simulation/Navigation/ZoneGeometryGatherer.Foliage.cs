@@ -33,6 +33,11 @@ internal sealed partial class ZoneGeometryGatherer
     /// still has an edge to strike).
     /// </summary>
     const float PostMinTop = 1;
+    /// <summary>
+    /// How far walkable ground can rise between a cutter square's samples (its centre and corners), per unit of its half width: the terrain's
+    /// slope limit over the half diagonal.
+    /// </summary>
+    static readonly float CarverRise = TerrainSlopeRise * MathF.Sqrt(2);
 
     /// <summary>
     /// The bounds box of each cutter mesh in its own space, by mesh path, read once each; null when the file is missing or its bounds unreadable.
@@ -92,7 +97,7 @@ internal sealed partial class ZoneGeometryGatherer
                 new Vector2(p.X + cutter, p.Z + cutter),
                 new Vector2(p.X - cutter, p.Z + cutter),
             };
-            g.Carvers.Add(new NavVolume(corners, p.Y - CutterHalfHeight, p.Y + CutterHalfHeight));
+            g.Carvers.Add(new NavVolume(corners, p.Y - CutterHalfHeight, p.Y + CarverTop(o)));
             return;
         }
 
@@ -116,9 +121,9 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// The solid foliage round <paramref name="zone"/> for a mod's bodies (<see cref="RagdollGeometry.Foliage"/>), three points per triangle, world
-    /// space, each in one zone only: the collision of the objects with a collision file (rocks, some trunks; walkable foliage too) whose triangles'
-    /// centres lie in it, as the map features' are, and a post for each object with only a navmesh cutter (most trees) standing in it.
+    /// The foliage's own collision round <paramref name="zone"/> (<see cref="RagdollGeometry.Foliage"/>, <see cref="RagdollGeometry.VisitFoliage"/>),
+    /// three points per triangle, world space, each in one zone only: the collision of the objects with a collision file (rocks, some trunks;
+    /// walkable foliage too, collision groups 6 and 14) whose triangles' centres lie in it, as the map features' are.
     /// </summary>
     public void FoliageTriangles(ZoneCoordinate zone, List<Vector3> output)
     {
@@ -130,19 +135,29 @@ internal sealed partial class ZoneGeometryGatherer
     }
 
     /// <summary>
-    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; a cutter's post instead
-    /// (<see cref="AddCutterPost"/>).
+    /// A post for each foliage object with only a navmesh cutter (most trees) standing in <paramref name="zone"/>, for a mod's bodies
+    /// (<see cref="RagdollGeometry.Foliage"/>, <see cref="AddCutterPost"/>): such objects have no collision in the original's scene, so no ray meets
+    /// them.
+    /// </summary>
+    public void CutterPosts(ZoneCoordinate zone, List<Vector3> output)
+    {
+        foreach (var objects in _foliage.Of(FoliageRing(zone)))
+        {
+            foreach (var o in objects)
+            {
+                if (o.Collision is null && o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone)
+                    AddCutterPost(o.Position, o.Cutter, PostTop(o), output);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the triangles of one foliage object's collision that fall in <paramref name="zone"/>, in world space; none for an object without a
+    /// collision file.
     /// </summary>
     void AddFoliageTriangles(ZoneCoordinate zone, FoliageObstacles.FoliageObstacle o, List<Vector3> output)
     {
-        if (o.Collision is null)
-        {
-            if (o.Cutter > 0 && WorldLayout.ZoneOf(o.Position.X, o.Position.Z) == zone)
-                AddCutterPost(o.Position, o.Cutter, PostTop(o), output);
-            return;
-        }
-
-        if (_collision.Get(o.Collision) is not { } prepared) return;
+        if (o.Collision is null || _collision.Get(o.Collision) is not { } prepared) return;
 
         foreach (var shape in prepared.Shapes)
         {
@@ -177,6 +192,36 @@ internal sealed partial class ZoneGeometryGatherer
             var r1 = new Vector3(StrictMathF.Cos(a1), 0, StrictMathF.Sin(a1)) * radius;
             output.AddRange([down + r0, down + r1, up + r1, down + r0, up + r1, up + r0, up, up + r0, up + r1, down, down + r1, down + r0]);
         }
+    }
+
+    /// <summary>
+    /// How high a cutter's navmesh carver reaches over its object's position: the original's <see cref="CutterHalfHeight"/>, cut down to the higher
+    /// of the object's top (<see cref="PostTop"/>) and the ground under its square (<see cref="SquareGroundTop"/>), plus a walker's height
+    /// (<see cref="NavBuildSettings.DefaultAgentHeight"/>) and the most walkable ground can rise between the ground's samples (engine choice:
+    /// the original builds its exterior tiles once, without mods' foliage, so a mod's low stone under a walkway took the walkway 90 units over
+    /// it; a surface a walker can stand on over the object is kept, the ground or water round it is cut as before).
+    /// </summary>
+    float CarverTop(FoliageObstacles.FoliageObstacle o)
+    {
+        float under = MathF.Max(PostTop(o), SquareGroundTop(o.Position, o.Cutter) - o.Position.Y);
+        return MathF.Min(CutterHalfHeight, under + NavBuildSettings.DefaultAgentHeight + o.Cutter * CarverRise);
+    }
+
+    /// <summary>
+    /// The highest walking surface of the open ground under a cutter's square: the terrain at its centre and corners, or the water surface over
+    /// terrain under it (as the seeds take it).
+    /// </summary>
+    float SquareGroundTop(Vector3 at, float half)
+    {
+        float top = float.MinValue;
+        for (int k = 0; k < 5; k++)
+        {
+            float x = k == 0 ? at.X : at.X + ((k & 1) == 0 ? -half : half);
+            float z = k == 0 ? at.Z : at.Z + (k < 3 ? -half : half);
+            top = MathF.Max(top, _map.HeightAt(x, z));
+        }
+
+        return MathF.Max(top, WorldWater.Height);
     }
 
     /// <summary>

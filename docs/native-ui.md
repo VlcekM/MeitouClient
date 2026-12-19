@@ -40,6 +40,14 @@ their own; the screen-space contact shadows, in the Shadows group, have no row w
 
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.
 
+Overridden by host (`HostRuledRows`): while the game plays on a server (a joined one, or the server its own Host page started), the rows that set
+the world are greyed and tagged "Overridden by host", and a page's all switch leaves them alone: the world is the server's, made from the host's
+settings when the server started, and no client's settings reach it. They are the Gameplay page's rows, the simulation's fixes and changes on
+Fixes and Advanced, the offscreen world, the body rates, the faction limits, Loot into backpack and luckyren Mode. A switch the world rules carry
+(`WorldRules`, docs/replication.md "Server rules") shows the server's side; the other rows keep showing the player's own value, which no client
+is told the server's of. The camera leash (forced unless the server frees it or the player is an admin, `ClientSession.LeashForced`) and a
+dedicated server's building move limit carry the same tag, shown on.
+
 Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSpeedLabels`, `InspectorDock`'s bar style/decorations, or `SquadDock`'s layout/edges) go next to that widget in HUD Edit Mode (`MeitouDockOption`, [meitou-ui](meitou-ui.md)), not in Settings -> Interface.
 
 Graphics (`LookPresets`, `QualityTiers`, `FeatureGrouping`; `--settings-showcase` with `--screenshot` captures it) has two
@@ -110,8 +118,8 @@ rows above its tabs:
   switches changed with the build) is applied at start. The menu, the launcher's preset row and the launcher benchmark apply the same tables,
   so a tier is one set of values everywhere; the benchmark only adds its own controls (window, anti-aliasing, no ray queries below Ultra).
   What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options, the player's by hardware
-  and taste; settings that follow the hardware; taste and content; sky and ground art; the distances' Faithful / Meitou base; savings on at
-  every tier); every other graphics setting is a tier row or the look's (`LauncherSchemaTests`). The game logs the result at start:
+  and taste; settings that follow the hardware; taste and content; the distances' Faithful / Meitou base; savings on at
+  every tier; no-cost blood and GI/water knobs); sky, lighting and surface art settings belong to the look (`LookPresets.LookRoles`: Light, Sky, Colour, Water, Skin, Surfaces), and every other graphics setting is a tier row or the look's (`LauncherSchemaTests`). The game logs the result at start:
   `settings  preset <tier the settings sit at> (saved <name>); <technique choices>; <anti-aliasing, render scale>; GI on the device: yes|no`.
 
 Effects with a strength are a switch plus a slider that keeps its value while off (haze, heat haze, tone map and grade, night
@@ -167,8 +175,9 @@ only buttons use nine-slice scaling. The dialog is 1120×720 logical pixels; no 
 Weather/time previews are omitted.
 Advanced contains cache actions.
 Pages omit descriptive blurbs; field hints explain the setting's effect and useful constraints.
-The sidebar shows the build's nearest Git tag and short commit, embedded during compilation
-(`BuildGitTag`/`BuildGitCommit` can override them for source archives).
+The sidebar shows the build's nearest Git tag and short commit (`BuildVersion`): the tag is embedded during compilation, the commit is
+read from `MeitouClient.revision` beside the assembly, so a new commit recompiles nothing. `BuildGitTag`/`BuildGitCommit` override them and
+embed both (the release scripts, source archives).
 Click a slider's number to type a value (selected initially); Enter/Tab or clicking outside
 applies it, Esc cancels. Decimals (dot/comma), scientific notation, numpad, Ctrl+A and cursor/
 selection editing are supported. Invalid/non-finite input leaves the setting unchanged;

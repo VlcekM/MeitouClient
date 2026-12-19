@@ -364,4 +364,74 @@ public class PopulationTests
 
         Assert.Equal(a, b);
     }
+
+    /// <summary>
+    /// <see cref="PopulationSystem.SpawnIntoPlayerSquad(SimWorld, int, string, Vector2)"/> and <see cref="PopulationSystem.JoinPlayerSquad"/> must
+    /// accept living squads belonging to any multiplayer clan faction, not only <c>Factions[0]</c>, while still refusing dead or NPC squads.
+    /// </summary>
+    [Fact]
+    public void SpawnIntoPlayerSquad_and_JoinPlayerSquad_work_for_multiplayer_clan_squads()
+    {
+        using var world = SyntheticTown.World(5, 1, 3, new PopulationSettings { UnloadGraceSeconds = 10, CheckEveryTicks = 1 });
+        var population = (PopulationSystem)world.Systems[0];
+        world.RunTicks(2);
+
+        // Pick an existing NPC squad and a second faction index to register as a multiplayer clan.
+        var npcSquad = world.Squads.All.First(s => s.Members.Count > 1);
+        var npc = npcSquad.Members[1];
+        string recordId = world.Characters.Cold(npc.Slot)!.RecordId;
+
+        int clanFaction = population.Data.Relations.AddClan("clan_1", "Clan 1");
+        var clan = world.Players.AddFaction(clanFaction);
+        Assert.NotEqual(world.Players.Factions[0].Index, clan.Index);
+
+        var clanSquad = new Squad
+        {
+            Id = world.Squads.NextId(), TemplateId = "", Name = "Clan Settlers", Faction = clan.Index, Position = SyntheticTown.Centre,
+        };
+        world.Squads.Add(clanSquad);
+        var deadClanSquad = new Squad
+        {
+            Id = world.Squads.NextId(), TemplateId = "", Name = "Dead", Faction = clan.Index, Dead = true, Position = SyntheticTown.Centre,
+        };
+        world.Squads.Add(deadClanSquad);
+        var platoonClanSquad = new Squad
+        {
+            Id = world.Squads.NextId(), TemplateId = "", Name = "Platoon", Faction = clan.Index, PlatoonId = 0, Position = SyntheticTown.Centre,
+        };
+        world.Squads.Add(platoonClanSquad);
+
+        var at = new Vector2(SyntheticTown.Centre.X, SyntheticTown.Centre.Z);
+
+        // SpawnIntoPlayerSquad works for the multiplayer clan squad and rejects dead, platoon, and NPC squads.
+        var spawned = population.SpawnIntoPlayerSquad(world, clanSquad.Id, recordId, at);
+        Assert.False(spawned.IsNone);
+        var spawnedCold = world.Characters.Cold(spawned.Slot)!;
+        Assert.True(spawnedCold.IsPlayer);
+        Assert.Equal(clan.Index, spawnedCold.Faction);
+        Assert.Equal(clanSquad.Id, spawnedCold.SquadId);
+        Assert.Contains(spawned, clanSquad.Members);
+
+        Assert.True(population.SpawnIntoPlayerSquad(world, deadClanSquad.Id, recordId, at).IsNone);
+        Assert.True(population.SpawnIntoPlayerSquad(world, platoonClanSquad.Id, recordId, at).IsNone);
+        Assert.True(population.SpawnIntoPlayerSquad(world, npcSquad.Id, recordId, at).IsNone);
+
+        // JoinPlayerSquad works for the multiplayer clan squad and rejects dead, platoon, and NPC squads.
+        Assert.False(population.JoinPlayerSquad(world, npc, deadClanSquad.Id));
+        Assert.False(population.JoinPlayerSquad(world, npc, platoonClanSquad.Id));
+        Assert.False(population.JoinPlayerSquad(world, npc, npcSquad.Id));
+        Assert.True(population.JoinPlayerSquad(world, npc, clanSquad.Id));
+
+        var joinedCold = world.Characters.Cold(npc.Slot)!;
+        Assert.True(joinedCold.IsPlayer);
+        Assert.Equal(clan.Index, joinedCold.Faction);
+        Assert.Equal(clanSquad.Id, joinedCold.SquadId);
+        Assert.Contains(npc, clanSquad.Members);
+
+        // Dissolved clans are rejected by both APIs.
+        clan.Dissolved = true;
+        var anotherNpc = npcSquad.Members[0];
+        Assert.True(population.SpawnIntoPlayerSquad(world, clanSquad.Id, recordId, at).IsNone);
+        Assert.False(population.JoinPlayerSquad(world, anotherNpc, clanSquad.Id));
+    }
 }

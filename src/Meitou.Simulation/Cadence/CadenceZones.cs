@@ -77,9 +77,14 @@ sealed class CadenceZones
     readonly ProximityGrid _towns = new(planar: true);
 
     /// <summary>
-    /// Per slot, whether the character is in a fight or targeted by one (server only).
+    /// Per slot, the <see cref="_fightStamp"/> of the tick when the character was marked in a fight or targeted by one (server only).
     /// </summary>
-    bool[] _fighting = [];
+    int[] _fightingStamp = [];
+
+    /// <summary>
+    /// The current stamp for <see cref="_fightingStamp"/>; incremented per tick instead of clearing the array.
+    /// </summary>
+    int _fightStamp;
 
     /// <summary>
     /// The server's settings of this tick; null in a single player's world.
@@ -120,7 +125,7 @@ sealed class CadenceZones
         _ledReach.Clear();
         _midReach.Clear();
 
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (!prev[i].Alive || table.Cold(i) is not { IsPlayer: true } cold || !world.Led(cold)) continue;
 
@@ -182,20 +187,26 @@ sealed class CadenceZones
         int n = table.HighWater;
         var combat = world.SystemOf<CombatSystem>();
 
-        if (_fighting.Length < n) _fighting = new bool[Math.Max(n, _fighting.Length * 2)];
-        Array.Clear(_fighting, 0, n);
+        if (_fightingStamp.Length < n) _fightingStamp = new int[Math.Max(n, _fightingStamp.Length * 2)];
+        if (_fightStamp == int.MaxValue)
+        {
+            Array.Clear(_fightingStamp);
+            _fightStamp = 1;
+        }
+        else _fightStamp++;
 
         if (combat is null) return;
 
+        int stamp = _fightStamp;
         for (int i = 0; i < n; i++)
         {
             if (!prev[i].Alive) continue;
 
             var (target, generation) = combat.TargetOf(i, prev[i].Generation);
-            bool fights = table.Cold(i) is { InCombat: true };
+            bool fights = table.Has(ColdColumn.InCombat, i);
             if (!fights && target < 0) continue;
 
-            _fighting[i] = true;
+            _fightingStamp[i] = stamp;
             MarkTarget(prev, target, generation);
         }
 
@@ -203,7 +214,7 @@ sealed class CadenceZones
         {
             if (!turret.Manned || turret.Target < 0) continue;
 
-            if ((uint)turret.Gunner < (uint)n) _fighting[turret.Gunner] = true;
+            if ((uint)turret.Gunner < (uint)n) _fightingStamp[turret.Gunner] = stamp;
             MarkTarget(prev, turret.Target, turret.TargetGeneration);
         }
     }
@@ -213,8 +224,8 @@ sealed class CadenceZones
     /// </summary>
     void MarkTarget(ReadOnlySpan<CharacterHot> prev, int slot, int generation)
     {
-        if ((uint)slot < (uint)prev.Length && (uint)slot < (uint)_fighting.Length && prev[slot].Alive && prev[slot].Generation == generation)
-            _fighting[slot] = true;
+        if ((uint)slot < (uint)prev.Length && (uint)slot < (uint)_fightingStamp.Length && prev[slot].Alive && prev[slot].Generation == generation)
+            _fightingStamp[slot] = _fightStamp;
     }
 
     #endregion
@@ -252,7 +263,7 @@ sealed class CadenceZones
         if (_ledReach.Covers(at)) return true;
         if ((cold?.Race is { Gigantic: true } ? _giantViewReach : _viewReach).Covers(at)) return true;
 
-        return _server is not null && _fighting[slot];
+        return _server is not null && _fightingStamp[slot] == _fightStamp;
     }
 
     /// <summary>

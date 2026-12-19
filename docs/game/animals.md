@@ -107,7 +107,11 @@ Job clips: an animal standing in a captive job's clip (eating a body: `eat`) pla
 Sleeping on the ground: `Task_SleepOnFloor`'s start (`FUN_140348170`, **Verified** by decompile) names its animation `sleeponfloor`, the record name of
 the Down column, so an animal asleep plays its fall once, then its lying clip, as a downed one does. **Observed** (original 1.0.68, issue #1438's save, a
 `skimmer patrol group nocturnal` pack by day): the Skimmers lie sunk in the sand, only their backs and spines showing (its `sleep`). Meitou:
-`AnimationSystem.UpdateAnimal` for an animal resting with the sleep behaviour.
+`AnimationSystem.UpdateAnimal` for an animal resting with the sleep behaviour. The same start turns the sleeper, human or animal, to a random
+heading: x and z each uniform in -1..1, normalised, set at once through CharMovement `faceDirection` (vfunc `0x30`, `FUN_140665250` writes the
+heading; **Verified** by decompile). Spawned members all face one way (the squad maker passes the identity rotation, `FUN_1405836e0`, and
+`FUN_140583400` and the factory `FUN_140581770` keep the rotation given, their only rolls being the morph index and the money item; **Verified**), so a pack that lies down where it spawned keeps its spawn row ([offsets](factions-squads-towns.md)) but faces
+every way. Meitou: `AiSystem.SleepFacing`, when row 175 starts resting.
 
 ## Death items
 
@@ -190,7 +194,10 @@ decompile), so a grown animal's run slows and starts at a higher speed with its 
   `inventory` list (VENDOR_LISTs too; no base animal has one), puts the list's `items count` items (40 when below 1) into the bag: picks as an item slot's
   ([`FUN_1409540d0`](factions-squads-towns.md#loose-items-in-buildings), for the animal's faction), at most twice as many tries, a pick that does not fit is destroyed. No chance, weight or
   `is trader` test. So the pack animals of any squad with `vendors` carry goods: all a Traders Guild `Caravan` sells ([who trades](economy.md#who-trades)). Meitou: `PackLoad`, not for a
-  homeless trader squad, whose squad stock stands in for its bags.
+  homeless trader squad, whose squad stock stands in for its bags. The animal's `inventory` list gives nothing else: the setup makes no items of its
+  entries, with or without a bag (**Verified** by decompile of `FUN_14062a130`: after the grids and the `backpack` list it reads `inventory` only for
+  this load, then adds the death items), and the item factory makes no item of a VENDOR_LIST (`FUN_140580750` returns at once for type 49). Meitou
+  the same, for every animal, a start squad's and a town's included (`ItemFactory.Build`, `ItemFactory.Info`, `PackLoad`; #2806).
 - The worn backpack's combat terms apply to the animal as to a person (**Observed** for `combat skill bonus`: a Pack Beast wearing the Garru Backpack, -4,
   shows Attack 19 (-4) where its skill gives 23, and a Garru pup with attack 100 at age 0.18 shows 17 (-4); the other terms, `combat speed mult`, `stealth mult`
   and `athletics mult` are not separately verified). Meitou applies the shared refresh through `CharacterAssembly.PackOf`.

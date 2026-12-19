@@ -70,23 +70,7 @@ internal static class ElementUnits
             return;
         }
 
-        var items = shape.Split(collection);
-        w.WriteVarUInt((ulong)items.Count + 1);
-
-        foreach (var item in items) WriteElement(w, shape, item);
-    }
-
-    /// <summary>
-    /// Writes one element as its length and its bytes.
-    /// </summary>
-    static void WriteElement(WireWriter w, ElementShape shape, object item)
-    {
-        var scratch = s_element ??= new WireWriter(256);
-        scratch.Reset();
-        shape.Write(scratch, item);
-
-        w.WriteVarUInt((ulong)scratch.Length);
-        w.WriteBytes(scratch.Written);
+        shape.WriteWhole(w, collection, s_element ??= new WireWriter(256));
     }
 
     /// <summary>

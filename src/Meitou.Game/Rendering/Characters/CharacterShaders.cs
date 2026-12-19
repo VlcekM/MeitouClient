@@ -45,11 +45,8 @@ static class CharacterShaders
         Skin = 1 << 18,
         // An icon whose mesh has vertex colours (the game's RTTIcons_Coloured): they multiply the albedo.
         VertexColoured = 1 << 19,
-        // Blood on the surface (character.hlsl "Bloodyness"): the part is covered at full amount (a severed limb's stump), docs/game/blood-decals.md
-        // "On the body".
+        // Blood on the surface (character.hlsl "Bloodyness"): per-part blood amount from the instance, docs/game/blood-decals.md "On the body".
         Bloody = 1 << 20,
-        // With Bloody: the whole mesh at the full amount (a stump) instead of its parts' damage (the instance carries them).
-        BloodFull = 1 << 21,
         // A headless body's neck cap (NeckCap, Meitou decapitation): the wound; with Mechanical, a robot race's metal socket.
         Wound = 1 << 22, Mechanical = 1 << 23,
         // A person's hair or beard (not an animal's fur): strand highlights (the chars2 switch, CharacterSurface).
@@ -630,6 +627,7 @@ static class CharacterShaders
             bool cut = false;
             float skin = 0.0;                         // how much of the fragment is bare skin (the Meitou skin switch)
             float headTone = 1.0, headGloss = 0.0;    // the body's skin-tone mask and gloss map, under the clothing (the eyeball's island)
+            float eyeGlow = 0.0;                      // the head mask's green: a race's glowing eyes (character.hlsl "Glowy eyes")
             float sheen = 0.0;                        // how much of it is cloth (chars2): for shading other than hair, diffuseChannel holds PartMaterial.Sheen
 
             if (m.shading == 2u)
@@ -654,7 +652,11 @@ static class CharacterShaders
                 else if (flag(f, 65536u) && uv.y < 0.0) body = vec4(0.7, 0.6, 0.5, 0.2);   // the head still streaming in: skin, not the border's black
                 if (flag(f, 16u) && flag(f, 2u)) nm += TEXG(m.tex[4], huv, vUvGx, vUvGy);
                 else if (flag(f, 131072u) && uv.y < 0.0) nm = vec4(0.5, 0.5, 1.0, 0.5);
-                if (flag(f, 32u)) tone += TEXG(m.tex[5], huv, vUvGx, vUvGy).r;
+                vec2 headMask = flag(f, 32u) ? TEXG(m.tex[5], huv, vUvGx, vUvGy).rg : vec2(0.0);
+                tone += headMask.r;
+                // The game writes it as its emissive (G-buffer 1's alpha, 0.5 + green / 2, 0 where green is under 1/255), which its lighting
+                // (deferred.hlsl, rtt.hlsl) adds as albedo times (alpha - 0.5) * 6.4: albedo times 3.2 times green.
+                eyeGlow = headMask.g * 255.0 >= 1.0 ? 3.2 * headMask.g : 0.0;
                 body.rgb *= 1.0 - m.skinTone.rgb * tone;
                 {{CharacterLookTints.Call}}
                 if (flag(f, 128u))
@@ -716,7 +718,7 @@ static class CharacterShaders
                 // albedo by its alpha. colour1.rgb: the blood colour; colour2.xy: the race's `blood horizontal` and `blood vertical`.
                 vec2 bc = BLOOD_UV(vBlood, m.colour2.y, m.colour2.x);
                 vec4 blood = TEXG(m.tex[19], bc, BLOOD_DX(m.colour2.y, m.colour2.x), BLOOD_DY(m.colour2.y, m.colour2.x)) * vec4(m.colour1.rgb, 1.0);
-                float amount = flag(f, 2097152u) ? 1.0 : vBloodAmount;
+                float amount = vBloodAmount;
                 albedo = mix(albedo, blood.rgb, clamp(blood.a - 1.0 + clamp(amount, 0.0, 1.0), 0.0, 1.0));
             }
             // Blood on gear (Meitou, optional; docs/game/blood-decals.md "On weapons and gear"). A worn item: the body's splatter over the item, by the blood of the body part the
@@ -837,7 +839,9 @@ static class CharacterShaders
             // Lit as the world's other meshes are (Shaders.MeshFragment): the game's deferred lighting with the game's sky, else the simple model.
             vec3 v = normalize(view.eye - vWorld);
             gloss = clamp(gloss, 0.0, 1.0);
-            float wornMetal = flag(f, {{ArmourMetalFlag}}u) ? m.diffuseChannel.w : -1.0;   // a worn plate's own metalness (PartMaterial.Sheen), -1 for none
+            // A worn plate's own metalness or a robot body's metal share (PartMaterial.Sheen), -1 for none.
+            bool robotBody = m.shading == 1u && flag(f, {{Mechanical}}u);
+            float wornMetal = flag(f, {{ArmourMetalFlag}}u) || robotBody ? m.diffuseChannel.w : -1.0;
             if ((surfaceParts & 16u) != 0u) metal = surfaceMetal(metal, albedo, gloss, m.shading, flag(f, {{Mechanical}}u), (flag(f, 16384u) && !flag(f, {{ArmourMetalFlag}}u) && !flag(f, {{LimbMetal}}u)) || flag(f, {{ScabbardFlag}}u) || flag(f, {{MetalMapFlag}}u), flag(f, {{MetalMapFlag}}u), wornGlossMap, heldGlossMap, wornMetal);
             PROBE_BARE
             if (gearCover > 0.0)   // blood on a blade or plate is no metal: wet, then dry
@@ -899,12 +903,13 @@ static class CharacterShaders
             }
             float dryGloss = gloss;
             wetSurface(albedo, gloss, surfaceOn ? metal : 0.0, skin, vSoak);
+            if ((surfaceParts & 4u) != 0u && m.shading != 2u) skinMicro(n, gloss, dryGloss, skin, vSoak);
             if ((surfaceParts & 32u) != 0u && m.shading != 2u) wetBeads(n, albedo, gloss, dryGloss, surfaceOn ? metal : 0.0, skin, vSoak);
             if ((surfaceParts & 1u) != 0u && m.shading == 2u) hairSurface(n, v, albedo, gloss, flag(f, {{Strands}}u));
             surfaceNormal = n; surfaceView = v;
             // Bare skin's own lobe is the measured one, not the game's gloss map's (a chalk's: 0.08 to 0.23); wet skin is as smooth as the water makes it. The sky's
             // reflection keeps the game's gloss: with the lobe's own it doubled (measured against the reference) and drew the sky's shapes on a cheek.
-            skinRoughness = min({{F(SkinRoughness)}}, 1.0 - clamp(gloss, 0.0, 1.0) * 0.99);
+            skinRoughness = clamp(min({{F(SkinRoughness)}}, 1.0 - clamp(gloss, 0.0, 1.0) * 0.99) + skinRoughnessBias, 0.08, 0.72);
             clothSheen = (surfaceParts & 2u) != 0u ? sheen * 0.25 : 0.0;
             clothTint = sqrt(clamp(albedo, 0.0, 1.0));
             vec3 colour;
@@ -1002,8 +1007,13 @@ static class CharacterShaders
                 float glowRim = 1.0 - max(dot(n, v), 0.0);
                 colour += vGlow.rgb * abs(vGlow.a) * glowMask * (0.7 + 0.6 * glowRim * glowRim);
             }
+            if (!icon) colour += albedo * eyeGlow;   // glowing eyes, after the light as in the game's lighting pass; its icons (rtticons.hlsl) have none
             // A presentation fill (CharacterRenderer.Fill, 0 in play): ambient light, stronger towards the silhouette as a back light rims it.
-            if (view.fogDistance > 0.0) colour += albedo * pc.fill.rgb * (1.0 + 2.0 * pow(1.0 - max(dot(n, v), 0.0), 3.0));
+            if (view.fogDistance > 0.0 && dot(pc.fill.rgb, pc.fill.rgb) > 0.0)
+            {
+                float fillRim = 1.0 - max(dot(n, v), 0.0);
+                colour += albedo * pc.fill.rgb * (1.0 + 2.0 * fillRim * fillRim * fillRim);
+            }
             if (view.fogDistance > 0.0) colour = atmoApply(colour, view.eye, vWorld);
             fragColour = vec4(colour, (pc.seeThrough == 2u ? opacity : 1.0) * surfaceAlpha);
         }

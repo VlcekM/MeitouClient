@@ -147,7 +147,7 @@ internal static class WarSave
                 inst.PhaseStart = now;
             }
 
-            if (Platoon(saved, Hand.Read(war, $"leader c{i}")) is int leader) leaders[inst] = leader;
+            if (Platoon(world, saved, Hand.Read(war, $"leader c{i}")) is { } leader) leaders[inst] = leader.Id;
 
             m.Know(id);
             m.Actives.Add(inst);
@@ -188,8 +188,7 @@ internal static class WarSave
         {
             var h = Hand.Read(war, $"p{i}");
 
-            if (h.Type is not (1 or (int)FcsRecordType.Platoon) || Platoon(saved, h) is not int pid || world.Platoons.Find(pid) is not { } p
-                || p.Campaign is not null)
+            if (h.Type is not (1 or (int)FcsRecordType.Platoon) || Platoon(world, saved, h) is not { } p || p.Campaign is not null)
             {
                 continue;
             }
@@ -227,9 +226,9 @@ internal static class WarSave
     }
 
     /// <summary>
-    /// The world platoon of a saved platoon handle; null when the handle names none made.
+    /// The world platoon of a saved platoon handle; null when the handle names none made, or a wild stand-in (a campaign never takes one).
     /// </summary>
-    static int? Platoon(SavedPopulation saved, Hand h) => !h.IsNull && saved.PlatoonIds.TryGetValue((h.C, h.Cs), out int id) ? id : null;
+    static Platoon? Platoon(World world, SavedPopulation saved, Hand h) => saved.PlatoonOf(world, h, wild: false);
 
     /// <summary>
     /// The campaign town a saved town handle names: a town site, else a player town; none when it names neither.

@@ -86,7 +86,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 case TakeOffShacklesOrder takeOff:
                     TakeOffShacklesInput(world, takeOff);
                     break;
-                case ToggleDoorsOrder or ToggleDoorLocksOrder or Construction.SetBuildingPublic:
+                case ToggleDoorsOrder or ToggleDoorLocksOrder or Construction.SetBuildingPublic or Construction.SetSiteAccessTier:
                     DoorInputs(world, command);
                     break;
                 case DoorOrder door:
@@ -272,7 +272,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.PickingLock))
         {
             if (!next[s].Alive || table.Cold(s) is not { PickingLock: { } id } c) continue;
             if (world.Fixtures.Find(id) is not { } f || world.Offline.Frozen(f.Owner) || f.Kind == FixtureKind.Door && f.DoorBroken

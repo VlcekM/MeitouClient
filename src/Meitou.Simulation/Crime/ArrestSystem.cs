@@ -385,7 +385,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// <summary>
     /// The slots one job of the status-town pass updates (<see cref="UpdateStatusTowns"/>).
     /// </summary>
-    const int StatusSlotsPerJob = 256;
+    const int StatusSlotsPerJob = 64;
 
     /// <summary>
     /// The world of the status-town pass under way (null outside it), for its jobs.
@@ -451,6 +451,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (Towns is not { } data) return;
 
         // The lists the lookup makes when first asked are made here, on the tick thread, so the jobs only read them.
+        _ = data.TownIndex;
+        TownExit.WarmPlayerGates(world, data);
         _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
         int player = data.PlayerFactionOf(world);
         if (player >= 0) _ = data.PlacedSitesOwnedBy(world, player);
@@ -511,7 +513,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var table = world.Characters;
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.KidnapVictim))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { KidnapVictim: true } c) continue;
 
@@ -548,7 +550,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         if (Towns is null) return;
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1 } c) continue;
             if (Kidnap.ObedientSlave.OwnerOf(world, c) is not { } owner)
@@ -601,7 +603,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             if (!hand.IsNull) owner = (hand.C, hand.Cs);
         }
 
-        return owner is { } key && saved.PlatoonIds.TryGetValue(key, out int id) ? world.Platoons.Find(id) : null;
+        return owner is { } key ? saved.PlatoonOf(world, key) : null;
     }
 
     /// <summary>
@@ -1201,7 +1203,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// </summary>
     bool AwayFromHome(World world, Arrest a, int g, CharacterCold gc) =>
         a.Order is { Row: TaskType.LiftPersonSnatchingAllowedInTownOnly } && Towns is { } towns && gc.Carrying != a.Target
-        && !AtHomeTown(towns, world, g, gc);
+        && !AiSystem.AtFactionTown(towns, world, AiSystem.StatusTownNow(towns, world, g, gc), gc.Faction);
 
     /// <summary>
     /// The capture's plan out of a home town: 127 Retreating fast first, the only provider of 95 (docs/game/ai-tasks.md "Arrest and prison rows").
@@ -1220,26 +1222,6 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         a.Time = 0;
         TaskStart.Walk(world, g, squad.HomeCentre, SpeedMode.Run, TaskType.RunAwayHometown, TaskSource.Order);
         return true;
-    }
-
-    /// <summary>
-    /// State 95 isAtHomeTown (<c>FUN_140997fe0</c>, <b>Verified</b>): the character's status town is set and is its faction's or houses a squad of
-    /// its faction (Town vfunc <c>0x2c0</c> <c>FUN_140952060</c>: the town's own faction, else its set of factions <c>+0xe8</c>, which the housing
-    /// <c>FUN_14057f820</c> fills with each housed squad's faction). A player town is nobody else's home; a nest is its own faction's.
-    /// </summary>
-    static bool AtHomeTown(PopulationData towns, World world, int slot, CharacterCold c)
-    {
-        var town = AiSystem.StatusTownNow(towns, world, slot, c);
-        if (town.Nest > 0) return town.Owner(world, towns) == c.Faction;
-
-        int site = town.Site;
-        if (site < 0) return false;
-        if (c.Faction >= 0 && towns.FactionOfSite(site) == c.Faction) return true;
-
-        foreach (var squad in world.Squads.All)
-            if (squad.Faction == c.Faction && squad.Town == site && squad.TownOwn) return true;
-
-        return false;
     }
 
     /// <summary>
@@ -1573,9 +1555,25 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     Func<Fixture, bool> CageInUse(World world, int g, CharacterCold gc, Arrest? self)
     {
         var guard = world.Characters.IdOf(g);
-        _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
+        var duties = TownDuties(world);
         return f => Reserved(world, f, self, gc.SquadId) || gc.IsIgnored(CageKey(f), world.Tick)
-            || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+            || duties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+    }
+
+    /// <summary>
+    /// The town duties, resolved on first use.
+    /// </summary>
+    Kidnap.TownDutySystem? TownDuties(World world) => _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
+
+    /// <summary>
+    /// Readies a server's arrest look round on the tick thread (<see cref="ArrestGoals"/>): what its finders resolve or make on first use, the town
+    /// duties, the senses and the cage list.
+    /// </summary>
+    internal void PrepareLookRound(World world)
+    {
+        TownDuties(world);
+        Crimes.Senses(world);
+        _ = world.Fixtures.Cages;
     }
 
     /// <summary>

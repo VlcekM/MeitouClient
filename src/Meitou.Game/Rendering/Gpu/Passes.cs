@@ -13,12 +13,24 @@ public sealed record PassTargets(RenderTarget Colour, RenderTarget Depth, Attach
     /// <summary>
     /// The rendering these targets describe: their attachments and size, the shading rate attachment and the extra attachments.
     /// </summary>
-    public RenderingDesc Rendering => new(Colour, Depth, Width, Height, 0, 0, ShadingRate, ShadingRateTexel, Extra, Extra2);
+    public RenderingDesc Rendering => new(Colour, Depth, Width, Height, 0, 0, ShadingRate, ShadingRateTexel, Extra, Extra2) { Extra3 = Extra3 };
 
     /// <summary>
     /// A third colour attachment (location 2, after <see cref="Extra"/>; the traced sun's term, docs/render-shadows.md).
     /// </summary>
     public RenderTarget Extra2 { get; init; }
+
+    /// <summary>
+    /// A fourth colour attachment (location 3; the lamps' linear light, docs/render-lights.md "Linear lighting"), set by <see cref="WithLampLight"/>.
+    /// </summary>
+    public RenderTarget Extra3 { get; init; }
+
+    /// <summary>
+    /// These targets with <paramref name="light"/> as the fourth colour attachment (null: as they are).
+    /// </summary>
+    public PassTargets WithLampLight(GpuTexture? light) => light is null
+        ? this
+        : this with { Extra3 = new RenderTarget(light.Attachment(), LoadOp.Load, default), Formats = Formats with { Extra3 = light.Desc.Format } };
 
     /// <summary>
     /// The fragment shading rate attachment of the rendering (an R8_UINT view; null for none) and its texel size in pixels. Set by

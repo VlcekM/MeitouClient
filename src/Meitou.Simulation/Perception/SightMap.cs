@@ -196,9 +196,9 @@ public sealed class SightMap
     /// </summary>
     long _sitesRevision = -1;
     /// <summary>
-    /// Counts the rooms coming and going (a lamp in a town building takes its room).
+    /// Counts the rooms coming and going (a lamp in a town building takes its room); starts at 1 so <c>default(Probe)</c> never matches.
     /// </summary>
-    int _roomsRevision;
+    int _roomsRevision = 1;
     /// <summary>
     /// The <see cref="_roomsRevision"/> that <see cref="_siteLamps"/> were built for.
     /// </summary>
@@ -380,40 +380,152 @@ public sealed class SightMap
     }
 
     /// <summary>
-    /// Works out every character's place and light from the last tick's positions (the schedule phase, serial).
+    /// The slots one job of <see cref="Update"/>'s two passes takes.
+    /// </summary>
+    const int Block = 512;
+    /// <summary>
+    /// The world <see cref="Update"/>'s jobs read.
+    /// </summary>
+    World? _world;
+    /// <summary>
+    /// The place pass over one block, made once (<see cref="PlaceBlock"/>).
+    /// </summary>
+    Action<int>? _placeBlock;
+    /// <summary>
+    /// The light pass over one block, made once (<see cref="LightBlock"/>).
+    /// </summary>
+    Action<int>? _lightBlock;
+    /// <summary>
+    /// The brightest light each job of the light pass found.
+    /// </summary>
+    float[] _brightestOf = [];
+    /// <summary>
+    /// The rooms holding a lit carried light whose owner's floor is not worked out yet (<see cref="ResolveCarriedFloors"/>).
+    /// </summary>
+    readonly HashSet<int> _lanternRooms = [];
+
+    /// <summary>
+    /// Works out every character's place and light from the last tick's positions (the schedule phase). The places and the lights are each a
+    /// pass over the slots, a block a job on the workers: a slot's place and light are written by its own job only and read what no job writes.
+    /// What one character takes from another runs serially in between: a carried body's place (<see cref="PlaceCarried"/>) and the floors of
+    /// the carried lights' owners (<see cref="ResolveCarriedFloors"/>).
     /// </summary>
     public void Update(World world)
     {
         Daylight = WorldLights.DaylightFactor((float)(world.GameHours % 24), world.Settings.Sunrise, world.Settings.Sunset);
         _machines = world.Machines;
+        _world = world;
+        _count = world.Characters.HighWater;
+        if (_place.Length < _count) Grow();
+
+        int jobs = (_count + Block - 1) / Block;
+        world.ParallelFor(jobs, World.ParallelFromJobs, _placeBlock ??= PlaceBlock);
+        PlaceCarried(world);
+        RefreshSites(world);
+        CollectCarriedLights(world);
+        ResolveCarriedFloors(world);
+        SampleLights(world, jobs);
+    }
+
+    /// <summary>
+    /// The place pass over the slots of block <paramref name="job"/>: the far cadence's skipped characters keep their last place, posture and
+    /// facing.
+    /// </summary>
+    void PlaceBlock(int job)
+    {
+        var world = _world!;
+        for (int s = job * Block, end = Math.Min(s + Block, _count); s < end; s++)
+            if (world.Steps(s)) Place(world, s);
+    }
+
+    /// <summary>
+    /// A carried body is where its carrier is (the original's location of a carried character is its carrier's).
+    /// </summary>
+    void PlaceCarried(World world)
+    {
         var table = world.Characters;
         var prev = table.Previous;
-        _count = table.HighWater;
-        if (_place.Length < _count) Grow();
-        for (int s = 0; s < _count; s++)
-        {
-            if (!world.Steps(s)) continue;   // the far cadence: a skipped character keeps its last place, posture and facing
-            Place(world, s);
-        }
 
-        // A carried body is where its carrier is (the original's location of a carried character is its carrier's).
-        for (int s = 0; s < _count; s++)
+        foreach (int s in table.Slots(ColdColumn.Carried))
         {
             if (prev[s].Alive && table.Cold(s) is { CarriedBy.IsNone: false } c && table.TryResolveNext(c.CarriedBy, out int carrier)
                 && carrier < _count)
             {
                 (_place[s], _onTop[s]) = (_place[carrier], _onTop[carrier]);
+                _probed[s] = default;
             }
         }
-        RefreshSites(world);
-        CollectCarriedLights(world);
-        _brightest = 0;
-        for (int s = 0; s < _count; s++)
+    }
+
+    /// <summary>
+    /// Works out, before the light pass, each floor the pass would ask of another character: a character lit indoors compares its floor with the
+    /// floor of every carried light's owner in its room (<see cref="LightOf"/>), and an owner's floor not known yet is worked out by whoever
+    /// asks first, from the light's position, or from its own feet when it asks itself. Taken here in slot order, the first asker of each room
+    /// sets its own floor and then its room's owners', as the pass in slot order did; the jobs then only read them.
+    /// </summary>
+    void ResolveCarriedFloors(World world)
+    {
+        if (_carried.Count == 0 || Daylight > LitDaylight) return;
+
+        _lanternRooms.Clear();
+        foreach (var (owner, _, _) in _carried)
+            if (Inside(owner) && _floorOf[owner] == UnsetFloor) _lanternRooms.Add(_place[owner]);
+
+        var table = world.Characters;
+        var alive = table.PreviousAlive;
+        for (int s = 0; s < _count && _lanternRooms.Count > 0; s++)
         {
-            _light[s] = prev[s].Alive ? SampleLight(s, prev[s].Position, table.Cold(s) is { IsPlayer: true }) : 1;
-            if (prev[s].Alive) _brightest = MathF.Max(_brightest, _light[s]);
+            if (alive[s] == 0 || !_wanted[s] || !Inside(s) || !_lanternRooms.Contains(_place[s])) continue;
+            if (!table.Has(ColdColumn.Player, s) && Daylight >= NpcDaylight) continue;
+
+            FloorOf(s, PreviousAt(table, s));
+            foreach (var (owner, _, at) in _carried)
+                if (Inside(owner) && _place[owner] == _place[s]) FloorOf(owner, at);
+
+            _lanternRooms.Remove(_place[s]);
         }
     }
+
+    /// <summary>
+    /// The light pass on the workers, then the brightest light of a living character.
+    /// </summary>
+    void SampleLights(World world, int jobs)
+    {
+        if (_brightestOf.Length < jobs) _brightestOf = new float[jobs];
+
+        world.ParallelFor(jobs, World.ParallelFromJobs, _lightBlock ??= LightBlock);
+        _brightest = 0;
+        for (int job = 0; job < jobs; job++) _brightest = MathF.Max(_brightest, _brightestOf[job]);
+    }
+
+    /// <summary>
+    /// The light pass over the slots of block <paramref name="job"/>: each living character's light, 1 for an empty slot.
+    /// </summary>
+    void LightBlock(int job)
+    {
+        var table = _world!.Characters;
+        var alive = table.PreviousAlive;
+        float brightest = 0;
+
+        for (int s = job * Block, end = Math.Min(s + Block, _count); s < end; s++)
+        {
+            if (alive[s] == 0)
+            {
+                _light[s] = 1;
+                continue;
+            }
+
+            _light[s] = SampleLight(table, s);
+            brightest = MathF.Max(brightest, _light[s]);
+        }
+
+        _brightestOf[job] = brightest;
+    }
+
+    /// <summary>
+    /// The last tick's position of the character in <paramref name="slot"/>, from the table's columns.
+    /// </summary>
+    static Vector3 PreviousAt(CharacterTable table, int slot) => new(table.PreviousX[slot], table.PreviousY[slot], table.PreviousZ[slot]);
 
     /// <summary>
     /// Grows the per-character arrays to hold <see cref="_count"/> characters (at least doubling them); new places are -1.
@@ -443,7 +555,6 @@ public sealed class SightMap
     {
         var table = world.Characters;
         var prev = table.Previous;
-        int was = _place[s];
         _place[s] = -1;
         _low[s] = prev[s].Alive && table.Cold(s)?.Medical is { Prone: true };
         _player[s] = prev[s].Alive && table.Cold(s) is { IsPlayer: true };
@@ -459,27 +570,71 @@ public sealed class SightMap
         if (c?.InWhat is { } held && world.Fixtures.Find(held) is { } fixture)
         {
             // In a bed or cage: in its building, on its floor (docs/formats/collision.md "Floor number").
-            _place[s] = _roomOf.GetValueOrDefault(fixture.Building, -1);
+            _place[s] = HolderRoom(world, fixture);
             _onTop[s] = false;
-            _floorOf[s] = FloorOfFixture(fixture);
-            if (_place[s] != was) _probed[s] = default;
+            _floorOf[s] = HeldFloor(world, fixture, _place[s]);
+            _probed[s] = default;
+        }
+        else if (_probed[s] is var probed && probed.RoomsRevision == _roomsRevision && probed.Generation == prev[s].Generation && probed.At == at)
+        {
+            _place[s] = probed.Room;
         }
         else if (RoomAt(at) is var r and >= 0)
         {
             _place[s] = r;
 
             // The overhead and floor queries are triangle searches: kept while the character stays put in the same room.
-            var key = new Probe(at, r, prev[s].Generation);
-            if (r != was || _probed[s] != key)
-            {
-                // A building that enforces its ceiling has nobody on top above its ground floor; elsewhere the overhead query decides.
-                _floorOf[s] = _rooms[r].EnforcesCeiling ? _rooms[r].Volume.FloorAt(at) : UnsetFloor;
-                _onTop[s] = OnTop(_rooms[r], at, _floorOf[s]);
-                _probed[s] = key;
-            }
+            _floorOf[s] = _rooms[r].EnforcesCeiling ? _rooms[r].Volume.FloorAt(at) : UnsetFloor;
+            _onTop[s] = OnTop(_rooms[r], at, _floorOf[s]);
+            _probed[s] = new Probe(at, r, prev[s].Generation, _roomsRevision);
         }
-        else _onTop[s] = false;
+        else
+        {
+            _onTop[s] = false;
+            _probed[s] = new Probe(at, -1, prev[s].Generation, _roomsRevision);
+        }
     }
+
+    /// <summary>
+    /// The room of the building a bed or cage stands in: its own room, else that of the building it is placed in
+    /// (<see cref="Construction.BuildSite.Container"/>, read through <see cref="RoomOfParent"/>), so a character held in a cage placed inside a
+    /// house, a player's or a town's, is in the house; -1 outdoors (docs/game/perception.md "Place"). The original takes the fixture's
+    /// parent alone, one step, and uses that object's handle whatever it is; a room index can name only a building with a room, so this one
+    /// climbs on to the first container that has one.
+    /// </summary>
+    int HolderRoom(World world, Locks.Fixture fixture)
+    {
+        if (_roomOf.TryGetValue(fixture.Building, out int own)) return own;
+
+        var site = world.Buildings.Find(fixture.Building);
+        for (int depth = 0; depth < MaxContainerDepth && site?.Container is { } parent; depth++)
+        {
+            if (RoomOfParent(site, parent) is var room and >= 0) return room;
+            site = world.Buildings.Find(parent);
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The floor of a character held in <paramref name="fixture"/>, in <paramref name="room"/> (<see cref="HolderRoom"/>): the floor the
+    /// fixture stores when it names that room's building (a placed bed or cage stores its parent's, <c>FixtureRegistry.FloorOf</c>), else
+    /// the room's floor at its position; outdoors <see cref="FloorOfFixture(Locks.Fixture)"/>.
+    /// </summary>
+    int HeldFloor(World world, Locks.Fixture fixture, int room)
+    {
+        if (room < 0) return FloorOfFixture(fixture);
+        if (fixture.Floor is { } stored && StoredKey(world, fixture, stored.Building) == _rooms[room].Key) return stored.Floor;
+
+        return _rooms[room].Volume.FloorAt(fixture.Position);
+    }
+
+    /// <summary>
+    /// The room key of <paramref name="building"/> as <paramref name="fixture"/>'s stored floor names it: a placed piece's parent read through
+    /// <see cref="ParentKey"/>, a layout object's building as it is.
+    /// </summary>
+    string StoredKey(World world, Locks.Fixture fixture, string building) =>
+        world.Buildings.Find(fixture.Building) is { } site ? ParentKey(site, building) : building;
 
     /// <summary>
     /// The lights characters carry (lanterns; docs/formats/lights.md "Carried lanterns"), at their owner, lit as their night flag allows.
@@ -512,11 +667,15 @@ public sealed class SightMap
     /// or the daylight is at or below the threshold is the request cleared and the light sampled in full (lamps, ray, indoor flag;
     /// <see cref="LightOf"/>). So a first test after a quiet period reads bare daylight.
     /// </summary>
-    float SampleLight(int slot, Vector3 at, bool player)
+    float SampleLight(CharacterTable table, int slot)
     {
-        if (!_wanted[slot] || !player && Daylight >= NpcDaylight) return Daylight;
+        if (!_wanted[slot]) return Daylight;
+
+        bool player = table.Has(ColdColumn.Player, slot);
+        if (!player && Daylight >= NpcDaylight) return Daylight;
+
         _wanted[slot] = false;
-        return LightOf(slot, at, player);
+        return LightOf(slot, PreviousAt(table, slot), player);
     }
 
     /// <summary>
@@ -535,7 +694,7 @@ public sealed class SightMap
     /// <summary>
     /// Where a character's overhead and floor queries were last made (<see cref="SightMap._floorOf"/> <see cref="UnsetFloor"/>: not asked yet there).
     /// </summary>
-    readonly record struct Probe(Vector3 At, int Room, int Generation);
+    readonly record struct Probe(Vector3 At, int Room, int Generation, int RoomsRevision);
     /// <summary>
     /// Each character's last overhead and floor query.
     /// </summary>
@@ -556,6 +715,11 @@ public sealed class SightMap
     /// Sentinel in <see cref="_floorOf"/> meaning a character's floor has not been worked out yet at its current probe.
     /// </summary>
     const int UnsetFloor = int.MinValue;
+    /// <summary>
+    /// The most containers <see cref="HolderRoom"/> climbs: a bound against a parent chain that loops back on itself (a corrupt save or
+    /// mod), far over any real nesting (a piece in a house in a compound).
+    /// </summary>
+    const int MaxContainerDepth = 64;
     /// <summary>
     /// Each character's floor in its room (<see cref="UnsetFloor"/>: not known yet, worked out when needed).
     /// </summary>
@@ -825,6 +989,18 @@ public sealed class SightMap
     }
 
     /// <summary>
+    /// The room key for <paramref name="site"/>'s parent: a town building's full key or a player building's site id.
+    /// </summary>
+    string ParentKey(Construction.BuildSite site, string parent) =>
+        parent.Contains(':') || _siteRooms.ContainsKey(parent) ? parent : BuildingKey.Of(site.Zone, parent);
+
+    /// <summary>
+    /// The room of <paramref name="parent"/>, a building <paramref name="site"/> stands in or on, by its key (<see cref="ParentKey"/>); -1 when
+    /// the map holds no room for it.
+    /// </summary>
+    int RoomOfParent(Construction.BuildSite site, string parent) => _roomOf.TryGetValue(ParentKey(site, parent), out int room) ? room : -1;
+
+    /// <summary>
     /// The room a player building's lamps light, -1 for outdoor ones. A lamp standing in a building with a room lights that room, on the floor it
     /// was placed on: the original counts a building's lights as indoor while the building's location is a building and its outside flag is clear
     /// (FUN_140a0af10: the location's type not 0xb outdoors, RootObject +0x240 clear, docs/render-objects.md "Closed interiors"). Placing a ghost
@@ -832,16 +1008,11 @@ public sealed class SightMap
     /// one hung from a ceiling is under it. The parent is a town building's instance id when placed in Meitou, its full key when read from the
     /// original's save, and a player building's site id.
     /// </summary>
-    /// <summary>
-    /// The room key for <paramref name="site"/>'s parent: a town building's full key or a player building's site id.
-    /// </summary>
-    string ParentKey(Construction.BuildSite site, string parent) =>
-        parent.Contains(':') || _siteRooms.ContainsKey(parent) ? parent : BuildingKey.Of(site.Zone, parent);
-
     int RoomOfLamp(Construction.BuildSite site)
     {
-        if (site.Parent is not { } parent) return -1;
-        if (!_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return -1;
+        int room = RoomOfSite(site);
+        if (room < 0) return -1;
+
         return _source!.HangsFromCeiling(site.Record) || _rooms[room].Volume.Covered(site.Position) ? room : -1;
     }
 
@@ -880,9 +1051,23 @@ public sealed class SightMap
     public int FloorAt(Vector3 at) => RoomAt(at) is var room and >= 0 ? _rooms[room].Volume.FloorAt(at) : 0;
 
     /// <summary>
-    /// The floor of a bed's, cage's or other fixture's object in its building (its <c>getFloor</c>): the floor it stores there
-    /// (<see cref="Locks.Fixture.Floor"/>), else the one at its position (<see cref="FloorAt(string, Vector3)"/>). The one way to ask a fixture's
-    /// floor; never work it out from its position by hand.
+    /// The building a bed or cage is in, as a character held in it is (<see cref="HolderRoom"/>: its own, else the one its piece is placed
+    /// in), by the key <see cref="BuildingOf"/> gives; null outdoors. The one way to ask which building a fixture is in.
+    /// </summary>
+    public string? BuildingOfFixture(World world, Locks.Fixture fixture) =>
+        HolderRoom(world, fixture) is var room and >= 0 ? _rooms[room].Key : null;
+
+    /// <summary>
+    /// The floor of a bed or cage in the building it is in (<see cref="BuildingOfFixture"/>), as a character held in it has it: the floor
+    /// it stores there (<see cref="Locks.Fixture.Floor"/>), else the one at its position; 0 outdoors. The one way to ask a fixture's floor;
+    /// never work it out from its position by hand.
+    /// </summary>
+    public int FloorOfFixture(World world, Locks.Fixture fixture) => HeldFloor(world, fixture, HolderRoom(world, fixture));
+
+    /// <summary>
+    /// The floor of a fixture's object in its own building (its <c>getFloor</c>): the floor it stores there
+    /// (<see cref="Locks.Fixture.Floor"/>), else the one at its position (<see cref="FloorAt(string, Vector3)"/>). A piece placed in another
+    /// building reads 0 here: ask <see cref="FloorOfFixture(World, Locks.Fixture)"/> (this one is kept for built mods).
     /// </summary>
     public int FloorOfFixture(Locks.Fixture fixture) =>
         fixture.Floor is { } stored && stored.Building == fixture.Building ? stored.Floor : FloorAt(fixture.Building, fixture.Position);
@@ -896,8 +1081,7 @@ public sealed class SightMap
     /// The room (<see cref="PlaceAt"/>'s numbering) of the building holding <paramref name="site"/>, found by its parent building rather than its
     /// position (a saved origin can lie under its floor or in a wall, #1811); -1 when it has no parent or the map holds no room for it.
     /// </summary>
-    public int RoomOfSite(Construction.BuildSite site) =>
-        site.Parent is { } parent && _roomOf.TryGetValue(ParentKey(site, parent), out int room) ? room : -1;
+    public int RoomOfSite(Construction.BuildSite site) => site.Parent is { } parent ? RoomOfParent(site, parent) : -1;
 
     /// <summary>
     /// Whether <paramref name="place"/> (<see cref="PlaceAt"/>'s numbering) is the room of the building holding <paramref name="site"/>; true for a
@@ -922,10 +1106,10 @@ public sealed class SightMap
     /// </summary>
     public float? FloorHeightOf(Construction.BuildSite site)
     {
-        if (site.Parent is not { } parent) return null;
-        return _roomOf.TryGetValue(ParentKey(site, parent), out int room)
-            ? _rooms[room].Volume.HighestFloorUpTo(site.Position.X, site.Position.Z, site.Floor)
-            : null;
+        int room = RoomOfSite(site);
+        if (room < 0) return null;
+
+        return _rooms[room].Volume.HighestFloorUpTo(site.Position.X, site.Position.Z, site.Floor);
     }
 
     /// <summary>
@@ -935,8 +1119,8 @@ public sealed class SightMap
     /// </summary>
     public float? FloorHeightUnder(Construction.BuildSite site, float maxY)
     {
-        if (site.Parent is not { } parent) return null;
-        if (!_roomOf.TryGetValue(ParentKey(site, parent), out int room)) return null;
+        int room = RoomOfSite(site);
+        if (room < 0) return null;
 
         var volume = _rooms[room].Volume;
         for (int floor = site.Floor; floor >= volume.BottomFloor; floor--)

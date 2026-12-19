@@ -867,7 +867,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   only after the squad is created; **Verified**), so one 2 s tick ends with a squad or an empty tree. Meitou: the sectors in weighted draw order without replacement, built in turn by one job until one makes a squad. The load counts a save's homeless platoons like the squads made since (`AddPlatoonLoad`; **Observed**, a local probe's hold of a save at Sho-Battai: beside its 12 saved desert squads the original made 6 in an hour, 18 in all). Sectors a town stands in never enter the pick: `Town::setup` (`FUN_1409353c0`) sets sector byte +0x30 for every sector of the
   town's zone list (or of its position), +0x31 when the Town int at +0xd8 is 1 (its type, **Observed**), unless the type (+0xd8) is 4 (Ruins) or 9 (point of interest), so a
   Ruins town does not block its sectors and a nest marker (type 8, which `setup` handles itself) does; the pick, the spot fallbacks `FUN_1408f6350` / `FUN_1408fc1a0` and
-  the patrol's town branch (below) read it (**Verified**, decompile). Meitou gives a sector
+  the patrol's town branch (below) read it (**Verified**, decompile). A player town is flagged the same way: its maker `FUN_140934e10` calls
+  `setup` (vtable 0x238, `TownBase::setup` in KenshiLib's headers, not overridden by `Town`) with `player_town_template` (type 1) and the
+  position, so the sector it stands in is flagged (**Verified**, decompile). Meitou gives a sector
   in such a town's zone list (else its position's zone) weight 0, re-read each refill so town overrides apply (the patrol's town draw does not read the flag: it
   lists a sector's towns but nest markers, points of interest and Null, Ruins included). The sector in view is never drawn either: the draw loop redraws a sector equal to
   `DAT_142135230`, which `FUN_1408f6940` (every frame, from the zone update `FUN_140a12c70`) sets to the sector at the GameWorld +0x580 object's position (`FUN_140785f90` → `FUN_1407f2960`: its scene node;
@@ -894,7 +896,15 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   nest markers skipped) are made only when argument 3 is set. Call sites (**Verified**, constants read from the exe): the homeless maker `FUN_1408f8060`
   passes 1, the squad's faction, 2 (`DAT_141682ad0`) and 1; the patrol point `FUN_1408fc730` 0, no faction, 1 and 1, so every town with a faction pushes
   it 1 x radius. Meitou: `PopulationWild.PlaceInSector`, `PushOut`, `InsideNearestTown` (#1311: pushed by `size radius`, 700 for a UC town of radius
-  2500, Outlaw Farmers and Skimmers spawned in its streets). Meitou (`PopulationWild.SpotGround`, sector and nest spots): `SpawnFloor` 95,
+  2500, Outlaw Farmers and Skimmers spawned in its streets). The town list `FUN_140927f10` walks holds the players' outposts too (the maker
+  `FUN_140934e10` adds each; **Verified**, decompile), at a player town's radius ([towns](buildings-production.md#placement)). Meitou hands the
+  towns the players built (`PopulationSystem.PlayerSide`, made once a tick on the main thread; a placed town's twin left out, its placed town
+  standing for it) to every rule that reads that list: the push and the inside-town refusal, a sector's own town (`OwnTown`, `OwnNest`), the
+  town flag (`TownZones`), the load-time fill's and refill's rule that a sector whose nearest town is a player faction's makes no homeless
+  squad (`BuildSector`), a homeless squad's home (`HomeOf`), the patrol's town pick (`TownInSector`, below) and the nest layout's spots, flag
+  and own-town tests (with the towns of the first look; the layout is rolled once per loaded world). So no homeless squad is made in or round
+  a player's base, and a nest rolled then keeps out of it as the original's new nest does. Meitou (`PopulationWild.SpotGround`, sector and
+  nest spots): `SpawnFloor` 95,
   `BiomeMap.IsPainted`, and a walkable surface within the stand range of the terrain (`GroundLevel`), the gate code read there; a spot with only raised
   floors over it (a ruin's storeys, a rock's top) is refused and drawn again rather than moved (engine choice), and each member is made on the ground
   surface at its own offset (`BuiltSquad.Grounded`). **Observed** headless (#731 save, `Nest of Beak Things` beside the Crater's Ancient Citadel): a

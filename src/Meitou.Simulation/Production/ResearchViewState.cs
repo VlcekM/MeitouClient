@@ -56,6 +56,12 @@ sealed class ResearchViewState
     public int ShownRevision { get; set; }
 
     /// <summary>
+    /// The world's Copper drills and stock town buildings switches <see cref="Published"/> was built with (<see cref="World.CopperDrills"/>,
+    /// <see cref="World.StockBuildings"/>): the unlocks it lists leave out the buildings they hold back.
+    /// </summary>
+    public (bool CopperDrills, bool StockBuildings) Switches { get; set; }
+
+    /// <summary>
     /// The machines' version and work count <see cref="Published"/> was built at.
     /// </summary>
     public (long Version, long Worked) Machines { get; set; } = (-1, -1);

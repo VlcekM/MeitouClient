@@ -520,6 +520,11 @@ public sealed partial class UiHost
     internal MenuRowOverrides MenuRows { get; } = new();
 
     /// <summary>
+    /// The extensions' changes to overhead character name tags (<see cref="UiRegistration.AddNameTagOverrides"/>).
+    /// </summary>
+    internal NameTagOverrides NameTags { get; } = new();
+
+    /// <summary>
     /// The extensions' world map input handlers (<see cref="UiRegistration.AddMapInput"/>).
     /// </summary>
     internal MapInputs Map { get; } = new();
@@ -738,6 +743,7 @@ public sealed partial class UiHost
         Replies.Remove(owner);
         TargetVerbs.Remove(owner);
         MenuRows.Remove(owner);
+        NameTags.Remove(owner);
         Map.Remove(owner);
         KeyInput.Remove(owner);
         _texts.Remove(owner);
@@ -822,6 +828,16 @@ public sealed partial class UiHost
     /// The extensions' changes to <paramref name="row"/> (<see cref="MenuRowOverrides.For"/>); null for none.
     /// </summary>
     public UiMenuRowOverride? MenuRowOverride(UiMenuRowContext row) => MenuRows.For(row, Diagnostic);
+
+    /// <summary>
+    /// Whether any extension changes overhead character name tags (<see cref="NameTagOverride"/>).
+    /// </summary>
+    public bool HasNameTagOverrides => NameTags.Any;
+
+    /// <summary>
+    /// The extensions' changes to one character's overhead name tag (<see cref="NameTagOverrides.For"/>); null for none.
+    /// </summary>
+    public UiNameTagOverride? NameTagOverride(in UiNameTagContext context) => NameTags.For(in context, Diagnostic);
 
     /// <summary>
     /// Whether any extension handles world map input (<see cref="MapInput"/>).
@@ -1916,6 +1932,18 @@ public sealed class UiRegistration : IDisposable
         Check();
         ArgumentNullException.ThrowIfNull(over);
         _host.MenuRows.Add(Id, over);
+    }
+
+    /// <summary>
+    /// Controls and customises overhead character name tags (docs/modding.md "Overhead name tags"): <paramref name="over"/> is asked on the host's
+    /// thread each frame for each living, visible on-screen character within tag range, and may show or hide the tag, replace its caption, tint its
+    /// colour, or add a subtitle line (null: keep the default or earlier extensions' changes). Must be cheap and must not touch the world.
+    /// </summary>
+    public void AddNameTagOverrides(Func<UiNameTagContext, UiNameTagOverride?> over)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(over);
+        _host.NameTags.Add(Id, over);
     }
 
     /// <summary>

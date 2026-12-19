@@ -50,7 +50,13 @@ public sealed record RentListedHouseCommand(string Building, long ExpectedRent) 
 /// <param name="Preview">What a purchase of the house includes.</param>
 /// <param name="Rent">Whether the house is listed for rent (<see cref="HouseLeases"/>) rather than for sale.</param>
 public sealed record HouseMarketListing(string Building, string Name, string TownName, int SellerFaction, string SellerName, Vector3 Position,
-    long Price, PropertyPreview Preview, bool Rent);
+    long Price, PropertyPreview Preview, bool Rent)
+{
+    /// <summary>
+    /// The house's BUILDING record id (for looking up its icon); empty when unknown.
+    /// </summary>
+    public string BuildingRecord { get; init; } = "";
+}
 
 /// <summary>
 /// Global multiplayer market for selling player-owned town houses directly between human factions. Sellers list a bought town house, or a house
@@ -518,7 +524,9 @@ public sealed class HouseMarket
         var position = world.Fixtures.PropertyPosition(building) ?? world.Buildings.Find(building)?.Position ?? Vector3.Zero;
         string townName = property.IsPlot && world.Buildings.FindTown(property.Town) is { } outpost ? outpost.Name : ResolveTownName(data, position);
         string sellerId = IdOf(data, seller);
-        return new Entry(building, seller.Index, sellerId, price, scope.Fingerprint, scope.Name, townName, position, scope.Preview(world), rent);
+        string buildingRecord = world.Fixtures.PropertyBuilding(building)?.BuildingId ?? world.Buildings.Find(building)?.Record ?? "";
+        return new Entry(building, seller.Index, sellerId, price, scope.Fingerprint, scope.Name, townName, position, scope.Preview(world), rent,
+            buildingRecord);
     }
 
     /// <summary>
@@ -557,7 +565,10 @@ public sealed class HouseMarket
             ? ClanMembership.FactionLabel(data, seller)
             : "";
         return new HouseMarketListing(entry.Building, entry.Name, entry.TownName, entry.SellerFaction, sellerName, entry.Position, entry.Price,
-            entry.Preview, entry.Rent);
+            entry.Preview, entry.Rent)
+        {
+            BuildingRecord = entry.BuildingRecord,
+        };
     }
 
     /// <summary>
@@ -615,8 +626,9 @@ public sealed class HouseMarket
     /// <param name="Position">The house's world position.</param>
     /// <param name="Preview">What a purchase of the house includes.</param>
     /// <param name="Rent">Whether the house is listed for rent.</param>
+    /// <param name="BuildingRecord">The house's BUILDING record id, or empty when unknown.</param>
     sealed record Entry(string Building, int SellerFaction, string SellerFactionId, long Price, ulong Scope, string Name, string TownName,
-        Vector3 Position, PropertyPreview Preview, bool Rent);
+        Vector3 Position, PropertyPreview Preview, bool Rent, string BuildingRecord);
 
     #endregion
 }

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Player;
 
@@ -179,13 +181,19 @@ sealed class StealthView(PlayerInterface player)
 
         _clanPositions.Clear();
         _clanPositionsGathered = false;
+        bool hasModTags = player.HasModNameTags;
         int n = 0;
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
-            if (!c.IsPlayer || c.Name.Length == 0 || c.Body is { Dead: true } || HiddenBySneak(c)) continue;
+            if (c.Body is { Dead: true } || HiddenBySneak(c)) continue;
+            if (!hasModTags && (!c.IsPlayer || c.Name.Length == 0)) continue;
 
             bool own = player.IsViewers(c);
-            if (!own && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || player.PlayerTagRange <= 0 || !IsDrawn(c.Id))) continue;
+            bool speaking = player.Voice.IsCharacterSpeaking(c.Id);
+            if (!hasModTags && !own && !speaking
+                && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || player.PlayerTagRange <= 0 || !IsDrawn(c.Id)))
+                continue;
+            if (hasModTags && !own && !speaking && !IsDrawn(c.Id)) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
             // (0x1406e84fa) so it stacks above the carrier's tag (anchored at the carrier's height so incapacitated/animal loads do not drop to waist height).
@@ -194,42 +202,97 @@ sealed class StealthView(PlayerInterface player)
             var feet = player.Where(anchor);
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;
             if (player.Project(TagAnchor(anchor, feet)) is not { } head) continue;
-            if (!own && !OthersTagShown(feet)) continue;
 
-            AddTag(controls, c, anchor, head, own, n++);
+            bool visible = ResolveTag(c, feet, own, out var over);
+            if (!visible)
+            {
+                if (own && c.Stealth is { } stealth && over?.Visible != false)
+                    AddSneakIconsOnly(controls, c, anchor, head, stealth, n++);
+                continue;
+            }
+            if (over?.Caption is null && c.Name.Length == 0) continue;
+
+            AddTag(controls, c, anchor, feet, head, own, over, n++);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s overhead name text is shown (with any extension override in <paramref name="over"/>); shared by
+    /// <see cref="AddNameTags"/> and <see cref="TagClearance"/> so tags and speech bubbles never drift. Another clan's character has none while
+    /// one of its players hides their name (<see cref="NameHidden"/>), as its character name would give them away.
+    /// </summary>
+    bool ResolveTag(CharacterSnapshot c, Vector3 feet, bool own, out UiNameTagOverride? over)
+    {
+        bool speaking = player.Voice.IsCharacterSpeaking(c.Id);
+        bool defaultVisible = c.IsPlayer && c.Name.Length > 0 && (own || !NameHidden(c.Faction))
+            && (speaking || (player.ShowNames && (own || player.Viewer.Mode == PlayerMode.FreeClans && player.PlayerTagRange > 0 && OthersTagShown(feet))));
+        if (!player.HasModNameTags)
+        {
+            over = null;
+            return defaultVisible;
+        }
+
+        var ctx = new UiNameTagContext(c, defaultVisible, own, player.ShowNames, defaultVisible, null, null, null, null);
+        over = player.ModNameTag(in ctx);
+        return over?.Visible ?? defaultVisible;
+    }
+
+    /// <summary>
+    /// Draws only the centred stealth and light-level icons when Show Names is off and no extension forced the name tag on or hid it.
+    /// </summary>
+    void AddSneakIconsOnly(List<UiControl> controls, CharacterSnapshot c, CharacterSnapshot anchor, Vector2 head, StealthExposure state, int n)
+    {
+        float layoutWidth = player.Width * NameTagWidth, height = TagHeight, scale = player.UiScale;
+        float icons = layoutWidth * (StealthIconShare + LightIconShare);
+        bool carried = !c.CarriedBy.IsNone && !HiddenBySneak(anchor);
+        float under = carried ? height : 0;
+        float y = head.Y - 4 * scale - height - under;
+        float stealthX = head.X - icons / 2;
+        AddSneakIconsAt(controls, c, state, n, stealthX, stealthX + layoutWidth * StealthIconShare, y);
+    }
+
+    /// <summary>
+    /// The stealth icon at <paramref name="stealthX"/> and the light-level icon at <paramref name="lightX"/>, on a tag whose top is
+    /// <paramref name="y"/>.
+    /// </summary>
+    void AddSneakIconsAt(List<UiControl> controls, CharacterSnapshot c, StealthExposure state, int n, float stealthX, float lightX, float y)
+    {
+        float layoutWidth = player.Width * NameTagWidth, height = TagHeight;
+        var stealthBox = new UiRect(stealthX, y + height * 0.09375f, layoutWidth * StealthIconShare, height * 0.84375f);
+        var lightBox = new UiRect(lightX, y, layoutWidth * LightIconShare, height);
+        AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
     }
 
     /// <summary>
     /// Lay out one visible tag and its subtitle above the carrier's tag, if any.
     /// </summary>
-    void AddTag(List<UiControl> controls, CharacterSnapshot c, CharacterSnapshot anchor, Vector2 head, bool own, int n)
+    void AddTag(List<UiControl> controls, CharacterSnapshot c, CharacterSnapshot anchor, Vector3 feet, Vector2 head, bool own,
+        UiNameTagOverride? over, int n)
     {
         float layoutWidth = player.Width * NameTagWidth, height = TagHeight, scale = player.UiScale;
         float icons = layoutWidth * (StealthIconShare + LightIconShare);
         bool carried = !c.CarriedBy.IsNone && !HiddenBySneak(anchor);
-        string name = player.ShownName(c, ShownPlace.Label), caption = c.Selected ? $"[{name}]" : name;
-        float width = player.ShowNames ? PanelWidth(caption, layoutWidth, icons) : layoutWidth;
+        string name = over?.Caption ?? player.ShownName(c, ShownPlace.Label), caption = c.Selected ? $"[{name}]" : name;
+        float width = PanelWidth(caption, layoutWidth, icons);
         float x = head.X - width / 2;
 
         // The lines stack up from the anchor: a carried character's carrier's lines and tag, then the character's lines, then its tag.
-        var lines = Subtitles(c);
-        float under = lines.Count * SubtitleHeight + (carried ? height + Subtitles(anchor).Count * SubtitleHeight : 0);
+        var lines = Subtitles(c, over);
+        float anchorLift = 0;
+        if (carried)
+        {
+            bool anchorOwn = player.IsViewers(anchor);
+            bool anchorShown = ResolveTag(anchor, feet, anchorOwn, out var anchorOver);
+            if (anchorShown) anchorLift = height + Subtitles(anchor, anchorOver).Count * SubtitleHeight;
+            else if (anchorOwn && anchor.Stealth is not null && anchorOver?.Visible != false) anchorLift = height;
+        }
+        float under = lines.Count * SubtitleHeight + anchorLift;
         float y = head.Y - 4 * scale - height - under;
-        if (player.ShowNames)
-            AddNameText(controls, c, caption, n, new UiRect(x + layoutWidth * StealthIconShare, y, width - icons, height));
+        AddNameText(controls, c, caption, n, new UiRect(x + layoutWidth * StealthIconShare, y, width - icons, height), over?.TextColour);
         for (int i = 0; i < lines.Count; i++)
             AddSubtitle(controls, lines[i], $"{n}-{i}", head.X, y + height + i * SubtitleHeight);
 
-        // Without the name the panel is the two icons side by side (FUN_1406e2fd0 sizes it to them), centred over the head.
-        float stealthX = player.ShowNames ? x : head.X - icons / 2;
-        float lightX = player.ShowNames ? x + width - layoutWidth * LightIconShare : stealthX + layoutWidth * StealthIconShare;
-        if (own && c.Stealth is { } state)
-        {
-            var stealthBox = new UiRect(stealthX, y + height * 0.09375f, layoutWidth * StealthIconShare, height * 0.84375f);
-            var lightBox = new UiRect(lightX, y, layoutWidth * LightIconShare, height);
-            AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
-        }
+        if (own && c.Stealth is { } state) AddSneakIconsAt(controls, c, state, n, x, x + width - layoutWidth * LightIconShare, y);
     }
 
     /// <summary>
@@ -254,10 +317,15 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     internal float TagClearance(CharacterSnapshot c)
     {
-        if (!player.UiVisible || !player.ShowNames || !c.IsPlayer || c.Name.Length == 0 || HiddenBySneak(c)) return 0;
-        if (!player.IsViewers(c) && (player.Viewer.Mode != PlayerMode.FreeClans || !OthersTagShown(player.Where(player.Carrier(c))))) return 0;
+        if (!player.UiVisible || c.Body is { Dead: true } || HiddenBySneak(c)) return 0;
 
-        return TagHeight + Subtitles(c).Count * SubtitleHeight;
+        bool own = player.IsViewers(c);
+        if (player.HasModNameTags && !own && !IsDrawn(c.Id)) return 0;
+
+        bool visible = ResolveTag(c, player.Where(player.Carrier(c)), own, out var over);
+        if (!visible || over?.Caption is null && c.Name.Length == 0) return 0;
+
+        return TagHeight + Subtitles(c, over).Count * SubtitleHeight;
     }
 
     /// <summary>
@@ -305,23 +373,30 @@ sealed class StealthView(PlayerInterface player)
     /// the players who play it, led by its faction in brackets when they are two or more ("[Faction] names"), then, on the one under the pointer, "[disconnected]" when none of
     /// them is connected (such a character is still in the world only until it may leave, docs/simulation.md "Logging off").
     /// </summary>
-    List<(string Text, string Colour)> Subtitles(CharacterSnapshot c)
+    List<(string Text, string Colour, float? SpeakingLevel)> Subtitles(CharacterSnapshot c, UiNameTagOverride? over = null)
     {
-        var lines = new List<(string Text, string Colour)>(2);
+        var lines = new List<(string Text, string Colour, float? SpeakingLevel)>(2);
+        if (over?.Subtitle is { } modSub)
+        {
+            string colour = over.Value.SubtitleColour is { } sc ? FormatRgb(sc) : "0.86 0.82 0.71";
+            lines.Add((modSub, colour, null));
+        }
+        if (player.Voice.IsCharacterSpeaking(c.Id))
+            lines.Add((Loc.Tr("Speaking"), "0.45 0.95 0.55", player.Voice.CharacterSpeakingLevel(c.Id)));
         if (!player.ShowNames || !c.IsPlayer) return lines;
 
         if (player.IsViewers(c))
         {
-            if (OtherSelectors.Of(player, [c.Id]) is { } selectors) lines.Add((selectors, SelectorsColour));
+            if (OtherSelectors.Of(player, [c.Id]) is { } selectors) lines.Add((selectors, SelectorsColour, null));
             return lines;
         }
 
         // The faction leads the line only for a clan of two or more players; a lone player's line is its name.
         var (names, count, connected) = FactionPlayers(c.Faction);
         string faction = player.ShownFactionName(c.Faction) ?? "";
-        if (count >= 2) lines.Add((Loc.Tr("[{1}] {2}", faction, names), SelectorsColour));
-        else if (count == 1) lines.Add((names, SelectorsColour));
-        if (!connected && c.Id == player.Session.Pointed) lines.Add(("[" + Loc.Tr("disconnected") + "]", DisconnectedColour));
+        if (count >= 2) lines.Add((Loc.Tr("[{1}] {2}", faction, names), SelectorsColour, null));
+        else if (count == 1) lines.Add((names, SelectorsColour, null));
+        if (!connected && c.Id == player.Session.Pointed) lines.Add(("[" + Loc.Tr("disconnected") + "]", DisconnectedColour, null));
 
         return lines;
     }
@@ -338,12 +413,27 @@ sealed class StealthView(PlayerInterface player)
         {
             if (seat.Seat == 0 || seat.Faction != faction) continue;
 
+            connected |= !seat.Away;
+            if (seat.HideName) continue;
+
             names ??= [];
             names.Add(seat.Name);
-            connected |= !seat.Away;
         }
 
         return (names is null ? "" : string.Join(", ", names), names?.Count ?? 0, connected);
+    }
+
+    /// <summary>
+    /// Whether a player of <paramref name="faction"/> hides their name (the admin cheat <see cref="Simulation.Factions.SeatListing.HideName"/>).
+    /// </summary>
+    bool NameHidden(int faction)
+    {
+        foreach (var seat in player.Session.CurrentSnapshot.Players)
+        {
+            if (seat.Seat != 0 && seat.Faction == faction && seat.HideName) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -377,7 +467,7 @@ sealed class StealthView(PlayerInterface player)
     /// One line under a character's tag (<see cref="Subtitles"/>), centred on <paramref name="centreX"/>, as wide as its text needs (<b>engine</b>,
     /// multiplayer).
     /// </summary>
-    void AddSubtitle(List<UiControl> controls, (string Text, string Colour) line, string key, float centreX, float top)
+    void AddSubtitle(List<UiControl> controls, (string Text, string Colour, float? SpeakingLevel) line, string key, float centreX, float top)
     {
         float width = MathF.Ceiling(TextWidth(SelectorsFont, line.Text) ?? player.Width * NameTagWidth) + 1;
         var style = new Dictionary<string, string>
@@ -387,21 +477,43 @@ sealed class StealthView(PlayerInterface player)
             ["TextShadow"] = "true",
             ["TextColour"] = line.Colour,
         };
+
+        if (line.SpeakingLevel is { } level)
+        {
+            float iconSize = MathF.Round(SubtitleHeight * 0.85f);
+            float iconGap = MathF.Max(2f, MathF.Round(SubtitleHeight * 0.22f));
+            float left = centreX - (iconSize + iconGap + width) * 0.5f;
+            var iconBox = new UiRect(left, top + (SubtitleHeight - iconSize) * 0.5f, iconSize, iconSize);
+            var iconProps = new Dictionary<string, string> { [UiPainter.SpeakerLevel] = level.ToString("0.###", CultureInfo.InvariantCulture) };
+            controls.Add(new($"nametag-voice-{key}", UiPainter.SpeakerIconType, iconBox, "", "", "", true, iconProps,
+                new Vector4(0.45f, 0.95f, 0.55f, 1f), Pickable: false));
+            controls.Add(new($"nametag-sub-{key}", "TextBox", new UiRect(left + iconSize + iconGap, top, width, SubtitleHeight),
+                line.Text, "", "", true, style, Vector4.Zero, Pickable: false));
+            return;
+        }
+
         var box = new UiRect(centreX - width / 2, top, width, SubtitleHeight);
         controls.Add(new($"nametag-sub-{key}", "TextBox", box, line.Text, "", "", true, style, Vector4.Zero, Pickable: false));
     }
 
     /// <summary>
+    /// A colour's red, green and blue, each clamped to 0..1, as the text box style's "r g b".
+    /// </summary>
+    static string FormatRgb(Vector4 c) =>
+        FormattableString.Invariant($"{Math.Clamp(c.X, 0, 1)} {Math.Clamp(c.Y, 0, 1)} {Math.Clamp(c.Z, 0, 1)}");
+
+    /// <summary>
     /// The name of a player character (<paramref name="caption"/>: in square brackets while selected) in its name tag's text box.
     /// </summary>
-    void AddNameText(List<UiControl> controls, CharacterSnapshot c, string caption, int n, UiRect box)
+    void AddNameText(List<UiControl> controls, CharacterSnapshot c, string caption, int n, UiRect box, Vector4? textColour = null)
     {
+        string colour = textColour is { } tc ? FormatRgb(tc) : c.Selected ? "1 1 1" : "0.702 0.702 0.702";
         var style = new Dictionary<string, string>
         {
             ["FontName"] = NameTagFont,
             ["TextAlign"] = "Center",
             ["TextShadow"] = "true",
-            ["TextColour"] = c.Selected ? "1 1 1" : "0.702 0.702 0.702",
+            ["TextColour"] = colour,
         };
         controls.Add(new($"nametag-{n}", "TextBox", box, caption, "", "", true, style, Vector4.Zero, Pickable: false));
     }

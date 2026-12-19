@@ -318,7 +318,7 @@ static class Program
     /// </summary>
     static int SavedQualityPreset(UserConfig config, string[] args)
     {
-        if (args.Any(a => a is "--meitou" or "--faithful")) return -1;
+        if (RunOnlySettings.SwitchesOnCommandLine(args)) return -1;
 
         int preset = Array.IndexOf(Settings.QualityTiers.PresetNames, config.GraphicsPreset);
         return preset is >= 0 and < Settings.QualityTiers.CustomPreset ? preset : -1;
@@ -392,8 +392,36 @@ static class Program
     /// </summary>
     static int RunGame(GameHost host)
     {
-        int exitCode = host.Run();
+        int exitCode;
+
+        try
+        {
+            exitCode = host.Run();
+        }
+        catch (Rendering.Gpu.Core.NoUsableGpuException e)
+        {
+            return ExplainNoGpu(host, e);
+        }
+
         return host.ReplicaEndReason is { } reason ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(3, reason) : exitCode;
+    }
+
+    /// <summary>
+    /// No GPU the game can draw on (docs/renderer-native.md "Which GPU"): every device and why it was skipped go to log.txt, and a run with the
+    /// splash (a player's) is told in a message box instead of a crash; exit code 1.
+    /// </summary>
+    static int ExplainNoGpu(GameHost host, Rendering.Gpu.Core.NoUsableGpuException e)
+    {
+        Console.Error.WriteLine($"error     {e.Message}");
+
+        if (host.Splash is { } splash)
+        {
+            splash.Dispose();
+            GameConsole.ShowErrorBox(Loc.Tr("Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's "
+                + "driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."));
+        }
+
+        return 1;
     }
 
     /// <summary>
@@ -415,7 +443,7 @@ static class Program
         world.Pitch ??= 22;
         world.Yaw ??= 35;
         using var flat = WorldFrame.LoadFlat(world, db);
-        return new GameHost(install, flat, new AssetLocator(install), world, game, config, null) { Splash = splash, DataPhase = dataPhase }.Run();
+        return RunGame(new GameHost(install, flat, new AssetLocator(install), world, game, config, null) { Splash = splash, DataPhase = dataPhase });
     }
 
     /// <summary>
@@ -573,7 +601,7 @@ static class Program
             return 1;
         }
 
-        Console.WriteLine($"continue  {newest.Name} ({newest.Source}, {newest.ModifiedUtc.ToLocalTime():g})");
+        Console.WriteLine($"continue  {newest.Folder} ({newest.Source}, {newest.ModifiedUtc.ToLocalTime():g})");
         game.Load = newest.Folder;
         return null;
     }

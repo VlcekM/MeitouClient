@@ -37,7 +37,7 @@ public static partial class FoliageGrassShaders
         layout(local_size_x = 256) in;
         struct Slot { float x0; float z0; float yMin; float yMax; uint firstBlade; uint count; uint zone; uint local; uint tie; float born; };
         struct Zone { uint patchBase; uint patchCount; };
-        struct Patch { vec4 size; vec4 colourBounds; float sway; float range; float frequency; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
+        struct Patch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
         struct Draw { uint vertexCount; uint instanceCount; uint firstVertex; uint firstInstance; };
         layout(std430, set = 0, binding = 0) readonly buffer View { vec4 planes[8]; vec2 eye; uint planeCount; uint slotCount; float pageSize; float fraction; uint prefixIndex; float motionScale; vec4 hz[6]; uvec4 hzOff[3]; vec4 appear; } view;
         layout(std430, set = 0, binding = 1) readonly buffer Slots { Slot slots[]; };
@@ -148,9 +148,11 @@ public static partial class FoliageGrassShaders
             precise float part = float(int(prefixes[at + 1u]) - first) * view.fraction;
             int shown = first + int(part);
             if (shown == 0) return;
-            // Far pages draw fewer blades, each as much wider (GrassVertex, the same rule by the blade's own distance), so the grass covers the ground as before: past
-            // 1500 units a blade is under a pixel wide, and millions of them cost their vertices, shimmered and smeared under the temporal upscalers. One in eight at least.
-            shown = max(int(float(shown) * clamp(1500.0 / max(d, 1.0), 0.125, 1.0)), 1);
+            // Pages past the layer's dense range (as far as the original reaches it at its longest grass range) draw fewer blades, each as much wider
+            // (GrassVertex, the same rule by the blade's own distance), so the grass covers the ground as before: millions of them cost their vertices,
+            // shimmered and smeared under the temporal upscalers. One in eight at least. Nearer, every blade draws, as the original draws them: from a fixed
+            // 1500 units the grass a camera looks at drew sparse and squat.
+            shown = max(int(float(shown) * clamp(pt.dense / max(d, 1.0), 0.125, 1.0)), 1);
             // A blade stands on the page; half its widest quad and its sway reach past it.
             float past = 0.5 * pt.size.y + abs(pt.sway) + 1.0;
             if (PageOccluded(vec3(slot.x0 - past, minY, slot.z0 - past), vec3(maxX + past, maxY, maxZ + past))) return;
@@ -222,7 +224,7 @@ public static partial class FoliageGrassShaders
     /// The patch table's declaration in the blade programs (set 0, binding <see cref="Binding"/>).
     /// </summary>
     const string PatchBlock = """
-        struct GrassPatch { vec4 size; vec4 colourBounds; float sway; float range; float frequency; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
+        struct GrassPatch { vec4 size; vec4 colourBounds; float sway; float range; float dense; uint flags; uint sprite; uint colourMap; uint nearDepth; uint vertexCount; };
         layout(std430, set = 0, binding = 6) readonly buffer GrassPatches { GrassPatch rows[]; } grassPatches;
 
         """;
@@ -259,7 +261,8 @@ public static partial class FoliageGrassShaders
         ["uPageSize"] = FoliageRenderer.PageSize.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
         ["uSway"] = Row("sway"),
         ["uRange"] = Row("range"),
-        ["uFrequency"] = Row("frequency"),
+        ["uFrequency"] = "2.0",
+        ["uDense"] = Row("dense"),
         ["uCross"] = Flag(FlagCross),
         ["uHasColourMap"] = Flag(FlagColourMap),
         ["uCoverage"] = Flag(FlagCoverage),
@@ -383,9 +386,13 @@ public struct GrassPatchRow
     /// </summary>
     public Vector4 Size, ColourBounds;
     /// <summary>
-    /// As <see cref="GrassPush.Sway"/>, <see cref="GrassPush.Range"/> and <see cref="GrassPush.Frequency"/>.
+    /// As <see cref="GrassPush.Sway"/> and <see cref="GrassPush.Range"/>.
     /// </summary>
-    public float Sway, Range, Frequency;
+    public float Sway, Range;
+    /// <summary>
+    /// How far every blade draws; past it the cull thins the pages and the blades widen (the sway frequency is 2, <see cref="GrassPush.Frequency"/>).
+    /// </summary>
+    public float Dense;
     /// <summary>
     /// The flags, the sprite's, colour map's and near depth's bindless indices, and the vertices per blade (12 for crossed quads, else 6).
     /// </summary>

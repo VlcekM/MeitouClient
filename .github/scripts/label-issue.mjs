@@ -1,7 +1,8 @@
 // Labels a new issue: Claude Haiku 5.5 reads the title and text, picks one area label from .github/labels.json (the ones marked `area`; an
 // issue that has one keeps it) and says whether bug, parity and multiplayer fit, then looks for an earlier issue it repeats: a shortlist
 // from the titles and opening words of the open and recently updated issues, then a verdict over their text. A repeat gets the
-// `possible duplicate` label and one comment naming the earlier issue. The issue is the one the event opened, or each of ISSUES
+// `possible duplicate` label and one comment naming the earlier issue; a repeat of an issue closed as fixed gets `possible regression` and
+// a comment naming the issue and its fix. The issue is the one the event opened, or each of ISSUES
 // (space-separated numbers, from a run by hand); DRY_RUN=true prints what would change instead. ANTHROPIC_API_KEY, GITHUB_TOKEN,
 // GITHUB_EVENT_PATH.
 import { readFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { all, api } from './github.mjs';
 const labels = JSON.parse(readFileSync(new URL('../labels.json', import.meta.url), 'utf8'));
 const areas = labels.filter((l) => l.area);
 const duplicateLabel = 'possible duplicate';
+const regressionLabel = 'possible regression';
 const dryRun = process.env.DRY_RUN === 'true';
 const client = new Anthropic();
 
@@ -86,9 +88,13 @@ async function addTopicLabels(issue) {
   return topic;
 }
 
-/** Labels the issue a possible duplicate and names the earlier issue in a comment, once. */
+/**
+ * Labels the issue a possible duplicate and names the earlier issue in a comment, once; a repeat of an issue closed as fixed is a possible
+ * regression instead, its comment naming the fix.
+ */
 async function flagDuplicate(issue) {
-  if (labelNames(issue).has(duplicateLabel)) return;
+  const has = labelNames(issue);
+  if (has.has(duplicateLabel) || has.has(regressionLabel)) return;
 
   const original = await duplicateOf(issue);
   if (!original) {
@@ -96,12 +102,22 @@ async function flagDuplicate(issue) {
     return;
   }
 
-  console.log(`#${issue.number}: possible duplicate of #${original}.`);
-  await write(`/repos/{repo}/issues/${issue.number}/labels`, { labels: [duplicateLabel] });
-  await write(`/repos/{repo}/issues/${issue.number}/comments`, { body: `Possible duplicate of #${original}.` });
+  const fixed = original.state_reason === 'completed';
+  const body = fixed ? await regressionComment(original) : `Possible duplicate of #${original.number}.`;
+  console.log(`#${issue.number}: ${body}`);
+  await write(`/repos/{repo}/issues/${issue.number}/labels`, { labels: [fixed ? regressionLabel : duplicateLabel] });
+  await write(`/repos/{repo}/issues/${issue.number}/comments`, { body });
 }
 
-/** The number of an earlier issue the issue repeats, or null: the shortlist from titles, then the verdict over their text. */
+/** The comment on a repeat of a fixed issue: the issue and the commit that closed it, when a commit did. */
+async function regressionComment(original) {
+  const events = await all(`/repos/{repo}/issues/${original.number}/timeline`);
+  const closing = events.filter((e) => e.event === 'closed' && e.commit_id).at(-1);
+  const fix = closing ? `fixed in ${closing.commit_id.slice(0, 9)}` : 'closed as fixed';
+  return `Reports the same problem as #${original.number}, ${fix}; possible regression.`;
+}
+
+/** The earlier issue the issue repeats, or null: the shortlist from titles, then the verdict over their text. */
 async function duplicateOf(issue) {
   const before = earlier.filter((e) => e.number < issue.number);
   const listed = new Map(before.map((e) => [e.number, e]));
@@ -118,7 +134,7 @@ async function duplicateOf(issue) {
   const verdict = await ask(issue, verdictSystem, compared, Verdict, 'high');
 
   // The answer comes from untrusted issue text, so only a number from the shortlist counts.
-  return candidates.includes(verdict?.duplicateOf) ? verdict.duplicateOf : null;
+  return candidates.includes(verdict?.duplicateOf) ? listed.get(verdict.duplicateOf) : null;
 }
 
 /** Every open issue and every issue updated in the last recentDays, without pull requests. */

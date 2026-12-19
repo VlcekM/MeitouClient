@@ -20,6 +20,11 @@ static class SteamMessageFraming
     public const byte More = 1;
 
     /// <summary>
+    /// The lead byte of a single-packet unreliable datagram (bypasses ordered chunk assembly).
+    /// </summary>
+    public const byte Unreliable = 2;
+
+    /// <summary>
     /// The most message bytes in a chunk; with the lead byte it is under <c>k_cbMaxSteamNetworkingSocketsMessageSizeSend</c>, 512 KiB.
     /// </summary>
     public const int MaxChunkBytes = 480 * 1024;

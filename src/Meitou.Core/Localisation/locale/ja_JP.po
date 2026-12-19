@@ -575,6 +575,9 @@ msgstr "建物、岩、キャラクターがランプの光を遮ります。レ
 msgid "Built for Meitou {1} (checked when the game starts)"
 msgstr "Meitou {1} 用（ゲーム起動時に確認）"
 
+msgid "Built for Meitou {1}"
+msgstr "Meitou {1} 用"
+
 msgid "Built in"
 msgstr "組み込み"
 
@@ -664,6 +667,9 @@ msgstr "{2} 人中 {1} 人目のキャラクターが壁の中に出現しよう
 
 msgid "Characters with the medic job will also heal downed characters of factions that are not hostile"
 msgstr "医療の仕事を持つキャラクターは、敵対していない勢力の倒れたキャラクターも治療します"
+
+msgid "Characters with the medic job will also heal downed characters of other players' factions that are not hostile"
+msgstr "医療の仕事を持つキャラクターは、他のプレイヤーの敵対していない勢力の倒れたキャラクターも治療します"
 
 msgid "Characters with the medic job will also heal non-allied characters that your characters are carrying"
 msgstr "医療の仕事を持つキャラクターは、あなたのキャラクターが運んでいる同盟以外のキャラクターも治療します"
@@ -1254,6 +1260,9 @@ msgstr "追従カメラの横位置"
 msgid "Font size"
 msgstr "フォントサイズ"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "建物や岩、幹の根元に砂や土が積もり、地面との境目がくっきりした線になりません。"
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "砂、泥、雪の上の足跡と引きずり跡。風雨で消えていきます。"
 
@@ -1428,6 +1437,21 @@ msgstr "地面の変位距離（m）"
 msgid "Ground in buried ruins"
 msgstr "埋もれた遺跡の地面"
 
+msgid "Ground normal maps"
+msgstr "地面の法線マップ"
+
+msgid "as shipped"
+msgstr "原作のまま"
+
+msgid "mirrored maps fixed"
+msgstr "反転したマップを修正"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "ゲームは、赤をテクスチャのu方向の傾きとして作られた一部の地面の法線マップ（砂のものなど）を左右反転して照らすため、砂の波紋が柔らかい染みのように見えます。Meitouは、傾きがゲームの座標系で面を成すかどうかでそのマップを見分け、赤チャンネルを反転します"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "反転している地面の法線マップを正しい向きで照らし、砂の波紋が本来の形を保つようにします。"
+
 msgid "Ground parallax"
 msgstr "地面の視差"
 
@@ -1493,6 +1517,9 @@ msgstr "運ばれている者を治療"
 
 msgid "Heal Neutrals"
 msgstr "中立を治療"
+
+msgid "Heal Players"
+msgstr "プレイヤーを治療"
 
 msgid "Healing far away"
 msgstr "遠くでの回復"
@@ -2769,8 +2796,8 @@ msgstr "レイトレースのプローブ、またはカメラ付近にトレー
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "レイトレースの太陽の影：接触部ではくっきり、距離とともに柔らかく。レイトレーシングが必要です。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。GTAO が必要です。"
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。"
 
 msgid "Reach"
 msgstr "範囲"
@@ -3871,6 +3898,42 @@ msgstr "水の透明度 x（Meitou）"
 msgid "Water contact foam, wakes and ripples"
 msgstr "水の接触泡、航跡、波紋"
 
+msgid "Water surface shadows"
+msgstr "水面の影"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "太陽と雲の影を水面、太陽のきらめき、コースティクスに落とします。"
+
+msgid "Physical water shading"
+msgstr "物理ベース水面シェーディング"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "物理的な単一散乱吸収、下向き太陽光の減衰、GGX太陽きらめき、滑らかな水際の艶を適用します。"
+
+msgid "Clouds in water reflections"
+msgstr "水面反射の雲"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "反射する空にボリュメトリック雲と天候霧を含めます。"
+
+msgid "Optical wave caustics"
+msgstr "波の光学コースティクス"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "スクロールするテクスチャの代わりに、波の曲率から水底へ太陽光を光学的に集光します。"
+
+msgid "Water algae and scum"
+msgstr "水面の藻と浮遊物"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "沼地や濁った水面に浮かぶ藻や浮遊物を照明と影付きで描画します。"
+
+msgid "Underwater view"
+msgstr "水中ビュー"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "水面下の視界をスネルの窓、全反射、水中ライトシャフト付きで描画します。"
+
 msgid "Water grid segments"
 msgstr "水のグリッド分割数"
 
@@ -4669,6 +4732,18 @@ msgstr "ゲームの血は肌に残るだけです。人を斬ったばかりの
 
 msgid "the game fixes a sheathed weapon, its scabbard and a crossbow on the back to their bone, and a backpack to the spine, so they move as one block with the hip or the back; Meitou lets them swing a little behind the body's motion (a damped spring on each hanging point, stepped in game time: at most 22 degrees for a weapon, 7 for a backpack, which never swings into the back and whose straps stay on the chest) for people near enough to see it (docs/character-renderer.md \"Gear sway\")"
 msgstr "ゲームは鞘に収めた武器、その鞘、背中のクロスボウをそれぞれのボーンに、バックパックを背骨に固定するため、それらは腰や背中と一体になって動きます。Meitou は体の動きから少し遅れて揺れるようにします（吊り下げ点ごとの減衰ばね、ゲーム時間で計算：武器は最大 22 度、バックパックは 7 度。バックパックが背中にめり込むことはなく、ストラップは胸に留まります）。見えるほど近くの人に適用されます (docs/character-renderer.md \"Gear sway\")"
+
+msgid "Full-body IK"
+msgstr "全身IK"
+
+msgid "terrain alignment"
+msgstr "地形合わせ"
+
+msgid "Adapt feet, legs, pelvis and torso procedurally to terrain slopes, stairs and floors."
+msgstr "足、脚、骨盤、胴体を地形の傾斜や階段、床に合わせてプロシージャルに調整します。"
+
+msgid "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; docs/character-renderer.md \"Full-body IK and terrain alignment\")"
+msgstr "元のゲームは地面の傾斜に関係なくアニメーションを水平に再生するため、斜面で足が沈んだり階段で浮いたりします。Meitouはあらゆるアニメーションで足、脚、骨盤、胴体、動物の体を地形の傾斜や階段、床にプロシージャルに合わせます（見た目のみ。docs/character-renderer.md \"Full-body IK and terrain alignment\"）"
 
 msgid "the game keeps everything in focus; Meitou blurs what is away from the focus as a real lens does, by the field of view, the f-number and the distance, for the free and cinematic cameras (the cinema's keys can set focus and aperture; docs/render-post.md \"Depth of field\")"
 msgstr "ゲームはすべてにピントを合わせます。Meitou は本物のレンズのように、視野角、F 値、距離に応じてピントから外れたものをぼかします。フリーカメラとシネマカメラで有効です（シネマのキーでフォーカスと絞りを設定可能。docs/render-post.md \"Depth of field\"）"
@@ -6486,6 +6561,12 @@ msgstr "運搬者が満載で運ぶ"
 msgid "Faithful, as in the game: a worker takes 5 of a full farm's, mine's or machine's output to a storage per trip. Meitou: as much as the storage has room for and the worker can carry."
 msgstr "Faithful（ゲームと同じ）：作業者は満杯になった農場・鉱山・機械の産出物を1往復につき5個ずつ倉庫へ運びます。Meitou：倉庫に入る分と作業者が持てる分だけまとめて運びます。"
 
+msgid "Workers carry what no storage takes"
+msgstr "倉庫に入らない産出物も作業者が持つ"
+
+msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
+msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。"
+
 msgid "Stats & Vitals"
 msgstr "能力値と状態"
 
@@ -7629,6 +7710,9 @@ msgstr "セーブデータ"
 msgid "Saving the game."
 msgstr "ゲームをセーブしています。"
 
+msgid "The server could not save the game."
+msgstr "サーバーはゲームをセーブできませんでした。"
+
 msgid "Server address"
 msgstr "サーバーのアドレス"
 
@@ -8532,6 +8616,9 @@ msgstr "髪の彩度"
 msgid "Hair brightness"
 msgstr "髪の明るさ"
 
+msgid "Metal shine"
+msgstr "金属の光沢"
+
 msgid "Restart"
 msgstr "再スタート"
 
@@ -8874,12 +8961,6 @@ msgstr "ドラッグして色相を調整"
 
 msgid "Server"
 msgstr "サーバー"
-
-msgid "Workers carry what no storage takes"
-msgstr "倉庫に入らない産出物も作業者が持つ"
-
-msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
-msgstr "Faithful（ゲームと同じ）：産出物を受け入れる倉庫がないと、作業者は満杯の農場・鉱山・機械の前で手を止めます。Meitou：作業者が産出物を自分で持ち、インベントリが一杯になるまで作業を続けます。"
 
 msgid "Race"
 msgstr "種族"
@@ -9707,6 +9788,9 @@ msgstr "@名前 でそのプレイヤーにメンションします(Tabで名前
 msgid "@location puts your camera's map position in the message."
 msgstr "@location はカメラのマップ上の位置をメッセージに入れます。"
 
+msgid "#text shouts your message."
+msgstr "#テキスト でメッセージを叫びます。"
+
 msgid "/players opens the list of players."
 msgstr "/players でプレイヤー一覧を開きます。"
 
@@ -9815,6 +9899,96 @@ msgstr "在庫を見る"
 
 msgid "Player shop"
 msgstr "プレイヤー店舗"
+
+msgid "PBR highlights"
+msgstr "PBR ハイライト"
+
+msgid "Light through grass"
+msgstr "草を透ける光"
+
+msgid "light passes"
+msgstr "光が透ける"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "太陽とランプのハイライトを、ゲーム自身のライティングが示す明るさにします。金属や濡れた面、光沢のある面がより強く輝きます。"
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "レイトレーシングによる草の影で、各草が日光を完全に遮るのではなく、薄い草を少し日光が透けるようにします。"
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "ゲームは太陽とランプのハイライトを、自身の拡散光が示すより約 7.75 倍弱く照らします（スペキュラー項に円周率の 3 乗の 4 分の 1 という係数が欠けています）。Meitou はこの係数を戻すため、金属や濡れた面、光沢のある面が、ほかのライティングが示すとおりの明るさで太陽とランプを受けます（docs/formats/lighting.md \"Light model\"）"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "レイトレーシングによる草の影では、草のカードはスプライトの縁で日光を完全に遮るか、まったく遮らないかのどちらかです。Meitou は影の光線が覆う範囲のうちカードのスプライトが占める割合を読み取るため、薄い草は日光を少し通し、密な茂みは影を落としたままです（docs/render-shadows.md \"Grass coverage\"）"
+
+msgid "Ground blend"
+msgstr "地面ブレンド"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "ゲームは建物や岩、幹を地面にそのまま突き刺して描き、ポリゴンが地形と接する所にくっきりした線が出る。Meitouは地面そのものの砂や土をその根元に吹き寄せ（背の高い物ほど多く、壁では最大2ユニット）、隣の地面と同じように照らす（KenshiNativeの地形ブレンド。docs/render-objects.md \"Terrain-object blend\"）"
+
+msgid "Linear lighting"
+msgstr "リニアライティング"
+
+msgid "linear"
+msgstr "リニア"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "ランプの光が太陽や空、ほかのランプと光として足し合わされ、ランプ一つだけならゲームと同じ見た目になるよう調整されます。"
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "ゲームはランプの光を、表示用にエンコードされた値のまま太陽や空の光に足すため、ランプ同士が重なる所や明るい面を照らす所では足りなくなります。Meitou はランプを光として足します。ゲームの太陽と空はそのまま保ってデコードし、ランプの光を足してから合計を再びエンコードします。各ランプの減衰は、ランプ一つだけならゲームと同じ見た目になるよう調整されています（KenshiNative の調整済みリニアルック。docs/render-lights.md \"Linear lighting\"）"
+
+msgid "Fires by day"
+msgstr "昼間の火の明かり"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "焚き火、調理場、たいまつが、夜だけでなく昼間も周囲を照らします。"
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "ゲームの焚き火、調理場、たいまつは一日中燃えていますが、周囲を照らすのは夜だけで、日没の直前に一斉に点灯します。Meitou では火が燃えている間は常に光を放ちます。電灯はこれまでどおり夜だけ点灯します（docs/render-lights.md）"
+
+msgid "Sun size x"
+msgstr "太陽の大きさ x"
+
+msgid "Sun size multiplier"
+msgstr "太陽の大きさの倍率"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "トレースした影から見た太陽の幅（実際の太陽の何倍か）。広いほど影の縁が柔らかくなり、特に遠くの物の影で目立ちます。"
+
+msgid "Volumetric haze"
+msgstr "ボリューメトリックヘイズ"
+
+msgid "flat blend"
+msgstr "フラットなブレンド"
+
+msgid "air and dust"
+msgstr "空気と塵"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "ゲームは距離に応じたランプでかすみの色を地面に重ねます。Meitou はかすみ、目の近くの薄い塵、視線に沿った空気を一つの媒質として扱い、背後のものを減衰させつつ、太陽の輝きと空の光を散乱させます。遠距離ではゲーム本来の霧の色になるため、近くの地面は本物の空気越しのように明るく柔らかくなります (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "かすみと薄い塵を空気中に広げ、近くの地面が本物の空気越しのように明るく柔らかくなります。"
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GIの反射光の強さ（1 = 物理的）"
+
+msgid "GI bounce intensity"
+msgstr "GIの反射光の強さ"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GIの反射光の彩度（1 = 表面の色）"
+
+msgid "GI bounce saturation"
+msgstr "GIの反射光の彩度"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "日光やランプに照らされた面から跳ね返る光の明るさ。"
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "跳ね返った光が、反射した面の色をどれだけ帯びるか。"
 
 msgid "Access:"
 msgstr "利用権限:"
@@ -9993,6 +10167,15 @@ msgstr "Discord の名前も GitHub アカウントもないと、このレポ�
 msgid "You have {1} mods: please check that none of them causes this before sending."
 msgstr "Mod が {1} 個あります。送信する前に、どれも原因でないことを確認してください。"
 
+msgid "Mods active"
+msgstr "Mod が有効"
+
+msgid "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending."
+msgstr "Mod が有効になっており、Mod がこのバグの原因かもしれません。送信する前に、Mod なしでも起きるか確認していただけると助かります。"
+
+msgid "Go back"
+msgstr "戻る"
+
 msgid "Attach a save ({1})"
 msgstr "セーブを添付（{1}）"
 
@@ -10035,8 +10218,1190 @@ msgstr "こちらも宣戦布告すると戦争が始まります。"
 msgid "Age"
 msgstr "年齢"
 
-msgid "A server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
+msgid "This player is carrying a Meitou weapon"
+msgstr "このプレイヤーは Meitou 武器を所持しています"
 
-msgid "While you were offline, a server admin returned your Meitou {1} to the pool: it is now {2}."
-msgstr "あなたがオフラインの間に、サーバー管理者があなたの Meitou {1} を共有プールに戻しました。現在は {2} です。"
+msgid "Waiting for coworkers"
+msgstr "同僚を待っています"
+
+msgid "Machine volume"
+msgstr "機械の音量"
+
+msgid "Volume of the working machines' hum and grinding: drills, wells, generators, wind generators, batteries, processors, stills, looms, benches and lamps (the game: 100%)."
+msgstr "稼働中の機械のうなりや研削音の音量：ドリル、井戸、発電機、風力発電機、バッテリー、加工機、蒸留器、織機、作業台、ランプ（ゲーム：100%）。"
+
+msgid "Meitou needs a graphics card with Vulkan 1.3 and found none it can use. Update your graphics card's driver; some older cards cannot run Meitou. log.txt lists each graphics device and why it was skipped."
+msgstr "Meitouには Vulkan 1.3 対応のグラフィックカードが必要ですが、使えるものが見つかりませんでした。グラフィックカードのドライバーを更新してください。古いカードでは Meitou を実行できない場合があります。log.txt に各グラフィックデバイスと、それが使われなかった理由が記録されています。"
+
+msgid "Research town buildings"
+msgstr "町の建物を研究可能に"
+
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "どの研究でも解放されないゲーム本来の建物や家具（沼地やラグーンの家、ハイヴの共同小屋、古い収納や店のカウンター、檻、松明、ティアVの防壁など）が、同じ大きさや用途のプレイヤー建物の研究で、ゲーム本来に沿った価格で解放されます。既にModが解放しているものはそのModに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
+
+msgid "Swamp High Walkway Long"
+msgstr "沼地の長い高架通路"
+
+msgid "Swamp High Walkway Support"
+msgstr "沼地の高架通路の支柱"
+
+msgid "Swamp Water Tank"
+msgstr "沼地の貯水タンク"
+
+msgid "Hive Doorway Plug {1}"
+msgstr "ハイヴの扉栓 {1}"
+
+msgid "Barrel Table {1}"
+msgstr "樽テーブル {1}"
+
+msgid "Haul to storage"
+msgstr "保管先"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: also storage allied factions marked public. Public: any storage marked public. Orders and jobs are not limited."
+msgstr "キャラクターが物をしまう・取りに行くときに自分で選ぶ保管庫。非公開：自分の勢力のものだけ。同盟：同盟勢力が公開にした保管庫も。公開：公開されたすべての保管庫。命令と仕事は制限されません。"
+
+msgid "Failed stealth KO provokes retaliation"
+msgstr "暗殺失敗時に反撃を誘発する"
+
+msgid "An awake, non-friendly NPC you fail to knock out with assassination treats you as a threat and fights back or flees. In the game, neutral NPCs that do not report crimes ignore missed attempts until their speech triggers hostility."
+msgstr "起きている非友好的なNPCへの暗殺に失敗すると、相手はあなたを脅威とみなして反撃するか逃走します。原作では、犯罪を通報しない中立NPCは会話で敵対するまで失敗した暗殺を無視します。"
+
+msgid "Hive Queens can eat"
+msgstr "ハイブクイーンが食事できるようにする"
+
+msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
+msgstr "ハイブクイーンのように空腹率を持つロボット種族が食料を食べ、保管庫から取りに行けるようにします。オフの場合、ロボット種族は一切食事しないため、捕獲または仲間にしたハイブクイーンが餓死します。"
+
+msgid "{1}% (max {2}%)"
+msgstr "{1}% (最大 {2}%)"
+
+msgid "{1} (max {2})"
+msgstr "{1} (最大 {2})"
+
+msgid "Characters per player"
+msgstr "プレイヤーごとのキャラクター数"
+
+msgid "Character and squad limits must be numbers from {1} to {2}."
+msgstr "キャラクター数と部隊の上限は {1} から {2} の数値で指定してください。"
+
+msgid "Status icons"
+msgstr "状態アイコン"
+
+msgid "Show injury cross and sleep icons on squad portraits."
+msgstr "部隊ポートレートに負傷の十字と睡眠アイコンを表示する。"
+
+msgid "Only applies to your own view; other players still see it."
+msgstr "自分の画面のみに適用されます。他のプレイヤーには通常通り表示されます。"
+
+msgid "Shop stock:"
+msgstr "店舗在庫:"
+
+msgid "On: items in this storage are available for sale through your shop counter in the same building or outpost. Off: not sold by your shop."
+msgstr "オン: この保管庫のアイテムは、同じ建物または拠点内のショップカウンターから販売できます。オフ: 店舗では販売されません。"
+
+msgid "Offer to Pick Up"
+msgstr "持ち上げを提案"
+
+msgid "Cancel Pick Up Offer"
+msgstr "持ち上げの提案をキャンセル"
+
+msgid "Pick up offer"
+msgstr "持ち上げの提案"
+
+msgid "{1} ({2}) wants to pick up {3}"
+msgstr "{1}（{2}）が{3}を持ち上げようとしています"
+
+msgid "{1} wants to pick up {2}"
+msgstr "{1}が{2}を持ち上げようとしています"
+
+msgid "Offered to pick up {1}."
+msgstr "{1}の持ち上げを提案しました。"
+
+msgid "No selected character can carry."
+msgstr "選択中のキャラクターは誰も運べません。"
+
+msgid "{1} accepted the pick-up offer."
+msgstr "{1}が持ち上げの提案を受け入れました。"
+
+msgid "{1} declined the pick-up offer."
+msgstr "{1}が持ち上げの提案を断りました。"
+
+msgid "{1} can no longer carry {2}."
+msgstr "{1}はもう{2}を運べません。"
+
+msgid "Have the carrier put this character down."
+msgstr "運んでいる者にこのキャラクターを降ろさせます。"
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Public."
+msgstr "保管先：{1}。クリックで非公開・同盟・公開を切替。"
+
+msgid "Mic muted"
+msgstr "マイクミュート"
+
+msgid "Unmute voice"
+msgstr "音声ミュート解除"
+
+msgid "Mute voice"
+msgstr "音声をミュート"
+
+msgid "{1} · voice muted"
+msgstr "{1} · 音声ミュート"
+
+msgid "voice muted"
+msgstr "音声ミュート"
+
+msgid "Voice volume"
+msgstr "ボイス音量"
+
+msgid "Microphone gain"
+msgstr "マイクゲイン"
+
+msgid "Voice threshold"
+msgstr "音声検出のしきい値"
+
+msgid "Proximity voice chat"
+msgstr "近接ボイスチャット"
+
+msgid "Talk to nearby players in multiplayer with 3D positional audio."
+msgstr "マルチプレイで近くのプレイヤーと3D立体音響で会話します。"
+
+msgid "Voice mode"
+msgstr "ボイスモード"
+
+msgid "Push to talk: transmit while the Push To Talk key is held. Voice activation: transmit automatically when you speak."
+msgstr "プッシュ・トゥ・トーク: キーを押している間だけ送信します。音声検出: 話すと自動で送信します。"
+
+msgid "Voice activation"
+msgstr "音声検出"
+
+msgid "Push to talk"
+msgstr "プッシュ・トゥ・トーク"
+
+msgid "Push To Talk"
+msgstr "プッシュ・トゥ・トーク"
+
+msgid "Toggle Voice Mute"
+msgstr "マイクミュート切替"
+
+msgid "Playback volume of other players' proximity voice chat."
+msgstr "他のプレイヤーの近接ボイスチャットの再生音量。"
+
+msgid "Input gain applied to your microphone before transmitting."
+msgstr "送信前にマイクへ適用する入力ゲイン。"
+
+msgid "Minimum loudness needed to open the microphone in Voice activation mode."
+msgstr "音声検出モードでマイクが開く最小の音量。"
+
+msgid "Input device"
+msgstr "入力デバイス"
+
+msgid "The microphone used for multiplayer proximity voice chat. Automatic: the system's default input."
+msgstr "マルチプレイの近接ボイスチャットに使うマイク。自動: システムの既定の入力。"
+
+msgid "On a server: hold to talk on proximity voice chat (Push to talk mode)."
+msgstr "サーバー上: 長押しで近接ボイスチャットに発言します（プッシュ・トゥ・トーク）。"
+
+msgid "On a server: mute or unmute your microphone for proximity voice chat."
+msgstr "サーバー上: 近接ボイスチャット用のマイクのミュートを切り替えます。"
+
+msgid "Speaking"
+msgstr "発言中"
+
+msgid "People in closed buildings"
+msgstr "閉じた建物の中の人々"
+
+msgid "Do not draw the people and items inside a building until one of your characters goes in. Faster in towns."
+msgstr "自分のキャラクターが入るまで、建物の中の人やアイテムを描画しません。町で軽くなります。"
+
+msgid "the game draws the people and the items inside a building seen from outside, where a doorway or a window shows them; Meitou leaves out those under its roof until one of your characters goes in, for a faster picture in towns; they live on as before (docs/render-objects.md)"
+msgstr "ゲームは外から見た建物の中の人やアイテムも、戸口や窓から見えれば描画します。Meitou は自分のキャラクターが入るまで、屋根の下にいるものを描画せず、町での描画を速くします。中の人々の生活はこれまでどおり続きます（docs/render-objects.md）"
+
+msgid "shown"
+msgstr "表示"
+
+msgid "hidden"
+msgstr "非表示"
+
+msgid "---Active Wars---"
+msgstr "---進行中の戦争---"
+
+msgid "---Coalition---"
+msgstr "---連合---"
+
+msgid "Accept war"
+msgstr "開戦を承諾"
+
+msgid "Active wars"
+msgstr "進行中の戦争"
+
+msgid "All permanent allies and coalition mates of both sides join by default immediately."
+msgstr "双方の恒久同盟および連合メンバーはデフォルトで即座に参戦します。"
+
+msgid "All permanent allies and coalition mates of both sides join by default. War starts when they accept."
+msgstr "双方の恒久同盟および連合メンバーはデフォルトで参戦します。相手が承諾すると開戦します。"
+
+msgid "Allies on both sides join automatically when accepted."
+msgstr "承諾すると双方の同盟が自動的に参戦します。"
+
+msgid "Approve"
+msgstr "承認"
+
+msgid "Approved reinforcement; waiting for the opposing war leader."
+msgstr "援軍を承認しました。相手側の戦争指導者の承認を待っています。"
+
+msgid "Attackers"
+msgstr "攻撃側"
+
+msgid "Attackers ({1} factions)"
+msgstr "攻撃側（{1}派閥）"
+
+msgid "Attackers ({1}):"
+msgstr "攻撃側（{1}）："
+
+msgid "Attackers:"
+msgstr "攻撃側："
+
+msgid "Attackers: {1} players"
+msgstr "攻撃側：{1}人"
+
+msgid "Bloc peace: {1}"
+msgstr "全面講和：{1}"
+
+msgid "Cannot invite {1} while they are at war with a coalition member."
+msgstr "連合メンバーと交戦中の{1}は招待できません。"
+
+msgid "Cannot join a side containing a faction you are at war with."
+msgstr "交戦中の派閥が含まれる陣営には参加できません。"
+
+msgid "Cannot join coalition {1} while at war with one of its members."
+msgstr "メンバーと交戦中のため連合「{1}」に参加できません。"
+
+msgid "Coalition"
+msgstr "連合"
+
+msgid "Coalition ({1})"
+msgstr "連合（{1}）"
+
+msgid "Coalition invitations"
+msgstr "連合への招待"
+
+msgid "Coalition invite: {1}"
+msgstr "連合招待：{1}"
+
+msgid "Coalition name..."
+msgstr "連合名..."
+
+msgid "Coalition {1} disbanded."
+msgstr "連合「{1}」は解散しました。"
+
+msgid "Coalition {1} has reached the server faction limit."
+msgstr "連合「{1}」はサーバーの派閥上限に達しています。"
+
+msgid "Coalition:"
+msgstr "連合："
+
+msgid "Coalition: {1}"
+msgstr "連合：{1}"
+
+msgid "Coalitions require the free clans mode."
+msgstr "連合はフリークランモードでのみ利用できます。"
+
+msgid "Combine forces with other factions without merging bases or treaties. Coalition mates share tactical combat, medic/rescue AI, coalition chat, and live map pins."
+msgstr "拠点や条約を統合せず他派閥と共闘します。連合メンバーは戦術戦闘、治療・救助AI、連合チャット、リアルタイムマップピンを共有します。"
+
+msgid "Controls who can see this outpost's location and shop orders in the Market tab: Private, Ally, Coalition, or Public."
+msgstr "市場タブでこの拠点の位置と店舗注文を見られる範囲を設定します：非公開、同盟、連合、公開。"
+
+msgid "Custom pins"
+msgstr "カスタムピン"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Peace needs both sides to agree."
+msgstr "この派閥に宣戦布告します（デフォルトで双方の全同盟が参戦）。和平には双方の合意が必要です。"
+
+msgid "Declare war on this faction (brings in all allies on both sides by default). Starts when they accept."
+msgstr "この派閥に宣戦布告します（デフォルトで双方の全同盟が参戦）。相手が承諾すると開始します。"
+
+msgid "Declare war on {1}"
+msgstr "{1}に宣戦布告"
+
+msgid "Declined coalition invitation to {1}."
+msgstr "連合「{1}」への招待を断りました。"
+
+msgid "Defend"
+msgstr "防衛"
+
+msgid "Defenders"
+msgstr "防衛側"
+
+msgid "Defenders ({1} factions)"
+msgstr "防衛側（{1}派閥）"
+
+msgid "Defenders ({1}):"
+msgstr "防衛側（{1}）："
+
+msgid "Defenders:"
+msgstr "防衛側："
+
+msgid "Defenders: {1} players"
+msgstr "防衛側：{1}人"
+
+msgid "Disband"
+msgstr "解散"
+
+msgid "Downed"
+msgstr "ダウン"
+
+msgid "Filters"
+msgstr "フィルター"
+
+msgid "Form a temporary coalition to fight alongside other factions."
+msgstr "他派閥と共闘するための一時的な連合を結成します。"
+
+msgid "Form coalition"
+msgstr "連合を結成"
+
+msgid "Formed coalition {1}."
+msgstr "連合「{1}」を結成しました。"
+
+msgid "Haul to storage: {1}. Click to cycle Private, Ally, Coalition, Public."
+msgstr "保管庫への運搬：{1}。クリックで非公開・同盟・連合・公開を切り替え。"
+
+msgid "In coalition"
+msgstr "連合所属"
+
+msgid "Invite this faction to join your coalition."
+msgstr "この派閥をあなたの連合に招待します。"
+
+msgid "Invite to coalition"
+msgstr "連合に招待"
+
+msgid "Invite: {1}"
+msgstr "招待：{1}"
+
+msgid "Invited {1} to coalition {2}."
+msgstr "{1}を連合「{2}」に招待しました。"
+
+msgid "Join Side A"
+msgstr "陣営Aに参戦"
+
+msgid "Join Side B"
+msgstr "陣営Bに参戦"
+
+msgid "Join a coalition to speak in Coalition chat."
+msgstr "連合チャットで発言するには連合に参加してください。"
+
+msgid "Lead"
+msgstr "代表"
+
+msgid "Leave coalition"
+msgstr "連合を脱退"
+
+msgid "Leave your coalition before declaring war on a coalition mate."
+msgstr "連合メンバーに宣戦布告する前に連合を脱退してください。"
+
+msgid "Leave your coalition before joining a war against a coalition mate."
+msgstr "連合メンバーと敵対する戦争に参加する前に連合を脱退してください。"
+
+msgid "Leave your current coalition before joining another."
+msgstr "別の連合に参加する前に現在の連合を脱退してください。"
+
+msgid "Left coalition {1}."
+msgstr "連合「{1}」を脱退しました。"
+
+msgid "Make lead"
+msgstr "代表を委譲"
+
+msgid "N-to-N wars require the free clans mode."
+msgstr "多派閥間戦争はフリークランモードでのみ利用できます。"
+
+msgid "Need medic"
+msgstr "治療要請"
+
+msgid "No active wars. Select a faction in Relations to declare war."
+msgstr "進行中の戦争はありません。関係一覧から派閥を選んで宣戦布告できます。"
+
+msgid "No coalition"
+msgstr "連合なし"
+
+msgid "Offer bloc peace"
+msgstr "全面講和を提案"
+
+msgid "Offer to end fighting in {1}."
+msgstr "{1}の停戦を提案します。"
+
+msgid "Offered {1} in {2}."
+msgstr "{2}で{1}を提案しました。"
+
+msgid "Only a faction owner or leader can manage coalitions."
+msgstr "連合を管理できるのは派閥の所有者またはリーダーのみです。"
+
+msgid "Only a war leader can offer bloc peace. Offer separate peace instead."
+msgstr "全面講和を提案できるのは戦争指導者のみです。代わりに単独講和を提案してください。"
+
+msgid "Only the coalition leader can disband the coalition."
+msgstr "連合を解散できるのは連合代表のみです。"
+
+msgid "Only the coalition leader can invite factions."
+msgstr "派閥を招待できるのは連合代表のみです。"
+
+msgid "Only the coalition leader can remove factions."
+msgstr "派閥を除名できるのは連合代表のみです。"
+
+msgid "Only the coalition leader can transfer leadership."
+msgstr "代表を委譲できるのは連合代表のみです。"
+
+msgid "Opted out of the proposed war."
+msgstr "提案された戦争への参加を辞退しました。"
+
+msgid "Other players"
+msgstr "他のプレイヤー"
+
+msgid "Own characters"
+msgstr "自分のキャラクター"
+
+msgid "Own pins"
+msgstr "自分のピン"
+
+msgid "Peace from {1}"
+msgstr "{1}からの和平提案"
+
+msgid "Peace signed: {1} has ended."
+msgstr "和平成立：{1}は終結しました。"
+
+msgid "Pin filters"
+msgstr "ピンフィルター"
+
+msgid "Pings"
+msgstr "ピン通知"
+
+msgid "Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
+msgid "Proposed War:"
+msgstr "提案中の戦争："
+
+msgid "Proposed War: {1} ({2}) vs {3} ({4})"
+msgstr "提案中の戦争：{1}（{2}）対 {3}（{4}）"
+
+msgid "Proposed war against {1} ({2} vs {3} factions). Starts when they accept."
+msgstr "{1}に戦争を提案しました（{2}対{3}派閥）。相手が承諾すると開始します。"
+
+msgid "Rally"
+msgstr "集合"
+
+msgid "Requested to join {1}. Both war leaders must approve."
+msgstr "{1}への参戦を申請しました。双方の戦争指導者の承認が必要です。"
+
+msgid "Requests to join {1} in {2}."
+msgstr "{2}の{1}への参戦を申請しています。"
+
+msgid "Send war challenge"
+msgstr "開戦提案を送る"
+
+msgid "Separate peace"
+msgstr "単独講和"
+
+msgid "Separate peace: {1}"
+msgstr "単独講和：{1}"
+
+msgid "Side A"
+msgstr "陣営A"
+
+msgid "Side A:"
+msgstr "陣営A："
+
+msgid "Side B"
+msgstr "陣営B"
+
+msgid "Side B:"
+msgstr "陣営B："
+
+msgid "Tactical pings"
+msgstr "戦術ピン"
+
+msgid "Target"
+msgstr "目標"
+
+msgid "That coalition invitation has expired."
+msgstr "その連合招待は期限切れです。"
+
+msgid "That war proposal has expired."
+msgstr "その開戦提案は期限切れです。"
+
+msgid "This boss's loot is claimed by the group that dealt over half its damage."
+msgstr "このボスの戦利品は総ダメージの半分以上を与えたグループに帰属しています。"
+
+msgid "This shop counter is not open to your faction."
+msgstr "この販売カウンターはあなたの派閥には開放されていません。"
+
+msgid "Toggle map pin categories (own, coalition, allies, other players, custom pins, pings)."
+msgstr "マップピンの表示カテゴリを切り替えます（自分、連合、同盟、他プレイヤー、カスタムピン、戦術ピン）。"
+
+msgid "Waiting for the defending war leader to accept."
+msgstr "防衛側の戦争指導者の承諾を待っています。"
+
+msgid "War challenge: {1} ({2} vs {3})"
+msgstr "開戦提案：{1}（{2}対{3}）"
+
+msgid "War has broken out: {1} ({2} factions) vs {3} ({4} factions)!"
+msgstr "戦争が勃発しました：{1}（{2}派閥）対 {3}（{4}派閥）！"
+
+msgid "War lead"
+msgstr "戦争指導者"
+
+msgid "War reinforcement: {1}"
+msgstr "援軍申請：{1}"
+
+msgid "Wars"
+msgstr "戦争"
+
+msgid "Wars ({1})"
+msgstr "戦争（{1}）"
+
+msgid "Which storage your characters pick on their own to put away or fetch items. Private: only your faction's. Ally: permanent allies' shared storage. Coalition: allies' and coalition mates' shared storage. Public: any public storage."
+msgstr "キャラクターが自動で出し入れする保管庫の範囲。非公開：自派閥のみ。同盟：恒久同盟の共有保管庫。連合：同盟と連合メンバーの共有保管庫。公開：すべての公開保管庫。"
+
+msgid "Who may trade at this shop counter and see its listings in the Market tab. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "この販売カウンターで取引し市場タブで出品を見られる対象。非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
+msgid "Who may work here, haul to and from it, and use its inventory and crafting queue. Private: only your faction. Ally: permanent allies. Coalition: allies and coalition mates. Public: everyone."
+msgstr "ここで作業・運搬し、インベントリや製作キューを使える対象。非公開：自派閥のみ。同盟：恒久同盟。連合：同盟と連合メンバー。公開：全員。"
+
+msgid "Your coalition has reached the server faction limit."
+msgstr "あなたの連合はサーバーの派閥上限に達しています。"
+
+msgid "Your faction is already in a coalition."
+msgstr "あなたの派閥はすでに連合に所属しています。"
+
+msgid "Your faction is not in a coalition."
+msgstr "あなたの派閥は連合に所属していません。"
+
+msgid "Your faction was removed from coalition {1}."
+msgstr "あなたの派閥は連合「{1}」から除名されました。"
+
+msgid "bloc peace"
+msgstr "全面講和"
+
+msgid "separate peace"
+msgstr "単独講和"
+
+msgid "{1} (from {2})"
+msgstr "{1}（{2}より）"
+
+msgid "{1} Coalition"
+msgstr "{1}連合"
+
+msgid "{1} KO"
+msgstr "{1} 気絶"
+
+msgid "{1} declined the invitation to coalition {2}."
+msgstr "{1}は連合「{2}」への招待を断りました。"
+
+msgid "{1} declined the war proposal."
+msgstr "{1}は開戦提案を断りました。"
+
+msgid "{1} declined your peace offer in {2}."
+msgstr "{1}は{2}での和平提案を断りました。"
+
+msgid "{1} declined your request to join {2}."
+msgstr "{1}は{2}への参戦申請を却下しました。"
+
+msgid "{1} factions"
+msgstr "{1}派閥"
+
+msgid "{1} factions · {2} players · Invite factions from the Relations list"
+msgstr "{1}派閥 · {2}人 · 関係一覧から派閥を招待できます"
+
+msgid "{1} invited you to join coalition {2}."
+msgstr "{1}が連合「{2}」へ招待しました。"
+
+msgid "{1} invited your faction to join their coalition."
+msgstr "{1}があなたの派閥を連合へ招待しました。"
+
+msgid "{1} is already in another coalition."
+msgstr "{1}はすでに別の連合に所属しています。"
+
+msgid "{1} is already in your coalition."
+msgstr "{1}はすでにあなたの連合に所属しています。"
+
+msgid "{1} is now the leader of coalition {2}."
+msgstr "{1}が連合「{2}」の代表になりました。"
+
+msgid "{1} is rescuing {2}."
+msgstr "{1}が{2}を救助しています。"
+
+msgid "{1} joined coalition {2}."
+msgstr "{1}が連合「{2}」に参加しました。"
+
+msgid "{1} joined {2}!"
+msgstr "{1}が{2}に参戦しました！"
+
+msgid "{1} left coalition {2}."
+msgstr "{1}が連合「{2}」を脱退しました。"
+
+msgid "{1} offered {2} in {3}. Accept or decline on the Faction tab."
+msgstr "{1}が{3}で{2}を提案しました。派閥タブで承諾または拒否できます。"
+
+msgid "{1} proposed war ({2} vs {3} factions). Accept or decline on the Faction tab."
+msgstr "{1}が戦争を提案しました（{2}対{3}派閥）。派閥タブで承諾または拒否できます。"
+
+msgid "{1} requested to join {2}."
+msgstr "{1}が{2}への参戦を申請しました。"
+
+msgid "{1} signed separate peace and exited {2}."
+msgstr "{1}が単独講和を結び、{2}から離脱しました。"
+
+msgid "{1} vs {2}"
+msgstr "{1} 対 {2}"
+
+msgid "{1} was removed from coalition {2}."
+msgstr "{1}は連合「{2}」から除名されました。"
+
+msgid "{1} withdrew its war proposal."
+msgstr "{1}は開戦提案を取り下げました。"
+
+msgid "/motd shows the server's message of the day and Clans guide."
+msgstr "/motd でサーバーのメッセージとクランガイドを再表示します。"
+
+msgid "{1} per player"
+msgstr "プレイヤーあたり {1} 人"
+
+msgid "Clans guide"
+msgstr "クランガイド"
+
+msgid "Coalitions, Wars & Pings"
+msgstr "連合・戦争・ピン"
+
+msgid "Disabled"
+msgstr "無効"
+
+msgid "Enabled"
+msgstr "有効"
+
+msgid "Factions & Character Limits"
+msgstr "勢力とキャラクター上限"
+
+msgid "Form temporary Coalitions on the Faction tab to share allies, Coalition chat, live map pins, four-tier building access, and boss loot claims without merging bases. Hold Alt and drag in the world to drop Rally, Target, Defend, or Medic pings."
+msgstr "勢力タブで一時的な連合を結成すると、拠点を統合せずに味方判定・連合チャット・マップピン・4段階の建物アクセス・ボス戦利品優先権を共有できます。ワールド上で Alt を押しながらドラッグすると集合・標的・防衛・治療ピンを送れます。"
+
+msgid "House & Inn Renting"
+msgstr "住居・宿の賃貸"
+
+msgid "Character limit"
+msgstr "キャラクター上限"
+
+msgid "Next"
+msgstr "次へ"
+
+msgid "Open war"
+msgstr "自由宣戦"
+
+msgid "Previous"
+msgstr "前へ"
+
+msgid "PvP zone"
+msgstr "PvP エリア"
+
+msgid "Renting"
+msgstr "賃貸"
+
+msgid "Server message"
+msgstr "サーバーメッセージ"
+
+msgid "Server rules"
+msgstr "サーバールール"
+
+msgid "This server has no message of the day."
+msgstr "このサーバーにはメッセージが設定されていません。"
+
+msgid "Use Left / Right arrow keys to browse slides. Type /motd in chat to reopen."
+msgstr "左右矢印キーでスライドを切り替えられます。チャットで /motd と入力すると再表示できます。"
+
+msgid "War rules"
+msgstr "戦争ルール"
+
+msgid "Welcome to Clans mode. Each player leads their own faction in a shared world, with player shops, a global market, property renting, and coalitions."
+msgstr "クランモードへようこそ。各プレイヤーが共有ワールドで独自の勢力を率い、プレイヤー店舗、世界市場、賃貸、連合を楽しめます。"
+
+msgid "Every player starts their own faction in a shared world. Your faction's character cap scales with its human players ({1} per player on this server). Owners can also delegate per-squad control to teammates from the Squads tab."
+msgstr "各プレイヤーは共有ワールドで独自の勢力を開始します。勢力のキャラクター上限は所属プレイヤー数に応じて増えます（このサーバーでは1人あたり {1}）。所有者は部隊タブから仲間に部隊操作権限を委任できます。"
+
+msgid "Clans, Roles & Invites"
+msgstr "クラン・役職・招待"
+
+msgid "Open the Clan tab to invite other players into your faction, promote leaders who can manage diplomacy and trade, or split off with selected characters to found a new clan. Right-click another player's character to trade or invite."
+msgstr "クランタブから他プレイヤーを勢力へ招待したり、外交や取引を行うリーダーを任命したり、選んだキャラクターで独立して新クランを設立できます。他プレイヤーのキャラクターを右クリックすると取引や招待が行えます。"
+
+msgid "Player Shops, Market & Buy Orders"
+msgstr "プレイヤー店舗・市場・買い注文"
+
+msgid "Build an indoor Shop Counter to sell items or post Buy Orders, link nearby storages as Shop Stock, and hang a Shop Sign outside. Open the Market tab to browse player shops, active Buy Orders, and houses for sale or rent worldwide."
+msgstr "屋内に店舗カウンターを建てて販売や買い注文を行い、近くの保管庫を店舗在庫に連携して外に看板を掲げましょう。市場タブでは世界中のプレイヤー店舗、買い注文、売買や賃貸に出された建物を検索できます。"
+
+msgid "List bought town houses or outpost plots for daily rent on the Market, giving tenants full use of doors, storages, and outpost gates. You can also set daily rent on beds and linked chests for an inn, or configure four-tier building access."
+msgstr "購入した町の家や拠点内の建物を市場で日額賃貸に出すと、借主は扉・保管庫・拠点の門を利用できます。ベッドと収納箱を連動させて宿として貸し出したり、4段階の建物アクセス権限を設定することもできます。"
+
+msgid "Direct Player Trade"
+msgstr "プレイヤー間の直接取引"
+
+msgid "Right-click another player's character and choose Trade to open a two-sided barter window. Offer Cats and items from nearby characters or drag items straight from your inventory, then both factions click Accept to settle the exchange."
+msgstr "他のプレイヤーのキャラクターを右クリックして「取引」を選ぶと、双方向の取引画面が開きます。近くのキャラクターの所持品やキャットを提示するか、インベントリから直接ドラッグし、両派閥が「承認」をクリックすると取引が成立します。"
+
+msgid "Property Transfers & Town Rules"
+msgstr "不動産譲渡と街のルール"
+
+msgid "Select any house or outpost you own and click Give to transfer or sell it directly to another clan. Servers can cap how many houses one clan may own per town, and towns can reclaim unused houses via eminent domain with compensation after the notice period."
+msgstr "所有している家や拠点を選択して「譲渡」をクリックすると、他のクランへ直接譲渡または売却できます。サーバーは1クランが街ごとに所有できる家の数を制限でき、街は予告期間の後に補償付きで使われていない家を収用することもできます。"
+
+msgid "PvP, War Declarations & Consent"
+msgstr "PvP・宣戦布告と同意"
+
+msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
+msgstr "派閥タブから他のクランに宣戦布告や和平提案を行えます。相互戦争が有効なサーバーでは双方の同意が必要で、PvPゾーンでは宣戦布告なしで自由に戦闘できます。友好プレイヤーを右クリックすると、敵対的な拉致ではなく同意のもとで担ぐ提案ができます。"
+
+msgid "Boss Loot Claims"
+msgstr "ボス戦利品の優先権"
+
+msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
+msgstr "ボスを倒すと、自分の派閥と連合の味方に一定時間の独占ルート権が与えられ、タイマーが切れるまで第三者がユニーク武器やメイトウ装備を横取りするのを防ぎます。"
+
+msgid "Chat, Channels & Proximity Voice"
+msgstr "チャット・チャンネル・近接ボイス"
+
+msgid "Switch between Global, Faction, Coalition, and Local chat, mention players with @name, or share map locations in chat. Proximity voice chat carries nearby players' voices with distance falloff; type /players to open the roster and mute anyone."
+msgstr "全体・派閥・連合・ローカルチャットを切り替え、@名前でメンションしたり、マップ上の位置をチャットで共有できます。近接ボイスチャットでは近くのプレイヤーの声が距離に応じて聞こえ、/players で一覧を開いてミュートできます。"
+
+msgid "Offline Protection & World Rules"
+msgstr "オフライン保護とワールドルール"
+
+msgid "Servers can freeze your characters while offline, block offline base raids, and open offline cages so you are never trapped while logged out. Game speed is shared by vote, and server rules can enable vendor, boss, nest, and loot respawns, per-player vendor Cats, and blueprint recovery."
+msgstr "サーバーはオフライン中のキャラクター凍結、オフライン拠点襲撃の禁止、ログアウト中の檻の開放を有効にできます。ゲーム速度は投票で共有され、商人・ボス・巣・戦利品の再出現、プレイヤー別商人キャット、設計図の回収も設定できます。"
+
+msgid "Unstuck & Clan Restart"
+msgstr "スタック解除とクラン再スタート"
+
+msgid "Type /unstuck in chat to move selected characters out of terrain or another player's walled outpost to the nearest safe walkable spot. If your clan is wiped out or you want a fresh start, use Restart Clan from the pause menu to begin anew."
+msgstr "チャットで /unstuck と入力すると、選択中のキャラクターを地形や他プレイヤーの壁内拠点から最も近い安全な歩行可能地点へ移動できます。クランが全滅した場合ややり直したい場合は、ポーズメニューの「クラン再スタート」から新しく始められます。"
+
+msgid "Invited - withdraw invite"
+msgstr "招待済み - 招待を取り下げる"
+
+msgid "Your coalition has invited this faction. Click to withdraw the invitation."
+msgstr "あなたの連合はこの派閥を招待しています。クリックすると招待を取り下げます。"
+
+msgid "Withdrew the invitation of {1} to coalition {2}."
+msgstr "{1}への連合「{2}」の招待を取り下げました。"
+
+msgid "{1} withdrew the invitation to coalition {2}."
+msgstr "{1}は連合「{2}」への招待を取り下げました。"
+
+msgid "Clans only"
+msgstr "クランのみ"
+
+msgid "Shown to every player who joins."
+msgstr "参加するすべてのプレイヤーに表示されます。"
+
+msgid "Free camera"
+msgstr "フリーカメラ"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "すべてのプレイヤーのカメラが自分のキャラクターから離れられます。オフでは管理者のカメラだけです。"
+
+msgid "Lock picking time"
+msgstr "解錠にかかる時間"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "錠の解錠と切断にかかる時間。ゲーム本来の時間に対する倍率です。"
+
+msgid "Bed healing"
+msgstr "ベッドでの回復"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "ベッドの回復ボーナスに掛ける倍率（ゲーム本来は1）。"
+
+msgid "Bedroll healing"
+msgstr "寝袋での回復"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "寝袋の回復ボーナスに掛ける倍率（ゲーム本来は1）。"
+
+msgid "Vendor respawn"
+msgstr "店主の再配置"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "店主が死亡、檻の中、または連れ去られたままゲーム内で1日経った町の店に、新しい店主が来ます。"
+
+msgid "Daily restock"
+msgstr "毎日の再入荷"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "商人は前回の再入荷後の最初の取引からゲーム内24時間後に再入荷します。"
+
+msgid "Boss respawn"
+msgstr "ボスの復活"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+
+msgid "Boss guards"
+msgstr "ボスの護衛"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "生きているユニークキャラクターの拠点の護衛が、この倍率で増えます（1: ゲームどおり）。"
+
+msgid "Boss guard respawn"
+msgstr "ボスの護衛の復活"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "ボスの護衛が定数を下回ってからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+
+msgid "Nest respawn"
+msgstr "巣の復活"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "全滅した巣は、このゲーム内時間が経つと復活します（0: なし）。"
+
+msgid "Loot respawn"
+msgstr "戦利品の再配置"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "このゲーム内時間が経つと、野営地の戦利品が再び置かれ、町の収納が補充されます（0: なし）。"
+
+msgid "Unique item respawn"
+msgstr "ユニークアイテムの再配置"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "町のアーティファクトと特別なアイテムは、このゲーム内時間が経つと元に戻されます（0: なし）。"
+
+msgid "Blueprint recovery"
+msgstr "設計図の復元"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "最後の1枚が失われた一度きりの設計図は、このゲーム内日数（1～60）が経つと戻ってきます（0: なし）。"
+
+msgid "No town takeovers"
+msgstr "町の占領なし"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "指導者に何が起きても、町の支配者が変わったり町が滅んだりしません。"
+
+msgid "No boss assassination"
+msgstr "ボスの暗殺なし"
+
+msgid "A unique character cannot be knocked out from behind or kidnapped in its sleep."
+msgstr "ユニークキャラクターは背後から気絶させることも、睡眠中に誘拐することもできません。"
+
+msgid "Bosses cannot be assassinated on this server."
+msgstr "このサーバーではボスを暗殺できません。"
+
+msgid "Release idle 1x votes"
+msgstr "放置された1x投票を解除"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "プレイヤーの1x速度への投票は、戦闘のない状態が30秒続くと取り下げられます。"
+
+msgid "No voice chat"
+msgstr "ボイスチャットなし"
+
+msgid "Turns proximity voice chat off."
+msgstr "近接ボイスチャットをオフにします。"
+
+msgid "Voice range"
+msgstr "ボイスの届く距離"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "ボイスチャットが届く距離（ワールド単位）。空欄なら「近く」チャットと同じです。"
+
+msgid "No Meitou chat highlight"
+msgstr "チャットのMeitouハイライトなし"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Meitou級の武器を持つプレイヤーをチャットで目立たせません。"
+
+msgid "No feedback saves"
+msgstr "フィードバックにセーブを付けない"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "プレイヤーのフィードバック報告に、このゲームのセーブデータは付きません。"
+
+msgid "Freeze offline clans"
+msgstr "オフラインのクランを凍結"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "オンラインのプレイヤーがいないクランは停止し、キャラクターと建物が保護されます。"
+
+msgid "No raids on offline clans"
+msgstr "オフラインのクランへの襲撃なし"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "敵対勢力の襲撃は、オンラインのプレイヤーがいないクランを狙いません。"
+
+msgid "Offline cages open"
+msgstr "オフライン時は檻を開放"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "オフラインのクランの施錠された檻は、他のプレイヤーのキャラクターを閉じ込めません。"
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "クランが宣戦なしで戦えるバイオームグループ（カンマ区切り）。空欄: Bast、off: なし。"
+
+msgid "Open war reinforcements"
+msgstr "戦争への自由な増援"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "クランは、自陣営の戦争指導者の承認だけで進行中の戦争に参加できます。"
+
+msgid "Coalition size"
+msgstr "連合の規模"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "1つの連合に入れるクランの最大数（0: 制限なし）。"
+
+msgid "Boss loot claim"
+msgstr "ボス戦利品の優先権"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "ボスの体が、最も多くダメージを与えた側だけのものになる秒数（0: オフ）。"
+
+msgid "Trader money per clan"
+msgstr "クランごとの商人の所持金"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "各クランは、商人の所持金のうち自分の取り分で取引します。"
+
+msgid "No landlords"
+msgstr "家主制度なし"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "拠点の家は売却も賃貸もされず、収用もされません。"
+
+msgid "Reclaim notice"
+msgstr "収用の予告期間"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "家が収用される、または借り手が退去するまでの予告期間（ゲーム内時間）。"
+
+msgid "Houses per town"
+msgstr "町ごとの家の数"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "1つのクランが1つの町で所有または賃借できる家の最大数（0: 制限なし）。"
+
+msgid "No player shops"
+msgstr "プレイヤーの店なし"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "他のプレイヤーの店のカウンターでの購入と注文をオフにします。"
+
+msgid "Hidden gear hides for all"
+msgstr "非表示の装備を全員に非表示"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "非表示にした装備スロットは、他のプレイヤーにも見えなくなります。"
+
+msgid "Local chat range"
+msgstr "「近く」チャットの届く距離"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "「近く」チャットのメッセージが届く距離（ワールド単位）。"
+
+msgid "Learn in place"
+msgstr "その場で習得"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "設計図と地図は置かれた場所で読まれ、次のクランのためにそのまま残ります。"
+
+msgid "A clans game cannot go back to co-op."
+msgstr "クランのゲームは協力に戻せません。"
+
+msgid "Overridden by host"
+msgstr "ホストの設定が優先"
+
+msgid "Rule"
+msgstr "ルール"
+
+msgid "Value (default {1})"
+msgstr "値（既定 {1}）"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1}は{2}から{3}までの数値です。"
+
+msgid "Servers"
+msgstr "サーバー"
+
+msgid "SERVERS"
+msgstr "サーバー"
+
+msgid "Hide full"
+msgstr "満員を非表示"
+
+msgid "Hide other builds"
+msgstr "他のビルドを非表示"
+
+msgid "Hide other versions"
+msgstr "他のバージョンを非表示"
+
+msgid "List publicly"
+msgstr "公開リストに掲載"
+
+msgid "No public servers right now."
+msgstr "現在、公開サーバーはありません。"
+
+msgid "No server matches the search and filters."
+msgstr "検索とフィルターに一致するサーバーはありません。"
+
+msgid "Reading the server list..."
+msgstr "サーバーリストを読み込み中..."
+
+msgid "Same as yours"
+msgstr "自分と同じ"
+
+msgid "Select a server to join."
+msgstr "参加するサーバーを選択してください。"
+
+msgid "Server name"
+msgstr "サーバー名"
+
+msgid "Shows this server in everyone's server browser. Your address becomes public."
+msgstr "このサーバーを全員のサーバーブラウザーに表示します。あなたのアドレスが公開されます。"
+
+msgid "The server list cannot be read: {1}"
+msgstr "サーバーリストを読み込めません: {1}"
+
+msgid "This server is not on the public server list: its UDP port {1} is not open to the internet. Forward it on your router."
+msgstr "このサーバーは公開サーバーリストに掲載されていません: UDPポート {1} がインターネットに開放されていません。ルーターでポートを開放してください。"
+
+msgid "This server is on the public server list as {1}."
+msgstr "このサーバーは {1} として公開サーバーリストに掲載されています。"
+
+msgid "Servers: {1}, players: {2}"
+msgstr "サーバー: {1}、プレイヤー: {2}"
+
+msgid "{1}'s game"
+msgstr "{1} のゲーム"
+
+msgid "This server runs another version than yours. Pick its version on the Versions page to join."
+msgstr "このサーバーはあなたとは別のバージョンで動いています。参加するには「バージョン」ページでそのバージョンを選んでください。"
+
+msgid "Join IP"
+msgstr "IPで参加"
+
+msgid "Favorites"
+msgstr "お気に入り"
+
+msgid "Favorite"
+msgstr "お気に入り登録"
+
+msgid "Pin server"
+msgstr "サーバーをピン留め"
+
+msgid "Unpin server"
+msgstr "ピン留めを解除"
+
+msgid "Remove favorite"
+msgstr "お気に入りから削除"
+
+msgid "Last joined"
+msgstr "最終参加"
+
+msgid "Just now"
+msgstr "たった今"
+
+msgid "{1}m ago"
+msgstr "{1}分前"
+
+msgid "{1}h ago"
+msgstr "{1}時間前"
+
+msgid "{1}d ago"
+msgstr "{1}日前"
+
+msgid "{1}mo ago"
+msgstr "{1}か月前"
+
+msgid "{1}y ago"
+msgstr "{1}年前"
+
+msgid "Can't build a house on another building."
+msgstr "他の建物の上に家を建てることはできません。"
+
+msgid "Only the owner of your faction can invite players."
+msgstr "プレイヤーを招待できるのは勢力のオーナーだけです。"
+
+msgid "Only the owner of your faction can kick players."
+msgstr "プレイヤーを追放できるのは勢力のオーナーだけです。"
+
+msgid "That player cannot be kicked from your faction."
+msgstr "そのプレイヤーは勢力から追放できません。"
+
+msgid "{1} was kicked from {2}."
+msgstr "{1}は{2}から追放されました。"
+
+msgid "You were kicked from {1}."
+msgstr "{1}から追放されました。"
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1}は{2,num}件の物件を持ち込みました。"
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1}は勢力の所有権を{2}に譲渡しました。"
+
+msgid "---Accept invitation---"
+msgstr "---招待を承諾---"
+
+msgid "Joining"
+msgstr "参加先"
+
+msgid "Target capacity"
+msgstr "参加先の定員"
+
+msgid "Target squads"
+msgstr "参加先の部隊数"
+
+msgid "Confirm join"
+msgstr "参加を確定"
+
+msgid "Join this faction with the picked characters."
+msgstr "選んだキャラクターと共にこの勢力へ参加します。"
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "参加先の勢力に空きがありません。キャラクターなしで参加します。"
+
+msgid "Make owner"
+msgstr "オーナーにする"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "勢力の所有権をこのプレイヤーに譲渡し、自分はリーダーになります。"
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "このプレイヤーを勢力から外し、独自のクランへ移します。"
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "この勢力に参加し、すべてのキャラクター、キャット、物件、研究を持ち込みます。"
+
+msgid "Choose which characters to bring into this faction."
+msgstr "この勢力へ連れて行くキャラクターを選びます。"
+
+msgid "Withdraw your pending invitation."
+msgstr "送信済みの招待を取り下げます。"
+
+msgid "Bar recruit respawn"
+msgstr "酒場の新兵補充"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "存続中の町で減った一般の酒場新兵部隊は、指定のゲーム内時間後に補充されます（0：なし）。"
+
+msgid "Offer to spar"
+msgstr "手合わせを申し込む"
+
+msgid "Spar until knockout"
+msgstr "気絶するまで手合わせ"
+
+msgid "{1} vs. {2}"
+msgstr "{1} 対 {2}"
+
+msgid "Disable sparring"
+msgstr "手合わせを無効化"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "異なるクランのメンバー同士の一対一の手合わせを無効にします。"

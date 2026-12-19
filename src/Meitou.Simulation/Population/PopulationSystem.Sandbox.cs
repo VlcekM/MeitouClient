@@ -186,19 +186,15 @@ public sealed partial class PopulationSystem
     {
         var current = world.Squads.Find(seat.Squad);
         bool led = current is { Independent: false, Dead: false, PlatoonId: < 0 } && current.Faction == seat.Faction.Index;
-        var room = led && HasRoom(current!)
+        int maxSize = SquadManagement.SquadSizeCap(world, _data.Bodies.MaxSquadSize);
+        var room = led && current!.Members.Count < maxSize
             ? current
-            : SquadManagement.LedSquads(world, seat.Faction).FirstOrDefault(HasRoom);
+            : SquadManagement.LedSquads(world, seat.Faction).FirstOrDefault(s => s.Members.Count < maxSize);
         var squad = room ?? NewPlayerSpawnSquad(world, at, seat);
         if (!led) seat.Squad = squad.Id;
 
         return squad;
     }
-
-    /// <summary>
-    /// Whether a player squad has room for one more member (<c>max squad size</c>).
-    /// </summary>
-    bool HasRoom(Squad squad) => squad.Members.Count < _data.Bodies.MaxSquadSize;
 
     /// <summary>
     /// A new blank squad of <paramref name="seat"/>'s faction at <paramref name="at"/>, named for it (the first seat's: for the player faction).
@@ -330,7 +326,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SpawnDebugTemplate(World world, SquadTemplate template, int faction, ulong key, Vector2 at, bool aggro)
     {
-        if (BuildOne(template, faction, _data.FactionRecord(faction), key, world.Seed, at) is not { } built) return;
+        var customizers = CustomizersOf(world);
+        var built = BuildOne(template, faction, _data.FactionRecord(faction), key, world.Seed, at, customizers: customizers, tick: world.Tick);
+        if (built is null) return;
 
         using var setup = world.BeginCharacterSetup();
         var squad = SpawnSquad(world, built with { Faction = faction }, null, 100);
@@ -345,7 +343,9 @@ public sealed partial class PopulationSystem
     void SpawnDebugTemplateForPlayer(World world, SquadTemplate template, ulong key, Vector2 at, PlayerSeat seat)
     {
         if (seat == world.Player.Seat) EnsurePlayerExists(world);
-        if (BuildOne(template, _data.PlayerFaction, _data.FactionRecord(_data.PlayerFaction), key, world.Seed, at) is not { } built) return;
+        var faction = _data.FactionRecord(_data.PlayerFaction);
+        var built = BuildOne(template, _data.PlayerFaction, faction, key, world.Seed, at, customizers: CustomizersOf(world), tick: world.Tick);
+        if (built is null) return;
 
         foreach (var member in built.Members)
             AddPlayerDebugMember(world, member.Plan.RecordId, at + member.Plan.Offset, member.Appearance, seat);

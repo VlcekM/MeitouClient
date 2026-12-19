@@ -54,6 +54,8 @@ Existing `UiRegistration` hooks (`AddCharacterPanelLines`, `AddCharacterStatus`,
 ## `IMeitouCanvas` Primitives
 
 `Plate`, `PaperCard`, `Well`, `Rule`, `Text`, `KeyValue`, `StatRow`, `Button`, `PaperButton`, `StanceToggle`, `Tick`, `Slider`, `ProgressBar`, `MedicalBar`, `BeginScrollWell` / `EndScrollWell`, `Tooltip`.
+Between `BeginScrollWell` and `EndScrollWell` (and in a dock or panel, which is clipped to its rect) a button, slider, tick or tooltip takes the
+pointer only where it is visible, inside the clip ([kit input](meitou-ui.md#surfaces)).
 
 All callbacks receive a read-only `MeitouHudContext` (`Snapshot`, `Lead`, `SelectedBuildingKey`, viewport size, scale, `Enqueue(SimCommand)`). Any throwing callback is isolated per seam via `CodeModFaults`.
 

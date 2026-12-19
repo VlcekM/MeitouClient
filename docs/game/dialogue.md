@@ -450,7 +450,10 @@ no stop, pause or AI call, so both sides keep running their AI and walking (**Ve
 **Chain** (`FUN_140684720`, **Observed**): when a bubble ends, the owner's state picks the best child of the said line with full
 speaker resolution (owner, target, interjector), copies its target to that speaker's state, and that speaker says it; a line said by
 someone else hands back to the owner's state, so the tree stays rooted at the owner. This is how two NPCs talk: the target says the
-T_TARGET lines. A non-monologue root in bubble mode (an event-1 Talk's closing line) ends after that line (root flag `+0x1e1`, `FUN_140685090`). **Verified** (base
+T_TARGET lines. The pick, a handover and the end of a chain all come once the said line's timers (**Timing** below) have run out (`FUN_140685090`
+reaches `FUN_140684720` only then, **Verified** by decompile), so the next line's conditions are read at the end of the wait: one that stopped
+holding meanwhile ends the chain (Meitou `DialogueSystem.MoveOnAfterWait`; the speaker of the said line keeps the conversation through the wait).
+A non-monologue root in bubble mode (an event-1 Talk's closing line) ends after that line (root flag `+0x1e1`, `FUN_140685090`). **Verified** (base
 data probe): every root used for events 2, 3, 13, 18 and 66, every campaign announcement and every crowd trigger is a monologue.
 **Non-monologue root outside event 1** (**Verified**, 1.0.68 decompile): `FUN_1406839a0` gives the bubble (`FUN_140683910`) only to a monologue
 root (`+0x1e1`, the DIALOGUE's `monologue`, `FUN_14067b070`) outside event 1. Any other line is said as a window line: its text into the dialogue log
@@ -530,7 +533,9 @@ and `FUN_140859680` returns before every reaction past the animal one, the TEMP_
 writes), so a character seems to keep it after a package swap. Meitou: `Perception.SightSystem` (its own system, run while the dialogue's event
 lines are on) on the turns of `BodySystem.UpdateTurn` over the senses of `AggroSystem`, the in-view flag `MedicalClock.InView`,
 `DialogueSystem.HasSightLines` (the character's dialogue set for its current role has a root for one of those events, also read by the bandit fight
-tag); the crime events in `SightCrimes`, cut in by `DialogueSystem.CutIn`. Without a sight pass (no dialogue system, or its event lines off) the
+tag); the crime events in `SightCrimes`, cut in by `DialogueSystem.CutIn`. In `FreeClans` mode, `SightSystem` also treats a human target tagged
+`TEMP_ENEMY` by the looker's squad as eligible for event 66 and ignores sensed enemies belonging only to other human factions when gating event 3,
+so neutral-faction bosses such as Cat-Lon still fire their encounter speech when provoked or visited by another clan (#2683). Without a sight pass (no dialogue system, or its event lines off) the
 arrest and crime systems keep engine fallbacks: the escapee's arrest, slave catching's escape tag and event 36, the witnesses' trespass. A fired
 event is refused while its 1.0 cooldown runs ([firing an event](#firing-an-event)). No start-of-game delay was found. **Observed** (user, vanilla): a new
 game in the Hub, the barman greets the player character only after it walks into the bar. Meitou (`SightSystem` quiet pairs): the pairs an NPC senses
@@ -598,10 +603,13 @@ the most used.
 - `repetition limit` last-use time lives on the shared line, so **the cooldown is global across characters**. It is **saved** on the CAMERA record,
   one float per used node with a limit, keyed by its string id ([save](../formats/save.md#camera-type-56-id-1051-the-world-record)), so a once-only
   line stays said across a save and a load; an import resets them ([import](../formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
-  Meitou: `Saving/LineUseSave`.
+  Meitou: `Saving/LineUseSave`; in `FreeClans` mode, line uses for clans after the first are scoped per clan (`DialogueSystem._clanLastUse`, saved
+  under `lineUses` in [Clans](../formats/save.md#clans)) so one clan cannot put boss or encounter lines on cooldown for other clans.
 - `chance permanent` rolls are per character; not written by `Character::serialise` (fcs.def's "saved forever" was not found).
 - **Locks** are per character (default the DIALOGUE's `locked`) and **saved** in the character's save record as pairs `lok0`, `lok1`, ...:
-  the string is the DIALOGUE string id, the bool of the same key "locked" (writer `FUN_140679900`, reader `FUN_14067f780`).
+  the string is the DIALOGUE string id, the bool of the same key "locked" (writer `FUN_140679900`, reader `FUN_14067f780`). In `FreeClans` mode,
+  locks for clans after the first are scoped per clan (`CharacterCold.ClanDialogueLocks`, saved under `dialogueLocks` in
+  [Clans](../formats/save.md#clans)).
 - `one at a time` (**Verified**, `FUN_140678f30`): fails while any member of the conversation owner's squad (owner included) has a live conversation, open window or bubble chain rooted at this node (`DialogueSystem.RootLive`).
 - Per-event counters and last targets are memory only.
 - The [squad memory](#squad-memory) is saved on the platoon (`FUN_140678cb0` reads `taglong`, `tagshort`, `tagtime` per index).
@@ -613,9 +621,17 @@ debug dump `FUN_140675680`). Each platoon (`+0x98`) maps a character key to an e
 else, not sight, refreshes it), long-term tags (`CharacterPerceptionTags_LongTerm`: 1 intruder, 2 lifesaver, 3 freed me, 4 stole from
 me, 5 captor, 6 friendly, 7 defeated my squad, 8 I beat his squad, 9 killed my friend, 10 I screwed him) and short-term tags
 (`CharacterPerceptionTags_ShortTerm`: 2 aggressor, 3 TEMP ALLY, 4 TEMP ENEMY, 7 criminal). Bit = 1 << tag (**Verified**, `FUN_1405e20e0`).
-- **Keys**: an NPC is its own key. All player-faction characters share **one** "player" entry for long-term tags, time and lookups
+- **Keys**: an NPC's key is its **squad**: `FUN_140671840` builds it from the character's own handle (`+0x58`) as type 1 with the
+  handle's container and container serial (its platoon) and slot and serial 0, so every write and lookup about one member of a squad
+  is about all of them (**Verified**: decompile of `FUN_140671840`, read by `FUN_140673a90` and written by `FUN_140674300`; in an
+  original-written save the `tags<i>` handles are such squad keys, full handles of player characters, or the player entry's). So a squad
+  that tags one attacker TEMP ENEMY regards the attacker's whole squad as enemies (**Observed** with the harness on the original 1.0.65,
+  #2890's save, where the wolves had fought the player character at load: the moment the pack's leader took it as its target again, its
+  sensed enemies went from 0 to all 6 wolves, while the wolves' own stayed 0). All player-faction characters share **one** "player" entry for long-term tags, time and lookups
   (`FUN_140671840`), while short-term tags are written per character (`FUN_140674300`); the squad's TEMP ALLY on any player character
-  is one bool (`memory +0x28`), which is also what a TEMP ALLY query about a player character returns.
+  is one bool (`memory +0x28`), which is also what a TEMP ALLY query about a player character returns. Meitou (`SquadMemory`) keys an
+  NPC per character, so a tag on one member covers only that member (in #2890's scene its sleeping pack stays down while the leader
+  fights), and the loader drops an original save's squad keys (no character has slot 0).
 - **Long-term write** (`FUN_140673930`, via `FUN_140673a20(self, other, tag)`): DA 19 and the end of an event-1 conversation (tag 0, so
   "met"; other events do not remember), DA 29 (5), the witness and relation deeds ([factions 3.5](factions-squads-towns.md#35-what-fires-relation-changes-observed-decompile)),
   event 13 (3 freed me, with short TEMP ALLY, unless the speaker squad holds captor: `FUN_140684990`, run before a line is chosen, only for a speaker that is awake), a cage put-in (`Task_PutInSomething`

@@ -10,6 +10,12 @@ namespace Meitou.Game.Rendering.Objects;
 static class BuildingMaterial
 {
     /// <summary>
+    /// What a spec's <c>texture map</c> naming a file the install lacks draws with: the <c>StaticObject</c> template's own diffuse unit, which the
+    /// game's loader leaves as it is (docs/formats/runtime-materials.md "Builder contract"; Black Desert City's tech tower doors).
+    /// </summary>
+    public const string MissingDiffuse = "black.dds";
+
+    /// <summary>
     /// The material of a building part's MATERIAL_SPEC record (the class summary's rules).
     /// </summary>
     public static SurfaceMaterial FromSpec(GameRecord spec)

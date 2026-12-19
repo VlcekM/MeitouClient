@@ -62,6 +62,11 @@ public sealed unsafe partial class PostProcess
     TracedAddPass? _tracedAddPass;
 
     /// <summary>
+    /// Whether the traced sun was added to the scene this frame (<see cref="RunTracedSun"/>).
+    /// </summary>
+    bool _tracedSunRan;
+
+    /// <summary>
     /// The debug view, made when first used.
     /// </summary>
     TracedDebugPass? _tracedDebugPass;
@@ -126,21 +131,23 @@ public sealed unsafe partial class PostProcess
         if (_tracedTerm is null)
         {
             // 32-bit floats: the alpha holds three packed levels (GiResolveShaders.WithAlbedo), exact up to 2^24. Live from the opaque scene,
-            // which writes it, to its last readers in FinishScene: the tiled lamp shadows and the character occlusion take it off with their light.
+            // which writes it, to its last readers: the tiled lamp shadows and the character occlusion take it off with their light, and GTAO keeps
+            // the sun out of its occlusion with it (KeepSunOutOfOcclusion).
             var desc = new TextureDesc(InternalFormat.Rgba32F, _width, _height, Use: TextureUse.Sampled | TextureUse.ColourTarget,
                 Name: "post traced sun term")
             {
-                Transient = new TransientLifetime(TransientPhase.OpaqueScene, TransientPhase.CharacterOcclusion),
+                Transient = new TransientLifetime(TransientPhase.OpaqueScene, TransientPhase.FogAndAo),
             };
             _tracedTerm = new Target2D(batch.Create(desc), TextureMinFilter.Nearest, TextureMagFilter.Nearest);
         }
         if (!TracedSun) return;
 
-        var sunPhase = TransientLifetime.Single(TransientPhase.TracedSun);
+        // The filtered mask lives on to the occlusion, which takes the sun off and puts it back with it (KeepSunOutOfOcclusion).
+        var maskLife = new TransientLifetime(TransientPhase.TracedSun, TransientPhase.FogAndAo);
         _tracedMask = Make(batch, _width, _height, InternalFormat.Rg16F, TextureMinFilter.Nearest, "post traced sun mask", storage: true,
-            transient: sunPhase);
+            transient: maskLife);
         _tracedScratch = Make(batch, _width, _height, InternalFormat.Rg16F, TextureMinFilter.Nearest, "post traced sun penumbra", storage: true,
-            transient: sunPhase);
+            transient: TransientLifetime.Single(TransientPhase.TracedSun));
     }
 
     /// <summary>
@@ -159,17 +166,27 @@ public sealed unsafe partial class PostProcess
             _tracedScratch.Texture, _width, _height);
         rays.Run(scene, targets, SharedPenumbra(), inverse, _eyeNow, toSun, pixelSlope);
 
-        var add = _tracedAddPass ??= new TracedAddPass(Gpu);
-        SetGiView(add);
-        Bind(add.P, add.Term, _tracedTerm);
-        Bind(add.P, add.Mask, _tracedMask);
-        add.P.ApplyGlobals();   // the haze's uniforms, through the frame globals
-        Draw(add.P, _sceneColour.Attachment, _sceneColour.Format, _width, _height, _width, _height, GiAddState);
+        DrawTracedSun(GiAddState);
+        _tracedSunRan = true;
 
         if (TracedDebug) DrawTracedDebug(_sceneColour);
 
         Stamp("traced sun");
         CloseSegment();
+    }
+
+    /// <summary>
+    /// The sun the rays let through (term x mask x the haze's multiplier) drawn over the scene colour with <paramref name="state"/>: added, or taken
+    /// off (<see cref="KeepSunOutOfOcclusion"/>).
+    /// </summary>
+    void DrawTracedSun(DrawState state)
+    {
+        var add = _tracedAddPass ??= new TracedAddPass(Gpu);
+        SetGiView(add);
+        Bind(add.P, add.Term, _tracedTerm);
+        Bind(add.P, add.Mask, _tracedMask);
+        add.P.ApplyGlobals();   // the haze's uniforms, through the frame globals
+        Draw(add.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, state);
     }
 
     /// <summary>

@@ -77,6 +77,7 @@ internal static class CommandGuards
         Trading.ReadBlueprint c => Own(world, seat, c.Reader) ? c : null,
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
+        SetJobHaulReach c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
         FinishCreation c => !seat.Starter.IsNone && (seat.OwnsFactionCreation && seat.Faction.InCreation || seat.CreationMembers is { Length: > 0 }) ? c : null,
         RestartClanCommand c => (c.StartId?.Length ?? 0) <= MaxKey && c.Faction == seat.Faction.Index ? c : null,
@@ -101,6 +102,10 @@ internal static class CommandGuards
         LinkInnChestCommand c => c.Chest.Length <= MaxKey && (c.Bed?.Length ?? 0) <= MaxKey ? c : null,
         RentInnUnitCommand c => c.Site.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
         EndInnLeaseCommand c => c.Site.Length <= MaxKey ? c : null,
+        SparCommand c => c.MaySend(Own(world, seat, c.From), Own(world, seat, c.Target)) ? c : null,
+        OfferPickUpCommand c => OwnList(world, seat, c.Carriers) is { } own ? c with { Carriers = own } : null,
+        AcceptPickUpOfferCommand c => Own(world, seat, c.Target) ? c : null,
+        DeclinePickUpOfferCommand c => Own(world, seat, c.Target) || Own(world, seat, c.Carrier) ? c : null,
         _ => GuardSites(world, seat, command)
     };
 
@@ -118,6 +123,7 @@ internal static class CommandGuards
         MoveCraft c => UsableSite(world, seat, c.Site) && c.Expected is not null ? c : null,
         RepeatCrafts c => UsableSite(world, seat, c.Site) ? c : null,
         SetMachinePower c => OwnSite(world, seat, c.Site) ? c : null,
+        SetStorageShopStock c => OwnSite(world, seat, c.Site) ? c : null,
         ArrangeMachine c => UsableSite(world, seat, c.Site) || c.Site == seat.OpenContainer ? c : null,
         PlaceBuildings c => c.Plans.Count <= MaxPlans && c.Plans.All(SoundPlan) ? c : null,
         MoveBuilding c => Sound(c.Position) && Sound(c.Rotation) ? c : null,
@@ -165,13 +171,13 @@ internal static class CommandGuards
     static bool OwnSite(World world, PlayerSeat seat, string site) => world.Buildings.Find(site) is { } found && found.Owner == seat.Faction.Index;
 
     /// <summary>
-    /// Whether <paramref name="site"/> is a building site of the seat's faction, one leased to it as an inn rental, or one marked for public use
-    /// (<see cref="BuildSite.PublicUse"/>): its crafting queue and inventory are usable. An active inn rental restricts access to its tenant alone.
+    /// Whether <paramref name="site"/> is a building site usable by <paramref name="seat"/>'s faction under ownership, inn rental, or
+    /// <see cref="BuildSite.UseAccess"/>. An active inn rental restricts access to its tenant alone.
     /// </summary>
     static bool UsableSite(World world, PlayerSeat seat, string site) =>
         world.Players.InnRentals.TenantOfSite(site) is >= 0 and var tenant
             ? seat.Faction.Index == tenant
-            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { PublicUse: true };
+            : OwnSite(world, seat, site) || world.Buildings.Find(site) is { } found && world.Players.MayUseSite(seat.Faction.Index, found);
 
     /// <summary>
     /// Whether a planned building has a numeric position, rotation and size.

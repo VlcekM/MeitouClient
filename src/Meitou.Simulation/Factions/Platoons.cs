@@ -337,6 +337,23 @@ public sealed class Platoon
     /// and hashed only when set.
     /// </summary>
     public int MemberCap { get; set; }
+
+    /// <summary>
+    /// The normalized look overrides behind <see cref="SpawnOverrides"/>.
+    /// </summary>
+    Population.SpawnOptions? _spawnOverrides;
+
+    /// <summary>
+    /// Optional normalized look overrides (<see cref="Population.SpawnOptions.Female"/>, <see cref="Population.SpawnOptions.AllowedRaces"/>,
+    /// <see cref="Population.SpawnOptions.RaceOverrides"/>) given to <c>PopulationSystem.SpawnPlatoon</c>, applied whenever its squad is realized
+    /// or regenerated. Saved via <see cref="Saving.ModPlatoonSave"/> and hashed only when set on a <see cref="ModSpawned"/> platoon. Null for
+    /// vanilla platoons and default mod spawns.
+    /// </summary>
+    public Population.SpawnOptions? SpawnOverrides
+    {
+        get => _spawnOverrides;
+        internal set => _spawnOverrides = value?.NormalizeLookOverrides();
+    }
     /// <summary>
     /// A free string a code mod sets to find its platoon again after a load, when platoon ids are given anew (saved as
     /// <see cref="Saving.ModPlatoonSave.TagKey"/> only when set). Shared by every mod, so one mod's tag replaces another's; <see cref="ModTags"/>
@@ -429,6 +446,10 @@ public sealed class PlatoonRegistry
     /// </summary>
     readonly SortedDictionary<int, Platoon> _platoons = [];
     /// <summary>
+    /// Cached snapshot of <see cref="_platoons"/> in id order (null when dirty after <see cref="Add"/> or <see cref="Remove(int, PlatoonGone, int)"/>).
+    /// </summary>
+    Platoon[]? _all;
+    /// <summary>
     /// The next id <see cref="NextId"/> gives.
     /// </summary>
     int _nextId;
@@ -449,7 +470,7 @@ public sealed class PlatoonRegistry
     /// <summary>
     /// The platoons in id order.
     /// </summary>
-    public IEnumerable<Platoon> All => _platoons.Values;
+    public IEnumerable<Platoon> All => _all ??= [.. _platoons.Values];
     /// <summary>
     /// The platoon with id <paramref name="id"/>; null when there is none.
     /// </summary>
@@ -477,6 +498,7 @@ public sealed class PlatoonRegistry
     public void Add(Platoon p)
     {
         _platoons[p.Id] = p;
+        _all = null;
         p.Registry = this;
         NoteLoadChange();
         if (Noting) Note(p, PlatoonEvent.Added);
@@ -494,6 +516,8 @@ public sealed class PlatoonRegistry
     public bool Remove(int id, PlatoonGone why, int by = -1)
     {
         if (!_platoons.Remove(id, out var p)) return false;
+
+        _all = null;
 
         if (Noting) Note(p, PlatoonEvent.Removed, why, by);
         return true;
@@ -670,6 +694,8 @@ public sealed class PlatoonRegistry
             h.Add(0x43617020);
             h.Add(p.MemberCap);
         }
+        if (p.ModSpawned && p.SpawnOverrides is { HasLookOverrides: true } overrides)
+            overrides.HashLookOverrides(ref h);
         if (p.ModTag.Length > 0) Items.Inventory.HashTag(ref h, p.ModTag);
         HashModHold(ref h, p);
         if (p.ModTags.Count > 0) HashModTags(ref h, p.ModTags);

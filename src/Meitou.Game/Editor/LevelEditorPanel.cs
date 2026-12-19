@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Building;
@@ -170,10 +171,17 @@ sealed class LevelEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Every BUILDING counts as available in the editor.
+    /// Every BUILDING counts as available in the editor, but the stock town buildings' copies (<see cref="StockBuildings.IsCopy"/>): the town
+    /// records they copy are listed, and a level naming a copy would name a record only Meitou makes.
     /// </summary>
     internal IReadOnlySet<string> LevelEveryBuilding() => _levelEveryBuilding ??= player.Build.Services is { } host
-        ? [.. host.Menu.Catalog.Select(b => b.Id)] : [];
+        ? [.. host.Menu.Catalog.Select(b => b.Id).Where(IsLevelBuilding)] : [];
+
+    /// <summary>
+    /// Whether the editor offers BUILDING <paramref name="id"/>: not a stock town building's copy.
+    /// </summary>
+    bool IsLevelBuilding(string id) =>
+        player.GameDb?.Invoke() is not { } db || !StockBuildings.IsCopy(db, id);
 
     /// <summary>
     /// The top bar, centred at the top of the screen as in the original (its layout puts it at the left).
@@ -349,11 +357,15 @@ sealed class LevelEditorPanel(PlayerInterface player)
             return true;
         }
         string? best = PickAddedLevelBuilding(ray, ground, terrain)?.Placement.Key;
-        // Furniture selects itself; the editor clears the house it stands in (or a player/town-built site directly).
+        // Furniture selects itself; the editor clears the house it stands in (or a player/town-built site directly). A wall's short piece,
+        // connector or wedge is cleared by itself, as the gizmo selects it.
         if (best is null && player.BuildingSelection.PickBuilding(p) is { } picked)
         {
-            if (picked.SiteId is { } siteId)
+            if (picked.SiteId is { } wallOrSite)
             {
+                string siteId = player.Build.PickPieceAt(p) is { } piece && player.Build.WallOf(piece.Site).Id == wallOrSite
+                    ? piece.Site.Id
+                    : wallOrSite;
                 if (host.ClearPlayerBuilding?.Invoke(siteId) == true)
                 {
                     if (player.BuildingSelection.Selected?.SiteId == siteId)

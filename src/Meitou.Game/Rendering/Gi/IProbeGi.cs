@@ -119,6 +119,16 @@ internal interface IProbeGi : IDisposable
     int Rays { get; set; }
 
     /// <summary>
+    /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row).
+    /// </summary>
+    float BounceIntensity { get; set; }
+
+    /// <summary>
+    /// The saturation of the rays' hit colour (the "GI bounce saturation" row).
+    /// </summary>
+    float BounceSaturation { get; set; }
+
+    /// <summary>
     /// The cloud transmission dims the sun at the probes' hits (the "GI cloud shadows" row).
     /// </summary>
     bool CloudShadows { get; set; }

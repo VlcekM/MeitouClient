@@ -14,7 +14,14 @@ public sealed record RecentServer(string Address, DateTime UsedUtc);
 public sealed class MultiplayerSettings
 {
     /// <summary>
-    /// Suspend offline factions and protect their characters and buildings.
+    /// The server rules of the Host page's Server rules list (<see cref="ServerRules"/>), by the rule's <c>meitou.server.json</c> key
+    /// (<c>vendorRespawn</c>): <c>true</c> for a switch that is on, a number or a text as typed. A rule without an entry is the server's own.
+    /// </summary>
+    public Dictionary<string, string> Rules { get; set; } = [];
+
+    /// <summary>
+    /// Suspend offline factions and protect their characters and buildings. This and the six settings after it are how older files kept
+    /// these rules: read once into <see cref="Rules"/> when the window opens (<see cref="ServerRules.AdoptOlderSettings"/>).
     /// </summary>
     public bool FreezeOffline { get; set; }
 
@@ -56,7 +63,7 @@ public sealed class MultiplayerSettings
     /// <summary>
     /// How many recent servers are kept.
     /// </summary>
-    public const int MaxRecent = 10;
+    public const int MaxRecent = 50;
 
     /// <summary>
     /// The player's name, which is the id the server knows the player by (the same name takes the same seat again); empty: <c>player-</c> and the
@@ -108,6 +115,26 @@ public sealed class MultiplayerSettings
     public int MaxPlayers { get; set; }
 
     /// <summary>
+    /// Characters each player in a faction adds to its character cap in Clans mode (<c>--characters-per-player</c>); 1 to 256 (default 10).
+    /// </summary>
+    public int CharactersPerPlayer { get; set; } = Simulation.ServerScaling.DefaultCharactersPerPlayer;
+
+    /// <summary>
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>); 1 to 256 (default 30).
+    /// </summary>
+    public int CoopFactionSize { get; set; } = Simulation.ServerScaling.DefaultCoopMaxFactionSize;
+
+    /// <summary>
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>); 1 to 256 (default 20).
+    /// </summary>
+    public int CoopSquadSize { get; set; } = Simulation.ServerScaling.DefaultCoopMaxSquadSize;
+
+    /// <summary>
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>); 1 to 256 (default 10).
+    /// </summary>
+    public int CoopMaxSquads { get; set; } = Simulation.ServerScaling.DefaultCoopMaxSquads;
+
+    /// <summary>
     /// The save the Host page had selected (its folder name); empty: a new game.
     /// </summary>
     public string Save { get; set; } = "";
@@ -118,6 +145,41 @@ public sealed class MultiplayerSettings
     public string Address { get; set; } = "";
 
     /// <summary>
+    /// Whether the hosted server asks to be on the public server list (the server's <c>--public</c>): its address becomes public.
+    /// </summary>
+    public bool ListPublicly { get; set; }
+
+    /// <summary>
+    /// The hosted server's name in the server browser (<c>--server-name</c>); empty: the player's name and "'s game".
+    /// </summary>
+    public string ServerName { get; set; } = "";
+
+    /// <summary>
+    /// Whether the Servers page leaves out servers with as many players as they seat.
+    /// </summary>
+    public bool HideFullServers { get; set; }
+
+    /// <summary>
+    /// Whether the Servers page leaves out servers of another build, which this game cannot join.
+    /// </summary>
+    public bool HideOtherBuilds { get; set; }
+
+    /// <summary>
+    /// Whether the Join page shows only favorited servers.
+    /// </summary>
+    public bool FavoritesOnly { get; set; }
+
+    /// <summary>
+    /// Addresses (<c>host:port</c>) marked as favorites in the server browser.
+    /// </summary>
+    public List<string> Favorites { get; set; } = [];
+
+    /// <summary>
+    /// Addresses (<c>host:port</c>) pinned to the top of the server browser.
+    /// </summary>
+    public List<string> Pinned { get; set; } = [];
+
+    /// <summary>
     /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
     /// </summary>
     public bool DisclaimerAccepted { get; set; }
@@ -126,6 +188,12 @@ public sealed class MultiplayerSettings
     /// Whether the player has been prompted once to replace the automatic <c>player-</c> name after opening the Multiplayer window.
     /// </summary>
     public bool NamePrompted { get; set; }
+
+    /// <summary>
+    /// Whether the player has dismissed the Clans mode onboarding guide at least once (shown automatically on first join to a Clans server, even
+    /// when the server has no MOTD).
+    /// </summary>
+    public bool ClansGuideSeen { get; set; }
 
     /// <summary>
     /// The servers joined, the newest first (at most <see cref="MaxRecent"/>).
@@ -141,4 +209,36 @@ public sealed class MultiplayerSettings
         Recent.Insert(0, new RecentServer(address, DateTime.UtcNow));
         if (Recent.Count > MaxRecent) Recent.RemoveRange(MaxRecent, Recent.Count - MaxRecent);
     }
+
+    /// <summary>
+    /// Whether <paramref name="address"/> is marked as a favorite.
+    /// </summary>
+    public bool IsFavorite(string address) => Favorites.Any(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether <paramref name="address"/> is pinned to the top of the server browser.
+    /// </summary>
+    public bool IsPinned(string address) => Pinned.Any(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Toggles <paramref name="address"/> in <see cref="Favorites"/>.
+    /// </summary>
+    public void ToggleFavorite(string address)
+    {
+        if (Favorites.RemoveAll(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) == 0) Favorites.Add(address);
+    }
+
+    /// <summary>
+    /// Toggles <paramref name="address"/> in <see cref="Pinned"/>.
+    /// </summary>
+    public void TogglePinned(string address)
+    {
+        if (Pinned.RemoveAll(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) == 0) Pinned.Add(address);
+    }
+
+    /// <summary>
+    /// When <paramref name="address"/> was last joined (UTC), or null if never joined.
+    /// </summary>
+    public DateTime? LastJoinedUtc(string address) =>
+        Recent.FirstOrDefault(r => string.Equals(r.Address, address, StringComparison.OrdinalIgnoreCase))?.UsedUtc;
 }

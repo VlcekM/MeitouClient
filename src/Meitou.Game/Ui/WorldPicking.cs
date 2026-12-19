@@ -392,9 +392,9 @@ sealed class WorldPicking(PlayerInterface player)
     #region Characters
 
     /// <summary>
-    /// The viewer's character under the pixel (capsule from the feet up, a little fatter with distance), if any; not another clan's.
+    /// The viewer's selectable character under the pixel (capsule from the feet up, a little fatter with distance), if any; not another clan's.
     /// </summary>
-    public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, player.IsViewers);
+    public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, player.MaySelect);
 
     /// <summary>
     /// A living character of anyone else's (another clan's too) under the pixel: what a right click attacks (hostility is not checked yet).
@@ -636,7 +636,7 @@ sealed class WorldPicking(PlayerInterface player)
     {
         var list = new List<CharacterId>();
         foreach (var c in player.Session.CurrentSnapshot.Characters)
-            if (player.IsViewers(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
+            if (player.MaySelect(c) && BoxedAt(c, a, b) is not null) list.Add(c.Id);
 
         return list;
     }
@@ -654,7 +654,7 @@ sealed class WorldPicking(PlayerInterface player)
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
             // not drawn: not picked, as a click needs a visible character
-            if (player.IsViewers(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
+            if (player.MaySelect(c) || player.StealthView.HiddenInWorld?.Invoke(c.Id) == true) continue;
             if (BoxedAt(c, a, b) is not { } s || Vector2.Distance(s, centre) >= bestDistance || BoxObscured(c, s)) continue;
 
             (best, bestDistance) = (c.Id, Vector2.Distance(s, centre));

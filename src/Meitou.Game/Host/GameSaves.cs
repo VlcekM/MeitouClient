@@ -47,6 +47,11 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal (string Folder, Action<Task?> Written)? FeedbackSaveRequested;
     /// <summary>
+    /// A save a server's host asked for from its host menu (<see cref="Multiplayer.ServerHostActions"/>), taken by <see cref="HandleSaves"/>: written
+    /// into Folder as any save is; Written gets the write (true once the save is on disk), or null when nothing was written.
+    /// </summary>
+    internal (string Folder, Action<Task<bool>?> Written)? HostSaveRequested;
+    /// <summary>
     /// A request to load a chosen save folder, taken by <see cref="HandleSaves"/>, with the load window's "Reset squad positions" tick.
     /// </summary>
     internal (string Folder, bool ResetSquads)? LoadRequested;
@@ -84,6 +89,11 @@ sealed class GameSaves(GameHost host)
         {
             FeedbackSaveRequested = null;
             feedback.Written(QuickSaveNow(feedback.Folder, feedback: true));
+        }
+        if (HostSaveRequested is { } hosted)
+        {
+            HostSaveRequested = null;
+            hosted.Written(QuickSaveNow(hosted.Folder));
         }
         if (LoadRequested is { } load)
         {
@@ -158,7 +168,7 @@ sealed class GameSaves(GameHost host)
     /// others find it <see cref="Busy"/>): a request is refused while one is pending rather than accepted and then dropped.
     /// </summary>
     internal bool RequestPending => QuickSaveRequested || QuickLoadRequested || _autosaveDue || SaveRequestedFolder is not null
-        || FeedbackSaveRequested is not null || LoadRequested is not null || ImportRequested is not null;
+        || FeedbackSaveRequested is not null || HostSaveRequested is not null || LoadRequested is not null || ImportRequested is not null;
 
     #endregion
 
@@ -235,11 +245,11 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Saves the world: the write (<see cref="SaveWrite"/>), or null when nothing is written (the notice says why). A <paramref name="feedback"/>
-    /// save (into a temporary folder for the feedback report) leaves the save in use alone, shows no notice, hides the players' identities
-    /// (<see cref="SaveIdentities.Hide"/>) and fails its write task.
+    /// Saves the world: the write (<see cref="SaveWrite"/>; true once the save is on disk), or null when nothing is written (the notice says why). A
+    /// <paramref name="feedback"/> save (into a temporary folder for the feedback report) leaves the save in use alone, shows no notice, hides the
+    /// players' identities (<see cref="SaveIdentities.Hide"/>) and fails its write task.
     /// </summary>
-    internal Task? QuickSaveNow(string? destination = null, bool feedback = false)
+    internal Task<bool>? QuickSaveNow(string? destination = null, bool feedback = false)
     {
         if (!SavesAvailable(out string reason))
         {
@@ -284,7 +294,9 @@ sealed class GameSaves(GameHost host)
             screenshotTask = _pendingScreenshot.Task;
         }
 
-        return SaveWrite = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
+        var write = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
+        SaveWrite = write;
+        return write;
     }
 
     /// <summary>
@@ -414,9 +426,10 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Finalizes the captured records, attaches the preview screenshot when ready, writes the save and queues its result for the frame thread.
+    /// Finalizes the captured records, attaches the preview screenshot when ready, writes the save and queues its result for the frame thread; whether
+    /// the save was written.
     /// </summary>
-    void WriteSave(PendingCapture pending, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
+    bool WriteSave(PendingCapture pending, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
     {
         try
         {
@@ -430,6 +443,7 @@ sealed class GameSaves(GameHost host)
             Console.WriteLine($"save      {folder}: captured in {captureMs:0.0} ms{(ahead ? "" : " (the base made on the spot)")}, "
                 + $"written in {written.ElapsedMilliseconds} ms");
             if (!feedback) _saveNotices.Enqueue(("Saved", false, folder));
+            return true;
         }
         catch (Exception e)
         {
@@ -437,6 +451,7 @@ sealed class GameSaves(GameHost host)
             if (feedback) throw;
 
             _saveNotices.Enqueue((Loc.Tr("Save failed: {1}", e.Message), true, null));
+            return false;
         }
     }
 
@@ -689,6 +704,24 @@ sealed class GameSaves(GameHost host)
     internal sealed record PreparedSystems(StandardSystemSet Built, PopulationData Data, NewGameSettings Difficulty);
 
     /// <summary>
+    /// Starts the weather of the world just loaded (<see cref="Rendering.Sky.WorldWeather.ForNewWorld"/>) with the regions the save holds
+    /// (docs/formats/save.md "BIOMES"), less those written with a weather that had not started yet
+    /// (<see cref="Rendering.Sky.WorldWeather.FilterFutureStartTimes"/>); a save without (an old Meitou one, an import) has the schedule rolled from
+    /// day 0.
+    /// </summary>
+    static void StartWeather(Rendering.Sky.WorldWeather weather, SaveGame save, SaveClock clock)
+    {
+        List<WeatherRegionSnapshot> savedRegions = save.Biomes is { } biomes ? SaveWeather.Read(biomes) : [];
+        var regions = Rendering.Sky.WorldWeather.FilterFutureStartTimes(savedRegions, clock.Day, clock.HourOfDay);
+        weather.ForNewWorld(regions, clock.Day, clock.HourOfDay);
+
+        if (regions.Count > 0) Console.WriteLine($"load      weather of {regions.Count} region(s) from the save");
+        if (savedRegions.Count <= regions.Count) return;
+
+        Console.WriteLine($"load      weather of {savedRegions.Count - regions.Count} region(s) started after the save's time: rolled again");
+    }
+
+    /// <summary>
     /// The worker's hand-off of the save's hour to the sky arrival (<see cref="SceneTransitions"/>).
     /// </summary>
     void ReadArrivalHour(SaveCamera saved)
@@ -792,13 +825,9 @@ sealed class GameSaves(GameHost host)
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);
         host.Session.Clock.SetTime(loaded!.Clock.Day, loaded.Clock.HourOfDay);
-        // The regions' weather the save holds (docs/formats/save.md "BIOMES"); a save without (an old Meitou one) keeps the schedule rolled from day
-        // 0.
-        if (host.ActiveWeather is { } weather && read.Result.Biomes is { } biomes && SaveWeather.Read(biomes) is { Count: > 0 } regions)
-        {
-            weather.Restore(regions, loaded.Clock.Day, loaded.Clock.HourOfDay);
-            Console.WriteLine($"load      weather of {regions.Count} region(s) from the save");
-        }
+
+        if (host.ActiveWeather is { } weather) StartWeather(weather, read.Result, loaded.Clock);
+
         host.PlayerSquad = world.Squads.Find(world.Player.Squad);
         foreach (var note in loaded.Notes) Console.WriteLine($"load      {note}");
         foreach (var problem in read.Result.Problems) Console.WriteLine($"load      save: {problem}");
@@ -1129,7 +1158,7 @@ sealed class GameSaves(GameHost host)
         {
             (data.BodyOptions.Dismemberment, data.BodyOptions.Decapitation, data.BodyOptions.AdvancedRagdolls) =
                 (gameplay.Dismemberment, host.Config.Decapitation, host.Config.AdvancedRagdolls);
-            BodyRates.Apply(host.Config, data.BodyOptions);
+            BodyRates.Apply(host.Config, data.BodyOptions, includeLimits: !host.GameOptions.Server);
         }
 
         if (host.LocalWorld is not { } world) return;   // a replica's server has the world's settings

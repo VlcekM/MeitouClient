@@ -163,4 +163,9 @@ public static class GpuChoice
 
         return $"{c.Index + 1}: {c.Name}, {c.Kind}{memory}{state}";
     }
+
+    /// <summary>
+    /// The candidate's line in log.txt: <see cref="Describe"/> under the <c>gpu</c> tag.
+    /// </summary>
+    public static string LogLine(GpuCandidate c, bool picked) => $"gpu       {Describe(c, picked)}";
 }

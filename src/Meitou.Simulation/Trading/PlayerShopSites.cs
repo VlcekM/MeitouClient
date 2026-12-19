@@ -1,0 +1,77 @@
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Items;
+
+namespace Meitou.Simulation.Trading;
+
+/// <summary>
+/// The complete, standing shop counters (<see cref="PlayerShops.CounterOf"/>) and shop-stock storages (<see cref="PlayerShops.ShopStorageOf"/>) of
+/// the human factions <see cref="Players"/>, each faction's in the order of its buildings: found in one pass over the buildings when a refresh of
+/// the towns' places starts, then read for every faction (<see cref="PlayerShops.ByBuilding"/>, <see cref="PlayerShops.InBuiltBuildings"/>).
+/// Derived, not saved or hashed.
+/// </summary>
+sealed class PlayerShopSites
+{
+    /// <summary>
+    /// The sites of a faction that is not one of <see cref="Players"/>: none.
+    /// </summary>
+    static readonly Sites NoSites = new();
+
+    /// <summary>
+    /// Each faction's shop counters and shop-stock storages, by faction.
+    /// </summary>
+    readonly Dictionary<int, Sites> _of = [];
+
+    /// <summary>
+    /// Finds the shop counters and shop-stock storages of <paramref name="players"/> in <paramref name="world"/>'s buildings.
+    /// </summary>
+    public PlayerShopSites(World world, int[] players)
+    {
+        Players = players;
+        foreach (int player in players) _of.TryAdd(player, new Sites());
+
+        foreach (var site in world.Buildings.All) Note(world, site);
+    }
+
+    /// <summary>
+    /// The human factions looked at, in the order they were given.
+    /// </summary>
+    public int[] Players { get; }
+
+    /// <summary>
+    /// The shop counters of <paramref name="player"/> (site and storage), in the order of its buildings.
+    /// </summary>
+    public List<(BuildSite Site, Inventory Storage)> CountersOf(int player) => _of.GetValueOrDefault(player, NoSites).Counters;
+
+    /// <summary>
+    /// The shop-stock storages of <paramref name="player"/> (site and storage), in the order of its buildings.
+    /// </summary>
+    public List<(BuildSite Site, Inventory Storage)> StockOf(int player) => _of.GetValueOrDefault(player, NoSites).Stock;
+
+    /// <summary>
+    /// Notes <paramref name="site"/> under its owner when it is a shop counter or a shop-stock storage (each tested on its own: a site may be
+    /// both) of a faction looked at.
+    /// </summary>
+    void Note(World world, BuildSite site)
+    {
+        if (!_of.TryGetValue(site.Owner, out var of)) return;
+
+        if (PlayerShops.CounterOf(world, site, site.Owner) is { } counter) of.Counters.Add((site, counter));
+        if (PlayerShops.ShopStorageOf(world, site, site.Owner) is { } stock) of.Stock.Add((site, stock));
+    }
+
+    /// <summary>
+    /// One faction's shop counters and shop-stock storages, each in the order of its buildings.
+    /// </summary>
+    sealed class Sites
+    {
+        /// <summary>
+        /// The shop counters: site and storage.
+        /// </summary>
+        public List<(BuildSite Site, Inventory Storage)> Counters { get; } = [];
+
+        /// <summary>
+        /// The shop-stock storages: site and storage.
+        /// </summary>
+        public List<(BuildSite Site, Inventory Storage)> Stock { get; } = [];
+    }
+}

@@ -21,12 +21,6 @@ internal sealed class NavWatershed
     const int ExpansionRounds = 8;
 
     /// <summary>
-    /// The scratch lists owned by the current tile-building thread.
-    /// </summary>
-    [ThreadStatic]
-    static NavWatershed? s_scratch;
-
-    /// <summary>
     /// Unassigned spans grouped by the level at which they become eligible for expansion.
     /// </summary>
     readonly List<RcLevelStackEntry>[] _levels = CreateLevels();
@@ -53,8 +47,15 @@ internal sealed class NavWatershed
         Span<int> regionDistance, int maxDistance, int nextId)
     {
         regionDistance.Clear();
-        var scratch = s_scratch ??= new NavWatershed();
-        return scratch.FillLevels(field, regions, distance, regionDistance, (maxDistance + 1) & ~1, nextId);
+        var scratch = NavTilePool.RentWatershed();
+        try
+        {
+            return scratch.FillLevels(field, regions, distance, regionDistance, (maxDistance + 1) & ~1, nextId);
+        }
+        finally
+        {
+            NavTilePool.ReturnWatershed(scratch);
+        }
     }
 
     /// <summary>

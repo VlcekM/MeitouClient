@@ -67,6 +67,7 @@ public static class BountySave
         int n = 0;
         foreach (var e in ledger.Entries)
         {
+            // The null key's entry (BountyLedger.NoFaction) is not written, as the original's writer skips it.
             if (!relations.Contains(e.Faction)) continue;
 
             state.Strings[$"bountyfac{n}"] = relations.Record(e.Faction).Id;

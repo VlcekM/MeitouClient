@@ -151,13 +151,18 @@ static class HudTips
         /// <summary>
         /// A stat's effective value under the multiplier terms of <paramref name="use"/>.
         /// </summary>
-        public float Eff(StatsEnumerated stat, StatUse use = StatUse.All) => Stored(stat) * Med.StatMultiplier(stat, use, Factors);
+        public float Eff(StatsEnumerated stat, StatUse use = StatUse.All) =>
+            Stored(stat) * Med.StatMultiplier(stat, use, Factors, exemptFromWear: Animal is not null);
 
         /// <summary>
         /// A stat's line: the stored value plus the gear bonus, times the stat multiplier and <paramref name="factor"/>.
         /// </summary>
         public HudStatLine Line(string label, StatsEnumerated stat, float factor = 1) =>
-            new(label, (Stored(stat) + CombatSystem.GearBonus(Cold, stat)) * Med.StatMultiplier(stat) * factor, Stored(stat)) { Stat = stat };
+            new(label, (Stored(stat) + CombatSystem.GearBonus(Cold, stat))
+                * Med.StatMultiplier(stat, exemptFromWear: Animal is not null) * factor, Stored(stat))
+            {
+                Stat = stat,
+            };
 
         /// <summary>
         /// The equipment bonus indoors: a positive bonus is dropped under an indoors penalty, then the modifier is added.
@@ -259,7 +264,7 @@ static class HudTips
     {
         int gear = (int)((p.Fighter?.AttackBonus ?? 0) + (p.Weapon?.AttackMod ?? 0));
         int change = p.Indoors(gear, p.IndoorsMod) - p.Dust;
-        return change * p.Age + p.Eff(StatsEnumerated.MeleeAttack);
+        return (change + p.Stats[StatsEnumerated.MeleeAttack]) * p.Age;
     }
 
     /// <summary>
@@ -269,7 +274,7 @@ static class HudTips
     {
         int def = (int)((p.Fighter?.DefenceBonus ?? 0) + (p.Weapon?.DefenceMod ?? 0));
         int defChange = def + (p.Inside ? p.IndoorsMod : 0) + (p.Defensive ? 20 : 0);
-        return defChange + p.Eff(StatsEnumerated.MeleeDefence);
+        return defChange + p.Stats[StatsEnumerated.MeleeDefence];
     }
 
     /// <summary>
@@ -279,7 +284,7 @@ static class HudTips
     {
         int gear = (int)(p.Fighter?.UnarmedBonus ?? 0);
         int bonus = p.Indoors(gear, p.Fighter?.FistsItem?.Stats.IndoorsMod ?? 8) - p.Dust;
-        return (0.2f + 0.8f * p.E) * (bonus + p.Eff(StatsEnumerated.MartialArts));
+        return (0.2f + 0.8f * p.E) * (bonus + p.Stats[StatsEnumerated.MartialArts]) * p.Age;
     }
 
     /// <summary>
@@ -333,14 +338,15 @@ static class HudTips
     /// </summary>
     static void AddMartialArts(in StatPanel p, List<HudStatLine> lines)
     {
-        // FUN_140884e00 and FUN_140884680: the value lerp(e, 0.2, 1) x (bonus + skill), the change the bonus less 0.8 (1 - e) x skill. The bonus
-        // (FUN_140884580) takes the weapon's indoors field like Attack's (the fists item's: 8), while the row shows a flat +8 in any building.
+        // FUN_140884e00 and FUN_140884680: raw martial arts (+0x10c, no injury multiplier), value lerp(e, 0.2, 1) x (bonus + skill) x age, change
+        // the bonus less 0.8 (1 - e) x skill. The bonus (FUN_140884580) takes the weapon's indoors field like Attack's (the fists item's: 8), while
+        // the row shows a flat +8 in any building.
         float e = p.E;
-        float ma = p.Eff(StatsEnumerated.MartialArts);
+        float ma = p.Stats[StatsEnumerated.MartialArts];
         int gear = (int)(p.Fighter?.UnarmedBonus ?? 0);
         int bonus = p.Indoors(gear, p.Fighter?.FistsItem?.Stats.IndoorsMod ?? 8) - p.Dust;
         int encumbrance = (int)-(0.8f * (1 - e) * ma);
-        int value = (int)((0.2f + 0.8f * e) * (bonus + ma)), change = bonus + encumbrance;
+        int value = (int)((0.2f + 0.8f * e) * (bonus + ma) * p.Age), change = bonus + encumbrance;
 
         // The original labels the encumbrance row of this tooltip "Strength XP:".
         var tip = new List<(string, string)>
@@ -360,11 +366,11 @@ static class HudTips
     /// </summary>
     static void AddAttackAndDefense(in StatPanel p, List<HudStatLine> lines)
     {
-        // FUN_1408844c0 / FUN_140884e80: the equipment bonus (indoors with the weapon's indoors modifier) less the dust penalty, then the
-        // effective skill, times the age; the change is the bonus. An animal always shows Attack, and no Defense.
+        // FUN_1408844c0 / FUN_140884e80: the equipment bonus (indoors with the weapon's indoors modifier) less the dust penalty, plus raw melee
+        // attack (+0x120, no injury multiplier), times the age; the change is the bonus. An animal always shows Attack, and no Defense.
         int gear = (int)((p.Fighter?.AttackBonus ?? 0) + (p.Weapon?.AttackMod ?? 0));
         int change = p.Indoors(gear, p.IndoorsMod) - p.Dust;
-        int value = (int)(change * p.Age + p.Eff(StatsEnumerated.MeleeAttack));
+        int value = (int)((change + p.Stats[StatsEnumerated.MeleeAttack]) * p.Age);
         lines.Add(new HudStatLine("Attack:", value, value - change)
         {
             Stat = StatsEnumerated.MeleeAttack,
@@ -384,11 +390,11 @@ static class HudTips
     /// </summary>
     static void AddDefense(in StatPanel p, List<HudStatLine> lines)
     {
-        // FUN_140884710 / FUN_140884f50: the defence bonus (+ the indoors modifier inside), +20 in defensive mode, then the effective skill
-        // on top.
+        // FUN_140884710 / FUN_140884f50: the defence bonus (+ the indoors modifier inside), +20 in defensive mode, plus raw melee defence (+0x124,
+        // no injury multiplier or age scale).
         int def = (int)((p.Fighter?.DefenceBonus ?? 0) + (p.Weapon?.DefenceMod ?? 0));
         int defChange = def + (p.Inside ? p.IndoorsMod : 0) + (p.Defensive ? 20 : 0);
-        int defValue = (int)(defChange + p.Eff(StatsEnumerated.MeleeDefence));
+        int defValue = (int)(defChange + p.Stats[StatsEnumerated.MeleeDefence]);
         var defTip = new List<(string, string)> { (Loc.Tr("Total equipment bonuses:"), Signed(def)) };
         if (p.Defensive) defTip.Add((Loc.Tr("Defensive combat mode:"), Good + "+20"));
         defTip.Add((Loc.Tr("Weapon indoors penalty:"), p.InBuilding ? Signed(p.IndoorsMod) : None));
@@ -603,8 +609,9 @@ static class HudTips
         if (hc is { } m) result[StatsEnumerated.MartialArts] = [new("Affects damage", Int(m.UnarmedDamage))];
         if (constants is not null)
         {
+            // FUN_140889990 reads raw CharStats +0x98 (no injury multiplier), matching Task_FirstAid.
             result[StatsEnumerated.Medic] =
-            [new("First aid skills:", Loc.Tr("{1,num,p=2}x", Lerp(Eff(StatsEnumerated.Medic) * 0.01f, 1, 15) * constants.MedicSpeedMult)),];
+            [new("First aid skills:", Loc.Tr("{1,num,p=2}x", Lerp(stats[StatsEnumerated.Medic] * 0.01f, 1, 15) * constants.MedicSpeedMult)),];
         }
         result[StatsEnumerated.Turrets] = [new("Accuracy:", Aim(StatsEnumerated.Turrets)), new("Rate of fire:", Aim(StatsEnumerated.Turrets))];
         result[StatsEnumerated.Crossbows] = [new("Accuracy:", Aim(StatsEnumerated.Crossbows)), new("Rate of fire:", Aim(StatsEnumerated.Crossbows))];

@@ -36,6 +36,12 @@ public sealed record ServerScaling
     public bool LimitBuildingMoves { get; init; }
 
     /// <summary>
+    /// Equipment slot visibility toggles (<see cref="Items.SetSlotHidden"/>) hide gear only for the owning faction's own view, while other players
+    /// see the worn gear normally (on by default on a server, off with <c>--shared-hidden-slots</c>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; init; } = true;
+
+    /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
     /// </summary>
     public bool LearnInPlace { get; init; }
@@ -76,6 +82,23 @@ public sealed record ServerScaling
     public const float MaxBossRespawnHours = 2400;
 
     /// <summary>
+    /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
+    /// brought to its template's most members times this; 1, the default: as in the game. From 1 to <see cref="MaxBossGuardFactor"/>.
+    /// </summary>
+    public float BossGuardFactor { get; init; } = 1;
+
+    /// <summary>
+    /// The most <see cref="BossGuardFactor"/> may be (engine choice).
+    /// </summary>
+    public const float MaxBossGuardFactor = 10;
+
+    /// <summary>
+    /// Boosted guards under their size for this many game hours are made again up to it (<c>--boss-guard-respawn</c>; docs/simulation.md "Boss
+    /// guards"); 0, the default: never, the boost is given once. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BossGuardRespawnHours { get; init; }
+
+    /// <summary>
     /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
     /// default: never, as in the game. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>
@@ -94,6 +117,13 @@ public sealed record ServerScaling
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
     public float UniqueRespawnHours { get; init; }
+
+    /// <summary>
+    /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"); 0, the default: never, as in the game. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BarRecruitRespawnHours { get; init; }
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
@@ -120,10 +150,36 @@ public sealed record ServerScaling
     public bool NoTakeovers { get; init; }
 
     /// <summary>
+    /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
+    /// the chance against a unique character no player plays is 0, and the pointer says why.
+    /// </summary>
+    public bool NoBossAssassination { get; init; }
+
+    /// <summary>
     /// The server sends no feedback saves (<c>--no-feedback-saves</c>; docs/feedback.md "Multiplayer"): a player's feedback report goes without the
     /// world, and the form says so before sending.
     /// </summary>
     public bool NoFeedbackSaves { get; init; }
+
+    /// <summary>
+    /// Proximity voice chat is enabled on this server (on by default, off with <c>--no-voice</c>; docs/replication.md "Proximity voice chat").
+    /// </summary>
+    public bool VoiceChat { get; init; } = true;
+
+    /// <summary>
+    /// Default proximity voice falloff radius in world units (<c>--voice-radius</c>): matches Local chat (<see cref="Data.World.KenshiCamera.LeashRadius"/>).
+    /// </summary>
+    public const float DefaultVoiceRadius = Data.World.KenshiCamera.LeashRadius;
+
+    /// <summary>
+    /// Bounds of <see cref="VoiceRadius"/> in world units (matching <c>--chat-local-radius</c>).
+    /// </summary>
+    public const float MinVoiceRadius = 1, MaxVoiceRadius = Replication.Hub.HubSettings.MostChatLocalRadius;
+
+    /// <summary>
+    /// How far proximity voice chat carries from the speaker, in world units (<c>--voice-radius</c>; default <see cref="DefaultVoiceRadius"/>).
+    /// </summary>
+    public float VoiceRadius { get; init; } = DefaultVoiceRadius;
 
     /// <summary>
     /// No landlords (<c>--no-landlords</c>; docs/simulation.md "Eminent domain"): no house of an outpost is a property of its own (sold, given or
@@ -131,13 +187,6 @@ public sealed record ServerScaling
     /// default.
     /// </summary>
     public bool NoLandlords { get; init; }
-
-    /// <summary>
-    /// No Meitou limit (<c>--no-meitou-limit</c>; docs/simulation.md "Meitou limit"): Meitou-grade weapons of one kind may exist more than once, as in
-    /// the game. Off by default: a Meitou-grade weapon the world makes while another of its kind exists is made an Edge Type 3
-    /// (<see cref="Trading.MeitouLimit"/>).
-    /// </summary>
-    public bool NoMeitouLimit { get; init; }
 
     /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); 0, the
@@ -166,6 +215,22 @@ public sealed record ServerScaling
     /// The range <see cref="InteractionTime"/> is taken from (engine choice).
     /// </summary>
     public const float MinInteractionTime = 0.01f, MaxInteractionTime = 100;
+
+    /// <summary>
+    /// What a bed's healing bonus is multiplied by in a raised bed (a BF_BED lain in with <c>sleepinbed</c>: Bed, Old Bed; <c>--bed-heal-rate</c>;
+    /// docs/game/character-stats.md "Beds"). From <see cref="MinBedHealRate"/> to <see cref="MaxBedHealRate"/>; 2 by default (engine choice).
+    /// </summary>
+    public float BedHealRate { get; init; } = 2;
+
+    /// <summary>
+    /// The same in a bedroll (a BF_BED lain in with <c>sleeponfloor</c>: Camp Bed, Fish Bed; <c>--bedroll-heal-rate</c>); 2 by default.
+    /// </summary>
+    public float BedrollHealRate { get; init; } = 2;
+
+    /// <summary>
+    /// The range <see cref="BedHealRate"/> and <see cref="BedrollHealRate"/> are taken from (engine choice, as the Healing rate setting's).
+    /// </summary>
+    public const float MinBedHealRate = 0.25f, MaxBedHealRate = 10;
 
     /// <summary>
     /// The settings a <c>--server</c> run takes.
@@ -332,6 +397,17 @@ public sealed record ServerScaling
 
     #endregion
 
+    #region Animation
+
+    /// <summary>
+    /// The server runs a lightweight animation proxy (facing, strafing, stumbles, get-up, posture timers, root motion and compact
+    /// <see cref="Movement.AnimationIntent"/>), leaving multi-layer blending to replicas (<see cref="Replication.ReplicaAnimations"/>). Off: the server
+    /// runs the full animation system as a single player's game does.
+    /// </summary>
+    public bool AnimationProxy { get; init; } = true;
+
+    #endregion
+
     #region Replication
 
     /// <summary>
@@ -357,13 +433,59 @@ public sealed record ServerScaling
     public float CameraLeash { get; init; } = 2250;
 
     /// <summary>
-    /// The most characters a human faction played by one seat (or by none) holds; recruiting, hiring and joining past it are refused. It replaces the
-    /// game's <c>max faction size</c> on a server.
+    /// The lowest and highest value a server's character or squad limit may hold (1 to 256, matching the game's Advanced sliders).
+    /// </summary>
+    public const int MinCharacterCap = 1, MaxCharacterCap = 256;
+
+    /// <summary>
+    /// Default characters per player in a faction in Clans mode (<see cref="CharactersPerPlayer"/>).
+    /// </summary>
+    public const int DefaultCharactersPerPlayer = 10;
+
+    /// <summary>
+    /// Default total faction character limit in Co-op mode (<see cref="CoopMaxFactionSize"/>), matching Kenshi's base <c>max faction size</c>.
+    /// </summary>
+    public const int DefaultCoopMaxFactionSize = 30;
+
+    /// <summary>
+    /// Default squad member limit in Co-op mode (<see cref="CoopMaxSquadSize"/>), matching Kenshi's base <c>max squad size</c>.
+    /// </summary>
+    public const int DefaultCoopMaxSquadSize = 20;
+
+    /// <summary>
+    /// Default squad count limit in Co-op mode (<see cref="CoopMaxSquads"/>), matching Kenshi's base <c>max squads</c>.
+    /// </summary>
+    public const int DefaultCoopMaxSquads = 10;
+
+    /// <summary>
+    /// Characters each player in a faction adds to that faction's character cap in Clans mode (<c>--characters-per-player</c>; default 10).
+    /// </summary>
+    public int CharactersPerPlayer { get; init; } = DefaultCharactersPerPlayer;
+
+    /// <summary>
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>; default 30).
+    /// </summary>
+    public int CoopMaxFactionSize { get; init; } = DefaultCoopMaxFactionSize;
+
+    /// <summary>
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>; default 20).
+    /// </summary>
+    public int CoopMaxSquadSize { get; init; } = DefaultCoopMaxSquadSize;
+
+    /// <summary>
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>; default 10).
+    /// </summary>
+    public int CoopMaxSquads { get; init; } = DefaultCoopMaxSquads;
+
+    /// <summary>
+    /// Legacy solo character cap kept for binary compatibility; Clans mode uses <see cref="CharactersPerPlayer"/> and Co-op uses
+    /// <see cref="CoopMaxFactionSize"/>.
     /// </summary>
     public int SoloCharacterCap { get; init; } = 12;
 
     /// <summary>
-    /// The most characters a human faction played by several seats (a clan) holds, as <see cref="SoloCharacterCap"/>.
+    /// Legacy clan character cap kept for binary compatibility; Clans mode uses <see cref="CharactersPerPlayer"/> and Co-op uses
+    /// <see cref="CoopMaxFactionSize"/>.
     /// </summary>
     public int ClanCharacterCap { get; init; } = 40;
 
@@ -380,9 +502,39 @@ public sealed record ServerScaling
     public float LogoutSeconds { get; init; } = 60;
 
     /// <summary>
-    /// The character cap of a human faction played by <paramref name="seats"/> seats: the clan's with more than one, else the solo cap.
+    /// Maximum number of factions permitted in a single temporary coalition (<c>--max-coalition-factions</c>); 0 (default) means unlimited.
     /// </summary>
-    public int CharacterCap(int seats) => seats > 1 ? ClanCharacterCap : SoloCharacterCap;
+    public int MaxCoalitionFactions { get; init; }
+
+    /// <summary>
+    /// Duration in simulation seconds of the anti-ninja boss loot claim shield granted to a group dealing more than 50% of a unique boss's
+    /// received damage (<c>--boss-loot-claim-seconds</c>; default 120, 0 disables).
+    /// </summary>
+    public float BossLootClaimSeconds { get; init; } = Population.BossLootClaims.DefaultClaimSeconds;
+
+    /// <summary>
+    /// Allows factions to join ongoing wars without requiring both war leaders to approve under <c>--mutual-war</c>
+    /// (<c>--war-open-reinforcements</c>; default false).
+    /// </summary>
+    public bool WarOpenReinforcements { get; init; }
+
+    /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring { get; init; }
+
+    /// <summary>
+    /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,
+    /// at least one seat).
+    /// </summary>
+    public int CharacterCap(int seats) => Math.Max(1, seats) * CharactersPerPlayer;
+
+    /// <summary>
+    /// The character cap of a human faction under <paramref name="mode"/> with <paramref name="humanSeats"/> human players:
+    /// <see cref="CoopMaxFactionSize"/> in Co-op, or <paramref name="humanSeats"/> (at least 1) times <see cref="CharactersPerPlayer"/> in Clans.
+    /// </summary>
+    public int CharacterCap(Player.PlayerMode mode, int humanSeats) =>
+        mode == Player.PlayerMode.SharedCoop ? CoopMaxFactionSize : Math.Max(1, humanSeats) * CharactersPerPlayer;
 
     #endregion
 }

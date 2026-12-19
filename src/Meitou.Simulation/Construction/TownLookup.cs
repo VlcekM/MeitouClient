@@ -58,6 +58,22 @@ public static class TownLookup
     }
 
     /// <summary>
+    /// The town <paramref name="site"/> belongs to (<see cref="KeyOf"/>) as a <see cref="CampaignTown"/> (<see cref="TownOfKey"/>).
+    /// </summary>
+    public static CampaignTown TownOf(World world, BuildSite site) => TownOfKey(KeyOf(world, site));
+
+    /// <summary>
+    /// A town key of <see cref="KeyOf"/> or <see cref="NearestKey"/> as a <see cref="CampaignTown"/>: a player outpost, a town of the level data; none
+    /// for 0 (no town) and for <see cref="LevelOwned"/>, whose town the key does not name.
+    /// </summary>
+    public static CampaignTown TownOfKey(int key) =>
+        key > 0
+            ? CampaignTown.OfPlayer(key)
+            : key is < 0 and not LevelOwned
+                ? CampaignTown.OfSite(-key - 1)
+                : CampaignTown.None;
+
+    /// <summary>
     /// The player outpost a building belongs to (<see cref="KeyOf"/>); null when it belongs to a town of the level data or to none.
     /// </summary>
     public static PlayerTown? PlayerTownOf(World world, BuildSite site) =>

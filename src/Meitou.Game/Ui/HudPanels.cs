@@ -1026,6 +1026,7 @@ sealed class HudPanels(PlayerInterface player)
             bool stump = part.Limb == Simulation.Bodies.LimbState.Stump;
             string partTip = TooltipRuntime.PartTip(part, koPoint, unconscious);
             if (limits && TooltipRuntime.PartLimits(part, koPoint) is { } partLimits) partTip += "\n" + partLimits;
+            if (limits && TooltipRuntime.PartArmour(part, lead.Animal) is { } partArmour) partTip += "\n" + partArmour;
 
             rows.Add(new(part.Name, green, (health + part.Bandage) / max, (max - part.Stun) / max,
                 ((int)MathF.Floor(health + 0.1f)).ToString(CultureInfo.InvariantCulture), TooltipRuntime.PartArrows(part, koPoint), part.Robotic,

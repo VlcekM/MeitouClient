@@ -4,7 +4,7 @@ namespace Meitou.Simulation.Replication;
 
 /// <summary>
 /// The two append-only tables a world's replication names things by (one pair for an epoch): the strings that repeat across characters (record ids)
-/// and the animation clips (name, length, definition, looping; a layer then costs an id, a time and a weight). The encoders add entries from any
+/// and the animation clips (name, length, definition, looping, record id; a layer then costs an id, a time and a weight). The encoders add entries from any
 /// thread; the global segment carries the entries to the clients, in id order, and a keyframe carries all of them. A replica reads them back by id.
 /// </summary>
 public sealed class WireTables
@@ -14,7 +14,7 @@ public sealed class WireTables
     /// <summary>
     /// What an animation clip is apart from the time and weight a layer plays it at.
     /// </summary>
-    internal readonly record struct ClipKey(string Name, float Length, int Definition, bool Loops);
+    internal readonly record struct ClipKey(string Name, float Length, int Definition, bool Loops, string? RecordId);
 
     /// <summary>
     /// The id of <c>null</c> in the string table; the empty string is always 1.
@@ -88,7 +88,7 @@ public sealed class WireTables
     /// </summary>
     internal int ClipId(in AnimationLayer layer)
     {
-        var key = new ClipKey(layer.Name, layer.Length, layer.Definition, layer.Loops);
+        var key = new ClipKey(layer.Name, layer.Length, layer.Definition, layer.Loops, layer.RecordId);
         if (_clipIds.TryGetValue(key, out int known)) return known;
 
         lock (_gate)
@@ -133,6 +133,7 @@ public sealed class WireTables
         w.WriteFloat(clip.Length);
         w.WriteVarInt(clip.Definition);
         w.WriteBit(clip.Loops);
+        w.WriteString(clip.RecordId);
     }
 
     #endregion
@@ -153,7 +154,13 @@ public sealed class WireTables
         if ((uint)id >= (uint)_clips.Count) throw new WireException("The clip table has no entry " + id + ".");
 
         var clip = _clips[id];
-        return new AnimationLayer(clip.Name, 0, 0) { Length = clip.Length, Definition = clip.Definition, Loops = clip.Loops };
+        return new AnimationLayer(clip.Name, 0, 0)
+        {
+            Length = clip.Length,
+            Definition = clip.Definition,
+            Loops = clip.Loops,
+            RecordId = clip.RecordId,
+        };
     }
 
     /// <summary>
@@ -184,7 +191,8 @@ public sealed class WireTables
         string name = r.ReadString() ?? "";
         float length = r.ReadFloat();
         int definition = (int)r.ReadVarInt();
-        return new ClipKey(name, length, definition, r.ReadBit());
+        bool loops = r.ReadBit();
+        return new ClipKey(name, length, definition, loops, r.ReadString());
     }
 
     /// <summary>

@@ -32,6 +32,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("kill", "kill <who> | kill --radius <m> <place> [--animals]", "kill characters, or everyone within the radius (at most 2000 m) but "
             + "player characters and the dead; animals only with --animals"),
         ("remove", "remove <who>", "take characters out of the world at once, living or dead, with what they carry"),
+        ("clearcorpses", "clearcorpses [radius <x> <z>]", "remove dead non-player corpses (not carried or held) and severed limbs on the ground"),
         ("ko", "ko <who> [seconds]", "knock characters out (default 30 s)"),
         ("wake", "wake <who>", "wake knocked-out characters"),
         ("maxstats", "maxstats <who>", "set every stat of characters to 100"),
@@ -47,8 +48,8 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("recruit", "recruit <player> --id <c:slot.gen>", "the character joins the player's faction and squad"),
         ("money", "money <player> [delta]", "add (or with a minus take) cats; without a delta show the purse"),
         ("research", "research <player> all | reset | \"<tech>\" [--forget]", "finish or forget research for a player's faction"),
-        ("cheat", "cheat <player> <switch> <on|off> [--radius <m>] [--animals]", "a faction switch: stats1000, autoheal, gigachad, onepunch, "
-            + "nostumble, guard"),
+        ("cheat", "cheat <player> <switch> <on|off> [--radius <m>] [--animals]", "a faction/seat switch: stats1000, autoheal, gigachad, onepunch, "
+            + "nostumble, guard, hidename, controlnpcs"),
     ];
 
     /// <summary>
@@ -73,6 +74,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         "resuscitate" => Resuscitate(world, args),
         "kill" => Kill(world, data, args),
         "remove" => Remove(world, args),
+        "clearcorpses" => ClearCorpses(world, args),
         "ko" => KnockOut(world, args),
         "wake" => Wake(world, args),
         "maxstats" => MaxStats(world, args),
@@ -432,6 +434,30 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     }
 
     /// <summary>
+    /// The <c>clearcorpses</c> command (<see cref="DebugCheats.ClearCorpsesOperator"/>).
+    /// </summary>
+    static string ClearCorpses(World world, List<string> args)
+    {
+        Vector2? at = null;
+        float radius = 0;
+        if (args.Count == 3)
+        {
+            if (!RconTargets.Number(args[0], out radius) || radius <= 0
+                || !RconTargets.Number(args[1], out float x) || !RconTargets.Number(args[2], out float z))
+                return Usage("clearcorpses");
+
+            at = new Vector2(x, z);
+        }
+        else if (args.Count != 0)
+        {
+            return Usage("clearcorpses");
+        }
+
+        var (corpses, limbs) = DebugCheats.ClearCorpsesOperator(world, new DebugClearCorpses(at, radius) { Tick = world.Tick });
+        return $"cleared {corpses} corpse(s) and {limbs} severed limb(s)";
+    }
+
+    /// <summary>
     /// The <c>cheat</c> command: one of the F10 menu's faction switches for the player's faction. Not Move instantly: a client takes it only from an
     /// admin's session (<c>PlayerInterface.InstantMove</c>), so for anyone else it would do nothing.
     /// </summary>
@@ -455,6 +481,8 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
             "onepunch" => new DebugOnePunch(on) { Tick = world.Tick },
             "nostumble" => new DebugNoStumble(on) { Tick = world.Tick },
             "guard" => new DebugGuard(on, radius, animals) { Tick = world.Tick },
+            "hidename" => new DebugHideName(on) { Tick = world.Tick },
+            "controlnpcs" => new DebugControlNpcs(on) { Tick = world.Tick },
             _ => null,
         };
         if (command is null) return Usage("cheat");

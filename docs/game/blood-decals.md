@@ -72,9 +72,13 @@ unseen.
 
 ## Meitou
 
-The `blood` switch (Meitou, default) draws the nearest cells within `Decal Range` in groups of eight layers, up to 32.
+The `blood` switch (Meitou, default) draws the cells within `Decal Range` in groups of eight layers, up to 32: those in the camera's view first, then
+those nearest the camera target (off: the eight nearest the eye, as the game). Ranked by the eye alone, cells behind the camera took the layers of
+cells in front of it, and a big battle's blood ended at a cell edge in view.
 The layer budget is 64 MiB through 6 GiB, 128 MiB through 8 GiB and 256 MiB above, with eight layers as the minimum.
-Faithful and pressure limit the array to eight layers. The array is freed after 30 seconds with no near cells, or immediately
+Faithful and pressure limit the array to eight layers. A cell that gets a layer draws its decals at alpha min(alpha, life), as the game; Meitou's own redraws of a
+cell already drawn (a pool grown, the array resized) use the decal's alpha, since the game never redraws a kept cell: with the life there, those
+redraws erased the cell's expired decals and the blood stopped at the cell's edge while its neighbour kept its half. The array is freed after 30 seconds with no near cells, or immediately
 under pressure. Undrawn cells still age. Engine choices: the blood is mixed into the terrain colour shader's
 albedo before lighting (our terrain is forward-lit, no second pass); the cells are a texture array
 read by cell index. Marks more than 20 units above the ground are dropped (upper floors). A pool's
@@ -117,7 +121,8 @@ characters carry blood on their skin, not only on the ground.
   reads its vertex's part (colour Y bits 16-19, `CharacterContent.MarkBody`) and passes the amount on. **Observed**: a vertex's part is the part claimed by its heaviest bone or its
   nearest named ancestor (as the hidden limbs are, `LimbHideOf`), numbered in the health parts' order (`BodyPartTemplate.PartOrder`, the order `bloodAmount` is indexed in). The
   race's `combat anatomy` order is a different one: numbering by it put the left arm's blood on the head (sandbox render).
-- Stump: a limb-replacement item without a material wears the body material at the full amount (`BloodFull`): a severed part is far below its health.
+- Stump: a limb-replacement item without a material wears the body material and reads its severed limb's per-part blood amount from the
+  instance (`CharacterRenderer.PartModel`), so a freshly severed stump is bloody and a healed one clean (#2722).
 - Fallen limb: `Debris` draws a race's `severed limbs` items with the debris renderer, falling and at rest, instead of as a world object: the MATERIAL record's
   texture map, the race's blood colour, blood with the cut end solid, and the Meitou skin's scattering (the same table and rule per race as the body; the curvature baked by
   `CharacterContent.MarkCurvature`), the cut character's skin tone through the colour map (`FallSource.SkinTone`, set in `PopulationSystem.DropSeveredLimb`, not saved: a limb read from a

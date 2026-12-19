@@ -21,13 +21,20 @@ internal sealed class SeatViewCache(World world)
     {
         var seat = viewer.Seat;
         string factionId = population?.Relations.FactionOf(seat.Faction.Index)?.Id ?? "";
-        var fresh = SeatView.Of(seat, factionId, world.Players);
+        var fresh = SeatView.Of(seat, factionId, world.Players, world.Tick);
         if (!_views.TryGetValue(seat.Id, out var kept)) return _views[seat.Id] = fresh;
 
         // The invitations are a list, so a made-again list equal to the kept one is the kept one for the record's comparison.
         if (kept.Invites.SequenceEqual(fresh.Invites)) fresh = fresh with { Invites = kept.Invites };
         if (kept.PropertyOffers.SequenceEqual(fresh.PropertyOffers)) fresh = fresh with { PropertyOffers = kept.PropertyOffers };
         if (kept.PeaceOffers.SequenceEqual(fresh.PeaceOffers)) fresh = fresh with { PeaceOffers = kept.PeaceOffers };
+        if (kept.CarryOffers.SequenceEqual(fresh.CarryOffers)) fresh = fresh with { CarryOffers = kept.CarryOffers };
+        if (kept.CoalitionInvites.SequenceEqual(fresh.CoalitionInvites)) fresh = fresh with { CoalitionInvites = kept.CoalitionInvites };
+        if (kept.CoalitionInvitesSent.SequenceEqual(fresh.CoalitionInvitesSent))
+            fresh = fresh with { CoalitionInvitesSent = kept.CoalitionInvitesSent };
+        if (kept.WarProposals.SequenceEqual(fresh.WarProposals)) fresh = fresh with { WarProposals = kept.WarProposals };
+        if (kept.WarPeaceOffers.SequenceEqual(fresh.WarPeaceOffers)) fresh = fresh with { WarPeaceOffers = kept.WarPeaceOffers };
+        if (kept.WarJoinRequests.SequenceEqual(fresh.WarJoinRequests)) fresh = fresh with { WarJoinRequests = kept.WarJoinRequests };
 
         return kept == fresh ? kept : _views[seat.Id] = fresh;
     }

@@ -66,6 +66,28 @@ public sealed class WorldEmitters(WwisePlayer player)
     ulong _next = FirstObject;
 
     /// <summary>
+    /// The gain on the machines' sounds (<see cref="MachineGain"/>).
+    /// </summary>
+    float _machineGain = 1;
+
+    /// <summary>
+    /// The gain on every emitter that runs on its building's machine (<see cref="AudioSettings.Machine"/>; which ones: docs/audio.md "Machine
+    /// sounds (Meitou)"). A change reaches the machines that have an object at once, a new one when it is registered.
+    /// </summary>
+    internal float MachineGain
+    {
+        get => _machineGain;
+        set
+        {
+            if (value == _machineGain) return;
+
+            _machineGain = value;
+            foreach (var e in _emitters.Values)
+                if (e.Object != 0) ApplyMachineGain(e);
+        }
+    }
+
+    /// <summary>
     /// Emitters that exist (their building is complete and standing).
     /// </summary>
     public int Count => _emitters.Count;
@@ -222,7 +244,17 @@ public sealed class WorldEmitters(WwisePlayer player)
     }
 
     /// <summary>
-    /// Gives the emitter its game object: registers it, sets its <c>Emitters</c> switch, places it and sends its intensity when that is not 0.
+    /// The one rule for which emitters take <see cref="MachineGain"/>: those that need power, which only a building's machine has (the effects',
+    /// map features' and foliage's are forced off). Their object is the emitter's own, so nothing else sets its gain.
+    /// </summary>
+    void ApplyMachineGain(Emitter e)
+    {
+        if (e.Sound.NeedsPower) player.SetObjectGain(e.Object, _machineGain);
+    }
+
+    /// <summary>
+    /// Gives the emitter its game object: registers it, sets its <c>Emitters</c> switch, places it, gives a machine's the
+    /// <see cref="MachineGain"/> and sends its intensity when that is not 0.
     /// </summary>
     void Register(Emitter e)
     {
@@ -230,6 +262,7 @@ public sealed class WorldEmitters(WwisePlayer player)
         player.RegisterObject(e.Object);
         player.SetSwitch("Emitters", e.Sound.Emitter, e.Object);
         player.SetPosition(e.Object, e.Position);
+        ApplyMachineGain(e);
         // The game sends the base intensity only when it is not 0: an emitter with none hears the global Intensity (the wind's) until a machine sets
         // its own.
         if (e.Level != 0) player.SetParameter("Intensity", e.Level, e.Object);

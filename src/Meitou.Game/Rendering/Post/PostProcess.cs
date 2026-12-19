@@ -78,7 +78,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     public bool OcclusionCull { get; set; } = true;
 
     /// <summary>
-    /// Compiles the full-screen passes and makes the chain's parts (occlusion, light shafts, bloom, fog shading rate, upscaler exposure, late
+    /// Compiles the full-screen passes and makes the chain's parts (occlusion, light shafts, bloom, fog shading rate, late
     /// particles, merged kernels); the targets are made by the first <see cref="Begin"/>.
     /// </summary>
     public PostProcess(GpuContext gpu, PostOptions options)
@@ -99,7 +99,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _shafts = new LightShafts(this);
         _bloom = new Bloom(this);
         _fogRate = new FogRateImage(this);
-        _upscaleExposure = new UpscaleExposure(this);
         _lateParticles = new LateParticles(this);
         _fireLight = new FireLight(this);
         _merged = new MergedKernels(this);
@@ -125,7 +124,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _lateParticles.Dispose();
         DisposeLateFogShadow();
         _merged.Dispose();
-        _upscaleExposure.Dispose();
         _bloom.Dispose();
         _depthOfField?.Dispose();
         _modPasses?.Dispose();
@@ -142,6 +140,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _smaaLookup.Dispose();
         foreach (var pass in _giResolvePasses) pass?.P.Dispose();
         _giApplyPass?.P.Dispose();
+        _linearMergePass?.P.Dispose();
+        _linearLight?.Dispose();
+        _groundSidePass?.Dispose();
         _aoApplyPass?.P.Dispose();
         _flowTexture?.Dispose();
         _perturbationTexture?.Dispose();
@@ -206,6 +207,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// The GI resolve's upsample pass, made with the first resolve pass.
     /// </summary>
     GiApplyPass? _giApplyPass;
+    /// <summary>
+    /// Linear lighting's merge of the lamps' light into the scene, made when it first runs.
+    /// </summary>
+    LinearMergePass? _linearMergePass;
+    /// <summary>
+    /// Linear lighting's lamps (made when first asked; its light target only while <see cref="Sky.LightModel.Linear"/> is on).
+    /// </summary>
+    LinearLightPass? _linearLight;
     /// <summary>
     /// The low-resolution particles' depth downsample pass.
     /// </summary>
@@ -288,17 +297,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         /// </summary>
         public readonly SamplerSlot Luminance, Last;
         /// <summary>
-        /// The program's uniforms <c>uLevel</c>, <c>uBlend</c>, <c>uBand</c>, <c>uIndoor</c>, <c>uShade</c>.
+        /// The program's uniforms <c>uLevel</c>, <c>uBlend</c>, <c>uBand</c>, <c>uShade</c>.
         /// </summary>
-        public readonly UniformHandle Level, Blend, Band, Indoor, Shade;
+        public readonly UniformHandle Level, Blend, Band, Shade;
         /// <summary>
         /// Compiles the program and resolves its handles.
         /// </summary>
         public AdaptPass(GpuContext gpu) : base(gpu, PostProcessShaders.Adapt, "post adapt")
         {
             (Luminance, Last) = (P.Sampler("uLuminance"), P.Sampler("uLast"));
-            (Level, Blend, Band, Indoor) = (P.Uniform("uLevel"), P.Uniform("uBlend"), P.Uniform("uBand"), P.Uniform("uIndoor"));
-            Shade = P.Uniform("uShade");
+            (Level, Blend, Band, Shade) = (P.Uniform("uLevel"), P.Uniform("uBlend"), P.Uniform("uBand"), P.Uniform("uShade"));
         }
     }
 
@@ -642,6 +650,22 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     }
 
     /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>).
+    /// </summary>
+    sealed class LinearMergePass : GiPass
+    {
+        /// <summary>
+        /// The program's samplers <c>uScene</c> (the scene's copy) and <c>uLamps</c>.
+        /// </summary>
+        public readonly SamplerSlot Scene, Lamps;
+        /// <summary>
+        /// Compiles the program and resolves its handles.
+        /// </summary>
+        public LinearMergePass(GpuContext gpu) : base(gpu, LinearLightPass.Merge, "post linear lamps") =>
+            (Scene, Lamps) = (P.Sampler("uScene"), P.Sampler("uLamps"));
+    }
+
+    /// <summary>
     /// The low-resolution particles' depth-only downsample of the scene depth (<see cref="PostProcessShaders.ParticleDepth"/>).
     /// </summary>
     sealed class ParticleDepthPass : FullscreenProgram
@@ -780,9 +804,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
                 _lowTargets[0].Soft, _lowTargets[0].AccumFar, _lowTargets[0].DepthFar, _lowTargets[0].SoftFar, _lowTargets[1].Accum,
                 _lowTargets[1].Depth, _lowTargets[1].Soft, _lowTargets[1].AccumFar, _lowTargets[1].DepthFar, _lowTargets[1].SoftFar, _softDepth,
                 _fogRate.Distance, _fogRate.Image, _fogRate.Neutral, _giAlbedo, _giLow, _giLowSky, _ssrLowSky, _shafts.Injected, _shafts.Light,
-                _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
+                _shafts.Scatter, _shafts.Raw, _shafts.History, _gtaoPacked, _gtaoGuideTarget, _terrainResolve, _terrainReliefA, _terrainReliefB, _lampLost, _ssrHit,
                 _ssrLow, _tracedTerm, _tracedMask, _tracedScratch, _lampScratch, _lampFiltered, _lampTotal, _lampTotal1, _characterVisibility,
-                _characterGatherLast, _characterGatherPooled, _roomMask, _modNormals }
+                _modNormals }
             .OfType<Target2D>();
 
     /// <summary>
@@ -795,14 +819,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _sceneColour = _sceneDepth = _motion = _upscaleDepth = _reactive = _historyA = _historyB = null;
         _fogRate.Free();
         _occlusion.Free();
-        _gtaoPacked = _terrainResolve = _terrainReliefA = _terrainReliefB = null;
+        _gtaoPacked = _gtaoGuideTarget = _terrainResolve = _terrainReliefA = _terrainReliefB = null;
         _ldr = _ldrFxaa = _smaaEdges = _smaaWeights = _luminance = _adaptA = _adaptB = null;
         foreach (var l in _lowTargets) l.Accum = l.Depth = l.Soft = l.AccumFar = l.DepthFar = l.SoftFar = null;
         _giAlbedo = _giLow = _giLowSky = _ssrLowSky = _softDepth = _modNormals = null;
         _tracedTerm = _tracedMask = _tracedScratch = _lampScratch = _lampFiltered = _lampTotal = _lampTotal1 = null;
         _lampLost = _ssrHit = _ssrLow = null;
-        _characterVisibility = _characterGatherLast = _characterGatherPooled = _roomMask = null;
-        _characterVisibilityFrame = _roomMaskFrame = -1;
+        _characterVisibility = null;
+        ReleaseGroundSide();
         FreeLateFogShadow();
         _lateParticles.Free();
         _fireLight.Free();
@@ -812,6 +836,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _shafts.Free();
         _bloom.Free();
         _depthOfField?.Free();
+        _linearLight?.Dispose();
         _dofPicture = null;
         _adaptedValid = _historyValid = _softDepthReady = false;
         _adaptedFrames = 0;
@@ -835,7 +860,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         ReleaseIdleLateFogShadow(now);
         _lateParticles.ReleaseIfIdle(now, IdleReleaseMs);
         _fireLight.ReleaseIfIdle(now, IdleReleaseMs);
-        ReleaseIdleRoomMask(now);
     }
 
     /// <summary>
@@ -913,7 +937,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         using (var batch = Gpu.Uploads.Begin())
         {
             // Colour (RGBA16F) and depth (GL's 24 bit, a 32-bit float buffer, reversed-Z: DepthConvention) the scene is drawn into. Colour needs
-            // storage for MergedKernels.Velocity (cleanColour) and MergedKernels.InteriorGain.
+            // storage for MergedKernels.Velocity (cleanColour).
             _sceneColour = Make(batch, w, h, InternalFormat.Rgba16F, TextureMinFilter.Linear, "post scene colour", storage: true);
             _sceneDepth = Make(batch, w, h, InternalFormat.DepthComponent24, TextureMinFilter.Nearest, "post scene depth");
             if (up.Temporal)
@@ -1273,14 +1297,14 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         foreach (var l in _lowTargets) l.Drawn = l.Late = false;
         _softDepthReady = false;
         CloudMotion = null;   // WorldFrame.Draw sets this frame's; a sky-only frame has none
-        _sceneMarked = _aoApplied = _contactSunRan = _giResolved = _modNormalsCopied = false;
+        _sceneMarked = _aoApplied = _contactSunRan = _tracedSunRan = _giResolved = _modNormalsCopied = false;
         Stamp("start");
         _frameIndex++;
         JitterPixels = Temporal ? Jitter.Offset(_frameIndex, JitterPhases) : Vector2.Zero;
 
         // Textures at the display size's detail: log2 of the scale, and one further as the vendor upscalers recommend (DECISIONS 15); TAA too.
         Gpu.LodBias = Temporal ? MathF.Log2(_width / (float)_displayWidth) - 1 : 0;
-        SceneTargets = PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget);
+        SceneTargets = ScenePassTargets();
     }
 
     /// <summary>
@@ -1324,15 +1348,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         }
         if (ao && !_aoApplied) Stamp("ssao");
 
-        // The rooms in view at their own exposure (MergedKernels.Exposure's gain, from last frame's picture), before anything reads the colour:
-        // with or without an upscaler (the rooms are measured as drawn with the gain). The fire's light (FireLight) is drawn first and scaled
-        // with them: the composite reads it against the scene's colour.
+        // The fire's light: the composite reads it against the scene's colour.
         _fireLight.Run();
-        if (RoomMaskNow is { } roomPixels && _sceneColour is not null)
-        {
-            _merged.InteriorGain(roomPixels, _sceneColour);
-            if (_fireLight.Now is { } fireLight) _merged.InteriorGain(roomPixels, fireLight);
-        }
 
         // The upscaler: the scene at the render size becomes the display-size picture the rest of the chain reads.
         CopySurfaceNormals();
@@ -1803,7 +1820,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public void BeginScene(float near, float far, float fieldOfView, float aspectRatio)
     {
-        SceneTargets = PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget);
+        SceneTargets = ScenePassTargets();
         _nearPlane = near;
         _farPlane = far;
         _fovY = fieldOfView;
@@ -1848,10 +1865,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <c>_historyValid</c>: the history holds a frame; <c>_warnedFallback</c>: the DLSS-to-FSR fallback has been logged.
     /// </summary>
     bool _historyValid, _warnedFallback;
-    /// <summary>
-    /// DLSS's 1 x 1 exposure and its kernel (<see cref="UpscaleExposure"/>).
-    /// </summary>
-    readonly UpscaleExposure _upscaleExposure;
     /// <summary>
     /// The vendor upscalers that could not be made (not asked for again).
     /// </summary>
@@ -2095,11 +2108,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         bool covered = Particles is { HasCoverage: true } && _reactive is not null;
         if (covered) Stamp("velocity");
         if (covered) RunCoverage(_reactive!, ColorMask.R, clear: WaterHeight is null);
-        bool adaptedOn = AutoExposure is not null && _adaptedValid;
-        var exposure = external.Kind == UpscalerKind.Dlss ? _upscaleExposure.Write(_adaptB, adaptedOn) : null;
+        // Let DLSS measure its own exposure (UseAutoExposure = 1, matching FSR): passing Meitou's arithmetic-mean HDR exposure
+        // (0.55 / adapted) under-exposes dark surfaces in bright-sky scenes and makes DLSS 310 Transformer Preset K/J ratchet
+        // temporal quantization noise into static 1-pixel white dots over tens of seconds.
         CloseSegment();   // the vendor upscaler records its own segment
         if (covered) Stamp("particle coverage");
-        bool done = external.Dispatch(UpscaleInputsFor(output, covered, exposure, reset, dt));
+        bool done = external.Dispatch(UpscaleInputsFor(output, covered, reset, dt));
         if (done) (ActiveUpscaler, _sharpenAfter) = (external.Name, external.Kind != UpscalerKind.Fsr);   // FSR sharpens itself (RCAS)
         else
         {
@@ -2116,14 +2130,13 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// What the vendor upscaler reads this frame: the scene, its depth, motion and reactivity, and the camera now and last frame.
     /// </summary>
-    UpscaleInputs UpscaleInputsFor(Target2D output, bool covered, Target2D? exposure, bool reset, float dt) => new()
+    UpscaleInputs UpscaleInputsFor(Target2D output, bool covered, bool reset, float dt) => new()
     {
         Colour = _sceneColour!.Texture,
         Depth = _upscaleDepth!.Texture,
         Motion = _motion!.Texture,
         Output = output.Texture,
         Reactive = (WaterHeight is null && !covered) || _reactive is null ? null : _reactive.Texture,
-        Exposure = exposure?.Texture,
         Preset = Options.Upscale.DlssPreset,
         RenderWidth = _width,
         RenderHeight = _height,
@@ -2554,9 +2567,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     public bool SunShadowed { get; set; } = true;
 
     /// <summary>
-    /// This frame's sun is written apart for the contact shadows (set before <see cref="Begin"/>; needs <see cref="GiResolve"/>): the lit fragments
-    /// leave it out of the colour (location 2, as for the traced sun) and <see cref="RunContactSun"/> adds it back times what the contact shadows
-    /// leave of it, so they take the sun alone, exactly, and nothing of the ambient, the lamps or the bounced light.
+    /// This frame's sun is written apart for the contact shadows or for GTAO (<see cref="OcclusionWantsSunApart"/>; set before <see cref="Begin"/>;
+    /// needs <see cref="GiResolve"/>): the lit fragments leave it out of the colour (location 2, as for the traced sun) and <see cref="RunContactSun"/>
+    /// adds it back times what the contact shadows leave of it (all of it with them off), so they take the sun alone, exactly, and nothing of the
+    /// ambient, the lamps or the bounced light.
     /// </summary>
     public bool ContactSun { get; set; }
 
@@ -2601,16 +2615,23 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     {
         if (_tracedTerm is null || _giAlbedo is null || _sceneColour is null || _sceneDepth is null) return;
 
-        DrawContact(MathF.Tan(_fovNow * 0.5f), _aspectNow, _planes.X, _planes.Y, _tracedTerm);
+        DrawContactSun(GiAddState);
         _contactSunRan = true;
         Stamp("contact sun");
         CloseSegment();
     }
 
     /// <summary>
-    /// The contact pass: over <paramref name="term"/> added to the scene, or without one multiplied into it.
+    /// The sun written apart, times what the contact shadows leave, drawn over the scene colour with <paramref name="state"/>: added, or taken off
+    /// (<see cref="KeepSunOutOfOcclusion"/>); the same view each time, so both draw the same light.
     /// </summary>
-    void DrawContact(float tanY, float aspect, float near, float far, Target2D? term)
+    void DrawContactSun(DrawState state) => DrawContact(MathF.Tan(_fovNow * 0.5f), _aspectNow, _planes.X, _planes.Y, _tracedTerm, state);
+
+    /// <summary>
+    /// The contact pass: over <paramref name="term"/> drawn with <paramref name="termState"/> (added by default), or without one multiplied into
+    /// the scene.
+    /// </summary>
+    void DrawContact(float tanY, float aspect, float near, float far, Target2D? term, DrawState? termState = null)
     {
         var c = _contactPass ??= new ContactPass(Gpu);
         Bind(c.P, c.Depth, _sceneDepth);
@@ -2634,7 +2655,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         c.P.Set(c.TermOn, term is not null ? 1f : 0f);
         c.P.ApplyGlobals();
 
-        var state = term is not null ? GiAddState : AoMultiplyState;
+        var state = term is not null ? termState ?? GiAddState : AoMultiplyState;
         Draw(c.P, _sceneColour!.Attachment, _sceneColour.Format, _width, _height, _width, _height, state);
     }
 
@@ -2698,11 +2719,16 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     static readonly DrawState GiAddState = PassState with { Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One),
         ColourMask = DrawState.Rgb };
 
+    /// <summary>
+    /// Linear lighting's merge over the scene: red, green and blue replaced (the alpha is the characters' SSAO mask).
+    /// </summary>
+    static readonly DrawState LinearLightState = PassState with { ColourMask = DrawState.Rgb };
+
     // Here and not in PostProcess.LampShadows.cs: static fields initialise in textual order only within one file, and these read PassState.
     /// <summary>
     /// Scene minus source; red, green and blue only (the alpha is the characters' SSAO mask).
     /// </summary>
-    static readonly DrawState LampShadowState = PassState with
+    static readonly DrawState GiSubtractState = PassState with
     {
         Blend = new BlendState(true, BlendingFactor.One, BlendingFactor.One, BlendOperation.ReverseSubtract), ColourMask = DrawState.Rgb,
     };
@@ -2753,6 +2779,43 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         var tan = ViewWindow.Tan(tanY * _aspectNow, tanY);
         var view = new Gi.GiCache.View(_eyeNow, right, up, back, tan, _planes, _giLow!.Width, _giLow.Height, _giDivisor, _width, _height, tanY);
         return cache.Run(_sceneDepth!.Texture, _giAlbedo!.Texture, view, Options.GiRelocating, Options.GiCloudShadowing);
+    }
+
+    /// <summary>
+    /// The scene's targets: its colour and depth, the surface and sun term targets and, with linear lighting, the lamps' light.
+    /// </summary>
+    PassTargets ScenePassTargets()
+    {
+        var light = (_linearLight ??= new LinearLightPass(Gpu)).Light(_width, _height, read: GiResolve > 0);
+        return PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget).WithLampLight(light);
+    }
+
+    /// <summary>
+    /// Linear lighting's lamps written apart this frame: their light target, else null.
+    /// </summary>
+    GpuTexture? LampsApart => _linearLight?.Apart;
+
+    /// <summary>
+    /// Linear lighting's lamps added to the scene as light (<see cref="LinearLightPass.Merge"/>), after the GI resolve, the lamps' traced shadows and
+    /// the characters' gathered light.
+    /// </summary>
+    public void RunLinearLight()
+    {
+        if (LampsApart is not { } light || _sceneColour is not { } scene || !_haveScene) return;
+
+        CloseSegment();
+        var cmd = Gpu.BeginNative("linear lamps copy");
+        var copy = _linearLight!.Copy(cmd, scene.Texture);
+        Gpu.EndNative(cmd);
+
+        var m = _linearMergePass ??= new LinearMergePass(Gpu);
+        SetGiView(m);
+        m.P.Bind(m.Scene, Sampled(copy, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, 1));
+        m.P.Bind(m.Lamps, Sampled(light, TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.ClampToEdge, 1));
+        m.P.ApplyGlobals();   // the haze's uniforms
+        Draw(m.P, scene.Attachment, scene.Format, _width, _height, _width, _height, LinearLightState);
+        Stamp("linear lamps");
+        CloseSegment();
     }
 
     /// <summary>
@@ -3283,37 +3346,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     public const float ShadeExposureReference = 0.57f;
     /// <summary>
-    /// Above 0 (an interior is in view, lit by its probes): the band's minimum follows the scene down, to the mean luminance times this, and no
-    /// lower than <see cref="IndoorExposureFloor"/> of itself. The game's minimum is set for a room lit evenly by its ambient; a room lit by
-    /// its lamps alone is several times darker and stayed under it, at one fixed exposure.
-    /// </summary>
-    public float IndoorExposure { get; set; }
-    /// <summary>
-    /// The band's minimum over a lamp-lit room's mean luminance as the game showed it: in the Hub's bar at night the minimum is 0.42 and the
-    /// room lit by the game's ambient measured 0.1435 (linear, the picture's mean before exposure).
-    /// </summary>
-    public const float IndoorExposureScale = 2.9f;
-    /// <summary>
-    /// The least share of the band's minimum the indoor exposure goes down to: a room with no lamp lit stays dark.
-    /// </summary>
-    public const float IndoorExposureFloor = 1f / 3f;
-    /// <summary>
-    /// The least adapted luminance an interior in view goes down to, whatever the hour (0: <see cref="IndoorExposureFloor"/> of the band's
-    /// minimum alone): the night's minimum times <see cref="IndoorExposureFloor"/>. A room's lamps are the same by day, when the band's minimum
-    /// is the open sky's: a third of that left the room 2.4 times darker at noon than at midnight.
-    /// </summary>
-    public float IndoorExposureMin { get; set; }
-    /// <summary>
-    /// The most an interior's pixels are scaled over the picture's exposure (<see cref="MergedKernels.InteriorGain"/>).
-    /// </summary>
-    public const float IndoorExposureMaxGain = 8;
-
-    /// <summary>
-    /// The share of <paramref name="bandMin"/> the indoor exposure goes down to (<see cref="IndoorExposureMin"/>).
-    /// </summary>
-    float IndoorFloorShare(float bandMin) =>
-        IndoorExposureMin > 0 ? MathF.Min(IndoorExposureFloor, IndoorExposureMin / MathF.Max(bandMin, 1e-4f)) : IndoorExposureFloor;
-    /// <summary>
     /// The adaptation rate (1 / s): <see cref="AdaptiveExposureRate"/> with Adaptive exposure, else the game's.
     /// </summary>
     internal static float Rate(PostOptions o) => o.AdaptiveExposure ? AdaptiveExposureRate : AdaptationRate;
@@ -3366,10 +3398,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
             float mblend = InstantAdaptation || !_adaptedValid || _adaptedFrames < 2 ? 1 : 1 - MathF.Exp(-mdt * Rate(Options));
             (_adaptA, _adaptB) = (_adaptB, _adaptA);
             var mband = ExposureBand();
-            var rooms = RoomMaskNow;
             var mshade = _exposureHold is null ? ShadeExposure : default;
-            float indoor = rooms is null ? 0 : IndoorExposure;
-            _merged.Exposure(mblend, mband, _postColour, _adaptA!, _adaptB!, indoor, IndoorFloorShare(mband.Min), rooms, mshade);
+            _merged.Exposure(mblend, mband, _postColour, _adaptA!, _adaptB!, mshade);
             _adaptedValid = true;
             _adaptedFrames = Math.Min(_adaptedFrames + 1, 2);
             return;
@@ -3395,7 +3425,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         bool pinned = _exposureHold is not null;
         var band = ExposureBand();
         ap.P.Set(ap.Band, band.Min, band.Max);
-        ap.P.Set(ap.Indoor, pinned ? 0 : IndoorExposure, IndoorFloorShare(band.Min));
         var shade = pinned ? default : ShadeExposure;
         ap.P.Set(ap.Shade, shade.Scale, shade.Floor);
         Draw(ap.P, _adaptB!);

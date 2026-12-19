@@ -12,7 +12,7 @@ namespace Meitou.Launcher.Benchmarks;
 static class BenchmarkMachineId
 {
     /// <summary>
-    /// Maximum length the reports service accepts for <c>machine.id</c> (<c>services/Meitou.Reports/Bench.cs</c>).
+    /// Maximum length the reports service accepts for <c>machine.id</c> (<c>services/Meitou.Services/Bench.cs</c>).
     /// </summary>
     const int MaxLength = 64;
 

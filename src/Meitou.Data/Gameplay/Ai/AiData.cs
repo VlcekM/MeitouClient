@@ -194,14 +194,14 @@ public readonly record struct SlottedPackage(int Slot, AiPackage Package);
 public sealed class AiDatabase(GameDatabase db)
 {
     /// <summary>
-    /// AI_TASK records by id; null for an id that is no AI_TASK (cached too).
+    /// AI_TASK records by id; null for an id that is no AI_TASK (cached too). Lock-free on hit, filled under <see cref="_gate"/>.
     /// </summary>
-    readonly Dictionary<string, AiTask?> _tasks = [];
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, AiTask?> _tasks = new();
 
     /// <summary>
-    /// Resolved AI_PACKAGEs by id; null for an id that is no AI_PACKAGE (cached too).
+    /// Resolved AI_PACKAGEs by id; null for an id that is no AI_PACKAGE (cached too). Lock-free on hit, filled under <see cref="_gate"/>.
     /// </summary>
-    readonly Dictionary<string, AiPackage?> _packages = [];
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, AiPackage?> _packages = new();
 
     /// <summary>
     /// Each squad template's slotted packages, by template id.
@@ -238,7 +238,12 @@ public sealed class AiDatabase(GameDatabase db)
     /// </summary>
     public AiTask? Task(string id)
     {
-        lock (_gate) return TaskLocked(id);
+        if (_tasks.TryGetValue(id, out var known)) return known;
+
+        lock (_gate)
+        {
+            return TaskLocked(id);
+        }
     }
 
     /// <summary>
@@ -258,7 +263,12 @@ public sealed class AiDatabase(GameDatabase db)
     /// </summary>
     public AiPackage? Package(string id)
     {
-        lock (_gate) return PackageLocked(id);
+        if (_packages.TryGetValue(id, out var known)) return known;
+
+        lock (_gate)
+        {
+            return PackageLocked(id);
+        }
     }
 
     /// <summary>

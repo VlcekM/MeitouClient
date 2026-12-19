@@ -259,14 +259,17 @@ internal static class NavTileBuilder
             return false;
         }
 
-        // A contour takes the corners its neighbours kept on the boundary they share, or the polygons leave a thin hole between them.
+        // A contour takes the corners its neighbours kept on the boundary they share, or the polygons leave a thin hole between them; first, an
+        // edge on the tile's edge keeps the points where its outline leaves it in height by more than the climb. The polygons keep every corner on
+        // the tile's edge.
+        NavContourJoints.KeepBorderHeights(contours, (int)(s.MaxClimb / s.CellHeight));
         NavContourJoints.Add(contours);
-        if (s.KeepBorderVertices) NavContourJoints.KeepBorderVertices(contours);
+        NavContourJoints.KeepBorderVertices(contours);
 
         long t2 = Stopwatch.GetTimestamp();
         try
         {
-            mesh = contours.conts.Count == 0 ? null : RcMeshs.BuildPolyMesh(ctx, contours, ZoneNavMesh.MaxVerticesPerPolygon);
+            mesh = contours.conts.Count == 0 ? null : NavDelaunayMesh.Build(ctx, contours, ZoneNavMesh.MaxVerticesPerPolygon);
         }
         catch (Exception)
         {

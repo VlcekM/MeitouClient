@@ -14,7 +14,7 @@ public enum ClientMessage : byte
     Hello = 1,
 
     /// <summary>
-    /// A command: <see cref="CommandWire"/>'s bytes, then optional <see cref="MoveRoutes"/> for a move.
+    /// A command: <see cref="CommandWire"/>'s bytes, then optional <see cref="MoveRoutes"/> for an order.
     /// </summary>
     Command = 2,
 
@@ -66,6 +66,12 @@ public enum ClientMessage : byte
     /// characters). The hub finds the sender, the speaker and the audience itself and answers a refusal with a <see cref="ServerMessage.ChatRefused"/>.
     /// </summary>
     Chat = 11,
+
+    /// <summary>
+    /// A proximity voice frame (docs/replication.md "Proximity voice chat"): a 16-bit sequence number and an Opus payload (at most
+    /// <see cref="HubProtocol.MaxVoiceFrameBytes"/> bytes; 0 bytes marks end of speech). Sent unreliably where the transport allows.
+    /// </summary>
+    Voice = 12,
 
     /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
@@ -205,7 +211,7 @@ public enum HostRequestKind : byte
 public enum HostResult : byte
 {
     /// <summary>
-    /// Done (a save or load is queued for the next loop frame).
+    /// Done (the host's save is written; a load is queued for the next loop frame).
     /// </summary>
     Ok = 0,
 
@@ -255,7 +261,7 @@ public enum HostResult : byte
     NoModerationFile = 9,
 
     /// <summary>
-    /// A feedback save could not be written or uploaded (the server's log says why).
+    /// A feedback save could not be written or uploaded, or the host's save not written (the server's log says why).
     /// </summary>
     Failed = 10,
 
@@ -268,6 +274,11 @@ public enum HostResult : byte
     /// The feedback save is over the reports service's size limit once zipped.
     /// </summary>
     TooLarge = 12,
+
+    /// <summary>
+    /// The world cannot change to the asked mode: clans never go back to co-op (<see cref="Player.PlayerModes.MayBecome"/>).
+    /// </summary>
+    ModeKept = 13,
 }
 
 /// <summary>
@@ -355,6 +366,11 @@ public enum ServerMessage : byte
     Motd = 9,
 
     /// <summary>
+    /// A proximity voice frame relayed from a nearby player (<see cref="VoicePacket"/>, <see cref="HubProtocol.WriteServerVoice"/>).
+    /// </summary>
+    Voice = 10,
+
+    /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
@@ -395,6 +411,11 @@ public enum ChatChannel : byte
     /// The seated players of the sender's faction.
     /// </summary>
     Faction = 2,
+
+    /// <summary>
+    /// The seated players of every faction in the sender's temporary coalition.
+    /// </summary>
+    Coalition = 3,
 }
 
 /// <summary>
@@ -421,6 +442,11 @@ public enum ChatRefusal : byte
     /// The text is empty, too long, or the channel unknown.
     /// </summary>
     BadText = 4,
+
+    /// <summary>
+    /// The sender is not in a coalition and cannot speak in Coalition chat.
+    /// </summary>
+    NoCoalition = 5,
 }
 
 /// <summary>
@@ -443,7 +469,24 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// Whether the sender's connection is an admin's (the host's is) when the hub delivered the line; the chat shows the name in blue.
     /// </summary>
     public bool IsAdmin { get; init; }
+
+    /// <summary>
+    /// Whether the sender had a Meitou-grade weapon in any of their characters' inventories when the hub delivered the line (when the server's
+    /// Meitou chat highlight is on); the chat shows the name in yellow with a tooltip explaining why.
+    /// </summary>
+    public bool HasMeitou { get; init; }
 }
+
+/// <summary>
+/// A proximity voice frame relayed by the hub to nearby recipients.
+/// </summary>
+/// <param name="Seat">The speaking player's seat number.</param>
+/// <param name="SenderTag">The per-run HMAC tag of the sender's identity (matches <see cref="ChatLine.SenderTag"/> for personal ignores).</param>
+/// <param name="Speaker">The speaking character's id, for 3D position tracking and overhead speaking indicator.</param>
+/// <param name="Position">The speaker's world position as of the server's last publish.</param>
+/// <param name="Sequence">Monotonic per-sender frame sequence number for jitter-buffer ordering and loss detection.</param>
+/// <param name="Payload">Encoded Opus frame bytes (empty marks end of speech).</param>
+public sealed record VoicePacket(int Seat, string SenderTag, CharacterId Speaker, Vector3 Position, ushort Sequence, byte[] Payload);
 
 /// <summary>
 /// What the hub tells a joined client.
@@ -514,8 +557,43 @@ public static class HubProtocol
     /// <see cref="HostResult.Off"/>, <see cref="HostResult.TooLarge"/>, <see cref="Meitou.Simulation.Session.WorldRules.NoFeedbackSaves"/>).
     /// Version 47: the welcome carries the sends a second (<see cref="Welcome.SendRate"/>) where it carried the ticks between sends.
     /// Version 48: a mod bolt's own tracer length (<see cref="ProjectileSnapshot.TracerLength"/>).
+    /// Version 49: the debug "1s build", "1s craft" and "Discover all towns" (<see cref="DebugFastBuild"/>, <see cref="DebugFastCraft"/>,
+    /// <see cref="DebugDiscoverTowns"/>, <see cref="Player.SeatView.FastBuild"/>, <see cref="Player.SeatView.FastCraft"/>).
+    /// Version 50: the maps a faction has read under Learn in place (<see cref="Player.SeatView.MapsRead"/>).
+    /// Version 51: a trade row's and term's item (<see cref="Trading.ExchangeRow.Item"/>, <see cref="Trading.ExchangeTerm.Item"/>).
+    /// Version 52: optional <see cref="MoveRoutes"/> trailers on any <see cref="Player.OrderCommand"/>.
+    /// Version 53: the world rules without the switch "Workers carry what no storage takes" (#2764).
+    /// Version 53: <see cref="CharacterSnapshot.FightsPlayer"/> is a faction member (the faction overlay's flags), true only for the faction whose
+    /// character the NPC fights.
+    /// Version 53: a faction's Haul to storage (<see cref="WorldSnapshot.HaulReach"/>, <see cref="Player.HaulReachCommand"/>).
+    /// Version 54: whether a chat line's sender carries a Meitou-grade weapon (<see cref="ChatLine.HasMeitou"/>, bit 1 of the chat flags byte).
+    /// Version 55: server character and squad limits in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.CharactersPerPlayer"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxFactionSize"/>, <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquadSize"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.CoopMaxSquads"/>).
+    /// Version 56: an animation clip's record id (<see cref="AnimationLayer.RecordId"/>), so a replica picks the same record's clip and masks.
+    /// Version 57: the debug "Free building" (<see cref="DebugFreeBuild"/>, <see cref="Player.SeatView.FreeBuild"/>).
+    /// Version 58: the BUILDING record id on a house market listing (<see cref="Construction.HouseMarketListing.BuildingRecord"/>), so clients draw
+    /// the house's icon.
+    /// Version 59: local-only hidden equipment slots (<see cref="Meitou.Simulation.Session.WorldRules.LocalHiddenSlots"/>,
+    /// <see cref="CharacterSnapshot.OwnAppearance"/>).
+    /// Version 60: a storage's shop stock toggle (<see cref="Production.MachineSnapshot.ShopStock"/>, <see cref="Production.SetStorageShopStock"/>).
+    /// Version 61: pick-up offers between human factions (<see cref="Player.SeatView.CarryOffers"/>, <see cref="CharacterSnapshot.CarriedByConsent"/>,
+    /// <see cref="Carrying.OfferPickUpCommand"/>, <see cref="Carrying.AcceptPickUpOfferCommand"/>, <see cref="Carrying.DeclinePickUpOfferCommand"/>).
+    /// Version 62: proximity voice chat (<see cref="ClientMessage.Voice"/>, <see cref="ServerMessage.Voice"/>,
+    /// <see cref="Meitou.Simulation.Session.WorldRules.VoiceChat"/>, <see cref="Meitou.Simulation.Session.WorldRules.VoiceRadius"/>).
+    /// Version 63: per-job Haul to storage reach (<see cref="Production.PermaJob.HaulReach"/>, <see cref="Production.SetJobHaulReach"/>).
+    /// Version 64: coalitions, N-to-N wars, four-tier access, coalition chat, live ally/coalition map pins, and tactical pings.
+    /// Version 65: display-only mod clip drawn pose (<see cref="CharacterSnapshot.DrawnPose"/>).
+    /// Version 66: the switch "Workers carry what no storage takes" back in the world rules
+    /// (<see cref="Meitou.Simulation.Session.WorldRules.CarryUnstoredOutput"/>, #2910).
+    /// Version 67: a coalition's sent invitations and their withdrawal (<see cref="Player.SeatView.CoalitionInvitesSent"/>,
+    /// <see cref="Factions.CoalitionWithdrawInviteCommand"/>).
+    /// Version 68: the seat's flag of a boss the server keeps from assassination (<see cref="CharacterSnapshot.BossImmune"/>).
+    /// Version 69: clan recruiting upgrades (<see cref="Factions.TransferOwnershipCommand"/>, <see cref="Factions.ClanKickCommand"/>,
+    /// <see cref="Factions.ClanWithdrawInviteCommand"/>, and <see cref="Factions.HumanFactionView"/> member/head/squad counts).
+    /// Version 70 adds sparring offers and replies.
     /// </summary>
-    public const int Version = 48;
+    public const int Version = 70;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -546,6 +624,11 @@ public static class HubProtocol
     /// The longest greeting (UTF-16 characters) the hub sends; a longer one is cut.
     /// </summary>
     public const int MaxMotdChars = 4000;
+
+    /// <summary>
+    /// The longest encoded Opus voice frame accepted on the wire, in bytes (0 bytes marks end of speech).
+    /// </summary>
+    public const int MaxVoiceFrameBytes = 512;
 
     /// <summary>
     /// Writes a hello for the player named <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it)
@@ -655,7 +738,7 @@ public static class HubProtocol
         writer.WriteByte((byte)ClientMessage.Command);
         wire.Encode(writer, command);
 
-        if (command is MoveOrder { Routes: { Count: > 0 } routes }) MoveRoutes.Write(writer, routes);
+        if (command is Player.OrderCommand { Routes: { Count: > 0 } routes }) MoveRoutes.Write(writer, routes);
     }
 
     /// <summary>
@@ -784,7 +867,7 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
-        writer.WriteByte(line.IsAdmin ? (byte)1 : (byte)0);
+        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0)));
         writer.WriteCharacterId(line.Speaker);
     }
 
@@ -795,7 +878,8 @@ public static class HubProtocol
     {
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
-        line = line with { IsAdmin = reader.ReadByte() != 0 };
+        byte flags = reader.ReadByte();
+        line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0 };
 
         return line with { Speaker = reader.ReadCharacterId() };
     }
@@ -807,6 +891,52 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.ChatRefused);
         writer.WriteByte((byte)refusal);
+    }
+
+    /// <summary>
+    /// Writes a client proximity voice frame (<see cref="ClientMessage.Voice"/>): <paramref name="sequence"/> and <paramref name="payload"/>
+    /// (empty marks end of speech).
+    /// </summary>
+    public static void WriteClientVoice(WireWriter writer, ushort sequence, ReadOnlySpan<byte> payload)
+    {
+        writer.WriteByte((byte)ClientMessage.Voice);
+        writer.WriteVarUInt(sequence);
+        WriteBlob(writer, payload);
+    }
+
+    /// <summary>
+    /// Reads a client proximity voice frame (the kind byte already taken).
+    /// </summary>
+    public static (ushort Sequence, byte[] Payload) ReadClientVoice(WireReader reader) =>
+        ((ushort)reader.ReadVarUInt(), ReadBlob(reader, MaxVoiceFrameBytes));
+
+    /// <summary>
+    /// Writes a server-relayed proximity voice frame (<see cref="ServerMessage.Voice"/>).
+    /// </summary>
+    public static void WriteServerVoice(WireWriter writer, int seat, string senderTag, CharacterId speaker, Vector3 position, ushort sequence,
+        ReadOnlySpan<byte> payload)
+    {
+        writer.WriteByte((byte)ServerMessage.Voice);
+        writer.WriteVarUInt((uint)seat);
+        writer.WriteString(senderTag);
+        writer.WriteCharacterId(speaker);
+        writer.WriteVector3(position);
+        writer.WriteVarUInt(sequence);
+        WriteBlob(writer, payload);
+    }
+
+    /// <summary>
+    /// Reads a server-relayed proximity voice frame (the kind byte already taken).
+    /// </summary>
+    public static VoicePacket ReadServerVoice(WireReader reader)
+    {
+        int seat = (int)reader.ReadVarUInt();
+        string tag = reader.ReadString() ?? "";
+        var speaker = reader.ReadCharacterId();
+        var position = reader.ReadVector3();
+        ushort sequence = (ushort)reader.ReadVarUInt();
+        byte[] payload = ReadBlob(reader, MaxVoiceFrameBytes);
+        return new VoicePacket(seat, tag, speaker, position, sequence, payload);
     }
 
     /// <summary>

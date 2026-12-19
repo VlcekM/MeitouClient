@@ -59,10 +59,43 @@ internal static class MarketListings
     internal static bool CanSee(PopulationData data, int viewerFaction, int ownerFaction, OutpostTradeVisibility visibility)
     {
         if (viewerFaction == ownerFaction) return true;
-        if (visibility == OutpostTradeVisibility.Everyone) return true;
 
-        return data.Relations.Treaty(viewerFaction, ownerFaction) == FactionTreaty.Allied;
+        return visibility switch
+        {
+            OutpostTradeVisibility.Everyone => true,
+            OutpostTradeVisibility.Coalition => data.Relations.IsTacticalAlly(viewerFaction, ownerFaction),
+            OutpostTradeVisibility.AlliesOnly => data.Relations.Treaty(viewerFaction, ownerFaction) == FactionTreaty.Allied,
+            _ => false,
+        };
     }
+
+    /// <summary>
+    /// Combines an outpost's visibility with a shop counter's own <see cref="AccessTier"/>, returning the stricter of the two.
+    /// </summary>
+    static OutpostTradeVisibility CombineVisibility(OutpostTradeVisibility placeVis, AccessTier counterAccess)
+    {
+        int p = VisibilityRank(placeVis);
+        int c = (int)counterAccess;
+        int min = Math.Min(p, c);
+        return min switch
+        {
+            0 => OutpostTradeVisibility.Private,
+            1 => OutpostTradeVisibility.AlliesOnly,
+            2 => OutpostTradeVisibility.Coalition,
+            _ => OutpostTradeVisibility.Everyone,
+        };
+    }
+
+    /// <summary>
+    /// Orders <see cref="OutpostTradeVisibility"/> from most restrictive (0 Private) to least restrictive (3 Everyone), matching <see cref="AccessTier"/>.
+    /// </summary>
+    static int VisibilityRank(OutpostTradeVisibility vis) => vis switch
+    {
+        OutpostTradeVisibility.Private => 0,
+        OutpostTradeVisibility.AlliesOnly => 1,
+        OutpostTradeVisibility.Coalition => 2,
+        _ => 3,
+    };
 
     /// <summary>
     /// Whether <paramref name="viewerFaction"/> may see the settlement <paramref name="listing"/>.
@@ -99,18 +132,22 @@ internal static class MarketListings
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
             var place = ResolvePlace(world, data, site);
-            var orders = CollectOrders(data, counter, stock);
-            if (orders.Count == 0) continue;
-
+            var effectiveVis = CombineVisibility(place.Visibility, site.TradeAccess);
             var key = (counter.Owner.Index, place.Number, place.Name);
             if (!groups.TryGetValue(key, out var group))
             {
                 string ownerName = ClanMembership.FactionLabel(data, counter.Owner);
-                group = new GroupBuilder(place.Number, place.Name, counter.Owner.Index, ownerName, place.Position, place.Visibility);
+                group = new GroupBuilder(place.Number, place.Name, counter.Owner.Index, ownerName, place.Position, effectiveVis);
                 groups[key] = group;
             }
+            else if (VisibilityRank(effectiveVis) > VisibilityRank(group.Visibility))
+            {
+                group.Visibility = effectiveVis;
+            }
 
-            group.AddRange(orders);
+            var orders = CollectOrders(data, counter, PlayerShops.StockOf(world, site, stock), group);
+            if (orders.Count == 0 && !group.HasOrders) groups.Remove(key);
+            else group.AddRange(orders);
         }
 
         if (groups.Count == 0) return [];
@@ -161,9 +198,11 @@ internal static class MarketListings
     }
 
     /// <summary>
-    /// Collects active buy orders and stocked priced sale items from one shop counter.
+    /// Collects active buy orders and stocked priced sale items from one shop counter and its linked shop-stock storages, counting each inventory
+    /// once per (record, price) within the settlement group.
     /// </summary>
-    static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter, Items.Inventory stock)
+    static List<MarketOrderEntry> CollectOrders(PopulationData data, Counter counter,
+        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group)
     {
         var list = new List<MarketOrderEntry>();
 
@@ -180,12 +219,19 @@ internal static class MarketListings
             });
         }
 
-        var stockCounts = Counter.CountByRecord(stock);
         foreach (var (record, price) in counter.Prices)
         {
             if (price <= 0) continue;
 
-            int qty = stockCounts.GetValueOrDefault(record);
+            int qty = 0;
+            foreach (var (grid, _) in stocks)
+            {
+                if (!group.ClaimStock(grid, record, price)) continue;
+
+                foreach (var item in Counter.Goods(grid))
+                    if (item.Record == record) qty += item.Quantity;
+            }
+
             if (qty <= 0) continue;
 
             string name = data.Db.Find(record)?.Name ?? record;
@@ -211,9 +257,24 @@ internal static class MarketListings
         public string OwnerName => ownerName;
 
         /// <summary>
+        /// Whether any orders have been added to this group yet.
+        /// </summary>
+        public bool HasOrders => _orders.Count > 0;
+
+        /// <summary>
         /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality) so multiple counters stack cleanly.
         /// </summary>
         readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact), MarketOrderEntry> _orders = [];
+
+        /// <summary>
+        /// Inventories already counted for a (record, price) pair so a shared shop-stock storage is not double-counted across counters.
+        /// </summary>
+        readonly HashSet<(Items.Inventory Grid, string Record, int Price)> _counted = [];
+
+        /// <summary>
+        /// Claims <paramref name="grid"/> for (<paramref name="record"/>, <paramref name="price"/>); returns false if already counted.
+        /// </summary>
+        public bool ClaimStock(Items.Inventory grid, string record, int price) => _counted.Add((grid, record, price));
 
         /// <summary>
         /// Adds <paramref name="entries"/>, summing quantities for identical item/price/kind/quality orders.
@@ -230,9 +291,14 @@ internal static class MarketListings
         }
 
         /// <summary>
+        /// Effective trade visibility of this settlement group.
+        /// </summary>
+        public OutpostTradeVisibility Visibility { get; set; } = visibility;
+
+        /// <summary>
         /// Builds the immutable <see cref="MarketOutpostListing"/>.
         /// </summary>
-        public MarketOutpostListing Build() => new(number, name, ownerFaction, ownerName, position, visibility,
+        public MarketOutpostListing Build() => new(number, name, ownerFaction, ownerName, position, Visibility,
             [.. _orders.Values
                 .OrderByDescending(o => o.IsBuyOrder)
                 .ThenBy(o => o.ItemName, StringComparer.OrdinalIgnoreCase)]);

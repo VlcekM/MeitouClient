@@ -28,8 +28,12 @@ public abstract class ClientSession : ISessionView, IDisposable
         Ticks = new FixedStepClock(tickRate);
         Bindings = bindings ?? new InputBindings();
 
-        // The game keeps its cameras above the water surface too (docs/formats/camera.md): the lowest ground is the sea.
-        Camera = new CameraRig((x, z) => MathF.Max(ground(x, z), Data.World.WorldWater.Height));
+        // The game keeps its strategy camera above the water surface (docs/formats/camera.md); when Underwater view is on, the free/photo camera
+        // follows the real seabed so it can dive below Y=100.
+        Camera = new CameraRig(
+            (x, z) => MathF.Max(ground(x, z), Data.World.WorldWater.Height),
+            settings: null,
+            freeGround: (x, z) => Rendering.Water.WaterFeatures.Underwater ? ground(x, z) : MathF.Max(ground(x, z), Data.World.WorldWater.Height));
     }
 
     /// <summary>
@@ -99,6 +103,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// a command in the next tick.
     /// </summary>
     public virtual bool Predicts => false;
+
+    /// <summary>
+    /// A purely visual world-space offset added to <paramref name="id"/> while it stands free on its feet (a replica's start-of-walk prediction);
+    /// zero for a session that runs its world.
+    /// </summary>
+    public virtual Vector3 VisualOffset(CharacterId id) => Vector3.Zero;
 
     /// <summary>
     /// How long the interface waits for the world to apply a held-item command before it shows the world's held item again, in seconds.
@@ -308,6 +318,18 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// made the connection an admin's (docs/replication.md "Host and join").
     /// </summary>
     public virtual bool MayCheat => true;
+
+    /// <summary>
+    /// Whether the server holds this client's camera near its own squads (<see cref="Simulation.Session.WorldRules.ForceCameraLeash"/>); an
+    /// admin's (the host's among them) follows its own setting.
+    /// </summary>
+    public bool LeashForced => CurrentSnapshot.Rules.ForceCameraLeash && !MayCheat;
+
+    /// <summary>
+    /// Whether the last <see cref="Enqueue"/> call updated a local inventory grid echo (so <c>InventoryWindows</c> does not also hide/draw a
+    /// duplicate lift or placement ghost).
+    /// </summary>
+    internal virtual bool EchoedLastInventory => false;
 
     /// <inheritdoc/>
     public abstract ISessionEvents Events { get; }

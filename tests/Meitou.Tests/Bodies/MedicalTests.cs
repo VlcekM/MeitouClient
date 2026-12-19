@@ -116,6 +116,21 @@ public class LegCollapseTests
         Assert.True(Leg(-60, rig: 40).Crawling);             // a splint does not count in this test
         Assert.True(Leg(100, limb: LimbState.Stump).Crawling);   // a stump is always down
     }
+
+    [Fact]
+    public void Stump_blood_amount_is_full_when_severed_and_clears_when_healed()
+    {
+        var m = Healthy();
+        var arm = m.Parts[LArm];
+        arm.Limb = LimbState.Stump;
+        arm.Flesh = -100;
+        arm.Bandage = 0;
+        Assert.Equal(255u, (MedicalState.BloodAmounts(m) >> (8 * LArm)) & 0xFF);
+
+        arm.Flesh = arm.MaxHp;
+        arm.Stun = 0;
+        Assert.Equal(0u, (MedicalState.BloodAmounts(m) >> (8 * LArm)) & 0xFF);
+    }
 }
 
 public class DeterminismTests

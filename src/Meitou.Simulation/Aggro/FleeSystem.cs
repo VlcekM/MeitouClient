@@ -147,7 +147,7 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     void StartRequestedFlights(World world, CharacterTable table)
     {
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Mind))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Ai.FleeRequest: not FleeAsk.None } asker) continue;
             var ask = asker.Ai!.FleeRequest;
@@ -164,7 +164,7 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     void ContinueFlights(World world, CharacterTable table, bool check)
     {
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Fleeing))
         {
             ref var n = ref table.Next[i];
             if (!n.Alive || table.Cold(i) is not { Fleeing: true } cold) continue;

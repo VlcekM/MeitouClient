@@ -149,13 +149,14 @@ maximised or full screen, restored within the primary screen) and the launcher's
 ### Data folder
 
 Meitou's data folder (`LauncherConfig.DataDirectory`) is the install folder (below), the home folder by default. It holds the game's
-`meitou.user.json` and tutorial state, its saves (`save/`), photo presets, camera shots, NGX folder and every derived-data cache (shaders,
-`pipeline-cache.bin`, LODs, impostors, terrain, foliage, navmesh, icons), and the launcher's news, release and benchmark files. The game runs
-from that folder, so its `meitou.user.json` (and anything else it writes to the working directory) is shared by all versions, and gets it in
-`MEITOU_DATA_DIR` (`DataFolder`, Meitou.Core), which the launcher sets for every process it starts; an unset variable, or one that is not a
-fully qualified path (a Linux path under Proton), means the home folder. Versions from before the variable keep their saves and caches in the
-home folder. `--cache-root` and the `MEITOU_*_CACHE` variables still override the caches' place. The game gets the Kenshi folder through
-`KENSHI_PATH`. On macOS, **Vulkan** gets `DYLD_LIBRARY_PATH` pointing at the
+`meitou.user.json`, look presets and tutorial state, its saves (`save/`), photo presets, camera shots, NGX folder and every derived-data cache
+(shaders, `pipeline-cache.bin`, LODs, impostors, terrain, foliage, navmesh, icons), and the launcher's news, release and benchmark files. The
+game resolves `meitou.user.json`, look presets and `__tutorials.data` directly through `DataFolder` (`MEITOU_DATA_DIR`, default the home folder;
+an existing file in the working directory or next to the executable is migrated there on first run), so every version and direct launches outside
+the launcher share them. The launcher still runs the game from that folder and passes it in `MEITOU_DATA_DIR` (`DataFolder`, Meitou.Core); an
+unset variable, or one that is not a fully qualified path (a Linux path under Proton), means the home folder. Versions from before the variable
+keep their saves and caches in the home folder. `--cache-root` and the `MEITOU_*_CACHE` variables still override the caches' place. The game
+gets the Kenshi folder through `KENSHI_PATH`. On macOS, **Vulkan** gets `DYLD_LIBRARY_PATH` pointing at the
 launcher's `vulkan/` folder (symlinks to `libvulkan.1.dylib` and `libMoltenVK.dylib`, with the sources found under Homebrew) plus the
 MoltenVK setting ([macos-port](macos-port.md#running)); Play refuses with a `brew install` hint when no loader is found. Keeping the
 loader in its own folder avoids putting all of Homebrew's `libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither and is
@@ -247,8 +248,10 @@ key it does not show. The game writes the schema (`--settings-schema <file>`, `L
 for every zip) from the names it saves under: top-level `UserConfig` properties in camelCase (`fullScreen`, `vSync`, `fpsLimit`) and
 every Tab panel slider and switch under `graphics` (a slider by label, `WorldFrame.*Slider`; a switch as `Meitou: <label>`, 1 on,
 0 off: the Faithful / Meitou switches and `WorldFrame.*Switch`), with names and hints from the in-game menu. So a renamed or new
-setting reaches the launcher with its release; the launcher knows none of them. A version without a schema (older), or with a newer
-`format`, gets no page. Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyway; the game ignores their keys.
+setting reaches the launcher with its release; the launcher knows none of them. The schema also names the release (`gameVersion`, its tag) and
+the code-mod API range it loads (`codeModApi`), which the Mods page judges that release's code mods by, whatever the schema's `format`
+([modding-dependencies](modding-dependencies.md#launcher)). A version without a schema (older), or with a newer `format`, gets no page.
+Rows a computer lacks (tessellation, the Meitou shadows' filter) are listed anyway; the game ignores their keys.
 
 - The schema is also the catalogue the game's own Display and Graphics pages are drawn from ([native-ui](native-ui.md)), so the launcher's
   rows and the game's are the same: names, ranges, value text, choices, impact (`impact`, beside the name) and order.
@@ -569,6 +572,17 @@ it). vcpkg's Windows libvpx is static only, so a Debug build copies `vpx-runtime
 `link /DLL /DEF:vpx.def` exporting the six `vpx_codec_*` calls `VpxDecoder` imports; Linux/macOS Debug builds load the system's libvpx.
 **Verified** 2026-10-25: VP8 and VP9 + Vorbis clips from ffmpeg demux and decode in a console check (pictures match ffmpeg's
 within rounding, sound length matches), and the win-x64 publish contains libvpx 1.16.0. OpenAL Soft is embedded like Skia (`native/`).
+
+## Servers
+
+The Servers page (`ServersPage.cs`) shows the public server list ([replication](replication.md#server-list)) gathered by the game's own
+worker (`Meitou.Online.ServerScan`): per-row pin and favorite toggles, each server's name (its address as the tooltip), players, mode,
+mod count, version, relative last-joined time and ping. Pinned servers stay at the top; clicking any column header sorts by that column
+(and flips direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
+out; Refresh reads the list again. Pins, favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
+than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
+marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. The launcher
+does not read mods, so a server with other mods is met by the game's own mod prompt ([mod parity](replication.md#mod-parity)).
 
 ## Benchmark
 

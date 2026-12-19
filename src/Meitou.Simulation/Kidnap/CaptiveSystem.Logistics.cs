@@ -51,7 +51,7 @@ public sealed partial class CaptiveSystem
                 yield return s;
         }
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.SlaveState, 1))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { SlaveState: 1, Medical.Dead: false } c) continue;
             if (c.SlaveMaster == squad.Id && c.SquadId != squad.Id) yield return s;
@@ -246,7 +246,7 @@ public sealed partial class CaptiveSystem
                     if (!Walk(world, j, w, cage, out bool arrived)) return End(world, j, CaptiveEventKind.GaveUp);
                     if (!arrived) return true;
                     TaskStart.Stand(table, w);
-                    bool caged = world.Fixtures.Imprison(world, j.Worker, cage);
+                    bool caged = world.Fixtures.GetIn(world, j.Worker, cage);
                     if (caged) Note(world, CaptiveEventKind.Caged, j);
                     return End(world, j, caged ? null : CaptiveEventKind.GaveUp);
                 }

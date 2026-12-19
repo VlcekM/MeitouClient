@@ -210,7 +210,8 @@ public sealed partial class CombatSystem
         (t.User, t.UserGeneration, t.UserSkill) = (g, prev[g].Generation, Eff(cold, StatsEnumerated.Turrets) * 0.01f);
 
         // The reload (FUN_140437ce0): a skill blend of Turrets and dexterity, XP for both while it runs.
-        bool loaded = TurretReload(t, cold, dt);
+        float xpSeconds = world.FrameSeconds(dt);
+        bool loaded = TurretReload(t, cold, dt, xpSeconds);
 
         var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
         if (loaded && target >= 0) t.Aim = AimPoint(muzzle, prev[target], world.Characters.Cold(target), gun.ShotSpeed);
@@ -234,7 +235,7 @@ public sealed partial class CombatSystem
         float h = RangedFormulas.HeightFactor(at.Y, prev[target].Position.Y);
         if (!RangedFormulas.InRange(Vector3.DistanceSquared(at, prev[target].Position), gun.Range, h)) return;
 
-        AimingXp(cold, dt);
+        AimingXp(cold, xpSeconds);
 
         // The fire decision (FUN_140437ad0): aimed within a degree, then the steady time, then the line along the barrel.
         if (t.Worst > TurretFormulas.AimedDegrees) return;
@@ -296,7 +297,7 @@ public sealed partial class CombatSystem
     /// dexterity) (<see cref="RangedFormulas.SkillBlend"/>); while it runs the gunner gains Turrets and dexterity XP; at its end the gun holds <c>num
     /// shots</c> and the aim is steadied again. True when the gun is loaded and not reloading.
     /// </summary>
-    bool TurretReload(TurretState t, CharacterCold cold, float dt)
+    bool TurretReload(TurretState t, CharacterCold cold, float dt, float xpSeconds)
     {
         var gun = t.Gun.Gun;
         if (!t.Reloading)
@@ -319,7 +320,7 @@ public sealed partial class CombatSystem
             t.Steady = RangedFormulas.SteadyAim;
         }
 
-        ReloadingXp(cold, dt);
+        ReloadingXp(cold, xpSeconds);
         return false;
     }
 
@@ -723,7 +724,7 @@ public sealed partial class CombatSystem
         ShotAt(world, target, cold.Faction);
         TurretShotAlert(world, t, g, target);
         var (muzzle, _) = TurretRig.Barrel(t.Gun, t.Angles, t.Position, t.Yaw);
-        Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound);
+        Sound(world, SoundKind.TurretShot, g, -1, muzzle, shootSound: gun.ShootSound, item: gun.StringId);
     }
 
     /// <summary>

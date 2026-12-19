@@ -84,16 +84,6 @@ static class NavSurfaceFaces
         if (behind >= 0 && mesh.Kept[behind]) return false;
         if (mesh.HasLink(polygon, edge)) return false;
 
-        var poly = mesh.Polygons[polygon];
-        var a = mesh.Vertices[poly[edge]];
-        var b = mesh.Vertices[poly[(edge + 1) % poly.Length]];
-        return !OnZoneBorder(mesh, a, b);
+        return !mesh.OnZoneBorder(polygon, edge);
     }
-
-    /// <summary>
-    /// Whether both ends of the edge lie on one border line of the zone's box.
-    /// </summary>
-    static bool OnZoneBorder(ZoneNavMesh mesh, Vector3 a, Vector3 b) =>
-        NavGeometry.OnLine(a.X, b.X, mesh.BoundsMin.X) || NavGeometry.OnLine(a.X, b.X, mesh.BoundsMax.X)
-        || NavGeometry.OnLine(a.Z, b.Z, mesh.BoundsMin.Y) || NavGeometry.OnLine(a.Z, b.Z, mesh.BoundsMax.Y);
 }

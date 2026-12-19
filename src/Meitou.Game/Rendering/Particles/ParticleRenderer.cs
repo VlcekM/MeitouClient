@@ -360,6 +360,11 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// </summary>
     public Vector2 DustNoon { get; set; }
     /// <summary>
+    /// Optional scene-matched brightness scale for <c>Ambient</c> particle materials (<see cref="Sky.SkyRenderer.ParticleAmbient"/>); null falls back
+    /// to Kenshi's fixed <c>basic.hlsl</c> curve.
+    /// </summary>
+    public float? AmbientFactor { get; set; }
+    /// <summary>
     /// Meitou (the <c>fog</c> switch): alpha sprites lit as the scene is, darker where the sun is shadowed (by <see cref="SunShade"/>), brighter seen
     /// towards the sun, and seen through the haze in front of them; additive ones dimmed by the haze. The game's are flat and not fogged, so a dust
     /// cloud had one brightness everywhere, in sun and in shade, near and far (docs/render-post.md "Fog").
@@ -1286,8 +1291,8 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         var right = new Vector3(view.M11, view.M21, view.M31);
         var up = new Vector3(view.M12, view.M22, view.M32);
         // basic.hlsl's AMBIENT reads SharedSkyParams' sunDirection, whose height the game clamps to 0 below the horizon (FUN_14066f190):
-        // at night the factor is 0.2, not the 0.1 the real sun gives.
-        float ambient = Math.Clamp(MathF.Max(sunDirection.Y, 0) * 5 + 0.2f, 0.1f, 1f);
+        // at night the factor is 0.2, not the 0.1 the real sun gives. When the sky supplies AmbientFactor, dust clouds follow night lighting too.
+        float ambient = AmbientFactor ?? Math.Clamp(MathF.Max(sunDirection.Y, 0) * 5 + 0.2f, 0.1f, 1f);
         (_frameVp, _frameCloseVp, _frameRight, _frameUp, _frameAmbient, _frameEye) = (vp, closeVp, right, up, ambient, eye);
         _coveragePending = true;
     }

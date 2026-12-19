@@ -252,6 +252,7 @@ sealed class TitleBattle : IDisposable
             Scale = c.Scale * DisplayScale * (beak ? BeakSize : 1),
             DrawDistanceScale = DrawReach,
             FullRateAnimation = true,
+            Ik = Rendering.Characters.CharacterIkMode.Full,
             Bones = c.Ragdoll,
             Blood = bloodied ? BloodSoaked : 0,
         };

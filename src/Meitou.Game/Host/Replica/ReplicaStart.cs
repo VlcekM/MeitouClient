@@ -134,7 +134,9 @@ static class ReplicaStart
         var serverMods = connection.ServerManifest;
         bool rejected = connection.State == LinkState.Rejected;
         connection.Dispose();
-        var refusal = serverMods is null ? null : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, playerId, install);
+        var refusal = serverMods is null
+            ? null
+            : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, Relaunch.JoinOptions(game), playerId, install);
         refusal?.Log();
         return new(null, failure, 3, refusal) { Rejected = rejected };
     }

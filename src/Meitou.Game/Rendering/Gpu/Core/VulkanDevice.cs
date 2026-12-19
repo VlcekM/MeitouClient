@@ -661,6 +661,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public bool HasFragmentStoresAndAtomics { get; private set; }
     /// <summary>
+    /// Clip distances are on (the core <c>shaderClipDistance</c> feature; the objects' band pass).
+    /// </summary>
+    public bool HasClipDistance { get; private set; }
+    /// <summary>
     /// Pipeline statistics queries are on (<see cref="VulkanDeviceOptions.TriangleMeasurements"/> and the device has them).
     /// </summary>
     public bool HasPipelineStatistics { get; private set; }
@@ -1271,8 +1275,8 @@ public sealed unsafe class VulkanDevice : IDisposable
     static string Name(byte* p) => Marshal.PtrToStringAnsi((nint)p) ?? "";
 
     /// <summary>
-    /// Picks the physical device (<see cref="GpuChoice.Pick"/>: the one asked for, else the best; throws when none is usable) and creates the logical
-    /// device on it.
+    /// Picks the physical device (<see cref="GpuChoice.Pick"/>: the one asked for, else the best; <see cref="NoUsableGpuException"/> when none is
+    /// usable) and creates the logical device on it.
     /// </summary>
     void PickAndCreateDevice()
     {
@@ -1281,10 +1285,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         int picked = GpuChoice.Pick(Candidates, _options.Gpu, _options.PreferDiscrete, out var problem);
         GpuProblem = problem;
 
-        if (picked < 0)
-        {
-            throw new VulkanException("No Vulkan 1.3 device with dynamic rendering, synchronization2 and timeline semaphores");
-        }
+        if (picked < 0) throw new NoUsableGpuException(Candidates);
 
         CandidateIndex = picked;
         var best = devices[picked];
@@ -1304,10 +1305,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         uint n = 0;
         Vk.EnumeratePhysicalDevices(Instance, &n, null);
 
-        if (n == 0)
-        {
-            throw new VulkanException("No Vulkan physical devices");
-        }
+        if (n == 0) throw new NoUsableGpuException([]);
 
         var devices = new PhysicalDevice[n];
 
@@ -1674,6 +1672,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         SamplerAnisotropy = core.SamplerAnisotropy;
         HasTessellation = core.TessellationShader;
         HasFragmentStoresAndAtomics = core.FragmentStoresAndAtomics;
+        HasClipDistance = core.ShaderClipDistance;
         HasGeometryShader = core.GeometryShader;
         TextureCompressionBc = core.TextureCompressionBC;
         IndependentBlend = core.IndependentBlend;
@@ -1863,6 +1862,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         SamplerAnisotropy = SamplerAnisotropy,
         TessellationShader = HasTessellation,
         FragmentStoresAndAtomics = HasFragmentStoresAndAtomics,
+        ShaderClipDistance = HasClipDistance,
         GeometryShader = HasGeometryShader,
         TextureCompressionBC = TextureCompressionBc,
         IndependentBlend = IndependentBlend,

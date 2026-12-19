@@ -57,9 +57,10 @@ sealed class FeedbackSettings
 /// Meitou's feedback button, always at the top right in both UI modes, and the form it opens: a title, the text, the kind of report (bug, feature or
 /// other, which becomes the issue's type), ticks for a screenshot (taken when the button is pressed, without the menus), a navmesh screenshot and a
 /// save made when sending, and the player's Discord name and GitHub account, each sent unless unticked. log.txt and the action and dialogue logs always
-/// go along. The form warns when neither contact is given and when the load order holds <see cref="ManyMods"/> mods or more. The ticks, the name and the
-/// account are remembered (<see cref="FeedbackSettings"/>); the kind is chosen anew for each report. The host (FeedbackCapture) takes the picture, makes
-/// the files and sends them to the reports service, which opens a GitHub issue (docs/feedback.md).
+/// go along. The form warns when neither contact is given and when <see cref="ManyMods"/> mods or more are active, and Send asks first about a
+/// newer version being out and about a bug sent with any mod active. Its window grows to fit its texts (<see cref="FeedbackFormFit"/>). The ticks,
+/// the name and the account are remembered (<see cref="FeedbackSettings"/>); the kind is chosen anew for each report. The host (FeedbackCapture)
+/// takes the picture, makes the files and sends them to the reports service, which opens a GitHub issue (docs/feedback.md).
 /// </summary>
 sealed class FeedbackPanel(PlayerInterface player)
 {
@@ -181,14 +182,24 @@ sealed class FeedbackPanel(PlayerInterface player)
     bool _feedbackOldConfirmed;
 
     /// <summary>
+    /// The player chose to send a bug with mods active anyway (until the form is opened again).
+    /// </summary>
+    bool _feedbackModsConfirmed;
+
+    /// <summary>
     /// The kind of report chosen (<see cref="KindBug"/>, <see cref="KindFeature"/>, <see cref="KindOther"/>); null until one is.
     /// </summary>
     string? _feedbackKind;
 
     /// <summary>
-    /// The mods in the load order when the form opened (data files beside the core ones).
+    /// The mods active when the form opened: the data files beside the core ones and the code mods.
     /// </summary>
     int _feedbackMods;
+
+    /// <summary>
+    /// The form's size grown to fit its texts.
+    /// </summary>
+    readonly FeedbackFormFit _fit = new(player);
 
     /// <summary>
     /// The button's layout (<see cref="FeedbackButtonLayout"/>); null before the UI is read.
@@ -234,12 +245,13 @@ sealed class FeedbackPanel(PlayerInterface player)
 
     /// <summary>
     /// The form's layout. Positions are written as in the first form (a 0.62 high window) and scaled to the window's height. Under the text box come
-    /// the kind ticks, the attachment ticks and the line saying the logs go along, one 0.055 row each; then the Discord and GitHub rows, whose edit
-    /// boxes are taller (0.07 apart); then the two warnings (contact, mods), the status and the buttons, each room for two lines.
+    /// the kind ticks and the attachment ticks, one 0.055 row each; then the line saying the logs go along, wrapped with room for two lines; then the
+    /// Discord and GitHub rows, whose edit boxes are taller (0.07 apart); then the two warnings (contact, mods), the status and the buttons, each room
+    /// for two lines. <see cref="FeedbackFormFit"/> grows the window when a text still does not fit.
     /// </summary>
     internal static MyGuiLayout FeedbackLayout()
     {
-        const double oldHeight = 0.62, height = 0.82, row = 0.055, kinds = 0.52, logs = kinds + 4 * row, discord = logs + row, github = discord + 0.07;
+        const double oldHeight = 0.62, height = 0.84, row = 0.055, kinds = 0.52, logs = kinds + 4 * row, discord = logs + 0.09, github = discord + 0.07;
         const double contactNote = github + 0.07, modsNote = contactNote + 0.09, status = modsNote + 0.09, buttons = status + 0.095;
         static string F(double old) => (old * oldHeight / height).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
         static string Tick(string tick, double y) =>
@@ -267,7 +279,7 @@ sealed class FeedbackPanel(PlayerInterface player)
                 {Tick(FeedbackShotTick, kinds + row)}
                 {Tick(FeedbackNavTick, kinds + 2 * row)}
                 {Tick(FeedbackSaveTick, kinds + 3 * row)}
-                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(logs)} 0.94 {F(0.054)}" name="lbLogs"><Property key="TextAlign" value="Left VCenter"/></Widget>
+                <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 {F(logs)} 0.94 {F(0.085)}" name="lbLogs"><Property key="WordWrap" value="true"/><Property key="TextAlign" value="Left Top"/></Widget>
                 <Widget type="Button" skin="Kenshi_TickBoxSkin" position_real="0.03 {F(discord)} 0.05 {F(0.054)}" name="{FeedbackDiscordTick}"/>
                 <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.09 {F(discord)} 0.4 {F(0.054)}" name="lb{FeedbackDiscordTick}"><Property key="TextAlign" value="Left VCenter"/></Widget>
                 <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.5 {F(discord - 0.005)} 0.47 {F(0.065)}" name="{FeedbackDiscordBox}"><Property key="MaxTextLength" value="64"/></Widget>
@@ -351,7 +363,8 @@ sealed class FeedbackPanel(PlayerInterface player)
 
     /// <summary>
     /// Opens the form; <paramref name="screenshot"/>: a picture was taken; <paramref name="navmesh"/>: a navmesh picture can be made;
-    /// <paramref name="saveMissing"/>: why no save can be made, or null; <paramref name="mods"/>: the mods in the load order.
+    /// <paramref name="saveMissing"/>: why no save can be made, or null; <paramref name="mods"/>: the mods active (data files beside the core ones
+    /// and code mods).
     /// </summary>
     public void OpenFeedback(bool screenshot, bool navmesh, string? saveMissing, int mods)
     {
@@ -367,6 +380,8 @@ sealed class FeedbackPanel(PlayerInterface player)
         }
 
         _feedbackOldConfirmed = false;
+        _feedbackModsConfirmed = false;
+        _fit.Reset();
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackDiscordBox, FeedbackPrefs.DiscordName);
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackGithubBox, FeedbackPrefs.GithubName);
         player.FaithfulScreens.Open(FeedbackScreen);
@@ -414,25 +429,30 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The form's bindings: captions, the ticks as the settings and the attachments the game has allow, the warnings (no contact, many mods), the
-    /// status, and Send only with a title and a kind and no send under way.
+    /// The form's bindings: captions, the warnings (no contact, many mods), the status, the ticks as the settings and the attachments the game has
+    /// allow, Send only with a title and a kind and no send under way, and the window's size grown to fit its texts (<see cref="FeedbackFormFit"/>).
     /// </summary>
     internal void BindFeedbackScreen(UiBindings b)
     {
-        void Enable(params string[] names)
-        {
-            foreach (string name in names)
-            {
-                b.Disabled.Remove(name);
-                b.Actions[name] = name;
-            }
-        }
+        var form = FeedbackValues();
+        BindFeedbackLabels(b);
+        BindFeedbackNotes(b, form);
+        BindFeedbackStatus(b, form);
+        BindFeedbackButtons(b, form);
+        BindFeedbackTicks(b);
+        _fit.Bind(b);
+    }
 
-        void Tick(string name, bool on)
-        {
-            b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = on ? "true" : "false", ["Checked"] = on ? "true" : "false" };
-        }
+    /// <summary>
+    /// The arranged form: its window grows when a text does not fit its box (<see cref="FeedbackFormFit"/>).
+    /// </summary>
+    internal void FitFeedbackForm(List<UiControl> controls) => _fit.Measure(controls);
 
+    /// <summary>
+    /// The window's caption, the intro, the boxes' and ticks' labels, and the line saying the logs go along.
+    /// </summary>
+    void BindFeedbackLabels(UiBindings b)
+    {
         b.Text["Root"] = FrontendScreens.UpperCaption("Send feedback");
         b.Text["lbIntro"] = "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order.";
         b.Text["lbTitleBox"] = "Title";
@@ -449,7 +469,13 @@ sealed class FeedbackPanel(PlayerInterface player)
         b.Text["lbLogs"] = "log.txt and the action and dialogue logs are attached (they show folder names; your user name is hidden)";
         b.Text["lb" + FeedbackDiscordTick] = "Include my Discord name";
         b.Text["lb" + FeedbackGithubTick] = "Include my GitHub account";
-        var form = FeedbackValues();
+    }
+
+    /// <summary>
+    /// The red warnings: no contact given, and many mods in the load order (<see cref="ManyMods"/>).
+    /// </summary>
+    void BindFeedbackNotes(UiBindings b, FeedbackForm form)
+    {
         b.Text["ContactNote"] = form.Discord is null && form.Github is null
             ? "Without a Discord name or GitHub account we cannot ask you about this report, and it may be closed if we need more."
             : "";
@@ -458,8 +484,13 @@ sealed class FeedbackPanel(PlayerInterface player)
             : "";
         b.Properties["ContactNote"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
         b.Properties["ModsNote"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+    }
 
-        // The status: the send's progress or failure first, then why Send is off (no kind chosen), then a newer version being out.
+    /// <summary>
+    /// The status: the send's progress or failure first, then why Send is off (no kind chosen), then a newer version being out.
+    /// </summary>
+    void BindFeedbackStatus(UiBindings b, FeedbackForm form)
+    {
         bool needsKind = _feedbackStatus.Length == 0 && form.Kind is null && form.Title.Length > 0;
         bool old = _feedbackStatus.Length == 0 && !needsKind && FeedbackNewer is not null;
         string status = _feedbackStatus;
@@ -467,23 +498,58 @@ sealed class FeedbackPanel(PlayerInterface player)
         else if (old) status = $"You are on {BuildVersion.Tag}; {FeedbackNewer} is out. Please check whether this still happens there first.";
         b.Text["StatusText"] = status;
         if (_feedbackStatusError || old) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+    }
+
+    /// <summary>
+    /// Send and Close, and which of the form's buttons and ticks take a click: Send only with a title and a kind and no send under way, an
+    /// attachment's tick only when the game can make it.
+    /// </summary>
+    void BindFeedbackButtons(UiBindings b, FeedbackForm form)
+    {
         b.Text["SendButton"] = FrontendScreens.UpperCaption(FeedbackSending ? "Sending" : "Send");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
-        Enable("CancelButton", FeedbackBugTick, FeedbackFeatureTick, FeedbackOtherTick, FeedbackDiscordTick, FeedbackGithubTick);
-        if (!FeedbackSending && form.Title.Length > 0 && form.Kind is not null) Enable("SendButton");
-        if (_feedbackHasShot) Enable(FeedbackShotTick);
-        if (_feedbackHasNav) Enable(FeedbackNavTick);
-        if (_feedbackSaveMissing is null) Enable(FeedbackSaveTick);
-        Tick(FeedbackBugTick, _feedbackKind == KindBug);
-        Tick(FeedbackFeatureTick, _feedbackKind == KindFeature);
-        Tick(FeedbackOtherTick, _feedbackKind == KindOther);
-        Tick(FeedbackShotTick, FeedbackPrefs.Screenshot && _feedbackHasShot);
-        Tick(FeedbackNavTick, FeedbackPrefs.Navmesh && _feedbackHasNav);
-        Tick(FeedbackSaveTick, FeedbackPrefs.Save && _feedbackSaveMissing is null);
-        Tick(FeedbackDiscordTick, FeedbackPrefs.Discord);
-        Tick(FeedbackGithubTick, FeedbackPrefs.Github);
+        Enable(b, "CancelButton", FeedbackBugTick, FeedbackFeatureTick, FeedbackOtherTick, FeedbackDiscordTick, FeedbackGithubTick);
+        if (!FeedbackSending && form.Title.Length > 0 && form.Kind is not null) Enable(b, "SendButton");
+        if (_feedbackHasShot) Enable(b, FeedbackShotTick);
+        if (_feedbackHasNav) Enable(b, FeedbackNavTick);
+        if (_feedbackSaveMissing is null) Enable(b, FeedbackSaveTick);
+    }
+
+    /// <summary>
+    /// The ticks as the kind chosen, the settings and the attachments the game has; the Discord and GitHub boxes off while their tick is.
+    /// </summary>
+    void BindFeedbackTicks(UiBindings b)
+    {
+        Tick(b, FeedbackBugTick, _feedbackKind == KindBug);
+        Tick(b, FeedbackFeatureTick, _feedbackKind == KindFeature);
+        Tick(b, FeedbackOtherTick, _feedbackKind == KindOther);
+        Tick(b, FeedbackShotTick, FeedbackPrefs.Screenshot && _feedbackHasShot);
+        Tick(b, FeedbackNavTick, FeedbackPrefs.Navmesh && _feedbackHasNav);
+        Tick(b, FeedbackSaveTick, FeedbackPrefs.Save && _feedbackSaveMissing is null);
+        Tick(b, FeedbackDiscordTick, FeedbackPrefs.Discord);
+        Tick(b, FeedbackGithubTick, FeedbackPrefs.Github);
         if (!FeedbackPrefs.Discord) b.Disabled.Add(FeedbackDiscordBox);
         if (!FeedbackPrefs.Github) b.Disabled.Add(FeedbackGithubBox);
+    }
+
+    /// <summary>
+    /// Makes the widgets <paramref name="names"/> take a click, each raising its own name as the action.
+    /// </summary>
+    static void Enable(UiBindings b, params string[] names)
+    {
+        foreach (string name in names)
+        {
+            b.Disabled.Remove(name);
+            b.Actions[name] = name;
+        }
+    }
+
+    /// <summary>
+    /// Shows the tick <paramref name="name"/> ticked or not.
+    /// </summary>
+    static void Tick(UiBindings b, string name, bool on)
+    {
+        b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = on ? "true" : "false", ["Checked"] = on ? "true" : "false" };
     }
 
     /// <summary>
@@ -509,28 +575,53 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Send, but from an older version than the newest only once the player has been asked to try the newest one first.
+    /// Send, but each question asked first, once until the form is opened again: from an older version than the newest, to try the newest one; a
+    /// bug with mods active (<see cref="_feedbackMods"/>), to check whether it also happens without them. Going back from a question leaves the
+    /// form as it was.
     /// </summary>
     void SendFeedbackOrAsk()
     {
-        if (FeedbackNewer is not { } newer || _feedbackOldConfirmed)
-        {
-            Send();
-            return;
-        }
-
-        string warning = $"You are playing {BuildVersion.Tag}, and {newer} is out. It may already be fixed there: please update and check "
-            + "whether it still happens before sending.";
-        player.Confirm("Newer version out", warning, SendAnyway, "Send anyway", cancel: "Cancel");
+        if (FeedbackNewer is { } newer && !_feedbackOldConfirmed) AskOlderVersion(newer);
+        else if (_feedbackKind == KindBug && _feedbackMods > 0 && !_feedbackModsConfirmed) AskModsActive();
+        else Send();
     }
 
     /// <summary>
-    /// The player sends from the older version anyway: the form does not ask again until it is opened again.
+    /// Asks the player on an older version than <paramref name="newer"/> to update and check there first, or send anyway.
     /// </summary>
-    void SendAnyway()
+    void AskOlderVersion(string newer)
+    {
+        string warning = $"You are playing {BuildVersion.Tag}, and {newer} is out. It may already be fixed there: please update and check "
+            + "whether it still happens before sending.";
+        player.Confirm("Newer version out", warning, SendFromOlderVersion, "Send anyway", cancel: "Cancel");
+    }
+
+    /// <summary>
+    /// The player sends from the older version anyway: the form does not ask again until it is opened again; the next question follows.
+    /// </summary>
+    void SendFromOlderVersion()
     {
         _feedbackOldConfirmed = true;
-        Send();
+        SendFeedbackOrAsk();
+    }
+
+    /// <summary>
+    /// Asks the player sending a bug with mods active to check whether it also happens without them, or send anyway.
+    /// </summary>
+    void AskModsActive()
+    {
+        player.Confirm("Mods active",
+            "You have mods active, and a mod may cause this bug. It helps to check whether it also happens without mods before sending.",
+            SendWithMods, "Send anyway", cancel: "Go back");
+    }
+
+    /// <summary>
+    /// The player sends the bug with mods active anyway: the form does not ask again until it is opened again.
+    /// </summary>
+    void SendWithMods()
+    {
+        _feedbackModsConfirmed = true;
+        SendFeedbackOrAsk();
     }
 
     /// <summary>

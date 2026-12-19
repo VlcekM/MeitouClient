@@ -119,9 +119,27 @@ public static class SquadFactory
     {
         int n = v0;
         if (v1 != 0 && v1 != 100) n = v1 < v0 ? v0 : Math.Clamp(v0 + (int)(Rng.Float(roll) * (v1 - v0 + 1)), v0, v1);
-        if (n > 0 && !dontMultiply && multiplier != 1) n = Math.Max((int)(n * multiplier), 1);
-        return n;
+        return Scaled(n, multiplier, dontMultiply);
     }
+
+    /// <summary>
+    /// The most <see cref="Count"/> gives for a member list entry: the top of its range, then the multiplier.
+    /// </summary>
+    public static int Most(int v0, int v1, float multiplier, bool dontMultiply) =>
+        Scaled(v1 != 0 && v1 != 100 && v1 > v0 ? v1 : v0, multiplier, dontMultiply);
+
+    /// <summary>
+    /// A member list entry's count under the squad size multiplier (section 5.1): times it, at least 1, unless the template opts out.
+    /// </summary>
+    static int Scaled(int n, float multiplier, bool dontMultiply) =>
+        n > 0 && !dontMultiply && multiplier != 1 ? Math.Max((int)(n * multiplier), 1) : n;
+
+    /// <summary>
+    /// One animal's rolled age from a squad template's <c>animals</c> / <c>animals2</c> entry (<paramref name="agePercent"/>, <c>v2</c>) and
+    /// <c>animal age random</c>.
+    /// </summary>
+    public static float AnimalAge(SquadTemplate template, int agePercent, ulong roll) =>
+        Math.Max(0, Rng.Float(roll) * template.AnimalAgeRandom - 0.1f + agePercent / 100f);
 
     /// <summary>
     /// Offset of member number <paramref name="i"/> from the squad position.
@@ -190,8 +208,7 @@ public static class SquadFactory
                 int n = Count(entry.V0, entry.V1, multiplier, template.DontMultiply, Next());
                 for (int k = 0; k < n; k++)
                 {
-                    float age = 1;
-                    if (animals) age = Math.Max(0, Rng.Float(Next()) * template.AnimalAgeRandom - 0.1f + entry.V2 / 100f);
+                    float age = animals ? AnimalAge(template, entry.V2, Next()) : 1;
                     // The platoon's first member leads: an animal only when nothing was made before it.
                     var memberRole = animals && members.Count == 0 && role == SquadRole.Squad1 ? SquadRole.Leader : role;
                     Add(entry.Id, memberRole, animals, age, spacing);

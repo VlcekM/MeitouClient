@@ -42,6 +42,11 @@ static class ShaderCache
     }
 
     /// <summary>
+    /// Whether a cache file for <paramref name="key"/> exists in <paramref name="directory"/> (fast stat check for precompilation skipping).
+    /// </summary>
+    public static bool HasFile(string directory, string key) => File.Exists(Path.Combine(directory, key + ".spvpair"));
+
+    /// <summary>
     /// Both stages' SPIR-V from the cache file of <paramref name="key"/>, when it exists with the right magic, version, hash and SPIR-V headers.
     /// </summary>
     public static bool TryRead(string directory, string key, int version, out byte[] vertex, out byte[] fragment)

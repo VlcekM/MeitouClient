@@ -568,8 +568,8 @@ public interface IRagdollEnvironment
     bool Features(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
     /// <summary>
     /// Hands <paramref name="visitor"/> the triangles <see cref="Buildings"/> (<see cref="Roofs"/> for <paramref name="roofs"/>) would add, in the
-    /// same order, a run at a time; the same meaning of the result. An environment that keeps them hands its own runs without copying them (the line
-    /// tests' path, <see cref="Combat.SolidHits"/>); this default copies them into a list of the thread's. The visitor must not ask again.
+    /// same order, a run at a time; the same meaning of the result. This default copies them into a list of the thread's (the line tests,
+    /// <see cref="Combat.SolidHits"/>, read <see cref="Navigation.RagdollGeometry"/>'s cells in place instead). The visitor must not ask again.
     /// </summary>
     bool VisitBuildings<TVisitor>(Vector3 min, Vector3 max, bool roofs, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
     {
@@ -593,8 +593,15 @@ public interface IRagdollEnvironment
         return ready;
     }
     /// <summary>
-    /// Whether the collision of the buildings placed in <paramref name="zone"/> has been read (a failed reading counts as read, with none), starting
-    /// the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know theirs answer true.
+    /// Hands <paramref name="visitor"/> the triangles of the foliage objects' own collision between the corners (collision groups 6 and 14: rocks
+    /// and trunks with a collision file, walkable foliage; not the posts <see cref="Foliage"/> adds for a mod's bodies), what the original's bolts
+    /// meet (its indoor sight rays too); the same meaning of the result. Environments without it hand none.
+    /// </summary>
+    bool VisitFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor => true;
+    /// <summary>
+    /// Whether the collision of the buildings, map features and foliage placed in <paramref name="zone"/> has been read (a failed reading counts as
+    /// read, with none), starting the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know
+    /// theirs answer true.
     /// </summary>
     bool ZoneRead(ZoneCoordinate zone) => true;
     /// <summary>

@@ -75,6 +75,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<ModJobOffer> JobOffers { get; } = [];
     /// <summary>
+    /// The mod's shared furniture uses by BUILDING record id (<see cref="ModContext.SetFurnitureUse"/>).
+    /// </summary>
+    public Dictionary<string, Simulation.Production.FurnitureUse> Furniture { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The mod's own NPC goal types and their names.
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> GoalTypes { get; } = [];
@@ -110,6 +114,10 @@ sealed class ModRegistrations
     /// The medical meters, in registration order.
     /// </summary>
     public List<ModMeter> Meters { get; } = [];
+    /// <summary>
+    /// The look bulge layers, in registration order.
+    /// </summary>
+    public List<ModLookBulges> LookBulges { get; } = [];
     /// <summary>
     /// The skills, in registration order.
     /// </summary>
@@ -195,6 +203,10 @@ sealed class ModRegistrations
     /// Display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>).
     /// </summary>
     public List<ICameraModifier> CameraModifiers { get; } = [];
+    /// <summary>
+    /// Shot sound filters (<see cref="ModContext.AddShotSound"/>).
+    /// </summary>
+    public List<ModShotSoundFilter> ShotSounds { get; } = [];
     /// <summary>
     /// Read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
     /// </summary>
@@ -448,6 +460,10 @@ sealed class ModRegistry
     /// </summary>
     public ModCameraModifiers CameraModifiers { get; } = new();
     /// <summary>
+    /// Every mod's shot sound filters (<see cref="ModContext.AddShotSound"/>), in load order.
+    /// </summary>
+    public ModShotSounds ShotSounds { get; } = new();
+    /// <summary>
     /// Every mod's read-only building lifecycle feed subscribers (<see cref="ModContext.AddBuildingEventFeed"/>).
     /// </summary>
     public ModBuildingEvents BuildingEvents { get; } = new();
@@ -540,6 +556,12 @@ sealed class ModRegistry
             if (r.JobTypeLabels.TryGetValue(type, out var label)) JobTypeLabels[type] = GuardedJobLabel(mod, type, label);
         }
         Simulation.JobOffers.AddRange(r.JobOffers);
+        foreach (var (record, use) in r.Furniture)
+        {
+            if (Simulation.Furniture.ContainsKey(record))
+                Console.Error.WriteLine($"mod       {mod}: furniture use of '{record}' replaces an earlier mod's");
+            Simulation.Furniture[record] = use;
+        }
         foreach (var (type, name) in r.GoalTypes)
         {
             _goalTypeOwners[type] = mod;
@@ -558,6 +580,7 @@ sealed class ModRegistry
         foreach (var roll in r.LookRolls) Data.Characters.ModLooks.AddRoll(mod, roll);
         foreach (var source in r.LookExtras) Data.Characters.ModLooks.AddExtras(mod, source);
         foreach (var meter in r.Meters) ModMeters.Add(meter);
+        foreach (var layer in r.LookBulges) layer.Take();
         foreach (var skill in r.Skills) ModSkills.Add(skill);
         foreach (var (effect, modifiers, terms) in r.StatusEffects) StatusEffects.Add(effect, modifiers, terms);
         Ui.AddRange(r.Ui);
@@ -588,6 +611,7 @@ sealed class ModRegistry
         PostPasses.Add(r.PostPasses);
         PoseModifiers.Add(mod, r.PoseModifiers);
         CameraModifiers.Add(mod, r.CameraModifiers);
+        ShotSounds.Add(mod, r.ShotSounds);
         BuildingEvents.Add(mod, r.BuildingEventFeeds);
         StatsContent.Add(mod, r.StatsContent);
         PlacementRules.AddRange(r.PlacementRules);

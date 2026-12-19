@@ -127,6 +127,11 @@ public sealed class NavSystem : IDisposable
     public Task<NavZoneReady> LoadZone(ZoneCoordinate zone) => _service.Request(zone);
 
     /// <summary>
+    /// Where a zone whose mesh is not live is on its way (<see cref="NavMeshService.StepOf"/>).
+    /// </summary>
+    internal NavBuildStep BuildStep(ZoneCoordinate zone) => _service.StepOf(zone);
+
+    /// <summary>
     /// Has the builder serve the asked-for zones in the order <paramref name="world"/>'s player characters reach them: those their paths enter,
     /// nearest along the path first, then the others by distance (<see cref="NavBuildQueue"/>). Call between ticks.
     /// </summary>
@@ -584,15 +589,20 @@ public sealed class NavSystem : IDisposable
     }
 
     /// <summary>
-    /// Gives the long-range grid the player's buildings now, on the pool (their footprints may need reading). Runs one at a time, each from the
-    /// overlay as it is then, so the last one leaves the newest set.
+    /// Gives the long-range grid the player's buildings and their gates now, on the pool (their footprints may need reading). Runs one at a time,
+    /// each from the overlay as it is then, so the last one leaves the newest set.
     /// </summary>
     void UpdatePlayerRoute()
     {
         Task.Run(() =>
         {
             lock (_playerRouteGate)
-                Walkability.Coarse.SetPlayerObstacles(_footprints.Value.Obstacles(Runtime.All(), _levels, _placementHeight));
+            {
+                var placed = Runtime.All();
+                var footprints = _footprints.Value;
+                var obstacles = footprints.Obstacles(placed, _levels, _placementHeight);
+                Walkability.Coarse.SetPlayerObstacles(obstacles, footprints.Gateways(placed, _levels, _placementHeight));
+            }
         });
     }
 

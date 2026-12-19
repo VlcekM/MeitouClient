@@ -205,6 +205,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _quadtree = new TerrainQuadtree(fine.Spacing, GridCells, new WorldRenderOptions().TerrainLod);
         _spare = new TerrainQuadtree(fine.Spacing, GridCells, new WorldRenderOptions().TerrainLod);
         _fineBand = BandOf(fine);
+        _puddleHollow = new PuddleHollow(gpu);
         // The native programs (docs/renderer-native.md 7.1, step O), all made here so a draw never compiles.
         _nativeFrame = new NativeFrame(gpu);
         _uniformAlign = Math.Max(gpu.UniformBufferAlign, 16);
@@ -240,6 +241,17 @@ public sealed unsafe class TerrainRenderer : IDisposable
     }
 
     /// <summary>
+    /// Appends the active terrain SPIR-V stage sources to <paramref name="plain"/> and <paramref name="tess"/> for batched precompilation.
+    /// </summary>
+    internal void CollectPrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets,
+        List<(string, string)> plain, List<(string, string, string, string)> tess)
+    {
+        bool normalMaps = options.Textures && options.NormalMaps && _textures is { HasBiomes: true };
+        TerrainPrograms.CollectActive(_gpu, GroundRelief.ParallaxActive, GroundRelief.Quality, trails, TerrainSimpleShading.Enabled,
+            Rendering.Frame.LeanLighting.Active, normalMaps, reliefTargets, plain, tess);
+    }
+
+    /// <summary>
     /// Precompiles the SPIR-V stages for the active terrain settings in parallel so the first drawn frame does not stall on cold terrain shaders.
     /// </summary>
     internal void PrecompileActive(WorldRenderOptions options, bool trails, bool reliefTargets)
@@ -260,6 +272,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         _coarseTexture.Dispose();
         _fineTexture.Dispose();
         foreach (var r in _retired) r.Texture.Dispose();
+        _puddleHollow.Dispose();
         if (_ownsTextures) _textures?.Dispose();
         _programs.Dispose();
         _rockBake.Dispose();
@@ -351,6 +364,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly TerrainHeightBounds _bounds;
 
     /// <summary>
+    /// The terrain's conservative height bounds pyramid (for culling decal cells against the camera frustum).
+    /// </summary>
+    internal TerrainHeightBounds Bounds => _bounds;
+
+    /// <summary>
     /// The drawn fine window.
     /// </summary>
     HeightWindow _fine;
@@ -387,6 +405,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly List<(TerrainTexture Texture, int Frame)> _retired = [];
 
     /// <summary>
+    /// The wet world's puddle hollow baked round the eye (<see cref="UpdatePuddleHollow"/>).
+    /// </summary>
+    readonly PuddleHollow _puddleHollow;
+
+    /// <summary>
     /// Starts counting drawn nodes and triangles for a new frame (several views add up).
     /// </summary>
     public void BeginFrame()
@@ -401,6 +424,17 @@ public sealed unsafe class TerrainRenderer : IDisposable
                 _retired[i].Texture.Dispose();
                 _retired.RemoveAt(i);
             }
+    }
+
+    /// <summary>
+    /// Once a frame, before the frame's passes: keeps the puddle hollow table round <paramref name="eye"/> while <paramref name="wanted"/> (the wet
+    /// world's puddles can show).
+    /// </summary>
+    internal void UpdatePuddleHollow(Vector3 eye, bool wanted)
+    {
+        var cells = new Vector4(_coarseSize - 1f, _coarseSize - 1f, _fine.Columns - 1f, _fine.Rows - 1f);
+        var heights = new PuddleHollow.Heights(_coarseTexture, _fineTexture, CoarseRect, FineRect, cells, _fineBand, _fine, _heightsVersion);
+        _puddleHollow.Update(eye, wanted, heights);
     }
 
     /// <summary>
@@ -668,8 +702,37 @@ public sealed unsafe class TerrainRenderer : IDisposable
         g.PublishUniform("uFineCells", () => new Vector2(_fine.Columns - 1f, _fine.Rows - 1f));
         g.PublishUniform("uFineBand", () => _fineBand);
         g.PublishUniform("uHasFine", () => 1);
-        // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust").
+        // The whole-world ground colour: the weather's dust takes its colour from it (docs/formats/weather.md "Dust"); GI reads the tinted copy.
         g.Publish("uWeatherGround", () => _textures?.Textures.Ground is { } ground ? ground.Sampled() : default);
+        g.Publish("uGiGround", () => _textures?.GiGround is { } ground ? ground.Sampled() : default);
+        // The terrain's resident layer textures for world-space terrain-object blending (Shaders.MeshFragment).
+        g.PublishUniform("uGroundBlend", () => GroundBandShaders.Enabled ? 1f : 0f);
+        g.PublishUniform("uGroundRegion", () => _textures is { MapState: 2 } t ? t.Region : Vector4.Zero);
+        g.PublishUniform("uGroundCellGrid", () => _textures is { } t ? new Vector2(t.CellsX, t.CellsZ) : Vector2.Zero);
+        g.PublishUniform("uGroundFarLod", () => _textures?.Textures.FarLod ?? 0f);
+        g.Publish("uGroundDiffuse", () => _textures?.Textures.Diffuse is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseFar", () => _textures?.Textures.DiffuseFar is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormal", () => _textures?.Textures.Normal is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalFar", () => _textures?.Textures.NormalFar is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseMid", () => _textures?.Textures.DiffuseMid is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalMid", () => _textures?.Textures.NormalMid is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundDiffuseHigh", () => _textures?.Textures.DiffuseHigh is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundNormalHigh", () => _textures?.Textures.NormalHigh is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundParams", () => _textures?.Textures.Params is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundCells", () => _textures?.Textures.Cells is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundBlendMap", () => _textures?.Textures.BlendMap is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundOverlay", () => _textures?.Textures.Overlay is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundColourMap", () => _textures?.Textures.Colour is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundHeightArray", () => _textures?.Textures.Height is { } tex ? tex.Sampled() : default);
+        g.Publish("uGroundRelief", () => _textures?.Textures.Relief is { } tex ? tex.Sampled() : default);
+        g.PublishUniform("uGroundDisplace", () => new Vector4(
+            _textures is { HasBiomes: true, Textures.Height: not null } && (_frame.Options?.Textures ?? true)
+                && GroundRelief.DisplaceActive && _programs.PatchColourTess is not null
+                ? GroundRelief.Depth : 0f,
+            GroundRelief.DisplaceDistance, GroundRelief.OverlayRelief, GroundRelief.BroadCut));
+        g.PublishUniform("uGroundReliefTune", () => new Vector4(
+            GroundRelief.TargetSlope, GroundRelief.ScaleFollow, GroundRelief.MaxDepth / GroundRelief.ReferenceDepth,
+            NormalFrame.Fix ? GroundRelief.TessDetail : -GroundRelief.TessDetail));
     }
 
     #endregion
@@ -1336,12 +1399,15 @@ public sealed unsafe class TerrainRenderer : IDisposable
             var d = _patchDraws[i];
             float x0 = d.Push.Node.X, z0 = d.Push.Node.Y, s = d.Push.Node.Z;
             bool overlaps = false;
-            foreach (var (min, max) in boxes)
+            for (int b = 0; b < boxes.Count; b++)
+            {
+                var (min, max) = boxes[b];
                 if (x0 <= max.X && x0 + s >= min.X && z0 <= max.Y && z0 + s >= min.Y)
                 {
                     overlaps = true;
                     break;
                 }
+            }
             if (!overlaps)
             {
                 _patchDraws[kept++] = d;
@@ -1950,6 +2016,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         {
             (c.ResolveG, c.ResolveDepth, c.ResolveInverse) = (inputs.G, inputs.Depth, fromClip);
             (c.ReliefA, c.ReliefB) = (inputs.ReliefA, inputs.ReliefB);
+            c.GroundSide = inputs.GroundSide;
         }
         _constants = c;
     }
@@ -1969,6 +2036,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HasFine = 1,
             HeightCoarse = Index(_coarseTexture, BindlessKind.Texture2D, _standIn2D),
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
+            PuddleHollowRect = _puddleHollow.Texture is null ? PuddleHollow.None : _puddleHollow.Rect,
+            PuddleHollow = Index(_puddleHollow.Texture, BindlessKind.Texture2D, _standIn2D),
             Diffuse = _standInArray,
             Normal = _standInArray,
             DiffuseMid = _standInArray,
@@ -2080,7 +2149,7 @@ public sealed unsafe class TerrainRenderer : IDisposable
         bool cliffCarried = !patches || c.CliffDisplace.X > 0;
         c.CliffScale = GroundRelief.CliffScale * (cliffCarried ? 1 : GroundRelief.CliffMarchAlone);
         c.CliffExtra = new Vector4(cliffTess ? GroundRelief.CliffRidgeRefinePixels : 0,
-            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, 0, 0);
+            (cliffTess && GroundRelief.CliffDisplaceDepth > 0) || rockTess ? 1 : 0, NormalFrame.Fix ? 1 : 0, 0);
         c.FieldTiles = Index(set.Field, BindlessKind.UintTexture2D, _standInUInt);
         if (patches && textured && t.FieldCount > 0)
             (c.FieldOrigin, c.FieldTile, c.FieldColumns, c.FieldCount) = (t.FieldOrigin, t.FieldTile, t.FieldColumns, t.FieldCount);
@@ -2753,6 +2822,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
             HasFine = 1,
             HeightCoarse = Index(_coarseTexture, BindlessKind.Texture2D, _standIn2D),
             HeightFine = Index(_fineTexture, BindlessKind.Texture2D, _standIn2D),
+            PuddleHollowRect = PuddleHollow.None,
+            PuddleHollow = _standIn2D,
             Diffuse = _standInArray,
             Normal = _standInArray,
             DiffuseMid = _standInArray,

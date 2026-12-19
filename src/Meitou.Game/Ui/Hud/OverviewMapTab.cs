@@ -49,6 +49,11 @@ internal sealed class OverviewMapTab
     bool _pinsDrawerOpen;
 
     /// <summary>
+    /// True when the top-left Map Pin Filters checkbox card is expanded inside the map viewport.
+    /// </summary>
+    bool _filtersOpen;
+
+    /// <summary>
     /// Active pin draft being created (<c>EditId == -1</c>) or edited (<c>EditId &gt; 0</c>); null when closed.
     /// </summary>
     PinDraft? _draft;
@@ -115,21 +120,26 @@ internal sealed class OverviewMapTab
 
         UiRect? drawerR = _pinsDrawerOpen ? ResolveDrawerRect(viewport, s) : null;
         UiRect? editorR = _draft is not null ? ResolveEditorRect(viewport, multiplayer, s) : null;
+        UiRect? filtersR = _filtersOpen ? ResolveFiltersRect(viewport, multiplayer, s) : null;
 
-        HandleMapInput(canvas, map, viewport, drawerR, editorR, s);
+        HandleMapInput(canvas, player, map, viewport, drawerR, editorR, filtersR, s);
 
         var ptr = canvas.Input.Pointer;
-        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y));
+        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y))
+            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
+            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y));
         bool showPlacingCursor = _placingPin && !canvas.Input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
         map.PlacingPinCursor = showPlacingCursor;
 
         canvas.Renderer.PushClip(viewport);
         DrawMapSurface(canvas, player, imageBounds);
         canvas.Renderer.Rect(imageBounds, Vector4.Zero, 0f, canvas.Tokens.PlateRim with { W = 0.35f }, 1f);
-        DrawMarkers(canvas, player, markers, viewport, drawerR, editorR, s);
-        DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, s);
+        DrawMarkers(canvas, player, markers, viewport, drawerR, editorR, filtersR, s);
+        if (map.ShowPings) DrawMapPingPulses(canvas, map, snapshot, imageBounds, s);
+        DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, filtersR, s);
         if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
         if (showPlacingCursor) MeitouPanelHelpers.DrawCursorHintPill(canvas, Loc.Tr("+ Pin"), ptr, viewport, s);
+        if (filtersR is { } fr) DrawFiltersCard(canvas, map, multiplayer, fr, s);
         if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, multiplayer, dr, s);
         if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
         canvas.Renderer.PopClip();
@@ -156,11 +166,13 @@ internal sealed class OverviewMapTab
     /// a map overlay card.
     /// </summary>
     static void DrawMarkers(KitCanvas canvas, PlayerInterface player, List<UiControl> markers, UiRect viewport, UiRect? drawerR, UiRect? editorR,
-        float s)
+        UiRect? filtersR, float s)
     {
         var textures = player.UiTextures;
         var ptr = canvas.Input.Pointer;
-        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y));
+        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y))
+            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
+            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y));
         bool inViewport = !canvas.Input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
 
         for (int i = 1; i < markers.Count; i++)
@@ -220,11 +232,13 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws a compact dark coordinate readout at the bottom-left of the map viewport whenever the mouse cursor is over the map.
     /// </summary>
-    static void DrawCursorCoordsBadge(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, float s)
+    static void DrawCursorCoordsBadge(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, UiRect? filtersR, float s)
     {
         var ptr = canvas.Input.Pointer;
         if (canvas.Input.BlockedByWindow || !viewport.Contains(ptr.X, ptr.Y)) return;
-        if ((drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y))) return;
+        if ((drawerR is { } d && d.Contains(ptr.X, ptr.Y))
+            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
+            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y))) return;
         if (map.WorldAt(ptr) is not { } world) return;
 
         string text = WorldMap.FormatCoords(world.X, world.Z);
@@ -266,11 +280,14 @@ internal sealed class OverviewMapTab
     /// Handles pan dragging (left or middle button), wheel zooming, pin placement/editing clicks, debug map picking, and right-click move orders,
     /// after the code mods' map input has had each press (<see cref="OwnPresses"/>).
     /// </summary>
-    void HandleMapInput(KitCanvas canvas, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR, float s)
+    void HandleMapInput(KitCanvas canvas, PlayerInterface player, WorldMap map, UiRect viewport, UiRect? drawerR, UiRect? editorR,
+        UiRect? filtersR, float s)
     {
         var input = canvas.Input;
         var ptr = input.Pointer;
-        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y)) || (editorR is { } e && e.Contains(ptr.X, ptr.Y));
+        bool overOverlay = (drawerR is { } d && d.Contains(ptr.X, ptr.Y))
+            || (editorR is { } e && e.Contains(ptr.X, ptr.Y))
+            || (filtersR is { } f && f.Contains(ptr.X, ptr.Y));
         bool inside = !input.BlockedByWindow && !overOverlay && viewport.Contains(ptr.X, ptr.Y);
 
         if (!overOverlay)
@@ -280,6 +297,13 @@ internal sealed class OverviewMapTab
         }
 
         var (left, middle, right) = OwnPresses(input, map, ptr, inside);
+        if (left && player.AltHeld && map.WorldAt(ptr) is { } pingWorld)
+        {
+            pingWorld.Y = player.Ground(pingWorld.X, pingWorld.Z);
+            player.TacticalPings.BeginDrag(ptr, pingWorld);
+            return;
+        }
+
         if (left || middle)
         {
             _panLast = ptr;
@@ -460,20 +484,25 @@ internal sealed class OverviewMapTab
     }
 
     /// <summary>
-    /// Draws the sharing scope selector buttons (<c>Only me</c>, <c>My faction</c>, <c>Allies</c>) in multiplayer.
+    /// Draws the sharing scope selector buttons (<c>Only me</c>, <c>My faction</c>, <c>Allies</c>, <c>Coalition</c>) in multiplayer.
     /// </summary>
     static void DrawScopeSelector(KitCanvas canvas, PinDraft draft, UiRect r, float s)
     {
         float gap = 5f * s;
         ReadOnlySpan<(MapPinScope Scope, string Label)> scopes =
-            [(MapPinScope.Private, Loc.Tr("Only me")), (MapPinScope.Faction, Loc.Tr("My faction")), (MapPinScope.Allies, Loc.Tr("Allies"))];
+        [
+            (MapPinScope.Private, Loc.Tr("Only me")),
+            (MapPinScope.Faction, Loc.Tr("My faction")),
+            (MapPinScope.Allies, Loc.Tr("Allies")),
+            (MapPinScope.Coalition, Loc.Tr("Coalition")),
+        ];
         float btnW = (r.Width - gap * (scopes.Length - 1)) / scopes.Length;
 
         for (int i = 0; i < scopes.Length; i++)
         {
             var btnR = new UiRect(r.X + i * (btnW + gap), r.Y, btnW, r.Height);
             if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 10u, i), btnR, scopes[i].Label, selected: draft.Scope == scopes[i].Scope,
-                fontSize: 10.5f, uppercase: false))
+                fontSize: 10f, uppercase: false))
                 draft.Scope = scopes[i].Scope;
         }
     }
@@ -712,6 +741,12 @@ internal sealed class OverviewMapTab
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 4), pinsR, pinsCaption, selected: _pinsDrawerOpen, fontSize: 11f, uppercase: false))
             _pinsDrawerOpen = !_pinsDrawerOpen;
 
+        float filtersW = 72f * s;
+        var filtersR = new UiRect(pinsR.X + pinsR.Width + gap, barR.Y, filtersW, barR.Height);
+        if (canvas.ForgedButton(KitMotion.Id(0x7200u, 5), filtersR, Loc.Tr("Filters"), selected: _filtersOpen, fontSize: 11f, uppercase: false,
+            tooltip: Loc.Tr("Toggle map pin categories (own, coalition, allies, other players, custom pins, pings).")))
+            _filtersOpen = !_filtersOpen;
+
         var zoomInR = new UiRect(barR.X + barR.Width - zoomW, barR.Y, zoomW, barR.Height);
         var zoomOutR = new UiRect(zoomInR.X - gap - zoomW, barR.Y, zoomW, barR.Height);
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 1), zoomOutR, "-", fontSize: 14f, uppercase: false))
@@ -719,7 +754,7 @@ internal sealed class OverviewMapTab
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 2), zoomInR, "+", fontSize: 14f, uppercase: false))
             map.MapAction("MapZoomInButton");
 
-        float legendX = pinsR.X + pinsR.Width + gap;
+        float legendX = filtersR.X + filtersR.Width + gap;
         float legendW = zoomOutR.X - gap - legendX;
         if (legendW < 100f * s) return;
 
@@ -730,7 +765,12 @@ internal sealed class OverviewMapTab
         float px = 11.5f * s;
         float ty = legendR.Y + (legendR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.PlayerColour, Loc.Tr("Player"), s);
-        if (map.IsMultiplayer(snapshot)) DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.MemberColour, Loc.Tr("Member"), s);
+        if (map.IsMultiplayer(snapshot))
+        {
+            DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.MemberColour, Loc.Tr("Member"), s);
+            DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.CoalitionColour, Loc.Tr("Coalition"), s);
+        }
+
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.AllyColour, Loc.Tr("Ally"), s);
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.NeutralColour, Loc.Tr("Neutral"), s);
         DrawLegendSwatch(canvas, ref x, legendR, ty, px, WorldMap.EnemyColour, Loc.Tr("Enemy"), s);
@@ -775,6 +815,96 @@ internal sealed class OverviewMapTab
         if (!float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float b)) return fallback;
         float a = parts.Length >= 4 && float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float pa) ? pa : 1f;
         return new Vector4(r, g, b, a);
+    }
+
+    /// <summary>
+    /// Computes the top-left Map Pin Filters card bounds inside <paramref name="viewport"/>.
+    /// </summary>
+    static UiRect ResolveFiltersRect(UiRect viewport, bool multiplayer, float s)
+    {
+        int rows = multiplayer ? 6 : 3;
+        float w = 186f * s;
+        float h = 34f * s + rows * 25f * s + 10f * s;
+        return new(viewport.X + 10f * s, viewport.Y + 10f * s, w, h);
+    }
+
+    /// <summary>
+    /// Draws the collapsible Map Pin Filters checkbox card inside the map viewport.
+    /// </summary>
+    void DrawFiltersCard(KitCanvas canvas, WorldMap map, bool multiplayer, UiRect r, float s)
+    {
+        canvas.Plate(r, 5f, dropShadow: true);
+        float pad = 10f * s;
+        float x = r.X + pad;
+        float w = r.Width - pad * 2f;
+        float y = r.Y + pad;
+
+        float closeSz = 18f * s;
+        if (canvas.ForgedButton(KitMotion.Id(PinBaseId + 0x600u), new UiRect(x + w - closeSz, y, closeSz, closeSz), "x", fontSize: 10.5f,
+            uppercase: false))
+        {
+            _filtersOpen = false;
+            return;
+        }
+
+        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Pin filters"), new UiRect(x, y, w - closeSz - 6f * s, closeSz), s);
+        y += closeSz + 8f * s;
+
+        int idx = 0;
+        map.ShowOwnPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.PlayerColour, Loc.Tr("Own characters"), map.ShowOwnPins, s);
+        if (multiplayer)
+        {
+            map.ShowCoalitionPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.CoalitionColour, Loc.Tr("Coalition"), map.ShowCoalitionPins, s);
+            map.ShowAllyPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.AllyColour, Loc.Tr("Allies"), map.ShowAllyPins, s);
+            map.ShowOtherPlayerPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.NeutralColour, Loc.Tr("Other players"),
+                map.ShowOtherPlayerPins, s);
+        }
+
+        map.ShowCustomPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.MarketPinColour, Loc.Tr("Custom pins"), map.ShowCustomPins, s);
+        map.ShowPings = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.EnemyColour, Loc.Tr("Tactical pings"), map.ShowPings, s);
+    }
+
+    /// <summary>
+    /// Draws one colour-dot + label + <see cref="KitCanvas.TickBox"/> filter row and returns its toggled state.
+    /// </summary>
+    static bool DrawFilterRow(KitCanvas canvas, ref float y, float x, float w, int index, Vector4 dotCol, string label, bool current, float s)
+    {
+        float rowH = 25f * s;
+        float dot = 8f * s;
+        float tickSz = 19f * s;
+        canvas.Renderer.Rect(new UiRect(x, y + (rowH - dot) * 0.5f, dot, dot), dotCol, dot * 0.5f);
+        float px = 11.5f * s;
+        float ty = y + (rowH - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(label, x + dot + 7f * s, ty, px, current ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
+
+        var tickR = new UiRect(x + w - tickSz, y + (rowH - tickSz) * 0.5f, tickSz, tickSz);
+        if (canvas.TickBox(KitMotion.Id(PinBaseId + 0x610u, index), tickR, current)) current = !current;
+        y += rowH;
+        return current;
+    }
+
+    /// <summary>
+    /// Draws animated expanding pulse rings around active tactical pings on the Meitou World Map.
+    /// </summary>
+    static void DrawMapPingPulses(KitCanvas canvas, WorldMap map, WorldSnapshot snapshot, UiRect imageBounds, float s)
+    {
+        var pings = snapshot.ActivePings;
+        if (pings.Count == 0) return;
+
+        double nowSec = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+        for (int i = 0; i < pings.Count; i++)
+        {
+            var ping = pings[i];
+            if (ping.ExpiresTick <= snapshot.Tick) continue;
+            if (map.ScreenPointOf(new Vector3(ping.X, ping.Y, ping.Z), imageBounds) is not { } pt) continue;
+
+            var col = WorldMap.PingColour(ping.Kind);
+            float phase = (float)((nowSec * 1.1 + i * 0.27) % 1.0);
+            float radius = (8f + phase * 22f) * s;
+            float alpha = (1f - phase) * 0.85f;
+            var ringR = new UiRect(pt.X - radius, pt.Y - radius, radius * 2f, radius * 2f);
+            canvas.Renderer.Rect(ringR, Vector4.Zero, radius, col with { W = alpha }, 2f * s);
+        }
     }
 
     #endregion

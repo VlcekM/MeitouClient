@@ -74,7 +74,7 @@ internal sealed class TalkViews
         var facts = new List<TalkFact>(2);
 
         foreach (var shown in (CharacterId[])[pointed, viewer.Inspected])
-            AddFact(world, viewer, shown, selected, facts);
+            AddFact(world, viewer, shown, selected, facts, needCustomer: true);
 
         if (highlight is { } centre) AddHighlighted(world, viewer, centre, selected, facts);
 
@@ -87,12 +87,12 @@ internal sealed class TalkViews
     /// <summary>
     /// Adds the facts about <paramref name="shown"/> to <paramref name="facts"/> when it is an NPC not yet in them.
     /// </summary>
-    static void AddFact(World world, Player.PlayerState viewer, CharacterId shown, List<int> selected, List<TalkFact> facts)
+    static void AddFact(World world, Player.PlayerState viewer, CharacterId shown, List<int> selected, List<TalkFact> facts, bool needCustomer)
     {
         if (shown.IsNone || facts.Exists(f => f.Character == shown)) return;
         if (!world.Characters.TryResolveNext(shown, out int slot) || world.Characters.Cold(slot) is not { IsPlayer: false }) return;
 
-        facts.Add(FactOf(world, viewer, shown, slot, selected));
+        facts.Add(FactOf(world, viewer, shown, slot, selected, needCustomer));
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ internal sealed class TalkViews
             if (!table.Previous[slot].Alive || table.Cold(slot) is not { IsPlayer: false }) continue;
             if (System.Numerics.Vector3.DistanceSquared(world.DrawnPositionOf(slot), centre) > reach) continue;
 
-            AddFact(world, viewer, table.IdOf(slot), selected, facts);
+            AddFact(world, viewer, table.IdOf(slot), selected, facts, needCustomer: false);
         }
     }
 
@@ -130,19 +130,30 @@ internal sealed class TalkViews
 
     /// <summary>
     /// What the menu asks about the NPC <paramref name="target"/> in <paramref name="slot"/>: against the lead (the selected character nearest to it,
-    /// else the viewer's character nearest to it) and the customer (the selected one nearest to it that stands and is no animal).
+    /// else the viewer's character nearest to it) and, when <paramref name="needCustomer"/> is set, the customer (the selected one nearest to it that
+    /// stands and is no animal).
     /// </summary>
-    static TalkFact FactOf(World world, Player.PlayerState viewer, CharacterId target, int slot, List<int> selected)
+    static TalkFact FactOf(World world, Player.PlayerState viewer, CharacterId target, int slot, List<int> selected, bool needCustomer)
     {
         var table = world.Characters;
         var at = world.DrawnPositionOf(slot);
         int lead = Nearest(world, at, selected.Count > 0 ? selected : OwnHumans(world, viewer), static _ => true);
-        int customer = Nearest(world, at, selected, s => table.Cold(s) is { } c && !CharacterFacts.Down(c) && !CharacterFacts.Animal(c));
         if (lead < 0) return new TalkFact(target, false, false, false);
 
         var leadId = table.IdOf(lead);
-        bool canTalk = world.CanTalk(target, leadId);
-        bool asCustomer = customer >= 0 && (customer == lead ? canTalk : world.CanTalk(target, table.IdOf(customer)));
+        var cold = table.Cold(slot)!;
+        bool canTalk = false;
+        bool asCustomer = false;
+
+        if (cold.Medical is not { Incapacitated: true } && !Carrying.CarrySystem.Asleep(table, slot))
+        {
+            canTalk = world.CanTalk(target, leadId);
+            if (needCustomer)
+            {
+                int customer = Nearest(world, at, selected, s => table.Cold(s) is { } c && !CharacterFacts.Down(c) && !CharacterFacts.Animal(c));
+                asCustomer = customer >= 0 && (customer == lead ? canTalk : world.CanTalk(target, table.IdOf(customer)));
+            }
+        }
 
         return new TalkFact(target, canTalk, asCustomer, world.RegardsFriendly(target, leadId));
     }
@@ -155,7 +166,7 @@ internal sealed class TalkViews
         var table = world.Characters;
         var slots = new List<int>();
 
-        for (int slot = 0; slot < table.HighWater; slot++)
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
             if (table.Previous[slot].Alive && table.Cold(slot) is { IsPlayer: true } c && c.Faction == viewer.Faction) slots.Add(slot);
         }
