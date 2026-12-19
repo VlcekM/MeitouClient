@@ -890,6 +890,19 @@ internal sealed class KitInput
     }
 
     /// <summary>
+    /// Moves both the current and target scroll offsets of <paramref name="id"/> by <paramref name="delta"/>, not above 0, keeping any easing
+    /// between them (used to hold a log's lines in view when its oldest ones are dropped).
+    /// </summary>
+    public void MoveScroll(ulong id, float delta)
+    {
+        float current = _scrollOffsets.GetValueOrDefault(id);
+        float target = _scrollTargets.GetValueOrDefault(id, current);
+
+        _scrollOffsets[id] = MathF.Max(0f, current + delta);
+        _scrollTargets[id] = MathF.Max(0f, target + delta);
+    }
+
+    /// <summary>
     /// Begins inline text editing for <paramref name="id"/> initialized to <paramref name="initial"/>.
     /// </summary>
     public void BeginEdit(ulong id, string initial, UiRect rect = default)

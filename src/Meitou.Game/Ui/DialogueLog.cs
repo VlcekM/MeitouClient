@@ -39,7 +39,7 @@ sealed class DialogueLog(PlayerInterface player)
     readonly List<(string Text, MessageTone Tone)> _uiMessages = [];
 
     /// <summary>
-    /// New lines are waiting to be shown at the end of the history.
+    /// New lines are waiting to be shown at the end of the Faithful UI's history (the original's refresh, <see cref="Bind"/>).
     /// </summary>
     bool _scrollToLatest;
 
@@ -49,14 +49,9 @@ sealed class DialogueLog(PlayerInterface player)
     internal IReadOnlyList<(string Text, MessageTone Tone)> Entries => _uiMessages;
 
     /// <summary>
-    /// Returns whether new entries arrived since the last view scroll and clears the flag.
+    /// How many of the oldest entries have been dropped beyond the 200 kept, all told.
     /// </summary>
-    internal bool ConsumeScrollToLatest()
-    {
-        if (!_scrollToLatest) return false;
-        _scrollToLatest = false;
-        return true;
-    }
+    internal long Dropped { get; private set; }
 
     /// <summary>
     /// Adds a line to the Overview's DIALOGUE log only ("owner: text", docs/game/ui-screens.md "Dialogue log"); the newest 200 are kept.
@@ -64,7 +59,11 @@ sealed class DialogueLog(PlayerInterface player)
     public void LogMessage(string owner, string text, MessageTone tone)
     {
         _uiMessages.Add((owner.Length == 0 ? text : $"{owner}: {text}", tone));
-        if (_uiMessages.Count > 200) _uiMessages.RemoveAt(0);
+        if (_uiMessages.Count > 200)
+        {
+            _uiMessages.RemoveAt(0);
+            Dropped++;
+        }
 
         _scrollToLatest = true;
     }
