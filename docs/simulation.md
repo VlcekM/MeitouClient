@@ -534,7 +534,10 @@ zones within the frame after ticks. Null appearances draw markers.
 
 Dependencies: Core ← Data ← Simulation ← Engine ← Game; Navigation/Rendering are sibling
 libraries. Characters use hot double buffers plus cold objects; squads/platoons use sorted
-registries. `(slot,generation)` IDs and the free list participate in hashes. Static typed data
+registries. The last tick's positions and alive and dormant flags are also held as columns (`HotColumns`: one array per value, by slot; engine
+choice), which a pass that asks only where the characters are reads instead of the 80-byte rows. `CharacterTable.BeginTick` fills them from
+`Previous`; inside a tick no phase writes a position there and the flags' writers (`SetDormant`, `Suspend`, `Resume`) write the column too, so
+from a tick's start to its end they equal the rows. Between ticks they are stale; they are not saved or hashed. `(slot,generation)` IDs and the free list participate in hashes. Static typed data
 views are built over `GameRecord` once; missing fields use documented defaults. Population shares
 factories/database/relations and lazy body/combat/item assembly. Research owns original formulas.
 

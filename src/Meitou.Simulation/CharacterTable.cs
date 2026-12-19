@@ -2148,6 +2148,7 @@ public sealed class CharacterTable
         _previous = new CharacterHot[capacity];
         _next = new CharacterHot[capacity];
         _cold = new CharacterCold?[capacity];
+        _columns.Resize(capacity);
     }
 
     /// <summary>
@@ -2185,6 +2186,40 @@ public sealed class CharacterTable
     /// The cold half of the character in <paramref name="slot"/> (null: free).
     /// </summary>
     public CharacterCold? Cold(int slot) => _cold[slot];
+
+    #region Columns
+
+    /// <summary>
+    /// The last tick's positions and activity flags as columns (<see cref="HotColumns"/>).
+    /// </summary>
+    readonly HotColumns _columns = new();
+
+    /// <summary>
+    /// The X of each slot's position in <see cref="Previous"/>, inside a tick (<see cref="HotColumns"/>).
+    /// </summary>
+    internal ReadOnlySpan<float> PreviousX => _columns.X.AsSpan(0, _highWater);
+
+    /// <summary>
+    /// The Y of each slot's position in <see cref="Previous"/>, inside a tick.
+    /// </summary>
+    internal ReadOnlySpan<float> PreviousY => _columns.Y.AsSpan(0, _highWater);
+
+    /// <summary>
+    /// The Z of each slot's position in <see cref="Previous"/>, inside a tick.
+    /// </summary>
+    internal ReadOnlySpan<float> PreviousZ => _columns.Z.AsSpan(0, _highWater);
+
+    /// <summary>
+    /// Each slot's <see cref="CharacterHot.Alive"/> in <see cref="Previous"/> as 1 or 0, inside a tick.
+    /// </summary>
+    internal ReadOnlySpan<byte> PreviousAlive => _columns.Alive.AsSpan(0, _highWater);
+
+    /// <summary>
+    /// Each slot's <see cref="CharacterHot.Dormant"/> in <see cref="Previous"/> as 1 or 0, inside a tick.
+    /// </summary>
+    internal ReadOnlySpan<byte> PreviousDormant => _columns.Dormant.AsSpan(0, _highWater);
+
+    #endregion
 
     /// <summary>
     /// The id of the character in <paramref name="slot"/> as of the last tick.
@@ -2258,7 +2293,11 @@ public sealed class CharacterTable
     /// <summary>
     /// Sets the activity flag of a slot on the previous tick's state (<see cref="CharacterHot.Dormant"/>; serial phases).
     /// </summary>
-    internal void SetDormant(int slot, bool dormant) => _previous[slot].Dormant = dormant;
+    internal void SetDormant(int slot, bool dormant)
+    {
+        _previous[slot].Dormant = dormant;
+        _columns.Dormant[slot] = dormant ? (byte)1 : (byte)0;
+    }
 
     /// <summary>
     /// Excludes an occupied slot from scheduling, spatial queries and handle resolution without freeing it. BeginTick copies the mask into Next.
@@ -2266,6 +2305,7 @@ public sealed class CharacterTable
     internal void Suspend(int slot)
     {
         _previous[slot].Alive = false;
+        _columns.Alive[slot] = 0;
         _suspended.Add(slot);
     }
 
@@ -2275,6 +2315,7 @@ public sealed class CharacterTable
     internal void Resume(int slot)
     {
         _previous[slot].Alive = true;
+        _columns.Alive[slot] = 1;
         _next[slot] = _previous[slot];
         _suspended.Remove(slot);
     }
@@ -2299,6 +2340,7 @@ public sealed class CharacterTable
         Ticks++;
         SaveHold = false;
         Array.Copy(_previous, _next, _highWater);
+        _columns.Gather(Previous);
         _inTick = true;
     }
 
@@ -2420,6 +2462,7 @@ public sealed class CharacterTable
         Array.Resize(ref _previous, size);
         Array.Resize(ref _next, size);
         Array.Resize(ref _cold, size);
+        _columns.Resize(size);
     }
 
     /// <summary>
