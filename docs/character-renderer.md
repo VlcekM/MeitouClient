@@ -306,12 +306,20 @@ are near (`WorldTextureCache` replacing/refining), so a travelling camera swappe
 frame, 4-5 ms of GPU each (studio shadow, sky, depth, occlusion, the 1024 px portrait, resolve), a 50-90 ms frame every 0.4-1.5 s (**Observed**, play
 bench `settle,idle,pan,travel`, a test scene, Mac mini M6, Medium tier, 1080p native, a Metal System Trace; the log of which `Due` condition fired named the
 swapped textures, 182 smaller and 131 bigger swaps in a run). A cell already showing the larger image is not stale (`CharacterRenderer.Sharper`), and
-refreshes caused by textures alone draw at most one a frame (`PortraitsPerFrame`, not under a loading screen); a new cell, another character,
-appearance or camera still draws at once. **Observed** (same run, before -> after): travel frames over 30 ms of GPU 23 -> 0, over 33 ms of frame time
-31 -> 8, p99 55.7 -> 29.9 ms, 66 -> 72 fps (one pair; the simulation's own spikes differ from run to run).
+texture refreshes wait their turn like any other draw. **Observed** (same run, refreshes all in one frame -> one a frame): travel frames over 30 ms of GPU
+23 -> 0, over 33 ms of frame time 31 -> 8, p99 55.7 -> 29.9 ms, 66 -> 72 fps (one pair; the simulation's own spikes differ from run to run).
+The live cells (the squads', trade rows', conversation's: `LivePortraitCells`) are drawn one a frame, as the original's (`PortraitsPerFrame`,
+`CharacterRenderer.SelectPortraits`), all at once only under a loading screen (`Covered`, which only the Vulkan loop sets): at about 4 ms of GPU each
+enhanced, the squads screen's 256 fill over 256 frames rather than in one. Engine choices: no 1 s delay, and the turn (`PortraitTurn`) takes a new or
+changed picture of a character in view in the world (`Shown`) first, then one out of view, then texture refreshes, each in the host's order (the squad
+bar first, then the squads in order). A requested cell holding another character's or record's picture (given to another) is transparent, as a never
+drawn cell, until its own is drawn (`ClearOtherCharactersCells`); one holding its own character's older picture keeps it. A look change of the
+portraits' size (faithful 128 px, enhanced 256 px) clears the whole atlas. The record cells past the live ones (code mods, the editor's grid) draw a new
+or changed picture at once. **Metal**: the same code; untested on a Mac.
 **Unknown:** a normal map that goes from none to loaded 53 times in the run (the cache unloading and reloading it for the far squad) still redraws its
-cells, one a frame. The original is event-driven too, with no periodic redraw (**Verified**, decompile): `FUN_140787550` sets a 1 s countdown on the character (a new request restarts it), `FUN_140788a00` counts it down by the frame time and draws at most one portrait a frame (`FUN_140414b40`). Requests come from registering a portrait (`FUN_1404139b0`), the whole world's list on a load (`FUN_1405f5d10` -> `FUN_140412870`), an appearance rebuild (`FUN_140539020`), and attaching or removing an item of some kinds only (`FUN_14052e0f0`, `FUN_14052e290`, filter `FUN_14052dff0`), plus `FUN_14052bba0`, `FUN_140538360`, `FUN_1405334d0`. Meitou has neither the delay nor the one-a-frame limit.
-Under the loading warm-up the portraits are requested though the interface is hidden (`CharacterFeed.FillPortraits`): drawn under the cover, their pipelines
+cells, one a frame. The original is event-driven too, with no periodic redraw (**Verified**, decompile): `FUN_140787550` sets a 1 s countdown on the character (a new request restarts it), `FUN_140788a00` counts it down by the frame time and, walking its waiting characters (a hash map keyed by the character's handle, `FUN_1402b27c0`) in the map's order, draws at most one portrait a frame (`FUN_140414b40`; one
+that does not draw stays and the next is tried). Requests come from registering a portrait (`FUN_1404139b0`), the whole world's list on a load (`FUN_1405f5d10` -> `FUN_140412870`), an appearance rebuild (`FUN_140539020`), and attaching or removing an item of some kinds only (`FUN_14052e0f0`, `FUN_14052e290`, filter `FUN_14052dff0`), plus `FUN_14052bba0`, `FUN_140538360`, `FUN_1405334d0`. Meitou has the one-a-frame limit, not the delay (above).
+Under the loading warm-up the portraits are requested though the interface is hidden (`CharacterFeed.FillPortraits`): drawn under the cover (one a frame once the warm-up's content is ready, `GameLoop.DrawWorldOrSky`), their pipelines
 (the studio's 3 + 10 s with a cold NVIDIA cache, #1857) are not made when the screen lifts, and the bar has its pictures. Metal requests them from the first frame.
 
 ### Meitou stage and portraits

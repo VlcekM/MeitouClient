@@ -54,10 +54,9 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     const float PortraitFieldOfView = 25 * MathF.PI / 180;
     /// <summary>
-    /// The portraits drawn in one frame for sharper streamed textures only (the original draws at most one a frame, docs/character-renderer.md
-    /// "Animals and portraits"): the other cells due wait their turn, showing what they last showed, instead of all being drawn in one frame (an
-    /// enhanced portrait costs about 4 ms of GPU). A cell that is new, another character, another appearance or camera is drawn at once, and
-    /// nothing is limited under a loading screen (<see cref="Covered"/>).
+    /// The live cells (<see cref="LivePortraitCells"/>) drawn in one frame, as the original's one (docs/character-renderer.md "Animals and
+    /// portraits"): the other cells due wait their turn (<see cref="SelectPortraits"/>) instead of all being drawn in one frame (an enhanced portrait
+    /// costs about 4 ms of GPU, so the squads screen's 256 took up to a second). Nothing is limited under a loading screen (<see cref="Covered"/>).
     /// </summary>
     const int PortraitsPerFrame = 1;
 
@@ -129,7 +128,7 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Whether the atlas has been cleared since it was made.
+    /// Whether the atlas has been cleared since it was made or the portraits' size last changed (<see cref="ClearWholeAtlas"/>).
     /// </summary>
     bool _cleared;
 
@@ -153,10 +152,6 @@ internal sealed unsafe partial class CharacterRenderer
                 _portraitShown.Remove(cell);
         }
     }
-    /// <summary>
-    /// The portraits this frame may still draw (<see cref="PortraitsPerFrame"/>).
-    /// </summary>
-    int _portraitBudget;
 
     /// <summary>
     /// The keys <see cref="Update"/> poses even out of range.
@@ -179,6 +174,19 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     readonly Dictionary<int, ShownPortrait> _portraitShown = [];
     /// <summary>
+    /// The character whose picture each cell holds, by key: kept when <see cref="_portraitShown"/> drops a cell to have it drawn again, so a cell
+    /// given to another character goes transparent instead of showing the last one's picture (<see cref="ClearOtherCharactersCells"/>).
+    /// </summary>
+    readonly Dictionary<int, long> _cellPictures = [];
+    /// <summary>
+    /// The due portraits drawn this frame, each with its character's live index (<see cref="SelectPortraits"/>).
+    /// </summary>
+    readonly List<(PortraitRequest Request, int Index)> _portraitsNow = [];
+    /// <summary>
+    /// Scratch: the due live cells waiting their turn, each with its turn (<see cref="PortraitTurn"/>), request and live index.
+    /// </summary>
+    readonly List<(int Turn, PortraitRequest Request, int Index)> _portraitTurns = [];
+    /// <summary>
     /// The still pose's bone palette and attach matrices (<see cref="PosePortrait"/>), grown as needed.
     /// </summary>
     Matrix4x4[] _portraitBones = [], _portraitAttach = [];
@@ -196,8 +204,8 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// Draws the requested portraits into their cells (after <see cref="Update"/>, outside any pass). Like the original's, a portrait is a still: the
     /// character in its idle stance at its start and its posture layers, not its live animation. A cell is posed and drawn anew when its character or
-    /// appearance (equipment) changes, or its size, camera serial or streamed textures change; a character not posed this frame (not in the list)
-    /// keeps what its cell last showed.
+    /// appearance (equipment) changes, or its size, camera serial or streamed textures change, in its turn (<see cref="SelectPortraits"/>); a
+    /// character not posed this frame (not in the list) keeps what its cell last showed if it is its own picture.
     /// </summary>
     public void DrawPortraits()
     {
@@ -208,14 +216,13 @@ internal sealed unsafe partial class CharacterRenderer
         }
 
         var atlas = PortraitAtlas.Texture;   // made on first use
-        _portraitBudget = Covered ? int.MaxValue : PortraitsPerFrame;
         _liveByKey.Clear();
         for (int i = 0; i < _liveCount; i++) _liveByKey[_live[i].Key] = i;
 
-        if (!_cleared) ClearPortraitRects(atlas, [new PixelRect(0, 0, (uint)atlas.Desc.Width, (uint)atlas.Desc.Height)]);
-        _cleared = true;
-        ClearReplacedRecordCells(atlas);
-        if (!AnyPortraitDue())
+        if (!_cleared) ClearWholeAtlas(atlas);
+        ClearOtherCharactersCells(atlas);
+        SelectPortraits();
+        if (_portraitsNow.Count == 0)
         {
             IdlePreviews();
             return;
@@ -247,38 +254,73 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Whether any requested cell needs drawing this frame (<see cref="Due"/>; a texture refresh only while <see cref="_portraitBudget"/> lasts).
+    /// Picks this frame's portraits (<see cref="_portraitsNow"/>) from the due requests (<see cref="Due"/>). The live cells wait their turn,
+    /// <see cref="PortraitsPerFrame"/> a frame (<see cref="PortraitTurn"/>); a new or changed picture of a cell past them (code mods' records, the
+    /// character editor's grid) and every due cell under a loading screen (<see cref="Covered"/>) are drawn at once.
     /// </summary>
-    bool AnyPortraitDue()
+    void SelectPortraits()
     {
-        foreach (var request in PortraitRequests)
+        _portraitsNow.Clear();
+        _portraitTurns.Clear();
+        for (int i = 0; i < PortraitRequests.Count; i++)
         {
-            if (Due(request, out _, out bool refresh) && (!refresh || _portraitBudget > 0)) return true;
+            var request = PortraitRequests[i];
+            if (!Due(request, out int index, out bool refresh)) continue;
+
+            if (Covered || !refresh && request.Cell >= LivePortraitCells) _portraitsNow.Add((request, index));
+            else _portraitTurns.Add((PortraitTurn(index, refresh, i), request, index));
         }
 
-        return false;
+        _portraitTurns.Sort((a, b) => a.Turn.CompareTo(b.Turn));
+        for (int i = 0; i < Math.Min(PortraitsPerFrame, _portraitTurns.Count); i++)
+            _portraitsNow.Add((_portraitTurns[i].Request, _portraitTurns[i].Index));
     }
 
     /// <summary>
-    /// Scratch: the rectangles <see cref="ClearReplacedRecordCells"/> clears.
+    /// When a due live cell is drawn, lower first (engine choice; the original takes them in its hash map's order): a new or changed
+    /// picture of a character in view in the world (<see cref="Shown"/>), then one of a character out of view, then a sharper texture only
+    /// (<see cref="Sharper"/>); within each, the order the host listed them in (<paramref name="order"/>: the squad bar's members first).
+    /// </summary>
+    int PortraitTurn(int index, bool refresh, int order)
+    {
+        if (refresh) return 2 * PortraitRequests.Count + order;
+
+        ref var l = ref _live[index];
+        bool inView = !l.PortraitOnly && Shown(l.Centre, l.Radius);
+        return (inView ? 0 : 1) * PortraitRequests.Count + order;
+    }
+
+    /// <summary>
+    /// Makes the whole atlas transparent, so no cell holds a picture: once it is made, and when the portraits' size changes with the look
+    /// (<see cref="Look"/>).
+    /// </summary>
+    void ClearWholeAtlas(GpuTexture atlas)
+    {
+        ClearPortraitRects(atlas, [new PixelRect(0, 0, (uint)atlas.Desc.Width, (uint)atlas.Desc.Height)]);
+        _cellPictures.Clear();
+        _cleared = true;
+    }
+
+    /// <summary>
+    /// Scratch: the rectangles <see cref="ClearOtherCharactersCells"/> clears.
     /// </summary>
     readonly List<PixelRect> _replacedCells = [];
 
     /// <summary>
-    /// A record cell (<see cref="LivePortraitCells"/> and up) asked to show another record than it does, whose instance is not posed yet (its
-    /// look is still loading), goes transparent: the interface shows the cell at once, and must not show the record it held. A squad cell keeps
-    /// its last picture instead (<see cref="DrawPortraits"/>).
+    /// A requested cell holding the picture of another character or record than its request's (the cell was given to another) goes transparent
+    /// until its own portrait is drawn: the interface shows the cell at once, while its portrait may wait its turn (<see cref="SelectPortraits"/>)
+    /// or its look still be loading (not posed), and it must not show the one it held. A cell holding its own character's picture keeps it meanwhile.
     /// </summary>
-    void ClearReplacedRecordCells(GpuTexture atlas)
+    void ClearOtherCharactersCells(GpuTexture atlas)
     {
         _replacedCells.Clear();
         foreach (var request in PortraitRequests)
         {
-            if (request.Cell < LivePortraitCells || _liveByKey.ContainsKey(request.Key)) continue;
-            if (!_portraitShown.TryGetValue(request.Cell, out var shown) || shown.Key == request.Key) continue;
+            if (!_cellPictures.TryGetValue(request.Cell, out long key) || key == request.Key) continue;
 
+            _cellPictures.Remove(request.Cell);
             _portraitShown.Remove(request.Cell);
-            int x = request.Cell % PortraitColumns * PortraitCell, y = request.Cell / PortraitColumns * PortraitCell;
+            var (x, y) = CellCorner(request.Cell);
             _replacedCells.Add(new PixelRect(x, y, PortraitCell, PortraitCell));
         }
 
@@ -286,7 +328,13 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// Makes <paramref name="rects"/> of the atlas transparent: the whole of it once, when it is made (each cell drawn clears its own square).
+    /// The pixel corner of atlas cell <paramref name="cell"/>.
+    /// </summary>
+    static (int X, int Y) CellCorner(int cell) => (cell % PortraitColumns * PortraitCell, cell / PortraitColumns * PortraitCell);
+
+    /// <summary>
+    /// Makes <paramref name="rects"/> of the atlas transparent: the whole of it (<see cref="ClearWholeAtlas"/>) or cells given to another
+    /// (<see cref="ClearOtherCharactersCells"/>; each cell drawn clears its own square).
     /// </summary>
     void ClearPortraitRects(GpuTexture atlas, ReadOnlySpan<PixelRect> rects)
     {
@@ -316,9 +364,8 @@ internal sealed unsafe partial class CharacterRenderer
 
         _preview ??= new PreviewResolve(Gpu);
 
-        foreach (var request in PortraitRequests)
+        foreach (var (request, index) in _portraitsNow)
         {
-            if (!DueNow(request, out int index)) continue;
             bool studio = StudioOn && StudioMapsReady();
             var pose = BeginPortraitPose(request, index, studio);
             try
@@ -330,7 +377,7 @@ internal sealed unsafe partial class CharacterRenderer
                 EndPortraitPose(index, pose);
             }
 
-            int x = request.Cell % PortraitColumns * PortraitCell, y = request.Cell / PortraitColumns * PortraitCell;
+            var (x, y) = CellCorner(request.Cell);
             _preview.Run(_portraitHdrSampled, atlas, supersampled, [new PixelRect(x, y, PortraitCell, PortraitCell)]);
         }
     }
@@ -379,10 +426,9 @@ internal sealed unsafe partial class CharacterRenderer
         var cells = PassTargets.Of(atlas, _portraitDepth);
         pass.BeginRendering(new RenderingDesc(cells.Colour, cells.Depth with { Load = LoadOp.Clear, DepthClear = 1f }, cells.Width, cells.Height));
         Gpu.BeginHostPass(pass, cells, DrawState.Scene(cells.Formats));
-        foreach (var request in PortraitRequests)
+        foreach (var (request, index) in _portraitsNow)
         {
-            if (!DueNow(request, out int index)) continue;
-            int x = request.Cell % PortraitColumns * PortraitCell, y = request.Cell / PortraitColumns * PortraitCell;
+            var (x, y) = CellCorner(request.Cell);
             var viewport = new PixelViewport(x, y, FaithfulPortraitSize, FaithfulPortraitSize, 0, 1);
             DrawPortraitCell(pass, request, index, viewport, new PixelRect(x, y, PortraitCell, PortraitCell));
         }
@@ -435,6 +481,7 @@ internal sealed unsafe partial class CharacterRenderer
         var head = PosePortrait(in l);
         _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, request.VerticalOffset, l.Asset, l.Radius,
             l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
+        _cellPictures[request.Cell] = request.Key;
 
         // Kenshi draws the character unrotated at the origin. Its key and environment maps stay fixed as the portrait camera turns.
         var portraitWorld = studio ? l.World : Matrix4x4.CreateScale(l.World.ScaleLength());
@@ -509,16 +556,6 @@ internal sealed unsafe partial class CharacterRenderer
         _portraitHdr?.Dispose();
         _portraitHdrDepth?.Dispose();
         (_portraitHdr, _portraitHdrDepth) = (null, null);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="request"/>'s cell is to be drawn now: <see cref="Due"/>, and for a texture refresh only while the frame's
-    /// <see cref="PortraitsPerFrame"/> is not used up.
-    /// </summary>
-    bool DueNow(PortraitRequest request, out int index)
-    {
-        if (!Due(request, out index, out bool refresh)) return false;
-        return !refresh || _portraitBudget-- > 0;
     }
 
     /// <summary>
