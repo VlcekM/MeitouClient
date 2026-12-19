@@ -441,8 +441,8 @@ against this change; ms a tick of the slow world, median, p10 in brackets): 20 s
 characters, one run): 43 (35) -> 27 (20); 20 seats without the crowd (2,300 characters, two runs): 9.4 (7.4) -> 6-8.8 (4.7-6.1) with TownDuty 2.2 -> 1.0 and Arrest 1.15 -> 0.6. A
 factor of 2.3-2.5 at 12,000 characters, short of the 4 aimed at. **Remains** in the slow world at 12,000 characters (median ms): TownDuty 2.4, Arrest 1.8, FirstAid 1.0,
 Production 1.0, Lock 0.8, Captive 0.6, Player 0.6 and Population 0.9. Production, Lock and Captive grow with the machines and fixtures, not the characters; the rest is the
-per-character goal look (`TownGoals.Look`, `ArrestGoals.Consider`), which reads a character's neighbours and writes its goal, so partitioning it needs its candidate sets
-kept incrementally. The p99 is the package cadence (`AiSystem`, 28-34 ms every 30th tick), not touched here; `DecisionSystem.Look`, serial in the schedule phase, is the next paragraph's.
+per-character goal look (`TownGoals.Look`, `ArrestGoals.Consider`), which reads a character's neighbours and writes its goal. A server runs the town goals' look
+as a look round (below). The p99 is the package cadence (`AiSystem`, 28-34 ms every 30th tick), not touched here; `DecisionSystem.Look`, serial in the schedule phase, is the next paragraph's.
 
 **Serial decision look** (`DecisionSystem.Look`, `MachineRegistry.Seats`, `ProductionSystem.OperatorsOfLook`, the medic finder's `Unplaced`; every change **exactly**
 behaviour-equivalent and always on: no `ServerScaling` setting; the probe's single-player and clan digests and the bench's state hashes every 100 ticks at 20 seats
@@ -462,6 +462,19 @@ sites on the first look, and code mods' job contributors, desire filters and bed
 list's ends) change what a later character's source reads (who operates a machine, a patient's task), so a split would also need the asks to wait for each such character. The gate stays serial:
 it reads other characters (`FollowDefence.Due` reads the followed one) and runs between the writes of the characters before it. **Remains** at 12,300 characters (~3.1 ms): the gate 1.3 and the medic
 finders 1.2 (a loop over ~450 candidates, one record fetch each).
+
+**Look rounds** (`LookRound<T>`, `IRoundLook<T>`; **Engine**, a server's world only: `Settings.Server` set, no setting). A slow-world look whose characters each keep
+what their finders find runs as propose, then grant. *Propose*, on the workers (8 turns a job; under `World.ParallelFromJobs` jobs on the tick thread): each character
+that takes a turn reads only the state at the start of the pass and writes one proposal into its own entry; nothing it calls fans out (the pool is not reentrant). What
+the finders would make on first need is made on the tick thread before the fan-out. A step that would write shared state (a town's fixtures registered on first need, a
+cache due to be gathered again), may run a code mod's hook, or reads scratch not shown to be its own marks the proposal serial instead. *Grant*, on the tick thread in slot
+order: each proposal is applied; a serial one's look runs there, at its place, as a single player's does. Every proposal is made before the first grant at any thread
+count. The looks run so far take nothing in the look (each keeps picks by slot; the act-outs take), so a grant keeps the proposal as it is; what a round's look sees later
+than a serial one is a write a lower slot's look made on the tick thread in the same pass (a town registered), at its next turn. *Town goals* (`TownGoals.Look`): made
+before the fan-out: the lift finders' census of the tick, the corpse candidates and cage list, the lock system, the shoo finder's senses, the placed nests; serial: a
+carrier's look (the bed search's node borrowing and bed filters, the cage finder's registration), a raider's (216: the ransack finder's record memo and door planner,
+the lock system's gate graph), a store finder's while a storage filter or priority system is registered, a look whose corpse or disposal towns, confiscation town or
+stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`).
 
 ## Threading
 
@@ -505,6 +518,7 @@ towns' lists it makes on first use are made before the jobs); and the flag sweep
 test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag is run only on the
 column's hits, "Slot sweeps" above); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
 a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
+On a server the town goals' look fans out too (`TownGoals.Look`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 The neighbour grid (`SpatialGrid`) is built in Schedule from the last tick's alive and position columns and only read after: the living characters
@@ -2619,9 +2633,10 @@ stands for the asker's.
 The town goals are [engine goals](#engine-goals) of the one chooser (`Kidnap/TownGoals`, act-outs in `Kidnap/TownDutySystem`, serial `SlowWorld` after the kidnapping): an NPC with a
 full mind of its own weighs each one its role, slave or race list holds in the hour by the original's desire, finder, tier and weight against all its other goals; no sweep, free
 test or cap of their own. The finders run in a serial look on the member's slot turn every 15 ticks (every tick for a carrier no goal holds, which chooses at once; again after an
-act-out ends) and keep their picks by slot (hashed while any); the think reads them. The look stays serial, in slot order: its finders write shared state (a town's
-fixtures are registered at the first search in it, `FixtureRegistry.RegisterSite`; the lift finders share the tick's census of downed and reserved bodies,
-`TownDutySystem.CountBodies`, made through a `SlotFinder`, which the workers cannot call). A cage search tests the carrier's town candidates before a cage's
+act-out ends) and keep their picks by slot (hashed while any); the think reads them. No finder reads a pick, so each slot's look writes only its own picks
+and shared state made on first need (a town's fixtures are registered at the first search in it, `FixtureRegistry.RegisterSite`; the lift finders share the
+tick's census of downed and reserved bodies, `TownDutySystem.CountBodies`, made through a `SlotFinder`). A single player's look runs serially in slot order; a
+server's is a [look round](#server-scaling) ("Look rounds"). A cage search tests the carrier's town candidates before a cage's
 occupants and doors (`FixtureRegistry.FindCageAmong`). An act-out walks or lifts with `TaskSource.Goal` tasks on the goal's row, steps only while
 its goal holds the member (`DutyGoals.Runs`: a fight, an order, an order on its body or a better goal ends the goal) and ends with `DutyGoals.Done` at the original's end.
 An end never drops a carried body, an order's neither (the carry link persists whatever happens to the task, [carry-loot](game/carry-loot.md#lift-and-put-down-timing)). A carrier thinks with

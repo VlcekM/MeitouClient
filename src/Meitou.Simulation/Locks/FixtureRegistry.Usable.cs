@@ -98,6 +98,18 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Whether <see cref="TownCandidates"/> for <paramref name="carrier"/> at <paramref name="at"/> would write nothing: its towns are registered and
+    /// the usable data is set, so the call is a pure read (a server's look round asks before a worker makes it).
+    /// </summary>
+    internal bool CandidateTownsRegistered(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    {
+        if (_usableData is null) return false;
+
+        var (town, home) = CandidateTowns(world, data, carrier, at);
+        return (town.Site < 0 || IsRegistered(town.Site)) && (home.Site < 0 || IsRegistered(home.Site));
+    }
+
+    /// <summary>
     /// The towns of <see cref="TownCandidates"/>: the character's status town, else its faction's nearest; and its squad's home town when that
     /// differs (none: <see cref="CampaignTown.None"/>).
     /// </summary>

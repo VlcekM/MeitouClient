@@ -255,13 +255,18 @@ public sealed class CorpseMachineCache(int everyTicks)
     /// </summary>
     public IReadOnlyList<CorpseMachine> Get(World world, PopulationData? data)
     {
-        if (_tick >= 0 && world.Tick - _tick < everyTicks && world.Tick >= _tick) return _machines;
+        if (Fresh(world)) return _machines;
 
         _machines.Clear();
         _machines.AddRange(CorpseDisposal.Machines(world, data));
         _tick = world.Tick;
         return _machines;
     }
+
+    /// <summary>
+    /// Whether <see cref="Get"/> would hand the disposals it holds without gathering them again (a pure read).
+    /// </summary>
+    internal bool Fresh(World world) => _tick >= 0 && world.Tick - _tick < everyTicks && world.Tick >= _tick;
 }
 
 /// <summary>

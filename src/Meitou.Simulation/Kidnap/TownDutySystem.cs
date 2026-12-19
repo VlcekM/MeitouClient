@@ -203,7 +203,8 @@ public sealed class TownDuty
 /// The town duties (docs/simulation.md "Town duties", docs/game/carry-loot.md 3.2, ai-tasks.md "Finders of the jobs"): the act-outs of the town goals
 /// the chooser weighs for NPCs with a mind of their own (<see cref="TownGoals"/>: the intruder and corpse lifts, the carried body's cage, throw-out,
 /// bed and disposal goals, the store runs, the confiscation, the shoos and the ransack), the finders those goals' picks come from and the ditch the
-/// plan's step 93 asks for. All serial, in <c>SlowWorld</c> after the carry system.
+/// plan's step 93 asks for. Serial, in <c>SlowWorld</c> after the carry system; on a server the finders' look runs as a look round
+/// (<see cref="TownGoals.Look"/>).
 /// </summary>
 public sealed class TownDutySystem(PopulationData data, PopulationSystem population, CarrySystem carry, TownDutySettings? settings = null)
         : ITickSystem, IStateHashed, IDutyRelease, IDutyGoalOwner
@@ -780,6 +781,47 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     #endregion
 
+    #region Look round
+
+    /// <summary>
+    /// Readies a server's look round of the town goals (<see cref="TownGoals.Look"/>, docs/simulation.md "Look rounds") on the tick thread, so the
+    /// finders its workers call write nothing: the lift finders' census of the tick, the lock system, the shoo finder's senses and the status town's
+    /// placed nests (the cage list is gathered by <see cref="BeginCorpseLook"/>).
+    /// </summary>
+    internal void PrepareRound(World world)
+    {
+        EnsureCounted(world);
+        Locks(world);
+        _watch.Aggro(world);
+        _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
+    }
+
+    /// <summary>
+    /// Whether the town candidates of the character in <paramref name="slot"/> (<see cref="FixtureRegistry.TownCandidates"/>, which the corpse and
+    /// disposal finders read) are registered, so those finders register nothing.
+    /// </summary>
+    internal bool CandidateTownsRegistered(World world, int slot, CharacterCold cold) =>
+        world.Fixtures.CandidateTownsRegistered(world, data, cold, world.Characters.Next[slot].Position);
+
+    /// <summary>
+    /// Whether 137's finder (<see cref="DisposalFor"/>) writes nothing for the character in <paramref name="slot"/>: the disposals are gathered for
+    /// this look period and its town candidates are registered.
+    /// </summary>
+    internal bool DisposalsReady(World world, int slot, CharacterCold cold) =>
+        _disposals?.Fresh(world) == true && CandidateTownsRegistered(world, slot, cold);
+
+    /// <summary>
+    /// Whether 184's finder (<see cref="StashStore"/>) registers nothing for a member of <paramref name="squad"/> standing in <paramref name="town"/>.
+    /// </summary>
+    internal bool StashRegistered(World world, Squad squad, CampaignTown town) => SiteRegistered(world, StoreSearch(squad, town).Search);
+
+    /// <summary>
+    /// Whether <paramref name="town"/>'s fixtures need no registering: it is no placed town, or it is registered.
+    /// </summary>
+    internal static bool SiteRegistered(World world, CampaignTown town) => town.Site < 0 || world.Fixtures.IsRegistered(town.Site);
+
+    #endregion
+
     #region Goal act-outs
 
     /// <summary>
@@ -1077,11 +1119,13 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// The original's <c>amInsideTownWalls</c> &gt; 0 (docs/game/pathfinding.md "Gate codes"): the point's gate code is a walled region. Where the
     /// codes are not known (no navmesh labelled yet, off the mesh, a headless world) the town's built-up area stands in (<see cref="BuiltUp"/>).
     /// </summary>
-    bool InsideWalls(World world, CampaignTown town, Vector3 p)
-    {
-        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
-        return _locks?.Regions?.CodeAt(p) is { } code and >= 0 ? code > 0 : BuiltUp(world, town, Flat(p));
-    }
+    bool InsideWalls(World world, CampaignTown town, Vector3 p) =>
+        Locks(world)?.Regions?.CodeAt(p) is { } code and >= 0 ? code > 0 : BuiltUp(world, town, Flat(p));
+
+    /// <summary>
+    /// The lock system, resolved on first use (a server's look round resolves it before its workers ask).
+    /// </summary>
+    LockSystem? Locks(World world) => _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
 
     /// <summary>
     /// <c>amInsideTownWalls</c> &gt; 0 at a point, whatever town it is in (the context menu's Throw out of town): the gate code where known, else the
@@ -1090,8 +1134,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     public bool AmInsideTownWalls(World world, Vector3 p)
     {
         var town = AiSystem.TownAt(data, world, p);
-        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
-        return _locks?.Regions?.CodeAt(p) is { } code and >= 0 ? code > 0 : !town.IsNone && BuiltUp(world, town, Flat(p));
+        return Locks(world)?.Regions?.CodeAt(p) is { } code and >= 0 ? code > 0 : !town.IsNone && BuiltUp(world, town, Flat(p));
     }
 
     /// <summary>
@@ -1134,11 +1177,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <b>Verified</b>), the same for every carrier. A player town's is found over its sites built or not, ruins left out: a gate outside the
     /// walls, or a wall with an interior.
     /// </summary>
-    Vector2 Outside(World world, CampaignTown town)
-    {
-        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
-        return TownExit.Of(world, data, _locks?.Regions, town, _gateFunctions);
-    }
+    Vector2 Outside(World world, CampaignTown town) => TownExit.Of(world, data, Locks(world)?.Regions, town, _gateFunctions);
 
     #endregion
 
@@ -1380,8 +1419,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             bool register, bool loot)
     {
         if (carried.Count == 0) return null;
-        bool listed = squad.Town >= 0 && town.Site >= 0 && data.Sites[town.Site].Town.Type == Data.Gameplay.TownType.Town;
-        var search = listed ? CampaignTown.OfSite(squad.Town) : town;
+        var (listed, search) = StoreSearch(squad, town);
         if (register && search.Site >= 0) world.Fixtures.RegisterSite(world, data, search.Site);
         int townOwner = search.Owner(world, data);
         bool Usable(int owner) => listed || owner == cold.Faction || townOwner < 0 || owner == townOwner;
@@ -1418,6 +1456,16 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// The town <see cref="StoreFor"/> searches from <paramref name="town"/>, the one the member stands in: its squad's home town (any owner:
+    /// listed) for a squad with a home town standing in a TOWN-type town, else that town.
+    /// </summary>
+    (bool Listed, CampaignTown Search) StoreSearch(Squad squad, CampaignTown town)
+    {
+        bool listed = squad.Town >= 0 && town.Site >= 0 && data.Sites[town.Site].Town.Type == Data.Gameplay.TownType.Town;
+        return (listed, listed ? CampaignTown.OfSite(squad.Town) : town);
     }
 
     #endregion
@@ -2189,19 +2237,15 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
         if (CharacterFacts.RegardsEnemy(world, talk?.Memory, data.Relations, g, gc, t, tc, disguise: true)) return IntruderFound;
 
-        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
-        bool locked = _locks?.IsHouseLocked(world, home.Key) == true;
+        bool locked = Locks(world)?.IsHouseLocked(world, home.Key) == true;
         return locked && talk?.RegardsFriendly(world, g, t, disguise: true) == false ? IntruderFound : ShooEvent;
     }
 
     /// <summary>
     /// The ransack's building (goal 216, <see cref="TownWatchFinders.RansackTarget"/>); null: none.
     /// </summary>
-    internal (string Key, Vector3 At, string? Door)? RansackTarget(World world, Squad squad, int slot)
-    {
-        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
-        return _watch.RansackTarget(world, squad, slot, _locks);
-    }
+    internal (string Key, Vector3 At, string? Door)? RansackTarget(World world, Squad squad, int slot) =>
+        _watch.RansackTarget(world, squad, slot, Locks(world));
 
     /// <summary>
     /// 216 Ransacking town (156 into the drawn building, then <c>Task_PatrolTownViolent</c>, which only sets running): the member runs into the

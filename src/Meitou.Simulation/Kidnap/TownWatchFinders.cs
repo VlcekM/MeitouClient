@@ -42,9 +42,13 @@ internal sealed class TownWatchFinders(PopulationData data)
     public CharacterId Stranger(World world, int slot, Squad squad, IReadOnlyList<TownDuty> duties)
     {
         if (Crime.CrimeSystem.HomeOf(squad) is not { } home) return CharacterId.None;
-        _aggro ??= world.Systems.OfType<AggroSystem>().FirstOrDefault();
-        return AiSystem.Stranger(world, _aggro, home, slot, duties);
+        return AiSystem.Stranger(world, Aggro(world), home, slot, duties);
     }
+
+    /// <summary>
+    /// The senses, resolved on first use; a server's look round resolves them before its workers ask (<see cref="Stranger"/> then writes nothing).
+    /// </summary>
+    internal AggroSystem? Aggro(World world) => _aggro ??= world.Systems.OfType<AggroSystem>().FirstOrDefault();
 
     /// <summary>
     /// <c>AI::findRandomBuildingInTown</c> (<c>FUN_1408cb510</c>, goal 216): the squad's town (<see cref="SquadTown"/>), a placed town or a player
