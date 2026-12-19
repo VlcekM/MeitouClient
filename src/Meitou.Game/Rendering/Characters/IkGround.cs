@@ -28,9 +28,10 @@ internal sealed class IkGround
     const int GridThreshold = 4;
 
     /// <summary>
-    /// Ready building and feature floor surfaces overlapping the IK radius around the camera, refreshed on the render thread each frame.
+    /// Ready building and feature floor surfaces (with optional visual floor refinements for buildings) overlapping the IK radius around the camera,
+    /// refreshed on the render thread each frame.
     /// </summary>
-    readonly List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces)> _surfaces = [];
+    readonly List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual)> _surfaces = [];
 
     /// <summary>
     /// CSR cell start offsets (<see cref="GridCells"/> + 1 entries) into <see cref="_gridIndices"/>.
@@ -176,7 +177,7 @@ internal sealed class IkGround
         int count = _surfaces.Count;
         for (int i = 0; i < count; i++)
         {
-            var (pos, reachSq, _) = _surfaces[i];
+            var (pos, reachSq, _, _) = _surfaces[i];
             float reach = MathF.Sqrt(reachSq);
             if (!CellRange(pos.X, pos.Y, reach, out int x0, out int x1, out int z0, out int z1)) continue;
 
@@ -200,7 +201,7 @@ internal sealed class IkGround
 
         for (int i = 0; i < count; i++)
         {
-            var (pos, reachSq, _) = _surfaces[i];
+            var (pos, reachSq, _, _) = _surfaces[i];
             float reach = MathF.Sqrt(reachSq);
             if (!CellRange(pos.X, pos.Y, reach, out int x0, out int x1, out int z0, out int z1)) continue;
 
@@ -278,18 +279,30 @@ internal sealed class IkGround
     }
 
     /// <summary>
-    /// Tests one candidate floor surface against (<paramref name="x"/>, <paramref name="z"/>) and updates the running highest hit.
+    /// Tests one candidate floor surface against (<paramref name="x"/>, <paramref name="z"/>) and updates the running highest hit. When a building's
+    /// visual floor surface lies within 1.5 units below or 0.5 units above its collision floor, refines the hit to the drawn floor so characters do
+    /// not float above visual planks.
     /// </summary>
     static void TestSurface(
-        in (Vector2 Position, float ReachSq, FloorSurfaces Surfaces) entry, Vector2 q, float x, float z, float top, float bottom, bool needNormal,
-        ref float bestY, ref Vector3 bestNormal)
+        in (Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual) entry, Vector2 q, float x, float z, float top,
+        float bottom, bool needNormal, ref float bestY, ref Vector3 bestNormal)
     {
         if (Vector2.DistanceSquared(entry.Position, q) > entry.ReachSq) return;
 
         // The same walkable surfaces with or without the normal: a character's detail changes with its size on screen, its footing must not.
-        if (entry.Surfaces.SurfaceBelow(x, z, top) is not { } hit || hit.Height < bottom || hit.Height <= bestY) return;
+        if (entry.Surfaces.SurfaceBelow(x, z, top) is not { } hit || hit.Height < bottom) return;
 
-        bestY = hit.Height;
-        if (needNormal) bestNormal = hit.Normal;
+        float y = hit.Height;
+        var n = hit.Normal;
+        if (entry.Visual is { } visual && visual.SurfaceBelow(x, z, y + 0.5f) is { } vis && vis.Height >= y - 1.5f)
+        {
+            y = vis.Height;
+            n = vis.Normal;
+        }
+
+        if (y < bottom || y <= bestY) return;
+
+        bestY = y;
+        if (needNormal) bestNormal = n;
     }
 }

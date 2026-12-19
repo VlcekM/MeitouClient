@@ -78,7 +78,8 @@ sealed class FeatureFloors(WorldObjects objects)
     /// Appends every ready feature collision surface whose horizontal reach overlaps the disc (<paramref name="centre"/>, <paramref name="radius"/>)
     /// into <paramref name="into"/>, requesting the rest lazily.
     /// </summary>
-    public void CollectNear(Vector3 centre, float radius, List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces)> into)
+    public void CollectNear(
+        Vector3 centre, float radius, List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual)> into)
     {
         var at = new Vector2(centre.X, centre.Z);
         var centreZone = WorldLayout.ZoneOf(centre.X, centre.Z);
@@ -95,7 +96,7 @@ sealed class FeatureFloors(WorldObjects objects)
                     float limit = feature.Reach + radius;
                     if (Vector2.DistanceSquared(pos, at) > limit * limit) continue;
 
-                    if (feature.Surfaces is { } surfaces) into.Add((pos, feature.Reach * feature.Reach, surfaces));
+                    if (feature.Surfaces is { } surfaces) into.Add((pos, feature.Reach * feature.Reach, surfaces, null));
                     else feature.Request();
                 }
             }

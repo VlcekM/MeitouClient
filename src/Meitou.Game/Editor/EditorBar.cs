@@ -35,10 +35,11 @@ sealed class EditorBar
     /// </summary>
     const float Lift = 3000;
     /// <summary>
-    /// Where the edited character stands and which way it faces, in the building's frame (x across, z along, y up; the floor is 4.4 up): on the open
-    /// floor between the counter and the tables, facing the counter, so the camera in front of it looks back across the room at the seated ones.
+    /// Where the edited character stands and which way it faces, in the building's frame (x across, z along, y up; the drawn floor planks sit at
+    /// 4.17, below the 4.48 collision slab): on the open floor between the counter and the tables, facing the counter, so the camera in front of it
+    /// looks back across the room at the seated ones.
     /// </summary>
-    static readonly Vector3 StandLocal = new(12, 4.4f, -14), FacingLocal = Vector3.UnitX;
+    static readonly Vector3 StandLocal = new(12, 4.17f, -14), FacingLocal = Vector3.UnitX;
     /// <summary>
     /// The seats and spots taken are those nearest this point of the building's frame: the far tables behind the edited character as the camera first
     /// sees it.

@@ -423,6 +423,7 @@ sealed class WorldObjects : IDisposable
                 Interior = record.GetInt("interior material", 3),
                 Exterior = record.GetInt("exterior material", 2),
                 Make = () => FloorSurfaces.For(Database, record, b.Key, position, b.Rotation, node, collisions, resolved.Destroyed),
+                MakeVisual = () => FloorSurfaces.ForVisual(Database, record, b.Key, position, b.Rotation, collisions, resolved.Destroyed),
             });
         }
         return [.. result];

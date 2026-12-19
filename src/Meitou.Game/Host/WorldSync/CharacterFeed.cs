@@ -549,8 +549,9 @@ sealed class CharacterFeed(GameHost host)
         bool fullRated = editing is not null || _fullRate.Contains(c.Id) || photoPosed && !hidden
             || c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Current is not null;
         var anchor = AnchorOf(before, c, alpha);
+        bool editorBarStanding = inBar is { Clip: null };
         var instance = Drawn(c, look, position, yaw, poses, rotation, bones, hidden, fullRated)
-            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, editing is not null || inBar is not null) };
+            with { Anchor = anchor, UnitMovement = c.InBed, Ik = IkModeOf(c, anchor, (editing is not null || inBar is not null) && !editorBarStanding) };
         if (photoLook.Weapon is { } weaponDrawn) instance = instance with { WeaponDrawn = weaponDrawn };
         if (photoLook.NoWeapon || photoLook.HeadPitch != 0)
             instance = instance with { WeaponsHidden = photoLook.NoWeapon, HeadPitch = photoLook.HeadPitch };

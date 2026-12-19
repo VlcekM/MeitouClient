@@ -1783,7 +1783,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             l.UnitMovement);
         if (!l.PortraitOnly)
         {
-            CharacterIk.Solve(scratch, rig, asset.Shape, in l.World, l.Scale, l.Lowering, asset.Height, l.Pixels, l.Ik, bones, snap,
+            CharacterIk.Solve(scratch, rig, asset.Shape, asset, in l.World, l.Scale, l.Lowering, asset.Height, l.Pixels, l.Ik, bones, snap,
                 _motionSeconds, _ikGround, state.Ik);
         }
         scratch.WriteSkin(state.Bones);

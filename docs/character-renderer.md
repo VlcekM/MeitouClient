@@ -273,11 +273,18 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
 
 - **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
   `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4
-  overlap; the parallel pose workers only read it. Floor triangles steeper than normal Y 0.35 (walls) are skipped.
+  overlap; the parallel pose workers only read it. Floor triangles steeper than normal Y 0.35 (walls) are skipped. Because Kenshi's building collision
+  slabs often sit 0.09–0.54 units above the drawn floor planks (**Verified** against base game `Longhouse`, `Small Shack`, `Snailhouse`, `Storm House`
+  and `Stationhouse` meshes), `BuildingFloor` also builds `FloorSurfaces.ForVisual` lazily from upward-facing render-mesh triangles, and `IkGround`
+  refines a collision floor hit onto the visual floor when one lies within 1.5 units below or 0.5 above it.
 - **Rigs** (`CharacterIkRig`, cached per `SkeletonRig`): upright `Bip01` humanoids (quadrupeds on a `Bip01` skeleton, whose `Foot` is a raised hock,
   are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips. **Verified** against the base game's 20 humanoid and animal
   skeletons. Lost limbs are read from the posed segment lengths.
-- **Bipeds**: a probe under each foot (35 % toward the toe). The height both feet share (smoothed at 6 per second) moves the whole body; a foot's
+- **Bipeds**: a probe under each foot (35 % toward the toe). Each leg's bind-pose sole clearance below the foot bone is measured once per appearance
+  and shape from the asset's skinned part boxes (body, boots, sandals and leg replacements, respecting `HiddenLimbs` and `HideSide`), compensating for
+  the 0.23–0.57 unit hover of the original `-(H - 1) x Bip01` ground offset on tall/barefoot bodies (due to `Thigh` Y scale `0.95 x H` and `Foot` Y
+  scale `Leg length`) and lifting thick-soled sandals (`minY -0.70`) out of the ground. The height both feet share (smoothed at 6 per second, also
+  absorbing small 1–2.5 cm standing-idle hovers common to both planted feet) moves the whole body; a foot's
   own difference is left out under 1 % of the leg's length and followed in full from 3 %, so flat ground keeps the animation's pose bone for bone
   (**Verified**, `CharacterIkTests`). Steps up are followed at once, steps down at about 35 per second. The hips roll with the slope and the spine
   rolls back so the shoulders stay level; the pelvis drops only as much as the supporting leg needs (a leg is never held shorter than the
@@ -289,7 +296,8 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (male 0-1), which the IK keeps.
 - **Many legs**: a least-squares plane through the feet's ground points (at most 35 degrees) tilts the body, by 0.18 to 1 from the footprint's
   width over the body's height, so tall creatures (Beak Things, Leviathans) stay upright, their neck and head turned back toward level.
-- **Off or faded**: in beds, cages, carried, held or anchored, portraits, the editor, under 18 px on screen (faded 18-32 px); terrain normals,
+- **Off or faded**: in beds, cages, carried, held or anchored, portraits, the Faithful editor stage (active for standing characters in the Meitou
+  editor bar), under 18 px on screen (faded 18-32 px); terrain normals,
   ankle tilt and spine balance fade in over 36-56 px; faded out by a ragdoll's weight and in water 0.45-0.65 of the body's height deep. Crawling,
   lying and sleeping characters without a ragdoll only tilt to the slope under four points of their footprint.
 - **Metal**: the same code (the shared world frame calls `PrepareGround`); untested on a Mac.
