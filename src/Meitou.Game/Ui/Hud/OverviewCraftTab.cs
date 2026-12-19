@@ -85,7 +85,7 @@ internal sealed class OverviewCraftTab
         float searchH = 26f * s;
         var searchR = new UiRect(col2R.X, col2R.Y, col2R.Width, searchH);
         var itemsR = new UiRect(col2R.X, col2R.Y + searchH + 6f * s, col2R.Width, col2R.Height - searchH - 6f * s);
-        _craftSearch = DrawSearchBox(canvas, searchR, _craftSearch, s);
+        _craftSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(0x7425u), KitMotion.Id(0x7426u), searchR, _craftSearch, Loc.Tr("Search"), s);
 
         DrawItemsColumn(canvas, player, activeSite, options, itemsR, s, _craftSearch);
         DrawQueueColumn(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
@@ -135,62 +135,6 @@ internal sealed class OverviewCraftTab
 
         canvas.Renderer.PopClip();
         canvas.Scrollbar(scrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 5f);
-    }
-
-    /// <summary>
-    /// An inline search box above the Items column: click to type, Enter commits, Esc cancels. Returns the current search text.
-    /// </summary>
-    static string DrawSearchBox(KitCanvas canvas, UiRect r, string current, float s)
-    {
-        ulong id = KitMotion.Id(0x7425u);
-        bool editing = canvas.Input.EditingId == id;
-        string shown = editing ? canvas.Input.EditBuffer : current;
-
-        if (editing)
-        {
-            canvas.Input.SetEditRect(r);
-            canvas.Renderer.Rect(r, canvas.Tokens.Main with { W = 0.10f }, 3f * s);
-        }
-        else
-        {
-            var (hovered, _, clicked, _, _) = canvas.Input.Interact(id, r, null, focusable: true);
-            if (hovered) canvas.Renderer.Rect(r, canvas.Tokens.Main with { W = 0.06f }, 3f * s);
-            if (clicked) canvas.Input.BeginEdit(id, current, r);
-        }
-
-        float px = 12f * s;
-        float lh = canvas.Renderer.LineHeight(px);
-        float tx = r.X + 6f * s;
-        float ty = r.Y + (r.Height - lh) * 0.5f;
-
-        if (editing)
-        {
-            if (canvas.Input.EditSelectionLength > 0)
-            {
-                float s0 = canvas.Renderer.MeasureText(shown[..canvas.Input.EditSelectionStart], px);
-                float s1 = canvas.Renderer.MeasureText(shown[..(canvas.Input.EditSelectionStart + canvas.Input.EditSelectionLength)], px);
-                canvas.Renderer.Rect(new UiRect(tx + s0, ty, MathF.Max(1f, s1 - s0), lh), canvas.Tokens.Brass with { W = 0.55f }, 2f * s);
-            }
-
-            canvas.Renderer.DrawText(shown, tx, ty, px, canvas.Tokens.PaperLight);
-            if (((int)(canvas.Motion.Time * 2f) & 1) == 0)
-            {
-                float caretX = tx + canvas.Renderer.MeasureText(shown[..canvas.Input.EditCaret], px);
-                canvas.Renderer.Rect(new UiRect(caretX, ty, 1.5f * s, lh), canvas.Tokens.PaperLight);
-            }
-        }
-        else
-        {
-            string placeholder = current.Length == 0 ? Loc.Tr("Search") : "";
-            string drawText = current.Length > 0 ? current : placeholder;
-            var colour = current.Length > 0 ? canvas.Tokens.Main : canvas.Tokens.GreyedBright;
-            canvas.Renderer.DrawText(drawText, tx, ty, px, colour);
-        }
-
-        if (canvas.Input.CommittedEditId == id)
-            return canvas.Input.CommittedEditText;
-
-        return current;
     }
 
     /// <summary>
