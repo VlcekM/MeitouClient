@@ -253,10 +253,12 @@ public static class CharacterEditing
         var look = cold.Appearance!;
         var record = data.Appearances?.Sanitize(appearance, proposedRace) ?? CharacterDraft.Copy(appearance);
 
-        // A new race at creation: a body of that race (its stats, fresh parts with the old body's limbs kept on them), its walk and footprint.
+        // A new race at creation: a body of that race (fresh parts with the old body's limbs kept on them), its walk and footprint. The stats are kept,
+        // not rolled again nor given the new race's multipliers, as the original's setRace leaves them (a custom start's levels too: #2969).
         if (proposedRace.StringId != look.Race.StringId)
         {
-            var (raceData, stats, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+            var (raceData, rolled, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+            var stats = cold.Stats ?? rolled;
             var medical = MedicalState.Create(raceData, stats.Strength);
             if (!raceData.IsRobot && cold.Medical is { } previous) medical.Hunger = previous.Hunger;
 
