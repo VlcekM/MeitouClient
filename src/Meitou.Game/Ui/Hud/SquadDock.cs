@@ -318,7 +318,7 @@ internal sealed class SquadDock
             var (clicked, dbl, _) = canvas.PortraitTile(
                 tileId, tileR, frameH * s, tex, uv, flipV: true,
                 shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle,
-                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing);
+                isUnderAttack, hitFlash, showStatusIcons && isUnconscious, showStatusIcons && needsHealing, m.Body is { BeingEaten: true });
             if (dragged) canvas.Renderer.PopOpacity();
 
             var frameR = new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s);
