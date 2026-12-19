@@ -236,6 +236,7 @@ public static unsafe class PipelineFactory
                 };
                 var result = device.Vk.CreateGraphicsPipelines(device.Device, device.PipelineCache, 1, &info, null, out var pipeline);
                 VulkanException.Check(result, "vkCreateGraphicsPipelines");
+                Shaders.ShaderWork.CountPipeline();
                 return pipeline;
             }
         }
@@ -458,6 +459,7 @@ public static unsafe class PipelineFactory
             };
             var result = device.Vk.CreateComputePipelines(device.Device, device.PipelineCache, 1, &info, null, out var pipeline);
             VulkanException.Check(result, "vkCreateComputePipelines");
+            Shaders.ShaderWork.CountPipeline();
             return pipeline;
         }
     }

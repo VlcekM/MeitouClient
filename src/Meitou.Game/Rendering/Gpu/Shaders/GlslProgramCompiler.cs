@@ -300,6 +300,7 @@ public sealed partial class GlslProgramCompiler
     /// </summary>
     static unsafe byte[] CompileStage(string source, ShaderKind kind, string stage, uint bindingBase, bool legacy = true)
     {
+        ShaderWork.CountCompile();
         var api = Api.Value;
         Compiler* compiler = api.CompilerInitialize();
         CompileOptions* opts = api.CompileOptionsInitialize();

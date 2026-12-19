@@ -14,10 +14,10 @@ namespace Meitou.Game.Host;
 sealed class LoadingHost(GameHost host)
 {
     /// <summary>
-    /// The steps of a start, in order, with their shown names and about how many seconds each takes (measured 2026-10-14 on an RTX 4070 machine, a
-    /// cold start at The Hub); the bar's share of a step is its time over the sum. The renderer's steps are named by WorldFrame.CreateGpu.
-    /// "colourmap" comes only on a start that has to encode the terrain colour cache (the first), so its share is kept small though it then takes
-    /// the longest.
+    /// The steps of a start, in order, with their shown names and weights in the bar (measured seconds on an RTX 4070 machine, a cold start at The
+    /// Hub; "view" holds the warm-up, whose bar follows <see cref="WarmProgress"/>); the bar's share of a step is its weight over the sum. The
+    /// renderer's steps are named by WorldFrame.CreateGpu. "colourmap" comes only on a start that has to encode the terrain colour cache (the first),
+    /// so its share is kept small though it then takes the longest.
     /// </summary>
     static readonly (string Step, string Label, double Seconds)[] StartSteps =
     [
@@ -27,15 +27,15 @@ sealed class LoadingHost(GameHost host)
         ("objects", "buildings", 0.4), ("foliage", "foliage", 0.35),
         ("shadows", "lighting", 0.3), ("gi", "lighting", 0.15), ("people", "people", 0.3), ("world", "the world", 0.1),
         ("interface", "the interface", 0.3),
-        ("navmesh", "paths", 0.5), ("characters", "characters", 0.2), ("finishing", "finishing", 0.4), ("view", "the view", 1.2),
+        ("navmesh", "paths", 0.5), ("characters", "characters", 0.2), ("finishing", "finishing", 0.4), ("view", "the view", 8.0),
     ];
 
     /// <summary>
-    /// The steps of a load between scenes (<see cref="SceneTransitions"/>).
+    /// The steps of a load between scenes (<see cref="SceneTransitions"/>); "view" holds the warm-up, driven by <see cref="WarmProgress"/>.
     /// </summary>
     internal static readonly (string Step, string Label, double Seconds)[] SceneSteps =
     [
-        ("read", "the save", 0.6), ("build", "the world", 0.5), ("people", "people", 0.3), ("finishing", "finishing", 0.2), ("view", "the view", 1.2),
+        ("read", "the save", 0.6), ("build", "the world", 0.5), ("people", "people", 0.3), ("finishing", "finishing", 0.2), ("view", "the view", 3.0),
     ];
 
     /// <summary>
