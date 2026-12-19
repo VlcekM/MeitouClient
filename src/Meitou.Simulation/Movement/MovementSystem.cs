@@ -2424,9 +2424,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
             else
             {
-                reached = near && (dist <= CornerReachOf(p, climbs, s.Dt) || Cuts(walk, p.Position, next, climbs, pass))
-                    || CarriedPast(walk, p, to, dist, next, climbs, pass)
-                    || AtFeet(p.Position, next);
+                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt);
             }
 
             if (reached)
@@ -2464,6 +2462,23 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+    }
+
+    /// <summary>
+    /// Whether a walker has passed the corner it heads for (a path point but the last), <paramref name="dist"/> away along
+    /// <paramref name="to"/>: <paramref name="near"/> it and touching it or able to cut to the next point (<see cref="Cuts"/>), carried past it
+    /// (<see cref="CarriedPast"/>), with the next point at its feet (<see cref="AtFeet"/>), or past it on open ground (<see cref="PastOnGround"/>).
+    /// </summary>
+    static bool CornerPassed(IWalkability walk, in CharacterHot p, in CharacterHot n, CharacterCold cold, Vector2 to, float dist, bool near,
+        bool climbs, float pass, float dt)
+    {
+        var corner = cold.Path[n.PathCursor];
+        var next = cold.Path[n.PathCursor + 1];
+
+        return near && (dist <= CornerReachOf(p, climbs, dt) || Cuts(walk, p.Position, next, climbs, pass))
+            || CarriedPast(walk, p, to, dist, next, climbs, pass)
+            || AtFeet(p.Position, next)
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist);
     }
 
     /// <summary>
@@ -2883,7 +2898,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if ((n.Flags & (ushort)MoveFlags.HasPath) == 0 || n.PathCursor >= cold.Path.Length || n.PathCursor >= cold.PathExact) return null;
 
         var to = cold.Path[n.PathCursor];
-        var start = n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+        var start = LegStart(n, cold);
         var leg = new Vector2(to.X - start.X, to.Z - start.Z);
         float length = leg.Length();
         if (length < 1e-3f) return to;
@@ -3137,7 +3152,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static bool LeavesStranding(IWalkability walk, in CharacterHot n, CharacterCold cold, Vector3 from, float x, float z)
     {
-        if (n.PathCursor != 0 || cold.Path.Length == 0 || MathF.Abs(from.Y - walk.TerrainHeight(from.X, from.Z)) > OnTerrainSlack) return false;
+        if (n.PathCursor != 0 || cold.Path.Length == 0 || !OnTerrain(walk, from)) return false;
 
         var first = cold.Path[0];
         float leg = Vector2.Distance(new Vector2(cold.PathStart.X, cold.PathStart.Z), new Vector2(first.X, first.Z));
@@ -3159,13 +3174,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>, not on a building's floor) where it is
+    /// Whether <paramref name="at"/> is on the terrain itself (<see cref="OnTerrain"/>) where it is
     /// steeper than the navmesh's terrain slope limit (<see cref="Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees"/>), measured
     /// <see cref="SlopeProbe"/> to each side.
     /// </summary>
     static bool OnSteepTerrain(IWalkability walk, Vector3 at)
     {
-        if (MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) > OnTerrainSlack) return false;
+        if (!OnTerrain(walk, at)) return false;
 
         float dx = walk.TerrainHeight(at.X + SlopeProbe, at.Z) - walk.TerrainHeight(at.X - SlopeProbe, at.Z);
         float dz = walk.TerrainHeight(at.X, at.Z + SlopeProbe) - walk.TerrainHeight(at.X, at.Z - SlopeProbe);
@@ -3227,6 +3242,40 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var ahead = new Vector2(next.X - p.Position.X, next.Z - p.Position.Z);
         return ahead.X * p.Velocity.X + ahead.Y * p.Velocity.Z > 0 && Cuts(walk, p.Position, next, climbs, pass);
     }
+
+    /// <summary>
+    /// Whether a walker at <paramref name="at"/> on open ground stands past the corner it heads for, <paramref name="dist"/> away: within
+    /// <see cref="ArriveRadius"/> of it and beyond the line through it square to the path's mean heading there (of the leg from
+    /// <paramref name="before"/> and the leg on to <paramref name="next"/>). The original's agent passes a corner once its X/Z position has
+    /// crossed the portal's line, at no radius and with no cut test (<c>FUN_140144330</c>, <b>Verified</b>, docs/game/pathfinding.md). Meitou's
+    /// path keeps no portals, so that line stands in for the portal's (engine choice), and only where the walker, the corner and the next point
+    /// are all on the terrain (<see cref="OnTerrain"/>): one layer lies there, so one past the line is through the portal, which one beside a
+    /// stair's foot is not (#1671). Without it a corner whose cut is refused (<see cref="Cuts"/>) is passed only by touching it
+    /// (<see cref="CornerReachOf"/>), which walkers held apart by their footprints cannot all do: two or three circled it for good (#3008).
+    /// </summary>
+    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist)
+    {
+        if (dist > ArriveRadius || !OnTerrain(walk, at) || !OnTerrain(walk, corner) || !OnTerrain(walk, next)) return false;
+
+        var into = new Vector2(corner.X - before.X, corner.Z - before.Z);
+        var onward = new Vector2(next.X - corner.X, next.Z - corner.Z);
+        if (into.LengthSquared() < 1e-6f || onward.LengthSquared() < 1e-6f) return false;
+
+        var heading = Vector2.Normalize(into) + Vector2.Normalize(onward);
+        return Vector2.Dot(new Vector2(at.X - corner.X, at.Z - corner.Z), heading) > 0;
+    }
+
+    /// <summary>
+    /// Where the leg to the walker's next path point starts: the point before it, or where the path was asked from
+    /// (<see cref="CharacterCold.PathStart"/>).
+    /// </summary>
+    static Vector3 LegStart(in CharacterHot n, CharacterCold cold) => n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>), not on a building's floor, a stair or a
+    /// walkway.
+    /// </summary>
+    static bool OnTerrain(IWalkability walk, Vector3 at) => MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) <= OnTerrainSlack;
 
     /// <summary>
     /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its
