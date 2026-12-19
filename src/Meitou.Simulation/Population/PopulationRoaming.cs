@@ -1079,15 +1079,24 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// The squad member <paramref name="member"/> when it is a character that is not dead (a knocked-out one counts); null otherwise.
+    /// </summary>
+    internal static CharacterCold? NotDead(World world, CharacterId member)
+    {
+        var table = world.Characters;
+        return table.TryResolveNext(member, out int s) && table.Cold(s) is { } cold && cold.DiedTick < 0 && cold.Medical is not { Dead: true }
+            ? cold
+            : null;
+    }
+
+    /// <summary>
     /// Whether no member is a character that is not dead (<c>FUN_1404fed50</c> counts every member but a dead character; a knocked-out one counts).
     /// </summary>
     internal static bool AllDead(World world, Squad squad)
     {
-        var table = world.Characters;
         foreach (var m in squad.Members)
         {
-            if (table.TryResolveNext(m, out int s) && table.Cold(s) is { } cold && cold.DiedTick < 0 && cold.Medical is not { Dead: true })
-                return false;
+            if (NotDead(world, m) is not null) return false;
         }
 
         return true;

@@ -11850,6 +11850,18 @@ msgstr "首领重生"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "独特角色死亡或被囚禁达到这么多游戏小时后会重新生成（0：从不）。"
 
+msgid "Boss guards"
+msgstr "首领护卫"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "存活的独特角色在其驻地的护卫数量乘以该倍数（1：与游戏相同）。"
+
+msgid "Boss guard respawn"
+msgstr "首领护卫重生"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "首领护卫少于定额达到这么多游戏小时后会重新生成（0：从不）。"
+
 msgid "Nest respawn"
 msgstr "巢穴重生"
 

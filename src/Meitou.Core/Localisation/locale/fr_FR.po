@@ -11041,6 +11041,18 @@ msgstr "Réapparition des boss"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Un personnage unique mort ou emprisonné depuis ce nombre d'heures de jeu est recréé (0 : jamais)."
 
+msgid "Boss guards"
+msgstr "Gardes des boss"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Les gardes d'un personnage unique vivant, chez lui, sont multipliés par ce facteur (1 : comme dans le jeu)."
+
+msgid "Boss guard respawn"
+msgstr "Réapparition des gardes des boss"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Les gardes des boss en sous-nombre depuis ce nombre d'heures de jeu sont recréés (0 : jamais)."
+
 msgid "Nest respawn"
 msgstr "Réapparition des nids"
 

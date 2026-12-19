@@ -242,7 +242,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// <summary>
     /// The role a squad template makes unique <paramref name="recordId"/> in; null: it does not name it.
     /// </summary>
-    SquadRole? RoleIn(string templateId, string recordId)
+    internal SquadRole? RoleIn(string templateId, string recordId)
     {
         foreach (var post in PostsOf(templateId))
             if (post.Record == recordId) return post.Role;
@@ -295,7 +295,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// <summary>
     /// The <c>housemates</c> of a squad template; empty when the record is no squad template.
     /// </summary>
-    IReadOnlyList<RecordLink> HousematesOf(string templateId)
+    internal IReadOnlyList<RecordLink> HousematesOf(string templateId)
     {
         if (_housemates.TryGetValue(templateId, out var known)) return known;
 
@@ -526,7 +526,7 @@ internal sealed class BossRespawn(PopulationSystem population, PopulationData da
     /// Whether a squad in the world is a town's own NPC squad: of a town, not the dead squad, of a faction no player plays, and with no platoon
     /// or a town's own (<see cref="HomePlatoon"/>).
     /// </summary>
-    bool IsHome(World world, Squad squad)
+    internal bool IsHome(World world, Squad squad)
     {
         if (squad is not { Town: >= 0, Dead: false, Faction: >= 0 } || data.IsPlayerFaction(world, squad.Faction)) return false;
 

@@ -772,6 +772,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool NoBossAssassination => Settings.Server?.NoBossAssassination == true;
     /// <summary>
+    /// The server's boss guards factor (<c>--boss-guards</c>, Meitou; docs/simulation.md "Boss guards"): what a living boss's guards at home are
+    /// multiplied by (<see cref="Population.BossGuards"/>); 1: as in the game.
+    /// </summary>
+    public float BossGuardFactor => Settings.Server?.BossGuardFactor ?? 1;
+    /// <summary>
+    /// The server's boss guard respawn (<c>--boss-guard-respawn</c>, Meitou): the game hours boosted guards stay under their size before they
+    /// are made again; 0: never.
+    /// </summary>
+    public float BossGuardRespawnHours => Settings.Server?.BossGuardRespawnHours ?? 0;
+    /// <summary>
     /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
     /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).

@@ -11041,6 +11041,18 @@ msgstr "Ricomparsa dei boss"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Un personaggio unico morto o imprigionato da queste ore di gioco viene ricreato (0: mai)."
 
+msgid "Boss guards"
+msgstr "Guardie dei boss"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Le guardie di un personaggio unico vivo, a casa sua, vengono moltiplicate per questo fattore (1: come nel gioco)."
+
+msgid "Boss guard respawn"
+msgstr "Ricomparsa delle guardie dei boss"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Le guardie dei boss sotto il loro numero da queste ore di gioco vengono ricreate (0: mai)."
+
 msgid "Nest respawn"
 msgstr "Ricomparsa dei nidi"
 

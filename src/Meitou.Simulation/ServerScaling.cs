@@ -82,6 +82,23 @@ public sealed record ServerScaling
     public const float MaxBossRespawnHours = 2400;
 
     /// <summary>
+    /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
+    /// brought to its template's most members times this; 1, the default: as in the game. From 1 to <see cref="MaxBossGuardFactor"/>.
+    /// </summary>
+    public float BossGuardFactor { get; init; } = 1;
+
+    /// <summary>
+    /// The most <see cref="BossGuardFactor"/> may be (engine choice).
+    /// </summary>
+    public const float MaxBossGuardFactor = 10;
+
+    /// <summary>
+    /// Boosted guards under their size for this many game hours are made again up to it (<c>--boss-guard-respawn</c>; docs/simulation.md "Boss
+    /// guards"); 0, the default: never, the boost is given once. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BossGuardRespawnHours { get; init; }
+
+    /// <summary>
     /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
     /// default: never, as in the game. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>

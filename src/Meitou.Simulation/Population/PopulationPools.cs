@@ -762,6 +762,31 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// One new pinned squad of <paramref name="template"/> in the loaded town at <paramref name="site"/>, homed in <paramref name="home"/> as a
+    /// resident squad the town made is (<see cref="HouseResidents"/>: built from the template, at a spot of the building, stamped on it): the
+    /// server's boss guards, for a guard squad that is gone. Null when the template plans no one. Serial.
+    /// </summary>
+    internal Squad? SpawnTownSquad(World world, TownSite site, SquadTemplate template, TownBuilding home)
+    {
+        var townFactionRecord = TownFaction(site);
+        int townFaction = townFactionRecord is null ? -1 : _data.FactionIndex(site.Town.Faction!);
+        ulong key = Rng.Mix(SeedSalts.VendorRespawn ^ Rng.Key(world.Characters.PeekNextId()));
+        var (at, nearY) = SpotIn(home, world.Seed, key);
+        var built = BuildOne(template, townFaction, townFactionRecord, key, world.Seed, at, siteIndex: site.Index,
+            customizers: CustomizersOf(world), tick: world.Tick);
+        if (built is null) return null;
+
+        using var setup = world.BeginCharacterSetup();
+        var squad = SpawnSquad(world, built with { NearY = nearY, Home = home }, site, site.Town.SizeRadius * site.Town.TownRadiusMult, pinned: true);
+        setup.Complete();
+
+        _states[site.Index].Squads.Add(squad.Id);
+        world.Fixtures.StampResidents(home, template.Id);
+        Log($"{site.Town.Name}: {squad.Name} made again ({squad.Members.Count})");
+        return squad;
+    }
+
+    /// <summary>
     /// Whether town <paramref name="siteIndex"/> is currently loaded in the world.
     /// </summary>
     internal bool TownLoaded(int siteIndex) => siteIndex >= 0 && siteIndex < _states.Length && _states[siteIndex].Status == SiteStatus.Loaded;
@@ -807,15 +832,47 @@ public sealed partial class PopulationSystem
     {
         if (!site.Buildings.Any(b => b.CanHouse)) return (null, null);
 
-        string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
-        var owned = _data.PlayerOwnedIn(world, site.Index);
-        foreach (var (building, t) in ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, owned))
+        foreach (var (building, t) in ResidentHomesOf(world, site, faction))
         {
             if (t.Id == templateId) return (building, null);
             if (t.Housemates.Any(m => m.Id == templateId)) return (building, t.Faction);
         }
 
         return (null, null);
+    }
+
+    /// <summary>
+    /// The buildings of the town at <paramref name="site"/> with the resident template housed in each as the town is now
+    /// (<see cref="ResidentHomes.Assign(GameDatabase, TownData, FactionData, IReadOnlyList{TownBuilding}, string, IReadOnlySet{string})"/>: the
+    /// buildings a human faction owns house nobody), for the town's faction record <paramref name="faction"/>.
+    /// </summary>
+    internal List<(TownBuilding Building, SquadTemplate Template)> ResidentHomesOf(World world, TownSite site, FactionData? faction)
+    {
+        string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
+        var owned = _data.PlayerOwnedIn(world, site.Index);
+        return ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, owned);
+    }
+
+    /// <summary>
+    /// The faction record of the town at <paramref name="site"/>; null for a town with no faction the data knows.
+    /// </summary>
+    internal FactionData? TownFaction(TownSite site) =>
+        site.Town.Faction is { } id && _data.FactionIndex(id) is >= 0 and var index ? _data.FactionRecord(index) : null;
+
+    /// <summary>
+    /// The server's boss guards made <paramref name="count"/> members into the town squad <paramref name="squad"/> (Meitou): they go into the
+    /// town pool its template is in, so guards beyond the template neither use up what the town's other squads are made afresh from (the
+    /// regeneration pass counts the living against the current max, <see cref="CheckRegeneration"/>) nor drain it as they die
+    /// (<see cref="Died"/>). <paramref name="boost"/>: members beyond the template at the first fill, which raise the desired max with them as
+    /// a made resident squad's size does (<see cref="MadeTown"/>); any other gives back at most what the desired max allows.
+    /// </summary>
+    internal void GuardsMade(Squad squad, int count, bool boost)
+    {
+        if (count <= 0 || (uint)squad.Town >= (uint)_townPools.Length || _townPools[squad.Town] is not { } pools) return;
+
+        var pool = RoamingMilitary(squad.TemplateId) ? pools.Roaming : pools.Residents;
+        if (boost) pool.Desired += count;
+        pool.Current = boost ? pool.Current + count : MathF.Min(pool.Desired, pool.Current + count);
     }
 
     /// <summary>

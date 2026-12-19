@@ -11037,6 +11037,18 @@ msgstr "ボスの復活"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
 
+msgid "Boss guards"
+msgstr "ボスの護衛"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "生きているユニークキャラクターの拠点の護衛が、この倍率で増えます（1: ゲームどおり）。"
+
+msgid "Boss guard respawn"
+msgstr "ボスの護衛の復活"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "ボスの護衛が定数を下回ってからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+
 msgid "Nest respawn"
 msgstr "巣の復活"
 

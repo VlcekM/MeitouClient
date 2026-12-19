@@ -11041,6 +11041,18 @@ msgstr "Bosse kehren zurück"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Ein einzigartiger Charakter, der so viele Spielstunden tot oder gefangen ist, wird neu erschaffen (0: nie)."
 
+msgid "Boss guards"
+msgstr "Boss-Wachen"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Die Wachen eines lebenden einzigartigen Charakters an seinem Wohnort werden um diesen Faktor zahlreicher (1: wie im Spiel)."
+
+msgid "Boss guard respawn"
+msgstr "Rückkehr der Boss-Wachen"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Boss-Wachen, die so viele Spielstunden unter ihrer Zahl liegen, werden neu erschaffen (0: nie)."
+
 msgid "Nest respawn"
 msgstr "Nester kehren zurück"
 

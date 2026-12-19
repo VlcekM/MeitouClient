@@ -1370,7 +1370,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Whether a squad template exists, is a template and its world states pass now.
     /// </summary>
-    bool TemplateUsable(string id) =>
+    internal bool TemplateUsable(string id) =>
         _data.Db.Find(id) is { } r && SquadFactory.IsTemplate(r)
             && SquadTemplate.From(r).WorldState.All(w => IWorldStates.Passes(States, _data.Db, w.Id, w.V0));
 

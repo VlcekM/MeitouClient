@@ -11045,6 +11045,18 @@ msgstr "Возрождение боссов"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Уникальный персонаж, мёртвый или пленённый столько игровых часов, создаётся заново (0: никогда)."
 
+msgid "Boss guards"
+msgstr "Охрана боссов"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Охрана живого уникального персонажа у него дома увеличивается во столько раз (1: как в игре)."
+
+msgid "Boss guard respawn"
+msgstr "Возрождение охраны боссов"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Охрана боссов, которой столько игровых часов меньше положенного, создаётся заново (0: никогда)."
+
 msgid "Nest respawn"
 msgstr "Возрождение гнёзд"
 

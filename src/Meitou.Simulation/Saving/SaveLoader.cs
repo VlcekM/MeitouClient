@@ -588,6 +588,10 @@ public static class SaveLoader
             // Meitou's boss respawn clock, by CHARACTER id; without one an away unique's starts at the first look after the load.
             uniques.LoadAway(id, camera.Floats.GetValueOrDefault(UniqueCharacters.AwayKey + id, -1f),
                 camera.Bools.GetValueOrDefault(UniqueCharacters.OwnKey + id));
+
+            // Meitou's boss guards state, by CHARACTER id; without it the guards are boosted at the first look that finds the boss at home.
+            uniques.LoadGuards(id, camera.Bools.GetValueOrDefault(UniqueCharacters.GuardsKey + id),
+                camera.Floats.GetValueOrDefault(UniqueCharacters.GuardsShortKey + id, -1f));
         }
     }
 
