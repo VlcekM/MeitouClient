@@ -250,6 +250,9 @@ public sealed partial class MainWindow : Window
 
         // A save made in the game since: Continue names it.
         Activated += (_, _) => _ = RefreshContinueAsync();
+        _serverRefresh.Tick += RefreshServerCount;
+        _serverRefresh.Start();
+        Closed += (_, _) => _serverRefresh.Stop();
         Opened += async (_, _) =>
         {
             // Apply after Avalonia has attached control templates; the constructor pass runs before some text presenters exist.
@@ -3092,6 +3095,15 @@ public sealed partial class MainWindow : Window
         if (save is not null) started += Tr(" Continuing '{1}'.", save.Name);
         if (join is { } target) started += Tr(" Joining {1}.", target.ConnectValue);
         Launch(start, exe, version, started, steamAppIdFiles);
+        if (_running is not { HasExited: false }) return;
+
+        if (save is not null)
+        {
+            _config.LastContinueUtc = DateTime.UtcNow;
+            _config.Save();
+        }
+
+        if (join is { IsLobby: false } direct) ServersPage.RememberServer(direct.HostAndPort);
     }
 
     /// <summary>

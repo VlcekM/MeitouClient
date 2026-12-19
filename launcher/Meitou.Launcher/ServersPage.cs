@@ -156,12 +156,13 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// Records <paramref name="address"/> as just joined in <c>meitou.user.json</c>.
     /// </summary>
-    void RememberServer(string address)
+    internal void RememberServer(string address)
     {
         _recent[address] = DateTime.UtcNow;
         var settings = GameSettings.Load();
         settings.RememberMultiplayerServer(address);
         settings.Save(settings.Version ?? 1);
+        ShowServers();
     }
 
     /// <summary>
@@ -515,8 +516,6 @@ public sealed class ServersPage : UserControl
             var names = await mods.ReadAsync();
             join.IsEnabled = true;
 
-            RememberServer(server.Entry.Address);
-            ShowServers();
             await host.Join(target, names);
         };
         return join;

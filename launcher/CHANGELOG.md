@@ -3,6 +3,21 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.28.0
+
+### Servers
+
+- Favoriting a server moves it to the top in every sort order. Removed the separate pin button.
+- Click the mod count or info icon to see the server's load order.
+- Join uses the server's mods for that session and preserves your usual mod selection.
+
+### Continue
+
+- Continue returns to the last multiplayer server when its join is newer than your latest save.
+- See the live player count on Continue. If the server is unavailable, click again to retry.
+- Continuing a local save uses its recorded mod order and tells you which mods are missing.
+- Join and Continue ask before enabling disabled C# mods.
+
 ## v1.27.0
 
 ### Servers
