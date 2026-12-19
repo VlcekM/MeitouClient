@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
@@ -1710,6 +1711,8 @@ sealed class TownPlaceClaims(PopulationData data)
     /// <summary>
     /// Drops invalid claims before characters think or move, including a chair closed while its sitter is en route, and refreshes shared-seat clips
     /// serially. Runs on every schedule, independently of the package cadence; reservations and the character's own seated task are released together.
+    /// Each claim is checked on every pass: code mods' seat filters and furniture policies are asked each time, the operators are stamped again
+    /// before it, and the member's life, squad and hold have no change counter.
     /// </summary>
     internal void RevalidateSeats(World world)
     {
@@ -1717,34 +1720,55 @@ sealed class TownPlaceClaims(PopulationData data)
         {
             if (squad.Ai is not { } board) continue;
 
-            // Removing a Dictionary entry does not invalidate its enumerator.
-            foreach (var (slot, claim) in board.SitClaims)
-            {
-                var check = CheckClaim(world, squad, slot, claim.Building, claim.Spot, sitting: true);
-                if (check == ClaimCheck.Keep) continue;
+            if (board.SitClaims.Count > 0) RevalidateSits(world, squad, board);
+            if (board.SeatClaims.Count > 0) RevalidateBarSeats(world, squad, board);
+        }
+    }
 
-                bool reserved = check == ClaimCheck.Lost || !IsSharedTownSeat(world, claim.Building, claim.Spot);
-                if (check == ClaimCheck.LostHold) ReleaseAiHold(world, slot, sitting: true, expectedSquad: squad);
-                else if (reserved) TakenOf(claim.Building).Remove(claim.Index);
+    /// <summary>
+    /// The live check of <paramref name="board"/>'s sitting-around claims (<see cref="Blackboard.SitClaims"/>), in their order: a claim that no
+    /// longer stands goes with its reservation or shared node and the member's seated task.
+    /// </summary>
+    void RevalidateSits(World world, Squad squad, Blackboard board)
+    {
+        // Removing a Dictionary entry does not invalidate its enumerator. The keys are walked and each claim copied once from its entry into a
+        // local: the dictionary's own enumerator copies every entry, a large struct, into itself through a write barrier.
+        foreach (int slot in board.SitClaims.Keys)
+        {
+            var claim = CollectionsMarshal.GetValueRefOrNullRef(board.SitClaims, slot);
+            var check = CheckClaim(world, squad, slot, claim.Building, claim.Spot, sitting: true);
+            if (check == ClaimCheck.Keep) continue;
 
-                board.SitClaims.Remove(slot);
-                if (check != ClaimCheck.Stale) AiSystem.AbandonSeat(world, slot, sitting: true);
-            }
+            bool reserved = check == ClaimCheck.Lost || !IsSharedTownSeat(world, claim.Building, claim.Spot);
+            if (check == ClaimCheck.LostHold) ReleaseAiHold(world, slot, sitting: true, expectedSquad: squad);
+            else if (reserved) TakenOf(claim.Building).Remove(claim.Index);
 
-            foreach (var (slot, spot) in board.SeatClaims)
-            {
-                if (!board.SeatClaimBuildings.TryGetValue(slot, out var building)) continue;
+            board.SitClaims.Remove(slot);
+            if (check != ClaimCheck.Stale) AiSystem.AbandonSeat(world, slot, sitting: true);
+        }
+    }
 
-                var check = CheckClaim(world, squad, slot, building, spot, sitting: false);
-                if (check == ClaimCheck.Keep) continue;
+    /// <summary>
+    /// The live check of <paramref name="board"/>'s bar and staying-home claims (<see cref="Blackboard.SeatClaims"/>), in their order: a claim
+    /// that no longer stands goes with its reservation or shared node and the member's seated task.
+    /// </summary>
+    void RevalidateBarSeats(World world, Squad squad, Blackboard board)
+    {
+        // As in RevalidateSits: the keys are walked and each spot copied once from its entry.
+        foreach (int slot in board.SeatClaims.Keys)
+        {
+            if (!board.SeatClaimBuildings.TryGetValue(slot, out var building)) continue;
 
-                bool reserved = check == ClaimCheck.Lost || !IsSharedTownSeat(world, building, spot);
-                if (check == ClaimCheck.LostHold) ReleaseAiHold(world, slot, sitting: false, expectedSquad: squad);
-                else if (reserved) Release(world, board, spot);
+            var spot = CollectionsMarshal.GetValueRefOrNullRef(board.SeatClaims, slot);
+            var check = CheckClaim(world, squad, slot, building, in spot, sitting: false);
+            if (check == ClaimCheck.Keep) continue;
 
-                board.DropSeatClaim(slot);
-                if (check != ClaimCheck.Stale) AiSystem.AbandonSeat(world, slot, sitting: false);
-            }
+            bool reserved = check == ClaimCheck.Lost || !IsSharedTownSeat(world, building, spot);
+            if (check == ClaimCheck.LostHold) ReleaseAiHold(world, slot, sitting: false, expectedSquad: squad);
+            else if (reserved) Release(world, board, spot);
+
+            board.DropSeatClaim(slot);
+            if (check != ClaimCheck.Stale) AiSystem.AbandonSeat(world, slot, sitting: false);
         }
     }
 
@@ -1754,7 +1778,7 @@ sealed class TownPlaceClaims(PopulationData data)
     /// let go; a slot that now holds a character of another squad (reused or transferred) is stale; a seat closed to it, or a shared node it no
     /// longer validly holds, is lost. A kept shared node has its clip refreshed.
     /// </summary>
-    static ClaimCheck CheckClaim(World world, Squad squad, int slot, TownBuilding building, HomeSpot spot, bool sitting)
+    static ClaimCheck CheckClaim(World world, Squad squad, int slot, TownBuilding building, in HomeSpot spot, bool sitting)
     {
         if (!Alive(world, slot))
         {

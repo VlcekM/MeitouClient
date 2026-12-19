@@ -94,7 +94,7 @@ sealed class IdleSeatPolicy : IHookHolder
     /// Whether an autonomous claim remains eligible. The public flag of a built piece never overrides its parent's privacy, and a filter
     /// cannot override a refusal. A placed town's resident furniture keeps its original ownership rules, including furniture in private homes.
     /// </summary>
-    internal bool Allows(World world, CharacterId character, TownBuilding building, HomeSpot spot)
+    internal bool Allows(World world, CharacterId character, TownBuilding building, in HomeSpot spot)
     {
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat or HomeSpotKind.Training)) return true;
         bool sharedSeat = spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && world.Furniture.IsSharedSeat(spot.Record);

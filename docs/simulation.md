@@ -3679,9 +3679,12 @@ Meitou only (the original's player platoon holds only its faction's `AI fallback
     A character operating a piece by an order or job reserves it while walking there too. The player's characters come first: the player's Use
     order and Sit job do not count a member's sitting as using the chair (`SquadAutonomy.YieldsSeat`).
     `IdleSeatPolicy` checks these permissions at discovery, claim and act-out; the serial schedule drops invalid holds and cancels their AI walks or
-    sitting tasks before movement, independent of the package cadence. Code mods may also reserve chairs and thrones from any autonomous seating
-    goal (including placed-town and bar/home furniture) with the `IIdleSeatFilter` ([modding](modding.md) "Autonomous seat reservations");
-    explicit mod seating reserves them while walking but is not blocked by the idle rules.
+    sitting tasks before movement, independent of the package cadence (`TownPlaceClaims.RevalidateSeats`, after the systems' schedules, and again
+    in the AI's slow world on the package beat, on every tick in a server's world with `PackageSpread`). Every claim is checked on each pass:
+    code mods' filters and furniture policies are asked each time, the operators are stamped again before it, and the member's life, squad and
+    hold have no change counter. Code mods may also reserve chairs and thrones from any autonomous seating goal (including placed-town and
+    bar/home furniture) with the `IIdleSeatFilter` ([modding](modding.md) "Autonomous seat reservations"); explicit mod seating reserves them
+    while walking but is not blocked by the idle rules.
 - **Outpost work**: the outpost's complete, standing buildings of the workers' functions (MINE, RESEARCH, REFINERY, CRAFTING) are its workplaces for
   goals 189 / 190, stand-ins known by their site id (`TownPlaceIndex.OutpostWorkplaces`), but a research bench while no research is current (the
   finder's `couldIOperate`, slot `0x500`, refuses it through `dontNeedWorkRightNow`, `FUN_1402995e0`, **Verified**), and `AiSystem.PickWork` / `HoldsWork` skip a growing watered farm in a town or outpost (`FarmBuilding::dontNeedWorkRightNow` `FUN_1400f6e00`, `ProductionSystem.FarmNeedsNoWork`, **Verified**); the player-flag gate lets the
