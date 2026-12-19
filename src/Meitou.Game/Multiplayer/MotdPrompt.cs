@@ -64,8 +64,7 @@ sealed class MotdPrompt(PlayerInterface player)
     {
         if (player.HostMenu.Connection is not { } connection)
         {
-            _shown = null;
-            if (IsOpen) player.FaithfulScreens.Close(MultiplayerLayouts.MotdScreen);
+            Forget();
             return;
         }
 
@@ -82,6 +81,16 @@ sealed class MotdPrompt(PlayerInterface player)
         _shown = (connection.Remote, text, clans);
         if (clans) OpenClansWindow(text);
         else player.PlainMessageBox(Loc.Tr("Message of the day").ToUpperInvariant(), text);
+    }
+
+    /// <summary>
+    /// The game left the server: the greeting shown is forgotten (so joining again, even the same server, shows it again) and its window closed.
+    /// Called on leaving too, since the title draws no HUD and so never polls with the connection gone.
+    /// </summary>
+    public void Forget()
+    {
+        _shown = null;
+        if (IsOpen) player.FaithfulScreens.Close(MultiplayerLayouts.MotdScreen);
     }
 
     /// <summary>
