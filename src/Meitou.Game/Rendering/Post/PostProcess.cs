@@ -2786,7 +2786,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     PassTargets ScenePassTargets()
     {
-        var light = (_linearLight ??= new LinearLightPass(Gpu)).Light(_width, _height);
+        var light = (_linearLight ??= new LinearLightPass(Gpu)).Light(_width, _height, read: GiResolve > 0);
         return PassTargets.Of(_sceneColour!.Texture, _sceneDepth!.Texture, GiAlbedoTarget, TracedTermTarget).WithLampLight(light);
     }
 

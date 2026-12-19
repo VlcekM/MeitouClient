@@ -60,11 +60,13 @@ sealed class LinearLightPass(IGpuContext gpu) : IDisposable
 
     /// <summary>
     /// The lamps' light target of this frame's scene passes: made at <paramref name="width"/> x <paramref name="height"/> while
-    /// <see cref="LightModel.Linear"/> is on, freed (null) while it is off.
+    /// <see cref="LightModel.Linear"/> is on and a pass reads the lamps' light before the merge (<paramref name="read"/>: the GI resolve, the
+    /// lamps' traced shadows and the characters' gathered light, which all need the frame's GI resolve), freed (null) otherwise. Without it the
+    /// lit fragments add their lamps themselves, the same sum (docs/render-lights.md "Linear lighting"), and no merge runs.
     /// </summary>
-    public GpuTexture? Light(int width, int height)
+    public GpuTexture? Light(int width, int height, bool read)
     {
-        if (!LightModel.Linear)
+        if (!LightModel.Linear || !read)
         {
             Free();
             return null;

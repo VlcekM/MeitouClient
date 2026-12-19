@@ -315,7 +315,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         }
 
         // The scene targets are Metal's own depth and albedo (the GI resolve is off, but the lit programs always write albedo).
-        var lamps = (_linearLight ??= new LinearLightPass(_ctx)).Light(sceneWidth, sceneHeight);
+        var lamps = (_linearLight ??= new LinearLightPass(_ctx)).Light(sceneWidth, sceneHeight, read: GiResolve > 0);
         SceneTargets = PassTargets.Of(_sceneColour, _ctx.Depth, _ctx.Albedo, EnsureTracedTerm(sceneWidth, sceneHeight)).WithLampLight(lamps);
 
         // The full-size particles draw after the GI resolve and were built without the albedo attachment on Metal.
