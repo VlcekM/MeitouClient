@@ -210,20 +210,8 @@ sealed class QualityTiers(SettingsMenu menu)
 
         // A matter of taste or content, not of cost.
         WorldFrame.NearTreeFadeDistanceSlider,
-        .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
-            "Item icons", "Portrait and editor sun", "Character editor bar",
-            "Physical water shading", "Clouds in water reflections", "Water algae and scum",
-            "PBR highlights", "Linear lighting", "Fires by day", "Light through grass", "Volumetric haze"),
-
-        // The sky's or the ground's art, not cost (the ground normal maps: within 0.02 ms of the terrain pass, RTX 3060 Laptop, Heft's dunes).
-        .. SwitchKeys("High Altitude Clouds", "Ground normal maps"),
-        WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider, WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
-
-        // The sun's look: a wider disc costs nothing.
-        WorldFrame.SunSizeSlider,
-
-        // The bounced light's look: scales on the GI rays' hits, no cost.
-        WorldFrame.GiBounceIntensitySlider, WorldFrame.GiBounceSaturationSlider,
+        .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", WorldFrame.NearTreeFadeSwitch,
+            "Item icons", "Portrait and editor sun", "Character editor bar"),
 
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),
@@ -236,12 +224,10 @@ sealed class QualityTiers(SettingsMenu menu)
         .. SwitchKeys("Character levels", "Foliage levels", "Far impostors"),
 
         // No measurable cost (same machine and tier, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at their start
-        // values. The water at 128 segments or the smallest wave grid, the GI parts (with the hybrid GI on) and the characters' and buildings'
-        // detail effects off all stayed within the noise.
-        // With fresh blood about the decal cap (64 to 2048), the blood cells, the bloody footprints and the blood on weapons and gear too.
+        // values. The water at 128 segments or the smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed
+        // within the noise.
         WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
-        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch, "Hair highlights", "Cloth sheen", "Skin sheen and glow",
-            "Eye catchlights", "Metal on characters", "Metal on buildings"),
+        .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch),
 
         // The game's NPC View Range: the simulation's on-screen test reads it too (docs/formats/settings.md), so a tier would change play. Observed:
         // 8000 to 2000 saved 0.5 ms at High and 2.0 at Ultra in a wide low view, nothing near.

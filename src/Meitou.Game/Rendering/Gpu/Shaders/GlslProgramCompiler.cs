@@ -222,34 +222,101 @@ public sealed partial class GlslProgramCompiler
     /// <summary>
     /// Compiles every uncached native stage in <paramref name="stages"/> in parallel into the memory and disk caches.
     /// </summary>
-    internal void PrecompileNative(IReadOnlyList<(string Glsl, string Stage)> stages, ShaderCompileOptions? options = null)
+    internal void PrecompileNative(IReadOnlyList<(string Glsl, string Stage)> stages, ShaderCompileOptions? options = null) =>
+        PrecompileBatch(stages, [], progress: null, options);
+
+    /// <summary>
+    /// Compiles every uncached native stage in <paramref name="nativeStages"/> and legacy program in <paramref name="legacyPrograms"/> in parallel
+    /// across worker threads into the memory and disk caches, reporting <c>(done, total)</c> after each compiled item.
+    /// </summary>
+    internal void PrecompileBatch(IReadOnlyList<(string Glsl, string Stage)> nativeStages,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacyPrograms, Action<int, int>? progress = null, ShaderCompileOptions? options = null)
     {
-        if (stages.Count == 0) return;
+        if (nativeStages.Count == 0 && legacyPrograms.Count == 0) return;
 
         options ??= DefaultOptions;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        List<(string Glsl, ShaderKind Kind, string Stage)>? cold = null;
+        string dir = options.CacheDirectory ?? ShaderCache.DefaultDirectory;
+        var coldNative = CollectColdNative(nativeStages, options, dir);
+        var coldLegacy = CollectColdLegacy(legacyPrograms, options, dir);
+        int total = coldNative.Count + coldLegacy.Count;
+        if (total == 0) return;
 
+        progress?.Invoke(0, total);
+        int done = 0;
+        if (total == 1)
+        {
+            if (coldNative.Count == 1) CompileNativeStage(coldNative[0].Glsl, coldNative[0].Kind, coldNative[0].Stage, options);
+            else Compile(coldLegacy[0].VertexGlsl, coldLegacy[0].FragmentGlsl, options);
+            progress?.Invoke(1, 1);
+            return;
+        }
+
+        Parallel.For(0, total, i =>
+        {
+            if (i < coldNative.Count)
+            {
+                var item = coldNative[i];
+                CompileNativeStage(item.Glsl, item.Kind, item.Stage, options);
+            }
+            else
+            {
+                var pair = coldLegacy[i - coldNative.Count];
+                Compile(pair.VertexGlsl, pair.FragmentGlsl, options);
+            }
+
+            progress?.Invoke(Interlocked.Increment(ref done), total);
+        });
+    }
+
+    /// <summary>
+    /// Deduplicates <paramref name="stages"/> and returns only those absent from both memory and disk caches.
+    /// </summary>
+    List<(string Glsl, ShaderKind Kind, string Stage)> CollectColdNative(IReadOnlyList<(string Glsl, string Stage)> stages,
+        ShaderCompileOptions options, string dir)
+    {
+        var cold = new List<(string Glsl, ShaderKind Kind, string Stage)>();
+        if (stages.Count == 0) return cold;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < stages.Count; i++)
         {
             var (raw, stage) = stages[i];
             string glsl = ShaderOverrides.Source(raw, stage.Replace(' ', '-'));
             string key = ShaderCache.Key(stage + ":native", glsl, options, NativeCacheVersion);
-            if (!seen.Add(key) || (options.UseMemoryCache && _nativeMemory.ContainsKey(key))) continue;
+            if (!seen.Add(key)) continue;
+            if (options.UseMemoryCache && _nativeMemory.ContainsKey(key)) continue;
+            if (options.UseDiskCache && ShaderCache.HasFile(dir, key)) continue;
 
-            cold ??= [];
             cold.Add((raw, NativeKind(stage), stage));
         }
 
-        if (cold is null || cold.Count == 0) return;
+        return cold;
+    }
 
-        if (cold.Count == 1)
+    /// <summary>
+    /// Deduplicates <paramref name="programs"/> and returns only those absent from both memory and disk caches.
+    /// </summary>
+    List<(string VertexGlsl, string FragmentGlsl)> CollectColdLegacy(IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> programs,
+        ShaderCompileOptions options, string dir)
+    {
+        var cold = new List<(string VertexGlsl, string FragmentGlsl)>();
+        if (programs.Count == 0) return cold;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < programs.Count; i++)
         {
-            CompileNativeStage(cold[0].Glsl, cold[0].Kind, cold[0].Stage, options);
-            return;
+            var (rawVs, rawFs) = programs[i];
+            string vs = ShaderOverrides.Source(rawVs, "vertex");
+            string fs = ShaderOverrides.Source(rawFs, "fragment");
+            string key = ShaderCache.Key(vs, fs, options, CacheVersion);
+            if (!seen.Add(key)) continue;
+            if (options.UseMemoryCache && _memory.ContainsKey(key)) continue;
+            if (options.UseDiskCache && ShaderCache.HasFile(dir, key)) continue;
+
+            cold.Add((rawVs, rawFs));
         }
 
-        Parallel.ForEach(cold, item => CompileNativeStage(item.Glsl, item.Kind, item.Stage, options));
+        return cold;
     }
 
     /// <summary>
@@ -300,6 +367,7 @@ public sealed partial class GlslProgramCompiler
     /// </summary>
     static unsafe byte[] CompileStage(string source, ShaderKind kind, string stage, uint bindingBase, bool legacy = true)
     {
+        ShaderWork.CountCompile();
         var api = Api.Value;
         Compiler* compiler = api.CompilerInitialize();
         CompileOptions* opts = api.CompileOptionsInitialize();

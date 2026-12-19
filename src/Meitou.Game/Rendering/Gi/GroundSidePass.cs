@@ -159,7 +159,7 @@ sealed unsafe class GroundSidePass : IDisposable
     /// <summary>
     /// A group of 8x8 pixels as four 4x4 blocks of sixteen consecutive invocations, which share their points and hits through shared memory.
     /// </summary>
-    static readonly string Trace = $$"""
+    internal static readonly string Trace = $$"""
         #version 460
         #extension GL_EXT_ray_query : require
         layout(local_size_x = 64) in;

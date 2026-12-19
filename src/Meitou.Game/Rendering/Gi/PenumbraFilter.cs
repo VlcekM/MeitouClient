@@ -60,19 +60,19 @@ sealed unsafe class PenumbraFilter : IDisposable
     /// <summary>
     /// The 2D RG16F kernel for single-channel masks (<see cref="TracedSunPass"/>): visibility in red, penumbra radius in green.
     /// </summary>
-    static readonly string MaskSource = SourceFor(1, false, rg: true);
+    internal static readonly string MaskSource = SourceFor(1, false, rg: true);
 
     /// <summary>
     /// The kernel over the cells of a list of <see cref="LampShadowPass"/> (<see cref="LampShadowShaders.Classify"/>), each in its entry's slice of
     /// the targets (RG16F arrays: what the rays found, then the radius).
     /// </summary>
-    static readonly string ListSource = SourceFor(1, true);
+    internal static readonly string ListSource = SourceFor(1, true);
 
     /// <summary>
     /// The kernel over a target of half the size (<see cref="LampShadowShaders.TraceOneHalf"/>): a pixel stands for the pixel <c>area.zw</c> of
     /// its 2 x 2 of the full size, whose depth and plane it reads; the search and the radii are the same on the screen, half as many pixels.
     /// </summary>
-    static readonly string HalfSource = SourceFor(2, true);
+    internal static readonly string HalfSource = SourceFor(2, true);
 
     /// <summary>
     /// The half-size kernel's narrowest radius, in its pixels: a contact edge keeps the rays' step, which the light kernel's mean of the flags

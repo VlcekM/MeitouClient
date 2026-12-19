@@ -4,10 +4,10 @@ using Meitou.Game.Rendering.Frame;
 namespace Meitou.Game.Settings;
 
 /// <summary>
-/// The look and its presets on the Graphics page (docs/native-ui.md "Settings"). The look tabs (Light, Sky, Colour, Water, Skin) belong to the look:
-/// Faithful (the game exactly as it ships) or Meitou, each plain or with a preset (the look plus the settings the preset changes). The quality tabs
-/// (Distances, Detail) belong to the quality tier. Presets are JSON files in a <c>presets</c> folder beside <c>meitou.user.json</c>; a share code is
-/// <c>MT1:</c> and the deflated JSON in base64.
+/// The look and its presets on the Graphics page (docs/native-ui.md "Settings"). The look tabs (Light, Sky, Colour, Water, Skin, Surfaces) belong
+/// to the look: Faithful (the game exactly as it ships) or Meitou, each plain or with a preset (the look plus the settings the preset changes). The
+/// quality tabs (Distances, Detail) belong to the quality tier. Presets are JSON files in a <c>presets</c> folder beside <c>meitou.user.json</c>; a
+/// share code is <c>MT1:</c> and the deflated JSON in base64.
 /// </summary>
 sealed class LookPresets(SettingsMenu menu)
 {
@@ -16,7 +16,7 @@ sealed class LookPresets(SettingsMenu menu)
     /// <summary>
     /// The roles <see cref="Role"/> gives the look's settings (the rest are quality settings, which the tier sets).
     /// </summary>
-    static readonly string[] LookRoles = ["Light", "Sky", "Colour", "Water", "Skin"];
+    static readonly string[] LookRoles = ["Light", "Sky", "Colour", "Water", "Skin", "Surfaces"];
 
     /// <summary>
     /// Switches that save memory or time and leave the picture as it is (welded tangents, billboards past the impostor distance, generated levels):
@@ -329,15 +329,17 @@ sealed class LookPresets(SettingsMenu menu)
         "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
         "Anti-aliasing" or "Weather particles" => "Hidden",
         "Shadows" or "Indirect light" or "Indoor GI" or "Ambient occlusion" or "Light shafts" or "Planetshine" or "PBR highlights"
-            or "Linear lighting" or "Light through grass" or "Fires by day" => "Light",
-        "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust"
-            => "Sky",
+            or "Linear lighting" or "Light through grass" or "Fires by day" or "Soft grazing sun" => "Light",
+        "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "High Altitude Clouds" or "Cloud shadows"
+            or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust" => "Sky",
         "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" or WorldFrame.BloomSwitch
             or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch
             or WorldFrame.LetterboxSwitch => "Colour",
         "Water" or "Water surface shadows" or "Physical water shading" or "Clouds in water reflections"
             or "Optical wave caustics" or "Water algae and scum" or "Underwater view" => "Water",
         "Skin" => "Skin",
+        "Ground normal maps" or "Hair highlights" or "Cloth sheen" or "Skin sheen and glow" or "Eye catchlights"
+            or "Metal on characters" or "Polished armour" or "Metal on buildings" or "Glass bottles" => "Surfaces",
         "Draw distances" or "Foliage ranges" or "Far impostors" => "Distances",
         _ => "Detail",
     };
@@ -351,15 +353,21 @@ sealed class LookPresets(SettingsMenu menu)
         if (WorldFrame.ChoiceSliders.Contains(label)) return "Choice";
 
         bool S(string prefix) => label.StartsWith(prefix, StringComparison.Ordinal);
-        if (S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine")) return "Light";
+        if (S("Ambient") || S("Night ambient") || S("Light shafts") || S("Planetshine")
+            || label == WorldFrame.GiBounceIntensitySlider || label == WorldFrame.GiBounceSaturationSlider)
+            return "Light";
 
-        if (S("Haze") || S("Heat haze")) return "Sky";
+        if (S("Haze") || S("Heat haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
+            || label == WorldFrame.SunSizeSlider || WorldFrame.HighCloudSliders.Contains(label))
+            return "Sky";
 
         if (S("Tone map") || S("Hybrid") || S("Grading") || S("Night grading") || S("Adaptive exposure") || S("Bloom") || S("Depth of field") || S("Vignette")
             || S("Film grain") || S("Letterbox")) return "Colour";
 
         if (label.Contains("clarity", StringComparison.Ordinal) || label.Contains("see-through", StringComparison.Ordinal))
             return "Water";
+
+        if (label == WorldFrame.GroundParallaxDepthSlider) return "Surfaces";
 
         return IsDistanceSlider(label) ? "Distances" : "Detail";
     }

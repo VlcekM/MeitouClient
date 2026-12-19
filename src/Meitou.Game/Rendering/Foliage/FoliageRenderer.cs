@@ -1873,7 +1873,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
 
         foreach (var wanted in _grassWanted)
         {
-            // no room for it: nothing waits for it (the title's Pending)
+            // no room for it: nothing waits for it (Pending and LoadingPending)
             if (wanted.Distance >= makeWithin)
             {
                 _grassWaiting--;

@@ -630,6 +630,34 @@ public sealed class MetalShaders : IGpuShaders
         Compiler.PrecompileNative(stages);
     }
 
+    /// <inheritdoc/>
+    public void PrecompileBatch(
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> native,
+        IReadOnlyList<(string VertexGlsl, string ControlGlsl, string EvaluationGlsl, string FragmentGlsl)> tessellated,
+        IReadOnlyList<string> compute,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
+        Action<int, int>? progress = null,
+        bool bindless = true)
+    {
+        var stages = new List<(string Glsl, string Stage)>(native.Count * 2 + compute.Count);
+        for (int i = 0; i < native.Count; i++)
+        {
+            var (vs, fs) = InterfaceLocations.Apply(native[i].VertexGlsl, native[i].FragmentGlsl);
+            if (bindless)
+            {
+                vs = RewriteBindless(vs);
+                fs = RewriteBindless(fs);
+            }
+
+            stages.Add((vs, "vertex"));
+            stages.Add((fs, "fragment"));
+        }
+
+        for (int i = 0; i < compute.Count; i++) stages.Add((compute[i], "compute"));
+
+        Compiler.PrecompileBatch(stages, legacy, progress);
+    }
+
     /// <summary>
     /// The GLSL's threadgroup size (GLSL makes it mandatory; 1 for an axis the source does not name).
     /// </summary>

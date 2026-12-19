@@ -737,6 +737,41 @@ public sealed unsafe class ShaderLibrary : IGpuShaders
         Compiler.PrecompileNative(stages);
     }
 
+    /// <inheritdoc/>
+    public void PrecompileBatch(
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> native,
+        IReadOnlyList<(string VertexGlsl, string ControlGlsl, string EvaluationGlsl, string FragmentGlsl)> tessellated,
+        IReadOnlyList<string> compute,
+        IReadOnlyList<(string VertexGlsl, string FragmentGlsl)> legacy,
+        Action<int, int>? progress = null,
+        bool bindless = true)
+    {
+        var stages = new List<(string Glsl, string Stage)>(native.Count * 2 + (_device.HasTessellation ? tessellated.Count * 4 : 0) + compute.Count);
+        for (int i = 0; i < native.Count; i++)
+        {
+            var (vs, fs) = InterfaceLocations.Apply(native[i].VertexGlsl, native[i].FragmentGlsl);
+            stages.Add((vs, "vertex"));
+            stages.Add((fs, "fragment"));
+        }
+
+        if (_device.HasTessellation)
+        {
+            for (int i = 0; i < tessellated.Count; i++)
+            {
+                var (v, tc, e, f) = tessellated[i];
+                var (es, fs) = InterfaceLocations.Apply(e, f);
+                stages.Add((v, "vertex"));
+                stages.Add((tc, "tess control"));
+                stages.Add((es, "tess evaluation"));
+                stages.Add((fs, "fragment"));
+            }
+        }
+
+        for (int i = 0; i < compute.Count; i++) stages.Add((compute[i], "compute"));
+
+        Compiler.PrecompileBatch(stages, legacy, progress);
+    }
+
     #endregion
 
     #region Set layouts
