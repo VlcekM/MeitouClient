@@ -1915,3 +1915,7 @@ showed the page and the Host page's *List publicly*. Hosting a new game from the
 `player-Admin's game` on 27015 and told the host so in its chat (the status line had shown the address warning); quitting removed it from
 the list. `ServerQueryTests`: an answer survives the
 wire, a short question, a wrong nonce, a cut or oversized answer and a text longer than its room are refused, a name is cleaned.
+
+**Observed** (2026-12-19, the deployed service): `POST /servers` from a host on the internet with a closed UDP port was answered `unreachable`,
+and a packet capture on that host showed the service's two 257-byte questions arrive on the port 1.5 s apart, sent to the address the
+request came from.
