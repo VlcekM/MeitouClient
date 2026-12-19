@@ -1720,6 +1720,11 @@ public sealed partial class FixtureRegistry
     #region Doors
 
     /// <summary>
+    /// Guards the first asking of a door's spot (<see cref="DoorSpotOf"/>): the parallel phases and a server's look rounds ask on the workers.
+    /// </summary>
+    readonly Lock _doorSpotGate = new();
+
+    /// <summary>
     /// Applies a squad template's <c>initial door state</c> to the doors of its home (docs/game/locks.md "Doors", <b>Verified</b>): 0 CLOSED unlocked
     /// and whole, 1 OPEN, 2 LOCKED and closed, 3 BROKEN (lock and door). Once per building (the first squad's), and not to doors restored from a
     /// save.
@@ -1848,29 +1853,40 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Where a door's leaf is in the world (closed), asked of the door gate once; null without a gate or when it does not know the door.
+    /// Where a door's leaf is in the world (closed), asked of the door gate once; null without a gate or when it does not know the door. Any
+    /// thread: the first asking fills the spot under a lock and raises the door's flag after it.
     /// </summary>
     public DoorSpot? DoorSpotOf(Fixture door)
     {
         if (door.Kind != FixtureKind.Door) return null;
         if (door.SpotAsked) return door.Spot;
-        if (_doors is null) return null;
-        door.SpotAsked = true;
-        if (_doors.DoorSpotOf(door.HostRecordId, door.DoorIndex) is { } local)
-        {
-            // The whole placement turn: a gate's leaf high on a tilted building (an Ancient Lab Ramp Gate, 231 up, placed 8-10° off level) landed
-            // 30-40 units off its leaf with the yaw alone (#560). The normal stays horizontal.
-            var turn = door.Rotation ?? SimRotation.AroundAxis(Vector3.UnitY, door.Yaw);
-            door.Spot = local with
-            {
-                Centre = door.Position + Vector3.Transform(local.Centre, turn),
-                Normal = Level(Vector3.Transform(local.Normal, turn), local.Normal),
-                Slide = Vector3.Transform(local.Slide, turn),
-                Outward = local.Outward == Vector3.Zero ? Vector3.Zero : Level(Vector3.Transform(local.Outward, turn), local.Outward),
-            };
-        }
+        if (_doors is not { } doors) return null;
 
-        return door.Spot;
+        lock (_doorSpotGate)
+        {
+            if (door.SpotAsked) return door.Spot;
+
+            door.Spot = doors.DoorSpotOf(door.HostRecordId, door.DoorIndex) is { } local ? PlacedSpot(door, local) : null;
+            door.SpotAsked = true;
+            return door.Spot;
+        }
+    }
+
+    /// <summary>
+    /// A door's <paramref name="local"/> spot (in its host's frame) as placed in the world.
+    /// </summary>
+    static DoorSpot PlacedSpot(Fixture door, DoorSpot local)
+    {
+        // The whole placement turn: a gate's leaf high on a tilted building (an Ancient Lab Ramp Gate, 231 up, placed 8-10° off level) landed
+        // 30-40 units off its leaf with the yaw alone (#560). The normal stays horizontal.
+        var turn = door.Rotation ?? SimRotation.AroundAxis(Vector3.UnitY, door.Yaw);
+        return local with
+        {
+            Centre = door.Position + Vector3.Transform(local.Centre, turn),
+            Normal = Level(Vector3.Transform(local.Normal, turn), local.Normal),
+            Slide = Vector3.Transform(local.Slide, turn),
+            Outward = local.Outward == Vector3.Zero ? Vector3.Zero : Level(Vector3.Transform(local.Outward, turn), local.Outward),
+        };
 
         static Vector3 Level(Vector3 n, Vector3 upright)
         {

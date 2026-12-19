@@ -510,9 +510,18 @@ public sealed class Fixture
     /// </summary>
     internal DoorSpot? Spot { get; set; }
     /// <summary>
-    /// Doors: whether the door gate was asked for <see cref="Spot"/> already.
+    /// <see cref="SpotAsked"/>'s value: volatile, as the workers read it while one of them fills the spot (<see cref="FixtureRegistry.DoorSpotOf"/>).
     /// </summary>
-    internal bool SpotAsked { get; set; }
+    volatile bool _spotAsked;
+    /// <summary>
+    /// Doors: whether the door gate was asked for <see cref="Spot"/> already. Raised after the spot is written, so whoever reads it raised reads
+    /// the whole spot.
+    /// </summary>
+    internal bool SpotAsked
+    {
+        get => _spotAsked;
+        set => _spotAsked = value;
+    }
 
     /// <summary>
     /// Cages: the functionality's <c>restrains movement</c> (pole, peeler). Cages and beds: <c>use range</c>, and who is in it.

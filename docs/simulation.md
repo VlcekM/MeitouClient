@@ -478,8 +478,9 @@ the lock system's gate graph), a store finder's while a storage filter or priori
 stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`). *Loot goals* (`LootGoals.Look`):
 the sweep collects the sets a turn's finders read (squad goal list, lootable characters, bodies being looted, ground items walked to, free ground weapons) on the tick
 thread at the first turn that needs each, as a single player's look does; a proposal reads a copy of them. Nothing is serial: the finders call no hook, and their only
-writes are the looter's own personality roll on first use (`Personality.Of`, the same value on any thread), which no other proposal reads, and the gate graph the reach
-test builds on first use under its lock (`LockSystem.GateGraph`, from the doors as they are). *Medic goal* (`FirstAidSystem.SlowWorld`, `MedicGoalRound`): the
+writes are the looter's own personality roll on first use (`Personality.Of`, the same value on any thread), which no other proposal reads, and what the reach test
+makes on first use under a lock: the gate graph (`LockSystem.GateGraph`, from the doors as they are) and a door's leaf spot (`FixtureRegistry.DoorSpotOf`, which the
+fight's threat test asks on the workers too; the flag is raised after the spot is written). *Medic goal* (`FirstAidSystem.SlowWorld`, `MedicGoalRound`): the
 sweep's needs, needy list and cage owners and the squad goal list are made before the round; the finder reads no other NPC's kept pick, so the round's picks are the
 serial look's. *Medic jobs in the decision look* (`MedicJobRound`, through `ILookRoundSource`): before the serial look, each character a source concerns whose think's
 turn falls on the tick and whose job list holds 58, 57 or 250 runs those finders (`FirstAidSystem.RunFinder`) on the state at the start of the look (the
