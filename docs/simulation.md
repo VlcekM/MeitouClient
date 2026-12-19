@@ -499,6 +499,9 @@ Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration o
 Commands apply by tick and queue order. Simplification: the original drains a character's command deque from its head each frame; the head is accepted or refused by `FUN_1405d0db0` and a refusal blocks everything behind it and is retried every frame (`FUN_1405d2c30`:15-41, **Verified**), while Meitou's `CommandQueue.TakeDue` removes every due command and a consumer that does not apply one drops it. In-tick orders use serial `World.Defer`; deferred orders
 precede host orders for their due tick. No concurrent host enqueue may alter that ordering.
 Randomness: stateless `Rng.Hash(seed,entityKey,purpose,counter)`; changing purpose/salt changes rolls.
+The schedule lists the slots that take a turn this tick (`PhaseSlots`, from the alive, dormant and step columns, 64 slots a step): those alive as of the last tick
+and stepping, and those of them not dormant, ascending. A parallel phase's loop walks its partition's part of a list (`World.Awake`, `World.Stepping`) instead of
+testing every slot of the range; none of the three columns changes between the schedule and the commit, so the lists are the per-slot tests' answers.
 Worker partitions are `threads*2`, minimum 16 slots (game 32: 128 left a 500-character battle 3 partitions). The caller runs partitions
 alongside `threads - 1` above-normal helpers that spin briefly between phases, then park; one thread means caller execution. Navmesh and foliage
 build loops run on their own normal-priority threads (`NavBuildScheduler`, below the above-normal helpers) besides the calling thread, not the normal-priority thread pool.

@@ -1384,10 +1384,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var prev = table.Previous;
         var next = table.Next;
 
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
-
             float dt = world.StepSeconds(i);   // a far character's step covers the ticks since its last (the far cadence, World.StepTicks)
             ref var n = ref next[i];
             var task = (CharacterTask)n.Task;
@@ -2132,10 +2130,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var prev = table.Previous;
         var next = table.Next;
 
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
-
             // A far character's step covers the ticks since its last (the far cadence, World.StepTicks); one off screen moves on twice the time.
             var cold = table.Cold(i)!;
             float dt = world.StepSeconds(i) * OffViewTimeFactor(world, i, cold, prev[i].Position);

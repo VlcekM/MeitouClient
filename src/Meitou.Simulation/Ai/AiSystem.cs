@@ -361,11 +361,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var prev = table.Previous;
         int every = world.Every(Settings.ThinkEveryTicks);
         int hour = world.Hour;
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i) || table.Cold(i) is not { Ai: { Squad: var squad } mind } cold
-                || BoardOf(mind, squad) is not { } board)
-                continue;
+            if (table.Cold(i) is not { Ai: { Squad: var squad } mind } cold || BoardOf(mind, squad) is not { } board) continue;
 
             // Cheapest test first: most characters are not due this tick (a far character's step covers several ticks: due when its turn fell in
             // them, as World.Turn; the think's turn is anchored at Tick + slot, the sweeps' at Tick - slot, so a slot's aggro look and its think

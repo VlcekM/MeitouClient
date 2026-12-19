@@ -1062,9 +1062,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         var next = table.Next;
         float dt = world.TickSeconds;
         int now = (int)world.Tick;
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Stepping(part))
         {
-            if (!prev[i].Alive || !world.Steps(i) || next[i].Task != (byte)CharacterTask.Attack) continue;
+            if (next[i].Task != (byte)CharacterTask.Attack) continue;
 
             ref readonly var s = ref _read[i];
             int t = s.TargetSlot;

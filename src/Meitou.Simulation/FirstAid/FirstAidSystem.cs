@@ -685,10 +685,9 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         var prev = table.Previous;
         var next = table.Next;
         float still2 = Settings.StillSpeed * Settings.StillSpeed;
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i) || next[i].Task != (byte)CharacterTask.Treat)
-                continue;
+            if (next[i].Task != (byte)CharacterTask.Treat) continue;
 
             var cold = table.Cold(i)!;
             if (!Awake(cold.Medical) || cold.InCombat || cold.Medical!.Aggregates().BothArmsDisabled

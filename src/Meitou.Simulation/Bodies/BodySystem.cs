@@ -286,7 +286,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public void Act(World world, Partition part, EffectBuffer effects)
     {
         List<MedicalEvent>? events = null;
-        for (int i = part.Start; i < part.End; i++) ActOn(world, i, ref events, effects);
+        foreach (int i in world.Awake(part)) ActOn(world, i, ref events, effects);
     }
 
     /// <summary>
@@ -315,7 +315,6 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     {
         var table = world.Characters;
         var prev = table.Previous;
-        if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) return;
         var cold = table.Cold(i)!;
         if (cold.Medical is not { } medical || cold.Race is not { } race || cold.Stats is not { } stats) return;
         ref var n = ref table.Next[i];

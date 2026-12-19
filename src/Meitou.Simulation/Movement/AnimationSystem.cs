@@ -671,10 +671,8 @@ public sealed class AnimationSystem(
         _cagedAnimalFix = world.CagedAnimalFix;
         _tickSeconds = world.TickSeconds;
         bool proxy = world.Settings.Server is { AnimationProxy: true };
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
-
             // a far character's step covers the ticks since its last (the far cadence, World.StepTicks); one off screen runs on twice the time, as its movement does
             var cold = table.Cold(i)!;
             float dt = world.StepSeconds(i) * MovementSystem.OffViewTimeFactor(world, i, cold, prev[i].Position);

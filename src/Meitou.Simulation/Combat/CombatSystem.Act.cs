@@ -449,9 +449,8 @@ public sealed partial class CombatSystem
         var prev = table.Previous;
         int now = (int)world.Tick;
         float dt = world.TickSeconds;
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
             var cold = table.Cold(i)!;
             if (cold.Fighter is null || cold.Stats is null || cold.Medical is null || cold.Race is null) continue;
             ActOne(world, i, cold, ref _write[i], now, dt, effects);

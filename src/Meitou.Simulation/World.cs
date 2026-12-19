@@ -176,9 +176,9 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly List<Effect> _effects = [];
     /// <summary>
-    /// The partitions of the slots the parallel phases run over.
+    /// The partitions of the slots the parallel phases run over, and the slots of each that take a turn.
     /// </summary>
-    Partition[] _partitions = [];
+    readonly PhaseSlots _phaseSlots = new();
 
     /// <summary>
     /// The far cadence's step columns (<see cref="RefreshCadence"/>): per slot, the ticks this tick's step covers and the tick of its last step.
@@ -1635,11 +1635,11 @@ public sealed partial class World : IDisposable
     {
         if (prof is null)
         {
-            _pool.ForEach(_partitions.Length, body);
+            _pool.ForEach(_phaseSlots.Count, body);
             return;
         }
 
-        int n = _partitions.Length;
+        int n = _phaseSlots.Count;
         if (_jobTicks.Length < n) _jobTicks = new long[n];
 
         Array.Clear(_jobTicks, 0, n);
@@ -1873,8 +1873,8 @@ public sealed partial class World : IDisposable
     {
         if (!Decisions.AnyRow) return;
 
-        _thinkWithoutMind ??= i => Decisions.ThinkWithoutMind(this, _partitions[i]);
-        _pool.ForEach(_partitions.Length, _thinkWithoutMind);
+        _thinkWithoutMind ??= i => Decisions.ThinkWithoutMind(this, _phaseSlots[i]);
+        _pool.ForEach(_phaseSlots.Count, _thinkWithoutMind);
         prof?.Part("decision ladder without a mind");
     }
 
@@ -1888,7 +1888,7 @@ public sealed partial class World : IDisposable
         DeathObservers.Sweep(this);   // the deaths of the parallel phases (and of the inputs), before the blows of the commit
 
         _effects.Clear();
-        for (int i = 0; i < _partitions.Length; i++) _effects.AddRange(_buffers[i].Items);
+        for (int i = 0; i < _phaseSlots.Count; i++) _effects.AddRange(_buffers[i].Items);
 
         _effects.Sort(EffectBuffer.Order);
         prof?.Lap(TickProfile.Commit);
@@ -2232,16 +2232,29 @@ public sealed partial class World : IDisposable
     internal bool Led(CharacterCold cold) => Squads.Find(cold.SquadId) is not ({ Independent: true } or { Dormant: true });
 
     /// <summary>
-    /// Splits the slots into partitions: as many as the buffers allow, each of at least <see cref="WorldSettings.MinPartitionSize"/>.
+    /// Lists the slots that take a turn this tick and splits the slots into partitions: as many as the buffers allow, each of at least
+    /// <see cref="WorldSettings.MinPartitionSize"/>.
     /// </summary>
     void MakePartitions()
     {
-        int slots = Characters.HighWater;
-        int wanted = Math.Max(1, Math.Min(_buffers.Length, slots / Math.Max(Settings.MinPartitionSize, 1)));
-        if (_partitions.Length != wanted) _partitions = new Partition[wanted];
-        for (int i = 0; i < wanted; i++)
-            _partitions[i] = new Partition(i, (int)((long)slots * i / wanted), (int)((long)slots * (i + 1) / wanted));
+        var table = Characters;
+        int slots = table.HighWater;
+        _steps.Grow(slots);
+        _phaseSlots.Gather(table.PreviousAlive, table.PreviousDormant, _steps.Column(slots));
+        _phaseSlots.Cut(slots, _buffers.Length, Settings.MinPartitionSize);
     }
+
+    /// <summary>
+    /// The slots of <paramref name="partition"/> that take a turn this tick and are active: alive and not dormant as of the last tick, and
+    /// stepping (the far cadence, <see cref="Steps"/>), ascending. A parallel phase's loop walks these instead of testing every slot of the
+    /// partition. Holds from the tick's schedule to its commit.
+    /// </summary>
+    internal ReadOnlySpan<int> Awake(Partition partition) => _phaseSlots.Awake(partition);
+
+    /// <summary>
+    /// <see cref="Awake"/> with the dormant slots included: alive as of the last tick and stepping.
+    /// </summary>
+    internal ReadOnlySpan<int> Stepping(Partition partition) => _phaseSlots.Stepping(partition);
 
     /// <summary>
     /// One part of <see cref="StateHash"/>: adds that part's state to the hasher.

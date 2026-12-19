@@ -22,7 +22,7 @@ public sealed partial class World
     /// <summary>
     /// The partition <paramref name="i"/> of the parallel phases.
     /// </summary>
-    internal Partition PartitionAt(int i) => _partitions[i];
+    internal Partition PartitionAt(int i) => _phaseSlots[i];
 
     /// <summary>
     /// The effect buffer of partition <paramref name="i"/>.

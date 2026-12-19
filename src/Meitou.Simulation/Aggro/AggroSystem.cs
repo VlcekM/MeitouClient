@@ -949,10 +949,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var prev = table.Previous;
         int every = world.Every(Settings.ScanEveryTicks);
 
-        for (int i = part.Start; i < part.End; i++)
+        foreach (int i in world.Awake(part))
         {
-            if (!prev[i].Alive || prev[i].Dormant || i >= _slots.Length || !world.Turn(i, every))
-                continue;   // its turn (the far cadence, World.Turn)
+            if (i >= _slots.Length || !world.Turn(i, every)) continue;   // its turn (the far cadence, World.Turn)
 
             if (_slots[i].Heard is { } heard) _slots[i].Heard = PruneHeard(heard, world);
             if (table.Cold(i) is not { Medical: not null } cold) continue;
