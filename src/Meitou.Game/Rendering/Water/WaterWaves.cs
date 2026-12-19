@@ -43,9 +43,9 @@ public sealed class WaveSet
     float _wind;
 
     /// <summary>
-    /// The shore waves' share of their size that a <see cref="SeaScale"/> under 1 leaves, eased to it as the wind is (1 at a scale of 1 or more).
+    /// The shore waves' share of their size that a <see cref="SeaScale"/> under 1 leaves (1 at a scale of 1 or more).
     /// </summary>
-    float _calm = 1;
+    static float Calm => MathF.Min(SeaScale, 1);
 
     /// <summary>
     /// The shore waves' clock wraps here: 4096 sets of seven waves, so a wave's number (mod 4096, the shader's per-wave noise) and its set do not
@@ -114,9 +114,7 @@ public sealed class WaveSet
         float target = WindFactor(windSpeed);
         float ease = (float)(1 - Math.Exp(-dt / 10));
         _wind = first ? target : _wind + (target - _wind) * ease;
-        float calm = MathF.Min(SeaScale, 1);
-        _calm = first ? calm : _calm + (calm - _calm) * ease;
-        SetShore((0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * _calm);
+        SetShore((0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * Calm);
     }
 
     /// <summary>
@@ -127,7 +125,7 @@ public sealed class WaveSet
     public void Step(double gameHours, Vector2 windDirection, float windSpeed, float seaHeight)
     {
         Step(gameHours, windDirection, windSpeed);
-        if (seaHeight > 0) SetShore(0.6f * _calm + 0.9f * seaHeight / CapSeaHeight);
+        if (seaHeight > 0) SetShore(0.6f * Calm + 0.9f * seaHeight / CapSeaHeight);
     }
 
     /// <summary>

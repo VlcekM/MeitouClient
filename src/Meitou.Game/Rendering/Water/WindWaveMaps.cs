@@ -156,6 +156,11 @@ sealed class WindWaveMaps : IDisposable
     bool _steppingMeasures;
 
     /// <summary>
+    /// See <see cref="_stepping"/>.
+    /// </summary>
+    float _steppingScale = 1;
+
+    /// <summary>
     /// The settings of the next step: everything but the time and the wind is fixed.
     /// </summary>
     WindWavesSettings _settings;
@@ -184,6 +189,16 @@ sealed class WindWaveMaps : IDisposable
     /// See <see cref="_seaDirection"/>.
     /// </summary>
     float _seaSpeed;
+
+    /// <summary>
+    /// The <see cref="WaveSet.SeaScale"/> that <see cref="_seaSpeed"/> was last updated for.
+    /// </summary>
+    float _seaScale = 1;
+
+    /// <summary>
+    /// The <see cref="WaveSet.SeaScale"/> of the step shown on the GPU, so coastal damping stays in sync with the wave maps.
+    /// </summary>
+    public float ShownScale { get; private set; } = 1;
 
     /// <summary>
     /// The spectrum changed since <see cref="SignificantHeight"/> was measured.
@@ -388,11 +403,14 @@ sealed class WindWaveMaps : IDisposable
         float elapsed = (float)Math.Clamp(seconds - _seconds, 0, FollowSeconds);
         _seconds = seconds;
         var direction = windDirection.LengthSquared() > 1e-8f ? Vector2.Normalize(windDirection) : Vector2.UnitX;
+        float scale = WaveSet.SeaScale;
         float wind = Math.Clamp(windSpeed / UnitsPerMetre, MinWind, MaxSeaWind) * WindScale;
-        if (_windSpeed < 0) (_seaDirection, _seaSpeed) = (direction, wind);
+        bool scaleChanged = _windSpeed >= 0 && scale != _seaScale;
+        if (_windSpeed < 0) (_seaDirection, _seaSpeed, _seaScale) = (direction, wind, scale);
+        else if (scaleChanged) (_seaSpeed, _seaScale) = (wind, scale);
         else Follow(direction, wind, elapsed);
 
-        if (_windSpeed >= 0 && !WindMoved(_seaDirection, _seaSpeed)) return;
+        if (_windSpeed >= 0 && !scaleChanged && !WindMoved(_seaDirection, _seaSpeed)) return;
 
         (_windDirection, _windSpeed) = (_seaDirection, _seaSpeed);
         // WaveWorks moves each wave as H0(k) exp(i omega t) under a transform with a positive exponent, so against its k, and its spectrum
@@ -473,6 +491,7 @@ sealed class WindWaveMaps : IDisposable
         _whitecaps = _simulation.GetOutputDetails().FoamWhitecapsThreshold;
         _steppingConstants = _simulation.GetDispatchConstants();
         _steppingMeasures = _heightStale;
+        _steppingScale = _seaScale;
         _heightStale = false;
 
         _steps.Start(_simulation, _next);
@@ -490,6 +509,7 @@ sealed class WindWaveMaps : IDisposable
         (_shown, _next) = (_next, _shown);
         _stepping = false;
         if (_steppingMeasures) SignificantHeight = MeasureHeight();
+        ShownScale = _steppingScale;
 
         RecordPasses(_ctx.Frame.PreFrame, _steppingConstants);
         Ready = true;
@@ -687,7 +707,7 @@ sealed class WindWaveMaps : IDisposable
         if (_stepping && Ready && !_steps.Finished) return;
 
         if (_stepping) Show();
-        if (_lastStep == _seconds) return;
+        if (_lastStep == _seconds && !_heightStale) return;
 
         Begin();
         if (!Ready) Show();
