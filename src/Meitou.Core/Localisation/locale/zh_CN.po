@@ -4467,6 +4467,21 @@ msgstr "看进隐藏了屋顶的建筑时，开放的房间上方不会落下雨
 msgid "Ground in buried ruins"
 msgstr "掩埋废墟中的地面"
 
+msgid "Ground normal maps"
+msgstr "地面法线贴图"
+
+msgid "as shipped"
+msgstr "与原版一致"
+
+msgid "mirrored maps fixed"
+msgstr "已修正镜像的贴图"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "游戏会把一些地面法线贴图（如沙地的）镜像着打光，因为它们是以红色作为沿贴图u方向的斜率制作的，所以沙纹看起来像柔和的斑块；Meitou根据贴图的斜率在游戏坐标系中是否构成一个曲面来找出它们，并把红色通道翻转"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "让被镜像的地面法线贴图按正确方向受光，使沙纹保持原本的形状。"
+
 msgid "The ash filling a half-buried Ash Dome ruin stays drawn while your characters are in it, and they are ordered onto it. The game hides the ground inside the ruin, showing buried floors nobody can reach under characters that seem to walk on air."
 msgstr "你的角色在半掩埋的灰烬穹顶废墟中时，填满废墟的灰烬仍然被绘制，角色也会被命令站到上面。游戏会隐藏废墟内的地面，露出无人能到达的掩埋地板，角色看起来像在空中行走。"
 
@@ -4867,8 +4882,8 @@ msgstr "云遮挡反弹光和光束。"
 msgid "A traced cache adds fine indirect light near the camera."
 msgstr "追踪缓存在镜头附近增加精细的间接光。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "用光线收集每个角色上的反弹光，代替探针的光照。需要 GTAO。"
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "用光线收集每个角色上的反弹光，代替探针的光照。"
 
 msgid "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost."
 msgstr "每个光照探针追踪 64 条光线而不是 32 条：反弹光噪点更少，探针开销约为两倍。"
@@ -4890,6 +4905,9 @@ msgstr "建筑、岩石和角色会遮挡灯光。需要光线追踪。"
 
 msgid "Leave fading tracks on the ground after walking through fresh blood."
 msgstr "走过新鲜血液后在地面上留下逐渐消退的痕迹。"
+
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "沙土堆积在建筑、岩石和树干的底部，而不是在与地面相接处留下一条生硬的线。"
 
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "沙地、泥地和雪地上的脚印和拖痕；风雨会将其磨灭。"
@@ -10680,6 +10698,96 @@ msgstr "查看库存"
 msgid "Player shop"
 msgstr "玩家商店"
 
+msgid "PBR highlights"
+msgstr "PBR 高光"
+
+msgid "Light through grass"
+msgstr "透过草地的光"
+
+msgid "light passes"
+msgstr "光线透过"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "让太阳和灯光的高光达到游戏自身光照所对应的亮度：金属、潮湿和光滑的表面更亮。"
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "在光线追踪草地阴影中，让少许阳光透过稀疏的草，而不是被每片草叶完全挡住。"
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "游戏照亮太阳和灯光高光的强度，比其自身漫反射光所对应的弱约 7.75 倍（其镜面反射项缺少一个圆周率三次方除以 4 的系数）；Meitou 补回这个系数，使金属、潮湿和光滑的表面像其余光照所表明的那样明亮地映出太阳和灯光（docs/formats/lighting.md \"Light model\"）"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "在光线追踪草地阴影中，每张草卡片在其贴图边缘要么完全挡住阳光，要么完全不挡；Meitou 读取卡片贴图覆盖阴影光线足迹的比例，使少许阳光透过稀疏的草，而浓密的草丛仍投下阴影（docs/render-shadows.md \"Grass coverage\"）"
+
+msgid "Ground blend"
+msgstr "地面融合"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "游戏把建筑、岩石和树干直接插进地面绘制，它们的多边形与地形相接处有一条生硬的线；Meitou 让地面自身的沙土沿它们的根部堆起（物体越高堆得越多，墙上最多两个单位），并像旁边的地面一样照亮（KenshiNative 的地形融合；docs/render-objects.md \"Terrain-object blend\"）"
+
+msgid "Linear lighting"
+msgstr "线性光照"
+
+msgid "linear"
+msgstr "线性"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "灯光与太阳、天空及彼此之间像真实光线一样相加，并经过调整，使单独一盏灯看起来仍与游戏一致。"
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "游戏把灯光以其显示用的编码值直接加到太阳和天空的光上，因此在灯光重叠或照在已被照亮的表面时加得太少；Meitou 把它们作为光相加：保留游戏的太阳和天空，先解码，加上灯光，再把总和重新编码，并调整每盏灯的衰减，使单独一盏灯看起来与游戏一致（KenshiNative 的调校线性外观；docs/render-lights.md \"Linear lighting\"）"
+
+msgid "Fires by day"
+msgstr "白天的火光"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "篝火、烹饪坑和火把在白天也会照亮周围，而不只是夜晚。"
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "游戏中的篝火、烹饪坑和火把整天燃烧，却只在夜晚照亮周围，并在日落前一刻突然一齐亮起；Meitou 让每处火焰在燃烧时始终发光；电灯仍只在夜晚点亮（docs/render-lights.md）"
+
+msgid "Sun size x"
+msgstr "太阳大小 x"
+
+msgid "Sun size multiplier"
+msgstr "太阳大小倍率"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "光线追踪阴影所见太阳的宽度，以真实太阳为单位：越宽阴影边缘越柔和，在远处物体后尤为明显。"
+
+msgid "Volumetric haze"
+msgstr "体积雾霾"
+
+msgid "flat blend"
+msgstr "平面混合"
+
+msgid "air and dust"
+msgstr "空气与尘埃"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "游戏按距离的渐变把雾霾颜色叠在地面上；Meitou 把雾霾、眼前的薄尘和沿视线的空气当作一种介质，它会减弱后面的景物，并把太阳的光辉和天空的光散射进去，在游戏的远距离处采用游戏自己的雾色，因此近处的地面会像透过真实空气看到的那样变亮、变柔和 (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "把雾霾和薄尘散布在空气中，让近处的地面像透过真实空气看到的那样变亮、变柔和。"
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI 反弹光强度（1 = 物理）"
+
+msgid "GI bounce intensity"
+msgstr "GI 反弹光强度"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI 反弹光饱和度（1 = 表面颜色）"
+
+msgid "GI bounce saturation"
+msgstr "GI 反弹光饱和度"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "被阳光和灯光照亮的表面反弹出的光有多亮。"
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "反弹光在多大程度上带上它所反弹表面的颜色。"
+
 msgid "Access:"
 msgstr "使用权限："
 
@@ -10910,6 +11018,9 @@ msgstr "年龄"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "该玩家随身携带了一件 Meitou 武器"
+
+msgid "Waiting for coworkers"
+msgstr "正在等待同伴"
 
 msgid "Machine volume"
 msgstr "机器音量"

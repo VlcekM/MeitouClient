@@ -59,8 +59,7 @@ sealed class FireLight(PostProcess post)
     }
 
     /// <summary>
-    /// The target at the render size (made again when that changed). A storage image where the format can be one, for the rooms' gain
-    /// (<see cref="MergedKernels.InteriorGain"/>).
+    /// The target at the render size (made again when that changed).
     /// </summary>
     Target2D EnsureTarget()
     {
@@ -68,8 +67,7 @@ sealed class FireLight(PostProcess post)
 
         _light?.Texture.Dispose();   // released after the frames in flight
         using var batch = post.Gpu.Uploads.Begin();
-        return _light = post.Make(batch, post.RenderWidth, post.RenderHeight, InternalFormat.R16F, TextureMinFilter.Linear, "post fire light",
-            storage: true);
+        return _light = post.Make(batch, post.RenderWidth, post.RenderHeight, InternalFormat.R16F, TextureMinFilter.Linear, "post fire light");
     }
 
     /// <summary>

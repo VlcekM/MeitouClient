@@ -172,8 +172,7 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
     /// The occlusion over the scene (blend dst - src; red, green and blue): on a character's pixel, the ambient light its fragment took (its albedo
     /// times the probes' irradiance, or the sky's where it reads none: <c>kenshiLight</c>'s in-shader branch) times what the rays found blocked and
     /// the haze's transmittance. The ambient alone: the sun and the lamps have their own shadows, and the whole pixel darkened looked painted. The
-    /// visibility is the mean of a 4 x 4 block of the pixel's own surface (the block holds every turn of the rays' set: no pattern, the same every
-    /// frame).
+    /// gathered light is the pixel's ambient times its own share of it (<see cref="CharacterLightShaders.Pixels"/>), its neighbours' where it has none.
     /// </summary>
     public static readonly string Apply = GiShaders.Relocating("#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct
         + GiResolveShaders.TermLuminances + $$"""
@@ -192,21 +191,26 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
             if ((surface.w & 524288u) == 0u) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;
-            // The block's mean of what its pixels gathered (each turned the rays' set: the mean holds 16 sets), over the same surface only.
-            vec3 sum = vec3(0.0);
-            float count = 0.0;
-            for (int dy = -{{GiProbes.GatherBlock / 2}}; dy < {{GiProbes.GatherBlock / 2}}; dy++)
-                for (int dx = -{{GiProbes.GatherBlock / 2}}; dx < {{GiProbes.GatherBlock / 2}}; dx++)
-                {
-                    ivec2 q = clamp(px + ivec2(dx, dy), ivec2(0), ivec2(uFullSize) - 1);
-                    if ((texelFetch(uAlbedo, q, 0).w & 524288u) == 0u || abs(depthAt(q) - z) > 0.004 * z + 0.05) continue;
-                    vec4 traced = texelFetch(uTraced, q, 0);
-                    if (traced.a <= 0.0) continue;
-                    sum += traced.rgb;
-                    count += traced.a;   // the share of its rays the pixel traced (GiShaders.CharacterGather stores the sum over the rays asked)
-                }
-            if (count <= 0.0) discard;
-            vec3 gathered = sum / count;
+            // The pixel's own light over its open ambient, read at the traced triangle under it; where its ray found none (a silhouette's edge), its
+            // neighbours' on the same surface.
+            vec4 own = texelFetch(uTraced, px, 0);
+            vec3 share = own.rgb;
+            if (own.a <= 0.0)
+            {
+                vec3 sum = vec3(0.0);
+                float count = 0.0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        ivec2 q = clamp(px + ivec2(dx, dy), ivec2(0), ivec2(uFullSize) - 1);
+                        if ((texelFetch(uAlbedo, q, 0).w & 524288u) == 0u || abs(depthAt(q) - z) > 0.004 * z + 0.05) continue;
+                        vec4 traced = texelFetch(uTraced, q, 0);
+                        sum += traced.rgb * traced.a;
+                        count += traced.a;
+                    }
+                if (count <= 0.0) discard;
+                share = sum / count;
+            }
 
             vec3 p = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
@@ -218,13 +222,16 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
                 gi.rgb = giSurfaceIrradiance(gi.rgb, ambient, interior);
                 ambient = mix(ambient, gi.rgb, giWeight(gi.a, interior));
             }
+            // The gathered light: that share of the pixel's own ambient, which follows its normal across a fold and its normal map (the surfels' own
+            // light, the same over a patch of folds, left the folds' shading in blotches).
+            vec3 gathered = ambient * share;
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             albedo *= albedo;
             // The blend takes this off the scene: the ambient the fragment took, less the light gathered for it (below 0 where the rays found more).
             vec3 taken = albedo * (ambient - gathered);
-            // What the fragment took of the sky beside its diffuse light (the ambient's specular, skin's sheen, a metal's reflection; in the ambient's hue,
-            // kenshiLight) saw the open sky too: it becomes the same share of the gathered light, colour and all. Skin's lobe is nearly as wide as the diffuse
+            // What the fragment took of the sky beside its diffuse light (the ambient's specular, skin's sheen, in the ambient's hue; not a metal's
+            // reflection, kenshiLight) saw the open sky too: it becomes the same share of the gathered light, colour and all. Skin's lobe is nearly as wide as the diffuse
             // one, so the same light holds; left as it was, the sky shone on a forehead under a fringe and in an eye socket, as much light as the diffuse on a
             // dark skin.
             if (uTermOn > 0.5)

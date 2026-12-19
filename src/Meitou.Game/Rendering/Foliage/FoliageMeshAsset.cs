@@ -160,6 +160,11 @@ sealed class FoliageMeshAsset
     public bool LodDone;
 
     /// <summary>
+    /// The traced mesh made for the current <see cref="Main"/> (<see cref="FoliageRayScene"/>).
+    /// </summary>
+    internal FoliageRayMesh? RayMesh;
+
+    /// <summary>
     /// Its impostor (<see cref="FoliageRenderer.Impostors"/>): null until asked for.
     /// </summary>
     public FoliageImpostorState? Impostor;

@@ -54,6 +54,44 @@ sealed class FoliageGroup
     public bool SpheresReady;
 
     /// <summary>
+    /// Structure-of-arrays bounding spheres (X, Y, Z, radius) matching <see cref="Instances"/> order so SIMD scans stream 8 spheres per vector
+    /// without striding across 96-byte <see cref="FoliageInstanceRecord"/> structs or shuffles.
+    /// </summary>
+    internal sealed class SphereSoA(float[] x, float[] y, float[] z, float[] r)
+    {
+        /// <summary>
+        /// Sphere centre X coordinates.
+        /// </summary>
+        public readonly float[] X = x;
+
+        /// <summary>
+        /// Sphere centre Y coordinates.
+        /// </summary>
+        public readonly float[] Y = y;
+
+        /// <summary>
+        /// Sphere centre Z coordinates.
+        /// </summary>
+        public readonly float[] Z = z;
+
+        /// <summary>
+        /// Sphere radii.
+        /// </summary>
+        public readonly float[] R = r;
+
+        /// <summary>
+        /// Number of spheres stored.
+        /// </summary>
+        public int Count => X.Length;
+    }
+
+    /// <summary>
+    /// Compact structure-of-arrays copy of each instance's bounding sphere (matching <see cref="Instances"/> order), lazily built for SIMD
+    /// ray-scene and distance scans.
+    /// </summary>
+    public SphereSoA? Spheres;
+
+    /// <summary>
     /// Where <see cref="Instances"/> are in the GPU cull's arena, and the arena generation they were placed in (0: never).
     /// </summary>
     public ArenaRange Arena;
@@ -105,20 +143,52 @@ sealed class FoliageGroup
     public object? RockBiomes;
 
     /// <summary>
-    /// Sets <see cref="BoundMin"/>, <see cref="BoundMax"/>, <see cref="MinRadius"/> and <see cref="MaxRadius"/> from the instances' spheres.
+    /// Returns the compact structure-of-arrays bounding spheres matching <see cref="Instances"/>, building them on first use or after a reorder.
+    /// </summary>
+    public SphereSoA EnsureSpheres()
+    {
+        var instances = Instances;
+        if (Spheres is { } existing && existing.Count == instances.Length) return existing;
+
+        int n = instances.Length;
+        float[] xs = new float[n], ys = new float[n], zs = new float[n], rs = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            var s = instances[i].Sphere;
+            xs[i] = s.X;
+            ys[i] = s.Y;
+            zs[i] = s.Z;
+            rs[i] = s.W;
+        }
+        return Spheres = new SphereSoA(xs, ys, zs, rs);
+    }
+
+    /// <summary>
+    /// Sets <see cref="BoundMin"/>, <see cref="BoundMax"/>, <see cref="MinRadius"/> and <see cref="MaxRadius"/> from the instances' spheres, and
+    /// populates <see cref="Spheres"/> in the same pass.
     /// </summary>
     public void ComputeBounds()
     {
         var min = new Vector3(float.MaxValue);
         var max = new Vector3(float.MinValue);
         (MinRadius, MaxRadius) = (float.MaxValue, 0);
-        foreach (ref readonly var r in Instances.AsSpan())
+        var span = Instances.AsSpan();
+        int n = span.Length;
+        float[] xs = new float[n], ys = new float[n], zs = new float[n], rs = new float[n];
+        for (int i = 0; i < n; i++)
         {
-            (MinRadius, MaxRadius) = (Math.Min(MinRadius, r.Sphere.W), Math.Max(MaxRadius, r.Sphere.W));
-            var c = new Vector3(r.Sphere.X, r.Sphere.Y, r.Sphere.Z);
-            min = Vector3.Min(min, c - new Vector3(r.Sphere.W + 1));
-            max = Vector3.Max(max, c + new Vector3(r.Sphere.W + 1));
+            var s = span[i].Sphere;
+            xs[i] = s.X;
+            ys[i] = s.Y;
+            zs[i] = s.Z;
+            rs[i] = s.W;
+            (MinRadius, MaxRadius) = (Math.Min(MinRadius, s.W), Math.Max(MaxRadius, s.W));
+            var c = new Vector3(s.X, s.Y, s.Z);
+            min = Vector3.Min(min, c - new Vector3(s.W + 1));
+            max = Vector3.Max(max, c + new Vector3(s.W + 1));
         }
+
+        Spheres = new SphereSoA(xs, ys, zs, rs);
         (BoundMin, BoundMax, BoundsReady) = (min, max, true);
     }
 }

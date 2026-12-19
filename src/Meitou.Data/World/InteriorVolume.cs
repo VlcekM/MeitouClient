@@ -54,8 +54,10 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool MaskHoldsGround { get; init; }
 
     /// <summary>
-    /// A building with a mask mesh whose <c>interior</c> list draws nothing, so its rooms' floors, ramps and inner walls are parts of its shell (the
-    /// Ash Dome, the Ash Dome Ruin, the Ancient Factory; <b>Verified</b>, a scan of the install's merged records: the only three).
+    /// A building with an interior mask whose <c>interior</c> list draws nothing, so its rooms' floors, ramps and inner walls are parts of its shell:
+    /// with a mask mesh the Ash Dome, the Ash Dome Ruin and the Ancient Factory; with a mask of collision alone the Dome Ruin (the south hive's
+    /// Hive Throne), the Metal Warehouse, the Cannibal Shack, the Ancient Lab Ramp and gateways (<b>Verified</b>, a scan of the install's merged
+    /// records).
     /// </summary>
     public bool ShellHoldsRooms { get; init; }
 
@@ -577,7 +579,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             MaskMeshes = meshes,
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
-            ShellHoldsRooms = meshes.Count > 0 && !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
+            ShellHoldsRooms = !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
             Node = node,
             _maskCorners = [.. corners],
             _pieces = [.. pieces],

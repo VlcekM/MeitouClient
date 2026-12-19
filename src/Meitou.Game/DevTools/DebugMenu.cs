@@ -586,14 +586,20 @@ sealed class DebugMenu(GameHost host)
     /// The "Teleport on map" switch, level-triggered: on, every left click on the open Map tab sends the selected characters (else the lead) to the
     /// clicked spot, and the camera there, until it is switched off (the menu row, or the console's <c>tpmap</c>) or another world is shown (a save
     /// or a new game loaded, a server joined or left: <see cref="PlayerInterface.Reset"/>). The state is the interface's
-    /// (<see cref="WorldMap.MapPickSticky"/>); the map shows a hint with the last result while it is on.
+    /// (<see cref="WorldMap.MapPickSticky"/>); the map shows a hint with the last result while it is on. Switching it on is a cheat: a server's client
+    /// that is not an admin is refused, as <see cref="DebugApply"/> refuses it (<see cref="DebugFailed"/>); switching it off always works. Returns the
+    /// status line.
     /// </summary>
-    internal void SetMapTeleport(bool on)
+    internal string SetMapTeleport(bool on)
     {
+        DebugFailed = false;
+        if (on && !host.Session.MayCheat) return NotAdmin();
+
         if (on) host.Player.WorldMap.ArmMapPick(TeleportToMapPoint);
         else host.Player.WorldMap.DisarmMapPick();
         _mapTeleportNote = "";
         _debugStatus = on ? "map teleport on: close this menu, open the map, click a spot" : "map teleport off";
+        return _debugStatus;
     }
 
     /// <summary>
@@ -608,37 +614,46 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// Teleports the selected characters (else the lead) to the map point <paramref name="at"/> and centres the camera there, the result noted for
-    /// the map's hint.
+    /// the map's hint. A connection that may not cheat (<see cref="DebugApply"/>'s rule: an admin who logged out with the switch on) has the switch
+    /// switched off instead; then, and when there is nobody to send, nothing is sent and nothing reported.
     /// </summary>
     void TeleportToMapPoint(Vector3 at)
     {
-        var who = host.Player.AgentOrders.ControlOrderers();
-        string lead = "";
-        if (who.Count == 0)
+        if (!host.Session.MayCheat)
         {
-            // Nothing selected (a click in the world deselects): the switch still teleports, the lead.
-            if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is not { } first)
-            {
-                _mapTeleportNote = "no player character to teleport";
-                Note("Teleport on map: " + _mapTeleportNote);
-                return;
-            }
-            host.Session.Enqueue(new DebugTeleport([first.Id], at) { Tick = host.Session.CommandTick });
-            lead = $" (nothing selected: the lead, {first.Name})";
-            _debugStatus = _mapTeleportNote = $"teleported 1 to {at.X:0}, {at.Z:0}{lead}";
-            Note("Teleport on map: " + _mapTeleportNote);
+            host.Player.WorldMap.DisarmMapPick();
+            return;
         }
-        else
-        {
-            _debugStatus = DebugApplyNow(DebugRow.Teleport, "", at: at);
-            _mapTeleportNote = _debugStatus;
-            if (DebugFailed)
-            {
-                Note("Teleport on map: " + _mapTeleportNote);
-                return;
-            }
-        }
-        CentreCameraOn(at.X, at.Z);
+
+        bool sent = host.Player.AgentOrders.ControlOrderers().Count > 0 ? TeleportSelected(at) : TeleportLead(at);
+        if (sent) CentreCameraOn(at.X, at.Z);
+    }
+
+    /// <summary>
+    /// A map click with characters selected: <see cref="DebugApply"/>'s Teleport row to <paramref name="at"/>, the result noted for the map's hint;
+    /// whether it was sent.
+    /// </summary>
+    bool TeleportSelected(Vector3 at)
+    {
+        _debugStatus = _mapTeleportNote = DebugApplyNow(DebugRow.Teleport, "", at: at);
+        if (!DebugFailed) return true;
+
+        Note("Teleport on map: " + _mapTeleportNote);
+        return false;
+    }
+
+    /// <summary>
+    /// A map click with nothing selected (a click in the world deselects): the lead, the first player character, to <paramref name="at"/>, the
+    /// result noted for the map's hint; whether there was one to send.
+    /// </summary>
+    bool TeleportLead(Vector3 at)
+    {
+        if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is not { } lead) return false;
+
+        host.Session.Enqueue(new DebugTeleport([lead.Id], at) { Tick = host.Session.CommandTick });
+        _debugStatus = _mapTeleportNote = $"teleported 1 to {at.X:0}, {at.Z:0} (nothing selected: the lead, {lead.Name})";
+        Note("Teleport on map: " + _mapTeleportNote);
+        return true;
     }
 
     /// <summary>

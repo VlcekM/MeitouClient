@@ -2274,18 +2274,18 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         int body = FindRescue(world, i, taken);
         if (body < 0) note = BedRescueNote.NoBody;
         else if ((_beds ??= world.SystemOf<Locks.BedSystem>())?.WouldPutIn(world, i, body) == false) (body, note) = (-1, BedRescueNote.NoPutIn);
-        else if (RescueBed(world, i) is null) (body, note) = (-1, BedRescueNote.NoBed);
+        else if (RescueBed(world, i, body) is null) (body, note) = (-1, BedRescueNote.NoBed);
         return body;
     }
 
     /// <summary>
-    /// Goal 148's bed search for the rescuer in <paramref name="slot"/>: the carrier's (<see cref="Locks.BedSystem.FindForCarrier"/>), else, in a
-    /// world without a bed system, the plain one.
+    /// Goal 148's bed search for the rescuer in <paramref name="slot"/> carrying or about to rescue <paramref name="bodySlot"/>: the carrier's
+    /// (<see cref="Locks.BedSystem.FindForCarrier(World, int, int)"/>), else, in a world without a bed system, the plain one.
     /// </summary>
-    Locks.Fixture? RescueBed(World world, int slot) =>
+    Locks.Fixture? RescueBed(World world, int slot, int bodySlot) =>
         (_beds ??= world.SystemOf<Locks.BedSystem>()) is { } beds
-            ? beds.FindForCarrier(world, slot)
-            : world.Fixtures.FindBed(world, slot, Relations);
+            ? beds.FindForCarrier(world, slot, bodySlot)
+            : world.Fixtures.FindBedFor(world, slot, bodySlot, Relations);
 
     /// <summary>
     /// Whether anyone in the world is knocked out and alive (the rescue finder's first test), asked once per beat so a quiet world runs no finder.

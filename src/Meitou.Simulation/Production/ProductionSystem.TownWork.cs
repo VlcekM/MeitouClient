@@ -450,6 +450,7 @@ public sealed partial class ProductionSystem
         _townWorkSites.Remove(id);
         SiteSourcesChanged();
         world.Machines.Remove(id);
+        world.Furniture.Forget(id);
         _piecesDestroyed.Add(key);
 
         if (TownPieceOf(key) is { } found && IsPieceMachine(Data(found.Piece.RecordId))) _townWaiting.Add((found.House, found.Piece, found.Owner));

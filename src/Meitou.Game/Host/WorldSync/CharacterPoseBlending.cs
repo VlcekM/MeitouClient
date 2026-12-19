@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Characters;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Simulation;
+using Meitou.Simulation.Carriers;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Session;
 
@@ -119,12 +120,22 @@ static class CharacterPoseBlending
         c.Lean is { } lean ? lean * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw) : null;
 
     /// <summary>
+    /// Interpolates a character's display-only <see cref="CharacterSnapshot.DrawnPose"/> between ticks when present on both snapshots; snaps to
+    /// <paramref name="now"/> when entering the pose.
+    /// </summary>
+    internal static (Vector3 Position, Quaternion Rotation) MixDrawnPose(ModClipPose? before, in ModClipPose now, float alpha) =>
+        before is { } b
+            ? (Interp.Lerp(b.Position, now.Position, alpha), Quaternion.Slerp(b.Rotation, now.Rotation, alpha))
+            : (now.Position, now.Rotation);
+
+    /// <summary>
     /// Whether the character's place changed meaning between the two ticks: a whole ragdoll moves it to its root body the tick it starts and back
-    /// onto the ground the tick it gets up (docs/game/ragdolls.md "Per frame"), and its pose is placed there. Such a tick is drawn where it ends, not
-    /// between: from the last place, the body sank by its hip height into the ground for a frame (or hopped up as it rose).
+    /// onto the ground the tick it gets up (docs/game/ragdolls.md "Per frame"), and a <see cref="CharacterSnapshot.DrawnPose"/> moves its drawn root
+    /// when starting or ending. Such a tick is drawn where it ends, not interpolated between the two spaces.
     /// </summary>
     internal static bool Reanchored(CharacterSnapshot before, CharacterSnapshot now) =>
-        (before.Ragdoll is null) != (now.Ragdoll is null) || before.Ragdoll is { Weight: >= 1 } && now.Ragdoll is { Weight: < 1 };
+        (before.Ragdoll is null) != (now.Ragdoll is null) || before.Ragdoll is { Weight: >= 1 } && now.Ragdoll is { Weight: < 1 }
+        || (before.DrawnPose is null) != (now.DrawnPose is null);
 
     /// <summary>
     /// A ragdoll's bones between the last two ticks: rotations by nlerp, root positions and the get-up weight linearly; a bone only in the newer one

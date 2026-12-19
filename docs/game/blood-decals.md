@@ -72,9 +72,13 @@ unseen.
 
 ## Meitou
 
-The `blood` switch (Meitou, default) draws the nearest cells within `Decal Range` in groups of eight layers, up to 32.
+The `blood` switch (Meitou, default) draws the cells within `Decal Range` in groups of eight layers, up to 32: those in the camera's view first, then
+those nearest the camera target (off: the eight nearest the eye, as the game). Ranked by the eye alone, cells behind the camera took the layers of
+cells in front of it, and a big battle's blood ended at a cell edge in view.
 The layer budget is 64 MiB through 6 GiB, 128 MiB through 8 GiB and 256 MiB above, with eight layers as the minimum.
-Faithful and pressure limit the array to eight layers. The array is freed after 30 seconds with no near cells, or immediately
+Faithful and pressure limit the array to eight layers. A cell that gets a layer draws its decals at alpha min(alpha, life), as the game; Meitou's own redraws of a
+cell already drawn (a pool grown, the array resized) use the decal's alpha, since the game never redraws a kept cell: with the life there, those
+redraws erased the cell's expired decals and the blood stopped at the cell's edge while its neighbour kept its half. The array is freed after 30 seconds with no near cells, or immediately
 under pressure. Undrawn cells still age. Engine choices: the blood is mixed into the terrain colour shader's
 albedo before lighting (our terrain is forward-lit, no second pass); the cells are a texture array
 read by cell index. Marks more than 20 units above the ground are dropped (upper floors). A pool's

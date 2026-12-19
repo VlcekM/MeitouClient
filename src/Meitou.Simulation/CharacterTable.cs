@@ -1949,6 +1949,30 @@ public sealed class CharacterCold
     public string? OperateClip { get; set; }
 
     /// <summary>
+    /// The tick <see cref="OperateClip"/> started playing at on registered shared furniture (shared across everyone using that piece, so their
+    /// clips stay in step; null for unregistered furniture); derived, not hashed or saved.
+    /// </summary>
+    public long? OperateClipStart { get; set; }
+
+    /// <summary>
+    /// The tick an operator at a registered multi-user machine or training dummy started waiting for coworkers (<c>FurnitureUse.MinUsers</c> or an
+    /// <see cref="Production.IFurniturePolicy"/>); null while not waiting. Derived, not hashed or saved.
+    /// </summary>
+    public long? CoworkersSince { get; set; }
+
+    /// <summary>
+    /// The HUD goal line shown while <see cref="CoworkersSince"/> is set (<see cref="Production.ProductionSystem.WaitingForCoworkers"/> or a
+    /// policy override); derived, not hashed or saved.
+    /// </summary>
+    internal string? WaitGoal { get; set; }
+
+    /// <summary>
+    /// Whether the current operate walk sent its goal through <see cref="Production.ProductionSystem"/> (cleared on stop or task change so a stale
+    /// <see cref="CharacterHot.Goal"/> from an earlier walk never counts as arriving at a registered work spot); derived, not hashed or saved.
+    /// </summary>
+    internal bool OperateWalkSent { get; set; }
+
+    /// <summary>
     /// The clips of the cage it is held in (<see cref="Locks.Fixture.Clips"/>), set when it is caged; read only while <see cref="InSomething"/> is
     /// imprisoned. Derived, not hashed.
     /// </summary>

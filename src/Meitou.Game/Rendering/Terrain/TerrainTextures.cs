@@ -74,7 +74,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// windows, the ground colour and the world colour (null until made, or when they could not be). Near layer arrays live on <see cref="_tiers"/>.
     /// </summary>
     TerrainTexture? _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture, _blendTexture,
-        _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture;
+        _overlayTexture, _colourTexture, _groundTexture, _giGroundTexture, _worldColourTexture;
 
     /// <summary>
     /// How soft each ground texture is, for the marks feet and bodies leave (the ground trails).
@@ -313,9 +313,10 @@ public sealed unsafe class TerrainTextures : IDisposable
         internal RgbaImage? Blend;
 
         /// <summary>
-        /// The ground colour baked from the blend map, and the world colour map box-filtered from the colour tiles.
+        /// The ground colour baked from the blend map, its colour-map-tinted copy for GI bounces, and the world colour map box-filtered from the
+        /// colour tiles.
         /// </summary>
-        internal byte[]? Ground, WorldColour;
+        internal byte[]? Ground, GiGround, WorldColour;
 
         /// <summary>
         /// The world colour map's side.
@@ -340,6 +341,7 @@ public sealed unsafe class TerrainTextures : IDisposable
         {
             Blend = null;
             Ground = null;
+            GiGround = null;
             WorldColour = null;
             BiomeMap = null;
             All = null!;
@@ -360,7 +362,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             tier.Normal?.Dispose();
         }
         foreach (var t in new[] { _diffuseFar, _normalFar, _heightArray, _reliefTexture, _paramTexture, _cellTexture,
-            _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _worldColourTexture, _fieldTexture })
+            _blendTexture, _overlayTexture, _colourTexture, _groundTexture, _giGroundTexture, _worldColourTexture, _fieldTexture })
             t?.Dispose();
         foreach (var m in _mapStandbys)
         {
@@ -697,6 +699,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     bool _initialTrimPending;
 
     /// <summary>
+    /// Reusable per-frame biome distance maps for <see cref="GatherBiomes"/> so <see cref="UpdateBiomes"/> allocates nothing on the hot path.
+    /// </summary>
+    readonly Dictionary<int, double> _gatherNearest = [], _gatherFrontNearest = [], _gatherKeptNear = [];
+
+    /// <summary>
+    /// Reusable cell-table upload buffer for <see cref="UploadCells"/>.
+    /// </summary>
+    byte[]? _cellsBuf;
+
+    /// <summary>
     /// One size tier of the near layer arrays (e.g. 2048², 4096² or 8192²) with its own slot pool, GPU arrays, growth/shrink state and in-flight count.
     /// </summary>
     sealed class NearTier
@@ -799,6 +811,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         public float Steep;
 
         /// <summary>
+        /// Its normal map is authored the other way round from the game's frame (<see cref="NormalFrame"/>), known once its far layers are decoded.
+        /// </summary>
+        public bool MirrorRed;
+
+        /// <summary>
         /// The last frame and <see cref="UpdateBiomes"/> stamp it was within its near range.
         /// </summary>
         public long Used;
@@ -839,7 +856,7 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// <summary>
     /// A pair's layers decoded for a specific <paramref name="NearTier"/> (null: far arrays, with its height).
     /// </summary>
-    sealed record Decoded(Pair Pair, NearTier? NearTier, byte[][]? Diffuse, byte[][]? Normal, byte[][]? Height, float Steep = 0);
+    sealed record Decoded(Pair Pair, NearTier? NearTier, byte[][]? Diffuse, byte[][]? Normal, byte[][]? Height, float Steep = 0, bool MirrorRed = false);
 
     /// <summary>
     /// There are biomes to draw (set once the arrays are made).
@@ -1007,7 +1024,8 @@ public sealed unsafe class TerrainTextures : IDisposable
         _stamp++;
         _needed.Clear();
         var (nearest, frontNearest, keptNear) = GatherBiomes(eye, materialDistance, ahead, kept);
-        _needed.AddRange(nearest.OrderBy(p => p.Value).Select(p => p.Key));
+        foreach (int b in nearest.Keys) _needed.Add(b);
+        _needed.Sort((a, b) => nearest[a] == nearest[b] ? a.CompareTo(b) : nearest[a].CompareTo(nearest[b]));
 
         Span<int> limits = stackalloc int[_tiers.Length];
         Span<int> demand = stackalloc int[_tiers.Length];
@@ -1045,15 +1063,18 @@ public sealed unsafe class TerrainTextures : IDisposable
     {
         double cs = _info.CellSize, half = WorldLayout.HalfWorldSize;
         double radius = materialDistance + cs / 2;
-        var nearest = new Dictionary<int, double>();
-        var frontNearest = new Dictionary<int, double>();
+        var nearest = _gatherNearest;
+        var frontNearest = _gatherFrontNearest;
+        var keptNear = _gatherKeptNear;
+        nearest.Clear();
+        frontNearest.Clear();
+        keptNear.Clear();
         foreach (int b in _pinned)
         {
             nearest[b] = -1;   // the texture field's biomes first, wherever the eye is
             frontNearest[b] = -1;
         }
         // During a flight the arrival's cells come first: the eye's (the flight path) count as farther than any of them.
-        var keptNear = new Dictionary<int, double>();   // the kept points' own distances (without their lead), for the near slots
         Vector2 fwd = EyeForward;
         bool hasFwd = fwd.LengthSquared() > 0.25f;
         if (hasFwd) fwd = Vector2.Normalize(fwd);
@@ -1288,12 +1309,13 @@ public sealed unsafe class TerrainTextures : IDisposable
                 var n = nearTier is not null
                     ? LoadNearNormal(_assets, pair.Normal, size, local)
                     : LoadFarNormal(_assets, pair.Normal, farSourceSize, size, local);
+                bool mirror = nearTier is null && LoadNormalFrame(_assets, pair.Normal);
                 float steep = 0;
                 var h = nearTier is null && HeightWanted
                     ? LoadHeight(_assets, pair.Normal, HeightSize, _softness.Relief(pair.Diffuse), out steep)
                     : null;
                 foreach (var m in local) _problems.Enqueue(m);
-                result = new Decoded(pair, nearTier, d, n, h, steep);
+                result = new Decoded(pair, nearTier, d, n, h, steep, mirror);
             }
             catch (Exception e)
             {
@@ -1332,7 +1354,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             return;
         }
 
-        if (tier is null) pair.Steep = d.Height is null ? 0 : d.Steep;
+        if (tier is null) (pair.Steep, pair.MirrorRed) = (d.Height is null ? 0 : d.Steep, d.MirrorRed);
         QueueLayers(tier, slot, d.Diffuse, d.Normal, uploads);
         if (tier is null && _heightArray is not null && d.Height is not null)
         {
@@ -1930,7 +1952,7 @@ public sealed unsafe class TerrainTextures : IDisposable
 
     /// <summary>
     /// A biome becomes resident once all its texture pairs are in the far arrays: its parameter row is written then (texels 0 and 1 the far
-    /// indices, 1's W the relief factor GroundRelief.BiomeFactor, 13 and 14 the encoded near tier/slots, -1 for none).
+    /// indices, 1's W the relief factor GroundRelief.BiomeFactor, 12's Z the mask of its pairs whose normal map is mirrored (<see cref="MirrorMask"/>), 13 and 14 the encoded near tier/slots, -1 for none).
     /// </summary>
     void Refresh(int b)
     {
@@ -1952,7 +1974,7 @@ public sealed unsafe class TerrainTextures : IDisposable
             new(bt.GroundColour, bt.FadeDistance > 0 ? 1 / bt.FadeDistance : 0),
             new(k, bt.DistortAmplitude * 0.01f, 0, 0),
             new(bt.Absorbance[0], bt.Absorbance[1], bt.Absorbance[2], bt.Absorbance[3]),   // base, slope, cliff, grass
-            new(bt.Absorbance[4], bt.Absorbance[5], 0, 0),                                 // dirt, road
+            new(bt.Absorbance[4], bt.Absorbance[5], MirrorMask(s.Pairs), 0),              // dirt, road, the mirrored normal maps
             new(n[0], n[1], n[2], n[3]),
             new(n[4], n[5], 0, 0),
         ];
@@ -1962,28 +1984,38 @@ public sealed unsafe class TerrainTextures : IDisposable
     }
 
     /// <summary>
+    /// Bit k set when the pair k (the row's order: base, slope, cliff, grass, dirt, road) has a mirrored normal map (<see cref="NormalFrame"/>).
+    /// </summary>
+    static float MirrorMask(IReadOnlyList<Pair> pairs)
+    {
+        int mask = 0;
+        for (int k = 0; k < pairs.Count; k++)
+            if (pairs[k].MirrorRed) mask |= 1 << k;
+        return mask;
+    }
+
+    /// <summary>
     /// A resident biome's near slots (texels 13 and 14 of its row) after one of its pairs got or lost one.
     /// </summary>
     void WriteNear(int b)
     {
         var s = _state[b];
         if (!s.Resident) return;
-        var n = s.Pairs.Select(EncodeNearSlot).ToArray();
-        WriteRow(b, 13, [new(n[0], n[1], n[2], n[3]), new(n[4], n[5], 0, 0)]);
+
+        Span<Vector4> rows = stackalloc Vector4[2];
+        rows[0] = new(EncodeNearSlot(s.Pairs[0]), EncodeNearSlot(s.Pairs[1]), EncodeNearSlot(s.Pairs[2]), EncodeNearSlot(s.Pairs[3]));
+        rows[1] = new(EncodeNearSlot(s.Pairs[4]), EncodeNearSlot(s.Pairs[5]), 0, 0);
+        WriteRow(b, 13, rows);
     }
 
     /// <summary>
     /// Writes <paramref name="values"/> into biome <paramref name="b"/>'s parameter row from texel <paramref name="texel"/>.
     /// </summary>
-    void WriteRow(int b, int texel, Vector4[] values)
+    void WriteRow(int b, int texel, ReadOnlySpan<Vector4> values)
     {
         MaterialVersion++;
-        var data = new float[values.Length * 4];
-        for (int i = 0; i < values.Length; i++)
-            (data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]) = (values[i].X, values[i].Y, values[i].Z, values[i].W);
         using var batch = Gpu.Uploads.Begin();
-        batch.Write(_paramTexture!.Texture, 0, 0, Rect(texel, b, values.Length, 1),
-            System.Runtime.InteropServices.MemoryMarshal.AsBytes(data.AsSpan()));
+        batch.Write(_paramTexture!.Texture, 0, 0, Rect(texel, b, values.Length, 1), MemoryMarshal.AsBytes(values));
     }
 
     /// <summary>
@@ -1992,7 +2024,8 @@ public sealed unsafe class TerrainTextures : IDisposable
     void UploadCells()
     {
         _cellsDirty = false;
-        var cells = new byte[CellsX * 2 * CellsZ * 4];
+        int len = CellsX * 2 * CellsZ * 4;
+        var cells = _cellsBuf is { Length: int n } && n == len ? _cellsBuf : _cellsBuf = new byte[len];
         Array.Fill(cells, Unused);
         for (int cz = 0; cz < CellsZ; cz++)
             for (int cx = 0; cx < CellsX; cx++)
@@ -2025,12 +2058,16 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// The bytes of a pair of block-compressed arrays (<paramref name="blockPair"/> bytes for a block of each) of <paramref name="slots"/> layers
     /// of <paramref name="size"/>² with <paramref name="levels"/> levels.
     /// </summary>
-    static long Bytes(int size, int levels, int slots, int blockPair) =>
-        Enumerable.Range(0, levels).Sum(l =>
+    static long Bytes(int size, int levels, int slots, int blockPair)
+    {
+        long sum = 0;
+        for (int l = 0; l < levels; l++)
         {
             long s = Math.Max(size >> l, 1);
-            return (s + 3) / 4 * ((s + 3) / 4) * blockPair;
-        }) * Math.Max(slots, 1);
+            sum += (s + 3) / 4 * ((s + 3) / 4) * blockPair;
+        }
+        return sum * Math.Max(slots, 1);
+    }
 
     #endregion
 
@@ -2479,6 +2516,31 @@ public sealed unsafe class TerrainTextures : IDisposable
             : DecodeNearNormal(assets, name, nearSize, shift, problems);
         if (cacheFile is not null) WriteNormalCache(cacheFile, levels);
         return levels;
+    }
+
+    /// <summary>
+    /// True when the normal map <paramref name="name"/> is authored the other way round from the game's frame (<see cref="NormalFrame.IsMirrored"/>,
+    /// read from its levels of <see cref="NormalFrame.WholeSize"/>² and <see cref="NormalFrame.LocalSize"/>²). The verdict is kept in a one-byte
+    /// cache file of its own, so a map is read for it once; false for a layer without a file.
+    /// </summary>
+    static bool LoadNormalFrame(AssetLocator assets, string? name)
+    {
+        string? cacheFile = NormalCachePath(assets, name, "frame1");
+        try
+        {
+            if (cacheFile is not null && File.Exists(cacheFile) && File.ReadAllBytes(cacheFile) is { Length: 1 } cached) return cached[0] == 1;
+
+            if (ReadImage(assets, name, NormalFrame.WholeSize) is not { } whole || ReadImage(assets, name, NormalFrame.LocalSize) is not { } local)
+                return false;
+
+            bool mirrored = NormalFrame.IsMirrored(Resize(whole, NormalFrame.WholeSize), Resize(local, NormalFrame.LocalSize));
+            if (cacheFile is not null) File.WriteAllBytes(cacheFile, [mirrored ? (byte)1 : (byte)0]);
+            return mirrored;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -3006,13 +3068,17 @@ public sealed unsafe class TerrainTextures : IDisposable
     /// The height levels of a layer for <see cref="GroundRelief"/>, R8 with mips: its normal map decoded at <paramref name="size"/>² and integrated
     /// (<see cref="NormalHeight.FromNormals"/>, in the frame the game lights it in), and <paramref name="steep"/> 1 / (side × the height's
     /// steepness): the depth, as a fraction of the tile, that gives a root-mean-square slope of 1. Null for a normal map that is missing or cannot be
-    /// read (the layer stays flat). <paramref name="relief"/>: the share of its depth the layer keeps (<see cref="GroundSoftness.Relief"/>).
+    /// read (the layer stays flat). <paramref name="relief"/>: the share of its depth the layer keeps (<see cref="GroundSoftness.Relief"/>). A map found
+    /// mirrored (<see cref="LoadNormalFrame"/>) is integrated with its red turned round, the surface it is authored as, which is how
+    /// <see cref="NormalFrame.Fix"/> (the default) lights it.
     /// </summary>
     static byte[][]? LoadHeight(AssetLocator assets, string? normalName, int size, float relief, out float steep)
     {
         steep = 0;
         if (ReadImage(assets, normalName, size) is not { } normals) return null;
-        var height = NormalHeight.FromNormals(Resize(normals, size), size, out float steepness, GroundRelief.Tilt);
+
+        bool mirrored = LoadNormalFrame(assets, normalName);
+        var height = NormalHeight.FromNormals(Resize(normals, size), size, out float steepness, GroundRelief.Tilt, mirrored);
         // The table's share of the depth (GroundSoftness.Relief: 1 unless a line gives the texture another), through the depth rule's power.
         steep = steepness > 0 && relief > 0 ? MathF.Pow(relief, 1 / MathF.Max(GroundRelief.ScaleFollow, 0.05f)) / (size * steepness) : 0;
         var levels = new byte[(int)Math.Log2(size) + 1][];
@@ -3673,6 +3739,8 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (s.Ground is { } ground && s.Blend is { } blend)
         {
             _groundTexture = Rgba8(blend.Width, blend.Height, ground, mipmaps: true, "terrain ground colour");
+            if (s.GiGround is { } giGround)
+                _giGroundTexture = Rgba8(blend.Width, blend.Height, giGround, mipmaps: true, "terrain gi ground colour");
             HasGround = true;
         }
         if (s.WorldColour is { } colour)
@@ -3700,12 +3768,36 @@ public sealed unsafe class TerrainTextures : IDisposable
         if (cache is not null && ReadWorldColour(cache, colourSize * colourSize * 4) is { } cached)
         {
             (s.WorldColour, s.WorldColourSize) = (cached, colourSize);
+            s.GiGround = TintGround(s.Ground, blend.Width, blend.Height, cached, colourSize);
             return;
         }
 
         var colour = ShrinkColourTiles(tiles, colourSize);
         (s.WorldColour, s.WorldColourSize) = (colour, colourSize);
+        s.GiGround = TintGround(s.Ground, blend.Width, blend.Height, colour, colourSize);
         if (cache is not null) WriteWorldColour(cache, colour);
+    }
+
+    /// <summary>
+    /// Tints the whole-world ground map by <paramref name="worldColour"/> × 1.2 (matching <c>TerrainShaders</c>'s far terrain albedo) so GI terrain
+    /// bounces carry the real sand, clay and foliage tints rather than the untinted biome base.
+    /// </summary>
+    static byte[] TintGround(byte[] ground, int width, int height, byte[] worldColour, int colourSize)
+    {
+        var tinted = new byte[ground.Length];
+        for (int y = 0; y < height; y++)
+        {
+            int cy = Math.Clamp((int)((y + 0.5f) * colourSize / height), 0, colourSize - 1);
+            for (int x = 0; x < width; x++)
+            {
+                int cx = Math.Clamp((int)((x + 0.5f) * colourSize / width), 0, colourSize - 1);
+                int gi = (y * width + x) * 4, ci = (cy * colourSize + cx) * 4;
+                for (int k = 0; k < 3; k++)
+                    tinted[gi + k] = (byte)Math.Clamp((int)(ground[gi + k] * (worldColour[ci + k] * (1.2f / 255f)) + 0.5f), 0, 255);
+                tinted[gi + 3] = 255;
+            }
+        }
+        return tinted;
     }
 
     /// <summary>
@@ -3833,6 +3925,11 @@ public sealed unsafe class TerrainTextures : IDisposable
         TerrainTexture? DiffuseHigh, TerrainTexture? NormalHigh, TerrainTexture? Params, TerrainTexture? Cells, TerrainTexture? BlendMap,
         TerrainTexture? Overlay, TerrainTexture? Colour, TerrainTexture? Ground, TerrainTexture? WorldColour, TerrainTexture? Height,
         TerrainTexture? Relief, TerrainTexture? Field, TerrainTexture? DiffuseFar, TerrainTexture? NormalFar, float FarLod);
+
+    /// <summary>
+    /// The whole-world ground colour tinted by the world colour map for GI bounces (falls back to <see cref="_groundTexture"/>).
+    /// </summary>
+    internal TerrainTexture? GiGround => _giGroundTexture ?? _groundTexture;
 
     /// <summary>
     /// The current textures, with the tier-independent far-array level threshold.

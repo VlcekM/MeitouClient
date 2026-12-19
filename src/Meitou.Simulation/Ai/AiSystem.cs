@@ -814,12 +814,21 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         : cold.Ai is { Goal: { } goal } && Holds(n, cold) ? GoalText(goal) : null;
 
     /// <summary>
-    /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else the name a mod registered
-    /// (<c>ModContext.AddJobType</c>, in <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of
-    /// the operating it runs (<see cref="OperateRowText"/>); null for the rest.
+    /// The HUD's Goal text with the code mods' jobs: <see cref="ActivityText(in CharacterHot, CharacterCold, long)"/>, else waiting for coworkers at a
+    /// registered multi-user piece (<see cref="CoworkersText"/>), else the name a mod registered (<c>ModContext.AddJobType</c>, in
+    /// <paramref name="modJobs"/>) for the mod job the character runs (<see cref="ModJobText"/>), else the row of the operating it runs
+    /// (<see cref="OperateRowText"/>); null for the rest.
     /// </summary>
     internal static string? ActivityText(in CharacterHot n, CharacterCold cold, long tick, IReadOnlyDictionary<TaskType, string>? modJobs) =>
-        ActivityText(n, cold, tick) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+        ActivityText(n, cold, tick) ?? CoworkersText(n, cold) ?? ModJobText(cold, modJobs) ?? OperateRowText(n, cold);
+
+    /// <summary>
+    /// The HUD's Goal text while an operator waits at a registered multi-user machine or training dummy for coworkers to arrive; null otherwise.
+    /// </summary>
+    static string? CoworkersText(in CharacterHot n, CharacterCold cold) =>
+        n.Task == (byte)CharacterTask.Operate && cold.CoworkersSince is not null
+            ? cold.WaitGoal ?? Production.ProductionSystem.WaitingForCoworkers
+            : null;
 
     /// <summary>
     /// The TaskData text of the order or job row a character on the operate task runs (the original's goal is that row, AI <c>+0x1c0</c>,
@@ -4077,13 +4086,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
             var here = new Vector2(n.Position.X, n.Position.Z);
             bool Near(Locks.Fixture f) => Vector2.DistanceSquared(here, Flat(f.Position)) <= BedReach * BedReach;
-            if (!Locks.FixtureRegistry.IsFree(table, bed) || !Near(bed))
+            if (!Locks.FixtureRegistry.IsFree(table, bed) || !Locks.FixtureRegistry.CanUseBed(world, s, bed) || !Near(bed))
             {
                 Locks.Fixture? best = null;
                 float bestD = float.MaxValue;
                 foreach (var f in world.Fixtures.OfBuilding(bed.Building))
                 {
-                    if (f.Kind != Locks.FixtureKind.Bed || !Locks.FixtureRegistry.IsFree(table, f) || !Near(f)) continue;
+                    if (f.Kind != Locks.FixtureKind.Bed || !Locks.FixtureRegistry.IsFree(table, f) || !Locks.FixtureRegistry.CanUseBed(world, s, f)
+                        || !Near(f))
+                        continue;
                     float d = Vector2.DistanceSquared(here, Flat(f.Position));
                     if (d < bestD) (best, bestD) = (f, d);
                 }

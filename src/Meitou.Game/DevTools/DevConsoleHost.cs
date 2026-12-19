@@ -832,7 +832,13 @@ sealed class DevConsoleHost(GameHost host)
                     return;
             }
         }
-        host.DebugMenu.SetMapTeleport(on);
+        string status = host.DebugMenu.SetMapTeleport(on);
+        if (host.DebugMenu.DebugFailed)
+        {
+            con.Error(status);
+            return;
+        }
+
         con.Print(on ? "map teleport on: open the map and click a spot" : "map teleport off");
     }
 

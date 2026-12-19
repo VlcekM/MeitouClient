@@ -20,9 +20,10 @@ static class PrewarmCone
     internal const float CloseBubble = 80f;
 
     /// <summary>
-    /// Cosine of the 5° yaw rotation threshold that triggers an immediate off-camera pre-warm rescan.
+    /// Cosine of the 15° yaw rotation threshold that triggers an immediate off-camera pre-warm rescan (leaves 40°+ invisible wing inside the 201°
+    /// pre-warm cone while cutting turn-time rescan frequency 3×).
     /// </summary>
-    internal const float TurnRescanCos = 0.996f;
+    internal const float TurnRescanCos = 0.966f;
 
     /// <summary>
     /// Whether <paramref name="forward"/> is a known facing (the renderers' <c>EyeForward</c> is zero until the camera has one).
@@ -48,7 +49,7 @@ static class PrewarmCone
     }
 
     /// <summary>
-    /// Whether <paramref name="current"/> rotated past <see cref="TurnRescanCos"/> relative to <paramref name="previous"/> (5°), signalling an
+    /// Whether <paramref name="current"/> rotated past <see cref="TurnRescanCos"/> relative to <paramref name="previous"/> (15°), signalling an
     /// immediate off-camera pre-warm rescan.
     /// </summary>
     internal static bool TurnedPastRescan(Vector2 current, Vector2 previous) =>

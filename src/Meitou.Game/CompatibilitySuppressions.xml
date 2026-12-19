@@ -5,4 +5,36 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>F:Meitou.Game.Rendering.Foliage.GrassPatchRow.Frequency</Target>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Post.PostOptions.GtaoAlbedo</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Post.PostProcess.IndoorExposureFloor</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Post.PostProcess.IndoorExposureMaxGain</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:Meitou.Game.Rendering.Post.PostProcess.IndoorExposureScale</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Game.Rendering.Post.PostProcess.get_IndoorExposure</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Game.Rendering.Post.PostProcess.get_IndoorExposureMin</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Game.Rendering.Post.PostProcess.set_IndoorExposure(System.Single)</Target>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Game.Rendering.Post.PostProcess.set_IndoorExposureMin(System.Single)</Target>
+  </Suppression>
 </Suppressions>

@@ -132,6 +132,10 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Water beads", false, false, true, High: true),
         new("Rain drops and puddles", false, false, true, High: true),
 
+        // The terrain-object blend (docs/render-objects.md "Terrain-object blend"): GPU +0.9 ms at the Hub and +0.5 ms in Heft's rocks (RTX 3060
+        // Laptop, 1080p, switched in one session), the objects' band pass and the ground side pass. On from High.
+        new("Ground blend", false, false, true, High: true),
+
         // The contact shadows: 0.4-0.8 ms at High (same machine). From Ultra, where they act only without the traced sun (it replaces them).
         new("Contact shadows", false, false, true, High: false),
 
@@ -208,11 +212,18 @@ sealed class QualityTiers(SettingsMenu menu)
         WorldFrame.NearTreeFadeDistanceSlider,
         .. SwitchKeys("Gear sway", "Full-body IK", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
             "Item icons", "Portrait and editor sun", "Character editor bar",
-            "Physical water shading", "Clouds in water reflections", "Water algae and scum"),
+            "Physical water shading", "Clouds in water reflections", "Water algae and scum",
+            "PBR highlights", "Linear lighting", "Fires by day", "Light through grass", "Volumetric haze"),
 
-        // The sky's or the ground's art, not cost.
-        SettingsMenu.SwitchKey("High Altitude Clouds"), WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider,
-        WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
+        // The sky's or the ground's art, not cost (the ground normal maps: within 0.02 ms of the terrain pass, RTX 3060 Laptop, Heft's dunes).
+        .. SwitchKeys("High Altitude Clouds", "Ground normal maps"),
+        WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider, WorldFrame.GroundParallaxDepthSlider, .. WorldFrame.HighCloudSliders,
+
+        // The sun's look: a wider disc costs nothing.
+        WorldFrame.SunSizeSlider,
+
+        // The bounced light's look: scales on the GI rays' hits, no cost.
+        WorldFrame.GiBounceIntensitySlider, WorldFrame.GiBounceSaturationSlider,
 
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),

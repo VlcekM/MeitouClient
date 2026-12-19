@@ -216,10 +216,11 @@ sealed class HomeBedClaims
     static bool IsHomeBed(Fixture f) => f.Kind == FixtureKind.Bed && f.Bed.Function != TownBuildings.SkeletonBedFunction;
 
     /// <summary>
-    /// Whether the bed filters (<see cref="IBedFilter"/>) let the sleeper in <paramref name="slot"/> take the home bed <paramref name="bed"/>, which
-    /// the game takes; true without a filter.
+    /// Whether the bed filters (<see cref="IBedFilter"/>) and shared furniture rules (<see cref="FixtureRegistry.CanUseBed"/>) let the sleeper in
+    /// <paramref name="slot"/> take the home bed <paramref name="bed"/>, which the game takes; true without a filter or furniture rule.
     /// </summary>
-    static bool Allows(World world, int slot, Fixture bed) => world.BedFilters.Pass(world, slot, bed, true);
+    static bool Allows(World world, int slot, Fixture bed) =>
+        world.BedFilters.Pass(world, slot, bed, true) && FixtureRegistry.CanUseBed(world, slot, bed);
 
     /// <summary>
     /// Whether the bed is free, or the character in <paramref name="slot"/> lies in it.

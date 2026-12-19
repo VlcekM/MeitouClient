@@ -1007,7 +1007,11 @@ static class CharacterShaders
             }
             if (!icon) colour += albedo * eyeGlow;   // glowing eyes, after the light as in the game's lighting pass; its icons (rtticons.hlsl) have none
             // A presentation fill (CharacterRenderer.Fill, 0 in play): ambient light, stronger towards the silhouette as a back light rims it.
-            if (view.fogDistance > 0.0) colour += albedo * pc.fill.rgb * (1.0 + 2.0 * pow(1.0 - max(dot(n, v), 0.0), 3.0));
+            if (view.fogDistance > 0.0 && dot(pc.fill.rgb, pc.fill.rgb) > 0.0)
+            {
+                float fillRim = 1.0 - max(dot(n, v), 0.0);
+                colour += albedo * pc.fill.rgb * (1.0 + 2.0 * fillRim * fillRim * fillRim);
+            }
             if (view.fogDistance > 0.0) colour = atmoApply(colour, view.eye, vWorld);
             fragColour = vec4(colour, (pc.seeThrough == 2u ? opacity : 1.0) * surfaceAlpha);
         }

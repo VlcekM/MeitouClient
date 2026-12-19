@@ -266,6 +266,7 @@ public sealed partial class World : IDisposable
         _projectiles = this._systems.OfType<IProjectileSource>().FirstOrDefault();
         _trades = this._systems.OfType<Trading.ITradeSource>().FirstOrDefault();
         _production = this._systems.OfType<Production.ProductionSystem>().FirstOrDefault();
+        if (_production is not null) Furniture.Configure(_production.Database, _production.Furniture);
         Maps.Biomes = this._systems.OfType<Population.PopulationSystem>().FirstOrDefault()?.Data.Biomes;
         PvpZone = settings.Server is { } server ? Factions.PvpZone.Resolve(server.PvpZone, Maps.Biomes) : null;
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
@@ -281,7 +282,7 @@ public sealed partial class World : IDisposable
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
             GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers, SpawnCustomizers, IdleSeats,
-            CoalitionObservers, WarObservers,
+            CoalitionObservers, WarObservers, Furniture,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -1073,6 +1074,11 @@ public sealed partial class World : IDisposable
     /// Autonomous furniture permissions and explicit seating reservations.
     /// </summary>
     internal Ai.IdleSeatPolicy IdleSeats { get; } = new();
+    /// <summary>
+    /// Code mods' shared furniture rules, composable policies (<see cref="Production.IFurniturePolicy"/>), and unified node reservations across
+    /// machines, training dummies, seats, and beds.
+    /// </summary>
+    public Production.FurnitureRegistry Furniture { get; } = new();
     /// <summary>
     /// The camera the host last passed (<see cref="CameraViewCommand"/>); null: none, nothing is tested against a screen.
     /// </summary>

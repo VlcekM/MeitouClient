@@ -476,6 +476,7 @@ static partial class WorldFrame
         GroundParallaxDepthSlider = "Ground parallax depth (% of relief depth)",
         BloodDrawsSlider = "Blood decals drawn",
         ShadowFilterSlider = "Shadow filter 0-2 (Meitou; 0 low-end)",
+        SunSizeSlider = "Sun size x",
         HazeStrengthSlider = "Haze strength (1 = game)",
         PlanetshineStrengthSlider = "Planetshine strength (x physical)",
         CloudHeightSlider = "Cloud height (Meitou)",
@@ -498,7 +499,9 @@ static partial class WorldFrame
         AdaptiveExposureSlider = "Adaptive exposure strength (max x)",
         ShaftStrengthSlider = "Light shafts strength",
         ShaftAirSlider = "Light shafts air (0 = none)",
-        ShaftAirDawnSlider = "Light shafts air at dawn and dusk (x)";
+        ShaftAirDawnSlider = "Light shafts air at dawn and dusk (x)",
+        GiBounceIntensitySlider = "GI bounce intensity (1 = physical)",
+        GiBounceSaturationSlider = "GI bounce saturation (1 = surface colour)";
 
     /// <summary>
     /// The Tab panel switches that are not Faithful / Meitou ones (saved as <c>Meitou: &lt;label&gt;</c> like those).
@@ -585,7 +588,8 @@ static partial class WorldFrame
     /// </summary>
     internal static IReadOnlyList<Enhancement> LiveSwitches(WorldOptions o, Func<WorldGpu?> gpu, Func<WorldCamera?> camera,
         Func<WorldRenderOptions?> render) =>
-        Enhancements.Create(o.Post, () => gpu()?.Sky.MeitouHaze ?? o.MeitouHaze, v => { o.MeitouHaze = v; if (gpu() is { } g) g.Sky.MeitouHaze = v; },
+    [
+        .. Enhancements.Create(o.Post, () => gpu()?.Sky.MeitouHaze ?? o.MeitouHaze, v => { o.MeitouHaze = v; if (gpu() is { } g) g.Sky.MeitouHaze = v; },
             () => gpu()?.Shadow?.Meitou ?? o.MeitouShadows, v =>
             {
                 // The shadow distance follows the mode's default unless the Tab slider moved it.
@@ -631,7 +635,9 @@ static partial class WorldFrame
             () => gpu()?.Decals?.Surfaces ?? o.MeitouBloodSurfaces, v => { o.MeitouBloodSurfaces = v; if (gpu()?.Decals is { } d) d.Surfaces = v; },
             () => o.MeitouTracers, v => o.MeitouTracers = v,
             () => gpu()?.Characters?.Chars2 ?? o.Chars2, v => { o.Chars2 = v; if (gpu()?.Characters is { } c) c.Chars2 = v; },
-            () => o.MeitouFootprints, v => o.MeitouFootprints = v);
+            () => o.MeitouFootprints, v => o.MeitouFootprints = v),
+        .. Enhancements.HazeSwitches(() => gpu()?.Sky.VolumetricHaze ?? o.VolumetricHaze, v => { o.VolumetricHaze = v; if (gpu() is { } g) g.Sky.VolumetricHaze = v; }),
+    ];
 
     /// <summary>
     /// The Tab settings panel over <paramref name="g"/>'s renderers: the sliders (the viewer's clock, window and the render settings), the Faithful /
@@ -1035,6 +1041,9 @@ static partial class WorldFrame
             v => shadow.Settings = shadow.Settings with { MapSize = KenshiShadows.MapSize((int)MathF.Round(v)) }, "0",
             Text: v => KenshiShadows.MapSize((int)MathF.Round(v)).ToString(CultureInfo.InvariantCulture) + "²"));
 
+        // The traced sun's disc (docs/render-shadows.md "Traced sun shadows"), whatever the shadow technique: the row shows with the traced sun.
+        sliders.Add(new Slider(SunSizeSlider, 1, 8, () => Gi.TracedSunPass.SunSize, v => Gi.TracedSunPass.SunSize = MathF.Round(v * 10) / 10, "0.0"));
+
         if (!shadow.Meitou) return;
         sliders.Add(new Slider(ShadowFilterSlider, 0, 2, () => shadow.FilterQuality, v => shadow.FilterQuality = (int)MathF.Round(v), "0"));
         sliders.Add(ShadowCascades(shadow));
@@ -1080,7 +1089,7 @@ static partial class WorldFrame
 
         // Ours: a further multiple by night (the exposure sits at its night floor there, so it is not adapted away).
         sliders.Add(new Slider(NightAmbientStrengthSlider, 0, 5, () => sky.NightAmbientStrength,
-            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00"));
+            v => sky.NightAmbientStrength = MathF.Round(v * 20) / 20, "0.00") { Faithful = 1 });
     }
 
     /// <summary>
@@ -1163,12 +1172,13 @@ static partial class WorldFrame
     /// </summary>
     internal static void AddToneSliders(List<Slider> sliders, PostOptions options)
     {
-        sliders.Add(new Slider(ToneMapSlider, 1, 3, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
+        sliders.Add(new Slider(ToneMapSlider, 1, 4, () => (int)options.ToneMap, v => options.ToneMap = (ToneMapOperator)(int)MathF.Round(v), "0",
             Text: v => (ToneMapOperator)(int)MathF.Round(v) switch
             {
                 ToneMapOperator.Shoulder => "shoulder",
                 ToneMapOperator.Aces => "ACES",
                 ToneMapOperator.Hybrid => "hybrid (clamp + ACES)",
+                ToneMapOperator.AgX => "AgX (KenshiNative)",
                 _ => "clamp (as the game)",
             }));
         sliders.Add(new Slider(ToneMixSlider, 0, 1, () => options.ToneMix, v => options.ToneMix = Round20(v), "0.00"));
@@ -1209,6 +1219,10 @@ static partial class WorldFrame
         sliders.Add(new Slider(ShaftAirDawnSlider, 0, 6, () => options.ShaftAirDawn, v => options.ShaftAirDawn = MathF.Round(v * 10) / 10, "0.0"));
         sliders.Add(ShaftQuality(options));
         sliders.Add(OcclusionQuality(options));
+
+        sliders.Add(new Slider(GiBounceIntensitySlider, 0, 4, () => options.GiBounceIntensity, v => options.GiBounceIntensity = Round20(v), "0.00"));
+        sliders.Add(new Slider(GiBounceSaturationSlider, 0, 3, () => options.GiBounceSaturation, v => options.GiBounceSaturation = Round20(v),
+            "0.00"));
     }
 
     /// <summary>

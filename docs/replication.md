@@ -20,7 +20,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 98 (Public 53, Faction 20, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 118 members (Public 79, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 98 (Public 53, Faction 20, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
@@ -381,7 +381,7 @@ Quantisation is opt-in per member (`[WireQuantised(min, max, bits)]`, `[WirePosi
 element); a member without one is written whole. No view type has one yet (each is a tier of its own measurement).
 
 **Strings.** `WriteInterned` keeps a table of the strings written since the last `Reset` or `ClearStrings`: a new string costs what `WriteString` does (code =
-(bytes + 1) Ã— 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index Ã— 2 + 1), 1
+(bytes + 1) Ã- 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index Ã- 2 + 1), 1
 byte up to index 63 (**Observed**: a 9-character id costs 10 bytes the first time and 1 after). The table belongs to one buffer: a chunk that is read on its own
 starts with an empty table on both sides (`ClearStrings`). `WireStringPool` makes strings read twice one object across packets (bounded: 65,536 strings of at most
 256 bytes; one pool for each reader). The generic codec writes every string interned.
@@ -389,7 +389,8 @@ starts with an empty table on both sides (`ClearStrings`). `WireStringPool` make
 **Hostile input.** Every read checks what is left; a count is checked against the bits left (`ReadCount(minBitsPerElement)`, so a lying count never allocates more than the
 bytes are worth, and a collection whose elements write nothing cannot be built); a varint over 10 bytes, a string longer than the rest, a back-reference to an entry
 the table does not have and nesting deeper than 64 records throw `WireException`. A `WireReader` with `Strict` set (what `CommandWire.TryDecode` does) also refuses a null
-where the type says there is none (a string, or a member a presence bit says is absent) and an enum value the enum does not have (a flags enum: bits it does not have).
+where the type says there is none (a string, or a member a presence bit says is absent) and an enum value the enum does not have (a flags enum: bits it does not have), except a `TaskType` from `SimulationExtensions.FirstModCode` up: a code mod's
+job or goal type, such as a building's offered job a joined player picks (modding.md "Mod jobs"), which the applying system tests.
 **Observed**: no prefix of any command's bytes decodes (5,149 prefixes of the 191 samples), and 300,000 random and mutated inputs gave 0 escaped exceptions and
 about 800 bytes of allocation each.
 
@@ -946,6 +947,8 @@ Version 53 adds a faction's Haul to storage (`WorldSnapshot.HaulReach`, `HaulRea
 Version 55 adds the server's character and squad limits to `WorldRules` (`CharactersPerPlayer`, `CoopMaxFactionSize`, `CoopMaxSquadSize`, `CoopMaxSquads`).
 Version 60 adds a storage's shop stock toggle (`MachineSnapshot.ShopStock`, `SetStorageShopStock` 247).
 Version 63 adds per-job Haul to storage reach (`PermaJob.HaulReach`, `SetJobHaulReach` 251).
+Version 64 adds coalitions, N-to-N wars, four-tier access, coalition chat, live ally/coalition map pins, and tactical pings.
+Version 65 adds display-only mod clip drawn poses (`CharacterSnapshot.DrawnPose`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

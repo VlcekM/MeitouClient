@@ -1260,6 +1260,9 @@ msgstr "追従カメラの横位置"
 msgid "Font size"
 msgstr "フォントサイズ"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "建物や岩、幹の根元に砂や土が積もり、地面との境目がくっきりした線になりません。"
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "砂、泥、雪の上の足跡と引きずり跡。風雨で消えていきます。"
 
@@ -1433,6 +1436,21 @@ msgstr "地面の変位距離（m）"
 
 msgid "Ground in buried ruins"
 msgstr "埋もれた遺跡の地面"
+
+msgid "Ground normal maps"
+msgstr "地面の法線マップ"
+
+msgid "as shipped"
+msgstr "原作のまま"
+
+msgid "mirrored maps fixed"
+msgstr "反転したマップを修正"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "ゲームは、赤をテクスチャのu方向の傾きとして作られた一部の地面の法線マップ（砂のものなど）を左右反転して照らすため、砂の波紋が柔らかい染みのように見えます。Meitouは、傾きがゲームの座標系で面を成すかどうかでそのマップを見分け、赤チャンネルを反転します"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "反転している地面の法線マップを正しい向きで照らし、砂の波紋が本来の形を保つようにします。"
 
 msgid "Ground parallax"
 msgstr "地面の視差"
@@ -2778,8 +2796,8 @@ msgstr "レイトレースのプローブ、またはカメラ付近にトレー
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "レイトレースの太陽の影：接触部ではくっきり、距離とともに柔らかく。レイトレーシングが必要です。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。GTAO が必要です。"
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "プローブの代わりにレイで各キャラクターの反射光を集めます。"
 
 msgid "Reach"
 msgstr "範囲"
@@ -9867,6 +9885,96 @@ msgstr "在庫を見る"
 msgid "Player shop"
 msgstr "プレイヤー店舗"
 
+msgid "PBR highlights"
+msgstr "PBR ハイライト"
+
+msgid "Light through grass"
+msgstr "草を透ける光"
+
+msgid "light passes"
+msgstr "光が透ける"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "太陽とランプのハイライトを、ゲーム自身のライティングが示す明るさにします。金属や濡れた面、光沢のある面がより強く輝きます。"
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "レイトレーシングによる草の影で、各草が日光を完全に遮るのではなく、薄い草を少し日光が透けるようにします。"
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "ゲームは太陽とランプのハイライトを、自身の拡散光が示すより約 7.75 倍弱く照らします（スペキュラー項に円周率の 3 乗の 4 分の 1 という係数が欠けています）。Meitou はこの係数を戻すため、金属や濡れた面、光沢のある面が、ほかのライティングが示すとおりの明るさで太陽とランプを受けます（docs/formats/lighting.md \"Light model\"）"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "レイトレーシングによる草の影では、草のカードはスプライトの縁で日光を完全に遮るか、まったく遮らないかのどちらかです。Meitou は影の光線が覆う範囲のうちカードのスプライトが占める割合を読み取るため、薄い草は日光を少し通し、密な茂みは影を落としたままです（docs/render-shadows.md \"Grass coverage\"）"
+
+msgid "Ground blend"
+msgstr "地面ブレンド"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "ゲームは建物や岩、幹を地面にそのまま突き刺して描き、ポリゴンが地形と接する所にくっきりした線が出る。Meitouは地面そのものの砂や土をその根元に吹き寄せ（背の高い物ほど多く、壁では最大2ユニット）、隣の地面と同じように照らす（KenshiNativeの地形ブレンド。docs/render-objects.md \"Terrain-object blend\"）"
+
+msgid "Linear lighting"
+msgstr "リニアライティング"
+
+msgid "linear"
+msgstr "リニア"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "ランプの光が太陽や空、ほかのランプと光として足し合わされ、ランプ一つだけならゲームと同じ見た目になるよう調整されます。"
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "ゲームはランプの光を、表示用にエンコードされた値のまま太陽や空の光に足すため、ランプ同士が重なる所や明るい面を照らす所では足りなくなります。Meitou はランプを光として足します。ゲームの太陽と空はそのまま保ってデコードし、ランプの光を足してから合計を再びエンコードします。各ランプの減衰は、ランプ一つだけならゲームと同じ見た目になるよう調整されています（KenshiNative の調整済みリニアルック。docs/render-lights.md \"Linear lighting\"）"
+
+msgid "Fires by day"
+msgstr "昼間の火の明かり"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "焚き火、調理場、たいまつが、夜だけでなく昼間も周囲を照らします。"
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "ゲームの焚き火、調理場、たいまつは一日中燃えていますが、周囲を照らすのは夜だけで、日没の直前に一斉に点灯します。Meitou では火が燃えている間は常に光を放ちます。電灯はこれまでどおり夜だけ点灯します（docs/render-lights.md）"
+
+msgid "Sun size x"
+msgstr "太陽の大きさ x"
+
+msgid "Sun size multiplier"
+msgstr "太陽の大きさの倍率"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "トレースした影から見た太陽の幅（実際の太陽の何倍か）。広いほど影の縁が柔らかくなり、特に遠くの物の影で目立ちます。"
+
+msgid "Volumetric haze"
+msgstr "ボリューメトリックヘイズ"
+
+msgid "flat blend"
+msgstr "フラットなブレンド"
+
+msgid "air and dust"
+msgstr "空気と塵"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "ゲームは距離に応じたランプでかすみの色を地面に重ねます。Meitou はかすみ、目の近くの薄い塵、視線に沿った空気を一つの媒質として扱い、背後のものを減衰させつつ、太陽の輝きと空の光を散乱させます。遠距離ではゲーム本来の霧の色になるため、近くの地面は本物の空気越しのように明るく柔らかくなります (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "かすみと薄い塵を空気中に広げ、近くの地面が本物の空気越しのように明るく柔らかくなります。"
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GIの反射光の強さ（1 = 物理的）"
+
+msgid "GI bounce intensity"
+msgstr "GIの反射光の強さ"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GIの反射光の彩度（1 = 表面の色）"
+
+msgid "GI bounce saturation"
+msgstr "GIの反射光の彩度"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "日光やランプに照らされた面から跳ね返る光の明るさ。"
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "跳ね返った光が、反射した面の色をどれだけ帯びるか。"
+
 msgid "Access:"
 msgstr "利用権限:"
 
@@ -10097,6 +10205,9 @@ msgstr "年齢"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "このプレイヤーは Meitou 武器を所持しています"
+
+msgid "Waiting for coworkers"
+msgstr "同僚を待っています"
 
 msgid "Machine volume"
 msgstr "機械の音量"

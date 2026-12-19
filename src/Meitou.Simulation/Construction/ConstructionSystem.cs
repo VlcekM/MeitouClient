@@ -1717,15 +1717,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     bool OnSiteFloor(World world, int slot, in CharacterHot n, BuildSite site)
     {
-        if (OutdoorGroundSite(site) && world.Sight.Outdoors(slot)) return true;
+        if (SiteReach.OutdoorGround(site) && world.Sight.Outdoors(slot)) return true;
         return SiteReach.AtHeight(n, site, FloorHeight(world, site), HasDoor(world, site));
     }
-
-    /// <summary>
-    /// A floor-0 site outside any building (no parent, or snapped to a building's outside): an outdoor worker is on its floor whatever the height
-    /// (<see cref="OnSiteFloor"/>).
-    /// </summary>
-    static bool OutdoorGroundSite(BuildSite site) => (site.Parent is null || site.Outside) && site.Floor == 0;
 
     /// <summary>
     /// Whether the site is a building with a door, for <see cref="SiteReach.HeightLimit"/>.
@@ -1747,7 +1741,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The spot on the site's floor within <paramref name="reach"/> nearest <paramref name="from"/> (<see cref="SiteReach.WorkSpot"/>). With none, an
-    /// outdoor ground site's (<see cref="OutdoorGroundSite"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the
+    /// outdoor ground site's (<see cref="SiteReach.OutdoorGround"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the
     /// site's position. A Searchlight on a gate's top, 90 over the ground, was walked to at its own height, which no path reaches, so the walk was
     /// impossible at once and the Engineer put its fetched materials back, again and again (#2200, docs/game/buildings-production.md "Work distance").
     /// </summary>
@@ -1758,7 +1752,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
         bool InRoom(Vector3 spot) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(spot));
         if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, InRoom) is { } onFloor) return onFloor;
-        if (!OutdoorGroundSite(site)) return at;
+        if (!SiteReach.OutdoorGround(site)) return at;
 
         float ground = walk.GroundHeight(at.X, at.Z, at.Y);
         return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, InRoom) ?? at;

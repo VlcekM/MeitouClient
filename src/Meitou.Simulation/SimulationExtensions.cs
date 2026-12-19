@@ -261,6 +261,10 @@ public sealed class SimulationExtensions
     /// </summary>
     public List<Production.ModJobOffer> JobOffers { get; } = [];
     /// <summary>
+    /// The mods' shared furniture uses by BUILDING record id (docs/modding.md "Furniture use"), the last in load order winning a record.
+    /// </summary>
+    public Dictionary<string, Production.FurnitureUse> Furniture { get; } = new(StringComparer.Ordinal);
+    /// <summary>
     /// The mods' own goal types, each with the mod that claimed it and its name (docs/modding.md "Chooser goals and jobs";
     /// <see cref="Ai.ChooserRegistry"/>).
     /// </summary>
@@ -283,7 +287,7 @@ public sealed class SimulationExtensions
     /// Whether the mods add nothing.
     /// </summary>
     public bool IsEmpty => Systems.Count == 0 && DialogueConditions.Count == 0 && DialogueEffects.Count == 0 && CombatMoves.Count == 0
-        && ItemUses.Count == 0 && JobTypes.Count == 0 && GoalTypes.Count == 0;
+        && ItemUses.Count == 0 && JobTypes.Count == 0 && GoalTypes.Count == 0 && Furniture.Count == 0;
 
     /// <summary>
     /// Each extra system's factory, for log lines that name the mod and the system; weak, so a dropped world's systems go with it.

@@ -1260,6 +1260,9 @@ msgstr "추적 카메라 측면"
 msgid "Font size"
 msgstr "글꼴 크기"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "건물, 바위, 나무줄기 밑동에 모래와 흙이 쌓여 땅과 닿는 곳에 딱딱한 선이 생기지 않습니다."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "모래, 진흙, 눈 위의 발자국과 끌린 자국. 바람과 비에 지워집니다."
 
@@ -1433,6 +1436,21 @@ msgstr "지면 변위 거리 (m)"
 
 msgid "Ground in buried ruins"
 msgstr "묻힌 유적의 지면"
+
+msgid "Ground normal maps"
+msgstr "지면 노멀 맵"
+
+msgid "as shipped"
+msgstr "원작 그대로"
+
+msgid "mirrored maps fixed"
+msgstr "뒤집힌 맵 수정"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "게임은 빨강을 텍스처 u 방향의 기울기로 만든 일부 지면 노멀 맵(모래 등)을 좌우가 뒤집힌 채로 비추어, 모래 물결이 부드러운 얼룩처럼 보입니다. Meitou는 기울기가 게임의 좌표계에서 하나의 면을 이루는지로 그런 맵을 찾아 빨강 채널을 뒤집습니다"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "뒤집힌 지면 노멀 맵을 올바른 방향으로 비추어 모래 물결이 제 모양을 유지하게 합니다."
 
 msgid "Ground parallax"
 msgstr "지면 시차"
@@ -2778,8 +2796,8 @@ msgstr "레이 트레이싱 프로브, 또는 카메라 근처에 추적 광선�
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "레이 트레이싱 태양 그림자: 접촉부에서는 선명하고 거리에 따라 부드러워집니다. 레이 트레이싱이 필요합니다."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "프로브 대신 광선이 각 캐릭터의 반사광을 모읍니다. GTAO가 필요합니다."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "프로브 대신 광선이 각 캐릭터의 반사광을 모읍니다."
 
 msgid "Reach"
 msgstr "범위"
@@ -9867,6 +9885,96 @@ msgstr "재고 보기"
 msgid "Player shop"
 msgstr "플레이어 상점"
 
+msgid "PBR highlights"
+msgstr "PBR 하이라이트"
+
+msgid "Light through grass"
+msgstr "풀을 통과하는 빛"
+
+msgid "light passes"
+msgstr "빛이 통과함"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "태양과 램프의 하이라이트를 게임 자체의 조명이 뜻하는 밝기로 합니다. 금속과 젖은 표면, 광택 있는 표면이 더 빛납니다."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "레이 트레이싱 풀 그림자에서 풀잎마다 햇빛을 완전히 막는 대신, 얇은 풀 사이로 햇빛이 조금 통과합니다."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "게임은 태양과 램프의 하이라이트를 자체 확산광이 뜻하는 것보다 약 7.75배 약하게 비춥니다(정반사 항에 파이의 세제곱을 4로 나눈 계수가 빠져 있습니다). Meitou는 이 계수를 되돌려, 금속과 젖은 표면, 광택 있는 표면이 나머지 조명이 말하는 만큼 밝게 태양과 램프를 받습니다(docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "레이 트레이싱 풀 그림자에서는 풀 카드마다 스프라이트 가장자리에서 햇빛을 완전히 막거나 전혀 막지 않습니다. Meitou는 그림자 광선이 덮는 범위 중 카드의 스프라이트가 차지하는 비율을 읽어, 얇은 풀은 햇빛을 조금 통과시키고 빽빽한 덤불은 여전히 그림자를 드리웁니다(docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "지면 블렌드"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "게임은 건물, 바위, 나무줄기를 땅에 그대로 꽂아 그려서 폴리곤이 지형과 만나는 곳에 뚜렷한 선이 생긴다. Meitou는 땅 자체의 모래와 흙을 그 밑동에 쌓아 올리고(키가 큰 물체일수록 많이, 벽에서는 최대 2유닛) 옆의 땅처럼 비춘다(KenshiNative의 지형 블렌드; docs/render-objects.md \"Terrain-object blend\")"
+
+msgid "Linear lighting"
+msgstr "선형 조명"
+
+msgid "linear"
+msgstr "선형"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "램프 빛이 태양, 하늘, 다른 램프와 실제 빛처럼 더해지며, 램프 하나만 있을 때는 게임과 같아 보이도록 조정됩니다."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "게임은 램프 빛을 화면에 표시하는 인코딩된 값 그대로 태양과 하늘의 빛에 더하므로, 램프가 겹치거나 이미 밝은 면을 비출 때 너무 적게 더해집니다. Meitou는 램프를 빛으로 더합니다. 게임의 태양과 하늘은 그대로 두고 디코딩한 뒤 램프 빛을 더하고 합을 다시 인코딩하며, 각 램프의 감쇠는 램프 하나만 있을 때 게임과 같아 보이도록 조정됩니다(KenshiNative의 조정된 선형 룩, docs/render-lights.md \"Linear lighting\")"
+
+msgid "Fires by day"
+msgstr "낮의 불빛"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "모닥불, 조리용 화덕, 횃불이 밤뿐 아니라 낮에도 주변을 밝힙니다."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "게임의 모닥불, 조리용 화덕, 횃불은 하루 종일 타지만 밤에만 주변을 밝히며, 해가 지기 직전에 한꺼번에 켜집니다. Meitou는 불이 타는 동안 언제나 빛을 내게 합니다. 전등은 그대로 밤에만 켜집니다(docs/render-lights.md)"
+
+msgid "Sun size x"
+msgstr "태양 크기 x"
+
+msgid "Sun size multiplier"
+msgstr "태양 크기 배율"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "추적 그림자가 보는 태양의 폭(실제 태양 기준 배수). 넓을수록 그림자 가장자리가 부드러워지며, 특히 먼 물체 뒤에서 그렇습니다."
+
+msgid "Volumetric haze"
+msgstr "볼류메트릭 안개"
+
+msgid "flat blend"
+msgstr "단순 블렌드"
+
+msgid "air and dust"
+msgstr "공기와 먼지"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "게임은 거리에 따른 램프로 안개 색을 땅 위에 덧입힙니다. Meitou는 안개, 눈 가까이의 옅은 먼지, 시선을 따라 놓인 공기를 하나의 매질로 다루어 뒤에 있는 것을 흐리게 하고 태양의 광채와 하늘의 빛을 그 안에 산란시킵니다. 먼 거리에서는 게임 고유의 안개 색이 되므로, 가까운 땅은 실제 공기를 통해 보듯 밝고 부드러워집니다 (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "안개와 옅은 먼지를 공기 중에 퍼뜨려, 가까운 땅이 실제 공기를 통해 보듯 밝고 부드러워집니다."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI 반사광 강도 (1 = 물리적)"
+
+msgid "GI bounce intensity"
+msgstr "GI 반사광 강도"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI 반사광 채도 (1 = 표면 색)"
+
+msgid "GI bounce saturation"
+msgstr "GI 반사광 채도"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "햇빛과 등불을 받은 표면에서 튕겨 나오는 빛의 밝기입니다."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "반사된 빛이 튕겨 나온 표면의 색을 얼마나 띠는지입니다."
+
 msgid "Access:"
 msgstr "이용 권한:"
 
@@ -10097,6 +10205,9 @@ msgstr "나이"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "이 플레이어는 Meitou 무기를 소지하고 있습니다"
+
+msgid "Waiting for coworkers"
+msgstr "동료를 기다리는 중"
 
 msgid "Machine volume"
 msgstr "기계 음량"

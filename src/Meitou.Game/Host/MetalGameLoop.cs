@@ -1760,6 +1760,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             WorldFrame.AddMaterialToggles(toggles, _worldGpu, host.WorldOptions);
         }
         toggles.Add(SwitchToggle("trails"));
+        toggles.Add(SwitchToggle("normalframe"));
         toggles.Add(new Toggle(WorldFrame.SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v));
         // Ground relief (docs/render-terrain.md): the Tab panel's quality, depth, parallax distance and toggle.
         if (GroundRelief.Enabled)

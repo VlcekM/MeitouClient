@@ -939,6 +939,7 @@ public sealed partial class World
         s.HeldBy = cold?.ModHold?.By ?? default;
         s.Carry = cold is { CarriedBy.IsNone: false } ? cold.CarryAttach ?? Carrying.CarryPose.Fallback : null;
         s.Anchor = cold?.DrawAnchor;
+        s.DrawnPose = DrawnModPose(cold);
         s.BoneMeshes = cold?.BoneMeshes ?? [];
         s.Carrying = cold?.Carrying ?? CharacterId.None;
         s.WorkEvents = WorkEventsOf(state[i].Task, cold);
@@ -1476,6 +1477,21 @@ public sealed partial class World
     /// The main grid, when closed (<see cref="ClosedSlotsOf"/>).
     /// </summary>
     static readonly string[] MainGrid = ["main"];
+
+    /// <summary>
+    /// Display-only world root pose for a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
+    /// null otherwise. Fast-paths out with one null check when unused.
+    /// </summary>
+    Carriers.ModClipPose? DrawnModPose(CharacterCold? cold)
+    {
+        if (cold?.ModClip is not { Drawn: { } pose } mod) return null;
+
+        long publishedTick = Tick > 0 ? Tick - 1 : 0;
+        if (!mod.IsCurrent(publishedTick)) return null;
+        if (_animations is Movement.AnimationSystem anim && !anim.PlayingModClip(cold, publishedTick)) return null;
+
+        return pose.Normalized();
+    }
 
     /// <summary>
     /// Where a character is drawn: a character on the water, which the simulation keeps on the navmesh's flat surface, is lowered to what it stands

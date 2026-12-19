@@ -1260,6 +1260,9 @@ msgstr "Seite der Folgekamera"
 msgid "Font size"
 msgstr "Schriftgröße"
 
+msgid "Sand and soil drift up the foot of buildings, rocks and trunks instead of a hard line where they meet the ground."
+msgstr "Sand und Erde wehen am Fuß von Gebäuden, Felsen und Stämmen hoch, statt einer harten Linie, wo sie den Boden berühren."
+
 msgid "Footprints and drag marks in sand, mud and snow; wind and rain wear them away."
 msgstr "Fußspuren und Schleifspuren in Sand, Schlamm und Schnee; Wind und Regen verwischen sie."
 
@@ -1433,6 +1436,21 @@ msgstr "Entfernung der Bodenverschiebung (m)"
 
 msgid "Ground in buried ruins"
 msgstr "Boden in verschütteten Ruinen"
+
+msgid "Ground normal maps"
+msgstr "Bodennormalmaps"
+
+msgid "as shipped"
+msgstr "wie ausgeliefert"
+
+msgid "mirrored maps fixed"
+msgstr "gespiegelte Maps korrigiert"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "das Spiel beleuchtet einige Boden-Normalmaps, etwa die des Sandes, gespiegelt, weil sie mit Rot als Neigung gegen das u der Textur erstellt sind, sodass Sandwellen wie weiche Flecken aussehen; Meitou erkennt diese Maps daran, ob ihre Neigungen im Bezugssystem des Spiels eine Fläche bilden, und dreht ihren Rotkanal um"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Beleuchtet die gespiegelten Normalmaps des Bodens richtig herum, damit Sandwellen ihre Form behalten."
 
 msgid "Ground parallax"
 msgstr "Boden-Parallax"
@@ -2778,8 +2796,8 @@ msgstr "Raytracing-Sonden oder die aus Wänden gerückten Sonden mit einem feine
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Raytracing-Sonnenschatten: scharf am Kontakt, weich mit der Entfernung. Benötigt Raytracing."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Strahlen sammeln das reflektierte Licht an jeder Figur statt der Sonden. Benötigt GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Strahlen sammeln das reflektierte Licht an jeder Figur statt der Sonden."
 
 msgid "Reach"
 msgstr "Reichweite"
@@ -9871,6 +9889,96 @@ msgstr "Bestand ansehen"
 msgid "Player shop"
 msgstr "Spielerladen"
 
+msgid "PBR highlights"
+msgstr "PBR-Glanzlichter"
+
+msgid "Light through grass"
+msgstr "Licht durch Gras"
+
+msgid "light passes"
+msgstr "Licht dringt durch"
+
+msgid "Sun and lamp highlights as bright as the game's own lighting implies: metal, wet and glossy surfaces shine more."
+msgstr "Glanzlichter von Sonne und Lampen so hell, wie es die eigene Beleuchtung des Spiels vorgibt: Metall sowie nasse und glänzende Flächen glänzen stärker."
+
+msgid "Some sunlight passes through thin grass in the traced grass shadows, instead of each blade stopping it wholly."
+msgstr "In den verfolgten Grasschatten dringt etwas Sonnenlicht durch dünnes Gras, statt dass jeder Halm es ganz aufhält."
+
+msgid "the game lights the highlights of the sun and the lamps about 7.75 times weaker than its own diffuse light implies (its specular term leaves out a factor of pi cubed over 4); Meitou puts the factor back, so metal, wet and glossy surfaces catch the sun and the lamps as brightly as the rest of the lighting says (docs/formats/lighting.md \"Light model\")"
+msgstr "das Spiel beleuchtet die Glanzlichter von Sonne und Lampen etwa 7,75-mal schwächer, als es sein eigenes diffuses Licht vorgibt (seinem Spekularterm fehlt ein Faktor Pi hoch drei durch 4); Meitou fügt den Faktor wieder ein, sodass Metall sowie nasse und glänzende Flächen Sonne und Lampen so hell auffangen, wie es der Rest der Beleuchtung vorgibt (docs/formats/lighting.md \"Light model\")"
+
+msgid "with traced grass shadows, each grass card stops the sun wholly or not at all at its sprite's edge; Meitou reads how much of the card's sprite covers the shadow ray's footprint, so some sunlight passes through thin grass while a thick patch still shades (docs/render-shadows.md \"Grass coverage\")"
+msgstr "mit verfolgten Grasschatten hält jede Graskarte die Sonne am Rand ihres Sprites ganz oder gar nicht auf; Meitou liest, wie viel des Sprites der Karte die Grundfläche des Schattenstrahls bedeckt, sodass etwas Sonnenlicht durch dünnes Gras dringt, während ein dichtes Büschel weiterhin Schatten wirft (docs/render-shadows.md \"Grass coverage\")"
+
+msgid "Ground blend"
+msgstr "Bodenübergang"
+
+msgid "the game draws buildings, rocks and trunks straight into the ground, with a hard line where their polygons meet the terrain; Meitou drifts the ground's own sand and soil up their foot (more on a taller object, at most two units up a wall) and lights it as the ground beside it (KenshiNative's terrain blend; docs/render-objects.md \"Terrain-object blend\")"
+msgstr "das Spiel setzt Gebäude, Felsen und Stämme direkt in den Boden, mit einer harten Linie, wo ihre Polygone auf das Gelände treffen; Meitou lässt Sand und Erde des Bodens an ihrem Fuß aufsteigen (mehr bei höheren Objekten, höchstens zwei Einheiten an einer Wand) und beleuchtet sie wie den Boden daneben (der Geländeübergang von KenshiNative; docs/render-objects.md \"Terrain-object blend\")"
+
+msgid "Linear lighting"
+msgstr "Lineare Beleuchtung"
+
+msgid "linear"
+msgstr "linear"
+
+msgid "Lamps add to the sun, the sky and each other as light does, tuned so one lamp alone still looks as the game's."
+msgstr "Lampen addieren sich zu Sonne, Himmel und einander, wie Licht es tut, so abgestimmt, dass eine einzelne Lampe wie im Spiel aussieht."
+
+msgid "the game adds the lamps' light to the sun's and the sky's in the encoded values it shows, so lamps add too little where they overlap or fall on a lit surface; Meitou adds them as light: the game's sun and sky are kept, decoded, the lamps' light added and the sum encoded again, each lamp's falloff tuned so one lamp alone looks as the game's (KenshiNative's tuned linear look; docs/render-lights.md \"Linear lighting\")"
+msgstr "das Spiel addiert das Licht der Lampen zu dem von Sonne und Himmel in den kodierten Werten, die es anzeigt, sodass Lampen zu wenig beitragen, wo sie sich überlagern oder auf eine beleuchtete Fläche fallen; Meitou addiert sie als Licht: Sonne und Himmel des Spiels bleiben, werden dekodiert, das Licht der Lampen kommt hinzu und die Summe wird wieder kodiert, wobei der Abfall jeder Lampe so abgestimmt ist, dass eine einzelne Lampe wie im Spiel aussieht (KenshiNatives abgestimmter linearer Look; docs/render-lights.md \"Linear lighting\")"
+
+msgid "Fires by day"
+msgstr "Feuer bei Tag"
+
+msgid "Campfires, cooking pits and torches light what is around them by day too, not only at night."
+msgstr "Lagerfeuer, Kochstellen und Fackeln beleuchten ihre Umgebung auch bei Tag, nicht nur nachts."
+
+msgid "the game's campfires, cooking pits and torches burn all day but light their surroundings only at night, coming on all at once just before sunset; Meitou gives each fire its light whenever it burns; electric lamps stay night-only (docs/render-lights.md)"
+msgstr "die Lagerfeuer, Kochstellen und Fackeln des Spiels brennen den ganzen Tag, beleuchten ihre Umgebung aber nur nachts und gehen kurz vor Sonnenuntergang schlagartig an; Meitou gibt jedem Feuer sein Licht, solange es brennt; elektrische Lampen leuchten weiterhin nur nachts (docs/render-lights.md)"
+
+msgid "Sun size x"
+msgstr "Sonnengröße x"
+
+msgid "Sun size multiplier"
+msgstr "Sonnengrößen-Multiplikator"
+
+msgid "How wide the sun looks to the traced shadows, in real suns: wider softens their edges, most behind far objects."
+msgstr "Wie breit die Sonne für die verfolgten Schatten ist, in echten Sonnen: breiter macht ihre Ränder weicher, vor allem hinter fernen Objekten."
+
+msgid "Volumetric haze"
+msgstr "Volumetrischer Dunst"
+
+msgid "flat blend"
+msgstr "flache Überblendung"
+
+msgid "air and dust"
+msgstr "Luft und Staub"
+
+msgid "the game blends its haze colour over the land by a ramp in distance; Meitou spreads the haze, a thin dust near the eye and the air along the view as a medium that dims what is behind it and scatters the sun's glow and the sky's light into it, with the game's own fog colour at the game's far distance, so the near land is lifted and softened as through real air (docs/render-sky.md)"
+msgstr "das Spiel blendet seine Dunstfarbe per Rampe über die Entfernung über das Land; Meitou verteilt den Dunst, einen dünnen Staub nahe am Auge und die Luft entlang der Sicht als Medium, das Dahinterliegendes dämpft und den Glanz der Sonne und das Licht des Himmels in sich streut, mit der eigenen Nebelfarbe des Spiels in dessen Fernentfernung, sodass das nahe Land wie durch echte Luft aufgehellt und weicher wird (docs/render-sky.md)"
+
+msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
+msgstr "Verteilt den Dunst und einen dünnen Staub in der Luft, sodass nahes Land wie durch echte Luft aufgehellt und weicher wird."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GI-Rückstrahlung: Intensität (1 = physikalisch)"
+
+msgid "GI bounce intensity"
+msgstr "GI-Rückstrahlung: Intensität"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GI-Rückstrahlung: Sättigung (1 = Farbe der Oberfläche)"
+
+msgid "GI bounce saturation"
+msgstr "GI-Rückstrahlung: Sättigung"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Wie hell das Licht ist, das von sonnen- und lampenbeschienenen Flächen zurückgeworfen wird."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Wie stark das zurückgeworfene Licht die Farbe der Fläche annimmt, von der es kommt."
+
 msgid "Access:"
 msgstr "Zugang:"
 
@@ -10101,6 +10209,9 @@ msgstr "Alter"
 
 msgid "This player is carrying a Meitou weapon"
 msgstr "Dieser Spieler trägt eine Meitou-Waffe"
+
+msgid "Waiting for coworkers"
+msgstr "Wartet auf Kollegen"
 
 msgid "Machine volume"
 msgstr "Maschinenlautstärke"

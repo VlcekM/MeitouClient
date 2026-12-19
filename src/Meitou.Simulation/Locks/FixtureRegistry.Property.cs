@@ -833,7 +833,7 @@ public sealed partial class FixtureRegistry
         {
             if (reset.Contains(b.Key))
             {
-                Unregister(b.Key);
+                Unregister(world, b.Key);
                 _properties.Remove(b.Key);
                 RegisterBuilding(world, data, site, b, townFaction);
                 world.ItemSlots.PlaceBuilding(world, data, site, b);   // a house stood up again has its slots back
@@ -856,7 +856,7 @@ public sealed partial class FixtureRegistry
     void Rebuild(World world, PopulationData data, int site, TownBuilding b, int townFaction)
     {
         var old = OfBuilding(b.Key).ToList();
-        Unregister(b.Key);
+        Unregister(world, b.Key);
         RegisterBuilding(world, data, site, b, townFaction);
         CarryDoors(b.Key, old);
 

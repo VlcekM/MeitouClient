@@ -160,7 +160,7 @@ public sealed partial class FixtureRegistry
     {
         if (!_sites.Contains(site) || data.Sites[site].Buildings.FirstOrDefault(b => b.Key == building) is not { } stood) return;
 
-        Unregister(building);
+        Unregister(world, building);
         RegisterBuilding(world, data, site, stood, data.FactionOfSite(site));
         world.ItemSlots.PlaceBuilding(world, data, site, stood);
         Bind(world);

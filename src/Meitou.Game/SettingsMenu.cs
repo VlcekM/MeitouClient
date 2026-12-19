@@ -897,17 +897,19 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
             "Anti-aliasing" or "Weather particles" => "Hidden",
             "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
-                or WorldFrame.TracedGrassSwitch => "Lighting",
+                or WorldFrame.TracedGrassSwitch or "Light through grass" or "PBR highlights"
+                or "Linear lighting" or "Fires by day" => "Lighting",
             "Indirect light" or "Indoor GI" or "Hybrid GI" or "Ambient occlusion" or "Ground-truth occlusion" or "Light shafts" or "Planetshine"
                 or WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch
-                or WorldFrame.GiRaysSwitch or WorldFrame.GiCharactersSwitch => "Lighting",
+                or WorldFrame.GiRaysSwitch or WorldFrame.GiCharactersSwitch or WorldFrame.GiBounceIntensitySlider
+                or WorldFrame.GiBounceSaturationSlider => "Lighting",
             "Water" or "Water contact foam, wakes and ripples" or "Water surface shadows" or "Physical water shading"
                 or "Clouds in water reflections" or "Optical wave caustics" or "Water algae and scum" or "Underwater view"
                 or "Reflections" => "Water & reflections",
-            "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or WorldFrame.RockSmoothingSwitch
+            "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or "Ground normal maps" or "Ground blend" or WorldFrame.RockSmoothingSwitch
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
             "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch => "Vegetation",
-            "Haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
+            "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",
             "Heat haze" or WorldFrame.BloomSwitch or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch
@@ -1101,8 +1103,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ShadowCascadesSlider => sun is -1 or 2,
             "Contact shadows" => sun is not (3 or 4),
             "Moving shadows" => sun is -1 or 2,
-            WorldFrame.TracedGrassSwitch => sun is -1 or 3 or 4,
-            "Indoor GI" or WorldFrame.GiRaysSwitch => gi != 0,
+            WorldFrame.TracedGrassSwitch or "Light through grass" or WorldFrame.SunSizeSlider => sun is -1 or 3 or 4,
+            "Indoor GI" or WorldFrame.GiRaysSwitch or WorldFrame.GiBounceIntensitySlider or WorldFrame.GiBounceSaturationSlider => gi != 0,
             WorldFrame.GiCharactersSwitch => gi != 0 && occlusion is -1 or 2,
             WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch => gi is -1 or 2,
             WorldFrame.GtaoQualitySlider => occlusion != 0 && SwitchOn("Ambient occlusion"),
