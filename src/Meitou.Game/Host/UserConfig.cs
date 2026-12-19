@@ -2014,7 +2014,7 @@ sealed class UserConfig
         if (!Enum.IsDefined(MetalUpscaler) || MetalUpscaler == MetalUpscalerMode.Disabled) MetalUpscaler = MetalUpscalerMode.Temporal;
         if (MetalUpscaler is MetalUpscalerMode.Temporal or MetalUpscalerMode.Spatial) MetalRenderScale = Math.Clamp(MetalRenderScale, 0.4f, 1f);
         if (!float.IsFinite(HudRustOpacity)) HudRustOpacity = 0.65f;
-        HudRustOpacity = Math.Clamp(HudRustOpacity, 0.25f, 0.90f);
+        HudRustOpacity = Math.Clamp(HudRustOpacity, 0f, 0.90f);
         if (!float.IsFinite(HudPlateOpacity)) HudPlateOpacity = 1.00f;
         HudPlateOpacity = Math.Clamp(HudPlateOpacity, 0.50f, 1.00f);
         if (HudBarStyle is not ("cage" or "clean")) HudBarStyle = "cage";

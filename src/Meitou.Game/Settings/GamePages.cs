@@ -680,8 +680,8 @@ sealed class GamePages(SettingsMenu menu)
             Depth: 1));
 
         result.Add(new("Rust grain", "Intensity of the weathered rust texture blended onto HUD plates.",
-            Slider: new("Rust grain", 0.25f, 0.90f, () => menu.Config.HudRustOpacity,
-                v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.25f, 0.90f),
+            Slider: new("Rust grain", 0f, 0.90f, () => menu.Config.HudRustOpacity,
+                v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0f, 0.90f),
                 "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
             Depth: 1));
 
