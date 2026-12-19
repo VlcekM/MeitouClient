@@ -117,7 +117,9 @@ within `World.PlayerNearRadius` (1500) of one (the "within" tests are one lookup
 
 within `World.PlayerNearRadius` (1500) of one. A player squad the player does not lead (`Squad.Independent`) or put to sleep (`Squad.Dormant`: a code mod's, or on a server a faction no seat plays, [server scaling](#server-scaling))
 counts as NPCs do; a sleeping one also gets no far step, so away from the camera and the led characters it stands still, and it asks for no zones round it. A far character steps once in `FarTickPeriod` ticks, on its slot's turn (`(Tick + slot) % period`), and its step covers the
-ticks since its last (`World.StepTicks`, at most the period), so one that crosses the boundary loses no time. `World.Steps(slot)` is honoured by the parallel
+ticks since its last (`World.StepTicks`, at most the period), so one that crosses the boundary loses no time. The pass (`CadenceSteps`) writes each slot's tier into
+a byte column and takes the steps from it 64 slots at a time: a vector compare per tier gives the tier's slots as a bit mask (`ColumnBits`), the turn test is one mask
+per period, and the two combined are the slots that step, the masks' bit counts the tier and skipped counts; the steps are those of the per-slot test. `World.Steps(slot)` is honoured by the parallel
 per-character loops (AI think, movement think and move, combat body step, act and approach, first aid, body, animation), the ragdoll setup loop (a moving ragdoll steps
 every tick: its pins follow the animation), the sight map's place probes and the decisions pass; their `dt` for a far character is `World.StepSeconds` where it
 integrates time (movement, animation, the ranged timers, the body's medical step), while combat's tick timers (ready, stun, get-up ticks) stay absolute ticks, so a

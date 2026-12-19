@@ -181,13 +181,9 @@ public sealed partial class World : IDisposable
     Partition[] _partitions = [];
 
     /// <summary>
-    /// The far cadence (RefreshCadence): per slot, the ticks this tick's step covers (0: skipped this tick) and the tick of its last step.
+    /// The far cadence's step columns (<see cref="RefreshCadence"/>): per slot, the ticks this tick's step covers and the tick of its last step.
     /// </summary>
-    byte[] _stepTicks = [];
-    /// <summary>
-    /// The tick of each slot's last step (see <see cref="_stepTicks"/>).
-    /// </summary>
-    long[] _lastStep = [];
+    readonly Cadence.CadenceSteps _steps = new();
     /// <summary>
     /// Who is near whom, for the cadence (<see cref="RefreshCadence"/>).
     /// </summary>
@@ -1497,7 +1493,7 @@ public sealed partial class World : IDisposable
     /// server's <see cref="ServerScaling.MidTicks"/> or <see cref="ServerScaling.FarTicks"/> for a middle or far one), 0
     /// when skipped. A slot the tick has not seen yet (outside a tick) steps.
     /// </summary>
-    public int StepTicks(int slot) => slot < _stepTicks.Length ? _stepTicks[slot] : 1;
+    public int StepTicks(int slot) => _steps.Ticks(slot);
     /// <summary>
     /// The game seconds a stepping slot's step covers this tick: the systems' <c>dt</c> for it.
     /// </summary>
@@ -1947,21 +1943,25 @@ public sealed partial class World : IDisposable
     {
         var table = Characters;
         var loaded = LoadedZones;
+        ReadOnlySpan<byte> alive = table.PreviousAlive, dormant = table.PreviousDormant;
+        ReadOnlySpan<float> x = table.PreviousX, z = table.PreviousZ;
 
-        for (int i = 0; i < table.HighWater; i++)
+        for (int i = 0; i < alive.Length; i++)
         {
-            var at = table.Previous[i];
-            if (!at.Alive) continue;
+            if (alive[i] == 0) continue;
 
             if (loaded is null)
             {
-                if (at.Dormant) table.SetDormant(i, false);
+                if (dormant[i] != 0) table.SetDormant(i, false);
 
                 continue;
             }
 
-            var zone = Data.World.WorldLayout.ZoneOf(at.Position.X, at.Position.Z);
-            if (zone.IsInsideGrid && at.Dormant == loaded.Contains(zone)) table.SetDormant(i, !loaded.Contains(zone));
+            var zone = Data.World.WorldLayout.ZoneOf(x[i], z[i]);
+            if (!zone.IsInsideGrid) continue;
+
+            bool active = loaded.Contains(zone);
+            if (dormant[i] != 0 == active) table.SetDormant(i, !active);
         }
     }
 
@@ -2200,78 +2200,31 @@ public sealed partial class World : IDisposable
     void RefreshCadence()
     {
         int n = Characters.HighWater;
-        GrowCadence(n);
+        _steps.Grow(n);
+        _tierCounts.AsSpan().Clear();
 
         if (!_zones.Active(this))
         {
-            if (FarSkipped > 0) _stepTicks.AsSpan(0, n).Fill(1);
+            if (FarSkipped > 0) _steps.AllStep(n);
 
             FarSkipped = 0;
-            _tierCounts.AsSpan().Clear();
             return;
         }
 
         _zones.Gather(this);
-        _tierCounts.AsSpan().Clear();
-        FarSkipped = StepCadence(n);
+        Count(_steps.Step(this, _zones, 0, n));
     }
 
     /// <summary>
-    /// Makes the cadence's per-slot arrays hold <paramref name="n"/> slots; a new slot steps.
+    /// Takes the cadence pass's counts: the tiers' and the skipped.
     /// </summary>
-    void GrowCadence(int n)
+    void Count(Cadence.CadenceTally tally)
     {
-        if (_stepTicks.Length >= n) return;
-
-        int size = Math.Max(n, _stepTicks.Length * 2);
-        int was = _stepTicks.Length;
-        Array.Resize(ref _stepTicks, size);
-        Array.Resize(ref _lastStep, size);
-        _stepTicks.AsSpan(was).Fill(1);
+        _tierCounts[(int)Cadence.CadenceTier.Near] = tally.Near;
+        _tierCounts[(int)Cadence.CadenceTier.Middle] = tally.Middle;
+        _tierCounts[(int)Cadence.CadenceTier.Far] = tally.Far;
+        FarSkipped = tally.Skipped;
     }
-
-    /// <summary>
-    /// Sets each slot's step for this tick from its period (<see cref="Cadence.CadenceZones.PeriodOf"/>); returns how many are skipped.
-    /// </summary>
-    int StepCadence(int n)
-    {
-        var table = Characters;
-        var prev = table.Previous;
-        int skipped = 0;
-
-        for (int i = 0; i < n; i++)
-        {
-            if (!prev[i].Alive)
-            {
-                _stepTicks[i] = 1;
-                _lastStep[i] = Tick;
-                continue;
-            }
-
-            var cold = table.Cold(i);
-            var tier = _zones.TierOf(i, prev[i].Position, cold, this);
-            _tierCounts[(int)tier]++;
-
-            if (!TakesTurn(i, _zones.PeriodOf(tier), cold))
-            {
-                _stepTicks[i] = 0;
-                skipped++;
-                continue;
-            }
-
-            _stepTicks[i] = (byte)Math.Clamp(Tick - _lastStep[i], 1, _zones.LongestStep);
-            _lastStep[i] = Tick;
-        }
-
-        return skipped;
-    }
-
-    /// <summary>
-    /// Whether the slot steps this tick at <paramref name="period"/>: every tick when near, else on its slot's turn. A sleeping squad's member gets
-    /// no turn: it stands still away from the camera and the led characters.
-    /// </summary>
-    bool TakesTurn(int slot, int period, CharacterCold? cold) =>
-        period <= 1 || (Tick + slot) % period == 0 && !(cold is { IsPlayer: true } && Squads.IsDormant(cold.SquadId));
 
     /// <summary>
     /// Whether a player character is one the player leads for the cadence: not in a squad the player does not lead or one put to sleep.

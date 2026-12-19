@@ -225,7 +225,6 @@ public sealed partial class World
         // (docs/simulation.md "Far cadence").
         var kept = farShared ? _shownBuffer?.Slots : null;
         long lastPublished = _lastPublishedTick;
-        var lastStep = _lastStep;
         ParallelFor((state.Length + PublishChunk - 1) / PublishChunk, chunk =>
         {
             var state = table.Previous;
@@ -234,7 +233,7 @@ public sealed partial class World
             {
                 if (!Shown(state, i)) continue;
 
-                if (kept is not null && !Steps(i) && lastPublished >= 0 && i < lastStep.Length && lastStep[i] < lastPublished
+                if (kept is not null && !Steps(i) && lastPublished >= 0 && _steps.SteppedBefore(i, lastPublished)
                     && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
                 {
                     slots[i] = last;
