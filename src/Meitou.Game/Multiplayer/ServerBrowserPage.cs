@@ -41,7 +41,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     /// <summary>
     /// The link to the list service.
     /// </summary>
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    static readonly HttpClient Http = new();
 
     /// <summary>
     /// The address of the selected server; empty: none.

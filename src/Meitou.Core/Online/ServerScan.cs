@@ -137,6 +137,11 @@ public sealed class ServerScan(HttpClient http)
     #region State
 
     /// <summary>
+    /// Both browsers bound the directory request even when their HTTP client allows unlimited download time.
+    /// </summary>
+    static readonly TimeSpan DirectoryTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>
     /// How many servers are asked at once.
     /// </summary>
     const int AskedAtOnce = 24;
@@ -227,7 +232,7 @@ public sealed class ServerScan(HttpClient http)
     {
         try
         {
-            var entries = await ServerList.FetchAsync(http, run.Token).ConfigureAwait(false);
+            var entries = await FetchDirectory(run.Token).ConfigureAwait(false);
             Publish(run, [.. entries.Select(entry => new ScannedServer(entry, entry.Info, ScannedServer.NotAsked))]);
 
             var options = new ParallelOptions { MaxDegreeOfParallelism = AskedAtOnce, CancellationToken = run.Token };
@@ -246,6 +251,17 @@ public sealed class ServerScan(HttpClient http)
         {
             if (_run == run) _loading = false;
         }
+    }
+
+    /// <summary>
+    /// Limit just the HTTP request. The individual server pings have their own deadlines.
+    /// </summary>
+    async Task<IReadOnlyList<ServerEntry>> FetchDirectory(CancellationToken cancel)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        request.CancelAfter(DirectoryTimeout);
+
+        return await ServerList.FetchAsync(http, request.Token).ConfigureAwait(false);
     }
 
     /// <summary>

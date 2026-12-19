@@ -304,16 +304,20 @@ public sealed class ServersPage : UserControl
     {
         if (_scan is null || _rows is null || _summary is null) return;
 
+        // Read completion before the rows. A run finishing during this draw still gets a final tick.
+        bool loading = _scan.Loading;
         var servers = _scan.Servers;
         var shown = ServerScan.Arrange(servers, _search, _hideFull, _hideOthers, SameVersion, _favoritesOnly,
             IsFavorite, IsFavorite, LastJoinedUtc, _sort);
-        _summary.Text = Summary(servers);
+        string summary = Summary(servers, loading);
+
+        _summary.Text = summary;
         _rows.Children.Clear();
         for (int i = 0; i < shown.Count; i++) _rows.Children.Add(ServerRow(shown[i], alt: i % 2 == 1, last: i == shown.Count - 1));
-        if (shown.Count == 0) _rows.Children.Add(EmptyRow(servers.Count == 0 ? Summary(servers) : Tr("No server matches the search and filters.")));
+        if (shown.Count == 0) _rows.Children.Add(EmptyRow(servers.Count == 0 ? summary : Tr("No server matches the search and filters.")));
 
-        if (_refresh is not null) _refresh.IsEnabled = !_scan.Loading;
-        if (!_scan.Loading) _timer.Stop();
+        if (_refresh is not null) _refresh.IsEnabled = !loading;
+        if (!loading) _timer.Stop();
     }
 
     /// <summary>
@@ -324,10 +328,10 @@ public sealed class ServersPage : UserControl
     /// <summary>
     /// The line beside the title: that the list is being read, why it could not be, or how many servers and players it has.
     /// </summary>
-    string Summary(IReadOnlyList<ScannedServer> servers)
+    string Summary(IReadOnlyList<ScannedServer> servers, bool loading)
     {
         if (_scan!.Failure is { } failure) return Tr("The server list cannot be read: {1}", failure);
-        if (_scan.Loading && servers.Count == 0) return Tr("Reading the server list...");
+        if (loading && servers.Count == 0) return Tr("Reading the server list...");
         if (servers.Count == 0) return Tr("No public servers right now.");
 
         return Tr("Servers: {1}, players: {2}", servers.Count, servers.Sum(server => server.Info.Players));
