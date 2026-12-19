@@ -474,7 +474,11 @@ than a serial one is a write a lower slot's look made on the tick thread in the 
 before the fan-out: the lift finders' census of the tick, the corpse candidates and cage list, the lock system, the shoo finder's senses, the placed nests; serial: a
 carrier's look (the bed search's node borrowing and bed filters, the cage finder's registration), a raider's (216: the ransack finder's record memo and door planner,
 the lock system's gate graph), a store finder's while a storage filter or priority system is registered, a look whose corpse or disposal towns, confiscation town or
-stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`).
+stash town are not registered yet, and a disposal look while the disposals are due to be gathered again (`CorpseMachineCache.Fresh`). *Loot goals* (`LootGoals.Look`):
+the sweep collects the sets a turn's finders read (squad goal list, lootable characters, bodies being looted, ground items walked to, free ground weapons) on the tick
+thread at the first turn that needs each, as a single player's look does; a proposal reads a copy of them. Nothing is serial: the finders call no hook, and their only
+writes are the looter's own personality roll on first use (`Personality.Of`, the same value on any thread), which no other proposal reads, and the gate graph the reach
+test builds on first use under its lock (`LockSystem.GateGraph`, from the doors as they are).
 
 ## Threading
 
@@ -518,7 +522,7 @@ towns' lists it makes on first use are made before the jobs); and the flag sweep
 test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag is run only on the
 column's hits, "Slot sweeps" above); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
 a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
-On a server the town goals' look fans out too (`TownGoals.Look`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
+On a server the town and loot goals' looks fan out too (`TownGoals.Look`, `LootGoals.Look`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 The neighbour grid (`SpatialGrid`) is built in Schedule from the last tick's alive and position columns and only read after: the living characters
@@ -2110,6 +2114,7 @@ not down; Trade on an own animal too) ends above the grid ([animals](game/animal
   body, not the sensed-list order; accessibility left to the walk. Engine: the look's sweep (`LootGoals.Look`) changes nothing between its characters, so both finders test
   candidates collected once a pass, in the order a full scan reads them (the lootable characters by slot, `CarrySystem.LootableBodies`; the free ground weapons in the
   registry's order, `CarrySystem.FreeGroundWeapons`); row 8's finder at the look after an act-out's end and for the 8 FIND_WEAPON order reads every slot and ground item as they are.
+  A server's look is a [look round](#server-scaling) ("Look rounds").
 
 ## Ragdolls
 
