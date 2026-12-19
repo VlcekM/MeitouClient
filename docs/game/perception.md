@@ -22,7 +22,11 @@ relations: [factions](factions-squads-towns.md). Simulation senses/leash remain 
   looker is inside a building (character vfunc +0x78, the building it is in; **Observed**), else 0.4. v must exceed 0.01.
 - **Place** (**Observed**, `FUN_140857b10`, Character slots 59/60): each character has a location (slot 59: a carried one its
   carrier's, a caged or bedded one its building's, else its own handle `+0x80`, whose writer is not traced; type 0xb is
-  outdoors). Looker and target must share it unless either is **on top**: slot 60, in a building and `+0xd5` set, from an
+  outdoors). In a bed or cage (`+0x2f8` set) it is the handle of the bed's or cage's parent, one step up (**Verified**, decompile of
+  `FUN_1405ce020` through `FUN_1400d5fa0`: the building of the interior layout it belongs to, `+0x238`'s `+0x90`, else a building's slot
+  `0x3d0` parent), so a cage placed in a house, a player's or a town's, is in the house; with no parent the character's own `+0x80`. Meitou
+  (`SightMap.BuildingOfFixture`, `LocationOf`) takes the fixture's own room, else the first building up its containers that has a room, on the floor
+  the fixture stores for that building. Looker and target must share it unless either is **on top**: slot 60, in a building and `+0xd5` set, from an
   upward physics query (mask `0x8079e00`, in the character update) finding nothing over it, i.e. a roof or roofless part.
   A building whose BUILDING `enforce ceiling` is set (7) has nobody on top above floor 0 (`Character::threadedUpdatePeriodic` `FUN_1405d00b0`, **Verified**).
   The location compare (hand vfunc +0x10, `FUN_1400cd0b0`) is `!=`: true when the handles differ (**Verified**); town alarms store the culprit's location ([economy](economy.md#town-alarms)). A physics ray (`FUN_1408533a0`, start 18 above the looker,
