@@ -488,7 +488,11 @@ the look, and so does a loaded 58, 57 or 250 entry of the second list (an order)
 the start asks the finder again. Both medic rounds' only writes are the dialogue personality rolls on first use (`Personality.Of` on the medic and, for a stranger's
 `Helps`, the patient; one value from any thread, the faction being fixed in the pass). *Warden goals* (`WardenGoals.Look`): the cage list is made before the
 round; 86's finder hands its home to the grant, which clears the home's house flag (no finder of the look reads the flag); so the
-round's picks are the serial look's. The lock system's assault look (`AssaultGoals.Look`) stays serial.
+round's picks are the serial look's. The lock system's assault look (`AssaultGoals.Look`) stays serial. *Arrest goals* (`ArrestGoals.Look`): the town duties,
+the crime system's senses and the cage list are made before the round; serial: a look whose cage finder would register its town candidates' fixtures first; the
+finders read no pick, so the round's picks are the serial look's. The captive goals' look (`CaptiveGoals.Look`) stays serial: its desires and finders write as
+they read (the kill rate's town timer made on first read, the fate finder's memory, which decides whether a later member's pick is fresh, and the
+MARKED_FOR_DEATH line a fresh pick defers).
 
 ## Threading
 
@@ -532,8 +536,8 @@ towns' lists it makes on first use are made before the jobs); and the flag sweep
 test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag is run only on the
 column's hits, "Slot sweeps" above); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
 a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
-On a server the town, loot and warden goals' looks, the Medic goal's and the decision look's medic job finders fan out too (`TownGoals.Look`, `LootGoals.Look`,
-`WardenGoals.Look`, `MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
+On a server the town, loot, warden and arrest goals' looks, the Medic goal's and the decision look's medic job finders fan out too (`TownGoals.Look`,
+`LootGoals.Look`, `WardenGoals.Look`, `ArrestGoals.Look`, `MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 The neighbour grid (`SpatialGrid`) is built in Schedule from the last tick's alive and position columns and only read after: the living characters
@@ -2507,7 +2511,7 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
   again whenever it spots the target out of a fight, and the line's `repetition limit` (2 or 6 game hours in the base bounty hunter roots, global per
   line) keeps it from repeating (`FUN_140856f00`, **Verified**). Cagings are hashed only while any exist; restarted after a load ([Saves](#saves)).
 - **Goal 204 Arrest bounties** (`Crime/ArrestGoals`, an [engine goal](#engine-goals); facts: [economy 11.7](game/economy.md#117-arrest)): a serial look
-  every 15 ticks keeps each member's finder pick (`FUN_14099bfc0`) and its free-cage and town answers; the chooser weighs 204 like any goal of the package
+  every 15 ticks (a server's: a [look round](#server-scaling)) keeps each member's finder pick (`FUN_14099bfc0`) and its free-cage and town answers; the chooser weighs 204 like any goal of the package
   and plans it (`[4 | 262, 181, 68, 203, 204]`, the fights providing 7). The act-out is the plan's front work on its target, each with the goal's
   provenance: the fight (4 or 262, deferred to the next tick; combat then takes the guard, `DutyEnd.Taken`), the strip (181, `ArrestSystem.Strip`) or the lift (68); a strip walk that ends short of the target or a lift with no path to it is a lost walk on the target. Each ends the act-out (`Done`), as the original's plan ends at row 203, which does not act: the chooser plans
   afresh, and a lifted target is 129 (carried by another faction), so the carrier's own goals (112 / 281) cage it. A body that leaves the shoulder before a

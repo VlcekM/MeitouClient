@@ -1555,9 +1555,25 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     Func<Fixture, bool> CageInUse(World world, int g, CharacterCold gc, Arrest? self)
     {
         var guard = world.Characters.IdOf(g);
-        _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
+        var duties = TownDuties(world);
         return f => Reserved(world, f, self, gc.SquadId) || gc.IsIgnored(CageKey(f), world.Tick)
-            || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+            || duties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+    }
+
+    /// <summary>
+    /// The town duties, resolved on first use.
+    /// </summary>
+    Kidnap.TownDutySystem? TownDuties(World world) => _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
+
+    /// <summary>
+    /// Readies a server's arrest look round on the tick thread (<see cref="ArrestGoals"/>): what its finders resolve or make on first use, the town
+    /// duties, the senses and the cage list.
+    /// </summary>
+    internal void PrepareLookRound(World world)
+    {
+        TownDuties(world);
+        Crimes.Senses(world);
+        _ = world.Fixtures.Cages;
     }
 
     /// <summary>

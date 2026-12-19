@@ -17,9 +17,9 @@ namespace Meitou.Simulation.Crime;
 /// and its free-cage and town answers for the think; a chosen goal's act-out is the plan's front work on the plan's target, done at that work's end:
 /// the fight (the combat system's, which then holds the guard), the strip or the lift. Each ends the original's plan too, its next row 203 not acting,
 /// and the chooser plans afresh; after the lift the target is no longer the finder's (carried) and the body is the carrier's own goals' (112 / 281
-/// put it in a cage).
+/// put it in a cage). A server's look is a look round (docs/simulation.md "Look rounds").
 /// </summary>
-internal sealed class ArrestGoals(ArrestSystem arrests)
+internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals.ArrestLook>
 {
     #region Picks
 
@@ -28,6 +28,11 @@ internal sealed class ArrestGoals(ArrestSystem arrests)
     /// desire) and whether 203 is wanted where it stands.
     /// </summary>
     readonly record struct Pick(CharacterId Id, CharacterId Target, Vector3 At, bool Cage, bool Arrests);
+
+    /// <summary>
+    /// What one look of a member found (<see cref="Pick"/> without who), or <c>Serial</c>: a round's proposal that left the look to the grant.
+    /// </summary>
+    internal readonly record struct ArrestLook(bool Serial, CharacterId Target, Vector3 At, bool Cage, bool Arrests);
 
     /// <summary>
     /// The pick of each member that weighs 204, by slot (hashed).
@@ -41,11 +46,27 @@ internal sealed class ArrestGoals(ArrestSystem arrests)
     /// </summary>
     internal void Look(World world, int every)
     {
-        var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (world.Turn(s, every)) LookAt(world, s);
+        bool round = _round.Applies(world);
+        Sweep(world, every, round);
+        if (round) RunRound(world);
 
-        Prune(table);
+        Prune(world.Characters);
+    }
+
+    /// <summary>
+    /// Every slot on its turn: one the look does not serve keeps no pick; any other looks now, or, in a <paramref name="round"/>, takes a turn in it.
+    /// </summary>
+    void Sweep(World world, int every, bool round)
+    {
+        if (round) _round.Begin();
+
+        for (int s = 0; s < world.Characters.HighWater; s++)
+        {
+            if (!world.Turn(s, every)) continue;
+
+            if (round && Minded(world, s) is not null) _round.Take(s);
+            else LookAt(world, s);
+        }
     }
 
     /// <summary>
@@ -53,19 +74,54 @@ internal sealed class ArrestGoals(ArrestSystem arrests)
     /// </summary>
     void LookAt(World world, int s)
     {
-        var table = world.Characters;
-        var cold = table.Next[s].Alive ? table.Cold(s) : null;
-        if (cold is not { IsPlayer: false, Ai.Player: false } || !AiSystem.WeighsGoal(world, s, TaskType.HuntBounties))
+        if (Minded(world, s) is not { } cold)
         {
             _picks.Remove(s);
             return;
         }
 
-        var id = table.IdOf(s);
-        var target = ActOf(s, id) is { } act ? act.Target : Target(world, s, cold);
-        var at = table.TryResolveNext(target, out int t) ? table.Next[t].Position : default;
-        _picks[s] = new Pick(id, target, at, arrests.HasGuardCage(world, s, null), ArrestsHere(world, s, cold));
+        Keep(world, s, Find(world, s, cold, readOnly: false));
     }
+
+    /// <summary>
+    /// The character at <paramref name="s"/> when the look serves it (an NPC alive, with a mind of its own, that weighs 204), else null.
+    /// </summary>
+    static CharacterCold? Minded(World world, int s)
+    {
+        var table = world.Characters;
+        var cold = table.Next[s].Alive ? table.Cold(s) : null;
+        return cold is { IsPlayer: false, Ai.Player: false } && AiSystem.WeighsGoal(world, s, TaskType.HuntBounties) ? cold : null;
+    }
+
+    /// <summary>
+    /// What the member's look finds: its act-out's target while the goal holds it, else the finder's; whether the cage finder finds a free cage;
+    /// whether 203 is wanted where it stands. <paramref name="readOnly"/> (a round's proposal): a look whose cage finder would register its town
+    /// candidates' fixtures first (<see cref="FixtureRegistry.CandidateTownsRegistered"/>) is left to the grant (<see cref="ArrestLook.Serial"/>).
+    /// </summary>
+    ArrestLook Find(World world, int s, CharacterCold cold, bool readOnly)
+    {
+        if (readOnly && !CageTownsRegistered(world, s, cold)) return new ArrestLook(true, CharacterId.None, default, false, false);
+
+        var table = world.Characters;
+        var target = ActOf(s, table.IdOf(s)) is { } act ? act.Target : Target(world, s, cold);
+
+        // Where the target stands is read before the cage finder, which may register a town's fixtures.
+        var at = table.TryResolveNext(target, out int t) ? table.Next[t].Position : default;
+        return new ArrestLook(false, target, at, arrests.HasGuardCage(world, s, null), ArrestsHere(world, s, cold));
+    }
+
+    /// <summary>
+    /// Whether the guard's cage finder reads only registered towns: without town data it reads every cage, else its town candidates must be
+    /// registered.
+    /// </summary>
+    bool CageTownsRegistered(World world, int s, CharacterCold cold) =>
+        arrests.Towns is not { } data || world.Fixtures.CandidateTownsRegistered(world, data, cold, world.Characters.Next[s].Position);
+
+    /// <summary>
+    /// Keeps the look's pick for the member at <paramref name="s"/>.
+    /// </summary>
+    void Keep(World world, int s, in ArrestLook look) =>
+        _picks[s] = new Pick(world.Characters.IdOf(s), look.Target, look.At, look.Cage, look.Arrests);
 
     /// <summary>
     /// 204's target finder (<c>FUN_14099bfc0</c>, <b>Verified</b>): the first sensed character (the nearest the guard sees here: the witnesses' sight
@@ -183,6 +239,41 @@ internal sealed class ArrestGoals(ArrestSystem arrests)
     /// The pick of the asker; null for none or another character's.
     /// </summary>
     Pick? PickOf(in DutyAsk ask) => _picks.TryGetValue(ask.Slot, out var pick) && pick.Id == ask.Id ? pick : null;
+
+    #endregion
+
+    #region Look round
+
+    /// <summary>
+    /// A server's look (docs/simulation.md "Look rounds").
+    /// </summary>
+    readonly LookRound<ArrestLook> _round = new();
+
+    /// <summary>
+    /// The round of the turns taken: what the finders make on first use made on the tick thread, the proposals on the workers, the grants in slot
+    /// order.
+    /// </summary>
+    void RunRound(World world)
+    {
+        arrests.PrepareLookRound(world);
+        _round.Run(world, this);
+    }
+
+    /// <summary>
+    /// A server's proposal for <paramref name="slot"/>: its look made read-only (<see cref="Find"/>).
+    /// </summary>
+    void IRoundLook<ArrestLook>.Propose(World world, int slot, ref ArrestLook look) =>
+        look = Find(world, slot, world.Characters.Cold(slot)!, readOnly: true);
+
+    /// <summary>
+    /// Keeps <paramref name="slot"/>'s proposed pick (the finders read no pick, so none is dropped), or looks on the tick thread for a proposal that
+    /// needed it.
+    /// </summary>
+    void IRoundLook<ArrestLook>.Grant(World world, int slot, ref ArrestLook look)
+    {
+        if (look.Serial) LookAt(world, slot);
+        else Keep(world, slot, look);
+    }
 
     #endregion
 

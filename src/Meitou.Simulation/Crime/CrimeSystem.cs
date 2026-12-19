@@ -444,14 +444,19 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// Whether the witness has spotted the sneaking culprit: its spot meter, kept by <see cref="AggroSystem"/> for every looker, is full (without
     /// one, never).
     /// </summary>
-    internal bool Spotted(World world, int witness, CharacterId culprit)
+    internal bool Spotted(World world, int witness, CharacterId culprit) => Senses(world)?.Spotted(witness, culprit) == true;
+
+    /// <summary>
+    /// The senses, looked up on first use; a server's arrest look round looks them up before its workers ask (<see cref="Spotted"/> then writes
+    /// nothing).
+    /// </summary>
+    internal AggroSystem? Senses(World world)
     {
-        if (!_aggroLooked)
-        {
-            _aggroLooked = true;
-            _aggro = world.SystemOf<AggroSystem>();
-        }
-        return _aggro?.Spotted(witness, culprit) == true;
+        if (_aggroLooked) return _aggro;
+
+        _aggro = world.SystemOf<AggroSystem>();
+        _aggroLooked = true;
+        return _aggro;
     }
 
     /// <summary>
