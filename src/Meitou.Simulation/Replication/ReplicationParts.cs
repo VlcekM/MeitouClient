@@ -171,6 +171,13 @@ public sealed class ReplicationParts
     #region Faction parts
 
     /// <summary>
+    /// Whether each owner faction is friendly to the faction <see cref="FriendlyMachines"/> picks for: one per thread, as the factions are finished
+    /// on the workers, emptied at each call.
+    /// </summary>
+    [ThreadStatic]
+    static Dictionary<int, bool>? s_friendlyOwners;
+
+    /// <summary>
     /// The faction parts made so far, by <see cref="PlayerFaction.Index"/>.
     /// </summary>
     readonly Dictionary<int, FactionPart> _factions = [];
@@ -510,7 +517,8 @@ public sealed class ReplicationParts
         var machines = PublicMachines;
         var useAccess = _machineUseAccess;
         var relations = _world.Players.Relations;
-        var known = new Dictionary<int, bool>();
+        var known = s_friendlyOwners ??= [];
+        known.Clear();
 
         for (int i = 0; i < owners.Length; i++)
         {

@@ -88,20 +88,28 @@ internal sealed class ElementList
     }
 
     /// <summary>
-    /// Encodes one element, and takes the previous send's bytes of the place when they are the same.
+    /// Encodes one element, and takes the previous send's bytes of the place when they are the same (compared before they are copied out, so an
+    /// unchanged element allocates nothing).
     /// </summary>
     static byte[] EncodeElement(ElementShape shape, WireWriter w, ElementList? previous, int i, object element)
     {
         w.Reset();
         shape.Write(w, element);
-        var bytes = w.ToArray();
 
-        return previous is not null && i < previous.Items.Length && bytes.AsSpan().SequenceEqual(previous.Items[i]) ? previous.Items[i] : bytes;
+        bool same = previous is not null && i < previous.Items.Length && w.Written.SequenceEqual(previous.Items[i]);
+        return same ? previous!.Items[i] : w.ToArray();
     }
 
     #endregion
 
     #region Writing
+
+    /// <summary>
+    /// The places of a previous list by their bytes (<see cref="MovedSources"/>): one per thread, as the zones are encoded in parallel, and empty
+    /// between calls.
+    /// </summary>
+    [ThreadStatic]
+    static Dictionary<byte[], int>? s_where;
 
     /// <summary>
     /// The change from <paramref name="previous"/>; empty when there is none.
@@ -147,13 +155,15 @@ internal sealed class ElementList
     /// </summary>
     int[] MovedSources(ElementList previous, List<int> changed)
     {
-        var where = new Dictionary<byte[], int>(ByteContent.Instance);
+        var where = s_where ??= new Dictionary<byte[], int>(ByteContent.Instance);
+        where.Clear();
 
         for (int i = 0; i < previous.Items.Length; i++) where.TryAdd(previous.Items[i], i);
 
         var moved = new int[changed.Count];
         for (int k = 0; k < moved.Length; k++) moved[k] = where.GetValueOrDefault(Items[changed[k]], -1);
 
+        where.Clear();   // it holds the previous list's arrays only for this call
         return moved;
     }
 

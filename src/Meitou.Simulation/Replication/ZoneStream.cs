@@ -62,7 +62,7 @@ internal sealed class ZoneStream : ReplicationStream
     static byte[] WriteDelta(CharSet? previousSet, CharSet set, ElementList?[]? previousLists, ElementList?[] lists, bool rebased = false)
     {
         var characters = CharSetCodec.WriteDelta(previousSet, set, rebased);
-        var bytesOf = new byte[lists.Length][];
+        byte[][]? bytesOf = null;   // made at the first list that changed: most zones' lists do not
         ulong mask = 0;
 
         for (int k = 0; k < lists.Length; k++)
@@ -71,10 +71,11 @@ internal sealed class ZoneStream : ReplicationStream
             if (ReferenceEquals(before, now) || now.WriteDelta(before) is not { Length: > 0 } bytes) continue;
 
             mask |= 1UL << k;
+            bytesOf ??= new byte[lists.Length][];
             bytesOf[k] = bytes;
         }
 
-        return characters.Length == 0 && mask == 0 ? [] : Assemble(characters, mask, bytesOf);
+        return characters.Length == 0 && mask == 0 ? [] : Assemble(characters, mask, bytesOf ?? []);
     }
 
     /// <summary>
@@ -97,7 +98,7 @@ internal sealed class ZoneStream : ReplicationStream
     }
 
     /// <summary>
-    /// Joins the characters' section, the mask and the lists' bytes.
+    /// Joins the characters' section, the mask and the lists' bytes (<paramref name="bytesOf"/> may be empty while the mask is 0).
     /// </summary>
     static byte[] Assemble(byte[] characters, ulong mask, byte[][] bytesOf)
     {

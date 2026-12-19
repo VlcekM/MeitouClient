@@ -823,6 +823,9 @@ most of a keyframe, which is why keyframes are packed. A zone's delta is the cha
 left (slot gap and generation), then the records: slot gap with an enter bit, generation, the mask of the units that follow and their bytes. An entering character's mask lists the
 units that differ from a default `CharacterSnapshot`, a changed character's the units whose bytes differ from the send before, so a quiet crowd is empty and a moving character
 costs its changed units. A character that changes zone leaves the old zone's chunk and enters the new one's. A keyframe is the zone with every character entering.
+A character that is the same snapshot object as in the zone's set of the publish just before (one the far cadence skipped) has that set's bytes copied, not encoded; a zone
+whose characters are all of them, in order, shares that set's arrays (`CharSet.Again`), and every empty zone shares one empty set per table. A collection unit is written from the
+collection itself (`ElementShape.WriteWhole`), without boxing its elements.
 
 **Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send
 before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
@@ -843,8 +846,8 @@ when the seat's record says `Selected` or `Inspected` (as `ComposeFor` does). A 
 of the faction that does not select a character gets its details in the stream but never composes them (nothing in `FullFor` differs).
 
 **Element lists** (`ElementList`, `ElementShape`). A collection member (a list, a set or a dictionary; a dictionary's element is a key and a value) of any stream is sent element by
-element: each element's bytes are kept from the send before when it is the same object (or its bytes are equal, for a value), so a list that did not change costs nothing to encode or
-send. A delta is the list's length (varint), the number of places that follow and, for each place, its index, a source (varint: 0, the element's bytes follow; n, the bytes of place n - 1 of
+element: each element's bytes are kept from the send before when it is the same object (or its bytes are equal, for a value, compared in the encoder's scratch before any copy),
+so a list that did not change costs nothing to encode or send. A delta is the list's length (varint), the number of places that follow and, for each place, its index, a source (varint: 0, the element's bytes follow; n, the bytes of place n - 1 of
 the list before: an element that moved) and the element; a keyframe is the same with every place. A reader holds the elements it has and applies a delta to them (`ElementList.Apply`:
 the length may not exceed the held count plus the places). A list that shrank sends the new length and no places. **Observed** (the fixture, 20 seats, 100 sends): the global stream's
 delta is 163 bytes a send, the machines' 42 bytes, and a farm view 134 bytes.

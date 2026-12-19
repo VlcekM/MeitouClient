@@ -256,12 +256,28 @@ internal sealed class FactionViewCache(World world)
         if (!_rows.TryGetValue(faction.Index, out var row)) _rows[faction.Index] = row = new Row();
         if (row.Changes == relations.Changes && row.Total == relations.Total) return (row.Standings, row.Revision);
 
-        var fresh = StandingsRow(faction.Index, relations);
         (row.Changes, row.Total) = (relations.Changes, relations.Total);
-        if (row.Standings.SequenceEqual(fresh)) return (row.Standings, row.Revision);
+        if (SameRow(row.Standings, faction.Index, relations)) return (row.Standings, row.Revision);
 
+        var fresh = StandingsRow(faction.Index, relations);
         row.Standings = fresh;
         return (fresh, ++row.Revision);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="kept"/> is <paramref name="from"/>'s standing to each faction of the table now (<see cref="StandingsRow"/>'s values),
+    /// compared one by one without making the row: the relations change often without changing a human faction's row.
+    /// </summary>
+    static bool SameRow(IReadOnlyList<FactionStanding> kept, int from, FactionRelations relations)
+    {
+        if (kept.Count != relations.Total) return false;
+
+        for (int to = 0; to < kept.Count; to++)
+        {
+            if (!EqualityComparer<FactionStanding>.Default.Equals(kept[to], StandingOf(from, to, relations))) return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -286,11 +302,17 @@ internal sealed class FactionViewCache(World world)
 
         for (int to = 0; to < row.Length; to++)
         {
-            row[to] = new FactionStanding(relations.Get(from, to), relations.IsAlly(from, to), relations.IsHostile(from, to));
+            row[to] = StandingOf(from, to, relations);
         }
 
         return row;
     }
+
+    /// <summary>
+    /// <paramref name="from"/>'s standing to <paramref name="to"/>.
+    /// </summary>
+    static FactionStanding StandingOf(int from, int to, FactionRelations relations) =>
+        new(relations.Get(from, to), relations.IsAlly(from, to), relations.IsHostile(from, to));
 
     #endregion
 
