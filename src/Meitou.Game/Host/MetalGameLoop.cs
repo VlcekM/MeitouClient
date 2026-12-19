@@ -2956,7 +2956,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // eye's height, the fog distance the light ends at, and the view distance that keeps the haze complete before the far plane.
         bool titleLook = _hud is not null && host.TitleScreen.TitleVisible;
         float hour = editorBarFrame is not null ? EditorBarScene.EditorBarHour
-            : host.Transitions.PresentationHour ?? (titleLook ? host.TitleScreen.TitleHour : (float)host.Session.Clock.HourOfDay);
+            : host.Transitions.PresentationHour ?? (titleLook ? host.TitleScreen.TitleHour : host.FrameRunner.ShownHourOfDay());
         var aspect = size.X / (float)Math.Max(size.Y, 1);
         var eye = host.Camera.Eye;
         var view = host.Camera.View;

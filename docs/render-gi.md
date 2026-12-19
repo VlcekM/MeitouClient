@@ -164,8 +164,11 @@ and probe light follows the clouds at the hysteresis' pace. The sky seen by a mi
 **Radiance cache** (`cache`; `GiCache`, `GiCacheShaders`, needs the resolve). World-space cells in a hash table, with eight candidate slots per key
 and 152 bytes per slot. Both backends allocate 2^18 slots (38 MiB), or 2^17 under pressure or with a budget up to 8 GiB, and releases the cache when disabled.
 Keys contain the cell position, level and nearest normal axis (six, interiors apart). Exterior cells' rays can skip hidden parts for up to
-four passes when the first hidden hit is within 12 units (`GeometryRecord.Interior` bit 1). **Observed** (the Bughouse's interior, cache toggled):
-the hidden wall's floor band shrank from 54,000 pixels to 22,400.
+four passes (`GeometryRecord.Interior` bit 1). Interior cells keep distant/perpendicular hidden parts (ceilings, roofs) opaque, but skip a hidden
+triangle within 2.5 units whose plane is nearly parallel to the cell's normal (`|dot| > 0.5`), preventing a building's cut-away exterior shell from
+self-shadowing cells on its drawn interior wall. **Observed** (the Bughouse's interior, cache toggled): the hidden wall's floor band shrank from
+54,000 pixels to 22,400. Upright terrain-blend fillets (`atmoFillet`, `|nFace.xz| > 0.5`) gather from the surrounding `+Y` ground cells without
+touching them, so dropped fillet points do not pull ground cell centres into flared foundations or below displaced terrain.
 Size `FinestCell` 4 units, doubled per level so a cell keeps about 1/`CellsPerHeight` (96) of the view's height at its eye distance (the whole view's angle, so screenshot
 tiles agree); the next coarser level blends in over the top 40 % of each level's distances, the second-nearest axis within 0.2 of the diagonal. Out to `Range` 4000.
 Per frame (`gi cache`): **evict** slots no texel touched for 600 frames (120 past half full, 30 past 5/8); **touch**: each low texel of the resolve (same pixel; the flat

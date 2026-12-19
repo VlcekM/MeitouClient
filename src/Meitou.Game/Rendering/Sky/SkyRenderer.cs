@@ -1206,7 +1206,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         // SkyX's sky does not depend on the eye's height (its camera is fixed); the light only changes with the sun and the weather.
         var planetshine = (Planetshine, PlanetshineStrength, PlanetAlbedo, NightAir, AmbientStrength, NightAmbientStrength);
         bool changed = !_builtPhysical || !ReferenceEquals(_builtWeather, Weather) || _builtTint != SkyColourMultiplier
-            || (sun - _builtSun).LengthSquared() > 1e-10f || _builtPlanetshine != planetshine;
+            || sun != _builtSun || _builtPlanetshine != planetshine;
         if (changed) RebuildPhysical(sun, fogDistance);
         else
         {

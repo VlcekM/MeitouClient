@@ -66,6 +66,19 @@ sealed class WorldFrameRunner(GameHost host)
     }
 
     /// <summary>
+    /// The time of day at the shown game time (interpolated between 30 Hz simulation ticks by <see cref="ClientSession.SimulationAlpha"/>):
+    /// keeps the sun and its traced shadows advancing smoothly at high frame rates instead of stepping on simulation ticks. Both hosts read it.
+    /// </summary>
+    internal float ShownHourOfDay()
+    {
+        double shownSeconds = host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds;
+        double h = host.Session.Clock.TotalHoursAt(shownSeconds) % 24;
+        if (h < 0) h += 24;
+
+        return h >= 24 ? 0 : (float)h;
+    }
+
+    /// <summary>
     /// Draws one frame of the world: the title's, the character editor's scene, or the world with its clocks and per-frame effects.
     /// </summary>
     void DrawWorldFrame(int width, int height)
@@ -176,7 +189,7 @@ sealed class WorldFrameRunner(GameHost host)
     void DrawFrame(int width, int height)
     {
         float gameTime = ShownGameTime();
-        float hour = (float)host.Session.Clock.HourOfDay;
+        float hour = ShownHourOfDay();
 
         // The next world tick runs on its own thread while the world is drawn from the shown snapshots (docs/simulation.md "Tick ahead"): from here
         // to the join nothing the renderer calls back may touch the world, only the session's snapshots.

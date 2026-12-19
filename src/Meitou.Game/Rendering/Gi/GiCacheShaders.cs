@@ -317,7 +317,9 @@ static class GiCacheShaders
             bool interior, fillet;
             float faceShare;
             if (!texelSurface(low, p, n, interior, fillet, pFace, nFace, faceShare)) return;
-            if (faceShare < 0.98) touchTexel(p, n, interior, fillet);
+            // Upright terrain-blend fillets project p downward and outward toward the ground: let real ground pixels populate the +Y cells
+            // instead of dragging cell centres into flared foundations or below displaced terrain, while Gather still interpolates from them.
+            if (faceShare < 0.98 && (!fillet || length(nFace.xz) <= 0.5)) touchTexel(p, n, interior, fillet);
             if (faceShare > 0.02) touchTexel(pFace, nFace, interior, false);
         }
         """;
@@ -451,7 +453,7 @@ static class GiCacheShaders
         // building's floor was a black band. (Passing only parts within 12 units of the start left a dark strip: the wall above a plinth starts higher.)
         // under: how far along dir the ray may still be inside a smoothed rock (RockSmoothing), drawn under the flat triangles the rays see where its
         // relief sinks it: it passes the rock's own back face. Kept inside, every ray of the cell ended there and the rock had black patches.
-        vec3 rayLight(vec3 world, vec3 dir, bool open, float under)
+        vec3 rayLight(vec3 world, vec3 cellNormal, vec3 dir, bool open, float under)
         {
             rayQueryEXT rq;
             vec3 start = world;
@@ -465,7 +467,27 @@ static class GiCacheShaders
                 int hidden = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
                 under -= through;
                 bool leaves = under > 0.0 && geometries[hidden].kind == {{GeometryRecord.Terrain}}u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);
-                if (!leaves && (!open || (geometries[hidden].interior & 2u) == 0u)) break;
+                bool skipHidden = (geometries[hidden].interior & 2u) != 0u;
+                if (skipHidden && !open)
+                {
+                    // Inside a viewed building, the cut-away exterior shell (interior bit 1) can overlap the drawn interior wall within a few
+                    // decimetres and block cells on that wall; skip it only when within 2.5 units and nearly parallel to cellNormal, keeping
+                    // the hidden ceiling/roof (perpendicular) and distant hidden walls opaque.
+                    float travelled = cacheReach.x - reach + through;
+                    skipHidden = false;
+                    if (travelled < 2.5)
+                    {
+                        Geometry hg = geometries[hidden];
+                        uvec3 htri = Triangle(offsetBy(hg.indices, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)) * 12u)).v;
+                        vec3 ha = Position(offsetBy(hg.vertices, htri.x * hg.stride)).v;
+                        vec3 hb = Position(offsetBy(hg.vertices, htri.y * hg.stride)).v;
+                        vec3 hc = Position(offsetBy(hg.vertices, htri.z * hg.stride)).v;
+                        vec3 hface = cross(hb - ha, hc - ha) * mat3(rayQueryGetIntersectionWorldToObjectEXT(rq, true));
+                        float hlen2 = dot(hface, hface);
+                        skipHidden = hlen2 > 1e-24 && abs(dot(hface * inversesqrt(hlen2), cellNormal)) > 0.5;
+                    }
+                }
+                if (!leaves && !skipHidden) break;
                 world += dir * (through + 0.05);
                 reach = max(reach - through - 0.05, 0.01);
             }
@@ -544,7 +566,7 @@ static class GiCacheShaders
                 {
                     uint k = ((stride == 1u ? vFrame.z : turn % RING) + RING - uint(j)) % RING;
                     vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
-                    partial[i] = rayLight(world, dir, axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
+                    partial[i] = rayLight(world, n, dir, axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
                     barrier();
                     for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
                     {
