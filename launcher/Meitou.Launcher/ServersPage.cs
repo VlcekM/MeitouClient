@@ -406,7 +406,7 @@ public sealed class ServersPage : UserControl
         grid.Children.Add(Cell(Tr(server.ModeCaption), 3, "desc"));
         grid.Children.Add(Cell(server.Info.ModCount.ToString(CultureInfo.InvariantCulture), 4, "desc"));
         grid.Children.Add(VersionCell(server));
-        grid.Children.Add(Cell(ServerText.TimeAgo(LastJoinedUtc(server), DateTime.UtcNow, Tr), 6, "desc"));
+        grid.Children.Add(Cell(ServerAge.TimeAgo(LastJoinedUtc(server), DateTime.UtcNow, Tr), 6, "desc"));
         grid.Children.Add(Cell(server.PingText, 7, "desc"));
         grid.Children.Add(JoinButton(server));
 

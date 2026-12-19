@@ -198,7 +198,7 @@ sealed class ServerBrowserPage(MultiplayerDialog dialog, PlayerInterface player)
     /// Relative time since <paramref name="server"/> was last joined (e.g. "3h ago"), or "-" when never joined.
     /// </summary>
     internal string LastJoinedText(ScannedServer server) =>
-        ServerText.TimeAgo(dialog.Settings.LastJoinedUtc(server.Entry.Address), DateTime.UtcNow, (text, args) => Loc.Tr(text, args));
+        ServerAge.TimeAgo(dialog.Settings.LastJoinedUtc(server.Entry.Address), DateTime.UtcNow, (text, args) => Loc.Tr(text, args));
 
     #endregion
 
