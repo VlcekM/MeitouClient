@@ -13,8 +13,7 @@ namespace Meitou.Game.Rendering.Water;
 internal static class ShoreTravel
 {
     /// <summary>
-    /// The way the swell runs unless a bake is given another (unit, world X/Z): one fixed direction, so a moved field or a change of
-    /// weather never moves a crest.
+    /// The way the swell runs (unit, world X/Z): one fixed direction, so a moved field or a change of weather never moves a crest.
     /// </summary>
     public static readonly Vector2 Direction = Vector2.Normalize(new Vector2(-0.55f, 0.83f));
 
@@ -62,31 +61,29 @@ internal static class ShoreTravel
     /// (<paramref name="x0"/>, <paramref name="z0"/>).
     /// </summary>
     public static void Bake(float[] depth, float[] dist, int n, float texel, float x0, float z0, IReadOnlyList<(Vector2 A, Vector2 B)>? walls,
-        float[] travel, float[] swell, Vector2? way = null)
+        float[] travel, float[] swell)
     {
-        var direction = way ?? Direction;
         for (int k = 0; k < n * n; k++)
             if (!float.IsFinite(depth[k])) depth[k] = -1;   // a height that is not a number is land: it cannot spread through the march
 
         var blocked = Walls(walls, n, texel, x0, z0);
-        var order = March(depth, dist, n, texel, x0, z0, blocked, travel, swell, direction);
+        var order = March(depth, dist, n, texel, x0, z0, blocked, travel, swell);
         foreach (int k in order) swell[k] = Left(k, n, depth, blocked, travel, swell);
 
         Fill(blocked, travel, n);
         for (int k = 0; k < n * n; k++)
-            if (float.IsInfinity(travel[k])) travel[k] = Plane(k, n, texel, x0, z0, direction);
+            if (float.IsInfinity(travel[k])) travel[k] = Plane(k, n, texel, x0, z0);
 
         Soften(travel, blocked, n, 16);
         Soften(swell, blocked, n, 2);
-        ReplaceNonFinite(travel, swell, n, texel, x0, z0, direction);
+        ReplaceNonFinite(travel, swell, n, texel, x0, z0);
     }
 
     /// <summary>
     /// The first-arrival march: the open texels at least <see cref="SeedDepth"/> deep are seeded with the plane wave's time and the whole swell, then
     /// the times spread from them. Returns the texels the march reached, in the order they settled.
     /// </summary>
-    static List<int> March(float[] depth, float[] dist, int n, float texel, float x0, float z0, bool[] blocked, float[] travel, float[] swell,
-        Vector2 direction)
+    static List<int> March(float[] depth, float[] dist, int n, float texel, float x0, float z0, bool[] blocked, float[] travel, float[] swell)
     {
         float seedDepth = SeedDepth(depth, blocked);
         var settled = new bool[n * n];
@@ -98,7 +95,7 @@ internal static class ShoreTravel
             swell[k] = 0;
             if (blocked[k] || depth[k] < seedDepth) continue;
 
-            travel[k] = Plane(k, n, texel, x0, z0, direction);
+            travel[k] = Plane(k, n, texel, x0, z0);
             swell[k] = 1;
             settled[k] = true;
         }
@@ -121,11 +118,11 @@ internal static class ShoreTravel
     /// <summary>
     /// A time or swell the softening left not finite is the plane wave's time, or no swell.
     /// </summary>
-    static void ReplaceNonFinite(float[] travel, float[] swell, int n, float texel, float x0, float z0, Vector2 direction)
+    static void ReplaceNonFinite(float[] travel, float[] swell, int n, float texel, float x0, float z0)
     {
         for (int k = 0; k < n * n; k++)
         {
-            if (!float.IsFinite(travel[k])) travel[k] = Plane(k, n, texel, x0, z0, direction);
+            if (!float.IsFinite(travel[k])) travel[k] = Plane(k, n, texel, x0, z0);
             if (!float.IsFinite(swell[k])) swell[k] = 0;
         }
     }
@@ -188,13 +185,13 @@ internal static class ShoreTravel
     }
 
     /// <summary>
-    /// The plane wave's time at texel <paramref name="k"/>: its world position along <paramref name="direction"/> over the deep celerity.
+    /// The plane wave's time at texel <paramref name="k"/>: its world position along <see cref="Direction"/> over the deep celerity.
     /// </summary>
-    static float Plane(int k, int n, float texel, float x0, float z0, Vector2 direction)
+    static float Plane(int k, int n, float texel, float x0, float z0)
     {
         var world = new Vector2(x0 + (k % n + 0.5f) * texel, z0 + (k / n + 0.5f) * texel);
 
-        return Vector2.Dot(world, direction) / DeepCelerity;
+        return Vector2.Dot(world, Direction) / DeepCelerity;
     }
 
     /// <summary>

@@ -198,8 +198,7 @@ internal static class ShoreBake
     /// Gaussian so the gradient has no kinks. The height sampling, sign and smoothing are parallel over rows; the sweeps run on one thread.
     /// </summary>
     public static ShoreGrid Bake(Func<float, float, float> height, float cx, float cz, int size = 1024, float texel = 10f,
-        float maxDistance = ShoreGrid.DefaultMaxDistance, Scratch? scratch = null, IReadOnlyList<(Vector2 A, Vector2 B)>? walls = null,
-        Vector2? swellWay = null)
+        float maxDistance = ShoreGrid.DefaultMaxDistance, Scratch? scratch = null, IReadOnlyList<(Vector2 A, Vector2 B)>? walls = null)
     {
         (cx, cz) = SnapCentre(cx, cz, texel);
         float x0 = cx - size * 0.5f * texel, z0 = cz - size * 0.5f * texel;
@@ -225,7 +224,7 @@ internal static class ShoreBake
         Smooth(dist, tmp, n);
         var exposure = Exposure(dist, n, texel, maxDistance, IsletBlocks(s, seeds, n, texel, scratch), Scratch.Get(ref scratch.Exposure, n * n));
         Relax(dist, Scratch.Get(ref scratch.Wide, n * n), tmp, n, texel);
-        var (travel, swell) = BakeTravel(s, dist, n, texel, x0, z0, walls, scratch, swellWay);
+        var (travel, swell) = BakeTravel(s, dist, n, texel, x0, z0, walls, scratch);
 
         return new ShoreGrid(n, texel, x0, z0, maxDistance, dist, exposure, travel, swell);
     }
@@ -235,7 +234,7 @@ internal static class ShoreBake
     /// distance the same).
     /// </summary>
     static (float[] Travel, float[] Swell) BakeTravel(float[] s, float[] dist, int n, float texel, float x0, float z0,
-        IReadOnlyList<(Vector2 A, Vector2 B)>? walls, Scratch scratch, Vector2? swellWay)
+        IReadOnlyList<(Vector2 A, Vector2 B)>? walls, Scratch scratch)
     {
         var travel = Scratch.Get(ref scratch.Travel, n * n);
         var swell = Scratch.Get(ref scratch.Swell, n * n);
@@ -247,7 +246,7 @@ internal static class ShoreBake
             return (travel, swell);
         }
 
-        ShoreTravel.Bake(s, dist, n, texel, x0, z0, walls, travel, swell, swellWay);
+        ShoreTravel.Bake(s, dist, n, texel, x0, z0, walls, travel, swell);
 
         return (travel, swell);
     }
@@ -628,7 +627,7 @@ internal static class ShoreBake
     /// <summary>
     /// Hermite smoothstep of <paramref name="x"/> between <paramref name="lo"/> and <paramref name="hi"/> (0 to 1).
     /// </summary>
-    internal static float SmoothStep(float lo, float hi, float x)
+    static float SmoothStep(float lo, float hi, float x)
     {
         float t = Math.Clamp((x - lo) / (hi - lo), 0, 1);
         return t * t * (3 - 2 * t);

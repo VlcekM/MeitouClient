@@ -57,8 +57,8 @@ public sealed class WaveSet
     /// <summary>
     /// How much higher the sea is than the weather makes it, from <c>MEITOU_SEA_SCALE</c> (0.1 to 10, clamped; 1 when unset or not a number):
     /// a storm's sea, which the game's weather never blows. The wind waves get the wind that makes them that high (<see cref="WindWaveMaps"/>)
-    /// and a higher sea grows to it away from the coast (<c>oceanScale</c> in the water's shaders); the shore waves take a share of it
-    /// (<see cref="Step"/>), as a storm's sea breaks further out (scaled whole, a steep shore stood under breakers as high as the open sea). Read once at start-up.
+    /// and a higher sea grows to it away from the coast (<c>seaScales</c> in the water's shaders); the shore waves are sized by the sea as
+    /// it stands at the coast (<see cref="Step(double, Vector2, float, float)"/>). Read once at start-up.
     /// </summary>
     public static float SeaScale { get; } = ReadSeaScale();
 
@@ -89,29 +89,55 @@ public sealed class WaveSet
     }
 
     /// <summary>
-    /// <see cref="Step(double, Vector2, float, float)"/> with the weather's shore waves.
+    /// The open sea's significant height at the wind's cap (units; <see cref="WindWaveMaps.MaxSeaWind"/>): a sea that high makes the shore
+    /// waves as high as the strongest wind does.
     /// </summary>
-    public void Step(double gameHours, Vector2 windDirection, float windSpeed) => Step(gameHours, windDirection, windSpeed, 0);
+    const float CapSeaHeight = 30;
 
     /// <summary>
-    /// Advances the breakers and the normals' time to <paramref name="gameHours"/> (a step is at most 1 game second; the wind direction is unused).
-    /// The shore waves are higher by <see cref="SeaScale"/> to the power <paramref name="seaShare"/> (0 to 1).
+    /// Advances the breakers and the normals' time to <paramref name="gameHours"/> (a step is at most 1 game second; the wind direction is
+    /// unused), the shore waves as high as the wind makes them.
     /// </summary>
-    public void Step(double gameHours, Vector2 windDirection, float windSpeed, float seaShare)
+    public void Step(double gameHours, Vector2 windDirection, float windSpeed)
     {
         _ = windDirection;
 
-        double dt = _lastHours is { } last ? Math.Clamp((gameHours - last) * SecondsPerGameHour, 0, 1) : 0;
-        bool first = _lastHours is null;
-        _lastHours = gameHours;
-
-        double seconds = gameHours * SecondsPerGameHour;
-        NormalTime = (float)(seconds / 600 % 1e4);
-
+        double dt = Advance(gameHours, out bool first);
         float target = WindFactor(windSpeed);
         _wind = first ? target : _wind + (target - _wind) * (float)(1 - Math.Exp(-dt / 10));
+        SetShore(0.6f + 0.6f * MathF.Min(_wind, 1.5f));
+    }
 
-        float swell = (0.6f + 0.6f * MathF.Min(_wind, 1.5f)) * MathF.Pow(SeaScale, Math.Clamp(seaShare, 0, 1));
+    /// <summary>
+    /// <see cref="Step(double, Vector2, float)"/> with the shore waves sized by the open sea: <paramref name="seaHeight"/> is its
+    /// significant height as it stands at the coast (units), so the breakers are that sea's and grow and calm with it; 0 or less, the
+    /// wind sizes them.
+    /// </summary>
+    public void Step(double gameHours, Vector2 windDirection, float windSpeed, float seaHeight)
+    {
+        Step(gameHours, windDirection, windSpeed);
+        if (seaHeight > 0) SetShore(0.6f + 0.9f * seaHeight / CapSeaHeight);
+    }
+
+    /// <summary>
+    /// Moves the clock to <paramref name="gameHours"/>: the game seconds since the last step (1 at most).
+    /// </summary>
+    double Advance(double gameHours, out bool first)
+    {
+        double dt = _lastHours is { } last ? Math.Clamp((gameHours - last) * SecondsPerGameHour, 0, 1) : 0;
+        first = _lastHours is null;
+        _lastHours = gameHours;
+        NormalTime = (float)(gameHours * SecondsPerGameHour / 600 % 1e4);
+
+        return dt;
+    }
+
+    /// <summary>
+    /// <see cref="Shore"/> at the clock's time for shore waves of the factor <paramref name="swell"/> (0.6 a calm day's, 1.5 the wind cap's).
+    /// </summary>
+    void SetShore(float swell)
+    {
+        double seconds = (_lastHours ?? 0) * SecondsPerGameHour;
         Shore = new Vector4((float)(seconds % ClockWrap), 2.2f * swell, Period, 3.5f * swell);
     }
 }

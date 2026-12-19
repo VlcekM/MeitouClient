@@ -1795,13 +1795,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 v => _water.FarClarity = v, "0.00", Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
             sliders.Add(new Slider(WorldFrame.WaterClearDistanceSlider, 1000, 100000,
                 () => _water.ClearDistance, v => _water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
-            // TEMP: tuning the coast's waves; to be baked into WaterRenderer's defaults and removed.
-            sliders.Add(new Slider("Swell from the open sea (tuning)", 0, 1, () => _water.SwellFromSea ? 1 : 0, v => _water.SwellFromSea = v >= 0.5f, "0"));
-            sliders.Add(new Slider("Shore breakers (tuning)", 0, 1, () => _water.ShoreBreakers ? 1 : 0, v => _water.ShoreBreakers = v >= 0.5f, "0"));
-            sliders.Add(new Slider("Coast wave height (tuning)", 0.5f, 12, () => _water.CoastHeight, v => _water.CoastHeight = v, "0.0"));
-            sliders.Add(new Slider("Coast width (tuning)", 300, 4000, () => _water.CoastWidth, v => _water.CoastWidth = MathF.Round(v / 50) * 50, "0"));
-            sliders.Add(new Slider("Sea scale at the coast (tuning)", 0, 1, () => _water.CoastSeaShare, v => _water.CoastSeaShare = v, "0.00"));
-            sliders.Add(new Slider("Sea scale of the surf (tuning)", 0, 1, () => _water.ShoreSeaShare, v => _water.ShoreSeaShare = v, "0.00"));
             WorldFrame.AddWaterSizeSliders(sliders, host.WorldOptions);
         }
     }

@@ -53,27 +53,40 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
   (WaveWorks' offset). Vertices choose mips by their spacing. The fragment adds the gradients to its normal's slopes; its foam is the larger
   of the whitecaps, (Σ (1 − J) · 0.5^c − the whitecaps threshold) × 10 (WaveWorks' threshold over the period, 0.50 from 9.3 m/s up), and 0.75 of
   the foam energy as WaveWorks' sample combines it (100 times the product over the cascades, the finer ones easing to 0.7 / √5.23 from 30
-  tiles away); both times the open-water scale, and both fading out towards the coast, from 300 units off the waterline to none at 40, where the foam is the surf's (**Observed**: M6, Metal, the Bark coast from above at 12.3 m/s, no patches left in the lagoons and at the waterline). No crest glow: the swell passes its fixed heights over whole stretches of sea (**Observed**: pale blotches from above).
+  tiles away); both times the open-water scale, and both fading out over the last of the depth (none in 0.5 units of water, all from 6). No crest glow: the swell passes its fixed heights over whole stretches of sea (**Observed**: pale blotches from above).
 - The sea's wind is capped at 12.3 m/s (`WindWaveMaps.MaxSeaWind`, Beaufort force 6, a significant height of about 3 m): the weather's
   wind goes to 20 m/s, which over this period is a storm's 6 m sea.
 - `MEITOU_SEA_SCALE` (k, 0.1 to 10, `WaveSet.SeaScale`): a sea k times as high as the weather's, for storms the game's weather never blows.
   The sea's wind (cap included) is scaled by k^(1/1.46), the wind that makes the waves k times higher, so their lengths, periods and foam
   are the table's for that force; past force 12 (40 m/s) and below 1.5 m/s the amplitude makes up the rest. A sea made higher (k over 1) grows to
-  its height away from the coast (`WaterRenderer.SeaGrowth`): the weather's height up to 600 units off the shore, its own from 4000. The
-  shore waves stay the weather's: scaled with the sea, a steep shore stood under breakers as high as the open sea (**Observed**: M6,
-  Metal, k 10, a steep shore south of Bark, the wind waves not drawn: long crests of the shore waves still towering along the waterline).
+  its height away from the coast (`WaterRenderer.SeaGrowth`): k^0.3 of the weather's height up to 600 units off the shore
+  (`CoastSeaShare`), its own from 4000.
   **Observed** (the port on the CPU, one step a half force): the significant height grows as
   the wind's power 1.46, 3.0 m at force 6 (peak wavelength 57 m), 7.1 m at 9 (118 m), 16.9 m at 12 (281 m).
-- Further from the coast the wind waves are higher (`oceanScale`, `WaterRenderer.OffshoreGrowth`): by up to 30 %, from 600 units off the
-  shore to the shore field's farthest distance, 4000; the grid's reach allows for it. **Observed** (M6, Metal, the Bark coast from above
-  at 12.3 m/s): low water off the beach, whitecaps further out.
-- Towards the coast the sea comes down to what the shore lets through (`oceanScale`, `WaterRenderer.CoastCap`): within 300 units of the
-  shore the wind waves keep at most a significant height of twice the breakers' height (`WaveSet.Shore`'s w) and of 0.6 of the water's
-  depth, and are whole again from 1500; a sea no higher than that, and sheltered water already below it, are left as they were. The
-  depth comes with the shore lookup, so it costs no read. **Observed** (M6, Metal, the Bark coast at 12.3 m/s, against the same view
-  without it): without, crests of the open sea's height with whitecaps up to the beach; with, low water off the beach rising to the open
-  sea over about 150 m, the breakers the highest waves at the shore. With `MEITOU_SEA_SCALE` 10 there and at a steep shore south of it: the
-  coast as without the scale, the sea rising to the storm's over some hundreds of metres out.
+- Further from the coast the wind waves are higher (`seaScales`, `WaterRenderer.OffshoreGrowth`): by up to 30 %, from 600 units off the
+  shore to the shore field's farthest distance, 4000; the grid's reach allows for it.
+- The sea at the coast (`seaScales`, mirrored by `WaterRenderer.LongWaveScale` for bodies): the cascades are two bands, the long waves
+  (the first two, `WindWaveMaps.SwellCascades`) and the chop, each with its measured significant height (`BandHeights`). Each band is
+  held to what the sea can stand at the place (`seaRoom`): 0.6 of the water's depth and 0.15 of the distance to the waterline, so off a
+  steep shore it comes down over a stretch; the sea's flat floor says nothing of the depth, so from there the room grows with the
+  distance. On an exposed shore the long waves hand over to the shore waves (`shoreTrain`: all the sea's at 460 units off the
+  waterline, all the shore's from 160), so the two never stand in one place; a sheltered shore has no shore waves and keeps the sea's,
+  held to the depth, up to the beach. The chop stays on both.
+- The world maps that set the game's normal map's scale (`uParamsA`) and scroll direction (`uFlowMap`) are read between their four texels
+  with the full fraction (`mapExact`: each component's four texels in one `textureGather`, blended in the shader; the Meitou water only). The sampler's filter places a lookup to 1/256 of
+  a texel, so scale and direction change in steps, and a step times the world position (some 1e5 units) shifts the normal pattern by a
+  visible part of its tile. **Observed** (M6, Metal, a low view over calm shallows by a beach, the normal-map term drawn alone): hard,
+  world-aligned blocks a few units across in it, and so in the reflection, wherever the biomes' values differ; with the exact read the owner
+  saw none in play. A cubic read of the normal map and a depth averaged over the terrain's 0.15-unit height steps were tried against them:
+  neither changed the blocks, nor anything else in paused frames (the same moments with and without) at 1 and 10 times the sea.
+- The surface is pinned at the waterline (the vertex stage): the open waves lift and lower it no further than 0.8 of the depths and
+  distances `seaRoom` takes (eased, so no crest is cut flat), and move it sideways no further than half the way to the shore, so no
+  vertex carries its height over the shallows or the land.
+- The shore waves are sized by the open sea (`WaveSet.Step` with `WaterRenderer.CoastSea`, the sea's significant height as it stands at
+  the coast): a calm day's swell at no sea, the height the strongest wind gave them at the wind cap's sea (30 units), and on with a sea
+  made higher.
+  **Observed** (M6, Metal, the Bark coast at 12.3 m/s, k 1 and 10): no wall of water or raised edge along the beaches or in the coves;
+  at k 10 the sea is white with foam from some 500 units out.
 - Bodies ride the waves (drawing only; the simulation's water is flat): a body as deep in the water as a swimmer is drawn
   (`CharacterFeed.WaveLift`: none down to waist-deep, 6 units, all from 15; a downed body or a ragdoll, which is not lowered into the water
   and floats by its bones, by the depth of the water under it instead) is drawn higher by the surface's height over its place
@@ -119,7 +132,17 @@ came from, thinned by land and walls beside its way (0.1 each, not those ahead),
 (RGBA32F). The shader's phase is the wave count at (clock − arrival): a wave every 8 s on average, in sets of seven over which the period swings ±20%
 (`waveCount`; the clock wraps at 4096 sets); the local wavelength is c times that period. Breakers break where the depth is 1/0.78 of their height (the
 break distance from the local floor slope); past the break and in a film their height is held to 0.78 of the depth. Per-wave size noise rides with the
-wave. The breaker front's slope is the height difference over 6% of a wavelength, at most 0.35 (over 2%
+wave; along its crest each wave dies out to nothing over stretches of a hundred or two units, because near the break the depth limit gives every
+wave on a beach the same height and only a gap breaks the wall. A breaker under about a unit high is none. The front steepens towards the break only as
+far as the wave is high (full from 6 units), and the face's glow and the trough's shade grow with its height in units (full at 8), so a low wave in
+calm weather is a swell line. The size noise is read in the wave's own frame, which runs at the water's speed over the beach too: with the run-up's 14 units/s
+there, the size jumped at the waterline. The swash's raise goes by the larger of the size and the wet sand's (`sizeLift`), and the wet
+sand's steps from one wave to the next at the crest, so the raise eases through the larger of the two over a tenth of a cycle there.
+**Observed** (M6, Metal, exposed beaches, paused, the surface's steepness drawn, each change with and against without at the same
+moment): each step stood as a wall along the waterline or the crest, drawn as a staircase of the grid's triangles (at 10 times the sea a
+row of teeth along the beach) with the foam smeared down it; without the steps, none.
+**Observed** (Bark's exposed beaches, low views, wind forced to 1.5, 6 and 12.3 m/s): at 12.3 m/s the crests come in
+segments rather than one wall; at 1.5 m/s the crest is a gentle line. The breaker front's slope is the height difference over 6% of a wavelength, at most 0.35 (over 2%
 it made a thin steep strip that reflected as a bright greenish line ahead of every crest; found by cutting each term in turn). The breaker face's glow shows only within 80 units of the break (along the whole swell it drew a band ahead of every crest).
 Surf foam lies where noise clumps and blotches in the wave's frame pass a narrow threshold
 (rising with its age, holes even when fresh, frayed by the froth), with streaks of the blotch noise stretched 5:1 along the waves' way; its density
@@ -158,6 +181,10 @@ tile, and dims at night, not emissive white. Metal uses the same native bindless
 Vulkan; there is no Metal-only water fragment. The reflected scene remains mirrored around Y100
 despite waves. Reflect level/range, frustum,
 clip plane, water coverage and reuse age determine work; use original rules in Faithful.
+The game pushes the reflection's lookup sideways by the normal times 60 units over the depth, cut at 4% of the screen (Faithful keeps that). Meitou's
+push is by at most the distance to the waterline (what the water mirrors stands at least that far off) and eases towards 3% instead of being cut.
+**Observed** (Bark's beaches, low views along the shore, the debug run with the mirror switched off removing the marks): with the game's rule the
+shore's edge showed twice beside itself and the beach's mirror image lay on the water in hard, blocky specks.
 The reflection is drawn with the engine's y-up clip space and looked up with `clip.xy / w * 0.5 + 0.5`: Vulkan's targets have row 0 at NDC -1, Metal's at NDC +1, so on Metal the lookup flips V (`uReflectFlip`, `WaterConstants.Clarity.w`, from `IGpuContext.RenderTargetsBottomUp`). **Observed** (owner, in play on Metal): without it the reflection was mirrored vertically, so it changed rapidly and showed nothing like what the water reflects as the camera turned; with it the reflection is right.
 Meitou reflection skips unnecessary casters/shadows and shortens object/foliage reaches. Under the loading warm-up (`ReflectionPass.Warm`) it draws the whole mirrored view with none of those skips and without the water test, water in view or not, so its pipelines are made under the cover (#1857); the nearest water stays unknown then, so the water pass runs its full path too. Metal has no covered warm-up: there they are made when water first comes into view. The Low and Medium presets use half the scene's render
 dimensions, High uses three quarters, and Ultra and Extreme use full size. Both backends use 4x MSAA by default (`--reflection-samples 1` disables it; the "Reflection samples" row, off to 8x, remakes the targets live); level 2 reflects
@@ -177,11 +204,20 @@ along the view ray from the surface to what is behind it, from the scene depth c
 Faithful uses it as the game's alpha. Meitou absorbs along it and fades the last 2 units into the scene behind
 (0.5 for the swash); both widen that fade to the two stored depths' precision (`2 * depthStep`, derived: 2.4e-7 z on
 Vulkan's reversed float depth, 0.03 units at 120000; 2.4e-7 z^2 / near on Metal's conventional one), so distant shores
-do not shimmer. Ground relief, rocks and legs meet the water without a line. The swash keeps its sheet's thickness:
-its surface is raised over the beach and cut back to the run-up. Beside it, the raise above this moment's run-up is
-subtracted (the breaker hump only where the vertices carry it, as in the vertex stage), else the water stood a few
-units deep at a dry waterline (the stepped line along the heightmap contour). Wet sand blends over the full-size scene,
-not the half-size copy. SSAO fades under the water plane the same way ([post](render-post.md) "SSAO").
+do not shimmer. Ground relief, rocks and legs meet the water without a line. Near an exposed shore the surface is
+raised to the swash's highest reach; the vertex stage passes that lift and the breaker hump on, and the raise above the
+higher of the hump and this moment's run-up is no water. Beside the beach it is subtracted from the depth, else the water
+stood a few units deep at a dry waterline (the stepped line along the heightmap contour). On the beach the swash and the
+wet sand lie on what the view ray meets (its height from the depth copy), not on the ground under the undisplaced point:
+that is off it by the raise's parallax, and the swash hovered over the sand as a sheet cut along the grid's triangles; a
+ray that meets the ground under the still water is the sea's and shaded as the water beside it; the other way round, where the
+surface is raised, a ray from over the water that meets ground above the water under the raise is the swash's (its wet sand), and
+the sea's last faded units there lie over the wet sand, not the dry. **Observed** (Bark's
+beaches, low views, the sea at 1 and 10 times its height): no lip or hovering sheet at the waterline. **Observed** (M6, Metal, a gently
+sloping beach seen low, paused, the pixels drawn by their kind): with those pixels left the sea's, they had no water to show, so a strip
+of dry sand lay between the water and the wet band, which then read as a thin line of water on the dry sand, coming and going with the
+waves; with them the swash's, the wet sand runs down to the water (the same moments, 1 and 10 times the sea). Wet sand blends over
+the full-size scene, not the half-size copy. SSAO fades under the water plane the same way ([post](render-post.md) "SSAO").
 The refracted colour is read depth-aware (`sceneUnder`): the half-size copy's four texels are weighed by how near the depths they average are to the pixel's own, and the surface's bend is dropped where it would cross a silhouette (3 to 10 % of depth). Plain filtering gave a leg or a blade in the water some of the bright floor beside it under its own thin water: a light rim along its edge (**Observed**, swimmers in the Flats Lagoon).
 The depth copy is gated like the refraction: Meitou only with refraction on (`WaterRenderer.Refraction`, which no game option turns off; off pays neither),
 Faithful only while the nearest water is nearer than 4000 units; with reflections off the nearest water is unknown, so it then runs
@@ -195,8 +231,9 @@ the pond: the foam band at a wading character's waterline as on Vulkan). A secon
 (`WATER_CONTACT`, made on first use), so off the water has none of it. Contact foam and the field's foam reach 1200 units, fading over the last 400, and join the foam
 `amount`, so they take the lace, light and colour of the water's other foam.
 
-- **Contact**: `sceneThickness` under a band of 1.5 to 4 units (wandering with the foam's noise), where the ray's end stands 1 to 3 units or more above the terrain under the point:
-  rocks, posts, walls and legs; the shore keeps its own foam. Needs the scene depth: with refraction off (`WaterRenderer.Refraction`) the switch asks for the copy itself within its reach. The last 2 units'
+- **Contact**: `sceneThickness` under a band of 1.5 to 4 units (wandering with the foam's noise), where the ray's end stands 2.5 to 4.5 units or more above the terrain under it:
+  rocks, posts, walls and legs; the shore keeps its own foam. Measured against the terrain under the surface's point instead, a beach seen
+  through the raised surface near the shore stood in the water and drew a pale band of foam along it. Needs the scene depth: with refraction off (`WaterRenderer.Refraction`) the switch asks for the copy itself within its reach. The last 2 units'
   fade (Edges) lets the foam through.
 - **Wave field** (`WaterRipples`): a damped wave equation on a 512² window of 0.5-unit texels round the camera's target, world-anchored and toroidal as the
   [ground trails](render-terrain.md#ground-trails) (snap 32 texels; gained strips wiped, all after a jump; a 24-texel sponge at the edge, so waves show within 104 units).
