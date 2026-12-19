@@ -1195,9 +1195,10 @@ sealed class GameLoop(GameHost host)
     bool InterfaceKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
         var held = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
-        // toggle_bar (F7, rebindable) hides the game's interface; F6 is the cinema's, and so is the numpad except the keys bound to the game's
-        // hotkeys (Space, Delete and the lens keys too while its editor is open).
+
+        // toggle_bar (F7, rebindable) hides the game's interface.
         if (KeyMap.Map(k) is { } hideKey && !host.Player.UiEditing && host.Input.ToggleInterface(hideKey, held)) return true;
+
         // Only in the free camera: elsewhere Ctrl+C and Ctrl+V keep their own meaning, and so do they in a focused edit box.
         if (k is SilkKey.C or SilkKey.V && host.Session.Camera.IsFree && !host.Player.UiEditing && CtrlDown(keyboard))
         {
@@ -1255,22 +1256,29 @@ sealed class GameLoop(GameHost host)
     void GameKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
         bool ctrl = CtrlDown(keyboard);
-        if (k == SilkKey.KeypadDivide && !host.Duel.IsDuel)
+        bool cameraKey = host.Input.CameraKeyAllowed(k);
+
+        if (cameraKey && k == SilkKey.KeypadDivide && !host.Duel.IsDuel)
         {
             ToggleSquadTour();
             return;
         }
+
         var mapped = KeyMap.Map(k);
         var mods = host.Player.HeldModifiers;
         bool boundChord = mods != KeyModifiers.None && mapped is { } chordKey
             && (host.Session.Bindings.HasChord(chordKey, mods, buildMap: false)
                 || (host.Player.Build.Active && host.Session.Bindings.HasChord(chordKey, mods, buildMap: true)));
-        // A numpad key bound to an action (the orders hotkeys, NUM0..NUM8 by default, or any the player binds, such as the speed keys) is the
+        // F6 opens the editor, which also takes Space, Delete and the lens keys.
+        // A free camera numpad key bound to an action (the orders hotkeys, NUM0..NUM8 by default, or any the player binds) is the
         // game's, except with Ctrl (saving a shot, unless that exact chord is bound) or the cinema's editor open (F6).
         bool hotkey = !host.Duel.IsDuel && !_cinema.EditorVisible && mapped is { } gameKey
             && (boundChord || (!ctrl && (host.Player.GameHotkeys.IsHotkey(gameKey) || host.Session.Bindings.IsNumpadBound(gameKey)
                 || host.Player.Build.OwnsBuildNumpad(gameKey))));
-        if (!hotkey && Enum.TryParse(k.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown)) return;
+
+        if (cameraKey && !hotkey && Enum.TryParse(k.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown))
+            return;
+
         // Consume the modified F9 before the quickload binding (unless that exact chord is bound). Keep Ctrl+F9 where the desktop passes it through.
         if (!boundChord && k == SilkKey.F9 && (_shiftDown || ctrl))
         {

@@ -3,6 +3,7 @@ using Meitou.Data.Save;
 using Meitou.Game.Ui;
 using Meitou.Simulation.Saving;
 using EngineButton = Meitou.Game.Host.Input.MouseButton;
+using SilkKey = Silk.NET.Input.Key;
 
 namespace Meitou.Game.Host.Input;
 
@@ -13,6 +14,11 @@ namespace Meitou.Game.Host.Input;
 /// </summary>
 sealed class HostInput(GameHost host)
 {
+    /// <summary>
+    /// Only the free camera takes numpad shortcuts for the cinema and the squad tour.
+    /// </summary>
+    internal bool CameraKeyAllowed(SilkKey key) => host.Session.Camera.IsFree || key is < SilkKey.Keypad0 or > SilkKey.KeypadEqual;
+
     /// <summary>
     /// Only a single-player session can use the local save browser and quicksave or quickload keys.
     /// </summary>
