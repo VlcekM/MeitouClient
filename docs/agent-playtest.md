@@ -223,7 +223,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `spawn` | `spawn "<character record>"` |
 | `spawn-at` | `spawn-at <x> <z> [record] [--ko \| --dead] [--aggro [weapon]] [--faction <player\|hostile\|id\|name>] [--race <race name\|id>]` (`--race` draws it as that RACE, e.g. a stub race with no meshes; faction: by default the one the record lists, a record without one the first faction hostile to the player; `player` puts it in the player's active squad, or a new blank one when full, so it has a portrait, can be selected and ordered and fights nobody of the squad; `hostile` the first faction hostile to the player's whatever the record lists; an id or a name forces that faction) |
 | `speed` | `speed <0\|1\|2\|5>` |
-| `stance` | `stance block\|hold\|passive\|ranged\|taunt\|sneak\|jobs [on\|off]` |
+| `stance` | `stance block\|hold\|passive\|ranged\|taunt\|sneak\|jobs\|alljobsoff [on\|off]` (`alljobsoff`: the JOBS toggle's right click) |
 | `state` | `state` |
 | `step` | `step <n>` |
 | `stop` | `stop` |
@@ -266,7 +266,7 @@ Tips: poll with `--brief --changed`; filter big replies with `jq` before they re
 |---|---|
 | Select | `select c:0.0` (ids are `c:<slot>.<gen>`), `select --squad`, `select --none` |
 | Walk | `order move <x> <z> [--queue] [--wait <s> [--stuck <s>]]`; the wait form replies once: `arrived`, `stuck`, `timeout` or `lost`; raise your client timeout above `<s>` |
-| Fight | `order attack <id>`, `stance block\|hold\|passive\|ranged\|taunt\|sneak\|jobs [on\|off]`, `follow <id> [--guard]`, `stop` |
+| Fight | `order attack <id>`, `stance block\|hold\|passive\|ranged\|taunt\|sneak\|jobs\|alljobsoff [on\|off]`, `follow <id> [--guard]`, `stop` |
 | Heal / loot | `heal` (debug, also ends a knock-out), `firstaid <id>` (needs a kit in the medic's inventory), `loot <id>` (body only), `pickup <id\|nearest>` |
 | Scene | `spawn-at <x> <z> [record] [--ko\|--dead]` (default Dust Bandit, reply has the id), `kill --radius <m> [<x> <z>] [--animals]`, `kill --id <id>`, `ko`, `hurt`, `tp <x> <z> \| tp <town name>`, `give "<item record>" [qty] [quality] [--equip]`, `money <delta>`, `maxstats` |
 **Spawned NPCs may not react** (Dust Bandits at 37-45 m stayed idle for 8-10 s in every run): if nothing reacts after 10 s, start the fight with `order attack <id>`. They then flee and kite; a KO is not a kill. Do not use `kill --id` and call it a fight win. A character with block on defends and starts no attack: never leave `stance block` on for a fighter.

@@ -1439,10 +1439,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal bool AttackMoveHeld => AttackMove && Session.Bindings.IsHeld(InputAction.AttackMove, Session.Input);
 
     /// <summary>
-    /// A right press on a storage's Put or Take priority button in the building panel: the level goes down (Meitou's).
+    /// A right press on a HUD button that takes one (Meitou's): a storage's Put or Take priority button in the building panel goes down a level,
+    /// and the orders panel's JOBS toggle turns every job off (<see cref="OrdersPanel.RightClick"/>).
     /// </summary>
-    bool PriorityRightDown(Vector2 p) =>
-        UiVisible && MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is { } c && BuildingSelection.PriorityRightClick(c.Action);
+    bool HudButtonRightDown(Vector2 p) =>
+        UiVisible && MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is { } c
+            && (BuildingSelection.PriorityRightClick(c.Action) || OrdersPanel.RightClick(c.Action));
 
     /// <summary>
     /// Whether a <paramref name="button"/> press at <paramref name="p"/> passes the Meitou HUD by. Any press while a context menu is open: its rows,
@@ -1507,7 +1509,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // release over it selects the member and focuses the camera on it, as the double click (FUN_140413d80, FUN_140415630,
         // docs/game/ui-input.md "Squad bar portraits").
         if (button == MouseButton.Right && PortraitBar.PortraitMemberAt(p) is { } member) return PortraitRightDown(p, member, shift);
-        if (button == MouseButton.Right && PriorityRightDown(p)) return true;
+        if (button == MouseButton.Right && HudButtonRightDown(p)) return true;
         if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
         if (button == MouseButton.Right && !OverHud(p)) return WorldRightDown(p, shift, ctrl, alt);
         if (bindable && !UiEditing && !ModalOpen && !TitleOpen && !CharacterEditor.EditorOpen)

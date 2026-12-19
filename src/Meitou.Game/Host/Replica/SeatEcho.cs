@@ -696,7 +696,7 @@ sealed class SeatEcho
         {
             var current = facts.Orders.TryGetValue(id, out var existing) ? existing : own[id].Orders;
             on ??= (current & set.Order) == 0;
-            facts.Orders[id] = on.Value ? current | set.Order : current & ~set.Order;
+            facts.Orders[id] = Simulation.Player.Orders.After(current, set.Order, on.Value);
             if ((set.Order & CharacterOrders.Sneak) != 0 && !on.Value && own[id].Body is not null)
                 facts.StayingLow[id] = false;
         }

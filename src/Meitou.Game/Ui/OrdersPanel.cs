@@ -25,6 +25,17 @@ sealed class OrdersPanel(PlayerInterface player)
     ];
 
     /// <summary>
+    /// The JOBS toggle's action (<see cref="BindOrders"/>), which a right click reads as every job off (<see cref="RightClick"/>).
+    /// </summary>
+    const string JobsAction = "meitou:order.Jobs";
+
+    /// <summary>
+    /// The tint of the JOBS toggle while every job is off (<see cref="CharacterOrders.AllJobsOff"/>): a red over the button's skin, so it reads
+    /// apart from both on (lit) and off (unlit).
+    /// </summary>
+    const string AllJobsOffTint = "1 0.45 0.38";
+
+    /// <summary>
     /// The speed icon per mode: the <c>Kenshi_CharacterSpeedSet</c> image names, in mode order.
     /// </summary>
     static readonly string[] RunSpeedIcons = ["Walk", "Jog", "Run", "Group"];
@@ -41,7 +52,7 @@ sealed class OrdersPanel(PlayerInterface player)
     internal int ObedienceJob = -1;
 
     /// <summary>
-    /// The jobs rows drawn at half alpha: the jobs switch is off and the job does not run without it (<see cref="BindJobs"/>).
+    /// The jobs rows drawn at half alpha: the jobs switch does not let the job run (<see cref="BindJobs"/>).
     /// </summary>
     readonly HashSet<string> _dimmedJobs = [];
 
@@ -90,7 +101,8 @@ sealed class OrdersPanel(PlayerInterface player)
     #region Order toggles
 
     /// <summary>
-    /// Binds the order toggles (checked while the lead selected character has the order) and the speed arrows of the HUD.
+    /// Binds the order toggles (checked while the lead selected character has the order; JOBS tinted while every job is off) and the speed arrows
+    /// of the HUD.
     /// </summary>
     internal void BindOrders(UiBindings b, Simulation.CharacterSnapshot? lead)
     {
@@ -106,6 +118,8 @@ sealed class OrdersPanel(PlayerInterface player)
                 if (lead is null) b.Disabled.Add(w.Name);
                 if (lead is not null && (lead.Orders & order) != 0)
                     b.Properties[w.Name] = new Dictionary<string, string> { ["Checked"] = "true" };
+                else if (order == CharacterOrders.Jobs && lead is not null && (lead.Orders & CharacterOrders.AllJobsOff) != 0)
+                    b.Properties[w.Name] = new Dictionary<string, string> { ["Colour"] = AllJobsOffTint };
                 break;
             }
         }
@@ -118,6 +132,20 @@ sealed class OrdersPanel(PlayerInterface player)
 
         int icon = Math.Min((int)lead.RunSpeed, RunSpeedIcons.Length - 1);
         b.Properties["SpeedPanel"] = new Dictionary<string, string> { ["ImageName"] = RunSpeedIcons[icon] };
+    }
+
+    /// <summary>
+    /// A right click on the JOBS toggle (<paramref name="action"/> its <see cref="JobsAction"/>): the selection's every job off, also those that run
+    /// with JOBS off, or, where the first selected has every job off, back to JOBS off (<see cref="CharacterOrders.AllJobsOff"/>; Meitou's, the
+    /// original's right click does nothing). False for any other control or with nobody selected.
+    /// </summary>
+    internal bool RightClick(string action)
+    {
+        if (action != JobsAction || player.Selected().Count == 0) return false;
+
+        player.InterfaceSounds.SoundForAction("order." + nameof(CharacterOrders.AllJobsOff), "");
+        player.Say(new OrdersCommand(player.SelectedIds(), CharacterOrders.AllJobsOff) { Tick = player.Session.CommandTick });
+        return true;
     }
 
     #endregion
@@ -155,14 +183,13 @@ sealed class OrdersPanel(PlayerInterface player)
         var jobs = new List<UiListItem>();
         var snapshot = player.Session.CurrentSnapshot;
         bool showReach = SquadAiTab.ShowsHaulReach(snapshot);
-        bool switchedOn = lead is not null && (lead.Orders & CharacterOrders.Jobs) != 0;
         for (int i = 0; i < (lead?.Jobs.Count ?? 0); i++)
         {
             var job = lead!.Jobs[i];
             if (job.Type == Data.Gameplay.Ai.TaskType.SlaveObedience && ObedienceJob < 0) ObedienceJob = i;
 
             string id = "job:" + i.ToString(CultureInfo.InvariantCulture);
-            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(job.Type, snapshot.Rules.AnimalStayCloseFix)) _dimmedJobs.Add(id);
+            if (!Simulation.Production.PermaJobs.SwitchLets(lead.Orders, job.Type, snapshot.Rules.AnimalStayCloseFix)) _dimmedJobs.Add(id);
             if (showReach && Simulation.Production.PermaJobs.HasHaulReach(job.Type)) _jobReaches[id] = job.HaulReach ?? snapshot.HaulReach;
 
             jobs.Add(new(id, (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + JobRowText(job)));

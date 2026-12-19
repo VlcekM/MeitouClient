@@ -15,6 +15,8 @@ namespace Meitou.Simulation.Saving;
 /// handle cannot (one without a saved state, or a rock's natural site) and wins on load. A mod's own job type
 /// (<see cref="SimulationExtensions.JobTypes"/>) stays out of that list: Meitou's int <c>meitou mjob&lt;k&gt;</c> (task type), int
 /// <c>meitou mjobAt&lt;k&gt;</c> (its place: how many game jobs come before it) and string <c>meitou mjob&lt;k&gt;</c> (its building id) keep it.
+/// Every job off (<see cref="CharacterOrders.AllJobsOff"/>), which the original's save has no place for, is Meitou's bool
+/// <c>meitou jobs all off</c>, written only while on.
 /// </summary>
 public static class PermaJobSave
 {
@@ -27,6 +29,11 @@ public static class PermaJobSave
     /// The GAMESTATE_AI key prefixes of a mod's job: its task type and building id, and its place in the list.
     /// </summary>
     const string ModJob = "meitou mjob", ModJobAt = "meitou mjobAt";
+
+    /// <summary>
+    /// The GAMESTATE_AI key of every job off (<see cref="CharacterOrders.AllJobsOff"/>).
+    /// </summary>
+    const string AllOff = "meitou jobs all off";
 
     /// <summary>
     /// The handle key of job <paramref name="i"/>'s target.
@@ -83,6 +90,8 @@ public static class PermaJobSave
         }
 
         ai.Bools[Switch] = (cold.Orders & CharacterOrders.Jobs) != 0;
+        if ((cold.Orders & CharacterOrders.AllJobsOff) != 0) ai.Bools[AllOff] = true;
+        else ai.Bools.Remove(AllOff);
     }
 
     /// <summary>
@@ -160,7 +169,8 @@ public static class PermaJobSave
             : ai.Bools.TryGetValue(Switch, out bool saved)
                 ? saved
                 : null;
-        if (on is { } jobs) cold.Orders = jobs ? cold.Orders | CharacterOrders.Jobs : cold.Orders & ~CharacterOrders.Jobs;
+        if (on is { } jobs) Orders.SetJobs(cold, jobs);
+        if (ai.Bools.TryGetValue(AllOff, out bool allOff) && allOff) cold.Orders = Orders.After(cold.Orders, CharacterOrders.AllJobsOff, true);
     }
 
     /// <summary>

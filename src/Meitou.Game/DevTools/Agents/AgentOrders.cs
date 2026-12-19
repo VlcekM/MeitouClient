@@ -804,7 +804,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// </summary>
     internal static readonly (string Name, CharacterOrders Order)[] StanceNames =
         [("block", CharacterOrders.Block), ("hold", CharacterOrders.Hold), ("passive", CharacterOrders.Passive), ("ranged", CharacterOrders.Ranged),
-            ("taunt", CharacterOrders.Taunt), ("sneak", CharacterOrders.Sneak), ("jobs", CharacterOrders.Jobs)];
+            ("taunt", CharacterOrders.Taunt), ("sneak", CharacterOrders.Sneak), ("jobs", CharacterOrders.Jobs), ("alljobsoff", CharacterOrders.AllJobsOff)];
 
     /// <summary>
     /// <paramref name="v"/> rounded to one decimal.
@@ -873,7 +873,7 @@ sealed class AgentOrders(PlayerInterface player)
         var found = StanceNames.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (found.Name is null)
         {
-            message = $"refused: unknown stance '{name}' (block hold passive ranged taunt sneak jobs)";
+            message = $"refused: unknown stance '{name}' (block hold passive ranged taunt sneak jobs alljobsoff)";
             return false;
         }
 

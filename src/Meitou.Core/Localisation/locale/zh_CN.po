@@ -1288,6 +1288,9 @@ msgstr "开关所选角色的被动指令。"
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "开关所选角色的工作指令。"
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "右键关闭所有工作，包括此项关闭时仍会继续的工作。"
+
 msgid "Turn the Ranged order of the selection on or off."
 msgstr "开关所选角色的远程指令。"
 

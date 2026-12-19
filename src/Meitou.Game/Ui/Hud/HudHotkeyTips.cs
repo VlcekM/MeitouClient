@@ -16,7 +16,8 @@ internal static class HudHotkeyTips
     /// accent-coloured shortcut column, or <c>null</c> when the pointer is not hovering <paramref name="rect"/> (so unhovered controls allocate
     /// nothing). When <paramref name="action"/> has no bindings, returns <paramref name="label"/> styled as a title (or <c>null</c> when
     /// <paramref name="onlyWhenBound"/> is true). With <paramref name="hudWidget"/>, the original HUD widget's tooltip text (what the control
-    /// does, <see cref="TooltipRuntime.HudTip"/>) follows under the title, translated by the game's catalog.
+    /// does, <see cref="TooltipRuntime.HudTip"/>) follows under the title, translated by the game's catalog, and Meitou's line for it
+    /// (<see cref="TooltipRuntime.HudTipLine"/>) after that.
     /// </summary>
     public static string? For(KitCanvas canvas, UiRect rect, PlayerInterface player, string label, InputAction action, bool onlyWhenBound = false,
         string? hudWidget = null)
@@ -28,7 +29,9 @@ internal static class HudHotkeyTips
 
         // Every row carries the body tone: the native tooltip splits rows at line breaks (the Sneak text has one).
         string body = Loc.Tr(text).Replace("\n", "\n" + TooltipRuntime.MainTag, StringComparison.Ordinal);
-        return string.Concat(tip, "\n", TooltipRuntime.MainTag, body);
+        return TooltipRuntime.HudTipLine(hudWidget) is { } line
+            ? string.Concat(tip, "\n", TooltipRuntime.MainTag, body, "\n", TooltipRuntime.MainTag, Loc.Tr(line))
+            : string.Concat(tip, "\n", TooltipRuntime.MainTag, body);
     }
 
     /// <summary>

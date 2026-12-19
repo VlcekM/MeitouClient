@@ -3688,6 +3688,9 @@ msgstr "Active ou désactive l'ordre Tenir la position de la sélection."
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "Active ou désactive l'ordre Tâches de la sélection."
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "Clic droit : arrête toutes les tâches, même celles qui continuent quand ceci est désactivé."
+
 msgid "Turn the Passive order of the selection on or off."
 msgstr "Active ou désactive l'ordre Passif de la sélection."
 

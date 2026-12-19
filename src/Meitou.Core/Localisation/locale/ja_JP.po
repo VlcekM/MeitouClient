@@ -3688,6 +3688,9 @@ msgstr "選択中のキャラクターの位置維持命令をオン・オフし
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "選択中のキャラクターの仕事命令をオン・オフします。"
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "右クリックで、これがオフでも続く仕事を含め、すべての仕事を止めます。"
+
 msgid "Turn the Passive order of the selection on or off."
 msgstr "選択中のキャラクターのパッシブ命令をオン・オフします。"
 

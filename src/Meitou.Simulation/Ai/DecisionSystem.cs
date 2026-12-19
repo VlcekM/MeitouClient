@@ -272,8 +272,7 @@ public sealed class DecisionSystem
     {
         if (world.Characters.Cold(slot) is not { } cold || (uint)k >= (uint)cold.Jobs.Count) return DecisionCheck.No("no such job");
 
-        bool on = (cold.Orders & CharacterOrders.Jobs) != 0;
-        return _jobPass.Check(world, slot, cold, k, on, primaryUrgent: false, out _);
+        return _jobPass.Check(world, slot, cold, k, primaryUrgent: false, out _);
     }
 
     /// <summary>
@@ -1132,7 +1131,6 @@ public sealed class DecisionSystem
             if (InventoryPause.JobsWait(world, cold)) return DecisionCheck.No("an inventory window just closed");
             if (!urgent && !owner._asked && OnTrip(world, slot, cold) is { } trip) return trip;
 
-            bool on = (cold.Orders & CharacterOrders.Jobs) != 0;
             _walked.Clear();
             for (int k = 0; k < cold.Jobs.Count; k++)
             {
@@ -1149,7 +1147,7 @@ public sealed class DecisionSystem
                     if (!primaryUrgent && !AnyUrgent(extras, world, slot, k)) continue;
                 }
 
-                var check = Check(world, slot, cold, k, on, primaryUrgent, out var winner);
+                var check = Check(world, slot, cold, k, primaryUrgent, out var winner);
                 if (owner.Tracing)
                 {
                     string verdict = check.Can ? check.Running ? "runs" : "starts" : check.Why ?? "cannot run";
@@ -1174,16 +1172,17 @@ public sealed class DecisionSystem
 
         /// <summary>
         /// Whether job <paramref name="k"/> of the character's list can run (or runs already), and the contributor that answered: the jobs switch
-        /// (<paramref name="on"/>), the repertoire, the list tests, the contributors (<see cref="AskContributors"/>) and the code mods' desire filters.
+        /// (<see cref="Production.PermaJobs.SwitchLets(World, CharacterCold, TaskType)"/>), the repertoire, the list tests, the contributors
+        /// (<see cref="AskContributors"/>) and the code mods' desire filters.
         /// </summary>
-        internal DecisionCheck Check(World world, int slot, CharacterCold cold, int k, bool on, bool primaryUrgent, out IJobSource? winner)
+        internal DecisionCheck Check(World world, int slot, CharacterCold cold, int k, bool primaryUrgent, out IJobSource? winner)
         {
             winner = null;
             var type = cold.Jobs[k].Type;
             var primary = owner._jobs.GetValueOrDefault(type);
             var extras = owner._extraJobs.GetValueOrDefault(type);
             if (primary is null && extras is null) return DecisionCheck.No("no contributor");
-            if (!on && !Production.PermaJobs.IgnoresSwitch(world, type)) return DecisionCheck.No("jobs switch off");
+            if (!Production.PermaJobs.SwitchLets(world, cold, type)) return DecisionCheck.No("jobs switch off");
             if (!TaskStart.Eligible(world, cold, type)) return DecisionCheck.No("not in its repertoire");
             if (ListTests.JobSkipped(world, slot, cold.Jobs[k], out var why)) return DecisionCheck.No(why);
 

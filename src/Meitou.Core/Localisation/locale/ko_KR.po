@@ -3688,6 +3688,9 @@ msgstr "선택한 캐릭터의 위치 고수 명령을 켜거나 끕니다."
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "선택한 캐릭터의 작업 명령을 켜거나 끕니다."
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "우클릭하면 이것이 꺼져 있어도 계속되는 작업까지 모든 작업을 끕니다."
+
 msgid "Turn the Passive order of the selection on or off."
 msgstr "선택한 캐릭터의 수동 명령을 켜거나 끕니다."
 
