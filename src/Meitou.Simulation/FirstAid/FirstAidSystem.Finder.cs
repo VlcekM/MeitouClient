@@ -38,14 +38,20 @@ public sealed partial class FirstAidSystem
     /// </summary>
     const float PatientGridJump = 50;
     /// <summary>
-    /// A scratch list of the grid's patient candidates.
+    /// A scratch list of the grid's patient candidates, one per thread: a server's look round runs the finders on the workers.
     /// </summary>
-    readonly List<int> _patientCandidates = [];
+    [ThreadStatic]
+    static List<int>? s_patientCandidates;
     /// <summary>
     /// Finds the slots the grid's snapshot cannot place (<see cref="Unplaced"/>) on the workers: the full table's scan costs 100 us at 12,000
     /// characters, and a medic's finder runs it for each look.
     /// </summary>
     readonly SlotFinder _unplaced = new();
+    /// <summary>
+    /// The slots the grid's snapshot cannot place, found once on the tick thread for a server's decision look round (<see cref="MedicJobRound"/>;
+    /// null outside its proposals), whose finders read the state at the start of the look.
+    /// </summary>
+    List<int>? _unplacedInLook;
 
     // What one automatic sweep (SlowWorld) works out once instead of for every medic: nothing it reads changes while the sweep runs (a treatment only
     // sets a task).
@@ -415,7 +421,7 @@ public sealed partial class FirstAidSystem
     /// <see cref="SquadAi.SkipCarried"/> skips a carried patient of a faction that is neither its own nor allied.</item>
     /// </list>
     /// </summary>
-    (int Slot, float Score) FindPatient(World world, int i, SquadGoals taken, bool robotics, bool ordered = false)
+    internal (int Slot, float Score) FindPatient(World world, int i, SquadGoals taken, bool robotics, bool ordered = false)
     {
         var table = world.Characters;
         var next = table.Next;
@@ -512,38 +518,50 @@ public sealed partial class FirstAidSystem
     /// </summary>
     List<int> Candidates(World world, int i, Vector3 origin, float range)
     {
+        // A sweep's candidates are the characters with a need (in slot order, as the grid's): the passes test the range on each.
+        if (_sweeping) return _sweepNeedy;
+
         var table = world.Characters;
-        var next = table.Next;
-        List<int> candidates = _patientCandidates;
         var previous = table.Previous;
+        var candidates = s_patientCandidates ??= [];
+        candidates.Clear();
 
         // The grid is last tick's snapshot: a medic that spawned or jumped since (a teleport into a cage) is searched by the full scan.
         bool useGrid = previous[i].Alive && (previous[i].Position - origin).LengthSquared() <= PatientGridJump * PatientGridJump;
-
-        // A sweep's candidates are the characters with a need (in slot order, as the grid's): the passes test the range on each.
-        if (_sweeping) candidates = _sweepNeedy;
-        else if (useGrid)
+        if (!useGrid)
         {
-            _patientCandidates.Clear();
-            var collector = new CandidateCollector(_patientCandidates);
-            world.Grid.Query(previous[i].Position.X, previous[i].Position.Z, range + PatientGridMargin, ref collector, CandidateCollector.Add);
-
-            // What the snapshot cannot place: a character spawned, removed or moved farther than the margin allows since it was taken (spawns,
-            // teleports into a cage or an interior) is added by its slot; every other one moved less than PatientGridJump, inside the margin.
-            _patientCandidates.AddRange(_unplaced.Find(world, Unplaced));
-
-            _patientCandidates.Sort();
-            for (int k = _patientCandidates.Count - 1; k > 0; k--)
-                if (_patientCandidates[k] == _patientCandidates[k - 1]) _patientCandidates.RemoveAt(k);
+            for (int s = 0; s < table.HighWater; s++) candidates.Add(s);
+            return candidates;
         }
-        else
-        {
-            _patientCandidates.Clear();
-            for (int s = 0; s < table.HighWater; s++) _patientCandidates.Add(s);
-        }
+
+        var collector = new CandidateCollector(candidates);
+        world.Grid.Query(previous[i].Position.X, previous[i].Position.Z, range + PatientGridMargin, ref collector, CandidateCollector.Add);
+
+        // What the snapshot cannot place: a character spawned, removed or moved farther than the margin allows since it was taken (spawns,
+        // teleports into a cage or an interior) is added by its slot; every other one moved less than PatientGridJump, inside the margin.
+        candidates.AddRange(_unplacedInLook ?? _unplaced.Find(world, Unplaced));
+
+        candidates.Sort();
+        for (int k = candidates.Count - 1; k > 0; k--)
+            if (candidates[k] == candidates[k - 1]) candidates.RemoveAt(k);
 
         return candidates;
     }
+
+    /// <summary>
+    /// Readies a server's decision look round of the job finders on the tick thread (<see cref="MedicJobRound"/>): the slots the grid cannot place,
+    /// and the cage list the finders read.
+    /// </summary>
+    internal void BeginJobRound(World world)
+    {
+        _unplacedInLook = [.. _unplaced.Find(world, Unplaced)];
+        _ = world.Fixtures.Cages;
+    }
+
+    /// <summary>
+    /// Ends the proposals of a server's decision look round: the finders find the slots the grid cannot place for themselves again.
+    /// </summary>
+    internal void EndJobRound() => _unplacedInLook = null;
 
     /// <summary>
     /// Whether the grid's snapshot cannot place slot <paramref name="s"/>: it was spawned, removed or moved farther than <see cref="PatientGridJump"/>

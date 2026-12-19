@@ -1068,7 +1068,17 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     AiSystem? _ai;
 
     /// <summary>
-    /// The NPCs' automatic medic looks, each on its turn.
+    /// A server's Medic goal look (<see cref="MedicGoalRound"/>; made on first use).
+    /// </summary>
+    MedicGoalRound? _goalRound;
+
+    /// <summary>
+    /// A server's decision look of the job finders (<see cref="MedicJobRound"/>; made on first use).
+    /// </summary>
+    MedicJobRound? _jobRound;
+
+    /// <summary>
+    /// The NPCs' automatic medic looks, each on its turn; a server's are a look round (<see cref="MedicGoalRound"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -1076,41 +1086,51 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         // instead of all landing on one (the original runs its AI updates 8 characters a frame in turn, FUN_140786e30).
         if (Settings.AutoEveryTicks <= 0) return;
         int every = world.Every(Settings.AutoEveryTicks);
-        var table = world.Characters;
-        var next = table.Next;
+        var round = (_goalRound ??= new MedicGoalRound(this)).Applies(world) ? _goalRound : null;
 
         // The treated list and the sweep are made on the turn's first NPC that weighs the Medic goal (a turn with none makes neither).
         SquadGoals? taken = null;
         try
         {
-            for (int i = 0; i < table.HighWater; i++)
+            round?.Begin();
+            for (int i = 0; i < world.Characters.HighWater; i++)
             {
-                if (!next[i].Alive || !world.Turn(i, every)) continue;   // its turn (the far cadence, World.Turn)
-                var cold = table.Cold(i)!;
-                if (cold.IsPlayer || !Settings.AutoNpcs) continue;   // a player's medic jobs are the decision step's (MedicJobs)
-
-                // The AI's own: its Medic goal weighs the patient found here (AiBehaviour.Medic). One whose lists hold no Medic goal does not treat,
-                // nor does a character without a full mind: in the original a character treats only through goal 58, a job or an order.
-                if (cold.Ai is not { } mind) continue;
-                if ((_ai ??= world.SystemOf<AiSystem>())?.ListsGoal(world, i, TaskType.JobMedic) != true)
-                {
-                    mind.MedicScore = 0;
-                    continue;
-                }
-
+                if (TurnMedic(world, i, every) is not { } mind) continue;
                 if (taken is null)
                 {
                     taken = SquadGoals.Of(world);
                     BeginSweep(world);
                 }
 
-                KeepPick(world, i, mind, taken);
+                if (round is not null) round.Take(i);
+                else KeepPick(world, i, mind, FindPatient(world, i, taken, robotics: false));
             }
+
+            if (taken is not null) round?.Run(world, taken);
         }
         finally
         {
             EndSweep();
         }
+    }
+
+    /// <summary>
+    /// The mind of the NPC at <paramref name="i"/> when its Medic goal looks on this turn (the far cadence, <see cref="World.Turn"/>), else null. A
+    /// player's medic jobs are the decision step's (<see cref="MedicJobs"/>). The AI's own: its Medic goal weighs the patient found here
+    /// (AiBehaviour.Medic). One whose lists hold no Medic goal does not treat (its score is cleared here), nor does a character without a full
+    /// mind: in the original a character treats only through goal 58, a job or an order.
+    /// </summary>
+    AiMind? TurnMedic(World world, int i, int every)
+    {
+        var table = world.Characters;
+        if (!table.Next[i].Alive || !world.Turn(i, every)) return null;
+
+        var cold = table.Cold(i)!;
+        if (cold.IsPlayer || !Settings.AutoNpcs || cold.Ai is not { } mind) return null;
+        if ((_ai ??= world.SystemOf<AiSystem>())?.ListsGoal(world, i, TaskType.JobMedic) == true) return mind;
+
+        mind.MedicScore = 0;
+        return null;
     }
 
     /// <summary>
@@ -1127,7 +1147,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     {
         if (!CanAct(cold) || !HasWorkingArm(cold)) return OrderCheck.Blocked();
 
-        return JobEntryPick(world, slot, SquadGoals.Of(world), row).Slot >= 0 ? OrderCheck.Run : OrderCheck.Blocked();
+        return JobEntryPick(world, slot, null, row, round: false).Slot >= 0 ? OrderCheck.Run : OrderCheck.Blocked();
     }
 
     /// <summary>
@@ -1136,7 +1156,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     void StartJobEntry(World world, int slot, TaskType row)
     {
         var taken = SquadGoals.Of(world);
-        var (patient, _) = JobEntryPick(world, slot, taken, row);
+        var (patient, _) = JobEntryPick(world, slot, taken, row, round: false);
         if (patient < 0) return;
 
         StartJob(world, slot, patient, taken, new TaskRequest(CharacterTask.Treat, ProviderOf(row), TaskSource.Order));
@@ -1152,19 +1172,17 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         float desire = AiSystem.MedicDesire(world, slot);
         if (desire <= 0) return desire;
 
-        return desire * JobEntryPick(world, slot, SquadGoals.Of(world), row).Score;
+        return desire * JobEntryPick(world, slot, null, row, round: false).Score;
     }
 
     /// <summary>
     /// The finder of a 58, 57 or 250 entry and its value: <c>FUN_14099f690</c> with flag 0 (<see cref="FindPatient"/>), Robotics'
-    /// (<see cref="RoboticsPick"/>), the splint finder <c>FUN_14099e240</c> (<see cref="SplintPick"/>).
+    /// (<see cref="RoboticsPick"/>), the splint finder <c>FUN_14099e240</c> (<see cref="SplintPick"/>); <paramref name="taken"/> null: the squads'
+    /// goal list now, made only when the finder runs (<see cref="JobFinder"/>). <paramref name="round"/>: a job list's check, which may take the
+    /// answer of a server's look round; a loaded entry's check, score and start never do, so no order is ended on a round's answer.
     /// </summary>
-    (int Slot, float Score) JobEntryPick(World world, int slot, SquadGoals taken, TaskType row) => row switch
-    {
-        TaskType.SplintJob => SplintPick(world, slot, taken),
-        TaskType.JobRepairRobot => RoboticsPick(world, slot, taken),
-        _ => FindPatient(world, slot, taken, robotics: false),
-    };
+    (int Slot, float Score) JobEntryPick(World world, int slot, SquadGoals? taken, TaskType row, bool round) =>
+        row == TaskType.JobRepairRobot ? RoboticsPick(world, slot, taken, round) : JobFinder(world, slot, row, taken, round);
 
     /// <summary>
     /// The Robotics job's pick: <c>FUN_14099f690</c> with flag 1 takes organic patients too (with a first aid kit held), but the job's effect is
@@ -1172,13 +1190,36 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// (<see cref="NeedsRobotAid"/>); none otherwise (<b>Observed</b>, the original 1.0.65 through the Kenshi harness, #1962: a skeleton with
     /// Robotics then Operating machine, a first aid kit and a repair kit went to its machine past a knocked-out human squad mate 8 units away).
     /// </summary>
-    (int Slot, float Score) RoboticsPick(World world, int slot, SquadGoals taken)
+    (int Slot, float Score) RoboticsPick(World world, int slot, SquadGoals? taken, bool round)
     {
-        var pick = FindPatient(world, slot, taken, robotics: true);
-        if (pick.Slot < 0 || !NeedsRobotAid(world.Characters.Cold(pick.Slot)!)) return (-1, 0);
+        var pick = JobFinder(world, slot, TaskType.JobRepairRobot, taken, round);
+        if (pick.Slot < 0 || world.Characters.Cold(pick.Slot) is not { } patient || !NeedsRobotAid(patient)) return (-1, 0);
 
         return pick;
     }
+
+    /// <summary>
+    /// What the finder of job row <paramref name="row"/> finds for the medic at <paramref name="slot"/>: with <paramref name="round"/>, the answer
+    /// of a server's decision look round while one is open (<see cref="MedicJobRound"/>), else the finder run now (<see cref="RunFinder"/>) on
+    /// <paramref name="taken"/> (null: the squads' goal list now).
+    /// </summary>
+    (int Slot, float Score) JobFinder(World world, int slot, TaskType row, SquadGoals? taken, bool round)
+    {
+        if (round && _jobRound?.Answer(slot, row) is { } answer) return answer;
+
+        return RunFinder(world, slot, taken ?? SquadGoals.Of(world), row);
+    }
+
+    /// <summary>
+    /// Runs the finder of job row <paramref name="row"/>: 250's splint finder (<see cref="SplintPick"/>), 57's patient finder with robotics, any
+    /// other's without (<see cref="FindPatient"/>).
+    /// </summary>
+    internal (int Slot, float Score) RunFinder(World world, int slot, SquadGoals taken, TaskType row) => row switch
+    {
+        TaskType.SplintJob => SplintPick(world, slot, taken),
+        TaskType.JobRepairRobot => FindPatient(world, slot, taken, robotics: true),
+        _ => FindPatient(world, slot, taken, robotics: false),
+    };
 
     /// <summary>
     /// State 133 <c>needsFirstAid_robot</c> (<c>FUN_14099da00</c>, <b>Verified</b>): a patient of a robot race whose robot first aid need is above
@@ -1198,12 +1239,12 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     };
 
     /// <summary>
-    /// The Medic goal's finder result for the think (<see cref="AiMind.MedicPatient"/>, <see cref="AiMind.MedicScore"/>; none and 0 without a
-    /// patient).
+    /// Keeps the Medic goal's finder result <paramref name="pick"/> for the think (<see cref="AiMind.MedicPatient"/>, <see cref="AiMind.MedicScore"/>;
+    /// none and 0 without a patient).
     /// </summary>
-    void KeepPick(World world, int i, AiMind mind, SquadGoals taken)
+    internal static void KeepPick(World world, int i, AiMind mind, (int Slot, float Score) pick)
     {
-        var (patient, score) = FindPatient(world, i, taken, robotics: false);
+        var (patient, score) = pick;
         mind.MedicPatient = patient >= 0 ? world.Characters.IdOf(patient) : CharacterId.None;
         mind.MedicScore = patient >= 0 ? score : 0;
     }
@@ -1300,7 +1341,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// <summary>
     /// The patient a medic job's finder picks now (<see cref="JobEntryPick"/>); -1 for none.
     /// </summary>
-    int JobPick(World world, int slot, TaskType type) => JobEntryPick(world, slot, SquadGoals.Of(world), type).Slot;
+    int JobPick(World world, int slot, TaskType type) => JobEntryPick(world, slot, null, type, round: true).Slot;
 
     /// <summary>
     /// Whether a running job's treatment goes on (<see cref="StillTreats"/>) with its finder's <paramref name="pick"/> (-1: none). A running Robotics
@@ -1310,8 +1351,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// </summary>
     bool TreatsOn(World world, int slot, CharacterCold cold, TaskType type, int pick)
     {
-        if (pick < 0 && type == TaskType.JobRepairRobot)
-            pick = FindPatient(world, slot, SquadGoals.Of(world), robotics: true).Slot;
+        if (pick < 0 && type == TaskType.JobRepairRobot) pick = JobFinder(world, slot, TaskType.JobRepairRobot, null, round: true).Slot;
 
         return pick >= 0 && StillTreats(world, slot, cold, pick);
     }
@@ -1347,8 +1387,18 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// <summary>
     /// The first aid jobs' contributor (<see cref="IJobSource"/>).
     /// </summary>
-    sealed class MedicJobs(FirstAidSystem owner) : IJobSource
+    sealed class MedicJobs(FirstAidSystem owner) : IJobSource, ILookRoundSource
     {
+        /// <summary>
+        /// A server's decision look: the job finders of <paramref name="slots"/> run as a look round before it (<see cref="MedicJobRound"/>).
+        /// </summary>
+        public void BeginLook(World world, IReadOnlyList<int> slots) => (owner._jobRound ??= new MedicJobRound(owner)).Begin(world, slots);
+
+        /// <summary>
+        /// The decision look is over: its answers are dropped.
+        /// </summary>
+        public void EndLook() => owner._jobRound?.End();
+
         /// <summary>
         /// What the last <see cref="CanRun"/> found: the tick, the slot and job, and the patient (tick -1: nothing).
         /// </summary>
