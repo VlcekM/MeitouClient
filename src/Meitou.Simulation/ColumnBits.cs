@@ -54,4 +54,19 @@ static class ColumnBits
     /// The mask with the lowest <paramref name="count"/> bits set (0 to <see cref="Word"/>).
     /// </summary>
     public static ulong Low(int count) => count >= Word ? ulong.MaxValue : (1UL << count) - 1;
+
+    /// <summary>
+    /// The first slot from <paramref name="from"/> on whose byte in <paramref name="column"/> is <paramref name="value"/>, tested a
+    /// <see cref="Word"/> of slots at a time; the column's length when there is none.
+    /// </summary>
+    public static int Next(ReadOnlySpan<byte> column, int from, byte value)
+    {
+        for (int at = from; at < column.Length; at += Word)
+        {
+            ulong bits = Equal(column.Slice(at, Math.Min(Word, column.Length - at)), value);
+            if (bits != 0) return at + BitOperations.TrailingZeroCount(bits);
+        }
+
+        return column.Length;
+    }
 }
