@@ -360,6 +360,15 @@ sealed class DebugMenu(GameHost host)
     internal bool DebugMenuAvailable => !host.Player.TitleOpen && !host.Transitions.Covered;
 
     /// <summary>
+    /// The debug menu key (F10, rebindable to a key or a mouse button): opens the menu, or closes it.
+    /// </summary>
+    internal void ToggleMenu()
+    {
+        DebugMenuOpen = !DebugMenuOpen;
+        DebugParts = null;
+    }
+
+    /// <summary>
     /// Whether this game plays on a server (a replica, no world of its own): the cheats go to the server as an admin's commands, and the rows that need
     /// the world in hand (<see cref="NeedsLocalWorld"/>) are not offered.
     /// </summary>

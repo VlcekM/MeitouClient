@@ -75,6 +75,25 @@ sealed class HostInput(GameHost host)
     }
 
     /// <summary>
+    /// toggle_bar (F7, rebindable to a key or a mouse button): <paramref name="binding"/> pressed with <paramref name="held"/> hides or shows the
+    /// game's interface. True when taken. The caller keeps it from a field being edited.
+    /// </summary>
+    internal bool ToggleInterface(Binding binding, KeyModifiers held)
+    {
+        if (!host.Session.Bindings.Matches(InputAction.ToggleInterface, binding, held)) return false;
+
+        host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
+        Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="physical"/> is the Select or the Command button (<see cref="PlayerButton"/>): those are the interface's and the
+    /// world's clicks, never a host action's.
+    /// </summary>
+    internal bool ClickButton(EngineButton physical) => PlayerButton(physical) is EngineButton.Left or EngineButton.Right;
+
+    /// <summary>
     /// After a control tick, its game actions every loop takes: quicksave and quickload, the viewed floor's keys and the code mods' key actions.
     /// </summary>
     internal void TakeGameActions(ActionState actions)

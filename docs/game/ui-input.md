@@ -132,6 +132,11 @@ Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (d
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
 right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button.
+Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`, the mouse-press listener) each press, any OIS button, goes through
+the binding lookup `FUN_140360b30` as code (button + 1) * 0x1000, so `Mouse4` / `Mouse5` raise any action. Meitou: a button other than
+Select's and Command's triggers what it is bound to as the key would: the tick's actions through the button state, the game view's hotkeys, chat and
+players keys through the interface (`PlayerInterface.MouseDown`), the debug menu, photo mode's and the interface keys through the host
+(`HostButton`, both hosts). Build keys take no button (the page refuses one).
 Binding a key already used takes it from the other actions, as the original's map holds one action per key; Delete or Backspace in the
 prompt unbinds. The page scrolls with the wheel, Page Up / Down, or by dragging (or clicking) its scroll bar.
 

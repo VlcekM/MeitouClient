@@ -1181,11 +1181,45 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     bool PhotoKey(SilkKey key, bool ctrl)
     {
-        if (_photo is null || _hud is null || _hud.UiEditing || host.GameOptions.NoPopulation) return false;
+        if (_photo is null || !PhotoHears()) return false;
         if (ModalKeyOf(key) is not { } mapped) return _photo.Active;
-        if (!_photo.Active && (host.Sandbox.IsSandbox || _hud.ModalOpen)) return false;
+        if (!PhotoCanTake()) return false;
 
         return _photo.KeyDown(mapped, key == SilkKey.Escape, InputBindings.Modifiers(ctrl, _shiftDown, Alt()));
+    }
+
+    /// <summary>
+    /// Photo mode hears keys and buttons: there is an interface, no text field has the keyboard and the run has a world (the Vulkan host's rule,
+    /// over this host's own state).
+    /// </summary>
+    bool PhotoHears() => _hud is { UiEditing: false } && !host.GameOptions.NoPopulation;
+
+    /// <summary>
+    /// Photo mode may take a key or button: it is on, or it may start (not in the terrain sandbox, no window open over the game).
+    /// </summary>
+    bool PhotoCanTake() => _photo is { Active: true } || (!host.Sandbox.IsSandbox && _hud is { ModalOpen: false });
+
+    /// <summary>
+    /// A mouse button bound to one of the host's key-down actions, as the original sends every button through its key bindings (docs/game/ui-input.md,
+    /// Mouse buttons): the debug menu, photo mode's (while it is on, it takes the interface key), the interface and the settings keys, before the
+    /// interface or photo mode sees the press. Never the Select or Command button, nor while the console, the settings or the animation list has
+    /// the keys (true: taken).
+    /// </summary>
+    bool HostButton(EngineButton button)
+    {
+        if (_hud is null || host.Input.ClickButton(button) || host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true) return false;
+        if (host.Sandbox.SandboxPicker is { Open: true }) return false;
+
+        var held = InputBindings.Modifiers(Ctrl(), _shiftDown, Alt());
+        if (host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, button, held))
+        {
+            host.DebugMenu.ToggleMenu();
+            return true;
+        }
+        if (_photo is not null && PhotoHears() && PhotoCanTake() && _photo.ButtonDown(button, held)) return true;
+        if (_photo is { Active: true }) return false;
+
+        return (!_hud.UiEditing && host.Input.ToggleInterface(button, held)) || SettingsBinding(button, held);
     }
 
     /// <summary>
@@ -2108,8 +2142,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (_hud is not null && DebugToggle(key))
         {
-            host.DebugMenu.DebugMenuOpen = !host.DebugMenu.DebugMenuOpen;
-            host.DebugMenu.DebugParts = null;
+            host.DebugMenu.ToggleMenu();
             return true;
         }
         // The debug menu takes every key while its selection takes typed text, else only the navigation and activation keys; the rest are the game's.
@@ -2128,13 +2161,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _settings.Toggle();
             return true;
         }
-        if (_settings is not null && KeyMap.Map(key) is { } settingsToggle &&
-            host.Session.Bindings.Matches(InputAction.ToggleSettings, settingsToggle, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())))
-        {
-            _settings.Toggle();
-            return true;
-        }
-        return false;
+        return KeyMap.Map(key) is { } settingsToggle && SettingsBinding(settingsToggle, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt()));
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/> pressed with <paramref name="held"/> is the settings key: opens or closes the settings dialog (true: taken).
+    /// </summary>
+    bool SettingsBinding(Binding binding, KeyModifiers held)
+    {
+        if (_settings is null || !host.Session.Bindings.Matches(InputAction.ToggleSettings, binding, held)) return false;
+
+        _settings.Toggle();
+        return true;
     }
 
     /// <summary>
@@ -2173,14 +2211,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         // toggle_bar (F7, rebindable) hides the game's interface, except while a field of it is being edited.
-        if (_hud is { UiEditing: false } && KeyMap.Map(key) is { } hideKey
-            && host.Session.Bindings.Matches(InputAction.ToggleInterface, hideKey, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())))
-        {
-            host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
-            Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
-            return true;
-        }
-        return false;
+        return _hud is { UiEditing: false } && KeyMap.Map(key) is { } hideKey
+            && host.Input.ToggleInterface(hideKey, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt()));
     }
 
     /// <summary>
@@ -2279,6 +2311,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.Input.SetPointer(mapped, true);
         if (_settings?.MouseDown(at, mapped) == true) return;
         if (_settings?.Contains(at) == true) return;
+        if (HostButton(mapped)) return;
 
         if (_photo is { Active: true } photo)
         {

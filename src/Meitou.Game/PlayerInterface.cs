@@ -1458,6 +1458,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
         bool overPopup = OverPopupOverlay(p);
+
+        // The other buttons reach the key bindings as keys do (docs/game/ui-input.md, Mouse buttons); the players key, wherever the pointer is,
+        // also closes its window.
+        bool bindable = button is not (MouseButton.Left or MouseButton.Right);
+        if (bindable && UiVisible && PlayersKey(button)) return true;
+
         if (NativeMeitouHud)
         {
             if (HudComposerTakesPointer(p, overPopup) && !PressPassesHud(button, p))
@@ -1491,9 +1497,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Right && PriorityRightDown(p)) return true;
         if (button == MouseButton.Middle && UiVisible && WorldMap.MapPointerDown(p, MouseButton.Middle)) return true;
         if (button == MouseButton.Right && !OverHud(p)) return WorldRightDown(p, shift, ctrl, alt);
-        if (button is not (MouseButton.Left or MouseButton.Right) && !UiEditing && !ModalOpen && !TitleOpen && !CharacterEditor.EditorOpen)
+        if (bindable && !UiEditing && !ModalOpen && !TitleOpen && !CharacterEditor.EditorOpen)
         {
             var held = InputBindings.Modifiers(ctrl, shift, alt);
+            if (UiVisible && Chat.Open(button)) return true;
             if (UiVisible && WindowHotkey(button, held)) return true;
             if (GameHotkeys.Trigger(button, shift, held)) return true;
         }
