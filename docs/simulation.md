@@ -486,7 +486,9 @@ turn falls on the tick and whose job list holds 58, 57 or 250 runs those finders
 squad goal list, cage list and the slots the grid cannot place made first); the look's job checks read the answers. A character asked off its turn runs its finders in
 the look, and so does a loaded 58, 57 or 250 entry of the second list (an order): its finder's answer may end the order, so it is never a round's. What a round's answer does not see: a lower slot's look in the same pass (a popped order, an ended stumble or second-list entry) changing a patient's task;
 the start asks the finder again. Both medic rounds' only writes are the dialogue personality rolls on first use (`Personality.Of` on the medic and, for a stranger's
-`Helps`, the patient; one value from any thread, the faction being fixed in the pass).
+`Helps`, the patient; one value from any thread, the faction being fixed in the pass). *Warden goals* (`WardenGoals.Look`): the cage list is made before the
+round; 86's finder hands its home to the grant, which clears the home's house flag (no finder of the look reads the flag); so the
+round's picks are the serial look's. The lock system's assault look (`AssaultGoals.Look`) stays serial.
 
 ## Threading
 
@@ -530,8 +532,8 @@ towns' lists it makes on first use are made before the jobs); and the flag sweep
 test only reads, and the work is the old loop's body, so the result is the scan's; a test that first asks for a column flag is run only on the
 column's hits, "Slot sweeps" above); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
 a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
-On a server the town and loot goals' looks, the Medic goal's and the decision look's medic job finders fan out too (`TownGoals.Look`, `LootGoals.Look`,
-`MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
+On a server the town, loot and warden goals' looks, the Medic goal's and the decision look's medic job finders fan out too (`TownGoals.Look`, `LootGoals.Look`,
+`WardenGoals.Look`, `MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 The neighbour grid (`SpatialGrid`) is built in Schedule from the last tick's alive and position columns and only read after: the living characters
@@ -2461,8 +2463,8 @@ which an order's hold refuses. The chain's rows and states are in [AI tasks](gam
 - **Release**: player and NPC prisoners alike are freed by the jailers' goal 211 below; Meitou has no other release of a served prisoner.
 - **Wardens' goals** (`WardenGoals`, [engine goals](#engine-goals); finders and states: [locks](game/locks.md#wardens-goals)): 211 police free prisoners
   (`[1, 110, 211]`), 155 Lock all the doors (`[163, 162, 155]`), 197 Lock all the doors - stay outside (`[199, 198, 197]`), 86 Opening up (`[82, 78, 72, 86]`)
-  and 195 Lock all my cages (`[82, 77, 195]`), each chosen by the chooser like any goal of the package. A serial look (`LookEveryTicks`, 15) keeps each
-  member's finder pick of a goal it weighs: one prisoner, door or cage. The chosen goal's act-out is a round on that one target (`Round`: walk, then the
+  and 195 Lock all my cages (`[82, 77, 195]`), each chosen by the chooser like any goal of the package. A serial look (`LookEveryTicks`, 15; a server's:
+  a [look round](#server-scaling)) keeps each member's finder pick of a goal it weighs: one prisoner, door or cage. The chosen goal's act-out is a round on that one target (`Round`: walk, then the
   owner's 3.3 s lock time; a door unlocked already only opens): 211 unlocks the cage and `Release`s in its faction's name, 155 / 197 close and lock the door
   from its inner / outer point (setting the house flag once no door of the home is open), 86 unlocks and opens it (clearing the flag when its finder finds
   none), 195 locks the cage. A round to a cage (211, 195) walks onto its floor (`FixtureRegistry.FloorMarker`) and works it only from there
