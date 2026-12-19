@@ -287,7 +287,7 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// <see cref="StanceToggle"/> that also answers a right click, with a third look while <paramref name="stopped"/> (and off): the pip and the rim
-    /// in the bright bad tone (the JOBS toggle's every job off).
+    /// in the bright bad tone (the JOBS toggle's every job off; Meitou's look, the original has no third state).
     /// </summary>
     public (bool Clicked, bool RightClicked) StanceToggleWithStop(ulong id, UiRect r, string label, bool isOn, bool stopped, bool disabled = false,
         string? tooltip = null) =>

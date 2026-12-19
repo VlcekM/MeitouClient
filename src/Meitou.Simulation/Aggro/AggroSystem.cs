@@ -980,7 +980,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         // The player's characters attack on sight with the job or Hold's goal (offered to the decision step); an NPC decides by its own goals in
         // the chooser.
-        bool targets = looks && cold.IsPlayer && (HuntsEnemies(cold) || HoldsGround(cold));
+        bool targets = looks && cold.IsPlayer && (HuntsEnemies(world, cold) || HoldsGround(cold));
         var scan = NewScan(world, i, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), effects);
 
         // A carried or knocked-out character only lets its senses fade (FUN_1405d00b0 runs FUN_14050c7c0 instead of the AI update when the get-up
@@ -2780,12 +2780,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             && cold.Medical is { Prone: false };
 
     /// <summary>
-    /// Whether one of the player's characters looks for enemies like an NPC: it has the job 16 "Attacking enemies" and the row's desire
-    /// (<see cref="WantsToAttack"/>). Whether its sighting is attacked is the chooser's (<see cref="AttackJob"/>: its orders, goals and higher jobs
-    /// first).
+    /// Whether one of the player's characters looks for enemies like an NPC: it has the job 16 "Attacking enemies", its jobs switch lets that job
+    /// run (always, unless every job is off: <see cref="Production.PermaJobs.SwitchLets(World, CharacterCold, Data.Gameplay.Ai.TaskType)"/>) and
+    /// the row's desire (<see cref="WantsToAttack"/>). Whether its sighting is attacked is the chooser's (<see cref="AttackJob"/>: its orders, goals
+    /// and higher jobs first).
     /// </summary>
-    static bool HuntsEnemies(CharacterCold cold) =>
-        WantsToAttack(cold) && Production.PermaJobs.IndexOf(cold, Data.Gameplay.Ai.TaskType.AttackEnemies) >= 0;
+    static bool HuntsEnemies(World world, CharacterCold cold) =>
+        WantsToAttack(cold) && Production.PermaJobs.SwitchLets(world, cold, Data.Gameplay.Ai.TaskType.AttackEnemies)
+            && Production.PermaJobs.IndexOf(cold, Data.Gameplay.Ai.TaskType.AttackEnemies) >= 0;
 
     #endregion
 

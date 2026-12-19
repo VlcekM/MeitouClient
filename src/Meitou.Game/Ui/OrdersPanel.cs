@@ -25,13 +25,13 @@ sealed class OrdersPanel(PlayerInterface player)
     ];
 
     /// <summary>
-    /// The JOBS toggle's action (<see cref="BindOrders"/>), which a right click reads as every job off (<see cref="RightClick"/>).
+    /// The start of an order toggle's action (<see cref="BindOrders"/>): the order's name follows.
     /// </summary>
-    const string JobsAction = "meitou:order.Jobs";
+    const string OrderAction = "meitou:order.";
 
     /// <summary>
     /// The tint of the JOBS toggle while every job is off (<see cref="CharacterOrders.AllJobsOff"/>): a red over the button's skin, so it reads
-    /// apart from both on (lit) and off (unlit).
+    /// apart from both on (lit) and off (unlit). Meitou's look: the original has no third state.
     /// </summary>
     const string AllJobsOffTint = "1 0.45 0.38";
 
@@ -114,7 +114,7 @@ sealed class OrdersPanel(PlayerInterface player)
             {
                 if (!w.Name.Contains(word, StringComparison.Ordinal)) continue;
 
-                b.Actions[w.Name] = $"meitou:order.{order}";
+                b.Actions[w.Name] = OrderAction + order;
                 if (lead is null) b.Disabled.Add(w.Name);
                 if (lead is not null && (lead.Orders & order) != 0)
                     b.Properties[w.Name] = new Dictionary<string, string> { ["Checked"] = "true" };
@@ -135,18 +135,23 @@ sealed class OrdersPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right click on the JOBS toggle (<paramref name="action"/> its <see cref="JobsAction"/>): the selection's every job off, also those that run
-    /// with JOBS off, or, where the first selected has every job off, back to JOBS off (<see cref="CharacterOrders.AllJobsOff"/>; Meitou's, the
-    /// original's right click does nothing). False for any other control or with nobody selected.
+    /// A right click on the JOBS toggle (<paramref name="action"/> its <see cref="OrderAction"/> Jobs): the selection's every job off, also those
+    /// that run with JOBS off, or, where the first selected has every job off, back to JOBS off (<see cref="CharacterOrders.AllJobsOff"/>;
+    /// Meitou's, the original's right click does nothing). False for any other control or with nobody selected.
     /// </summary>
     internal bool RightClick(string action)
     {
-        if (action != JobsAction || player.Selected().Count == 0) return false;
+        if (action != OrderAction + nameof(CharacterOrders.Jobs) || player.Selected().Count == 0) return false;
 
-        player.InterfaceSounds.SoundForAction("order." + nameof(CharacterOrders.AllJobsOff), "");
-        player.Say(new OrdersCommand(player.SelectedIds(), CharacterOrders.AllJobsOff) { Tick = player.Session.CommandTick });
+        player.ExecuteUiAction(AllJobsOffAction, "");
         return true;
     }
+
+    /// <summary>
+    /// The interface action of every job off (<see cref="PlayerInterface.ExecuteUiAction"/>: its sound and its order), the JOBS toggle's right
+    /// click in both HUDs.
+    /// </summary>
+    internal const string AllJobsOffAction = "order." + nameof(CharacterOrders.AllJobsOff);
 
     #endregion
 

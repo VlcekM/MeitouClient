@@ -587,11 +587,7 @@ internal sealed class CommandDock
             var (clicked, rightClicked) = canvas.StanceToggleWithStop(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, stopped,
                 disabled: !hasSelected, tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action, hudWidget: widget));
             if (clicked) player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.CommandTick });
-            else if (rightClicked && order == CharacterOrders.Jobs)
-            {
-                player.InterfaceSounds.Sound("General_Click");
-                player.Say(new OrdersCommand(player.SelectedIds(), CharacterOrders.AllJobsOff) { Tick = player.Session.CommandTick });
-            }
+            else if (rightClicked && order == CharacterOrders.Jobs) player.ExecuteUiAction(OrdersPanel.AllJobsOffAction, "");
             y += rowH + gap;
         }
 

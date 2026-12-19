@@ -178,15 +178,16 @@ public static class Orders
     public const CharacterOrders PlayerDefaults = CharacterOrders.Jobs | CharacterOrders.Ranged;
 
     /// <summary>
-    /// The one way to work out a character's orders after an order command turns <paramref name="order"/> on or off: the jobs switch and every
-    /// job off are one three-way setting, so turning Jobs on or off clears <see cref="CharacterOrders.AllJobsOff"/>, and turning that on turns
-    /// Jobs off. Never set an order command's bits by hand (the multiplayer client's echo predicts the server through this too).
+    /// The one way to work out a character's orders after an order command (or a load) turns <paramref name="order"/> on or off: the jobs switch
+    /// and every job off are one three-way setting, so turning Jobs on or off clears <see cref="CharacterOrders.AllJobsOff"/>, and turning that on
+    /// or off leaves Jobs off (a right click on a selection whose first has every job off leaves them all at plain off). Never set an order's
+    /// bits by hand (the multiplayer client's echo predicts the server through this too).
     /// </summary>
     public static CharacterOrders After(CharacterOrders current, CharacterOrders order, bool on)
     {
         var next = on ? current | order : current & ~order;
         if ((order & CharacterOrders.Jobs) != 0) return next & ~CharacterOrders.AllJobsOff;
-        return on && (order & CharacterOrders.AllJobsOff) != 0 ? next & ~CharacterOrders.Jobs : next;
+        return (order & CharacterOrders.AllJobsOff) != 0 ? next & ~CharacterOrders.Jobs : next;
     }
 
     /// <summary>
@@ -233,7 +234,7 @@ public static class Orders
     public static void Read(FcsRecord state, CharacterCold cold)
     {
         foreach (var (order, key) in SaveKeys)
-            if (state.Bools.TryGetValue(key, out bool on)) cold.Orders = on ? cold.Orders | order : cold.Orders & ~order;
+            if (state.Bools.TryGetValue(key, out bool on)) cold.Orders = After(cold.Orders, order, on);
         if (state.Bools.TryGetValue(JobsKey, out bool jobs)) SetJobs(cold, jobs);
         if (state.Ints.TryGetValue(SpeedModeKey, out int mode) && mode is >= 0 and <= SpeedMode.Group) cold.RunSpeed = (byte)mode;
     }

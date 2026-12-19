@@ -359,7 +359,8 @@ Secondary at the `JobsPanelInfo` EditBox's `Alpha` 0.5 (**Verified** property, `
 widget's alpha into its children (`InheritsAlpha`, default true), and the text is drawn by the EditBox template's client.
 **Verified** (`Kenshi_MainPanel.layout`): `OrdersChaseButton` is captioned JOBS; Meitou binds it
 to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)). In the original a right click on it does
-nothing (**Verified** in the original 1.0.65: JOBS and the jobs list stayed as they were, on and off). Meitou's right click turns every job off,
+nothing (**Verified** by hand in the original 1.0.65 with RE_Kenshi: a right click on JOBS with the switch on, and again with it off, left
+the button and the jobs list as they were). Meitou's right click turns every job off,
 also those that run with JOBS off ([order toggles](../simulation.md#order-toggles)): the button shows tinted red, every row of the jobs list
 dims, and the button's tooltip gains a line saying so; both interfaces.
 
