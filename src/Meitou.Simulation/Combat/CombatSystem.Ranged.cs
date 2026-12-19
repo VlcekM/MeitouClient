@@ -505,7 +505,7 @@ public sealed partial class CombatSystem : IProjectileSource
         bool rangedMode = Orders.RangedMode(cold);
 
         // Block does not stop it: neither the shooting desire (FUN_140598260) nor the gate reads isDefensiveMode.
-        bool want = can && rangedMode && !ImmediateThreat(world, i) && (s.Ranged || s.AttackTech < 0);
+        bool want = can && world.Players.Sparring.Opponent(i) is null && rangedMode && !ImmediateThreat(world, i) && (s.Ranged || s.AttackTech < 0);
         if (want == s.Ranged) return;
 
         s.Ranged = want;

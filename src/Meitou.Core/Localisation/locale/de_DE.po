@@ -11388,3 +11388,18 @@ msgstr "Bar-Rekruten-Nachschub"
 
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "Ausgedünnte allgemeine Bar-Rekrutentrupps in lebenden Städten werden nach so vielen Spielstunden aufgefüllt (0: nie)."
+
+msgid "Offer to spar"
+msgstr "Zum Sparring einladen"
+
+msgid "Spar until knockout"
+msgstr "Sparring bis zum K. o."
+
+msgid "{1} vs. {2}"
+msgstr "{1} gegen {2}"
+
+msgid "Disable sparring"
+msgstr "Sparring deaktivieren"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "Sparring zwischen zwei Mitgliedern verschiedener Clans deaktivieren."

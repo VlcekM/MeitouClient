@@ -38,7 +38,7 @@ static class ServerConfigFile
         ("--no-player-shops", false), ("--no-feedback-saves", false), ("--max-houses-per-town", true), ("--chat-local-radius", true),
         ("--no-voice", false), ("--voice-radius", true),
         ("--characters-per-player", true), ("--coop-faction-size", true), ("--coop-squad-size", true), ("--coop-max-squads", true),
-        ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--war-open-reinforcements", false),
+        ("--max-coalition-factions", true), ("--boss-loot-claim-seconds", true), ("--war-open-reinforcements", false), ("--no-sparring", false),
         ("--admin-port", true), ("--admin-bind", true),
         ("--rcon-port", true), ("--rcon-bind", true),
     ];

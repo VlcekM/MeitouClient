@@ -42,12 +42,12 @@ internal sealed class HudBanners
     /// <summary>
     /// Pick-up offers locally dismissed with the close button (keyed by carrier, target and expiry tick so a fresh offer shows again).
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _dismissedCarryOffers = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _dismissedCarryOffers = [];
 
     /// <summary>
     /// Pick-up offers whose banner has chimed (keyed as <see cref="_dismissedCarryOffers"/>), so each chimes once.
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announcedCarryOffers = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _announcedCarryOffers = [];
 
     /// <summary>
     /// Coalition / N-to-N war alerts locally dismissed with the close button.
@@ -648,7 +648,7 @@ internal sealed class HudBanners
         int shown = 0;
         foreach (var offer in player.CarryOffers.Incoming(snap))
         {
-            var key = (offer.Carrier, offer.Target, offer.Expires);
+            var key = (offer.Carrier, offer.Target, offer.Expires, offer.Sparring);
             if (_dismissedCarryOffers.Contains(key)) continue;
             if (shown == 3) break;
 
@@ -670,7 +670,7 @@ internal sealed class HudBanners
         var banner = new OfferBanner(title, detail, Loc.Tr("Accept"));
         var press = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s);
 
-        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires));
+        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring));
         else if (press == OfferPress.Decline) player.CarryOffers.Decline(offer);
         else if (press == OfferPress.Accept) player.CarryOffers.Accept(offer);
 

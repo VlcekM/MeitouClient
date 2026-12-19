@@ -519,6 +519,11 @@ public sealed record ServerScaling
     public bool WarOpenReinforcements { get; init; }
 
     /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring { get; init; }
+
+    /// <summary>
     /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,
     /// at least one seat).
     /// </summary>

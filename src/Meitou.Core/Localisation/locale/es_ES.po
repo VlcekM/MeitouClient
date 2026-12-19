@@ -11388,3 +11388,18 @@ msgstr "Reaparición de reclutas de bar"
 
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "Los escuadrones genéricos de reclutas de bar agotados en ciudades vivas se reponen tras tantas horas de juego (0: nunca)."
+
+msgid "Offer to spar"
+msgstr "Proponer entrenamiento"
+
+msgid "Spar until knockout"
+msgstr "Entrenamiento hasta el KO"
+
+msgid "{1} vs. {2}"
+msgstr "{1} contra {2}"
+
+msgid "Disable sparring"
+msgstr "Desactivar duelos de entrenamiento"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "Desactiva los duelos de entrenamiento entre clanes."

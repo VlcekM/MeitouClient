@@ -495,11 +495,16 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         var table = world.Characters;
         Sync(table);
+        world.Players.Sparring.Step(world, this);
+
         int now = (int)world.Tick;
         foreach (var command in commands)
         {
             switch (command)
             {
+                case SparCommand spar:
+                    world.Players.Sparring.Handle(world, this, spar);
+                    break;
                 case AttackOrder order:
                     AttackOrderInput(world, table, order, now);
                     break;
@@ -1143,6 +1148,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     public void SlowWorld(World world)
     {
+        world.Players.Sparring.FinishInterrupted(world, this);
         BodyOrders.Pass(world);
         RepeatAssaults(world);
         (_read, _write) = (_write, _read);

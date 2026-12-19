@@ -485,6 +485,10 @@ taken and answered with a message posted to the seat's faction ("Clans are only 
 ("The host's seat keeps its faction.": it may invite), and Accept without an invitation, a name another faction has, no character to found with and Leave alone in a faction are answered likewise.
 A seat that moves is put on a faction the hub's `Refresh` notices (the client's overlays start over: `NeedsResync`).
 
+**Sparring** (protocol 70, seat command 275). In Clans, a challenge identifies both fighters. Replies must also match its expiry.
+Both HUDs use the pick-up banner with a sparring flag. Acceptance starts two focused melee attacks until knockout or interruption.
+Normal wounds and XP apply. The pair bypasses mutual war without changing treaties or alerting allies.
+
 **Property commands** (`PropertyOfferCommand` 124, `PropertyAcceptCommand` 125, `PropertyDeclineCommand` 126, `PropertyCancelCommand` 127, `PropertyClaimCommand` 214 (protocol 26), all `Seat`; applied by `PropertyTransfers`
 in the population's inputs, docs/simulation.md "Property transfer" and "Dissolved clans"): the guard refuses a building key over 256 characters. Who may do what is the handler's, scoped by the giving seat's faction and
 answered with a message: only the owning faction offers or withdraws, only the recipient faction accepts or declines, acceptance rechecks the property, and a

@@ -71,7 +71,12 @@ sealed class CombatEngageFilters : IHookHolder
     /// </summary>
     internal bool Allows(World world, int attacker, int target, EngageKind kind, bool picked, bool defensive)
     {
-        if (Factions.ClanShield.Shields(world, attacker, target)) return false;
+        var sparring = world.Players.Sparring;
+        if (sparring.Opponent(attacker) is { } opponent)
+        {
+            if (opponent != target) return false;
+        }
+        else if (Factions.ClanShield.Shields(world, attacker, target)) return false;
         if (!_hooks.Active) return true;
 
         var table = world.Characters;

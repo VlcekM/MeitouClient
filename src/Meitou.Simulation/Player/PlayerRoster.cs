@@ -668,6 +668,11 @@ public sealed class PlayerRoster
     public Carrying.CarryOffers CarryOffers { get; } = new();
 
     /// <summary>
+    /// Cross-clan sparring for this session.
+    /// </summary>
+    internal Combat.Sparring Sparring { get; } = new();
+
+    /// <summary>
     /// Temporary multi-faction coalitions, pending invitations, and live tactical pings.
     /// </summary>
     public Factions.CoalitionRegistry Coalitions { get; } = new();

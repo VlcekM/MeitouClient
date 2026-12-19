@@ -372,6 +372,7 @@ public static class CommandTable
         new(272, typeof(Factions.TransferOwnershipCommand), CommandAccess.Seat),
         new(273, typeof(Factions.ClanKickCommand), CommandAccess.Seat),
         new(274, typeof(Factions.ClanWithdrawInviteCommand), CommandAccess.Seat),
+        new(275, typeof(Combat.SparCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

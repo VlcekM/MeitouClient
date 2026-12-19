@@ -72,6 +72,11 @@ public sealed record SeatView
     public IReadOnlyList<Carrying.CarryOffer> CarryOffers { get; init; } = [];
 
     /// <summary>
+    /// Cross-clan sparring for this session.
+    /// </summary>
+    public bool SparringEnabled { get; init; }
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -226,7 +231,8 @@ public sealed record SeatView
             Exchange = roster.Exchange.View(seat),
             PropertyOffers = roster.Offers.Involving(faction.Index),
             PeaceOffers = roster.Peace.Involving(faction.Index),
-            CarryOffers = roster.CarryOffers.Involving(faction.Index),
+            SparringEnabled = roster.Sparring.Enabled,
+            CarryOffers = roster.Sparring.Banners(roster.CarryOffers.Involving(faction.Index), faction.Index),
             CoalitionInvites = roster.Coalitions.InvitesFor(faction.Index, tick),
             CoalitionInvitesSent = roster.Coalitions.InvitesSentBy(faction.Index, tick),
             WarProposals = roster.Wars.ProposalsFor(faction.Index, tick),

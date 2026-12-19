@@ -12197,3 +12197,18 @@ msgstr "酒馆新兵补充"
 
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "存活城镇中耗尽的普通酒馆新兵小队将在指定游戏小时后补充（0：从不）。"
+
+msgid "Offer to spar"
+msgstr "邀请切磋"
+
+msgid "Spar until knockout"
+msgstr "切磋至一方昏迷"
+
+msgid "{1} vs. {2}"
+msgstr "{1} 对阵 {2}"
+
+msgid "Disable sparring"
+msgstr "禁用切磋"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "禁用不同氏族成员之间的一对一切磋。"

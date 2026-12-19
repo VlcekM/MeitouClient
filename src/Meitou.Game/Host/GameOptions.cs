@@ -400,6 +400,12 @@ sealed class GameOptions
     /// <c>--war-open-reinforcements</c>: allow factions to join ongoing wars without both war leaders approving under <c>--mutual-war</c>.
     /// </summary>
     public bool WarOpenReinforcements;
+
+    /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring;
+
     /// <summary>
     /// Optional dedicated administration HTTP port.
     /// </summary>
@@ -1103,6 +1109,9 @@ sealed class GameOptions
             case "--boss-loot-claim-seconds":
                 g.BossLootClaimSeconds = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 3600f);
                 break;
+            case "--no-sparring":
+                g.NoSparring = true;
+                break;
             case "--war-open-reinforcements":
                 g.WarOpenReinforcements = true;
                 break;
@@ -1398,6 +1407,7 @@ sealed class GameOptions
             CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
             MaxCoalitionFactions = MaxCoalitionFactions,
             BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
+            NoSparring = NoSparring,
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,

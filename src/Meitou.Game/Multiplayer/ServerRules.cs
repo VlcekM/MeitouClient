@@ -190,6 +190,7 @@ static class ServerRules
             Loc.Mark("A war needs both factions to declare it; factions not at war cannot attack or rob each other.")),
         new("--pvp-zone", ServerRuleKind.Text, ServerRuleScope.Clans, Loc.Mark("PvP zone"),
             Loc.Mark("The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none.")),
+        Switch("--no-sparring", ServerRuleScope.Clans, Loc.Mark("Disable sparring"), Loc.Mark("Disable one-on-one sparring between clans.")),
         Switch("--war-open-reinforcements", ServerRuleScope.Clans, Loc.Mark("Open war reinforcements"),
             Loc.Mark("A clan joins a war under way with only its own side's war leader approving.")),
         Number("--max-coalition-factions", ServerRuleScope.Clans, 0, MostCoalitionFactions, "0", Loc.Mark("Coalition size"),

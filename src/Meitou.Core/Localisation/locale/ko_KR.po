@@ -11384,3 +11384,18 @@ msgstr "술집 신병 보충"
 
 msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
 msgstr "살아 있는 마을에서 소진된 일반 술집 신병 분대가 지정한 게임 시간 후에 보충됩니다(0: 안 함)."
+
+msgid "Offer to spar"
+msgstr "대련 신청"
+
+msgid "Spar until knockout"
+msgstr "기절할 때까지 대련"
+
+msgid "{1} vs. {2}"
+msgstr "{1} 대 {2}"
+
+msgid "Disable sparring"
+msgstr "대련 비활성화"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "다른 클랜과의 일대일 대련을 비활성화합니다."

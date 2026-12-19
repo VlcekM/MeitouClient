@@ -591,8 +591,9 @@ public static class HubProtocol
     /// Version 68: the seat's flag of a boss the server keeps from assassination (<see cref="CharacterSnapshot.BossImmune"/>).
     /// Version 69: clan recruiting upgrades (<see cref="Factions.TransferOwnershipCommand"/>, <see cref="Factions.ClanKickCommand"/>,
     /// <see cref="Factions.ClanWithdrawInviteCommand"/>, and <see cref="Factions.HumanFactionView"/> member/head/squad counts).
+    /// Version 70 adds sparring offers and replies.
     /// </summary>
-    public const int Version = 69;
+    public const int Version = 70;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

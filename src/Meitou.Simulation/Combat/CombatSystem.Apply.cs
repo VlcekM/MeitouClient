@@ -97,6 +97,7 @@ public sealed partial class CombatSystem
         // update); only a hit, knock-out or kill applied earlier this tick takes the swing away from its attacker. It carries its technique, and
         // touches the attacker's swing only while that is still the one.
         if (aSlot.CancelTick == now) return;
+        if (world.Players.Sparring.Opponent(a) is { } opponent && (opponent != d || table.Cold(d)?.Medical?.Incapacitated == true)) return;
 
         bool live = aSlot.AttackSeq == seq && aSlot.AttackTech >= 0;
         var ac = table.Cold(a);
@@ -405,6 +406,8 @@ public sealed partial class CombatSystem
     void BlowConsequences(World world, int a, int d, CharacterCold ac, CharacterCold dc, MedicalState medical, bool death, bool defenderWasDown)
     {
         var table = world.Characters;
+        if (world.Players.Sparring.Opponent(a) == d) return;
+
         Crimes?.Hit(world, a, d, defenderWasDown);
         if (!medical.Incapacitated)
         {
