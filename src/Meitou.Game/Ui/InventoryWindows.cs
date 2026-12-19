@@ -201,6 +201,18 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
+    /// The ARRANGE button of a character window (the inventory, a pinned one, a bag, the loot window or its bag) as an enabled action, disabled
+    /// unless <paramref name="owner"/> is one of the viewer's own characters: the simulation arranges only those (<c>ArrangeInventory</c>), so the
+    /// button is about who owns the inventory, not which window shows it. The one place that rule is bound.
+    /// </summary>
+    internal void BindArrangeButton(UiBindings b, CharacterSnapshot? owner)
+    {
+        b.Disabled.Remove("ArrangeButton");
+        b.Actions["ArrangeButton"] = "ArrangeButton";
+        if (owner is null || !player.IsViewers(owner)) b.Disabled.Add("ArrangeButton");
+    }
+
+    /// <summary>
     /// Whether the window belongs to the open loot's body, including its separate limbs window.
     /// </summary>
     internal bool IsLootWindow(string screen) => TradeWindows.IsLootScreen(screen)

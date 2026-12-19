@@ -73,6 +73,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (ProductionWindows.IsMachineScreen(e.Screen)) player.Production.MachineAction(e);
         else if (e.Screen == "loot" && e.Widget == "OpenBagButton") player.TradeWindows.LootBagOpen = !player.TradeWindows.LootBagOpen;
         else if (e.Screen == "loot" && e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs(player.TradeWindows.LootBody());
+        else if (TradeWindows.IsLootScreen(e.Screen) && e.Widget == "ArrangeButton") ArrangeAction(e.Screen);
         else if (e.Screen == "trader" && e.Widget == "ArrangeButton")
             player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "limbs"
@@ -84,12 +85,21 @@ sealed class ScreenRouter(PlayerInterface player)
         {
             if (e.Widget == "OpenBagButton") player.InventoryWindows.ToggleBag(player.InventoryWindows.WindowCharacter(e.Screen));
             else if (e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs();
-            else if (e.Widget == "ArrangeButton" && player.InventoryWindows.WindowCharacter(e.Screen) is { } lead)
-            {
-                bool bag = InventoryWindows.ScreenKind(e.Screen) == "bag";
-                player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.CommandTick });
-            }
+            else if (e.Widget == "ArrangeButton") ArrangeAction(e.Screen);
         }
+    }
+
+    /// <summary>
+    /// ARRANGE pressed in a character window (the inventory, a pinned one, the loot window or either's bag): arranges the grid that window shows
+    /// of the character it shows, when that is one of the viewer's own (<see cref="InventoryWindows.BindArrangeButton"/>): the pockets in the
+    /// window itself, the worn bag in the bag window.
+    /// </summary>
+    void ArrangeAction(string screen)
+    {
+        if (player.InventoryWindows.WindowCharacter(screen) is not { } owner || !player.IsViewers(owner)) return;
+
+        bool bag = InventoryWindows.ScreenKind(screen) == "bag" || screen == "loot-bag";
+        player.Say(new Simulation.Items.ArrangeInventory(owner.Id, bag) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -290,11 +300,8 @@ sealed class ScreenRouter(PlayerInterface player)
                 b.Hidden.Add("TypeText");
             }
 
-            if (id != "limbs")
-            {
-                foreach (string name in id == "inventory" ? new[] { "ArrangeButton", "LimbsButton" } : ["ArrangeButton"])
-                    BindCaptionButton(b, name, lead, pinned);
-            }
+            if (id != "limbs") player.InventoryWindows.BindArrangeButton(b, lead);
+            if (id == "inventory") BindLimbsButton(b, lead, pinned);
         }
         else
         {
@@ -339,13 +346,13 @@ sealed class ScreenRouter(PlayerInterface player)
     }
 
     /// <summary>
-    /// The inventory's arrange button (and the limbs button) bound as enabled actions, disabled without a character or when the limb window is open.
+    /// The inventory's limbs button bound as an enabled action, disabled without a character, in a pinned window or without a limb window.
     /// </summary>
-    void BindCaptionButton(UiBindings b, string name, CharacterSnapshot? lead, bool pinned)
+    static void BindLimbsButton(UiBindings b, CharacterSnapshot? lead, bool pinned)
     {
-        b.Disabled.Remove(name);
-        b.Actions[name] = name;
-        if (lead is null || name == "LimbsButton" && (pinned || !InventoryWindows.HasLimbWindow(lead))) b.Disabled.Add(name);
+        b.Disabled.Remove("LimbsButton");
+        b.Actions["LimbsButton"] = "LimbsButton";
+        if (lead is null || pinned || !InventoryWindows.HasLimbWindow(lead)) b.Disabled.Add("LimbsButton");
     }
 
     /// <summary>
