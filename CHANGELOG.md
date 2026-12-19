@@ -7,9 +7,16 @@ than inline `Category:` prefixes.
 
 ## v0.38.0
 
+### Multiplayer
+
+- Protocol 72 requires the server and all players to update together.
+- Import a server save into a fresh world from the Host menu, RCON (`import`) or web dashboard. All player factions and clans carry over.
+- Importing without faction relations now clears coalitions and wars too.
+
 ### Graphics and rendering
 
 - New WaveWorks wind-driven ocean waves and coastal breakers by deseven, replacing the old FFT waves (#3013).
+- Waves now appear three-dimensional from underwater. Fixed buoyancy in large waves and reduced stutter on first going underwater (#3048).
 - Added the Water wave scale multiplier slider (applies live), 128/256 Water wave resolution (`--water-waves`) and Faithful water switching on Metal (#3013).
 - Added opt-in FSR 4 upscaling from a player-supplied AMD library via the new FSR version setting (Auto, FSR 4, FSR 3.1; defaults to FSR 3.1) (#2973).
 - Cached GI foliage structures stay alive through the character editor instead of rebuilding afterward (#3036).
@@ -17,6 +24,7 @@ than inline `Category:` prefixes.
 
 ### Gameplay and controls
 
+- Sparring partners no longer cancel a match at the start to sheathe weapons or resume jobs. Allies stay out of the fight.
 - Long-distance travel now follows roads waypoint by waypoint and tries road routes on loaded trips over 1000 units (#2970).
 - Production buildings use the crafted item's ingredient counts unless overridden by the building's functionality (e.g. 1 Raw Iron per plate) (#3017).
 - Outpost tiers count furniture saved without a town tag under the building's town, so research benches count properly (#3043).
