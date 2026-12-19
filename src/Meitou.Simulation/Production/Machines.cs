@@ -346,6 +346,21 @@ public sealed class Machine : IPowerDraw
     /// </summary>
     public CraftState? Craft { get; init; }
     /// <summary>
+    /// A storage with its grid: what the storage finders pick from (<c>ProductionSystem.BestStore</c>). Fixed for the machine, as its data and grid
+    /// are.
+    /// </summary>
+    internal bool IsStore => Data.IsStorage && Storage is not null;
+    /// <summary>
+    /// A machine the per-item storage finder may put output into (<c>ProductionSystem.TakesOutput</c>): a function 2 storage, or a machine of the
+    /// fill finder's mask (<see cref="FillSources.InMask"/>) that is no storage. Fixed for the machine, as its data is.
+    /// </summary>
+    internal bool IsPutTarget => Data.IsStorage ? Data.IsStorageBuilding : FillSources.InMask(Data.Function);
+    /// <summary>
+    /// A machine a fetch may take its item from (<c>ProductionSystem.NearestSource</c>): no storage, with an output or a bench's finished items.
+    /// Fixed for the machine, as its data and slots are.
+    /// </summary>
+    internal bool IsSupplier => !Data.IsStorage && (Output is not null || Craft is not null);
+    /// <summary>
     /// The resource yield (<c>resource mult</c>): 1 without a resource, else the ground's value (0 becomes 0.5); for a farm its fertility factor.
     /// </summary>
     public float Yield { get; set; } = 1;
@@ -702,6 +717,20 @@ public sealed class MachineRegistry
     /// </summary>
     readonly List<Machine> _seats = [];
     /// <summary>
+    /// The storages among the machines (<see cref="Machine.IsStore"/>), in the order they were made: the storage searches walk these. Made again
+    /// at each change of the set.
+    /// </summary>
+    readonly List<Machine> _stores = [];
+    /// <summary>
+    /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made. Made again
+    /// at each change of the set.
+    /// </summary>
+    readonly List<Machine> _putTargets = [];
+    /// <summary>
+    /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made. Made again at each change of the set.
+    /// </summary>
+    readonly List<Machine> _suppliers = [];
+    /// <summary>
     /// The machines by site id.
     /// </summary>
     readonly Dictionary<string, Machine> _bySite = new(StringComparer.Ordinal);
@@ -722,6 +751,18 @@ public sealed class MachineRegistry
     /// The machines that are seats (<see cref="MachineData.IsSeat"/>), in the order they were made.
     /// </summary>
     public IReadOnlyList<Machine> Seats => _seats;
+    /// <summary>
+    /// The machines that are storages (<see cref="Machine.IsStore"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Stores => _stores;
+    /// <summary>
+    /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> PutTargets => _putTargets;
+    /// <summary>
+    /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Suppliers => _suppliers;
     /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
     /// </summary>
@@ -795,7 +836,7 @@ public sealed class MachineRegistry
         machine.ListIndex = _all.Count;
         _all.Add(machine);
         _bySite[machine.Site] = machine;
-        if (machine.Data.IsSeat) _seats.Add(machine);
+        AddToKinds(machine);
         Revision++;
         RecountPriorities();
         Touch();
@@ -820,7 +861,7 @@ public sealed class MachineRegistry
         }
         _bySite[machine.Site] = machine;
         Revision++;
-        CollectSeats();
+        CollectKinds();
         RecountPriorities();
         Touch();
     }
@@ -844,7 +885,7 @@ public sealed class MachineRegistry
             for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = i;
         }
         Revision++;
-        CollectSeats();
+        CollectKinds();
         RecountPriorities();
         Touch();
         return true;
@@ -857,7 +898,7 @@ public sealed class MachineRegistry
     {
         for (int i = 0; i < _all.Count; i++) _all[i].ListIndex = -1;
         _all.Clear();
-        _seats.Clear();
+        ClearKinds();
         _bySite.Clear();
         Revision++;
         AnyStoragePriority = false;
@@ -865,15 +906,34 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
-    /// Lists the seats again from the machines, in their order; serial phases only.
+    /// Lists the seats, storages, put targets and suppliers again from the machines, in their order; serial phases only.
     /// </summary>
-    void CollectSeats()
+    void CollectKinds()
+    {
+        ClearKinds();
+        foreach (var m in _all) AddToKinds(m);
+    }
+
+    /// <summary>
+    /// Empties the lists of <see cref="CollectKinds"/>.
+    /// </summary>
+    void ClearKinds()
     {
         _seats.Clear();
-        foreach (var m in _all)
-        {
-            if (m.Data.IsSeat) _seats.Add(m);
-        }
+        _stores.Clear();
+        _putTargets.Clear();
+        _suppliers.Clear();
+    }
+
+    /// <summary>
+    /// Appends <paramref name="m"/> to each list of <see cref="CollectKinds"/> it belongs to.
+    /// </summary>
+    void AddToKinds(Machine m)
+    {
+        if (m.Data.IsSeat) _seats.Add(m);
+        if (m.IsStore) _stores.Add(m);
+        if (m.IsPutTarget) _putTargets.Add(m);
+        if (m.IsSupplier) _suppliers.Add(m);
     }
 
     /// <summary>

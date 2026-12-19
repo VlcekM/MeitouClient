@@ -743,8 +743,9 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// <see cref="NearestSite(World, CharacterCold, Vector3, float, Func{Machine, bool}, Func{BuildSite, Machine, bool})"/> over
-    /// <paramref name="machines"/>, a list of the registry's machines in its order that holds every machine <paramref name="kind"/> passes (the
-    /// seats' list for a chair: the registry holds hundreds of machines, a few dozen of them seats).
+    /// <paramref name="machines"/>, a list of the registry's machines in its order that holds every machine <paramref name="kind"/> and
+    /// <paramref name="ok"/> can both pass (the seats' list for a chair, the suppliers' for a fetch: the registry holds hundreds of machines, a few
+    /// dozen of them seats).
     /// </summary>
     string? NearestSite(World world, CharacterCold by, Vector3 at, float range, IReadOnlyList<Machine> machines, Func<Machine, bool> kind,
         Func<BuildSite, Machine, bool> ok)
@@ -766,25 +767,23 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="NearestSite"/> for a storage search: the player's complete building that <paramref name="by"/>'s faction's Haul to storage
-    /// takes (<see cref="Player.PlayerRoster.MayPick"/> under <see cref="Player.PlayerRoster.StoreReachOf"/>), whose machine passes
-    /// <paramref name="kind"/> and whose <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/>
-    /// for one that fails, else its storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest;
-    /// among equals the nearest (ties: the lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that
-    /// passes.
+    /// <see cref="NearestSite"/> for a storage search: the player's complete storage (<see cref="MachineRegistry.Stores"/>) that <paramref name="by"/>'s
+    /// faction's Haul to storage takes (<see cref="Player.PlayerRoster.MayPick"/> under <see cref="Player.PlayerRoster.StoreReachOf"/>) and whose
+    /// <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/> for one that fails, else its
+    /// storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest (ties: the
+    /// lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
     /// </summary>
-    string? BestStore(World world, CharacterCold by, Vector3 at, Func<Machine, bool> kind, Func<BuildSite, Machine, StoragePriority> rank,
-        HaulReach? overrideReach = null)
+    string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null)
     {
         string? best = null;
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        var all = world.Machines.All;
-        for (int k = 0; k < all.Count; k++)
+        var stores = world.Machines.Stores;
+        for (int k = 0; k < stores.Count; k++)
         {
-            var m = all[k];
-            if (!kind(m) || Site(world, m) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
+            var m = stores[k];
+            if (Site(world, m) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(m.Site, best) < 0;
@@ -808,7 +807,7 @@ public sealed partial class ProductionSystem
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestStore(world, cold, at, IsStore, Ditches);
+        return BestStore(world, cold, at, Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
             InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, m)
@@ -1248,7 +1247,7 @@ public sealed partial class ProductionSystem
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0 || input.Level + input.Count > 0) continue;
-            if (cold.Inventory is { } inv && Carried(inv, input.Item).Any()) continue;
+            if (cold.Inventory is { } inv && CarriesLoose(inv, input.Item)) continue;
             if (Settings.AutoHaul && CanFetch(world, site, m, cold, input.Item, reach)) continue;
             return input.Item;
         }
@@ -1282,7 +1281,7 @@ public sealed partial class ProductionSystem
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0) continue;
-            if (input.FillRoom > 0 && Carried(inv, input.Item).Any()) return true;
+            if (input.FillRoom > 0 && CarriesLoose(inv, input.Item)) return true;
             if (input.Count == 0 && CanFetch(world, site, m, cold, input.Item, reach)) return true;
         }
 
@@ -1414,11 +1413,6 @@ public sealed partial class ProductionSystem
         world.StorageHooks.Active
             ? Meitou.Simulation.Items.StorageHooks.OneRecord(Ditchable(world, cold, inv))
             : null;
-
-    /// <summary>
-    /// A storage machine with its grid (what <see cref="TakesDitched"/> asks first).
-    /// </summary>
-    static bool IsStore(Machine m) => m.Data.IsStorage && m.Storage is not null;
 
     /// <summary>
     /// A machine that is not a storage.

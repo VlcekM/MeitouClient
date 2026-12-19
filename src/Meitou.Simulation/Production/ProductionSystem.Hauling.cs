@@ -134,12 +134,17 @@ public sealed partial class ProductionSystem
     /// A storage or machine that takes something <paramref name="cold"/> carries of what <paramref name="m"/> makes (<see cref="CarriedMade"/>);
     /// null when nothing carried fits any target.
     /// </summary>
-    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null) =>
-        cold.Inventory is { } inv
-            ? CarriedMade(inv, m)
-                .Select(i => StorageFor(world, site, i, cold, at, reach))
-                .FirstOrDefault(s => s is not null)
-            : null;
+    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null)
+    {
+        if (cold.Inventory is not { } inv) return null;
+
+        foreach (var item in inv.Searched(carriedBags: false))
+        {
+            if (IsCarriedMade(item, m) && StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Puts the carried items the machine's inputs take into them, up to each input's room; with <paramref name="madeBy"/> only what that machine
@@ -401,21 +406,57 @@ public sealed partial class ProductionSystem
     /// The loose stacks of an ITEM in a character's main grid and backpack.
     /// </summary>
     static IEnumerable<ItemInstance> Carried(Inventory inv, string record) =>
-        inv.Searched(carriedBags: false)
-            .Where(i => i.Record == record && i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null);
+        inv.Searched(carriedBags: false).Where(i => IsCarried(i, record));
+
+    /// <summary>
+    /// Whether a character carries a loose stack of an ITEM (<see cref="Carried"/>) in its main grid or backpack.
+    /// </summary>
+    static bool CarriesLoose(Inventory inv, string record)
+    {
+        foreach (var i in inv.Searched(carriedBags: false))
+        {
+            if (IsCarried(i, record)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a loose stack of <paramref name="record"/> of a character's main grid or backpack (<see cref="IsLoose"/>).
+    /// </summary>
+    static bool IsCarried(ItemInstance i, string record) => i.Record == record && IsLoose(i);
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a loose stack of a character's main grid or backpack: not locked on and no container.
+    /// </summary>
+    static bool IsLoose(ItemInstance i) => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null;
 
     /// <summary>
     /// The loose stacks in a character's main grid and backpack of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
     /// </summary>
     static IEnumerable<ItemInstance> CarriedMade(Inventory inv, Machine m) =>
-        inv.Searched(carriedBags: false)
-            .Where(i => i.Section is "main" or "backpack_content" && !i.LockedOn && i.Contents is null && Makes(m, i.Record));
+        inv.Searched(carriedBags: false).Where(i => IsCarriedMade(i, m));
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is a loose stack (<see cref="IsLoose"/>) of what machine <paramref name="m"/> makes (<see cref="Makes"/>).
+    /// </summary>
+    static bool IsCarriedMade(ItemInstance i, Machine m) => IsLoose(i) && Makes(m, i.Record);
 
     /// <summary>
     /// Whether machine <paramref name="m"/> makes <paramref name="record"/>: its output's item, or one of its bench's crafts.
     /// </summary>
-    static bool Makes(Machine m, string record) =>
-        m.Output?.Recipe.Item == record || m.Data.Craft?.Options.Any(o => o.Item == record) == true;
+    static bool Makes(Machine m, string record)
+    {
+        if (m.Output?.Recipe.Item == record) return true;
+        if (m.Data.Craft is not { } craft) return false;
+
+        foreach (var o in craft.Options)
+        {
+            if (o.Item == record) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether a bench's output takes no more of its first craft (<see cref="OutputFull"/>).
@@ -563,10 +604,10 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool TakesOutput(Machine m, string? own, ItemInstance item)
     {
-        if (m.Data.IsStorage)
-            return m.Data.IsStorageBuilding && m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
+        if (!m.IsPutTarget) return false;
+        if (m.Data.IsStorage) return m.Storage is { } grid && m.Data.Accepts(item.Record, item.Type) && Fits(grid, item);
 
-        return m.Data.Id != own && FillSources.InMask(m.Data.Function) && InputTakes(m, item.Record);
+        return m.Data.Id != own && InputTakes(m, item.Record);
     }
 
     /// <summary>
@@ -612,8 +653,8 @@ public sealed partial class ProductionSystem
         bool Made(BuildSite s, Machine m) =>
             !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record)) && world.Players.MayPick(fetcher, s, reach);
 
-        return BestStore(world, fetcher, from.Position, IsStore, Stored, overrideReach)
-            ?? NearestSite(world, fetcher, from.Position, float.MaxValue, IsMaker, Made);
+        return BestStore(world, fetcher, from.Position, Stored, overrideReach)
+            ?? NearestSite(world, fetcher, from.Position, float.MaxValue, world.Machines.Suppliers, IsMaker, Made);
     }
 
     /// <summary>
@@ -637,7 +678,8 @@ public sealed partial class ProductionSystem
     /// other than the machine <paramref name="from"/>, that passes <paramref name="ok"/> and the storage filters for putting <paramref name="record"/>
     /// in (<see cref="IStorageFilter"/>; ties: the lower site id); of those, the one of the highest put priority (<see cref="IStoragePriority"/>,
     /// engine API), the nearest among equals. The original's per-item storage finder (<c>FUN_14059acd0</c>) measures from the character (#965: a
-    /// storage 3000 or more away was missed).
+    /// storage 3000 or more away was missed). It walks the registry's put targets (<see cref="MachineRegistry.PutTargets"/>), which hold every
+    /// machine <paramref name="ok"/> passes (<see cref="TakesOutput"/>).
     /// </summary>
     string? NearestStorage(World world, BuildSite from, Vector3 at, CharacterCold by, string record, Func<Machine, bool> ok,
         Player.HaulReach? overrideReach = null)
@@ -646,8 +688,10 @@ public sealed partial class ProductionSystem
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        foreach (var s in world.Machines.All)
+        var targets = world.Machines.PutTargets;
+        for (int k = 0; k < targets.Count; k++)
         {
+            var s = targets[k];
             if (s.Site == from.Id || Site(world, s) is not { Complete: true } site || !StoresFor(world, by, site, reach)) continue;
 
             float gap = Gap(site.Position, at);
