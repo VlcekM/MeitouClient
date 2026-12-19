@@ -207,6 +207,17 @@ loaded zones' collision is never evicted (`HoldZones`), as the original keeps it
 are in (`RagdollGeometry.Regather`, about 0.1-0.2 s), where the original lacks only the new building's shapes for a step. Engine choice: a
 gathered zone that is not loaded still stops bolts and rays.
 
+Meitou's stall log (`ZoneStallLog`, engine choice, log only): a zone of the player's boxes (where the player's characters and platoons stand
+and are about to walk) still not loaded after 60 s of ticks or loading hold, over four times the slowest uncached navmesh build measured (13 s,
+[pathfinding](pathfinding.md)), gets one line in `log.txt`: `zones     zone X.Z of the player's characters not loaded after N s: navmesh
+<step>, collision <step>` (N the wait counted, 60 or just over). The navmesh step is `live`, `queued`, the builder's `reading` (hash, cache
+file), `gathering`, `building`, `saving` or `publishing` (`NavBuildStep`), `not asked for until its old mesh is dropped`, `not pending (its
+build failed or was cancelled)` (a failed zone is not asked for again while wanted) or `not asked for`; the collision step is `read`, the
+gathers still running (`gathering buildings, features, foliage`), `not waited for` (no collision geometry) or `not known` (another
+geometry than `RagdollGeometry`). Each player character dormant in such a zone ([inactive characters](#inactive-characters)) gets
+`zones     <name> skipped by the simulation: zone X.Z, where it stands, is not loaded`. A zone is logged again only after it loaded or stopped
+being wanted and stalled anew, a character only after it woke or left the zone; a new world starts afresh.
+
 ### Settings and constants
 
 Values from the install through the repo's readers (**Verified**, `GameDatabase.Load(LoadOrder.FromInstall)`, one `GLOBAL CONSTANTS` record, `110-gamedata.quack`, modified by `Newwworld.mod` and `rebirth.mod`; `LoadOrder.BaseGame` gives the same numbers, but note that it still includes those two mods, which are part of the core file list; the `fcs.def` defaults differ, e.g. `max faction size` 100, `starvation time` 24, `build speed` 1):
