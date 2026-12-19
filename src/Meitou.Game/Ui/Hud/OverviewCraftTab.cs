@@ -37,6 +37,11 @@ internal sealed class OverviewCraftTab
     /// </summary>
     string? _hoveredItemKey;
 
+    /// <summary>
+    /// The Items column's search text (case-insensitive substring match on recipe name).
+    /// </summary>
+    string _craftSearch = "";
+
     #endregion
 
     #region Drawing
@@ -76,7 +81,13 @@ internal sealed class OverviewCraftTab
             ? player.Session.CurrentSnapshot.Crafts.GetValueOrDefault(activeSite) ?? []
             : [];
 
-        DrawItemsColumn(canvas, player, activeSite, options, col2R, s);
+        // Search box at the top of the Items column.
+        float searchH = 26f * s;
+        var searchR = new UiRect(col2R.X, col2R.Y, col2R.Width, searchH);
+        var itemsR = new UiRect(col2R.X, col2R.Y + searchH + 6f * s, col2R.Width, col2R.Height - searchH - 6f * s);
+        _craftSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(0x7425u), KitMotion.Id(0x7426u), searchR, _craftSearch, Loc.Tr("Search"), s);
+
+        DrawItemsColumn(canvas, player, activeSite, options, itemsR, s, _craftSearch);
         DrawQueueColumn(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
         DrawDescriptionCard(canvas, player, activeSite, activeMachine?.Craft, options, descR, s);
     }
@@ -129,7 +140,7 @@ internal sealed class OverviewCraftTab
     /// <summary>
     /// Draws Column 2 (ITEMS): scrollable list of researched craft recipes for the selected bench; clicking an unlocked recipe queues it.
     /// </summary>
-    void DrawItemsColumn(KitCanvas canvas, PlayerInterface player, string? site, IReadOnlyList<CraftOptionView> options, UiRect r, float s)
+    void DrawItemsColumn(KitCanvas canvas, PlayerInterface player, string? site, IReadOnlyList<CraftOptionView> options, UiRect r, float s, string search)
     {
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Items"), new UiRect(r.X, r.Y, r.Width, headH), s);
@@ -138,6 +149,8 @@ internal sealed class OverviewCraftTab
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
         var rows = options.Where(o => o.Listed).ToList();
+        if (search.Length > 0)
+            rows = rows.Where(o => o.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         float pad = 6f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
         float rowH = 26f * s, rowGap = 4f * s;
