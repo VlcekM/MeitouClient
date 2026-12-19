@@ -121,6 +121,16 @@ internal static class CharacterIk
         public float[] ShapedFootY = [];
 
         /// <summary>
+        /// Cached model-space distance from each leg's foot bone down to its lowest rendered sole vertex in bind pose.
+        /// </summary>
+        public float[] SoleBelowFoot = [];
+
+        /// <summary>
+        /// Whether <see cref="SoleBelowFoot"/> was measured from rendered mesh boxes for each leg.
+        /// </summary>
+        public bool[] HasSole = [];
+
+        /// <summary>
         /// Cached shaped bind-pose pelvis Y.
         /// </summary>
         public float ShapedPelvisY;
@@ -134,6 +144,11 @@ internal static class CharacterIk
         /// The body shape that <see cref="ShapedFootY"/> was measured on (null: neutral/unshaped).
         /// </summary>
         public BodyShapeData? ShapedFor;
+
+        /// <summary>
+        /// The character asset whose part boxes <see cref="SoleBelowFoot"/> was measured on (null when none).
+        /// </summary>
+        public CharacterAsset? ShapedAsset;
 
         /// <summary>
         /// Resets temporal smoothing so the next active solve snaps cleanly.
@@ -156,7 +171,7 @@ internal static class CharacterIk
     {
         public bool Active, Hit;
         public Vector3 ProbeWorld, AnimFootWorld, GroundNormal;
-        public float GroundY, TargetFootWorldY, FootDeltaY, OwnDeltaY, PlantWeight, StrideWeight, LegLength, SoleClearance;
+        public float GroundY, GroundShift, StandGapWorld, TargetFootWorldY, FootDeltaY, OwnDeltaY, PlantWeight, StrideWeight, LegLength, SoleClearance;
     }
 
     #endregion
@@ -169,7 +184,16 @@ internal static class CharacterIk
     /// </summary>
     public static void Solve(
         PoseScratch scratch, SkeletonRig rig, BodyShapeData? shape, in Matrix4x4 world, float scale, float lowering, float bodyHeight,
-        float pixels, CharacterIkMode mode, BonePose? ragdoll, bool snap, double clock, IkGround ground, State state)
+        float pixels, CharacterIkMode mode, BonePose? ragdoll, bool snap, double clock, IkGround ground, State state) =>
+        Solve(scratch, rig, shape, asset: null, in world, scale, lowering, bodyHeight, pixels, mode, ragdoll, snap, clock, ground, state);
+
+    /// <summary>
+    /// Applies procedural full-body IK and terrain alignment directly onto <paramref name="scratch"/>'s derived bone transforms in model space,
+    /// using <paramref name="asset"/>'s rendered part boxes (when provided) to anchor actual barefoot/boot/prosthetic soles to the ground.
+    /// </summary>
+    public static void Solve(
+        PoseScratch scratch, SkeletonRig rig, BodyShapeData? shape, CharacterAsset? asset, in Matrix4x4 world, float scale, float lowering,
+        float bodyHeight, float pixels, CharacterIkMode mode, BonePose? ragdoll, bool snap, double clock, IkGround ground, State state)
     {
         if (!Enabled || mode == CharacterIkMode.None || !ground.Ready || pixels < MinPixels)
         {
@@ -201,7 +225,7 @@ internal static class CharacterIk
 
         if (!ikRig.CanRunLegIk) return;
 
-        EnsureState(state, rig, ikRig, shape);
+        EnsureState(state, rig, ikRig, shape, asset);
         float detailWeight = SmoothStep(DetailMinPixels, DetailFadePixels, pixels);
         if (ikRig.IsBiped)
             SolveBiped(scratch, rig, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ground, state);
@@ -241,10 +265,8 @@ internal static class CharacterIk
 
         float jumpLimit = 15f * scale;
         bool jumped = !double.IsNaN(state.At) && Vector3.DistanceSquared(rootWorld, state.LastRootPos) > jumpLimit * jumpLimit;
-        bool movedWhilePaused = dt == 0 && !double.IsNaN(state.At)
-            && (Vector3.DistanceSquared(rootWorld, state.LastRootPos) > 1e-4f || Vector3.Dot(forwardWorld, state.LastForward) < 0.9995f);
-
-        snapNow = dt < 0 || dt > LongGap || jumped || movedWhilePaused;
+        bool paused = dt == 0 && !double.IsNaN(state.At);
+        snapNow = dt < 0 || dt > LongGap || jumped || paused;
         state.At = clock;
         state.LastRootPos = rootWorld;
         state.LastForward = forwardWorld;
@@ -252,9 +274,9 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Sizes per-leg arrays and caches shaped bind-pose foot/pelvis heights whenever the rig or body shape changes.
+    /// Sizes per-leg arrays and caches shaped bind-pose foot/pelvis heights and actual sole clearances whenever the rig, shape or asset changes.
     /// </summary>
-    static void EnsureState(State state, SkeletonRig rig, CharacterIkRig ikRig, BodyShapeData? shape)
+    static void EnsureState(State state, SkeletonRig rig, CharacterIkRig ikRig, BodyShapeData? shape, CharacterAsset? asset)
     {
         int n = ikRig.Legs.Length;
         if (state.LegDeltaY.Length != n)
@@ -265,16 +287,25 @@ internal static class CharacterIk
             Array.Fill(state.LegNormals, Vector3.UnitY);
         }
 
-        if (ReferenceEquals(state.ShapedRig, rig) && ReferenceEquals(state.ShapedFor, shape) && state.ShapedFootY.Length == n) return;
+        if (ReferenceEquals(state.ShapedRig, rig) && ReferenceEquals(state.ShapedFor, shape)
+            && ReferenceEquals(state.ShapedAsset, asset) && state.ShapedFootY.Length == n)
+            return;
 
         state.ShapedRig = rig;
         state.ShapedFor = shape;
-        if (state.ShapedFootY.Length != n) state.ShapedFootY = new float[n];
+        state.ShapedAsset = asset;
+        if (state.ShapedFootY.Length != n)
+        {
+            state.ShapedFootY = new float[n];
+            state.SoleBelowFoot = new float[n];
+            state.HasSole = new bool[n];
+        }
 
         if (shape is null)
         {
             for (int k = 0; k < n; k++) state.ShapedFootY[k] = ikRig.Legs[k].BindFootY;
             state.ShapedPelvisY = ikRig.BindPelvisY;
+            MeasureSoles(rig, ikRig, asset, rig.BindPosition, rig.BindScale, state.SoleBelowFoot, state.HasSole);
             return;
         }
 
@@ -284,11 +315,91 @@ internal static class CharacterIk
             bind.PoseDerived(shape, []);
             for (int k = 0; k < n; k++) state.ShapedFootY[k] = bind.DerivedPosition[ikRig.Legs[k].Foot].Y;
             state.ShapedPelvisY = ikRig.Pelvis >= 0 ? bind.DerivedPosition[ikRig.Pelvis].Y : 0;
+            MeasureSoles(rig, ikRig, asset, bind.DerivedPosition, bind.DerivedScale, state.SoleBelowFoot, state.HasSole);
         }
         finally
         {
             rig.Return(bind);
         }
+    }
+
+    /// <summary>
+    /// Measures each biped leg's bind-pose sole clearance below its foot bone from <paramref name="asset"/>'s skinned part boxes (body, boots,
+    /// sandals and leg replacements), matching <see cref="PoseScratch.WriteSkin"/>'s bind-pose scaling exactly. Includes calf boxes (peg-legged
+    /// races like Hive/Skeleton and Economy prosthetics) and all descendants of the foot bone (modded multi-toe/claw rigs); skips races whose
+    /// neutral bind mesh hovers more than 1 unit above Y = 0 so intentionally levitating modded races keep their height.
+    /// </summary>
+    static void MeasureSoles(
+        SkeletonRig rig, CharacterIkRig ikRig, CharacterAsset? asset, Vector3[] derivedPos, Vector3[] derivedScale, float[] soleBelowFoot,
+        bool[] hasSole)
+    {
+        if (!ikRig.IsBiped || asset is null || asset.Parts.Count == 0)
+        {
+            Array.Clear(hasSole);
+            return;
+        }
+
+        int hiddenLimbs = asset.Appearance?.HiddenLimbs ?? 0;
+        for (int k = 0; k < ikRig.Legs.Length; k++)
+        {
+            var leg = ikRig.Legs[k];
+            bool hideBody = (leg.Side > 0 && (hiddenLimbs & (1 << 2)) != 0) || (leg.Side < 0 && (hiddenLimbs & (1 << 3)) != 0);
+            float minSoleY = LowestFootVertexY(rig, asset, leg, hideBody, derivedPos, derivedScale, out float rawMinBindY);
+            if (float.IsPositiveInfinity(minSoleY) || rawMinBindY > 1f)
+            {
+                hasSole[k] = false;
+                continue;
+            }
+
+            float footY = derivedPos[leg.Foot].Y;
+            float maxSole = MathF.Max(0.40f * leg.BindLength * MathF.Max(derivedScale[leg.Foot].Y, 0.5f), 2.5f);
+            soleBelowFoot[k] = Math.Clamp(footY - minSoleY, 0f, maxSole);
+            hasSole[k] = true;
+        }
+    }
+
+    /// <summary>
+    /// Lowest bind-pose skinned Y (and unshaped bind-pose minimum Y <paramref name="rawMinBindY"/>) among <paramref name="asset"/>'s active parts
+    /// for <paramref name="leg"/>'s calf, foot and all foot-descendant bones.
+    /// </summary>
+    static float LowestFootVertexY(
+        SkeletonRig rig, CharacterAsset asset, IkLeg leg, bool hideBody, Vector3[] derivedPos, Vector3[] derivedScale, out float rawMinBindY)
+    {
+        int foot = leg.Foot, calf = leg.Chain.Length >= 2 ? leg.Chain[^2] : -1;
+        ReadOnlySpan<int> footKids = leg.Descendants.Length > 0 ? leg.Descendants[^1] : default;
+        float minY = float.PositiveInfinity;
+        rawMinBindY = float.PositiveInfinity;
+
+        foreach (var part in asset.Parts)
+        {
+            if (!part.Shared || part.IsWeapon || part.PickBoxes.Length == 0) continue;
+            if (part.IsBody && hideBody) continue;
+            if ((part.HideSide == 1 && leg.Side > 0) || (part.HideSide == 2 && leg.Side < 0)) continue;
+
+            foreach (ref readonly var box in part.PickBoxes.AsSpan())
+            {
+                int bone = box.Bone;
+                if (!MatchesFootBone(bone, foot, calf, footKids) || (uint)bone >= (uint)derivedPos.Length) continue;
+
+                if (box.Min.Y < rawMinBindY) rawMinBindY = box.Min.Y;
+                float bindScaleY = MathF.Abs(rig.BindScale[bone].Y) > 1e-4f ? rig.BindScale[bone].Y : 1f;
+                float y = derivedPos[bone].Y + (box.Min.Y - rig.BindPosition[bone].Y) * (derivedScale[bone].Y / bindScaleY);
+                if (y < minY) minY = y;
+            }
+        }
+
+        return minY;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="bone"/> is a leg's foot, calf, or any descendant of its foot (toes, claws, modded foot tips).
+    /// </summary>
+    static bool MatchesFootBone(int bone, int foot, int calf, ReadOnlySpan<int> footKids)
+    {
+        if (bone == foot || (calf >= 0 && bone == calf)) return true;
+        for (int i = 0; i < footKids.Length; i++)
+            if (footKids[i] == bone) return true;
+        return false;
     }
 
     #endregion
@@ -364,7 +475,7 @@ internal static class CharacterIk
         }
         if (activeCount == 0) return;
         avgLegLen /= activeCount;
-        float sharedY = ShareGround(probes, rootWorld.Y, avgLegLen * scale, dt, snapNow, state) / scale;
+        float sharedY = ShareGround(probes, avgLegLen * scale, dt, snapNow, state) / scale;
 
         // 1. Measure each leg's pre-balance animated hip-to-foot extension so upright straight-legged stances are never forced to crouch.
         Span<float> animReaches = stackalloc float[legCount];
@@ -410,13 +521,37 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Splits the feet's ground heights into what both share, which the whole body follows with the animation's pose kept (the surface drawn is
-    /// seldom exactly at the height the simulation stands on), and each foot's own difference, left out while small (<see cref="FootSlack"/>).
-    /// Returns the shared height over the character's (world units).
+    /// Splits the feet's ground shifts into what both share, which the whole body follows with the animation's pose kept (removing both ground-height
+    /// differences and body-shape / standing-idle sole hover), and each foot's own difference, left out while small (<see cref="FootSlack"/>).
+    /// Returns the shared vertical shift (world units).
     /// </summary>
-    static float ShareGround(Span<LegProbe> probes, float rootY, float legLength, float dt, bool snapNow, State state)
+    static float ShareGround(Span<LegProbe> probes, float legLength, float dt, bool snapNow, State state)
     {
-        float target = Math.Clamp(SharedHeight(probes, rootY), -MaxSharedDrop * legLength, MaxSharedLift * legLength);
+        float sharedStandGap = float.MaxValue;
+        foreach (ref readonly var p in probes)
+        {
+            if (!p.Active) continue;
+            if (!p.Hit)
+            {
+                sharedStandGap = 0;
+                break;
+            }
+            sharedStandGap = MathF.Min(sharedStandGap, p.StandGapWorld);
+        }
+        if (sharedStandGap == float.MaxValue) sharedStandGap = 0;
+
+        if (sharedStandGap > 1e-4f)
+        {
+            foreach (ref var p in probes)
+            {
+                if (!p.Active || !p.Hit) continue;
+                p.GroundShift -= sharedStandGap;
+                p.FootDeltaY -= sharedStandGap * p.StrideWeight;
+                p.TargetFootWorldY = p.AnimFootWorld.Y + p.FootDeltaY;
+            }
+        }
+
+        float target = Math.Clamp(SharedHeight(probes), -MaxSharedDrop * legLength, MaxSharedLift * legLength);
         state.SharedGroundY = snapNow ? target : state.SharedGroundY + (target - state.SharedGroundY) * ExpBlend(dt, SharedRate);
 
         foreach (ref var p in probes)
@@ -431,18 +566,17 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// The ground height over <paramref name="rootY"/> that every active foot has at least: the smallest of them on the same side, 0 for one above
-    /// and one below or a foot without ground.
+    /// The ground shift that every active foot shares: the smallest of them on the same side, 0 for one above and one below or a foot without ground.
     /// </summary>
-    static float SharedHeight(ReadOnlySpan<LegProbe> probes, float rootY)
+    static float SharedHeight(ReadOnlySpan<LegProbe> probes)
     {
         float low = float.MaxValue, high = float.MinValue;
         foreach (ref readonly var p in probes)
         {
             if (!p.Active) continue;
             if (!p.Hit) return 0;
-            low = MathF.Min(low, p.GroundY - rootY);
-            high = MathF.Max(high, p.GroundY - rootY);
+            low = MathF.Min(low, p.GroundShift);
+            high = MathF.Max(high, p.GroundShift);
         }
         return low > 0 ? low : high < 0 ? high : 0;
     }
@@ -677,7 +811,7 @@ internal static class CharacterIk
         var avgNormal = Vector3.Zero;
         var avgProbeXZ = Vector2.Zero;
         var avgFootModelXZ = Vector2.Zero;
-        float avgGroundY = 0;
+        float avgGroundShift = 0;
         float avgLegLen = 0;
 
         for (int k = 0; k < legCount; k++)
@@ -691,14 +825,14 @@ internal static class CharacterIk
             avgProbeXZ += new Vector2(p.ProbeWorld.X, p.ProbeWorld.Z);
             var fm = scratch.DerivedPosition[leg.Foot];
             avgFootModelXZ += new Vector2(fm.X, fm.Z);
-            avgGroundY += p.GroundY;
+            avgGroundShift += p.GroundShift;
             avgLegLen += p.LegLength;
         }
         if (hitCount < 2) return;
 
         avgProbeXZ /= hitCount;
         avgFootModelXZ /= hitCount;
-        avgGroundY /= hitCount;
+        avgGroundShift /= hitCount;
         avgLegLen /= hitCount;
 
         // 1. Best-fit macro slope plane across all active paws/hooves/claws.
@@ -732,7 +866,7 @@ internal static class CharacterIk
         // 3. Vertical body placement: match the ground height at the support centroid, then drop only as much as needed so downhill legs on tall
         //    creatures (where bodyTilt is damped) reach comfortably without floating.
         bool pinHorizontal = ikRig.BodyTiltShare < 0.70f;
-        float baseDeltaY = (avgGroundY - rootWorld.Y) / scale;
+        float baseDeltaY = avgGroundShift / scale;
         float maxReachDrop = 0;
         for (int k = 0; k < legCount; k++)
         {
@@ -808,8 +942,10 @@ internal static class CharacterIk
             probe.ProbeWorld = probeWorld;
 
             float bindFootY = state.ShapedFootY[k];
-            float ankleHeight = MathF.Max(bindFootY - modelGroundY, 0);
-            float liveAnkleHeight = MathF.Max(footModel.Y - modelGroundY, 0);
+            bool hasSole = state.HasSole[k];
+            float soleBelowFoot = hasSole ? state.SoleBelowFoot[k] : MathF.Max(bindFootY - modelGroundY, 0);
+            float bindSoleY = bindFootY - soleBelowFoot;
+            float bindSoleWorldY = rootWorld.Y + (bindSoleY - modelGroundY) * scale;
             float animLift = footModel.Y - bindFootY;
 
             // Height-above-ground weights: planted feet lock fully, swinging strides arc smoothly over slopes, high kicks stay untouched.
@@ -825,7 +961,7 @@ internal static class CharacterIk
             }
 
             groundNormal = needNormal ? ClampNormal(groundNormal, MaxFootTilt) : Vector3.UnitY;
-            float rawDelta = groundY - rootWorld.Y;
+            float rawDelta = groundY - bindSoleWorldY;
 
             // Zero-lag upward tracking (never clip into uphill slopes/stairs) + fast downward release on step-offs.
             if (snapNow || !state.LegValid[k])
@@ -844,12 +980,12 @@ internal static class CharacterIk
                     : Vector3.UnitY;
             }
 
-            float smoothGroundY = rootWorld.Y + state.LegDeltaY[k];
+            float smoothGroundY = bindSoleWorldY + state.LegDeltaY[k];
             var smoothNormal = state.LegNormals[k];
 
-            // Shift the animated foot by the local ground height delta plus exact geometric sole-tilt lift (zero displacement on flat ground,
-            // exact for any boot lift, body shape, scale or creature skeleton).
-            float effAnkle = MathF.Min(ankleHeight, liveAnkleHeight);
+            // Shift the animated foot so its actual rendered sole (barefoot, boots, sandals or prosthetics) meets smoothGroundY plus geometric
+            // sole-tilt lift on slopes.
+            float effAnkle = hasSole ? soleBelowFoot : MathF.Min(soleBelowFoot, MathF.Max(footModel.Y - modelGroundY, 0));
             float invCos = 1f / MathF.Max(smoothNormal.Y, 0.72f);
             float soleClearance = effAnkle * scale * invCos;
             float tiltLift = effAnkle * scale * (invCos - 1f);
@@ -864,6 +1000,10 @@ internal static class CharacterIk
             probe.GroundY = smoothGroundY;
             probe.GroundNormal = smoothNormal;
             probe.SoleClearance = soleClearance;
+            probe.GroundShift = groundShift;
+            probe.StandGapWorld = ikRig.IsBiped && hasSole
+                ? Math.Clamp(animLift, 0f, 0.04f * legLen) * (1f - SmoothStep(0.03f * legLen, 0.07f * legLen, animLift)) * scale
+                : 0f;
             probe.TargetFootWorldY = targetY;
             probe.FootDeltaY = targetY - footWorld.Y;
         }

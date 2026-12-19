@@ -310,7 +310,11 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         for (int i = 0; i < _editorCrowd.Count; i++)
         {
             var (look, at, yaw, clip) = _editorCrowd[i];
-            list.Add(new CharacterInstance(EditorCrowdKey + i, look, at, yaw, [new CharacterPose(clip, EditorClipTime(clip, now + i * 3.7f), 1)]));
+            var ik = EditorBar.SeatClips.Contains(clip) ? CharacterIkMode.None : CharacterIkMode.Full;
+            list.Add(new CharacterInstance(EditorCrowdKey + i, look, at, yaw, [new CharacterPose(clip, EditorClipTime(clip, now + i * 3.7f), 1)])
+            {
+                Ik = ik,
+            });
         }
     }
 

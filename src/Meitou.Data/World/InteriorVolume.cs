@@ -779,6 +779,32 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
+    /// The upward-facing render-mesh triangles of <paramref name="building"/>'s standable floor and stairs parts (same placement filter as
+    /// <see cref="For"/>, excluding roofs and passable parts): Kenshi's building collision slabs often sit 0.1–0.5 units above the drawn floor
+    /// planks, so procedural foot IK refines a collision floor hit onto the rendered surface when one lies just underneath it.
+    /// </summary>
+    public static FloorSurfaces ForVisual(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
+        InteriorCollisions collision, bool destroyed = false)
+    {
+        var result = new FloorSurfaces();
+        if (!WorldObjectLayout.HasStandableFloors(building)) return result;
+
+        var state = new BuildingState(destroyed) { WithInterior = !destroyed };
+        foreach (var p in WorldObjectLayout.Building(db, building, placementId, position, rotation, state))
+        {
+            var part = p.Source;
+            if (p.Owner != building || part.GetBool("passable") || part.GetBool("is unwalkable roof")) continue;
+
+            var tris = collision.RenderTriangles(p.MeshPath);
+            if (tris.Length < 3) continue;
+
+            result.AddVisualTriangles(tris, p.Transform, p.Floor, part.GetBool("is stairs"));
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// The surfaces of a map feature's collision (<c>features.dat</c>: a rock, a cliff block; collision group 14) placed with <paramref name="node"/>:
     /// one floor-0 part, its convex shapes' flat undersides left out as a building part's are.
     /// </summary>
@@ -864,6 +890,32 @@ public sealed partial class FloorSurfaces
 
         if (Of(floor, stairs, kept) is { } surface) (roof ? _roofs : _surfaces).Add(surface);
         if (Of(floor, false, under) is { } bottom) _undersides.Add(bottom);
+    }
+
+    /// <summary>
+    /// Adds the upward-facing walkable triangles of a part's render mesh transformed by <paramref name="transform"/>.
+    /// </summary>
+    void AddVisualTriangles(Vector3[] tris, Matrix4x4 transform, int floor, bool stairs)
+    {
+        float minNy = NormalYLimit(stairs);
+        float sign = transform.GetDeterminant() < 0 ? -1f : 1f;
+        var kept = new List<Vector3>();
+
+        for (int t = 0; t + 2 < tris.Length; t += 3)
+        {
+            var a = Vector3.Transform(tris[t], transform);
+            var b = Vector3.Transform(tris[t + 1], transform);
+            var c = Vector3.Transform(tris[t + 2], transform);
+            var normal = Vector3.Cross(b - a, c - a);
+            float len = normal.Length();
+            if (len <= 1e-6f || normal.Y * sign < len * minNy) continue;
+
+            kept.Add(a);
+            kept.Add(b);
+            kept.Add(c);
+        }
+
+        if (Of(floor, stairs, kept) is { } surface) _surfaces.Add(surface);
     }
 
     /// <summary>
