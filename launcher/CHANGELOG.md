@@ -1,6 +1,26 @@
 # Launcher changelog
 
-Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
+Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
+grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
+
+## v1.27.0
+
+### Servers
+
+- Added the Servers page to browse public multiplayer servers and launch directly into them (#2707).
+- Search, filter (Hide full, Hide other versions, Favorites), sort by column, pin or favorite servers and view last-joined times (shared with the game).
+
+### Mods
+
+- Code-mod compatibility checks now judge against the selected game version's release and API range, and recognize API v10 (#2797).
+- Marks Erei's `Copper Ore Drills` (and its translations) as built into Meitou.
+- Endorses SavageBulldog's multiplayer ports for `Cannibalism`, `Sparring`, `Nitoryu`, `Lost Property Barrel` and `Skill Level Up Info`.
+
+### Graphics and platform
+
+- Graphics page keeps Reset enabled on older settings layouts so graphics can still be reset after a startup crash (#2600).
+- macOS: passes Kenshi's Steam app ID when launching the game so Steam lobbies can connect (#2657).
+- Linux: preloads PulseAudio before OpenAL Soft so launcher video audio is no longer missing on some launches (#3020).
 
 ## v1.26.2
 

@@ -5,6 +5,34 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.38.0
+
+### Graphics and rendering
+
+- New WaveWorks wind-driven ocean waves and coastal breakers by deseven, replacing the old FFT waves (#3013).
+- Added the Water wave scale multiplier slider (applies live), 128/256 Water wave resolution (`--water-waves`) and Faithful water switching on Metal (#3013).
+- Added opt-in FSR 4 upscaling from a player-supplied AMD library via the new FSR version setting (Auto, FSR 4, FSR 3.1; defaults to FSR 3.1) (#2973).
+- Cached GI foliage structures stay alive through the character editor instead of rebuilding afterward (#3036).
+- Item icons now render from full-quality textures rather than coarse streamed mips, and previously saved blurry icons are cleared (#3039).
+
+### Gameplay and controls
+
+- Long-distance travel now follows roads waypoint by waypoint and tries road routes on loaded trips over 1000 units (#2970).
+- Production buildings use the crafted item's ingredient counts unless overridden by the building's functionality (e.g. 1 Raw Iron per plate) (#3017).
+- Outpost tiers count furniture saved without a town tag under the building's town, so research benches count properly (#3043).
+- Furniture inside an empty closed house can be clicked from outside again (#3042).
+
+### UI and audio
+
+- ARRANGE now works in the loot window and its bag when viewing one of your own characters, including both sides of a squad trade (#3030).
+- The Meitou UI Current Skill cell truncates the effective level like stat rows and tooltips instead of rounding up (#3023).
+- Linux: preloads PulseAudio before OpenAL Soft so sound is no longer missing on some launches (#3020).
+
+### Modding and Lua
+
+- Added KenshiLua commands and bindings for character appearance, race swaps, stats and organic body part max HP (#2937).
+- Added code-mod water surface queries (`WaterSurface`, `WaterAt`), wake foam (`LayWaterFoam`), `SetCarrierMotion` and `EffectAnchor.LitTranslucent` (#3013).
+
 ## v0.37.0
 
 ### Multiplayer
