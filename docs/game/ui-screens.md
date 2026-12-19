@@ -1258,7 +1258,11 @@ interface scale.
 
 **Levels and Next Level** (**Verified** decompile): a row's value is `floorf(stat × character vfunc 0x398)` (`FUN_1408aaa10`), the bar and its
 `{1,num}%` the fraction `stat - floorf(stat)` (`FUN_1408ab4d0`); both read the raw stat (`FUN_140884ac0` with flag 1, no injury factor). So
-the number only rises when the bar fills.
+the number only rises when the bar fills. No row shows a bonus, a penalty or their sources, and no row has a tooltip (**Verified**: no tooltip in
+`Kenshi_StatsWindow.layout` or the row code `FUN_1408b9ef0`; **Observed** in the original 1.0.65 via kh: pointing at Melee attack only fills the
+description; the HUD's Attack line shows its tooltip rows). The sources are the HUD stat lines' tooltips
+([HUD stats panel](#4-hud-mainbargui)). Meitou UI's window (`MeitouStatsWindow`) adds the effective change beside each level, and a stat with
+a HUD line shows that line's tooltip.
 
 **Stats Affected numbers** (**Verified** decompile of `FUN_1408b1250`, one branch per stat; constants from the loader `FUN_14086b2b0`, which writes them as floats from
 `0x142133dd0`): the left panel is a DataPanel of label/value rows, `Stats Affected:` and `Ways To Train:` in Main, each row label "-" + the text; most rows have no value.
