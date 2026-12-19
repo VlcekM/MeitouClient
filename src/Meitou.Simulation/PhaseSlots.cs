@@ -29,6 +29,29 @@ sealed class PhaseSlots
     /// How many slots <see cref="_awake"/> holds.
     /// </summary>
     int _awakeCount;
+    /// <summary>
+    /// How many slots are alive as of the last tick and not dormant, whether or not they step this tick.
+    /// </summary>
+    int _activeCount;
+    /// <summary>
+    /// How many slots are alive as of the last tick and dormant.
+    /// </summary>
+    int _dormantCount;
+
+    /// <summary>
+    /// How many slots take a turn and are not dormant, over every partition.
+    /// </summary>
+    public int AwakeCount => _awakeCount;
+
+    /// <summary>
+    /// How many slots the tick simulates: alive as of the last tick and not dormant, each stepping as often as its tier.
+    /// </summary>
+    public int ActiveCount => _activeCount;
+
+    /// <summary>
+    /// How many slots are alive as of the last tick and dormant: no tick updates them.
+    /// </summary>
+    public int DormantCount => _dormantCount;
 
     /// <summary>
     /// Lists the slots that take a turn, from the columns of the slots in use: a word of slots at a time, the three tests are bit masks and the
@@ -41,13 +64,20 @@ sealed class PhaseSlots
 
         _steppingCount = 0;
         _awakeCount = 0;
+        _activeCount = 0;
+        _dormantCount = 0;
 
         for (int at = 0; at < slots; at += ColumnBits.Word)
         {
             int count = Math.Min(ColumnBits.Word, slots - at);
-            ulong turn = ColumnBits.NonZero(alive.Slice(at, count)) & ColumnBits.NonZero(steps.Slice(at, count));
+            ulong living = ColumnBits.NonZero(alive.Slice(at, count)), asleep = ColumnBits.NonZero(dormant.Slice(at, count));
+            ulong turn = living & ColumnBits.NonZero(steps.Slice(at, count));
             _steppingCount = Append(_stepping, _steppingCount, at, turn);
-            _awakeCount = Append(_awake, _awakeCount, at, turn & ~ColumnBits.NonZero(dormant.Slice(at, count)));
+            _awakeCount = Append(_awake, _awakeCount, at, turn & ~asleep);
+
+            // The host's figures (a server's dashboard): two bit counts a word.
+            _activeCount += BitOperations.PopCount(living & ~asleep);
+            _dormantCount += BitOperations.PopCount(living & asleep);
         }
     }
 

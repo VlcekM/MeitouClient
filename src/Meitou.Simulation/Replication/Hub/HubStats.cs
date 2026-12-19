@@ -296,8 +296,7 @@ public sealed class HubStats
     /// </summary>
     public string Summary()
     {
-        double perClient = PerClient.Count == 0 ? 0 : PerClient.Average(c => c.BytesPerSecond);
-        double worst = PerClient.Count == 0 ? 0 : PerClient.Max(c => c.BytesPerSecond);
+        var (perClient, worst) = ClientRates();
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"hub  {Clients} clients, {BytesPerSecond / 1024:0.0} KB/s total, {perClient / 1024:0.0} KB/s a client (worst {worst / 1024:0.0}); "
             + $"capture {Capture.Mean:0.00} ms (max {Capture.TakeMax():0.0}), encode {Encode.Mean:0.00} ms (max {Encode.TakeMax():0.0}), "
@@ -306,6 +305,17 @@ public sealed class HubStats
             + $"{Sends} sends, {SkippedBusy} skipped, {Abandoned} abandoned, "
             + $"{FramesSent} frames, {FramesHeld} held, {FramesDropped} dropped, strides {Strides()}, commands {CommandsAccepted} taken {CommandsRefused} refused, "
             + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB");
+    }
+
+    /// <summary>
+    /// The clients' bytes per second over the last second: their average and the busiest client's (zeros with no client).
+    /// </summary>
+    internal (double Mean, double Worst) ClientRates()
+    {
+        var clients = PerClient;
+        if (clients.Count == 0) return (0, 0);
+
+        return (clients.Average(static c => c.BytesPerSecond), clients.Max(static c => c.BytesPerSecond));
     }
 
     /// <summary>

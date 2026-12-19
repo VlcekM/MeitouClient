@@ -52,6 +52,11 @@ sealed class OfflineProtection
     bool _cagesOpen;
 
     /// <summary>
+    /// How many characters the last <see cref="Begin"/> left out of its tick (a host's figure).
+    /// </summary>
+    public int Suspended { get; private set; }
+
+    /// <summary>
     /// Whether the owner and its property are suspended.
     /// </summary>
     public bool Frozen(int owner) => _freeze && _offline.Contains(owner);
@@ -105,6 +110,8 @@ sealed class OfflineProtection
         if (_freeze || _noRaids || _cagesOpen) FindOffline(world);
 
         if (_held.Count > 0 || _heldCharacters.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
+
+        Suspended = _slots.Count;
     }
 
     /// <summary>

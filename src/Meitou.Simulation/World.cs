@@ -1480,6 +1480,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public ReadOnlySpan<int> TierCounts => _tierCounts;
     /// <summary>
+    /// The ticks between two steps of a middle and of a far character at the last tick's cadence (a near one steps every tick).
+    /// </summary>
+    internal (int Middle, int Far) TierPeriods => (_zones.PeriodOf(Cadence.CadenceTier.Middle), _zones.PeriodOf(Cadence.CadenceTier.Far));
+    /// <summary>
     /// The characters skipped this tick by the far cadence (the play bench's <c>far</c> column).
     /// </summary>
     public int FarSkipped { get; private set; }
@@ -2286,6 +2290,13 @@ public sealed partial class World : IDisposable
     /// partition. Holds from the tick's schedule to its commit.
     /// </summary>
     internal ReadOnlySpan<int> Awake(Partition partition) => _phaseSlots.Awake(partition);
+
+    /// <summary>
+    /// A host's figures of the last tick's schedule: how many characters took a turn in it (<see cref="Awake"/> over every partition), how
+    /// many the ticks simulate (alive and not dormant, each stepping as often as its tier) and how many are dormant.
+    /// </summary>
+    internal (int Stepped, int Simulated, int Dormant) LastTickCounts =>
+        (_phaseSlots.AwakeCount, _phaseSlots.ActiveCount, _phaseSlots.DormantCount);
 
     /// <summary>
     /// <see cref="Awake"/> with the dormant slots included: alive as of the last tick and stepping.

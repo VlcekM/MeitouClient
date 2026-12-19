@@ -160,6 +160,12 @@ sealed class ServerHubHost : IDisposable
     public ReplicationHub Hub => _hub;
 
     /// <summary>
+    /// The world's tick profile over the time the last log line covers (<see cref="LogEvery"/>); null before the first line and when no tick ran
+    /// in that time. Written and read by the frame thread.
+    /// </summary>
+    internal TickWindow? Ticks { get; private set; }
+
+    /// <summary>
     /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average
     /// tick time, for the log.
     /// </summary>
@@ -180,11 +186,14 @@ sealed class ServerHubHost : IDisposable
 
     /// <summary>
     /// The line after the hub's: the world's tick profile summed since the last one (the loop keeps it on while the hub runs), as ms a tick by
-    /// phase, system, slow world system and part (<see cref="TickProfileText.Summary"/>); none when no tick ran. The profile then starts over.
+    /// phase, system, slow world system and part (<see cref="TickProfileText.Summary"/>); none when no tick ran. The window is kept for the
+    /// dashboard (<see cref="Ticks"/>) and the profile then starts over.
     /// </summary>
-    static void LogTickProfile(World world, string time)
+    void LogTickProfile(World world, string time)
     {
-        if (TickProfileText.Summary(world) is { } profile) Console.WriteLine($"{time} tickprof  {profile}");
+        Ticks = TickWindow.Of(world);
+        if (Ticks is { } window) Console.WriteLine($"{time} tickprof  {TickProfileText.Summary(window)}");
+
         world.Profile.Clear();
     }
 

@@ -99,6 +99,22 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #tip{position:fixed;display:none;pointer-events:none;z-index:3;background:#0b0908;border:1px solid #514539;border-radius:6px;padding:6px 10px;
     font-size:13px;line-height:1.45;white-space:nowrap;box-shadow:0 6px 16px #08060588}
 #tip b{color:#f3f1ee}
+#live summary{cursor:pointer;font-size:17px;font-weight:bold;color:#cfc4ae;border-radius:3px}
+#live summary:focus-visible{outline:2px solid #baa87f;outline-offset:4px}
+#live h3{margin:20px 0 8px;font-size:13px;font-weight:600;color:#afa68b;text-transform:uppercase;letter-spacing:.6px}
+#live dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px 18px;margin:0}
+#live dt{font-size:13px;color:#afa68b}
+#live dd{margin:0;font-size:19px;color:#f3f1ee;font-variant-numeric:tabular-nums}
+#live dd small{font-size:13px}
+#live .wide{grid-column:span 2}
+#live .lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:6px 28px;margin-top:14px}
+#live h4{margin:0 0 4px;font-size:13px;font-weight:normal;color:#afa68b}
+#live .bar{display:grid;grid-template-columns:minmax(96px,1fr) 2fr 68px;align-items:center;gap:10px;font-size:14px;line-height:1.7}
+#live .bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#live .bar i{height:6px;border-radius:3px;background:#2c2622}
+#live .bar b{display:block;height:100%;min-width:2px;border-radius:3px;background:#3987e5}
+#live .bar span:last-child{text-align:right;color:#f3f1ee;font-variant-numeric:tabular-nums}
+#live details>small{display:block;margin-top:14px}
 </style>
 <main>
 <header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
@@ -116,6 +132,14 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     </div>
     <small>One sample every 10 seconds since the server started (its last day at most), drawn as medians. The tick time is the server's
         running average, so a stall of a second hardly shows.</small>
+</section>
+<section id="live">
+    <details>
+        <summary>Live server stats</summary>
+        <div id="liveStats"><small>Collecting the first sample</small></div>
+        <small>The server's figures now, read every second while this is open; rates are over the last five seconds. The tick's breakdown
+            covers the last ten seconds, as the server's tickprof log line.</small>
+    </details>
 </section>
 <div class="grid">
 <section id="mapPanel">
@@ -886,5 +910,172 @@ async function sample() {
 }
 sample();
 new ResizeObserver(() => { if (load.points) drawLoad(); }).observe(find("#load .charts"));
+
+// Live stats: the server's figures now, asked for every second while the panel is open; the server samples them only while asked.
+const live = {panel: find("#live details"), host: find("#liveStats"), nodes: new Map(), timer: 0, turn: 0};
+
+// A node made once and kept by key: a figure that changes is rewritten in place, so a tooltip over it stays.
+function kept(key, make) {
+    if (!live.nodes.has(key)) live.nodes.set(key, make());
+    return live.nodes.get(key);
+}
+
+function fill(host, nodes) {
+    if (host.children.length !== nodes.length || nodes.some((node, i) => host.children[i] !== node)) host.replaceChildren(...nodes);
+}
+
+function tile(key, label, value, note, hint) {
+    const box = kept(key, () => {
+        const made = document.createElement("div");
+        made.append(element("dt", ""), element("dd", ""));
+        return made;
+    });
+    box.title = hint || "";
+    box.firstChild.textContent = label;
+    box.lastChild.replaceChildren(value, ...(note ? [" ", element("small", note)] : []));
+    return box;
+}
+
+function group(title, tiles, lists) {
+    const box = kept("group " + title, () => {
+        const made = document.createElement("div");
+        const rows = document.createElement("div");
+        rows.className = "lists";
+        made.append(element("h3", title), document.createElement("dl"), rows);
+        return made;
+    });
+    fill(box.children[1], tiles);
+    fill(box.children[2], lists || []);
+    return box;
+}
+
+// One list of the tick's breakdown: each entry's ms a tick, its bar the share of the whole tick it takes.
+function shares(title, entries, tick) {
+    const box = kept("list " + title, () => {
+        const made = document.createElement("div");
+        made.append(element("h4", title));
+        return made;
+    });
+    const rows = entries.map(entry => {
+        const row = kept(title + " " + entry.name, () => {
+            const made = document.createElement("div");
+            const track = document.createElement("i");
+            made.className = "bar";
+            track.append(document.createElement("b"));
+            made.append(element("span", ""), track, element("span", ""));
+            return made;
+        });
+        const name = entry.name[0].toUpperCase() + entry.name.slice(1);
+        const share = tick > 0 ? Math.min(1, entry.ms / tick) : 0;
+        row.firstChild.textContent = name;
+        row.children[1].firstChild.style.width = (share * 100).toFixed(1) + "%";
+        row.lastChild.textContent = entry.ms.toFixed(2) + " ms";
+        row.title = name + ": " + entry.ms.toFixed(2) + " ms a tick, " + Math.round(share * 100) + "% of the tick";
+        return row;
+    });
+    fill(box, [box.firstChild, ...rows]);
+    return box;
+}
+
+const whole = value => value.toLocaleString();
+const rate = (value, digits) => value === null ? "..." : value.toFixed(digits);
+const bytes = value => value >= 2 ** 30 ? (value / 2 ** 30).toFixed(2) + " GB" : Math.round(value / 2 ** 20) + " MB";
+const kilobytes = value => (value / 1024).toFixed(1);
+
+function lasted(seconds) {
+    const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600), minutes = Math.floor(seconds % 3600 / 60);
+    if (days) return days + " d " + hours + " h";
+    if (hours) return hours + " h " + minutes + " min";
+    return minutes + " min " + seconds % 60 + " s";
+}
+
+// The characters by how often they step: every tick, and one tile for each longer period (the middle and far tiers share one when their
+// periods are the same). None while the far cadence is off.
+function tiers(c) {
+    if (c.middleTicks <= 1 && c.farTicks <= 1) return [];
+
+    const periods = new Map([[1, c.near]]);
+    for (const [ticks, count] of [[c.middleTicks, c.middle], [c.farTicks, c.far]]) periods.set(ticks, (periods.get(ticks) || 0) + count);
+    return [...periods].sort((a, b) => a[0] - b[0]).map(([ticks, count]) =>
+        tile("tier " + ticks, ticks > 1 ? "Step every " + ticks + " ticks" : "Step every tick", whole(count), "",
+            ticks > 1 ? "Away from the players: a step covers " + ticks + " ticks. The dormant count here too"
+                : "Near a player, in a fight or in view"));
+}
+
+function drawLive(s) {
+    const c = s.characters, w = s.world, t = s.tick, n = s.network, p = s.process;
+    const loading = group => [tile("loading " + group, "World", "Loading", "")];
+    const characters = c ? [
+        tile("simulated", "Simulated", whole(c.simulated), "", "Alive in the last tick and not dormant: each steps as often as its tier"),
+        tile("stepped", "Stepped last tick", whole(c.stepped), "", "Took a turn in the last tick: simulated, and its tier's turn"),
+        ...tiers(c),
+        tile("dormant", "Dormant", whole(c.dormant), "", "In a zone that is not loaded: not updated"),
+        tile("held", "Left out", whole(c.held), "", "Of players who are away or still joining: no tick takes them"),
+        tile("alive", "In the world", whole(c.alive), "", "Everyone alive: simulated, dormant and left out"),
+    ] : loading("characters");
+    const world = w ? [
+        tile("zones", "Active zones", whole(w.zones), ""),
+        tile("towns", "Loaded towns", whole(w.towns), ""),
+        tile("squads", "Squads", whole(w.squads), ""),
+        tile("buildings", "Player buildings", whole(w.buildings), "", "Built by players, with what stands inside them"),
+        tile("items", "Items on the ground", whole(w.items), ""),
+    ] : loading("world");
+    const tick = [
+        tile("tickMs", "Tick time", t.ms.toFixed(2), "ms", "The running average the chart above draws"),
+        tile("ticks", "Ticks a second", rate(t.perSecond, 1), "", "30 at 1x when the server keeps up"),
+        tile("speed", "Game speed", t.paused ? "Paused" : t.speed + "x", ""),
+        ...(t.threads === null ? [] : [tile("threads", "Worker threads", whole(t.threads), "")]),
+    ];
+    const lists = t.window ? [
+        shares("By phase", t.window.phases, t.window.ms),
+        shares("By system, the largest", t.window.systems, t.window.ms),
+    ] : [];
+    const network = [
+        tile("players", "Players", whole(n.players), ""),
+        tile("out", "Data out", kilobytes(n.bytesPerSecond), "KB/s"),
+        tile("perPlayer", "Per player", kilobytes(n.perPlayer), "KB/s", "The average of the players"),
+        tile("busiest", "Busiest player", kilobytes(n.busiest), "KB/s"),
+        tile("capture", "Capture", n.captureMs.toFixed(2), "ms", "A send's capture on the tick thread, running average"),
+        tile("encode", "Encode", n.encodeMs.toFixed(2), "ms", "A send's encode on a worker, running average"),
+        tile("fanOut", "Fan-out", n.fanOutMs.toFixed(2), "ms", "From a send's start to its last player, running average"),
+        tile("pump", "Messages in", n.pumpMs.toFixed(2), "ms", "Accepting, messages in and joins on the tick thread, running average"),
+        tile("skipped", "Sends skipped", whole(n.skipped), "", "Since the server started: the send before was still going out"),
+        tile("abandoned", "Sends abandoned", whole(n.abandoned), "", "Since the server started: the world moved on before the encode ended"),
+        tile("dropped", "Frames dropped", whole(n.dropped), "", "Since the server started: each made a player resync"),
+    ];
+    const collections = tile("collections", "Collections", p.collections.map(whole).join(" / "), "", "Generation 0 / 1 / 2 since the server started");
+    collections.className = "wide";
+    const process = [
+        tile("uptime", "Uptime", lasted(p.uptime), ""),
+        tile("cores", "CPU", rate(p.cores, 1), "of " + p.processors + " cores"),
+        tile("memory", "Memory", bytes(p.workingSet), "", "The process's working set"),
+        tile("heap", "Managed heap", bytes(p.heap), ""),
+        tile("allocated", "Allocations", p.allocatedPerSecond === null ? "..." : (p.allocatedPerSecond / 2 ** 20).toFixed(1), "MB/s"),
+        tile("gcPause", "GC pauses", p.gcPause === null ? "..." : (p.gcPause * 100).toFixed(2), "% of the time"),
+        collections,
+    ];
+    fill(live.host, [group("Characters", characters), group("World", world), group("Tick", tick, lists), group("Network", network),
+        group("Process", process)]);
+}
+
+async function watch() {
+    const turn = ++live.turn;
+    clearTimeout(live.timer);
+    if (!live.panel.open) return;
+
+    let wait = 1000;
+    try {
+        const reply = await request("/api/live");
+        if (turn !== live.turn) return;
+
+        // No sample yet (an empty reply): the first request starts the server's sampling.
+        if (reply) drawLive(JSON.parse(reply));
+        else wait = 400;
+    } catch {
+        // The header says when the server is away; the figures keep what they have.
+    }
+    if (turn === live.turn && live.panel.open) live.timer = setTimeout(watch, wait);
+}
+live.panel.addEventListener("toggle", watch);
 </script>
 </html>
