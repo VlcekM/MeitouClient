@@ -198,34 +198,37 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
     #region Meitou UI Rendering
 
     /// <summary>
-    /// Draws in-world ping visual effects and the Alt + click-drag radial ping menu in Meitou UI style.
+    /// Draws the in-world ping effects (beacons and off-screen edge pills) in Meitou UI style, under the interface's docks and windows.
     /// Returns true if anything was rendered this frame.
     /// </summary>
-    public bool DrawMeitou(KitCanvas canvas, float viewportW, float viewportH, float s)
+    public bool DrawMeitouWorld(KitCanvas canvas, float viewportW, float viewportH, float s)
     {
+        if (player.TitleOpen || player.WorldMap.MapTabShown) return false;
+
         var snap = player.Session.CurrentSnapshot;
         bool drew = false;
         double nowSec = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-
-        if (!player.TitleOpen && !player.WorldMap.MapTabShown)
+        var pings = snap.ActivePings;
+        for (int i = 0; i < pings.Count; i++)
         {
-            var pings = snap.ActivePings;
-            for (int i = 0; i < pings.Count; i++)
-            {
-                if (pings[i].ExpiresTick <= snap.Tick) continue;
+            if (pings[i].ExpiresTick <= snap.Tick) continue;
 
-                DrawMeitouWorldPing(canvas, snap, pings[i], nowSec, viewportW, viewportH, s);
-                drew = true;
-            }
-        }
-
-        if (_drag is { MenuShown: true } drag)
-        {
-            DrawMeitouRadialMenu(canvas, drag, s);
+            DrawMeitouWorldPing(canvas, snap, pings[i], nowSec, viewportW, viewportH, s);
             drew = true;
         }
 
         return drew;
+    }
+
+    /// <summary>
+    /// Draws the Alt + click-drag radial ping menu in Meitou UI style, over the interface. Returns true if it was rendered this frame.
+    /// </summary>
+    public bool DrawMeitouMenu(KitCanvas canvas, float s)
+    {
+        if (_drag is not { MenuShown: true } drag) return false;
+
+        DrawMeitouRadialMenu(canvas, drag, s);
+        return true;
     }
 
     /// <summary>
@@ -358,27 +361,31 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
     #region Faithful UI Rendering
 
     /// <summary>
-    /// Draws in-world ping visual effects and the Alt + click-drag radial ping menu in Faithful UI style via <see cref="DebugOverlay"/>
+    /// Queues the in-world ping effects on <paramref name="overlay"/> in Faithful UI style, before the interface so they draw under it
     /// (runs identically on Vulkan and Metal).
     /// </summary>
-    public void DrawFaithful(DebugOverlay overlay, int width, int height)
+    public void DrawFaithfulWorld(DebugOverlay overlay, int width, int height)
     {
+        if (player.TitleOpen || player.WorldMap.MapTabShown) return;
+
         var snap = player.Session.CurrentSnapshot;
         float s = MathF.Max(1f, player.UiScale);
         double nowSec = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-
-        if (!player.TitleOpen && !player.WorldMap.MapTabShown)
+        var pings = snap.ActivePings;
+        for (int i = 0; i < pings.Count; i++)
         {
-            var pings = snap.ActivePings;
-            for (int i = 0; i < pings.Count; i++)
-            {
-                if (pings[i].ExpiresTick <= snap.Tick) continue;
+            if (pings[i].ExpiresTick <= snap.Tick) continue;
 
-                DrawFaithfulWorldPing(overlay, snap, pings[i], nowSec, width, height, s);
-            }
+            DrawFaithfulWorldPing(overlay, snap, pings[i], nowSec, width, height, s);
         }
+    }
 
-        if (_drag is { MenuShown: true } drag) DrawFaithfulRadialMenu(overlay, drag, s);
+    /// <summary>
+    /// Queues the Alt + click-drag radial ping menu on <paramref name="overlay"/> in Faithful UI style, after the interface so it draws over it.
+    /// </summary>
+    public void DrawFaithfulMenu(DebugOverlay overlay)
+    {
+        if (_drag is { MenuShown: true } drag) DrawFaithfulRadialMenu(overlay, drag, MathF.Max(1f, player.UiScale));
     }
 
     /// <summary>

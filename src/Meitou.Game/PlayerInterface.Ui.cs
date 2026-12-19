@@ -1890,6 +1890,7 @@ sealed partial class PlayerInterface
             pass?.Flush();
 
             HudComposer!.BeginGameFrame(width, height, UiTextures);
+            HudComposer.DrawWorldPings(this, width, height);
             if (_underHudLayer.Count > 0)
             {
                 HudComposer.DrawControlSlice(this, null, width, height, _underHudLayer, Mouse, SpeedButtonAction,
@@ -1914,12 +1915,14 @@ sealed partial class PlayerInterface
         }
         else
         {
+            // Queued before the painter, which draws what the overlay holds first: the pings go under the interface.
+            TacticalPings.DrawFaithfulWorld(overlay, width, height);
             if (_underHudLayer.Count > 0)
                 UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
             if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
                 controls = [.. controls, .. bar.Controls(UiResources, width, height)];
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
-            TacticalPings.DrawFaithful(overlay, width, height);
+            TacticalPings.DrawFaithfulMenu(overlay);
             overlay.Flush(width, height, null, pass);
         }
     }

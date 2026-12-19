@@ -440,6 +440,17 @@ internal sealed class HudComposer : IDisposable
     }
 
     /// <summary>
+    /// Queues the in-world tactical pings first in the frame, so the name tags, docks and windows drawn after them cover them.
+    /// </summary>
+    public void DrawWorldPings(PlayerInterface player, int width, int height)
+    {
+        _canvas.Tokens = ThemeTokens;
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
+        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
+        player.TacticalPings.DrawMeitouWorld(_canvas, width, height, baseScale);
+    }
+
+    /// <summary>
     /// Submits all layers queued since <see cref="BeginGameFrame"/> onto <paramref name="target"/> in a single GPU render pass and completes
     /// the native Meitou UI input frame.
     /// </summary>
@@ -693,7 +704,7 @@ internal sealed class HudComposer : IDisposable
         }
 
         bool drewDropdown = _canvas.Dropdowns.FlushPopup(_canvas, width, height);
-        bool drewPings = player.TacticalPings.DrawMeitou(_canvas, width, height, baseScale);
+        bool drewPings = player.TacticalPings.DrawMeitouMenu(_canvas, baseScale);
 
         if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewMyGuiScreens || drewMyGuiOverlays
             || drewBuild || drewPanels || drewEdit || drewDropdown || drewPings))
