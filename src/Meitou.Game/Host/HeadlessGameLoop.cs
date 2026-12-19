@@ -408,16 +408,16 @@ sealed class HeadlessGameLoop(GameHost host)
 
     /// <summary>
     /// What the world reads from the host each frame besides its ticks, in the rendered frame's order: the buildings near the camera and the
-    /// player's characters, the interior view (the buildings it shows the simulation), the weather's clocks, the code mods' frames and the Lua mods'
-    /// view, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>), then the weather scheduler and the effect groups stepped, as
-    /// the world's draw steps them.
+    /// player's characters, the interior view (the buildings it shows the simulation; what it hides only while <see cref="AnyoneLooks"/>), the
+    /// weather's clocks, the code mods' frames and the Lua mods' view, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>), then
+    /// the weather scheduler and the effect groups stepped, as the world's draw steps them.
     /// </summary>
     void UpdateWorldFeeds()
     {
         if (host.TitleScreen.TitleVisible || host.Player.CharacterEditor.EditorOpen) return;
 
         StepObjects();
-        host.Interiors.UpdateInteriorView();
+        host.Interiors.UpdateInteriorView(AnyoneLooks());
         host.FrameRunner.FeedFrameClocks();
         host.Modding.UpdateModsFrame();
         host.WeatherFeed.UpdateWeatherSource();
@@ -466,7 +466,7 @@ sealed class HeadlessGameLoop(GameHost host)
     /// <summary>
     /// The interface's frame without a picture: steering, its per-frame polls and its controls arranged (what the control channel's
     /// <c>ui-tree</c> and clicks read), as the rendered loops' interface draw does. A frame nothing reads the arrangement of
-    /// (<see cref="ArrangementRead"/>) only follows the world (<see cref="PlayerInterface.SyncUi"/>).
+    /// (<see cref="AnyoneLooks"/>) only follows the world (<see cref="PlayerInterface.SyncUi"/>).
     /// </summary>
     void UpdateInterface()
     {
@@ -476,17 +476,18 @@ sealed class HeadlessGameLoop(GameHost host)
         host.Player.MoveMarker.FadeMarker();
 
         host.Player.PollFrame(host.WorldOptions.Width, host.WorldOptions.Height);
-        if (host.Player.UiVisible && ArrangementRead()) host.Player.ArrangeUi();
+        if (host.Player.UiVisible && AnyoneLooks()) host.Player.ArrangeUi();
         else if (host.Player.UiVisible) host.Player.SyncUi();
         host.PlayBench.BenchLap(5);
     }
 
     /// <summary>
-    /// Whether anything may read this frame's arranged controls: always but on a server with a hub (<c>--listen</c>), where nobody sees the
-    /// interface; there only while the agent's orders can run (<see cref="DevTools.Agents.AgentChannel.OrdersCanRun"/>; a dedicated server has
-    /// no control directory), the play benchmark runs, a pointer step waits or a screen is open.
+    /// Whether anything may read what this frame shows (the arranged controls, the characters and ground items the interior view hides): always but
+    /// on a server with a hub (<c>--listen</c>), where nobody sees the world or the interface; there only while the agent's orders can run
+    /// (<see cref="DevTools.Agents.AgentChannel.OrdersCanRun"/>; a dedicated server has no control directory), the play benchmark runs, a pointer
+    /// step waits or a screen is open.
     /// </summary>
-    bool ArrangementRead() =>
+    bool AnyoneLooks() =>
         _hub is null
         || host.AgentChannel.OrdersCanRun
         || host.GameOptions.PlayBench is not null

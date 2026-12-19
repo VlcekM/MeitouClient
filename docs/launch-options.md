@@ -149,7 +149,10 @@ run lists none; only their managed wrapper assemblies are mapped).
 - A server with a hub (`--listen`) arranges the interface's controls only on frames something may read them: while the agent's orders can run
   (`--control-dir`, `--exec`, the console), the play benchmark runs, a pointer step waits or a screen is open. On other frames the interface only
   follows the world (`PlayerInterface.SyncUi`: the screens that open and close with it, the town panel), and code mods' interface factories are not
-  called.
+  called. On those frames the interior view is made and handed on as always (the buildings shown to the simulation, which its dialogue reads,
+  `ModFrame.ShownFloors` and `ViewedFloor`, the camera's floors), but marks no character or ground item hidden (`InteriorView.HiddenIndoors`,
+  `GroundItemSync.HiddenGround`: only the draw, the picks, the interface and the agent's reports read them). A save's ground item poses are the
+  shown items' and do not depend on it.
 
 ### Graphics and UI
 

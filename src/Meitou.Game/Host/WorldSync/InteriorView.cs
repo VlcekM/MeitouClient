@@ -157,24 +157,40 @@ sealed partial class InteriorView(GameHost host)
     /// Every frame: each non-destroyed building that holds a player character (its indoor hull contains the character) is put in the interior view at
     /// the viewed floor; one left within the last 10 s of game time stays in it with every floor shown; every other building shows its outside. Game:
     /// the player interface's per-frame interior driver over the player's characters. Then the characters in those buildings above their shown floor
-    /// are marked to be left out of the draw list (<see cref="CharacterAboveViewed"/>).
+    /// are marked to be left out of the draw list (<see cref="CharacterAboveViewed"/>). With nothing looking (<paramref name="looked"/> false: a
+    /// server with a hub that no agent, benchmark or screen reads, <c>HeadlessGameLoop.AnyoneLooks</c>) the view is still made and handed on, as
+    /// the simulation, the code mods and the camera read it, but nothing is marked hidden (<see cref="ForgetHidden"/>).
     /// </summary>
-    internal void UpdateInteriorView()
+    internal void UpdateInteriorView(bool looked = true)
     {
         if (host.ObjectSpace is not { } objects)
         {
             ClearSurfaceHide();
             return;
         }
+
+        var characters = host.Session.CurrentSnapshot.Characters;
+        OpenInteriors(objects, characters);
+        PublishView(objects);
+        if (looked) HideFromView(objects, characters);
+        else ForgetHidden();
+    }
+
+    /// <summary>
+    /// <see cref="UpdateInteriorView"/>'s buildings in the view and the floor each shows: those holding one of the viewer's characters, those build
+    /// mode furnishes, the agent channel's, those held open after being left; then the floor bounds, the followed character's floor and the viewed
+    /// floor shown.
+    /// </summary>
+    void OpenInteriors(Rendering.Objects.IObjectSpace objects, IReadOnlyList<CharacterSnapshot> characters)
+    {
         InteriorFloors.Clear();
         _viewed.Clear();
         _furnished.Clear();
-        HiddenIndoors.Clear();
-        var characters = host.Session.CurrentSnapshot.Characters;
         foreach (var c in characters)
             if (IsOwnPlayer(c) && objects.InteriorAt(host.Characters.DrawnPosition(c), InsideMargin) is { } building
                     && InteriorFloors.TryAdd(building.PlacementId, 0))
                 _viewed.Add(building);
+
         OpenForFurniture(objects);
         host.AgentInterior.ApplyForcedInteriorView(objects);
         HoldLeftOpen(objects);
@@ -182,6 +198,14 @@ sealed partial class InteriorView(GameHost host)
         FollowFloor(objects);
         host.AgentInterior.ApplyForcedFloor();
         ShowViewedFloor();
+    }
+
+    /// <summary>
+    /// Hands the view on: the mods' hidden surface and carriers, the buildings shown to the simulation (<see cref="PublishShown"/>), the object
+    /// space's view and the renderer's, and the camera's floor rays.
+    /// </summary>
+    void PublishView(Rendering.Objects.IObjectSpace objects)
+    {
         ShowHiddenSurface(objects);
         Carriers.Update(host.Session.CurrentSnapshot);
         PublishShown();
@@ -191,14 +215,35 @@ sealed partial class InteriorView(GameHost host)
         host.Session.Camera.Floors ??= CameraFloor;
         host.Session.Camera.BasementFloors ??= CameraBasementFloor;
         host.Session.Camera.Features ??= CameraFeature;
+    }
+
+    /// <summary>
+    /// What the view leaves out of the draw and the picks: the characters above their building's shown floor or on a carrier cut away, those
+    /// covered in a closed building, those in an arriving one, then the ground items (<see cref="GroundItemSync.UpdateGroundVisibility"/>).
+    /// </summary>
+    void HideFromView(Rendering.Objects.IObjectSpace objects, IReadOnlyList<CharacterSnapshot> characters)
+    {
+        HiddenIndoors.Clear();
         if (InteriorFloors.Count > 0 || Carriers.Hidden.Count > 0)
         {
             foreach (var c in characters)
                 if (CharacterAboveViewed(c)) HiddenIndoors.Add(c.Id);
         }
+
         HideClosedIn(objects, characters);
         if (host.ActiveObjects is { } drawn) HideInArriving(drawn, characters);
         host.GroundItemSync.UpdateGroundVisibility();
+    }
+
+    /// <summary>
+    /// With nothing looking: no character or ground item is hidden (nothing reads them: they only feed the draw, the picks, the interface and the
+    /// agent's reports), and the closed-building answers kept are dropped, so a frame that looks again asks afresh rather than from a stale place.
+    /// </summary>
+    void ForgetHidden()
+    {
+        HiddenIndoors.Clear();
+        _npcCover.Clear();
+        host.GroundItemSync.ForgetGroundVisibility();
     }
 
     /// <summary>

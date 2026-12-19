@@ -372,8 +372,7 @@ sealed class GroundItemSync(GameHost host)
     /// </summary>
     internal void UpdateGroundVisibility()
     {
-        if (HiddenGround.Count > 0) HiddenGround.Clear();
-        if (HiddenGroundKeys.Count > 0) HiddenGroundKeys.Clear();
+        ClearHiddenGround();
         bool closedHide = Rendering.Objects.ClosedBuildings.HideInside;
         if (host.Interiors.InteriorFloors.Count == 0 && host.Interiors.Carriers.Hidden.Count == 0 && !closedHide) return;
 
@@ -393,6 +392,26 @@ sealed class GroundItemSync(GameHost host)
                 _groundFloors[id] = known = (inView, pose.At, inView.FloorAt(pose.At));
             if (known.Floor > shown && HiddenGround.Add(id)) HiddenGroundKeys.Add(pose.Key);
         }
+    }
+
+    /// <summary>
+    /// In place of <see cref="UpdateGroundVisibility"/> while nothing looks (<see cref="InteriorView.UpdateInteriorView"/>): no ground item is
+    /// hidden, and the closed-building answers kept are dropped so the next frame that looks asks afresh. The drawn poses (<see cref="DrawnPose"/>,
+    /// what a save writes) are <see cref="UpdateGroundItems"/>'s and stay.
+    /// </summary>
+    internal void ForgetGroundVisibility()
+    {
+        ClearHiddenGround();
+        _groundCover.Clear();
+    }
+
+    /// <summary>
+    /// Empties <see cref="HiddenGround"/> and <see cref="HiddenGroundKeys"/>.
+    /// </summary>
+    void ClearHiddenGround()
+    {
+        if (HiddenGround.Count > 0) HiddenGround.Clear();
+        if (HiddenGroundKeys.Count > 0) HiddenGroundKeys.Clear();
     }
 
     #endregion
