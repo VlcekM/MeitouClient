@@ -114,10 +114,11 @@ sealed class CharacterFeed(GameHost host)
         turn is { } by ? by * (leaning ?? Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)) : leaning;
 
     /// <summary>
-    /// How fast a floating body's height follows the surface (rad/s: a bob of about 2.5 s) and its damping ratio; the gap in the waves' clock
-    /// (game seconds) past which a body is put on the surface at once, and the number of bodies kept before the ones not asked for lately go.
+    /// How fast a floating body's height follows the surface (rad/s) and its damping ratio (near-critically damped so large waves don't overshoot
+    /// into mid-air or sink the body deep underwater); the substep ceiling, the maximum lag from the surface (units), the gap in the waves'
+    /// clock (game seconds) past which a body snaps to the surface at once, and the cap on tracked bodies.
     /// </summary>
-    const float BobRate = 2.5f, BobDamping = 0.5f, BobGap = 0.5f;
+    const float BobRate = 6.5f, BobDamping = 0.9f, BobStep = 0.02f, BobMaxLag = 2.5f, BobGap = 0.5f;
     const int BobKept = 256;
 
     /// <summary>
@@ -130,7 +131,7 @@ sealed class CharacterFeed(GameHost host)
     /// (<see cref="Rendering.Water.WaterRenderer.WaveLift"/>) for one as deep in the water as a swimmer is drawn, none down to waist-deep. A
     /// downed body or a ragdoll is not lowered into the water (it lies at the water's level and floats by its bones): it takes the depth of
     /// the water under it instead. The body has its inertia: it follows the surface as a damped spring (<see cref="BobRate"/>) on the waves'
-    /// clock, so it lags a wave, overshoots a little and does not take the short chop; asked again in the same frame it answers the same.
+    /// clock, so it lags a wave slightly without taking the short chop; asked again in the same frame it answers the same.
     /// Drawing only: the simulation's water is flat.
     /// </summary>
     float WaveLift(CharacterSnapshot c, Vector3 at)
@@ -157,13 +158,28 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
-    /// A body's lift and rate after <paramref name="elapsed"/> seconds of following <paramref name="surface"/> (semi-implicit Euler).
+    /// A body's lift and rate after <paramref name="elapsed"/> seconds of following <paramref name="surface"/> (substepped semi-implicit Euler,
+    /// bounded within <see cref="BobMaxLag"/> of the surface so steep storm waves never dunk the swimmer deep under or launch them into the air).
     /// </summary>
     static (float Lift, float Rate, double Seconds) Bobbed((float Lift, float Rate, double Seconds) bob, float surface, float elapsed)
     {
-        float rate = bob.Rate + (BobRate * BobRate * (surface - bob.Lift) - 2 * BobDamping * BobRate * bob.Rate) * elapsed;
+        float lift = bob.Lift, rate = bob.Rate;
+        for (float left = elapsed; left > 0;)
+        {
+            float dt = MathF.Min(left, BobStep);
+            rate += (BobRate * BobRate * (surface - lift) - 2 * BobDamping * BobRate * rate) * dt;
+            lift += rate * dt;
+            left -= dt;
+        }
 
-        return (bob.Lift + rate * elapsed, rate, bob.Seconds);
+        float lag = lift - surface;
+        if (MathF.Abs(lag) > BobMaxLag)
+        {
+            lift = surface + MathF.CopySign(BobMaxLag, lag);
+            if (rate * lag > 0) rate = 0;
+        }
+
+        return (lift, rate, bob.Seconds);
     }
 
     /// <summary>

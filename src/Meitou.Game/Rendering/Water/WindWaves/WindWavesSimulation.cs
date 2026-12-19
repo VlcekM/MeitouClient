@@ -396,6 +396,37 @@ sealed class WindWavesSimulation
     }
 
     /// <summary>
+    /// Band-scaled displacement (metres) over <paramref name="position"/> using <paramref name="texels"/> from an earlier step, matching the
+    /// vertex stage's separate swell/chop scales and shoreline lateral clamp (<see cref="WindWavesQuery.QueryScaled"/>).
+    /// </summary>
+    public Vector3 QueryScaledDisplacement(ushort[][] texels, Vector2 position, float swellScale, float chopScale, float maxShift, int swellCascades) =>
+        QueryScaledDisplacement(texels, position, swellScale, chopScale, maxShift, swellCascades, out _);
+
+    /// <summary>
+    /// <see cref="QueryScaledDisplacement(ushort[][], Vector2, float, float, float, int)"/> also returning the converged undisplaced point
+    /// <paramref name="undisplaced"/> (metres).
+    /// </summary>
+    public Vector3 QueryScaledDisplacement(ushort[][] texels, Vector2 position, float swellScale, float chopScale, float maxShift, int swellCascades,
+        out Vector2 undisplaced)
+    {
+        undisplaced = position;
+        if (texels.Length != _cascades.Length) return Vector3.Zero;
+
+        return WindWavesQuery.QueryScaled(_cascades, _sampling, texels, position, swellScale, chopScale, maxShift, swellCascades, out undisplaced);
+    }
+
+    /// <summary>
+    /// Band-scaled displacement (metres) directly at an undisplaced point (<paramref name="px"/>, <paramref name="py"/>) with no fixed-point search,
+    /// for central-difference Jacobian queries.
+    /// </summary>
+    public Vector3 SampleScaledDisplacement(ushort[][] texels, float px, float py, float swellScale, float chopScale, float maxShift, int swellCascades)
+    {
+        if (texels.Length != _cascades.Length) return Vector3.Zero;
+
+        return WindWavesQuery.ScaledDisplacement(_cascades, texels, _sampling, px, py, swellScale, chopScale, maxShift, swellCascades);
+    }
+
+    /// <summary>
     /// Whether every coordinate of <paramref name="positions"/> is finite.
     /// </summary>
     static bool AllFinite(ReadOnlySpan<Vector2> positions)

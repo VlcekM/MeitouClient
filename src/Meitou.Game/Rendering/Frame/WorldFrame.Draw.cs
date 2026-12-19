@@ -1636,10 +1636,10 @@ static partial class WorldFrame
     }
 
     /// <summary>
-    /// Whether the fullscreen underwater pass runs this frame (the eye is below <see cref="WorldWater.Height"/> with Meitou underwater view on).
+    /// Whether the fullscreen underwater pass runs this frame (the eye is below the water surface with Meitou underwater view on).
     /// </summary>
     static bool IsUnderwater(in FrameState f) =>
-        f.Render.Water && f.Render.SurfaceHiddenOutside is null && f.Gpu.Water is { } w && w.IsUnderwater(f.Eye.Y);
+        f.Render.Water && f.Render.SurfaceHiddenOutside is null && f.Gpu.Water is { } w && w.IsUnderwater(f.Eye);
 
     /// <summary>
     /// The "water" stage: transparent water refracts the scene and measures its depth through it (water that needs neither takes no copy or pass
@@ -1651,13 +1651,13 @@ static partial class WorldFrame
         var post = f.Post;
         var host = f.Host;
         bool water = f.Render.Water && f.Render.SurfaceHiddenOutside is null;
-        if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near, f.Eye.Y))
+        if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near, f.Eye))
         {
             host.Close();
 
             // When submerged, finish opaque lighting and SSAO on the seabed before the underwater pass replaces the whole frame so above-water
             // silhouettes in the depth buffer never bleed through the underwater fog in FinishScene.
-            if (capturing.IsUnderwater(f.Eye.Y))
+            if (capturing.IsUnderwater(f.Eye))
             {
                 FinishOpaqueLight(ref f);
                 post.ApplySsao();

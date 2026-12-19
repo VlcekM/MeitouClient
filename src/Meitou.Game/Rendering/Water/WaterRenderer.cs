@@ -1825,6 +1825,22 @@ public sealed unsafe class WaterRenderer : IDisposable
             return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
         }
 
+        // Actual wavy water surface height at world xz (matches MeitouVertex's band scaling, shore pinning and coastal breaker hump).
+        float waveSurfaceY(vec2 p, float dist)
+        {
+            if (uOcean.w <= 0.0) return uWaterHeight;
+            Shore s = shoreAt(p);
+            vec4 sea = seaScales(s);
+            float fade = 1.0 - smoothstep(uWaveFade.x, uWaveFade.y, dist);
+            float spacing = max(dist * 0.012, 0.5);
+            vec3 d = (oceanBand(p, spacing, 0, 2) * sea.x + oceanBand(p, spacing, 2, 4) * sea.y) * fade;
+            float room = max(0.8 * seaRoom(s) / 0.6, 1.0e-3);
+            float y = d.y / sqrt(1.0 + d.y * d.y / (room * room));
+            float shoreFade = 1.0 - smoothstep(uWaveFade.z, uWaveFade.w, dist);
+            float hump = breakerScale(s) * pow(0.5 - 0.5 * cos(6.2831853 * s.g), 1.5);
+            return uWaterHeight + y + hump * shoreFade;
+        }
+
         void main()
         {
             vec2 uv = gl_FragCoord.xy * uScreen;
@@ -1861,9 +1877,78 @@ public sealed unsafe class WaterRenderer : IDisposable
             float ly = max(l.y, 0.0);
             float muL = sqrt(max(1.0 - (1.0 - ly * ly) * 0.5628, 0.437));
             vec3 sunWater = normalize(vec3(l.x * 0.7502, muL, l.z * 0.7502));
-            float eyeDepth = max(uWaterHeight - uEye.y, 0.02);
-            float tSurf = dir.y > 1e-4 ? eyeDepth / dir.y : 1.0e9;
-            bool seesSurface = tSurf <= tScene && dir.y > 1e-4;
+            float eyeSurfY = waveSurfaceY(uEye.xz, 0.0);
+            float eyeDepth = max(eyeSurfY - uEye.y, 0.02);
+            float maxAmp = uOcean.w > 0.0 ? clamp((uSwellHeights.x + uSwellHeights.y) * 1.2 + uShore.w * 2.0, 1.5, 160.0) : 0.0;
+            float tSurf = 1.0e9;
+            bool seesSurface = false;
+            float tLimit = min(tScene, 2400.0);
+            if (maxAmp > 0.0)
+            {
+                float tStart = 0.0, tEnd = 0.0;
+                if (dir.y > 1e-4)
+                {
+                    tStart = max(0.0, (uWaterHeight - maxAmp - uEye.y) / dir.y);
+                    tEnd = min(tLimit, (uWaterHeight + maxAmp - uEye.y) / dir.y);
+                }
+                else if (dir.y < -1e-4 && uEye.y > uWaterHeight - maxAmp)
+                {
+                    tStart = 0.0;
+                    tEnd = min(tLimit, (uWaterHeight - maxAmp - uEye.y) / dir.y);
+                }
+                else if (uEye.y > uWaterHeight - maxAmp)
+                {
+                    tStart = 0.0;
+                    tEnd = min(tLimit, 900.0);
+                }
+
+                if (tEnd > tStart)
+                {
+                    float span = tEnd - tStart;
+                    float curve = smoothstep(80.0, 600.0, span);
+                    float tPrev = tStart;
+                    float fPrev = (uEye.y + dir.y * tPrev) - waveSurfaceY(uEye.xz + dir.xz * tPrev, tPrev);
+                    if (fPrev >= 0.0 && dir.y > 0.0)
+                    {
+                        seesSurface = true;
+                        tSurf = max(tPrev, 0.02);
+                    }
+                    else
+                    {
+                        const int MarchSteps = 24;
+                        for (int i = 1; i <= MarchSteps; i++)
+                        {
+                            float u = float(i) / float(MarchSteps);
+                            float t = tStart + span * mix(u, u * u, curve);
+                            float f = (uEye.y + dir.y * t) - waveSurfaceY(uEye.xz + dir.xz * t, t);
+                            if (f >= 0.0 && fPrev < 0.0)
+                            {
+                                float a = tPrev, b = t;
+                                for (int k = 0; k < 5; k++)
+                                {
+                                    float m = 0.5 * (a + b);
+                                    float fm = (uEye.y + dir.y * m) - waveSurfaceY(uEye.xz + dir.xz * m, m);
+                                    if (fm >= 0.0) b = m; else a = m;
+                                }
+                                seesSurface = true;
+                                tSurf = 0.5 * (a + b);
+                                break;
+                            }
+                            tPrev = t;
+                            fPrev = f;
+                        }
+                    }
+                }
+            }
+            if (!seesSurface && dir.y > 1e-4)
+            {
+                float tFlat = max(uWaterHeight - uEye.y, 0.02) / dir.y;
+                if (tFlat <= tScene)
+                {
+                    seesSurface = true;
+                    tSurf = tFlat;
+                }
+            }
             float len = seesSurface ? min(tSurf, 4000.0) : min(tScene, 4000.0);
             vec3 baseCol = vec3(0.0);
             // Underwater medium colour preserves deep biome hue without crushing dark lakes to black or washing them grey.
@@ -1889,14 +1974,17 @@ public sealed unsafe class WaterRenderer : IDisposable
             {
                 vec3 S = uEye + dir * len;
                 vec2 slope = vec2(0.0);
-                float anisoFade = smoothstep(0.03, 0.26, dir.y) * (1.0 - smoothstep(400.0, 2000.0, len));
-                if (uOcean.w > 0.0 && anisoFade > 0.0)
+                float surfFade = 1.0 - smoothstep(800.0, 2600.0, len);
+                if (uOcean.w > 0.0 && surfFade > 0.0)
                 {
-                    float tile = uOcean.x / (uOcean.y * uOcean.y);
-                    for (int c = 2; c < 4; c++)
+                    Shore ss = shoreAt(S.xz);
+                    vec4 wScales = seaScales(ss);
+                    float tile = uOcean.x;
+                    for (int c = 0; c < 4; c++)
                     {
-                        float lod = clamp(log2(max(len / max(dir.y, 0.15) * 0.002 * uOcean.w / tile, 1.0)), 0.0, 4.0);
-                        slope += textureLod(uOceanSurface, vec3(oceanUv(S.xz, tile), float(c)), lod).xy * anisoFade * 0.85;
+                        float band = c < 2 ? wScales.x : wScales.y;
+                        float lod = clamp(log2(max(len * 0.0025 * uOcean.w / tile, 1.0)), 0.0, 4.0);
+                        slope += textureLod(uOceanSurface, vec3(oceanUv(S.xz, tile), float(c)), lod).xy * band * surfFade;
                         tile /= uOcean.y;
                     }
                 }
@@ -2206,9 +2294,14 @@ public sealed unsafe class WaterRenderer : IDisposable
     WaterProgram? _meitouContact;
 
     /// <summary>
-    /// The fullscreen underwater view program (<see cref="WaterFeatures.Underwater"/>), made on first dive below <see cref="WorldWater.Height"/>.
+    /// The fullscreen underwater view program (<see cref="WaterFeatures.Underwater"/>), compiled at startup with <see cref="_meitou"/>.
     /// </summary>
     WaterProgram? _underwater;
+
+    /// <summary>
+    /// Whether the underwater graphics pipeline has been warmed against the scene's target formats (avoids a PSO compile stall on first dive).
+    /// </summary>
+    bool _underwaterWarmed;
 
     /// <summary>
     /// The grid's inputs, for <see cref="_meitouContact"/>.
@@ -2340,9 +2433,14 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The fullscreen underwater pass program, compiled on first use when the camera goes below <see cref="WorldWater.Height"/>.
+    /// The fullscreen underwater pass program, compiled at startup with <see cref="_meitou"/> (or on demand if recreated).
     /// </summary>
-    WaterProgram UnderwaterProgram() => _underwater ??= new WaterProgram(Gpu, _frame,
+    WaterProgram UnderwaterProgram() => _underwater ??= CreateUnderwaterProgram(Gpu);
+
+    /// <summary>
+    /// Compiles the fullscreen underwater view program.
+    /// </summary>
+    WaterProgram CreateUnderwaterProgram(IGpuContext gpu) => new(gpu, _frame,
         NativeShaders.Port(WithConstants(UnderwaterVertex), NativeMap),
         NativeFragment(UnderwaterFragment), "water underwater", PrimitiveType.Triangles, [], _constantsLayout);
 
@@ -2541,6 +2639,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             _gridInputs = [QuadAttribute(_quad)];
             _meitou = new WaterProgram(gpu, _frame, NativeVertex(MeitouVertex), NativeFragment(MeitouFragment), "water meitou",
                 PrimitiveType.Triangles, _gridInputs, _constantsLayout);
+            _underwater = CreateUnderwaterProgram(gpu);
             (_gridSegments, _gridRadii) = (gridSegments, PolarRadii(gridSegments));
         }
     }
@@ -3501,18 +3600,21 @@ public sealed unsafe class WaterRenderer : IDisposable
 
 
     /// <summary>
-    /// The long waves' scale at a place (the shaders' <c>seaScales</c> x), over water <paramref name="depth"/> units deep,
-    /// <paramref name="distance"/> off a shore as exposed as <paramref name="open"/>: what the sea can stand there, less what the shore's
-    /// own train carries (<c>shoreTrain</c>).
+    /// The long-wave and short-chop scales at a place (the shaders' <c>seaScales</c> x and y), over water <paramref name="depth"/> units deep,
+    /// <paramref name="distance"/> off a shore as exposed as <paramref name="open"/>: matching <c>MeitouVertex</c>.
     /// </summary>
-    float LongWaveScale(float depth, float distance, float open, float river)
+    (float Swell, float Chop) WaveScales(float depth, float distance, float open, float river)
     {
         float reach = float.Lerp(0.3f, 1, MathF.Max(open, Smooth(400, 1500, distance))) * (1 - river);
-        float storm = SeaGrowth(distance) * (1 + OffshoreGrowth * Smooth(600, 4000, distance));
-        float height = _windWaves is { Ready: true } wind ? wind.BandHeights.Swell : 0;
-        float limit = MathF.Min(SeaRoom(depth, distance) / MathF.Max(height * storm, 1e-3f), 1);
+        float offshore = 1 + OffshoreGrowth * Smooth(600, 4000, distance);
+        float storm = SeaGrowth(distance) * offshore;
+        var (swellHeight, chopHeight) = _windWaves is { Ready: true } wind ? wind.BandHeights : default;
+        float room = SeaRoom(depth, distance);
+        float limit = MathF.Min(room / MathF.Max(swellHeight * storm, 1e-3f), 1);
+        float chop = MathF.Min(room / MathF.Max(chopHeight * offshore, 1e-3f), 1);
 
-        return reach * limit * storm * (1 - open * Smooth(460, 160, distance));
+        return (reach * limit * storm * (1 - open * Smooth(460, 160, distance)),
+            reach * chop * offshore * Smooth(0.5f, 12f, depth));
     }
 
     /// <summary>
@@ -3574,21 +3676,24 @@ public sealed unsafe class WaterRenderer : IDisposable
 
     /// <summary>
     /// How far the open waves lift the water's surface at a world point (units; 0 with the Faithful water, before the first
-    /// step or shore field): the wind waves' height there times the vertex stage's scales (<c>seaScales</c> and the fade with the eye's
-    /// distance in <see cref="MeitouVertex"/>), so a body drawn that much higher rides the surface. <paramref name="terrainY"/> is the ground
-    /// under the point. Render thread only.
+    /// step): the wind waves' band-scaled height there (<c>seaScales</c> and the fade with the eye's distance in <see cref="MeitouVertex"/>),
+    /// pinned at the waterline, so a body drawn that much higher rides the actual surface. <paramref name="terrainY"/> is the ground under
+    /// the point. Render thread only.
     /// </summary>
     internal float WaveLift(float x, float z, float terrainY) =>
-        OpenWaves(x, z, terrainY, out var waves, out float scale) ? PinnedAt(waves.HeightAt(x, z) * scale, x, z, terrainY) : 0;
+        OpenWaves(x, z, terrainY, out var waves, out float swell, out float chop, out float distance)
+            ? Pinned(waves.HeightAt(x, z, swell, chop, 0.5f * MathF.Max(distance, 0)), WorldWater.Height - terrainY, distance)
+            : 0;
 
     /// <summary>
-    /// A lift of the open waves at a world point, pinned as the vertex stage pins it.
+    /// The water surface height (units) at world (<paramref name="x"/>, <paramref name="z"/>), including open waves when Meitou water is ready.
     /// </summary>
-    float PinnedAt(float lift, float x, float z, float terrainY)
+    internal float SurfaceHeightAt(float x, float z)
     {
-        if (_shore is not { } shore || !shore.TrySample(x, z, out float distance, out _)) return lift;
+        if (!Meitou || _windWaves is not { Ready: true }) return WorldWater.Height;
 
-        return Pinned(lift, WorldWater.Height - terrainY, distance);
+        float terrainY = _rippleHeights is { } h ? h.HeightAt(x, z) : WorldWater.Height - 100f;
+        return WorldWater.Height + WaveLift(x, z, terrainY);
     }
 
     /// <summary>
@@ -3598,26 +3703,33 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal (float Lift, float Fold, Vector2 Drift, Vector2 Heading) WaveSample(float x, float z, float terrainY)
     {
-        if (!OpenWaves(x, z, terrainY, out var waves, out float scale)) return default;
+        if (!OpenWaves(x, z, terrainY, out var waves, out float swell, out float chop, out float distance)) return default;
 
-        var (lift, fold, drift) = waves.SampleAt(x, z, scale);
-        return (PinnedAt(lift, x, z, terrainY), fold, drift, waves.Heading);
+        var (lift, fold, drift) = waves.SampleAt(x, z, swell, chop, 0.5f * MathF.Max(distance, 0));
+        return (Pinned(lift, WorldWater.Height - terrainY, distance), fold, drift, waves.Heading);
     }
 
     /// <summary>
-    /// The wind waves and the vertex stage's scale of them at a world point (<see cref="WaveLift"/>); false where they do not reach it.
+    /// The wind waves and the vertex stage's swell and chop scales at a world point (<see cref="WaveLift"/>); false where they do not reach it.
     /// </summary>
-    bool OpenWaves(float x, float z, float terrainY, [NotNullWhen(true)] out WindWaveMaps? waves, out float scale)
+    bool OpenWaves(float x, float z, float terrainY, [NotNullWhen(true)] out WindWaveMaps? waves, out float swell, out float chop, out float distance)
     {
-        (waves, scale) = (null, 0);
-        if (!Meitou || _windWaves is not { Ready: true } ready || _shore is not { } shore) return false;
-        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) >= WorldLayout.HalfWorldSize || !shore.TrySample(x, z, out float distance, out float open)) return false;
+        (waves, swell, chop, distance) = (null, 0, 0, 1e6f);
+        if (!Meitou || _windWaves is not { Ready: true } ready) return false;
+        if (MathF.Max(MathF.Abs(x), MathF.Abs(z)) >= WorldLayout.HalfWorldSize) return false;
 
-        // The surface as a whole is taken for the long waves (the chop's height is small).
+        float open = 0;
+        if (_shore is { } shore && shore.TrySample(x, z, out float sampledDist, out float sampledOpen))
+            (distance, open) = (sampledDist, sampledOpen);
+
         float eye = Vector3.Distance(new Vector3(x, WorldWater.Height, z), _trackEye);
+        float fade = 1 - Smooth(WaveFadeStart, WaveFadeEnd, eye);
+        if (fade <= 0) return false;
+
+        (float s, float c) = WaveScales(WorldWater.Height - terrainY, distance, open, RiverAt(x, z));
         waves = ready;
-        scale = LongWaveScale(WorldWater.Height - terrainY, distance, open, RiverAt(x, z)) * (1 - Smooth(WaveFadeStart, WaveFadeEnd, eye));
-        return scale > 0;
+        (swell, chop) = (s * fade, c * fade);
+        return swell > 0 || chop > 0;
     }
 
     /// <summary>
@@ -3884,6 +3996,16 @@ public sealed unsafe class WaterRenderer : IDisposable
     Vector2 _sceneDepthPlanes;
 
     /// <summary>
+    /// Whether the eye was below the water surface on the last capture check (forces both colour and depth copies for the underwater pass).
+    /// </summary>
+    bool _eyeUnderwater;
+
+    /// <summary>
+    /// Maximum vertical band around <see cref="WorldWater.Height"/> within which waves can move the surface above or below the eye.
+    /// </summary>
+    const float UnderwaterWaveBand = 160f;
+
+    /// <summary>
     /// Copies the scene drawn so far (the opaque geometry, with no pass open) for the water: at half the size the colour the Meitou water refracts
     /// (the floor and whatever stands in the water, seen through the waves), and the depth, from which both waters measure the distance through them
     /// (<see cref="ThicknessFunctions"/>). One native segment (a full barrier on each side), a blit for the colour and a copy for the depth.
@@ -3966,26 +4088,34 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// Whether the eye was below <see cref="WorldWater.Height"/> on the last capture check (forces both colour and depth copies for the underwater pass).
-    /// </summary>
-    bool _eyeUnderwater;
-
-    /// <summary>
     /// Whether the scene needs <see cref="CaptureScene"/> before its water.
     /// </summary>
-    internal bool NeedsCapture(float near) => NeedsCapture(near, float.PositiveInfinity);
+    internal bool NeedsCapture(float near) => NeedsCapture(near, new Vector3(0, float.PositiveInfinity, 0));
 
     /// <summary>
-    /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eyeY"/>.
+    /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eyeY"/> (flat sea-level check).
     /// </summary>
     internal bool IsUnderwater(float eyeY) => Meitou && _meitou is not null && WaterFeatures.Underwater && eyeY < WorldWater.Height;
 
     /// <summary>
-    /// Whether the scene needs <see cref="CaptureScene"/> before its water when the camera sits at <paramref name="eyeY"/>.
+    /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eye"/>, checking against the actual wavy surface height
+    /// at the camera's XZ when within <see cref="UnderwaterWaveBand"/> of <see cref="WorldWater.Height"/>.
     /// </summary>
-    internal bool NeedsCapture(float near, float eyeY)
+    internal bool IsUnderwater(Vector3 eye)
     {
-        _eyeUnderwater = IsUnderwater(eyeY);
+        if (!Meitou || _meitou is null || !WaterFeatures.Underwater) return false;
+        if (eye.Y > WorldWater.Height + UnderwaterWaveBand) return false;
+        if (eye.Y < WorldWater.Height - UnderwaterWaveBand) return true;
+
+        return eye.Y < SurfaceHeightAt(eye.X, eye.Z);
+    }
+
+    /// <summary>
+    /// Whether the scene needs <see cref="CaptureScene"/> before its water when the camera sits at <paramref name="eye"/>.
+    /// </summary>
+    internal bool NeedsCapture(float near, Vector3 eye)
+    {
+        _eyeUnderwater = IsUnderwater(eye);
         return _eyeUnderwater || NeedsRefraction(near) || NeedsDepth(near);
     }
 
@@ -4084,7 +4214,13 @@ public sealed unsafe class WaterRenderer : IDisposable
         bool warmMeitou = meitouWater && !useGrid && ReflectionWarm;
         bool useMeitou = useGrid || warmMeitou;
         var view = View(viewProjection, eye, time, light, relative);
-        if (IsUnderwater(eye.Y))
+        if (meitouWater && WaterFeatures.Underwater && _underwater is not null && !_underwaterWarmed)
+        {
+            var uwState = UnderwaterState();
+            Gpu.Pipelines.Get(uwState.Pipeline(_underwater.Gpu, _underwater.Layout, _underwater.Topology, targets.Formats, "water underwater"));
+            _underwaterWarmed = true;
+        }
+        if (IsUnderwater(eye))
         {
             DrawUnderwater(targets, in view, eye, light, colours, _waves.NormalTime, extent);
             return;
@@ -4129,7 +4265,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         var slice = Gpu.Frame.WriteConstants(MemoryMarshal.AsBytes(new ReadOnlySpan<WaterConstants>(in c)), _uniformAlign);
         var set = ConstantSet(slice.Handle);
         var cmd = Gpu.BeginGuest("water underwater");
-        var state = Gpu.CurrentState() with { Cull = CullMode.None, DepthTest = false, DepthWrite = false, Blend = BlendState.Off };
+        var state = UnderwaterState();
         SetDynamicState(cmd, targets, state);
         _frame.Bind(cmd, p.Gpu, in view);
         uint offset = (uint)slice.Offset;
@@ -4138,6 +4274,11 @@ public sealed unsafe class WaterRenderer : IDisposable
         cmd.Draw(3);
         Gpu.EndGuest(cmd);
     }
+
+    /// <summary>
+    /// Fullscreen blend-off, depth-off draw state shared by <see cref="DrawUnderwater"/> and its startup pipeline warmup.
+    /// </summary>
+    DrawState UnderwaterState() => Gpu.CurrentState() with { Cull = CullMode.None, DepthTest = false, DepthWrite = false, Blend = BlendState.Off };
 
     /// <summary>
     /// What the GL code's Enable(DepthTest), DepthMask(false), Disable(CullFace), Enable(Blend) and BlendFunc made of the pass's state (the
