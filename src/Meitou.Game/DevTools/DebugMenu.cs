@@ -190,7 +190,7 @@ sealed class DebugMenu(GameHost host)
         FreeBuild,
 
         /// <summary>
-        /// Removes dead non-player corpses (not carried or held) and severed limbs on the ground.
+        /// Removes eligible corpses and severed limbs on the ground.
         /// </summary>
         ClearCorpses,
 
@@ -204,6 +204,11 @@ sealed class DebugMenu(GameHost host)
         /// Switches "Control NPCs": allows this admin seat to select and issue orders to non-player characters, including hostile NPCs.
         /// </summary>
         ControlNpcs,
+
+        /// <summary>
+        /// Includes dead player characters in the next clear.
+        /// </summary>
+        IncludePlayerCorpses,
     }
 
     /// <summary>
@@ -215,7 +220,7 @@ sealed class DebugMenu(GameHost host)
         "Damage (cut)", "Force hits to", "Damage multiplier", "Unlock all research", "Clear bounties", "Gigachad mode (stats 1000)", "Auto heal",
             "Move instantly", "One-punch man mode", "No stumbling", "Guard (kill + heal in radius)", "Explosion level", "Explode at target",
             "Explode on click", "Recruit", "Set hunger (1-300)", "Remove limb", "Resuscitate", "1s build", "1s craft", "Discover all towns",
-            "Free building", "Clear corpses & limbs", "Hide player name", "Control NPCs",
+            "Free building", "Clear corpses & limbs", "Hide player name", "Control NPCs", "    Include player corpses",
     ];
 
     /// <summary>
@@ -231,7 +236,12 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     DebugCategory[] DebugCategories()
     {
-        var worldRows = new List<int> { (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns, (int)DebugRow.ClearCorpses };
+        var worldRows = new List<int>
+        {
+            (int)DebugRow.Teleport, (int)DebugRow.SpawnNpc, (int)DebugRow.DiscoverTowns,
+            (int)DebugRow.ClearCorpses, (int)DebugRow.IncludePlayerCorpses,
+        };
+
         var tools = new List<int>();
         var overlays = new List<int>();
         if (DebugToolsOn && !OnServer)
@@ -403,6 +413,11 @@ sealed class DebugMenu(GameHost host)
     /// The highlighted row of the open category.
     /// </summary>
     int _debugRow;
+
+    /// <summary>
+    /// One-use opt-in for the current visit to World.
+    /// </summary>
+    bool _includePlayerCorpses;
 
     /// <summary>
     /// The status line: the last action's result.
@@ -862,7 +877,7 @@ sealed class DebugMenu(GameHost host)
             or DebugRow.ForceHits or DebugRow.UnlockResearch or DebugRow.ClearBounties or DebugRow.StatsTo1000 or DebugRow.AutoHeal
             or DebugRow.InstantMove or DebugRow.OnePunch or DebugRow.NoStumble or DebugRow.Guard or DebugRow.ExplodeLevel or DebugRow.Explode
             or DebugRow.ExplodeClick or DebugRow.Recruit or DebugRow.FastBuild or DebugRow.FastCraft or DebugRow.DiscoverTowns
-            or DebugRow.FreeBuild or DebugRow.ClearCorpses or DebugRow.HideName or DebugRow.ControlNpcs));
+            or DebugRow.FreeBuild or DebugRow.ClearCorpses or DebugRow.IncludePlayerCorpses or DebugRow.HideName or DebugRow.ControlNpcs));
 
     /// <summary>
     /// The rows that open the body part list (or the bounties' factions): Damage and Remove limb read the snapshot's health parts on a server's
@@ -984,6 +999,7 @@ sealed class DebugMenu(GameHost host)
     {
         var categories = DebugCategories();
         if (categories.Length == 0) return;
+        _includePlayerCorpses = false;
         _category = Math.Clamp(index, 0, categories.Length - 1);
         _categoryCursor = _category;
         if (categories[_category].Open is { } open)
@@ -1469,8 +1485,12 @@ sealed class DebugMenu(GameHost host)
             case DebugRow.DiscoverTowns:
                 session.Enqueue(new DebugDiscoverTowns { Tick = tick });
                 return "every town discovered";
+            case DebugRow.IncludePlayerCorpses:
+                _includePlayerCorpses = !_includePlayerCorpses;
+                return _includePlayerCorpses ? "next clear includes all loaded player corpses" : "player corpses excluded";
             case DebugRow.ClearCorpses:
-                session.Enqueue(new DebugClearCorpses { Tick = tick });
+                session.Enqueue(new DebugClearCorpses { Tick = tick, IncludePlayers = _includePlayerCorpses });
+                _includePlayerCorpses = false;
                 return "clearing corpses and severed limbs";
             default:
                 return DebugSwitchApply(row, field, tick);
@@ -2156,6 +2176,10 @@ sealed class DebugMenu(GameHost host)
                 case DebugRow.FastCraft:
                     value = OnOff(view.FastCraft);
                     rowOn = view.FastCraft;
+                    break;
+                case DebugRow.IncludePlayerCorpses:
+                    value = OnOff(_includePlayerCorpses);
+                    rowOn = _includePlayerCorpses;
                     break;
                 case DebugRow.HideName:
                     value = OnOff(view.HideName);

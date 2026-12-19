@@ -142,10 +142,16 @@ public sealed record DebugFreeBuild(bool On) : DebugCommand;
 public sealed record DebugDiscoverTowns : DebugCommand;
 
 /// <summary>
-/// Removes dead non-player corpses (not carried or held in a cage/bed) and severed limbs on the ground, either across the loaded world or within
+/// Removes NPC and optionally player corpses (unless carried or held in a cage/bed) and severed limbs on the ground, either across the loaded world or within
 /// <see cref="Radius"/> metres of <see cref="At"/> when <see cref="Radius"/> is positive.
 /// </summary>
-public sealed record DebugClearCorpses(Vector2? At = null, float Radius = 0) : DebugCommand;
+public sealed record DebugClearCorpses(Vector2? At = null, float Radius = 0) : DebugCommand
+{
+    /// <summary>
+    /// Also remove dead player characters for this clear only.
+    /// </summary>
+    public bool IncludePlayers { get; init; }
+}
 
 /// <summary>
 /// Toggles hiding the giving admin seat's player name from overhead nametags and co-selector labels (<see cref="PlayerSeat.HideName"/>).
@@ -1168,7 +1174,7 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Removes dead non-player corpses (not carried or held) and severed limbs on the ground; must run in <see cref="TablePhase.Commit"/>.
+    /// Removes eligible corpses and severed limbs on the ground; must run in <see cref="TablePhase.Commit"/>.
     /// Returns the number of corpses and severed limbs removed.
     /// </summary>
     internal static (int Corpses, int Limbs) ClearCorpses(World world, DebugClearCorpses clear)
@@ -1182,7 +1188,8 @@ static class DebugCheats
         var corpses = new List<CharacterId>();
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: false, Medical.Dead: true } cold) continue;
+            if (!table.Next[s].Alive || table.Cold(s) is not { Medical.Dead: true } cold) continue;
+            if (cold.IsPlayer && !clear.IncludePlayers) continue;
             if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None) continue;
             if (bounded && !WithinRadius(table.Next[s].Position, clear.At!.Value, r2)) continue;
 
