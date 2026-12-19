@@ -3153,6 +3153,12 @@ msgstr "작은 물체가 표면에 닿는 곳의 짧고 선명한 태양 그림�
 msgid "Shoulder"
 msgstr "어깨"
 
+msgid "Show mod information"
+msgstr "모드 정보 표시"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "아이템이나 건물이 어떤 모드에서 왔는지, 아이템 툴팁과 건물 설명 맨 아래에 표시합니다."
+
 msgid "Show names"
 msgstr "이름 표시"
 

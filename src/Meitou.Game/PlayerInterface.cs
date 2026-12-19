@@ -672,6 +672,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowNames { get; set; } = true;
 
     /// <summary>
+    /// The mods line at the bottom of an item tooltip and a building description (<see cref="UserConfig.ShowModInformation"/>).
+    /// </summary>
+    public bool ShowModInformation { get; set; } = true;
+
+    /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer
     /// (<see cref="UserConfig.PlayerTagRange"/>; 0 hides them).
     /// </summary>

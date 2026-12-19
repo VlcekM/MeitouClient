@@ -3153,6 +3153,12 @@ msgstr "小さなものが表面に触れるところの短くくっきりした
 msgid "Shoulder"
 msgstr "肩"
 
+msgid "Show mod information"
+msgstr "MOD情報を表示"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "アイテムや建物の由来となるMODを、アイテムのツールチップと建物の説明の末尾に表示します。"
+
 msgid "Show names"
 msgstr "名前を表示"
 

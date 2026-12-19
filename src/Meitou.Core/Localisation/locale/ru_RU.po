@@ -3153,6 +3153,12 @@ msgstr "Короткие резкие тени от солнца там, где 
 msgid "Shoulder"
 msgstr "Плечо"
 
+msgid "Show mod information"
+msgstr "Показывать сведения о модах"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "Моды, из которых происходит предмет или здание, внизу подсказки предмета и описания здания."
+
 msgid "Show names"
 msgstr "Показывать имена"
 

@@ -553,6 +553,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show names",
             "The name over each of your characters (the game's Show names option). Off, only the stealth and light icons stay.",
             Toggle: new("Show names", () => menu.Config.ShowNames, v => menu.Player.ShowNames = menu.Config.ShowNames = v, OnOff: true)));
+        result.Add(new("Show mod information",
+            "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description.",
+            Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
+                v => menu.Player.ShowModInformation = menu.Config.ShowModInformation = v, OnOff: true)));
         if (menu.Config.ShowNames)
         {
             result.Add(new(PlayerTagRangeSlider.Label,

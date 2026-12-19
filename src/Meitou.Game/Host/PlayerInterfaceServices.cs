@@ -525,7 +525,8 @@ sealed class PlayerInterfaceServices(GameHost host)
         // Kept per item with the shown text revision it was made at, since the race names in it are shown text.
         var specialFoodRaces = new ConcurrentDictionary<string, (int Revision, string Text)>(StringComparer.Ordinal);
         ui.TooltipRuntime.ItemRecordOf = id => host.PopData?.Db.Find(id);
-        ui.TooltipRuntime.RecordModsLine = record => host.PopData?.Db is { } db ? RecordModsText.Of(db, record) : "";
+        ui.TooltipRuntime.RecordModsLine = record =>
+            ui.ShowModInformation && host.PopData?.Db is { } db ? RecordModsText.Of(db, record) : "";
         ui.TooltipRuntime.SpecialFoodRaces = id =>
         {
             if (host.PopData is not { } d) return "";
