@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meitou.Simulation;
 
@@ -253,15 +255,70 @@ public sealed class SpatialGrid
     }
 
     /// <summary>
-    /// Visits the entries of <paramref name="run"/> that are not beyond <paramref name="disc"/>, in order.
+    /// Visits the entries of <paramref name="run"/> that are not beyond <paramref name="disc"/>, in order: <see cref="ColumnBits.Word"/>
+    /// entries are tested at once (<see cref="Within"/>), then the hits of the mask are visited lowest first.
     /// </summary>
     void VisitWithin<TState>(Run run, Disc disc, ref TState state, QueryVisitor<TState> visit)
     {
-        for (int i = run.From; i < run.To; i++)
+        for (int at = run.From; at < run.To; at += ColumnBits.Word)
         {
-            float dx = _x[i] - disc.X, dz = _z[i] - disc.Z;
-            if (!(dx * dx + dz * dz > disc.Radius2)) visit(_slots[i], ref state);
+            int count = Math.Min(ColumnBits.Word, run.To - at);
+
+            for (ulong hits = Within(at, count, disc); hits != 0; hits &= hits - 1)
+                visit(_slots[at + BitOperations.TrailingZeroCount(hits)], ref state);
         }
+    }
+
+    /// <summary>
+    /// The mask of the <paramref name="count"/> entries from <paramref name="at"/> (at most <see cref="ColumnBits.Word"/>) that are not beyond
+    /// <paramref name="disc"/>: bit i is entry <paramref name="at"/> + i. Eight entries a step where the CPU has 256-bit vectors, four with
+    /// 128-bit ones (ARM64), one at a time for the rest; each lane does the scalar test's subtractions, multiplications, addition and
+    /// compare in its order (no fused multiply-add), so the mask is the same on every CPU.
+    /// </summary>
+    ulong Within(int at, int count, Disc disc)
+    {
+        ulong beyond = 0;
+        int i = 0;
+        ref float x = ref MemoryMarshal.GetArrayDataReference(_x);
+        ref float z = ref MemoryMarshal.GetArrayDataReference(_z);
+
+        // The same test at two widths: a platform split.
+        if (Vector256.IsHardwareAccelerated)
+        {
+            var (cx, cz, r2) = (Vector256.Create(disc.X), Vector256.Create(disc.Z), Vector256.Create(disc.Radius2));
+            for (; i + Vector256<float>.Count <= count; i += Vector256<float>.Count)
+            {
+                var dx = Vector256.LoadUnsafe(ref x, (nuint)(at + i)) - cx;
+                var dz = Vector256.LoadUnsafe(ref z, (nuint)(at + i)) - cz;
+                beyond |= (ulong)Vector256.GreaterThan(dx * dx + dz * dz, r2).ExtractMostSignificantBits() << i;
+            }
+        }
+        else if (Vector128.IsHardwareAccelerated)
+        {
+            var (cx, cz, r2) = (Vector128.Create(disc.X), Vector128.Create(disc.Z), Vector128.Create(disc.Radius2));
+            for (; i + Vector128<float>.Count <= count; i += Vector128<float>.Count)
+            {
+                var dx = Vector128.LoadUnsafe(ref x, (nuint)(at + i)) - cx;
+                var dz = Vector128.LoadUnsafe(ref z, (nuint)(at + i)) - cz;
+                beyond |= (ulong)Vector128.GreaterThan(dx * dx + dz * dz, r2).ExtractMostSignificantBits() << i;
+            }
+        }
+
+        for (; i < count; i++)
+            if (Beyond(_x[at + i], _z[at + i], disc)) beyond |= 1UL << i;
+
+        return ~beyond & ColumnBits.Low(count);
+    }
+
+    /// <summary>
+    /// Whether the point (<paramref name="x"/>, <paramref name="z"/>) is beyond <paramref name="disc"/> on the ground plane (false for a NaN
+    /// distance).
+    /// </summary>
+    static bool Beyond(float x, float z, Disc disc)
+    {
+        float dx = x - disc.X, dz = z - disc.Z;
+
+        return dx * dx + dz * dz > disc.Radius2;
     }
 
     #endregion
