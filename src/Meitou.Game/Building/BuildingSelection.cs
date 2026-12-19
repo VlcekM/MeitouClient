@@ -126,10 +126,26 @@ sealed class BuildingSelection(PlayerInterface player)
     public List<(string Key, float Floor, Vector4 Colour)> OutlinedBuildings(bool hover)
     {
         var list = new List<(string Key, float Floor, Vector4 Colour)>(2);
-        if (Selected is { } b) list.Add((b.Instance, b.Position.Y, PointerView.WhiteOutline));
+        if (Selected is { } b) list.Add((b.Instance, OutlineFloor(b), PointerView.WhiteOutline));
         if (hover && player.PointerPanel.HoverBuilding is { } h && h.Key != Selected?.Instance) list.Add(h);
         list.AddRange(player.TownShops.Outlines());
         return list;
+    }
+
+    /// <summary>
+    /// The height <paramref name="building"/>'s outline stops at: where it is placed, or the lowest drawn ground under its footprint (the hull's
+    /// corners and its centre) where that is higher, so a building sunk into the ground is outlined only above it (Black Desert City's Robotics
+    /// Shop and Large Storage stand about 140 and 157 units under it, #2965). One with no hull (furniture, a camp's building) keeps its placed height:
+    /// the interior view clears the ground over what it shows.
+    /// </summary>
+    internal float OutlineFloor(SelectedBuilding building)
+    {
+        var at = building.Position;
+        if (building.Hull is not { Length: > 0 } hull) return at.Y;
+
+        float ground = player.Ground(at.X, at.Z);
+        foreach (var corner in hull) ground = MathF.Min(ground, player.Ground(corner.X, corner.Y));
+        return MathF.Max(at.Y, ground);
     }
 
     /// <summary>
