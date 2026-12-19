@@ -93,16 +93,17 @@ original's ARM64 build in the port's own harness; [THIRD_PARTY_NOTICES](../THIRD
 - Bodies ride the waves (drawing only; the simulation's water is flat): a body as deep in the water as a swimmer is drawn
   (`CharacterFeed.WaveLift`: none down to waist-deep, 6 units, all from 15; a downed body or a ragdoll, which is not lowered into the water
   and floats by its bones, by the depth of the water under it instead) is drawn higher by the surface's height over its place
-  (`WaterRenderer.WaveLift`): the wind waves' height from the last step on the CPU (`WindWaveMaps.HeightAt`, the port's displacement query,
-  four steps of its search) times the vertex stage's scales, with the shore field's distance and exposure from a copy of the shown field kept
-  for it (`ShoreField.TrySample`, every fourth texel) and the river map's weight. **Observed** (M6, Metal, six swimmers in a 12.3 m/s sea
-  east of Bark): each at the surface, on crests and in troughs; unconscious bodies followed there by the camera stayed in the surface. The contact
-  waves' water level does not follow.
-  A mod's `WaterAt` (`WaterRenderer.WaveSample`, `WindWaveMaps.SampleAt`) adds the surface point's scaled sideways displacement and its fold,
-  1 − the Jacobian of that displacement at the undisplaced point the search found (central differences over ±0.25 m, so metre-long crests count),
-  and the way the waves travel (`WindWaveMaps.Heading`, the sea's wind; the waves' axes are the world's x and z).
-  The body has its inertia: its lift follows the surface as a damped spring on the waves' clock (2.5 rad/s, damping ratio 0.5: a bob of about
-  2.5 s), so it lags a wave, overshoots a little and does not take the short chop; a gap of over 0.5 s of that clock puts it on the surface at once.
+  (`WaterRenderer.WaveLift`): the wind waves' height from the last step on the CPU (`WindWaveMaps.HeightAt`, band-scaled damped fixed-point
+  query matching `MeitouVertex`'s swell/chop scales and shoreline lateral clamp, with open-sea fallback beyond the shore field) using the shore
+  field's distance and exposure (`ShoreField.TrySample`, every fourth texel) and the river map's weight. **Observed** (M6, Metal, six swimmers
+  in a 12.3 m/s sea east of Bark): each at the surface, on crests and in troughs; unconscious bodies followed there by the camera stayed in the
+  surface. The contact waves' water level does not follow.
+  A mod's `WaterAt` (`WaterRenderer.WaveSample`, `WindWaveMaps.SampleAt`) uses the same band-scaled damped query and adds the surface point's
+  scaled sideways displacement, its fold (1 − the Jacobian of that displacement at the converged undisplaced point, central differences over
+  ±0.25 m), and the way the waves travel (`WindWaveMaps.Heading`, the sea's wind; the waves' axes are the world's x and z).
+  The body has its inertia: its lift follows the surface as a near-critically-damped substepped spring on the waves' clock (6.5 rad/s, damping
+  ratio 0.9, lag bounded within ±2.5 units of the surface so large waves do not overshoot into mid-air or sink swimmers deep underwater); a gap
+  of over 0.5 s of that clock puts it on the surface at once.
 - A mod's carrier drawn off its simulated pose (`ModContext.SetCarrierMotion`, [modding](modding.md#carriers)) takes those it holds and those
   on its floors with it instead of the lift (`CarrierMotions`, `CharacterFeed.Afloat`): each is drawn turned about the carrier's pivot and
   moved by its offset. **Observed** (M6, Metal, a 12.3 m/s sea east of Bark): a character held in a small hull and one standing in a larger
@@ -184,7 +185,12 @@ settings. Six live toggleable features (`WaterFeatures`, Settings > Water & refl
 - **Clouds in water reflections (`waterclouds`)**: clamps below-horizon reflection rays to `y >= 0.002` and evaluates `atmoSkySeen` (volumetric clouds and weather fog) for the reflected sky fallback; when off, `ReflectionPass` also skips `SkyRenderer.PrepareClouds` and hides cloud layers in the mirrored sky draw.
 - **Optical wave caustics (`watercaustics`)**: computes `1 / max(det(I + d * 0.25 * H), 0.28) - 1` from the centred-difference 2×2 height Hessian of `WindWaveMaps` surface gradient cascades 2 and 3 (`uOceanSurface` layers 2–3, tiles ~366 and ~70 units, at depth-blurred mips; kept active at reduced weight in sheltered ponds/lakes so caustics always animate smoothly with wind-wave dispersion), gated by shadows and shared with the underwater pass.
 - **Water algae and scum (`waterscum`)**: **Verified** (`data/materials/forward/water.hlsl`, `water.material` and the game's DDS textures): the scum opacity mask lives in `scumNormal.a` (`flowmap.b * scumNormal.a`), `scumAlbedo.a` holds gloss, and the diffuse textures are dark linear values read without sRGB decode. Loads every active biome's masked `(ScumMap, ScumNormal)` pair (skipping all-zero placeholders such as `Scum_NML.dds` and solid-alpha DXT1 terrain normals such as `EasySand_NML.dds` on Shem) into two 512² `Texture2DArray`s indexed by a nearest-filtered per-biome `ScumIndex` map (with scum repeats in `ParamsB.w`), lit and shadowed via `foamLight`.
-- **Underwater view (`underwater`)**: when `eye.Y < WorldWater.Height`, forces `CaptureScene` and runs a fullscreen underwater pass (`WaterRenderer.DrawUnderwater`, 0 ms above water) with exact water-to-air Fresnel (`n = 1.333`, Snell's window inside 48.6°, shimmering underside total internal reflection outside), transmitted sun glitter, underwater optical caustics and Petzold double-HG forward-scattering light shafts; `ClientSession`/`CameraRig` let the free and photo cameras go down to the seabed while on.
+- **Underwater view (`underwater`)**: compiled at startup with `_meitou` and PSO-warmed on the first draw (no stall on first dive); activates
+  when `eye.Y < SurfaceHeightAt(eye.X, eye.Z)`, forces `CaptureScene` and runs a fullscreen underwater pass (`WaterRenderer.DrawUnderwater`,
+  0 ms above water) that raymarches the displaced WaveWorks + breaker height field (`waveSurfaceY`, 24 steps + 5 bisections), samples all four
+  `uOceanSurface` gradient cascades weighted by `seaScales`, and shades exact water-to-air Fresnel (`n = 1.333`, Snell's window inside 48.6°,
+  shimmering underside total internal reflection outside), transmitted sun glitter, underwater optical caustics and Petzold double-HG
+  forward-scattering light shafts; `ClientSession`/`CameraRig` let the free and photo cameras go down to the seabed while on.
 **Observed** (hidden Vulkan 5K captures, afternoon sun with volumetric clouds, Howler Maze lake, Shem oasis and southern Swamp): all six toggles switch live with clean A/B differences (cliff/reed shadows on water, GGX glint and soft shoreline sheen, volumetric clouds appearing/disappearing in lake reflections, crisp optical caustic filaments on shallow Shem sand, subtle `SwampSCUM` algae patches in the Swamp without darkening clear Shem pools, and rippled Snell's window with underwater seabed caustics below Y 100); Metal untested.
 **Observed** cost (RTX 3060 Laptop, 1080p, default settings, Shark in rain at zoom 120, each switch flipped in one session, two sessions): every
 water switch within the runs' noise (0.15 ms of a 17.4 ms GPU frame); against the commit before them, the terrain pass 6.37-6.45 ms -> 6.70-6.79 ms in

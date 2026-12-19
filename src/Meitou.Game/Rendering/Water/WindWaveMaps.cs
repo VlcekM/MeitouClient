@@ -252,15 +252,20 @@ sealed class WindWaveMaps : IDisposable
     /// the point of the surface the waves' sideways motion brought there (four steps of the search). 0 before the first step. On the thread
     /// that records the steps.
     /// </summary>
-    public float HeightAt(float x, float z)
+    public float HeightAt(float x, float z) => HeightAt(x, z, 1, 1, float.PositiveInfinity);
+
+    /// <summary>
+    /// The height of the last step's surface over the world point (<paramref name="x"/>, <paramref name="z"/>), in units above still water,
+    /// with the vertex stage's separate swell/chop scales and shoreline lateral clamp <paramref name="maxShift"/> (units). 0 before the first
+    /// step. On the thread that records the steps.
+    /// </summary>
+    public float HeightAt(float x, float z, float swellScale, float chopScale, float maxShift)
     {
-        if (!Ready) return 0;
+        if (!Ready || (swellScale <= 0 && chopScale <= 0)) return 0;
 
-        Span<Vector2> position = [new Vector2(x, z) / UnitsPerMetre];
-        Span<Vector4> surface = stackalloc Vector4[1];
-        if (_simulation.QueryDisplacements(_shown, position, surface, 4) != WindWavesResult.Success) return 0;
-
-        return surface[0].Z * UnitsPerMetre;
+        float shiftMetres = float.IsFinite(maxShift) ? maxShift / UnitsPerMetre : float.PositiveInfinity;
+        var d = _simulation.QueryScaledDisplacement(_shown, new Vector2(x, z) / UnitsPerMetre, swellScale, chopScale, shiftMetres, SwellCascades);
+        return d.Z * UnitsPerMetre;
     }
 
     /// <summary>
@@ -275,28 +280,35 @@ sealed class WindWaveMaps : IDisposable
     /// (central differences over <see cref="FoldStep"/>), 0 on a flat or gently sloping sea, rising as a crest sharpens, 1 where the surface
     /// folds over. All 0 before the first step. On the thread that records the steps.
     /// </summary>
-    public (float Lift, float Fold, Vector2 Drift) SampleAt(float x, float z, float scale)
+    public (float Lift, float Fold, Vector2 Drift) SampleAt(float x, float z, float scale) =>
+        SampleAt(x, z, scale, scale, float.PositiveInfinity);
+
+    /// <summary>
+    /// The last step's surface over the world point (<paramref name="x"/>, <paramref name="z"/>), with the vertex stage's separate swell/chop
+    /// scales and shoreline lateral clamp <paramref name="maxShift"/> (units): height (<see cref="HeightAt(float, float, float, float, float)"/>),
+    /// fold (1 − Jacobian over <see cref="FoldStep"/>) and sideways drift (units). All 0 before the first step.
+    /// </summary>
+    public (float Lift, float Fold, Vector2 Drift) SampleAt(float x, float z, float swellScale, float chopScale, float maxShift)
     {
-        if (!Ready || scale <= 0) return default;
+        if (!Ready || (swellScale <= 0 && chopScale <= 0)) return default;
 
-        Span<Vector2> position = [new Vector2(x, z) / UnitsPerMetre];
-        Span<Vector4> surface = stackalloc Vector4[4];
-        if (_simulation.QueryDisplacements(_shown, position, surface, 4) != WindWavesResult.Success) return default;
+        float shiftMetres = float.IsFinite(maxShift) ? maxShift / UnitsPerMetre : float.PositiveInfinity;
+        var found = _simulation.QueryScaledDisplacement(_shown, new Vector2(x, z) / UnitsPerMetre, swellScale, chopScale, shiftMetres,
+            SwellCascades, out var under);
 
-        var found = surface[0];
-        var under = position[0] - new Vector2(found.X, found.Y);
-        Span<Vector2> around = [under + new Vector2(FoldStep, 0), under - new Vector2(FoldStep, 0), under + new Vector2(0, FoldStep),
-            under - new Vector2(0, FoldStep)];
-        if (_simulation.QueryDisplacements(_shown, around, surface, 0) != WindWavesResult.Success) return default;
+        var xp = _simulation.SampleScaledDisplacement(_shown, under.X + FoldStep, under.Y, swellScale, chopScale, shiftMetres, SwellCascades);
+        var xm = _simulation.SampleScaledDisplacement(_shown, under.X - FoldStep, under.Y, swellScale, chopScale, shiftMetres, SwellCascades);
+        var yp = _simulation.SampleScaledDisplacement(_shown, under.X, under.Y + FoldStep, swellScale, chopScale, shiftMetres, SwellCascades);
+        var ym = _simulation.SampleScaledDisplacement(_shown, under.X, under.Y - FoldStep, swellScale, chopScale, shiftMetres, SwellCascades);
 
-        float k = scale / (2 * FoldStep);
-        float xx = (surface[0].X - surface[1].X) * k;
-        float yx = (surface[0].Y - surface[1].Y) * k;
-        float xy = (surface[2].X - surface[3].X) * k;
-        float yy = (surface[2].Y - surface[3].Y) * k;
+        float inv = 1 / (2 * FoldStep);
+        float xx = (xp.X - xm.X) * inv;
+        float yx = (xp.Y - xm.Y) * inv;
+        float xy = (yp.X - ym.X) * inv;
+        float yy = (yp.Y - ym.Y) * inv;
         float fold = 1 - ((1 + xx) * (1 + yy) - xy * yx);
 
-        return (found.Z * scale * UnitsPerMetre, fold, new Vector2(found.X, found.Y) * (scale * UnitsPerMetre));
+        return (found.Z * UnitsPerMetre, fold, new Vector2(found.X, found.Y) * UnitsPerMetre);
     }
 
     /// <summary>

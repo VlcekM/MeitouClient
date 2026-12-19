@@ -64,6 +64,79 @@ static class WindWavesQuery
     }
 
     /// <summary>
+    /// Band-scaled displacement (metres) of the surface point over <paramref name="position"/>, and the converged undisplaced point
+    /// <paramref name="undisplaced"/>: cascades below <paramref name="swellCascades"/> scale by <paramref name="swellScale"/>, the rest by
+    /// <paramref name="chopScale"/>, and the lateral shift is capped at <paramref name="maxShift"/> (metres), matching <c>MeitouVertex</c>. Uses a
+    /// damped fixed-point search so steep or folded storm crests stay convergent instead of oscillating into a neighbouring trough.
+    /// </summary>
+    public static Vector3 QueryScaled(WindWavesCascade[] cascades, in WindWavesSampling sampling, ushort[][] texels, Vector2 position,
+        float swellScale, float chopScale, float maxShift, int swellCascades, out Vector2 undisplaced)
+    {
+        Vector2 candidate = position;
+        undisplaced = position;
+        Vector3 best = default;
+        float bestError = float.PositiveInfinity;
+        for (int iteration = 0; iteration < 6; iteration++)
+        {
+            Vector3 d = ScaledDisplacement(cascades, texels, sampling, candidate.X, candidate.Y, swellScale, chopScale, maxShift, swellCascades);
+            float ex = position.X - (candidate.X + d.X);
+            float ey = position.Y - (candidate.Y + d.Y);
+            float error = ex * ex + ey * ey;
+            if (error < bestError)
+            {
+                bestError = error;
+                best = d;
+                undisplaced = candidate;
+            }
+            if (error < 1e-4f) break;
+
+            float alpha = iteration < 3 ? 0.7f : 0.45f;
+            candidate = new Vector2(candidate.X + ex * alpha, candidate.Y + ey * alpha);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The band-scaled displacement (metres) at undisplaced position (<paramref name="px"/>, <paramref name="py"/>) with lateral clamp
+    /// <paramref name="maxShift"/>.
+    /// </summary>
+    public static Vector3 ScaledDisplacement(WindWavesCascade[] cascades, ushort[][] copies, in WindWavesSampling sampling, float px, float py,
+        float swellScale, float chopScale, float maxShift, int swellCascades)
+    {
+        Vector3 swell = Vector3.Zero, chop = Vector3.Zero;
+        for (int cascade = 0; cascade < cascades.Length; cascade++)
+        {
+            float scale = cascade < swellCascades ? swellScale : chopScale;
+            if (scale <= 0) continue;
+
+            float u = MathF.FusedMultiplyAdd(px, sampling.UvScales[cascade], sampling.UvShifts[cascade]);
+            float v = MathF.FusedMultiplyAdd(py, sampling.UvScales[cascade], sampling.UvShifts[cascade]);
+            if (sampling.UvWarpingAmplitude != 0.0f)
+            {
+                WindWavesMath.SinCos(v * sampling.UvWarpingFrequency, out _, out float cosV);
+                WindWavesMath.SinCos(u * sampling.UvWarpingFrequency, out float sinU, out _);
+                u = MathF.FusedMultiplyAdd(sampling.UvWarpingAmplitude, cosV, u);
+                v = MathF.FusedMultiplyAdd(sampling.UvWarpingAmplitude, sinU, v);
+            }
+
+            if (cascade < swellCascades) AddCascade(cascades[cascade].Resolution, copies[cascade], u, v, ref swell);
+            else AddCascade(cascades[cascade].Resolution, copies[cascade], u, v, ref chop);
+        }
+
+        Vector3 d = swell * swellScale + chop * chopScale;
+        float shiftSq = d.X * d.X + d.Y * d.Y;
+        if (float.IsFinite(maxShift) && shiftSq > maxShift * maxShift)
+        {
+            float clamp = maxShift / MathF.Max(MathF.Sqrt(shiftSq), 1e-4f);
+            d.X *= clamp;
+            d.Y *= clamp;
+        }
+
+        return d;
+    }
+
+    /// <summary>
     /// The displacement of the water surface point with the undisplaced position (<paramref name="px"/>, <paramref name="py"/>), summed over
     /// the cascades.
     /// </summary>
