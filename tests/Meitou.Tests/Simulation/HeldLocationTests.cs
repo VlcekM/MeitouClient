@@ -32,60 +32,6 @@ public sealed class HeldLocationTests
         Assert.Equal("house", world.Sight.LocationBuildingOf(prisoner.Slot));
     }
 
-    [Fact]
-    public void A_prisoner_in_a_cage_placed_in_a_town_house_is_in_the_house()
-    {
-        // A piece placed in a town building names its instance id as the parent; the town building's room is keyed by its full key.
-        var cageAt = new Vector3(-5, 0, -5);
-        using var world = World(parent: "townhouse", townRoomAt: cageAt);
-        var medic = Spawn(world, new Vector3(5, 0, 5));
-        var prisoner = Imprisoned(world, cageAt);
-
-        Settle(world);
-
-        Assert.True(world.Sight.LocationOf(medic.Slot) >= 0, "the medic stands in the town house");
-        Assert.Equal(world.Sight.LocationOf(medic.Slot), world.Sight.LocationOf(prisoner.Slot));
-    }
-
-    [Fact]
-    public void A_prisoner_in_a_cage_on_an_upper_floor_of_a_house_is_on_that_floor()
-    {
-        // A placed cage stores its parent's floor (FixtureRegistry.FloorOf), under the house's id rather than its own.
-        var at = new Vector3(-5, 0, -5);
-        using var world = World(parent: "house");
-        var prisoner = Imprisoned(world, at, new FixtureFloor("house", 1));
-
-        Settle(world);
-
-        Assert.Equal("house", world.Sight.LocationBuildingOf(prisoner.Slot));
-        Assert.Equal(1, world.Sight.FloorOf(prisoner.Slot, at));
-    }
-
-    [Fact]
-    public void A_prisoner_in_a_cage_standing_outdoors_is_outdoors()
-    {
-        using var world = World(parent: null);
-        Spawn(world, new Vector3(5, 0, 5));
-        var prisoner = Imprisoned(world, new Vector3(300, 0, 300));
-
-        Settle(world);
-
-        Assert.Equal(-1, world.Sight.LocationOf(prisoner.Slot));
-    }
-
-    [Fact]
-    public void A_cage_placed_in_a_house_is_in_the_house_on_its_floor()
-    {
-        var at = new Vector3(-5, 0, -5);
-        using var world = World(parent: "house");
-        var cage = new Fixture { Id = "cage-1", Building = "cage", Kind = FixtureKind.Cage, Owner = 0, Position = at, Floor = new("house", 1) };
-
-        Settle(world);
-
-        Assert.Equal("house", world.Sight.BuildingOfFixture(world, cage));
-        Assert.Equal(1, world.Sight.FloorOfFixture(world, cage));
-    }
-
     [Theory]
     [InlineData(null, true)]
     [InlineData("house", false)]

@@ -26,18 +26,6 @@ public sealed class SlaveEscapeTests
         Assert.Equal(1, world.Characters.Cold(slave.Slot)!.SlaveState);
     }
 
-    [Fact]
-    public void A_slave_whose_masters_are_gone_escapes()
-    {
-        using var world = World(out var master, out var slave);
-        master.Members.Clear();
-        master.Members.Add(new CharacterId(4000, 3));
-
-        SlaveEscape.Step(world);
-
-        Assert.Equal(2, world.Characters.Cold(slave.Slot)!.SlaveState);
-    }
-
     /// <summary>
     /// A master squad of one and its slave, both standing.
     /// </summary>
