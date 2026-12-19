@@ -15,10 +15,17 @@ using SimWorld = Meitou.Simulation.World;
 namespace Meitou.Tests.Simulation;
 
 /// <summary>
+/// Run the animation allocation measurement without concurrent tests changing shared animation state.
+/// </summary>
+[CollectionDefinition(DisableParallelization = true)]
+public sealed class ModClipTimingCollection;
+
+/// <summary>
 /// A mod clip's own timing (<see cref="ModClip.Start"/>, <see cref="ModClip.Rate"/>) and display-only pose (<see cref="ModClip.Drawn"/>):
 /// shared-clock sync on both local and multiplayer proxy paths, 64-bit precision, input validation, separate snapshot pose publication,
 /// replication, interpolation/reanchoring, and zero hot-path allocation.
 /// </summary>
+[Collection<ModClipTimingCollection>]
 public class ModClipTimingTests
 {
     const float TickSeconds = 1f / 30;
