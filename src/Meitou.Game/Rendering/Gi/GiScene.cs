@@ -1034,7 +1034,8 @@ internal sealed unsafe class GiScene : IDisposable
     void AddObject(ObjectStreamer.Instance inst, MeshEntry entry, WorldObjectRenderer objects, WorldLamps? lamps)
     {
         var world = inst.Transform;
-        bool moving = NoteObjectCaster(inst, entry, world);
+        bool hidden = objects.RayHidden(inst);
+        bool moving = NoteObjectCaster(inst, entry, world, hidden);
         world.Translation -= Origin;
         uint first = (uint)_records.Count;
 
@@ -1046,13 +1047,14 @@ internal sealed unsafe class GiScene : IDisposable
             var record = entry.Records[k];
             record.Texture = objects.RayTexture(inst.Materials!, entry.Parts[k]);
             record.Emitter = lamps?.Emitter(inst.Placed.PlacementId) ?? 0;
-            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (objects.RayHidden(inst) ? 2u : 0u) | fade;
+            record.Interior = (objects.RayInterior(inst) ? 1u : 0u) | (hidden ? 2u : 0u) | fade;
             (record.SunMap, record.SunCut) = objects.RayCut(inst.Materials!, entry.Parts[k]);
             cut |= record.SunCut > 0;
             _records.Add(record);
         }
 
-        var flags = GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr | (cut ? GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr : 0);
+        // Hidden floor-view parts report candidates too so lamp shadow queries can pass them without forcing every visible caster non-opaque.
+        var flags = GeometryInstanceFlagsKHR.TriangleFacingCullDisableBitKhr | (cut || hidden ? GeometryInstanceFlagsKHR.ForceNoOpaqueBitKhr : 0);
         _instances.Add(InstanceRecord.Of(world, first, moving ? TracedSunShaders.Moving : TracedSunShaders.Objects, entry.Blas.Address, flags));
         if (Traced && !moving) NoteStill(_instances.Count - 1, _records.Count, inst.Centre, inst.Radius);
     }
@@ -1082,7 +1084,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// <summary>
     /// Whether the object has moved in the last second (it then counts among this frame's movers), else notes it among the cached casters.
     /// </summary>
-    bool NoteObjectCaster(ObjectStreamer.Instance inst, MeshEntry entry, in Matrix4x4 world)
+    bool NoteObjectCaster(ObjectStreamer.Instance inst, MeshEntry entry, in Matrix4x4 world, bool hidden)
     {
         // What keeps moving (a lift, a rotor, a falling thing) counts only once it has stood still a while: the lamps round it would be traced again
         // every frame. A door counts at once, its shadow must follow it.
@@ -1099,7 +1101,7 @@ internal sealed unsafe class GiScene : IDisposable
             _movingSpheres.Add((inst.Centre, inst.Radius));
             if (_movingNames.Count < 64) _movingNames.Add(System.IO.Path.GetFileName(inst.Placed.MeshPath));
         }
-        else _objectCasters.Add((casterHash, inst.Centre, inst.Radius));
+        else _objectCasters.Add((hidden ? casterHash ^ 0x517CC1B727220A95UL : casterHash, inst.Centre, inst.Radius));
 
         return moving;
     }
