@@ -56,10 +56,17 @@ static class CharacterLightShaders
     public const int MinSeenRays = 4;
 
     /// <summary>
-    /// The most a surfel's light is of its open ambient, both encoded (<see cref="Gather"/>): where the probes leave next to none, a little light the rays
-    /// bring is many times it.
+    /// The most a surfel's light is of its smooth sky basis, both encoded (<see cref="Gather"/>): allows bright indoor lamp bounces at night without
+    /// clamping while bounding extreme ratios.
     /// </summary>
-    public const float MaxRatio = 4f;
+    public const float MaxRatio = 16f;
+
+    /// <summary>
+    /// Floor added to the encoded sky irradiance when forming a character's smooth ratio basis (<see cref="Gather"/> and
+    /// <see cref="CharacterOcclusionPass.Apply"/>): keeps the denominator strictly positive at night and indoors without spatial probe cliffs near
+    /// walls or doorways.
+    /// </summary>
+    public const float BasisFloor = 0.05f;
 
     /// <summary>
     /// World units: a ray meeting a character nearer than the first weighs nothing in the surfel's mean, from the second in full. Such occlusion
@@ -168,13 +175,14 @@ static class CharacterLightShaders
 
     /// <summary>
     /// Whether a character at <paramref name="anchor"/> (last gathered at <paramref name="gatheredAnchor"/>) should gather surfels in
-    /// <paramref name="frame"/>: never gathered, moved past 4 units since its last gather (prevents carrying stale shadow darkness into sunlit
-    /// ground), or its normal turn (a moving character is never treated as held even when animation LOD throttles its pose).
+    /// <paramref name="frame"/>: never gathered, crossed an indoor/outdoor boundary (<paramref name="interiorChanged"/>), moved past 4 units since
+    /// its last gather (prevents carrying stale shadow darkness into sunlit ground), or its normal turn (a moving character is never treated as held
+    /// even when animation LOD throttles its pose).
     /// </summary>
     public static bool ShouldGather(long key, long frame, long gathered, Vector3 anchor, Vector3 gatheredAnchor, float radius, float distance,
-        bool skinned)
+        bool skinned, bool interiorChanged = false)
     {
-        if (gathered < 0) return true;
+        if (gathered < 0 || interiorChanged) return true;
 
         float movedSq = Vector3.DistanceSquared(anchor, gatheredAnchor);
         if (movedSq > 16f) return true;
@@ -204,13 +212,14 @@ static class CharacterLightShaders
     }
 
     /// <summary>
-    /// Temporal blend weight for a character's surfels: 1 on its first gather or after a large jump, faster when it moved past 4 units since its
-    /// last gather, and a frame-rate-independent decay (<see cref="TemporalTau"/>) otherwise so 32-ray sampling variance and pose changes do not
-    /// pop in motion while still scenes converge cleanly to their exact deterministic value.
+    /// Temporal blend weight for a character's surfels: 1 on its first gather, on an indoor/outdoor transition (<paramref name="interiorChanged"/>,
+    /// where the gathered light switches between indoor room fill and outdoor sky), or after a large jump; faster when it moved past 4 units
+    /// since its last gather, and a frame-rate-independent decay (<see cref="TemporalTau"/>) otherwise so 32-ray sampling variance and pose changes
+    /// do not pop in motion while still scenes converge cleanly to their exact deterministic value.
     /// </summary>
-    public static float BlendFactor(long frame, long gathered, float frameSeconds, float movedSq)
+    public static float BlendFactor(long frame, long gathered, float frameSeconds, float movedSq, bool interiorChanged = false)
     {
-        if (gathered < 0 || movedSq > 256f) return 1f;
+        if (gathered < 0 || interiorChanged || movedSq > 256f) return 1f;
 
         long elapsed = Math.Max(frame - gathered, 1);
         float dt = elapsed * Math.Clamp(frameSeconds, 1f / 240f, 1f / 20f);
@@ -521,7 +530,7 @@ static class CharacterLightShaders
     /// ambient their points take unoccluded (rgb, at most <see cref="MaxRatio"/>) and the share known (<see cref="CoverShare"/>,
     /// <see cref="MinSeenRays"/>): the apply multiplies each pixel's own ambient by it.
     /// </summary>
-    public static readonly string Gather = $$"""
+    public static readonly string Gather = GiShaders.Relocating($$"""
         #version 460
         {{GiShaders.TraceExtensions}}
         layout(local_size_x = {{Rays}}) in;
@@ -538,8 +547,8 @@ static class CharacterLightShaders
         {{TracedCharacters.SkinVertex}}
         {{LightAt}}
 
-        // Per ray: the light weighed by its contact weight and whether it covers; the light of a ray that left the surfel and 1; its open ambient
-        // weighed by its contact weight and the weight; its open ambient if it left the surfel.
+        // Per ray: the light weighed by its contact weight and whether it covers; the light of a ray that left the surfel and 1; its ratio basis
+        // weighed by its contact weight and the weight; its ratio basis if it left the surfel.
         shared vec4 sums[{{Rays}}];
         shared vec4 seen[{{Rays}}];
         shared vec4 kept[{{Rays}}];
@@ -549,7 +558,7 @@ static class CharacterLightShaders
         shared uint members[{{Rays}}];
         shared uint memberCount;
 
-        // The surfel's light over its open ambient, premultiplied by its share known and temporally blended with the surfel's previous value:
+        // The surfel's light over its smooth sky ratio basis, premultiplied by its share known and temporally blended with the surfel's previous value:
         // smooth transitions across the buried (seen.a), contact-filtered (kept.a) and covered (sums.a) bands prevent 32-ray patches from popping
         // in motion while still scenes converge to their exact deterministic value.
         uvec2 surfelLight(vec4 sums, vec4 seen, vec4 kept, vec3 opened, vec4 prev, float blend)
@@ -594,13 +603,10 @@ static class CharacterLightShaders
             return n;
         }
 
-        // The ambient a ray's point takes with nothing of the characters in the way, as a ray's hit takes it from the probes (the sky's where they
-        // have none, a room's fill indoors; sky: the sky's there).
-        vec3 openAmbient(vec3 at, vec3 normal, vec3 sky)
-        {
-            vec4 probes = giIrradiance(at, normal, normal, gatherIndoors);
-            return gatherFill(giHitAmbient(sky, probes, gatherIndoors), sky);
-        }
+        // Smooth, wall-independent ratio basis shared with CharacterOcclusionPass.Apply: the encoded sky irradiance plus BasisFloor. Using the
+        // probes here (with a 28.8-unit bias along normal) pushed q through nearby walls into closed rooms, collapsing the denominator to ~0 and
+        // blowing the ratio up to MaxRatio on walls and doorways.
+        vec3 ratioBasis(vec3 sky) { return sky + vec3({{GiShaders.F(BasisFloor)}}); }
 
         void main()
         {
@@ -666,7 +672,7 @@ static class CharacterLightShaders
             gatherFillShare = max(pc.fill, 0.0);
             float env = lightDir.w;
             vec3 fill = skyIrradiance(normal) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env;
-            vec3 open = giDecode(openAmbient(at, normal, fill));
+            vec3 open = giDecode(ratioBasis(fill));
             vec3 world = at + normal * {{TracedSunShaders.BodyContactText}};
             rayQueryEXT rq;
             rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask | TracedSunShaders.Characters}}, world - origin.xyz, {{TracedSunShaders.BodyContactText}}, dir, rayLength.x);
@@ -700,7 +706,11 @@ static class CharacterLightShaders
                     if (g.kind == {{GeometryRecord.Character}}u)
                     {
                         vec4 there = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
-                        if (there.a > {{GiShaders.F(KnownShare)}}) ambient *= there.rgb / there.a;
+                        if (there.a > {{GiShaders.F(KnownShare)}})
+                        {
+                            vec3 hitSky = skyIrradiance(n) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env;
+                            ambient = ratioBasis(hitSky) * (there.rgb / there.a);
+                        }
                         brought = giBounceLight(colour, sun, ambient, lamps);
                     }
                     else brought = giDecode(gatherFill(giEncode(giBounceLight(colour, sun, ambient, lamps)), fill));
@@ -732,7 +742,7 @@ static class CharacterLightShaders
                 SurfelLight(addr).v = surfelLight(sums[0], seen[0], kept[0], opened[0], prev, job.blend);
             }
         }
-        """;
+        """);
 
     /// <summary>
     /// The surfels' light spread over a part's traced vertices (Vulkan's unique ones, Metal's corners by the vertex each stands for): each takes its
@@ -792,8 +802,8 @@ static class CharacterLightShaders
 
     /// <summary>
     /// Each character pixel's light (the surface target's bit 19): a ray from the eye to the pixel's point finds the traced triangle there, and the
-    /// light of its corners is read at the point. Writes rgb the light over the open ambient and a 1; 0 where no character is or the ray finds none (the apply then takes
-    /// its neighbours'). Bindings as the reflections' (<see cref="GiShaders.Reflect"/>).
+    /// light of its corners is read at the point. Writes rgb the light over the smooth sky ratio basis and a 1; 0 where no character is or the ray
+    /// finds none (the apply then takes its neighbours'). Bindings as the reflections' (<see cref="GiShaders.Reflect"/>).
     /// </summary>
     public static readonly string Pixels = $$"""
         #version 460

@@ -527,6 +527,8 @@ static partial class WorldFrame
                 2 * shown.DrawDistance)));
             shown.ShownMirror = render.Water && render.SurfaceHiddenOutside is null && render.Reflections && gpu.Water is not null && gpu.Reflection is { Level: >= 2 }
                 ? WorldWater.Height : null;
+            shown.InteriorObjects = gpu.Objects;
+            shown.SetShownLamps(gpu.PostChain is { Options.LampShadows: true, GiResolve: > 0 } ? gpu.Lamps : null, shown.ShownView);
             shown.PrepareGround(gpu.Terrain, f.Scene.Objects, camera.Target);
         }
         gpu.Characters?.Update(f.Eye);
@@ -846,6 +848,7 @@ static partial class WorldFrame
         var gpu = f.Gpu;
         gi.InteriorCuts = gpu.InteriorMask?.Cuts ?? [];
         gi.LampShadows = gpu.Post is { Options.LampShadows: true, GiResolve: > 0 } && gpu.Lamps is { Grid.W: > 0 };
+        gi.TraceCharacters = gpu.Post is { CharacterOcclusionWanted: true };
         gi.SkinTable = gpu.Characters?.SkinTable ?? 0;
         gi.GrassReach = TracedReach(ref f);
         gi.GrassShadows = gpu.Post?.Options.TracedGrass ?? true;
