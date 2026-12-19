@@ -6186,6 +6186,12 @@ msgstr "Schüsse in Gebäude"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Geschütztürme und Armbrustschützen schießen nicht auf jemanden in einem anderen Gebäude, den sie nicht sehen können; ein Armbrustschütze geht stattdessen näher heran. Im Spiel halten die Wände vieler Gebäude Schüsse nur in Bodennähe auf, sodass Geschütztürme draußen Personen drinnen weiterhin durch die Wände treffen."
 
+msgid "Gates stop shots"
+msgstr "Tore halten Schüsse auf"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Ein geschlossenes Tor hält Armbrustbolzen und die Harpunen von Geschütztürmen auf, daher schießen Armbrustschützen und Geschütztürme nicht hindurch; ein Armbrustschütze geht stattdessen näher heran. Im Spiel gehen Schüsse durch geschlossene Tore hindurch."
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "Befreite Sklaven bleiben frei"

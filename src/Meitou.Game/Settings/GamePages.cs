@@ -1024,6 +1024,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls.",
             Toggle: new("Shots into buildings", () => menu.Config.FixIndoorShots,
                 v => { menu.Config.FixIndoorShots = v; menu.IndoorShotsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Gates stop shots",
+            "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer "
+            + "instead. In the game shots pass through closed gates.",
+            Toggle: new("Gates stop shots", () => menu.Config.FixGateShots,
+                v => { menu.Config.FixGateShots = v; menu.GateShotsChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Swamp turtle attacks",
             "A swamp turtle butts and bites when it fights. "
             + "In the game it fights with a sword or club drawn for it, whose moves its body cannot play, so its blows land without any motion.",

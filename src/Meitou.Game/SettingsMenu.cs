@@ -641,6 +641,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? IndoorShotsChanged { get; set; }
 
     /// <summary>
+    /// Applies the gate shots option (<see cref="UserConfig.FixGateShots"/>) to the running combat system.
+    /// </summary>
+    public Action<bool>? GateShotsChanged { get; set; }
+
+    /// <summary>
     /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
     /// </summary>
     public Action<bool>? AnimalMovesChanged { get; set; }
@@ -2165,6 +2170,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         PunchReachChanged?.Invoke(true);
         Config.FixIndoorShots = true;
         IndoorShotsChanged?.Invoke(true);
+        Config.FixGateShots = false;
+        GateShotsChanged?.Invoke(false);
         Config.FixAnimalMoves = true;
         AnimalMovesChanged?.Invoke(true);
         Config.FixArmOutKick = true;

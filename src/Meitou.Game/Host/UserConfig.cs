@@ -871,6 +871,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixIndoorShots { get; set; } = true;
     /// <summary>
+    /// A closed gate stops the lines of fire and bolts (Fixes settings; off by default: shots pass it, as the game's do; docs/game/combat.md "Line
+    /// of fire and the hit shape").
+    /// </summary>
+    public bool FixGateShots { get; set; }
+    /// <summary>
     /// An animal fighting with a weapon drawn from its manufacturer (the Swamp Turtle) attacks with the elephant creature moves (Fixes settings;
     /// off: its weapon's moves, which its body cannot play, as the game does).
     /// </summary>

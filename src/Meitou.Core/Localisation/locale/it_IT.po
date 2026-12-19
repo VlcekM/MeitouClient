@@ -6186,6 +6186,12 @@ msgstr "Colpi negli edifici"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Torrette e balestrieri non sparano a qualcuno all'interno di un altro edificio che non riescono a vedere; un balestriere invece si avvicina. Nel gioco i muri di molti edifici fermano i colpi solo vicino al pavimento, quindi le torrette all'esterno continuano a colpire attraverso i muri chi è all'interno."
 
+msgid "Gates stop shots"
+msgstr "I cancelli fermano i colpi"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Un cancello chiuso ferma i dardi di balestra e gli arpioni delle torrette, quindi balestrieri e torrette non sparano attraverso di esso; un balestriere invece si avvicina. Nel gioco i colpi attraversano i cancelli chiusi."
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "Gli schiavi liberati restano liberi"

@@ -7016,6 +7016,12 @@ msgstr "射击建筑内目标"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "炮塔和弩手不会射击位于另一座建筑内且自己看不见的人；弩手会改为靠近。原版游戏中许多建筑的墙壁只在靠近地面处挡住射击，因此外面的炮塔会持续隔墙击中室内的人。"
 
+msgid "Gates stop shots"
+msgstr "大门挡住射击"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "关闭的大门会挡住弩箭和炮塔的鱼叉，因此弩手和炮塔不会隔着大门射击；弩手会改为靠近。原版游戏中射击会穿过关闭的大门。"
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "被释放的奴隶保持自由"

@@ -333,9 +333,26 @@ public sealed partial class CombatSystem : IProjectileSource
 
         // The terrain and the buildings only up to the first hull: whichever comes first decides.
         var solidSeg = hit >= 0 ? seg * atHull : seg;
-        float solid = SolidHits.Hit(world.Walkability, Buildings, from, solidSeg, RangedTuning.TerrainStep, out bool building, out bool ready);
+        float solid = ShotHit(world, from, solidSeg, RangedTuning.TerrainStep, out bool building, out bool ready);
 
         return solid < 0 ? new(hit, false, ready, from, solidSeg, -1) : new(-1, building, ready, from, solidSeg, solid);
+    }
+
+    /// <summary>
+    /// Where a shot's segment (a line of fire, the closing ray, a bolt's step with <paramref name="foliage"/>) first meets the terrain or a building
+    /// (<see cref="SolidHits"/>; <paramref name="ready"/> as there), and with
+    /// <see cref="GatesStopShots"/> a shut gate's leaf (<see cref="GateLeaves"/>), which counts as a building; -1 when it meets none.
+    /// </summary>
+    internal float ShotHit(World world, Vector3 from, Vector3 seg, float terrainStep, out bool building, out bool ready, bool foliage = false)
+    {
+        float hit = SolidHits.Hit(world.Walkability, Buildings, from, seg, terrainStep, out building, out ready, foliage: foliage);
+        if (!GatesStopShots) return hit;
+
+        float gate = GateLeaves.Hit(world.Fixtures, from, seg, hit < 0 ? 1 : hit);
+        if (gate < 0) return hit;
+
+        building = true;
+        return gate;
     }
 
     /// <summary>
@@ -696,7 +713,7 @@ public sealed partial class CombatSystem : IProjectileSource
         if (length < 1e-3f) return false;
 
         var seg = line * (RangedTuning.RayReach / length);
-        float hit = SolidHits.Hit(world.Walkability, Buildings, barrel, seg, RangedTuning.TerrainStep, out _, out bool ready);
+        float hit = ShotHit(world, barrel, seg, RangedTuning.TerrainStep, out _, out bool ready);
         if (hit < 0 || !ready) return false;
 
         return length * length < Vector3.DistanceSquared(barrel + seg * hit, prev[i].Position);

@@ -141,6 +141,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         ArmOutKickFix = Settings.ArmOutKickFix;
         TurretAssault = Settings.TurretAssault;
         IndoorTargetsNeedSight = Settings.IndoorTargetsNeedSight;
+        GatesStopShots = Settings.GatesStopShots;
         StuckLimit = Math.Clamp(Settings.StuckLimit, RangedTuning.MinStuckLimit, RangedTuning.MaxStuckLimit);
         _xp = new XpService(constants, options);
     }
@@ -208,6 +209,12 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// Meitou fix; docs/game/combat.md "Line of fire and the hit shape"); off: the line of fire alone decides, as the game does.
     /// </summary>
     public bool IndoorTargetsNeedSight { get; set; }
+
+    /// <summary>
+    /// A gate's leaf that is not open stops the lines of fire, the closing ray and bolts (<see cref="CombatOptions.GatesStopShots"/>, Meitou option;
+    /// docs/game/combat.md "Line of fire and the hit shape"); off: they pass it, as the game's do.
+    /// </summary>
+    public bool GatesStopShots { get; set; }
 
     /// <summary>
     /// A fist attack whose <c>attack distance</c> is negative but above -100 (base data: "ma badpunch", -4, the only punch up to martial arts 20)

@@ -6613,6 +6613,12 @@ msgstr "Disparos dentro de construções"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Torretas e besteiros não atiram em alguém dentro de outra construção que não conseguem ver; em vez disso, o besteiro se aproxima. No jogo, as paredes de muitas construções só bloqueiam disparos perto do chão, então torretas do lado de fora continuam acertando pessoas lá dentro através das paredes."
 
+msgid "Gates stop shots"
+msgstr "Portões bloqueiam disparos"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Um portão fechado bloqueia virotes de besta e arpões de torretas, então besteiros e torretas não atiram através dele; em vez disso, o besteiro se aproxima. No jogo, os disparos atravessam portões fechados."
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "Escravos libertados continuam livres"

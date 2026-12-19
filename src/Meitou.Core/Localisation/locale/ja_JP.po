@@ -6183,6 +6183,12 @@ msgstr "建物内への射撃"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "タレットとクロスボウ兵は、見えていない別の建物内の相手を撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは多くの建物の壁が床付近の射撃しか防がないため、外のタレットが壁越しに屋内の人に当て続けます。"
 
+msgid "Gates stop shots"
+msgstr "門が射撃を防ぐ"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "閉じた門はクロスボウの矢とタレットの銛を防ぐため、クロスボウ兵とタレットは門越しに撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは射撃が閉じた門を通り抜けます。"
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "解放した奴隷は自由のまま"

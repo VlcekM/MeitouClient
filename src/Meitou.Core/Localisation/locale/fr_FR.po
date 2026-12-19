@@ -6186,6 +6186,12 @@ msgstr "Tirs dans les bâtiments"
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Les tourelles et les arbalétriers ne tirent pas sur quelqu'un qui se trouve dans un autre bâtiment et qu'ils ne voient pas ; un arbalétrier s'approche plutôt. Dans le jeu, les murs de nombreux bâtiments n'arrêtent les tirs qu'au ras du sol, si bien que les tourelles extérieures continuent de toucher les gens à l'intérieur à travers les murs."
 
+msgid "Gates stop shots"
+msgstr "Les portes arrêtent les tirs"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Une porte fermée arrête les carreaux d'arbalète et les harpons des tourelles, donc les arbalétriers et les tourelles ne tirent pas à travers ; un arbalétrier s'approche plutôt. Dans le jeu, les tirs traversent les portes fermées."
+
 #. machine-translated
 msgid "Freed slaves stay free"
 msgstr "Les esclaves libérés restent libres"
