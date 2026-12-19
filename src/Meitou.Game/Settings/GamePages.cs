@@ -759,6 +759,7 @@ sealed class GamePages(SettingsMenu menu)
             + "window is open).",
             Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack,
                 v => menu.SetWorldSwitch(WorldSwitch.TakeIntoBackpack, v), OnOff: true)));
+        HostRuledRows.Apply(result, menu.Player);
         var shown = Enum.GetValues<InputAction>().Where(a => a != InputAction.Quit && a != InputAction.ToggleFps).ToArray();
         var mods = menu.Bindings.ModActions;
         foreach (var action in shown)
@@ -956,6 +957,7 @@ sealed class GamePages(SettingsMenu menu)
                 OnOff: true)));
         result.Add(new("Reset Tutorials", "Every tutorial can show again, the ones already seen included.", Run: () => menu.ResetTutorials?.Invoke(),
             RunLabel: "Reset"));
+        HostRuledRows.Apply(result, menu.Player);
     }
 
     /// <summary>
@@ -1231,6 +1233,7 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Floating text only nearby", () => menu.Config.FixFloaterRange,
                 v => menu.Player.FixFloaterRange = menu.Config.FixFloaterRange = v, Remaster: true, OnOff: true)));
         result.Add(GroundRow());
+        HostRuledRows.Apply(result, menu.Player);
         result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
     }
 
@@ -1288,6 +1291,7 @@ sealed class GamePages(SettingsMenu menu)
         AddFormationRows(result);
         AddOptionalRows(result);
         AddSceneRows(result);
+        HostRuledRows.Apply(result, menu.Player);
         result.Insert(0, menu.PageSidesEntry(result, "All gameplay changes", "Every change on this page as the game plays, or every Meitou change.",
             "gameplay change"));
     }
@@ -1435,10 +1439,7 @@ sealed class GamePages(SettingsMenu menu)
             "Faithful, as in the game: when the camera comes to places that are not loaded yet (a jump to a squad far away), the game pauses and "
             + "shows Loading... until they are. Meitou: the game runs on while they load.",
             Toggle: new("Pause while loading", () => !menu.Config.LoadingPause, v => menu.Config.LoadingPause = !v, Remaster: true)));
-        result.Add(new("Camera stays near your squads",
-            "As in the game, the camera (the free camera too) cannot go farther than 2250 units from the nearest of your characters. "
-            + "Off, it can fly anywhere in the world.",
-            Toggle: new("Camera stays near your squads", () => menu.Config.CameraLeash, v => menu.Config.CameraLeash = v, OnOff: true)));
+        result.Add(CameraLeashRow());
         result.Add(new("Open bags at once",
             "A character's bag window opens with their inventory until you close it with OPEN BAG. In the game every bag stays shut after loading "
             + "until OPEN BAG is pressed for it.",
@@ -1620,8 +1621,24 @@ sealed class GamePages(SettingsMenu menu)
     void SetRotateItems(bool on) => menu.Player.InventoryWindows.RotateItems = menu.Config.RotateItems = on;
 
     /// <summary>
-    /// The Limit building move distance row (<see cref="UserConfig.LimitBuildMoveDistance"/>): shown on and greyed while the server plays by the
-    /// limit (<see cref="PlayerInterface.ServerLimitsBuildMoves"/>), the player's own choice kept for other games.
+    /// The Camera stays near your squads row (<see cref="UserConfig.CameraLeash"/>): shown on, greyed and tagged while the server holds this
+    /// player's camera (<see cref="ClientSession.LeashForced"/>), the player's own choice kept for other games.
+    /// </summary>
+    SettingsMenu.Entry CameraLeashRow()
+    {
+        const string label = "Camera stays near your squads";
+        var row = new SettingsMenu.Entry(label,
+            "As in the game, the camera (the free camera too) cannot go farther than 2250 units from the nearest of your characters. "
+            + "Off, it can fly anywhere in the world.",
+            Toggle: new(label, () => menu.Config.CameraLeash, v => menu.Config.CameraLeash = v, OnOff: true));
+        if (!menu.Player.Session.LeashForced) return row;
+
+        return HostRuledRows.Locked(row) with { Toggle = new(label, () => true, _ => { }, OnOff: true) };
+    }
+
+    /// <summary>
+    /// The Limit building move distance row (<see cref="UserConfig.LimitBuildMoveDistance"/>): shown on, greyed and tagged while the server plays
+    /// by the limit (<see cref="PlayerInterface.ServerLimitsBuildMoves"/>), the player's own choice kept for other games.
     /// </summary>
     SettingsMenu.Entry BuildMoveLimitRow()
     {
@@ -1629,7 +1646,7 @@ sealed class GamePages(SettingsMenu menu)
         if (menu.Player.ServerLimitsBuildMoves)
         {
             return new(label, "This server limits how far a building can be moved with the gizmo in build mode to half its size.",
-                Toggle: new(label, () => true, _ => { }, OnOff: true), Locked: true);
+                Toggle: new(label, () => true, _ => { }, OnOff: true), Locked: true, Tag: HostRuledRows.Tag);
         }
 
         return new(label,

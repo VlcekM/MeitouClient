@@ -320,6 +320,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     public virtual bool MayCheat => true;
 
     /// <summary>
+    /// Whether the server holds this client's camera near its own squads (<see cref="Simulation.Session.WorldRules.ForceCameraLeash"/>); an
+    /// admin's (the host's among them) follows its own setting.
+    /// </summary>
+    public bool LeashForced => CurrentSnapshot.Rules.ForceCameraLeash && !MayCheat;
+
+    /// <summary>
     /// Whether the last <see cref="Enqueue"/> call updated a local inventory grid echo (so <c>InventoryWindows</c> does not also hide/draw a
     /// duplicate lift or placement ghost).
     /// </summary>

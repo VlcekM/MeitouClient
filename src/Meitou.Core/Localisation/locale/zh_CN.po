@@ -11798,3 +11798,213 @@ msgstr "已撤回对{1}加入联军“{2}”的邀请。"
 
 msgid "{1} withdrew the invitation to coalition {2}."
 msgstr "{1}撤回了加入联军“{2}”的邀请。"
+
+msgid "Clans only"
+msgstr "仅氏族"
+
+msgid "Shown to every player who joins."
+msgstr "向每位加入的玩家显示。"
+
+msgid "Free camera"
+msgstr "自由镜头"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "每位玩家的镜头都可以离开自己的角色。关闭时只有管理员的可以。"
+
+msgid "Lock picking time"
+msgstr "开锁时间"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "撬锁和切锁所需的时间，为游戏原本时间的倍数。"
+
+msgid "Bed healing"
+msgstr "床铺治疗"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "床铺治疗加成所乘的倍数（游戏原版：1）。"
+
+msgid "Bedroll healing"
+msgstr "睡袋治疗"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "睡袋治疗加成所乘的倍数（游戏原版：1）。"
+
+msgid "Vendor respawn"
+msgstr "商贩重生"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "城镇商店的商贩死亡、被关押或被带走满一个游戏日后，会来一位新商贩。"
+
+msgid "Daily restock"
+msgstr "每日补货"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "商人在上次补货后的首次交易起 24 个游戏小时后补货。"
+
+msgid "Boss respawn"
+msgstr "首领重生"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "独特角色死亡或被囚禁达到这么多游戏小时后会重新生成（0：从不）。"
+
+msgid "Nest respawn"
+msgstr "巢穴重生"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "被清空的巢穴在这么多游戏小时后重新出现（0：从不）。"
+
+msgid "Loot respawn"
+msgstr "战利品刷新"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "这么多游戏小时后，营地战利品会重新放置，城镇容器会重新装满（0：从不）。"
+
+msgid "Unique item respawn"
+msgstr "独特物品刷新"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "城镇的神器和特殊物品在这么多游戏小时后放回原处（0：从不）。"
+
+msgid "Blueprint recovery"
+msgstr "蓝图恢复"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "最后一份副本被毁的一次性蓝图会在这么多游戏日（1 到 60）后回来（0：从不）。"
+
+msgid "No town takeovers"
+msgstr "城镇不易主"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "无论首领遭遇什么，城镇都不会易主或陷落。"
+
+msgid "Release idle 1x votes"
+msgstr "撤销闲置的 1x 投票"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "玩家对 1x 速度的投票在脱离战斗 30 秒后撤销。"
+
+msgid "No voice chat"
+msgstr "禁用语音聊天"
+
+msgid "Turns proximity voice chat off."
+msgstr "关闭近距离语音聊天。"
+
+msgid "Voice range"
+msgstr "语音范围"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "语音聊天传播的距离（世界单位）；留空：与附近聊天相同。"
+
+msgid "No Meitou chat highlight"
+msgstr "聊天中不高亮 Meitou"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "携带 Meitou 级武器的玩家不会在聊天中被标出。"
+
+msgid "No feedback saves"
+msgstr "反馈不附存档"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "玩家的反馈报告不会附带本局游戏的存档。"
+
+msgid "Freeze offline clans"
+msgstr "冻结离线氏族"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "没有玩家在线的氏族会被暂停，其角色和建筑受到保护。"
+
+msgid "No raids on offline clans"
+msgstr "不袭击离线氏族"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "敌对袭击不会以没有玩家在线的氏族为目标。"
+
+msgid "Offline cages open"
+msgstr "离线时笼子开放"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "离线氏族上锁的笼子关不住其他玩家的角色。"
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "氏族无需宣战即可交战的生物群系组，以逗号分隔；留空：Bast，off：无。"
+
+msgid "Open war reinforcements"
+msgstr "开放战争增援"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "氏族只需己方战争领袖批准即可加入进行中的战争。"
+
+msgid "Coalition size"
+msgstr "联军规模"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "一支联军中最多的氏族数（0：无限制）。"
+
+msgid "Boss loot claim"
+msgstr "首领战利品归属"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "首领的身体留给造成大部分伤害的一方的秒数（0：关闭）。"
+
+msgid "Trader money per clan"
+msgstr "按氏族分配商人资金"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "每个氏族用商人资金中属于自己的份额交易。"
+
+msgid "No landlords"
+msgstr "禁用房东"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "前哨站中的房屋不出售也不出租，也不会被征收。"
+
+msgid "Reclaim notice"
+msgstr "征收通知期"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "房屋被征收或租客必须搬离前的通知时间（游戏小时）。"
+
+msgid "Houses per town"
+msgstr "每座城镇的房屋数"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "一个氏族在一座城镇中最多可拥有或租用的房屋数（0：无限制）。"
+
+msgid "No player shops"
+msgstr "禁用玩家商店"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "关闭在其他玩家的商店柜台购物及其订单。"
+
+msgid "Hidden gear hides for all"
+msgstr "隐藏装备对所有人隐藏"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "隐藏的装备栏对其他玩家同样隐藏。"
+
+msgid "Local chat range"
+msgstr "附近聊天范围"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "附近聊天消息传播的距离（世界单位）。"
+
+msgid "Learn in place"
+msgstr "原地学习"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "蓝图和地图在原处阅读，并留在那里给下一个氏族。"
+
+msgid "A clans game cannot go back to co-op."
+msgstr "氏族模式的游戏无法改回合作。"
+
+msgid "Overridden by host"
+msgstr "由主机决定"
+
+msgid "Rule"
+msgstr "规则"
+
+msgid "Value (default {1})"
+msgstr "值（默认 {1}）"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1}是 {2} 到 {3} 之间的数字。"

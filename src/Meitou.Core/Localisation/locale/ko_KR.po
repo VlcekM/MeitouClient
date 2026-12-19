@@ -10985,3 +10985,213 @@ msgstr "{1}에 대한 {2} 연합 초대를 철회했습니다."
 
 msgid "{1} withdrew the invitation to coalition {2}."
 msgstr "{1}이(가) {2} 연합 초대를 철회했습니다."
+
+msgid "Clans only"
+msgstr "클랜 전용"
+
+msgid "Shown to every player who joins."
+msgstr "참가하는 모든 플레이어에게 표시됩니다."
+
+msgid "Free camera"
+msgstr "자유 카메라"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "모든 플레이어의 카메라가 자기 캐릭터에게서 벗어날 수 있습니다. 끄면 관리자의 카메라만 가능합니다."
+
+msgid "Lock picking time"
+msgstr "자물쇠 따기 시간"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "자물쇠를 따고 자르는 데 걸리는 시간으로, 게임 기본 시간의 배수입니다."
+
+msgid "Bed healing"
+msgstr "침대 회복"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "침대의 회복 보너스에 곱하는 값(게임 기본값: 1)."
+
+msgid "Bedroll healing"
+msgstr "침낭 회복"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "침낭의 회복 보너스에 곱하는 값(게임 기본값: 1)."
+
+msgid "Vendor respawn"
+msgstr "상인 재등장"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "상인이 죽거나 갇히거나 끌려간 채 게임 시간으로 하루가 지난 마을 상점에 새 상인이 옵니다."
+
+msgid "Daily restock"
+msgstr "매일 재입고"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "상인은 지난 재입고 이후 첫 거래로부터 게임 시간 24시간 뒤에 재입고합니다."
+
+msgid "Boss respawn"
+msgstr "보스 재등장"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "고유 캐릭터가 죽거나 갇힌 채 이만큼의 게임 시간이 지나면 다시 만들어집니다(0: 안 함)."
+
+msgid "Nest respawn"
+msgstr "둥지 재등장"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "전멸한 둥지가 이만큼의 게임 시간 뒤에 다시 생깁니다(0: 안 함)."
+
+msgid "Loot respawn"
+msgstr "전리품 재생성"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "이만큼의 게임 시간이 지나면 야영지의 전리품이 다시 놓이고 마을의 보관함이 다시 채워집니다(0: 안 함)."
+
+msgid "Unique item respawn"
+msgstr "고유 아이템 재생성"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "마을의 유물과 특별한 아이템이 이만큼의 게임 시간 뒤에 제자리에 돌아옵니다(0: 안 함)."
+
+msgid "Blueprint recovery"
+msgstr "청사진 복구"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "마지막 사본이 파괴된 일회성 청사진이 이만큼의 게임 일수(1~60) 뒤에 돌아옵니다(0: 안 함)."
+
+msgid "No town takeovers"
+msgstr "마을 점령 없음"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "지도자에게 무슨 일이 생겨도 마을의 주인이 바뀌거나 마을이 무너지지 않습니다."
+
+msgid "Release idle 1x votes"
+msgstr "방치된 1x 투표 해제"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "플레이어의 1x 속도 투표는 전투 없이 30초가 지나면 철회됩니다."
+
+msgid "No voice chat"
+msgstr "음성 채팅 없음"
+
+msgid "Turns proximity voice chat off."
+msgstr "근접 음성 채팅을 끕니다."
+
+msgid "Voice range"
+msgstr "음성 범위"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "음성 채팅이 닿는 거리(월드 단위). 비워 두면 근처 채팅과 같습니다."
+
+msgid "No Meitou chat highlight"
+msgstr "채팅의 Meitou 강조 없음"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Meitou 무기를 지닌 플레이어를 채팅에서 표시하지 않습니다."
+
+msgid "No feedback saves"
+msgstr "피드백 저장 파일 없음"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "플레이어의 피드백 보고에 이 게임의 저장 파일이 포함되지 않습니다."
+
+msgid "Freeze offline clans"
+msgstr "오프라인 클랜 동결"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "접속한 플레이어가 없는 클랜은 정지되고 캐릭터와 건물이 보호됩니다."
+
+msgid "No raids on offline clans"
+msgstr "오프라인 클랜 습격 없음"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "적대 세력의 습격이 접속한 플레이어가 없는 클랜을 노리지 않습니다."
+
+msgid "Offline cages open"
+msgstr "오프라인 우리 개방"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "오프라인 클랜의 잠긴 우리는 다른 플레이어의 캐릭터를 가두지 못합니다."
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "클랜이 전쟁 없이 싸우는 바이옴 그룹(쉼표로 구분). 비움: Bast, off: 없음."
+
+msgid "Open war reinforcements"
+msgstr "전쟁 증원 개방"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "클랜이 자기 진영 전쟁 지도자의 승인만으로 진행 중인 전쟁에 참가합니다."
+
+msgid "Coalition size"
+msgstr "연합 규모"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "한 연합에 들어갈 수 있는 최대 클랜 수(0: 제한 없음)."
+
+msgid "Boss loot claim"
+msgstr "보스 전리품 우선권"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "보스의 몸이 피해를 가장 많이 준 쪽에게만 주어지는 초 수(0: 끔)."
+
+msgid "Trader money per clan"
+msgstr "클랜별 상인 자금"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "각 클랜은 상인 자금 중 자기 몫으로 거래합니다."
+
+msgid "No landlords"
+msgstr "집주인 없음"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "전초기지의 집은 팔리거나 임대되지 않으며 수용되지도 않습니다."
+
+msgid "Reclaim notice"
+msgstr "수용 예고 기간"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "집이 수용되거나 세입자가 나가야 하기 전까지의 예고 기간(게임 시간)."
+
+msgid "Houses per town"
+msgstr "마을당 집 수"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "한 클랜이 한 마을에서 소유하거나 빌릴 수 있는 최대 집 수(0: 제한 없음)."
+
+msgid "No player shops"
+msgstr "플레이어 상점 없음"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "다른 플레이어의 상점 카운터에서의 구매와 주문을 끕니다."
+
+msgid "Hidden gear hides for all"
+msgstr "숨긴 장비를 모두에게 숨김"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "숨긴 장비 슬롯은 다른 플레이어에게도 보이지 않습니다."
+
+msgid "Local chat range"
+msgstr "근처 채팅 범위"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "근처 채팅 메시지가 닿는 거리(월드 단위)."
+
+msgid "Learn in place"
+msgstr "제자리에서 습득"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "청사진과 지도는 놓인 자리에서 읽히고 다음 클랜을 위해 그대로 남습니다."
+
+msgid "A clans game cannot go back to co-op."
+msgstr "클랜 게임은 협동으로 되돌릴 수 없습니다."
+
+msgid "Overridden by host"
+msgstr "호스트 설정이 우선"
+
+msgid "Rule"
+msgstr "규칙"
+
+msgid "Value (default {1})"
+msgstr "값(기본 {1})"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1}은(는) {2}에서 {3}까지의 숫자입니다."

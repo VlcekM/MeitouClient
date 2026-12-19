@@ -116,7 +116,7 @@ sealed class CameraSync(GameHost host)
             && !host.GameOptions.Server;
 
     /// <summary>
-    /// Switches the camera leash for the frame: always while the server forces it (<see cref="LeashForced"/>), else on with its setting, except while
+    /// Switches the camera leash for the frame: always while the server forces it (<see cref="ClientSession.LeashForced"/>), else on with its setting, except while
     /// <paramref name="held"/> (a flight or the cinematic camera has the view), on the title, in photo mode and in the play benchmark (its script pans
     /// far from the squad).
     /// </summary>
@@ -124,16 +124,10 @@ sealed class CameraSync(GameHost host)
     {
         var leash = host.Session.Camera.Leash;
         leash.Anchors ??= LeashAnchors;
-        leash.Enabled = LeashForced
+        leash.Enabled = host.Session.LeashForced
             || host.Config.CameraLeash && !held && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
             && host.GameOptions.PlayBench is null;
     }
-
-    /// <summary>
-    /// Whether the server holds this client's camera near its own squads (<see cref="Simulation.Session.WorldRules.ForceCameraLeash"/>); an
-    /// admin's (the host's among them) follows its own setting.
-    /// </summary>
-    bool LeashForced => host.Session.CurrentSnapshot.Rules.ForceCameraLeash && !host.Session.MayCheat;
 
     /// <summary>
     /// The camera leash's anchors: every one of the player's characters where the camera would track it (a carried one at its carrier); only the
@@ -141,7 +135,7 @@ sealed class CameraSync(GameHost host)
     /// </summary>
     IReadOnlyList<Vector3> LeashAnchors()
     {
-        bool forced = LeashForced;
+        bool forced = host.Session.LeashForced;
         var anchors = new List<Vector3>();
         foreach (var c in host.Session.CurrentSnapshot.Characters)
             if (c.IsPlayer && (!forced || host.Player.IsViewers(c)))

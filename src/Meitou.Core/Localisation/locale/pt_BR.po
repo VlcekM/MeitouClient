@@ -11405,3 +11405,213 @@ msgstr "Convite de {1} para a coalizão {2} retirado."
 
 msgid "{1} withdrew the invitation to coalition {2}."
 msgstr "{1} retirou o convite para a coalizão {2}."
+
+msgid "Clans only"
+msgstr "Somente Clãs"
+
+msgid "Shown to every player who joins."
+msgstr "Mostrada a cada jogador que entra."
+
+msgid "Free camera"
+msgstr "Câmera livre"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "A câmera de cada jogador pode se afastar dos próprios personagens. Desligado, só a de um administrador."
+
+msgid "Lock picking time"
+msgstr "Tempo de arrombamento"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "Quanto tempo leva arrombar e cortar fechaduras, como múltiplo do tempo do jogo."
+
+msgid "Bed healing"
+msgstr "Cura na cama"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "Por quanto o bônus de cura de uma cama é multiplicado (o jogo: 1)."
+
+msgid "Bedroll healing"
+msgstr "Cura no saco de dormir"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "Por quanto o bônus de cura de um saco de dormir é multiplicado (o jogo: 1)."
+
+msgid "Vendor respawn"
+msgstr "Reaparecimento de vendedores"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "Uma loja de cidade cujo vendedor está morto, enjaulado ou foi levado há um dia de jogo recebe um novo."
+
+msgid "Daily restock"
+msgstr "Reabastecimento diário"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "Um comerciante reabastece 24 horas de jogo após a primeira troca desde o último reabastecimento."
+
+msgid "Boss respawn"
+msgstr "Reaparecimento de chefes"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "Um personagem único morto ou preso há este número de horas de jogo é criado de novo (0: nunca)."
+
+msgid "Nest respawn"
+msgstr "Reaparecimento de ninhos"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "Um ninho aniquilado volta a existir após este número de horas de jogo (0: nunca)."
+
+msgid "Loot respawn"
+msgstr "Reaparecimento de saque"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "O saque dos acampamentos é recolocado e os recipientes das cidades são reabastecidos após este número de horas de jogo (0: nunca)."
+
+msgid "Unique item respawn"
+msgstr "Reaparecimento de itens únicos"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "Os artefatos e itens especiais de uma cidade são recolocados após este número de horas de jogo (0: nunca)."
+
+msgid "Blueprint recovery"
+msgstr "Recuperação de projetos"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "Um projeto único cuja última cópia foi destruída volta após este número de dias de jogo, de 1 a 60 (0: nunca)."
+
+msgid "No town takeovers"
+msgstr "Sem tomadas de cidades"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "Nenhuma cidade muda de mãos nem cai, aconteça o que acontecer com seus líderes."
+
+msgid "Release idle 1x votes"
+msgstr "Retirar votos 1x ociosos"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "O voto de um jogador pela velocidade 1x é retirado após 30 segundos fora de combate."
+
+msgid "No voice chat"
+msgstr "Sem chat de voz"
+
+msgid "Turns proximity voice chat off."
+msgstr "Desliga o chat de voz por proximidade."
+
+msgid "Voice range"
+msgstr "Alcance da voz"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "Até onde o chat de voz alcança, em unidades do mundo; vazio: o mesmo que o chat Local."
+
+msgid "No Meitou chat highlight"
+msgstr "Sem destaque Meitou no chat"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Jogadores que carregam uma arma Meitou não são marcados no chat."
+
+msgid "No feedback saves"
+msgstr "Sem saves no feedback"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "O relatório de feedback de um jogador nunca leva o save deste jogo."
+
+msgid "Freeze offline clans"
+msgstr "Congelar clãs offline"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "Um clã sem jogadores online fica suspenso, com personagens e construções protegidos."
+
+msgid "No raids on offline clans"
+msgstr "Sem ataques a clãs offline"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "Ataques hostis não visam um clã sem jogadores online."
+
+msgid "Offline cages open"
+msgstr "Jaulas abertas offline"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "As jaulas trancadas de um clã offline não prendem personagens de outros jogadores."
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "Os grupos de biomas onde os clãs lutam sem guerra, separados por vírgulas; vazio: Bast, off: nenhum."
+
+msgid "Open war reinforcements"
+msgstr "Reforços de guerra abertos"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "Um clã entra em uma guerra em andamento só com a aprovação do líder de guerra do próprio lado."
+
+msgid "Coalition size"
+msgstr "Tamanho da coalizão"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "O máximo de clãs em uma coalizão (0: sem limite)."
+
+msgid "Boss loot claim"
+msgstr "Direito ao saque do chefe"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "Os segundos em que o corpo de um chefe fica reservado ao lado que causou a maior parte do dano (0: desligado)."
+
+msgid "Trader money per clan"
+msgstr "Dinheiro dos comerciantes por clã"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "Cada clã negocia com a própria parte do dinheiro de um comerciante."
+
+msgid "No landlords"
+msgstr "Sem senhorios"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "Casas em postos avançados não são vendidas nem alugadas, e nenhuma é desapropriada."
+
+msgid "Reclaim notice"
+msgstr "Aviso de desapropriação"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "As horas de jogo de aviso antes de uma casa ser desapropriada ou de um inquilino ter que sair."
+
+msgid "Houses per town"
+msgstr "Casas por cidade"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "O máximo de casas que um clã pode possuir ou alugar em uma cidade (0: sem limite)."
+
+msgid "No player shops"
+msgstr "Sem lojas de jogadores"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "Desliga a compra nos balcões de outros jogadores e as encomendas deles."
+
+msgid "Hidden gear hides for all"
+msgstr "Equipamento oculto some para todos"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "Um espaço de equipamento oculto também fica oculto para os outros jogadores."
+
+msgid "Local chat range"
+msgstr "Alcance do chat Local"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "Até onde uma mensagem do chat Local alcança, em unidades do mundo."
+
+msgid "Learn in place"
+msgstr "Aprender no local"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "Projetos e mapas são lidos onde estão e ficam lá para o próximo clã."
+
+msgid "A clans game cannot go back to co-op."
+msgstr "Um jogo de Clãs não pode voltar para Cooperativo."
+
+msgid "Overridden by host"
+msgstr "Definido pelo anfitrião"
+
+msgid "Rule"
+msgstr "Regra"
+
+msgid "Value (default {1})"
+msgstr "Valor (padrão {1})"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1} é um número de {2} a {3}."

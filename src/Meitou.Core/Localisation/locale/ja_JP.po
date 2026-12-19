@@ -10985,3 +10985,213 @@ msgstr "{1}への連合「{2}」の招待を取り下げました。"
 
 msgid "{1} withdrew the invitation to coalition {2}."
 msgstr "{1}は連合「{2}」への招待を取り下げました。"
+
+msgid "Clans only"
+msgstr "クランのみ"
+
+msgid "Shown to every player who joins."
+msgstr "参加するすべてのプレイヤーに表示されます。"
+
+msgid "Free camera"
+msgstr "フリーカメラ"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "すべてのプレイヤーのカメラが自分のキャラクターから離れられます。オフでは管理者のカメラだけです。"
+
+msgid "Lock picking time"
+msgstr "解錠にかかる時間"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "錠の解錠と切断にかかる時間。ゲーム本来の時間に対する倍率です。"
+
+msgid "Bed healing"
+msgstr "ベッドでの回復"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "ベッドの回復ボーナスに掛ける倍率（ゲーム本来は1）。"
+
+msgid "Bedroll healing"
+msgstr "寝袋での回復"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "寝袋の回復ボーナスに掛ける倍率（ゲーム本来は1）。"
+
+msgid "Vendor respawn"
+msgstr "店主の再配置"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "店主が死亡、檻の中、または連れ去られたままゲーム内で1日経った町の店に、新しい店主が来ます。"
+
+msgid "Daily restock"
+msgstr "毎日の再入荷"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "商人は前回の再入荷後の最初の取引からゲーム内24時間後に再入荷します。"
+
+msgid "Boss respawn"
+msgstr "ボスの復活"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+
+msgid "Nest respawn"
+msgstr "巣の復活"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "全滅した巣は、このゲーム内時間が経つと復活します（0: なし）。"
+
+msgid "Loot respawn"
+msgstr "戦利品の再配置"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "このゲーム内時間が経つと、野営地の戦利品が再び置かれ、町の収納が補充されます（0: なし）。"
+
+msgid "Unique item respawn"
+msgstr "ユニークアイテムの再配置"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "町のアーティファクトと特別なアイテムは、このゲーム内時間が経つと元に戻されます（0: なし）。"
+
+msgid "Blueprint recovery"
+msgstr "設計図の復元"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "最後の1枚が失われた一度きりの設計図は、このゲーム内日数（1～60）が経つと戻ってきます（0: なし）。"
+
+msgid "No town takeovers"
+msgstr "町の占領なし"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "指導者に何が起きても、町の支配者が変わったり町が滅んだりしません。"
+
+msgid "Release idle 1x votes"
+msgstr "放置された1x投票を解除"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "プレイヤーの1x速度への投票は、戦闘のない状態が30秒続くと取り下げられます。"
+
+msgid "No voice chat"
+msgstr "ボイスチャットなし"
+
+msgid "Turns proximity voice chat off."
+msgstr "近接ボイスチャットをオフにします。"
+
+msgid "Voice range"
+msgstr "ボイスの届く距離"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "ボイスチャットが届く距離（ワールド単位）。空欄なら「近く」チャットと同じです。"
+
+msgid "No Meitou chat highlight"
+msgstr "チャットのMeitouハイライトなし"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Meitou級の武器を持つプレイヤーをチャットで目立たせません。"
+
+msgid "No feedback saves"
+msgstr "フィードバックにセーブを付けない"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "プレイヤーのフィードバック報告に、このゲームのセーブデータは付きません。"
+
+msgid "Freeze offline clans"
+msgstr "オフラインのクランを凍結"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "オンラインのプレイヤーがいないクランは停止し、キャラクターと建物が保護されます。"
+
+msgid "No raids on offline clans"
+msgstr "オフラインのクランへの襲撃なし"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "敵対勢力の襲撃は、オンラインのプレイヤーがいないクランを狙いません。"
+
+msgid "Offline cages open"
+msgstr "オフライン時は檻を開放"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "オフラインのクランの施錠された檻は、他のプレイヤーのキャラクターを閉じ込めません。"
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "クランが宣戦なしで戦えるバイオームグループ（カンマ区切り）。空欄: Bast、off: なし。"
+
+msgid "Open war reinforcements"
+msgstr "戦争への自由な増援"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "クランは、自陣営の戦争指導者の承認だけで進行中の戦争に参加できます。"
+
+msgid "Coalition size"
+msgstr "連合の規模"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "1つの連合に入れるクランの最大数（0: 制限なし）。"
+
+msgid "Boss loot claim"
+msgstr "ボス戦利品の優先権"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "ボスの体が、最も多くダメージを与えた側だけのものになる秒数（0: オフ）。"
+
+msgid "Trader money per clan"
+msgstr "クランごとの商人の所持金"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "各クランは、商人の所持金のうち自分の取り分で取引します。"
+
+msgid "No landlords"
+msgstr "家主制度なし"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "拠点の家は売却も賃貸もされず、収用もされません。"
+
+msgid "Reclaim notice"
+msgstr "収用の予告期間"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "家が収用される、または借り手が退去するまでの予告期間（ゲーム内時間）。"
+
+msgid "Houses per town"
+msgstr "町ごとの家の数"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "1つのクランが1つの町で所有または賃借できる家の最大数（0: 制限なし）。"
+
+msgid "No player shops"
+msgstr "プレイヤーの店なし"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "他のプレイヤーの店のカウンターでの購入と注文をオフにします。"
+
+msgid "Hidden gear hides for all"
+msgstr "非表示の装備を全員に非表示"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "非表示にした装備スロットは、他のプレイヤーにも見えなくなります。"
+
+msgid "Local chat range"
+msgstr "「近く」チャットの届く距離"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "「近く」チャットのメッセージが届く距離（ワールド単位）。"
+
+msgid "Learn in place"
+msgstr "その場で習得"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "設計図と地図は置かれた場所で読まれ、次のクランのためにそのまま残ります。"
+
+msgid "A clans game cannot go back to co-op."
+msgstr "クランのゲームは協力に戻せません。"
+
+msgid "Overridden by host"
+msgstr "ホストの設定が優先"
+
+msgid "Rule"
+msgstr "ルール"
+
+msgid "Value (default {1})"
+msgstr "値（既定 {1}）"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1}は{2}から{3}までの数値です。"

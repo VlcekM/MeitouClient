@@ -99,12 +99,14 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     };
 
     /// <summary>
-    /// Enqueues the host's own mode command (as the host's seat 0, as the host's menu does in a single game).
+    /// Enqueues the host's own mode command (as the host's seat 0, as the host's menu does in a single game); a mode the world may not change to
+    /// is refused here, since the command would be dropped without a word.
     /// </summary>
     static HostResult SetMode(World world, string text)
     {
         PlayerMode? mode = text switch { "coop" => PlayerMode.SharedCoop, "clans" => PlayerMode.FreeClans, _ => null };
         if (mode is null) return HostResult.BadText;
+        if (!world.Players.Mode.MayBecome(mode.Value)) return HostResult.ModeKept;
 
         world.Commands.Enqueue(new PlayerModeCommand(mode.Value) { Tick = world.Tick });
         return HostResult.Ok;

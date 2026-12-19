@@ -627,6 +627,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool LimitBuildMoveDistance { get; set; } = true;
 
     /// <summary>
+    /// Whether the game plays on a server (one it joined or hosts): the world is the server's, so the settings that set the world are the
+    /// server's too (<see cref="Settings.HostRuledRows"/>).
+    /// </summary>
+    internal bool PlaysOnServer => HostMenu.Connection is not null;
+
+    /// <summary>
     /// Whether the server this client plays on limits building moves whatever <see cref="LimitBuildMoveDistance"/> says
     /// (<see cref="Simulation.Session.WorldRules.LimitBuildingMoves"/>).
     /// </summary>

@@ -1588,7 +1588,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal Entry PageSidesEntry(List<Entry> entries, string label, string hint, string what) => SidesEntry(label, hint, what,
         entries.Where(e => !e.Locked).Select(e => e.Toggle).OfType<Toggle>().Where(t => t.Remaster).ToList(),
-        entries.Select(e => e.Slider).OfType<Slider>().Where(s => s.Faithful is not null && s.Meitou is not null).ToList());
+        entries.Where(e => !e.Locked).Select(e => e.Slider).OfType<Slider>().Where(s => s.Faithful is not null && s.Meitou is not null).ToList());
 
     #endregion
 

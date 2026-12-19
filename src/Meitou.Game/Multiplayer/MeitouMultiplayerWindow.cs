@@ -8,9 +8,10 @@ namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The Multiplayer window in the Meitou UI (docs/meitou-ui.md): the state and actions of <see cref="MultiplayerDialog"/> drawn on
-/// <see cref="KitCanvas"/> as a floating rust plate that fades and glides in, with the Host and Join pages on a segmented switch (the page fades and slides across when it
-/// changes), the games to host and the recent servers as selectable rows, the settings as forged switches and wells, and a status strip whose brass
-/// shimmer runs while a server starts. Its boxes' texts live in the dialog's screen, so both UIs read the same ones.
+/// <see cref="KitCanvas"/> as a floating rust plate that fades and glides in, with the Host, Server rules and Join pages on a segmented switch (the
+/// page fades and slides across when it changes), the games to host, the server's rules and the recent servers as selectable rows, the settings as
+/// forged switches and wells, and a status strip whose brass shimmer runs while a server starts. Its boxes' texts live in the dialog's screen, so
+/// both UIs read the same ones.
 /// </summary>
 internal sealed class MeitouMultiplayerWindow
 {
@@ -39,12 +40,13 @@ internal sealed class MeitouMultiplayerWindow
         IdPassword = KitMotion.Id(0x8C07u), IdAddress = KitMotion.Id(0x8C08u), IdRecent = KitMotion.Id(0x8C09u), IdName = KitMotion.Id(0x8C0Au),
         IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu), IdMaxPlayers = KitMotion.Id(0x8C0Du),
         IdCharsPerPlayer = KitMotion.Id(0x8C0Eu), IdCoopFactionSize = KitMotion.Id(0x8C0Fu), IdCoopSquadSize = KitMotion.Id(0x8C30u),
-        IdCoopMaxSquads = KitMotion.Id(0x8C31u);
+        IdCoopMaxSquads = KitMotion.Id(0x8C31u), IdRules = KitMotion.Id(0x8C32u), IdRuleSwitch = KitMotion.Id(0x8C33u),
+        IdRuleValue = KitMotion.Id(0x8C34u);
 
     /// <summary>
-    /// The row scopes of the two lists.
+    /// The row scopes of the three lists.
     /// </summary>
-    const uint GameRowScope = 0x8C10u, RecentRowScope = 0x8C20u;
+    const uint GameRowScope = 0x8C10u, RecentRowScope = 0x8C20u, RuleRowScope = 0x8C40u;
 
     /// <summary>
     /// The text boxes, by id: the dialog's box each edits.
@@ -55,6 +57,7 @@ internal sealed class MeitouMultiplayerWindow
         (IdName, MultiplayerDialog.NameBox), (IdMaxPlayers, MultiplayerDialog.MaxPlayersBox),
         (IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox), (IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox),
         (IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox), (IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox),
+        (IdRuleValue, ServerRulesPage.ValueBox),
     ];
 
     /// <summary>
@@ -68,9 +71,14 @@ internal sealed class MeitouMultiplayerWindow
     float _pageProgress = 1;
 
     /// <summary>
-    /// The page shown last frame (true: Host), to start the page change.
+    /// The page shown last frame, to start the page change, and the side the page shown came from (-1: the left).
     /// </summary>
-    bool _shownHostPage = true;
+    MultiplayerPage _shownPage = MultiplayerPage.Host;
+
+    /// <summary>
+    /// The side the page shown slid in from: -1 the left, 1 the right.
+    /// </summary>
+    float _slideFrom = -1f;
 
     #endregion
 
@@ -170,14 +178,15 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// The Host / Join switch under the header (it waits while a server starts).
+    /// The Host / Server rules / Join switch under the header (it waits while a server starts).
     /// </summary>
     static void DrawPageSwitch(KitCanvas canvas, MultiplayerDialog dialog, UiRect winR, float s)
     {
-        var switchR = new UiRect(winR.X + Pad * s, winR.Y + (HeaderHeight + 12f) * s, 320f * s, FieldHeight * s);
-        string[] pages = [Loc.Tr("Host game"), Loc.Tr("Join game")];
-        int chosen = canvas.SegmentedSwitch(IdPages, switchR, pages, dialog.HostPage ? 0 : 1);
-        if (chosen != (dialog.HostPage ? 0 : 1)) dialog.ChoosePage(chosen == 0);
+        var switchR = new UiRect(winR.X + Pad * s, winR.Y + (HeaderHeight + 12f) * s, 480f * s, FieldHeight * s);
+        string[] pages = [Loc.Tr("Host game"), Loc.Tr("Server rules"), Loc.Tr("Join game")];
+        int shown = (int)dialog.Page;
+        int chosen = canvas.SegmentedSwitch(IdPages, switchR, pages, shown);
+        if (chosen != shown) dialog.ChoosePage((MultiplayerPage)chosen);
     }
 
     /// <summary>
@@ -185,15 +194,16 @@ internal sealed class MeitouMultiplayerWindow
     /// </summary>
     void DrawPage(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect bodyR, float s)
     {
-        if (dialog.HostPage != _shownHostPage) (_shownHostPage, _pageProgress) = (dialog.HostPage, 0f);
+        if (dialog.Page != _shownPage) (_slideFrom, _shownPage, _pageProgress) = (dialog.Page < _shownPage ? -1f : 1f, dialog.Page, 0f);
         _pageProgress = canvas.Motion.Advance(_pageProgress, PageDuration);
 
         float ease = 1f - MathF.Pow(1f - _pageProgress, 3f);
-        float slide = (1f - ease) * PageSlidePx * s * (dialog.HostPage ? -1f : 1f);
+        float slide = (1f - ease) * PageSlidePx * s * _slideFrom;
         var pageR = bodyR with { X = bodyR.X + slide };
 
         canvas.Renderer.PushOpacity(ease);
-        if (dialog.HostPage) DrawHostPage(canvas, player, dialog, pageR, s);
+        if (dialog.Page == MultiplayerPage.Host) DrawHostPage(canvas, player, dialog, pageR, s);
+        else if (dialog.Page == MultiplayerPage.Rules) DrawRulesPage(canvas, dialog.Rules, pageR, s);
         else DrawJoinPage(canvas, dialog, pageR, s);
         canvas.Renderer.PopOpacity();
     }
@@ -358,6 +368,87 @@ internal sealed class MeitouMultiplayerWindow
 
     #endregion
 
+    #region Server rules page
+
+    /// <summary>
+    /// The height of a rule's row and of the selected rule's editor under the list, in logical pixels.
+    /// </summary>
+    const float RuleRowHeight = 28f, RuleEditorHeight = 88f;
+
+    /// <summary>
+    /// The Server rules page: the rules with their values as rows, and the selected rule's switch or box with its hint under them.
+    /// </summary>
+    static void DrawRulesPage(KitCanvas canvas, ServerRulesPage rules, UiRect r, float s)
+    {
+        float editorH = RuleEditorHeight * s, gap = 10f * s;
+        var listR = DrawLabel(canvas, Loc.Tr("Server rules"), r with { Height = r.Height - editorH - gap }, s);
+        var all = ServerRules.All;
+        canvas.Well(listR, 6f);
+
+        var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdRules, RuleRowScope, listR, all.Count, RuleRowHeight * s,
+            i => all[i] == rules.Selected, (i, rowR, selected) => DrawRuleRow(canvas, rules, all[i], rowR, selected, s), s);
+        if (clicked >= 0) rules.Select(all[clicked].Key);
+
+        DrawRuleEditor(canvas, rules, new UiRect(r.X, r.Y + r.Height - editorH, r.Width, editorH), s);
+    }
+
+    /// <summary>
+    /// A rule's row: its name, and its value at the right (brass when the host set it, greyed with the name for a rule the chosen mode has no
+    /// use for).
+    /// </summary>
+    static void DrawRuleRow(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect rowR, bool selected, float s)
+    {
+        var t = canvas.Tokens;
+        bool live = rules.Live(rule);
+        float px = 12f * s, valueW = 170f * s, y = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        var nameColour = !live ? t.GreyedBright : selected ? t.PaperLight : t.Main;
+        string name = canvas.Renderer.FitText(Loc.Tr(rule.Caption), rowR.Width - valueW - 24f * s, px);
+        canvas.Renderer.DrawText(name, rowR.X + 9f * s, y, px, nameColour);
+
+        var valueColour = !live ? t.GreyedBright with { W = 0.6f } : rules.IsSet(rule) ? t.BrassLight : t.GreyedBright;
+        var valueR = new UiRect(rowR.X + rowR.Width - valueW - 9f * s, y, valueW, canvas.Renderer.LineHeight(px));
+        canvas.DrawRightText(canvas.Renderer.FitText(rules.Shown(rule), valueW, px), valueR, px, valueColour);
+    }
+
+    /// <summary>
+    /// The selected rule under the list: its name over its Off / On switch or its box (the server's own number where the box is empty), with
+    /// what the rule does beside it. A rule the chosen mode has no use for has its switch greyed and no box.
+    /// </summary>
+    static void DrawRuleEditor(KitCanvas canvas, ServerRulesPage rules, UiRect r, float s)
+    {
+        var rule = rules.Selected;
+        float fieldW = (rule.Kind == ServerRuleKind.Text ? 360f : 200f) * s, gap = 16f * s;
+        var fieldR = DrawLabel(canvas, Loc.Tr(rule.Caption), r with { Width = fieldW }, s) with { Height = FieldHeight * s };
+        if (rule.Kind == ServerRuleKind.Switch) DrawRuleSwitch(canvas, rules, rule, fieldR);
+        else if (rules.Live(rule)) DrawRuleBox(canvas, rules, rule, fieldR, s);
+
+        var hintR = new UiRect(r.X + fieldW + gap, r.Y + LabelHeight * s, r.Width - fieldW - gap, r.Height - LabelHeight * s);
+        DrawWrapped(canvas, rules.Hint(rule), hintR, 11.5f * s, canvas.Tokens.GreyedBright);
+    }
+
+    /// <summary>
+    /// The selected switch: Off or On, greyed for a rule the chosen mode has no use for.
+    /// </summary>
+    static void DrawRuleSwitch(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect fieldR)
+    {
+        bool live = rules.Live(rule);
+        int current = live && rules.IsOn(rule) ? 1 : 0;
+        int chosen = canvas.SegmentedSwitch(IdRuleSwitch, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current, _ => !live);
+        if (chosen != current) rules.SetOn(chosen == 1);
+    }
+
+    /// <summary>
+    /// The selected number's or text's box, kept as it is typed.
+    /// </summary>
+    static void DrawRuleBox(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect fieldR, float s)
+    {
+        string before = ServerRules.Value(rules.Settings, rule);
+        string typed = MeitouDialogWidgets.DrawTextInput(canvas, IdRuleValue, fieldR, before, rule.Default, s);
+        if (typed != before) rules.Typed(typed);
+    }
+
+    #endregion
+
     #region Join page
 
     /// <summary>
@@ -438,7 +529,7 @@ internal sealed class MeitouMultiplayerWindow
 
         if (canvas.ForgedButton(IdCancel, cancelR, Loc.Tr("Cancel"), fontSize: 12f)) dialog.Close();
 
-        string action = dialog.HostPage ? Loc.Tr("Host") : Loc.Tr("Join");
+        string action = dialog.Hosting ? Loc.Tr("Host") : Loc.Tr("Join");
         if (canvas.PaperButton(IdGo, goR, action, disabled: dialog.Starting, fontSize: 13f)) dialog.Go();
     }
 

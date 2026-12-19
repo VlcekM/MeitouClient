@@ -274,6 +274,11 @@ public enum HostResult : byte
     /// The feedback save is over the reports service's size limit once zipped.
     /// </summary>
     TooLarge = 12,
+
+    /// <summary>
+    /// The world cannot change to the asked mode: clans never go back to co-op (<see cref="Player.PlayerModes.MayBecome"/>).
+    /// </summary>
+    ModeKept = 13,
 }
 
 /// <summary>

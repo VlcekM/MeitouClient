@@ -380,16 +380,24 @@ internal sealed class KitCanvas
     /// <summary>
     /// Draws a segmented choice row; returns the newly selected index (or <paramref name="selected"/> if unchanged).
     /// </summary>
-    public int SegmentedSwitch(ulong id, UiRect r, ReadOnlySpan<string> options, int selected)
+    public int SegmentedSwitch(ulong id, UiRect r, ReadOnlySpan<string> options, int selected) => SegmentedSwitch(id, r, options, selected, null);
+
+    /// <summary>
+    /// Draws a segmented choice row whose options <paramref name="disabled"/> names (by index; null: none) are greyed and take no click; returns
+    /// the newly selected index (or <paramref name="selected"/> if unchanged).
+    /// </summary>
+    public int SegmentedSwitch(ulong id, UiRect r, ReadOnlySpan<string> options, int selected, Func<int, bool>? disabled)
     {
         if (options.Length == 0) return selected;
+
         float gap = 4f * Scale;
         float itemW = (r.Width - gap * (options.Length - 1)) / options.Length;
         int result = selected;
         for (int i = 0; i < options.Length; i++)
         {
             var btnR = new UiRect(r.X + i * (itemW + gap), r.Y, itemW, r.Height);
-            if (ForgedButton(id ^ ((ulong)i * 0x9E3779B9UL), btnR, options[i], selected: i == selected, fontSize: 11f))
+            bool off = disabled?.Invoke(i) == true;
+            if (ForgedButton(id ^ ((ulong)i * 0x9E3779B9UL), btnR, options[i], selected: i == selected, disabled: off, fontSize: 11f))
                 result = i;
         }
 

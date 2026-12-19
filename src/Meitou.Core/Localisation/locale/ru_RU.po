@@ -10993,3 +10993,213 @@ msgstr "Приглашение {1} в коалицию {2} отозвано."
 
 msgid "{1} withdrew the invitation to coalition {2}."
 msgstr "{1} отозвала приглашение в коалицию {2}."
+
+msgid "Clans only"
+msgstr "Только Кланы"
+
+msgid "Shown to every player who joins."
+msgstr "Показывается каждому игроку, который присоединяется."
+
+msgid "Free camera"
+msgstr "Свободная камера"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "Камера каждого игрока может уходить от его персонажей. Выключено: только камера администратора."
+
+msgid "Lock picking time"
+msgstr "Время взлома замков"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "Сколько длится взлом и срезание замков, как множитель времени в игре."
+
+msgid "Bed healing"
+msgstr "Лечение в кровати"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "На сколько умножается бонус лечения кровати (в игре: 1)."
+
+msgid "Bedroll healing"
+msgstr "Лечение в спальном мешке"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "На сколько умножается бонус лечения спального мешка (в игре: 1)."
+
+msgid "Vendor respawn"
+msgstr "Возрождение торговцев"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "Городская лавка, чей торговец игровые сутки мёртв, сидит в клетке или унесён, получает нового."
+
+msgid "Daily restock"
+msgstr "Ежедневное пополнение"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "Торговец пополняет товар через 24 игровых часа после первой сделки с последнего пополнения."
+
+msgid "Boss respawn"
+msgstr "Возрождение боссов"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "Уникальный персонаж, мёртвый или пленённый столько игровых часов, создаётся заново (0: никогда)."
+
+msgid "Nest respawn"
+msgstr "Возрождение гнёзд"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "Уничтоженное гнездо появляется снова через столько игровых часов (0: никогда)."
+
+msgid "Loot respawn"
+msgstr "Возрождение добычи"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "Добыча в лагерях раскладывается заново, а хранилища в городах наполняются снова через столько игровых часов (0: никогда)."
+
+msgid "Unique item respawn"
+msgstr "Возрождение уникальных предметов"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "Артефакты и особые предметы города возвращаются на место через столько игровых часов (0: никогда)."
+
+msgid "Blueprint recovery"
+msgstr "Восстановление чертежей"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "Одноразовый чертёж, последняя копия которого уничтожена, возвращается через столько игровых дней, от 1 до 60 (0: никогда)."
+
+msgid "No town takeovers"
+msgstr "Без захвата городов"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "Ни один город не переходит в другие руки и не гибнет, что бы ни случилось с его правителями."
+
+msgid "Release idle 1x votes"
+msgstr "Снимать простаивающие голоса за 1x"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "Голос игрока за скорость 1x снимается через 30 секунд вне боя."
+
+msgid "No voice chat"
+msgstr "Без голосового чата"
+
+msgid "Turns proximity voice chat off."
+msgstr "Отключает голосовой чат поблизости."
+
+msgid "Voice range"
+msgstr "Дальность голоса"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "Как далеко слышен голосовой чат, в единицах мира; пусто: как чат «Рядом»."
+
+msgid "No Meitou chat highlight"
+msgstr "Без выделения Meitou в чате"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Игроки с оружием Meitou не выделяются в чате."
+
+msgid "No feedback saves"
+msgstr "Без сохранений в отзывах"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "Отчёт игрока об отзыве никогда не содержит сохранение этой игры."
+
+msgid "Freeze offline clans"
+msgstr "Заморозить кланы не в сети"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "Клан без игроков в сети приостанавливается, его персонажи и постройки защищены."
+
+msgid "No raids on offline clans"
+msgstr "Без набегов на кланы не в сети"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "Вражеские набеги не направляются на клан без игроков в сети."
+
+msgid "Offline cages open"
+msgstr "Клетки открыты вне сети"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "Запертые клетки клана не в сети не удерживают персонажей других игроков."
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "Группы биомов, где кланы сражаются без войны, через запятую; пусто: Bast, off: нет."
+
+msgid "Open war reinforcements"
+msgstr "Свободные подкрепления в войне"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "Клан вступает в идущую войну с одобрения только военного лидера своей стороны."
+
+msgid "Coalition size"
+msgstr "Размер коалиции"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "Наибольшее число кланов в одной коалиции (0: без ограничений)."
+
+msgid "Boss loot claim"
+msgstr "Право на добычу с босса"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "Сколько секунд тело босса остаётся за стороной, нанёсшей большую часть урона (0: выкл.)."
+
+msgid "Trader money per clan"
+msgstr "Деньги торговцев на каждый клан"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "Каждый клан торгует со своей долей денег торговца."
+
+msgid "No landlords"
+msgstr "Без домовладельцев"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "Дома в аванпостах не продаются и не сдаются, и ни один не изымается."
+
+msgid "Reclaim notice"
+msgstr "Срок уведомления об изъятии"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "Срок уведомления в игровых часах перед изъятием дома или выселением арендатора."
+
+msgid "Houses per town"
+msgstr "Домов на город"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "Наибольшее число домов, которыми клан может владеть или которые может снимать в одном городе (0: без ограничений)."
+
+msgid "No player shops"
+msgstr "Без лавок игроков"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "Отключает покупки с прилавков других игроков и их заказы."
+
+msgid "Hidden gear hides for all"
+msgstr "Скрытое снаряжение скрыто для всех"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "Скрытая ячейка снаряжения скрыта и для других игроков."
+
+msgid "Local chat range"
+msgstr "Дальность чата «Рядом»"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "Как далеко слышно сообщение чата «Рядом», в единицах мира."
+
+msgid "Learn in place"
+msgstr "Изучение на месте"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "Чертежи и карты читаются там, где лежат, и остаются там для следующего клана."
+
+msgid "A clans game cannot go back to co-op."
+msgstr "Игру в режиме «Кланы» нельзя вернуть в «Кооператив»."
+
+msgid "Overridden by host"
+msgstr "Задано хостом"
+
+msgid "Rule"
+msgstr "Правило"
+
+msgid "Value (default {1})"
+msgstr "Значение (по умолчанию {1})"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1}: число от {2} до {3}."

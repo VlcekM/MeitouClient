@@ -14,7 +14,14 @@ public sealed record RecentServer(string Address, DateTime UsedUtc);
 public sealed class MultiplayerSettings
 {
     /// <summary>
-    /// Suspend offline factions and protect their characters and buildings.
+    /// The server rules of the Host page's Server rules list (<see cref="ServerRules"/>), by the rule's <c>meitou.server.json</c> key
+    /// (<c>vendorRespawn</c>): <c>true</c> for a switch that is on, a number or a text as typed. A rule without an entry is the server's own.
+    /// </summary>
+    public Dictionary<string, string> Rules { get; set; } = [];
+
+    /// <summary>
+    /// Suspend offline factions and protect their characters and buildings. This and the six settings after it are how older files kept
+    /// these rules: read once into <see cref="Rules"/> when the window opens (<see cref="ServerRules.AdoptOlderSettings"/>).
     /// </summary>
     public bool FreezeOffline { get; set; }
 

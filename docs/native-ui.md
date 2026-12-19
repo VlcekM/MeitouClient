@@ -40,6 +40,14 @@ their own; the screen-space contact shadows, in the Shadows group, have no row w
 
 A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR output, texture quality, the water grid and its wave resolution) carries a tag beside its name: "Needs restart", and a filled "Restart to apply" once its value is no longer the one the game started with. The Display page folds the upscaler's and the HDR output's settings under their rows, as the Graphics features, and the Advanced page folds a slider per skill under Squad XP. An optional effect's switch is Off | On.
 
+Overridden by host (`HostRuledRows`): while the game plays on a server (a joined one, or the server its own Host page started), the rows that set
+the world are greyed and tagged "Overridden by host", and a page's all switch leaves them alone: the world is the server's, made from the host's
+settings when the server started, and no client's settings reach it. They are the Gameplay page's rows, the simulation's fixes and changes on
+Fixes and Advanced, the offscreen world, the body rates, the faction limits, Loot into backpack and luckyren Mode. A switch the world rules carry
+(`WorldRules`, docs/replication.md "Server rules") shows the server's side; the other rows keep showing the player's own value, which no client
+is told the server's of. The camera leash (forced unless the server frees it or the player is an admin, `ClientSession.LeashForced`) and a
+dedicated server's building move limit carry the same tag, shown on.
+
 Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSpeedLabels`, `InspectorDock`'s bar style/decorations, or `SquadDock`'s layout/edges) go next to that widget in HUD Edit Mode (`MeitouDockOption`, [meitou-ui](meitou-ui.md)), not in Settings -> Interface.
 
 Graphics (`LookPresets`, `QualityTiers`, `FeatureGrouping`; `--settings-showcase` with `--screenshot` captures it) has two

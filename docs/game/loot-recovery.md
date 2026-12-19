@@ -39,7 +39,7 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
 
 ## Learn in place
 
-A multiplayer server rule, off by default (`--learn-in-place`, `learnInPlace` under `multiplayer` in `meitou.user.json`;
+A multiplayer server rule, off by default (`--learn-in-place`, `learnInPlace` under `multiplayer.rules` in `meitou.user.json`, a clans rule;
 [server rules](../replication.md#server-rules)), replicated in `WorldRules.LearnInPlace`.
 
 - **Reading.** A right click on a blueprint or a map item in any window (own inventory, the open loot, an open container, a machine's storage of

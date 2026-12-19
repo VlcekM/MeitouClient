@@ -87,9 +87,24 @@ sealed class HostMenuWindow(PlayerInterface player)
     internal PlayerMode Mode => player.Session.CurrentSnapshot.Viewer.Mode;
 
     /// <summary>
+    /// Why the Co-op choice is off in a clans world (English; translated where shown).
+    /// </summary>
+    internal static readonly string ClansStayText = Loc.Mark("A clans game cannot go back to co-op.");
+
+    /// <summary>
+    /// Whether the mode switch offers <paramref name="mode"/>: the mode played, or one the world may change to (<see cref="PlayerModes.MayBecome"/>).
+    /// </summary>
+    internal bool MayChoose(PlayerMode mode) => Mode.MayBecome(mode);
+
+    /// <summary>
     /// Whether the shown world plays with mutual war (docs/simulation.md "Mutual war").
     /// </summary>
     internal bool MutualWar => player.Session.CurrentSnapshot.Rules.MutualWar;
+
+    /// <summary>
+    /// Whether the mutual war switch is live: only between clans (<see cref="ServerRules"/>).
+    /// </summary>
+    internal bool MutualWarOffered => Mode == PlayerMode.FreeClans;
 
     /// <summary>
     /// The text of the save name box.
@@ -165,17 +180,15 @@ sealed class HostMenuWindow(PlayerInterface player)
     {
         b.Text["ModeCoop"] = FrontendScreens.UpperCaption("Co-op");
         b.Text["ModeClans"] = FrontendScreens.UpperCaption("Clans");
-        var mode = player.Session.CurrentSnapshot.Viewer.Mode;
-        foreach (string name in new[] { "ModeCoop", "ModeClans" })
+        foreach (var (name, mode) in new[] { ("ModeCoop", PlayerMode.SharedCoop), ("ModeClans", PlayerMode.FreeClans) })
         {
-            b.Disabled.Remove(name);
-            b.Actions[name] = name;
-            bool on = name == "ModeClans" ? mode == PlayerMode.FreeClans : mode == PlayerMode.SharedCoop;
-            b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = on ? "true" : "false" };
+            if (MayChoose(mode)) Enable(b, name);
+            b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = Mode == mode ? "true" : "false" };
         }
 
+        // Mutual war is between clans: co-op has one faction, so its switch waits for the clans mode.
         b.Text["MutualWarButton"] = FrontendScreens.UpperCaption("Mutual war");
-        Enable(b, "MutualWarButton");
+        if (MutualWarOffered) Enable(b, "MutualWarButton");
         b.Properties["MutualWarButton"] = new Dictionary<string, string> { ["StateSelected"] = MutualWar ? "true" : "false" };
     }
 
@@ -264,6 +277,7 @@ sealed class HostMenuWindow(PlayerInterface player)
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
         HostResult.NoSuchSave => Loc.Tr("There is no such save."),
         HostResult.Busy => Loc.Tr("The server is busy saving or loading."),
+        HostResult.ModeKept => Loc.Tr(ClansStayText),
         _ => Loc.Tr("That name cannot be used."),
     };
 

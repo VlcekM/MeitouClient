@@ -79,6 +79,11 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>).
     /// </summary>
     public int CoopMaxSquads { get; init; } = Simulation.ServerScaling.DefaultCoopMaxSquads;
+
+    /// <summary>
+    /// More server options, as the command line takes them: the Server rules list's (<see cref="ServerRules.Arguments"/>).
+    /// </summary>
+    public IReadOnlyList<string> RuleArguments { get; init; } = [];
 }
 
 /// <summary>
@@ -262,6 +267,7 @@ sealed class HostLauncher
         if (request.InteractionTime != 1)
             args.AddRange(["--interaction-time", request.InteractionTime.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (!string.IsNullOrWhiteSpace(request.Motd)) args.AddRange(["--motd", request.Motd]);
+        args.AddRange(request.RuleArguments);
 
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);
         else args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);

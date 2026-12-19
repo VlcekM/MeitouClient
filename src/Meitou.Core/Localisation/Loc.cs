@@ -65,6 +65,12 @@ public static class Loc
     public static string Tr(string english) => Shown(english, "", Translated(english));
 
     /// <summary>
+    /// <paramref name="english"/> itself, marked as a Meitou text: the build checks its translations as it does those of <see cref="Tr(string)"/>
+    /// (docs/formats/localisation.md). For a text kept in a table and translated where it is shown.
+    /// </summary>
+    public static string Mark(string english) => english;
+
+    /// <summary>
     /// <paramref name="english"/> in the active language, before the mods' text sources.
     /// </summary>
     static string Translated(string english) => !Translating ? english : s_catalog.Find(english) ?? s_meitou.Find(english) ?? english;

@@ -122,10 +122,15 @@ static class MultiplayerLayouts
     #region Windows
 
     /// <summary>
-    /// The Multiplayer window: two pages (Host and Join) of one panel, their widgets at the same places and hidden by the page.
+    /// The Multiplayer window: three pages (Host, Server rules and Join) of one panel, their widgets at the same places and hidden by the page.
+    /// The rules page (<see cref="ServerRulesPage"/>) is the list over the selected rule's hint and its switch or box.
     /// </summary>
     public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.44, 0.78, string.Concat(
-        Button("HostTabButton", 0.04, 0.085, 0.44, 0.06), Button("JoinTabButton", 0.52, 0.085, 0.44, 0.06),
+        Button("HostTabButton", 0.04, 0.085, 0.29, 0.06), Button("RulesTabButton", 0.355, 0.085, 0.29, 0.06),
+        Button("JoinTabButton", 0.67, 0.085, 0.29, 0.06),
+        List(ServerRulesPage.ListName, 0.04, 0.16, 0.92, 0.39), Label(ServerRulesPage.HintLabel, 0.04, 0.555, 0.92, 0.1, "Left Top"),
+        Button(ServerRulesPage.SwitchButton, 0.04, 0.665, 0.2, 0.055),
+        Label(ServerRulesPage.ValueLabel, 0.04, 0.665, 0.3, 0.05), Edit(ServerRulesPage.ValueBox, 0.36, 0.663, 0.6, 0.052, 4000),
         Label("lbSaves", 0.04, 0.16, 0.92, 0.04), List("HostSaves", 0.04, 0.2, 0.92, 0.27),
         Label("lbStart", 0.04, 0.49, 0.2, 0.05), Button("StartPrev", 0.26, 0.49, 0.08, 0.05), Label("StartName", 0.35, 0.49, 0.3, 0.05, "Center"),
         Button("StartNext", 0.66, 0.49, 0.08, 0.05),

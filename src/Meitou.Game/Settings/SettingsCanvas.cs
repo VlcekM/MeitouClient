@@ -597,19 +597,21 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The entry's restart tag at the name column's right end (filled once a restart is due); the width it takes, 0 without one.
+    /// The entry's tag (a restart due, a row the server decides) at the name column's right end, as wide as its text needs (filled once a
+    /// restart is due); the width it takes, 0 without one.
     /// </summary>
     float DrawTag(SettingsMenu.Entry entry, float y)
     {
         if (entry.Tag is not { } tag) return 0;
 
-        var plate = C(CardPadX + LabelColumnWidth - TagWidth, y + 3, TagWidth, 16);
+        float width = Math.Max(TagWidth, MathF.Ceiling(TextWidth(Loc.Tr(tag), 12)) + 16);
+        var plate = C(CardPadX + LabelColumnWidth - width, y + 3, width, 16);
         Rect(plate, entry.TagHot ? Brass : Brass with { W = 0.16f }, menu.Viewport);
         if (!entry.TagHot) Rect(plate with { Height = menu.Scale }, Brass with { W = 0.5f }, menu.Viewport);
 
         Text(tag, plate, 12, entry.TagHot ? new Vector4(0.08f, 0.07f, 0.05f, 1) : Brass, "HCenter VCenter", menu.Viewport);
 
-        return TagWidth + 6;
+        return width + 6;
     }
 
     /// <summary>

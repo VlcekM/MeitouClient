@@ -10989,3 +10989,213 @@ msgstr "Se retiró la invitación de {1} a la coalición {2}."
 
 msgid "{1} withdrew the invitation to coalition {2}."
 msgstr "{1} retiró la invitación a la coalición {2}."
+
+msgid "Clans only"
+msgstr "Solo Clanes"
+
+msgid "Shown to every player who joins."
+msgstr "Se muestra a cada jugador que se une."
+
+msgid "Free camera"
+msgstr "Cámara libre"
+
+msgid "Every player's camera may leave their own characters. Off, only an admin's may."
+msgstr "La cámara de cada jugador puede alejarse de sus propios personajes. Desactivado, solo la de un administrador."
+
+msgid "Lock picking time"
+msgstr "Tiempo de forzar cerraduras"
+
+msgid "How long picking and cutting locks take, as a multiple of the game's time."
+msgstr "Cuánto se tarda en forzar y cortar cerraduras, como múltiplo del tiempo del juego."
+
+msgid "Bed healing"
+msgstr "Curación en cama"
+
+msgid "What a bed's healing bonus is multiplied by (the game: 1)."
+msgstr "Por cuánto se multiplica la bonificación de curación de una cama (el juego: 1)."
+
+msgid "Bedroll healing"
+msgstr "Curación en saco de dormir"
+
+msgid "What a bedroll's healing bonus is multiplied by (the game: 1)."
+msgstr "Por cuánto se multiplica la bonificación de curación de un saco de dormir (el juego: 1)."
+
+msgid "Vendor respawn"
+msgstr "Reaparición de vendedores"
+
+msgid "A town shop whose vendor is dead, caged or carried off for a game day gets a new one."
+msgstr "Una tienda de ciudad cuyo vendedor lleva un día de juego muerto, enjaulado o secuestrado recibe uno nuevo."
+
+msgid "Daily restock"
+msgstr "Reposición diaria"
+
+msgid "A trader restocks 24 game hours after the first trade since its last restock."
+msgstr "Un comerciante repone existencias 24 horas de juego después del primer intercambio desde su última reposición."
+
+msgid "Boss respawn"
+msgstr "Reaparición de jefes"
+
+msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
+msgstr "Un personaje único que lleva muerto o preso estas horas de juego vuelve a crearse (0: nunca)."
+
+msgid "Nest respawn"
+msgstr "Reaparición de nidos"
+
+msgid "A wiped-out nest stands again after this many game hours (0: never)."
+msgstr "Un nido aniquilado vuelve a levantarse tras estas horas de juego (0: nunca)."
+
+msgid "Loot respawn"
+msgstr "Reaparición de botín"
+
+msgid "Camp loot is laid again and town containers are refilled after this many game hours (0: never)."
+msgstr "El botín de los campamentos se vuelve a colocar y los contenedores de las ciudades se rellenan tras estas horas de juego (0: nunca)."
+
+msgid "Unique item respawn"
+msgstr "Reaparición de objetos únicos"
+
+msgid "A town's artifacts and special items are put back after this many game hours (0: never)."
+msgstr "Los artefactos y objetos especiales de una ciudad se devuelven a su sitio tras estas horas de juego (0: nunca)."
+
+msgid "Blueprint recovery"
+msgstr "Recuperación de planos"
+
+msgid "A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never)."
+msgstr "Un plano irrepetible cuya última copia fue destruida vuelve tras estos días de juego, de 1 a 60 (0: nunca)."
+
+msgid "No town takeovers"
+msgstr "Sin tomas de ciudades"
+
+msgid "No town changes hands or falls, whatever happens to its leaders."
+msgstr "Ninguna ciudad cambia de manos ni cae, pase lo que pase con sus líderes."
+
+msgid "Release idle 1x votes"
+msgstr "Retirar votos 1x inactivos"
+
+msgid "A player's vote for 1x speed is withdrawn after 30 seconds out of combat."
+msgstr "El voto de un jugador por la velocidad 1x se retira tras 30 segundos fuera de combate."
+
+msgid "No voice chat"
+msgstr "Sin chat de voz"
+
+msgid "Turns proximity voice chat off."
+msgstr "Desactiva el chat de voz por proximidad."
+
+msgid "Voice range"
+msgstr "Alcance de voz"
+
+msgid "How far voice chat carries, in world units; empty: as far as Local chat."
+msgstr "Hasta dónde llega el chat de voz, en unidades del mundo; vacío: tanto como el chat Local."
+
+msgid "No Meitou chat highlight"
+msgstr "Sin resaltado Meitou en el chat"
+
+msgid "Players carrying a Meitou weapon are not marked in chat."
+msgstr "Los jugadores que llevan un arma Meitou no se marcan en el chat."
+
+msgid "No feedback saves"
+msgstr "Sin partidas en los comentarios"
+
+msgid "A player's feedback report never carries this game's save."
+msgstr "El informe de comentarios de un jugador nunca incluye la partida guardada de este juego."
+
+msgid "Freeze offline clans"
+msgstr "Congelar clanes desconectados"
+
+msgid "A clan with no player online is suspended, its characters and buildings protected."
+msgstr "Un clan sin jugadores conectados queda suspendido, con sus personajes y edificios protegidos."
+
+msgid "No raids on offline clans"
+msgstr "Sin asaltos a clanes desconectados"
+
+msgid "Hostile raids do not target a clan with no player online."
+msgstr "Los asaltos hostiles no van contra un clan sin jugadores conectados."
+
+msgid "Offline cages open"
+msgstr "Jaulas abiertas sin conexión"
+
+msgid "An offline clan's locked cages do not hold other players' characters."
+msgstr "Las jaulas cerradas de un clan desconectado no retienen a los personajes de otros jugadores."
+
+msgid "The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none."
+msgstr "Los grupos de biomas donde los clanes luchan sin guerra, separados por comas; vacío: Bast, off: ninguno."
+
+msgid "Open war reinforcements"
+msgstr "Refuerzos de guerra abiertos"
+
+msgid "A clan joins a war under way with only its own side's war leader approving."
+msgstr "Un clan se une a una guerra en curso con solo la aprobación del líder de guerra de su bando."
+
+msgid "Coalition size"
+msgstr "Tamaño de coalición"
+
+msgid "The most clans in one coalition (0: no limit)."
+msgstr "El máximo de clanes en una coalición (0: sin límite)."
+
+msgid "Boss loot claim"
+msgstr "Derecho al botín del jefe"
+
+msgid "The seconds a boss's body is left to the side that dealt most of its damage (0: off)."
+msgstr "Los segundos que el cuerpo de un jefe queda reservado al bando que le hizo la mayor parte del daño (0: desactivado)."
+
+msgid "Trader money per clan"
+msgstr "Dinero de comerciantes por clan"
+
+msgid "Each clan trades with its own share of a trader's money."
+msgstr "Cada clan comercia con su propia parte del dinero de un comerciante."
+
+msgid "No landlords"
+msgstr "Sin caseros"
+
+msgid "Houses in outposts are not sold or rented out, and none is reclaimed."
+msgstr "Las casas de los puestos de avanzada no se venden ni se alquilan, y ninguna se expropia."
+
+msgid "Reclaim notice"
+msgstr "Aviso de expropiación"
+
+msgid "The game hours of notice before a house is reclaimed or a tenant has to leave."
+msgstr "Las horas de juego de aviso antes de que se expropie una casa o un inquilino tenga que irse."
+
+msgid "Houses per town"
+msgstr "Casas por ciudad"
+
+msgid "The most houses one clan may own or rent in a town (0: no limit)."
+msgstr "El máximo de casas que un clan puede poseer o alquilar en una ciudad (0: sin límite)."
+
+msgid "No player shops"
+msgstr "Sin tiendas de jugadores"
+
+msgid "Turns off buying from other players' shop counters and their orders."
+msgstr "Desactiva la compra en los mostradores de otros jugadores y sus pedidos."
+
+msgid "Hidden gear hides for all"
+msgstr "El equipo oculto se oculta para todos"
+
+msgid "A hidden equipment slot is hidden for the other players too."
+msgstr "Una ranura de equipo oculta también queda oculta para los demás jugadores."
+
+msgid "Local chat range"
+msgstr "Alcance del chat Local"
+
+msgid "How far a Local chat message carries, in world units."
+msgstr "Hasta dónde llega un mensaje del chat Local, en unidades del mundo."
+
+msgid "Learn in place"
+msgstr "Aprender en el sitio"
+
+msgid "Blueprints and maps are read where they lie and stay there for the next clan."
+msgstr "Los planos y mapas se leen donde están y se quedan allí para el siguiente clan."
+
+msgid "A clans game cannot go back to co-op."
+msgstr "Una partida de Clanes no puede volver a Cooperativo."
+
+msgid "Overridden by host"
+msgstr "Lo decide el anfitrión"
+
+msgid "Rule"
+msgstr "Regla"
+
+msgid "Value (default {1})"
+msgstr "Valor (por defecto {1})"
+
+msgid "{1} is a number from {2} to {3}."
+msgstr "{1} es un número de {2} a {3}."
