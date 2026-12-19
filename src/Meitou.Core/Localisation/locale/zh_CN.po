@@ -12078,5 +12078,44 @@ msgstr "{1} 的游戏"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "此服务器运行的版本与你的不同。请在“版本”页面选择它的版本后再加入。"
 
+msgid "Join IP"
+msgstr "通过 IP 加入"
+
+msgid "Favorites"
+msgstr "收藏"
+
+msgid "Favorite"
+msgstr "收藏"
+
+msgid "Pin server"
+msgstr "置顶服务器"
+
+msgid "Unpin server"
+msgstr "取消置顶"
+
+msgid "Remove favorite"
+msgstr "取消收藏"
+
+msgid "Last joined"
+msgstr "上次加入"
+
+msgid "Just now"
+msgstr "刚刚"
+
+msgid "{1}m ago"
+msgstr "{1}分钟前"
+
+msgid "{1}h ago"
+msgstr "{1}小时前"
+
+msgid "{1}d ago"
+msgstr "{1}天前"
+
+msgid "{1}mo ago"
+msgstr "{1}个月前"
+
+msgid "{1}y ago"
+msgstr "{1}年前"
+
 msgid "Can't build a house on another building."
 msgstr "不能在其他建筑上建造房屋。"

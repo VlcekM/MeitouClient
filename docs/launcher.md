@@ -576,12 +576,13 @@ within rounding, sound length matches), and the win-x64 publish contains libvpx 
 ## Servers
 
 The Servers page (`ServersPage.cs`) shows the public server list ([replication](replication.md#server-list)) gathered by the game's own
-worker (`Meitou.Online.ServerScan`): each server's name (its address as the tooltip), players, mode, mod count, version and ping, the
-servers of the version Play starts first, then by players. Search filters by name or address; *Hide full* and *Hide other versions* leave
-rows out; Refresh reads the list again. A version other than the one Play starts (a tag's leading `v` ignored) is in the warning colour with
-what to do; with no version installed nothing is marked. Join starts the played version with `+connect ip:<host>:<port>`, as a join link
-does. The launcher does not read mods, so a server with other mods is met by the game's own mod prompt
-([mod parity](replication.md#mod-parity)).
+worker (`Meitou.Online.ServerScan`): per-row pin and favorite toggles, each server's name (its address as the tooltip), players, mode,
+mod count, version, relative last-joined time and ping. Pinned servers stay at the top; clicking any column header sorts by that column
+(and flips direction on repeat click). Search filters by name or address; *Hide full*, *Hide other versions* and *Favorites* leave rows
+out; Refresh reads the list again. Pins, favorites and last-joined times are shared with the game in `meitou.user.json`. A version other
+than the one Play starts (a tag's leading `v` ignored) is in the warning colour with what to do; with no version installed nothing is
+marked. Join remembers the join time and starts the played version with `+connect ip:<host>:<port>`, as a join link does. The launcher
+does not read mods, so a server with other mods is met by the game's own mod prompt ([mod parity](replication.md#mod-parity)).
 
 ## Benchmark
 

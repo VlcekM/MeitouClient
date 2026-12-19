@@ -11273,5 +11273,44 @@ msgstr "Игра {1}"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Этот сервер работает на другой версии, чем у вас. Чтобы подключиться, выберите его версию на странице «Версии»."
 
+msgid "Join IP"
+msgstr "Войти по IP"
+
+msgid "Favorites"
+msgstr "Избранное"
+
+msgid "Favorite"
+msgstr "В избранное"
+
+msgid "Pin server"
+msgstr "Закрепить сервер"
+
+msgid "Unpin server"
+msgstr "Открепить сервер"
+
+msgid "Remove favorite"
+msgstr "Убрать из избранного"
+
+msgid "Last joined"
+msgstr "Последний вход"
+
+msgid "Just now"
+msgstr "Только что"
+
+msgid "{1}m ago"
+msgstr "{1} мин назад"
+
+msgid "{1}h ago"
+msgstr "{1} ч назад"
+
+msgid "{1}d ago"
+msgstr "{1} дн назад"
+
+msgid "{1}mo ago"
+msgstr "{1} мес назад"
+
+msgid "{1}y ago"
+msgstr "{1} г назад"
+
 msgid "Can't build a house on another building."
 msgstr "Нельзя строить дом на другом здании."

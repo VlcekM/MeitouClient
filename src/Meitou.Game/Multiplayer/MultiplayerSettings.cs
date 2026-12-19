@@ -63,7 +63,7 @@ public sealed class MultiplayerSettings
     /// <summary>
     /// How many recent servers are kept.
     /// </summary>
-    public const int MaxRecent = 10;
+    public const int MaxRecent = 50;
 
     /// <summary>
     /// The player's name, which is the id the server knows the player by (the same name takes the same seat again); empty: <c>player-</c> and the
@@ -165,6 +165,21 @@ public sealed class MultiplayerSettings
     public bool HideOtherBuilds { get; set; }
 
     /// <summary>
+    /// Whether the Join page shows only favorited servers.
+    /// </summary>
+    public bool FavoritesOnly { get; set; }
+
+    /// <summary>
+    /// Addresses (<c>host:port</c>) marked as favorites in the server browser.
+    /// </summary>
+    public List<string> Favorites { get; set; } = [];
+
+    /// <summary>
+    /// Addresses (<c>host:port</c>) pinned to the top of the server browser.
+    /// </summary>
+    public List<string> Pinned { get; set; } = [];
+
+    /// <summary>
     /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
     /// </summary>
     public bool DisclaimerAccepted { get; set; }
@@ -194,4 +209,36 @@ public sealed class MultiplayerSettings
         Recent.Insert(0, new RecentServer(address, DateTime.UtcNow));
         if (Recent.Count > MaxRecent) Recent.RemoveRange(MaxRecent, Recent.Count - MaxRecent);
     }
+
+    /// <summary>
+    /// Whether <paramref name="address"/> is marked as a favorite.
+    /// </summary>
+    public bool IsFavorite(string address) => Favorites.Any(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether <paramref name="address"/> is pinned to the top of the server browser.
+    /// </summary>
+    public bool IsPinned(string address) => Pinned.Any(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Toggles <paramref name="address"/> in <see cref="Favorites"/>.
+    /// </summary>
+    public void ToggleFavorite(string address)
+    {
+        if (Favorites.RemoveAll(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) == 0) Favorites.Add(address);
+    }
+
+    /// <summary>
+    /// Toggles <paramref name="address"/> in <see cref="Pinned"/>.
+    /// </summary>
+    public void TogglePinned(string address)
+    {
+        if (Pinned.RemoveAll(a => string.Equals(a, address, StringComparison.OrdinalIgnoreCase)) == 0) Pinned.Add(address);
+    }
+
+    /// <summary>
+    /// When <paramref name="address"/> was last joined (UTC), or null if never joined.
+    /// </summary>
+    public DateTime? LastJoinedUtc(string address) =>
+        Recent.FirstOrDefault(r => string.Equals(r.Address, address, StringComparison.OrdinalIgnoreCase))?.UsedUtc;
 }

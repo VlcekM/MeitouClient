@@ -6,6 +6,76 @@ using Meitou.Localisation;
 namespace Meitou.Online;
 
 /// <summary>
+/// Which column a server browser sorts by.
+/// </summary>
+public enum ServerSortColumn
+{
+    /// <summary>
+    /// The browser's default order: pinned, favorites, joinable, most players, lowest ping, name.
+    /// </summary>
+    Default,
+
+    /// <summary>
+    /// Server name.
+    /// </summary>
+    Name,
+
+    /// <summary>
+    /// Connected player count.
+    /// </summary>
+    Players,
+
+    /// <summary>
+    /// Game mode.
+    /// </summary>
+    Mode,
+
+    /// <summary>
+    /// Loaded mod count.
+    /// </summary>
+    Mods,
+
+    /// <summary>
+    /// Server build / version.
+    /// </summary>
+    Version,
+
+    /// <summary>
+    /// When the player last joined the server.
+    /// </summary>
+    LastJoined,
+
+    /// <summary>
+    /// Round-trip ping in milliseconds.
+    /// </summary>
+    Ping,
+}
+
+/// <summary>
+/// A server browser's active sort column and direction.
+/// </summary>
+/// <param name="Column">The sorted column (<see cref="ServerSortColumn.Default"/> for the default order).</param>
+/// <param name="Ascending">True for ascending order, false for descending.</param>
+public sealed record ServerSort(ServerSortColumn Column, bool Ascending)
+{
+    /// <summary>
+    /// The default sort order.
+    /// </summary>
+    public static readonly ServerSort None = new(ServerSortColumn.Default, false);
+
+    /// <summary>
+    /// Clicking <paramref name="column"/>: reverses direction when already active, otherwise switches to it with its natural default direction.
+    /// </summary>
+    public static ServerSort Toggle(ServerSort current, ServerSortColumn column)
+    {
+        if (current.Column == column) return new(column, !current.Ascending);
+
+        bool ascending = column is not (ServerSortColumn.Players or ServerSortColumn.LastJoined);
+        return new(column, ascending);
+    }
+}
+
+/// <summary>
 /// A server as a server browser shows it: its entry of the public list, what it said of itself last (the list's copy until it answered the
 /// browser's own question) and the round trip.
 /// </summary>
@@ -221,14 +291,55 @@ public sealed class ServerScan(HttpClient http)
     /// </summary>
     public static List<ScannedServer> Arrange(IReadOnlyList<ScannedServer> servers, string search, bool hideFull, bool hideOthers,
         Func<ScannedServer, bool> joinable) =>
-    [
-        .. servers
-            .Where(server => !(hideFull && server.IsFull) && !(hideOthers && !joinable(server)) && Matches(server, search))
-            .OrderByDescending(joinable)
-            .ThenByDescending(server => server.Info.Players)
-            .ThenBy(server => server.PingMs < 0 ? int.MaxValue : server.PingMs)
-            .ThenBy(server => server.Info.Name, StringComparer.OrdinalIgnoreCase),
-    ];
+        Arrange(servers, search, hideFull, hideOthers, joinable, favoritesOnly: false, _ => false, _ => false, _ => null, ServerSort.None);
+
+    /// <summary>
+    /// <paramref name="servers"/> as a browser's rows, filtered by search, fullness, build compatibility and favorites, with pinned servers kept
+    /// at the top and the rest ordered by <paramref name="sort"/> (or the default order when <see cref="ServerSortColumn.Default"/>).
+    /// </summary>
+    public static List<ScannedServer> Arrange(IReadOnlyList<ScannedServer> servers, string search, bool hideFull, bool hideOthers,
+        Func<ScannedServer, bool> joinable, bool favoritesOnly, Func<ScannedServer, bool> isPinned, Func<ScannedServer, bool> isFavorite,
+        Func<ScannedServer, DateTime?> lastJoinedUtc, ServerSort sort)
+    {
+        var filtered = servers.Where(server =>
+            !(hideFull && server.IsFull)
+            && !(hideOthers && !joinable(server))
+            && (!favoritesOnly || isFavorite(server))
+            && Matches(server, search));
+
+        var ordered = filtered.OrderByDescending(isPinned);
+        ordered = sort.Column switch
+        {
+            ServerSortColumn.Name => sort.Ascending
+                ? ordered.ThenBy(s => s.Info.Name, StringComparer.OrdinalIgnoreCase)
+                : ordered.ThenByDescending(s => s.Info.Name, StringComparer.OrdinalIgnoreCase),
+            ServerSortColumn.Players => sort.Ascending
+                ? ordered.ThenBy(s => s.Info.Players)
+                : ordered.ThenByDescending(s => s.Info.Players),
+            ServerSortColumn.Mode => sort.Ascending
+                ? ordered.ThenBy(s => s.Info.Mode, StringComparer.OrdinalIgnoreCase)
+                : ordered.ThenByDescending(s => s.Info.Mode, StringComparer.OrdinalIgnoreCase),
+            ServerSortColumn.Mods => sort.Ascending
+                ? ordered.ThenBy(s => s.Info.ModCount)
+                : ordered.ThenByDescending(s => s.Info.ModCount),
+            ServerSortColumn.Version => sort.Ascending
+                ? ordered.ThenBy(s => s.Info.Version, StringComparer.OrdinalIgnoreCase)
+                : ordered.ThenByDescending(s => s.Info.Version, StringComparer.OrdinalIgnoreCase),
+            ServerSortColumn.LastJoined => sort.Ascending
+                ? ordered.ThenByDescending(s => lastJoinedUtc(s).HasValue).ThenBy(s => lastJoinedUtc(s) ?? DateTime.MaxValue)
+                : ordered.ThenByDescending(s => lastJoinedUtc(s).HasValue).ThenByDescending(s => lastJoinedUtc(s) ?? DateTime.MinValue),
+            ServerSortColumn.Ping => sort.Ascending
+                ? ordered.ThenBy(s => s.PingMs < 0).ThenBy(s => s.PingMs)
+                : ordered.ThenBy(s => s.PingMs < 0).ThenByDescending(s => s.PingMs),
+            _ => ordered
+                .ThenByDescending(isFavorite)
+                .ThenByDescending(joinable)
+                .ThenByDescending(s => s.Info.Players)
+                .ThenBy(s => s.PingMs < 0 ? int.MaxValue : s.PingMs),
+        };
+
+        return [.. ordered.ThenBy(s => s.Info.Name, StringComparer.OrdinalIgnoreCase)];
+    }
 
     /// <summary>
     /// Whether <paramref name="server"/>'s name or address holds <paramref name="search"/> (any case); every server for an empty search.

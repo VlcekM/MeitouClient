@@ -11265,5 +11265,44 @@ msgstr "{1} のゲーム"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "このサーバーはあなたとは別のバージョンで動いています。参加するには「バージョン」ページでそのバージョンを選んでください。"
 
+msgid "Join IP"
+msgstr "IPで参加"
+
+msgid "Favorites"
+msgstr "お気に入り"
+
+msgid "Favorite"
+msgstr "お気に入り登録"
+
+msgid "Pin server"
+msgstr "サーバーをピン留め"
+
+msgid "Unpin server"
+msgstr "ピン留めを解除"
+
+msgid "Remove favorite"
+msgstr "お気に入りから削除"
+
+msgid "Last joined"
+msgstr "最終参加"
+
+msgid "Just now"
+msgstr "たった今"
+
+msgid "{1}m ago"
+msgstr "{1}分前"
+
+msgid "{1}h ago"
+msgstr "{1}時間前"
+
+msgid "{1}d ago"
+msgstr "{1}日前"
+
+msgid "{1}mo ago"
+msgstr "{1}か月前"
+
+msgid "{1}y ago"
+msgstr "{1}年前"
+
 msgid "Can't build a house on another building."
 msgstr "他の建物の上に家を建てることはできません。"

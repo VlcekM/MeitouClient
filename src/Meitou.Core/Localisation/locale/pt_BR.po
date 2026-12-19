@@ -11685,5 +11685,44 @@ msgstr "Jogo de {1}"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Este servidor usa uma versão diferente da sua. Escolha a versão dele na página Versões para entrar."
 
+msgid "Join IP"
+msgstr "Entrar por IP"
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Favorite"
+msgstr "Favorito"
+
+msgid "Pin server"
+msgstr "Fixar servidor"
+
+msgid "Unpin server"
+msgstr "Desafixar servidor"
+
+msgid "Remove favorite"
+msgstr "Remover favorito"
+
+msgid "Last joined"
+msgstr "Última entrada"
+
+msgid "Just now"
+msgstr "Agora mesmo"
+
+msgid "{1}m ago"
+msgstr "há {1}m"
+
+msgid "{1}h ago"
+msgstr "há {1}h"
+
+msgid "{1}d ago"
+msgstr "há {1}d"
+
+msgid "{1}mo ago"
+msgstr "há {1} mês(es)"
+
+msgid "{1}y ago"
+msgstr "há {1} ano(s)"
+
 msgid "Can't build a house on another building."
 msgstr "Não é possível construir uma casa sobre outro edifício."

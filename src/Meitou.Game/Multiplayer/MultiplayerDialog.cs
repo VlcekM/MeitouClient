@@ -14,32 +14,21 @@ namespace Meitou.Game.Multiplayer;
 enum MultiplayerPage
 {
     /// <summary>
-    /// The game to host and the server's own boxes.
-    /// </summary>
-    Host,
-
-    /// <summary>
-    /// The hosted server's rules (<see cref="ServerRulesPage"/>); Host starts the game from here too.
-    /// </summary>
-    Rules,
-
-    /// <summary>
-    /// The public servers (<see cref="ServerBrowserPage"/>); Join joins the selected one.
-    /// </summary>
-    Servers,
-
-    /// <summary>
-    /// The server to join, by its address.
+    /// The server browser (<see cref="ServerBrowserPage"/>) with Join IP; Join joins the selected server.
     /// </summary>
     Join,
+
+    /// <summary>
+    /// The game to host, the server's settings and the server rules (<see cref="ServerRulesPage"/>).
+    /// </summary>
+    Host,
 }
 
 /// <summary>
-/// The Multiplayer window of the title (docs/replication.md "Host and join"): a Host page (a save or a new game, the port, how the players share the
-/// world, the transport, whether it is listed publicly), a Server rules page (<see cref="ServerRulesPage"/>), a Servers page (the public server
-/// list, <see cref="ServerBrowserPage"/>) and a Join page (an address, an invite or a recent server), and the player's name on all. Host
-/// starts a server of this game's own executable (<see cref="HostLauncher"/>) and, once it listens, joins it in this game as its host; Join
-/// connects in this game (<see cref="Joins"/>), a Steam lobby too.
+/// The Multiplayer window of the title (docs/replication.md "Host and join"): a Join page (the public server list, <see cref="ServerBrowserPage"/>,
+/// and a Join IP prompt for direct addresses) and a Host page (a save or a new game, server settings and <see cref="ServerRulesPage"/>), with the
+/// player's name on both. Host starts a server of this game's own executable (<see cref="HostLauncher"/>) and, once it listens, joins it in this game
+/// as its host; Join connects in this game (<see cref="Joins"/>), a Steam lobby too.
 /// The Faithful UI shows it in the original's own widgets (<see cref="MultiplayerLayouts.Dialog"/>); the Meitou UI draws the same state and actions
 /// itself (<see cref="MeitouMultiplayerWindow"/>), its boxes' texts kept in the same screen.
 /// </summary>
@@ -53,10 +42,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal const string NewGameRow = ":new-game";
 
     /// <summary>
-    /// The edit boxes' widget names: the port, the admin password, the player's name, the address to join, the player limit, the character/squad
-    /// caps and the hosted server's name.
+    /// The edit boxes' widget names: the port, the admin password, the player's name, the player limit, the character/squad caps and the hosted
+    /// server's name.
     /// </summary>
-    internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", NameBox = "NameEdit", AddressBox = "AddressEdit",
+    internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", NameBox = "NameEdit",
         MaxPlayersBox = "MaxPlayersEdit", CharsPerPlayerBox = "CharsPerPlayerEdit", CoopFactionSizeBox = "CoopFactionSizeEdit",
         CoopSquadSizeBox = "CoopSquadSizeEdit", CoopMaxSquadsBox = "CoopMaxSquadsEdit", ServerNameBox = "ServerNameEdit";
 
@@ -66,7 +55,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal const string PublicButton = "PublicButton";
 
     /// <summary>
-    /// The widgets only the Host page shows, and only the Join page shows.
+    /// The widgets only the Host page shows.
     /// </summary>
     static readonly string[] HostWidgets =
     [
@@ -74,7 +63,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         "lbCharsPerPlayer", CharsPerPlayerBox, "lbCoopFactionSize", CoopFactionSizeBox, "lbCoopSquadSize", CoopSquadSizeBox,
         "lbCoopMaxSquads", CoopMaxSquadsBox, "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox, "lbMaxPlayers", MaxPlayersBox,
         PublicButton, "lbServerName", ServerNameBox,
-    ], JoinWidgets = ["lbAddress", AddressBox, "lbAddressHint", "lbRecent", "RecentList"];
+    ];
 
     /// <summary>
     /// The character/squad limit widgets shown only in Co-op mode, and only in Clans mode.
@@ -94,14 +83,13 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     static readonly (string Button, MultiplayerPage Page)[] Tabs =
     [
-        ("HostTabButton", MultiplayerPage.Host), ("RulesTabButton", MultiplayerPage.Rules), ("ServersTabButton", MultiplayerPage.Servers),
-        ("JoinTabButton", MultiplayerPage.Join),
+        ("JoinTabButton", MultiplayerPage.Join), ("HostTabButton", MultiplayerPage.Host),
     ];
 
     /// <summary>
-    /// The page shown.
+    /// The page shown (Join by default).
     /// </summary>
-    MultiplayerPage _page = MultiplayerPage.Host;
+    MultiplayerPage _page = MultiplayerPage.Join;
 
     /// <summary>
     /// The Host page's selected row: <see cref="NewGameRow"/> or a save's folder.
@@ -154,9 +142,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal MultiplayerPage Page => _page;
 
     /// <summary>
-    /// Whether the window is about to host (the Host or the Server rules page) and not to join: what the action button does.
+    /// Whether the window is about to host and not to join: what the action button does.
     /// </summary>
-    internal bool Hosting => _page is MultiplayerPage.Host or MultiplayerPage.Rules;
+    internal bool Hosting => _page == MultiplayerPage.Host;
 
     /// <summary>
     /// The Server rules page.
@@ -230,10 +218,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
         SetText(CoopSquadSizeBox, NormalizedCap(Settings.CoopSquadSize, Simulation.ServerScaling.DefaultCoopMaxSquadSize).ToString(CultureInfo.InvariantCulture));
         SetText(CoopMaxSquadsBox, NormalizedCap(Settings.CoopMaxSquads, Simulation.ServerScaling.DefaultCoopMaxSquads).ToString(CultureInfo.InvariantCulture));
         SetText(NameBox, Settings.PlayerId);
-        SetText(AddressBox, Settings.Address);
         SetText(ServerNameBox, Settings.ServerName);
         ServerRules.AdoptOlderSettings(Settings);
         Rules.Open();
+        if (_page == MultiplayerPage.Join) Browser.Shown();
         player.UpdateMenuPause();
         PromptUsernameIfDefault();
     }
@@ -344,10 +332,15 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Step();
         BindCaptions(b);
         BindPages(b);
-        if (_page == MultiplayerPage.Host) BindHostPage(b);
-        else if (_page == MultiplayerPage.Rules) Rules.Bind(b);
-        else if (_page == MultiplayerPage.Servers) Browser.Bind(b);
-        else BindJoinPage(b);
+        if (_page == MultiplayerPage.Host)
+        {
+            BindHostPage(b);
+            Rules.Bind(b);
+        }
+        else
+        {
+            Browser.Bind(b);
+        }
 
         BindStatus(b);
         BindButtons(b);
@@ -359,16 +352,14 @@ sealed class MultiplayerDialog(PlayerInterface player)
     static void BindCaptions(UiBindings b)
     {
         b.Text["lbTitle"] = FrontendScreens.UpperCaption("Multiplayer");
-        b.Text["HostTabButton"] = FrontendScreens.UpperCaption("Host game");
-        b.Text["RulesTabButton"] = FrontendScreens.UpperCaption("Server rules");
-        b.Text["ServersTabButton"] = FrontendScreens.UpperCaption("Servers");
         b.Text["JoinTabButton"] = FrontendScreens.UpperCaption("Join game");
+        b.Text["HostTabButton"] = FrontendScreens.UpperCaption("Host game");
         b.Text["lbName"] = Loc.Tr("Your name");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Cancel");
     }
 
     /// <summary>
-    /// The tab buttons (the page's is down) and the widgets of the pages that are not shown, hidden.
+    /// The tab buttons (the page's is down) and the widgets of the page that is not shown, hidden.
     /// </summary>
     void BindPages(UiBindings b)
     {
@@ -379,10 +370,13 @@ sealed class MultiplayerDialog(PlayerInterface player)
             Selected(b, tab, _page == page);
         }
 
-        if (_page != MultiplayerPage.Host) Hide(b, HostWidgets);
-        if (_page != MultiplayerPage.Rules) Hide(b, ServerRulesPage.Widgets);
-        if (_page != MultiplayerPage.Servers) Hide(b, ServerBrowserPage.Widgets);
-        if (_page != MultiplayerPage.Join) Hide(b, JoinWidgets);
+        if (_page != MultiplayerPage.Host)
+        {
+            Hide(b, HostWidgets);
+            Hide(b, ServerRulesPage.Widgets);
+        }
+
+        if (_page != MultiplayerPage.Join) Hide(b, ServerBrowserPage.Widgets);
     }
 
     /// <summary>
@@ -525,26 +519,6 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// The Join page: the address (with what it takes) and the recent servers.
-    /// </summary>
-    void BindJoinPage(UiBindings b)
-    {
-        b.Text["lbAddress"] = Loc.Tr("Server address");
-        b.Text["lbAddressHint"] = Loc.Tr("An address (host:port), an invite link or a +connect text.");
-        b.Text["lbRecent"] = Loc.Tr("Recent servers");
-        float scale = player.UiScale;
-        b.Columns["RecentList"] = [new(Loc.Tr("Address"), 170 * scale, MyGuiResizingPolicy.Fill), new(Loc.Tr("Joined"), 180 * scale)];
-        b.Sorts["RecentList"] = (1, false);
-        b.Lists["RecentList"] =
-        [
-            .. Settings.Recent.Select(r => new UiListItem(r.Address, r.Address,
-                [r.Address, r.UsedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)],
-                [r.Address.ToLowerInvariant(), r.UsedUtc.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)])),
-        ];
-        b.SelectedItems["RecentList"] = -1;
-    }
-
-    /// <summary>
     /// The status line (<see cref="Status"/>), an error in the bad colour.
     /// </summary>
     void BindStatus(UiBindings b)
@@ -600,17 +574,16 @@ sealed class MultiplayerDialog(PlayerInterface player)
     public void Action(MyGuiEvent e)
     {
         if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
-        if (_page == MultiplayerPage.Rules && Rules.Action(e)) return;
-        if (_page == MultiplayerPage.Servers && Browser.Action(e)) return;
+        if (_page == MultiplayerPage.Host && Rules.Action(e)) return;
+        if (_page == MultiplayerPage.Join && Browser.Action(e)) return;
 
         switch (e.Widget)
         {
             case "CancelButton": Close(); break;
-            case "HostTabButton" or "RulesTabButton" or "ServersTabButton" or "JoinTabButton":
+            case "JoinTabButton" or "HostTabButton":
                 ChoosePage(Tabs.First(t => t.Button == e.Widget).Page);
                 break;
             case "HostSaves" when e.Action == "select": Select(e.Text); break;
-            case "RecentList" when e.Action == "select": SetText(AddressBox, e.Text); break;
             case "StartPrev" or "StartNext": StepStart(e.Widget == "StartNext" ? 1 : -1); break;
             case "ModeCoop" or "ModeClans": Settings.Mode = e.Widget == "ModeClans" ? "clans" : "coop"; break;
             case "TransportButton": NextTransport(); break;
@@ -636,7 +609,18 @@ sealed class MultiplayerDialog(PlayerInterface player)
 
         _page = page;
         SetStatus("", false);
-        if (page == MultiplayerPage.Servers) Browser.Shown();
+        if (page == MultiplayerPage.Join) Browser.Shown();
+    }
+
+    /// <summary>
+    /// Opens the direct-connect prompt for entering a server address (<c>host:port</c>, invite link or <c>+connect</c> text).
+    /// </summary>
+    internal void OpenJoinIpPrompt()
+    {
+        if (Starting) return;
+
+        player.PromptText(TitleMenu.UpperTr("Join IP"), Loc.Tr("An address (host:port), an invite link or a +connect text."), "host:port",
+            Settings.Address, 512, JoinByAddress, TitleMenu.UpperTr("Join"), TitleMenu.UpperTr("Cancel"));
     }
 
     /// <summary>
@@ -710,20 +694,31 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Join: checks the boxes, remembers the server and connects to it in this game (<see cref="Joins"/>): the Servers page's selected server, or
-    /// the Join page's address.
+    /// Join: connects to the server selected in the browser.
     /// </summary>
     void StartJoining()
     {
-        if (!TakeName(out string name)) return;
-
-        bool browsing = _page == MultiplayerPage.Servers;
-        string typed = browsing ? Browser.SelectedAddress : Text(AddressBox);
-        if (browsing && typed.Length == 0)
+        string selected = Browser.SelectedAddress;
+        if (selected.Length == 0)
         {
             SetStatus(Loc.Tr("Select a server to join."), true);
             return;
         }
+
+        ConnectTo(selected, rememberAddress: false);
+    }
+
+    /// <summary>
+    /// Connects to <paramref name="typed"/> from the Join IP prompt.
+    /// </summary>
+    void JoinByAddress(string typed) => ConnectTo(typed, rememberAddress: true);
+
+    /// <summary>
+    /// Validates the player name and <paramref name="typed"/> address, remembers the server and connects in this game (<see cref="Joins"/>).
+    /// </summary>
+    void ConnectTo(string typed, bool rememberAddress)
+    {
+        if (!TakeName(out string name)) return;
 
         if (!JoinInput.TryParse(typed, out var request))
         {
@@ -731,7 +726,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             return;
         }
 
-        if (!browsing) Settings.Address = typed.Trim();
+        if (rememberAddress) Settings.Address = typed.Trim();
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
         if (Joins?.Start(request, name) == true) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
@@ -789,7 +784,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
 
         string min = rule.Min.ToString("0.##", CultureInfo.InvariantCulture), max = rule.Max.ToString("0.##", CultureInfo.InvariantCulture);
         Rules.Select(rule.Key);
-        _page = MultiplayerPage.Rules;
+        _page = MultiplayerPage.Host;
         SetStatus(Loc.Tr("{1} is a number from {2} to {3}.", Loc.Tr(rule.Caption), min, max), true);
         return false;
     }

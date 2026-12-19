@@ -11265,5 +11265,44 @@ msgstr "{1}의 게임"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "이 서버는 내 버전과 다른 버전으로 실행 중입니다. 참가하려면 버전 페이지에서 해당 버전을 선택하세요."
 
+msgid "Join IP"
+msgstr "IP로 참가"
+
+msgid "Favorites"
+msgstr "즐겨찾기"
+
+msgid "Favorite"
+msgstr "즐겨찾기 추가"
+
+msgid "Pin server"
+msgstr "서버 고정"
+
+msgid "Unpin server"
+msgstr "서버 고정 해제"
+
+msgid "Remove favorite"
+msgstr "즐겨찾기 제거"
+
+msgid "Last joined"
+msgstr "최근 참가"
+
+msgid "Just now"
+msgstr "방금 전"
+
+msgid "{1}m ago"
+msgstr "{1}분 전"
+
+msgid "{1}h ago"
+msgstr "{1}시간 전"
+
+msgid "{1}d ago"
+msgstr "{1}일 전"
+
+msgid "{1}mo ago"
+msgstr "{1}개월 전"
+
+msgid "{1}y ago"
+msgstr "{1}년 전"
+
 msgid "Can't build a house on another building."
 msgstr "다른 건물 위에는 집을 지을 수 없습니다."
