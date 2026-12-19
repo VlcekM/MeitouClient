@@ -1952,7 +1952,11 @@ Crossbow reload/steady aim, skill spread, bolt flight, ammo, obstruction and fri
 simulation state; `Schedule` advances bolts. Targets without medical bodies do not stop bolts. Bolts and the line of fire stop at the
 terrain heightmap and the buildings' collision triangles (the ragdolls' environment, `SolidHits`), not the walkable surfaces (a roof over
 the shooter counted as ground); bolts also at the foliage's own collision, as the original's flight mask holds it
-([flight collision](game/combat.md#shot-origin-and-flight-collision)). A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
+([flight collision](game/combat.md#shot-origin-and-flight-collision)). The segment is cut into 32-unit pieces and each piece tests the
+triangles of the cells it spans (Möller–Trumbore), the nearest crossing kept and of equal ones the first; on `RagdollGeometry`'s cells
+([ragdolls](#ragdolls), "Scene") it tests `Vector<float>.Count` triangles a step with the one-at-a-time test's float operations in its order (no
+fused multiply-add), taking the lanes' crossings in triangle order and a crossing at fraction 0 from the one-at-a-time test, so every answer is the
+scalar loop's. A building is there once its zone's collision has been read on a worker (about 0.1-0.2 s a zone, headless, Black Desert City),
 and a zone loads only after that, as in the original ([zone loading](game/game-loop.md#zone-loading-and-collision)), so the loaded zones'
 buildings are always there. Collision still being read (a zone not loaded) holds the line of fire's shot, and the closing ray, the melee alert
 line and the sight ray (`SightRay`) count it as blocked; a flying bolt passes it, as the original's flight ray meets only what its scene holds
@@ -2109,7 +2113,12 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   centre lies in, as features reach past a building's 600; outdoor bodies hit group 14, the features' group (**Verified**,
   [pathfinding](game/pathfinding.md#own-builder) "Map features"). **Observed** (`meitou-tools navmesh --ragdoll`): map
   features add 8,475 triangles to 21.19's 9,617 (Rebirth), 2,702 to 20.32's 12,926, 4,355 to 23.22's 19,844, 792 to 34.46, 304 to 18.39;
-  a zone gathers in 70..200 ms. A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll
+  a zone gathers in 70..200 ms. A gather (one zone, one kind: buildings, roofs, features, foliage, posts) files each triangle under every 32-unit
+  cell its plan bounds cover, in gathering order, as nine coordinate columns in one array of their exact size (`ZoneCells`), never changed once
+  filed. The asking threads (the tick thread, the simulation workers in the parallel phases, a replica's ragdolls) read the cells without a lock;
+  gathers run on thread-pool tasks (on the asking thread when `Synchronous`), one at a time, and eviction at the end of an ask on the asking thread.
+  A gather again or an eviction drops the zone's cells whole; a reader that already holds them reads them to the end.
+  A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll
   bodies collide with neither foliage group; a mod's own bodies take it with `StaticTiles.IncludeFoliage` (`IRagdollEnvironment.Foliage`,
   `ZoneGeometryGatherer.FoliageTriangles` and `CutterPosts`, each gathered per zone apart the first time it is asked for): the collision of foliage with a `collision`
   file (rocks, some trunks, walkable foliage; also what bolts test), each triangle in the zone of its centre, and for foliage with only a `navmesh cutter` (most

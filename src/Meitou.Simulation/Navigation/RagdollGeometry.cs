@@ -11,9 +11,10 @@ namespace Meitou.Simulation.Navigation;
 /// <summary>
 /// What ragdolls fall onto in the world: the terrain heightmap, and the collision of the buildings and map features
 /// (<see cref="ZoneGeometryGatherer.RagdollTriangles"/>), gathered per zone on a worker the first time the zone is asked to load (<see cref="ZoneRead"/>)
-/// or a ragdoll moves near it and kept in 32-unit cells (<see cref="RagdollPhysics"/>' tiles). Until a zone is gathered its buildings are reported
-/// not ready, and the tile asks again. A <see cref="Synchronous"/> geometry gathers on the asking thread instead, so what the world reads never
-/// depends on a worker's timing (docs/simulation.md "Threading": determinism runs use synchronous services).
+/// or a ragdoll moves near it and kept in 32-unit cells (<see cref="RagdollPhysics"/>' tiles) as coordinate columns (<see cref="ZoneCells"/>).
+/// Until a zone is gathered its buildings are reported not ready, and the tile asks again. A <see cref="Synchronous"/> geometry gathers on the
+/// asking thread instead, so what the world reads never depends on a worker's timing (docs/simulation.md "Threading": determinism runs use
+/// synchronous services).
 /// </summary>
 public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 {
@@ -69,12 +70,12 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// One cached zone gather and when it was last asked for (a tick of <see cref="_clock"/>), kept together so reads stay lock-free without a
     /// second dictionary write on every ask.
     /// </summary>
-    sealed class ZoneEntry(Task<Dictionary<(int, int), List<Vector3>>> task, long lastUsed)
+    sealed class ZoneEntry(Task<ZoneCells> task, long lastUsed)
     {
         /// <summary>
         /// The gather task; replaced under <see cref="_gatherLock"/> when a run-time building change gathers the zone again.
         /// </summary>
-        public Task<Dictionary<(int, int), List<Vector3>>> Task = task;
+        public Task<ZoneCells> Task = task;
         /// <summary>
         /// The <see cref="_clock"/> tick when this zone was last asked for.
         /// </summary>
@@ -90,6 +91,15 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// One gather at a time: the gatherer is not thread-safe.
     /// </summary>
     readonly object _gatherLock = new();
+    /// <summary>
+    /// The gatherer's output before it is filed into cells, kept between gathers (used under <see cref="_gatherLock"/>).
+    /// </summary>
+    readonly List<Vector3> _gathered = [];
+    /// <summary>
+    /// This thread's points behind <see cref="RunVisitor{TVisitor}"/>.
+    /// </summary>
+    [ThreadStatic]
+    static Vector3[]? s_points;
     /// <summary>
     /// Counts the asks; the newest has the highest number.
     /// </summary>
@@ -256,46 +266,111 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
-    /// Hands the visitor the gathered cells' own triangle lists, uncopied (<see cref="IRagdollEnvironment.VisitBuildings"/>): a gathered cell is
-    /// never changed, a gather again replaces the zone's cells whole.
+    /// Hands the visitor the gathered cells' triangles a cell at a time (<see cref="IRagdollEnvironment.VisitBuildings"/>), copied out of the cells'
+    /// columns into a list of the thread's: a gathered cell is never changed, a gather again replaces the zone's cells whole.
     /// </summary>
     public bool VisitBuildings<TVisitor>(Vector3 min, Vector3 max, bool roofs, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
-        Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
+        VisitRuns(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
 
     /// <summary>
-    /// Hands the visitor the gathered map-feature cells' own triangle lists, uncopied (<see cref="IRagdollEnvironment.VisitFeatures"/>).
+    /// Hands the visitor the gathered map-feature cells' triangles a cell at a time, copied (<see cref="IRagdollEnvironment.VisitFeatures"/>).
     /// </summary>
     public bool VisitFeatures<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
-        Collect(min, max, Kind.Features, ref visitor);
+        VisitRuns(min, max, Kind.Features, ref visitor);
 
     /// <summary>
-    /// Hands the visitor the gathered foliage-collision cells' own triangle lists, uncopied (<see cref="IRagdollEnvironment.VisitFoliage"/>).
+    /// Hands the visitor the gathered foliage-collision cells' triangles a cell at a time, copied (<see cref="IRagdollEnvironment.VisitFoliage"/>).
     /// </summary>
     public bool VisitFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
-        Collect(min, max, Kind.Foliage, ref visitor);
+        VisitRuns(min, max, Kind.Foliage, ref visitor);
 
     /// <summary>
-    /// Adds each run of triangles to a list (<see cref="Buildings"/>, <see cref="Roofs"/>, <see cref="Foliage"/>).
+    /// Hands the visitor the triangles of the buildings (<paramref name="roofs"/>: the roofs alone), then with <paramref name="features"/> the map
+    /// features' and with <paramref name="foliage"/> the foliage's, as the cells' own columns, uncopied (the line tests' path,
+    /// <see cref="Combat.SolidHits"/>); false while some of them are still being gathered.
     /// </summary>
-    readonly struct Appender(List<Vector3> triangles) : ITriangleVisitor
+    internal bool VisitColumns<TVisitor>(Vector3 min, Vector3 max, bool roofs, bool features, bool foliage, ref TVisitor visitor)
+        where TVisitor : struct, ITriangleColumnsVisitor
+    {
+        bool ready = Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
+        if (features) ready &= Collect(min, max, Kind.Features, ref visitor);
+        if (foliage) ready &= Collect(min, max, Kind.Foliage, ref visitor);
+
+        return ready;
+    }
+
+    /// <summary>
+    /// <see cref="Collect"/> for a visitor of points: each cell's columns copied into this thread's points first.
+    /// </summary>
+    bool VisitRuns<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
+    {
+        var runs = new RunVisitor<TVisitor>(visitor);
+        bool ready = Collect(min, max, kind, ref runs);
+        visitor = runs.Inner;
+
+        return ready;
+    }
+
+    /// <summary>
+    /// Hands a visitor of points (<see cref="ITriangleVisitor"/>) each run of columns as points, three a triangle, in this thread's
+    /// <see cref="s_points"/>.
+    /// </summary>
+    struct RunVisitor<TVisitor>(TVisitor inner) : ITriangleColumnsVisitor where TVisitor : struct, ITriangleVisitor
+    {
+        /// <summary>
+        /// The visitor handed the points, copied back to the caller's once the visit is done.
+        /// </summary>
+        public TVisitor Inner = inner;
+
+        /// <summary>
+        /// Copies the run into the thread's points and hands them on.
+        /// </summary>
+        public void Visit(in TriangleColumns run)
+        {
+            var points = Points(run.Count * 3);
+            run.CopyTo(points);
+            Inner.Visit(points);
+        }
+    }
+
+    /// <summary>
+    /// The first <paramref name="length"/> of this thread's points (<see cref="s_points"/>), grown when too short.
+    /// </summary>
+    static Span<Vector3> Points(int length)
+    {
+        if (s_points is null || s_points.Length < length)
+            s_points = new Vector3[Math.Max(length, 2 * (s_points?.Length ?? 0))];
+
+        return s_points.AsSpan(0, length);
+    }
+
+    /// <summary>
+    /// Adds each run of triangles to a list as points, three a triangle (<see cref="Buildings"/>, <see cref="Roofs"/>, <see cref="Foliage"/>).
+    /// </summary>
+    readonly struct Appender(List<Vector3> triangles) : ITriangleColumnsVisitor
     {
         /// <summary>
         /// Adds the run to the list.
         /// </summary>
-        public void Visit(ReadOnlySpan<Vector3> run) => triangles.AddRange(run);
+        public void Visit(in TriangleColumns run)
+        {
+            int at = triangles.Count;
+            CollectionsMarshal.SetCount(triangles, at + run.Count * 3);
+            run.CopyTo(CollectionsMarshal.AsSpan(triangles)[at..]);
+        }
     }
 
     /// <summary>
     /// Hands the visitor the gathered triangles of the cells between the corners, from every zone within <see cref="Reach"/> of them, starting a
     /// gather for a zone not asked for yet; false while one of those zones is still being gathered.
     /// </summary>
-    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
+    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
     {
         bool ready = true;
-        int cx0 = Cell(min.X);
-        int cx1 = Cell(max.X - 1e-3f);
-        int cz0 = Cell(min.Z);
-        int cz1 = Cell(max.Z - 1e-3f);
+        int cx0 = ZoneCells.Cell(min.X);
+        int cx1 = ZoneCells.Cell(max.X - 1e-3f);
+        int cz0 = ZoneCells.Cell(min.Z);
+        int cz1 = ZoneCells.Cell(max.Z - 1e-3f);
         var (first, last) = ZoneSpan(min, max);
         for (int zy = first.Y; zy <= last.Y; zy++)
         {
@@ -369,7 +444,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// <summary>
     /// The zone's gather, started on a worker (done here when <see cref="Synchronous"/>) when it was not asked for yet, and marked as just used.
     /// </summary>
-    Task<Dictionary<(int, int), List<Vector3>>> Ask(ZoneCoordinate zone, Kind kind)
+    Task<ZoneCells> Ask(ZoneCoordinate zone, Kind kind)
     {
         var key = (zone, kind);
         if (_zones.TryGetValue(key, out var hit))
@@ -399,65 +474,40 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// Hands the visitor the triangles of the cells in the box (cell columns <paramref name="cx0"/> to <paramref name="cx1"/>, rows
     /// <paramref name="cz0"/> to <paramref name="cz1"/>) from one gathered zone, a cell at a time.
     /// </summary>
-    static void VisitCells<TVisitor>(Dictionary<(int, int), List<Vector3>> cells, int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor)
-        where TVisitor : struct, ITriangleVisitor
+    static void VisitCells<TVisitor>(ZoneCells cells, int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor)
+        where TVisitor : struct, ITriangleColumnsVisitor
     {
         for (int x = cx0; x <= cx1; x++)
         {
             for (int z = cz0; z <= cz1; z++)
             {
-                if (cells.TryGetValue((x, z), out var cell)) visitor.Visit(CollectionsMarshal.AsSpan(cell));
+                if (cells.TryGetCell(x, z, out var run)) visitor.Visit(in run);
             }
         }
     }
 
     /// <summary>
-    /// The 32-unit cell (<see cref="RagdollSystem.TileSize"/>) of a world X or Z.
+    /// Gathers one zone's triangles of <paramref name="kind"/> and files each under every cell its plan bounds cover
+    /// (<see cref="ZoneCells.File"/>), in the list kept between gathers.
     /// </summary>
-    static int Cell(float v) => (int)MathF.Floor(v / RagdollSystem.TileSize);
-
-    /// <summary>
-    /// Gathers one zone's triangles of <paramref name="kind"/> and files each under every cell its plan bounds cover.
-    /// </summary>
-    Dictionary<(int, int), List<Vector3>> Gather(ZoneCoordinate zone, Kind kind)
+    ZoneCells Gather(ZoneCoordinate zone, Kind kind)
     {
-        var all = new List<Vector3>();
         lock (_gatherLock)
         {
+            _gathered.Clear();
             if (kind == Kind.Roofs)
-                _gatherer.RoofTriangles(zone, all);
+                _gatherer.RoofTriangles(zone, _gathered);
             else if (kind == Kind.Foliage)
-                _gatherer.FoliageTriangles(zone, all);
+                _gatherer.FoliageTriangles(zone, _gathered);
             else if (kind == Kind.CutterPosts)
-                _gatherer.CutterPosts(zone, all);
+                _gatherer.CutterPosts(zone, _gathered);
             else if (kind == Kind.Features)
-                _gatherer.FeatureTriangles(zone, all);
+                _gatherer.FeatureTriangles(zone, _gathered);
             else
-                _gatherer.RagdollTriangles(zone, all);
+                _gatherer.RagdollTriangles(zone, _gathered);
+
+            return ZoneCells.File(_gathered);
         }
-
-        var cells = new Dictionary<(int, int), List<Vector3>>();
-        for (int t = 0; t + 2 < all.Count; t += 3)
-        {
-            Vector3 a = all[t];
-            Vector3 b = all[t + 1];
-            Vector3 c = all[t + 2];
-            var lo = Vector3.Min(a, Vector3.Min(b, c));
-            var hi = Vector3.Max(a, Vector3.Max(b, c));
-            for (int x = Cell(lo.X); x <= Cell(hi.X); x++)
-            {
-                for (int z = Cell(lo.Z); z <= Cell(hi.Z); z++)
-                {
-                    if (!cells.TryGetValue((x, z), out var list)) cells[(x, z)] = list = [];
-
-                    list.Add(a);
-                    list.Add(b);
-                    list.Add(c);
-                }
-            }
-        }
-
-        return cells;
     }
 
     /// <summary>

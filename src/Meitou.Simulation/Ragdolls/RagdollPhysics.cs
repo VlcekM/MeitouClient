@@ -568,8 +568,8 @@ public interface IRagdollEnvironment
     bool Features(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
     /// <summary>
     /// Hands <paramref name="visitor"/> the triangles <see cref="Buildings"/> (<see cref="Roofs"/> for <paramref name="roofs"/>) would add, in the
-    /// same order, a run at a time; the same meaning of the result. An environment that keeps them hands its own runs without copying them (the line
-    /// tests' path, <see cref="Combat.SolidHits"/>); this default copies them into a list of the thread's. The visitor must not ask again.
+    /// same order, a run at a time; the same meaning of the result. This default copies them into a list of the thread's (the line tests,
+    /// <see cref="Combat.SolidHits"/>, read <see cref="Navigation.RagdollGeometry"/>'s cells in place instead). The visitor must not ask again.
     /// </summary>
     bool VisitBuildings<TVisitor>(Vector3 min, Vector3 max, bool roofs, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
     {
