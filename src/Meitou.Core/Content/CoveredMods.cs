@@ -22,8 +22,9 @@ public sealed record MatchedItem(ulong Id, long? Updated = null)
 public sealed record BuiltInMod(string? ModName, string? CodeId, string Setting, MatchedItem[] Items);
 
 /// <summary>
-/// An RE_Kenshi mod whose plugin does not run in Meitou, with an endorsed Steam Workshop port. The original is identified by its
-/// Workshop items or known <c>.mod</c> name. The port has a title, Workshop item, maintainer and an optional local <c>.mod</c> name.
+/// An RE_Kenshi mod whose plugin does not run in Meitou (or a mod an independent feature replaces), with an endorsed Steam Workshop port. The
+/// original is identified by its Workshop items or known <c>.mod</c> name. The port has a title, Workshop item, maintainer and an optional
+/// local <c>.mod</c> name.
 /// </summary>
 public sealed record EndorsedPort(string? ModName, MatchedItem[] Items, string Port, string? PortModName, ulong PortWorkshopId, string Maintainer);
 
@@ -403,7 +404,7 @@ public static class CoveredMods
     /// LEOPARD's "Skill Level Up Info (QoL)" (workshop 3829848328, matched against its 2026-11-21 update), with SavageBulldog's multiplayer port.
     /// </summary>
     static readonly EndorsedPort SkillLevelUpInfo = new(
-        "SkillLevelUpInfo", [new(3829848328, 1795297596)], "[MeitouClient] SkillLevelUpInfo Port", "MeitouSkillLevelUpInfoPort",
+        "SkillLevelUpInfo", [new(3829848328, 1795297596)], "[MeitouClient] Skill Level Up Info Port", "MeitouSkillLevelUpInfoPort",
         3857956556, "SavageBulldog");
 
     /// <summary>
