@@ -195,7 +195,8 @@ sealed class DebugMenu(GameHost host)
         ClearCorpses,
 
         /// <summary>
-        /// Switches "Hide player name": hides this admin seat's player name from overhead nametags and co-selector labels.
+        /// Switches "Hide player name": hides this admin seat's player name from overhead nametags and co-selector labels, and its clan's name
+        /// tags from other players.
         /// </summary>
         HideName,
 
@@ -1597,7 +1598,7 @@ sealed class DebugMenu(GameHost host)
             case DebugRow.HideName:
                 bool hideOn = Toggled(field, view.HideName);
                 host.Session.Enqueue(new DebugHideName(hideOn) { Tick = tick });
-                return hideOn ? "player name hidden from overhead tags" : "player name shown";
+                return hideOn ? "player name and your clan's name tags hidden from other players" : "player name shown";
             case DebugRow.ControlNpcs:
                 bool npcOn = Toggled(field, view.ControlNpcs);
                 host.Session.Enqueue(new DebugControlNpcs(npcOn) { Tick = tick });

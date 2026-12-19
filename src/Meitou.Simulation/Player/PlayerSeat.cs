@@ -67,7 +67,8 @@ public sealed class PlayerSeat
     public static string NameOf(string? playerName, int seat) => playerName ?? Loc.Tr("Player {1}", seat);
 
     /// <summary>
-    /// Admin cheat: hides this seat's player name from overhead nametags and co-selector labels (runtime-only, cleared on admin logout).
+    /// Admin cheat: hides this seat's player name from overhead nametags and co-selector labels, and its clan's name tags from other players
+    /// (runtime-only, cleared on admin logout).
     /// </summary>
     public bool HideName { get; set; }
 
