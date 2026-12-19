@@ -3,6 +3,10 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.28.1
+
+- Fixed Refresh staying disabled after a server scan. If the server directory stalls, you can retry after 15 seconds.
+
 ## v1.28.0
 
 ### Servers

@@ -5,6 +5,22 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.38.1
+
+### Multiplayer
+
+- Dedicated servers now replenish non-unique bar recruits after 24 in-game hours by default. Set `barRecruitRespawn` to 0 to disable it.
+- Search active wars by name or faction and pending war proposals by faction. The list now scrolls to fit the visible entries.
+
+### Gameplay and controls
+
+- Numpad camera shortcuts now work only in free camera mode, leaving those keys free for normal gameplay.
+- The debug menu's Clear corpses & limbs can now include player corpses for a single cleanup.
+
+### Performance
+
+- Engineers spend less time searching for materials when choosing between construction sites.
+
 ## v0.38.0
 
 ### Multiplayer
