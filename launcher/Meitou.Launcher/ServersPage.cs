@@ -210,15 +210,18 @@ public sealed class ServersPage : UserControl
 
         _headHost = new Border { Classes = { "table-head" }, Child = HeadGrid() };
         _rows = new StackPanel();
-        var table = new StackPanel { Children = { _headHost, _rows } };
-        var body = new StackPanel { Margin = new(0, 0, 12, 6), Spacing = 10 };
-        body.Children.Add(Tools());
-        body.Children.Add(new Border { Classes = { "table" }, Child = table });
+        DockPanel.SetDock(_headHost, Dock.Top);
+        var table = new DockPanel { Children = { _headHost, new ScrollViewer { Content = _rows } } };
+
+        var tools = Tools();
+        tools.Margin = new(0, 0, 12, 10);
+        DockPanel.SetDock(tools, Dock.Top);
 
         DockPanel.SetDock(headerBar, Dock.Top);
         var page = new DockPanel();
         page.Children.Add(headerBar);
-        page.Children.Add(new ScrollViewer { Classes = { "page" }, Content = body });
+        page.Children.Add(tools);
+        page.Children.Add(new Border { Classes = { "table" }, Margin = new(0, 0, 12, 6), Child = table });
         Content = page;
         ShowServers();
     }
