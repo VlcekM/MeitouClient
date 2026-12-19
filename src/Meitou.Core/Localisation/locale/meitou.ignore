@@ -1220,6 +1220,8 @@ URL:Meitou join link
 [MeitouClient] Cannibalism Port
 [MeitouClient] Nitoryu Port
 [MeitouClient] Sparring Port
+[MeitouClient] Lost Property Barrel
+[MeitouClient] Skill Level Up Info Port
 [MeitouClient] Execution
 [Meitou] Proving Grounds
 [Meitou] Sparring
@@ -1252,6 +1254,7 @@ walk upper
 world Y pos
 yyyy-MM-dd HH:mm
 Nitoryu
+Fixcrate
 Extra Inventory Sections Plugin
 Go Prone
 Guild Escort Contracts
