@@ -625,11 +625,12 @@ sealed class TooltipRuntime(PlayerInterface player)
 
     /// <summary>
     /// <see cref="HudTips"/>' user strings, made once: bound as they are to a widget without properties of its own (the bindings only read them). A
-    /// widget with a line of <see cref="HudTipLines"/> gets two rows, the original's text and that line in the body tone.
+    /// widget with a line of <see cref="HudTipLines"/> gets two rows, the original's text and that line in grey (the body tone is too faint on the
+    /// fixed tooltip's paper).
     /// </summary>
     static readonly (string Widget, Dictionary<string, string> Tip)[] HudTipProperties =
         [.. HudTips.Select(t => (t.Widget, HudTipLine(t.Widget) is { } line
-            ? UiTooltips.RowProperties([(t.Text, ""), (MainTag + line, "")], "fixed")
+            ? UiTooltips.RowProperties([(t.Text, ""), (GreyTag + line, "")], "fixed")
             : UiTooltips.TextProperties(t.Text, "fixed")))];
 
     /// <summary>
