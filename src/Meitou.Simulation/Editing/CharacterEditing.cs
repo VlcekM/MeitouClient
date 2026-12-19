@@ -1,7 +1,6 @@
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
-using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -135,22 +134,7 @@ public static class CharacterEditing
 
         if (!Admit(world, seat.Faction, data, edit, appearance, slot, look, proposedRace)) return;
 
-        // At creation, a race change rebuilds the body with fresh rolled stats, which would reset the
-        // custom start's stat levels (#2969). Keep the stats the kit set across the remake.
-        float[]? keptStats = null;
-        if (edit.Kind == EditKind.Creation && cold.Stats is { } oldStats)
-        {
-            keptStats = new float[StatsInfo.Count];
-            for (int i = 1; i < StatsInfo.Count; i++)
-                keptStats[i] = oldStats[(StatsEnumerated)i];
-        }
-
         Remake(world, data, edit.Character, slot, cold, appearance, proposedRace);
-
-        if (keptStats is not null && cold.Stats is { } stats)
-            for (int i = 1; i < StatsInfo.Count; i++)
-                stats[(StatsEnumerated)i] = keptStats[i];
-
         FinishEdit(world, data, seat, cold, slot, edit);
     }
 
@@ -269,10 +253,12 @@ public static class CharacterEditing
         var look = cold.Appearance!;
         var record = data.Appearances?.Sanitize(appearance, proposedRace) ?? CharacterDraft.Copy(appearance);
 
-        // A new race at creation: a body of that race (its stats, fresh parts with the old body's limbs kept on them), its walk and footprint.
+        // A new race at creation: a body of that race (fresh parts with the old body's limbs kept on them), its walk and footprint. The stats are kept,
+        // not rolled again nor given the new race's multipliers, as the original's setRace leaves them (a custom start's levels too: #2969).
         if (proposedRace.StringId != look.Race.StringId)
         {
-            var (raceData, stats, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+            var (raceData, rolled, _) = data.Bodies.Create(proposedRace, data.Db.Find(cold.RecordId), world.Seed, Rng.Key(id));
+            var stats = cold.Stats ?? rolled;
             var medical = MedicalState.Create(raceData, stats.Strength);
             if (!raceData.IsRobot && cold.Medical is { } previous) medical.Hunger = previous.Hunger;
 
