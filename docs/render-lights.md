@@ -123,8 +123,11 @@ The game has none: this is Meitou's. From KenshiNative's traced lamp shadows (ne
   at night and without the traced sun: capped by that, a lamp was a grass lamp only with the eye inside its reach, and its grass cast only in
   the movers' cells, cut along them (**Observed**, #2913: a new game's Hub at 22:00, a torch post among scrub, eye 280 units off: no grass
   shadow, then a strip of them round a character walking up; the eye 96 units off: all of them; with the grass's range, all of them from 280
-  units with or without the character). Its area carries two cell masks: the movers' shadow boxes (`Cover`, as for any lamp) and its whole reach; the classification asks
-  the movers' test only in the first and the grass's only in the second (asked over the whole reach the movers' cone test kept 2.5 times the
+  units with or without the character). A lamp further off casts no grass shadow at all: the rounds' rays see the grass only for a lamp within
+  that range (`LampShadowPass.SeesGrass` plans its cells, `lampGrass` in `lostAt` masks its rays, over `GrassLampReach`): with the grass in
+  its rays such a lamp cast it in its movers' cells alone, cut off along them (#2913). The full-screen trace (no tiles, and
+  Metal) keeps the grass in every lamp's rays as far as it is traced. A grass lamp's area carries two cell masks: the movers' shadow boxes
+  (`Cover`, as for any lamp) and its whole reach; the classification asks the movers' test only in the first and the grass's only in the second (asked over the whole reach the movers' cone test kept 2.5 times the
   cells: the cost was those cells, not the rays crossing grass). The grass's test is exact against a map of the traced blades: per 16-unit cell
   of a 512-cell window round the eye, the highest top of a traced card over it (the cards as expanded into their structures, so a blade cut by
   an interior mask is not there; a swaying patch's widened by twice its sway), and nine coarser levels of maxima; made again only when the traced

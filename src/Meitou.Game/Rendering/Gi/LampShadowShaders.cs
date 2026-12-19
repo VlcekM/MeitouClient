@@ -183,12 +183,15 @@ static class LampShadowShaders
         vec3 lampLift(vec3 from, vec3 target) { return lampHair ? from + normalize(target - from) * LAMP_HAIR_LIFT : from; }
         // The receiver is a plant (lampPlantOf): its rays pass all grass and foliage, whose cards would shadow each other and themselves.
         bool lampPlant = false;
+        // The lamp's rays see the grass; off (lostAt: a lamp past LampShadowPass.GrassLampReach of the eye beyond its reach), they pass it.
+        bool lampGrass = true;
         // The receiver's point (relative to the scene's origin), the plane it drew and a pixel's width there, for a character's rays.
         vec3 lampAt = vec3(0.0), lampSide = vec3(0.0, 1.0, 0.0);
         float lampPixel = 0.0;
         float lampBlocker(vec3 from, vec3 target, float reach, uint emitter)
         {
             uint mask = uint(uRayMask.x) & (lampPlant ? {{~(TracedSunShaders.Foliage | TracedSunShaders.SmallFoliage | TracedSunShaders.Grass) & 255}}u : 255u);
+            if (!lampGrass) mask &= {{~TracedSunShaders.Grass & 255}}u;
             float tMin = 0.0;
             if (lampBody)
             {
@@ -655,7 +658,7 @@ static class LampShadowShaders
             vec2 uNearPlanes;
             vec2 uTan;
             vec2 uFullSize;
-            vec2 uRayMask;      // x: the instances the rays see
+            vec2 uRayMask;      // x: the instances the rays see, y: how far from the eye beyond its reach a lamp's rays see the grass (LampShadowPass.GrassLampReach)
             vec4 uRect;         // x: where the kernel's list starts, y: where the round's map starts, zw: the pixel of each 2 x 2 the half-size rays take
             uvec4 uLay;         // x: the slices a round, y: the cells a screen, z: where the round's own rays' arguments are, w: where their list starts
         };
@@ -728,6 +731,9 @@ static class LampShadowShaders
                 vec3 toLp = lp.xyz - world;
                 if (dot(toLp, toLp) < lp.w * lp.w)
                 {
+                    // The grass only for a lamp near the eye, as LampShadowPass.SeesGrass plans its cells: a lamp further off casts no grass shadow at all,
+                    // not even in its movers' cells, where it was cut off along them (#2913).
+                    lampGrass = length(lp.xyz - uGiEye) < uRayMask.y + lp.w;
                     vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
                     vec3 diffuse = vec3(0.0), specular = vec3(0.0);
                     rankPlane = lampPlant ? n : lampPlane(px, world, n);
