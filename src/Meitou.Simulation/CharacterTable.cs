@@ -367,6 +367,34 @@ public sealed class CharacterCold
     public long LastSplice { get; set; }
 
     /// <summary>
+    /// Active road waypoints for the current walk (ending at <see cref="RoadGoal"/>), kept across zone-load repaths, hit restarts and provisional
+    /// continuations so a committed road trip follows its nodes. Not saved, not hashed.
+    /// </summary>
+    internal RoadWaypoint[]? RoadRoute { get; set; }
+
+    /// <summary>
+    /// Base index in <see cref="RoadRoute"/> that <see cref="RoadStopCursors"/> starts from (or the exact current road waypoint when
+    /// <see cref="RoadStopCursors"/> is null after a hit restart or older-answer arrival).
+    /// </summary>
+    internal int RoadIndex { get; set; }
+
+    /// <summary>
+    /// For each resolved prefix entry of <see cref="RoadRoute"/> starting at <see cref="RoadIndex"/>, the <see cref="Path"/> cursor where that
+    /// waypoint's exact navmesh leg ends.
+    /// </summary>
+    internal int[]? RoadStopCursors { get; set; }
+
+    /// <summary>
+    /// The goal <see cref="RoadRoute"/> belongs to; any goal change invalidates the road route.
+    /// </summary>
+    internal Vector2 RoadGoal { get; set; }
+
+    /// <summary>
+    /// Navmesh snapshot and door version on which exit-to-goal reachability was last proved for <see cref="RoadRoute"/>.
+    /// </summary>
+    internal RoadExitProof RoadExitChecked { get; set; }
+
+    /// <summary>
     /// The backing store of <see cref="IsPlayer"/>.
     /// </summary>
     bool _isPlayer;
@@ -605,9 +633,15 @@ public sealed class CharacterCold
     public WaterCost WaterTime { get; set; }
 
     /// <summary>
-    /// Its faction's FACTION <c>road preference</c> (0: none), with which a long trip takes the roads (<see cref="RoadNetwork.Route"/>).
+    /// Its faction's FACTION <c>road preference</c> (0: none), with which trips over 1000 take the roads (<see cref="RoadNetwork.Route"/>).
     /// </summary>
     public float RoadPreference { get; set; }
+
+    /// <summary>
+    /// The road preference applied to loaded path queries: <see cref="RoadPreference"/> for non-animals and player-owned animals, 0 for NPC animals
+    /// (<b>Verified</b>, <c>CharMovement::setDestination</c> <c>0x140661270</c>).
+    /// </summary>
+    internal float EffectiveRoadPreference => IsPlayer || (Animal is null && !Bodies.CharacterFacts.Animal(this)) ? RoadPreference : 0;
 
     /// <summary>
     /// The water state 0..3 (<see cref="Meitou.Simulation.Bodies.Speed.WaterState"/>) <see cref="MovementSystem"/> found at the character's position,

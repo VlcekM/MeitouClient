@@ -292,18 +292,37 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// As <see cref="FindPath(Vector3, Vector3, NavAgent?)"/>, from the nearest start polygon <paramref name="skipStart"/> does not rule out;
     /// <paramref name="start"/> is the one taken (Zone −1 when none was found).
     /// </summary>
-    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start)
+    public PathResult FindPath(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start) =>
+        TryFindCorridor(from, to, agent, skipStart, out start, out var corridor) == true && corridor is not null
+            ? new PathResult(Pull(corridor, agent))
+            : PathResult.NotFound;
+
+    /// <summary>
+    /// Whether a navmesh corridor exists from <paramref name="from"/> to <paramref name="to"/> for <paramref name="agent"/>, without string-pulling:
+    /// true when reachable, false when <paramref name="from"/> is on the mesh and no corridor reaches <paramref name="to"/>, null when
+    /// <paramref name="from"/> has no start polygon on the loaded mesh.
+    /// </summary>
+    internal bool? TryCanReach(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart = null) =>
+        TryFindCorridor(from, to, agent, skipStart, out _, out _);
+
+    /// <summary>
+    /// Shared corridor lookup behind <see cref="FindPath(Vector3, Vector3, NavAgent, Func{NavRef, bool}?, out NavRef)"/> and
+    /// <see cref="TryCanReach"/>: returns null when no start polygon exists, false when no corridor reaches <paramref name="to"/>, and true with
+    /// <paramref name="corridor"/> populated when reachable.
+    /// </summary>
+    bool? TryFindCorridor(Vector3 from, Vector3 to, NavAgent agent, Func<NavRef, bool>? skipStart, out NavRef start, out Corridor? corridor)
     {
+        corridor = null;
         if (!TryFindStart(from, out start, out var startPoint, skipStart))
         {
             start = new NavRef(-1, -1);
-            return PathResult.NotFound;
+            return null;
         }
         if (s_searchScratch is { } last) last.Exhaustive = false;
-        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return PathResult.NotFound;
-        var corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from));
-        if (corridor is null) return PathResult.NotFound;
-        return new PathResult(Pull(corridor, agent));
+        if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return false;
+
+        corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from));
+        return corridor is not null;
     }
 
     /// <summary>

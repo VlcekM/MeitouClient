@@ -14,6 +14,21 @@ public readonly record struct PathRequest(
     /// A client route proposal for the path worker to validate against the server's mesh.
     /// </summary>
     internal byte[]? Route { get; init; }
+
+    /// <summary>
+    /// Full road waypoints for a committed road route continuation (null for an ordinary search).
+    /// </summary>
+    internal RoadWaypoint[]? RoadWaypoints { get; init; }
+
+    /// <summary>
+    /// Start index in <see cref="RoadWaypoints"/> for the continuation.
+    /// </summary>
+    internal int RoadStartIndex { get; init; }
+
+    /// <summary>
+    /// Cached exit-reachability proof from the character's previous road answer so unchanged worlds skip re-checking the exit.
+    /// </summary>
+    internal RoadExitProof RoadExitChecked { get; init; }
 }
 
 /// <summary>
@@ -175,12 +190,19 @@ public sealed class PathService : IDisposable
         float roadPreference = 0) => Submit(character, owner, from, to, radius, water, roadPreference, null);
 
     /// <summary>
-    /// Queues a request with an optional route to check on the same worker that would search for the path.
+    /// Queues a request with an optional route to check or road waypoints to continue on the same worker that would search for the path.
     /// </summary>
-    internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference, byte[]? route)
+    internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference,
+        byte[]? route, RoadWaypoint[]? roadWaypoints = null, int roadStartIndex = 0, RoadExitProof roadExitChecked = default)
     {
         long id = Interlocked.Increment(ref _nextId);
-        var request = new PathRequest(id, character, from, to, radius, water, roadPreference) { Route = route };
+        var request = new PathRequest(id, character, from, to, radius, water, roadPreference)
+        {
+            Route = route,
+            RoadWaypoints = roadWaypoints,
+            RoadStartIndex = roadStartIndex,
+            RoadExitChecked = roadExitChecked,
+        };
 
         if (IsSynchronous)
         {
@@ -269,9 +291,18 @@ public sealed class PathService : IDisposable
     /// </summary>
     PathAnswer Answer(PathRequest r)
     {
+        if (r.RoadWaypoints is { } waypoints
+            && NavAdapter.ContinueRoad(_walkability, r.From, r.To, waypoints, r.RoadStartIndex, r.RoadExitChecked, r.Radius, r.Water,
+                r.RoadPreference) is { } roadPath)
+        {
+            return new(r.Id, r.Character, roadPath);
+        }
+
+        List<(Vector2 Point, float Width)>? roadVia = null;
+        bool roadsChecked = false;
         if (r.Route is { } route)
         {
-            if (ClientCorridor.Validate(_walkability, r, route) is { } validated)
+            if (ClientCorridor.Validate(_walkability, r, route, out roadVia, out roadsChecked) is { } validated)
             {
                 Interlocked.Increment(ref _routesAccepted);
                 return new(r.Id, r.Character, validated);
@@ -280,9 +311,16 @@ public sealed class PathService : IDisposable
             Interlocked.Increment(ref _routesRejected);
         }
 
-        bool agentQuery = r.Radius > 0 || r.Water.IsSet || r.RoadPreference > 0;
+        if (roadVia is not null
+            && NavAdapter.FindPathWithRoad(_walkability, r.From, r.To, r.Radius, r.Water, r.RoadPreference, roadVia) is { } fromRoad)
+        {
+            return new(r.Id, r.Character, fromRoad);
+        }
+
+        float roadPref = roadsChecked ? 0 : r.RoadPreference;
+        bool agentQuery = r.Radius > 0 || r.Water.IsSet || roadPref > 0;
         var path = agentQuery && _walkability is IAgentWalkability agent
-            ? agent.FindPath(r.From, r.To, r.Radius, r.Water, r.RoadPreference)
+            ? agent.FindPath(r.From, r.To, r.Radius, r.Water, roadPref)
             : _walkability.FindPath(r.From, r.To);
 
         return new(r.Id, r.Character, path);
