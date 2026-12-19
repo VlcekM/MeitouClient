@@ -876,6 +876,9 @@ msgstr "GPU、CPU、非表示のプロファイラー表示を切り替えます
 msgid "DLSS preset"
 msgstr "DLSS プリセット"
 
+msgid "FSR version"
+msgstr "FSR のバージョン"
+
 msgid "Damage floaters"
 msgstr "ダメージ表示"
 
@@ -3437,6 +3440,9 @@ msgstr "そのキーは予約されています。別のキーを選ぶか、Esc
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選びます。L と M は K より残像が少ない代わりに負荷が高くなります。"
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。"
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "プレイ中に右上に表示されるフィードバックボタン。オフでも、タイトル画面と Esc メニューには表示されます。"

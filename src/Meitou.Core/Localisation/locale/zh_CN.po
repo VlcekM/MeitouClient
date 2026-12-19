@@ -666,6 +666,9 @@ msgstr "分辨率重建之后对画面做锐化。"
 msgid "DLSS preset"
 msgstr "DLSS 预设"
 
+msgid "FSR version"
+msgstr "FSR 版本"
+
 msgid "Which DLSS model runs. Default picks one per render scale; L and M ghost less than K, L at the highest cost."
 msgstr "使用哪个 DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，其中 L 开销最大。"
 
@@ -4806,6 +4809,9 @@ msgstr "渲染分辨率占窗口像素的比例，在预设选择的超分辨率
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，开销更大。"
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "使用哪个 FSR。自动：能运行 FSR 4 的 AMD 显卡用 FSR 4，否则用 FSR 3.1。"
 
 msgid "How far away characters are drawn (the game's NPC View Range)."
 msgstr "角色被绘制的距离（游戏的 NPC 视野范围）。"

@@ -36,10 +36,12 @@ THE SOFTWARE.
 
 ## AMD FidelityFX SDK
 
-`src/Meitou.Game/Rendering/Upscalers/FsrUpscaler.cs` declares the FidelityFX API's type constants, flags and
-structures following the SDK's public headers (`ffx_api.h`, `ffx_api_types.h`, `ffx_upscale.h`, SDK v1.1.4). The
-FidelityFX library itself (`amd_fidelityfx_vk.dll`, or `libamd_fidelityfx_vk.so`) is not part of this repository; it is
-loaded at run time when the user provides it. The Linux `libamd_fidelityfx_vk.so` is an unofficial build of SDK 1.1.4
+`src/Meitou.Game/Rendering/Upscalers/FfxApi.cs` declares the FidelityFX API's type constants, flags and
+structures following the SDK's public headers (`ffx_api.h`, `ffx_api_types.h`, `ffx_upscale.h`, SDK v1.1.4), and FSR 4's
+version query, override and upscale version descriptors and Vulkan backend type following FSR SDK 2.4.0's (`ffx_api.h`,
+`ffx_api_vk.h`, `ffx_upscale.h`). The FidelityFX library itself (`amd_fidelityfx_vk.dll`, or `libamd_fidelityfx_vk.so`) and
+FSR 4's upscaler library are not part of this repository; they are loaded at run time when the user provides them. The
+Linux `libamd_fidelityfx_vk.so` is an unofficial build of SDK 1.1.4
 modified for Linux (built from AMD's MIT-licensed source at tag v1.1.4 with `tools/patches/fidelityfx-sdk-1.1.4-linux.patch` by
 `tools/scripts/build-ffx-linux.sh`), not provided by AMD; the licence text
 travels with it as `LICENSE-FidelityFX.txt`. The Linux release zip includes that build, the Windows zip AMD's signed prebuilt DLL;

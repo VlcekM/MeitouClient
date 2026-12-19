@@ -117,7 +117,7 @@ rows above its tabs:
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
   switches changed with the build) is applied at start. The menu, the launcher's preset row and the launcher benchmark apply the same tables,
   so a tier is one set of values everywhere; the benchmark only adds its own controls (window, anti-aliasing, no ray queries below Ultra).
-  What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options, the player's by hardware
+  What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options: DLSS preset, FSR version, SMAA quality, sharpness; the player's by hardware
   and taste; settings that follow the hardware; taste and content; the distances' Faithful / Meitou base; savings on at
   every tier; no-cost blood and GI/water knobs); sky, lighting and surface art settings belong to the look (`LookPresets.LookRoles`: Light, Sky, Colour, Water, Skin, Surfaces), and every other graphics setting is a tier row or the look's (`LauncherSchemaTests`). The game logs the result at start:
   `settings  preset <tier the settings sit at> (saved <name>); <technique choices>; <anti-aliasing, render scale>; GI on the device: yes|no`.

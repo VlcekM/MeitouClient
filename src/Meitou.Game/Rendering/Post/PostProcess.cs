@@ -1866,9 +1866,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     bool _historyValid, _warnedFallback;
     /// <summary>
-    /// The vendor upscalers that could not be made (not asked for again).
+    /// The vendor upscalers that could not be made or failed, not asked for again: FSR's by the FSR version chosen then, so choosing another
+    /// version tries FSR again (<see cref="UnavailableKey"/>).
     /// </summary>
-    readonly HashSet<UpscalerKind> _unavailable = [];
+    readonly HashSet<(UpscalerKind Kind, FsrVersion Fsr)> _unavailable = [];
     /// <summary>
     /// Whether the composite sharpens the upscaled picture (<see cref="UpscaleOptions.Sharpness"/>): after TAA and DLSS, which leave it soft.
     /// </summary>
@@ -1997,13 +1998,18 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     IUpscaler? Create(UpscalerKind kind)
     {
         if (External?.Kind == kind) return External;
-        if (_unavailable.Contains(kind) || UpscalerFactory is null) return null;
+        if (_unavailable.Contains(UnavailableKey(kind)) || UpscalerFactory is null) return null;
         External?.Dispose();
         External = UpscalerFactory(kind);
-        if (External is null) _unavailable.Add(kind);
+        if (External is null) _unavailable.Add(UnavailableKey(kind));
         else _historyValid = false;
         return External;
     }
+
+    /// <summary>
+    /// The key <paramref name="kind"/> is remembered as unavailable under: FSR's with the FSR version chosen now, the others' alone.
+    /// </summary>
+    (UpscalerKind, FsrVersion) UnavailableKey(UpscalerKind kind) => (kind, kind == UpscalerKind.Fsr ? Options.Upscale.FsrVersion : default);
 
     /// <summary>
     /// The one projection the upscalers' depth is written for (camera near .. view distance, unjittered). Standard 0..1 depth, not the
@@ -2117,8 +2123,9 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         if (done) (ActiveUpscaler, _sharpenAfter) = (external.Name, external.Kind != UpscalerKind.Fsr);   // FSR sharpens itself (RCAS)
         else
         {
-            Console.WriteLine($"upscaler  {external.Name} failed; using TAA from now on");
-            _unavailable.Add(external.Kind);
+            string until = external.Kind == UpscalerKind.Fsr ? "until another FSR version is chosen" : "from now on";
+            Console.WriteLine($"upscaler  {external.Name} failed; using TAA {until}");
+            _unavailable.Add(UnavailableKey(external.Kind));
             // Not freed now: the frame already holds the commands the failed call recorded; it is freed at the start of the next one.
             _retired = external;
             External = null;
@@ -2138,6 +2145,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         Output = output.Texture,
         Reactive = (WaterHeight is null && !covered) || _reactive is null ? null : _reactive.Texture,
         Preset = Options.Upscale.DlssPreset,
+        FsrVersion = Options.Upscale.FsrVersion,
         RenderWidth = _width,
         RenderHeight = _height,
         DisplayWidth = _displayWidth,

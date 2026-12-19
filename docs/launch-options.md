@@ -329,7 +329,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--post <meitou\|kenshi\|off>` | preset | `meitou` | Selects the post-processing chain preset (applied before the options below). |
-| `--upscaler <off\|taa\|fsr\|dlss\|metalfx>` | upscaler | `taa` (Meitou), `off` (Faithful) | Chooses temporal upscaling. FSR and DLSS require vendor libraries; MetalFX is macOS Metal only (falls back to TAA). |
+| `--upscaler <off\|taa\|fsr\|dlss\|metalfx>` | upscaler | `taa` (Meitou), `off` (Faithful) | Chooses temporal upscaling. FSR and DLSS require vendor libraries; FSR runs FSR 4 or 3.1 by the FSR version setting; MetalFX is macOS Metal only (falls back to TAA). |
 | `--render-scale <0.25..1 or name>` | `0.25..1` or `native`, `ultra-quality`, `quality`, `balanced`, `performance`, `ultra` | `0.67` (Quality) with Meitou upscaler, else `1` | Internal render resolution multiplier per axis. |
 | `--no-fxaa` | | FXAA on | Disables FXAA when no temporal upscaler is active. |
 | `--smaa` | | off | Uses SMAA instead of FXAA when no temporal upscaler is active. |
@@ -490,10 +490,10 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_IMPOSTOR_CACHE` | `src/Meitou.Game/Rendering/Impostors/ImpostorCache.cs` | Custom folder for the impostor cache. |
 | `MEITOU_SSAO_STAMPS` | `src/Meitou.Game/Rendering/Post/AmbientOcclusion.cs` | `1`: records GPU timestamps around the SSAO pass (diagnostic). |
 | `MEITOU_SHAFT_STAMPS` | `src/Meitou.Game/Rendering/Post/LightShafts.cs` | `1`: records GPU timestamps around the light-shaft pass (diagnostic). |
-| `MEITOU_UPSCALER_LOG` | `src/Meitou.Game/Rendering/Upscalers/Streamline.cs`, `FsrUpscaler.cs`, `FrameGeneration.cs` | `1`: logs verbose upscaler info (errors are always logged). |
+| `MEITOU_UPSCALER_LOG` | `src/Meitou.Game/Rendering/Upscalers/Streamline.cs`, `FfxUpscaleContext.cs`, `FrameGeneration.cs` | `1`: logs verbose upscaler info (errors are always logged). |
 | `MEITOU_DLSS_PATH` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Folder containing the DLSS runtime (Streamline DLLs on Windows; DLSS model and `libmeitou_ngx.so` on Linux). |
 | `MEITOU_STREAMLINE_PATH` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Legacy alias for `MEITOU_DLSS_PATH` (used if that is unset). |
-| `MEITOU_FFX_PATH` | `src/Meitou.Game/Rendering/Upscalers/FsrUpscaler.cs` | Path to the AMD FidelityFX library (FSR). |
+| `MEITOU_FFX_PATH` | `src/Meitou.Game/Rendering/Upscalers/FfxApi.cs` | The AMD FidelityFX libraries, looked for there before the executable's folder: FSR 3.1 and frame generation's `libamd_fidelityfx_vk.so` / `amd_fidelityfx_vk.dll`, FSR 4's `libamd_fidelityfx_upscaler_vk.so` / `amd_fidelityfx_loader_vk.dll`. A folder holds them under those names; a file is the library its name says (named as FSR 4's: FSR 4's, any other name: FSR 3.1's) and the other is looked for in its folder, then the executable's. On Windows AMD's loader takes `amd_fidelityfx_upscaler_vk.dll` from the executable's folder when one is there ([FSR 4](render-post.md#fsr-4)). |
 | `MEITOU_DLSS_PRESET` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Overrides the DLSS preset number from settings. |
 | `MEITOU_NGX_LOG` | `src/Meitou.Game/Rendering/Upscalers/Ngx.cs` | `1`: prints the full NGX log (DLSS on Linux). |
 | `MEITOU_DLSS` | `src/Meitou.Game/Rendering/Upscalers/Ngx.cs` | `0`: disables NGX/DLSS loading on Linux (falls back to TAA). |

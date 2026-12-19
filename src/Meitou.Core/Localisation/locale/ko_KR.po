@@ -876,6 +876,9 @@ msgstr "GPU, CPU, 숨김 프로파일러 보기를 전환합니다."
 msgid "DLSS preset"
 msgstr "DLSS 프리셋"
 
+msgid "FSR version"
+msgstr "FSR 버전"
+
 msgid "Damage floaters"
 msgstr "피해 숫자 표시"
 
@@ -3437,6 +3440,9 @@ msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세�
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 모델. 기본값은 렌더링 배율에 따라 고릅니다. L과 M은 K보다 잔상이 적지만 부하가 더 큽니다."
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "플레이 중 오른쪽 위의 피드백 버튼. 꺼도 타이틀 화면과 Esc 메뉴에는 표시됩니다."

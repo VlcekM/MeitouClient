@@ -25,7 +25,8 @@ Current choices; implementation details belong in the linked references.
   [docs/modding.md](docs/modding.md), [docs/modding-dependencies.md](docs/modding-dependencies.md).
 - **Upscaling:** single-sample jittered HDR scene; shadow maps/reused reflections unjittered.
   LOD bias `log2(scale)-1` for TAA, FSR and DLSS. [docs/render-post.md](docs/render-post.md).
-- **Vendors:** Vulkan FidelityFX API DLL from SDK 1.1.4 (Windows). DLSS on Windows: Streamline 2.14.16 manual
+- **Vendors:** Vulkan FidelityFX API DLL from SDK 1.1.4 (Windows). FSR 4: none is shipped; the player supplies AMD's
+  loader and upscaler DLLs (Windows) or a Linux library with the same API. DLSS on Windows: Streamline 2.14.16 manual
   hooking, initialized before Vulkan, applying requested features/extensions and proxying presentation. DLSS on
   Linux: NGX through NVIDIA's client library (the DLSS SDK's static library, linked into `libmeitou_ngx.so` at build time; no
   Streamline there), loaded only with the DLSS model present.

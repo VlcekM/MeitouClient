@@ -350,6 +350,12 @@ static partial class WorldFrame
     public const string DlssPresetSlider = "DLSS preset";
 
     /// <summary>
+    /// Which FSR runs under the FSR anti-aliasing (<see cref="UpscaleOptions.FsrVersions"/>); not an upscaler option of the command line, so the
+    /// saved one always applies.
+    /// </summary>
+    public const string FsrVersionSlider = "FSR version";
+
+    /// <summary>
     /// The anisotropic filtering slider's label.
     /// </summary>
     public const string FilteringSlider = "Anisotropic filtering (texture filtering)";
@@ -1116,6 +1122,7 @@ static partial class WorldFrame
         }));
         sliders.Add(new Slider(UpscalerSliders[2], 0, 1, () => up.Sharpness, v => up.Sharpness = v, "0.00"));
         sliders.Add(DlssPresetSliderFor(up));
+        sliders.Add(FsrVersionSliderFor(up));
         sliders.Add(SmaaQuality(post.Options));
 
         AddParticleSliders(sliders, g, post.Options);
@@ -1149,6 +1156,18 @@ static partial class WorldFrame
 
         return new Slider(DlssPresetSlider, 0, presets.Length - 1, () => Math.Max(Array.FindIndex(presets, p => p.Number == up.DlssPreset), 0),
             v => up.DlssPreset = presets[At(v)].Number, "0", Text: v => presets[At(v)].Name);
+    }
+
+    /// <summary>
+    /// The FSR version as a slider over <see cref="UpscaleOptions.FsrVersions"/>.
+    /// </summary>
+    static Slider FsrVersionSliderFor(UpscaleOptions up)
+    {
+        var versions = UpscaleOptions.FsrVersions;
+        int At(float v) => Math.Clamp((int)MathF.Round(v), 0, versions.Length - 1);
+
+        return new Slider(FsrVersionSlider, 0, versions.Length - 1, () => Math.Max(Array.FindIndex(versions, f => f.Version == up.FsrVersion), 0),
+            v => up.FsrVersion = versions[At(v)].Version, "0", Text: v => versions[At(v)].Name);
     }
 
     /// <summary>
