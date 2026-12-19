@@ -17,7 +17,7 @@ internal sealed class MeitouVoiceHud
     /// <summary>
     /// Pill dimensions and spacing in logical pixels.
     /// </summary>
-    const float FontSize = 12f, PillHeight = 24f, PillGap = 4f, PadX = 9f, DotSize = 7f, DotGap = 6f, MaxWidth = 240f, Margin = 12f;
+    const float FontSize = 12f, PillHeight = 24f, PillGap = 4f, PadX = 9f, IconSize = 14f, IconGap = 6f, MaxWidth = 240f, Margin = 12f;
 
     /// <summary>
     /// Bright green accent for active speech.
@@ -49,12 +49,12 @@ internal sealed class MeitouVoiceHud
 
         if (showLocalTalking)
         {
-            DrawPill(canvas, x, y, viewportW - x - Margin * s, s, Loc.Tr("Talking"), voice.MicLevel, SpeakingAccent);
+            DrawPill(canvas, x, y, viewportW - x - Margin * s, s, Loc.Tr("Talking"), voice.MicLevel, SpeakingAccent, muted: false);
             y += pillH + gap;
         }
         else if (showLocalMuted)
         {
-            DrawPill(canvas, x, y, viewportW - x - Margin * s, s, Loc.Tr("Mic muted"), 0f, canvas.Tokens.BadBright);
+            DrawPill(canvas, x, y, viewportW - x - Margin * s, s, Loc.Tr("Mic muted"), 0f, canvas.Tokens.BadBright, muted: true);
             y += pillH + gap;
         }
 
@@ -62,24 +62,24 @@ internal sealed class MeitouVoiceHud
         {
             if (y + pillH > viewportH - Margin * s) break;
 
-            DrawPill(canvas, x, y, viewportW - x - Margin * s, s, speaker.Name, speaker.Level, SpeakingAccent);
+            DrawPill(canvas, x, y, viewportW - x - Margin * s, s, speaker.Name, speaker.Level, SpeakingAccent, muted: false);
             y += pillH + gap;
         }
     }
 
     /// <summary>
-    /// Draws one compact voice pill with a circular status dot, label and subtle bottom loudness bar.
+    /// Draws one compact voice pill with a speaker icon, label and subtle bottom loudness bar.
     /// </summary>
-    static void DrawPill(KitCanvas canvas, float x, float y, float maxAvailW, float s, string label, float level, Vector4 accent)
+    static void DrawPill(KitCanvas canvas, float x, float y, float maxAvailW, float s, string label, float level, Vector4 accent, bool muted)
     {
         var renderer = canvas.Renderer;
         var tokens = canvas.Tokens;
-        float px = FontSize * s, padX = PadX * s, dot = DotSize * s, dotGap = DotGap * s, h = PillHeight * s;
-        float maxW = MathF.Min(MaxWidth * s, MathF.Max(80f * s, maxAvailW));
-        float textMaxW = MathF.Max(20f * s, maxW - padX * 2f - dot - dotGap);
+        float px = FontSize * s, padX = PadX * s, icon = IconSize * s, iconGap = IconGap * s, h = PillHeight * s;
+        float maxW = MathF.Min(MaxWidth * s, Math.Max(80f * s, maxAvailW));
+        float textMaxW = MathF.Max(20f * s, maxW - padX * 2f - icon - iconGap);
         string text = renderer.FitText(label, textMaxW, px);
         float textW = renderer.MeasureText(text, px);
-        float w = MathF.Min(maxW, padX * 2f + dot + dotGap + textW);
+        float w = MathF.Min(maxW, padX * 2f + icon + iconGap + textW);
 
         var pill = new UiRect(x, y, w, h);
         var fill = Vector4.Lerp(tokens.Plate, accent, 0.14f) with { W = 0.86f };
@@ -93,11 +93,50 @@ internal sealed class MeitouVoiceHud
             renderer.Rect(bar, accent with { W = 0.55f }, 1f * s);
         }
 
-        var dotR = new UiRect(x + padX, y + (h - dot) * 0.5f, dot, dot);
-        renderer.Rect(dotR, accent, dot * 0.5f);
+        var iconR = new UiRect(x + padX, y + (h - icon) * 0.5f, icon, icon);
+        DrawSpeakerIcon(renderer, iconR, accent, level, muted);
 
         float textY = y + (h - renderer.LineHeight(px)) * 0.5f;
-        renderer.DrawText(text, x + padX + dot + dotGap, textY, px, tokens.PaperLight);
+        renderer.DrawText(text, x + padX + icon + iconGap, textY, px, tokens.PaperLight);
+    }
+
+    /// <summary>
+    /// Draws a vector speaker icon inside <paramref name="box"/> with loudness-reactive sound waves when speaking or a cross when muted.
+    /// </summary>
+    static void DrawSpeakerIcon(Rendering.Ui.MeitouUiRenderer renderer, UiRect box, Vector4 colour, float level, bool muted)
+    {
+        float x = box.X, y = box.Y, w = box.Width, h = box.Height;
+        float cy = y + h * 0.5f;
+        float stroke = MathF.Max(1.1f, w * 0.10f);
+
+        var body = new UiRect(x + w * 0.06f, cy - h * 0.16f, w * 0.22f, h * 0.32f);
+        renderer.Rect(body, colour, MathF.Max(0.5f, w * 0.05f));
+
+        var topLeft = new Vector2(x + w * 0.26f, cy - h * 0.16f);
+        var bottomLeft = new Vector2(x + w * 0.26f, cy + h * 0.16f);
+        var topRight = new Vector2(x + w * 0.54f, y + h * 0.15f);
+        var bottomRight = new Vector2(x + w * 0.54f, y + h * 0.85f);
+        renderer.Triangle(topLeft, topRight, bottomRight, colour);
+        renderer.Triangle(topLeft, bottomRight, bottomLeft, colour);
+
+        if (muted)
+        {
+            renderer.Line(new Vector2(x + w * 0.66f, y + h * 0.33f), new Vector2(x + w * 0.94f, y + h * 0.67f), stroke, colour);
+            renderer.Line(new Vector2(x + w * 0.94f, y + h * 0.33f), new Vector2(x + w * 0.66f, y + h * 0.67f), stroke, colour);
+            return;
+        }
+
+        float innerAlpha = 0.65f + 0.35f * Math.Clamp(level * 2.5f, 0f, 1f);
+        var innerColour = colour with { W = colour.W * innerAlpha };
+        var innerMid = new Vector2(x + w * 0.75f, cy);
+        renderer.Line(new Vector2(x + w * 0.67f, y + h * 0.32f), innerMid, stroke, innerColour);
+        renderer.Line(innerMid, new Vector2(x + w * 0.67f, y + h * 0.68f), stroke, innerColour);
+
+        float outerAlpha = 0.25f + 0.75f * Math.Clamp(level * 2.2f, 0f, 1f);
+        var outerColour = colour with { W = colour.W * outerAlpha };
+        var outerMid = new Vector2(x + w * 0.93f, cy);
+        renderer.Line(new Vector2(x + w * 0.82f, y + h * 0.20f), outerMid, stroke, outerColour);
+        renderer.Line(outerMid, new Vector2(x + w * 0.82f, y + h * 0.80f), stroke, outerColour);
     }
 
     #endregion
