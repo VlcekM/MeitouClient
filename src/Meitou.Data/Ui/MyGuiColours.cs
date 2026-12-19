@@ -51,6 +51,12 @@ public static class MyGuiColours
     public static Vector4 Ink => Parse(InkText, default);
 
     /// <summary>
+    /// The light ink of text straight on a dark surface (<c>Kenshi_FloatingPanelSkin</c>), where <see cref="InkText"/> cannot be read: the
+    /// original's own value for the name over a character selection box's portrait (<c>Kenshi_CharacterSelectionBox.layout</c>).
+    /// </summary>
+    public const string PanelInk = "0.894737 0.860072 0.811019";
+
+    /// <summary>
     /// An "r g b" or "r g b a" string as a colour (alpha 1 when not given), or MyGUI's other form "#rrggbb" (a skin mod's templates write their
     /// <c>TextColour</c> so); <paramref name="fallback"/> when it is null, has another count or a value that is not a finite number.
     /// </summary>

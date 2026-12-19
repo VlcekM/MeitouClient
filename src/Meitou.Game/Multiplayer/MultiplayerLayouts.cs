@@ -80,10 +80,11 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// A label: left aligned standard text.
+    /// A label: left aligned, wrapped standard text in the light ink, since it sits straight on the window's dark panel.
     /// </summary>
     static string Label(string name, double x, double y, double w, double h, string align = "Left VCenter") =>
-        Widget("TextBox", "Kenshi_TextboxStandardText", name, x, y, w, h, "TextAlign", align, "WordWrap", "true");
+        Widget("TextBox", "Kenshi_TextboxStandardText", name, x, y, w, h,
+            "TextAlign", align, "WordWrap", "true", "TextColour", MyGuiColours.PanelInk);
 
     /// <summary>
     /// A button of the game's own skin.
@@ -194,12 +195,12 @@ static class MultiplayerLayouts
     /// </summary>
     public static MyGuiLayout Motd() => MyGuiReader.ParseLayout(Window(0.84, 0.82, string.Concat(
         Label("lbMotdHeading", 0.03, 0.09, 0.34, 0.04),
-        Widget("TextBox", "Kenshi_TextboxStandardText", "MotdText", 0.03, 0.14, 0.34, 0.72, "TextAlign", "Left Top", "WordWrap", "true"),
+        Label("MotdText", 0.03, 0.14, 0.34, 0.72, "Left Top"),
         Label("lbGuideHeading", 0.40, 0.09, 0.44, 0.04),
         Label("SlideCounter", 0.85, 0.09, 0.12, 0.04, "Right VCenter"),
         Widget("ImageBox", "ImageBox", "SlideImage", 0.40, 0.14, 0.57, 0.48),
         Label("SlideTitle", 0.40, 0.635, 0.57, 0.045),
-        Widget("TextBox", "Kenshi_TextboxStandardText", "SlideDesc", 0.40, 0.685, 0.57, 0.155, "TextAlign", "Left Top", "WordWrap", "true"),
+        Label("SlideDesc", 0.40, 0.685, 0.57, 0.155, "Left Top"),
         Button("PrevButton", 0.40, 0.86, 0.15, 0.06),
         Button("NextButton", 0.57, 0.86, 0.15, 0.06),
         Button("CloseButton", 0.79, 0.86, 0.18, 0.06))));
@@ -275,14 +276,16 @@ static class MultiplayerLayouts
     /// <summary>
     /// The Faithful HUD trade deal notification widget (<see cref="Ui.ExchangeWindow"/>) at top-center.
     /// </summary>
-    public static MyGuiLayout TradeOfferBanner() => MyGuiReader.ParseLayout("""
+    public static MyGuiLayout TradeOfferBanner() => MyGuiReader.ParseLayout($"""
         <MyGUI type="Layout">
           <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.33 0.012 0.34 0.068" layer="Middle" name="TradeOfferBanner">
             <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.08 0.68 0.42" name="TradeOfferTitle">
               <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
             </Widget>
             <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.50 0.68 0.42" name="TradeOfferStatus">
               <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
             </Widget>
             <Widget type="Button" skin="Kenshi_Button1" position_real="0.74 0.16 0.23 0.68" name="TradeOfferOpenButton"/>
           </Widget>
@@ -292,11 +295,12 @@ static class MultiplayerLayouts
     /// <summary>
     /// The Faithful HUD banner of the town's player shops (<see cref="Ui.TownShopsNotice"/>), below the trade offer banner.
     /// </summary>
-    public static MyGuiLayout TownShopsBanner() => MyGuiReader.ParseLayout("""
+    public static MyGuiLayout TownShopsBanner() => MyGuiReader.ParseLayout($"""
         <MyGUI type="Layout">
           <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.38 0.088 0.24 0.04" layer="Middle" name="TownShopsBanner">
             <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.04 0.1 0.92 0.8" name="TownShopsTitle">
               <Property key="TextAlign" value="Center"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
             </Widget>
           </Widget>
         </MyGUI>
@@ -305,14 +309,16 @@ static class MultiplayerLayouts
     /// <summary>
     /// The Faithful HUD notification widget for incoming player pick-up offers (<see cref="Ui.CarryOfferBanner"/>), below the town shops banner.
     /// </summary>
-    public static MyGuiLayout CarryOfferBanner() => MyGuiReader.ParseLayout("""
+    public static MyGuiLayout CarryOfferBanner() => MyGuiReader.ParseLayout($"""
         <MyGUI type="Layout">
           <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.31 0.136 0.38 0.072" layer="Middle" name="CarryOfferBanner">
             <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.08 0.56 0.42" name="CarryOfferTitle">
               <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
             </Widget>
             <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.03 0.50 0.56 0.42" name="CarryOfferDetail">
               <Property key="TextAlign" value="Left VCenter"/>
+              <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
             </Widget>
             <Widget type="Button" skin="Kenshi_Button1" position_real="0.61 0.16 0.18 0.68" name="CarryOfferAcceptButton"/>
             <Widget type="Button" skin="Kenshi_Button1" position_real="0.80 0.16 0.18 0.68" name="CarryOfferDeclineButton"/>

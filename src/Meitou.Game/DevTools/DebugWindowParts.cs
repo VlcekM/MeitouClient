@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Ui;
 using Meitou.Game.Host;
 
 namespace Meitou.Game.DevTools;
@@ -13,16 +14,12 @@ static class DebugWindowParts
     #region Layout
 
     /// <summary>
-    /// The light ink of text on the windows' dark surface (the original's name boxes use it).
-    /// </summary>
-    internal const string LightInk = "0.894737 0.860072 0.811019";
-
-    /// <summary>
     /// A line of text in the light ink, wrapped, aligned as <paramref name="align"/>.
     /// </summary>
     internal static string Label(string name, string position, string align) => $"""
         <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="{position}" name="{name}">
-          <Property key="TextAlign" value="{align}"/><Property key="TextColour" value="{LightInk}"/><Property key="WordWrap" value="true"/>
+          <Property key="TextAlign" value="{align}"/><Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
+          <Property key="WordWrap" value="true"/>
         </Widget>
         """;
 
@@ -31,7 +28,7 @@ static class DebugWindowParts
     /// </summary>
     internal static string Heading(string name, string position) => $"""
         <Widget type="TextBox" skin="Kenshi_TextboxStandardText_Large" position_real="{position}" name="{name}">
-          <Property key="TextAlign" value="Center"/><Property key="TextColour" value="{LightInk}"/>
+          <Property key="TextAlign" value="Center"/><Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
         </Widget>
         """;
 
