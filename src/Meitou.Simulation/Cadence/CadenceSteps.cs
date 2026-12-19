@@ -89,13 +89,48 @@ sealed class CadenceSteps
     #region Pass
 
     /// <summary>
-    /// Sets the step of the slots <paramref name="from"/>..<paramref name="to"/>-1 for this tick from their tiers' periods
-    /// (<see cref="CadenceZones.PeriodOf"/>, as of its <see cref="CadenceZones.Gather"/>); returns the tiers' counts and how many are skipped.
+    /// The slots one job of the pass takes: a whole number of words, so no word is shared by two jobs.
     /// </summary>
-    public CadenceTally Step(World world, CadenceZones zones, int from, int to)
+    const int Block = 8 * ColumnBits.Word;
+    /// <summary>
+    /// What each job of the pass under way counted.
+    /// </summary>
+    CadenceTally[] _tallies = [];
+    /// <summary>
+    /// The world and the zones the pass under way reads, and how many slots it covers.
+    /// </summary>
+    (World World, CadenceZones Zones, int Slots) _pass;
+    /// <summary>
+    /// The pass over one block, made once (<see cref="StepBlock"/>).
+    /// </summary>
+    Action<int>? _stepBlock;
+
+    /// <summary>
+    /// Sets the step of the first <paramref name="n"/> slots for this tick from their tiers' periods (<see cref="CadenceZones.PeriodOf"/>, as of
+    /// its <see cref="CadenceZones.Gather"/>), a block of slots a job on the workers; returns the tiers' counts and how many are skipped.
+    /// </summary>
+    public CadenceTally Step(World world, CadenceZones zones, int n)
     {
+        int jobs = (n + Block - 1) / Block;
+        if (_tallies.Length < jobs) _tallies = new CadenceTally[jobs];
+
+        _pass = (world, zones, n);
+        world.ParallelFor(jobs, World.ParallelFromJobs, _stepBlock ??= StepBlock);
+        var tally = default(CadenceTally);
+        for (int job = 0; job < jobs; job++) tally += _tallies[job];
+
+        return tally;
+    }
+
+    /// <summary>
+    /// The pass over the slots of block <paramref name="job"/>.
+    /// </summary>
+    void StepBlock(int job)
+    {
+        var (world, zones, slots) = _pass;
+        int from = job * Block, to = Math.Min(from + Block, slots);
         Classify(world, zones, from, to);
-        return TakeSteps(world.Tick, zones, from, to);
+        _tallies[job] = TakeSteps(world.Tick, zones, from, to);
     }
 
     /// <summary>

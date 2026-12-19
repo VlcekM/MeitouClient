@@ -1935,18 +1935,37 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// The slots one job of <see cref="MarkDormant()"/> takes.
+    /// </summary>
+    const int MarkBlock = 512;
+    /// <summary>
+    /// <see cref="MarkDormant(int)"/>, made once.
+    /// </summary>
+    Action<int>? _markDormant;
+
+    /// <summary>
     /// The activity gate (<c>FUN_1405c9410</c>, each logic tick per character, <b>Verified</b>): a character whose zone record is not loaded is
     /// deactivated, one whose zone is loaded active again, and one off the zone grid keeps its state. A deactivated character is not updated
-    /// (<see cref="CharacterHot.Dormant"/>). Without a loaded set (a world with no population) every one is active.
+    /// (<see cref="CharacterHot.Dormant"/>). Without a loaded set (a world with no population) every one is active. A block of slots a job on
+    /// the workers: a slot's flag depends on its own position only.
     /// </summary>
     void MarkDormant()
+    {
+        int jobs = (Characters.HighWater + MarkBlock - 1) / MarkBlock;
+        ParallelFor(jobs, ParallelFromJobs, _markDormant ??= MarkDormant);
+    }
+
+    /// <summary>
+    /// <see cref="MarkDormant()"/> over the slots of block <paramref name="job"/>: each slot's own flag from its own position.
+    /// </summary>
+    void MarkDormant(int job)
     {
         var table = Characters;
         var loaded = LoadedZones;
         ReadOnlySpan<byte> alive = table.PreviousAlive, dormant = table.PreviousDormant;
         ReadOnlySpan<float> x = table.PreviousX, z = table.PreviousZ;
 
-        for (int i = 0; i < alive.Length; i++)
+        for (int i = job * MarkBlock, end = Math.Min(i + MarkBlock, alive.Length); i < end; i++)
         {
             if (alive[i] == 0) continue;
 
@@ -2212,7 +2231,7 @@ public sealed partial class World : IDisposable
         }
 
         _zones.Gather(this);
-        Count(_steps.Step(this, _zones, 0, n));
+        Count(_steps.Step(this, _zones, n));
     }
 
     /// <summary>

@@ -380,23 +380,72 @@ public sealed class SightMap
     }
 
     /// <summary>
-    /// Works out every character's place and light from the last tick's positions (the schedule phase, serial).
+    /// The slots one job of <see cref="Update"/>'s two passes takes.
+    /// </summary>
+    const int Block = 512;
+    /// <summary>
+    /// The world <see cref="Update"/>'s jobs read.
+    /// </summary>
+    World? _world;
+    /// <summary>
+    /// The place pass over one block, made once (<see cref="PlaceBlock"/>).
+    /// </summary>
+    Action<int>? _placeBlock;
+    /// <summary>
+    /// The light pass over one block, made once (<see cref="LightBlock"/>).
+    /// </summary>
+    Action<int>? _lightBlock;
+    /// <summary>
+    /// The brightest light each job of the light pass found.
+    /// </summary>
+    float[] _brightestOf = [];
+    /// <summary>
+    /// The rooms holding a lit carried light whose owner's floor is not worked out yet (<see cref="ResolveCarriedFloors"/>).
+    /// </summary>
+    readonly HashSet<int> _lanternRooms = [];
+
+    /// <summary>
+    /// Works out every character's place and light from the last tick's positions (the schedule phase). The places and the lights are each a
+    /// pass over the slots, a block a job on the workers: a slot's place and light are written by its own job only and read what no job writes.
+    /// What one character takes from another runs serially in between: a carried body's place (<see cref="PlaceCarried"/>) and the floors of
+    /// the carried lights' owners (<see cref="ResolveCarriedFloors"/>).
     /// </summary>
     public void Update(World world)
     {
         Daylight = WorldLights.DaylightFactor((float)(world.GameHours % 24), world.Settings.Sunrise, world.Settings.Sunset);
         _machines = world.Machines;
+        _world = world;
+        _count = world.Characters.HighWater;
+        if (_place.Length < _count) Grow();
+
+        int jobs = (_count + Block - 1) / Block;
+        world.ParallelFor(jobs, World.ParallelFromJobs, _placeBlock ??= PlaceBlock);
+        PlaceCarried(world);
+        RefreshSites(world);
+        CollectCarriedLights(world);
+        ResolveCarriedFloors(world);
+        SampleLights(world, jobs);
+    }
+
+    /// <summary>
+    /// The place pass over the slots of block <paramref name="job"/>: the far cadence's skipped characters keep their last place, posture and
+    /// facing.
+    /// </summary>
+    void PlaceBlock(int job)
+    {
+        var world = _world!;
+        for (int s = job * Block, end = Math.Min(s + Block, _count); s < end; s++)
+            if (world.Steps(s)) Place(world, s);
+    }
+
+    /// <summary>
+    /// A carried body is where its carrier is (the original's location of a carried character is its carrier's).
+    /// </summary>
+    void PlaceCarried(World world)
+    {
         var table = world.Characters;
         var prev = table.Previous;
-        _count = table.HighWater;
-        if (_place.Length < _count) Grow();
-        for (int s = 0; s < _count; s++)
-        {
-            if (!world.Steps(s)) continue;   // the far cadence: a skipped character keeps its last place, posture and facing
-            Place(world, s);
-        }
 
-        // A carried body is where its carrier is (the original's location of a carried character is its carrier's).
         for (int s = 0; s < _count; s++)
         {
             if (prev[s].Alive && table.Cold(s) is { CarriedBy.IsNone: false } c && table.TryResolveNext(c.CarriedBy, out int carrier)
@@ -406,15 +455,77 @@ public sealed class SightMap
                 _probed[s] = default;
             }
         }
-        RefreshSites(world);
-        CollectCarriedLights(world);
-        _brightest = 0;
-        for (int s = 0; s < _count; s++)
+    }
+
+    /// <summary>
+    /// Works out, before the light pass, each floor the pass would ask of another character: a character lit indoors compares its floor with the
+    /// floor of every carried light's owner in its room (<see cref="LightOf"/>), and an owner's floor not known yet is worked out by whoever
+    /// asks first, from the light's position, or from its own feet when it asks itself. Taken here in slot order, the first asker of each room
+    /// sets its own floor and then its room's owners', as the pass in slot order did; the jobs then only read them.
+    /// </summary>
+    void ResolveCarriedFloors(World world)
+    {
+        if (_carried.Count == 0 || Daylight > LitDaylight) return;
+
+        _lanternRooms.Clear();
+        foreach (var (owner, _, _) in _carried)
+            if (Inside(owner) && _floorOf[owner] == UnsetFloor) _lanternRooms.Add(_place[owner]);
+
+        var table = world.Characters;
+        var alive = table.PreviousAlive;
+        for (int s = 0; s < _count && _lanternRooms.Count > 0; s++)
         {
-            _light[s] = prev[s].Alive ? SampleLight(s, prev[s].Position, table.Cold(s) is { IsPlayer: true }) : 1;
-            if (prev[s].Alive) _brightest = MathF.Max(_brightest, _light[s]);
+            if (alive[s] == 0 || !_wanted[s] || !Inside(s) || !_lanternRooms.Contains(_place[s])) continue;
+            if (table.Cold(s) is not { IsPlayer: true } && Daylight >= NpcDaylight) continue;
+
+            FloorOf(s, PreviousAt(table, s));
+            foreach (var (owner, _, at) in _carried)
+                if (Inside(owner) && _place[owner] == _place[s]) FloorOf(owner, at);
+
+            _lanternRooms.Remove(_place[s]);
         }
     }
+
+    /// <summary>
+    /// The light pass on the workers, then the brightest light of a living character.
+    /// </summary>
+    void SampleLights(World world, int jobs)
+    {
+        if (_brightestOf.Length < jobs) _brightestOf = new float[jobs];
+
+        world.ParallelFor(jobs, World.ParallelFromJobs, _lightBlock ??= LightBlock);
+        _brightest = 0;
+        for (int job = 0; job < jobs; job++) _brightest = MathF.Max(_brightest, _brightestOf[job]);
+    }
+
+    /// <summary>
+    /// The light pass over the slots of block <paramref name="job"/>: each living character's light, 1 for an empty slot.
+    /// </summary>
+    void LightBlock(int job)
+    {
+        var table = _world!.Characters;
+        var alive = table.PreviousAlive;
+        float brightest = 0;
+
+        for (int s = job * Block, end = Math.Min(s + Block, _count); s < end; s++)
+        {
+            if (alive[s] == 0)
+            {
+                _light[s] = 1;
+                continue;
+            }
+
+            _light[s] = SampleLight(table, s);
+            brightest = MathF.Max(brightest, _light[s]);
+        }
+
+        _brightestOf[job] = brightest;
+    }
+
+    /// <summary>
+    /// The last tick's position of the character in <paramref name="slot"/>, from the table's columns.
+    /// </summary>
+    static Vector3 PreviousAt(CharacterTable table, int slot) => new(table.PreviousX[slot], table.PreviousY[slot], table.PreviousZ[slot]);
 
     /// <summary>
     /// Grows the per-character arrays to hold <see cref="_count"/> characters (at least doubling them); new places are -1.
@@ -556,11 +667,15 @@ public sealed class SightMap
     /// or the daylight is at or below the threshold is the request cleared and the light sampled in full (lamps, ray, indoor flag;
     /// <see cref="LightOf"/>). So a first test after a quiet period reads bare daylight.
     /// </summary>
-    float SampleLight(int slot, Vector3 at, bool player)
+    float SampleLight(CharacterTable table, int slot)
     {
-        if (!_wanted[slot] || !player && Daylight >= NpcDaylight) return Daylight;
+        if (!_wanted[slot]) return Daylight;
+
+        bool player = table.Cold(slot) is { IsPlayer: true };
+        if (!player && Daylight >= NpcDaylight) return Daylight;
+
         _wanted[slot] = false;
-        return LightOf(slot, at, player);
+        return LightOf(slot, PreviousAt(table, slot), player);
     }
 
     /// <summary>

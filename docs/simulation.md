@@ -481,6 +481,11 @@ Combat has separate double buffers swapped at the end of its SlowWorld, not at g
 it, who yields, attack slots, joining, fighters at it) walk `AttackerIndex`, the per-target attacker lists rebuilt in Pursuit's and Combat's
 Schedule, filtered to the grid cells a search would cover, in the grid's order. Ragdoll physics steps on `Threads` workers (Bepu deterministic mode).
 `Threads` is half the cores (1 to 8) in play and all but 2 (at most 16) on a `--server` ([server scaling](#server-scaling)).
+The schedule's per-slot gathers run on the workers, 512 slots a job, each reading the last tick's state and writing its own slot's entry: the far cadence's
+tiers and steps (the jobs' counts summed), the dormant marks, and the sight map's places and lights (the brightest light is the largest of the jobs'). What one
+character takes from another stays serial between the sight map's two passes: a carried body's place, and the floors of the carried lights' owners, which a lit
+character in the same room asks for; the first asker in slot order works them out before the light pass (`SightMap.ResolveCarriedFloors`), as the serial pass did.
+A light sample reads the character's cold record only once its light request is raised.
 SlowWorld systems run serially in system order; inside one, a pass over independent items may fan out on the workers (`World.ParallelFor`) when
 each item only reads shared state and writes its own entry, and everything order-dependent (budgets, registries, events, RNG keys, physics
 bodies) stays in a serial pass in the original order. So far: the roaming stand-ins ([population](#population)) and the ragdoll
