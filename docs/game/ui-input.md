@@ -515,7 +515,9 @@ interior-mask hulls); the hits are sorted nearest first (**Verified**, comparato
   below the hit's floor, the walk skips ahead to the next hit on the same building at or below it. Such a hit ends the walk (**Verified**, decompile; but past a whole-shown
   interior of the player's, above), so nothing behind or below a shown floor or wall is taken. Meitou: `Hidden` leaves out what lies past one of a building in the interior view
   (`WorldObjectRenderer.ShownInteriorHit`, every shown collision part up to the viewed floor: walls, floors, roofs and undersides). A level building is still hit by its whole
-  collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor, takes the click instead (furniture in a bought house, #320).
+  collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor, takes the click instead (furniture in a bought house, #320). A player site without rooms is hidden by a closed building only when it
+  stands outside that building's mask (`PlayerInterface.ObscuredOwn`): one inside a closed house is picked from outside, as the original's whole-shown
+  interior exception (#3042).
 - A turret or lamp mounted on the hit building (its slot 135 handle) met within 12 units behind the hit is taken instead (`FUN_1407f2af0`).
 - Outdoor farms have no collision ([collision](../formats/collision.md)), yet the original selects them. Meitou (engine choice, `BuildingFootprints.Plot`): a building without collision (a player's site of any kind,
   a level farm) is hit where the ground under the cursor lies inside the hull of its parts' render-mesh bounds, just before the ground. A mod's part

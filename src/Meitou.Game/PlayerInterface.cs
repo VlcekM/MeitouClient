@@ -491,8 +491,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// <paramref name="distance"/>: what lies inside, behind or below it is not pointed at. <paramref name="drawn"/>: the target is drawn wherever it
     /// stands (a character), so one in the open on a closed building's roof is not hidden (<see cref="WorldPicking.ClosedBuildingHit"/>).
     /// </summary>
-    internal bool Hidden((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false) =>
-        Picking.ClosedBuildingHit?.Invoke(ray.Origin, ray.Direction, distance, drawn) is not null
+    internal bool Hidden((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false) => Hidden(ray, distance, drawn, false);
+
+    /// <summary>
+    /// <see cref="Hidden((Vector3, Vector3), float, bool)"/>, where with <paramref name="ownInside"/> the target is the player's own, so a closed
+    /// building that holds it does not hide it (<see cref="WorldPicking.ClosedBuildingHit"/>).
+    /// </summary>
+    bool Hidden((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn, bool ownInside) =>
+        Picking.ClosedBuildingHit?.Invoke(ray.Origin, ray.Direction, distance, drawn, ownInside) is not null
             || Picking.ShownInteriorHit?.Invoke(ray.Origin, ray.Direction, distance) is not null;
 
     /// <summary>
@@ -501,6 +507,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal bool Obscured((Vector3 Origin, Vector3 Direction) ray, float distance, bool drawn = false) =>
         Hidden(ray, distance, drawn) || Picking.Blocked(ray, distance);
+
+    /// <summary>
+    /// <see cref="Obscured"/> for the player's own site: a closed building it stands in does not hide it, as the original takes what stands inside a
+    /// whole-shown interior of the player's (furniture in a house nobody is in, #3042).
+    /// </summary>
+    internal bool ObscuredOwn((Vector3 Origin, Vector3 Direction) ray, float distance) =>
+        Hidden(ray, distance, false, true) || Picking.Blocked(ray, distance);
 
     /// <summary>
     /// The HUD's height at the bottom of the screen, pixels.

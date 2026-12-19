@@ -2481,8 +2481,9 @@ sealed class BuildMode(PlayerInterface player)
 
             if (SiteRayT(host, ray, site, bounds, terrain) is not { } hit || hit >= ground) continue;
 
-            // A site without rooms (furniture, a machine, a wall) behind a closed building, a shown wall or another wall is not picked.
-            if (player.Picking.HasRooms?.Invoke(site.Id) != true && player.Obscured(ray, hit)) continue;
+            // A site without rooms (furniture, a machine, a wall) behind a closed building, a shown wall or another wall is not picked; one inside
+            // a closed building is (#3042).
+            if (player.Picking.HasRooms?.Invoke(site.Id) != true && player.ObscuredOwn(ray, hit)) continue;
 
             hits.Add((site, hit));
             if (hit < bestT) (bestT, best) = (hit, site);

@@ -510,8 +510,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             host.ObjectSpace?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         host.Player.Picking.HasRooms = key => host.ObjectSpace?.InteriorFor(key) is not null;
         host.Player.Picking.SurfaceBelow = host.Interiors.SurfaceBelow;
-        host.Player.Picking.ClosedBuildingHit = (origin, direction, distance, drawn) =>
-            host.ActiveObjects?.ClosedBuildingHit(origin, direction, distance, drawn);
+        host.Player.Picking.ClosedBuildingHit = (origin, direction, distance, drawn, ownInside) =>
+            host.ActiveObjects?.ClosedBuildingHit(origin, direction, distance, drawn, ownInside);
         host.Player.Picking.ShownInteriorHit = (origin, direction, distance) => host.ObjectSpace?.ShownInteriorHit(origin, direction, distance);
 
         host.Player.Floor = (() => host.Interiors.ViewedFloorValue, host.Interiors.StepFloor);

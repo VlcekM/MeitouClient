@@ -69,9 +69,10 @@ sealed class WorldPicking(PlayerInterface player)
 
     /// <summary>
     /// The host's test for where a ray enters a building seen from outside (its interior not shown), within a distance; null when none is in the way.
-    /// The flag says the target at that distance is drawn wherever it stands (a character), so one in the open on the building is not hidden.
+    /// The first flag says the target at that distance is drawn wherever it stands (a character), so one in the open on the building is not hidden;
+    /// the second that it is the player's own, so a building that holds it does not hide it.
     /// </summary>
-    public Func<Vector3, Vector3, float, bool, float?>? ClosedBuildingHit { get; set; }
+    public Func<Vector3, Vector3, float, bool, bool, float?>? ClosedBuildingHit { get; set; }
 
     /// <summary>
     /// The host's test for where a ray meets a shown floor or wall of a building in the interior view, within a distance; null when none is in the
