@@ -1057,8 +1057,8 @@ msgstr "阴影"
 msgid "Use soft shadows and include distant terrain."
 msgstr "使用柔和阴影，并把远处地形也纳入。"
 
-msgid "Add animated waves and shoreline surf."
-msgstr "添加动态波浪与岸边浪花。"
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "添加动态波浪与岸边浪花。WaveWorks 集成由 deseven 完成。"
 
 msgid "Render weather at an adaptive lower resolution."
 msgstr "以自适应降低的分辨率渲染天气。"

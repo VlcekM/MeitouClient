@@ -1052,8 +1052,8 @@ msgstr "Sombras"
 msgid "Use soft shadows and include distant terrain."
 msgstr "Usa sombras suaves e inclui terrenos distantes."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "Adiciona ondas animadas e arrebentação junto à costa."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "Adiciona ondas animadas e arrebentação junto à costa. Integração do WaveWorks por deseven."
 
 msgid "Render weather at an adaptive lower resolution."
 msgstr "Renderiza os efeitos climáticos em uma resolução inferior adaptável."
