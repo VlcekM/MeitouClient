@@ -11198,3 +11198,60 @@ msgstr "値（既定 {1}）"
 
 msgid "{1} is a number from {2} to {3}."
 msgstr "{1}は{2}から{3}までの数値です。"
+
+msgid "Servers"
+msgstr "サーバー"
+
+msgid "SERVERS"
+msgstr "サーバー"
+
+msgid "Hide full"
+msgstr "満員を非表示"
+
+msgid "Hide other builds"
+msgstr "他のビルドを非表示"
+
+msgid "Hide other versions"
+msgstr "他のバージョンを非表示"
+
+msgid "List publicly"
+msgstr "公開リストに掲載"
+
+msgid "No public servers right now."
+msgstr "現在、公開サーバーはありません。"
+
+msgid "No server matches the search and filters."
+msgstr "検索とフィルターに一致するサーバーはありません。"
+
+msgid "Reading the server list..."
+msgstr "サーバーリストを読み込み中..."
+
+msgid "Same as yours"
+msgstr "自分と同じ"
+
+msgid "Select a server to join."
+msgstr "参加するサーバーを選択してください。"
+
+msgid "Server name"
+msgstr "サーバー名"
+
+msgid "Shows this server in everyone's server browser. Your address becomes public."
+msgstr "このサーバーを全員のサーバーブラウザーに表示します。あなたのアドレスが公開されます。"
+
+msgid "The server list cannot be read: {1}"
+msgstr "サーバーリストを読み込めません: {1}"
+
+msgid "This server is not on the public server list: its UDP port {1} is not open to the internet. Forward it on your router."
+msgstr "このサーバーは公開サーバーリストに掲載されていません: UDPポート {1} がインターネットに開放されていません。ルーターでポートを開放してください。"
+
+msgid "This server is on the public server list as {1}."
+msgstr "このサーバーは {1} として公開サーバーリストに掲載されています。"
+
+msgid "Servers: {1}, players: {2}"
+msgstr "サーバー: {1}、プレイヤー: {2}"
+
+msgid "{1}'s game"
+msgstr "{1} のゲーム"
+
+msgid "This server runs another version than yours. Pick its version on the Versions page to join."
+msgstr "このサーバーはあなたとは別のバージョンで動いています。参加するには「バージョン」ページでそのバージョンを選んでください。"

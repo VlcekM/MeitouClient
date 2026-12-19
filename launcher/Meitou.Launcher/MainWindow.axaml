@@ -163,6 +163,12 @@
                       <TextBlock Text="VERSIONS" />
                     </StackPanel>
                   </ToggleButton>
+                  <ToggleButton x:Name="NavServers" Classes="nav" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="F1 M0,0 H16 V4.5 H0 Z M2,1.5 V3 H4 V1.5 Z M0,5.75 H16 V10.25 H0 Z M2,7.25 V8.75 H4 V7.25 Z M0,11.5 H16 V16 H0 Z M2,13 V14.5 H4 V13 Z" />
+                      <TextBlock Text="SERVERS" />
+                    </StackPanel>
+                  </ToggleButton>
                   <ToggleButton x:Name="NavGraphics" Classes="nav" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal">
                       <Path Data="F1 M0,1 H16 V11 H0 Z M2,3 V9 H14 V3 Z M7,11 H9 V13 H7 Z M4,13.5 H12 V15.5 H4 Z" />
@@ -499,6 +505,9 @@
 
               <!-- Benchmark: builds, benchmarks and tiers to run, and the sessions to submit (Benchmarks/BenchmarkPage.cs) -->
               <bench:BenchmarkPage x:Name="BenchmarkPage" IsVisible="False" />
+
+              <!-- Servers: the public server list, Join starts the game on a server (ServersPage.cs) -->
+              <l:ServersPage x:Name="ServersPage" IsVisible="False" />
 
               <!-- Settings: grouped into weathered warm-well cards for clear visual hierarchy -->
               <DockPanel x:Name="SettingsPage" IsVisible="False">

@@ -21,7 +21,7 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [characters](characters.md)
 - [impostors](impostors.md)
 - [launch-options](launch-options.md): every command-line option and environment variable
-- [launcher](launcher.md): game release installer, mod list and presets
+- [launcher](launcher.md): game release installer, mod list, presets and the server browser
 - [feedback](feedback.md): the in-game feedback button and its service, issue forms and the Haiku area labels
 - [macos-getting-started](macos-getting-started.md): playing and developing on a Mac: the game files, `KENSHI_PATH`, the launcher, the dev script
 - [macos-port](macos-port.md): running on MoltenVK, its constraints and fixes; the app bundle and Game Mode; the native Metal path next to it
@@ -51,7 +51,7 @@ Not built, by design: the original's in-game level editor and fog editor (`Kensh
 - [render-title-dots](render-title-dots.md): unsolved light dots in the title scene, what was measured and ruled out
 - [render-water](render-water.md)
 - [renderer-native](renderer-native.md)
-- [replication](replication.md): zone-chunked replication of a server world to replica clients: which snapshot members are public, per faction or per seat; the wire format, the generic record codec, commands and their server gate; the client session seam; the transports (TCP, UDP), the hub that seats clients and fans frames out, bot clients; Steam, mod parity, responsiveness; player identity (keys, proofs, the allowlist); moderation (kick, ban, mute, the players window); text chat (Global, Local, Faction); hosting and joining from the title in the same process, and the host menu
+- [replication](replication.md): zone-chunked replication of a server world to replica clients: which snapshot members are public, per faction or per seat; the wire format, the generic record codec, commands and their server gate; the client session seam; the transports (TCP, UDP), the hub that seats clients and fans frames out, bot clients; Steam, mod parity, responsiveness; player identity (keys, proofs, the allowlist); moderation (kick, ban, mute, the players window); text chat (Global, Local, Faction); hosting and joining from the title in the same process, and the host menu; the public server list and the server browsers
 - [resource-layer](resource-layer.md): the resources and the commands between the renderers and the API - the proposed neutral vocabulary
 - [simulation](simulation.md)
 - [audio](audio.md): what the game sends to Wwise, Meitou's player, ambience rules

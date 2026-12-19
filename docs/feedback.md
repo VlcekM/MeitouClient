@@ -5,7 +5,9 @@
 `services/Meitou.Services` (ASP.NET minimal API, PostgreSQL), image `ghcr.io/vlcekm/meitou-reports` from `services-image.yml`, runs on
 Cloudovna (stack `meitou-reports`, database `meitou-reports db`; redeployed by the `REPORTS_REDEPLOY_WEBHOOK_URL` secret). Published
 Native AOT on the chiseled `runtime-deps` image: Npgsql (slim builder) is the only package; JSON goes through the `ServicesJson`
-source-generated context (add new wire types there). It serves the game's feedback button (below), the launcher's benchmarks (below) and
+source-generated context (add new wire types there). It serves the game's feedback button (below), the launcher's benchmarks (below), the
+public server list ([replication](replication.md#server-list); `Servers.cs`, kept in memory, with the game's own `Meitou.Core/Online/Server*.cs`
+linked into the project and copied by the Dockerfile) and
 `GET /latest`: `{release, any}`, the newest full game release's version and the newest of any kind (nightlies included), no `v`.
 GitHub's releases (`v*` tags, every page up to 1000, with the GitHub App's or `GITHUB_TOKEN`'s token when set) are read at most every
 10 minutes.

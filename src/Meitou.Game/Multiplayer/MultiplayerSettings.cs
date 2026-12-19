@@ -145,6 +145,26 @@ public sealed class MultiplayerSettings
     public string Address { get; set; } = "";
 
     /// <summary>
+    /// Whether the hosted server asks to be on the public server list (the server's <c>--public</c>): its address becomes public.
+    /// </summary>
+    public bool ListPublicly { get; set; }
+
+    /// <summary>
+    /// The hosted server's name in the server browser (<c>--server-name</c>); empty: the player's name and "'s game".
+    /// </summary>
+    public string ServerName { get; set; } = "";
+
+    /// <summary>
+    /// Whether the Servers page leaves out servers with as many players as they seat.
+    /// </summary>
+    public bool HideFullServers { get; set; }
+
+    /// <summary>
+    /// Whether the Servers page leaves out servers of another build, which this game cannot join.
+    /// </summary>
+    public bool HideOtherBuilds { get; set; }
+
+    /// <summary>
     /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
     /// </summary>
     public bool DisclaimerAccepted { get; set; }

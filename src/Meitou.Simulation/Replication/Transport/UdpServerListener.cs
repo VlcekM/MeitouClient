@@ -55,6 +55,17 @@ public sealed class UdpServerListener : IListener
     public string Endpoint => Transports.EndpointText("udp", _bind, Port);
 
     /// <summary>
+    /// What the server says of itself to anyone who asks on this port without connecting (<see cref="Meitou.Online.ServerQuery"/>,
+    /// docs/replication.md "Server list"); null, or a null answer: questions are not answered. Called on the library's threads, so it only reads
+    /// what is safe to read from any thread.
+    /// </summary>
+    public Func<Meitou.Online.ServerInfo?>? Query
+    {
+        get => _host.Query;
+        set => _host.Query = value;
+    }
+
+    /// <summary>
     /// Takes the next accepted connection.
     /// </summary>
     public bool TryAccept(out IConnection connection) => _host.TryAccept(out connection);

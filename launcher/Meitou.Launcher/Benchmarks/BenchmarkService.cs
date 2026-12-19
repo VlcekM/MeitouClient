@@ -23,7 +23,7 @@ sealed class BenchmarkService(HttpClient http)
     /// <summary>
     /// The reports service.
     /// </summary>
-    const string ServiceUrl = "https://gear-pastry-chorus.cloudovna.app";
+    const string ServiceUrl = Meitou.Online.MeitouService.Url;
 
     /// <summary>
     /// The longest a request may take.

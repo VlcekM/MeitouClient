@@ -11202,3 +11202,60 @@ msgstr "Valor (por defecto {1})"
 
 msgid "{1} is a number from {2} to {3}."
 msgstr "{1} es un número de {2} a {3}."
+
+msgid "Servers"
+msgstr "Servidores"
+
+msgid "SERVERS"
+msgstr "SERVIDORES"
+
+msgid "Hide full"
+msgstr "Ocultar llenos"
+
+msgid "Hide other builds"
+msgstr "Ocultar otras versiones"
+
+msgid "Hide other versions"
+msgstr "Ocultar otras versiones"
+
+msgid "List publicly"
+msgstr "Listar públicamente"
+
+msgid "No public servers right now."
+msgstr "No hay servidores públicos ahora mismo."
+
+msgid "No server matches the search and filters."
+msgstr "Ningún servidor coincide con la búsqueda y los filtros."
+
+msgid "Reading the server list..."
+msgstr "Leyendo la lista de servidores..."
+
+msgid "Same as yours"
+msgstr "Igual que los tuyos"
+
+msgid "Select a server to join."
+msgstr "Selecciona un servidor para unirte."
+
+msgid "Server name"
+msgstr "Nombre del servidor"
+
+msgid "Shows this server in everyone's server browser. Your address becomes public."
+msgstr "Muestra este servidor en el explorador de servidores de todos. Tu dirección pasa a ser pública."
+
+msgid "The server list cannot be read: {1}"
+msgstr "No se puede leer la lista de servidores: {1}"
+
+msgid "This server is not on the public server list: its UDP port {1} is not open to the internet. Forward it on your router."
+msgstr "Este servidor no está en la lista pública de servidores: su puerto UDP {1} no está abierto a internet. Ábrelo en tu router."
+
+msgid "This server is on the public server list as {1}."
+msgstr "Este servidor está en la lista pública de servidores como {1}."
+
+msgid "Servers: {1}, players: {2}"
+msgstr "Servidores: {1}, jugadores: {2}"
+
+msgid "{1}'s game"
+msgstr "Partida de {1}"
+
+msgid "This server runs another version than yours. Pick its version on the Versions page to join."
+msgstr "Este servidor usa una versión distinta de la tuya. Elige su versión en la página Versiones para unirte."

@@ -31,7 +31,7 @@ sealed record BenchSessionText(
     bool Legacy, string Data);
 
 /// <summary>
-/// The feedback and benchmark tables in PostgreSQL. Reporters and benchmark senders are only ever stored as salted hashes.
+/// The feedback and benchmark tables and the server list's blocked addresses in PostgreSQL. Reporters and benchmark senders are only ever stored as salted hashes.
 /// </summary>
 sealed class Store(NpgsqlDataSource db)
 {
@@ -90,6 +90,10 @@ sealed class Store(NpgsqlDataSource db)
             create table if not exists schema_migration (
                 name text primary key,
                 applied_at timestamptz not null default now()
+            );
+            create table if not exists server_block (
+                ip text primary key,
+                at timestamptz not null default now()
             );
             """);
         await cmd.ExecuteNonQueryAsync();
@@ -283,6 +287,42 @@ sealed class Store(NpgsqlDataSource db)
     {
         await using var cmd = db.CreateCommand("delete from feedback where token = $1");
         cmd.Parameters.Add(new() { Value = token });
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    #endregion
+
+    #region Server list
+
+    /// <summary>
+    /// The addresses kept off the server list.
+    /// </summary>
+    public async Task<List<string>> BlockedServers()
+    {
+        await using var cmd = db.CreateCommand("select ip from server_block");
+        var blocked = new List<string>();
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync()) blocked.Add(r.GetString(0));
+        return blocked;
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="ip"/> off the server list from now on.
+    /// </summary>
+    public async Task BlockServer(string ip)
+    {
+        await using var cmd = db.CreateCommand("insert into server_block (ip) values ($1) on conflict do nothing");
+        cmd.Parameters.Add(new() { Value = ip });
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Lets <paramref name="ip"/> on the server list again; false when it was not blocked.
+    /// </summary>
+    public async Task<bool> UnblockServer(string ip)
+    {
+        await using var cmd = db.CreateCommand("delete from server_block where ip = $1");
+        cmd.Parameters.Add(new() { Value = ip });
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
 

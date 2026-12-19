@@ -3,15 +3,16 @@ using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Title;
 using Meitou.Game.Ui.Kit;
+using Meitou.Online;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The Multiplayer window in the Meitou UI (docs/meitou-ui.md): the state and actions of <see cref="MultiplayerDialog"/> drawn on
-/// <see cref="KitCanvas"/> as a floating rust plate that fades and glides in, with the Host, Server rules and Join pages on a segmented switch (the
-/// page fades and slides across when it changes), the games to host, the server's rules and the recent servers as selectable rows, the settings as
-/// forged switches and wells, and a status strip whose brass shimmer runs while a server starts. Its boxes' texts live in the dialog's screen, so
-/// both UIs read the same ones.
+/// <see cref="KitCanvas"/> as a floating rust plate that fades and glides in, with the Host, Server rules, Servers and Join pages on a segmented
+/// switch (the page fades and slides across when it changes), the games to host, the server's rules, the public servers and the recent servers
+/// as selectable rows, the settings as forged switches and wells, and a status strip whose brass shimmer runs while a server starts. Its
+/// boxes' texts live in the dialog's screen, so both UIs read the same ones.
 /// </summary>
 internal sealed class MeitouMultiplayerWindow
 {
@@ -20,7 +21,7 @@ internal sealed class MeitouMultiplayerWindow
     /// <summary>
     /// Logical window dimensions (the title dialogs' 16:9 unit density, <see cref="MeitouDialogWidgets.ComputeScale"/>).
     /// </summary>
-    const float LogicalWidth = 860f, LogicalHeight = 656f;
+    const float LogicalWidth = 860f, LogicalHeight = 718f;
 
     /// <summary>
     /// Layout proportions in logical pixels.
@@ -41,12 +42,14 @@ internal sealed class MeitouMultiplayerWindow
         IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu), IdMaxPlayers = KitMotion.Id(0x8C0Du),
         IdCharsPerPlayer = KitMotion.Id(0x8C0Eu), IdCoopFactionSize = KitMotion.Id(0x8C0Fu), IdCoopSquadSize = KitMotion.Id(0x8C30u),
         IdCoopMaxSquads = KitMotion.Id(0x8C31u), IdRules = KitMotion.Id(0x8C32u), IdRuleSwitch = KitMotion.Id(0x8C33u),
-        IdRuleValue = KitMotion.Id(0x8C34u);
+        IdRuleValue = KitMotion.Id(0x8C34u), IdPublic = KitMotion.Id(0x8C35u), IdServerName = KitMotion.Id(0x8C36u),
+        IdServers = KitMotion.Id(0x8C37u), IdServerSearch = KitMotion.Id(0x8C38u), IdServerSearchClear = KitMotion.Id(0x8C39u),
+        IdHideFull = KitMotion.Id(0x8C3Au), IdHideBuilds = KitMotion.Id(0x8C3Bu), IdRefresh = KitMotion.Id(0x8C3Cu);
 
     /// <summary>
-    /// The row scopes of the three lists.
+    /// The row scopes of the four lists.
     /// </summary>
-    const uint GameRowScope = 0x8C10u, RecentRowScope = 0x8C20u, RuleRowScope = 0x8C40u;
+    const uint GameRowScope = 0x8C10u, RecentRowScope = 0x8C20u, RuleRowScope = 0x8C40u, ServerRowScope = 0x8C50u;
 
     /// <summary>
     /// The text boxes, by id: the dialog's box each edits.
@@ -57,7 +60,7 @@ internal sealed class MeitouMultiplayerWindow
         (IdName, MultiplayerDialog.NameBox), (IdMaxPlayers, MultiplayerDialog.MaxPlayersBox),
         (IdCharsPerPlayer, MultiplayerDialog.CharsPerPlayerBox), (IdCoopFactionSize, MultiplayerDialog.CoopFactionSizeBox),
         (IdCoopSquadSize, MultiplayerDialog.CoopSquadSizeBox), (IdCoopMaxSquads, MultiplayerDialog.CoopMaxSquadsBox),
-        (IdRuleValue, ServerRulesPage.ValueBox),
+        (IdRuleValue, ServerRulesPage.ValueBox), (IdServerName, MultiplayerDialog.ServerNameBox), (IdServerSearch, ServerBrowserPage.SearchBox),
     ];
 
     /// <summary>
@@ -178,12 +181,12 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// The Host / Server rules / Join switch under the header (it waits while a server starts).
+    /// The Host / Server rules / Servers / Join switch under the header (it waits while a server starts).
     /// </summary>
     static void DrawPageSwitch(KitCanvas canvas, MultiplayerDialog dialog, UiRect winR, float s)
     {
-        var switchR = new UiRect(winR.X + Pad * s, winR.Y + (HeaderHeight + 12f) * s, 480f * s, FieldHeight * s);
-        string[] pages = [Loc.Tr("Host game"), Loc.Tr("Server rules"), Loc.Tr("Join game")];
+        var switchR = new UiRect(winR.X + Pad * s, winR.Y + (HeaderHeight + 12f) * s, 620f * s, FieldHeight * s);
+        string[] pages = [Loc.Tr("Host game"), Loc.Tr("Server rules"), Loc.Tr("Servers"), Loc.Tr("Join game")];
         int shown = (int)dialog.Page;
         int chosen = canvas.SegmentedSwitch(IdPages, switchR, pages, shown);
         if (chosen != shown) dialog.ChoosePage((MultiplayerPage)chosen);
@@ -204,6 +207,7 @@ internal sealed class MeitouMultiplayerWindow
         canvas.Renderer.PushOpacity(ease);
         if (dialog.Page == MultiplayerPage.Host) DrawHostPage(canvas, player, dialog, pageR, s);
         else if (dialog.Page == MultiplayerPage.Rules) DrawRulesPage(canvas, dialog.Rules, pageR, s);
+        else if (dialog.Page == MultiplayerPage.Servers) DrawServersPage(canvas, dialog, pageR, s);
         else DrawJoinPage(canvas, dialog, pageR, s);
         canvas.Renderer.PopOpacity();
     }
@@ -270,7 +274,7 @@ internal sealed class MeitouMultiplayerWindow
 
     /// <summary>
     /// The server's settings stacked: the new game's start (only for a new game), the port and the player limit, the players' mode, the connection
-    /// (only with a choice) and the admin password.
+    /// (only with a choice), the public listing and the admin password.
     /// </summary>
     static void DrawHostSettings(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect r, float s)
     {
@@ -296,7 +300,27 @@ internal sealed class MeitouMultiplayerWindow
             rowR = rowR with { Y = rowR.Y + step };
         }
 
+        DrawListing(canvas, dialog, rowR, s);
+        rowR = rowR with { Y = rowR.Y + step };
         DrawPassword(canvas, dialog, rowR, s);
+    }
+
+    /// <summary>
+    /// The public listing: the switch that puts the server on the public server list (greyed for a connection that cannot be listed) and the
+    /// server's name there.
+    /// </summary>
+    static void DrawListing(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
+    {
+        float switchW = 170f * s, gap = 10f * s;
+        var switchR = new UiRect(r.X, r.Y + LabelHeight * s, switchW, FieldHeight * s);
+        bool listed = dialog.CanListPublicly && dialog.Settings.ListPublicly;
+        string tip = MultiplayerDialog.ListingWarning;
+        if (canvas.StanceToggle(IdPublic, switchR, Loc.Tr("List publicly"), listed, disabled: !dialog.CanListPublicly, tooltip: tip))
+            dialog.ToggleListing();
+
+        var nameR = r with { X = r.X + switchW + gap, Width = r.Width - switchW - gap };
+        string ownName = Loc.Tr("{1}'s game", dialog.PlayerId);
+        DrawBox(canvas, dialog, IdServerName, MultiplayerDialog.ServerNameBox, Loc.Tr("Server name"), ownName, nameR, s);
     }
 
     /// <summary>
@@ -445,6 +469,122 @@ internal sealed class MeitouMultiplayerWindow
         string before = ServerRules.Value(rules.Settings, rule);
         string typed = MeitouDialogWidgets.DrawTextInput(canvas, IdRuleValue, fieldR, before, rule.Default, s);
         if (typed != before) rules.Typed(typed);
+    }
+
+    #endregion
+
+    #region Servers page
+
+    /// <summary>
+    /// The height of a server's row and of the column captions over the list, in logical pixels.
+    /// </summary>
+    const float ServerRowHeight = 28f, ServerHeaderHeight = 20f;
+
+    /// <summary>
+    /// The widths of a server's columns after its name, in logical pixels: players, mode, mods, build, ping.
+    /// </summary>
+    static readonly float[] ServerColumns = [70f, 80f, 120f, 100f, 50f];
+
+    /// <summary>
+    /// The Servers page: the search box, the filters and Refresh over the public servers, each a row of its name, players, mode, mods, build and
+    /// ping. A click selects a server, a double click joins it.
+    /// </summary>
+    static void DrawServersPage(KitCanvas canvas, MultiplayerDialog dialog, UiRect r, float s)
+    {
+        var page = dialog.Browser;
+        DrawServerTools(canvas, dialog, page, new UiRect(r.X, r.Y, r.Width, FieldHeight * s), s);
+
+        float top = r.Y + (FieldHeight + 8f) * s;
+        string summary = canvas.Renderer.FitText(page.Summary, r.Width, 11f * s);
+        var listR = DrawLabel(canvas, summary, new UiRect(r.X, top, r.Width, r.Y + r.Height - top), s);
+        canvas.Well(listR, 6f);
+
+        var grey = canvas.Tokens.GreyedBright;
+        string[] captions = [Loc.Tr("Name"), Loc.Tr("Players"), Loc.Tr("Mode"), Loc.Tr("Mods"), Loc.Tr("Build"), Loc.Tr("Ping")];
+        var captionsR = new UiRect(listR.X + 5f * s, listR.Y + 2f * s, listR.Width - 10f * s, ServerHeaderHeight * s);
+        DrawServerCells(canvas, captionsR, captions, 10.5f * s, grey, grey, s);
+
+        var rowsR = listR with { Y = listR.Y + ServerHeaderHeight * s, Height = listR.Height - ServerHeaderHeight * s };
+        DrawServerRows(canvas, dialog, page, rowsR, s);
+    }
+
+    /// <summary>
+    /// The row over the list: the search box, the two filters and Refresh (waiting while the list is read).
+    /// </summary>
+    static void DrawServerTools(KitCanvas canvas, MultiplayerDialog dialog, ServerBrowserPage page, UiRect r, float s)
+    {
+        float gap = 8f * s, searchW = 250f * s, fullW = 130f * s, buildsW = 200f * s, refreshW = 110f * s;
+        string before = dialog.Text(ServerBrowserPage.SearchBox);
+        var searchR = r with { Width = searchW };
+        string typed = MeitouDialogWidgets.DrawSearchBox(canvas, IdServerSearch, IdServerSearchClear, searchR, before, Loc.Tr("Search"), s);
+        if (typed != before) dialog.SetText(ServerBrowserPage.SearchBox, typed);
+
+        var fullR = r with { X = r.X + searchW + gap, Width = fullW };
+        if (canvas.StanceToggle(IdHideFull, fullR, Loc.Tr("Hide full"), page.HideFull)) page.Toggle(builds: false);
+
+        var buildsR = r with { X = fullR.X + fullW + gap, Width = buildsW };
+        if (canvas.StanceToggle(IdHideBuilds, buildsR, Loc.Tr("Hide other builds"), page.HideOtherBuilds)) page.Toggle(builds: true);
+
+        var refreshR = r with { X = r.X + r.Width - refreshW, Width = refreshW };
+        if (canvas.ForgedButton(IdRefresh, refreshR, Loc.Tr("Refresh"), disabled: page.Scan.Loading, fontSize: 12f)) page.Scan.Refresh();
+    }
+
+    /// <summary>
+    /// The servers as rows; with none, why the list is empty.
+    /// </summary>
+    static void DrawServerRows(KitCanvas canvas, MultiplayerDialog dialog, ServerBrowserPage page, UiRect r, float s)
+    {
+        var rows = page.Rows;
+        if (rows.Count == 0)
+        {
+            string none = page.Scan.Servers.Count == 0 ? page.Summary : Loc.Tr("No server matches the search and filters.");
+            canvas.DrawCenteredText(canvas.Renderer.FitText(none, r.Width - 20f * s, 12f * s), r, 12f * s, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        string selected = page.SelectedAddress;
+        var (clicked, doubleClicked) = MeitouDialogWidgets.DrawRowList(canvas, IdServers, ServerRowScope, r, rows.Count, ServerRowHeight * s,
+            i => rows[i].Entry.Address == selected, (i, rowR, isSelected) => DrawServerRow(canvas, page, rows[i], rowR, isSelected, s), s);
+        if (clicked >= 0) page.Select(rows[clicked].Entry.Address);
+        if (doubleClicked < 0) return;
+
+        page.Select(rows[doubleClicked].Entry.Address);
+        dialog.Go();
+    }
+
+    /// <summary>
+    /// A server's row: its name, then its players, mode, mods, build and ping; greyed for a server of another build, which cannot be joined.
+    /// </summary>
+    static void DrawServerRow(KitCanvas canvas, ServerBrowserPage page, ScannedServer server, UiRect rowR, bool selected, float s)
+    {
+        var t = canvas.Tokens;
+        bool joinable = ServerBrowserPage.Joinable(server);
+        var nameColour = !joinable ? t.GreyedBright : selected ? t.PaperLight : t.Main;
+        var restColour = joinable ? t.BrassLight : t.GreyedBright with { W = 0.6f };
+        string[] cells =
+        [
+            server.Info.Name, server.PlayersText, Loc.Tr(server.ModeCaption), page.ModsText(server), server.Info.Version, server.PingText,
+        ];
+        DrawServerCells(canvas, rowR, cells, 12f * s, nameColour, restColour, s);
+    }
+
+    /// <summary>
+    /// A row's cells: the first (the name) from the left in what the columns leave, the others each right-aligned in its column
+    /// (<see cref="ServerColumns"/>), every text cut to its room.
+    /// </summary>
+    static void DrawServerCells(KitCanvas canvas, UiRect rowR, ReadOnlySpan<string> cells, float px, System.Numerics.Vector4 nameColour,
+        System.Numerics.Vector4 restColour, float s)
+    {
+        float lineH = canvas.Renderer.LineHeight(px), y = rowR.Y + (rowR.Height - lineH) * 0.5f, pad = 9f * s;
+        float right = rowR.X + rowR.Width - pad;
+        for (int i = cells.Length - 1; i >= 1; i--)
+        {
+            float width = ServerColumns[i - 1] * s;
+            canvas.DrawRightText(canvas.Renderer.FitText(cells[i], width - 6f * s, px), new UiRect(right - width, y, width, lineH), px, restColour);
+            right -= width;
+        }
+
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(cells[0], right - rowR.X - pad * 2f, px), rowR.X + pad, y, px, nameColour);
     }
 
     #endregion

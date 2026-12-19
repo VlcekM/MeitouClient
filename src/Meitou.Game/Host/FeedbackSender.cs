@@ -37,7 +37,7 @@ static class FeedbackSender
     /// <summary>
     /// The reports service (services/Meitou.Services).
     /// </summary>
-    internal const string ServiceUrl = "https://gear-pastry-chorus.cloudovna.app";
+    internal const string ServiceUrl = Online.MeitouService.Url;
     /// <summary>
     /// The service's limit for the zipped save.
     /// </summary>

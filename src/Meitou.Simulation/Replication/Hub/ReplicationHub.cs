@@ -242,6 +242,12 @@ public sealed class ReplicationHub : IDisposable
     }
 
     /// <summary>
+    /// Tells the hosted game's player alone <paramref name="text"/> in the chat, as the server (what a server has to say of itself: its public
+    /// listing), on the tick thread. False while no host is seated to read it.
+    /// </summary>
+    public bool TellHost(string text) => _chat.TellHost(_clients, text);
+
+    /// <summary>
     /// The players' list the host and the admins are shown (empty before the first frame).
     /// </summary>
     public IReadOnlyList<HostPlayer> Players => _world is { } world ? _moderation.Players(world, _clients) : [];

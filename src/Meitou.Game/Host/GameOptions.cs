@@ -333,6 +333,20 @@ sealed class GameOptions
     /// </summary>
     public int MaxPlayers;
     /// <summary>
+    /// <c>--public</c>: with <c>--listen</c> over UDP, the server asks Meitou's service to put it on the public server list
+    /// (<see cref="ServerListing"/>, docs/replication.md "Server list").
+    /// </summary>
+    public bool Public;
+    /// <summary>
+    /// <c>--server-name</c>: with <c>--listen</c>, the name the server gives to anyone who asks (<see cref="ServerIdentity"/>); null: the default.
+    /// </summary>
+    public string? ServerName;
+    /// <summary>
+    /// <c>--public-port</c>: with <c>--public</c>, the UDP port the server is reached on from the internet when it is not the <c>--listen</c> one
+    /// (a container's published port, a router's forwarded one); null: the <c>--listen</c> port.
+    /// </summary>
+    public int? PublicPort;
+    /// <summary>
     /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
     /// </summary>
     public bool PauseWhenEmpty;
@@ -665,6 +679,9 @@ sealed class GameOptions
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
+          --public                   with --listen over UDP: put the server on the public server list (its address becomes public)
+          --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
+          --public-port <port>       with --public: the UDP port players reach the server on, when it is not the --listen one
           --pause-when-empty         with --listen: stop the clock while no player is connected
           --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
           --title-notice <text>      show this text in a message box when the title opens
@@ -825,6 +842,19 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The public server list's options: <c>--public</c> and <c>--server-name</c> need <c>--listen</c>, <c>--public</c> the UDP transport (the list
+    /// service asks the server on its UDP port) and <c>--public-port</c> needs <c>--public</c>.
+    /// </summary>
+    static void CheckListing(GameOptions g)
+    {
+        bool lists = g.Public || g.ServerName is not null;
+        if (lists && g.Listen is null) throw new ArgumentException("--public and --server-name need --listen <port>");
+        if (g.Public && g.Transport is "tcp" or "steam") throw new ArgumentException("--public needs the UDP transport (--transport udp)");
+        if (g.PublicPort is not null && !g.Public) throw new ArgumentException("--public-port needs --public");
+        if (g.PublicPort is <= 0 or >= 65536) throw new ArgumentException("--public-port must be 1-65535");
+    }
+
+    /// <summary>
     /// The network options: <c>--listen</c> needs <c>--server</c>, <c>--bots</c> needs <c>--connect</c>, and the options that tune either need it.
     /// </summary>
     static void CheckNetwork(GameOptions g)
@@ -837,6 +867,7 @@ sealed class GameOptions
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
             throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
+        CheckListing(g);
         CheckListeners(g);
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
@@ -1083,6 +1114,15 @@ sealed class GameOptions
                 break;
             case "--max-players":
                 g.MaxPlayers = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, Simulation.Replication.Hub.HubSettings.MostPlayers);
+                break;
+            case "--public":
+                g.Public = true;
+                break;
+            case "--server-name":
+                g.ServerName = Next();
+                break;
+            case "--public-port":
+                g.PublicPort = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;

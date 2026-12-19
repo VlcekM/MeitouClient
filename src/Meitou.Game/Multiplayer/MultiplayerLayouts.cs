@@ -122,12 +122,17 @@ static class MultiplayerLayouts
     #region Windows
 
     /// <summary>
-    /// The Multiplayer window: three pages (Host, Server rules and Join) of one panel, their widgets at the same places and hidden by the page.
-    /// The rules page (<see cref="ServerRulesPage"/>) is the list over the selected rule's hint and its switch or box.
+    /// The Multiplayer window: four pages (Host, Server rules, Servers and Join) of one panel, their widgets at the same places and hidden by the
+    /// page. The rules page (<see cref="ServerRulesPage"/>) is the list over the selected rule's hint and its switch or box; the servers page
+    /// (<see cref="ServerBrowserPage"/>) the summary and Refresh over the list, with the search box and the two filters under it.
     /// </summary>
-    public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.44, 0.78, string.Concat(
-        Button("HostTabButton", 0.04, 0.085, 0.29, 0.06), Button("RulesTabButton", 0.355, 0.085, 0.29, 0.06),
-        Button("JoinTabButton", 0.67, 0.085, 0.29, 0.06),
+    public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.5, 0.82, string.Concat(
+        Button("HostTabButton", 0.04, 0.085, 0.215, 0.06), Button("RulesTabButton", 0.275, 0.085, 0.215, 0.06),
+        Button("ServersTabButton", 0.51, 0.085, 0.215, 0.06), Button("JoinTabButton", 0.745, 0.085, 0.215, 0.06),
+        Label(ServerBrowserPage.SummaryLabel, 0.04, 0.16, 0.68, 0.045), Button(ServerBrowserPage.RefreshButton, 0.76, 0.158, 0.2, 0.05),
+        List(ServerBrowserPage.ListName, 0.04, 0.215, 0.92, 0.385),
+        Label(ServerBrowserPage.SearchLabel, 0.04, 0.615, 0.12, 0.05), Edit(ServerBrowserPage.SearchBox, 0.17, 0.613, 0.27, 0.052, 64),
+        Button(ServerBrowserPage.FullButton, 0.47, 0.612, 0.2, 0.055), Button(ServerBrowserPage.BuildButton, 0.69, 0.612, 0.27, 0.055),
         List(ServerRulesPage.ListName, 0.04, 0.16, 0.92, 0.39), Label(ServerRulesPage.HintLabel, 0.04, 0.555, 0.92, 0.1, "Left Top"),
         Button(ServerRulesPage.SwitchButton, 0.04, 0.665, 0.2, 0.055),
         Label(ServerRulesPage.ValueLabel, 0.04, 0.665, 0.3, 0.05), Edit(ServerRulesPage.ValueBox, 0.36, 0.663, 0.6, 0.052, 4000),
@@ -145,10 +150,13 @@ static class MultiplayerLayouts
         Label("lbAddress", 0.04, 0.16, 0.92, 0.04), Edit(MultiplayerDialog.AddressBox, 0.04, 0.2, 0.92, 0.06, 512),
         Label("lbAddressHint", 0.04, 0.265, 0.92, 0.05),
         Label("lbRecent", 0.04, 0.325, 0.92, 0.04), List("RecentList", 0.04, 0.365, 0.92, 0.27),
-        Label("lbName", 0.04, 0.735, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.733, 0.34, 0.052, 64),
-        Label("lbMaxPlayers", 0.6, 0.735, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.MaxPlayersBox, 0.84, 0.733, 0.12, 0.052, 3),
-        Label("StatusText", 0.04, 0.795, 0.92, 0.085),
-        Button("ActionButton", 0.5, 0.89, 0.24, 0.08), Button("CancelButton", 0.76, 0.89, 0.2, 0.08))));
+        Button(MultiplayerDialog.PublicButton, 0.04, 0.732, 0.2, 0.055),
+        Label("lbServerName", 0.26, 0.735, 0.2, 0.05, "Right VCenter"),
+        Edit(MultiplayerDialog.ServerNameBox, 0.48, 0.733, 0.48, 0.052, Online.ServerText.MaxNameLength),
+        Label("lbName", 0.04, 0.795, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.793, 0.34, 0.052, 64),
+        Label("lbMaxPlayers", 0.6, 0.795, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.MaxPlayersBox, 0.84, 0.793, 0.12, 0.052, 3),
+        Label("StatusText", 0.04, 0.85, 0.92, 0.06),
+        Button("ActionButton", 0.5, 0.915, 0.24, 0.065), Button("CancelButton", 0.76, 0.915, 0.2, 0.065))));
 
     /// <summary>
     /// The host menu: the mode, mutual war, the saves, Save, Quick save, Load, Players (the players window) and Close.

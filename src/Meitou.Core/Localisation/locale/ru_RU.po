@@ -11206,3 +11206,60 @@ msgstr "Значение (по умолчанию {1})"
 
 msgid "{1} is a number from {2} to {3}."
 msgstr "{1}: число от {2} до {3}."
+
+msgid "Servers"
+msgstr "Серверы"
+
+msgid "SERVERS"
+msgstr "СЕРВЕРЫ"
+
+msgid "Hide full"
+msgstr "Скрыть заполненные"
+
+msgid "Hide other builds"
+msgstr "Скрыть другие сборки"
+
+msgid "Hide other versions"
+msgstr "Скрыть другие версии"
+
+msgid "List publicly"
+msgstr "Показывать в общем списке"
+
+msgid "No public servers right now."
+msgstr "Сейчас нет публичных серверов."
+
+msgid "No server matches the search and filters."
+msgstr "Нет серверов, подходящих под поиск и фильтры."
+
+msgid "Reading the server list..."
+msgstr "Загрузка списка серверов..."
+
+msgid "Same as yours"
+msgstr "Как у вас"
+
+msgid "Select a server to join."
+msgstr "Выберите сервер для подключения."
+
+msgid "Server name"
+msgstr "Название сервера"
+
+msgid "Shows this server in everyone's server browser. Your address becomes public."
+msgstr "Показывает этот сервер в браузере серверов у всех игроков. Ваш адрес станет публичным."
+
+msgid "The server list cannot be read: {1}"
+msgstr "Не удалось загрузить список серверов: {1}"
+
+msgid "This server is not on the public server list: its UDP port {1} is not open to the internet. Forward it on your router."
+msgstr "Этого сервера нет в публичном списке: его UDP-порт {1} закрыт для интернета. Пробросьте порт на роутере."
+
+msgid "This server is on the public server list as {1}."
+msgstr "Этот сервер в публичном списке серверов как {1}."
+
+msgid "Servers: {1}, players: {2}"
+msgstr "Серверов: {1}, игроков: {2}"
+
+msgid "{1}'s game"
+msgstr "Игра {1}"
+
+msgid "This server runs another version than yours. Pick its version on the Versions page to join."
+msgstr "Этот сервер работает на другой версии, чем у вас. Чтобы подключиться, выберите его версию на странице «Версии»."

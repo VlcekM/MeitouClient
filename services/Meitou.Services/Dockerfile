@@ -8,6 +8,8 @@ COPY Directory.Build.props Directory.Build.targets ./
 COPY services/Meitou.Services/Meitou.Services.csproj services/Meitou.Services/
 RUN dotnet restore services/Meitou.Services/Meitou.Services.csproj -r linux-x64
 COPY services/Meitou.Services/ services/Meitou.Services/
+# The server list's question and answer, shared with the game (linked in the project file).
+COPY src/Meitou.Core/Online/Server*.cs src/Meitou.Core/Online/
 RUN dotnet publish services/Meitou.Services/Meitou.Services.csproj -c Release -r linux-x64 -o /out --no-restore
 # The feedback attachments' folder, owned by the app user: a volume mounted on /data starts as a copy of it.
 RUN mkdir -p /data/feedback

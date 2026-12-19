@@ -1714,8 +1714,8 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. The first time the window opens while
   the name is still the automatic `player-<user name>` (`Multiplayer.NamePrompted`, `UsesDefaultName`), a text-input prompt asks the player to choose a
   username. Then a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
-  transport, UDP by default, TCP, or Steam, and the admin password, typed as stars and not kept), a Server rules page (the rules list with each value, and under it the
-  selected rule's hint and its switch or box: "Hosted rules" under "Server rules") and a Join page (an address box and the ten servers joined last), and the
+  transport, UDP by default, TCP, or Steam, the admin password, typed as stars and not kept, and *List publicly* with the server's name: "Server list"), a Server rules page (the rules list with each value, and under it the
+  selected rule's hint and its switch or box: "Hosted rules" under "Server rules"), a Servers page (the public servers: "Server list") and a Join page (an address box and the ten servers joined last), and the
   player's name on both, which the other players see (the player's key, not the name, decides the seat: "Identity"). The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
@@ -1726,7 +1726,7 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). Every join connects in this process.
 - **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
-  for TCP or `--transport steam` for Steam, `--load <save>` or `--new-game`, the Server rules page's flags, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
+  for TCP or `--transport steam` for Steam, `--load <save>` or `--new-game`, `--public` and `--server-name` from the Host page, the Server rules page's flags, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
   `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
   executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a server that exits first fails with its exit code), then
   hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP and Steam) with the name and the same token, and the server is this game's ("Same
@@ -1867,3 +1867,51 @@ box with its CANCEL button. Window Join, leave, Host, leave and a new game then 
 line ("Steam lobbies are not available") with no restart. Not tried: a windowed client, closing the window while hosting, macOS (the Metal build compiles; the client library's path and lobbies there are untried), a Steam lobby join and a friend's invite
 against a real lobby, Rich Presence, the Linux `execve` restart, a loss
 during the seat wait itself, the hosted Exit and Main menu confirmations on screen.
+
+## Server list
+
+**Engine** (not in the original). Code: `src/Meitou.Core/Online/` (the question and its answer, the pinger, the list's client, the browsers'
+worker), `Replication/Transport/UdpHost.cs` and `QueryBudget.cs`, `Meitou.Game/Host/ServerIdentity.cs` and `ServerListing.cs`,
+`Multiplayer/ServerBrowserPage.cs`, `launcher/Meitou.Launcher/ServersPage.cs`, `services/Meitou.Services/Servers.cs`.
+
+- **Question** (`ServerQuery`): anyone may ask a UDP server what it is on its game port, without connecting. Question and answer are LiteNetLib
+  unconnected messages: one header byte, 9 (**Verified**: LiteNetLib 2.1.5's `PacketProperty.UnconnectedMessage`, sent from a plain socket and
+  received by a `NetManager`, and its answer read back), then the payload. A question is `MTQ1`, an 8-byte nonce and zeros up to 256 bytes;
+  a shorter one is not answered. The answer is `MTA1`, the nonce, four 16-bit numbers (hub protocol version, players connected, most players
+  or 0, mod count) and four texts, each a length byte and UTF-8: the name (96 bytes at most), the build's tag or commit (32), the mode,
+  `coop` or `clans` (16), the mods hash (64; "Mod parity"). An answer is at most 256 bytes, never longer than its question, so a forged
+  sender gains nothing. A listener answers 8 questions a second per address and 256 over all (`QueryBudget`). TCP and Steam listeners have
+  no question. No hub message is involved: the protocol version is unchanged.
+- **Identity** (`ServerIdentity`): every `--listen` UDP server answers, listed or not: its `--server-name` (cleaned, `Meitou server` without
+  one), `--max-players`, and the players and mode the frame thread reads once a second.
+- **Reader** (`ServerPing`): a plain UDP socket per question; the answer must come from the asked address with the nonce; the round trip is
+  the ping. Texts are cleaned as they are read (`ServerText`): a name loses control, format, private-use and unassigned characters, runs of
+  white space become one space, and it is cut to 48 characters; the Faithful list writes its `#` as `##`.
+- **Service** (`Servers`, in memory): `POST /servers {port}` asks to list the server at the request's address (never a body's) and that UDP
+  port; the service asks the server itself (twice, 1.5 s each) and lists what it answered, so nothing a request says of a server is believed
+  but its port, and a server that cannot be reached from the internet is not listed. Answer `{listed, address, reason}`, reason
+  `unreachable`, `ipv6` (the request came over IPv6; a UDP listener is IPv4), `blocked` or `full` (8 servers per address). A server asks
+  again every 60 s and is dropped 3 minutes after its last answered request; `DELETE /servers/{port}` from the same address removes it.
+  `GET /servers` is `{servers: [{host, port, name, version, protocol, mode, players, maxPlayers, modsHash, modCount}]}`, most players first,
+  built at most every 2 s. 120 requests per address per 10 minutes. Admin: `POST` and `DELETE /admin/servers/block/{ip}` keep an address off
+  the list (table `server_block`) and let it back.
+- **Listing** (`ServerListing`, `--public`): a worker asks the service over IPv4 at the start and every 60 s with `--public-port`, else the
+  `--listen` port, logs `listing   listed as <address>` or `listing   not listed: <why>` when the answer changes, and removes the server
+  from the list when it stops. A hosted game's server (`--stop-with-host`) also tells its host alone in the chat, once seated and once per
+  outcome (`ReplicationHub.TellHost`), that it is listed and where, or that its port is not open to the internet. Turning *List publicly* on
+  puts "Your address becomes public" in the window's status line (the Meitou toggle's tooltip too).
+- **Browsers** (`ServerScan`): the game's Servers page and the launcher's read the list, then ask every server themselves, 24 at once, so
+  players and ping are the server's own and a server that does not answer shows a dash. Rows: servers this build can join first, then by
+  players, ping and name. The game compares the protocol version and the build, greys other builds, and shows *Same as yours* where the mods
+  hash equals its own (its manifest is made once on a worker when the page first opens); the launcher compares the version Play starts
+  ([launcher](launcher.md#servers)). Join in the game is the Join page's join of `host:port`.
+
+**Verified** (2026-12-19, Windows, the service run locally on PostgreSQL, a build pointed at it, vanilla, loopback): a `--server --no-gpu
+--new-game --listen 27116 --public --server-name "Test #1   server" --max-players 8` run logged `listing   listed as 127.0.0.1:27116` and
+`GET /servers` held it as `Test #1 server`, 0 of 8, `coop`; a port with no server was answered `unreachable`, port 0 refused, the admin block
+answered `blocked` and removed the entry, the unblock let it back. A `--no-gpu` client's Servers page (control channel) showed the row with
+*Same as yours* and a ping of 2 ms; selecting it and Join seated the client (`replica   seat 1`). `--headless` pictures of both UI styles
+showed the page and the Host page's *List publicly*. Hosting a new game from the window with *List publicly* on listed
+`player-Admin's game` on 27015 and told the host so in its chat (the status line had shown the address warning); quitting removed it from
+the list. `ServerQueryTests`: an answer survives the
+wire, a short question, a wrong nonce, a cut or oversized answer and a text longer than its room are refused, a name is cleaned.

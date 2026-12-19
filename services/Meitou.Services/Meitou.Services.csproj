@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- The game's feedback button (forms become GitHub issues), the launcher's benchmarks and the newest game versions. docs/feedback.md.
+  <!-- The game's feedback button (forms become GitHub issues), the launcher's benchmarks, the newest game versions and the public server
+       list. docs/feedback.md.
        Published Native AOT (Dockerfile): JSON through the ServicesJson source-generated context, Npgsql through its slim builder,
        so Npgsql is the only package. -->
   <PropertyGroup>
@@ -10,5 +11,13 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="10.0.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The server list asks a server what it is with the game's own question (docs/replication.md "Server list"): the same files, not a copy.
+         They use nothing but the base library; the Dockerfile copies them. -->
+    <Compile Include="..\..\src\Meitou.Core\Online\ServerInfo.cs" Link="Online\ServerInfo.cs" />
+    <Compile Include="..\..\src\Meitou.Core\Online\ServerText.cs" Link="Online\ServerText.cs" />
+    <Compile Include="..\..\src\Meitou.Core\Online\ServerQuery.cs" Link="Online\ServerQuery.cs" />
+    <Compile Include="..\..\src\Meitou.Core\Online\ServerPing.cs" Link="Online\ServerPing.cs" />
   </ItemGroup>
 </Project>

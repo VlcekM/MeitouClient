@@ -54,6 +54,21 @@ sealed class ServerHubHost : IDisposable
     readonly HostWatchdog? _watchdog;
 
     /// <summary>
+    /// What the server says of itself to anyone who asks on its UDP port.
+    /// </summary>
+    readonly ServerIdentity _identity;
+
+    /// <summary>
+    /// Keeps the server on the public server list (<c>--public</c>); null without it.
+    /// </summary>
+    readonly ServerListing? _listing;
+
+    /// <summary>
+    /// What the listing has to tell the hosted game's player, until the host is seated to hear it.
+    /// </summary>
+    string? _listingNotice;
+
+    /// <summary>
     /// The clock at the last log line.
     /// </summary>
     long _loggedAt = Stopwatch.GetTimestamp();
@@ -88,6 +103,10 @@ sealed class ServerHubHost : IDisposable
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
         Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port, options.MaxPlayers);
+
+        _identity = new ServerIdentity(options, parity);
+        if (listener is UdpServerListener udp) udp.Query = () => _identity.Info;
+        if (options.Public) _listing = new ServerListing(options.PublicPort ?? port);
     }
 
     /// <summary>
@@ -173,6 +192,8 @@ sealed class ServerHubHost : IDisposable
     {
         _hub.Frame(world);
         _watchdog?.Observe(_hub.HostConnected, _hub.HostLeft);
+        _identity.Update(_hub, world);
+        TellHostOfListing();
         if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
 
         _loggedAt = Stopwatch.GetTimestamp();
@@ -198,10 +219,22 @@ sealed class ServerHubHost : IDisposable
     }
 
     /// <summary>
+    /// A hosted game's player (<c>--stop-with-host</c>) is told in the chat when the server became listed, or that its port is closed: the host
+    /// alone, once it is seated to read it. A dedicated server only logs it.
+    /// </summary>
+    void TellHostOfListing()
+    {
+        _listingNotice = _listing?.TakeNotice() ?? _listingNotice;
+        if (_watchdog is null) _listingNotice = null;
+        if (_listingNotice is not null && _hub.TellHost(_listingNotice)) _listingNotice = null;
+    }
+
+    /// <summary>
     /// Closes the connections and stops listening.
     /// </summary>
     public void Dispose()
     {
+        _listing?.Dispose();
         _hosting?.Dispose();
         _hub.Dispose();
     }

@@ -317,7 +317,7 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// <summary>
     /// Sets the players' mode.
     /// </summary>
-    internal void SetMode(PlayerMode mode) => Request(HostRequestKind.SetMode, mode == PlayerMode.FreeClans ? "clans" : "coop");
+    internal void SetMode(PlayerMode mode) => Request(HostRequestKind.SetMode, mode.OptionName());
 
     /// <summary>
     /// Turns mutual war on or off.

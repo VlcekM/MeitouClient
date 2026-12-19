@@ -61,6 +61,16 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     public int MaxPlayers { get; init; }
 
     /// <summary>
+    /// Whether the server asks to be on the public server list (<c>--public</c>; a UDP server only).
+    /// </summary>
+    public bool Public { get; init; }
+
+    /// <summary>
+    /// The server's name in the server browser (<c>--server-name</c>); empty: the server's default.
+    /// </summary>
+    public string ServerName { get; init; } = "";
+
+    /// <summary>
     /// Characters per player in a faction in Clans mode (<c>--characters-per-player</c>).
     /// </summary>
     public int CharactersPerPlayer { get; init; } = Simulation.ServerScaling.DefaultCharactersPerPlayer;
@@ -267,6 +277,8 @@ sealed class HostLauncher
         if (request.InteractionTime != 1)
             args.AddRange(["--interaction-time", request.InteractionTime.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (!string.IsNullOrWhiteSpace(request.Motd)) args.AddRange(["--motd", request.Motd]);
+        if (request.Public) args.Add("--public");
+        if (request.ServerName.Length > 0) args.AddRange(["--server-name", request.ServerName]);
         args.AddRange(request.RuleArguments);
 
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);

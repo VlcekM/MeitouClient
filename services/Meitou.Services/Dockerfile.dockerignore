@@ -3,5 +3,6 @@
 !Directory.Build.props
 !Directory.Build.targets
 !services/Meitou.Services/
+!src/Meitou.Core/Online/Server*.cs
 services/Meitou.Services/bin/
 services/Meitou.Services/obj/

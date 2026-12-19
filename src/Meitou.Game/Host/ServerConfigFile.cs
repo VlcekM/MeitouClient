@@ -23,6 +23,7 @@ static class ServerConfigFile
     static readonly (string Option, bool TakesValue)[] Options =
     [
         ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
+        ("--public", false), ("--server-name", true), ("--public-port", true),
         ("--pause-when-empty", false),
         ("--release-normal-speed", true),
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),

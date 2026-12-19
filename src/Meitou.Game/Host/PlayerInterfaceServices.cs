@@ -99,6 +99,12 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
+    /// The hash of this game's mod parity manifest for the server browser, which asks on its worker: the manifest is made from the game data in
+    /// play, as a join makes it (<see cref="Replica.ModParityLocal"/>); null while no game data is loaded.
+    /// </summary>
+    string? LocalModsHash() => host.Scene.Database is { } db ? Replica.ModParityLocal.Of(host.Install, db).Hash : null;
+
+    /// <summary>
     /// The Multiplayer window's remembered choices (kept in the config) and its joins in this game, the connection the host menu uses, and a notice the
     /// title shows.
     /// </summary>
@@ -107,6 +113,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.MultiplayerDialog.Settings = host.Config.Multiplayer ??= new();
         ui.MultiplayerDialog.SaveSettings = host.Config.Save;
         ui.MultiplayerDialog.Joins = host.Servers;
+        ui.MultiplayerDialog.Browser.LocalMods = LocalModsHash;
         ui.HostMenu.Connection = host.Replica;
         ui.Frontend.StartNotice = host.GameOptions.TitleNotice;
     }

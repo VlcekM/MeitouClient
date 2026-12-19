@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Meitou.Online;
 using Meitou.Services;
 using Npgsql;
 
@@ -9,11 +10,13 @@ AddServices(builder, config);
 
 var app = builder.Build();
 await app.Services.GetRequiredService<Store>().Migrate();
+await app.Services.GetRequiredService<Servers>().LoadBlocked();
 app.UseRateLimiter();
 
 MapPublic(app);
 MapFeedback(app);
 MapBench(app);
+MapServers(app);
 MapAdmin(app, config);
 app.Run();
 
@@ -32,6 +35,7 @@ static void AddServices(WebApplicationBuilder builder, Config config)
     builder.Services.AddSingleton<GithubAuth>();
     builder.Services.AddSingleton<Feedback>();
     builder.Services.AddSingleton<Bench>();
+    builder.Services.AddSingleton<Servers>();
     builder.Services.AddRateLimiter(o =>
     {
         o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -41,6 +45,9 @@ static void AddServices(WebApplicationBuilder builder, Config config)
 
         // A benchmark session is one request; the launcher submits one per tier, five at most.
         o.AddPolicy("bench", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx), _ => TenMinuteWindow(20)));
+
+        // A listed server asks once a minute; one address may hold several servers, each with a stop and a start now and then.
+        o.AddPolicy("servers", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientIp(ctx), _ => TenMinuteWindow(120)));
     });
 }
 
@@ -150,6 +157,29 @@ static void MapBench(WebApplication app)
     });
 }
 
+// The public server list (docs/replication.md "Server list"): a server asks to be listed under the address its request came from and is
+// asked what it is on its UDP port; the list; a stopping server takes itself off.
+static void MapServers(WebApplication app)
+{
+    app.MapPost("/servers", async (HttpContext ctx, ServerAnnounce body, Servers servers) =>
+    {
+        return body.Port is > 0 and < 65536
+            ? Results.Ok(await servers.Announce(ClientIp(ctx), body.Port, ctx.RequestAborted))
+            : Results.BadRequest(new Refused("port must be 1-65535"));
+    }).RequireRateLimiting("servers");
+    app.MapDelete("/servers/{port:int}", (HttpContext ctx, int port, Servers servers) =>
+    {
+        servers.Withdraw(ClientIp(ctx), port);
+        return Results.NoContent();
+    }).RequireRateLimiting("servers");
+    app.MapGet("/servers", (HttpContext ctx, Servers servers) =>
+    {
+        AllowSite(ctx);
+        ctx.Response.Headers.CacheControl = "public, max-age=5";
+        return Results.Bytes(servers.List(), "application/json; charset=utf-8");
+    });
+}
+
 // CORS for the site's pages (a plain GET, so no preflight): the allowed origin is echoed; Vary keeps caches from mixing origins.
 static void AllowSite(HttpContext ctx)
 {
@@ -159,7 +189,8 @@ static void AllowSite(HttpContext ctx)
     ctx.Response.Headers.Vary = "Origin";
 }
 
-// Admin (Authorization: Bearer REPORTS_ADMIN_TOKEN): removing a feedback form and its files; replacing the legacy benchmark sessions.
+// Admin (Authorization: Bearer REPORTS_ADMIN_TOKEN): removing a feedback form and its files; replacing the legacy benchmark sessions;
+// taking an address off the server list for good, and letting it back.
 static void MapAdmin(WebApplication app, Config config)
 {
     var admin = app.MapGroup("").AddEndpointFilter(async (ctx, next) =>
@@ -177,6 +208,16 @@ static void MapAdmin(WebApplication app, Config config)
     {
         var (count, error) = await bench.ImportLegacy(request);
         return count is { } imported ? Results.Ok(new LegacyImported(imported)) : Results.BadRequest(new Refused(error!));
+    });
+    admin.MapPost("/admin/servers/block/{ip}", async (string ip, Servers servers) =>
+    {
+        return await servers.Block(ip) is { } removed
+            ? Results.Ok(new ServersBlocked(removed))
+            : Results.BadRequest(new Refused("not an IPv4 address"));
+    });
+    admin.MapDelete("/admin/servers/block/{ip}", async (string ip, Servers servers) =>
+    {
+        return await servers.Unblock(ip) ? Results.NoContent() : Results.NotFound();
     });
 }
 
@@ -211,4 +252,8 @@ sealed record Refused(string Error);
 [JsonSerializable(typeof(BenchTargets))]
 [JsonSerializable(typeof(LegacyBody))]
 [JsonSerializable(typeof(LegacyImported))]
+[JsonSerializable(typeof(ServerAnnounce))]
+[JsonSerializable(typeof(ServerListed))]
+[JsonSerializable(typeof(ServerListBody))]
+[JsonSerializable(typeof(ServersBlocked))]
 sealed partial class ServicesJson : JsonSerializerContext;

@@ -26,4 +26,9 @@ public static class PlayerModes
     /// purses and property have no single faction to fold into.
     /// </summary>
     public static bool MayBecome(this PlayerMode from, PlayerMode to) => !(from == PlayerMode.FreeClans && to == PlayerMode.SharedCoop);
+
+    /// <summary>
+    /// The mode as <c>--player-mode</c>, the host's mode request and the server list name it: <c>coop</c> or <c>clans</c>.
+    /// </summary>
+    public static string OptionName(this PlayerMode mode) => mode == PlayerMode.FreeClans ? "clans" : "coop";
 }
