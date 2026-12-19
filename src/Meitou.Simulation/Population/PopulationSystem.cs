@@ -1792,9 +1792,25 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     bool HoldsSquads(World world, int site)
     {
         foreach (var p in world.Platoons.All)
-            if (p.Pinned && p.Origin == site && !p.Unmade && !p.Guest) return true;
+            if (HeldSquad(p) && p.Origin == site) return true;
         return false;
     }
+
+    /// <summary>
+    /// Fills <paramref name="sites"/> with every site that holds squads (<see cref="HoldsSquads"/>), from one pass over the platoons.
+    /// </summary>
+    internal static void SitesHoldingSquads(World world, HashSet<int> sites)
+    {
+        sites.Clear();
+        foreach (var p in world.Platoons.All)
+            if (HeldSquad(p)) sites.Add(p.Origin);
+    }
+
+    /// <summary>
+    /// Whether a platoon is one of the save's squads of its <see cref="Platoon.Origin"/> town (<see cref="HoldsSquads"/>): pinned, neither a
+    /// never-made stand-in nor a mod's guest.
+    /// </summary>
+    static bool HeldSquad(Platoon p) => p.Pinned && !p.Unmade && !p.Guest;
 
     /// <summary>
     /// A town that makes its own residents at its load (not held: its pool not <c>started</c> and no other squad of the save's) drops its never-made

@@ -3401,6 +3401,10 @@ after the unique states are refreshed):
     only unloaded started towns match;
   - else (roaming and campaign squads only, unvisited towns, or a town taken over): its entry is erased, so the next squad made from a template
     naming it makes it through the create gate.
+- A boss left waiting (wiped home, home out of the world, or only unloaded started towns matching) is due again at the next look and walks the
+  same order. The town scan reads which towns hold saved squads from one pass over the platoons per look (taken again after a return that makes
+  or erases a unique) and builds a town's resident and bar tables only when its or its faction's lists, with their templates' housemates, name
+  the boss at all.
 - When a boss returns to a squad with a home building (`MakeAt`, `MakeInTown`, or a regenerating platoon via `BeforeRegenerate`), that building's
   placed loot (`ItemSlots.ResetBuilding`: existing slot items despawned and slots refilled) and stock containers (`TradeSystem.ResetBossHome`:
   every item including uniques cleared, any `HomeRefill` clock ended, regular stock and special items refilled, and missing town artifacts

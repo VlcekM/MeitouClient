@@ -695,10 +695,11 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Whether the town at <paramref name="site"/> has already been populated once (<see cref="SitePools.Started"/>) or holds saved/pinned squads.
+    /// Whether the town at <paramref name="site"/> has already been populated once (<see cref="SitePools.Started"/>) or holds saved/pinned squads
+    /// (<paramref name="holding"/>, as <see cref="SitesHoldingSquads"/> fills it).
     /// </summary>
-    internal bool SiteStarted(World world, int site) =>
-        HoldsSquads(world, site) || PoolsOf(site) is { Started: true };
+    internal bool SiteStarted(int site, IReadOnlySet<int> holding) =>
+        holding.Contains(site) || PoolsOf(site) is { Started: true };
 
     /// <summary>
     /// One new pinned town squad in the loaded town at <paramref name="site"/> holding unique <paramref name="recordId"/> in
