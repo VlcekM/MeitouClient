@@ -74,6 +74,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--voice-radius <units>` | 1-100000 | same as `--chat-local-radius` (`2250`) | With `--listen`: how far proximity voice chat carries from the speaker, in world units ([proximity voice chat](replication.md#proximity-voice-chat)). |
 | `--no-landlords` | | off | With `--server`: no landlords: houses of outposts are not sold, given or traded on their own and nobody reclaims a house by [eminent domain](simulation.md#eminent-domain) (pending reclaims are called off), and nothing is [rented out](simulation.md#renting) (leases end). Town-house sales stay. |
 | `--interaction-time <x>` | 0.01-100 | `1` | With `--server`: picking a lock and cutting a lock or shackles with a tool take x times the game's time (0.5: half as long; [server rules](replication.md#server-rules)). |
+| `--bed-heal-rate <x>` | 0.25-10 | `2` | With `--server`: a raised bed's (Bed, Old Bed) healing bonus is multiplied by x; 1 is the game's ([beds](game/character-stats.md#beds-fun_140652000-verified-decompile)). |
+| `--bedroll-heal-rate <x>` | 0.25-10 | `2` | With `--server`: the same for a bedroll (Camp Bed, Fish Bed). |
 | `--motd <text>` | text | empty | Greet the joining player in a message box they close with Ok. |
 | `--send-rate <n>` | integer | `15` | With `--listen`: sends to the clients a real second, at every game speed (`ServerScaling.SendRate`). |
 | `--player-mode <mode>` | `coop`, `clans` | as the world is | With `--listen`: puts the seats' mode before the first client joins (`coop`: every seat plays the player faction; `clans`: each gets a clan of its own). |

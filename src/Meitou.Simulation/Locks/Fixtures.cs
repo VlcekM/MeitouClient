@@ -118,6 +118,11 @@ public readonly record struct BedData(int Function, string? Clip, float Material
     /// The nodes a sleeper lies at: the bed's own, else with <paramref name="borrow"/> the lent ones (null: none, the position marker then).
     /// </summary>
     public UseNode[]? NodesFor(bool borrow) => Nodes ?? (borrow ? LentNodes : null);
+
+    /// <summary>
+    /// A bedroll: lain in on the floor (<c>sleeponfloor</c>: Camp Bed, Fish Bed), not in a raised bed (<c>sleepinbed</c>: Bed, Old Bed).
+    /// </summary>
+    public bool OnFloor => Clip == Data.Gameplay.AnimationLibrary.AnimalLyingRecord;
 }
 
 /// <summary>

@@ -793,6 +793,13 @@ public sealed partial class World : IDisposable
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
     /// </summary>
     public float InteractionTime => Settings.Server?.InteractionTime ?? 1;
+
+    /// <summary>
+    /// The server's <see cref="ServerScaling.BedrollHealRate"/> for a <paramref name="bedroll"/>, else its <see cref="ServerScaling.BedHealRate"/>
+    /// (Meitou, <c>--bedroll-heal-rate</c>, <c>--bed-heal-rate</c>): what a BF_BED's healing bonus is multiplied by; 1 without a server.
+    /// </summary>
+    public float BedHealRate(bool bedroll) => (bedroll ? Settings.Server?.BedrollHealRate : Settings.Server?.BedHealRate) ?? 1;
+
     /// <summary>
     /// The server's PvP zone (<see cref="ServerScaling.PvpZone"/>, Meitou, <c>--pvp-zone</c>; docs/simulation.md "PvP zone"); null without one.
     /// </summary>

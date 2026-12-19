@@ -1520,6 +1520,9 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
+- `bedHealRate`, `bedrollHealRate` (`--bed-heal-rate`, `--bedroll-heal-rate <x>`, 0.25-10, default 2) multiply a raised bed's and a bedroll's
+  healing bonus ([beds](game/character-stats.md#beds-fun_140652000-verified-decompile)). Server only, not in `WorldRules`: a sleeper's
+  "Recovery rate" tooltip shows the scaled rate, a bed's panel its data's `Healing bonus`.
 - `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). On a
   Co-op server the client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only
   when its text changed (`MotdPrompt`). On a Clans server (`PlayerMode.FreeClans`) it opens a larger two-column modal (`"motd"`,

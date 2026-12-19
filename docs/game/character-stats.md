@@ -198,7 +198,9 @@ one not at all (UWE's Prototype Skeleton Repair Bed has `output rate` 0.13, `pow
 state 1; hunger takes `bed hunger rate` in state 1 or KO or dead. State 2 (held in a cage) doubles the organic rate; a
 third x2 (both rates) needs a character slot 0x248 that returns 0 for `Character` and `CharacterHuman`.
 Meitou: `BodySystem.BedOf`, the bed fixture a character is held in (`BedSystem`) or an AI sleeps at; `RepairShare` the bed machine's
-`Health` x `Power` (1 for a town's placed bed, which has no machine).
+`Health` x `Power` (1 for a town's placed bed, which has no machine). A multiplayer server (not the original's) multiplies a BF_BED's value by
+`--bedroll-heal-rate` when its clip is `sleeponfloor`, else by `--bed-heal-rate` (both 2 by default; `World.BedHealRate`), so the organic rate and the
+"Recovery rate" tooltip; it stacks with the Healing rate setting. Repair beds and blood recovery keep their rates.
 
 ### Blood and KO
 

@@ -105,7 +105,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// The bed a character lies in (character state 1; <c>FUN_140652000</c>, character-stats.md "Beds"): the one it is held in (the player's beds,
     /// <see cref="Locks.BedSystem"/>), else for an AI asleep at its home's bed spot the bed fixture there. Its kind is the functionality's
     /// <c>function</c> (6 BF_BED, 25 BF_SKELETON_BED) and its factor the Building's <c>+0x3c0</c>: <c>output rate</c> x <c>production mult</c> x the
-    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>). None outside a bed.
+    /// research production multiplier, for a repair bed times its condition x power share (<see cref="RepairShare"/>), for a BF_BED times the
+    /// server's bed or bedroll heal rate (<see cref="World.BedHealRate"/>). None outside a bed.
     /// </summary>
     (BedKind Kind, float Factor) BedOf(World world, CharacterCold cold, in CharacterHot n)
     {
@@ -123,6 +124,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         });
         factor *= world.Players.UpgradeOf(fixture.RecordId, fixture.Owner).ProductionMult;
         if (kind == BedKind.RepairBed) factor *= RepairShare(world, fixture);
+        else factor *= world.BedHealRate(fixture.Bed.OnFloor);
+
         return (kind, factor);
     }
 
