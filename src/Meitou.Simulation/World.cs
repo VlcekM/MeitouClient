@@ -1845,6 +1845,23 @@ public sealed partial class World : IDisposable
         table.Phase = TablePhase.Parallel;
         ModFaults.Settle();   // a mod system that threw in Inputs or Schedule runs no parallel phase this tick
 
+        // The phases follow each other at once: the helpers stay ready between them.
+        _pool.BeginBurst();
+        try
+        {
+            RunPhases(prof);
+        }
+        finally
+        {
+            _pool.EndBurst();
+        }
+    }
+
+    /// <summary>
+    /// The systems' think, move and act phases in order.
+    /// </summary>
+    void RunPhases(TickProfile? prof)
+    {
         // A system that leaves a phase at its empty default is skipped there: a barrier costs more than the nothing it would wait for.
         foreach (var p in _phases) if (p.Think is { } think) RunParallel(think, prof, TickProfile.Think, p.Index);
         ThinkWithoutMind(prof);

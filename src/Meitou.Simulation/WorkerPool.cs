@@ -49,6 +49,22 @@ public sealed class WorkerPool : IDisposable
     }
 
     /// <summary>
+    /// One helper thread's parking: each has its own signal, so a job wakes the helpers it has numbers for and each wakes on its own, not one
+    /// after another through a shared lock.
+    /// </summary>
+    sealed class Helper
+    {
+        /// <summary>
+        /// Wakes the helper when parked. No spinning of its own: the helper spun already (see <see cref="SpinIterations"/>).
+        /// </summary>
+        public readonly ManualResetEventSlim Wake = new(false, 0);
+        /// <summary>
+        /// 1 while the helper is parked on <see cref="Wake"/> or about to be: whoever publishes a job then sets it.
+        /// </summary>
+        public int Parked;
+    }
+
+    /// <summary>
     /// The job published between calls: it has no numbers.
     /// </summary>
     static readonly Job IdleJob = new(_ => { }, 0);
@@ -58,6 +74,12 @@ public sealed class WorkerPool : IDisposable
     /// thread costs far more.
     /// </summary>
     static readonly long HelperSpinTicks = Stopwatch.Frequency / 20_000;
+
+    /// <summary>
+    /// How long an idle helper spins for the next job inside a burst (<see cref="BeginBurst"/>): the phases of a burst follow each other at once,
+    /// but one may leave a helper idle for longer than <see cref="HelperSpinTicks"/> while the others finish it.
+    /// </summary>
+    static readonly long BurstSpinTicks = Stopwatch.Frequency / 1_000;
 
     /// <summary>
     /// How long the caller spins for the helpers' last numbers before it parks.
@@ -75,9 +97,9 @@ public sealed class WorkerPool : IDisposable
     /// </summary>
     readonly Thread[] _threads;
     /// <summary>
-    /// The lock the idle helpers park on (<see cref="Monitor.Wait(object)"/> needs a plain object).
+    /// Each helper thread's parking, in the threads' order.
     /// </summary>
-    readonly object _park = new();
+    readonly Helper[] _helpers;
     /// <summary>
     /// Wakes the caller parked for a job's last numbers. No spinning of its own: the caller spun already (see <see cref="SpinIterations"/>).
     /// </summary>
@@ -87,9 +109,9 @@ public sealed class WorkerPool : IDisposable
     /// </summary>
     Job _job = IdleJob;
     /// <summary>
-    /// How many helpers are parked (or about to be) on <see cref="_park"/>.
+    /// Whether a burst is under way (<see cref="BeginBurst"/>).
     /// </summary>
-    int _parked;
+    volatile bool _burst;
     /// <summary>
     /// Whether the pool is stopping.
     /// </summary>
@@ -104,10 +126,12 @@ public sealed class WorkerPool : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(threadCount, 1);
         ThreadCount = threadCount;
         _threads = new Thread[threadCount - 1];
+        _helpers = new Helper[threadCount - 1];
 
         for (int i = 0; i < _threads.Length; i++)
         {
-            _threads[i] = new Thread(Work) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = $"Meitou.Sim {i}" };
+            var helper = _helpers[i] = new Helper();
+            _threads[i] = new Thread(() => Work(helper)) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = $"Meitou.Sim {i}" };
             _threads[i].Start();
         }
     }
@@ -146,15 +170,32 @@ public sealed class WorkerPool : IDisposable
     }
 
     /// <summary>
-    /// Makes <paramref name="job"/> the one in flight and wakes the parked helpers. The exchange is a full fence before <see cref="_parked"/> is
-    /// read, and a helper counts itself parked before it looks at the job once more: so either the helper sees the job or the caller sees it parked.
+    /// A run of calls follows at once (the tick's think, move and act phases): until <see cref="EndBurst"/> an idle helper spins for the next
+    /// job for up to <see cref="BurstSpinTicks"/> instead of parking after <see cref="HelperSpinTicks"/>, so a phase does not start by waking
+    /// the helpers the last one left idle.
+    /// </summary>
+    public void BeginBurst() => _burst = true;
+
+    /// <summary>
+    /// Ends the burst begun by <see cref="BeginBurst"/>.
+    /// </summary>
+    public void EndBurst() => _burst = false;
+
+    /// <summary>
+    /// Makes <paramref name="job"/> the one in flight and wakes the parked helpers it has numbers for (the caller takes one itself; a helper
+    /// not parked finds the job by itself). The exchange is a full fence before a helper's <see cref="Helper.Parked"/> is read, and a helper
+    /// marks itself parked before it looks at the job once more: so either the helper sees the job or the caller sees it parked.
     /// </summary>
     void Publish(Job job)
     {
         Interlocked.Exchange(ref _job, job);
-        if (Volatile.Read(ref _parked) == 0) return;
+        int wanted = Math.Min(job.Count - 1, _helpers.Length);
 
-        lock (_park) Monitor.PulseAll(_park);
+        for (int i = 0; i < wanted; i++)
+        {
+            var helper = _helpers[i];
+            if (Volatile.Read(ref helper.Parked) != 0 && Interlocked.Exchange(ref helper.Parked, 0) != 0) helper.Wake.Set();
+        }
     }
 
     /// <summary>
@@ -214,10 +255,10 @@ public sealed class WorkerPool : IDisposable
     /// <summary>
     /// A helper's loop: runs each new job it finds until the pool stops.
     /// </summary>
-    void Work()
+    void Work(Helper helper)
     {
         var last = IdleJob;
-        while (NextJob(last) is { } job)
+        while (NextJob(helper, last) is { } job)
         {
             last = job;
             Run(job);
@@ -227,28 +268,20 @@ public sealed class WorkerPool : IDisposable
     /// <summary>
     /// The next job with numbers to take after <paramref name="last"/>, spinning briefly and then parked; null once the pool stops.
     /// </summary>
-    Job? NextJob(Job last)
+    Job? NextJob(Helper helper, Job last)
     {
-        if (SpinForJob(last) is { } spun) return spun;
-
-        lock (_park)
+        while (true)
         {
-            while (true)
-            {
-                if (_stopping) return null;
+            if (SpinForJob(last) is { } spun) return spun;
+            if (_stopping) return null;
 
-                // Counted parked before the last look at the job (see Publish).
-                Interlocked.Increment(ref _parked);
-                var job = Volatile.Read(ref _job);
-                if (job.Offers(last))
-                {
-                    Interlocked.Decrement(ref _parked);
-                    return job;
-                }
+            // Reset before the mark, and again on each round: a set left over from an earlier round then only costs one more round. Marked
+            // parked before the last look at the job and at the stop (see Publish, Dispose).
+            helper.Wake.Reset();
+            Interlocked.Exchange(ref helper.Parked, 1);
+            if (!_stopping && !Volatile.Read(ref _job).Offers(last)) helper.Wake.Wait();
 
-                Monitor.Wait(_park);
-                Interlocked.Decrement(ref _parked);
-            }
+            Interlocked.Exchange(ref helper.Parked, 0);
         }
     }
 
@@ -270,18 +303,18 @@ public sealed class WorkerPool : IDisposable
     }
 
     /// <summary>
-    /// Spins up to <see cref="HelperSpinTicks"/> for a job after <paramref name="last"/>; the job, or null when the time ran out or the pool
-    /// stops (the helper then goes to park, or finds the stop there).
+    /// Spins up to <see cref="HelperSpinTicks"/> (<see cref="BurstSpinTicks"/> while a burst lasts) for a job after <paramref name="last"/>;
+    /// the job, or null when the time ran out or the pool stops (the helper then goes to park, or finds the stop there).
     /// </summary>
     Job? SpinForJob(Job last)
     {
-        long end = Stopwatch.GetTimestamp() + HelperSpinTicks;
+        long start = Stopwatch.GetTimestamp();
         int spins = 0;
         while (!_stopping)
         {
             var job = Volatile.Read(ref _job);
             if (job.Offers(last)) return job;
-            if ((++spins & 15) == 0 && Stopwatch.GetTimestamp() >= end) return null;
+            if ((++spins & 15) == 0 && Stopwatch.GetTimestamp() - start >= (_burst ? BurstSpinTicks : HelperSpinTicks)) return null;
 
             Thread.SpinWait(SpinIterations);
         }
@@ -297,8 +330,9 @@ public sealed class WorkerPool : IDisposable
         if (_stopping) return;
 
         _stopping = true;
-        lock (_park) Monitor.PulseAll(_park);
+        foreach (var helper in _helpers) helper.Wake.Set();
         foreach (var t in _threads) t.Join();
+        foreach (var helper in _helpers) helper.Wake.Dispose();
 
         _callerWake.Dispose();
     }
