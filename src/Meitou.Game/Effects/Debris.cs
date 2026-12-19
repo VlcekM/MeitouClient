@@ -373,7 +373,7 @@ sealed class Debris(GameHost host)
     /// </summary>
     internal void UpdateFalls(float tickSeconds)
     {
-        double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
+        double clock = host.Session.ShownTickPosition;
         float tick = tickSeconds;
         for (int i = Falls.Count - 1; i >= 0; i--)
         {
@@ -555,7 +555,7 @@ sealed class Debris(GameHost host)
             _trails.Clear();
             return;
         }
-        double clock = (host.Session.ShownTick + host.Session.SimulationAlpha) * tickSeconds;
+        double clock = host.Session.ShownTickPosition * tickSeconds;
         foreach (var p in host.Session.CurrentSnapshot.Projectiles)
         {
             if (p.Stuck)

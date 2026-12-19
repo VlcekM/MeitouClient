@@ -209,6 +209,18 @@ public sealed class StrategyCamera
     }
 
     /// <summary>
+    /// Pulls the pivot onto the camera leash without resetting its smoothed height (<see cref="CameraLeash"/>).
+    /// </summary>
+    internal void Leash(Vector2 pivotXz, float dt)
+    {
+        PivotXz = pivotXz;
+        _placedHeight = float.NegativeInfinity;
+        KeepInBounds();
+        FollowHeight(dt);
+        State = Compute();
+    }
+
+    /// <summary>
     /// One tick: zoom (wheel and keys), pan (keys and edges), turn and tilt (keys and mouse drag), then the pivot's height, in game-sized frames.
     /// </summary>
     public void Update(float dt, ActionState a)

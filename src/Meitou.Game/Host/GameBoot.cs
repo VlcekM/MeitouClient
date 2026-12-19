@@ -631,8 +631,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             EnhancedIcons = host.WorldOptions.MeitouIcons,
             // The frame clock DrawWorld gives the foliage sway: a recorded flight poses the same every take.
             PoseClock = () => host.AnimClock ? host.AnimSeconds : host.RealTime.Elapsed.TotalSeconds,
-            SoakClock = () => host.Session.Clock.GameSeconds,
-            MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
+            SoakClock = () => host.Session.ShownGameSeconds,
+            MotionClock = () => host.Session.ShownGameSeconds + (host.Photo?.MotionSeconds ?? 0),
             RainWetness = () => host.Gpu.Surfaces?.Wetness ?? 0,
             PoseModifiers = host.Modding?.Mods?.PoseModifiers,
         };

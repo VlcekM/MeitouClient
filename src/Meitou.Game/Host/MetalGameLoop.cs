@@ -998,7 +998,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 SkinShading = host.WorldOptions.SkinShading, SkinRaces = host.Config.SkinRaces, EnhancedIcons = host.WorldOptions.MeitouIcons,
                 PoseClock = () => host.RealTime.Elapsed.TotalSeconds,
                 PoseModifiers = host.Modding?.Mods?.PoseModifiers,
-                MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
+                SoakClock = () => host.Session.ShownGameSeconds,
+                MotionClock = () => host.Session.ShownGameSeconds + (host.Photo?.MotionSeconds ?? 0),
             };
             _worldGpu.Characters = _characters;
             Console.WriteLine("metal     characters ready (population draw list)");
@@ -3514,7 +3515,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void PrepareTitleEffects()
     {
-        host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
+        host.Gpu.GameHours = host.Session.ShownHoursSinceStart;
         host.BloodDecals.UpdateBlood();
         host.Trails.UpdateTrails();
         host.Wakes.UpdateWakes();

@@ -150,6 +150,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     double _frameSeconds;
 
     /// <summary>
+    /// Whether <see cref="AdvanceSimulation"/> runs before the frame's control ticks (true on a replica, whose snapshot interpolation and visual
+    /// clocks feed the camera leash before <see cref="Tick"/> runs; false on a local world so inputs enqueued in <see cref="Tick"/> run this frame).
+    /// </summary>
+    internal virtual bool AdvanceSimulationBeforeTicks => false;
+
+    /// <summary>
     /// Runs one frame's worth of real time: the control ticks it holds, then what moves the picture on; returns the control ticks.
     /// </summary>
     public int Advance(double realSeconds)
@@ -157,9 +163,10 @@ public abstract class ClientSession : ISessionView, IDisposable
         _frameSeconds = _frameSeconds == 0 ? realSeconds : _frameSeconds + (realSeconds - _frameSeconds) * 0.1;
         Camera.Strategy.DrawnFrameSeconds = (float)_frameSeconds;
 
+        if (AdvanceSimulationBeforeTicks) AdvanceSimulation(realSeconds);
         int n = Ticks.Advance(realSeconds);
         for (int i = 0; i < n; i++) Tick();
-        AdvanceSimulation(realSeconds);
+        if (!AdvanceSimulationBeforeTicks) AdvanceSimulation(realSeconds);
         return n;
     }
 
@@ -306,6 +313,45 @@ public abstract class ClientSession : ISessionView, IDisposable
 
     /// <inheritdoc/>
     public abstract float SimulationAlpha { get; }
+
+    /// <summary>
+    /// Continuous visual game seconds since the session started (still while paused, scaled with game speed): smooth at display frame rate on both
+    /// local worlds and replicas, decoupled from the server send rate.
+    /// </summary>
+    public virtual double ShownGameSeconds => Clock.GameSeconds + SimulationAlpha * Simulation.TickSeconds;
+
+    /// <summary>
+    /// Continuous visual game hours since the session started (<see cref="ShownGameSeconds"/> in game hours), for water waves, heat haze and stars.
+    /// </summary>
+    public double ShownHoursSinceStart => ShownGameSeconds / GameClock.SecondsPerGameHour;
+
+    /// <summary>
+    /// Continuous visual total game hours (<c>day x 24 + hourOfDay</c>) for the sun, moon, sky and weather schedule.
+    /// </summary>
+    public virtual double ShownTotalHours => Clock.TotalHoursAt(ShownGameSeconds);
+
+    /// <summary>
+    /// Continuous visual time of day in <c>[0, 24)</c>, derived from <see cref="ShownTotalHours"/>.
+    /// </summary>
+    public double ShownHourOfDay
+    {
+        get
+        {
+            double h = ShownTotalHours % 24;
+            if (h < 0) h += 24;
+            return h >= 24 ? 0 : h;
+        }
+    }
+
+    /// <summary>
+    /// Visual game day matching <see cref="ShownHourOfDay"/> (derived from <see cref="ShownTotalHours"/> so midnight never steps backwards).
+    /// </summary>
+    public long ShownDay => (long)Math.Floor(ShownTotalHours / 24);
+
+    /// <summary>
+    /// Continuous visual simulation tick position (fractional ticks) for effects timed against simulation ticks.
+    /// </summary>
+    public virtual double ShownTickPosition => ShownTick + SimulationAlpha;
 
     /// <inheritdoc/>
     public abstract long Epoch { get; }

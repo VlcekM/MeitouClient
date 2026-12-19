@@ -6,6 +6,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Particles;
 using Meitou.Data.World;
 using Meitou.Game.Audio;
+using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Particles;
@@ -253,7 +254,8 @@ sealed class GroundSplashes(GameHost host)
             var cursor = s.Cursors[at].Cursor;
             if (!ReferenceEquals(s.Cursors[at].Events, events)) cursor.Rebase(events);
 
-            float fraction = Math.Clamp(GameSound.ClipFraction(layer, library.Definitions[layer.Definition].Loop), 0, 1);
+            float time = CharacterPoseBlending.InterpolatedLayerTime(before, layer, alpha, tick);
+            float fraction = Math.Clamp(CharacterAudio.ClipFraction(time, layer.Length, library.Definitions[layer.Definition].Loop), 0, 1);
             cursor.Update(events, fraction, k == dominant, (Self: this, Particles: particles, Characters: characters, Key: key, Position: position, Speed: speed),
                 static (st, ev) => st.Self.GroundEffect(st.Particles, st.Characters, st.Key, ev, st.Position, st.Speed));
             s.Cursors[at] = (layer.Definition, cursor, _splashFrame, events);
