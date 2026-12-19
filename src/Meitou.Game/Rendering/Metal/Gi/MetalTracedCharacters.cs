@@ -261,6 +261,9 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
 
         if (_jobs.Count > 0) SkinAndFit(builds, people);
         PlanLight(people);
+
+        // The surfels record blits and dispatches into the frame's commands: the bottom levels' encoder may not be open on them.
+        builds.End();
         _surfels.Build(_frame);
         _surfels.Evict(_frame);
         _surfels.ReadCounts(_frame);

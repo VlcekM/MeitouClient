@@ -5,7 +5,7 @@ using Meitou.Game.Rendering.Gpu;
 namespace Meitou.Game.Rendering.Post;
 
 /// <summary>
-/// The light shafts' scan kernel's uniform block (<see cref="Sky.LightShaftShaders.Scan"/>, <see cref="Sky.LightShaftShaders.ScanImages"/>; std140:
+/// The light shafts' scan kernel's uniform block (<see cref="Sky.LightShaftShaders.Scan"/>; std140:
 /// every member takes a 16-byte slot), shared by the Vulkan chain (<see cref="LightShafts"/>) and the Metal one (<see cref="PostComposite"/>).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]

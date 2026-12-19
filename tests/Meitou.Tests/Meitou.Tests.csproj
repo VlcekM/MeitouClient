@@ -21,6 +21,11 @@
     <ProjectReference Include="../../src/Meitou.Game/Meitou.Game.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- spirv-cross for the Metal kernel translation tests: the game ships its native library only where the Metal backend is built. -->
+    <PackageReference Include="Silk.NET.SPIRV.Cross.Native" Version="2.23.0" />
+  </ItemGroup>
+
   <!-- The Metal tests compile where the game's Metal backend does (MeitouMetal, Directory.Build.props). -->
   <PropertyGroup Condition="'$(MeitouMetal)' == 'true'">
     <NoWarn>$(NoWarn);CA1416</NoWarn>

@@ -124,10 +124,7 @@ sealed unsafe class MetalLampShadows(MetalContext ctx, MetalTracedSun penumbra) 
     /// </summary>
     void Bind(SharpMetal.Metal.MTLComputeCommandEncoder e, MetalProgram program, int binding, SampledTexture sampled)
     {
-        var (texture, sampler) = ctx.Sampled(sampled);
-        e.SetTexture(texture, (ulong)binding);
-        int slot = program.SamplerSlot(binding);
-        if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
+        program.BindSampled(e, binding, ctx.Sampled(sampled));
     }
 
     /// <summary>

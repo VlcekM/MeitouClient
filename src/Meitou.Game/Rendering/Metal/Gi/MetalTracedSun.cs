@@ -321,10 +321,7 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     /// </summary>
     void BindSampled(MTLComputeCommandEncoder e, MetalProgram program, int binding, GpuTexture texture)
     {
-        var (image, sampler) = ctx.Sampled(new SampledTexture(_nearest, texture.View()));
-        e.SetTexture(image, (ulong)binding);
-        int slot = program.SamplerSlot(binding);
-        if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
+        program.BindSampled(e, binding, ctx.Sampled(new SampledTexture(_nearest, texture.View())));
     }
 
     /// <summary>
