@@ -59,7 +59,7 @@ sealed class AgentPlay(GameHost host)
         add("follow", "follow <id> [--guard]", "the selected characters follow a character (--guard: bodyguard, also fights the target's "
             + "attackers)", ControlFollow);
 
-        add("stance", "stance block|hold|passive|ranged|taunt|sneak|jobs [on|off]", "flip (or set) a stance toggle of the selected characters, "
+        add("stance", "stance block|hold|passive|ranged|taunt|sneak|jobs|alljobsoff [on|off]", "flip (or set) a stance toggle of the selected characters, "
             + "as the orders panel does; no on|off flips it. observe.squad[].stance lists what is on", ControlStance);
 
         add("pickup", "pickup <item id | nearest>", "the selected characters (the nearest able one) walk to a loose item and take it; "
@@ -173,7 +173,7 @@ sealed class AgentPlay(GameHost host)
         if (!Loaded(con)) return;
         if (args.Count is < 1 or > 2 || (args.Count == 2 && args[1].ToLowerInvariant() is not ("on" or "off")))
         {
-            con.Error("usage: stance block|hold|passive|ranged|taunt|sneak|jobs [on|off]");
+            con.Error("usage: stance block|hold|passive|ranged|taunt|sneak|jobs|alljobsoff [on|off]");
             return;
         }
 
