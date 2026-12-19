@@ -41,7 +41,8 @@ static class SlaveEscape
     }
 
     /// <summary>
-    /// The master squad out of the world starts the stamp (<see cref="MasterGone"/>). Otherwise the stamp stops; every member of the squad beaten
+    /// The master squad out of the world starts the stamp (<see cref="MasterGone"/>). Otherwise the stamp stops; a member held out of the world
+    /// for the tick (<see cref="OutForTheTick"/>) makes the slave wait; else every member of the squad beaten
     /// (<see cref="SquadIntact.AllBeaten"/>) frees the slave with its savior; else the owner (<see cref="ObedientSlave.OwnerOf"/>: its owner
     /// character, or Meitou's stand-in, the squad's leader) down or gone with no member standing to take its place (<see cref="Stands"/>) frees it alone. A leader
     /// gone from a squad still here is read as down: the original's owner was handed to a standing member when it went down.
@@ -56,6 +57,9 @@ static class SlaveEscape
         }
 
         c.MasterLostTick = -1;
+
+        if (OutForTheTick(table, master)) return;
+
         bool owner = table.TryResolveNext(ObedientSlave.OwnerOf(world, c) ?? master.Leader, out int o);
         if (SquadIntact.AllBeaten(table, master))
         {
@@ -67,6 +71,14 @@ static class SlaveEscape
 
         Escape(world, s, c, CharacterId.None);
     }
+
+    /// <summary>
+    /// Whether a member of the squad is held out of the world for the tick (<see cref="CharacterTable.Suspend"/>: a joining player's squad
+    /// while they make their characters, a frozen offline clan, a departed player). Its members resolve as gone though they are kept, so the slave
+    /// waits for them rather than reading its masters as beaten (the original's owner platoon not active, docs/game/carry-loot.md).
+    /// </summary>
+    static bool OutForTheTick(CharacterTable table, Squad master) =>
+        master.Members.Exists(m => !table.TryResolveNext(m, out _) && table.TryResolveKept(m, out _));
 
     /// <summary>
     /// The master squad is not in the world: the first pass stamps the time, a later one more than <see cref="MasterLostSeconds"/> on frees the slave alone.
