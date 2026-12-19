@@ -1137,8 +1137,9 @@ public static class WorldObjectLayout
     /// The <c>parts</c> entries the game uses, drawing from <paramref name="random"/> exactly as it does (<c>FUN_140848950</c>, val0 group, val1
     /// chance). A group 0 entry is kept without a draw at chance 0 or 100, else when an int roll 0..100 is at most its chance (a missing target rolls
     /// too). Every other group, in ascending group number, draws one float in [0, total) (total: the chance of every entry, 0 counting as 100,
-    /// missing targets too), then walks its entries in list order: one whose chance (0 as 100) is below the roll takes it off and goes on, else it is
-    /// taken (a missing target yields no part) and the walk stops; a roll past the sum takes nothing. Group 0 picks come first, in list order.
+    /// missing targets too), then walks its entries in list order: one whose own chance is below the roll takes it off and goes on, else it is taken
+    /// (a missing target yields no part) and the walk stops. The walk reads the chance as written, so a chance-0 entry is passed over unless the roll
+    /// is 0, and what the 0s add to the total is a roll that takes nothing (#2981). Group 0 picks come first, in list order.
     /// </summary>
     public static List<GameReference> ChooseParts(IReadOnlyList<GameReference> parts, Func<string, bool> exists, BuildingRandom random)
     {
@@ -1164,9 +1165,9 @@ public static class WorldObjectLayout
             float roll = random.NextFloat(0, list.Sum(e => GroupChance(e)));
             foreach (var entry in list)
             {
-                if (GroupChance(entry) < roll)
+                if (entry.Values.Value1 < roll)
                 {
-                    roll -= GroupChance(entry);
+                    roll -= entry.Values.Value1;
                     continue;
                 }
 
@@ -1179,7 +1180,7 @@ public static class WorldObjectLayout
     }
 
     /// <summary>
-    /// An entry's chance in a non-zero group: 0 stands for 100.
+    /// An entry's share of its non-zero group's total: 0 stands for 100 (the walk itself reads the chance as written).
     /// </summary>
     static int GroupChance(GameReference entry) => entry.Values.Value1 == 0 ? 100 : entry.Values.Value1;
 
