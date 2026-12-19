@@ -841,7 +841,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Indexes the building's fixtures and drops the lists derived from them (<see cref="DropDerivedLists"/>).
     /// </summary>
-    void IndexBuilding(string building, List<Fixture> list)
+    internal void IndexBuilding(string building, List<Fixture> list)
     {
         _byBuilding[building] = list;
         _buildings.Add(building);
