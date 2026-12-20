@@ -141,8 +141,11 @@ sealed class TitleScreen(GameHost host)
                 ? WandererClips(clips, clipLengths)
                 : FlightClips.None,
         };
-        if (host.PopData is { } data && host.AnimationLengths is { } lengths && host.AnimationLibrary is { } library)
+        if (TitleComposition.IsDefaultSpot && host.PopData is { } data && host.AnimationLengths is { } lengths
+            && host.AnimationLibrary is { } library)
+        {
             StageBattle(data, lengths, library);
+        }
 
         if (host.ActiveCharacters is { } characters)
         {

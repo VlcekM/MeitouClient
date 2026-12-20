@@ -27,6 +27,11 @@ sealed class TitleComposition
     internal static string Spot { get; set; } = OkransPride;
 
     /// <summary>
+    /// Whether the active title view is the default Okran's Pride scene (<see cref="OkransPride"/>).
+    /// </summary>
+    internal static bool IsDefaultSpot => string.Equals(Spot, OkransPride, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The title's lens: the game's.
     /// </summary>
     internal const float FieldOfView = Data.World.KenshiCamera.FieldOfView;

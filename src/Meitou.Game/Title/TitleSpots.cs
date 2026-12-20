@@ -20,8 +20,8 @@ static class TitleSpots
     internal sealed record Spot(string Region, string Code);
 
     /// <summary>
-    /// The views a save's place can pick, framed for the title in the game's regions (the wanderer, ridge and road fight are staged in each as at
-    /// Okran's Pride).
+    /// The views a save's place can pick, framed for the title in the game's regions (the wanderer and ridge are staged in each as at Okran's
+    /// Pride; the road fight is staged in Okran's Pride only).
     /// </summary>
     internal static readonly Spot[] Spots =
     [
