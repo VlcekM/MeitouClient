@@ -313,6 +313,8 @@ static class ClanMembership
         var from = seat.Faction;
         bool wasSolo = from != target && world.Players.SeatsOf(from) <= 1 && world.Players.HumanMembersOf(from) <= 1;
         var movers = wasSolo ? AllMovable(world, seat, from) : Movers(world, data, seat, accept, accept.Characters);
+        var selected = seat.Selection.ToArray();
+
         Release(world, seat);
         world.Players.MoveSeat(seat, target);
         world.Players.Invites.RemoveHeldBy(seat.Id);
@@ -322,8 +324,12 @@ static class ClanMembership
         var (brought, firstSquad) = JoinIntoTarget(world, data, target, movers);
         if (brought.Count < movers.Count) world.Post(target, Loc.Tr("Not every character could join {1}.", FactionLabel(data, target)));
 
-        seat.Selection.AddRange(brought);
-        seat.Squad = firstSquad?.Id ?? -1;
+        // A solo merge brings even distant workers. Only the player's selection should receive the next order.
+        seat.Selection.AddRange(selected.Intersect(brought));
+        seat.Squad = seat.Selection.Count > 0
+            ? SquadManagement.SquadOf(world, seat.Selection[0])
+            : firstSquad?.Id ?? -1;
+
         SquadManagement.KeepActive(world);
     }
 

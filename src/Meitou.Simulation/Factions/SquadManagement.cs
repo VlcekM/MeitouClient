@@ -436,7 +436,7 @@ public static class SquadManagement
                 break;
             case ActiveSquadCommand active:
                 if (active.Squad < 0) NextSquad(world, seat);
-                else if (Own(world, seat.Faction, active.Squad) is { } shown) seat.Squad = shown.Id;
+                else if (Own(world, seat.Faction, active.Squad) is { } shown) ShowSquad(world, seat, shown);
                 break;
             case DismissCommand dismiss:
                 if (data is not null) Dismiss(world, seat.Faction, data, dismiss.Character);
@@ -945,10 +945,32 @@ public static class SquadManagement
             var next = squads[(at + k + squads.Count) % squads.Count];
             if (next.Members.Count > 0 && seat.MayControl(next.Id))
             {
-                seat.Squad = next.Id;
+                ShowSquad(world, seat, next);
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Shows a squad chosen by the player through Tab or the squad bar.
+    /// </summary>
+    static void ShowSquad(World world, PlayerSeat seat, Squad squad)
+    {
+        if (seat.Squad == squad.Id) return;
+
+        seat.Squad = squad.Id;
+        SelectOnSwitch(world.Players.Mode, seat.Selection, squad.Members);
+    }
+
+    /// <summary>
+    /// In Clans, target the newly shown squad's first member so the next order cannot reach a hidden selection. Shared with the replica.
+    /// </summary>
+    internal static void SelectOnSwitch(PlayerMode mode, List<CharacterId> selection, IReadOnlyList<CharacterId> members)
+    {
+        if (mode != PlayerMode.FreeClans || members.Count == 0) return;
+
+        selection.Clear();
+        selection.Add(members[0]);
     }
 
     /// <summary>
