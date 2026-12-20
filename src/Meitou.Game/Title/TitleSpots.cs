@@ -21,7 +21,7 @@ static class TitleSpots
 
     /// <summary>
     /// The views a save's place can pick, framed for the title in the game's regions (the wanderer and ridge are staged in each as at Okran's
-    /// Pride; the road fight is staged in Okran's Pride only).
+    /// Pride; the road fight and staged watchtower are in Okran's Pride only).
     /// </summary>
     internal static readonly Spot[] Spots =
     [

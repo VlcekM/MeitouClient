@@ -283,6 +283,8 @@ sealed class TitleComposition
             if (part == Part.OnPlateau && plateauTop is null) continue;
             if (part == Part.Building)
             {
+                if (!IsDefaultSpot) continue;
+
                 // A building record by name, laid out as the game lays out a placed one: its origin on the plateau's top under its screen point,
                 // or with a distance ahead, on the ground that far along the ray.
                 if (database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.BaseName == name) is not { } building)
