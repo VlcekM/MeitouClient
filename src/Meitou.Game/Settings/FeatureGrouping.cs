@@ -105,8 +105,9 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Full-body IK", "Full-body IK", []),
 
         // Sky & weather
-        new("Haze", "Volumetric haze", [WorldFrame.HazeStrengthSlider, WorldFrame.HazeDistanceSlider,
-            WorldFrame.VolumetricHazeDayStrengthSlider, WorldFrame.VolumetricHazeNightStrengthSlider]),
+        new("Haze", null, [WorldFrame.HazeStrengthSlider, WorldFrame.HazeDistanceSlider, WorldFrame.VolumetricHazeSwitch,
+            WorldFrame.VolumetricHazeDayStrengthSlider, WorldFrame.VolumetricHazeNightStrengthSlider],
+            "Haze", "Atmospheric haze strength, distance and optional volumetric scattering."),
         new("Clouds", "Clouds", [WorldFrame.CloudHeightSlider, "Cloud shadows", "Cloud shadows in fog"]),
         new("High Altitude Clouds", "High Altitude Clouds", WorldFrame.HighCloudSliders),
         new("Weather particles", WorldFrame.ParticleSliders[0], [WorldFrame.ParticleSliders[1]]),

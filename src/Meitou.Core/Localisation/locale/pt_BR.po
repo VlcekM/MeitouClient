@@ -12101,3 +12101,9 @@ msgstr "Ajusta a poeira próxima e o brilho solar da névoa volumétrica durante
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "Ajusta a poeira próxima e o brilho da névoa volumétrica à noite, suavizado junto com a iluminação noturna."
+
+msgid "Volumetric haze (optional)"
+msgstr "Névoa volumétrica (opcional)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Intensidade e distância da névoa atmosférica e espalhamento volumétrico opcional."

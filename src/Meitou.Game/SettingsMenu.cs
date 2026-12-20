@@ -929,7 +929,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
             "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch
                 or "Interactive grass" => "Vegetation",
-            "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
+            WorldFrame.VolumetricHazeSwitch or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",
             "Heat haze" or WorldFrame.BloomSwitch or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch
@@ -1132,7 +1132,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.GtaoQualitySlider => occlusion != 0 && SwitchOn("Ambient occlusion"),
             WorldFrame.ShaftStrengthSlider or WorldFrame.ShaftAirSlider or WorldFrame.ShaftAirDawnSlider
                 or WorldFrame.ShaftQualitySlider => SwitchOn("Light shafts"),
-            WorldFrame.VolumetricHazeDayStrengthSlider or WorldFrame.VolumetricHazeNightStrengthSlider => SwitchOn("Volumetric haze"),
+            WorldFrame.VolumetricHazeDayStrengthSlider or WorldFrame.VolumetricHazeNightStrengthSlider => SwitchOn(WorldFrame.VolumetricHazeSwitch),
             WorldFrame.PlanetshineStrengthSlider => SwitchOn("Planetshine"),
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
             WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider

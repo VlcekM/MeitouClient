@@ -676,10 +676,10 @@ public sealed unsafe class SkyRenderer : IDisposable
     public bool MeitouHaze { get; set; } = true;
 
     /// <summary>
-    /// The Meitou <c>volhaze</c> switch: the game's haze as the volumetric medium (<see cref="AtmosphereMedium"/>, docs/render-sky.md "Volumetric haze"); Faithful is
-    /// the game's flat blend. Needs <see cref="KenshiHaze"/>.
+    /// The optional <c>volhaze</c> switch (off by default): the game's haze as the volumetric medium (<see cref="AtmosphereMedium"/>, docs/render-sky.md
+    /// "Volumetric haze"); off is the game's flat blend. Needs <see cref="KenshiHaze"/>.
     /// </summary>
-    public bool VolumetricHaze { get; set; } = true;
+    public bool VolumetricHaze { get; set; } = false;
 
     /// <summary>
     /// Strength multiplier on the volumetric haze's near dust and sun glow during the day (0.2 = default, 0 = none).

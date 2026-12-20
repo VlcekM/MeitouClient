@@ -11681,3 +11681,9 @@ msgstr "日中のボリューメトリックヘイズの近距離の砂埃と太
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "夜間のボリューメトリックヘイズの近距離の砂埃と輝きを調整します（夜間照明に合わせて切り替わります）。"
+
+msgid "Volumetric haze (optional)"
+msgstr "ボリューメトリックヘイズ（任意）"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "大気のもやの強さ、距離、および任意のボリューメトリック散乱を設定します。"

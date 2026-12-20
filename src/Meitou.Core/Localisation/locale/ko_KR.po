@@ -11681,3 +11681,9 @@ msgstr "낮 동안 볼류메트릭 안개의 근거리 먼지와 태양 빛 번�
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "밤 동안 볼류메트릭 안개의 근거리 먼지와 빛 번짐을 조절하며, 야간 조명과 함께 전환됩니다."
+
+msgid "Volumetric haze (optional)"
+msgstr "볼류메트릭 안개 (선택)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "대기 안개의 강도, 거리 및 선택적 볼류메트릭 산란을 설정합니다."

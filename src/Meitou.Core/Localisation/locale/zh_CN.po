@@ -12494,3 +12494,9 @@ msgstr "调整白天体积雾霾的近处薄尘与太阳光晕强度。"
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "调整夜间体积雾霾的近处薄尘与光晕强度，随夜间光照平滑过渡。"
+
+msgid "Volumetric haze (optional)"
+msgstr "体积雾霾（可选）"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "大气雾霾强度、距离以及可选的体积散射。"

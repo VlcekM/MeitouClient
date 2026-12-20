@@ -534,7 +534,10 @@ static partial class WorldFrame
         RockSmoothingSwitch = "Rock smoothing (tessellation)",
 
         // The simple terrain material for weak GPUs (TerrainSimpleShading), on at Low.
-        SimpleTerrainSwitch = "Simple terrain shading";
+        SimpleTerrainSwitch = "Simple terrain shading",
+
+        // The optional volumetric haze switch (Enhancements "volhaze"), off by default; renamed from "Volumetric haze" so existing configs reset to off.
+        VolumetricHazeSwitch = "Volumetric haze (optional)";
 
     /// <summary>
     /// The mutually exclusive techniques as one choice each (docs/native-ui.md "Settings"), over the switches they stand for (which stay the saved

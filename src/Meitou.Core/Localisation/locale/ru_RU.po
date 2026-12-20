@@ -11689,3 +11689,9 @@ msgstr "Масштабировать ближнюю пыль и солнечно
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "Масштабировать ближнюю пыль и свечение объёмной дымки ночью, плавно переходя вместе с ночным освещением."
+
+msgid "Volumetric haze (optional)"
+msgstr "Объёмная дымка (опционально)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Интенсивность и дальность атмосферной дымки, а также опциональное объёмное рассеяние."

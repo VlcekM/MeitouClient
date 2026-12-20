@@ -402,9 +402,10 @@ sealed class WorldOptions
     public bool CloudFog = true;
 
     /// <summary>
-    /// The Meitou volhaze switch (default): the game's haze as the volumetric medium (<c>SkyRenderer.VolumetricHaze</c>); false: the game's flat blend.
+    /// The optional <c>volhaze</c> switch (off by default): the game's haze as the volumetric medium (<c>SkyRenderer.VolumetricHaze</c>); false: the game's
+    /// flat blend.
     /// </summary>
-    public bool VolumetricHaze = true;
+    public bool VolumetricHaze = false;
 
     /// <summary>
     /// Volumetric haze near dust and sun glow strength during the day (<c>SkyRenderer.VolumetricHazeDayStrength</c>).

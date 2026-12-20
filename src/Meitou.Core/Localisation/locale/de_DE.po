@@ -11685,3 +11685,9 @@ msgstr "Skaliert den nahen Staub und das Sonnenleuchten des volumetrischen Dunst
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "Skaliert den nahen Staub und das Leuchten des volumetrischen Dunsts bei Nacht, eingeblendet mit der Nachtbeleuchtung."
+
+msgid "Volumetric haze (optional)"
+msgstr "Volumetrischer Dunst (optional)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Stärke und Reichweite des atmosphärischen Dunsts sowie optionale volumetrische Streuung."

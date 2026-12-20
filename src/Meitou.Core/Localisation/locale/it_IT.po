@@ -11685,3 +11685,9 @@ msgstr "Regola la polvere vicina e il bagliore solare della foschia volumetrica 
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "Regola la polvere vicina e il bagliore della foschia volumetrica di notte, sfumato con l'illuminazione notturna."
+
+msgid "Volumetric haze (optional)"
+msgstr "Foschia volumetrica (opzionale)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Intensità e distanza della foschia atmosferica e diffusione volumetrica opzionale."

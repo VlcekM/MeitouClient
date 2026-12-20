@@ -285,9 +285,9 @@ static class LauncherSchema
     static SettingCondition MeitouWater() => new() { Key = SettingsMenu.SwitchKey("Water"), Value = 1 };
 
     /// <summary>
-    /// The volumetric haze switch on its Meitou side.
+    /// The volumetric haze switch on.
     /// </summary>
-    static SettingCondition VolumetricHazeOn() => new() { Key = SettingsMenu.SwitchKey("Volumetric haze"), Value = 1 };
+    static SettingCondition VolumetricHazeOn() => new() { Key = SettingsMenu.SwitchKey(WorldFrame.VolumetricHazeSwitch), Value = 1 };
 
     /// <summary>
     /// The sun shadows' choice at its traced position (3): at none of 0, 1 and 2 (an older launcher, which knows no Not, shows the row).
@@ -323,7 +323,10 @@ static class LauncherSchema
         // last).
         foreach (var e in WorldFrame.LiveSwitches(new WorldOptions(), () => null, () => null, () => null)
                      .Where(e => !LookPresets.HiddenSwitch(e.Name) && !WorldFrame.ChoiceDrivenSwitches.Contains(e.Name)))
-            yield return Switch(e.Name, e.Faithful is "off" or "none" ? "Off" : $"Faithful: {e.Faithful}", $"Meitou: {e.Meitou}", e.IsMeitou);
+            yield return Switch(e.Name,
+                e.Optional || e.Faithful is "off" or "none" ? "Off" : $"Faithful: {e.Faithful}",
+                e.Optional ? "On" : $"Meitou: {e.Meitou}",
+                e.IsMeitou);
 
         // The hybrid GI's parts (--gi-hybrid), on at start.
         yield return Switch(WorldFrame.GiRelocateSwitch, "Off", "On", true);

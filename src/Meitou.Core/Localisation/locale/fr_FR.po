@@ -11685,3 +11685,9 @@ msgstr "Règle la poussière proche et le halo solaire de la brume volumétrique
 
 msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
 msgstr "Règle la poussière proche et la lueur de la brume volumétrique la nuit, fondue avec l'éclairage nocturne."
+
+msgid "Volumetric haze (optional)"
+msgstr "Brume volumétrique (optionnelle)"
+
+msgid "Atmospheric haze strength, distance and optional volumetric scattering."
+msgstr "Intensité et distance de la brume atmosphérique, ainsi que diffusion volumétrique optionnelle."

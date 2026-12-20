@@ -64,7 +64,7 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
 
 ## Volumetric haze
 
-The Meitou `volhaze` switch (`SkyRenderer.VolumetricHaze`, on; Faithful off; `AtmosphereMedium`, the single haze toggle under Sky & weather > Haze, with `Haze strength`, `Full haze distance`, and the volumetric haze day/night strength sliders folded beneath it; the legacy `haze` switch is hidden from the UI and kept only for CLI compatibility) replaces the game's flat haze blend with an analytic medium, a port
+The optional `volhaze` switch (`SkyRenderer.VolumetricHaze`, off by default in both looks and all quality tiers, not enabled by `--meitou all`; `AtmosphereMedium`, an Off / On suboption under Sky & weather > Haze alongside `Haze strength`, `Full haze distance`, and the volumetric haze day/night strength sliders; saved under `Meitou: Volumetric haze (optional)`; the legacy `haze` switch is hidden from the UI and kept only for CLI compatibility) replaces the game's flat haze blend with an analytic medium, a port
 of KenshiNative's `volfog` (`fx_vol_medium_ps`, `kn_vol_distance.hlsl` in KenshiNative's Vulkan shaders, GPL-3.0; the parameters are the preset
 `Pipi.knpreset` `[volfog]`). It runs wherever `atmoKenshiHaze`, `atmoKenshiHazeCoefficients` and `atmoTransmittance` run (every world shader, the grass's
 vertices, the passes that read the haze's transmittance), per fragment, with no froxels or temporal filtering, on Vulkan and Metal (same GLSL; the Metal
@@ -82,7 +82,7 @@ side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
 - **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`, scaled by the day/night strength sliders below), its own glow (g 0.88). Unshadowed `volRays` (g 0.98, reach 500) is omitted so the sun never shines through occluding ridges or clouds (shadowed sun shafts are drawn by `LightShaftShaders`). Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
   times the disc's share above the horizon.
 - **Day and night strength.** `Volumetric haze day strength` and `Volumetric haze night strength` (`SkyRenderer.VolumetricHazeDayStrength`,
-  `SkyRenderer.VolumetricHazeNightStrength`, 0 to 3x, defaults 0.2 day / 1 night, shown under `Volumetric haze` when Meitou) scale `NearDust` and
+  `SkyRenderer.VolumetricHazeNightStrength`, 0 to 3x, defaults 0.2 day / 1 night, shown under Haze when `Volumetric haze` is On) scale `NearDust` and
   `SunScale` together, blended across the same night cutoff as night ambient light and exposure (`1 - clamp(sunY * 5, 0, 1)`: full night from the
   horizon down, full day from `sunY = 0.2` up). Changing either updates the LUT parameters without extra fragment shader cost.
 - **Colour.** The sky light is solved per direction so the medium has the game's fog colour K (`hazeTarget` at D along the ray, the horizon ray below the horizon,
