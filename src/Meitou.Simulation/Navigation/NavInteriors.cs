@@ -539,27 +539,43 @@ internal static class NavInteriors
         {
             var lo = new Vector2(float.MaxValue);
             var hi = new Vector2(float.MinValue);
-            foreach (int p in polys)
-            {
-                foreach (int i in polygons[p])
-                {
-                    lo = Vector2.Min(lo, new(v[i].X, v[i].Z));
-                    hi = Vector2.Max(hi, new(v[i].X, v[i].Z));
-                }
-            }
+            foreach (int p in polys) IncludePolygon(p, ref lo, ref hi);
 
             return (lo, hi);
         }
 
         /// <summary>
-        /// The walkable exterior polygons with a vertex in the plan box [<paramref name="lo"/>, <paramref name="hi"/>]: only those the exterior's
-        /// pruning kept, unless <paramref name="keptOnly"/> is false.
+        /// Extends a plan box to include the vertices of polygon <paramref name="p"/>.
+        /// </summary>
+        void IncludePolygon(int p, ref Vector2 lo, ref Vector2 hi)
+        {
+            foreach (int i in polygons[p])
+            {
+                var vertex = v[i];
+                var point = new Vector2(vertex.X, vertex.Z);
+                lo = Vector2.Min(lo, point);
+                hi = Vector2.Max(hi, point);
+            }
+        }
+
+        /// <summary>
+        /// Walkable exterior polygons whose plan bounds overlap the search box. A long landing edge can span a doorway with both ends outside
+        /// the box. <see cref="Facing"/> checks the edges themselves before a link is made.
         /// </summary>
         List<int> Near(Vector2 lo, Vector2 hi, bool keptOnly = true)
         {
-            return Enumerable.Range(0, exteriorCount)
-                .Where(q => (kept[q] || !keptOnly) && areas[q] != NavArea.Null && polygons[q].Any(i => InPlan(v[i], lo, hi)))
-                .ToList();
+            var near = new List<int>();
+            for (int q = 0; q < exteriorCount; q++)
+            {
+                if (areas[q] == NavArea.Null || keptOnly && !kept[q]) continue;
+
+                var min = new Vector2(float.MaxValue);
+                var max = new Vector2(float.MinValue);
+                IncludePolygon(q, ref min, ref max);
+                if (min.X <= hi.X && max.X >= lo.X && min.Y <= hi.Y && max.Y >= lo.Y) near.Add(q);
+            }
+
+            return near;
         }
 
         /// <summary>

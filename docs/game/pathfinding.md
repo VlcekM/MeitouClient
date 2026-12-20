@@ -780,7 +780,8 @@ door seed misses its floor, 0 → 73 of 113 (its door still has no join).
 using that width as the crossing direction leaves Shark's Swamp House `321-Newwworld-INGAME` room unseeded.
 Its platform has overlapping upward faces near Y122/133; the lower face lacks headroom. A zone21.42 route from
 (-47010,133,48970) to (-46960,133,49005) crosses its doorway with the corrected markers/floor selection (`meitou-tools navmesh`).
-**Door joins** (engine choice): an interior's door polygons link to the exterior's door polygons of the same door; when none face them,
+**Door joins** (engine choice): the exterior search includes polygons whose plan bounds overlap the doorway box. A landing edge
+can span the opening with both endpoints outside the box. An interior's door polygons link to the exterior's door polygons of the same door; when none face them,
 to any kept exterior polygon facing their open edges. **Observed** (zone18.35): the L-House `13-rebirth-INGAME` and `15-rebirth-INGAME`
 door leaves sit 5..14 inside the interior hull, so the hull-carved exterior got no door polygons and the rooms were sealed.
 When the door's exterior polygons are all pruned yet touch a kept polygon, the interior's door polygons link to those and the carry keeps them. **Observed**
