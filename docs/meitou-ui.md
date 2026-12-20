@@ -82,7 +82,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     `bar-colour-robot` blue for robotic limbs, the Hunger row's middle layer, its hunger below the penalty line, `bar-colour-hunger` amber; the
     other layers their flat bar tokens, label ink picked against the green), `Katana`, `XP hairlines`, `Effective stats`. In both colours a stump or crushed limb
     draws `Kenshi_LifeBarCrushedSkin` (`Kenshi_UI.png` 338,117, its X pattern) over the whole bar on top of the fills, as the original's row
-    (`MedicalBarLayers`). The header's name (15) and faction (12,
+    (`MedicalBarLayers`). The underlined faction opens its selected Faction row, expanded for multiplayer factions. Stats & Vitals lists the
+    faction's players as on overhead tags, with the full list on hover when clipped. The header's name (15) and faction (12,
     muted) and a status that is not bad take the paper ink; a bad status `bad`. Its bars, the building panel's and the outpost card's meters
     ease toward a changed figure, but a character, building or outpost newly shown, or shown again after a gap, starts at its own figures, and
     a building row that changes meaning starts afresh (`KitMotion.SnapBars`, `KitMotion.ShownSubject`, #2346).

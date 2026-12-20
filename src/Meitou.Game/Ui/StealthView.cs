@@ -405,7 +405,7 @@ sealed class StealthView(PlayerInterface player)
     /// The names of the players who play <paramref name="faction"/> (<see cref="WorldSnapshot.Players"/>, the server's seat left out), joined by
     /// commas, how many there are, and whether any of them is connected.
     /// </summary>
-    (string Names, int Count, bool Connected) FactionPlayers(int faction)
+    internal (string Names, int Count, bool Connected) FactionPlayers(int faction)
     {
         List<string>? names = null;
         bool connected = false;

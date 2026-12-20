@@ -948,6 +948,14 @@ internal sealed class CommandDock
             return;
         }
 
+        OpenOverviewTab(player, tab);
+    }
+
+    /// <summary>
+    /// Opens or switches to the requested Overview tab.
+    /// </summary>
+    internal static void OpenOverviewTab(PlayerInterface player, int tab)
+    {
         player.FaithfulScreens.Open("overview");
         player.FaithfulScreens.SetTab("overview", "TabsMain", tab);
     }

@@ -282,6 +282,27 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
+    /// Shows the faction's visible players alongside the drawer title, with the full list on hover.
+    /// </summary>
+    static void DrawPlayers(KitCanvas canvas, PlayerInterface player, int faction, UiRect row, float titleW, float s)
+    {
+        var (names, count, _) = player.StealthView.FactionPlayers(faction);
+        if (count == 0) return;
+
+        float available = row.Width - titleW - 12f * s;
+        if (available <= 0f) return;
+
+        string text = count == 1 ? Loc.Tr("Player: {1}", names) : Loc.Tr("Players: {1}", names);
+        float px = 12f * s;
+        string shown = canvas.Renderer.FitText(text, available, px);
+        float width = canvas.Renderer.MeasureText(shown, px);
+        var bounds = new UiRect(row.X + row.Width - width, row.Y, width, row.Height);
+        canvas.Renderer.DrawText(shown, bounds.X, bounds.Y, px, canvas.Tokens.PaperLight);
+
+        if (shown != text) canvas.Input.Interact(KitMotion.Id(0x13D1u), bounds, text);
+    }
+
+    /// <summary>
     /// Draws the expandable <c>Stats &amp; Vitals</c> (<c>xp-popout</c>) content: 4 XP rate bars + 3-column vitals strip.
     /// </summary>
     void DrawVitalsDrawerContent(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, ExtendedStats ext, UiRect r, float s)
@@ -291,7 +312,10 @@ internal sealed class InspectorDock
         float innerW = r.Width - padX * 2f;
 
         var headRow = new UiRect(r.X + padX, y, innerW, 15f * s);
-        canvas.Renderer.DrawText(Loc.Tr("Stats & Vitals"), headRow.X, headRow.Y, 12f * s, canvas.Tokens.BrassLight, 0.8f * s, uppercase: true);
+        float titleW = canvas.Renderer.DrawText(Loc.Tr("Stats & Vitals"), headRow.X, headRow.Y, 12f * s, canvas.Tokens.BrassLight,
+            0.8f * s, uppercase: true);
+        if (lead.IsPlayer) DrawPlayers(canvas, player, lead.Faction, headRow, titleW, s);
+
         y += 19f * s;
 
         var extLines = HudPanels.ExtendedLines(lead, player.SpeedUnit);
@@ -372,8 +396,10 @@ internal sealed class InspectorDock
             : ("", null, "");
         bool isBadHealth = healthCol == PlayerInterface.BadColour;
 
-        DrawHeaderCard(canvas, headR, s, player.ShownName(lead, ShownPlace.Panel), player.ShownFactionName(lead.Faction),
+        string? faction = player.ShownFactionName(lead.Faction);
+        var link = DrawHeaderCard(canvas, headR, s, player.ShownName(lead, ShownPlace.Panel), faction,
             healthText, isBadHealth, healthTip, katanaDecor);
+        if (link.Width > 0 && lead.Faction >= 0) DrawFactionLink(canvas, player, lead.Faction, faction, link, s);
 
         // Unified rust body plate
         canvas.Plate(bodyR, tileOffset: new Vector2(-280f, -270f));
@@ -663,7 +689,7 @@ internal sealed class InspectorDock
     /// Draws the inspector parchment header card (optional katana ornament, name, owner/faction subtitle, and right-aligned status text with tooltip),
     /// shared between character mode and building mode.
     /// </summary>
-    internal static void DrawHeaderCard(KitCanvas canvas, UiRect headR, float s, string titleText, string? subtitle,
+    internal static UiRect DrawHeaderCard(KitCanvas canvas, UiRect headR, float s, string titleText, string? subtitle,
         string statusText, bool statusBad, string? statusTooltip, bool katanaDecor = false)
     {
         canvas.PaperCard(headR);
@@ -685,6 +711,7 @@ internal sealed class InspectorDock
         float nameY = headR.Y + (headR.Height - canvas.Renderer.LineHeight(namePx)) * 0.5f;
         float nameW = canvas.Renderer.DrawText(name, headR.X + padX, nameY, namePx, ink);
 
+        UiRect subtitleBounds = default;
         if (!string.IsNullOrEmpty(subtitle))
         {
             float subMaxW = nameMaxW - nameW - 8f * s;
@@ -692,7 +719,9 @@ internal sealed class InspectorDock
             {
                 string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, subPx);
                 float subY = headR.Y + (headR.Height - canvas.Renderer.LineHeight(subPx)) * 0.5f + 1f * s;
-                canvas.Renderer.DrawText(fittedSub, headR.X + padX + nameW + 8f * s, subY, subPx, ink with { W = 0.72f });
+                float subX = headR.X + padX + nameW + 8f * s;
+                float subW = canvas.Renderer.DrawText(fittedSub, subX, subY, subPx, ink with { W = 0.72f });
+                subtitleBounds = new UiRect(subX, subY, subW, canvas.Renderer.LineHeight(subPx));
             }
         }
 
@@ -707,6 +736,23 @@ internal sealed class InspectorDock
                 canvas.Input.HoveredRect = statusR;
             }
         }
+
+        return subtitleBounds;
+    }
+
+    /// <summary>
+    /// Underlines the displayed faction in parchment ink and opens its relation row.
+    /// </summary>
+    static void DrawFactionLink(KitCanvas canvas, PlayerInterface player, int faction, string? name, UiRect link, float s)
+    {
+        var hit = canvas.Input.Interact(KitMotion.Id(0x13D0u, faction), link, name);
+        var ink = canvas.Tokens.Secondary with { W = hit.Hovered ? 1f : 0.72f };
+        canvas.Renderer.Rect(new UiRect(link.X, link.Y + link.Height - s, link.Width, MathF.Max(1f, s)), ink);
+
+        if (!hit.Clicked) return;
+
+        player.FactionWindow.InspectorTarget = faction;
+        CommandDock.OpenOverviewTab(player, FactionWindow.FactionTab);
     }
 
     /// <summary>

@@ -325,6 +325,11 @@ sealed class FactionWindow(PlayerInterface player)
     int _selected = -1;
 
     /// <summary>
+    /// Faction to reveal once the native relations list has applied its sorting and mod hooks.
+    /// </summary>
+    internal int InspectorTarget { get; set; } = -1;
+
+    /// <summary>
     /// Whether the session has several players or player factions: the faction tab then lists every player faction.
     /// </summary>
     internal static bool Multiplayer(WorldSnapshot snapshot) => snapshot.Players.Count >= 2 || snapshot.HumanFactions.Count >= 2;
