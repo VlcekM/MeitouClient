@@ -1335,8 +1335,8 @@ public sealed partial class PopulationSystem
             centre);
         if (budget.Members >= budget.Cap)
         {
-            // Full: nothing to make. A pool spent below one member with no one left alive can make nothing again: wiped out.
-            if (budget.Members == 0) CheckWipe(world, site, state);
+            // No squad fits a full pool. Its remaining members may all belong to broken squads.
+            CheckWipe(world, site, state);
             return;
         }
 
@@ -1386,8 +1386,7 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A nest that could make no squad (no entry fits or weighs anything) and has no squad left standing is wiped out for good (<c>FUN_140927440</c>,
-    /// <c>Nest::vfunc_103</c>): <c>ded</c>, the hour as <c>tod</c>, and "{nest} has been wiped out". Engine choice for the original's "intact" here
-    /// (its rule is Unknown): a squad with someone alive.
+    /// <c>Nest::vfunc_103</c>): <c>ded</c>, the hour as <c>tod</c>, and "{nest} has been wiped out".
     /// </summary>
     void CheckWipe(World world, WildSite site, SiteState state)
     {
@@ -1397,10 +1396,19 @@ public sealed partial class PopulationSystem
         foreach (int id in state.Squads)
         {
             // A handle that no longer resolves keeps the nest (FUN_1408f8740).
-            if (world.Squads.Find(id) is not { } squad || squad.Members.Any(m => Living(world, m))) return;
+            if (world.Squads.Find(id) is not { } squad || SquadIntact(world, squad)) return;
         }
 
-        if (HoldOf(world, site.Index) is { Members: > 0 }) return;
+        if (KeptWildOf(site.Index).Count > 0) return;
+
+        if (world.Saved is not null)
+        {
+            foreach (var platoon in world.Platoons.All)
+            {
+                if (platoon.Saved is not { Wild: WildKind.Nest } saved || saved.WildSite != site.Index) continue;
+                if (HeldMembers(world, platoon, saved) > 0 && Intact(world, platoon)) return;
+            }
+        }
 
         pools.Ded = true;
         pools.DiedAt = (float)Hours(world);
