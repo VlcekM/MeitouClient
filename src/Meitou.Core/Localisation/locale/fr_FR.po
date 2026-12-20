@@ -11209,8 +11209,8 @@ msgstr "Le rapport de retour d'un joueur ne contient jamais la sauvegarde de cet
 msgid "Player quicksaves and quickloads"
 msgstr "Sauvegarde et chargement rapides par les joueurs"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "Tout joueur peut sauvegarder et charger le serveur rapidement avec les commandes de chat /quicksave et /quickload, chacune au plus une fois par minute."
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Tout joueur peut sauvegarder et charger rapidement la sauvegarde propre aux joueurs avec /quicksave et /quickload, un administrateur seul en clans, chacune au plus une fois par minute."
 
 msgid "Quicksave successful."
 msgstr "Sauvegarde rapide réussie."

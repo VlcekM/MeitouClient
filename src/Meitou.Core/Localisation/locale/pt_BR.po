@@ -11625,8 +11625,8 @@ msgstr "O relatório de feedback de um jogador nunca leva o save deste jogo."
 msgid "Player quicksaves and quickloads"
 msgstr "Quicksaves e quickloads dos jogadores"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "Qualquer jogador pode fazer quicksave e quickload do servidor com os comandos de chat /quicksave e /quickload, cada um no máximo uma vez por minuto."
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Qualquer jogador pode fazer quicksave e quickload do salvamento próprio dos jogadores com /quicksave e /quickload, apenas um administrador em clãs, cada um no máximo uma vez por minuto."
 
 msgid "Quicksave successful."
 msgstr "Quicksave realizado com sucesso."

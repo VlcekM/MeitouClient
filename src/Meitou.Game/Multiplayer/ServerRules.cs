@@ -190,7 +190,7 @@ static class ServerRules
         Switch("--no-feedback-saves", ServerRuleScope.Both, Loc.Mark("No feedback saves"),
             Loc.Mark("A player's feedback report never carries this game's save.")),
         Switch("--player-quicksaves", ServerRuleScope.Both, Loc.Mark("Player quicksaves and quickloads"),
-            Loc.Mark("Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute.")),
+            Loc.Mark("Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute.")),
         Switch("--freeze-offline", ServerRuleScope.Clans, Loc.Mark("Freeze offline clans"),
             Loc.Mark("A clan with no player online is suspended, its characters and buildings protected.")),
         Switch("--no-offline-raids", ServerRuleScope.Clans, Loc.Mark("No raids on offline clans"),

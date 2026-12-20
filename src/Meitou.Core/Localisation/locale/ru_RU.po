@@ -11213,8 +11213,8 @@ msgstr "Отчёт игрока об отзыве никогда не содер
 msgid "Player quicksaves and quickloads"
 msgstr "Быстрые сохранения и загрузки игроков"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "Любой игрок может быстро сохранять и загружать сервер командами /quicksave и /quickload, каждая не чаще раза в минуту."
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Любой игрок может быстро сохранять и загружать собственный слот сохранений игроков командами /quicksave и /quickload, в кланах — только администратор, каждая не чаще раза в минуту."
 
 msgid "Quicksave successful."
 msgstr "Быстрое сохранение выполнено успешно."

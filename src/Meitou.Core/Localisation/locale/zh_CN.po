@@ -12018,8 +12018,8 @@ msgstr "玩家的反馈报告不会附带本局游戏的存档。"
 msgid "Player quicksaves and quickloads"
 msgstr "玩家的快速存档与读档"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "所有玩家均可用聊天命令 /quicksave 和 /quickload 对服务器快速存档/读档（各每分钟最多一次）。"
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "所有玩家均可用 /quicksave 和 /quickload 对玩家自己的存档位快速存档/读档（氏族模式下仅限管理员，各每分钟最多一次）。"
 
 msgid "Quicksave successful."
 msgstr "快速存档成功。"

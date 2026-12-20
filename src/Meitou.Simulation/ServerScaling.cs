@@ -188,9 +188,9 @@ public sealed record ServerScaling
     public bool NoFeedbackSaves { get; init; }
 
     /// <summary>
-    /// Any seated player may quicksave and quickload the server with the <c>/quicksave</c> and <c>/quickload</c> chat commands
-    /// (<c>--player-quicksaves</c>; docs/replication.md "Chat"): a load rewinds the world for everyone and a save overwrites what it would return
-    /// to, so the hub carries one of each kind at most once per <see cref="Replication.Hub.HubHost.QuickGap"/>.
+    /// Any seated player may quicksave and quickload the server with the <c>/quicksave</c> and <c>/quickload</c> chat commands, in the players' own
+    /// slot and in Clans only an admin's (<c>--player-quicksaves</c>; docs/replication.md "Chat"): a load rewinds the world for everyone and a save
+    /// overwrites what it would return to, so the hub carries one of each kind at most once per <see cref="Replication.Hub.HubHost.QuickGap"/>.
     /// </summary>
     public bool PlayerQuicksaves { get; init; }
 

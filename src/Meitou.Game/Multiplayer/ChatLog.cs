@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation.Dialogue;
+using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -137,6 +138,18 @@ sealed class ChatLog(Action<string> announce)
     {
         if (kind == HostRequestKind.Save) _askedSave++;
         else _askedLoad++;
+    }
+
+    /// <summary>
+    /// Forgets that this player asked a quick command (of one <see cref="HostRequestKind"/>, or of both when none is named), because the server will
+    /// not answer it: the line was refused as chat or came back as chat text, which is what the server does with a quick command while its rule is
+    /// off (<see cref="HubHost.Commands"/> is never reached). A count left standing would hand the next answer of that kind, the host window's own
+    /// maybe, to the chat to speak about (<see cref="TakeQuickAnswer"/>).
+    /// </summary>
+    void Unask(HostRequestKind? kind)
+    {
+        if (kind is null or HostRequestKind.Save) _askedSave = 0;
+        if (kind is null or HostRequestKind.Load) _askedLoad = 0;
     }
 
     /// <summary>
@@ -296,12 +309,18 @@ sealed class ChatLog(Action<string> announce)
     {
         if (arrival.Line is not { } line)
         {
+            // the line was refused as chat, so the quick command it may have been never reached the server's quick pair: the counts cannot say which
+            // line this was, so both kinds are dropped, and the worst of it is a notice a carried-out command would have spoken
+            Unask(null);
             Notice(RefusalText(arrival.Refusal));
             return;
         }
 
         // The server's own line (its operator's announcement) has no tag, which no player's has: it is named here and cannot be ignored.
         bool server = line.SenderTag.Length == 0;
+
+        // this player's quick command back as chat text is the server keeping its quick pair off: the command was not taken up and nothing answers it
+        if (!server && HubChat.IsQuickCommand(line.Text, out var command) && line.Sender == ChatPings.OwnName(connection)) Unask(command);
         if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
         string sender = server ? Loc.Tr("Server") : line.Sender;

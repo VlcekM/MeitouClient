@@ -94,6 +94,13 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
             return;
         }
 
+        if (kind == HostRequestKind.Save && client.IsHost)
+        {
+            // answered when the save is written (AnswerEndedSaves), unless refused now
+            if (HostSave(client, text) is var refused and not HostResult.Ok) replies.HostAnswered(client, kind, refused);
+            return;
+        }
+
         if (!client.IsHost && text.Trim().Length == 0 && kind is HostRequestKind.Save or HostRequestKind.Load)
         {
             // the chat command's protocol placeholder: refused at once, never carried out (a named save or load of a not-host is Authorized's own)

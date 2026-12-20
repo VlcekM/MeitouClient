@@ -11209,8 +11209,8 @@ msgstr "La segnalazione di feedback di un giocatore non include mai il salvatagg
 msgid "Player quicksaves and quickloads"
 msgstr "Salvataggio e caricamento rapidi dei giocatori"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "Qualsiasi giocatore può salvare e caricare rapidamente il server con i comandi chat /quicksave e /quickload, ciascuno al massimo una volta al minuto."
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Qualsiasi giocatore può salvare e caricare rapidamente il salvataggio proprio dei giocatori con /quicksave e /quickload, solo un amministratore in clan, ciascuno al massimo una volta al minuto."
 
 msgid "Quicksave successful."
 msgstr "Salvataggio rapido riuscito."

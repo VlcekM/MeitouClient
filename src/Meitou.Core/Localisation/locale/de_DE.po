@@ -11209,8 +11209,8 @@ msgstr "Der Feedback-Bericht eines Spielers enthält nie den Spielstand dieses S
 msgid "Player quicksaves and quickloads"
 msgstr "Schnellspeichern und -laden durch Spieler"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "Jeder Spieler kann den Server mit den Chat-Befehlen /quicksave und /quickload schnell speichern und laden, jeweils höchstens einmal pro Minute."
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Jeder Spieler darf mit /quicksave und /quickload den eigenen Speicherstand der Spieler schnell speichern und laden, in Clans nur ein Admin, jeweils höchstens einmal pro Minute."
 
 msgid "Quicksave successful."
 msgstr "Schnellspeichern erfolgreich."

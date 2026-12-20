@@ -11205,8 +11205,8 @@ msgstr "プレイヤーのフィードバック報告に、このゲームのセ
 msgid "Player quicksaves and quickloads"
 msgstr "プレイヤーのクイックセーブ/ロード"
 
-msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
-msgstr "すべてのプレイヤーは /quicksave と /quickload でサーバーをクイックセーブ/ロードできます（各1分間1回まで）。"
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "すべてのプレイヤーは /quicksave と /quickload でプレイヤー専用の保存スロットをクイックセーブ/ロードできます（クランでは管理者のみ、各1分間1回まで）。"
 
 msgid "Quicksave successful."
 msgstr "クイックセーブに成功しました。"
