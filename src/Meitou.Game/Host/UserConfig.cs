@@ -1171,7 +1171,7 @@ sealed class UserConfig
     /// </summary>
     public bool ShiftPanBoost { get; set; } = true;
     /// <summary>
-    /// Picked-up and looted items go into the backpack first (Controls settings, an on / off switch; off by default, as in the game;
+    /// Picked-up and looted items go into the backpack first (Advanced settings, an on / off switch; off by default, as in the game;
     /// <c>World.TakeIntoBackpack</c>).
     /// </summary>
     public bool TakeIntoBackpack { get; set; }

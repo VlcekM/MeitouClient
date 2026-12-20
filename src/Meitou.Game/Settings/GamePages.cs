@@ -765,11 +765,6 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Camera smoothing",
             "The camera's turn and tilt ease in and out (the game: always on). Off: they follow the mouse and the keys at once.",
             Toggle: new("Camera smoothing", () => menu.Config.CameraSmoothing, SetCameraSmoothing)));
-        result.Add(new("Loot into backpack",
-            "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag "
-            + "window is open).",
-            Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack,
-                v => menu.SetWorldSwitch(WorldSwitch.TakeIntoBackpack, v), OnOff: true)));
         HostRuledRows.Apply(result, menu.Player);
         var shown = Enum.GetValues<InputAction>().Where(a => a != InputAction.Quit && a != InputAction.ToggleFps).ToArray();
         var mods = menu.Bindings.ModActions;
@@ -1608,7 +1603,7 @@ sealed class GamePages(SettingsMenu menu)
 
     /// <summary>
     /// The optional rows, off by default and in neither the all Faithful nor the all Meitou switch: the follow camera offset and item rotation
-    /// (after ErasmianFolly's Camera Tweaks and GetRotatedIdiot mods) and the hidden hats.
+    /// (after ErasmianFolly's Camera Tweaks and GetRotatedIdiot mods) plus backpack looting and hidden hats.
     /// </summary>
     void AddOptionalRows(List<SettingsMenu.Entry> result)
     {
@@ -1617,6 +1612,12 @@ sealed class GamePages(SettingsMenu menu)
             + "from head height or over the shoulder. The free camera and the unlocked camera are not changed. From ErasmianFolly's Camera Tweaks.",
             Toggle: new("Follow camera offset", () => menu.Config.FollowCameraOffset, v => menu.Config.FollowCameraOffset = v)));
         if (menu.Config.FollowCameraOffset) AddFollowCameraRows(result);
+
+        result.Add(new("Loot into backpack",
+            "Picked-up and looted items go into the character's backpack first, then its slots and inventory (the game: only while the bag "
+            + "window is open).",
+            Toggle: new("Loot into backpack", () => menu.Config.TakeIntoBackpack,
+                v => menu.SetWorldSwitch(WorldSwitch.TakeIntoBackpack, v), OnOff: true)));
 
         result.Add(new("Item rotation",
             "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the "
