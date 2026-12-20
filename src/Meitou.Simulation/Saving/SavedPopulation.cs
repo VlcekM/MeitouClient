@@ -609,7 +609,9 @@ internal static class SavedCharacters
             look = source.Create(sc.RecordId, kit, shaved);
         }
 
-        look ??= appearances?.Create(sc.RecordId, ownerId.Length > 0 ? ownerId : null, serial);
+        look ??= record.Type == FcsRecordType.AnimalCharacter && race is not null
+            ? appearances?.Create(sc.RecordId, ownerId.Length > 0 ? ownerId : null, serial, null, race.StringId)
+            : appearances?.Create(sc.RecordId, ownerId.Length > 0 ? ownerId : null, serial);
 
         // With no saved items the look's clothes (rolled, or none for an empty INVENTORY_STATE) go on the saved body and face (the
         // CHARACTER_APPEARANCE holds the whole look).

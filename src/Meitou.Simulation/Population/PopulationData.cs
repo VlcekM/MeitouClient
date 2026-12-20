@@ -61,6 +61,12 @@ public interface IAppearanceSource
     CharacterAppearance? CreateAnimal(string recordId, string? backpackId) => null;
 
     /// <summary>
+    /// The look of an ANIMAL_CHARACTER record of RACE <paramref name="raceId"/> (null: the record's default race) wearing the CONTAINER
+    /// <paramref name="backpackId"/> (null: no bag). Null: no look.
+    /// </summary>
+    CharacterAppearance? CreateAnimal(string recordId, string? backpackId, string? raceId) => CreateAnimal(recordId, backpackId);
+
+    /// <summary>
     /// A random name for a <c>named</c> CHARACTER of the sex (<see cref="NamePool"/>); null: none (no lists).
     /// </summary>
     string? RandomName(bool female, ulong roll) => null;
@@ -78,10 +84,15 @@ public interface IAppearanceSource
 public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : IAppearanceSource
 {
     /// <summary>
-    /// One look per ANIMAL_CHARACTER and worn bag (nothing of an animal's is rolled): every animal of a record wearing the same bag shares it, so the
-    /// renderer builds one asset per species and bag. The record's own look (as it is made) is keyed by the record id alone.
+    /// Cache key for shared animal appearances: record id, chosen RACE id, and worn backpack id (null: no bag).
     /// </summary>
-    readonly ConcurrentDictionary<string, CharacterAppearance?> _animals = new(StringComparer.Ordinal);
+    readonly record struct AnimalLookKey(string RecordId, string RaceId, string? BackpackId);
+
+    /// <summary>
+    /// One look per ANIMAL_CHARACTER, rolled RACE and worn bag: every animal of a record and race wearing the same bag shares it, so the renderer
+    /// builds one asset per species variant and bag.
+    /// </summary>
+    readonly ConcurrentDictionary<AnimalLookKey, CharacterAppearance?> _animals = new();
 
     /// <summary>
     /// The look of a CHARACTER or ANIMAL_CHARACTER record rolled from <paramref name="seed"/>, with no squad template.
@@ -97,11 +108,12 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
             : Create(recordId, factionId, seed, templateId, [new GameReference(raceId, new ReferenceValues(1, 0, 0))]);
 
     /// <summary>
-    /// The look of a CHARACTER record rolled from <paramref name="seed"/> (<paramref name="templateId"/>: the squad template it is made for); an
-    /// animal's is its species' one look. Null, with a warning once per record, when the look cannot be built.
+    /// The look of a CHARACTER or ANIMAL_CHARACTER record rolled from <paramref name="seed"/> (<paramref name="templateId"/>: the squad template it
+    /// is made for; a template's <c>race override</c> applies only to CHARACTERs, matching <c>Faction::chooseARace</c>). Null, with a warning once
+    /// per record, when the look cannot be built.
     /// </summary>
     public CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId) =>
-        Create(recordId, factionId, seed, templateId, db.Find(templateId ?? "")?.GetReferences("race override"), female: null, allowedRaces: null);
+        Create(recordId, factionId, seed, templateId, explicitRaceOverride: null, female: null, allowedRaces: null);
 
     /// <summary>
     /// As the 4-argument <c>Create</c>, applying <paramref name="options"/> (<see cref="SpawnOptions.RaceOverrides"/>,
@@ -112,7 +124,7 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
         if (options is null || !options.HasLookOverrides)
             return Create(recordId, factionId, seed, templateId);
 
-        IReadOnlyList<GameReference>? raceOverride = null;
+        IReadOnlyList<GameReference>? explicitOverride = null;
         if (options.RaceOverrides is { Count: > 0 } explicitRaces)
         {
             List<GameReference>? refs = null;
@@ -122,26 +134,29 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
                 refs ??= new List<GameReference>(explicitRaces.Count);
                 refs.Add(new GameReference(rw.RaceId, new ReferenceValues(rw.Weight, 0, 0)));
             }
-            raceOverride = refs;
+            explicitOverride = refs;
         }
-        raceOverride ??= db.Find(templateId ?? "")?.GetReferences("race override");
-        return Create(recordId, factionId, seed, templateId, raceOverride, options.Female, options.AllowedRaces);
+
+        return Create(recordId, factionId, seed, templateId, explicitOverride, options.Female, options.AllowedRaces);
     }
 
     /// <summary>
-    /// The look with <paramref name="raceOverride"/> (RACE references, the value 0 the weight) winning over the CHARACTER's races when it has any.
+    /// The look with <paramref name="explicitRaceOverride"/> (RACE references, value 0 the weight) winning over the record's races when given; a
+    /// squad template's <c>race override</c> applies only to CHARACTERs (<c>Faction::chooseARace</c> skips it for ANIMAL_CHARACTER).
     /// </summary>
-    CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId, IReadOnlyList<GameReference>? raceOverride,
-        bool? female = null, IReadOnlySet<string>? allowedRaces = null)
+    CharacterAppearance? Create(string recordId, string? factionId, int seed, string? templateId,
+        IReadOnlyList<GameReference>? explicitRaceOverride, bool? female = null, IReadOnlySet<string>? allowedRaces = null)
     {
         try
         {
             if (db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter } animal)
             {
-                return _animals.GetOrAdd(recordId, static (_, s) => BuildAnimal(() => CharacterAppearance.BuildAnimal(s.db, s.installRoot, s.animal)),
-                    (db, installRoot, animal));
+                var faction = factionId is not null ? CharacterAppearance.Find(db, factionId, FcsRecordType.Faction) : null;
+                var race = CharacterGenerator.ChooseAnimalRace(db, animal, seed, faction, explicitRaceOverride, allowedRaces);
+                return AnimalLook(animal, CharacterAppearance.DefaultAnimalBackpack(db, animal), race);
             }
 
+            var raceOverride = explicitRaceOverride ?? db.Find(templateId ?? "")?.GetReferences("race override");
             var options = new CharacterOptions
             {
                 Seed = seed,
@@ -161,17 +176,48 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
     }
 
     /// <summary>
-    /// The look of an ANIMAL_CHARACTER wearing the CONTAINER <paramref name="backpackId"/> (null: none), shared by every animal of the record wearing
-    /// it; null when the record is no animal or its look cannot be built.
+    /// The look of an ANIMAL_CHARACTER wearing the CONTAINER <paramref name="backpackId"/> (null: none) using its default race; null when the record
+    /// is no animal or its look cannot be built.
     /// </summary>
-    public CharacterAppearance? CreateAnimal(string recordId, string? backpackId)
+    public CharacterAppearance? CreateAnimal(string recordId, string? backpackId) => CreateAnimal(recordId, backpackId, null);
+
+    /// <summary>
+    /// The look of an ANIMAL_CHARACTER of RACE <paramref name="raceId"/> (null: the record's default race) wearing the CONTAINER
+    /// <paramref name="backpackId"/> (null: none), shared by every animal of that record, race and bag; null when the record is no animal or its
+    /// look cannot be built.
+    /// </summary>
+    public CharacterAppearance? CreateAnimal(string recordId, string? backpackId, string? raceId)
     {
         if (db.Find(recordId) is not { Type: FcsRecordType.AnimalCharacter } animal) return null;
 
+        var race = raceId is not null && db.Find(raceId) is { Type: FcsRecordType.Race } chosen
+            ? chosen
+            : DefaultAnimalRace(animal);
+        if (race is null) return null;
+
         var backpack = backpackId is null ? null : db.Find(backpackId);
-        return _animals.GetOrAdd($"{recordId}|{backpackId}", static (_, s) =>
-            BuildAnimal(() => CharacterAppearance.BuildAnimal(s.db, s.installRoot, s.animal, s.backpack)), (db, installRoot, animal, backpack));
+        return AnimalLook(animal, backpack, race);
     }
+
+    /// <summary>
+    /// The shared look for <paramref name="animal"/> of <paramref name="race"/> wearing <paramref name="backpack"/> (null: none).
+    /// </summary>
+    CharacterAppearance? AnimalLook(GameRecord animal, GameRecord? backpack, GameRecord race) =>
+        _animals.GetOrAdd(
+            new AnimalLookKey(animal.StringId, race.StringId, backpack?.StringId),
+            static (_, s) => BuildAnimal(() => CharacterAppearance.BuildAnimal(s.db, s.installRoot, s.animal, s.backpack, s.race)),
+            (db, installRoot, animal, backpack, race));
+
+    /// <summary>
+    /// The fallback RACE for an ANIMAL_CHARACTER when no rolled or saved race id was given: its default race
+    /// (<see cref="CharacterAppearance.AnimalRaceId"/>), else Greenlander; null when neither exists in the database.
+    /// </summary>
+    GameRecord? DefaultAnimalRace(GameRecord animal) =>
+        CharacterAppearance.AnimalRaceId(animal) is { } id && db.Find(id) is { Type: FcsRecordType.Race } found
+            ? found
+            : db.Find(CharacterGenerator.DefaultRaceId) is { Type: FcsRecordType.Race } fallback
+                ? fallback
+                : null;
 
     /// <summary>
     /// An animal's look from <paramref name="build"/>; null when its record names no race.
@@ -230,7 +276,8 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
     {
         try
         {
-            if (db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter }) return Create(recordId, null, loadout.Seed);
+            if (db.Find(recordId) is { Type: FcsRecordType.AnimalCharacter })
+                return CreateAnimal(recordId, loadout.Backpack?.Record.StringId, loadout.Race.StringId);
 
             return CharacterAppearance.Build(db, installRoot, recordId, new CharacterOptions { Loadout = loadout, Shaved = shaved });
         }

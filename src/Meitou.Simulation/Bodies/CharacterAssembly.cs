@@ -392,7 +392,8 @@ sealed class CharacterAssembly(PopulationData data)
         if (cold.Inventory is not { } inventory || cold.Appearance is not { Animal: { } animal } look) return;
 
         var bag = inventory.Backpack?.Record;
-        if (bag != look.AnimalBackpack?.StringId && data.Appearances?.CreateAnimal(animal.StringId, bag) is { } updated)
+        string raceId = look.Race.StringId;
+        if (bag != look.AnimalBackpack?.StringId && data.Appearances?.CreateAnimal(animal.StringId, bag, raceId) is { } updated)
             cold.Appearance = updated;
 
         if (bag is null || cold.HiddenSlots?.Contains("backpack_attach") != true)
@@ -401,7 +402,7 @@ sealed class CharacterAssembly(PopulationData data)
             return;
         }
 
-        if (cold.OwnAppearance is not { AnimalBackpack: null } && data.Appearances?.CreateAnimal(animal.StringId, null) is { } bare)
+        if (cold.OwnAppearance is not { AnimalBackpack: null } && data.Appearances?.CreateAnimal(animal.StringId, null, raceId) is { } bare)
             cold.OwnAppearance = bare;
     }
 

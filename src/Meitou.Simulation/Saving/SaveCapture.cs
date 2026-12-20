@@ -1436,8 +1436,11 @@ public static partial class SaveCapture
         target.Ints["Age"] = 20;
         target.Vector3S["Skin Tone"] = new Vector3(0.5f, 0.5f, 0.5f);
         foreach (var k in new[] { "head", "idle stance", "beard", "hair style" }) target.Strings[k] = "";
-        if (db.Find(cold.RecordId) is { } record && CharacterAssembly.RaceId(record) is { } raceId)
-            target.References["race"] = [new FcsReference(raceId, 0, 0, 0)];
+        string? raceId = cold.BaseRace?.StringId
+            ?? cold.Race?.StringId
+            ?? cold.Appearance?.Race.StringId
+            ?? (db.Find(cold.RecordId) is { } record ? CharacterAssembly.RaceId(record) : null);
+        if (raceId is not null) target.References["race"] = [new FcsReference(raceId, 0, 0, 0)];
     }
 
     /// <summary>

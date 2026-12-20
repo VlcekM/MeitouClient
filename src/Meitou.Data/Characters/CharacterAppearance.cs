@@ -541,7 +541,14 @@ public sealed class CharacterAppearance
         options ??= new CharacterOptions();
         var record = Find(db, nameOrId, FcsRecordType.Character, FcsRecordType.Race, FcsRecordType.AnimalCharacter)
             ?? throw new KeyNotFoundException($"No CHARACTER, RACE or ANIMAL_CHARACTER record '{nameOrId}'.");
-        if (record.Type == FcsRecordType.AnimalCharacter) return BuildAnimal(db, installRoot, record);
+        if (record.Type == FcsRecordType.AnimalCharacter)
+        {
+            if (options.Seed is not { } animalSeed) return BuildAnimal(db, installRoot, record);
+
+            var animalFaction = options.Faction is { } fName ? Find(db, fName, FcsRecordType.Faction) : null;
+            var animalRace = CharacterGenerator.ChooseAnimalRace(db, record, animalSeed, animalFaction, options.RaceOverride, options.AllowedRaces);
+            return BuildAnimal(db, installRoot, record, DefaultAnimalBackpack(db, record), animalRace);
+        }
 
         // With a seed the generator rolls everything (docs/characters.md, "Generating a character").
         var faction = options.Faction is { } factionName ? Find(db, factionName, FcsRecordType.Faction) : null;
@@ -1016,20 +1023,26 @@ public sealed class CharacterAppearance
     /// (<c>ItemFactory.AddAnimalBackpacks</c>).
     /// </summary>
     public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal) =>
-        BuildAnimal(db, installRoot, animal, DefaultBackpack(db, animal));
+        BuildAnimal(db, installRoot, animal, DefaultAnimalBackpack(db, animal), race: null);
+
+    /// <summary>
+    /// An animal's look using its default race (<see cref="AnimalRaceId"/>) and wearing <paramref name="backpack"/> (null: none).
+    /// </summary>
+    public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal, GameRecord? backpack) =>
+        BuildAnimal(db, installRoot, animal, backpack, race: null);
 
     /// <summary>
     /// An animal's look (docs/game/animals.md "Appearance", <b>Verified</b> against the records): the ANIMAL_CHARACTER names no mesh or texture; its
     /// race does, as a person's: <c>male mesh</c> (every animal race names the same file for both genders, so the male one is used), <c>body texture
     /// male</c>, <c>nm male</c>, and the fur as its <c>hairs</c> ATTACHMENT (a mesh on the body's skeleton, coloured by the race's <c>hair
     /// colors</c>). No head, no body file, no clothing, no visible weapon (the natural weapon has no mesh). The worn <paramref name="backpack"/>
-    /// (null: none) is drawn on the body's skeleton like a person's and carries its lantern. Nothing is rolled: every animal of a record wearing the
-    /// same bag looks the same, so callers can share one instance.
+    /// (null: none) is drawn on the body's skeleton like a person's and carries its lantern. <paramref name="race"/> (null: the record's default
+    /// race via <see cref="AnimalRaceId"/>, else Greenlander) picks the variant race; callers can share one instance per animal record, race and bag.
     /// </summary>
-    public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal, GameRecord? backpack)
+    public static CharacterAppearance BuildAnimal(GameDatabase db, string installRoot, GameRecord animal, GameRecord? backpack, GameRecord? race)
     {
         // No race: the original logs "Missing race" and uses the Greenlander RACE by id (docs/characters.md "Generating a character").
-        var race = AnimalRaceId(animal) is { } raceId && db.Find(raceId) is { Type: FcsRecordType.Race } found
+        race ??= AnimalRaceId(animal) is { } raceId && db.Find(raceId) is { Type: FcsRecordType.Race } found
             ? found
             : db.Find(CharacterGenerator.DefaultRaceId) is { Type: FcsRecordType.Race } fallback
                 ? fallback
@@ -1059,7 +1072,7 @@ public sealed class CharacterAppearance
     /// <summary>
     /// The first CONTAINER of the animal's <c>backpack</c> list, whatever its values; null when it lists none.
     /// </summary>
-    static GameRecord? DefaultBackpack(GameDatabase db, GameRecord animal) =>
+    public static GameRecord? DefaultAnimalBackpack(GameDatabase db, GameRecord animal) =>
         animal.GetReferences("backpack").Select(r => db.Find(r.TargetStringId)).FirstOrDefault(r => r is { Type: FcsRecordType.Container });
 
     #endregion

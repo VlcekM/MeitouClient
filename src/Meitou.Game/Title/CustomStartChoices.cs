@@ -198,10 +198,13 @@ internal sealed class CustomStartChoices
     /// </summary>
     static bool AnimalWears(GameRecord animal, string id, GameDatabase db)
     {
-        if (db.Find(id) is not { Type: FcsRecordType.Container } pack || CharacterAppearance.AnimalRaceId(animal) is not { } race) return false;
+        if (db.Find(id) is not { Type: FcsRecordType.Container } pack) return false;
+
+        var candidates = CharacterGenerator.RaceCandidates(animal);
+        if (candidates.Count == 0) return false;
 
         var (only, never) = RaceLimiter.Of(pack);
-        return RaceLimiter.Allows(only, never, race, animal: true, item: pack.StringId);
+        return candidates.Any(r => RaceLimiter.Allows(only, never, r.TargetStringId, animal: true, item: pack.StringId));
     }
 
     /// <summary>
@@ -214,7 +217,7 @@ internal sealed class CustomStartChoices
         _database = db;
         _lists.Clear();
         _personRaces = PlayableRaces.Of(db).SelectMany(g => g.Races).Select(r => r.StringId).ToHashSet(StringComparer.Ordinal);
-        _wearerRaces = [.. _personRaces, .. Animals(db).Select(CharacterAppearance.AnimalRaceId).OfType<string>()];
+        _wearerRaces = [.. _personRaces, .. Animals(db).SelectMany(a => CharacterGenerator.RaceCandidates(a).Select(r => r.TargetStringId))];
     }
 
     /// <summary>

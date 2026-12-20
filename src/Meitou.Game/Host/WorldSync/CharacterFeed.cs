@@ -652,7 +652,7 @@ sealed class CharacterFeed(GameHost host)
         var poses = LayerPoses(c, before, alpha, posed, posed ? HeadPose(c, before, position, yaw, alpha) : null);
         if (host.Player.CharacterEditor.EditorIdle(c.Id) is { } stance) poses = EditorStances.EditorStancePoses(c.Id, stance);
         // The animal the editor shows plays an idle drawn when it was shown, in real time (the world stands paused behind the editor).
-        else if (host.Player.CharacterEditor.IsEditorAnimal(c.Id)) poses = EditorAnimalIdles.Poses(c.Id, c.RecordId, poses);
+        else if (host.Player.CharacterEditor.IsEditorAnimal(c.Id)) poses = EditorAnimalIdles.Poses(c.Id, c.RecordId, c.Appearance?.Race.StringId, poses);
         // The Meitou editor's bar (CharacterEditorHost): the shown character stands in it, the others sit on its seats.
         if (inBar is { } place)
         {

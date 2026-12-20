@@ -44,7 +44,7 @@ public sealed partial class PopulationSystem
     {
         int chosen = SandboxFaction(player, faction);
 
-        // An animal (ANIMAL_CHARACTER) has its species' shared look (nothing rolled); it is an adult (age 1).
+        // An animal (ANIMAL_CHARACTER) rolls its race per seed and shares one look per record, race and bag; it is an adult (age 1).
         bool animal = _data.Db.Find(recordId) is { Type: Meitou.Data.Fcs.FcsRecordType.AnimalCharacter };
         CharacterAppearance? look = SandboxLook(world.Seed, recordId, player, variant, chosen, race);
         var member = new MemberPlan(recordId, SquadRole.Leader, 0, default, animal, 1);

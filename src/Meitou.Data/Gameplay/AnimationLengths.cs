@@ -209,7 +209,8 @@ public sealed class AnimationLengths
     void LoadAnimals(string installRoot, GameDatabase db, Func<string, string?>? find)
     {
         var races = db.OfType(FcsRecordType.AnimalCharacter)
-            .Select(a => CharacterAppearance.AnimalRaceId(a) is { } id ? db.Find(id) : null)
+            .SelectMany(a => a.GetReferences("race"))
+            .Select(r => db.Find(r.TargetStringId))
             .OfType<GameRecord>().Where(r => r.Type == FcsRecordType.Race).DistinctBy(r => r.StringId).ToList();
         var keyOf = new System.Collections.Concurrent.ConcurrentDictionary<string, (string File, string[] Linked)?>(StringComparer.Ordinal);
         Parallel.ForEach(races, race =>

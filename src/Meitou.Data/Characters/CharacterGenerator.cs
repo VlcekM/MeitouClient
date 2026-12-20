@@ -180,6 +180,22 @@ public static class CharacterGenerator
     }
 
     /// <summary>
+    /// Rolls the RACE of an ANIMAL_CHARACTER record as the original's <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>, <b>Verified</b>):
+    /// <paramref name="raceOverride"/> when given explicitly (a squad template's <c>race override</c> does not apply to animals, so callers omit it
+    /// for template overrides), else the animal's <c>race</c> list weighted by <c>val0</c> (entries above 0; or entry 0 alone when none is above 0),
+    /// else the faction's <c>races</c>, else Greenlander (<see cref="DefaultRaceId"/>). <paramref name="allowedRaces"/> narrows the active pool when
+    /// any candidate matches.
+    /// </summary>
+    public static GameRecord ChooseAnimalRace(GameDatabase db, GameRecord animal, int seed, GameRecord? faction = null,
+            IReadOnlyList<GameReference>? raceOverride = null, IReadOnlySet<string>? allowedRaces = null)
+    {
+        var rng = MsvcRandom.FromSeed(seed ^ Fnv1A(animal.StringId));
+        return PickRaceFromPools(db, animal, faction, raceOverride, allowedRaces, rng)
+            ?? CharacterAppearance.Find(db, DefaultRaceId, FcsRecordType.Race)
+            ?? throw new KeyNotFoundException($"'{animal.Name}' has no race.");
+    }
+
+    /// <summary>
     /// Picks from one candidate pool: returns true when the pool has at least one valid race record (selecting from <paramref name="allowedRaces"/>
     /// when any match, otherwise falling back to the full pool). Returns false only when the pool itself has no valid race records.
     /// </summary>
@@ -190,20 +206,25 @@ public static class CharacterGenerator
         {
             picked = PickRelative(rng, pool
                 .Where(r => (minWeightOne || r.Values.Value0 > 0) && allowedRaces.Contains(r.TargetStringId))
-                .Select(r => (db.Find(r.TargetStringId), (float)(minWeightOne ? Math.Max(r.Values.Value0, 1) : r.Values.Value0))));
+                .Select(r => (FindRace(db, r.TargetStringId), (float)(minWeightOne ? Math.Max(r.Values.Value0, 1) : r.Values.Value0))));
             if (picked is not null) return true;
         }
 
         picked = PickRelative(rng, pool
             .Where(r => minWeightOne || r.Values.Value0 > 0)
-            .Select(r => (db.Find(r.TargetStringId), (float)(minWeightOne ? Math.Max(r.Values.Value0, 1) : r.Values.Value0))));
+            .Select(r => (FindRace(db, r.TargetStringId), (float)(minWeightOne ? Math.Max(r.Values.Value0, 1) : r.Values.Value0))));
         return picked is not null;
     }
 
     /// <summary>
-    /// The entries of a CHARACTER's own <c>race</c> list the race draw weighs: those with a positive value; when none has one (a mod's list of a
-    /// single race with value 0, #2157), the first entry alone, as <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>) returns it when the list is
-    /// not empty but the weighted draw gets nothing. Empty for a record with no <c>race</c> list.
+    /// The RACE record with id <paramref name="id"/>, or null when missing or of another type (<c>FUN_1409b9400</c> checks type 7).
+    /// </summary>
+    static GameRecord? FindRace(GameDatabase db, string id) => db.Find(id) is { Type: FcsRecordType.Race } race ? race : null;
+
+    /// <summary>
+    /// The entries of a CHARACTER's or ANIMAL_CHARACTER's own <c>race</c> list the race draw weighs: those with a positive value; when none has one
+    /// (a mod's list of a single race with value 0, #2157), the first entry alone, as <c>Faction::chooseARace</c> (<c>FUN_1407ff1a0</c>) returns it
+    /// when the list is not empty but the weighted draw gets nothing. Empty for a record with no <c>race</c> list.
     /// </summary>
     public static IReadOnlyList<GameReference> RaceCandidates(GameRecord character)
     {

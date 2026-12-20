@@ -608,7 +608,7 @@ public sealed class AnimationSystem(
     static float? AnimalGetUpSeconds(AnimationLibrary library, AnimalPlans plans, CharacterCold cold, float roll)
     {
         if (library.Animal(cold.RecordId) is not { } animal) return null;
-        var plan = plans.Of(animal);
+        var plan = plans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId);
         int idle = Drawn(plan.Idles, roll);
         if (idle < 0) return 0;
 
@@ -1194,7 +1194,8 @@ public sealed class AnimationSystem(
         lower.Clear();
         upper.Clear();
         if (Library.Animal(cold.RecordId) is { } animal)
-            return UpdateAnimal(a, cold, _animalPlans.Of(animal), speed, dt, seed, key, tick, lower, fight, ragdoll, task);
+            return UpdateAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), speed, dt, seed, key, tick,
+                lower, fight, ragdoll, task);
 
         if (a.Rate == 0) a.Rate = cold.Appearance is { } look ? 2 - CharacterShape.MovementScaleOf(look) : 1;
 
@@ -2538,7 +2539,8 @@ public sealed class AnimationSystem(
         a.HeldFlat = false;
         a.HeldTime = -1;
         if (Library.Animal(cold.RecordId) is { } animal)
-            return ActProxyAnimal(a, cold, _animalPlans.Of(animal), dt, tick, fight, ragdoll, task);
+            return ActProxyAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), dt, tick, fight, ragdoll,
+                task);
 
         return ActProxyHuman(a, cold, speed, dt, tick, fight, task, ragdoll, approaching);
     }
@@ -3090,8 +3092,8 @@ public sealed class AnimationSystem(
 
         if (Library.Animal(cold.RecordId) is { } animal)
         {
-            UpdateAnimal(a, cold, _animalPlans.Of(animal), speed, dt, seed, key, tick, lower, fight, ragdoll, snapshot.Task,
-                intent, snapshot.Scale, snapshot.Imprisoned);
+            UpdateAnimal(a, cold, _animalPlans.Of(animal, cold.Race?.StringId ?? cold.Appearance?.Race.StringId), speed, dt, seed, key, tick, lower,
+                fight, ragdoll, snapshot.Task, intent, snapshot.Scale, snapshot.Imprisoned);
             return;
         }
 

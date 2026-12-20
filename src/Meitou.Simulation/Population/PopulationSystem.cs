@@ -2383,7 +2383,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// <summary>
     /// The unique-character gate (<c>FUN_1405836e0</c>, docs/game/factions-squads-towns.md "Unique characters") on the members of a squad about to be
     /// made, in the serial phase so two squads planned at once cannot both make one: a free unique is claimed and made; a claimed one (made
-    /// elsewhere, dead) is replaced by its first <c>unique replacement spawn</c> (not gated, with a look rolled now; an animal keeps its look) or by
+    /// elsewhere, dead) is replaced by its first <c>unique replacement spawn</c> (not gated, with a look rolled now) or by
     /// nobody. The <c>animals</c> lists go through the same gate (<c>FUN_140583a10</c>). When the leader is gone the first member left leads.
     /// <paramref name="only"/>: the member indexes to gate, the rest pass (a new game's squad: only what its templates made).
     /// </summary>
@@ -2403,17 +2403,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
             gated ??= [.. built.Members.Take(i)];
             var replacements = record.GetReferences("unique replacement spawn");
-            if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is null) continue;
+            if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is not { } replacementRecord) continue;
             string replacement = replacements[0].TargetStringId;
+            bool repIsAnimal = replacementRecord.Type == FcsRecordType.AnimalCharacter;
             string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.FactionRecord(built.Faction).Id : null;
             var customizers = CustomizersOf(world);
             int repSeed = (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
                 SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF);
-            var look = member.Plan.IsAnimal
-                ? member.Appearance
-                : CreateLook(replacement, faction, built.Faction, repSeed, built.Plan.Template.Id, siteIndex, isPlayer: false, isAnimal: false,
-                    options: null, customizers, world.Tick, out _);
-            gated.Add(new BuiltMember(member.Plan with { RecordId = replacement }, look));
+            var look = CreateLook(replacement, faction, built.Faction, repSeed, built.Plan.Template.Id, siteIndex, isPlayer: false,
+                isAnimal: repIsAnimal, options: null, customizers, world.Tick, out _);
+            gated.Add(new BuiltMember(member.Plan with { RecordId = replacement, IsAnimal = repIsAnimal }, look));
         }
 
         if (gated is null) return built.Members;

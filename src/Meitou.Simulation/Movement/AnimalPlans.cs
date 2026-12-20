@@ -42,27 +42,31 @@ sealed class AnimalPlans(AnimationLibrary library, AnimationLengths lengths)
     AnimationLengths Lengths { get; } = lengths;
 
     /// <summary>
-    /// The plans made so far, by animal clip set (<see cref="Of"/>).
+    /// The plans made so far, by animal clip set and race (<see cref="Of"/>).
     /// </summary>
-    readonly ConcurrentDictionary<string, AnimalPlan> _plans = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<(string RecordId, string? RaceId), AnimalPlan> _plans = new();
 
     /// <summary>
-    /// The plan of an animal's clip set: the race's skeleton lengths (<see cref="AnimationLengths.For"/>), and when that skeleton was read, only the
-    /// clips it has (a record whose clip the skeleton lacks would pose nothing: the skimmer's <c>idle1</c>); the first fall and lying candidates it
-    /// has, and its other clips it has.
+    /// The plan of an animal's clip set for race <paramref name="raceId"/> (null: the record's default <see cref="AnimalClips.RaceId"/>): the
+    /// race's skeleton lengths (<see cref="AnimationLengths.For"/>), and when that skeleton was read, only the clips it has (a record whose clip the
+    /// skeleton lacks would pose nothing: the skimmer's <c>idle1</c>); the first fall and lying candidates it has, and its other clips it has.
     /// </summary>
-    public AnimalPlan Of(AnimalClips clips) => _plans.GetOrAdd(clips.RecordId, static (_, s) =>
+    public AnimalPlan Of(AnimalClips clips, string? raceId = null)
     {
-        var (self, c) = s;
-        var lengths = self.Lengths.For(c.RaceId);
-        bool known = c.RaceId is { } race && self.Lengths.HasSpecies(race);
-        bool Has(int i) => !known || lengths.Has(self.Library.Definitions[i].Clip);
-        int First(int[] list)
+        string? resolvedRace = raceId ?? clips.RaceId;
+        return _plans.GetOrAdd((clips.RecordId, resolvedRace), static (_, s) =>
         {
-            foreach (int i in list) if (Has(i)) return i;
-            return -1;
-        }
-        return new AnimalPlan([.. c.Movement.Where(Has)], [.. c.Idles.Where(x => Has(x.Index))], First(c.Fall), First(c.Lying),
-            [.. c.Actions.Where(x => Has(x.Index))], lengths);
-    }, (this, clips));
+            var (self, c, race) = s;
+            var lengths = self.Lengths.For(race);
+            bool known = race is not null && self.Lengths.HasSpecies(race);
+            bool Has(int i) => !known || lengths.Has(self.Library.Definitions[i].Clip);
+            int First(int[] list)
+            {
+                foreach (int i in list) if (Has(i)) return i;
+                return -1;
+            }
+            return new AnimalPlan([.. c.Movement.Where(Has)], [.. c.Idles.Where(x => Has(x.Index))], First(c.Fall), First(c.Lying),
+                [.. c.Actions.Where(x => Has(x.Index))], lengths);
+        }, (this, clips, resolvedRace));
+    }
 }

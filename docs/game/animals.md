@@ -35,13 +35,15 @@ Pose/LOD distances can scale by animal size in engine, not original scheduler pr
   bounty fields, `unique`, `faction importance`, `sounds`; references `race` (every record, value 100), `weapon`,
   `weapon level`, `stats` (only the Leviathan), `faction` (only the Landbat), `animations`, `strafe anim`,
   `turning anim`, `death items`, `backpack`, `AI Goals`, `bird attractor`.
-- **Observed** (merged data of the owner's 662 mods, `meitou-tools characters`): 4 of 200 animal records with a race list give every entry chance 0 (mods'
-  single-race animals: Great Beak Thing, Whistler, Pack Bull, Oddly Friendly Great Beak Thing; one has no chance above 0 and one RACE entry). Meitou took the first entry with a
-  chance above 0, found none and built no look: the animal was invisible (a blue square far off). Now `CharacterAppearance.AnimalRaceId`: first entry with a chance above 0, else the
-  first entry. **Verified** (decompile, `Faction::chooseARace` `FUN_1407ff1a0`, whose `param_2 + 0x50 == 0x4c` test is the ANIMAL_CHARACTER type 76): the weighted map is built by
-  `FUN_1409b9400`, which adds only entries with a value above 0; with the map empty and the list non-empty, `FUN_1400b64b0(record, "race", 0, ...)` returns the list's entry 0
-  (no draw), and only if that does not resolve does it fall back to the faction's races. No race at all: Greenlander by id (the person rule). A character with no look draws as a faction-coloured square (`CharacterFeed.DrawMarkers`),
-  so a failed look is logged once (`warning   no appearance for ...`); an animal without a race now takes the Greenlander RACE instead of a square.
+- **Verified** (decompile, `Faction::chooseARace` `FUN_1407ff1a0`, called by `FUN_140581770` for both CHARACTER and ANIMAL_CHARACTER): the
+  `param_2 + 0x50 == 0x4c` test (ANIMAL_CHARACTER type 76) skips the squad template's `race override`. Otherwise an animal picks its race the same
+  way as a person: `FUN_1409b9400` builds a weighted map of `race` entries with `val0` above 0 and draws proportionally; if the map is empty and the
+  list is non-empty, `FUN_1400b64b0(record, "race", 0, ...)` returns entry 0 (no draw), and only if that does not resolve does it fall back to the
+  faction's `races`, else Greenlander (`17-gamedata.quack`). **Observed** (merged data of 662 mods, `meitou-tools characters`): 4 of 200 animal
+  records with a race list give every entry chance 0 (mods' single-race animals such as Great Beak Thing). Meitou:
+  `CharacterGenerator.ChooseAnimalRace` rolls an animal's race per spawn seed (ignoring squad-template `race override`), `CharacterAppearance.AnimalRaceId`
+  gives the default race when no seed is present, `GeneratedAppearances` shares one look per animal record, rolled race and worn bag, and
+  `SaveCapture` / `SavedCharacters` save and restore the chosen race. A failed look is logged once (`warning   no appearance for ...`).
 - The `race` is an ordinary RACE record (Beak Thing, Bonedog, Garru, Bull, Goat, Leviathan, Spider, Crab...), with
   the anatomy, blood, speeds and footprint of [character-stats.md "Races"](character-stats.md#races); the
   animals' forelegs are ARM parts ([character-stats.md](character-stats.md)).
@@ -214,7 +216,7 @@ decompile), so a grown animal's run slows and starts at a higher speed with its 
 - The worn bag is drawn on the animal: Garru Backpack's `pack_beast_luggage.mesh` and rebirth.mod's Bull Backpack `bull_bags.mesh` are skinned to skeletons
   whose bone handles and names match `pack_beast.skeleton` and `bull.skeleton` (**Verified**, 44 and 37 bones compared), so they share the body's skeleton
   as a person's clothing does; the material is the CONTAINER's `material` (gar backpack). Meitou: `CharacterAppearance.BuildAnimal` with the bag in
-  `backpack_attach`, one shared look per species and bag (`GeneratedAppearances.CreateAnimal`), swapped when the bag changes.
+  `backpack_attach`, one shared look per animal record, race and bag (`GeneratedAppearances.CreateAnimal`), swapped when the bag changes.
 - Nothing else ties the bag to the squad: it is an ordinary inventory (feeding from squad mates reads it, [simulation](../simulation.md#items-and-eating)).
 
 Meitou: `ItemFactory.AddAnimalBackpacks`.
