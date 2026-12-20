@@ -5,6 +5,84 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.39.0
+
+### Multiplayer
+
+- Protocol 78 requires servers and players to update together.
+- The Multiplayer menu now asks you to choose a username on your first visit.
+- Camera movement, water and visual effects stay smooth between server updates (#3073).
+- Only the player who ordered prospecting sees the results (#3057, #3069).
+- The active contracts list now shows only contracts involving your faction.
+- Each clan earns its own Thieves Guild rank. The Meitou Faction tab shows your faction’s membership under Information.
+- Both faction screens now list every coalition, its leader and its members. Active wars show who is fighting on each side.
+- Right-click an enemy character to offer peace, accept an offer or withdraw yours. Timed offers now show how long you have to respond.
+- When war requires mutual consent, Attack Unprovoked proposes war without calling allies. Issue the attack again once war starts.
+- Both players see the sparring challenge countdown. Move, Follow and Stop now release sparring partners.
+- Press O to search the player list by name or faction in either interface.
+- The Clans guide now explains boss fights, pursuit and loot.
+- In Clans, merging factions keeps your selection. After switching squads, orders go to the visible squad.
+- Server announcements stay on screen for ten seconds in both HUDs.
+- Metal clients now skip local saves and new game requests while connected to a server (#3055).
+
+### Server administration and performance
+
+- Moderators can warn players from the Players window, web dashboard or RCON. Players must type “I understand” to dismiss a warning.
+- Review warnings and acknowledgements in the Players window, web dashboard or with the RCON `warnings` command.
+- Run `respawnvendor --all` in RCON to restore missing vendors across all towns.
+- Add `--squads` to `respawnvendor` to restore missing NPC shop squads in one town or across all towns.
+- Servers now limit new faction and building names to Latin letters, digits, spaces and punctuation. Use `--allow-non-latin-names` for other scripts.
+- New faction names must be unique and at least three characters long, including a letter or digit. Existing names stay unchanged.
+- The RCON command `bounties` is now `clear-bounties`. It clears the target’s bounties.
+- Server bosses now face one melee attacker at a time by default. Adjust this with `--boss-attack-slots`.
+- Bosses and guards stop pursuing enemies beyond 500 metres from home by default. Set `--boss-leash 0` to remove the limit.
+- Relations between NPC factions stay fixed on servers by default. Use `--npc-relations-change` to let them change during play.
+- Dedicated server logs now keep up to 200 MiB per file. Player logs retain the 10 MiB limit. Set `MEITOU_LOG_CAP_MB` to change either limit.
+- Servers lower game speed under sustained load and restore it when performance recovers. Speed votes are preserved (#3076).
+- F11 shows server tick time. Shift+F9 shows ping below the frame rate in multiplayer (#3076).
+- Reduced server time spent on AI, collision checks, turret targeting, memory cleanup and ragdolls.
+
+### Gameplay and controls
+
+- Advanced settings and server options now allow limits up to 2,048 for faction size, squad size and squad count. Sliders mark the old 256 limit.
+- Right-click JOBS to suspend every job, including those that normally stay active with JOBS off (#3059).
+- Toggle faction dye on each item with the inventory droplet. Your choice stays with the item and is visible to other players.
+- The new “Per item” mode under “Dye all colourable player gear” lets you enable dye on individual pieces that normally hide it.
+- Reroll a name in the character editor to pick a different name from the recruit pool (#3081).
+- Building previews now use the placement location to choose parts, matching the finished building (#3018).
+- Building placement and queued previews hide blocked interaction spots and check for floor support and room clearance indoors.
+- Plants no longer poke through floors or block paths on entrance stairs, even in ruins.
+- Hold Shift to double free camera speed. The mouse wheel now adjusts speed in larger steps above 1000%, up to 5000%.
+
+### Interface
+
+- Discord Rich Presence now shares solo and multiplayer activity by default. Turn it off under Interface → Discord Rich Presence (#2903).
+- Stats & Vitals shows the players in a faction. Click a faction name in the inspector to open its Relations entry.
+- Town and player-built beds now show their effective healing bonus.
+- The Overview window is taller to show more entries at once.
+- In the Meitou interface, Ctrl-click squad portraits to open inventories side by side without changing your selection.
+- Each open backpack sits beside its owner’s inventory. Closing an inventory while another is pinned no longer makes it reopen immediately.
+- NPC and item previews now update as you drag the faction dye picker.
+- Turn off Show mod information under Interface to hide the mod line in tooltips (#3054).
+- Moved Sun size multiplier to the Lighting tab (#3066).
+
+### Graphics and animation
+
+- Fixed a Metal crash when rendering rain puddles (#3026, #3052).
+- Vulkan now falls back to simpler lighting if it cannot set up foliage or debris rendering.
+- Fixed indirect lighting on characters near walls and doorways, and shadows from off-screen lamps (#3073).
+- Wet clothes and skin no longer look oily or plastic (#2297).
+- Wind now affects particle direction and movement without making entire effects slide (#3065).
+- Smoothed the storm in the Eye and distant vortex effects (#3084).
+- Birds no longer get stuck nose-down in the ground at high speed or after a frame hitch (#3056).
+- Characters turn their heads back after looking at something, and head turns stop when the animation ends (#3038).
+- The title screen fight now shows weapons drawn from the back and sparks on parries. Sparks no longer build up while the fight is hidden (#3072).
+
+### Mods
+
+- Animation timing now respects mods that replace base or animal skeletons and animal meshes (#3021, #3079).
+- The endorsed Lost Property Barrel port now uses its Steam title (#3061).
+
 ## v0.38.1
 
 ### Multiplayer
