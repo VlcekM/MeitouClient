@@ -91,7 +91,7 @@ internal sealed class MedicJobRound(FirstAidSystem owner) : IRoundLook<MedicJobR
     /// <summary>
     /// The round.
     /// </summary>
-    readonly LookRound<Answers> _round = new();
+    readonly LookRound<Answers> _round = new(slotsPerJob: 2);
 
     /// <summary>
     /// The squads' goal list at the start of the look (null outside the round).

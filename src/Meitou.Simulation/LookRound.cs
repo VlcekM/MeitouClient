@@ -26,14 +26,14 @@ internal interface IRoundLook<T> where T : struct
 /// player's world does not use it (<see cref="Applies"/>): its looks run one character after the other, as the original's do.
 /// </summary>
 /// <typeparam name="T">The proposal: what one character's look found.</typeparam>
-internal sealed class LookRound<T> where T : struct
+internal sealed class LookRound<T>(int slotsPerJob = 8) where T : struct
 {
     #region Round
 
     /// <summary>
-    /// The characters one job proposes for: a look costs a few microseconds, so a job of 8 is worth a hand-off.
+    /// Turns per job. A round with a costly finder can fan out at fewer turns while keeping the same grant order.
     /// </summary>
-    const int SlotsPerJob = 8;
+    readonly int _slotsPerJob = slotsPerJob;
 
     /// <summary>
     /// The slots that take a turn in the running round, ascending.
@@ -94,14 +94,14 @@ internal sealed class LookRound<T> where T : struct
     }
 
     /// <summary>
-    /// Every turn's proposal, a job per <see cref="SlotsPerJob"/> turns.
+    /// Every turn's proposal, a job per <see cref="_slotsPerJob"/> turns.
     /// </summary>
     void ProposeAll(World world, IRoundLook<T> look, int count)
     {
         (_world, _look) = (world, look);
         try
         {
-            world.ParallelFor((count + SlotsPerJob - 1) / SlotsPerJob, World.ParallelFromJobs, _proposeBlock ??= ProposeBlock);
+            world.ParallelFor((count + _slotsPerJob - 1) / _slotsPerJob, World.ParallelFromJobs, _proposeBlock ??= ProposeBlock);
         }
         finally
         {
@@ -115,8 +115,8 @@ internal sealed class LookRound<T> where T : struct
     void ProposeBlock(int job)
     {
         var (world, look) = (_world!, _look!);
-        int end = Math.Min((job + 1) * SlotsPerJob, _turns.Count);
-        for (int k = job * SlotsPerJob; k < end; k++) look.Propose(world, _turns[k], ref _proposals[k]);
+        int end = Math.Min((job + 1) * _slotsPerJob, _turns.Count);
+        for (int k = job * _slotsPerJob; k < end; k++) look.Propose(world, _turns[k], ref _proposals[k]);
     }
 
     #endregion

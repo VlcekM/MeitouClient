@@ -11458,3 +11458,6 @@ msgstr "Создаёт новый мир для всех игроков, сох�
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "Перемещает отряды всех фракций в точку сброса рядом с Хабом. Полезно, если отряды застряли или моды изменили ландшафт."
+
+msgid "New name"
+msgstr "Другое имя"

@@ -464,8 +464,16 @@ it reads other characters (`FollowDefence.Due` reads the followed one) and runs 
 finders 1.2 (a loop over ~450 candidates, one record fetch each). On a server the medic finders run before the look as a look round (below); the patient finder's candidate list is
 per thread.
 
+**Server tick work** (**Engine**, observed in the named methods). `SeatEyes.Gather` indexes remote views by normal and gigantic reach for cadence and
+medical visibility, even with cadence disabled. `RagdollSystem` prepares proxy looks on workers from 512 slots, applying changes in slot order.
+`TurretCandidatePass` shares sorted candidates for identical grid rectangles within one turret step. `AggroSystem.FoeScan` fills the target
+finder's state in place. Only a sensory look or forced sense also gathers hearing, sight and squad inputs.
+`CaptiveGoals.Look` lists loose incapacitated bodies on the second meal search of the pass. Each search reads current positions and claims
+in slot order. `SquadMemory.Forget` rechecks overdue played characters separately so they cannot keep the next full expiry scan due.
+
 **Look rounds** (`LookRound<T>`, `IRoundLook<T>`; **Engine**, a server's world only: `Settings.Server` set, no setting). A slow-world look whose characters each keep
-what their finders find runs as propose, then grant. *Propose*, on the workers (8 turns a job; under `World.ParallelFromJobs` jobs on the tick thread): each character
+what their finders find runs as propose, then grant. *Propose*, on the workers (2 turns per job for arrest goals and medic jobs, 8 elsewhere,
+inline below `World.ParallelFromJobs` jobs). Each character
 that takes a turn reads only the state at the start of the pass and writes one proposal into its own entry; nothing it calls fans out (the pool is not reentrant). What
 the finders would make on first need is made on the tick thread before the fan-out. A step that would write shared state (a town's fixtures registered on first need, a
 cache due to be gathered again), may run a code mod's hook, or reads scratch not shown to be its own marks the proposal serial instead. *Grant*, on the tick thread in slot
@@ -2170,7 +2178,8 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   features add 8,475 triangles to 21.19's 9,617 (Rebirth), 2,702 to 20.32's 12,926, 4,355 to 23.22's 19,844, 792 to 34.46, 304 to 18.39;
   a zone gathers in 70..200 ms. A gather (one zone, one kind: buildings, roofs, features, foliage, posts) files each triangle under every 32-unit
   cell its plan bounds cover, in gathering order, as nine coordinate columns in one array of their exact size (`ZoneCells`), never changed once
-  filed. The asking threads (the tick thread, the simulation workers in the parallel phases, a replica's ragdolls) read the cells without a lock;
+  filed. Queries clip to occupied bounds and skip empty cells via a bitmap when it fits in 512 KiB per gather. The visitor reads each
+  matching run in place. The asking threads (the tick thread, the simulation workers in the parallel phases, a replica's ragdolls) read the cells without a lock;
   gathers run on thread-pool tasks (on the asking thread when `Synchronous`), one at a time, and eviction at the end of an ask on the asking thread.
   A gather again or an eviction drops the zone's cells whole; a reader that already holds them reads them to the end.
   A tile has ground only until its zones are gathered. Foliage collision is left out, as the original's ragdoll

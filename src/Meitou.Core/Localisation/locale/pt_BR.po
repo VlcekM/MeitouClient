@@ -11870,3 +11870,6 @@ msgstr "Inicia um novo mundo para todos os jogadores, mantendo todas as facçõe
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "Move os esquadrões de todas as facções para o ponto de reinício perto de The Hub. Útil se esquadrões estiverem presos ou mods alterarem o terreno."
+
+msgid "New name"
+msgstr "Novo nome"

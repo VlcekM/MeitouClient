@@ -11454,3 +11454,6 @@ msgstr "Startet eine neue Welt für alle Spieler und behält alle Spielerfraktio
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "Versetzt die Trupps jeder Fraktion zum Rücksetzpunkt nahe dem Hub. Hilfreich bei feststeckenden Trupps oder Terrain-Mods."
+
+msgid "New name"
+msgstr "Neuer Name"

@@ -7,8 +7,9 @@ namespace Meitou.Simulation.Cadence;
 /// A set of discs (a position and a radius each) answering "does any cover this point?" without a scan of all of them: the discs are put in square
 /// cells as wide as the largest radius, so a point is covered only by a disc listed in its own cell or one of the eight round it. The answer equals
 /// the scan's (<c>distance &lt;= radius</c> for some disc). A few discs are scanned instead, and a point in a cell with no disc round it is
-/// turned away by one lookup, which is what most characters of a big world are. Refilled each tick by the far cadence (docs/simulation.md "Far cadence"); reuses its
-/// storage, so a tick allocates nothing once the sets have reached their size. Serial use only.
+/// turned away by one lookup, which is what most characters of a big world are. Refilled each tick by the far cadence (docs/simulation.md "Far cadence")
+/// and the seats' views (<c>SeatEyes</c>); reuses its storage, so a tick allocates nothing once the sets have reached their size. Filled serially;
+/// <see cref="Covers"/> only reads, so several threads may ask it between two fills.
 /// </summary>
 sealed class ProximityGrid
 {

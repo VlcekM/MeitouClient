@@ -11450,3 +11450,6 @@ msgstr "全プレイヤー向けに新しいワールドを開始し、すべて
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "全勢力の部隊をハブ付近のリセット地点へ移動します。部隊がスタックした場合やMODで地形が変わった場合に便利です。"
+
+msgid "New name"
+msgstr "別の名前"

@@ -58,9 +58,16 @@ public sealed class NamePool
     /// <summary>
     /// A name from the sex's list picked by <paramref name="roll"/> (uniform over the list), or null when the list is empty.
     /// </summary>
-    public string? Pick(bool female, ulong roll)
+    public string? Pick(bool female, ulong roll) => Pick(female, roll, null);
+
+    /// <summary>
+    /// Picks uniformly among entries other than <paramref name="excluding"/>. Returns null when no eligible entry remains.
+    /// </summary>
+    public string? Pick(bool female, ulong roll, string? excluding)
     {
         var list = female ? Female : Male;
+        if (excluding is not null) list = list.Where(name => name != excluding).ToArray();
+
         return list.Count == 0 ? null : list[(int)(roll % (ulong)list.Count)];
     }
 }

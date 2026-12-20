@@ -67,7 +67,8 @@ sealed class CadenceZones
     readonly ProximityGrid _midReach = new();
 
     /// <summary>
-    /// The views' reach, <see cref="World.NearRadius"/> round each, and a gigantic race's, <see cref="World.GiganticNearRadius"/>.
+    /// The host camera's reach, <see cref="World.NearRadius"/> round it, and a gigantic race's, <see cref="World.GiganticNearRadius"/>; a server's
+    /// seats' views are <see cref="World.SeatEyes"/>' own grids, filled earlier in the same tick.
     /// </summary>
     readonly ProximityGrid _viewReach = new(), _giantViewReach = new();
 
@@ -138,28 +139,21 @@ sealed class CadenceZones
     }
 
     /// <summary>
-    /// Fills the grids of the views: the camera, and in a server's world every seat's view.
+    /// Fills the grids of the host camera's view (the seats' are <see cref="World.SeatEyes"/>').
     /// </summary>
     void GatherViews(World world)
     {
         _viewReach.Clear();
         _giantViewReach.Clear();
 
-        if (world.ViewPosition is { } eye) AddView(eye, world.NearRadius, world.GiganticNearRadius);
-
-        foreach (var view in world.SeatEyes.All) AddView(view.At, view.Near, view.Gigantic);
+        if (world.ViewPosition is { } eye)
+        {
+            _viewReach.Add(eye, world.NearRadius);
+            _giantViewReach.Add(eye, world.GiganticNearRadius);
+        }
 
         _viewReach.Build();
         _giantViewReach.Build();
-    }
-
-    /// <summary>
-    /// Adds a view to both view grids.
-    /// </summary>
-    void AddView(Vector3 view, float near, float gigantic)
-    {
-        _viewReach.Add(view, near);
-        _giantViewReach.Add(view, gigantic);
     }
 
     /// <summary>
@@ -261,7 +255,9 @@ sealed class CadenceZones
     {
         if (cold is { IsPlayer: true } && world.Led(cold)) return true;
         if (_ledReach.Covers(at)) return true;
-        if ((cold?.Race is { Gigantic: true } ? _giantViewReach : _viewReach).Covers(at)) return true;
+
+        bool gigantic = cold?.Race is { Gigantic: true };
+        if ((gigantic ? _giantViewReach : _viewReach).Covers(at) || world.SeatEyes.Sees(at, gigantic)) return true;
 
         return _server is not null && _fightingStamp[slot] == _fightStamp;
     }

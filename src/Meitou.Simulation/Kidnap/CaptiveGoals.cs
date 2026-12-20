@@ -124,8 +124,16 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     internal void Look(World world, int every)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (world.Turn(s, every) || table.Cold(s)?.Ai is { CommitEnded: true }) LookAt(world, s);
+        _mealSearches = 0;
+        try
+        {
+            for (int s = 0; s < table.HighWater; s++)
+                if (world.Turn(s, every) || table.Cold(s)?.Ai is { CommitEnded: true }) LookAt(world, s);
+        }
+        finally
+        {
+            _mealSearches = -1;
+        }
 
         foreach (var picks in _picks) Prune(table, picks);
     }
@@ -401,6 +409,17 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     readonly Items.GroundItemView _limbs = new(Items.FeedSystem.FreeLimb);
 
     /// <summary>
+    /// The loose bodies of the current look (<see cref="CaptiveSystem.LooseBody"/>, ascending slots), the only slots 230's and 233's finders
+    /// test from the look's second search on: no finder of the look changes what makes a body loose.
+    /// </summary>
+    readonly List<int> _bodies = [];
+
+    /// <summary>
+    /// The meal searches of the current look so far (-1: no look runs, as for a lone <see cref="LookAt"/>).
+    /// </summary>
+    int _mealSearches = -1;
+
+    /// <summary>
     /// The finder of <paramref name="type"/> for the member (serial; null: nothing found). 192 has none: its pick only names the shipping town.
     /// </summary>
     Found? FindFor(World world, int s, CharacterCold cold, Squad squad, Blackboard board, TaskType type, int site) => type switch
@@ -408,7 +427,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.KillARandomCageOccupant or TaskType.EatARandomCageOccupantMeasuredRate or TaskType.EatARandomCageOccupant =>
             FateCage(world, s, cold, board, site),
         TaskType.EatARandomDeadBody or TaskType.EatARandomKoBody =>
-            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody)),
+            OfCharacter(world, captives.BodyToEat(world, s, cold, dead: type == TaskType.EatARandomDeadBody, Bodies(world))),
         TaskType.FindCropsToEat => Farm(world, s, cold, board),
         TaskType.FogmanWorshipVictim => captives.WorshipTarget(world, s) is { } shrine ? OfCage(shrine) : null,
         TaskType.AnimalFetchALimb => CaptiveSystem.LimbFor(world, s, cold, _limbs) is { } limb ? OfItem(limb) : null,
@@ -428,6 +447,22 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         TaskType.LiberateAllThePrisoners => captives.LiberateTarget(world, s, cold) is { } freed ? Occupant(freed) : null,
         _ => null,
     };
+
+    /// <summary>
+    /// The slots a meal search tests (<see cref="_bodies"/>): null (every slot) outside a look and for its first search, which a lone eater
+    /// pays no list for; the list, filled at the second.
+    /// </summary>
+    List<int>? Bodies(World world)
+    {
+        if (_mealSearches < 0 || _mealSearches++ == 0) return null;
+        if (_mealSearches > 2) return _bodies;
+
+        var table = world.Characters;
+        _bodies.Clear();
+        for (int s = 0; s < table.HighWater; s++)
+            if (CaptiveSystem.LooseBody(table, s)) _bodies.Add(s);
+        return _bodies;
+    }
 
     /// <summary>
     /// The finder of 135, 139 and 282 (<see cref="CaptiveSystem.FateTarget"/>, its memory written here): the cage's occupant, at the cage. A fresh

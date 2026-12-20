@@ -88,7 +88,12 @@ public sealed partial class CombatSystem
     readonly TurretManning _turretManning = new();
 
     /// <summary>
-    /// The candidates of a turret's target choice (one list per thread, reused).
+    /// The target choice's candidates shared over one turret step.
+    /// </summary>
+    readonly TurretCandidatePass _turretCandidatePass = new();
+
+    /// <summary>
+    /// The candidates of a gun's target choice outside the turret step (one list per thread, reused).
     /// </summary>
     [ThreadStatic]
     static List<int>? s_turretCandidates;
@@ -169,24 +174,37 @@ public sealed partial class CombatSystem
 
         _turretManning.FindGunners(world);
 
-        foreach (var t in _turretManning.States)
+        _turretCandidatePass.Begin(world.Grid);
+        try
         {
-            if (t.Manned)
-            {
-                TickTurret(world, t);
-                continue;
-            }
-
-            if (t.Gunner < 0) continue;
-
-            // The turret task's end clears the controller (FUN_140437470), which takes the gunner off its target's list.
-            TurretAimMoved(world, t, -1, -1);
-            t.Gunner = -1;
-            t.Target = -1;
-            t.Reloading = false;
-            t.ReloadLeft = 0;
-            t.Worst = -99;
+            foreach (var t in _turretManning.States) TickTurretState(world, t);
         }
+        finally
+        {
+            _turretCandidatePass.End();
+        }
+    }
+
+    /// <summary>
+    /// One turret in the turret step: a manned one ticks, one its gunner left clears its controller.
+    /// </summary>
+    void TickTurretState(World world, TurretState t)
+    {
+        if (t.Manned)
+        {
+            TickTurret(world, t);
+            return;
+        }
+
+        if (t.Gunner < 0) return;
+
+        // The turret task's end clears the controller (FUN_140437470), which takes the gunner off its target's list.
+        TurretAimMoved(world, t, -1, -1);
+        t.Gunner = -1;
+        t.Target = -1;
+        t.Reloading = false;
+        t.ReloadLeft = 0;
+        t.Worst = -99;
     }
 
     /// <summary>
@@ -343,21 +361,6 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The state of the target choice's grid query.
-    /// </summary>
-    struct TurretScan
-    {
-        /// <summary>
-        /// The characters the query reads.
-        /// </summary>
-        public CharacterTable Table;
-        /// <summary>
-        /// The slots found within the query's radius.
-        /// </summary>
-        public List<int> Found;
-    }
-
-    /// <summary>
     /// Target <paramref name="o"/> is inside a building other than the turret's or on another floor of it (<see cref="TurretFormulas.Arc"/>'s 0
     /// case). Engine reading: the turret's building and floor are its gunner's (<see cref="SightMap.BuildingOf"/>, within
     /// <see cref="SameFloorHeight"/>).
@@ -481,15 +484,16 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The characters within 1.5 x <paramref name="range"/> of the gunner at <paramref name="at"/>, in slot order (the thread's reused list).
+    /// The characters within 1.5 x <paramref name="range"/> of the gunner at <paramref name="at"/>, in slot order: in the turret step the list
+    /// shared by the step's queries over the same cells (<see cref="TurretCandidatePass"/>), else the thread's reused list.
     /// </summary>
-    static List<int> TurretCandidates(World world, Vector3 at, float range)
+    List<int> TurretCandidates(World world, Vector3 at, float range)
     {
+        float radius = range * 1.5f;
+        if (_turretCandidatePass.Of(world.Grid, at, radius) is { } shared) return shared;
+
         var found = s_turretCandidates ??= [];
-        found.Clear();
-        var scan = new TurretScan { Table = world.Characters, Found = found };
-        world.Grid.Query(at.X, at.Z, range * 1.5f, ref scan, static (int other, ref TurretScan st) => st.Found.Add(other));
-        found.Sort();
+        TurretCandidatePass.Collect(world.Grid, at, radius, found);
 
         return found;
     }
