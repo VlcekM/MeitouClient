@@ -73,7 +73,9 @@ public sealed partial class LockSystem
         foreach (var f in fixtures.OfBuilding(building))
         {
             if (f.Kind != FixtureKind.Door) continue;
-            int s = f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening ? 1 : f.Lock is { EffectivelyLocked: true } ? 3 : 2;
+            int s = f.OpenForEntry ? 1
+                : f.Lock is { EffectivelyLocked: true } ? 3
+                : 2;
             state = state == 0 ? s : Math.Min(state, s);
         }
 

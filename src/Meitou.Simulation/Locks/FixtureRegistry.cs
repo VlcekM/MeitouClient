@@ -1998,7 +1998,7 @@ public sealed partial class FixtureRegistry
         {
             if (d.Kind != FixtureKind.Door) continue;
             any = true;
-            if (d.DoorBroken || d.Motion is DoorMotion.Open or DoorMotion.Opening) return true;
+            if (d.OpenForEntry) return true;
         }
 
         return !any;

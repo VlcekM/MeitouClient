@@ -566,7 +566,7 @@ public sealed partial class LockSystem
         var fixtures = world.Fixtures;
         foreach (var f in fixtures.DoorFixtures)
         {
-            if (f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
+            if (f.OpenForEntry) continue;
             bool frozen = world.Offline.Frozen(f.Owner);
             if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || fixtures.DoorSpotOf(f) is not { } spot) continue;
             var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };

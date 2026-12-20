@@ -431,6 +431,10 @@ public sealed class Fixture
     /// </summary>
     public bool DoorBroken { get; set; }
     /// <summary>
+    /// A door that no longer needs opening for entry. A broken door counts even when its leaf is shut.
+    /// </summary>
+    internal bool OpenForEntry => DoorBroken || Motion is DoorMotion.Open or DoorMotion.Opening;
+    /// <summary>
     /// Doors: the door's gate code (DoorStuff <c>+0x378</c>, saved as <c>gatecode</c>; docs/game/pathfinding.md "Gate codes"): 0 for a new door, -1
     /// once restored from a building state (the loader sets it and does not read the key, <c>FUN_1402a06a0</c>), a gate's first code once a gate-code
     /// pass applied. Derived like a path: not hashed.

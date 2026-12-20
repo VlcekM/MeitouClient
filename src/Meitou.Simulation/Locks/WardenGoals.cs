@@ -236,7 +236,7 @@ internal sealed class WardenGoals(LockSystem locks) : IRoundLook<WardenGoals.War
         DoorsOf(world, s, c, board) is { } building && FirstDoor(world, building, NeedsLock) is { } door ? PlanTarget.OfFixture(door.Id, door.Position) : default;
 
     /// <summary>
-    /// 86's finder <c>FUN_1408cb360</c> (<b>Verified</b>): in the building as for 155, the first door in index order neither broken nor open; with none
+    /// 86's finder <c>FUN_1408cb360</c> (<b>Verified</b>): as for 155, the first door in index order neither broken, open nor opening; with none
     /// in its home, the squad's house flag is cleared (<paramref name="unlock"/>: that home, for the look's keep to clear).
     /// </summary>
     static PlanTarget DoorToOpen(World world, int s, CharacterCold c, Blackboard board, out string? unlock)
@@ -292,9 +292,9 @@ internal sealed class WardenGoals(LockSystem locks) : IRoundLook<WardenGoals.War
     static bool NeedsLock(Fixture door) => door.Lock is not { EffectivelyLocked: true } || door.DoorBroken || door.Motion == DoorMotion.Open;
 
     /// <summary>
-    /// A door the opening-up finder takes: neither broken nor open.
+    /// A door the opening-up finder takes: neither broken, open nor opening.
     /// </summary>
-    static bool NeedsOpening(Fixture door) => !door.DoorBroken && door.Motion != DoorMotion.Open;
+    static bool NeedsOpening(Fixture door) => !door.OpenForEntry;
 
     /// <summary>
     /// A cage the warden's finder takes: someone is held in it and its lock is not effectively locked. A pure read of the occupant's cold state, which

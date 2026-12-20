@@ -307,7 +307,7 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// <summary>
     /// Whether an intact gate door needs bashing (neither broken nor open or opening).
     /// </summary>
-    static bool WantsGateBash(Fixture door) => !door.DoorBroken && door.Motion is not (DoorMotion.Open or DoorMotion.Opening);
+    static bool WantsGateBash(Fixture door) => !door.OpenForEntry;
 
     #endregion
 

@@ -635,7 +635,7 @@ public sealed partial class LockSystem
             return;
         }
 
-        if (door is null || door.DoorBroken || door.Motion is DoorMotion.Open or DoorMotion.Opening || world.Fixtures.DoorSpotOf(door) is not { } spot)
+        if (door is null || door.OpenForEntry || world.Fixtures.DoorSpotOf(door) is not { } spot)
         {
             WalkOn(table, s, c);
             return;
