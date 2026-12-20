@@ -313,32 +313,7 @@ sealed class ModsPage(SettingsMenu menu)
     {
         var canvas = menu.Canvas;
         var box = _filterBounds = canvas.C(0, ToolbarTop, 240, 22);
-        bool lit = FilterFocused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
-        canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
-        canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale },
-            SettingsCanvas.Brass with { W = lit ? 0.9f : 0.45f });
-        menu.Hits.Add(new(box, () => PressFilter(menu.Pointer), Label: "Filter mods"));
-
-        var textAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - 14 * menu.Scale };
-        if (FilterFocused || _filter.Text.Length > 0) DrawFilterEdit(textAt);
-        else canvas.Text("Filter mods", textAt, 13.5f, SettingsCanvas.MutedInk);
-    }
-
-    /// <summary>
-    /// The mod filter box's text, and while focused its caret and selection.
-    /// </summary>
-    void DrawFilterEdit(UiRect at)
-    {
-        menu.Controls.Add(new("mods-filter", "EditBox", at, _filter.Text, "", "", true,
-            new Dictionary<string, string>
-            {
-                ["Focused"] = FilterFocused ? "true" : "false",
-                ["TextAlign"] = "Left VCenter",
-                ["FontPixels"] = menu.Canvas.FontPixels(13.5f).ToString(CultureInfo.InvariantCulture),
-                ["CaretIndex"] = _filter.Caret.ToString(CultureInfo.InvariantCulture),
-                ["SelectionStart"] = _filter.SelectionStart.ToString(CultureInfo.InvariantCulture),
-                ["SelectionLength"] = _filter.SelectionLength.ToString(CultureInfo.InvariantCulture),
-            }, Vector4.Zero, SettingsCanvas.LightInk, Pickable: false));
+        canvas.FilterBox("mods-filter", "Filter mods", box, _filter, FilterFocused, () => PressFilter(menu.Pointer));
     }
 
     /// <summary>

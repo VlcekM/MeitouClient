@@ -521,7 +521,8 @@ public readonly record struct Binding
     /// A short readable key label for player-facing UI (for example "T", "1", "Num 7", "Page Up", "Ctrl+T", or "Mouse Right").
     /// Separate from <see cref="ToString"/> (Meitou's config format) and <see cref="GameControls"/> (Kenshi's <c>controls.cfg</c> token names).
     /// </summary>
-    public string DisplayName() => IsMouse ? MouseLabel(Button) : DisplayPrefix(_modifiers) + (MacLabel(Key) ?? KeyLabel(Key));
+    public string DisplayName() =>
+        IsMouse ? MouseLabel(Button) : DisplayPrefix(_modifiers) + (MacLabel(Key) ?? KeyboardLabels.Label(Key) ?? KeyLabel(Key));
 
     /// <summary>
     /// A chord's modifiers as the player reads them before its key. On macOS the keyboard's own symbols in Apple's order, nothing between

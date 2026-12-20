@@ -1486,6 +1486,11 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public Dictionary<string, string> Bindings { get; set; } = [];
     /// <summary>
+    /// The physical outline in Controls > Overview, independent of the labels and saved key bindings.
+    /// </summary>
+    [BenchmarkNeutral]
+    public KeyboardLayoutMode KeyboardLayout { get; set; } = KeyboardLayoutMode.Auto;
+    /// <summary>
     /// The code mods' key actions whose keys differ from their defaults (docs/modding.md "Key actions"): mod id to action name to comma-separated
     /// keys, as <see cref="Bindings"/>; an empty value unbinds. Null, and not written, until a mod's action is rebound; a mod not running keeps its
     /// entries.

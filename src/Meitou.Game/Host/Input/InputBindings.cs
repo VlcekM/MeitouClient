@@ -495,6 +495,11 @@ public sealed class InputBindings
     public IReadOnlyList<Binding> Get(InputAction action) => _map.TryGetValue(action, out var b) ? b : [];
 
     /// <summary>
+    /// Changes whenever the binding map is written, so a displayed overview can keep its index until the controls change.
+    /// </summary>
+    internal int Revision { get; private set; }
+
+    /// <summary>
     /// The one way to format an action's bindings for display (joined with <c>" / "</c>, empty when unbound); never join <see cref="Get"/> by hand.
     /// </summary>
     public string Format(InputAction action)
@@ -513,8 +518,17 @@ public sealed class InputBindings
     /// </summary>
     public void Set(InputAction action, params Binding[] bindings)
     {
-        _map[action] = bindings;
+        WriteBinding(action, bindings);
         if (action >= FirstModAction) _mod?.Touch(action);
+    }
+
+    /// <summary>
+    /// Writes a binding and invalidates the overview, without marking a mod action as changed by the player.
+    /// </summary>
+    void WriteBinding(InputAction action, Binding[] bindings)
+    {
+        _map[action] = bindings;
+        Revision++;
     }
 
     /// <summary>
@@ -733,10 +747,10 @@ public sealed class InputBindings
     /// </summary>
     void OverlayGameControls()
     {
-        foreach (var (action, bindings) in _game) _map[action] = bindings;
+        foreach (var (action, bindings) in _game) WriteBinding(action, bindings);
 
         foreach (var (action, alias) in MeitouAliases)
-            if (_game.ContainsKey(action) && !SameMap(action).Any(a => Get(a).Contains(alias))) _map[action] = [.. _map[action], alias];
+            if (_game.ContainsKey(action) && !SameMap(action).Any(a => Get(a).Contains(alias))) WriteBinding(action, [.. _map[action], alias]);
     }
 
     /// <summary>
@@ -892,7 +906,7 @@ public sealed class InputBindings
                     ok = false;
                 }
             }
-            if (ok) _map[action] = [.. list];
+            if (ok) WriteBinding(action, [.. list]);
         }
         return problems;
     }
