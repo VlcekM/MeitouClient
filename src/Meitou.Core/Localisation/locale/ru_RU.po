@@ -11108,6 +11108,12 @@ msgstr "Возрождение боссов"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Уникальный персонаж, мёртвый или пленённый столько игровых часов, создаётся заново (0: никогда)."
 
+msgid "Boss pursuit radius"
+msgstr "Радиус преследования боссами"
+
+msgid "How far bosses and their guards chase enemies from home in metres (0 for unlimited)."
+msgstr "На сколько метров боссы и их охрана могут удаляться от базы в погоне за врагами (0 без ограничений)."
+
 msgid "Boss guards"
 msgstr "Охрана боссов"
 

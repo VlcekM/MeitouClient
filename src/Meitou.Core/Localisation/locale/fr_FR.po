@@ -11104,6 +11104,12 @@ msgstr "Réapparition des boss"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Un personnage unique mort ou emprisonné depuis ce nombre d'heures de jeu est recréé (0 : jamais)."
 
+msgid "Boss pursuit radius"
+msgstr "Rayon de poursuite des boss"
+
+msgid "How far bosses and their guards chase enemies from home in metres (0 for unlimited)."
+msgstr "Distance en mètres sur laquelle les boss et leurs gardes poursuivent les ennemis depuis leur base (0 pour une distance illimitée)."
+
 msgid "Boss guards"
 msgstr "Gardes des boss"
 

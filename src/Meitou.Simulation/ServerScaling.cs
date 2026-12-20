@@ -87,6 +87,16 @@ public sealed record ServerScaling
     public const float MaxBossRespawnHours = 2400;
 
     /// <summary>
+    /// Maximum pursuit distance from the boss's building in metres, also the server default.
+    /// </summary>
+    public const float MaxBossLeash = 500;
+
+    /// <summary>
+    /// Pursuit radius in metres for resident bosses and their guards. Zero allows unrestricted pursuit.
+    /// </summary>
+    public float BossLeash { get; init; } = MaxBossLeash;
+
+    /// <summary>
     /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
     /// brought to its template's most members times this; 1, the default: as in the game. From 1 to <see cref="MaxBossGuardFactor"/>.
     /// </summary>

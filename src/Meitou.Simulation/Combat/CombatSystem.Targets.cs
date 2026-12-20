@@ -414,6 +414,8 @@ public sealed partial class CombatSystem
         if (c == i || (uint)c >= (uint)prev.Length || !prev[c].Alive || _read[c].Down) return;
         if (table.Cold(c) is not { Medical.Incapacitated: false, IsImprisoned: false, CarriedBy.IsNone: true } tc) return;
 
+        if (world.BossLeash.Refuses(q.Cold, prev[i].Position, prev[c].Position)) return;
+
         // A carried one is dropped by Act's target test. One it found no path to lately is left out (AITaskSytem::isPathImpossible).
         if (PursuitSystem.PathImpossible(q.Cold, new CharacterId(c, prev[c].Generation), world.Tick)) return;
 

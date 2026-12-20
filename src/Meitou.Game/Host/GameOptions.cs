@@ -102,6 +102,11 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
+    /// Server pursuit radius in metres for bosses and guards at home. Zero disables the limit.
+    /// </summary>
+    public float BossLeash { get; set; } = Simulation.ServerScaling.Default.BossLeash;
+
+    /// <summary>
     /// What a living boss's guards at home are multiplied by (<c>--boss-guards</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.BossGuardFactor"/>); 1: as in the game.
     /// </summary>
@@ -690,6 +695,7 @@ sealed class GameOptions
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
           --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
@@ -1068,6 +1074,11 @@ sealed class GameOptions
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
+            case "--boss-leash":
+                g.BossLeash = float.Parse(Next(), CultureInfo.InvariantCulture);
+                if (g.BossLeash is >= 0 and <= Simulation.ServerScaling.MaxBossLeash) break;
+
+                throw new ArgumentException("--boss-leash must be from 0 to 500");
             case "--boss-guards":
                 g.BossGuards = ParseBossGuards(Next());
                 break;
@@ -1405,6 +1416,7 @@ sealed class GameOptions
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NoBossAssassination = NoBossAssassination,
+            BossLeash = BossLeash,
             BossGuardFactor = BossGuards,
             BossGuardRespawnHours = BossGuardRespawn,
             NoFeedbackSaves = NoFeedbackSaves,

@@ -663,6 +663,8 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         // would otherwise stand at the nearest spot for ever.
         if (!order.Picked && PursuitSystem.PathImpossible(cold, target, now)) return false;
 
+        if (world.BossLeash.Refuses(cold, table.Next[a].Position, table.Next[t].Position)) return false;
+
         // No melee row runs on a target in deep water, nor row 4 for a fighter in it (SwimBarred).
         if (SwimBarred(cold, tc, order.Picked)) return false;
 

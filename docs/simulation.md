@@ -3533,6 +3533,16 @@ after the unique states are refreshed):
   player uniques are bound back to `world.Uniques` on load (`SaveLoader.LoadPlayerPlatoon`). A save without a clock starts an away unique's at
   the first look after the load.
 
+### Boss pursuit (Meitou only)
+
+**Observed** in `BossLeash`. Servers limit [bosses and guards](#boss-guards-meitou-only) to a horizontal pursuit radius around the boss's home
+building (`--boss-leash <metres>`, `bossLeash`, default 500, range 0-500). Zero restores unrestricted pursuit. Guard boosts are independent.
+A pursuing squad still in the world keeps its boundary when the town unloads. Roaming squads and player characters have no limit.
+
+New fights and retargeting require both fighters inside the radius. If either leaves, the defender disengages and runs home. An idle defender
+challenged from outside also returns. It ignores new fights until within 10 metres of home or half the configured radius, whichever is smaller.
+The return uses ordinary movement and leaves injuries intact.
+
 ### Boss guards (Meitou only)
 
 A dedicated server's rule, off by default (`--boss-guards <factor>`, 1 to 10, 1 = off, and `--boss-guard-respawn <hours>`, 0 to 2400 game

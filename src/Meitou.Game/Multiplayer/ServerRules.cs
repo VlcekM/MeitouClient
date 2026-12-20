@@ -147,6 +147,8 @@ static class ServerRules
             Loc.Mark("A trader restocks 24 game hours after the first trade since its last restock.")),
         Hours("--boss-respawn", ServerRuleScope.Both, ServerScaling.MaxBossRespawnHours, "0", Loc.Mark("Boss respawn"),
             Loc.Mark("A unique character dead or imprisoned for this many game hours is made again (0: never).")),
+        Number("--boss-leash", ServerRuleScope.Both, 0, ServerScaling.MaxBossLeash, "500", Loc.Mark("Boss pursuit radius"),
+            Loc.Mark("How far bosses and their guards chase enemies from home in metres (0 for unlimited).")),
         Number("--boss-guards", ServerRuleScope.Both, 1, ServerScaling.MaxBossGuardFactor, "1", Loc.Mark("Boss guards"),
             Loc.Mark("A living unique character's guards at home are made this many times as numerous (1: as in the game).")),
         Hours("--boss-guard-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Boss guard respawn"),

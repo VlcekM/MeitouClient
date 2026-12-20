@@ -11100,6 +11100,12 @@ msgstr "ボスの復活"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
 
+msgid "Boss pursuit radius"
+msgstr "ボスの追跡範囲"
+
+msgid "How far bosses and their guards chase enemies from home in metres (0 for unlimited)."
+msgstr "ボスと護衛が敵を追って拠点から離れる距離をメートル単位で指定します（0で無制限）。"
+
 msgid "Boss guards"
 msgstr "ボスの護衛"
 
