@@ -210,6 +210,7 @@ static class FoliageShaders
     /// <see cref="GrassMotionVertex"/> so colour, depth-first and temporal motion passes compute identical blade motion.
     /// </summary>
     const string GrassBendFunctions = """
+
         uniform vec4 uGrassBendWindow;           // xy = world centre, zw = toroidal centre UV
         uniform vec4 uGrassBendParams;           // x = half reach (0 = off/idle), y = 1 / span, z = 1 / fadeBand
         uniform sampler2D uGrassBendMap;         // rg = current bend, ba = previous frame bend
@@ -237,6 +238,7 @@ static class FoliageShaders
             }
             return delta;
         }
+
         """;
 
     /// <summary>
