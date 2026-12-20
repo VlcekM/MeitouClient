@@ -14,11 +14,6 @@ namespace Meitou.Game.Rendering.Metal.Gi;
 sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
 {
     /// <summary>
-    /// Maps made a frame at most (each reads every surfel of its part for every vertex).
-    /// </summary>
-    const int BuildsAFrame = 4;
-
-    /// <summary>
     /// A map unused this many frames goes.
     /// </summary>
     const int KeepFrames = 600;
@@ -110,12 +105,15 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
     readonly List<(MTLBuffer Buffer, Map[] Maps, long Frame)> _counts = [];
 
     /// <summary>
-    /// <paramref name="group"/>'s map once it is made (null before: asked for, made in a coming <see cref="Build"/>).
+    /// <paramref name="group"/>'s map once it is made (null before: requested again each frame until ready).
     /// </summary>
     public Map? For(GpuObjectPart group, int vertices, long frame)
     {
         if (!_maps.TryGetValue(group, out var map))
         {
+            // A streamed mesh can retire before a later frame runs the kernels. Only queue work for this frame and retry visible parts next frame.
+            if (_pending.Count >= CharacterSurfels.BuildsAFrame) return null;
+
             int bound = CharacterLightShaders.SurfelBound(group, vertices);
             var (words, mapBase) = CharacterLightShaders.MapLayout(vertices, bound);
             var buffer = ctx.Device.NewBuffer((ulong)words * 4, MTLResourceOptions.ResourceStorageModePrivate);
@@ -130,20 +128,20 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
     }
 
     /// <summary>
-    /// The next maps asked for made, at most <see cref="BuildsAFrame"/>.
+    /// Builds all maps requested this frame while their source meshes are resident.
     /// </summary>
     public void Build(long frame)
     {
         if (_pending.Count == 0) return;
 
         Make();
-        int count = Math.Min(BuildsAFrame, _pending.Count);
+        int count = _pending.Count;
         var made = new Map[count];
         var cmd = (MetalCommandList)ctx.BeginNative("character surfel maps");
         for (int i = 0; i < count; i++) made[i] = Make(cmd, _pending[i], _maps[_pending[i]]);
         CopyCounts(cmd, made, frame);
         ctx.EndNative(cmd);
-        _pending.RemoveRange(0, count);
+        _pending.Clear();
     }
 
     /// <summary>

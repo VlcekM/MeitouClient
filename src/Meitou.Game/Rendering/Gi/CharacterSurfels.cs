@@ -8,7 +8,7 @@ namespace Meitou.Game.Rendering.Gi;
 
 /// <summary>
 /// Each traced part's surfel map on Vulkan (<see cref="CharacterLightShaders.SurfelList"/>, <see cref="CharacterLightShaders.SurfelWeights"/>):
-/// made on the GPU the first frame a part is traced, a few a frame, kept while the part is traced and some time after; each map's surfel count
+/// made on the GPU a few parts a frame and kept while the part is traced and some time after. Each map's surfel count is
 /// read back once its frame is done, so the gather dispatches its surfels, not their bound. Render thread only.
 /// </summary>
 sealed unsafe class CharacterSurfels : IDisposable
@@ -16,7 +16,7 @@ sealed unsafe class CharacterSurfels : IDisposable
     /// <summary>
     /// Maps made a frame at most (each reads every surfel of its part for every vertex).
     /// </summary>
-    const int BuildsAFrame = 4;
+    internal const int BuildsAFrame = 4;
 
     /// <summary>
     /// A map unused this many frames goes.
@@ -137,12 +137,15 @@ sealed unsafe class CharacterSurfels : IDisposable
     }
 
     /// <summary>
-    /// <paramref name="group"/>'s map once it is made (null before: asked for, made in a coming <see cref="Build"/>).
+    /// <paramref name="group"/>'s map once it is made (null before: requested again each frame until ready).
     /// </summary>
     public Map? For(GpuObjectPart group, int vertices, long frame)
     {
         if (!_maps.TryGetValue(group, out var map))
         {
+            // A streamed mesh can retire before a later frame runs the kernels. Only queue work for this frame and retry visible parts next frame.
+            if (_pending.Count >= BuildsAFrame) return null;
+
             int bound = CharacterLightShaders.SurfelBound(group, vertices);
             var (words, mapBase) = CharacterLightShaders.MapLayout(vertices, bound);
             var buffer = DeviceBuffer.Create(_ctx, (ulong)words * 4, BufferUse.Storage | BufferUse.RayInput | BufferUse.TransferDst | BufferUse.TransferSrc,
@@ -162,17 +165,17 @@ sealed unsafe class CharacterSurfels : IDisposable
     public bool HasWork => _pending.Count > 0;
 
     /// <summary>
-    /// The next maps asked for made, at most <see cref="BuildsAFrame"/>.
+    /// Builds all maps requested this frame while their source meshes are resident.
     /// </summary>
     public void Build(CommandList cmd, long frame)
     {
-        int count = Math.Min(BuildsAFrame, _pending.Count);
+        int count = _pending.Count;
         var made = new Map[count];
         cmd.BeginLabel("character surfel maps");
         for (int i = 0; i < count; i++) made[i] = Make(cmd, _pending[i], _maps[_pending[i]]);
         CopyCounts(cmd, made, frame);
         cmd.EndLabel();
-        _pending.RemoveRange(0, count);
+        _pending.Clear();
     }
 
     /// <summary>
