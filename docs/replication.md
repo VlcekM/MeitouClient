@@ -1501,7 +1501,8 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
 Whatever the rules, the characters of players who are not there leave the world (docs/simulation.md "Logging off").
 
 - `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
-  door damage, machine work, farm growth and power consumption pause even with another player nearby.
+  door damage, machine work, farm growth and power consumption pause even with another player nearby. Natural deposits outside a player town remain
+  mineable when the last miner's faction goes offline.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
 - `offlineCagesOpen` (`--offline-cages-open`): an offline faction's locked cages, poles and peelers do not hold other factions' player characters
   ([offline cages](simulation.md#server-scaling)); server only: clients see the cage unlocked.
