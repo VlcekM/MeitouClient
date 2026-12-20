@@ -2865,9 +2865,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `CodeModFaults.TryTakeNotice`.
 - **Workplace slots** (`Meitou.Simulation.Ai`; the system from `world.Systems` or `Find<AiSystem>()`): `AiSystem.WorkSlots(building)` answers a
   workplace's operator slots as `WorkplaceSlots(Held, Max)` (`Free`): `building` is its `TownBuilding.Key` (a town building's `x.y:instance`,
-  an outpost machine's site id), `Held` the AI workers holding it and the player's operators on a job at an outpost machine, `Max` its
-  functionality's `max operators`, as of the last package cadence pass; null for a building that is no workplace of a town or outpost the AI
-  looked at then. Read only, in the serial phases. `AiSystem.HoldWorkSlot(world, building, worker)` holds a slot for a mod's worker: counted in
+  an outpost machine's site id), `Held` the AI workers holding it, explicit operators on the town or outpost machine and the mods' workers,
+  `Max` its `max operators` (the BUILDING record's value unless below 0, else its functionality's); null for a building that is no workplace
+  of a town or outpost the AI looked at. Read only, in the serial phases. `AiSystem.HoldWorkSlot(world, building, worker)` holds a slot for a
+  mod's worker: counted in
   `Held` at once and in every pass after, so the AI's workers leave it (false for a worker not living, no such workplace or no free slot); one
   hold a worker, moved by holding another building; `ReleaseWorkSlot(world, worker)` lets it go, as the worker leaving the world or dying does
   at the next pass. Hashed while any; not saved (hold again after a load). Serial phases only. Engine API.

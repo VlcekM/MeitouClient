@@ -554,6 +554,12 @@ public sealed partial class ProductionSystem
     /// </summary>
     void Train(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, WorkSpot? spot)
     {
+        if (m.Operators >= m.Data.MaxOperators)
+        {
+            End(world, i);
+            return;
+        }
+
         if (spot is { } s)
         {
             if (AwaitsCoworkers(world, i, ref n, cold, site, m, in s)) return;

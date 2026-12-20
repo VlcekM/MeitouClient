@@ -46,6 +46,16 @@ sealed class IdleSeatPolicy : IHookHolder
     readonly HashSet<string> _modOperators = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Layout piece keys (<see cref="HomeSpot.Piece"/>) whose town machines are at <c>max operators</c> from explicit operators.
+    /// </summary>
+    readonly HashSet<string> _fullWorkstations = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Scratch counter of explicit operators per <c>townwork:</c> site during <see cref="StampOperators"/>.
+    /// </summary>
+    readonly Dictionary<string, int> _workstationCounts = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Registers a system that implements the filter.
     /// </summary>
     public void Register(ITickSystem system, int systemIndex) => _hooks.Register(system, systemIndex);
@@ -62,11 +72,13 @@ sealed class IdleSeatPolicy : IHookHolder
     {
         _operators.Clear();
         _modOperators.Clear();
+        _fullWorkstations.Clear();
         bool sharedSeats = world.Furniture.HasSharedSeats;
         if (world.Machines.Count == 0 && !sharedSeats) return;
 
+        _workstationCounts.Clear();
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
             if (!table.Next[i].Alive || table.Next[i].Task != (byte)CharacterTask.Operate
                 || table.Cold(i) is not { OperateSite: { } site } cold)
@@ -75,6 +87,18 @@ sealed class IdleSeatPolicy : IHookHolder
             _operators.Add(site);
             if (cold.Running is { } run && (int)run.Row >= SimulationExtensions.FirstModCode) _modOperators.Add(site);
             if (sharedSeats) world.Furniture.ReserveOperatorSeat(world, i, site);
+
+            if (Production.ProductionSystem.IsTownWork(site)
+                && Production.ProductionSystem.OnOperateTask(in table.Next[i], cold, site, world.Machines.Find(site)))
+            {
+                _workstationCounts[site] = _workstationCounts.GetValueOrDefault(site) + 1;
+            }
+        }
+
+        foreach (var (site, count) in _workstationCounts)
+        {
+            int max = world.Machines.Find(site)?.Data.MaxOperators ?? 1;
+            if (count >= max) _fullWorkstations.Add(Production.ProductionSystem.WorkplaceKey(site));
         }
     }
 
@@ -96,6 +120,8 @@ sealed class IdleSeatPolicy : IHookHolder
     /// </summary>
     internal bool Allows(World world, CharacterId character, TownBuilding building, in HomeSpot spot)
     {
+        if (spot.Kind == HomeSpotKind.Workstation)
+            return spot.Piece is not { } piece || _fullWorkstations.Count == 0 || !_fullWorkstations.Contains(piece);
         if (spot.Kind is not (HomeSpotKind.Chair or HomeSpotKind.ThroneSeat or HomeSpotKind.Training)) return true;
         bool sharedSeat = spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && world.Furniture.IsSharedSeat(spot.Record);
         if (building.RuntimeKey is { } key && !BuiltSeatFree(world, key, sharedSeat)) return false;

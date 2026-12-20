@@ -3917,8 +3917,9 @@ Meitou only (the original's player platoon holds only its faction's `AI fallback
   (`ProductionSystem._townResearch`), and a queued craft is worked as by the player's smith. 189 takes and operates only a powered machine (state 93). A worker runs the player's own machine (`ProductionSystem.TownWorkOf` gives
   it for a stand-in; no `townwork:` machine is made) and empties and stores its output as a town worker does ([NPC town
   machines](game/buildings-production.md#npc-town-machines)). Operator
-  slots are shared: the player's job operators fill the AI's (`ReserveWork`), the AI's holders count against the jobs' (`OperatorsOf`), and a
-  member on a player job holds no AI slot.
+  slots are shared across placed-town and outpost workplaces: explicit operators fill the AI's (`ReserveWork`, refreshed every tick in
+  `StampJobWork`), the AI's holders, active workers and pretending layout-workstation users count against orders and jobs (`OperatorsOf`), a
+  member on a player job holds no AI slot, and `TownOperate` / `WorkMachine` enforce `max operators`.
 - **Independent** (`SetSquadAutonomy(id, true, Independent: true)`, `Squad.Independent`; cleared by `SetSquadAutonomy(id, true)` and with
   autonomy; refused for the last squad the player leads): the player does not lead it. Its members stay the player's faction (counted by
   `max faction size`) but cannot be selected (`SelectCommand` skips them, the selection's upkeep drops them), so they take no orders from the

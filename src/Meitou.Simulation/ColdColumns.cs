@@ -157,7 +157,8 @@ sealed class ColdColumns
         ColdColumn.Mouth => Bit(cold.Mouth is not null),
         ColdColumn.Turret => Bit(cold.Gunning is not null || cold.TurretHand is not null || cold.ModGun is not null
             || cold.CarriedTurret is not null || cold.Ai is { Guard: not null } or { Behaviour: Ai.AiBehaviour.Turret }),
-        ColdColumn.Operator => Bit(cold.OperateSite is not null || cold.Ai is { WorkPost: not null } or { PretendAt: not null }),
+        ColdColumn.Operator => Bit(cold.OperateSite is not null
+            || cold.Ai is { WorkPost: not null } or { WorkOperate: not null } or { PretendAt: not null }),
         _ => throw new ArgumentOutOfRangeException(nameof(column)),
     };
 

@@ -954,19 +954,63 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         world.Fixtures.Find(site) is { Kind: Locks.FixtureKind.Training } f ? f : null;
 
     /// <summary>
-    /// Whether a living character counts as an operator of <paramref name="site"/> (<see cref="OperatorsOf"/>): working it on the operate task
-    /// (<see cref="OnOperateTask"/>), posted there, or pretend-operating <paramref name="dummy"/> (<see cref="DummyAt"/>).
+    /// The workplace key (<see cref="Meitou.Data.World.TownBuilding.Key"/>) that machine site <paramref name="site"/> names: a town building's key
+    /// for a <see cref="TownWorkPrefix"/> site, else <paramref name="site"/> itself (an outpost stand-in's site id).
     /// </summary>
-    static bool Operates(in CharacterHot n, CharacterCold cold, string site, Locks.Fixture? dummy, Machine? m)
-    {
-        return OnOperateTask(in n, cold, site, m) || cold.Ai?.WorkPost?.RuntimeKey == site || dummy is not null && PretendsAt(in n, cold, dummy);
-    }
+    internal static string WorkplaceKey(string site) => IsTownWork(site) ? site[TownWorkPrefix.Length..] : site;
+
+    /// <summary>
+    /// The machine site id of workplace <paramref name="building"/>: its outpost site id (<see cref="Meitou.Data.World.TownBuilding.RuntimeKey"/>),
+    /// else its town machine id (<see cref="TownWorkId"/>).
+    /// </summary>
+    internal static string WorkSiteId(Meitou.Data.World.TownBuilding building) => building.RuntimeKey ?? TownWorkId(building);
+
+    /// <summary>
+    /// Whether a living character counts as an operator of <paramref name="site"/> (<see cref="OperatorsOf"/>): working it on the operate task
+    /// (<see cref="OnOperateTask"/>), holding or working it as a town or outpost workplace (<see cref="WorksAtSite"/>), pretend-operating
+    /// <paramref name="dummy"/> (<see cref="DummyAt"/>), or pretend-operating a layout workstation (<see cref="PretendsAtPiece"/>).
+    /// </summary>
+    static bool Operates(in CharacterHot n, CharacterCold cold, string site, Locks.Fixture? dummy, Machine? m) =>
+        OnOperateTask(in n, cold, site, m)
+        || WorksAtSite(cold, site)
+        || (dummy is not null && PretendsAt(in n, cold, dummy))
+        || PretendsAtPiece(in n, cold, site);
+
+    /// <summary>
+    /// Whether an AI worker holds an operator slot on or actively operates the town or outpost workplace <paramref name="site"/>.
+    /// </summary>
+    static bool WorksAtSite(CharacterCold cold, string site) =>
+        cold.Ai is { } mind
+        && ((mind.WorkPost is { } post && MatchesWorkSite(post, site))
+            || (mind.WorkOperate is { } op && MatchesWorkSite(op, site)));
+
+    /// <summary>
+    /// Whether workplace <paramref name="building"/> is the machine site <paramref name="site"/> (its outpost site id, or
+    /// <see cref="TownWorkPrefix"/> followed by its key).
+    /// </summary>
+    static bool MatchesWorkSite(Meitou.Data.World.TownBuilding building, string site) =>
+        building.RuntimeKey is { } runtime
+            ? string.Equals(runtime, site, StringComparison.Ordinal)
+            : IsTownWork(site) && site.AsSpan(TownWorkPrefix.Length).SequenceEqual(building.Key);
+
+    /// <summary>
+    /// Whether a resident stands at layout piece workstation <paramref name="site"/> pretend-operating it (<see cref="HomePretenders"/>).
+    /// </summary>
+    static bool PretendsAtPiece(in CharacterHot n, CharacterCold cold, string site) =>
+        IsTownWork(site)
+        && cold.Ai is
+        {
+            PretendAt: { Kind: Meitou.Data.World.HomeSpotKind.Workstation, Piece: { } piece },
+            Behaviour: Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax,
+        }
+        && (CharacterTask)n.Task == CharacterTask.Idle
+        && site.AsSpan(TownWorkPrefix.Length).SequenceEqual(piece);
 
     /// <summary>
     /// Whether a character on the operate task works machine <paramref name="m"/> at <paramref name="site"/> (<see cref="OperatesAt"/>); null
     /// <paramref name="m"/>: a site with no machine record, such as a seat's.
     /// </summary>
-    static bool OnOperateTask(in CharacterHot n, CharacterCold cold, string site, Machine? m) =>
+    internal static bool OnOperateTask(in CharacterHot n, CharacterCold cold, string site, Machine? m) =>
         n.Task == (byte)CharacterTask.Operate && (m is null ? cold.OperateSite == site : OperatesAt(cold, site, m));
 
     /// <summary>
@@ -982,6 +1026,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static bool PretendsAt(in CharacterHot n, CharacterCold cold, Locks.Fixture dummy) =>
         cold.Ai is { PretendAt: { Kind: Meitou.Data.World.HomeSpotKind.Training } spot, Behaviour: Ai.AiBehaviour.Sit }
         && (CharacterTask)n.Task == CharacterTask.Idle && spot.Position == dummy.Position;
+
+    /// <summary>
+    /// Calls <paramref name="visit"/> once for each living character currently operating a machine on a task (<see cref="OnOperateTask"/>), passing
+    /// <paramref name="state"/> and its machine site id.
+    /// </summary>
+    internal static void ForEachJobOperator<TState>(World world, TState state, Action<TState, string> visit)
+    {
+        var table = world.Characters;
+        foreach (int i in table.Slots(ColdColumn.Operator))
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { OperateSite: { } site } cold) continue;
+            if (OnOperateTask(in table.Next[i], cold, site, world.Machines.Find(site))) visit(state, site);
+        }
+    }
 
     /// <summary>
     /// The characters operating machine <paramref name="site"/> on a job (task Operate).
@@ -1812,8 +1870,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         // draws its power.
         if (m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction)
         {
-            // A broken turret makes manning impossible (Task_UseTurret FUN_1403474f0 -> AITaskSytem::taskImpossible): the job ends.
-            if (m.Broken)
+            // A broken turret or one already at capacity makes manning impossible (Task_UseTurret FUN_1403474f0): the job ends.
+            if (m.Broken || m.Operators >= m.Data.MaxOperators)
             {
                 End(world, i);
                 return true;
@@ -1906,6 +1964,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void WorkMachine(World world, int i, ref CharacterHot n, CharacterCold cold, BuildSite site, Machine m, float dt, int[] contributions,
         WorkSpot? spot)
     {
+        if (m.Operators >= m.Data.MaxOperators)
+        {
+            End(world, i);
+            return;
+        }
+
         if (spot is { } s) StandAtWork(world, i, ref n, cold, site, m, in s);
         else if (n.Velocity.X == 0 && n.Velocity.Z == 0) n.Yaw = FacingTo(n, site);
 

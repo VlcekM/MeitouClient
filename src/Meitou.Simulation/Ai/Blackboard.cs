@@ -1474,7 +1474,16 @@ public sealed class AiMind
     /// The town building it operates this tick (Task_OperateMachine, row 87, at the building) or empties the output of (row 92), and the faction
     /// owning its machine; set by the think, applied by <see cref="Production.ProductionSystem"/> (derived, not hashed).
     /// </summary>
-    public TownBuilding? WorkOperate { get; set; }
+    public TownBuilding? WorkOperate
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Operator);
+        }
+    }
     /// <summary>
     /// The town building it empties the output of this tick (row 92; see <see cref="WorkOperate"/>; derived, not hashed).
     /// </summary>

@@ -186,10 +186,13 @@ sealed class WorkFunctionality(PopulationData data)
         FunctionalityRecordOf(data.Db, id)?.GetFloat("hunger rate", 1) ?? 1);
 
     /// <summary>
-    /// A workplace's functionality <c>max operators</c> (1 when the key is missing); no limit for a building without a functionality record.
+    /// A workplace's <c>max operators</c> (<see cref="MachineData.RawMaxOperators"/>: the BUILDING's value unless below 0, else its functionality's,
+    /// 1 when the key is missing); no limit for a building without a functionality record.
     /// </summary>
     public int MaxOperatorsOf(TownBuilding building) => _maxOperators.GetOrAdd(building.BuildingId, id =>
-        FunctionalityRecordOf(data.Db, id)?.GetInt("max operators", 1) ?? int.MaxValue);
+        data.Db.Find(id) is { } b && FunctionalityRecordOf(data.Db, id) is { } f
+            ? MachineData.RawMaxOperators(b, f, missing: 1)
+            : int.MaxValue);
 
     /// <summary>
     /// The BuildingFunction of building record <paramref name="record"/>: its functionality's <c>function</c>, as a level building's

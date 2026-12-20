@@ -346,6 +346,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     internal void RevalidateSeats(World world)
     {
         world.IdleSeats.StampOperators(world);
+        StampJobWork(world);
         _claims.RevalidateSeats(world);
         if (world.Furniture.HasSharedSeats) world.Furniture.RefreshSeatClocks(world);
     }
@@ -1937,9 +1938,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     #region Work
 
     /// <summary>
-    /// The operator slots of each workplace held in the current cadence pass (derived, not hashed).
+    /// The operator slots of each workplace held by AI workers and code mods in the current cadence pass (derived, not hashed).
     /// </summary>
     readonly Dictionary<TownBuilding, int> _workTaken = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Explicit operators (<see cref="Production.ProductionSystem.ForEachJobOperator{TState}"/>) on each town or outpost workplace, stamped serially
+    /// before parallel think (<see cref="StampJobWork"/>; derived, not hashed).
+    /// </summary>
+    readonly Dictionary<TownBuilding, int> _liveJobWork = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The operator slots the code mods hold for their workers (<see cref="HoldWorkSlot"/>); made on first use, null while no mod held one.
@@ -1968,17 +1975,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The operator slots of workplace <paramref name="building"/> (docs/modding.md "Workplace slots"): its <see cref="TownBuilding.Key"/> (a town
-    /// building's <c>x.y:instance</c>, a player-built one's site id). <see cref="WorkplaceSlots.Held"/> counts the AI workers holding it, the
-    /// player's operators on a job at an outpost machine and the mods' workers (<see cref="HoldWorkSlot"/>), as of the last package cadence pass;
-    /// null for a building that is no workplace of a town or outpost the AI looked at then. Read only, in the serial phases (the pass changes it in
-    /// the serial step).
+    /// building's <c>x.y:instance</c>, a player-built one's site id). <see cref="WorkplaceSlots.Held"/> counts the AI workers holding it, explicit
+    /// operators on the town or outpost machine and the mods' workers (<see cref="HoldWorkSlot"/>); null for a building that is no workplace of a
+    /// town or outpost the AI looked at. Read only, in the serial phases.
     /// </summary>
     public WorkplaceSlots? WorkSlots(string building)
     {
         ArgumentNullException.ThrowIfNull(building);
         if (_townPlaces.FindWorkplace(building) is not { } b) return null;
 
-        return new WorkplaceSlots(_workTaken.GetValueOrDefault(b), _work.MaxOperatorsOf(b));
+        return new WorkplaceSlots(TakenCount(b), _work.MaxOperatorsOf(b));
     }
 
     /// <summary>
@@ -2089,24 +2095,30 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         FarmNeedsWork(world, building) && (type != TaskType.AutoLabouringMines || RealWork(world, building));
 
     /// <summary>
-    /// Whether a mind holds a workplace that is still one its goal <paramref name="type"/> may work at.
+    /// Whether a mind holds a workplace that is still within capacity and one its goal <paramref name="type"/> may work at.
     /// </summary>
     bool HoldsWork(World world, AiMind mind, CampaignTown town, TaskType type) => mind.WorkPost is { } post
+        && HasFreeSlot(post, post)
         && FarmNeedsWork(world, post)
         && (AssignedWorkOf(mind.Squad) is { } assigned ? ReferenceEquals(post, assigned) : WorkplacesFor(town, type).Contains(post));
 
     /// <summary>
+    /// Total operator slots held on <paramref name="building"/> across AI workers, code mods and explicit operators.
+    /// </summary>
+    int TakenCount(TownBuilding building) => _workTaken.GetValueOrDefault(building) + _liveJobWork.GetValueOrDefault(building);
+
+    /// <summary>
     /// Whether a workplace has an operator slot no one holds in this cadence pass (73 <c>machineHasFreeOperatorSlot</c>; the finder's
-    /// <c>couldIOperate</c>, docs/game/ai-tasks.md "Worker"): fewer holders than its functionality's <c>max operators</c>.
+    /// <c>couldIOperate</c>, docs/game/ai-tasks.md "Worker"): fewer holders than its <c>max operators</c>.
     /// </summary>
     internal bool HasFreeSlot(TownBuilding building, TownBuilding? held = null) =>
-        _workTaken.GetValueOrDefault(building) - (ReferenceEquals(building, held) ? 1 : 0) < _work.MaxOperatorsOf(building);
+        TakenCount(building) - (ReferenceEquals(building, held) ? 1 : 0) < _work.MaxOperatorsOf(building);
 
     /// <summary>
     /// The operator slots of 189 / 190 (docs/game/ai-tasks.md "Worker"): a member whose goal is one of them keeps the workplace it holds while that
-    /// is still one its goal may work at, else holds one with a free slot drawn as <see cref="PickWork"/> draws; a member on another goal lets its
-    /// slot go. Serial, on the package cadence, after every squad's kept slots are reserved (<see cref="ReserveWork"/>); an NPC mind's work town is
-    /// stamped first (<see cref="WorkTownAt"/>; a player-faction mind's every tick, <see cref="StampWorkTown"/>).
+    /// is still within capacity and one its goal may work at, else holds one with a free slot drawn as <see cref="PickWork"/> draws; a member on
+    /// another goal lets its slot go. Serial, on the package cadence, after every squad's kept slots are reserved (<see cref="ReserveWork"/>); an NPC
+    /// mind's work town is stamped first (<see cref="WorkTownAt"/>; a player-faction mind's every tick, <see cref="StampWorkTown"/>).
     /// </summary>
     void ClaimWork(World world, Squad squad)
     {
@@ -2125,20 +2137,63 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (mind.WorkPost is { } left) _workTaken[left] = _workTaken.GetValueOrDefault(left) - 1;
             mind.WorkPost = works ? PickWork(world, id, town, mind.WorkEpoch, type!.Value) : null;
             if (mind.WorkPost is { } got) _workTaken[got] = _workTaken.GetValueOrDefault(got) + 1;
+            if (works && mind.WorkBuilding is not null && !ReferenceEquals(mind.WorkBuilding, mind.WorkPost))
+                ClearWorkTarget(cold, mind);
         }
     }
 
     /// <summary>
+    /// Counts explicit operators (<see cref="Production.ProductionSystem.ForEachJobOperator{TState}"/>) on every town and outpost workplace in
+    /// <see cref="_liveJobWork"/>. Serial phases only; read by <see cref="HasFreeSlot"/> during parallel think.
+    /// </summary>
+    void StampJobWork(World world)
+    {
+        _liveJobWork.Clear();
+        if (world.Machines.Count == 0) return;
+
+        Production.ProductionSystem.ForEachJobOperator(world, this, static (ai, site) => ai.CountLiveJobWork(site));
+    }
+
+    /// <summary>
+    /// Adds one explicit operator at <paramref name="site"/> to <see cref="_liveJobWork"/> when it names a known town or outpost workplace.
+    /// </summary>
+    void CountLiveJobWork(string site)
+    {
+        if (_townPlaces.FindWorkplace(Production.ProductionSystem.WorkplaceKey(site)) is { } b)
+            _liveJobWork[b] = _liveJobWork.GetValueOrDefault(b) + 1;
+    }
+
+    /// <summary>
+    /// Drops an AI worker's current workplace target and standing work so the next think walks to its new post or picks another goal.
+    /// </summary>
+    static void ClearWorkTarget(CharacterCold cold, AiMind mind)
+    {
+        cold.Operating = false;
+        StopWork(cold, mind);
+        mind.WorkOperate = null;
+        mind.WorkBuilding = null;
+        mind.Target = null;
+        mind.Walking = false;
+        mind.Replan = true;
+    }
+
+    /// <summary>
+    /// Releases an AI worker's workplace slot and standing work when its machine has no free operator slot, so the next think picks another
+    /// workplace or goal.
+    /// </summary>
+    internal static void AbandonWork(CharacterCold cold, AiMind mind)
+    {
+        mind.WorkPost = null;
+        ClearWorkTarget(cold, mind);
+    }
+
+    /// <summary>
     /// The workplaces the members hold, reserved for every squad before any claims (as the seats, <see cref="TownPlaceClaims.Reserve"/>; a player's
-    /// squad's slaves too, <see cref="ClaimSlaveWork"/>), and the player's operators on their jobs at an outpost's machines.
+    /// squad's slaves too, <see cref="ClaimSlaveWork"/>), and explicit operators on town and outpost machines (<see cref="StampJobWork"/>).
     /// </summary>
     void ReserveWork(World world)
     {
-        foreach (var b in _townPlaces.OutpostStandIns())
-        {
-            int jobs = Production.ProductionSystem.JobOperatorsOf(world, b.RuntimeKey!);
-            if (jobs > 0) _workTaken[b] = _workTaken.GetValueOrDefault(b) + jobs;
-        }
+        StampJobWork(world);
 
         foreach (var squad in world.Squads.All)
         {
@@ -3451,6 +3506,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (!ownsSeat) return;
 
         mind.ClearSeatPose();
+        if (mind.WorkActive) StopWork(cold, mind);
         mind.PretendAt = null;
         mind.Walking = false;
         mind.Replan = true;

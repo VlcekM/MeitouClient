@@ -397,6 +397,16 @@ public sealed record MachineData
         function?.GetReferences("special tool") is [var tool, ..] ? tool.TargetStringId : null;
 
     /// <summary>
+    /// The original's <c>numOperatorsMax</c> (<c>+0x3ac</c>, <b>Verified</b> <c>FUN_1402a3750</c>): the BUILDING record's <c>max operators</c>
+    /// unless below 0, else its functionality's (<paramref name="missing"/> when neither sets it).
+    /// </summary>
+    public static int RawMaxOperators(GameRecord building, GameRecord? function, int missing = -1)
+    {
+        int own = building.GetInt("max operators", -1);
+        return own >= 0 ? own : function?.GetInt("max operators", missing) ?? missing;
+    }
+
+    /// <summary>
     /// What <paramref name="building"/> does: its first <c>functionality</c>, recipe, farm, crew, rate and storage; null when it has no functionality
     /// and no inventory.
     /// </summary>
@@ -418,11 +428,9 @@ public sealed record MachineData
         }
         var inputs = new List<RecipeInput>();
         RecipeOutput? output = function is null ? null : ReadRecipe(db, function, farm, inputs);
-        int maxOperators = building.GetInt("max operators", -1);
-        // The exe's +0x3ac (Verified, FUN_1402a3750): the BUILDING's value unless below 0, then the functionality's.
-        int rawOperators = maxOperators >= 0 ? maxOperators : function?.GetInt("max operators", -1) ?? -1;
+        int rawOperators = RawMaxOperators(building, function);
         bool wind = fn == GeneratorFunction && inputs.Count == 0;
-        if (maxOperators <= 0) maxOperators = Math.Max(1, function?.GetInt("max operators", 1) ?? 1);
+        int maxOperators = rawOperators > 0 ? rawOperators : Math.Max(1, function?.GetInt("max operators", 1) ?? 1);
         // Every machine's rate is shared by its operators: / the raw max operators when above 1, so a machine whose BUILDING says 0 is never divided
         // (Verified, FUN_14029e460, FUN_14029e7b0, FUN_1402b9aa0; each operator then adds the divided rate).
         if (rawOperators > 1) rate /= rawOperators;
