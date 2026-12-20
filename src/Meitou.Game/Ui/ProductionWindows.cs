@@ -1957,8 +1957,8 @@ sealed class ProductionWindows(PlayerInterface player)
 
     // The overview's Craft tab (docs/game/ui-screens.md "Selected building", docs/game/buildings-production.md "Crafting"): STATIONS lists the
     // player's crafting benches, ITEMS its researched crafts (a click queues one; a row above the bench's tech level is red),
-    // QUEUE its queue (the original's list items, QueueRow: the X takes one off), Repeat Queue its repeat toggle, DESCRIPTION the hovered or last
-    // clicked craft's product (OptionDescription).
+    // QUEUE its queue (the original's list items, QueueRow: the X takes one off), Repeat Queue its repeat toggle, DESCRIPTION the last hovered
+    // craft's product (OptionDescription).
     /// <summary>
     /// The Craft tab's index in the overview's tabs.
     /// </summary>
@@ -2141,18 +2141,32 @@ sealed class ProductionWindows(PlayerInterface player)
             && int.TryParse(over.Name.AsSpan(12), NumberStyles.None, CultureInfo.InvariantCulture, out int hoveredIndex)
             && hoveredIndex < craft.Queue.Count)
         {
+            HoverCraftQueue();
             QueueDescription(controls, _craftStation, craft, hoveredIndex, options);
             return;
         }
 
-        string? hovered = controls.LastOrDefault(IsHoveredCraftRow)?.Action;
-        string? focus = hovered is { } h ? h[(h.IndexOf(':') + 1)..] : _craftFocus;
+        if (controls.LastOrDefault(IsHoveredCraftRow)?.Action is { } hovered)
+            HoverCraftRow(hovered[(hovered.IndexOf(':') + 1)..]);
 
-        // A row clicked earlier may since have been hidden (another save, another bench's options): only a listed row has a description.
-        if (focus is null || options.FirstOrDefault(o => o.Key == focus && o.Listed) is not { } option) return;
+        // A row focused earlier may since have been hidden (another save, another bench's options): only a listed row has a description.
+        if (_craftFocus is not { } focus || options.FirstOrDefault(o => o.Key == focus && o.Listed) is not { } option) return;
 
         OptionDescription(controls, _craftStation, option);
     }
+
+    /// <summary>
+    /// An ITEMS row under the pointer becomes the focused craft, whose description stays after the pointer leaves, until another row is hovered
+    /// (the original's <c>mouseOverCraftList</c> on the row's mouse move, which nothing clears, <b>Verified</b>, decompile; docs/game/ui-screens.md
+    /// "Craft tab"). Both the faithful tab and Meitou's call it.
+    /// </summary>
+    internal void HoverCraftRow(string key) => _craftFocus = key;
+
+    /// <summary>
+    /// A queued craft under the pointer drops the focused craft: in the original its description (<c>FUN_1402be650</c>, <c>FUN_1402bcf60</c>)
+    /// replaces the row's, which only <c>mouseOverCraftList</c> writes, so it is back only when a row is hovered again (<b>Verified</b>, decompile).
+    /// </summary>
+    internal void HoverCraftQueue() => _craftFocus = null;
 
     /// <summary>
     /// The ITEMS rows (<c>FUN_1402be110</c>, <b>Verified</b>, decompile): a <c>DataPanelLine_Research</c> line per listed option, in the list's order
@@ -2214,7 +2228,7 @@ sealed class ProductionWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The description of a hovered or last clicked ITEMS row (<c>FUN_1402b79b0</c>, <b>Verified</b>, decompile): the item the craft makes, armour
+    /// The description of the last hovered ITEMS row (<c>FUN_1402b79b0</c>, <b>Verified</b>, decompile): the item the craft makes, armour
     /// at the quality of level 40, a weapon of the row's model. Panel 2 gets <c>Estimated Craft Time:</c> (the item's hours, truncated, "{1,num} hr"
     /// or "hrs"), for armour <c>-Materials Cost:</c> and <c>-Fabrics Cost:</c>, for a weapon <c>-Materials Costs:</c>; then <c>FUN_1402b6b40</c>
     /// writes the item's first tooltip rows and the ingredients to Panel 1 and, for all but weapons, its second tooltip rows to Panel 2. Meitou:

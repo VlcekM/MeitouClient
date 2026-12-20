@@ -520,7 +520,7 @@ static class ClanSave
             world.Players.Pins.Restore(pin.Name, pin.X, pin.Z, scope, factionIdx, pin.OwnerKey, pin.OwnerName, pin.ColourIndex);
         }
 
-        RestoreCoalitionsAndWars(world, data, saved);
+        RestoreCoalitionsAndWars(world, data, saved, options.ResetRelations);
 
         if (world.Systems.OfType<DialogueSystem>().FirstOrDefault() is { } talk)
         {
@@ -535,11 +535,18 @@ static class ClanSave
     }
 
     /// <summary>
-    /// Restores saved temporary coalitions and active N-to-N wars (plus backward-compatible migration of raw saved war treaties).
+    /// Restores saved temporary coalitions and active N-to-N wars (plus backward-compatible migration of raw saved war treaties); clears both when
+    /// <paramref name="resetRelations"/> is set (an import without Relations).
     /// </summary>
-    static void RestoreCoalitionsAndWars(World world, PopulationData data, SaveClans saved)
+    static void RestoreCoalitionsAndWars(World world, PopulationData data, SaveClans saved, bool resetRelations)
     {
         world.Players.Relations = data.Relations;
+        if (resetRelations)
+        {
+            world.Players.Coalitions.Restore([], data.Relations);
+            world.Players.Wars.Restore(world, data, []);
+            return;
+        }
         var coalitions = new List<Coalition>(saved.Coalitions.Count);
         foreach (var c in saved.Coalitions)
         {

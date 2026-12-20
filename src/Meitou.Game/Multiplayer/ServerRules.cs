@@ -147,12 +147,19 @@ static class ServerRules
             Loc.Mark("A trader restocks 24 game hours after the first trade since its last restock.")),
         Hours("--boss-respawn", ServerRuleScope.Both, ServerScaling.MaxBossRespawnHours, "0", Loc.Mark("Boss respawn"),
             Loc.Mark("A unique character dead or imprisoned for this many game hours is made again (0: never).")),
+        Number("--boss-guards", ServerRuleScope.Both, 1, ServerScaling.MaxBossGuardFactor, "1", Loc.Mark("Boss guards"),
+            Loc.Mark("A living unique character's guards at home are made this many times as numerous (1: as in the game).")),
+        Hours("--boss-guard-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Boss guard respawn"),
+            Loc.Mark("Boss guards under their number for this many game hours are made again (0: never).")),
         Hours("--nest-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Nest respawn"),
             Loc.Mark("A wiped-out nest stands again after this many game hours (0: never).")),
         Hours("--loot-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Loot respawn"),
             Loc.Mark("Camp loot is laid again and town containers are refilled after this many game hours (0: never).")),
         Hours("--unique-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours, "0", Loc.Mark("Unique item respawn"),
             Loc.Mark("A town's artifacts and special items are put back after this many game hours (0: never).")),
+        Hours("--bar-recruit-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.BarRecruitRespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Bar recruit respawn"),
+            Loc.Mark("Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never).")),
         Number("--blueprint-recovery", ServerRuleScope.Both, 0, LootRecovery.MaxDelayDays, "0", Loc.Mark("Blueprint recovery"),
             Loc.Mark("A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never).")) with
         {
@@ -184,6 +191,7 @@ static class ServerRules
             Loc.Mark("A war needs both factions to declare it; factions not at war cannot attack or rob each other.")),
         new("--pvp-zone", ServerRuleKind.Text, ServerRuleScope.Clans, Loc.Mark("PvP zone"),
             Loc.Mark("The biome groups where clans fight without a war, separated by commas; empty: Bast, off: none.")),
+        Switch("--no-sparring", ServerRuleScope.Clans, Loc.Mark("Disable sparring"), Loc.Mark("Disable one-on-one sparring between clans.")),
         Switch("--war-open-reinforcements", ServerRuleScope.Clans, Loc.Mark("Open war reinforcements"),
             Loc.Mark("A clan joins a war under way with only its own side's war leader approving.")),
         Number("--max-coalition-factions", ServerRuleScope.Clans, 0, MostCoalitionFactions, "0", Loc.Mark("Coalition size"),
@@ -202,6 +210,8 @@ static class ServerRules
             Loc.Mark("The most houses one clan may own or rent in a town (0: no limit).")) with { Whole = true },
         Switch("--no-player-shops", ServerRuleScope.Clans, Loc.Mark("No player shops"),
             Loc.Mark("Turns off buying from other players' shop counters and their orders.")),
+        Switch("--local-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hide gear for own clan only"),
+            Loc.Mark("Other clans always see your gear. With both options off, they see it in PvP zones or when hostile.")),
         Switch("--shared-hidden-slots", ServerRuleScope.Clans, Loc.Mark("Hidden gear hides for all"),
             Loc.Mark("A hidden equipment slot is hidden for the other players too.")),
         Number("--chat-local-radius", ServerRuleScope.Clans, 1, HubSettings.MostChatLocalRadius,
@@ -256,7 +266,13 @@ static class ServerRules
     {
         string kept = value.Trim();
         if (kept.Length == 0) settings.Rules.Remove(rule.Key);
-        else settings.Rules[rule.Key] = kept;
+        else
+        {
+            if (rule.Key == "sharedHiddenSlots") settings.Rules.Remove("localHiddenSlots");
+            if (rule.Key == "localHiddenSlots") settings.Rules.Remove("sharedHiddenSlots");
+
+            settings.Rules[rule.Key] = kept;
+        }
     }
 
     /// <summary>

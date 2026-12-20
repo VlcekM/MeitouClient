@@ -335,10 +335,10 @@ sealed class CharacterAssembly(PopulationData data)
         int seed = look.Loadout?.Seed ?? 0;
         var faction = FactionRecord(cold);
 
-        if (BuildLook(cold, body, items, seed, faction, null) is { } updated) cold.Appearance = updated;
+        if (BuildLook(data, cold, body, items, seed, faction, null) is { } updated) cold.Appearance = updated;
 
         cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
-            ? BuildLook(cold, body, items, seed, faction, hidden)
+            ? BuildLook(data, cold, body, items, seed, faction, hidden)
             : null;
     }
 
@@ -346,14 +346,41 @@ sealed class CharacterAssembly(PopulationData data)
     /// Builds one look for <paramref name="cold"/> from <paramref name="body"/> and <paramref name="items"/>, omitting
     /// <paramref name="hiddenSlots"/>.
     /// </summary>
-    CharacterAppearance? BuildLook(CharacterCold cold, FcsRecord? body, IReadOnlyList<Data.Save.SaveItem> items, int seed, GameRecord? faction,
-        IReadOnlySet<string>? hiddenSlots)
+    internal static CharacterAppearance? BuildLook(PopulationData data, CharacterCold cold, FcsRecord? body, IReadOnlyList<Data.Save.SaveItem> items,
+        int seed, GameRecord? faction, IReadOnlySet<string>? hiddenSlots)
     {
         if (Saving.SavedKit.LoadoutOf(body, items, data.Db, seed, faction, hiddenSlots) is not { } kit) return null;
 
         Saving.SavedKit.SetLimbs(kit, cold.Medical, data.Db, hiddenSlots);
         return data.Appearances?.Create(cold.RecordId, kit, cold.Shaved);
     }
+
+    /// <summary>
+    /// Rebuilds <paramref name="cold"/>'s shown look and <see cref="CharacterCold.OwnAppearance"/> from <paramref name="record"/> wearing its
+    /// current inventory and limbs; returns false without changing the character if the look cannot be built or the character is an animal.
+    /// </summary>
+    internal static bool ApplyLook(PopulationData data, CharacterCold cold, FcsRecord record, GameRecord? faction = null)
+    {
+        if (cold.Appearance is not { Animal: null } look || cold.Animal is not null) return false;
+
+        var worn = cold.Inventory is { } inventory ? Saving.SavedKit.FromInventory(inventory) : [];
+        int seed = look.Loadout?.Seed ?? 0;
+        GameRecord? resolvedFaction = faction ?? FactionRecordOf(data, cold);
+        if (BuildLook(data, cold, record, worn, seed, resolvedFaction, null) is not { } updated) return false;
+
+        cold.Appearance = updated;
+        cold.LookEdited = true;
+        cold.OwnAppearance = cold.HiddenSlots is { Count: > 0 } hidden
+            ? BuildLook(data, cold, record, worn, seed, resolvedFaction, hidden)
+            : null;
+        return true;
+    }
+
+    /// <summary>
+    /// The FACTION record of <paramref name="cold"/>'s faction in <paramref name="data"/> (null when none or out of range).
+    /// </summary>
+    static GameRecord? FactionRecordOf(PopulationData data, CharacterCold cold) =>
+        (uint)cold.Faction < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(cold.Faction).Id) : null;
 
     /// <summary>
     /// Gives an animal the look of its species wearing the bag in its <c>backpack_attach</c> slot, when its look shows another (or none), and builds

@@ -125,6 +125,34 @@ public sealed class ResearchState
     public void Set(GameDatabase db, IEnumerable<string> ids) => Set(db, ids, [], [], []);
 
     /// <summary>
+    /// Merges <paramref name="completed"/> into this faction's completed research, keeping its queue and partial progress for anything not yet
+    /// finished. Returns true when at least one completion was added.
+    /// </summary>
+    internal bool Merge(GameDatabase db, IEnumerable<string> completed)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string id in completed) counts[id] = counts.GetValueOrDefault(id) + 1;
+
+        bool added = false;
+        foreach (var (id, target) in counts)
+        {
+            int cap = Math.Min(target, RepetitionsOf(db, id));
+            while (Times(id) < cap)
+            {
+                _completed.Add(id);
+                added = true;
+            }
+        }
+
+        if (!added) return false;
+
+        _queue.RemoveAll(q => Times(q.Id) >= RepetitionsOf(db, q.Id));
+        Refresh(db);
+        Touch();
+        return true;
+    }
+
+    /// <summary>
     /// Replaces the whole state (a save's): finished, queued with their seconds, and paid ids.
     /// </summary>
     public void Set(GameDatabase db, IEnumerable<string> ids, IEnumerable<(string Id, float Seconds)> queued, IEnumerable<string> paidIds,

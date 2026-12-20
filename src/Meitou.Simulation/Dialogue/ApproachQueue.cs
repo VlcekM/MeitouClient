@@ -107,7 +107,7 @@ sealed class ApproachQueue(DialogueSystem dialogue)
             return;
         }
 
-        if (!dialogue.WindowBusy(world.Players.SeatOrFirst(table.Cold(t)).Id, a.Npc) && DialogueSystem.InTalkRange(world, n, t))
+        if (!dialogue.WindowBusy(dialogue.NearestCameraSeat(world, a.Target), a.Npc) && DialogueSystem.InTalkRange(world, n, t))
         {
             Fire(world, a, n);
             return;

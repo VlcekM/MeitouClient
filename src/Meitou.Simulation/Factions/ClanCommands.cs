@@ -42,3 +42,13 @@ public sealed record ClanLeaveCommand(IReadOnlyList<CharacterId> Characters) : C
     /// </summary>
     public string Name { get; init; } = "";
 }
+
+/// <summary>
+/// The faction owner kicks the player of seat <paramref name="Member"/> out of the faction into a clan of their own.
+/// </summary>
+public sealed record ClanKickCommand(int Member) : ClanCommand;
+
+/// <summary>
+/// The seat withdraws its pending invitation to seat <paramref name="Invitee"/>.
+/// </summary>
+public sealed record ClanWithdrawInviteCommand(int Invitee) : ClanCommand;

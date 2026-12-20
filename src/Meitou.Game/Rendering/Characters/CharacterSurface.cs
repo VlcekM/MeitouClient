@@ -166,7 +166,7 @@ static class CharacterSurface
             return hue * hue;
         }
         // How much of the fragment is skin lit by the skin's own lobe (skinLight): the hooks take the game's lobe off that share.
-        float skinRoughness = 0.5, skinRoughnessBias = 0.0, skinFuzz = 0.0, skinPoreResolved = 0.0;
+        float skinRoughness = 0.5, skinWetCoat = 0.0, skinRoughnessBias = 0.0, skinFuzz = 0.0, skinPoreResolved = 0.0;
         float surfaceSkin() { return (surfaceParts & 4u) != 0u ? skinShare : 0.0; }
         // Skin's reflection: one GGX lobe with the height-correlated Smith term, as measured skin is modelled (the roughness the fragment set, 0.5 dry; index
         // 1.4, 2.8 % at normal incidence). The game's lobe on skin has a chalk's width (its gloss map is 0.08 to 0.23) and an eighth of this lobe's energy, so
@@ -183,6 +183,15 @@ static class CharacterSurface
             float visible = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
             float fresnel = 0.028 + 0.972 * pow(1.0 - lh, 5.0);
             float spec = skinShare * (view.fogDistance > 0.0 ? ATMO_PI * ATMO_PI : ATMO_PI) * nl * a2 / (ATMO_PI * d * d) * visible * fresnel;
+            // Thin water-film glint when wet (IOR 1.33, F0 0.02): tight, modest punctual sheen over normal rough skin instead of a broad glossy-plastic lobe.
+            if (skinWetCoat > 0.0)
+            {
+                const float ca = 0.24 * 0.24, ca2 = ca * ca;
+                float cd = nh * nh * (ca2 - 1.0) + 1.0;
+                float cvis = 0.5 / (nl * sqrt(nv * nv * (1.0 - ca2) + ca2) + nv * sqrt(nl * nl * (1.0 - ca2) + ca2));
+                float cfres = 0.02 + 0.98 * pow(1.0 - lh, 5.0);
+                spec += skinWetCoat * skinShare * (view.fogDistance > 0.0 ? ATMO_PI * ATMO_PI : ATMO_PI) * nl * ca2 / (ATMO_PI * cd * cd) * cvis * cfres;
+            }
             float rim = 1.0 - nv;
             vec3 fuzz = skinFuzz * 0.18 * (rim * rim * rim) * nl * mix(vec3(1.0), skinHue(), 0.35);
             return vec3(spec) + fuzz;
@@ -281,15 +290,30 @@ static class CharacterSurface
         }
 
         // The game's wetness in the rain (common/wet.hlsl makeWet, character.hlsl: skin takes a fifth of the absorbance), as the world's objects have it; indoors dry; and the water's
-        // line. The eye is wet already: it keeps its colour and takes the sky's wide lobe, not the island's mirror of the landscape (KenshiNative's eyes2).
-        void wetSurface(inout vec3 albedo, inout float gloss, float metal, float skin, float soak)
+        // line. In Meitou (wet world, PBR highlights or Advanced materials), wet cloth darkens without turning glossy like oiled plastic, leather takes a soft damp sheen, and bare
+        // skin stays below the specular cube's sharp horizon so wet limbs never read as dipped in oil. The eye is wet already: it keeps its colour and takes the sky's wide lobe.
+        void wetSurface(inout vec3 albedo, inout float gloss, float metal, float bare, float cloth, float soak)
         {
             vec4 wet = vec4(albedo, gloss);
             if (view.fogDistance > 0.0)
             {
                 // By the weather out of doors and by the mark the water left (called dry too, character.hlsl); what is under the water now is darker and does not shine.
                 float amount = max(vInterior == 0u ? uWeatherWet.x : 0.0, soak), under = uWeatherWet.w - vWorld.y;
-                makeWet(wet, amount, max(1.0 - 2.0 * gloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * skin), under, 0.5);
+                makeWet(wet, amount, max(1.0 - 2.0 * gloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * bare), under, 0.5);
+                if (wet.a > gloss && (uWetWorld > 0.5 || uLightModel.x > 0.5 || surfaceOn))
+                {
+                    // Porous cloth absorbs water into its weave (matte, dark); leather takes a soft damp sheen (cloth 0.35); bare skin stays low (~0.18)
+                    // so mp_specularity never coats wet limbs in a pale plastic shell (subtle darkening + tight punctual glints read as wet instead);
+                    // bare metal and hard gear keep the full wet gloss.
+                    float cap = 0.5;
+                    if (bare > 0.0)
+                    {
+                        cap = mix(cap, 0.18, bare);
+                        wet.rgb *= 1.0 - 0.10 * smoothstep(0.1, 0.9, amount) * bare;
+                    }
+                    if (cloth > 0.0) cap = mix(cap, mix(0.20, 0.06, smoothstep(0.35, 1.0, cloth)), smoothstep(0.0, 0.35, cloth));
+                    wet.a = min(wet.a, max(gloss, cap));
+                }
             }
             albedo = mix(wet.rgb, albedo, eyeShare);
             gloss = mix(wet.a, 0.4, eyeShare);
@@ -303,11 +327,12 @@ static class CharacterSurface
             return vec3(wetNoise(q + vec3(e, 0.0, 0.0)) - g0, wetNoise(q + vec3(0.0, e, 0.0)) - g0, wetNoise(q + vec3(0.0, 0.0, e)) - g0) * (1.0 / e);
         }
 
-        // Skin micro-detail in bind space (vBind * scale, 1 unit = 10 cm): uneven wet-film gloss breakup so wet skin never reads as smooth plastic,
-        // Nyquist-faded pores/micro-grain normal perturbation, and grazing vellus fuzz (skinFuzz). Runs after wetSurface and before wetBeads so
-        // individual drops still sit crisply on top.
+        // Skin micro-detail in bind space (vBind * scale, 1 unit = 10 cm): subtle moisture breakup keeping envSpecular low (no plastic wrap),
+        // thin clearcoat water glint for sun and lamps (skinWetCoat), Nyquist-faded pores/micro-grain normal perturbation, and grazing vellus fuzz.
+        // Runs after wetSurface and before wetBeads so individual drops still sit crisply on top.
         void skinMicro(inout vec3 n, inout float gloss, float dryGloss, float skin, float soak)
         {
+            skinWetCoat = 0.0;
             skinRoughnessBias = 0.0;
             skinFuzz = 0.0;
             skinPoreResolved = 0.0;
@@ -318,18 +343,19 @@ static class CharacterSurface
             vec3 p = vBind * scale;
             float wetAmt = view.fogDistance > 0.0 && uWeatherWet.w <= vWorld.y ? max(vInterior == 0u ? uWeatherWet.x : 0.0, soak) : 0.0;
 
-            // Multi-scale moisture/oil patches (12 cm, 3.5 cm, 1 cm): breaks up makeWet's uniform 0.50 gloss between damp (~0.26) and slick (~0.60).
+            // Multi-scale moisture breakup (8.5 cm, 2.8 cm, pixel-faded 1 cm): envSpecular gloss stays in ~0.14..0.21 so limbs keep their natural skin
+            // tone instead of a glossy plastic shell, while skinWetCoat adds a thin uneven water glint under direct sun and lamp light.
             float finePatch = 1.0 - smoothstep(0.015, 0.05, pixel);
             float fineNoise = finePatch > 0.0 ? mix(0.5, wetNoise(p / 0.1), finePatch) : 0.5;
-            float patchNoise = 0.55 * wetNoise(p / 1.2) + 0.30 * wetNoise(p / 0.35) + 0.15 * fineNoise;
-            float wetFilm = smoothstep(0.15, 0.9, wetAmt) * clamp((gloss - dryGloss) / max(0.5 - dryGloss, 0.05), 0.0, 1.0);
+            float patchNoise = 0.45 * wetNoise(p / 0.85) + 0.35 * wetNoise(p / 0.28) + 0.20 * fineNoise;
+            float wetFilm = smoothstep(0.15, 0.9, wetAmt) * skin;
             if (wetFilm > 0.0)
             {
-                float slick = smoothstep(0.25, 0.78, patchNoise);
-                float targetGloss = mix(max(dryGloss, 0.26), 0.60, slick);
-                gloss = mix(gloss, targetGloss, 0.85 * wetFilm * skin);
+                float targetGloss = mix(max(dryGloss, 0.14), 0.21, patchNoise);
+                gloss = mix(gloss, targetGloss, 0.65 * wetFilm);
+                skinWetCoat = wetFilm * mix(0.12, 0.38, patchNoise);
             }
-            skinRoughnessBias = (0.5 - patchNoise) * mix(0.08, 0.14, wetFilm) * skin;
+            skinRoughnessBias = (0.5 - patchNoise) * mix(0.05, 0.08, wetFilm) * skin;
 
             // Fine human skin micro-texture (0.9 mm micro-grain and 0.3 mm pores only, no coarse mm bumps), gently projected onto the tangent plane.
             float microFade = 1.0 - smoothstep(0.0025, 0.009, pixel);
@@ -359,12 +385,12 @@ static class CharacterSurface
         // Drops of water on a wet character (docs/character-renderer.md "Water beads"): where the weather or the water's mark leaves the surface wet, drops stand on it
         // (AtmosphereShaders wetDrops: the world's objects wear the same). They sit in the mesh's own space (vBind), so they stay put on the body as it moves, taken
         // to world units by the mesh's scale (vAxisX's length), so a large or scaled mesh wears drops of the same size. Cloth, which soaks the water up, holds few.
-        void wetBeads(inout vec3 n, inout vec3 albedo, inout float gloss, float dryGloss, float metal, float skin, float soak)
+        void wetBeads(inout vec3 n, inout vec3 albedo, inout float gloss, float dryGloss, float metal, float bare, float soak)
         {
             if (view.fogDistance <= 0.0 || uWeatherWet.w > vWorld.y) return;   // not the world's view, or under the water
             float rain = vInterior == 0u ? uWeatherWet.y : 0.0;
             float fromSky = (vInterior == 0u ? max(uWeatherWet.x, rain) : 0.0) * mix(0.3, 1.0, smoothstep(-0.2, 0.6, n.y));   // the rain wets what faces it
-            float absorbs = max(1.0 - 2.0 * dryGloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * skin);
+            float absorbs = max(1.0 - 2.0 * dryGloss, 0.0) * (1.0 - metal) * (1.0 - 0.8 * bare);
             float hold = max(soak, fromSky) * (1.0 - 0.8 * absorbs) * (1.0 - eyeShare);
             if (hold <= 0.02) return;
             float scale = length(vAxisX);

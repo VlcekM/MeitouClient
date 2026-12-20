@@ -657,7 +657,7 @@ sealed class GameSaves(GameHost host)
                 // A save older than 0.90.0 imports without the reset, buildings, research and dead-NPC ticks (the window's rule).
                 options = SaveImport.AllowedFor(options, save.Camera.Version);
                 var game = SaveImport.Filter(save, options, data, host.TownPlacements, host.SaveLevels);
-                settings.Write(game.Camera);
+                if (!host.GameOptions.Server) settings.Write(game.Camera);
                 return game;
             })),
             SceneTransitions.Stage("systems", () =>
@@ -1222,7 +1222,8 @@ sealed class GameSaves(GameHost host)
                 AttackSlots = host.Config.AttackSlotsOption, StuckLimit = Gameplay.HarpoonLimit, LateDefences = host.Config.LateDefences,
                 GunnerFacesBarrel = host.Config.FixGunnerFacing, PunchReachFix = host.Config.FixPunchReach,
                 AnimalMovesFix = host.Config.FixAnimalMoves, TurretAssault = host.Config.FixTurretAssault,
-                IndoorTargetsNeedSight = host.Config.FixIndoorShots, ArmOutKickFix = host.Config.FixArmOutKick },
+                IndoorTargetsNeedSight = host.Config.FixIndoorShots, GatesStopShots = host.Config.FixGateShots,
+                ArmOutKickFix = host.Config.FixArmOutKick },
             AnimalsPickUp = host.Config.AnimalsPickUp,
             AnimationLengths = host.AnimationLengths,
             AnimationLibrary = host.AnimationLibrary,

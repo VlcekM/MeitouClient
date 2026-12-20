@@ -119,9 +119,20 @@ public static class SquadFactory
     {
         int n = v0;
         if (v1 != 0 && v1 != 100) n = v1 < v0 ? v0 : Math.Clamp(v0 + (int)(Rng.Float(roll) * (v1 - v0 + 1)), v0, v1);
-        if (n > 0 && !dontMultiply && multiplier != 1) n = Math.Max((int)(n * multiplier), 1);
-        return n;
+        return Scaled(n, multiplier, dontMultiply);
     }
+
+    /// <summary>
+    /// The most <see cref="Count"/> gives for a member list entry: the top of its range, then the multiplier.
+    /// </summary>
+    public static int Most(int v0, int v1, float multiplier, bool dontMultiply) =>
+        Scaled(v1 != 0 && v1 != 100 && v1 > v0 ? v1 : v0, multiplier, dontMultiply);
+
+    /// <summary>
+    /// A member list entry's count under the squad size multiplier (section 5.1): times it, at least 1, unless the template opts out.
+    /// </summary>
+    static int Scaled(int n, float multiplier, bool dontMultiply) =>
+        n > 0 && !dontMultiply && multiplier != 1 ? Math.Max((int)(n * multiplier), 1) : n;
 
     /// <summary>
     /// One animal's rolled age from a squad template's <c>animals</c> / <c>animals2</c> entry (<paramref name="agePercent"/>, <c>v2</c>) and

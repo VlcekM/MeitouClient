@@ -307,8 +307,10 @@ public sealed partial class CombatSystem
             Pending = pending,
         };
 
+        int? sparOpponent = world.Players.Sparring.Opponent(subject);
         bool Joinable(int c)
         {
+            if (c == sparOpponent) return false;
             if (table.Cold(c) is not { } tc) return false;
             if (looker != subject && !ReachesSubject(world, c, tc, subject)) return false;
 
@@ -532,9 +534,10 @@ public sealed partial class CombatSystem
         if ((uint)slot >= (uint)table.HighWater || !prev[slot].Alive || table.Cold(slot) is not { } c) return 0;
         if (CharacterFacts.Down(c) || c.Medical is { Dead: true }) return 0;
 
+        int? sparOpponent = world.Players.Sparring.Opponent(slot);
         int n = 0, only = -1, generation = prev[slot].Generation;
         foreach (var (_, _, _, a) in _index.AttackersOf(slot))
-            if (_read[a].TargetGeneration == generation && !_read[a].Down && OnEngagedList(world, slot, a))
+            if (a != sparOpponent && _read[a].TargetGeneration == generation && !_read[a].Down && OnEngagedList(world, slot, a))
             {
                 n++;
                 only = a;
@@ -546,7 +549,7 @@ public sealed partial class CombatSystem
         float v = n > 0 ? 0.25f * Math.Min(n, 5) - 0.2f : 0;
         if (senses is not null) v = MathF.Max(v, 0.1f * senses.ThreatToMe);
 
-        return v <= 0 && c.InCombat ? 0.01f : v;
+        return v <= 0 && c.InCombat && sparOpponent is null ? 0.01f : v;
     }
 
     /// <summary>

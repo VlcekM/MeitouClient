@@ -48,14 +48,14 @@ public class WorldObjectLayoutTests
         }
 
         // Other groups: one roll per group (also with a single entry), over the total of every entry (0 counts as 100); the walk takes the first
-        // entry whose chance is not below the roll.
+        // entry whose chance as written (0 stays 0, #2981) is not below the roll.
         for (uint seed = 0; seed < 50; seed++)
         {
             float roll = new BuildingRandom(seed).NextFloat(0, 25 + 100 + 30 + 75);
             var rng = new BuildingRandom(seed);
             var pick = WorldObjectLayout.ChooseParts([Part("c", 1, 25), Part("zero", 1, 0), Part("missing", 1, 30), Part("d", 1, 75)], Exists, rng);
             Assert.Equal(1, rng.Count);
-            string? expected = roll <= 25 ? "c" : roll - 25 <= 100 ? "zero" : roll - 125 <= 30 ? null : roll - 155 <= 75 ? "d" : null;
+            string? expected = roll <= 25 ? "c" : roll - 25 <= 30 ? null : roll - 55 <= 75 ? "d" : null;
             Assert.Equal(expected is null ? [] : [expected], pick.Select(p => p.TargetStringId));
         }
 

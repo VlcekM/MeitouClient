@@ -74,7 +74,7 @@ DLSS. `SplashWindow` stays Windows-only.
 
 ## FSR
 
-`FsrUpscaler` loads `libamd_fidelityfx_vk.dylib` and takes `vkGetDeviceProcAddr` from `libvulkan.1.dylib`. AMD ships no
+`FsrUpscaler` loads `libamd_fidelityfx_vk.dylib` and `FfxApi` takes `vkGetDeviceProcAddr` from `libvulkan.1.dylib`. AMD ships no
 macOS build; the FidelityFX SDK 1.1.4 builds for arm64 with patches (frame generation stubbed, upscaling untouched):
 [fsr3-native-macos](https://github.com/SpaceCowboyServer/fsr3-native-macos). **Observed**: correct but slower than TAA
 (28 vs 36–40 fps at render scale 0.5 on M1 Pro; ~12 ms of compute dispatch overhead under MoltenVK).

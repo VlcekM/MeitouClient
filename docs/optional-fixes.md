@@ -279,3 +279,12 @@ original's behaviour), or is to get one.
   assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal), while NPC factions stay untouched. Off honours `dont colorise` as in
   the original. A config file from before 0.28.1 whose `fixColouriseAll` (the switch's earlier name, on by default) is on
   has the setting turned on when it is read (`UserConfig.MigrateDyeAllGear`, layout 9; #2690).
+
+## Shots through a closed gate (#2949)
+
+- **Original** (**Verified** with the harness, [line of fire](game/combat.md#line-of-fire-and-the-hit-shape)): door parts are in neither the line of
+  fire's nor the bolt flight's mask, so crossbowmen and turrets shoot through a closed, locked gate and their bolts hit.
+- **Fix** (Fixes setting "Gates stop shots", `CombatSystem.GatesStopShots`, off by default): a gate's leaf that is whole and less than 0.6 open (as the
+  navmesh counts it shut) stops the line of fire, the closing ray and bolts as a building does, an upright rectangle at its closed place
+  (`GateLeaves`, `CombatSystem.ShotHit`): a crossbowman walks closer instead, a turret holds, a bolt lands on the leaf. Other doors and sight are
+  unchanged. The server's value rules in multiplayer. Off keeps the original's shots.

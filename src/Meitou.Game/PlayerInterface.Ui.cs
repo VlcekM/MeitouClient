@@ -2168,12 +2168,12 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// The players key (<see cref="InputAction.TogglePlayers"/>) on a server: closes the players window when it is the top one, else opens it; false
-    /// when not taken (no server, a text box has the keys, the title or another modal window is open).
+    /// The players key (<see cref="InputAction.TogglePlayers"/>, a key or a mouse button) on a server: closes the players window when it is the top
+    /// one, else opens it; false when not taken (no server, a text box has the keys, the title or another modal window is open).
     /// </summary>
-    bool PlayersKey(Key key)
+    bool PlayersKey(Binding binding)
     {
-        if (!GameHotkeys.Bound(InputAction.TogglePlayers, key) || UiEditing || HostMenu.Connection is null) return false;
+        if (!GameHotkeys.Bound(InputAction.TogglePlayers, binding) || UiEditing || HostMenu.Connection is null) return false;
 
         if (FaithfulScreens.OpenScreens is [.., Multiplayer.MultiplayerLayouts.PlayersScreen])
         {

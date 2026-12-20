@@ -25,6 +25,11 @@ internal sealed class HudBanners
     readonly HashSet<(int From, long Expires)> _dismissedInvites = [];
 
     /// <summary>
+    /// Faction invitations whose banner has chimed (keyed as <see cref="_dismissedInvites"/>), so each chimes once.
+    /// </summary>
+    readonly HashSet<(int From, long Expires)> _announcedInvites = [];
+
+    /// <summary>
     /// Diplomacy offers locally dismissed with the close button (keyed by offering faction and expiry tick, so a new offer shows again).
     /// </summary>
     readonly HashSet<(int From, long Expires)> _dismissedOffers = [];
@@ -37,12 +42,12 @@ internal sealed class HudBanners
     /// <summary>
     /// Pick-up offers locally dismissed with the close button (keyed by carrier, target and expiry tick so a fresh offer shows again).
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _dismissedCarryOffers = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _dismissedCarryOffers = [];
 
     /// <summary>
     /// Pick-up offers whose banner has chimed (keyed as <see cref="_dismissedCarryOffers"/>), so each chimes once.
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announcedCarryOffers = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _announcedCarryOffers = [];
 
     /// <summary>
     /// Coalition / N-to-N war alerts locally dismissed with the close button.
@@ -520,14 +525,17 @@ internal sealed class HudBanners
         var snap = player.Session.CurrentSnapshot;
         var viewer = snap.Viewer;
         if (_dismissedInvites.Count > 0) _dismissedInvites.RemoveWhere(k => k.Expires <= snap.Tick);
+        if (_announcedInvites.Count > 0) _announcedInvites.RemoveWhere(k => k.Expires <= snap.Tick);
 
         int shown = 0;
         for (int i = 0; i < viewer.Invites.Count && shown < 3; i++)
         {
             var invite = viewer.Invites[i];
             if (invite.To != viewer.SeatId || invite.Expires <= snap.Tick) continue;
-            if (_dismissedInvites.Contains((invite.From, invite.Expires))) continue;
+            var key = (invite.From, invite.Expires);
+            if (_dismissedInvites.Contains(key)) continue;
 
+            if (_announcedInvites.Add(key)) player.InterfaceSounds.Sound("Thing_Complete");
             cursorY = DrawFactionInviteBanner(canvas, player, snap, invite, shown, centerX, cursorY, viewportW, s);
             shown++;
         }
@@ -548,8 +556,7 @@ internal sealed class HudBanners
 
         if (press == OfferPress.Close) _dismissedInvites.Add((invite.From, invite.Expires));
         else if (press == OfferPress.Decline) player.Say(new ClanDeclineCommand(invite.From) { Tick = player.Session.CommandTick });
-        else if (press == OfferPress.Accept)
-            player.Say(new ClanAcceptCommand(invite.From, ClanSection.CharactersToBring(snap)) { Tick = player.Session.CommandTick });
+        else if (press == OfferPress.Accept) player.FactionWindow.Clans.AcceptInvite(snap, invite, player.Session.CommandTick);
 
         return cursorY + OfferBannerHeight * s + 8f * s;
     }
@@ -641,7 +648,7 @@ internal sealed class HudBanners
         int shown = 0;
         foreach (var offer in player.CarryOffers.Incoming(snap))
         {
-            var key = (offer.Carrier, offer.Target, offer.Expires);
+            var key = (offer.Carrier, offer.Target, offer.Expires, offer.Sparring);
             if (_dismissedCarryOffers.Contains(key)) continue;
             if (shown == 3) break;
 
@@ -663,7 +670,7 @@ internal sealed class HudBanners
         var banner = new OfferBanner(title, detail, Loc.Tr("Accept"));
         var press = DrawOfferBanner(canvas, banner, CarryOfferScope, index, centerX, cursorY, viewportW, s);
 
-        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires));
+        if (press == OfferPress.Close) _dismissedCarryOffers.Add((offer.Carrier, offer.Target, offer.Expires, offer.Sparring));
         else if (press == OfferPress.Decline) player.CarryOffers.Decline(offer);
         else if (press == OfferPress.Accept) player.CarryOffers.Accept(offer);
 

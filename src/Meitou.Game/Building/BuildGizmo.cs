@@ -1040,7 +1040,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         var state = DragFailure == PlacementFailure.None || player.LevelEditorPanel.LevelBuild
             ? WorldObjectRenderer.GhostState.Valid
             : WorldObjectRenderer.GhostState.Invalid;
-        draws.Add(new(host.Parts(recordId), BuildMode.World(DragPosition, DragRotation), state));
+        draws.Add(new(host.PartsAt(recordId, DragPosition), BuildMode.World(DragPosition, DragRotation), state));
     }
 
     /// <summary>

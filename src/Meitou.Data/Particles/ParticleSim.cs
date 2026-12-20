@@ -267,6 +267,22 @@ public sealed class ParticleSimulation
         /// The technique's step count, mixed into the per-step hashes.
         /// </summary>
         public uint Step;
+        /// <summary>
+        /// Last step's vortex axis and centre (for <see cref="Collect"/> draw-ahead extrapolation on throttled units).
+        /// </summary>
+        public Vector3 VortexAxis, VortexCentre;
+        /// <summary>
+        /// Last step's vortex angular speed in radians per second (0 when no vortex ran).
+        /// </summary>
+        public float VortexOmega;
+        /// <summary>
+        /// Emitter exclusion mask of the last vortex affector (null when none are excluded).
+        /// </summary>
+        public bool[]? VortexExcluded;
+        /// <summary>
+        /// Last step's wind drift velocity in world X/Z (zero when not wind-affected).
+        /// </summary>
+        public Vector2 WindVelocity;
 
         /// <summary>
         /// An empty pool for <paramref name="def"/>, sized for its first particles.
@@ -730,6 +746,8 @@ public sealed class ParticleSimulation
     /// </summary>
     void Affect(TechniqueState t, float dt, in ParticleEnvironment env)
     {
+        t.VortexOmega = 0;
+        t.VortexExcluded = null;
         var affectors = t.Def.Affectors;
         var emitters = t.Def.Emitters;
         for (int k = 0; k < affectors.Count; k++)
@@ -869,13 +887,21 @@ public sealed class ParticleSimulation
     /// </summary>
     void AffectVortex(TechniqueState t, PuAffectorDef a, bool[]? excluded, int n, float dt)
     {
-        var axis = a.Axis.LengthSquared() > 1e-12f ? Vector3.Normalize(a.Axis) : Vector3.UnitY;
+        float axisLen = a.Axis.Length();
+        if (axisLen <= 1e-6f) return;
+        var axis = a.Axis / axisLen;
         var centre = Origin + a.Position * Scale;
         if (Local(t)) centre = a.Position * Scale;
-        // The plugin's VortexAffector::_preProcessParticles (Verified): once per update the angle is the rotation speed (radians a
-        // second) read at the SYSTEM's age (a dyn_random draws anew each update), times the step. _affect then turns every
-        // particle's place about the affector's position, and its velocity, by it.
-        var q = Quaternion.CreateFromAxisAngle(axis, (a.RotationSpeed?.Evaluate(Time, _random) ?? 0) * dt);
+        // The plugin's VortexAffector::setRotationVector / _preProcessParticles (Verified, Plugin_ParticleUniverse_x64.dll) keeps rotation_axis
+        // unnormalised and passes it to Ogre::Quaternion::FromAngleAxis (OgreMain_x64.dll, also unnormalised), so the effective angular rate scales
+        // by |axis| (Permanent-dust-storm and DesertCloudStorm use rotation_axis 0 0.004 0 with rotation_speed up to 2.99 -> ~0.012 rad/s).
+        // Multiplying omega by |axis| on the unit axis matches that rate while keeping rigid unit-quaternion steps during catch-up.
+        float omega = (a.RotationSpeed?.Evaluate(Time, _random) ?? 0) * axisLen;
+        t.VortexAxis = axis;
+        t.VortexCentre = centre;
+        t.VortexOmega = omega;
+        t.VortexExcluded = excluded;
+        var q = Quaternion.CreateFromAxisAngle(axis, omega * dt);
         ForRange(n, (lo, hi) =>
         {
             for (int i = lo; i < hi; i++)
@@ -1041,7 +1067,9 @@ public sealed class ParticleSimulation
     /// </summary>
     static void Move(TechniqueState t, float dt, in ParticleEnvironment env)
     {
-        var wind = env.WindAffected ? env.Wind * env.WindSpeedMultiplier * dt : Vector2.Zero;
+        var windVelocity = env.WindAffected ? env.Wind * env.WindSpeedMultiplier : Vector2.Zero;
+        t.WindVelocity = windVelocity;
+        var wind = windVelocity * dt;
         ForRange(t.Count, (lo, hi) =>
         {
             for (int i = lo; i < hi; i++)
@@ -1203,23 +1231,35 @@ public sealed class ParticleSimulation
     /// <paramref name="worldOffset"/> is added to every position (the sim keeps small numbers near its own origin; the caller adds where that origin
     /// is).
     /// </summary>
-    /// <param name="ahead">Seconds the particles are drawn ahead along their velocity (time queued but not yet simulated, so a unit stepped at a
-    /// lower rate still moves every frame).</param>
+    /// <param name="ahead">Seconds the particles are drawn ahead along their velocity, wind, vortex orbit and texture rotation (time queued but not
+    /// yet simulated, so a unit stepped at a lower rate still moves smoothly every frame).</param>
     public int Collect(int index, Span<ParticleInstance> destination, Vector3 tint, float alpha, Vector3 worldOffset = default, float ahead = 0)
     {
         var t = _techniques[index];
         int n = Math.Min(t.Count, destination.Length);
         var offset = (Local(t) ? Origin : Vector3.Zero) + worldOffset;
         var turn = KeepLocal ? Orientation : Quaternion.Identity;
+        bool hasAhead = ahead > 1e-6f;
+        bool hasVortex = hasAhead && MathF.Abs(t.VortexOmega) > 1e-6f;
+        var vortexQ = hasVortex ? Quaternion.CreateFromAxisAngle(t.VortexAxis, t.VortexOmega * ahead) : Quaternion.Identity;
+        var windAhead = hasAhead ? new Vector3(t.WindVelocity.X * ahead, 0, t.WindVelocity.Y * ahead) : Vector3.Zero;
         for (int i = 0; i < n; i++)
         {
-            var v = Turned(new Vector3(t.Vx[i], t.Vy[i], t.Vz[i]), turn);
-            float len = v.Length();
+            var p = new Vector3(t.X[i], t.Y[i], t.Z[i]);
+            var v = new Vector3(t.Vx[i], t.Vy[i], t.Vz[i]);
+            if (hasVortex && t.VortexExcluded?[t.Emitter[i]] != true)
+            {
+                p = Vector3.Transform(p - t.VortexCentre, vortexQ) + t.VortexCentre;
+                v = Vector3.Transform(v, vortexQ);
+            }
+            if (hasAhead) p += v * ahead + windAhead;
+            var turnedV = Turned(v, turn);
+            float len = turnedV.Length();
             destination[i] = new ParticleInstance
             {
-                Position = Turned(new Vector3(t.X[i], t.Y[i], t.Z[i]), turn) + offset + v * ahead,
-                Rotation = t.Rotation[i],
-                Direction = len > 1e-4f ? v / len : Vector3.Zero,
+                Position = Turned(p, turn) + offset,
+                Rotation = t.Rotation[i] + t.RotationSpeed[i] * ahead,
+                Direction = len > 1e-4f ? turnedV / len : Vector3.Zero,
                 Width = t.Width[i],
                 Height = t.Height[i],
                 Depth = t.Depth[i],

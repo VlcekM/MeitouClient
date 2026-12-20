@@ -665,6 +665,8 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
                 continue;
             }
 
+            if (world.Players.Sparring.Opponent(a) == t) continue;
+
             Track(world, a, t);
             if (_alerted[a]) continue;
 

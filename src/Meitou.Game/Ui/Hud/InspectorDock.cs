@@ -341,7 +341,11 @@ internal sealed class InspectorDock
 
         var line = HudPanels.SkillLine(skill, player.SpeedUnit);
         float progress = MeitouStatsWindow.ReadStat(lead, skill.Stat).XpFrac;
-        string value = ((int)skill.Value).ToString(CultureInfo.InvariantCulture);
+
+        // The Faithful line's value is the sim's level rounded as the original does; this cell sits above the trained level's progress bar
+        // and the tooltip's Total (truncated), so a stat's level shows truncated as the stat rows do (23.6 reads 23, not 24).
+        float level = skill.Terms is { } terms ? terms.Total : skill.Value;
+        string value = ((int)level).ToString(CultureInfo.InvariantCulture);
         DrawXpCell(canvas, id, r, HudPanels.WithoutColon(line.Label), value, progress, s, FormatTooltip(line.Tooltip, line.TooltipRows));
     }
 

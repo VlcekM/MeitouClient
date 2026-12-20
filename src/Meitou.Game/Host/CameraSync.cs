@@ -139,7 +139,7 @@ sealed class CameraSync(GameHost host)
         var anchors = new List<Vector3>();
         foreach (var c in host.Session.CurrentSnapshot.Characters)
             if (c.IsPlayer && (!forced || host.Player.IsViewers(c)))
-                anchors.Add(host.Characters.Tracked(c).Position);
+                anchors.Add(host.Characters.TrackedPosition(c));
 
         return anchors;
     }

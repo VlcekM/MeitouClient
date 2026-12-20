@@ -209,6 +209,20 @@ public sealed partial class FixtureRegistry
     internal BuildSite? PropertySite(string building) => _properties.TryGetValue(building, out var p) ? p.Construction : null;
 
     /// <summary>
+    /// The building keys of all town houses currently owned by <paramref name="faction"/>.
+    /// </summary>
+    internal List<string> OwnedHouses(int faction)
+    {
+        var list = new List<string>();
+        foreach (var (key, p) in _properties)
+        {
+            if (p.Owner == faction) list.Add(key);
+        }
+
+        return list;
+    }
+
+    /// <summary>
     /// Gives house <paramref name="building"/> to <paramref name="faction"/> as it stands (docs/simulation.md "Property transfer"): its owner, its
     /// rebuild site's, its own fixtures' and its item slots' (with the items lying in them), without the purchase's emptying, opening of the doors and
     /// turning private (<see cref="TakeOver"/>'s).

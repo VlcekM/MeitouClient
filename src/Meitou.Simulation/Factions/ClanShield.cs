@@ -69,6 +69,7 @@ static class ClanShield
         var actor = world.Characters.Cold(slot)!;
         int victim = VictimOf(world, actor, order, out int body);
         if (victim < 0 || !Shields(world, world.Players.OfCharacter(actor), world.Players.Of(victim))) return null;
+        if (order.Row == TaskType.FocusedMeleeAttack && body >= 0 && world.Players.Sparring.Opponent(slot) == body) return null;
         if (PvpZone.Holds(world, slot) && (body < 0 || PvpZone.Holds(world, body))) return null;
 
         if (world.SystemOf<PopulationSystem>() is not { Data: var data } || world.Players.Of(victim) is not { } faction) return null;

@@ -92,9 +92,9 @@ sealed class WorldOptions
     public int WaterGrid = WaterRenderer.DefaultGridSegments;
 
     /// <summary>
-    /// <c>--water-ocean</c>: the Meitou water's FFT size per cascade (64, 128 or 256).
+    /// <c>--water-waves</c>: the Meitou water's wave resolution, the texels a side of each wave map (128 or 256).
     /// </summary>
-    public int WaterOcean = OceanWaves.DefaultSize;
+    public int WaterOcean = WindWaveMaps.DefaultSize;
 
     /// <summary>
     /// <c>--object-distance</c> as given (null: the reach switch's mode default).

@@ -37,9 +37,14 @@ public sealed record ServerScaling
 
     /// <summary>
     /// Equipment slot visibility toggles (<see cref="Items.SetSlotHidden"/>) hide gear only for the owning faction's own view, while other players
-    /// see the worn gear normally (on by default on a server, off with <c>--shared-hidden-slots</c>).
+    /// see the worn gear normally (<c>--local-hidden-slots</c>).
     /// </summary>
-    public bool LocalHiddenSlots { get; init; } = true;
+    public bool LocalHiddenSlots { get; init; }
+
+    /// <summary>
+    /// Honour hidden slots even for hostile viewers and in PvP zones (<c>--shared-hidden-slots</c>).
+    /// </summary>
+    public bool SharedHiddenSlots { get; init; }
 
     /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").
@@ -82,6 +87,23 @@ public sealed record ServerScaling
     public const float MaxBossRespawnHours = 2400;
 
     /// <summary>
+    /// What the guards of a living boss at home are multiplied by (<c>--boss-guards</c>; docs/simulation.md "Boss guards"): each guard squad is
+    /// brought to its template's most members times this; 1, the default: as in the game. From 1 to <see cref="MaxBossGuardFactor"/>.
+    /// </summary>
+    public float BossGuardFactor { get; init; } = 1;
+
+    /// <summary>
+    /// The most <see cref="BossGuardFactor"/> may be (engine choice).
+    /// </summary>
+    public const float MaxBossGuardFactor = 10;
+
+    /// <summary>
+    /// Boosted guards under their size for this many game hours are made again up to it (<c>--boss-guard-respawn</c>; docs/simulation.md "Boss
+    /// guards"); 0, the default: never, the boost is given once. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BossGuardRespawnHours { get; init; }
+
+    /// <summary>
     /// A nest wiped out for this many game hours stands again as a new nest (<c>--nest-respawn</c>; docs/simulation.md "Nest respawn"); 0, the
     /// default: never, as in the game. From 0 to <see cref="MaxRespawnHours"/>.
     /// </summary>
@@ -100,6 +122,13 @@ public sealed record ServerScaling
     /// <see cref="MaxRespawnHours"/>.
     /// </summary>
     public float UniqueRespawnHours { get; init; }
+
+    /// <summary>
+    /// A living non-player town's depleted non-unique bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>; docs/simulation.md "Bar recruit respawn"). Set to 0 to disable. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float BarRecruitRespawnHours { get; init; } = 24;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
@@ -493,6 +522,11 @@ public sealed record ServerScaling
     /// (<c>--war-open-reinforcements</c>; default false).
     /// </summary>
     public bool WarOpenReinforcements { get; init; }
+
+    /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring { get; init; }
 
     /// <summary>
     /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,

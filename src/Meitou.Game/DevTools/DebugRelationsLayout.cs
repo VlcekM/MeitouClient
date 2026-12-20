@@ -167,14 +167,14 @@ static class DebugRelationsLayout
             xml.AppendLine($"""
                 <Widget type="Widget" skin="PanelEmpty" position_real="0 0 1 0.1" name="{RowPanelName}{i}">
                   <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.015 0.08 0.340 0.84" name="{RowNamePrefix}{i}">
-                    <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
+                    <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
                   </Widget>
                   <Widget type="ScrollBar" skin="Kenshi_ScrollBar" position_real="0.365 0 0.320 1" name="{RowBarPrefix}{i}">
                     <Property key="Range" value="{SliderRange}"/><Property key="MoveToClick" value="true"/><Property key="WheelPage" value="0"/>
                   </Widget>
                   {EditBox(RowValuePrefix + i, "0.700 0.08 0.095 0.84", 6, "Center", RowSubmitAction)}
                   <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.810 0.08 0.175 0.84" name="{RowInfoPrefix}{i}">
-                    <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
+                    <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
                   </Widget>
                 </Widget>
                 """);

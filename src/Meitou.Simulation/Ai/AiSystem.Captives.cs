@@ -79,8 +79,8 @@ public sealed partial class AiSystem
     /// <summary>
     /// The town whose cages a gathering squad takes prisoners from (<c>PrisonerGathering</c> slot 19, <c>FUN_140290b70</c> / <c>FUN_140295b10</c>):
     /// the leader's town, else the nearest town of its faction within 3062 (squared 9.375e6); not a slave camp or prison. It has a prisoner when a
-    /// cage of the town whose owner is not the player's faction and is its own or an ally holds an awake live character (the unholy kind: a woman, or
-    /// one of another race than the leader). -1: none.
+    /// cage of the town whose owner is not the player's faction and is its own or an ally holds an awake live character, a player character too (the
+    /// player test reads the cage's owner only, <b>Verified</b>; the unholy kind: a woman, or one of another race than the leader). -1: none.
     /// </summary>
     int GatherTown(World world, Squad squad, bool unholy)
     {
@@ -105,7 +105,7 @@ public sealed partial class AiSystem
                 continue;
 
             if (FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
-                || table.Cold(s) is not { Medical.Incapacitated: false, IsPlayer: false } c)
+                || table.Cold(s) is not { Medical.Incapacitated: false } c)
                 continue;
 
             if (unholy && c.Appearance is not { Female: true } && c.Race?.StringId == leaderRace) continue;

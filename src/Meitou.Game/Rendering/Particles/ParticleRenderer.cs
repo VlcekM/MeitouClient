@@ -55,7 +55,8 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         out vec3 vHazeMul, vHazeAdd;                // the haze and the fog volumes in front of the corner: colour * mul + add
         out float vSun;                             // the sun's visibility through the sprite's volume (the same at every corner)
         out float vGlow;                            // the light scattered forward when the sprite is seen towards the sun
-        // x 1: lit as a medium (the dustlight switch, a unit that scatters), y pi x the noon sun's luminance, z the noon environment factor
+        // x 1: lit as a medium (the dustlight switch, a unit that scatters), y pi x the noon sun's luminance, z the noon environment factor,
+        // w 1: a translucent medium (EffectUnit.Translucent), lit through its shadows
         uniform vec4 uDustLight;
         out vec3 vLight;                            // the light on a scattering sprite against the noon's (1: as drawn)
 
@@ -89,11 +90,15 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         // The light on a scattering sprite (dust, spray) at its centre against the noon's in the open, where the game's additive sprite was made to look
         // right: the sun through its shadows (sun, the volume's visibility), half of it as on a sphere's mean, brighter seen towards it (glow); the sky
         // from above; the lamps from both sides of the plane facing the eye. Both terms take the ambient map as the ground does, the noon's too, so
-        // by day the sprite keeps its colour. At most twice the noon's (a sprite at a lamp's heart).
+        // by day the sprite keeps its colour. At most twice the noon's (a sprite at a lamp's heart). A translucent one (thrown water) keeps most of
+        // the sun in a shadow (the light goes through it; the shadow of the body it is thrown off turned it near black) and takes the light's
+        // brightness, not its hue: tinted by a low or dusty sun it looked like sand beside the water's white foam.
+        const float TRANSLUCENT_SUN = 0.6;
         vec3 dustLight(vec3 centre, vec3 toEye, float sun, float glow)
         {
             const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
             vec4 am = atmoAmbientMapAt(centre);
+            if (uDustLight.w > 0.5) sun = mix(TRANSLUCENT_SUN, 1.0, sun);
             vec3 sky = atmoIrradiance(vec3(0.0, 1.0, 0.0));
             vec3 light = uAtmoSunLight * (am.a * atmoCloudShadow(centre) * sun * glow * ATMO_PI) + sky * am.rgb * uAtmoLight.w;
             if (uLightGrid.w > 0.5)
@@ -104,6 +109,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 light += 0.5 * (front + back);
             }
             float noon = uDustLight.y * am.a + dot(sky, luma) * dot(am.rgb, luma) * uDustLight.z;
+            if (uDustLight.w > 0.5) light = vec3(dot(light, luma));
             return min(light / max(noon, 1e-4), vec3(2.0));
         }
 
@@ -599,6 +605,10 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
         /// </summary>
         public bool Scatter;
         /// <summary>
+        /// A <see cref="Scatter"/> draw of a translucent unit (<see cref="EffectUnit.Translucent"/>).
+        /// </summary>
+        public bool Translucent;
+        /// <summary>
         /// The <see cref="Tracers"/>' draw: full size, counted in the reactive mask as rain.
         /// </summary>
         public bool Tracer;
@@ -959,8 +969,11 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 _activeUnits++;
 
                 // Distant units step at a lower rate (the time queues up until a step is due): 20 Hz beyond 4000 units, 10 Hz beyond 9000
-                // (Observed choice for the cost; a particle moves about a pixel per step at that range).
-                float due = u.DistanceToCamera > 9000 ? 0.1f : u.DistanceToCamera > 4000 ? 0.05f : 0;
+                // (Observed choice for the cost; a particle moves about a pixel per step at that range). Measured to the unit's near edge (as
+                // EffectGroups.Tick and CollectUnits do) so large storms such as The Eye still step every frame while filling the view.
+                float reach = float.IsPositiveInfinity(u.Radius) ? 0 : u.Radius;
+                float edgeDistance = MathF.Max(0, u.DistanceToCamera - reach);
+                float due = edgeDistance > 9000 ? 0.1f : edgeDistance > 4000 ? 0.05f : 0;
                 if (u.Pending > 0 && u.Pending >= due) work.Add(u);
             }
         }
@@ -1192,8 +1205,8 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                     _nextDivisors[(u, t)] = divisor;
                 }
                 _draws.Add(new DrawItem { Instances = instances, Count = written, Close = close, Technique = def, Material = material,
-                    Texture = texture, Divisor = divisor, Fill = fill, Rain = rain, Camera = camera, Fire = fire, Scatter = scatter, Streak = streak,
-                    Late = lateStreak });
+                    Texture = texture, Divisor = divisor, Fill = fill, Rain = rain, Camera = camera, Fire = fire, Scatter = scatter,
+                    Translucent = u.Translucent, Streak = streak, Late = lateStreak });
                 _drawnParticles += written;
             }
         }
@@ -1757,7 +1770,7 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
             m.Blend == ParticleBlend.Alpha ? 0 : m.Blend == ParticleBlend.Add ? 1 : 2, 0);
 
         // Every pass of a lit scatterer, the reactive mask's too: what it adds is what it shows.
-        _program.Set(_dustLight, LitDust && d.Scatter ? 1 : 0, DustNoon.X, DustNoon.Y, 0);
+        _program.Set(_dustLight, LitDust && d.Scatter ? 1 : 0, DustNoon.X, DustNoon.Y, d.Translucent ? 1 : 0);
         _program.Bind(_softDepthSlot, softDepth is { } bound ? bound.Texture : _white.Sampled());
     }
 

@@ -284,6 +284,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     particles skip `ParticleRenderer`'s divisor choice), so a large burst stays sharp at the cost of its full-size fill. Shared particle code,
     so both backends; Metal untested. The flag is part of the anchor a kept effect or trail is keyed by, as `Lit()` is: renew or stop it on
     the same anchor. **Verified** by `ModVfxHooksTests` (the anchor flag); not seen drawn in the game.
+  - `.LitTranslucent()` is `.Lit()` for a medium the light goes through (thrown water, `EffectUnit.Translucent`): a shadow over its
+    particles keeps most of the sun on them and they take the light's brightness but not its hue ([render-post](render-post.md) "Lit
+    dust"), so spray beside the body that shades it does not go near black as `.Lit()` dust does, nor sandy under a low sun. Part of the anchor's key as `Lit()` is.
   The system's origin is at the anchor, its axes turned to the anchor's frame; the stretch is a uniform system scale, as Particle Universe's
   (`ParticleSimulation.Stretch`: it multiplies the system's `scale` and `scale_velocity`, so every place, shape, particle size, speed and
   affector reach, and the technique's position; 1 changes nothing). A blade system authored along its +Y with its origin at the
@@ -1704,6 +1707,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - What may be built on an open floor is the mod's to say: [placement rules](#placement-rules) see the floor's carrier
     (`PlacementAsk.Carrier`), and a rule's `Refuse` refuses what the mod does not carry, with its own text. The engine moves a carried
     building's place, storage and turret, not its collision, navmesh or interior.
+  - `context.SetCarrierMotion(carrier, pivot, offset, turn)` (host thread, drawing only): the mod draws the carrier this frame off its
+    simulated pose, turned by `turn` (world) about `pivot` and then moved by `offset` (a hull on the [drawn waves](#water-surface)). The
+    characters it holds and those standing or lying on its floors (within 20 units of a floor's height) are drawn moved and turned with it.
+    For one frame: set it in every frame callback while it lasts. The mod draws its own bodies and its stowed buildings at that pose itself.
   - A mod cuts its carriers away from view (a lower deck shown under an upper one) with `ModFrame.HiddenCarriers`
     ([interior view and camera](#interior-view-and-camera)).
   - `CharacterCold.PursuitPaused`: the pursuit leaves an attacker to the mod, which walks it and swings, as a basher's door does.
@@ -1846,6 +1853,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   mod plays it as any effect (`PlayEffect`), on an anchor with `.Lit()`: the particles are then lit by the scene as dust and spray are, not by
   their own colour alone. The effect API does not cull: a mod leaves out what the camera does not see (`ModFrame.Project`).
   `EffectAnchor.Tracked(name, at)` is a point keyed by its name, so a kept effect follows a moving point.
+- <a id="water-surface"></a>**Water surface** (host thread, drawing only): `WaterSurface(point)` is the height of the drawn water over a
+  point, its level plus what the open waves lift it by there now ([render-water](render-water.md) "Open waves"), so a mod draws its floating
+  bodies on the waves the player sees; the level alone where the water is flat (the Faithful water, inland). The simulation's water is flat:
+  nothing saved or hashed may depend on the answer. `WaterAt(point)` (`WaterSample`) gives the height with how far the open waves carry the
+  surface sideways there (its change from frame to frame is the water's sideways motion) and how far it folds, 1 − the Jacobian of that
+  motion (the measure their whitecaps come from, [render-water](render-water.md) "Open waves"): 0 on a flat or gently sloping sea, rising as
+  a crest sharpens, 1 where the surface folds over; and the way the open waves travel (`Heading`, a unit vector); no drift, fold or heading where the water is flat. `LayWaterFoam(from, to, radius, strength)` lays foam on the Meitou water in a capsule,
+  which stays where it was laid, looks as the water's own foam and fades in about half a minute ([render-water](render-water.md#laid-foam)):
+  laid each frame behind a moving body it is a wake. Within about 90 m of the camera's target, 64 capsules a frame; false when not laid.
   Effects play on both backends (`GameMods.UpdateModsFrame` in the Vulkan and the Metal loop).
 - **Key actions:** `AddKeyAction(name, label, pressed, defaults)` (`ModKeyAction`, `src/Meitou.Game/Host/Input`) adds an action the player binds
   like the game's: a row `label [mod name]` on the settings' Controls page after the game's rows, in load order, rebound there as theirs are

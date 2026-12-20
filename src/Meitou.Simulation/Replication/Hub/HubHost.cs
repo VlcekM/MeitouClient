@@ -91,12 +91,23 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     HostResult Carry(World world, HostRequestKind kind, string text) => kind switch
     {
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
+        HostRequestKind.Import => Import(text),
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
         HostRequestKind.Allow => Allow(world, text),
         HostRequestKind.GiveFaction => GiveFaction(world, text),
         _ => HostResult.BadText,
     };
+
+    /// <summary>
+    /// Parses a <see cref="HostRequestKind.Import"/> request (<see cref="HubProtocol.TryParseImportRequest"/>) and queues the save import.
+    /// </summary>
+    HostResult Import(string text)
+    {
+        if (!HubProtocol.TryParseImportRequest(text, out string name, out var options)) return HostResult.BadText;
+
+        return Actions?.Import(name, options) ?? HostResult.Busy;
+    }
 
     /// <summary>
     /// Enqueues the host's own mode command (as the host's seat 0, as the host's menu does in a single game); a mode the world may not change to

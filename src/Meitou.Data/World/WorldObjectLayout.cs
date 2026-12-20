@@ -286,6 +286,12 @@ public sealed record BuildingState(bool Destroyed = false, GameRecord? TownMater
     /// placement id, which also seeds the material choice either way.
     /// </summary>
     public string? Identity { get; init; }
+
+    /// <summary>
+    /// World position whose X and Z seed <see cref="BuildingRandom"/> when laying out parts at another transform (such as a placement ghost laid out
+    /// at the origin for the world spot it stands at); null uses the layout's own <c>worldPosition</c>.
+    /// </summary>
+    public Vector3? SeedPosition { get; init; }
 }
 
 /// <summary>
@@ -727,6 +733,7 @@ public static class WorldObjectLayout
         if (building.GetBool("is node")) return null;
 
         float scale = parentScale ?? building.GetFloat("scale", 1);
+        var seedPosition = state.SeedPosition ?? position;
         var a = new Assembly(db, building, placementId, state, result, lights, effects, snapNodes)
         {
             Scale = scale > 0 ? scale : 1,
@@ -735,7 +742,7 @@ public static class WorldObjectLayout
             BaseMaterial = building.GetReferences("material") is { Count: > 0 } m
                 ? ResolveCollection(db, BaseMaterialSpec(db, m[0]), placementId + building.StringId)
                 : state.TownMaterial,
-            Random = new BuildingRandom(BuildingRandom.Seed(position.X, position.Z)),
+            Random = new BuildingRandom(BuildingRandom.Seed(seedPosition.X, seedPosition.Z)),
             DoorIndex = doorIndex,
         };
 
@@ -747,7 +754,7 @@ public static class WorldObjectLayout
         // The interior parts are chosen from the "interior" list after the generator is seeded again with the same seed (zones.md).
         if (state.WithInterior && building.GetReferences("interior").Count > 0)
         {
-            a.Random = new BuildingRandom(BuildingRandom.Seed(position.X, position.Z));
+            a.Random = new BuildingRandom(BuildingRandom.Seed(seedPosition.X, seedPosition.Z));
             a.Interior = true;
             AddParts(a, building, a.Node, 0, "interior");
         }
@@ -1137,8 +1144,9 @@ public static class WorldObjectLayout
     /// The <c>parts</c> entries the game uses, drawing from <paramref name="random"/> exactly as it does (<c>FUN_140848950</c>, val0 group, val1
     /// chance). A group 0 entry is kept without a draw at chance 0 or 100, else when an int roll 0..100 is at most its chance (a missing target rolls
     /// too). Every other group, in ascending group number, draws one float in [0, total) (total: the chance of every entry, 0 counting as 100,
-    /// missing targets too), then walks its entries in list order: one whose chance (0 as 100) is below the roll takes it off and goes on, else it is
-    /// taken (a missing target yields no part) and the walk stops; a roll past the sum takes nothing. Group 0 picks come first, in list order.
+    /// missing targets too), then walks its entries in list order: one whose own chance is below the roll takes it off and goes on, else it is taken
+    /// (a missing target yields no part) and the walk stops. The walk reads the chance as written, so a chance-0 entry is passed over unless the roll
+    /// is 0, and what the 0s add to the total is a roll that takes nothing (#2981). Group 0 picks come first, in list order.
     /// </summary>
     public static List<GameReference> ChooseParts(IReadOnlyList<GameReference> parts, Func<string, bool> exists, BuildingRandom random)
     {
@@ -1164,9 +1172,9 @@ public static class WorldObjectLayout
             float roll = random.NextFloat(0, list.Sum(e => GroupChance(e)));
             foreach (var entry in list)
             {
-                if (GroupChance(entry) < roll)
+                if (entry.Values.Value1 < roll)
                 {
-                    roll -= GroupChance(entry);
+                    roll -= entry.Values.Value1;
                     continue;
                 }
 
@@ -1179,7 +1187,56 @@ public static class WorldObjectLayout
     }
 
     /// <summary>
-    /// An entry's chance in a non-zero group: 0 stands for 100.
+    /// Whether <paramref name="building"/> (or any of its parts or doors) has a <c>parts</c> choice that varies with <see cref="BuildingRandom"/>
+    /// (a group-0 part with chance between 1 and 99, or a non-zero group with more than one candidate or a chance-0 entry).
+    /// </summary>
+    public static bool HasRandomParts(GameDatabase db, GameRecord building)
+    {
+        if (building.GetBool("is node")) return false;
+        if (HasRandomPartTree(db, building, 0)) return true;
+
+        foreach (var doorRef in building.GetReferences("doors"))
+            if (db.Find(doorRef.TargetStringId) is { Type: FcsRecordType.Building } door && HasRandomPartTree(db, door, 0))
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Recursive part of <see cref="HasRandomParts"/> over <paramref name="holder"/>'s <c>parts</c> list.
+    /// </summary>
+    static bool HasRandomPartTree(GameDatabase db, GameRecord holder, int depth)
+    {
+        if (depth > 8) return false;
+
+        var parts = holder.GetReferences("parts");
+        if (parts.Count == 0) return false;
+
+        HashSet<int>? groups = null;
+        foreach (var p in parts)
+        {
+            int group = p.Values.Value0;
+            int chance = p.Values.Value1;
+            if (group == 0)
+            {
+                if (chance != 0 && chance != 100) return true;
+            }
+            else
+            {
+                if (chance == 0) return true;
+                groups ??= [];
+                if (!groups.Add(group)) return true;
+            }
+
+            if (db.Find(p.TargetStringId) is { Type: FcsRecordType.BuildingPart } child && HasRandomPartTree(db, child, depth + 1))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// An entry's share of its non-zero group's total: 0 stands for 100 (the walk itself reads the chance as written).
     /// </summary>
     static int GroupChance(GameReference entry) => entry.Values.Value1 == 0 ? 100 : entry.Values.Value1;
 

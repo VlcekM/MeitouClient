@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Numerics;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Simulation.Replication.Protocol;
 
@@ -203,6 +205,13 @@ public enum HostRequestKind : byte
     /// queued.
     /// </summary>
     FeedbackSave = 12,
+
+    /// <summary>
+    /// Imports a save into a new world: the text is the save's name (empty for the quicksave), optionally followed by a line break and the decimal
+    /// <see cref="ImportOptions"/> flags (omitted: <see cref="ImportOptions.Default"/>; <see cref="HubProtocol.ImportRequestText"/>). The clients
+    /// stay and are seated again.
+    /// </summary>
+    Import = 13,
 }
 
 /// <summary>
@@ -589,8 +598,13 @@ public static class HubProtocol
     /// Version 67: a coalition's sent invitations and their withdrawal (<see cref="Player.SeatView.CoalitionInvitesSent"/>,
     /// <see cref="Factions.CoalitionWithdrawInviteCommand"/>).
     /// Version 68: the seat's flag of a boss the server keeps from assassination (<see cref="CharacterSnapshot.BossImmune"/>).
+    /// Version 69: clan recruiting upgrades (<see cref="Factions.TransferOwnershipCommand"/>, <see cref="Factions.ClanKickCommand"/>,
+    /// <see cref="Factions.ClanWithdrawInviteCommand"/>, and <see cref="Factions.HumanFactionView"/> member/head/squad counts).
+    /// Version 70 adds sparring offers and replies.
+    /// Version 71 adds PvP gear visibility to the world rules.
+    /// Version 72 adds host save import (<see cref="HostRequestKind.Import"/>).
     /// </summary>
-    public const int Version = 68;
+    public const int Version = 72;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -799,6 +813,37 @@ public static class HubProtocol
         writer.WriteByte((byte)ServerMessage.Reply);
         writer.WriteVarUInt(id);
         writer.WriteByte((byte)kind);
+    }
+
+    /// <summary>
+    /// Formats the payload of a <see cref="HostRequestKind.Import"/> request: the save name, a line break and the decimal
+    /// <see cref="ImportOptions"/> flags.
+    /// </summary>
+    public static string ImportRequestText(string name, ImportOptions options) =>
+        string.Create(CultureInfo.InvariantCulture, $"{name.Trim()}\n{(int)options}");
+
+    /// <summary>
+    /// Parses the payload of a <see cref="HostRequestKind.Import"/> request (<see cref="ImportRequestText"/>, or a save name alone for
+    /// <see cref="ImportOptions.Default"/>). False when the flags field is not a valid <see cref="ImportOptions"/> bitmask.
+    /// </summary>
+    public static bool TryParseImportRequest(string text, out string name, out ImportOptions options)
+    {
+        const ImportOptions allowed = ImportOptions.ResetPositions | ImportOptions.Default;
+        options = ImportOptions.Default;
+        int nl = text.IndexOf('\n');
+        if (nl < 0)
+        {
+            name = text.Trim();
+            return true;
+        }
+
+        name = text[..nl].Trim();
+        string rawFlags = text[(nl + 1)..].Trim();
+        if (!int.TryParse(rawFlags, NumberStyles.None, CultureInfo.InvariantCulture, out int bits) || (bits & ~(int)allowed) != 0)
+            return false;
+
+        options = (ImportOptions)bits;
+        return true;
     }
 
     /// <summary>

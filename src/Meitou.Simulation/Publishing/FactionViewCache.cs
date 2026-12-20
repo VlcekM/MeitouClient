@@ -46,6 +46,11 @@ internal sealed class FactionViewCache(World world)
     int _warVersion = -1;
 
     /// <summary>
+    /// Per-faction capped head and led-squad counts reused across publishes.
+    /// </summary>
+    readonly Dictionary<int, (int Heads, int Squads)> _counts = [];
+
+    /// <summary>
     /// How often the human factions, treaties, coalitions, or wars changed (<see cref="WorldSnapshot.FactionsRevision"/>).
     /// </summary>
     public long FactionsRevision { get; private set; }
@@ -57,6 +62,7 @@ internal sealed class FactionViewCache(World world)
     {
         var relations = population?.Relations;
         var roster = world.Players;
+        CountHeadsAndSquads(roster);
         bool coalSame = _coalitionVersion == roster.Coalitions.Version;
         bool warSame = _warVersion == roster.Wars.Version;
         if (HumansMatch(roster, relations) && TreatiesMatch(relations) && coalSame && warSame) return _humans;
@@ -77,6 +83,32 @@ internal sealed class FactionViewCache(World world)
 
         FactionsRevision++;
         return _humans;
+    }
+
+    /// <summary>
+    /// Fills <see cref="_counts"/> with each human faction's capped living heads and led squad count in one pass over player squads.
+    /// </summary>
+    void CountHeadsAndSquads(PlayerRoster roster)
+    {
+        _counts.Clear();
+        var table = world.Characters;
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Dead || squad.PlatoonId >= 0 || roster.Of(squad.Faction) is not { Exists: true, Dissolved: false }) continue;
+
+            _counts.TryGetValue(squad.Faction, out var entry);
+            if (!squad.Independent) entry.Squads++;
+            if (!squad.Uncounted)
+            {
+                foreach (var id in squad.Members)
+                {
+                    if (table.TryResolveNext(id, out int slot) && table.Next[slot].Alive && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 })
+                        entry.Heads++;
+                }
+            }
+
+            _counts[squad.Faction] = entry;
+        }
     }
 
     /// <summary>
@@ -163,8 +195,16 @@ internal sealed class FactionViewCache(World world)
     /// <summary>
     /// The view of the human faction <paramref name="faction"/>.
     /// </summary>
-    static HumanFactionView HumanOf(PlayerRoster roster, PlayerFaction faction, FactionRelations? relations) =>
-        new(faction.Index, relations?.FactionOf(faction.Index)?.Id ?? "", faction.FactionName, roster.IsOtherHuman(faction.Index));
+    HumanFactionView HumanOf(PlayerRoster roster, PlayerFaction faction, FactionRelations? relations)
+    {
+        _counts.TryGetValue(faction.Index, out var entry);
+        return new(faction.Index, relations?.FactionOf(faction.Index)?.Id ?? "", faction.FactionName, roster.IsOtherHuman(faction.Index))
+        {
+            HumanMembers = roster.HumanMembersOf(faction),
+            CappedHeads = entry.Heads,
+            SquadCount = entry.Squads,
+        };
+    }
 
     /// <summary>
     /// Whether <see cref="_humans"/> still says who the roster's factions are, the dissolved clans left out.

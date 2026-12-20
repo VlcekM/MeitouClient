@@ -59,7 +59,8 @@ public sealed class AnimationLengths
     public static readonly AnimationLengths Empty = new();
 
     /// <summary>
-    /// The clips of every <c>*_skeleton.skeleton</c> under <c>data/character/meshes</c> (the first file to name a clip wins); with
+    /// The clips of every <c>*_skeleton.skeleton</c> under <c>data/character/meshes</c> (each resolved by bare name through <paramref name="find"/>
+    /// first so mod-replaced base skeletons win, as <see cref="CharacterRigs"/> loads them; the first file to name a clip wins); with
     /// <paramref name="db"/> also the clips of the skeleton each ANIMAL_CHARACTER's race's body mesh links (<see cref="For"/>), read in
     /// parallel, one table per skeleton file. With <paramref name="find"/> (a bare file name to its full path, as the game's resource groups find it)
     /// the clips of the ANIMATION_FILE skeletons follow, in link order (<see cref="AnimationFiles"/>), for the clips no base skeleton has; a person
@@ -68,7 +69,12 @@ public sealed class AnimationLengths
     public static AnimationLengths Load(string installRoot, GameDatabase? db = null, Func<string, string?>? find = null)
     {
         var result = new AnimationLengths();
-        foreach (var file in BaseSkeletons(installRoot)) result.AddBaseSkeleton(file);
+        foreach (var file in BaseSkeletons(installRoot))
+        {
+            string baseName = Path.GetFileName(file);
+            string resolved = find?.Invoke(baseName) is { } found && File.Exists(found) ? found : file;
+            result.AddBaseSkeleton(resolved, baseName);
+        }
         if (db is not null && find is not null) result.LoadLinked(db, find);
         if (db is not null) result.LoadAnimals(installRoot, db, find);
         return result;
@@ -78,19 +84,18 @@ public sealed class AnimationLengths
     /// Reads one base humanoid skeleton into the shared table and keeps separate tables for <c>male_skeleton.skeleton</c> and
     /// <c>female_skeleton.skeleton</c>.
     /// </summary>
-    void AddBaseSkeleton(string file)
+    void AddBaseSkeleton(string file, string baseName)
     {
         if (TryRead(file) is not { } skeleton) return;
 
         AddSkeleton(skeleton);
-        string name = Path.GetFileName(file);
-        if (name.Equals("male_skeleton.skeleton", StringComparison.OrdinalIgnoreCase))
+        if (baseName.Equals("male_skeleton.skeleton", StringComparison.OrdinalIgnoreCase))
         {
             var table = new AnimationLengths();
             table.AddSkeleton(skeleton);
             _maleBase = table;
         }
-        else if (name.Equals("female_skeleton.skeleton", StringComparison.OrdinalIgnoreCase))
+        else if (baseName.Equals("female_skeleton.skeleton", StringComparison.OrdinalIgnoreCase))
         {
             var table = new AnimationLengths();
             table.AddSkeleton(skeleton);
@@ -229,20 +234,22 @@ public sealed class AnimationLengths
     }
 
     /// <summary>
-    /// The skeleton file a mesh (an FCS path) links: beside the mesh, else the first file of that name under <c>data</c>; null when either
-    /// is missing.
+    /// The skeleton file a mesh (an FCS path) links: mesh and skeleton are each resolved by bare name through <paramref name="find"/> first so
+    /// mod-replaced animal meshes and skeletons win, falling back to the install path, beside the mesh, and the first file of that name under
+    /// <c>data</c>; null when either is missing.
     /// </summary>
     static string? SkeletonFile(string installRoot, string fcsMesh, Func<string, string?>? find)
     {
         if (fcsMesh.Length == 0) return null;
         string relative = fcsMesh.Replace('\\', Path.DirectorySeparatorChar).TrimStart('.', Path.DirectorySeparatorChar);
-        var mesh = GameFiles.Resolve(Path.Combine(installRoot, relative));
+        var mesh = find?.Invoke(AnimationFiles.BareName(fcsMesh)) is { } found && File.Exists(found)
+            ? found
+            : GameFiles.Resolve(Path.Combine(installRoot, relative));
         try
         {
-            // a mod's mesh away from its FCS path (a workshop folder)
-            if (!File.Exists(mesh) && find?.Invoke(AnimationFiles.BareName(fcsMesh)) is { } found) mesh = found;
             if (!File.Exists(mesh)) return null;
             if (OgreMeshReader.ReadFile(mesh).SkeletonName is not { Length: > 0 } name) return null;
+            if (find?.Invoke(AnimationFiles.BareName(name)) is { } foundSkeleton && File.Exists(foundSkeleton)) return foundSkeleton;
             var beside = GameFiles.Resolve(Path.Combine(Path.GetDirectoryName(mesh)!, name));
             if (File.Exists(beside)) return beside;
             return Directory.EnumerateFiles(Path.Combine(installRoot, "data"), Path.GetFileName(name), SearchOption.AllDirectories)

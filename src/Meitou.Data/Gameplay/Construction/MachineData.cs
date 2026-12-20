@@ -5,7 +5,7 @@ namespace Meitou.Data.Gameplay.Construction;
 
 /// <summary>
 /// An input of a production recipe (a <c>consumes</c> entry): the ITEM, how many items its section holds (v0) and the level it loses per unit of work
-/// (v1 / 100).
+/// (v1 / 100, or the made item's <c>ingredients</c> v0 / 100 when those apply, <c>MachineData.DrawIngredients</c>).
 /// </summary>
 public readonly record struct RecipeInput(string Item, int Capacity, float Rate);
 
@@ -475,7 +475,7 @@ public sealed record MachineData
 
     /// <summary>
     /// The inputs (<c>consumes</c>, added to <paramref name="inputs"/>) and the output (the first <c>produces</c> item the database has) of
-    /// a functionality.
+    /// a functionality; outside a farm, the output's <c>ingredients</c> then set the inputs' rates (<see cref="DrawIngredients"/>).
     /// </summary>
     static RecipeOutput? ReadRecipe(GameDatabase db, GameRecord function, FarmData? farm, List<RecipeInput> inputs)
     {
@@ -483,10 +483,32 @@ public sealed record MachineData
             if (db.Find(c.TargetStringId) is not null)
                 inputs.Add(new RecipeInput(c.TargetStringId, c.Values.Value0, farm is not null ? 1 : c.Values.Value1 * 0.01f));
 
-        if (function.GetReferences("produces") is [var p, ..] && db.Find(p.TargetStringId) is not null)
-            return new RecipeOutput(p.TargetStringId, p.Values.Value0);
+        if (function.GetReferences("produces") is not [var p, ..] || db.Find(p.TargetStringId) is not { } made)
+            return null;
 
-        return null;
+        if (farm is null) DrawIngredients(function, made, inputs);
+
+        return new RecipeOutput(p.TargetStringId, p.Values.Value0);
+    }
+
+    /// <summary>
+    /// The production building's item binding (<b>Verified</b>, <c>ProductionBuilding</c> slot 182 <c>FUN_1402a3c90</c>, which the loader
+    /// <c>FUN_14029e7b0</c> calls with the first <c>produces</c> item): when the made item has <c>ingredients</c> and the functionality does not
+    /// override them, every input's rate becomes 0 and each ingredient sets the input of its item to v0 / 100 (matched by item, not position);
+    /// otherwise the inputs keep the <c>consumes</c> v1 / 100. A crafting bench binds its crafts by its own slot 182 (<c>FUN_1402bb470</c>,
+    /// <see cref="CraftBench.Recipe"/>), which matches by position instead, so the two stay apart.
+    /// </summary>
+    static void DrawIngredients(GameRecord function, GameRecord made, List<RecipeInput> inputs)
+    {
+        var ingredients = made.GetReferences("ingredients");
+        if (ingredients.Count == 0 || function.GetBool("overrides ingredients")) return;
+
+        for (int k = 0; k < inputs.Count; k++) inputs[k] = inputs[k] with { Rate = 0 };
+
+        foreach (var ingredient in ingredients)
+            for (int k = 0; k < inputs.Count; k++)
+                if (inputs[k].Item == ingredient.TargetStringId)
+                    inputs[k] = inputs[k] with { Rate = ingredient.Values.Value0 * 0.01f };
     }
 
     /// <summary>

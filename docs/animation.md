@@ -129,7 +129,7 @@ its head; without, the body turns only when the head returned false. Animals: no
 Meitou: the simulation publishes the point (`CharacterSnapshot.LookAt`, `LookTargets`: the Talk order's walk, NPC approaches, talk followers and stalkers standing, Shout and
 Shoo jobs, investigators within 100; not hashed); the host adds the `head turning` pose per frame from the drawn place and facing (`HeadTurning`, `CharacterFeed.HeadPose`), so the
 angle follows between ticks (the original sets it per task update). Engine choices: released (fading) while down, carried or in a ragdoll; not built: `Task_StandAtNode` (Meitou
-has no node look objects) and the ranged finder's unseen target. Fixes option **Head turns back** (`FixHeadTurnBack`, off by default) fades the head out once nothing is looked at.
+has no node look objects) and the ranged finder's unseen target. With `FixHeadTurnBack` off, `HeadTurning` still drops the layer once nothing is looked at after a raw time at or past the clip's end (`2/30` s, ~81.4°, matching `SingleAnimation::update` `0x1405b17d3` + `FUN_1405b3ae0`). Fixes option **Head turns back** (`FixHeadTurnBack`, on by default, #3038) fades the head out once nothing is looked at at any angle.
 
 ### Combat upper body
 
@@ -158,7 +158,8 @@ The base game uses none (one ANIMATION_FILE, `base animations`, that no race nam
 large modded install 355 of 573 ANIMATION clips exist only in linked files (**Observed**). Meitou: `AnimationFiles`,
 `CharacterRigs.Rig(name, appearance)` (`SkeletonRig.Clip`: linked files, then the own skeleton's animations, then the skeletons its file's
 animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a
-body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton, then the shared table), so
+body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton, then the shared table; both
+base skeletons and animal meshes/skeletons resolve by bare name through `find` first so mod-replaced files win, #3021), so
 a synched clip wraps where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the
 files' others. **Verified** (the install's `male_skeleton.skeleton` and `female_skeleton.skeleton` read with `OgreSkeletonReader`): of the clips
 both have, only `guard5`, `stance3`, `ma 2strike` and `badpunch` differ in length (male 0.03 / 0.03 / 1.9 / 1.5 s, female 3.37 / 3.77 / 2.9 /

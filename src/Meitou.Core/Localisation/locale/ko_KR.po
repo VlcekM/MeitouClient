@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "밤 안개에 대기광을 더합니다."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "움직이는 파도와 해안의 부서지는 파도를 더합니다."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "움직이는 파도와 해안의 부서지는 파도를 더합니다. WaveWorks 통합: deseven."
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "가까운 표면과 주름 주위에 접촉 음영을 더합니다."
@@ -875,6 +875,9 @@ msgstr "GPU, CPU, 숨김 프로파일러 보기를 전환합니다."
 
 msgid "DLSS preset"
 msgstr "DLSS 프리셋"
+
+msgid "FSR version"
+msgstr "FSR 버전"
 
 msgid "Damage floaters"
 msgstr "피해 숫자 표시"
@@ -3189,8 +3192,8 @@ msgstr "시뮬레이션"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "앞으로 만들어지는 분대의 규모: 마을 주민, 떠도는 분대, 습격(게임: 1). 성능에 영향을 줍니다."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "파도 시뮬레이션 크기: 작을수록 가볍고 거칩니다."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "파도 시뮬레이션의 세밀함: 128은 가볍고 거칠며, 256은 더 세밀합니다."
 
 msgid "Skin"
 msgstr "피부"
@@ -3443,6 +3446,9 @@ msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세�
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 모델. 기본값은 렌더링 배율에 따라 고릅니다. L과 M은 K보다 잔상이 적지만 부하가 더 큽니다."
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "플레이 중 오른쪽 위의 피드백 버튼. 꺼도 타이틀 화면과 Esc 메뉴에는 표시됩니다."
@@ -3955,8 +3961,14 @@ msgstr "물속 가시 거리 (Meitou, 게임 4000)"
 msgid "Water wave resolution"
 msgstr "파도 해상도"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "파도 해상도 (FFT 크기)"
+msgid "Water wave scale multiplier"
+msgstr "파도 크기 배율"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "파도 크기 x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "바다가 얼마나 거친지: 0은 잔잔한 물, 1은 날씨 그대로, 10은 어디서나 폭풍입니다."
 
 msgid "Weak punch reach"
 msgstr "약한 주먹 사거리"
@@ -6188,6 +6200,12 @@ msgstr "건물 안으로 사격"
 #. machine-translated
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "포탑과 석궁병은 보이지 않는 다른 건물 안의 대상을 쏘지 않으며, 석궁병은 대신 더 가까이 다가갑니다. 원래 게임에서는 많은 건물의 벽이 바닥 근처의 사격만 막기 때문에 바깥의 포탑이 벽 너머로 실내의 사람을 계속 맞힙니다."
+
+msgid "Gates stop shots"
+msgstr "관문이 사격을 막음"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "닫힌 관문은 석궁 화살과 포탑의 작살을 막으므로 석궁병과 포탑은 관문 너머로 쏘지 않으며, 석궁병은 대신 더 가까이 다가갑니다. 원래 게임에서는 사격이 닫힌 관문을 통과합니다."
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -11043,6 +11061,18 @@ msgstr "보스 재등장"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "고유 캐릭터가 죽거나 갇힌 채 이만큼의 게임 시간이 지나면 다시 만들어집니다(0: 안 함)."
 
+msgid "Boss guards"
+msgstr "보스 경비대"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "살아 있는 고유 캐릭터의 거점 경비대가 이 배수만큼 늘어납니다(1: 게임과 동일)."
+
+msgid "Boss guard respawn"
+msgstr "보스 경비대 재등장"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "보스 경비대가 정원보다 적은 채 이만큼의 게임 시간이 지나면 다시 만들어집니다(0: 안 함)."
+
 msgid "Nest respawn"
 msgstr "둥지 재등장"
 
@@ -11181,6 +11211,15 @@ msgstr "플레이어 상점 없음"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "다른 플레이어의 상점 카운터에서의 구매와 주문을 끕니다."
 
+msgid "Hide gear for own clan only"
+msgstr "우리 클랜에만 장비 숨기기"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "다른 클랜은 항상 장비를 볼 수 있습니다. 두 옵션을 모두 끄면 PvP 지역에 있거나 적대 관계일 때만 보입니다."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "적대 클랜은 이 장비를 볼 수 있습니다. PvP 지역에서는 다른 모든 클랜에 보입니다."
+
 msgid "Hidden gear hides for all"
 msgstr "숨긴 장비를 모두에게 숨김"
 
@@ -11271,5 +11310,140 @@ msgstr "{1}의 게임"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "이 서버는 내 버전과 다른 버전으로 실행 중입니다. 참가하려면 버전 페이지에서 해당 버전을 선택하세요."
 
+msgid "Join IP"
+msgstr "IP로 참가"
+
+msgid "Favorites"
+msgstr "즐겨찾기"
+
+msgid "Favorite"
+msgstr "즐겨찾기 추가"
+
+msgid "Pin server"
+msgstr "서버 고정"
+
+msgid "Unpin server"
+msgstr "서버 고정 해제"
+
+msgid "Remove favorite"
+msgstr "즐겨찾기 제거"
+
+msgid "Last joined"
+msgstr "최근 참가"
+
+msgid "Just now"
+msgstr "방금 전"
+
+msgid "{1}m ago"
+msgstr "{1}분 전"
+
+msgid "{1}h ago"
+msgstr "{1}시간 전"
+
+msgid "{1}d ago"
+msgstr "{1}일 전"
+
+msgid "{1}mo ago"
+msgstr "{1}개월 전"
+
+msgid "{1}y ago"
+msgstr "{1}년 전"
+
 msgid "Can't build a house on another building."
 msgstr "다른 건물 위에는 집을 지을 수 없습니다."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "세력 소유자만 플레이어를 초대할 수 있습니다."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "세력 소유자만 플레이어를 추방할 수 있습니다."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "해당 플레이어는 세력에서 추방할 수 없습니다."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} 님이 {2}에서 추방되었습니다."
+
+msgid "You were kicked from {1}."
+msgstr "{1}에서 추방되었습니다."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} 님이 부동산 {2,num}개를 가져왔습니다."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} 님이 세력 소유권을 {2} 님에게 이전했습니다."
+
+msgid "---Accept invitation---"
+msgstr "---초대 수락---"
+
+msgid "Joining"
+msgstr "합류 대상"
+
+msgid "Target capacity"
+msgstr "대상 정원"
+
+msgid "Target squads"
+msgstr "대상 분대"
+
+msgid "Confirm join"
+msgstr "합류 확인"
+
+msgid "Join this faction with the picked characters."
+msgstr "선택한 캐릭터와 함께 이 세력에 합류합니다."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "대상 세력에 자리가 없어 캐릭터 없이 합류합니다."
+
+msgid "Make owner"
+msgstr "소유자 지정"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "이 플레이어에게 세력 소유권을 넘기고 본인은 리더가 됩니다."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "이 플레이어를 세력에서 내보내 별도의 클랜으로 분리합니다."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "이 세력에 합류하여 모든 캐릭터, 캣, 부동산 및 연구를 함께 옮깁니다."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "이 세력에 데려갈 캐릭터를 선택합니다."
+
+msgid "Withdraw your pending invitation."
+msgstr "보낸 초대를 철회합니다."
+
+msgid "Bar recruit respawn"
+msgstr "술집 신병 보충"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "살아 있는 마을에서 소진된 일반 술집 신병 분대가 지정한 게임 시간 후에 보충됩니다(0: 안 함)."
+
+msgid "Offer to spar"
+msgstr "대련 신청"
+
+msgid "Spar until knockout"
+msgstr "기절할 때까지 대련"
+
+msgid "{1} vs. {2}"
+msgstr "{1} 대 {2}"
+
+msgid "Disable sparring"
+msgstr "대련 비활성화"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "다른 클랜과의 일대일 대련을 비활성화합니다."
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi 게임 파일 불일치"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Kenshi 기본 파일이 서버와 다릅니다. Steam에서 게임 파일의 무결성을 확인하거나 Kenshi를 다시 설치하세요."
+
+msgid "Importing the save: the players join the imported world."
+msgstr "저장 파일을 가져오는 중: 플레이어들이 가져온 월드에 합류합니다."
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "모든 플레이어를 위해 새 월드를 시작하며, 모든 플레이어 세력과 선택한 데이터를 유지합니다. 저장되지 않은 진행 상황은 사라집니다."
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "모든 세력의 부대를 허브 근처의 초기화 지점으로 이동합니다. 부대가 끼였거나 모드로 지형이 바뀐 경우 유용합니다."

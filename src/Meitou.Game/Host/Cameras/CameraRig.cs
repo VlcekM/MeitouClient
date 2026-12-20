@@ -215,7 +215,7 @@ public sealed class CameraRig
         else
             Strategy.Update(dt, actions);
 
-        Leash.Apply(this);
+        Leash.Apply(this, dt);
         var next = IsFree ? Free.State : Strategy.State;
         if (cut) _states.Snap(next); else _states.Push(next);
     }

@@ -123,7 +123,8 @@ Left click queues the ghost. A right click over the world drops the held buildin
 
 Meitou's game view (`GameHotkeys`, `InputBindings`): every event action above is an `InputAction` with the table's default
 (select_0..9 are `SelectMember1..10`), rebindable on the settings' Controls page; Medic and Rescue also keep H and J, and Meitou adds Rest (L)
-Put Down (K) and Photo Mode (P, [viewer](../viewer.md#photo-mode)). `toggle_help` (F1, `InputAction.ToggleHelp`) opens or closes the Tutorials window (event 7, section 6). A numpad key bound to any action
+Put Down (K) and Photo Mode (P, [viewer](../viewer.md#photo-mode)). `toggle_help` (F1, `InputAction.ToggleHelp`) opens or closes the Tutorials window (event 7, section 6).
+Only the free camera takes numpad camera shortcuts. In that mode a numpad key bound to any action
 outside the build map (these, the time controls or any other) is the game's, not the cinema camera's ([viewer](../viewer.md#cinematic-camera)), unless Ctrl is held or the cinema's editor is open;
 `--duel` keeps the whole numpad for the cinema. The orders hotkeys are not given from the free camera (engine choice). Code mods' key actions
 follow the game's rows and share its rule of one action per key ([modding](../modding.md), "Key actions").
@@ -132,6 +133,11 @@ Mouse buttons (Meitou only, **Observed**; `HostInput.PlayerButton`): `Select` (d
 The interface and world logic keep seeing "left" and "right": a physical button bound to Select arrives as left, to Command as right; any other of left,
 right, middle (e.g. Orbit's) arrives as middle (map pan, no click reaches the world under the HUD). An unbound Select / Command falls back to left / right.
 The settings page itself always takes the physical buttons. Binding a mouse button already used swaps: the other action gets the rebound action's old button.
+Every button is a binding like a key in the original: **Verified** (`FUN_14082a090`, the mouse-press listener) each press, any OIS button, goes through
+the binding lookup `FUN_140360b30` as code (button + 1) * 0x1000, so `Mouse4` / `Mouse5` raise any action. Meitou: a button other than
+Select's and Command's triggers what it is bound to as the key would: the tick's actions through the button state, the game view's hotkeys, chat and
+players keys through the interface (`PlayerInterface.MouseDown`), the debug menu, photo mode's and the interface keys through the host
+(`HostButton`, both hosts). Build keys take no button (the page refuses one).
 Binding a key already used takes it from the other actions, as the original's map holds one action per key; Delete or Backspace in the
 prompt unbinds. The page scrolls with the wheel, Page Up / Down, or by dragging (or clicking) its scroll bar.
 
@@ -456,7 +462,10 @@ of the eye (`OutlineReach`; a building by its hit along the ray); the pointer an
 parts and the layout objects that go with it (signs), at the levels and fades drawn, redrawn alone after the post chain (`WorldObjectRenderer.Selection.cs`),
 cut at its floor; buildings outlined at one floor in one colour share a mask (a mod's outlines, [object outlines](../modding.md#object-outlines), are uncut and share one a colour). A construction site's mask is its whole parts, not the scaffold clip the scene shows, so an unbuilt torch post or farm is outlined and
 tinted in its full shape (#1712). The cut at the floor: nothing at or below the height it is placed at (1 unit up, so the base slab's top goes too), so the outline stops where the building meets its base, not
-round the foundations, piers and slab under it. A house's placement height is its ground floor (**Observed**, base data: the interior hulls of `L-House`, `Swamp Shack` and
+round the foundations, piers and slab under it. A building with a footprint sunk into the ground is cut at the lowest drawn ground under its
+hull's corners and centre instead, where that is higher (`BuildingSelection.OutlineFloor`, engine choice; #2965): Black Desert City's `Robotics Shop`
+and `Large Storage` are placed about 140 and 157 units under the ground round them (**Observed**, `world` and `terrain-height` on the control channel,
+vanilla `Newwworld.mod`). A house's placement height is its ground floor (**Observed**, base data: the interior hulls of `L-House`, `Swamp Shack` and
 `Longhouse` start 1.7 to 2.8 units below it).
 
 ### Building picking and selection
@@ -507,7 +516,9 @@ interior-mask hulls); the hits are sorted nearest first (**Verified**, comparato
   below the hit's floor, the walk skips ahead to the next hit on the same building at or below it. Such a hit ends the walk (**Verified**, decompile; but past a whole-shown
   interior of the player's, above), so nothing behind or below a shown floor or wall is taken. Meitou: `Hidden` leaves out what lies past one of a building in the interior view
   (`WorldObjectRenderer.ShownInteriorHit`, every shown collision part up to the viewed floor: walls, floors, roofs and undersides). A level building is still hit by its whole
-  collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor, takes the click instead (furniture in a bought house, #320).
+  collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor, takes the click instead (furniture in a bought house, #320). A player site without rooms is hidden by a closed building only when it
+  stands outside that building's mask (`PlayerInterface.ObscuredOwn`): one inside a closed house is picked from outside, as the original's whole-shown
+  interior exception (#3042).
 - A turret or lamp mounted on the hit building (its slot 135 handle) met within 12 units behind the hit is taken instead (`FUN_1407f2af0`).
 - Outdoor farms have no collision ([collision](../formats/collision.md)), yet the original selects them. Meitou (engine choice, `BuildingFootprints.Plot`): a building without collision (a player's site of any kind,
   a level farm) is hit where the ground under the cursor lies inside the hull of its parts' render-mesh bounds, just before the ground. A mod's part

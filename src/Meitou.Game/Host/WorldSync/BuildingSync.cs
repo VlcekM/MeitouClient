@@ -483,7 +483,7 @@ sealed class BuildingSync(GameHost host)
         if (host.Gpu?.Water is { } water)
             water.Walls = (centre, radius) => footprints.PlaneCut(centre, radius, Data.World.WorldWater.Height);
 
-        var parts = new Dictionary<string, IReadOnlyList<PlacedMesh>>(StringComparer.Ordinal);
+        var ghostParts = new GhostPartCache(db);
         var markers = new Dictionary<string, IReadOnlyList<PlacedMesh>>(StringComparer.Ordinal);
         var icons = new BuildingIcons(Path.Combine(host.Install.DataDirectory, "icons", "buildings"));
         return new Building.BuildServices
@@ -493,13 +493,8 @@ sealed class BuildingSync(GameHost host)
             Description = id => host.Player.ShowModInformation
                 ? Building.BuildingDescriptions.WithMods(db, id)
                 : Building.BuildingDescriptions.Of(db.Find(id)),
-            Parts = id =>
-            {
-                if (parts.TryGetValue(id, out var cached)) return cached;
-                return parts[id] = db.Find(id) is { } record
-                    ? WorldObjectLayout.Building(db, record, "ghost:" + id, Vector3.Zero, Quaternion.Identity, new BuildingState())
-                    : [];
-            },
+            Parts = ghostParts.AtOrigin,
+            PartsAtPosition = ghostParts.AtPosition,
             UseNodeMarkers = id => markers.TryGetValue(id, out var cached) ? cached
                 : markers[id] = db.Find(id) is { } record ? UseNodeMarkerLayout.Markers(db, record) : [],
             IconFile = icons.Find,
@@ -1286,4 +1281,92 @@ sealed class BuildingSync(GameHost host)
     }
 
     #endregion
+
+    /// <summary>
+    /// Caches a building's placement-ghost parts laid out at the origin: buildings without random part groups share one list forever, while those
+    /// with random part groups (<see cref="WorldObjectLayout.HasRandomParts"/>) roll with the ghost's world X/Z seed and deduplicate by chosen
+    /// variant so <see cref="WorldObjectRenderer.SetGhosts"/> keeps stable list references.
+    /// </summary>
+    sealed class GhostPartCache(Data.GameDatabase db)
+    {
+        /// <summary>
+        /// Cached parts laid out at the origin with seed (0, 0), by BUILDING record id.
+        /// </summary>
+        readonly Dictionary<string, IReadOnlyList<PlacedMesh>> _origin = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Whether a BUILDING record has position-dependent random part choices, by record id.
+        /// </summary>
+        readonly Dictionary<string, bool> _random = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Per-building variant caches for buildings whose part choice varies with world position.
+        /// </summary>
+        readonly Dictionary<string, VariantCache> _variants = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// One building's deduplicated part variants and most recently queried seed.
+        /// </summary>
+        sealed class VariantCache
+        {
+            /// <summary>
+            /// Chosen part lists keyed by their ordered part string ids.
+            /// </summary>
+            public readonly Dictionary<string, IReadOnlyList<PlacedMesh>> BySignature = new(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Last <see cref="BuildingRandom.Seed"/> queried.
+            /// </summary>
+            public uint LastSeed;
+
+            /// <summary>
+            /// Result returned for <see cref="LastSeed"/> (null before the first lookup).
+            /// </summary>
+            public IReadOnlyList<PlacedMesh>? LastParts;
+        }
+
+        /// <summary>
+        /// Parts of <paramref name="id"/> laid out at the origin without a placement position.
+        /// </summary>
+        public IReadOnlyList<PlacedMesh> AtOrigin(string id)
+        {
+            if (_origin.TryGetValue(id, out var cached)) return cached;
+
+            return _origin[id] = db.Find(id) is { } record
+                ? WorldObjectLayout.Building(db, record, "ghost:" + id, Vector3.Zero, Quaternion.Identity, new BuildingState())
+                : [];
+        }
+
+        /// <summary>
+        /// Parts of <paramref name="id"/> laid out at the origin, seeded from <paramref name="position"/>'s X and Z when the building has random
+        /// part choices.
+        /// </summary>
+        public IReadOnlyList<PlacedMesh> AtPosition(string id, Vector3 position)
+        {
+            if (db.Find(id) is not { } record) return [];
+            if (!IsRandom(id, record)) return AtOrigin(id);
+
+            uint seed = BuildingRandom.Seed(position.X, position.Z);
+            if (!_variants.TryGetValue(id, out var cache)) _variants[id] = cache = new VariantCache();
+            if (cache.LastParts is not null && cache.LastSeed == seed) return cache.LastParts;
+
+            var laid = WorldObjectLayout.Building(db, record, "ghost:" + id, Vector3.Zero, Quaternion.Identity,
+                new BuildingState { SeedPosition = position });
+            string signature = string.Join('|', laid.Select(p => p.Source.StringId));
+            if (!cache.BySignature.TryGetValue(signature, out var shared)) cache.BySignature[signature] = shared = laid;
+
+            cache.LastSeed = seed;
+            cache.LastParts = shared;
+            return shared;
+        }
+
+        /// <summary>
+        /// Cached <see cref="WorldObjectLayout.HasRandomParts"/> check for <paramref name="record"/>.
+        /// </summary>
+        bool IsRandom(string id, Data.GameRecord record)
+        {
+            if (_random.TryGetValue(id, out bool has)) return has;
+            return _random[id] = WorldObjectLayout.HasRandomParts(db, record);
+        }
+    }
 }

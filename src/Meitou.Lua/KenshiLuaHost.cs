@@ -200,9 +200,10 @@ public sealed class KenshiLuaHost : IDisposable
     #region Lifecycle
 
     /// <summary>
-    /// Maximum world actions one mod may enqueue in a single frame.
+    /// Maximum world actions one mod may enqueue in a single frame (64 allows a character's periodic stat, organic-limb, and appearance pass
+    /// to complete without truncation).
     /// </summary>
-    public const int MaxActionsPerTick = 16;
+    public const int MaxActionsPerTick = 64;
 
     /// <summary>
     /// The seed of the next sandbox's deterministic random generator.
@@ -471,20 +472,85 @@ public sealed class KenshiLuaHost : IDisposable
 
     /// <summary>
     /// Forwards a key-down virtual key code to running Lua mods (never called while typing in a text box).
+    /// <c>onKeyDown</c> receives the virtual key code; <c>InputHandler::keyDownEvent</c> receives the corresponding OIS scancode when mapped.
     /// </summary>
     public void NotifyKeyDown(int keyCode)
     {
         if (!HasRunningMods) return;
 
+        int oisCode = VirtualKeyToOis(keyCode);
         foreach (ModRuntime m in _mods.Values.OrderBy(x => x.Info.ModId, StringComparer.OrdinalIgnoreCase))
         {
             if (!m.Running || m.Sandbox is null) continue;
 
             m.ActionsThisTick = 0;
             m.Sandbox.CallGlobal("__kl_dispatch", "onKeyDown", keyCode);
+            if (!m.Sandbox.Faulted && oisCode > 0) m.Sandbox.CallGlobal("__kl_dispatch", "InputHandler::keyDownEvent", DynValue.Nil, oisCode);
             if (m.Sandbox.Faulted) Stop(m.Info.ModId);
         }
     }
+
+    /// <summary>
+    /// Maps a Windows virtual-key code (as <c>LuaMods</c> sends in <see cref="LuaKeyDown"/>) to its <c>OIS::KeyCode</c> scancode for
+    /// <c>InputHandler::keyDownEvent</c>; returns 0 when unmapped.
+    /// </summary>
+    static int VirtualKeyToOis(int vk) => vk switch
+    {
+        0x1B => 1,   // Escape -> KC_ESCAPE
+        0x31 => 2,   // 1 -> KC_1
+        0x32 => 3,   // 2 -> KC_2
+        0x33 => 4,   // 3 -> KC_3
+        0x34 => 5,   // 4 -> KC_4
+        0x35 => 6,   // 5 -> KC_5
+        0x36 => 7,   // 6 -> KC_6
+        0x37 => 8,   // 7 -> KC_7
+        0x38 => 9,   // 8 -> KC_8
+        0x39 => 10,  // 9 -> KC_9
+        0x30 => 11,  // 0 -> KC_0
+        0x08 => 14,  // Backspace -> KC_BACK
+        0x09 => 15,  // Tab -> KC_TAB
+        0x51 => 16,  // Q
+        0x57 => 17,  // W
+        0x45 => 18,  // E
+        0x52 => 19,  // R
+        0x54 => 20,  // T
+        0x59 => 21,  // Y
+        0x55 => 22,  // U
+        0x49 => 23,  // I
+        0x4F => 24,  // O
+        0x50 => 25,  // P
+        0x0D => 28,  // Return -> KC_RETURN
+        0x41 => 30,  // A
+        0x53 => 31,  // S
+        0x44 => 32,  // D
+        0x46 => 33,  // F
+        0x47 => 34,  // G
+        0x48 => 35,  // H
+        0x4A => 36,  // J
+        0x4B => 37,  // K
+        0x4C => 38,  // L
+        0x5A => 44,  // Z
+        0x58 => 45,  // X
+        0x43 => 46,  // C
+        0x56 => 47,  // V
+        0x42 => 48,  // B
+        0x4E => 49,  // N
+        0x4D => 50,  // M
+        0x20 => 57,  // Space -> KC_SPACE
+        0x70 => 59,  // F1 -> KC_F1
+        0x71 => 60,  // F2 -> KC_F2
+        0x72 => 61,  // F3 -> KC_F3
+        0x73 => 62,  // F4 -> KC_F4
+        0x74 => 63,  // F5 -> KC_F5
+        0x75 => 64,  // F6 -> KC_F6
+        0x76 => 65,  // F7 -> KC_F7
+        0x77 => 66,  // F8 -> KC_F8
+        0x78 => 67,  // F9 -> KC_F9
+        0x79 => 68,  // F10 -> KC_F10
+        0x7A => 87,  // F11 -> KC_F11
+        0x7B => 88,  // F12 -> KC_F12
+        _ => 0,
+    };
 
     /// <summary>
     /// Dispatches a click on a MyGUI button widget owned by a Lua mod.
@@ -628,49 +694,48 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Fires the character-select event when the selection changed since the mod last saw it; false when the mod faulted and stopped.
+    /// Fires the character-select and unselect events when the selection changed since the mod last saw it; false when the mod faulted and stopped.
     /// </summary>
     bool DispatchSelection(ModRuntime m, FrameInput frame, ref long used)
     {
         string? selName = frame.SelectedName;
-        if (string.IsNullOrEmpty(selName) || string.Equals(selName, m.LastSelectedName, StringComparison.Ordinal)) return true;
+        if (string.Equals(selName, m.LastSelectedName, StringComparison.Ordinal)) return true;
+
+        LuaSandbox sandbox = m.Sandbox!;
+        if (!string.IsNullOrEmpty(m.LastSelectedName))
+        {
+            LuaCharSnap? prevChar = frame.Snap.Characters.FirstOrDefault(c => string.Equals(c.Name, m.LastSelectedName, StringComparison.OrdinalIgnoreCase));
+            DynValue prevWrapped = DynValue.Nil;
+            if (prevChar is not null)
+            {
+                prevWrapped = sandbox.CallGlobal("__kl_wrap_char", LuaSnapshotTables.Character(sandbox.Script, prevChar));
+                used += sandbox.LastCallInstructions;
+                if (StopIfFaulted(m) || !CanContinue(m, used)) return false;
+            }
+
+            sandbox.CallGlobal("__kl_dispatch", "Character::_NV_unselect", prevWrapped);
+            used += sandbox.LastCallInstructions;
+            if (StopIfFaulted(m) || !CanContinue(m, used)) return false;
+        }
 
         m.LastSelectedName = selName;
+        if (string.IsNullOrEmpty(selName)) return true;
+
         LuaCharSnap? selChar = frame.Snap.Characters.FirstOrDefault(c => string.Equals(c.Name, selName, StringComparison.OrdinalIgnoreCase));
         if (selChar is null) return true;
 
-        LuaSandbox sandbox = m.Sandbox!;
-        DynValue wrapped = sandbox.CallGlobal("__kl_wrap_char", CharacterTable(sandbox, selChar));
+        DynValue wrapped = sandbox.CallGlobal("__kl_wrap_char", LuaSnapshotTables.Character(sandbox.Script, selChar));
         used += sandbox.LastCallInstructions;
-        if (StopIfFaulted(m)) return false;
+        if (StopIfFaulted(m) || !CanContinue(m, used)) return false;
 
         sandbox.CallGlobal("__kl_dispatch", "onCharacterSelect", wrapped);
         used += sandbox.LastCallInstructions;
+        if (StopIfFaulted(m) || !CanContinue(m, used)) return false;
+
+        sandbox.CallGlobal("__kl_dispatch", "Character::_NV_select", wrapped);
+        used += sandbox.LastCallInstructions;
 
         return !StopIfFaulted(m);
-    }
-
-    /// <summary>
-    /// The Lua table describing a character.
-    /// </summary>
-    static Table CharacterTable(LuaSandbox sandbox, LuaCharSnap selChar)
-    {
-        Table ct = new(sandbox.Script);
-        ct["slot"] = selChar.Slot;
-        ct["gen"] = selChar.Gen;
-        ct["name"] = selChar.Name;
-        ct["faction"] = selChar.Faction;
-        ct["is_player"] = selChar.IsPlayer;
-        ct["x"] = selChar.X;
-        ct["y"] = selChar.Y;
-        ct["z"] = selChar.Z;
-        ct["hp"] = selChar.Hp;
-        ct["down"] = selChar.Down;
-        ct["dead"] = selChar.Dead;
-        ct["in_combat"] = selChar.InCombat;
-        ct["squad_id"] = selChar.SquadId;
-
-        return ct;
     }
 
     /// <summary>

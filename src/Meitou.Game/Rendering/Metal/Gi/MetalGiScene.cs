@@ -528,6 +528,16 @@ internal sealed unsafe class MetalGiScene : IDisposable
     }
 
     /// <summary>
+    /// Whether a structure the cached foliage block still names is no longer in <see cref="_meshes"/>.
+    /// </summary>
+    bool HasMissingFoliageStructures()
+    {
+        foreach (var mesh in _foliageMeshes)
+            if (!_meshes.ContainsKey(mesh.Key)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: on the first update, when the eye moved past
     /// the hysteresis threshold, when a mesh in the block was unloaded, when plants in range became resident, soon after a block that lacked meshes).
     /// </summary>
@@ -539,7 +549,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         bool stale = s.Frame < 0
             || MathF.Abs(gatherRange - _foliageCasters.Range) > MathF.Max(1000f, 0.10f * _foliageCasters.Range)
             || Vector3.DistanceSquared(eye, s.Eye) > moveLimit * moveLimit
-            || HasDisposedFoliage() || !s.Complete && _frame - s.Frame >= 2 || _foliageCasters.Casters != Casters
+            || HasDisposedFoliage() || HasMissingFoliageStructures() || !s.Complete && _frame - s.Frame >= 2 || _foliageCasters.Casters != Casters
             || _frame - s.Frame >= AppearRebuildFrames && foliage.RayStamp(s.Eye, _foliageCasters.Range) != s.Stamp
             || Casters && MathF.Abs(CasterAngle - _foliageCasters.Angle) > 0.15f * _foliageCasters.Angle;
         if (stale) RebuildFoliage(eye, foliage);
@@ -784,14 +794,21 @@ internal sealed unsafe class MetalGiScene : IDisposable
     #region Top level
 
     /// <summary>
+    /// Last frame in which a character or swaying grass bottom-level structure moved, so every frame-ring slot's top level rebuilds at least once
+    /// after any motion rather than reusing stale bounds on alternate slots.
+    /// </summary>
+    long _movedFrame = -1;
+
+    /// <summary>
     /// The slot's top level over this frame's instances, built again only when they differ from its last build's (or every
     /// <see cref="TopRebuildEvery"/> updates).
     /// </summary>
     void BuildTop(Slot slot)
     {
+        if ((_people?.Moved ?? false) || (_grass?.Moved ?? false)) _movedFrame = _frame;
         var bytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances));
         bool unchanged = slot.Built is { } built && built.Length == bytes.Length && bytes.SequenceEqual(built);
-        bool same = unchanged && _frame - slot.BuiltFrame < TopRebuildEvery && !(_people?.Moved ?? false) && !(_grass?.Moved ?? false);
+        bool same = unchanged && _frame - slot.BuiltFrame < TopRebuildEvery && slot.BuiltFrame >= _movedFrame;
         if (same) return;
 
         bytes.CopyTo(new Span<byte>((void*)slot.Instances.Contents, MaxInstances * InstanceBytes));
@@ -922,11 +939,15 @@ internal sealed unsafe class MetalGiScene : IDisposable
     #region Eviction
 
     /// <summary>
-    /// Drops the structures not in the scene for <see cref="KeepFrames"/> updates (after the frames in flight).
+    /// Drops the structures not in the scene for <see cref="KeepFrames"/> updates (after the frames in flight). A structure the cached foliage
+    /// block still names stays, even on frames that leave the world foliage out.
     /// </summary>
     void Evict()
     {
-        var stale = _meshes.Where(e => _frame - e.Value.LastUsed > KeepFrames).Select(e => e.Key).ToList();
+        var held = new HashSet<MetalBottomLevel>();
+        foreach (var item in _foliage) held.Add(item.Entry);
+
+        var stale = _meshes.Where(e => _frame - e.Value.LastUsed > KeepFrames && !held.Contains(e.Value)).Select(e => e.Key).ToList();
         foreach (var key in stale) Drop(key, _meshes[key]);
     }
 

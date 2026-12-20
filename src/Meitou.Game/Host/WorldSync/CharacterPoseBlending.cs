@@ -31,6 +31,14 @@ static class CharacterPoseBlending
     }
 
     /// <summary>
+    /// <paramref name="layer"/>'s clip time interpolated from its matching layer in <paramref name="before"/> by <paramref name="alpha"/> across
+    /// <paramref name="elapsed"/> game seconds, so audio and ground-splash clip cursors advance smoothly at display frame rate instead of stepping on
+    /// snapshots.
+    /// </summary>
+    internal static float InterpolatedLayerTime(CharacterSnapshot? before, in AnimationLayer layer, float alpha, float elapsed) =>
+        before is not null && MatchedBefore(before, layer, 0, out int k) ? LayerTime(before.Animations[k], layer, alpha, elapsed) : layer.Time;
+
+    /// <summary>
     /// How many layers <see cref="BlendLayers"/> draws between two ticks: the current ones and those of the last tick that are gone from this one.
     /// </summary>
     internal static int DrawnLayerCount(CharacterSnapshot? before, CharacterSnapshot c)

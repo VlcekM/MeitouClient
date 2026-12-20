@@ -666,6 +666,9 @@ msgstr "分辨率重建之后对画面做锐化。"
 msgid "DLSS preset"
 msgstr "DLSS 预设"
 
+msgid "FSR version"
+msgstr "FSR 版本"
+
 msgid "Which DLSS model runs. Default picks one per render scale; L and M ghost less than K, L at the highest cost."
 msgstr "使用哪个 DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，其中 L 开销最大。"
 
@@ -1057,8 +1060,8 @@ msgstr "阴影"
 msgid "Use soft shadows and include distant terrain."
 msgstr "使用柔和阴影，并把远处地形也纳入。"
 
-msgid "Add animated waves and shoreline surf."
-msgstr "添加动态波浪与岸边浪花。"
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "添加动态波浪与岸边浪花。WaveWorks 集成由 deseven 完成。"
 
 msgid "Render weather at an adaptive lower resolution."
 msgstr "以自适应降低的分辨率渲染天气。"
@@ -4032,9 +4035,6 @@ msgstr "纹理质量 0-4（游戏）"
 msgid "Water grid segments"
 msgstr "水面网格分段"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "水波分辨率（FFT 大小）"
-
 msgid "Reflection samples"
 msgstr "反射采样数"
 
@@ -4635,6 +4635,15 @@ msgstr "将镜头看向的点向侧面移动：大于 0 时角色站在中间偏
 msgid "Water wave resolution"
 msgstr "水波分辨率"
 
+msgid "Water wave scale multiplier"
+msgstr "水波幅度倍率"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "水波幅度 x（Meitou）"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "海面的汹涌程度：0 为静水，1 与天气一致，10 处处风暴。"
+
 msgid "Faithful cascades"
 msgstr "原版级联"
 
@@ -4813,6 +4822,9 @@ msgstr "渲染分辨率占窗口像素的比例，在预设选择的超分辨率
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，开销更大。"
 
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "使用哪个 FSR。自动：能运行 FSR 4 的 AMD 显卡用 FSR 4，否则用 FSR 3.1。"
+
 msgid "How far away characters are drawn (the game's NPC View Range)."
 msgstr "角色被绘制的距离（游戏的 NPC 视野范围）。"
 
@@ -4834,8 +4846,8 @@ msgstr "水面反射每像素的采样数：边缘更平滑，显存占用更多
 msgid "Segments of the water mesh: fewer is cheaper, far waves lose shape."
 msgstr "水面网格的分段数：越少开销越小，远处波浪会失去形状。"
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "波浪模拟的大小：越小开销越小也越粗糙。"
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "波浪模拟的精细度：128 开销更小也更粗糙，256 更精细。"
 
 msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
 msgstr "游戏的级联、Meitou 延伸到地平线的柔和级联，或光线追踪阴影（需要光线追踪）。"
@@ -7021,6 +7033,12 @@ msgstr "射击建筑内目标"
 #. machine-translated
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "炮塔和弩手不会射击位于另一座建筑内且自己看不见的人；弩手会改为靠近。原版游戏中许多建筑的墙壁只在靠近地面处挡住射击，因此外面的炮塔会持续隔墙击中室内的人。"
+
+msgid "Gates stop shots"
+msgstr "大门挡住射击"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "关闭的大门会挡住弩箭和炮塔的鱼叉，因此弩手和炮塔不会隔着大门射击；弩手会改为靠近。原版游戏中射击会穿过关闭的大门。"
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -11856,6 +11874,18 @@ msgstr "首领重生"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "独特角色死亡或被囚禁达到这么多游戏小时后会重新生成（0：从不）。"
 
+msgid "Boss guards"
+msgstr "首领护卫"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "存活的独特角色在其驻地的护卫数量乘以该倍数（1：与游戏相同）。"
+
+msgid "Boss guard respawn"
+msgstr "首领护卫重生"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "首领护卫少于定额达到这么多游戏小时后会重新生成（0：从不）。"
+
 msgid "Nest respawn"
 msgstr "巢穴重生"
 
@@ -11994,6 +12024,15 @@ msgstr "禁用玩家商店"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "关闭在其他玩家的商店柜台购物及其订单。"
 
+msgid "Hide gear for own clan only"
+msgstr "仅对本氏族隐藏装备"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "其他氏族始终能看到你的装备。两项均关闭时，只有在 PvP 区域内或双方敌对时才能看到。"
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "敌对氏族能看到这件装备。在 PvP 区域内，所有其他氏族都能看到。"
+
 msgid "Hidden gear hides for all"
 msgstr "隐藏装备对所有人隐藏"
 
@@ -12084,5 +12123,140 @@ msgstr "{1} 的游戏"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "此服务器运行的版本与你的不同。请在“版本”页面选择它的版本后再加入。"
 
+msgid "Join IP"
+msgstr "通过 IP 加入"
+
+msgid "Favorites"
+msgstr "收藏"
+
+msgid "Favorite"
+msgstr "收藏"
+
+msgid "Pin server"
+msgstr "置顶服务器"
+
+msgid "Unpin server"
+msgstr "取消置顶"
+
+msgid "Remove favorite"
+msgstr "取消收藏"
+
+msgid "Last joined"
+msgstr "上次加入"
+
+msgid "Just now"
+msgstr "刚刚"
+
+msgid "{1}m ago"
+msgstr "{1}分钟前"
+
+msgid "{1}h ago"
+msgstr "{1}小时前"
+
+msgid "{1}d ago"
+msgstr "{1}天前"
+
+msgid "{1}mo ago"
+msgstr "{1}个月前"
+
+msgid "{1}y ago"
+msgstr "{1}年前"
+
 msgid "Can't build a house on another building."
 msgstr "不能在其他建筑上建造房屋。"
+
+msgid "Only the owner of your faction can invite players."
+msgstr "只有派系所有者才能邀请玩家。"
+
+msgid "Only the owner of your faction can kick players."
+msgstr "只有派系所有者才能踢出玩家。"
+
+msgid "That player cannot be kicked from your faction."
+msgstr "无法将该玩家踢出你的派系。"
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} 已被踢出 {2}。"
+
+msgid "You were kicked from {1}."
+msgstr "你已被踢出 {1}。"
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} 带来了 {2,num} 处房产。"
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} 已将派系所有权转让给 {2}。"
+
+msgid "---Accept invitation---"
+msgstr "---接受邀请---"
+
+msgid "Joining"
+msgstr "加入"
+
+msgid "Target capacity"
+msgstr "目标容量"
+
+msgid "Target squads"
+msgstr "目标小队"
+
+msgid "Confirm join"
+msgstr "确认加入"
+
+msgid "Join this faction with the picked characters."
+msgstr "携带所选角色加入该派系。"
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "目标派系已满员；你将不带角色加入。"
+
+msgid "Make owner"
+msgstr "设为所有者"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "将派系所有权转让给该玩家，你将成为领袖。"
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "将该玩家移出你的派系，使其自建部族。"
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "加入该派系并带入你的所有角色、开币、房产与研究。"
+
+msgid "Choose which characters to bring into this faction."
+msgstr "选择要带入该派系的角色。"
+
+msgid "Withdraw your pending invitation."
+msgstr "撤回你发出的邀请。"
+
+msgid "Bar recruit respawn"
+msgstr "酒馆新兵补充"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "存活城镇中耗尽的普通酒馆新兵小队将在指定游戏小时后补充（0：从不）。"
+
+msgid "Offer to spar"
+msgstr "邀请切磋"
+
+msgid "Spar until knockout"
+msgstr "切磋至一方昏迷"
+
+msgid "{1} vs. {2}"
+msgstr "{1} 对阵 {2}"
+
+msgid "Disable sparring"
+msgstr "禁用切磋"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "禁用不同氏族成员之间的一对一切磋。"
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi 游戏文件不一致"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Kenshi 的基础文件与服务器不一致。请在 Steam 中验证游戏文件的完整性，或重新安装 Kenshi。"
+
+msgid "Importing the save: the players join the imported world."
+msgstr "正在导入存档：玩家们将加入导入后的世界。"
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "为所有玩家开启一个全新世界，保留所有玩家派系及选中的数据。未保存的进度将会丢失。"
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "将所有派系的小队移至枢纽镇附近的重置点。适用于小队卡住或模组修改了地形的情况。"

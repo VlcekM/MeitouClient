@@ -71,6 +71,60 @@ DLSS 310 Preset K): passing Meitou's arithmetic-mean HDR exposure (`0.55 / adapt
 made Preset K/J accumulate static 1-pixel white dots over 15–60 s (lower scales worsened it monotonically), while DLSS auto-exposure stayed clean
 over 60 s.
 
+## FSR 4
+
+The FSR upscaler (`--upscaler fsr`) runs FSR 4 or FSR 3.1 by `UpscaleOptions.FsrVersion`: the Display page's "FSR version" (under
+Anti-aliasing/upscaling, shown only while that is FSR; Auto, FSR 4 or FSR 3.1, `UpscaleOptions.FsrVersions`; FSR 3.1 by default; Vulkan only),
+applied at once. It is carried in each frame's `UpscaleInputs` as the DLSS preset is and read by `Upscalers/FsrSelector.cs`, which makes
+the other one when it changes. Auto is FSR 4 on an AMD GPU whose device has the features of FSR 4's FP8 network or of every INT8 network
+enabled (`VulkanDevice.HasFsr4Fp8Features`, `HasFsr4Int8Features`), else FSR 3.1; other vendors' GPUs get FSR 3.1 under Auto. An FSR 4
+that cannot be had or fails (neither network's features enabled, library missing, no `4.` provider listed for the device, the context not made,
+a failed dispatch) gives FSR 3.1 in the same frame, logged as `upscaler  FSR 4 is not available (<reason>); using FSR 3.1`; without the
+features the library is not loaded. The FSR 4 is freed at the next dispatch, as a failed dispatch may have left its commands in the frame.
+FSR 3.1 failing gives TAA, and FSR is not tried again until another FSR version is chosen (the chain remembers a failure by the version chosen
+then, `PostProcess.UnavailableKey`). FSR is Vulkan only: the Metal chain runs MetalFX and never reads the choice (Metal: nothing to implement).
+**Verified** (`FsrVersionTests`): the Auto rule, the pick of the newest `4.` provider, the version kept by an options copy.
+**Observed** (2026-12-18, RX 9070 XT, RADV Mesa 26.3.2, Linux): Auto ran FSR 4 on the FP8 network, FSR 3.1 ran when chosen, a render scale
+change made the context again, and without FSR 4's library FSR 4 fell back to FSR 3.1 and without either library to TAA.
+**Observed** (2026-12-18, the same GPU and driver, the win-x64 build under Wine 11.23 with AMD's SDK 2.4.0 DLLs): FSR 4 4.1.2 ran on the
+RX 9070 XT; on an RDNA 2 integrated Radeon the loader listed no FSR 4, and Auto, like FSR 4 chosen, fell back to FSR 3.1. Under FSR 4, thin
+alpha-tested leaves in front of a dark background shimmer in a still frame, under AMD's DLL as under the Linux library; native, TAA and
+FSR 3.1 do not.
+
+- **Library:** none is shipped; the player supplies it. FSR SDK 2.4.0's API (`ffxCreateContext`, `ffxDestroyContext`, `ffxDispatch`,
+  `ffxQuery`, `ffxConfigure`). Windows: AMD's signed `amd_fidelityfx_loader_vk.dll`, which loads `amd_fidelityfx_upscaler_vk.dll` from the
+  executable's folder when one is there, else from its own; Linux: a library with the same API named `libamd_fidelityfx_upscaler_vk.so` (the
+  Linux observations here used fsr4up-vk, which names its provider `4.1.2 (fsr4up-vk)`). Looked for as FSR 3.1's (`MEITOU_FFX_PATH`, then the
+  executable's folder; `FfxApi.Candidates`): a file value is the library its name says (FSR 4's by its name, any other FSR 3.1's) and the other
+  one is looked for beside it, then in the executable's folder, so neither is loaded as the other. **Observed** (2026-12-18, RX 9070 XT, RADV
+  Mesa 26.3.2 on Linux and Wine 11.23, by the libraries the process mapped): every lookup case loaded what the rule names; under Wine the
+  loader took the upscaler DLL from the executable's folder over the one beside it. **Verified** (import tables of the SDK 2.4.0 and 1.1.4
+  DLLs): AMD's FSR 3.1 DLL and both FSR 4 DLLs import the Visual C++ 2015-2022 runtime and the UCRT, as the bundled `glfw3.dll` does; FSR 4's
+  add only `VERSION.dll`, part of Windows.
+- **Create chain** (`Upscalers/FfxUpscaleContext.cs`): `ffxCreateContextDescUpscale` (`0x00010000`) → the Vulkan backend `0x01000003`
+  (a `VkDeviceContext`; SDK 1.1.4's `0x3` is deprecated) → `ffxCreateContextDescUpscaleVersion` (`0x0001000b`, `FFX_UPSCALER_VERSION` =
+  4.1.2, required by AMD's loader since SDK 2.1) → `ffxOverrideVersion` (`5`) with the id of the newest provider whose name starts with `4.`
+  that GET_VERSIONS (`4`, given the device) lists (4.1.2: `0xf5a5ca1e01001002`). AMD's loader lists 4.1.2, 3.1.6 and 2.3.4, 4.1.2 only on a
+  device that can run it (**Observed** under Wine, above). Flags (HDR, auto exposure), the dispatch descriptor (the same as SDK 1.1.4's) and the
+  input conventions are FSR 3.1's; **Verified** (`FfxApiLayoutTests`): every descriptor's size and field offsets against the SDK 2.4.0 and
+  1.1.4 headers. The name in the log and the overlay is GET_PROVIDER_VERSION's (`6`) with the render size.
+- **Device:** the networks' shaders need their features enabled on the device, not only supported (a pipeline otherwise fails and create
+  returns `3`). FP8 (RDNA 4): `VK_KHR_cooperative_matrix`, `VK_EXT_shader_float8` (`shaderFloat8`, `shaderFloat8CooperativeMatrix`),
+  `shaderInt8`, `shaderInt16`, `shaderFloat16`, `storageBuffer16BitAccess`, `vulkanMemoryModel`, variable pointers, format-less and extended
+  storage images, 32-wide compute subgroups; auto exposure adds compute shader derivatives (`computeDerivativeGroupLinear`). INT8 (the library
+  picks `FSR4-i8`, `FSR4-i8-2` or `FSR4L-i8`, so `HasFsr4Int8Features` asks for what each needs): `shaderIntegerDotProduct`, `shaderFloat16`,
+  format-less and extended storage images, 32-wide compute subgroups; `FSR4-i8` adds `shaderInt8`; `FSR4-i8` and `FSR4L-i8` need compute shader
+  derivatives for their prepass, `FSR4-i8-2` for auto exposure only. **Verified** (the SPIR-V capabilities of each network's shaders as
+  fsr4up-vk's build at commit `bef0104` reads them). Only on an AMD GPU with the FSR 4 library there at start (`FfxApi.Fsr4LibraryThere`; one added later runs after a restart) does `VulkanDevice` turn these on where supported
+  (`Gpu/Core/UpscalerFeatures.cs` for the three extensions); on any other its device gets exactly the extensions and features it would get
+  without FSR 4, and both flags are false. **Observed** (2026-12-18, Mesa 26.3.2's lavapipe, a software device that offers these features):
+  `vkCreateDevice` got the extensions and feature values of a master build, and FSR 4 chosen fell back without its library loaded.
+  **Observed** (2026-12-18, RADV Mesa 26.3.2, Linux): on an RDNA 2 integrated Radeon (no FP8) Auto ran FSR 4 on `FSR4-i8`; on the RX 9070 XT
+  each INT8 network ran when the library was made to pick it, and FP8 otherwise.
+- **Lifetime:** `ffxDestroyContext` does not wait for the GPU: the context is destroyed after the device is idle, as FSR 3.1's. A context is
+  single-threaded; it is made again when the render or display size changes.
+- **Frame generation** stays on SDK 1.1.4's library; it takes the chain's own depth and motion, not the upscaler's (`PostProcess.PrepareFrameGen`).
+
 ## Frame generation
 
 The `FrameGeneration` setting (off by default) picks whose by `FrameGenerationVendor` (FSR 3 by default, or DLSS: "DLSS frame
@@ -334,7 +388,9 @@ it, times pi; the sky's irradiance from above times the environment factor; the 
 light and the noon's (`SkyRenderer.NoonLight`: the sun's light at the zenith, the noon environment factor with the ambient slider) times the
 ambient map as the ground takes it, at most twice the noon's. Such a burst is no fire (its own reactive coverage, its size by the sprites'
 rule). **Observed** (the same scene, open ground, paired runs): at 12:00 the kicks unchanged to the eye, at 23:00 a faint puff the colour of the
-ground's light.
+ground's light. A mod's translucent burst (`EffectUnit.Translucent`, the anchor's `LitTranslucent()`; mod-only, the game's
+bursts never set it) keeps at least 0.6 of the sun through its shadows (`uDustLight.w`) and takes the light's luminance, not its hue: a shadow under spray
+thrown off a body turned it near black, and a low or dusty sun's hue made it look like sand beside the water's white foam. **Observed** in the game with a mod's spray beside a floating body.
 
 Fog shading rate (`FogShadingRate`): build tile rates from completed scene depth/fog; frame N's
 R8_UINT rate image drives frame N+1 opaque scene shading. Requires device fragment-shading-rate

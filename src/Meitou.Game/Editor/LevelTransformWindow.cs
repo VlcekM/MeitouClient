@@ -172,7 +172,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// </summary>
     static string Text(string name, string position, string align) => $"""
         <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="{position}" name="{name}">
-          <Property key="TextAlign" value="{align}"/><Property key="TextColour" value="0.894737 0.860072 0.811019"/>
+          <Property key="TextAlign" value="{align}"/><Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
         </Widget>
         """;
 
@@ -541,7 +541,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     {
         if (_preview is not { } to || _shown?.BuildingId is not { } record) return;
 
-        draws.Add(new(host.Parts(record), BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
+        draws.Add(new(host.PartsAt(record, to.Position), BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
     }
 
     #endregion

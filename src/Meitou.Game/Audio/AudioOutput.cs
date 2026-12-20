@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Meitou.Audio;
 using Silk.NET.OpenAL;
 
 namespace Meitou.Game.Audio;
@@ -104,6 +105,7 @@ public sealed unsafe class AudioOutput : IDisposable
         error = null;
         try
         {
+            OpenAlBackend.Preload();
             var alc = ALContext.GetApi(soft: true);
             var al = AL.GetApi(soft: true);
             var device = alc.OpenDevice("");

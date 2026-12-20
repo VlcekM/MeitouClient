@@ -86,7 +86,10 @@
                         <Path Data="M0,0 L0,18 L15,9 Z" Width="14" Height="16" Stretch="Uniform" VerticalAlignment="Center" />
                         <StackPanel VerticalAlignment="Center">
                           <TextBlock Text="Continue" FontSize="19" LineHeight="22" />
-                          <TextBlock x:Name="ContinueSaveText" Classes="sub" FontSize="11" LineHeight="13" MaxWidth="176" TextTrimming="CharacterEllipsis" />
+                          <Grid Width="184" ColumnDefinitions="*,Auto">
+                            <TextBlock x:Name="ContinueSaveText" Classes="sub" FontSize="11" LineHeight="13" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="ContinuePlayers" Grid.Column="1" Classes="sub" FontSize="11" LineHeight="13" Margin="4,0,0,0" />
+                          </Grid>
                         </StackPanel>
                       </StackPanel>
                     </Button>

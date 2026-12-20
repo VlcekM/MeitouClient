@@ -844,11 +844,16 @@ rock) makes output only while someone operates it.
 
 **Recipes** (**Observed**, loader `FUN_14029e7b0`). Each `consumes` entry k (item, v0, v1) is an input: section `in<k + 1>`
 (**Verified**, [section names](../formats/save.md#folder-and-state-mapping)) of the building's inventory limited to v0, a level float (starts 0) and a rate v1/100. Each cycle the inputs lose
-`amount x rate` from their level, refilled by taking one item of the section (+1 level each, slot 180). The ratio is
-**Verified** (decompile: the loader's scale is the float 0.01 at `141682ad8`, slot 180 of `ProductionBuilding` `FUN_1400f6dd0` returns 1.0 and only
-the furnace and generators override it, `FUN_14029a370` draws, and the loader reads no `ingredients`; base data with `rebirth.mod`, #2081): one input
-item makes 100/v1 outputs, so the Leather Tanning Bench (`leather fab`, Animal Skin v1 50) gives 2 Leather a skin and the Grain Silo (Wheatstraw
-v1 100) 1 Strawflour a straw. Meitou ran both through a worker's operate order on that data with the same result. The `produces`
+`amount x rate` from their level, refilled by taking one item of the section (+1 level each, slot 180). The rate is then replaced
+(**Verified**, decompile: after making the output section the loader calls slot 182, `ProductionBuilding`'s `FUN_1402a3c90`, with the first
+`produces` item): when that item has `ingredients` and the functionality's `overrides ingredients` is false, every input's rate becomes 0 and each
+ingredient (item, v0) sets the input holding its item, matched by item, to v0/100; otherwise the `consumes` v1/100 stays. The scale is the float
+0.01 at `141682ad8`; slot 180 (`FUN_1400f6dd0`) returns 1.0 except for the furnace and generators; `FUN_14029a370` draws. So an output costs
+`rate` items of each input. Base data with `rebirth.mod` (#2081, #3017): Iron Refinery (`Iron plates`, Raw Iron v1 200; Iron Plates
+ingredients Raw Iron 100) takes 1 Raw Iron a plate, the Leather Tanning Bench (`leather fab`; Leather ingredients Animal Skin 50) half a skin a
+Leather, the Grain Silo (`grain silo`; Strawflour ingredients Wheatstraw 1000) 10 Wheatstraw a Strawflour. The four functionalities with
+`overrides ingredients` (`Textiles cotton`, `hemp to fuel`, `veg to fuel`, `wheat to fuel`) consume an item their output's ingredients do not
+list, and keep `consumes`. Meitou: `MachineData.DrawIngredients`. The `produces`
 first entry is the output: section `out` of the item's footprint, capacity v0 items, a progress float. `vfunc_185`
 clamps amount to what the inputs hold and to `capacity - held - progress`; nothing left: status 1 (output full) or 0.
 Else status 2, inputs drawn, progress += amount; each time progress >= 0.999 one output item is added and progress is 0

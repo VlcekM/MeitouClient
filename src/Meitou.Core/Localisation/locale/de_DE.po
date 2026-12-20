@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "Fügt dem Nachtdunst Nachthimmelsleuchten hinzu."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "Fügt animierte Wellen und Brandung an der Küste hinzu."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "Fügt animierte Wellen und Brandung an der Küste hinzu. WaveWorks-Integration von deseven."
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "Fügt Kontaktschattierung an nahen Flächen und in Falten hinzu."
@@ -875,6 +875,9 @@ msgstr "Zwischen GPU-, CPU- und verborgenen Profiler-Ansichten wechseln."
 
 msgid "DLSS preset"
 msgstr "DLSS-Voreinstellung"
+
+msgid "FSR version"
+msgstr "FSR-Version"
 
 msgid "Damage floaters"
 msgstr "Schadenszahlen"
@@ -3189,8 +3192,8 @@ msgstr "Simulation"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "Größe der ab jetzt erzeugten Trupps: Stadtbewohner, umherziehende Trupps und Überfälle (im Spiel: 1). Beeinflusst die Leistung."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "Größe der Wellensimulation: kleiner ist günstiger und gröber."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "Detail der Wellensimulation: 128 ist günstiger und gröber, 256 feiner."
 
 msgid "Skin"
 msgstr "Haut"
@@ -3443,6 +3446,9 @@ msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrec
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Das DLSS-Modell. Standard wählt nach Renderskalierung; L und M ziehen weniger Schlieren als K und kosten mehr."
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "Welches FSR läuft. Auto wählt FSR 4 auf AMD-Grafikkarten, die es ausführen, sonst FSR 3.1."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Die FEEDBACK-Schaltfläche oben rechts während des Spiels. Aus erscheint sie weiterhin auf dem Titelbildschirm und im Esc-Menü."
@@ -3955,8 +3961,14 @@ msgstr "Sichtweite unter Wasser (Meitou, Spiel 4000)"
 msgid "Water wave resolution"
 msgstr "Auflösung der Wasserwellen"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Auflösung der Wasserwellen (FFT-Größe)"
+msgid "Water wave scale multiplier"
+msgstr "Multiplikator der Wellenstärke"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "Wellenstärke x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "Wie rau die See ist: 0 ruhiges Wasser, 1 wie das Wetter sie macht, 10 überall Sturm."
 
 msgid "Weak punch reach"
 msgstr "Reichweite schwacher Schläge"
@@ -6191,6 +6203,12 @@ msgstr "Schüsse in Gebäude"
 #. machine-translated
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Geschütztürme und Armbrustschützen schießen nicht auf jemanden in einem anderen Gebäude, den sie nicht sehen können; ein Armbrustschütze geht stattdessen näher heran. Im Spiel halten die Wände vieler Gebäude Schüsse nur in Bodennähe auf, sodass Geschütztürme draußen Personen drinnen weiterhin durch die Wände treffen."
+
+msgid "Gates stop shots"
+msgstr "Tore halten Schüsse auf"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Ein geschlossenes Tor hält Armbrustbolzen und die Harpunen von Geschütztürmen auf, daher schießen Armbrustschützen und Geschütztürme nicht hindurch; ein Armbrustschütze geht stattdessen näher heran. Im Spiel gehen Schüsse durch geschlossene Tore hindurch."
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -11047,6 +11065,18 @@ msgstr "Bosse kehren zurück"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Ein einzigartiger Charakter, der so viele Spielstunden tot oder gefangen ist, wird neu erschaffen (0: nie)."
 
+msgid "Boss guards"
+msgstr "Boss-Wachen"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Die Wachen eines lebenden einzigartigen Charakters an seinem Wohnort werden um diesen Faktor zahlreicher (1: wie im Spiel)."
+
+msgid "Boss guard respawn"
+msgstr "Rückkehr der Boss-Wachen"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Boss-Wachen, die so viele Spielstunden unter ihrer Zahl liegen, werden neu erschaffen (0: nie)."
+
 msgid "Nest respawn"
 msgstr "Nester kehren zurück"
 
@@ -11185,6 +11215,15 @@ msgstr "Keine Spielerläden"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "Schaltet das Kaufen an den Ladentheken anderer Spieler und deren Bestellungen aus."
 
+msgid "Hide gear for own clan only"
+msgstr "Ausrüstung nur für eigenen Clan ausblenden"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Andere Clans sehen deine Ausrüstung immer. Sind beide Optionen aus, sehen sie sie in PvP-Zonen oder bei Feindschaft."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "Feindliche Clans sehen diese Ausrüstung. In PvP-Zonen sehen sie alle anderen Clans."
+
 msgid "Hidden gear hides for all"
 msgstr "Verborgene Ausrüstung für alle verborgen"
 
@@ -11275,5 +11314,140 @@ msgstr "Spiel von {1}"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Dieser Server läuft mit einer anderen Version als deiner. Wähle seine Version auf der Seite Versionen, um beizutreten."
 
+msgid "Join IP"
+msgstr "IP beitreten"
+
+msgid "Favorites"
+msgstr "Favoriten"
+
+msgid "Favorite"
+msgstr "Favorit"
+
+msgid "Pin server"
+msgstr "Server anheften"
+
+msgid "Unpin server"
+msgstr "Server lösen"
+
+msgid "Remove favorite"
+msgstr "Favorit entfernen"
+
+msgid "Last joined"
+msgstr "Zuletzt beigetreten"
+
+msgid "Just now"
+msgstr "Gerade eben"
+
+msgid "{1}m ago"
+msgstr "vor {1} Min."
+
+msgid "{1}h ago"
+msgstr "vor {1} Std."
+
+msgid "{1}d ago"
+msgstr "vor {1} T."
+
+msgid "{1}mo ago"
+msgstr "vor {1} Mon."
+
+msgid "{1}y ago"
+msgstr "vor {1} J."
+
 msgid "Can't build a house on another building."
 msgstr "Ein Haus kann nicht auf einem anderen Gebäude gebaut werden."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "Nur der Besitzer deiner Fraktion kann Spieler einladen."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "Nur der Besitzer deiner Fraktion kann Spieler hinauswerfen."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "Dieser Spieler kann nicht aus deiner Fraktion geworfen werden."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} wurde aus {2} geworfen."
+
+msgid "You were kicked from {1}."
+msgstr "Du wurdest aus {1} geworfen."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} brachte {2,num} Besitztümer mit."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} hat den Fraktionsbesitz an {2} übertragen."
+
+msgid "---Accept invitation---"
+msgstr "---Einladung annehmen---"
+
+msgid "Joining"
+msgstr "Beitritt"
+
+msgid "Target capacity"
+msgstr "Zielkapazität"
+
+msgid "Target squads"
+msgstr "Zieltrupps"
+
+msgid "Confirm join"
+msgstr "Beitritt bestätigen"
+
+msgid "Join this faction with the picked characters."
+msgstr "Dieser Fraktion mit den gewählten Charakteren beitreten."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "Die Zielfraktion hat keinen Platz; du trittst ohne Charaktere bei."
+
+msgid "Make owner"
+msgstr "Zum Besitzer machen"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "Fraktionsbesitz an diesen Spieler übertragen; du wirst Anführer."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "Diesen Spieler aus deiner Fraktion in einen eigenen Clan entfernen."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "Dieser Fraktion beitreten und alle Charaktere, Cats, Besitztümer und Forschung mitnehmen."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "Wähle, welche Charaktere du in diese Fraktion mitnimmst."
+
+msgid "Withdraw your pending invitation."
+msgstr "Deine ausstehende Einladung zurückziehen."
+
+msgid "Bar recruit respawn"
+msgstr "Bar-Rekruten-Nachschub"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "Ausgedünnte allgemeine Bar-Rekrutentrupps in lebenden Städten werden nach so vielen Spielstunden aufgefüllt (0: nie)."
+
+msgid "Offer to spar"
+msgstr "Zum Sparring einladen"
+
+msgid "Spar until knockout"
+msgstr "Sparring bis zum K. o."
+
+msgid "{1} vs. {2}"
+msgstr "{1} gegen {2}"
+
+msgid "Disable sparring"
+msgstr "Sparring deaktivieren"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "Sparring zwischen zwei Mitgliedern verschiedener Clans deaktivieren."
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi-Spieldateien weichen ab"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Die Grunddateien von Kenshi weichen von denen des Servers ab. Überprüfe die Spieldateien in Steam oder installiere Kenshi neu."
+
+msgid "Importing the save: the players join the imported world."
+msgstr "Spielstand wird importiert: Die Spieler treten der importierten Welt bei."
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "Startet eine neue Welt für alle Spieler und behält alle Spielerfraktionen sowie die gewählten Daten. Ungespeicherter Fortschritt geht verloren."
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "Versetzt die Trupps jeder Fraktion zum Rücksetzpunkt nahe dem Hub. Hilfreich bei feststeckenden Trupps oder Terrain-Mods."

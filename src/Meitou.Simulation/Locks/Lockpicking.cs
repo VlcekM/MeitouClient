@@ -295,22 +295,15 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     }
 
     /// <summary>
-    /// The pending crime of every update (<b>Verified</b>, <c>FUN_140359160</c>, <c>FUN_140359d90</c>): a cage holding a character resolves the
-    /// task's target to that character, so it books code 7 against the captive's slave owner faction (a captive that is no slave books nothing, as
-    /// <see cref="CrimeSystem.SetPending"/> refuses a faction that does not exist; the original books it against a null faction, <b>Unknown</b>); a
-    /// self-pick is the same case. Any other fixture owned by another faction is Burglary (2) against its owner.
+    /// The pending crime of every update (<c>FUN_140359160</c>): a fixture owned by another faction is Burglary (2) against its owner, a cage or
+    /// pole holding a prisoner too. The task's target is the fixture, not its captive: the code 7 branch is taken only for a target that resolves
+    /// to a character (<c>FUN_140798090</c>), which no fixture does (<b>Verified</b>, #2943: in the original, Pick Lock from a Shek police
+    /// prisoner pole's menu, with a jailed non-slave on it, set Burglary against Shek Kingdom on the picker).
     /// </summary>
     static void Crime(World world, int picker, CharacterCold c, Fixture target, CrimeSystem? crimes)
     {
-        if (crimes is null) return;
-        var table = world.Characters;
-        bool captive = target.Kind == FixtureKind.Cage && !FixtureRegistry.IsFree(table, target);
-        if (captive)
-        {
-            if (table.TryResolveNext(target.Occupant, out int o) && table.Cold(o) is { SlaveOwner: >= 0 } oc)
-                crimes.SetPending(world, picker, CrimeCode.Terrorism, oc.SlaveOwner, target.Occupant, CrimeSystem.MinTimer);
-        }
-        else if (target.Owner >= 0 && target.Owner != c.Faction)
-            crimes.SetPending(world, picker, CrimeCode.Burglary, target.Owner, CharacterId.None, CrimeSystem.MinTimer);
+        if (crimes is null || target.Owner < 0 || target.Owner == c.Faction) return;
+
+        crimes.SetPending(world, picker, CrimeCode.Burglary, target.Owner, CharacterId.None, CrimeSystem.MinTimer);
     }
 }

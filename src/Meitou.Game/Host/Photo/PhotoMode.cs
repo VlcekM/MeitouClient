@@ -742,9 +742,7 @@ sealed class PhotoMode
     /// </summary>
     public bool KeyDown(Key key, bool escape = false, KeyModifiers held = KeyModifiers.None)
     {
-        var bindings = _host.Session.Bindings;
-        bool toggle = bindings.Matches(InputAction.TogglePhotoMode, key, held);
-        if (!Active) return toggle && Enter();
+        if (!Active) return BoundDown(key, held);
 
         if (Naming is not null)
         {
@@ -764,15 +762,59 @@ sealed class PhotoMode
             return true;
         }
 
-        if (toggle || escape) Leave();
-        else if (bindings.Matches(InputAction.ToggleInterface, key, held)) PanelShown = !PanelShown;
-        else if (key == Key.Enter || bindings.Matches(InputAction.Screenshot, key, held)) TakePicture();
+        if (escape) Leave();
+        else if (BoundDown(key, held)) { }
+        else if (key == Key.Enter) TakePicture();
         else if (key is Key.PageUp or Key.PageDown) StepLens(key == Key.PageUp ? -2.5f : 2.5f);
         else if (key == Key.V) _host.Session.Camera.Free.Roll = 0;
         else if (key is Key.Tab or Key.H) PanelShown = !PanelShown;
         else if (key == Key.G) Grid = (PhotoGrid)(((int)Grid + 1) % 5);
-        else if (bindings.Matches(InputAction.Pause, key, held)) SetLive(Running ? 0 : 1);
+        else if (PauseDown(key, held)) { }
         else if (FliesCamera(key)) _host.Session.Input.SetKey(key, true);
+        return true;
+    }
+
+    /// <summary>
+    /// A mouse button bound to one of photo mode's actions (docs/game/ui-input.md, Mouse buttons): the photo mode key starts or leaves it; while it
+    /// is on the interface key hides the panel, the screenshot key takes the picture and the pause key pauses or runs the world, as their keys do
+    /// (<see cref="KeyDown"/>). Not while a preset's name, a typed entry or the pose list has the keys. False when the button is none of them.
+    /// </summary>
+    public bool ButtonDown(Binding button, KeyModifiers held)
+    {
+        if (Active && (Naming is not null || Typing is not null || Poses.ListOpen)) return false;
+
+        return BoundDown(button, held) || (Active && PauseDown(button, held));
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/> bound to the photo mode key starts or leaves the mode; while it is on, bound to the interface key it hides the
+    /// panel, to the screenshot key it takes the picture. False when it is none of them.
+    /// </summary>
+    bool BoundDown(Binding binding, KeyModifiers held)
+    {
+        var bindings = _host.Session.Bindings;
+        if (bindings.Matches(InputAction.TogglePhotoMode, binding, held))
+        {
+            if (!Active) return Enter();
+            Leave();
+            return true;
+        }
+        if (!Active) return false;
+
+        if (bindings.Matches(InputAction.ToggleInterface, binding, held)) PanelShown = !PanelShown;
+        else if (bindings.Matches(InputAction.Screenshot, binding, held)) TakePicture();
+        else return false;
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/> bound to the pause key pauses the world, or runs it again. False when it is not.
+    /// </summary>
+    bool PauseDown(Binding binding, KeyModifiers held)
+    {
+        if (!_host.Session.Bindings.Matches(InputAction.Pause, binding, held)) return false;
+
+        SetLive(Running ? 0 : 1);
         return true;
     }
 

@@ -998,7 +998,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 SkinShading = host.WorldOptions.SkinShading, SkinRaces = host.Config.SkinRaces, EnhancedIcons = host.WorldOptions.MeitouIcons,
                 PoseClock = () => host.RealTime.Elapsed.TotalSeconds,
                 PoseModifiers = host.Modding?.Mods?.PoseModifiers,
-                MotionClock = () => host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds,
+                SoakClock = () => host.Session.ShownGameSeconds,
+                MotionClock = () => host.Session.ShownGameSeconds + (host.Photo?.MotionSeconds ?? 0),
             };
             _worldGpu.Characters = _characters;
             Console.WriteLine("metal     characters ready (population draw list)");
@@ -1181,11 +1182,45 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     bool PhotoKey(SilkKey key, bool ctrl)
     {
-        if (_photo is null || _hud is null || _hud.UiEditing || host.GameOptions.NoPopulation) return false;
+        if (_photo is null || !PhotoHears()) return false;
         if (ModalKeyOf(key) is not { } mapped) return _photo.Active;
-        if (!_photo.Active && (host.Sandbox.IsSandbox || _hud.ModalOpen)) return false;
+        if (!PhotoCanTake()) return false;
 
         return _photo.KeyDown(mapped, key == SilkKey.Escape, InputBindings.Modifiers(ctrl, _shiftDown, Alt()));
+    }
+
+    /// <summary>
+    /// Photo mode hears keys and buttons: there is an interface, no text field has the keyboard and the run has a world (the Vulkan host's rule,
+    /// over this host's own state).
+    /// </summary>
+    bool PhotoHears() => _hud is { UiEditing: false } && !host.GameOptions.NoPopulation;
+
+    /// <summary>
+    /// Photo mode may take a key or button: it is on, or it may start (not in the terrain sandbox, no window open over the game).
+    /// </summary>
+    bool PhotoCanTake() => _photo is { Active: true } || (!host.Sandbox.IsSandbox && _hud is { ModalOpen: false });
+
+    /// <summary>
+    /// A mouse button bound to one of the host's key-down actions, as the original sends every button through its key bindings (docs/game/ui-input.md,
+    /// Mouse buttons): the debug menu, photo mode's (while it is on, it takes the interface key), the interface and the settings keys, before the
+    /// interface or photo mode sees the press. Never the Select or Command button, nor while the console, the settings or the animation list has
+    /// the keys (true: taken).
+    /// </summary>
+    bool HostButton(EngineButton button)
+    {
+        if (_hud is null || host.Input.ClickButton(button) || host.DevConsoleHost.ConsoleOpen || _settings?.Modal == true) return false;
+        if (host.Sandbox.SandboxPicker is { Open: true }) return false;
+
+        var held = InputBindings.Modifiers(Ctrl(), _shiftDown, Alt());
+        if (host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, button, held))
+        {
+            host.DebugMenu.ToggleMenu();
+            return true;
+        }
+        if (_photo is not null && PhotoHears() && PhotoCanTake() && _photo.ButtonDown(button, held)) return true;
+        if (_photo is { Active: true }) return false;
+
+        return (!_hud.UiEditing && host.Input.ToggleInterface(button, held)) || SettingsBinding(button, held);
     }
 
     /// <summary>
@@ -1346,7 +1381,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         hud.Picking.InteriorFaceHit = (origin, direction, distance) => _objects?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         hud.Picking.HasRooms = key => _objects?.InteriorFor(key) is not null;
         hud.Picking.SurfaceBelow = host.Interiors.SurfaceBelow;
-        hud.Picking.ClosedBuildingHit = (origin, direction, distance, drawn) => _objects?.ClosedBuildingHit(origin, direction, distance, drawn);
+        hud.Picking.ClosedBuildingHit = (origin, direction, distance, drawn, ownInside) =>
+            _objects?.ClosedBuildingHit(origin, direction, distance, drawn, ownInside);
         hud.StealthView.HiddenInWorld = host.Interiors.HiddenIndoors.Contains;
         hud.StealthView.InClosedBuilding = host.Interiors.InClosedHull;
         hud.StealthView.DrawnHead = id => _characters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
@@ -1779,10 +1815,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The water reflection, the Meitou water clarity and its contact foam.
+    /// The Faithful / Meitou water switch, the water reflection, the Meitou water clarity and its contact foam.
     /// </summary>
     void AddWaterSettings(List<Slider> sliders, List<Toggle> toggles)
     {
+        if (_water is not null) toggles.Add(SwitchToggle("water"));
         toggles.Add(SwitchToggle("contactfoam"));
         toggles.Add(SwitchToggle("watershadows"));
         toggles.Add(SwitchToggle("waterpbr"));
@@ -1801,8 +1838,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 v => reflection.Range = v, "0.00", Logarithmic: true));
             sliders.Add(WorldFrame.ReflectionSamples(reflection, host.WorldOptions));
         }
-        // Water: the Meitou clarity controls only mean something on the Meitou surface; the faithful surface keeps them hidden.
-        if (_water is { Meitou: true })
+        // Water: the Meitou clarity controls only mean something on the Meitou surface; the menu hides them while the water is Faithful.
+        if (_water is not null)
         {
             sliders.Add(new Slider(WorldFrame.WaterClaritySlider, 0.25f, 8, () => _water.Clarity,
                 v => _water.Clarity = v, "0.00", Logarithmic: true));
@@ -1810,6 +1847,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 v => _water.FarClarity = v, "0.00", Text: v => v <= 0 ? "0 (true slant)" : v.ToString("0.00", CultureInfo.InvariantCulture)));
             sliders.Add(new Slider(WorldFrame.WaterClearDistanceSlider, 1000, 100000,
                 () => _water.ClearDistance, v => _water.ClearDistance = MathF.Round(v / 100) * 100, "0", Logarithmic: true));
+            sliders.Add(WorldFrame.WaveScale());
             WorldFrame.AddWaterSizeSliders(sliders, host.WorldOptions);
         }
     }
@@ -2048,7 +2086,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (ViewKey(key)) return;
         if (CameraCodeKey(keyboard, key, ctrl)) return;
-        if (TourKey(key)) return;
+        if (host.Input.CameraKeyAllowed(key) && TourKey(key)) return;
         if (KeyMap.Map(key) is not { } mapped) return;
         // The interface's keys come first (I/C, M/T/Y, Esc, B), as in the Vulkan host; what it does not take reaches
         // the session (WASD, Q/E, Space, F2..F4, PageUp/PageDown, the camera bindings).
@@ -2108,8 +2146,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (_hud is not null && DebugToggle(key))
         {
-            host.DebugMenu.DebugMenuOpen = !host.DebugMenu.DebugMenuOpen;
-            host.DebugMenu.DebugParts = null;
+            host.DebugMenu.ToggleMenu();
             return true;
         }
         // The debug menu takes every key while its selection takes typed text, else only the navigation and activation keys; the rest are the game's.
@@ -2128,13 +2165,18 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _settings.Toggle();
             return true;
         }
-        if (_settings is not null && KeyMap.Map(key) is { } settingsToggle &&
-            host.Session.Bindings.Matches(InputAction.ToggleSettings, settingsToggle, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())))
-        {
-            _settings.Toggle();
-            return true;
-        }
-        return false;
+        return KeyMap.Map(key) is { } settingsToggle && SettingsBinding(settingsToggle, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt()));
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/> pressed with <paramref name="held"/> is the settings key: opens or closes the settings dialog (true: taken).
+    /// </summary>
+    bool SettingsBinding(Binding binding, KeyModifiers held)
+    {
+        if (_settings is null || !host.Session.Bindings.Matches(InputAction.ToggleSettings, binding, held)) return false;
+
+        _settings.Toggle();
+        return true;
     }
 
     /// <summary>
@@ -2173,14 +2215,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
 
         // toggle_bar (F7, rebindable) hides the game's interface, except while a field of it is being edited.
-        if (_hud is { UiEditing: false } && KeyMap.Map(key) is { } hideKey
-            && host.Session.Bindings.Matches(InputAction.ToggleInterface, hideKey, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())))
-        {
-            host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
-            Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
-            return true;
-        }
-        return false;
+        return _hud is { UiEditing: false } && KeyMap.Map(key) is { } hideKey
+            && host.Input.ToggleInterface(hideKey, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt()));
     }
 
     /// <summary>
@@ -2279,6 +2315,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         host.Session.Input.SetPointer(mapped, true);
         if (_settings?.MouseDown(at, mapped) == true) return;
         if (_settings?.Contains(at) == true) return;
+        if (HostButton(mapped)) return;
 
         if (_photo is { Active: true } photo)
         {
@@ -3478,7 +3515,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void PrepareTitleEffects()
     {
-        host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
+        host.Gpu.GameHours = host.Session.ShownHoursSinceStart;
         host.BloodDecals.UpdateBlood();
         host.Trails.UpdateTrails();
         host.Wakes.UpdateWakes();

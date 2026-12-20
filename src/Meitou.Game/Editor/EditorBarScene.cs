@@ -101,7 +101,7 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         try
         {
             WorldFrame.Draw(host.Gpu, host.Scene, host.Camera, host.Render, width, height, EditorBarHour,
-                (float)(host.Session.Clock.GameSeconds / 600 % 1e4), host.WorldOptions.FogDistance);
+                host.FrameRunner.ShownGameTime(), host.WorldOptions.FogDistance);
         }
         finally
         {

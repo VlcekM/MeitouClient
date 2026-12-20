@@ -3,6 +3,7 @@
     <Project Path="analyzers/Meitou.Analyzers/Meitou.Analyzers.csproj" />
   </Folder>
   <Folder Name="/launcher/">
+    <Project Path="launcher/Meitou.ServerHello/Meitou.ServerHello.csproj" />
     <Project Path="launcher/Meitou.Launcher/Meitou.Launcher.csproj" />
   </Folder>
   <Folder Name="/services/">

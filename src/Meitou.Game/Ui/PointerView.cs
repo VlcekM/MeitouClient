@@ -139,7 +139,8 @@ sealed class PointerView(PlayerInterface player)
             if (Point() is not { Building: { } b } p || b.T > OutlineReach) return null;
 
             var colour = PointerColour(p.Name);
-            return player.BuildingSelection.HoverOutlines(b.Building, colour) ? (b.Building.Instance, b.Building.Position.Y, colour) : null;
+            var selection = player.BuildingSelection;
+            return selection.HoverOutlines(b.Building, colour) ? (b.Building.Instance, selection.OutlineFloor(b.Building), colour) : null;
         }
     }
 

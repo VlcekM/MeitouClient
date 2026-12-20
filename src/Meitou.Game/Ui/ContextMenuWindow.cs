@@ -381,6 +381,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
             if (!player.IsViewers(target))
             {
                 verbs.AddRange(player.FactionWindow.Clans.InviteVerbs(target));
+                if (SparVerb(target) is { } spar) verbs.Add(spar);
+
                 if (OfferPickUpVerb(target) is { } offer) verbs.Add(offer);
             }
         }
@@ -553,6 +555,24 @@ sealed class ContextMenuWindow(PlayerInterface player)
     bool CanOfferPickUp(CharacterSnapshot target) =>
         target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true } && !target.Down
         && target.Prison is null && target.CarriedBy.IsNone && target.Carrying.IsNone && !player.PointerPanel.Hostile(target);
+
+    /// <summary>
+    /// Offer a match with exactly one selected fighter, or withdraw that fighter's pending challenge.
+    /// </summary>
+    (string Caption, Action Give)? SparVerb(CharacterSnapshot target)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (!snapshot.Viewer.SparringEnabled || target.Animal || !CanOfferPickUp(target)) return null;
+        if (player.SelectedIds().Count != 1
+            || player.Selected().FirstOrDefault() is not { Animal: false, Down: false, Prison: null } fighter
+            || !fighter.CarriedBy.IsNone || !fighter.Carrying.IsNone)
+            return null;
+
+        if (player.CarryOffers.OutgoingFor(snapshot, target.Id, sparring: true) is { } open && open.Carrier == fighter.Id)
+            return (Loc.Mark("Withdraw offer"), () => player.CarryOffers.Decline(open));
+
+        return (Loc.Mark("Offer to spar"), () => player.Say(new SparCommand(fighter.Id, target.Id) { Tick = player.Session.CommandTick }));
+    }
 
     /// <summary>
     /// The Offer to Pick Up (or Cancel Pick Up Offer while one is open) context-menu verb for another player's character, or null when not offered.

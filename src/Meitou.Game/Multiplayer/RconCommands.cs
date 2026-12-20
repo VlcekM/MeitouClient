@@ -8,6 +8,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -43,6 +44,8 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("saves", "saves [--json]", "list available saves on the server"),
         ("save", "save [name]", "save the world (default: quicksave) and wait until written"),
         ("load", "load [name]", "load a save (default: quicksave)"),
+        ("import", "import [name] [--reset-positions] [--no-buildings] [--no-research] [--no-dead-npcs] [--no-relations]",
+            "import a save into a fresh world (default: quicksave, keeping buildings, research, dead NPCs and relations)"),
         ("stop", "stop", "save the world and shut the server down cleanly"),
     ];
 
@@ -127,6 +130,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             "players" => Players(args),
             "bans" => Bans(args),
             "saves" => Saves(args),
+            "import" => Import(args),
             "kick" => ModerateTarget(args, HostRequestKind.Kick, "kick <player|identity>"),
             "mute" => ModerateTarget(args, HostRequestKind.Mute, "mute <player|identity>"),
             "unmute" => ModerateTarget(args, HostRequestKind.Unmute, "unmute <player|identity>"),
@@ -656,6 +660,66 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         if (result != HostResult.Ok) return $"error: {result}";
 
         return $"loading {(name.Length > 0 ? name : "quicksave")}";
+    }
+
+    /// <summary>
+    /// The <c>import</c> command: parses the optional save name and carry-over switches, then queues a save import via
+    /// <see cref="ServerHostActions.Import"/>.
+    /// </summary>
+    string Import(List<string> args)
+    {
+        if (_pendingSave is not null || _stoppingSince != 0) return "error: save or stop in progress";
+
+        var options = ImportOptions.Default;
+        var nameParts = new List<string>();
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (!ApplyImportFlag(arg, ref options))
+                    return $"error: unknown option '{arg}' (use --reset-positions, --no-buildings, --no-research, --no-dead-npcs, --no-relations)";
+
+                continue;
+            }
+
+            nameParts.Add(arg);
+        }
+
+        string name = string.Join(' ', nameParts);
+        var result = hostActions.Import(name, options);
+        if (result != HostResult.Ok) return $"error: {result}";
+
+        return $"importing {(name.Length > 0 ? name : "quicksave")} ({DescribeImportOptions(options)})";
+    }
+
+    /// <summary>
+    /// Applies one RCON <c>import</c> option switch to <paramref name="options"/>; false for an unknown switch.
+    /// </summary>
+    static bool ApplyImportFlag(string flag, ref ImportOptions options)
+    {
+        switch (flag.ToLowerInvariant())
+        {
+            case "--reset-positions": options |= ImportOptions.ResetPositions; return true;
+            case "--no-buildings": options &= ~ImportOptions.Buildings; return true;
+            case "--no-research": options &= ~ImportOptions.Research; return true;
+            case "--no-dead-npcs": options &= ~ImportOptions.DeadNpcs; return true;
+            case "--no-relations": options &= ~ImportOptions.Relations; return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>
+    /// Human-readable summary of the active <see cref="ImportOptions"/> bits for the RCON <c>import</c> reply.
+    /// </summary>
+    static string DescribeImportOptions(ImportOptions options)
+    {
+        var parts = new List<string>(5);
+        if ((options & ImportOptions.ResetPositions) != 0) parts.Add("reset positions");
+        if ((options & ImportOptions.Buildings) != 0) parts.Add("buildings");
+        if ((options & ImportOptions.Research) != 0) parts.Add("research");
+        if ((options & ImportOptions.DeadNpcs) != 0) parts.Add("dead npcs");
+        if ((options & ImportOptions.Relations) != 0) parts.Add("relations");
+        return parts.Count > 0 ? string.Join(", ", parts) : "none";
     }
 
     #endregion

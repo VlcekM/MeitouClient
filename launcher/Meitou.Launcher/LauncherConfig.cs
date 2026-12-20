@@ -185,6 +185,11 @@ public sealed class LauncherConfig
     public string LaunchArguments { get; set; } = "";
 
     /// <summary>
+    /// Last local Continue launch, which supersedes older joins even before the next save.
+    /// </summary>
+    public DateTime LastContinueUtc { get; set; }
+
+    /// <summary>
     /// Windows and Linux: start the game with Kenshi's Steam App ID (steam_appid.txt and SteamAppId), so Steam sees it as Kenshi.
     /// </summary>
     public bool LaunchAsSteamKenshi { get; set; } = true;

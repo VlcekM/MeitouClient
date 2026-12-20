@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="RuntimeIdentifier;SelfContained">
+  <PropertyGroup>
+    <!-- Run on the build host even when publishing the launcher for a different CPU. -->
+    <RuntimeIdentifier></RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>false</UseAppHost>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Meitou.Simulation/Meitou.Simulation.csproj" />
+  </ItemGroup>
+</Project>
