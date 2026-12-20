@@ -11618,3 +11618,6 @@ msgstr "{1}へカメラを移動して選択します。"
 
 msgid "Out of camera range."
 msgstr "カメラの到達範囲外です。"
+
+msgid "NPCs"
+msgstr "NPC"

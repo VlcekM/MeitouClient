@@ -26,9 +26,9 @@ internal sealed class OverviewFactionTab
     string _search = "";
 
     /// <summary>
-    /// When true in multiplayer, limits the relations list to player factions only.
+    /// Which multiplayer factions to show. Null includes both kinds.
     /// </summary>
-    bool _onlyPlayerFactions;
+    bool? _playerFilter;
 
     /// <summary>
     /// Selected relation row, expanded to show members for a player faction. -1 for none.
@@ -174,14 +174,14 @@ internal sealed class OverviewFactionTab
     /// </summary>
     int TakeInspectorTarget(FactionWindow window, WorldSnapshot snapshot, bool multiplayer)
     {
-        if (!multiplayer) _onlyPlayerFactions = false;
+        if (!multiplayer) _playerFilter = null;
 
         int target = window.InspectorTarget;
         if (target < 0) return -1;
 
         window.InspectorTarget = -1;
         _search = "";
-        _onlyPlayerFactions = multiplayer && target == snapshot.Viewer.Faction;
+        _playerFilter = multiplayer && target == snapshot.Viewer.Faction ? true : null;
         _selectedFaction = target;
         _rightMode = 0;
 
@@ -235,7 +235,7 @@ internal sealed class OverviewFactionTab
         canvas.Renderer.PushClip(innerR);
         if (factions.Count == 0)
         {
-            string empty = multiplayer && (_onlyPlayerFactions || _search.Trim().Length > 0)
+            string empty = multiplayer && (_playerFilter.HasValue || _search.Trim().Length > 0)
                 ? Loc.Tr("No matching factions")
                 : Loc.Tr("No factions met yet");
             canvas.DrawCenteredText(empty, innerR, 12.5f * s, canvas.Tokens.GreyedBright);
@@ -281,7 +281,7 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws the multiplayer search bar and All / Player factions filter buttons at the top of the Relations well; returns the Y below them.
+    /// Draws the multiplayer search bar and All / Players / NPCs filter buttons at the top of the Relations well; returns the Y below them.
     /// </summary>
     float DrawMultiplayerFilterBar(KitCanvas canvas, UiRect wellR, float pad, float s)
     {
@@ -296,14 +296,17 @@ internal sealed class OverviewFactionTab
 
         float btnH = 24f * s;
         float gap = 6f * s;
-        float halfW = MathF.Round((w - gap) * 0.5f);
-        if (canvas.ForgedButton(KitMotion.Id(0x7303u), new UiRect(x, y, halfW, btnH), Loc.Tr("All factions"),
-            selected: !_onlyPlayerFactions, fontSize: 11f, uppercase: false))
-            _onlyPlayerFactions = false;
+        float width = (w - 2f * gap) / 3f;
+        Filter(0, Loc.Tr("All"), null);
+        Filter(1, Loc.Tr("Players"), true);
+        Filter(2, Loc.Tr("NPCs"), false);
 
-        if (canvas.ForgedButton(KitMotion.Id(0x7304u), new UiRect(x + halfW + gap, y, w - halfW - gap, btnH), Loc.Tr("Player factions"),
-            selected: _onlyPlayerFactions, fontSize: 11f, uppercase: false))
-            _onlyPlayerFactions = true;
+        void Filter(int index, string label, bool? players)
+        {
+            var rect = new UiRect(x + index * (width + gap), y, width, btnH);
+            if (canvas.ForgedButton(KitMotion.Id(0x7303u + (uint)index), rect, label, selected: _playerFilter == players, fontSize: 11f, uppercase: false))
+                _playerFilter = players;
+        }
 
         y += btnH + 7f * s;
         canvas.Rule(x, y, w, soft: true);
@@ -326,7 +329,7 @@ internal sealed class OverviewFactionTab
     List<FactionListRow> BuildFactionRows(PlayerInterface player, WorldSnapshot snapshot, bool multiplayer, HashSet<int>? humanIds)
     {
         IReadOnlyList<FactionListRow> baseRows = player.FactionWindow.FactionRelations?.Invoke() ?? [];
-        if (multiplayer) baseRows = player.FactionWindow.WithPlayerFactions(baseRows, snapshot, includeOwn: _onlyPlayerFactions);
+        if (multiplayer) baseRows = player.FactionWindow.WithPlayerFactions(baseRows, snapshot, includeOwn: _playerFilter == true);
 
         // A visible character can be inspected before its faction enters the known list, including our own in solo play.
         if ((!multiplayer || _selectedFaction != snapshot.Viewer.Faction)
@@ -348,12 +351,12 @@ internal sealed class OverviewFactionTab
             var row = arranged[i];
             if (row.Faction < 0)
             {
-                if (!_onlyPlayerFactions && needle.Length == 0) filtered.Add(row);
+                if (_playerFilter is null && needle.Length == 0) filtered.Add(row);
                 continue;
             }
 
             bool isHuman = humanIds is not null && humanIds.Contains(row.Faction);
-            if (_onlyPlayerFactions && !isHuman) continue;
+            if (_playerFilter is { } players && players != isHuman) continue;
             if (needle.Length > 0 && !MatchesSearch(snapshot, row, isHuman, needle)) continue;
 
             filtered.Add(row);

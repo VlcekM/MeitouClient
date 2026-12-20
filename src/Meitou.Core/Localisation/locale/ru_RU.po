@@ -11626,3 +11626,6 @@ msgstr "Перелететь камерой к «{1}» и выбрать это 
 
 msgid "Out of camera range."
 msgstr "Вне зоны досягаемости камеры."
+
+msgid "NPCs"
+msgstr "НИП"

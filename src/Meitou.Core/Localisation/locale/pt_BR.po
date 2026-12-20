@@ -12038,3 +12038,6 @@ msgstr "Mover a câmera até {1} e selecioná-lo."
 
 msgid "Out of camera range."
 msgstr "Fora do alcance da câmera."
+
+msgid "NPCs"
+msgstr "NPCs"

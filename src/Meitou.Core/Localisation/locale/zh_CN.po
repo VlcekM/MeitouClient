@@ -12431,3 +12431,6 @@ msgstr "将镜头飞向{1}并选中它。"
 
 msgid "Out of camera range."
 msgstr "超出镜头范围。"
+
+msgid "NPCs"
+msgstr "NPC"

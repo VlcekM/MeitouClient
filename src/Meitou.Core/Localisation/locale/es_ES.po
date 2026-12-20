@@ -11622,3 +11622,6 @@ msgstr "Volar la cámara hasta {1} y seleccionarlo."
 
 msgid "Out of camera range."
 msgstr "Fuera del alcance de la cámara."
+
+msgid "NPCs"
+msgstr "PNJ"

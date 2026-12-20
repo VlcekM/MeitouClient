@@ -11622,3 +11622,6 @@ msgstr "Die Kamera zu {1} fliegen und es auswählen."
 
 msgid "Out of camera range."
 msgstr "Außerhalb der Kamerareichweite."
+
+msgid "NPCs"
+msgstr "NSCs"

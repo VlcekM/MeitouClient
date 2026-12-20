@@ -11622,3 +11622,6 @@ msgstr "Spostare la telecamera su {1} e selezionarlo."
 
 msgid "Out of camera range."
 msgstr "Fuori dalla portata della telecamera."
+
+msgid "NPCs"
+msgstr "PNG"
