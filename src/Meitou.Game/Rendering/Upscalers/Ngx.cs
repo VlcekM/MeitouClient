@@ -374,7 +374,7 @@ public sealed unsafe class Ngx : IDisposable
     {
         // Only NVIDIA's own driver: another vendor's device (a hybrid laptop's other GPU) or NVK, Mesa's driver for NVIDIA GPUs, which reports
         // NVIDIA's vendor id, is never handed to NGX.
-        if (Driver(d) != Silk.NET.Vulkan.DriverId.NvidiaProprietary)
+        if (!d.IsNvidiaDriver)
         {
             Console.WriteLine($"ngx       {d.DeviceName} is not on NVIDIA's driver; NGX shut down");
             return false;
@@ -503,21 +503,6 @@ public sealed unsafe class Ngx : IDisposable
         ulong result = 0;   // integer returns need sizeof(ffi_arg)
         call(cif, function, &result, values);
         return (int)result;
-    }
-
-    /// <summary>
-    /// The device's Vulkan driver id.
-    /// </summary>
-    static Silk.NET.Vulkan.DriverId Driver(VulkanDevice d)
-    {
-        var driver = new Silk.NET.Vulkan.PhysicalDeviceDriverProperties { SType = Silk.NET.Vulkan.StructureType.PhysicalDeviceDriverProperties };
-        var properties = new Silk.NET.Vulkan.PhysicalDeviceProperties2
-        {
-            SType = Silk.NET.Vulkan.StructureType.PhysicalDeviceProperties2,
-            PNext = &driver,
-        };
-        d.Vk.GetPhysicalDeviceProperties2(d.PhysicalDevice, &properties);
-        return driver.DriverID;
     }
 
     #endregion

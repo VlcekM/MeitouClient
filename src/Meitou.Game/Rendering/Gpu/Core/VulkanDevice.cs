@@ -154,6 +154,12 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// The device in use is AMD's (PCI vendor 0x1002).
     /// </summary>
     public bool IsAmd => Properties.VendorID == 0x1002;
+
+    /// <summary>
+    /// Only NVIDIA's own driver can take the DLSS device hooks. NVK has the same vendor id but a different driver.
+    /// </summary>
+    internal bool IsNvidiaDriver { get; private set; }
+
     /// <summary>
     /// Whether the device is made with FSR 4's features where supported: only AMD's GPUs, and only with the player's FSR 4 library there at
     /// start (<see cref="Upscalers.FfxApi.Fsr4LibraryThere"/>), so every other device is made with what the renderer alone asks for.
@@ -1314,7 +1320,7 @@ public sealed unsafe class VulkanDevice : IDisposable
         Vk.GetPhysicalDeviceProperties(best, out var props);
         Properties = props;
         DeviceName = Name(props.DeviceName);
-        DriverName = ReadDriverName(best);
+        ReadDriver(best);
         CreateLogicalDevice();
     }
 
@@ -1368,15 +1374,16 @@ public sealed unsafe class VulkanDevice : IDisposable
     }
 
     /// <summary>
-    /// The driver's name and version from Vulkan 1.2's driver properties (<see cref="DriverName"/>).
+    /// The driver's identity, name and version from Vulkan 1.2's driver properties (<see cref="DriverName"/>).
     /// </summary>
-    string ReadDriverName(PhysicalDevice d)
+    void ReadDriver(PhysicalDevice d)
     {
         var driver = new PhysicalDeviceDriverProperties { SType = StructureType.PhysicalDeviceDriverProperties };
         var properties = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &driver };
         Vk.GetPhysicalDeviceProperties2(d, &properties);
 
-        return $"{Name(driver.DriverName)} {Name(driver.DriverInfo)}".Trim();
+        IsNvidiaDriver = driver.DriverID == Silk.NET.Vulkan.DriverId.NvidiaProprietary;
+        DriverName = $"{Name(driver.DriverName)} {Name(driver.DriverInfo)}".Trim();
     }
 
     /// <summary>
