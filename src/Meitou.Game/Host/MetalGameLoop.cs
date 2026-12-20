@@ -2171,7 +2171,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             if (ModalKeyOf(key) is not { } menuKey) return false;
             if (!host.DebugMenu.DebugMenuTakesText && !DebugMenu.DebugMenuTakesKey(menuKey)) return false;
-            host.DebugMenu.DebugMenuKey(menuKey);
+            host.DebugMenu.DebugMenuKey(menuKey, _shiftDown);
             return true;
         }
         if (ToolMenuKey(key)) return true;

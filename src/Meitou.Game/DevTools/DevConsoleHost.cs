@@ -240,7 +240,7 @@ sealed class DevConsoleHost(GameHost host)
     /// <summary>
     /// Names of the character or item records, sorted, for Tab completion.
     /// </summary>
-    List<string> ConsoleRecordNames(bool character)
+    internal List<string> ConsoleRecordNames(bool character)
     {
         if (_consoleNames.TryGetValue(character, out var cached)) return cached;
         bool Fits(FcsRecordType t) => character ? t is FcsRecordType.Character or FcsRecordType.AnimalCharacter : DebugGiveItem.ItemTypes.Contains(t);
@@ -253,7 +253,7 @@ sealed class DevConsoleHost(GameHost host)
     /// <summary>
     /// The names starting with <paramref name="typed"/>; when none does, those containing it (all for empty text).
     /// </summary>
-    static IEnumerable<string> ConsoleMatch(IEnumerable<string> names, string typed)
+    internal static IEnumerable<string> ConsoleMatch(IEnumerable<string> names, string typed)
     {
         var all = names as IReadOnlyCollection<string> ?? [.. names];
         var starts = all.Where(n => n.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).ToList();

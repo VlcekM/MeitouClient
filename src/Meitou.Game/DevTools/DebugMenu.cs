@@ -343,6 +343,16 @@ sealed class DebugMenu(GameHost host)
     internal readonly List<string> DebugFields = ["", "", "", "1000", "", "", "20", "", "1", "", "", ""];
 
     /// <summary>
+    /// Give Item matches for the original text, including any quantity and quality suffix.
+    /// </summary>
+    string[]? _itemMatches;
+
+    /// <summary>
+    /// Current position in the Give Item matches.
+    /// </summary>
+    int _itemMatch;
+
+    /// <summary>
     /// The record each typed name means, by whether a character is wanted and the text; null when none matches.
     /// </summary>
     readonly Dictionary<(bool Character, string Text), (string Id, string Name)?> _debugMatches = [];
@@ -955,7 +965,7 @@ sealed class DebugMenu(GameHost host)
     /// A key while the menu is open: at the categories Up and Down pick one and Enter or Right opens it; in a category the rows are walked, edited and
     /// applied, the tools switched, and Esc goes back; in a sub-list Up and Down pick and Enter applies.
     /// </summary>
-    internal void DebugMenuKey(EngineKey key)
+    internal void DebugMenuKey(EngineKey key, bool reverse = false)
     {
         host.Modding.EnsureDebugFields();
         if (_login.Shown)
@@ -963,6 +973,14 @@ sealed class DebugMenu(GameHost host)
             _login.Key(key, () => DebugMenuOpen = false);
             return;
         }
+
+        if (key == EngineKey.Tab && !DebugAtCategories && (DebugRow)_debugRow == DebugRow.GiveItem)
+        {
+            CycleItem(reverse);
+            return;
+        }
+
+        if (key is not (EngineKey.LeftShift or EngineKey.RightShift)) _itemMatches = null;
 
         if (DebugAtCategories) RootKey(key);
         else CategoryKey(key);
@@ -1825,6 +1843,29 @@ sealed class DebugMenu(GameHost host)
         if (host.Scene.Database is { } db && db.Find(item.Id)?.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(db, quality) is { } grade)
             return $"gave {quantity} x {grade.Name} {item.Name} (level {grade.Level})";
         return $"gave {quantity} x {item.Name}{(DebugHasQuality(item.Id) ? $" (quality {quality})" : "")}";
+    }
+
+    /// <summary>
+    /// Cycles the original search in either direction until the field changes.
+    /// </summary>
+    void CycleItem(bool reverse)
+    {
+        string field = DebugFields[_debugRow];
+        if (_itemMatches is not { Length: > 0 } || _itemMatches[_itemMatch] != field)
+        {
+            string name = DebugItemField(field.TrimEnd()).Name;
+            string suffix = field[name.Length..];
+            var names = host.DevConsoleHost.ConsoleRecordNames(character: false);
+            var matches = DevConsoleHost.ConsoleMatch(names, name.Trim());
+            _itemMatches = [.. matches.Select(match => match + suffix)];
+            if (_itemMatches.Length == 0) return;
+
+            _itemMatch = reverse ? 0 : -1;
+        }
+
+        int count = _itemMatches.Length;
+        _itemMatch = (_itemMatch + (reverse ? -1 : 1) + count) % count;
+        DebugFields[_debugRow] = _itemMatches[_itemMatch];
     }
 
     /// <summary>
