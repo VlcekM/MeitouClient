@@ -9,7 +9,8 @@ namespace Meitou.Game.Rendering.Sky;
 static class AtmosphereMedium
 {
     /// <summary>
-    /// The near dust's amount (KenshiNative <c>volfog.near</c>): the haze's density where its ramp starts, from the eye to there, times this.
+    /// The near dust's amount (KenshiNative <c>volfog.near</c>): the haze's density where its ramp starts, from the eye to there, times this
+    /// (scaled by <see cref="SkyRenderer.VolumetricHazeDayStrength"/> / <see cref="SkyRenderer.VolumetricHazeNightStrength"/>).
     /// </summary>
     public const float NearDust = 2f;
 
@@ -79,10 +80,11 @@ static class AtmosphereMedium
         }
         float volRamp(float s, float rampStart, float rampEnd) { return clamp((s - rampStart) / max(rampEnd - rampStart, 1e-3), 0.0, 1.0); }
 
-        // One medium: the haze's ramp in world units (both 0 for none), its column's density at the eye, the near dust, the weather's density.
+        // One medium: the haze's ramp in world units (both 0 for none), its column's density at the eye, the near dust, the weather's density,
+        // and the Rayleigh air scale (0 when haze strength is 0 so strength 0 removes haze cleanly).
         struct VolMedium
         {
-            float rampStart, rampEnd, column, nearSigma, nearEnd, rho;
+            float rampStart, rampEnd, column, nearSigma, nearEnd, rho, airScale;
         };
 
         float volPhaseHg(float cosTheta, float g)
@@ -108,7 +110,7 @@ static class AtmosphereMedium
             bool haze = m.rampEnd > m.rampStart, dusty = m.nearSigma > 0.0 && m.nearEnd > 0.0;
             float oh = haze ? volRamp(dist, m.rampStart, m.rampEnd) : 0.0;
             float on = dusty ? volSegment(m.nearSigma * min(dist, m.nearEnd), 1.0) : 0.0;
-            vec3 tauAir = VOL_RAYLEIGH * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
+            vec3 tauAir = (VOL_RAYLEIGH * m.airScale) * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
             return (1.0 - on) * (1.0 - oh) * exp(-tauAir);
         }
 
@@ -143,20 +145,21 @@ static class AtmosphereMedium
             return textureLod(uAtmoVolumeLut, vec2(u, v), 0.0);
         }
 
-        // The medium for this frame: the game's ramp (scaled by the haze strength), the near dust, the weather's density.
+        // The medium for this frame: the game's ramp (start .. start + (end - start) / haze, matching atmoKenshiAlpha), the near dust, the weather's density.
         VolMedium volMedium()
         {
             VolMedium m;
             float haze = max(uAtmoAltitude.y, 0.0);
             float start = uAtmoHaze.y, end = uAtmoHaze.z;
             bool on = haze > 0.0 && end > start;
-            m.rampStart = on ? start / haze : 0.0;
-            m.rampEnd = on ? end / haze : 0.0;
+            m.rampStart = on ? start : 0.0;
+            m.rampEnd = on ? start + (end - start) / haze : 0.0;
             m.column = 0.0;
             bool dusty = on && uAtmoVolume.y > 0.0 && start > 0.0;
-            m.nearEnd = dusty ? start / haze : 0.0;
+            m.nearEnd = dusty ? m.rampStart : 0.0;
             m.nearSigma = dusty ? uAtmoVolume.y * haze / (end - start) : 0.0;
             m.rho = uAtmoHaze.w;
+            m.airScale = clamp(haze, 0.0, 1.0);
             return m;
         }
         vec3 volSunE() { return uAtmoSunLight * (ATMO_PI * 2.0 * uAtmoVolumeWeather.w * clamp(0.5 + uAtmoSun.y / 0.004653, 0.0, 1.0)); }
@@ -229,7 +232,7 @@ static class AtmosphereMedium
             float oh = haze ? volRamp(dist, m.rampStart, m.rampEnd) : 0.0;
             float on = (m.nearSigma > 0.0 && m.nearEnd > 0.0) ? volSegment(m.nearSigma * min(dist, m.nearEnd), 1.0) : 0.0;
             float ow = (cover > 0.0 && m.rho > 0.0) ? volEase(dist * m.rho) * cover : 0.0;
-            return (1.0 - on) * (1.0 - oh) * (1.0 - ow) * exp(-VOL_RAYLEIGH * volSegment(dist, dir.y * (1.0 / VOL_AIR_H)));
+            return (1.0 - on) * (1.0 - oh) * (1.0 - ow) * exp(-(VOL_RAYLEIGH * m.airScale) * volSegment(dist, dir.y * (1.0 / VOL_AIR_H)));
         }
         """;
 }

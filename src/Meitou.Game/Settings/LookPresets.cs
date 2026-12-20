@@ -167,8 +167,12 @@ sealed class LookPresets(SettingsMenu menu)
 
     /// <summary>
     /// A slider under a feature's switch (a strength): the switch is its Faithful side, so Faithful leaves the slider as it is.
+    /// <see cref="WorldFrame.HazeStrengthSlider"/> is excluded because turning <c>Volumetric haze</c> off switches to the game's flat haze
+    /// rather than disabling haze, so Faithful still resets its strength to the game's 1.
     /// </summary>
-    internal static bool UnderSwitch(string label) => FeatureGrouping.FeatureGroups.Any(g => g.Header is not null && g.Members.Contains(label));
+    internal static bool UnderSwitch(string label) =>
+        label != WorldFrame.HazeStrengthSlider
+        && FeatureGrouping.FeatureGroups.Any(g => g.Header is not null && g.Members.Contains(label));
 
     /// <summary>
     /// The game's value a slider's label names ("Tone map (0 = game)"), if any.
@@ -327,10 +331,10 @@ sealed class LookPresets(SettingsMenu menu)
     static string ToggleRole(string label) => label switch
     {
         "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
-        "Anti-aliasing" or "Weather particles" => "Hidden",
+        "Anti-aliasing" or "Weather particles" or "Haze" => "Hidden",
         "Shadows" or "Indirect light" or "Indoor GI" or "Ambient occlusion" or "Light shafts" or "Planetshine" or "PBR highlights"
             or "Linear lighting" or "Light through grass" or "Fires by day" or "Soft grazing sun" => "Light",
-        "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "High Altitude Clouds" or "Cloud shadows"
+        "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "High Altitude Clouds" or "Cloud shadows"
             or "Cloud shadows in fog" or "Heat haze" or "Fog" or "Lit dust" => "Sky",
         "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" or WorldFrame.BloomSwitch
             or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch

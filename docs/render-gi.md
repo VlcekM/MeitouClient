@@ -146,7 +146,7 @@ A metal's specular colour (sqrt, 8 bits a channel) goes beside its gloss on a re
 `gihybrid` (Meitou switch, **off by default**, Graphics > Lighting > Hybrid GI). `--gi-hybrid <relocate,clouds,cache>` turns it on with
 the listed parts only. Each part is also a plain on / off row under Graphics > Lighting > Indirect light ("GI probes out of walls", "GI cloud shadows", "GI radiance cache"), read each frame. All three also on Metal ([Metal](#metal)).
 
-**Probe relocation** (`relocate`; RTXGI's rule, `GiShaders.ProbeRelocate`, needs the resolve). Offsets stay in world units per atlas
+**Probe relocation** (`relocate`; RTXGI's rule, `GiShaders.ProbeRelocate`, needs the resolve; runs whenever probes resolve, in both probe-only and hybrid GI while "GI probes out of walls" is on — **Observed**, Sho-Battai at 14:21: without relocation, probe-only GI left 4,204 pitch-black leak pixels on the Noble House's shaded lower balcony and wall corners, reduced to 0 with relocation on, at no measurable GPU cost). Offsets stay in world units per atlas
 tile, in `offsets`; relocation reads the frame's rays before the blend. Over a quarter back faces: through the closest back face, half the
 clearance past it. A front face nearer than the clearance (0.2 of the smaller spacing): towards the farthest hit, half the clearance, when
 that lies across from the closest one. Clear: back towards the grid place by at most a quarter of the clearance an update
