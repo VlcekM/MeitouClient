@@ -282,6 +282,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     string _fpsText = "";
     /// <summary>
+    /// The fps counter's second line, the round trip to the server; null in a game of one's own.
+    /// </summary>
+    string? _pingText;
+    /// <summary>
     /// The fps counter's window (seconds), reset every tenth of a second.
     /// </summary>
     double _fpsWindow;
@@ -1684,7 +1688,7 @@ sealed class GameLoop(GameHost host)
         if (_fpsWindow >= 0.1)
         {
             _fpsText = FrameGenerationSetup.FpsCounterText(_fpsWindowFrames, _fpsWindow, _frameGen);
-            if (host.Session.NetStatusText is { } net) _fpsText += "  " + net;
+            _pingText = FpsCounter.PingLine(host.Session.RoundTripSeconds);
             _fpsWindow = 0;
             _fpsWindowFrames = 0;
         }
@@ -2224,7 +2228,7 @@ sealed class GameLoop(GameHost host)
     void DrawDebugPanels(DebugOverlay overlay, Vector2D<int> size, bool covered)
     {
         float panelsBottom = host.GameOptions.NoPopulation ? 0 : host.Player.HudBottom;
-        if (host.DebugMenu.FpsVisible && _fpsText.Length > 0) panelsBottom = DrawLabel(overlay, size, _fpsText, panelsBottom);
+        if (host.DebugMenu.FpsVisible && _fpsText.Length > 0) panelsBottom = DrawLabel(overlay, size, _fpsText, panelsBottom, _pingText);
         if (host.Session.Camera is { IsFree: true, Free.SpeedShown: true } rig)
             panelsBottom = DrawLabel(overlay, size, $"Camera speed {rig.Free.SpeedScale * 100:0}%", panelsBottom);
         // The terrain sandbox: the texture field's tile under the camera.
@@ -2259,13 +2263,17 @@ sealed class GameLoop(GameHost host)
     float DebugTextScale() => _window is null ? 1 : MathF.Max(1, _window.FramebufferSize.X / (float)Math.Max(_window.Size.X, 1));
 
     /// <summary>
-    /// One line in a panel at the left below <paramref name="top"/>; returns the new bottom (the panels add their own 16 px margin).
+    /// One line, or two with <paramref name="second"/>, in a panel at the left below <paramref name="top"/>; returns the new bottom (the panels
+    /// add their own 16 px margin).
     /// </summary>
-    static float DrawLabel(DebugOverlay overlay, Vector2D<int> size, string text, float top)
+    static float DrawLabel(DebugOverlay overlay, Vector2D<int> size, string text, float top, string? second = null)
     {
-        float w = text.Length * overlay.CharWidth + 12, h = overlay.LineHeight + 8, y = top + 8;
+        int lines = second is null ? 1 : 2;
+        float w = Math.Max(text.Length, second?.Length ?? 0) * overlay.CharWidth + 12, h = lines * overlay.LineHeight + 8, y = top + 8;
         overlay.Rect(8, y, 8 + w, y + h, DebugOverlay.PanelColour);
         overlay.Text(text, 14, y + 4, DebugOverlay.TextColour);
+        if (second is not null) overlay.Text(second, 14, y + 4 + overlay.LineHeight, DebugOverlay.TextColour);
+
         overlay.Flush(size.X, size.Y);
         return y + h - 8;
     }
@@ -2421,6 +2429,8 @@ sealed class GameLoop(GameHost host)
         if (_statsTimer < 1) return;
         _stats.Clear();
         _stats.Add("Performance");
+        if (FpsCounter.TickLine(host.Session) is { } tickLine) _stats.Add(tickLine);
+
         string limit = _display.VSync ? "vsync" : _fpsLimit > 0 ? $"limit {_fpsLimit}" : "uncapped";
         string gpuMs = _gpuSamples > 0 ? $"{_gpuSum / _gpuSamples:0.0}" : "-";
         _stats.Add($"  frame rate    {_statsFrames / _statsTimer:0} fps{FrameGenerationSetup.FrameGenerationShown(_frameGen)}, {limit}; "

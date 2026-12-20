@@ -93,7 +93,8 @@ public abstract class ClientSession : ISessionView, IDisposable
     public virtual WorldSnapshot ServerSnapshot => CurrentSnapshot;
 
     /// <summary>
-    /// The link's latency as one line for the debug overlay (the round trip and how far the picture is held back); null for a session with no link.
+    /// The link's latency as one line (the round trip and how far the picture is held back); null for a session with no link. The fps counter
+    /// shows the round trip by itself (<see cref="RoundTripSeconds"/>).
     /// </summary>
     public virtual string? NetStatusText => null;
 

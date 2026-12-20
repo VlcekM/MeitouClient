@@ -8,6 +8,11 @@ namespace Meitou.Simulation.Session;
 public sealed record ClockMode
 {
     /// <summary>
+    /// The step <see cref="TickMs"/> is rounded to, so the mode stays the same object while the load hardly moves.
+    /// </summary>
+    public const float TickMsStep = 0.5f;
+
+    /// <summary>
     /// The game speed now (0: paused by the player).
     /// </summary>
     public double Speed { get; init; } = 1;
@@ -48,14 +53,29 @@ public sealed record ClockMode
     public int DaysPerYear { get; init; } = GameClock.DefaultDaysPerYear;
 
     /// <summary>
-    /// The mode of <paramref name="simulation"/> and <paramref name="clock"/> now; <paramref name="last"/> itself when nothing in it differs.
+    /// A world tick's wall time on the host that runs the world, in ms, smoothed and rounded to <see cref="TickMsStep"/> (0: not measured). A
+    /// tick has <c>1000 x tick seconds / speed</c> ms, 33.3 at 1x: over it the world runs slower than its speed.
     /// </summary>
-    public static ClockMode Of(SimulationClock simulation, GameClock clock, ClockMode? last)
+    public float TickMs { get; init; }
+
+    /// <summary>
+    /// The mode of <paramref name="simulation"/> and <paramref name="clock"/> now, with no tick time; <paramref name="last"/> itself when nothing
+    /// in it differs.
+    /// </summary>
+    public static ClockMode Of(SimulationClock simulation, GameClock clock, ClockMode? last) => Of(simulation, clock, last, 0);
+
+    /// <summary>
+    /// The mode of <paramref name="simulation"/> and <paramref name="clock"/> now on a host whose smoothed tick takes <paramref name="tickMs"/>;
+    /// <paramref name="last"/> itself when nothing in it differs.
+    /// </summary>
+    public static ClockMode Of(SimulationClock simulation, GameClock clock, ClockMode? last, double tickMs)
     {
-        if (last is not null && Matches(last, simulation, clock)) return last;
+        float rounded = MathF.Round((float)(tickMs / TickMsStep)) * TickMsStep;
+        if (last is not null && last.TickMs == rounded && Matches(last, simulation, clock)) return last;
 
         return new ClockMode
         {
+            TickMs = rounded,
             Speed = simulation.Speed,
             LastSpeed = simulation.LastNonZeroSpeed,
             RequestedPause = simulation.RequestedPause,

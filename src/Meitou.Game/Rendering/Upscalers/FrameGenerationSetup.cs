@@ -69,18 +69,10 @@ static class FrameGenerationSetup
         generator is { Enabled: true } ? $" rendered, x{FramesShownPerRendered(generator)} shown" : "";
 
     /// <summary>
-    /// The fps counter (Shift+F9): the frames shown per second, with frame generation also the rendered ones; and a rendered frame's time.
+    /// The fps counter's first line (Shift+F9): the frames shown per second, the generated ones among them.
     /// </summary>
-    internal static string FpsCounterText(int frames, double seconds, IFrameGenerator? generator)
-    {
-        double rendered = frames / seconds;
-        double ms = seconds * 1000 / frames;
-        uint shown = FramesShownPerRendered(generator);
-        var inv = System.Globalization.CultureInfo.InvariantCulture;
-        if (shown <= 1) return string.Create(inv, $"{rendered:0} fps  ({ms:0.0} ms)");
-
-        return string.Create(inv, $"{rendered * shown:0} fps  ({rendered:0} rendered, {ms:0.0} ms)");
-    }
+    internal static string FpsCounterText(int frames, double seconds, IFrameGenerator? generator) =>
+        Host.FpsCounter.FpsLine(frames / seconds * FramesShownPerRendered(generator));
 
     /// <summary>
     /// The method's name as the settings and the log show it: "FSR 3", "DLSS" or "off".

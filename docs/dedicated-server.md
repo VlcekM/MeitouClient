@@ -194,7 +194,7 @@ Seats are not saved: after a load a player is found only once they have joined a
 - `relation <faction> <other|all> [value]`, `damagemult <0-100>`, `weather-sim <none|dust|acid|off>`: world-wide, as their F10 rows and
   console commands
 - `time <hh:mm>|+<hours>`: moves the clock forward only (to the next hh:mm), so nothing stamped with game hours sees time run back
-- `speed <pause|0.25-10|auto>`: holds the clock over every vote, an admin's forced speed and `--pause-when-empty` until `speed auto`, which
+- `speed <pause|0.25-10|auto>`: holds the clock over every vote, an admin's forced speed, `--pause-when-empty` and the [load's limit](replication.md#replica-session) until `speed auto`, which
   puts it back to 1x for the votes to set; not saved
 - `towns [text]`: numbers, names, owners and positions (no nest markers); `property <building id|town number|outpost name> <player>`: gives a
   house, outpost building or outpost to the player's faction, as an accepted offer does (refused while an offer, sale or reclaim holds it)

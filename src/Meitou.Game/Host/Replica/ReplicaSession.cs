@@ -893,9 +893,27 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
-    /// The speed this player asks for (kept through its pause): its vote's, else the clock's last running speed.
+    /// The speed this player asks for (kept through its pause): its vote's, else the speed the others ask for, else the clock's last running
+    /// speed.
     /// </summary>
-    double OwnSpeed => OwnVote()?.Speed ?? Simulation.LastNonZeroSpeed;
+    double OwnSpeed => OwnVote()?.Speed ?? VotedSpeed(CurrentSnapshot.Clock) ?? Simulation.LastNonZeroSpeed;
+
+    /// <summary>
+    /// The speed the votes of <paramref name="clock"/> set: an admin's forced one, else the slowest; null when nobody asks. Not the clock's own
+    /// speed, which a loaded server holds under what was asked (<see cref="LoadSpeedLimit"/>): a pause would turn that into this player's vote.
+    /// </summary>
+    static double? VotedSpeed(ClockView clock)
+    {
+        double? slowest = null;
+        foreach (var vote in clock.Votes)
+        {
+            if (vote.Forced) return vote.Speed;
+
+            if (!(vote.Speed >= slowest)) slowest = vote.Speed;
+        }
+
+        return slowest;
+    }
 
     /// <summary>
     /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote; an admin's

@@ -2859,6 +2859,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     string _fpsText = "";
 
     /// <summary>
+    /// The fps counter's second line, the round trip to the server; null in a game of one's own.
+    /// </summary>
+    string? _pingText;
+
+    /// <summary>
     /// MEITOU_METAL_TRACE=1: the loop's trace lines and watchdog.
     /// </summary>
     bool _trace;
@@ -3107,9 +3112,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _fpsFrames++;
         if (_fpsWindow >= 0.25)
         {
-            _fpsText = string.Create(CultureInfo.InvariantCulture,
-                $"{_fpsFrames / _fpsWindow:0} fps  ({_fpsWindow * 1000 / _fpsFrames:0.0} ms)");
-            if (host.Session.NetStatusText is { } net) _fpsText += "  " + net;
+            _fpsText = FpsCounter.FpsLine(_fpsFrames / _fpsWindow);
+            _pingText = FpsCounter.PingLine(host.Session.RoundTripSeconds);
             _fpsWindow = 0;
             _fpsFrames = 0;
         }
@@ -3663,13 +3667,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The fps counter in a small panel below <paramref name="top"/>; returns the new bottom (the panels add their own margin).
+    /// The fps counter, with the ping below it in a joined game, in a small panel below <paramref name="top"/>; returns the new bottom (the
+    /// panels add their own margin).
     /// </summary>
     float DrawFpsLabel(DebugOverlay overlay, float top, float scale)
     {
-        float w = _fpsText.Length * overlay.CharWidth * scale + 12 * scale, h = overlay.LineHeight * scale + 8 * scale, y = top + 8 * scale;
+        int lines = _pingText is null ? 1 : 2;
+        float w = Math.Max(_fpsText.Length, _pingText?.Length ?? 0) * overlay.CharWidth * scale + 12 * scale;
+        float h = lines * overlay.LineHeight * scale + 8 * scale, y = top + 8 * scale;
         overlay.Rect(8 * scale, y, 8 * scale + w, y + h, DebugOverlay.PanelColour);
         overlay.TextScaled(_fpsText, 14 * scale, y + 4 * scale, DebugOverlay.TextColour, scale);
+        if (_pingText is not null)
+            overlay.TextScaled(_pingText, 14 * scale, y + (4 + overlay.LineHeight) * scale, DebugOverlay.TextColour, scale);
+
         return y + h - 8 * scale;
     }
 
@@ -3679,6 +3689,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     float DrawStatsPanel(DebugOverlay overlay, Vector2D<int> size, double dt, float top, float scale)
     {
         _statsLines.Clear();
+        if (FpsCounter.TickLine(host.Session) is { } tickLine) _statsLines.Add(tickLine.TrimStart());
+
         _statsLines.Add($"{_fpsText}  {dt * 1000:0.00} ms  {ResolutionText()}");
         var session = host.Session;
         var camera = host.Camera;

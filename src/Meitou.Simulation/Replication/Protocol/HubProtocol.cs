@@ -605,8 +605,9 @@ public static class HubProtocol
     /// Version 72 adds host save import (<see cref="HostRequestKind.Import"/>).
     /// Version 73: the last prospecting result is the ordering seat's (<see cref="WorldSnapshot.Prospected"/>, <see cref="Production.ProspectReport.Seat"/>);
     /// the orders gain every job off (<see cref="Player.CharacterOrders.AllJobsOff"/>).
+    /// Version 74 adds the host's tick time to the clock (<see cref="Meitou.Simulation.Session.ClockMode.TickMs"/>).
     /// </summary>
-    public const int Version = 73;
+    public const int Version = 74;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
