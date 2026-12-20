@@ -225,6 +225,11 @@ public sealed record WorldRules
     public bool DropFromLoot { get; init; }
 
     /// <summary>
+    /// <see cref="World.RotateItems"/>.
+    /// </summary>
+    public bool RotateItems { get; init; }
+
+    /// <summary>
     /// <see cref="World.Luckyren"/>.
     /// </summary>
     public bool Luckyren { get; init; }
@@ -322,6 +327,7 @@ public sealed record WorldRules
         StockBuildings = world.StockBuildings,
         TakeIntoBackpack = world.TakeIntoBackpack,
         DropFromLoot = world.DropFromLoot,
+        RotateItems = world.RotateItems,
         Luckyren = world.Luckyren,
         StorageLevelsApply = world.StorageLevelsApply,
         LearnInPlace = world.LearnInPlace,

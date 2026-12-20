@@ -295,6 +295,11 @@ public abstract class ClientSession : ISessionView, IDisposable
     public abstract bool Luckyren { get; set; }
 
     /// <summary>
+    /// Whether the player may rotate inventory items. A local world answers directly so a change takes effect even while paused.
+    /// </summary>
+    internal virtual bool RotateItems => CurrentSnapshot.Rules.RotateItems;
+
+    /// <summary>
     /// The most ground items the world keeps (the setting, applied at the next drop); on a replica a server rule, so a write is ignored.
     /// </summary>
     public abstract int GroundItemLimit { set; }

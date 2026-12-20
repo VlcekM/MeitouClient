@@ -243,6 +243,11 @@ public sealed class WorldSession : ClientSession
         set => World.Luckyren = value;
     }
 
+    /// <summary>
+    /// Reads the local setting immediately, even when the paused world has yet to publish a new snapshot.
+    /// </summary>
+    internal override bool RotateItems => World.RotateItems;
+
     /// <inheritdoc/>
     public override int GroundItemLimit
     {

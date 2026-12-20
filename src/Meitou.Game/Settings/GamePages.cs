@@ -1622,7 +1622,7 @@ sealed class GamePages(SettingsMenu menu)
             "The Rotate item control (the middle mouse button by default, Controls page) turns the inventory item on the mouse a quarter, or the "
             + "item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items "
             + "cannot be turned. From ErasmianFolly's GetRotatedIdiot.",
-            Toggle: new("Item rotation", () => menu.Config.RotateItems, SetRotateItems)));
+            Toggle: new("Item rotation", () => menu.Config.RotateItems, v => menu.SetWorldSwitch(WorldSwitch.RotateItems, v))));
         result.Add(BuildMoveLimitRow());
         AddHideHatsRows(result);
         result.Add(new("Dye all colourable player gear",
@@ -1685,11 +1685,6 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The Item rotation switch, into the config and the inventory windows.
-    /// </summary>
-    void SetRotateItems(bool on) => menu.Player.InventoryWindows.RotateItems = menu.Config.RotateItems = on;
-
-    /// <summary>
     /// The Camera stays near your squads row (<see cref="UserConfig.CameraLeash"/>): shown on, greyed and tagged while the server holds this
     /// player's camera (<see cref="ClientSession.LeashForced"/>), the player's own choice kept for other games.
     /// </summary>
@@ -1730,11 +1725,10 @@ sealed class GamePages(SettingsMenu menu)
     void SetLimitBuildMoveDistance(bool on) => menu.Player.LimitBuildMoveDistance = menu.Config.LimitBuildMoveDistance = on;
 
     /// <summary>
-    /// Restore defaults for the optional rows: all off, the follow camera's values as shipped.
+    /// Restores the local optional rows. Item rotation resets with the other world switches.
     /// </summary>
     internal void ResetOptional()
     {
-        SetRotateItems(false);
         SetLimitBuildMoveDistance(true);
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);

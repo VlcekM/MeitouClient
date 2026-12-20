@@ -1584,7 +1584,8 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
   cell with room, refused when none). A turned item (`ItemInstance.Rotated`) has its footprint's sides swapped and its icon drawn turned
   clockwise; square items do not turn. Only the grids hold turned items (`main` of a character, stock, storage or container, and
   `backpack_content`): any other section sets the item upright, and an item put back from the mouse lies as it did when lifted. Saved as bool
-  `meitou rotated` ([save.md](../formats/save.md#zone-files)).
+  `meitou rotated` ([save.md](../formats/save.md#zone-files)). In multiplayer the host sets [Item rotation](../native-ui.md) for everyone.
+  Turning it off prevents new rotations and leaves saved orientations intact.
 - **Holding an item** (**Observed**, Ghidra decompile of `kenshi_x64.exe`; one item on the mouse at a time, `MouseInventory` `FUN_14070e640`):
   - Input: the item sections hook only pressed (`FUN_140716800`) and released (`FUN_1407169a0`); no double click, no inventory keys, no quantity dialog. Shift = `DAT_142133449`,
     Ctrl = `DAT_142133448` (key flags `FUN_14082b010`).

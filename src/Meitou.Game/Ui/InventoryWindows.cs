@@ -68,11 +68,6 @@ sealed class InventoryWindows(PlayerInterface player)
     internal bool SplitStacks;
 
     /// <summary>
-    /// Meitou's item rotation (the Advanced page's Item rotation; docs/game/ui-screens.md "Rotating an item"): <see cref="RotateAt"/> turns items.
-    /// </summary>
-    internal bool RotateItems;
-
-    /// <summary>
     /// Meitou's open bags (the Advanced page's Open bags at once): a bag shows unless OPEN BAG closed it (<see cref="_bagClosed"/>), not only once
     /// OPEN BAG opened it (<see cref="BagOpen"/>).
     /// </summary>
@@ -599,7 +594,7 @@ sealed class InventoryWindows(PlayerInterface player)
     /// </summary>
     internal bool RotateAt(Vector2 p)
     {
-        if (!RotateItems || !player.UiVisible || player.FaithfulScreens.HasModal) return false;
+        if (!player.Session.RotateItems || !player.UiVisible || player.FaithfulScreens.HasModal) return false;
         if (Held is { } held) return RotateHeldItem(held);
         if (player.OverPopupOverlay(p)) return false;
         if (player.FaithfulScreens.HitTest(p) is not { } picked || !picked.Control.Enabled) return false;

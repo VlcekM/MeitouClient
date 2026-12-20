@@ -226,6 +226,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.DropFromLoot, (w, on) => w.DropFromLoot = on);
 
     /// <summary>
+    /// "Item rotation" (<see cref="UserConfig.RotateItems"/>, <see cref="World.RotateItems"/>).
+    /// </summary>
+    internal static readonly WorldSwitch RotateItems = new(c => c.RotateItems, (c, on) => c.RotateItems = on,
+        w => w.RotateItems, (w, on) => w.RotateItems = on);
+
+    /// <summary>
     /// Every switch.
     /// </summary>
     internal static readonly WorldSwitch[] All =
@@ -233,7 +239,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills, StockBuildings,
     ];
 

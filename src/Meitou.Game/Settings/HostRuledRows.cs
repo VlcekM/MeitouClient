@@ -52,6 +52,7 @@ static class HostRuledRows
         ["Research town buildings"] = r => r.StockBuildings,
         ["Talk across shop counters"] = r => r.CounterTalk,
         ["Drop from loot"] = r => r.DropFromLoot,
+        ["Item rotation"] = r => r.RotateItems,
         ["Loot into backpack"] = r => r.TakeIntoBackpack,
         ["luckyren Mode"] = r => r.Luckyren,
     };

@@ -43,9 +43,9 @@ A row whose setting is read at start-up only (`SettingsMenu.RestartKeys`: HDR ou
 Overridden by host (`HostRuledRows`): while the game plays on a server (a joined one, or the server its own Host page started), the rows that set
 the world are greyed and tagged "Overridden by host", and a page's all switch leaves them alone: the world is the server's, made from the host's
 settings when the server started, and no client's settings reach it. They are the Gameplay page's rows, the simulation's fixes and changes on
-Fixes and Advanced, the offscreen world, the body rates, the faction limits, Loot into backpack and luckyren Mode. A switch the world rules carry
-(`WorldRules`, docs/replication.md "Server rules") shows the server's side; the other rows keep showing the player's own value, which no client
-is told the server's of. The camera leash (forced unless the server frees it or the player is an admin, `ClientSession.LeashForced`) and a
+Fixes and Advanced, the offscreen world, the body rates, the faction limits, Loot into backpack, Item rotation and luckyren Mode.
+Switches in `WorldRules` ([server rules](replication.md#server-rules)) show the server's value. Other rows show the player's own value because the
+server does not send its own. The camera leash (forced unless the server frees it or the player is an admin, `ClientSession.LeashForced`) and a
 dedicated server's building move limit carry the same tag, shown on.
 
 Options relating to a specific Meitou HUD widget (such as `CommandDock`'s `runSpeedLabels`, `InspectorDock`'s bar style/decorations, or `SquadDock`'s layout/edges) go next to that widget in HUD Edit Mode (`MeitouDockOption`, [meitou-ui](meitou-ui.md)), not in Settings -> Interface.

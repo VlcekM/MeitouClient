@@ -639,8 +639,9 @@ public static class HubProtocol
     /// Version 77: moderators' warnings (<see cref="HostRequestKind.Warn"/>, <see cref="QueryKind.HostWarnings"/>, <see cref="ServerMessage.Warning"/>,
     /// <see cref="ClientMessage.WarningSeen"/>).
     /// Version 78 adds the Thieves Guild membership to the <see cref="QueryKind.FactionInfo"/> answer.
+    /// Version 79 adds the host's item rotation setting (<see cref="Meitou.Simulation.Session.WorldRules.RotateItems"/>).
     /// </summary>
-    public const int Version = 78;
+    public const int Version = 79;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

@@ -879,6 +879,12 @@ public sealed partial class World : IDisposable
     /// settings, Meitou, on by default); off, it goes back, as in the game (docs/game/ui-screens.md "Over no window").
     /// </summary>
     public bool DropFromLoot { get; set; } = true;
+
+    /// <summary>
+    /// Players may turn a held item or a grid item in place (Advanced → Item rotation, off by default). Existing items keep their orientation.
+    /// </summary>
+    public bool RotateItems { get; set; }
+
     /// <summary>
     /// A player's worker taking a machine's output or a bench's finished items to a storage carries as many as the storage has room for (Advanced
     /// settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s storage load); off, 5 per trip, as the game does
