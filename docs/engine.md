@@ -35,6 +35,8 @@ GUI executable attaches a caller's console; folder prompt creates its own when n
 Native splash precedes Vulkan (Windows only); worker loading and render-thread GPU steps keep the window
 responsive. Both backends draw the start's loading frames through `ILoadingCanvas` (`LoadingHost.LoadingFrame`): Vulkan's swapchain, or
 Metal's context frame until its boot ends (docs/metal-backend.md).
+Windows full screen on AMD shows the window before creating the first swapchain, avoiding presentation while hidden. **Observed** (#3135,
+RX 5500 XT): four startup crashes in `vkQueuePresentKHR` during the initial loading frames.
 On Wayland the window is shown and its first configure taken before the first loading frame is presented: a buffer attached before the shell role makes the compositor drop the client (**Verified** natively on KDE Wayland, GLFW 3.4). Full screen at start shows the window before going full screen there: GLFW ignores showing a full-screen window, and on Wayland (unlike X11) going full screen while hidden never maps it (**Verified** KDE Plasma, GLFW 3.4, PR #77). Scene transitions draw loading between stages, wait on asynchronous results, and
 preserve world on failure. Gameplay warm-up waits for nearby population, terrain, scenery, character
 assets and used textures (including deferred loads), then <40ms frames for0.5s (max5s for frame pacing). Once the content was ready, a frame

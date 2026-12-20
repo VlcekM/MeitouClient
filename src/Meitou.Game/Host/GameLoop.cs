@@ -421,7 +421,7 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// Sizes the window while hidden, starts the loading screen (or the Faithful splash) and shows the window with the first loading frame in it.
+    /// Sizes the window while hidden and starts the loading screen or the Faithful splash.
     /// </summary>
     void ShowWindow()
     {
@@ -437,28 +437,41 @@ sealed class GameLoop(GameHost host)
         // setting turns it off).
         if (host.Loader.Screen is { Faithful: true } && host.Config.SplashScreens && host.OpensOnTitle(interactive: true) && !_headless)
             host.Loader.Screen.StartSplash();
-        // The first loading frame is in the swapchain when the window shows, and on screen before the splash closes. Not on Wayland: a window gets
-        // its shell role when it shows, and a buffer attached to the surface before that makes the compositor drop the client ("attached a buffer
-        // before configure event"), so there the window shows first and takes the compositor's configure before anything is drawn. --hidden-window:
-        // drawn and presented as usual, never shown (an unattended run).
-        if (_window is null) { }
-        else if (host.WorldOptions.HiddenWindow) host.Loader.LoadingFrame();
-        else if (_window.Native?.Wayland is not null)
-        {
-            Reveal(_window);
-            _window.DoEvents();
-        }
-        else
-        {
-            host.Loader.LoadingFrame();
-            Reveal(_window);
-        }
+
+        PrepareFirstPresent();
         host.Loader.LoadingFrame();
         host.Splash?.Dispose();
 
         // On Windows GLFW's full screen shows the window itself, before the first frame and without focus: borderless until it shows, then the
         // Exclusive mode.
         if (exclusiveLater) _screen!.Apply(ScreenMode.Exclusive, monitor, followWindow: false);
+    }
+
+    /// <summary>
+    /// Normally the first loading frame is ready when the window shows. Wayland must configure the surface first, and Windows Radeon full
+    /// screen starts with the window visible so the swapchain never presents across the hidden-to-visible transition.
+    /// </summary>
+    void PrepareFirstPresent()
+    {
+        if (_window is null) return;
+
+        if (host.WorldOptions.HiddenWindow)
+        {
+            host.Loader.LoadingFrame();
+            return;
+        }
+
+        // Wayland drops a client that attaches a buffer before configure. On Windows the RX 5500 XT crashed in QueuePresent during startup (#3135).
+        bool radeonFullScreen = OperatingSystem.IsWindows() && _savedFullScreen && _display.Device.IsAmd;
+        if (_window.Native?.Wayland is not null || radeonFullScreen)
+        {
+            Reveal(_window);
+            _window.DoEvents();
+            return;
+        }
+
+        host.Loader.LoadingFrame();
+        Reveal(_window);
     }
 
     /// <summary>
