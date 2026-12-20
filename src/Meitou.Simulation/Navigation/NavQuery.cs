@@ -201,6 +201,10 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         /// </summary>
         public bool Exhaustive;
         /// <summary>
+        /// Whether the last search ran to <see cref="MaxIterations"/> without finding its goal (and without a proposal deadline).
+        /// </summary>
+        public bool HitLimit;
+        /// <summary>
         /// Every node made on this thread, handed out again from the start by each search (<see cref="Take"/>).
         /// </summary>
         readonly List<Node> _made = [];
@@ -318,7 +322,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
             start = new NavRef(-1, -1);
             return null;
         }
-        if (s_searchScratch is { } last) last.Exhaustive = false;
+        if (s_searchScratch is { } last) (last.Exhaustive, last.HitLimit) = (false, false);
         if (!World.TryFindGoalPolygon(to, out var goal, out var goalPoint)) return false;
 
         corridor = FindCorridor(start, startPoint, goal, goalPoint, agent, false, StartDoorAt(start, from));
@@ -334,12 +338,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         || World.TryFindPolygon(from, StrandedStartReach, out start, out startPoint, skip);
 
     /// <summary>
-    /// When the last search on this thread failed after reaching all it could, adds the polygons it reached to <paramref name="into"/>
-    /// (<see cref="NavRef.Key"/>): a search from any of them fails too.
+    /// When the last search on this thread failed after exploring all it could reach or hitting <see cref="MaxIterations"/>, adds the polygons it
+    /// closed to <paramref name="into"/> (<see cref="NavRef.Key"/>): neighbouring off-mesh retry starts in the same component would fail the same way.
     /// </summary>
     public static void AddReachedByFailed(HashSet<long> into)
     {
-        if (s_searchScratch is { Exhaustive: true } s)
+        if (s_searchScratch is { } s && (s.Exhaustive || s.HitLimit))
             foreach (var (key, node) in s.Nodes)
                 if (node.Closed) into.Add(key);
     }
@@ -459,6 +463,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         Interlocked.Add(ref s_expanded, iterations);
         if (iterations > MaxIterations) Interlocked.Increment(ref s_exhausted);
         scratch.Exhaustive = deadline == 0 && last is null && iterations <= MaxIterations;
+        scratch.HitLimit = deadline == 0 && last is null && iterations > MaxIterations;
 
         // The start polygon itself can be the nearest: a large one runs up to the wall between the walker and the goal, so it walks across it unless
         // it stands there already.

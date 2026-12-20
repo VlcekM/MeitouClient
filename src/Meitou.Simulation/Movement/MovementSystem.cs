@@ -938,6 +938,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float JoinSlack = ArriveRadius;
 
     /// <summary>
+    /// Maximum lateral distance (units) from a new path leg and maximum cut probe distance when joining a path answered after the walker moved on
+    /// (<see cref="JoinMoved"/>; engine choice: prevents U-turns back to stale start points when a moving repath diverges slightly from the old path).
+    /// </summary>
+    const float MaxMovedGap = 60, MaxMovedCut = 200;
+
+    /// <summary>
     /// Spacing (units) of the points a path is tested at for the zones it crosses (<see cref="Crosses"/>; engine choice, well under a zone).
     /// </summary>
     const float ZoneProbeStep = 100;
@@ -1351,13 +1357,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The point of a new path a walker heads for first. A path asked for on the move (the provisional part of a long route asks every few seconds)
     /// starts where the walker stood then; it has walked on meanwhile, and heading for the path's first point would turn it back and round (engine
     /// choice). So the end of the leg nearest it, among the legs within the distance it has come, when it is within <see cref="JoinSlack"/> of that
-    /// leg and can step toward its end; else 0.
+    /// leg and can step toward its end; for a walker that moved past <see cref="JoinSlack"/> while waiting, <see cref="JoinMoved"/> widens the search
+    /// with a full wall-and-surface cut check; else 0.
     /// </summary>
     static int Join(IWalkability walk, Vector3 at, Vector3 start, Vector3[] path)
     {
         var here = new Vector2(at.X, at.Z);
         var a = new Vector2(start.X, start.Z);
-        float reach = Vector2.Distance(a, here) + JoinSlack, along = 0, best = JoinSlack;
+        float moved = Vector2.Distance(a, here);
+        float reach = moved + JoinSlack, along = 0, best = JoinSlack;
         int join = 0;
 
         for (int k = 0; k < path.Length && along <= reach; k++)
@@ -1375,7 +1383,42 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             a = b;
         }
 
-        return join > 0 && CanCut(walk, at, path[join]) ? join : 0;
+        if (join > 0 && CanCut(walk, at, path[join])) return join;
+        if (moved <= JoinSlack) return 0;
+
+        return JoinMoved(walk, at, here, start, path, reach);
+    }
+
+    /// <summary>
+    /// Fallback for <see cref="Join"/> when the walker moved beyond <see cref="JoinSlack"/> before its path answer arrived and the new path diverges
+    /// by more than <see cref="JoinSlack"/>: picks the nearest leg within <see cref="MaxMovedGap"/> and enters at its end when
+    /// <see cref="CanCut"/> clears the line up to <see cref="MaxMovedCut"/>.
+    /// </summary>
+    static int JoinMoved(IWalkability walk, Vector3 at, Vector2 here, Vector3 start, Vector3[] path, float reach)
+    {
+        var a = new Vector2(start.X, start.Z);
+        float along = 0, best = MathF.Min(reach, MaxMovedGap);
+        int join = 0;
+
+        for (int k = 0; k < path.Length && along <= reach; k++)
+        {
+            var b = new Vector2(path[k].X, path[k].Z);
+            float gap = SegmentDistance(here, a, b);
+
+            if (gap < best)
+            {
+                best = gap;
+                join = k;
+            }
+
+            along += Vector2.Distance(a, b);
+            a = b;
+        }
+
+        if (join <= 0) return 0;
+
+        float dist = Vector2.Distance(here, new Vector2(path[join].X, path[join].Z));
+        return CanCut(walk, at, path[join], MathF.Min(dist, MaxMovedCut)) ? join : 0;
     }
 
     /// <summary>
