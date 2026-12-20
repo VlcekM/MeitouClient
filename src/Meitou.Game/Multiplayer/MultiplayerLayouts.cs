@@ -64,7 +64,8 @@ static class MultiplayerLayouts
     [
         PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AllowButton", "lbReason", PlayersWindow.ReasonBox,
         "WarnButton", "lbDuration", "DurationPrev", "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext",
-        "GiveButton", "lbBans", "lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton", "lbWarnings", "WarningsList", "StatusText",
+        "GiveButton", "OwnerButton", "lbBans", "lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton", "lbWarnings", "WarningsList",
+        "StatusText",
     ];
 
     /// <summary>
@@ -221,6 +222,7 @@ static class MultiplayerLayouts
         Label("lbGive", 0.02, 0.605, 0.105, 0.055), Button("GivePrev", 0.132, 0.605, 0.031, 0.055),
         Label("GiveName", 0.168, 0.605, 0.153, 0.055, "Center"), Button("GiveNext", 0.327, 0.605, 0.031, 0.055),
         Button("GiveButton", 0.388, 0.605, 0.102, 0.055),
+        Button("OwnerButton", 0.02, 0.675, 0.47, 0.055),
         Label("lbBans", 0.52, 0.095, 0.46, 0.035),
         Label("lbSearch", 0.52, 0.135, 0.1, 0.05), Edit(PlayersWindow.SearchBox, 0.63, 0.135, 0.35, 0.05, 64),
         List("BansList", 0.52, 0.195, 0.46, 0.19), Button("UnbanButton", 0.52, 0.395, 0.12, 0.05),

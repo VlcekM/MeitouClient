@@ -224,6 +224,11 @@ public enum HostRequestKind : byte
     /// and shown to the player at once when connected, else when they next join, until they confirm it (<see cref="ClientMessage.WarningSeen"/>).
     /// </summary>
     Warn = 14,
+
+    /// <summary>
+    /// Makes a connected member the owner of their current faction. The text is the login, a line break and the faction id.
+    /// </summary>
+    RecoverOwnership = 15,
 }
 
 /// <summary>
@@ -643,8 +648,9 @@ public static class HubProtocol
     /// Version 80 adds the server's equipment dye mode (<see cref="Meitou.Simulation.Session.WorldRules.DyeAllGear"/>).
     /// Version 81 adds world map place population and occupation figures (<see cref="WorldSnapshot.MapPlacePopulations"/>).
     /// Version 82 adds the host's group speed setting for combat (<see cref="Meitou.Simulation.Session.WorldRules.KeepGroupSpeedInCombat"/>).
+    /// Version 83 adds the host's faction ownership recovery (<see cref="HostRequestKind.RecoverOwnership"/>).
     /// </summary>
-    public const int Version = 82;
+    public const int Version = 83;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

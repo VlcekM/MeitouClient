@@ -11462,6 +11462,15 @@ msgstr "Вступить в эту фракцию с выбранными пер
 msgid "Target faction has no room; you will join without characters."
 msgstr "В целевой фракции нет мест; вы вступите без персонажей."
 
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "Назначить игрока {1} владельцем фракции «{2}»? Прежний владелец станет лидером."
+
+msgid "Ownership transfer requested."
+msgstr "Запрошена передача прав владельца."
+
+msgid "That player cannot become the owner."
+msgstr "Этот игрок не может стать владельцем."
+
 msgid "Make owner"
 msgstr "Передать владение"
 

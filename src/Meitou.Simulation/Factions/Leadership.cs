@@ -84,7 +84,7 @@ static class Leadership
         }
 
         if (command is FactionRoleCommand change) SetRole(world, seat.Faction, other, change.Leader);
-        else if (command is TransferOwnershipCommand) TransferOwnership(world, seat, other);
+        else if (command is TransferOwnershipCommand) TransferOwnership(world, other, seat);
         else Control(world, seat, other, (SquadControlCommand)command);
     }
 
@@ -95,17 +95,36 @@ static class Leadership
     internal static bool Owns(World world, PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Owner == seat.MemberKey;
 
     /// <summary>
-    /// Transfers ownership of <paramref name="owner"/>'s faction to <paramref name="recipient"/>, making the former owner a leader.
+    /// The host can restore ownership to a connected member even when the previous owner has no seat.
     /// </summary>
-    static void TransferOwnership(World world, PlayerSeat owner, PlayerSeat recipient)
+    internal static PlayerSeat? RecoveryTarget(World world, RecoverOwnershipCommand recovery) =>
+        world.Players.Seats.FirstOrDefault(s => s.Id > 0 && !s.Away && s.PlayerId == recovery.Member
+            && s.Faction.Index == recovery.Faction && s.Faction.Exists && !s.Faction.Dissolved && !Owns(world, s));
+
+    /// <summary>
+    /// Rechecks membership at application time in case the recipient left or changed factions after confirmation.
+    /// </summary>
+    internal static void RecoverOwnership(World world, RecoverOwnershipCommand recovery)
     {
-        var faction = owner.Faction;
+        if (RecoveryTarget(world, recovery) is { } recipient) TransferOwnership(world, recipient, null);
+    }
+
+    /// <summary>
+    /// Transfers ownership to the recipient, making the former owner a leader. A host recovery has no initiating owner.
+    /// </summary>
+    static void TransferOwnership(World world, PlayerSeat recipient, PlayerSeat? owner)
+    {
+        var faction = recipient.Faction;
         var roles = faction.Roles;
         string? previous = roles.Owner;
         roles.Owner = recipient.MemberKey;
         roles.Demote(recipient.MemberKey);
         if (previous is not null && previous != recipient.MemberKey) roles.Promote(previous);
-        world.Post(faction, Loc.Tr("{1} transferred faction ownership to {2}.", owner.Name, recipient.Name));
+
+        string message = owner is null
+            ? Loc.Tr("{1} now owns the faction.", recipient.Name)
+            : Loc.Tr("{1} transferred faction ownership to {2}.", owner.Name, recipient.Name);
+        world.Post(faction, message);
     }
 
     /// <summary>

@@ -11454,6 +11454,15 @@ msgstr "선택한 캐릭터와 함께 이 세력에 합류합니다."
 msgid "Target faction has no room; you will join without characters."
 msgstr "대상 세력에 자리가 없어 캐릭터 없이 합류합니다."
 
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "{1} 님을 {2}의 소유자로 지정하시겠습니까? 기존 소유자는 지도자가 됩니다."
+
+msgid "Ownership transfer requested."
+msgstr "소유권 이전을 요청했습니다."
+
+msgid "That player cannot become the owner."
+msgstr "이 플레이어는 소유자가 될 수 없습니다."
+
 msgid "Make owner"
 msgstr "소유자 지정"
 

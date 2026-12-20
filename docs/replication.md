@@ -985,6 +985,7 @@ Version 78 adds the Thieves Guild membership byte after the `FactionInfo` answer
 Version 79 adds the host's Item rotation setting (`WorldRules.RotateItems`).
 Version 80 adds the server's equipment dye mode (`WorldRules.DyeAllGear`).
 Version 82 carries the host's Advanced combat speed setting (`WorldRules.KeepGroupSpeedInCombat`).
+Version 83 adds faction ownership recovery (`HostRequestKind.RecoverOwnership`, host command 281).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1432,6 +1433,9 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   roles and faction on this world. Distinct existing members and existing pairs stay separate. A direct join alone cannot establish a link.
 - **Recovery** (**Observed** in `PlayersWindow`, `HubHost` and `SessionCommands.Give`). In **Esc → Players**, the host can select themselves or a
   guest, choose a faction nobody present plays, then confirm **Give**. Other bindings and the previous faction’s characters stay intact.
+  **Make owner** in the same window lets the host select a connected member (including themselves) and confirm ownership of their current faction.
+  **Observed** in `HubHost` and `Leadership`: the server resolves the login to its seated member and checks the confirmed faction again at execution.
+  The previous owner becomes a leader even while offline. No bindings, squads or characters move.
   In Clans, open Players before an unrecognized guest connects. With a vacant clan, the guest appears as **Waiting** for up to 30 seconds.
   Giving a faction now binds them before creation. Otherwise normal joining resumes three seconds after the last roster poll or at the limit.
   Bound players and servers without a watching host join immediately.
@@ -1461,7 +1465,7 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 **Engine** (not in the original). Code: `Replication/Hub/HubModeration.cs`, `ModerationFile.cs`, `HubHost.cs` (the gate), `src/Meitou.Game/Multiplayer/PlayersWindow.cs`,
 `MeitouPlayersWindow.cs`, `WarningPrompt.cs`, `MeitouWarningWindow.cs`, `DevTools/Agents/AgentModeration.cs`.
 
-- **Who.** The host's connection and an admin's (F10 login, "Host and join") may moderate; the host's alone may save, load, set the mode, Allow and give a faction.
+- **Who.** The host's connection and an admin's (F10 login, "Host and join") may moderate; the host's alone may save, load, set the mode, Allow, give a faction and recover ownership.
   The hub checks each `HostRequest`: `Kick`, `Ban`, `Unban`, `Mute`, `Unmute` and `Warn` need `HubClient.IsAdmin` (the host's connection is an admin's) or are answered
   `NotAdmin`; any other kind needs `IsHost` or is answered `NotHost`. The target is an identity (`key_` and 32 hex digits, or `steam_` and a number; else `BadText`);
   the host's (its connection's, or one that proved the host token this run) and the one asking are `Protected`. The host's connection is never refused at join.

@@ -11454,6 +11454,15 @@ msgstr "選んだキャラクターと共にこの勢力へ参加します。"
 msgid "Target faction has no room; you will join without characters."
 msgstr "参加先の勢力に空きがありません。キャラクターなしで参加します。"
 
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "{1}を{2}の所有者にしますか？ 前の所有者はリーダーになります。"
+
+msgid "Ownership transfer requested."
+msgstr "所有権の移譲を申請しました。"
+
+msgid "That player cannot become the owner."
+msgstr "このプレイヤーは所有者になれません。"
+
 msgid "Make owner"
 msgstr "オーナーにする"
 

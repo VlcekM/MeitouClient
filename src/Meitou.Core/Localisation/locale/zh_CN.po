@@ -12267,6 +12267,15 @@ msgstr "携带所选角色加入该派系。"
 msgid "Target faction has no room; you will join without characters."
 msgstr "目标派系已满员；你将不带角色加入。"
 
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "要让{1}成为{2}的所有者吗？原所有者将成为首领。"
+
+msgid "Ownership transfer requested."
+msgstr "已请求转让所有权。"
+
+msgid "That player cannot become the owner."
+msgstr "该玩家无法成为所有者。"
+
 msgid "Make owner"
 msgstr "设为所有者"
 

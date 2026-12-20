@@ -15,7 +15,8 @@ static class SessionCommands
     /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
     /// </summary>
     internal static bool Is(SimCommand command) =>
-        command is SeatJoinCommand or PlayerModeCommand or MutualWarCommand or TreatyCommand or SeatFactionCommand or RestartClanCommand;
+        command is SeatJoinCommand or PlayerModeCommand or MutualWarCommand or TreatyCommand or SeatFactionCommand
+            or RecoverOwnershipCommand or RestartClanCommand;
 
     /// <summary>
     /// Applies <paramref name="command"/> when it is a session command from an eligible seat.
@@ -37,6 +38,9 @@ static class SessionCommands
                 break;
             case SeatFactionCommand give:
                 Give(world, population, data, give);
+                break;
+            case RecoverOwnershipCommand recovery:
+                Leadership.RecoverOwnership(world, recovery);
                 break;
             case PlayerModeCommand mode:
                 SetMode(world, mode.Mode);

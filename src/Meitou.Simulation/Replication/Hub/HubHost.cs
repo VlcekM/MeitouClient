@@ -1,3 +1,4 @@
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -96,6 +97,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
         HostRequestKind.Allow => Allow(world, text),
         HostRequestKind.GiveFaction => GiveFaction(world, clients, text),
+        HostRequestKind.RecoverOwnership => RecoverOwnership(world, clients, text),
         _ => HostResult.BadText,
     };
 
@@ -163,6 +165,24 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         if (faction.Id is null || world.Players.Seats.Any(s => s.Faction.Index == faction.Index && !s.Away)) return HostResult.BadText;
 
         world.Commands.Enqueue(new SeatFactionCommand(member, factionId) { Tick = world.Tick });
+        return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Resolves the selected connection to its saved member key and checks the faction the host confirmed.
+    /// </summary>
+    static HostResult RecoverOwnership(World world, IReadOnlyList<HubClient> clients, string text)
+    {
+        if (text.Split('\n') is not [var login, var factionId]) return HostResult.BadText;
+        if (clients.FirstOrDefault(c => c.PlayerId == login)?.Seat is not { PlayerId: { } member } seat) return HostResult.NoSuchPlayer;
+
+        var faction = world.Snapshot.HumanFactions.FirstOrDefault(f => f.Id == factionId);
+        if (faction.Id is null) return HostResult.BadText;
+
+        var command = new RecoverOwnershipCommand(member, faction.Index) { Tick = world.Tick };
+        if (Leadership.RecoveryTarget(world, command) != seat) return HostResult.BadText;
+
+        world.Commands.Enqueue(command);
         return HostResult.Ok;
     }
 

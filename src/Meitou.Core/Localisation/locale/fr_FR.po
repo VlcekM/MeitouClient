@@ -11458,6 +11458,15 @@ msgstr "Rejoindre cette faction avec les personnages choisis."
 msgid "Target faction has no room; you will join without characters."
 msgstr "La faction cible n'a plus de place ; vous rejoindrez sans personnages."
 
+msgid "Make {1} the owner of {2}? The previous owner becomes a leader."
+msgstr "Faire de {1} le propriétaire de {2} ? L’ancien propriétaire deviendra chef."
+
+msgid "Ownership transfer requested."
+msgstr "Changement de propriétaire demandé."
+
+msgid "That player cannot become the owner."
+msgstr "Ce joueur ne peut pas devenir propriétaire."
+
 msgid "Make owner"
 msgstr "Nommer propriétaire"
 

@@ -10,8 +10,8 @@ namespace Meitou.Game.Multiplayer;
 /// The players window in the Meitou UI (docs/meitou-ui.md): the state and actions of <see cref="PlayersWindow"/> drawn on <see cref="KitCanvas"/> as a
 /// <see cref="MeitouServerPlate"/>. On the left the players (a ping coloured by how good it is, a muted mark) over what can be done to the one
 /// selected: Kick for 10 minutes, Mute or Unmute, the host's Allow, a reason with Warn, a ban's length with Ban, and the host's faction recovery; on
-/// the right the bans in force, searched, with Unban, over the warnings (the selected player's, else everyone's). Kick, Warn, Ban, Unban, Allow and
-/// Give ask first. A click anywhere but on the players and what can be done to them leaves the player selected.
+/// the right the bans in force, searched, with Unban, over the warnings (the selected player's, else everyone's). Kick, Warn, Ban, Unban, Allow,
+/// Give and Make owner ask first. A click anywhere but on the players and what can be done to them leaves the player selected.
 /// </summary>
 internal sealed class MeitouPlayersWindow
 {
@@ -40,7 +40,7 @@ internal sealed class MeitouPlayersWindow
         IdDuration = KitMotion.Id(0x8E07u), IdBan = KitMotion.Id(0x8E08u), IdGiveFaction = KitMotion.Id(0x8E09u), IdGive = KitMotion.Id(0x8E0Au),
         IdSearch = KitMotion.Id(0x8E0Bu), IdBans = KitMotion.Id(0x8E0Cu), IdUnban = KitMotion.Id(0x8E0Du), IdMuteVoice = KitMotion.Id(0x8E0Eu),
         IdWarn = KitMotion.Id(0x8E0Fu), IdWarnings = KitMotion.Id(0x8E30u), IdBackdrop = KitMotion.Id(0x8E31u),
-        IdPlayerSearch = KitMotion.Id(0x8E32u), IdPlayerSearchClear = KitMotion.Id(0x8E33u);
+        IdPlayerSearch = KitMotion.Id(0x8E32u), IdPlayerSearchClear = KitMotion.Id(0x8E33u), IdOwner = KitMotion.Id(0x8E34u);
 
     /// <summary>
     /// The scopes of the player rows, the ban rows and the warning rows.
@@ -152,7 +152,7 @@ internal sealed class MeitouPlayersWindow
     static void DrawPlayersColumn(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
     {
         bool recovery = window.IsHost && window.Recovery.Chosen is not null;
-        int rows = recovery ? 4 : 3;
+        int rows = 3 + (recovery ? 1 : 0) + (window.IsHost ? 1 : 0);
         float actionsH = (MeitouServerPlate.LabelHeight * 2f + FieldHeight * rows + RowGap * (rows - 1)) * s;
         DrawPlayers(canvas, window, new UiRect(r.X, r.Y, r.Width, r.Height - actionsH - 12f * s), s);
         DrawActions(canvas, window, new UiRect(r.X, r.Y + r.Height - actionsH, r.Width, actionsH), recovery, s);
@@ -237,7 +237,17 @@ internal sealed class MeitouPlayersWindow
             Height = FieldHeight * s,
         };
         DrawBan(canvas, window, target, reasonR, step, s);
-        if (recovery) DrawRecovery(canvas, window, target, reasonR with { Y = reasonR.Y + step * 2f }, s);
+        if (!window.IsHost) return;
+
+        var ownerR = reasonR with { Y = reasonR.Y + step * 2f };
+        if (recovery)
+        {
+            DrawRecovery(canvas, window, target, ownerR, s);
+            ownerR = ownerR with { Y = ownerR.Y + step };
+        }
+
+        if (canvas.ForgedButton(IdOwner, ownerR, Loc.Tr("Make owner"), disabled: window.OwnershipTarget is null, fontSize: 11f))
+            window.MakeOwner();
     }
 
     /// <summary>

@@ -4,6 +4,8 @@ using Meitou.Data.Ui;
 using Meitou.Game.Host.Replica;
 using Meitou.Game.Title;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -277,6 +279,7 @@ sealed class PlayersWindow(PlayerInterface player)
         BindReason(b);
         BindBan(b);
         BindRecovery(b);
+        BindOwnership(b);
         BindBans(b);
         BindWarnings(b);
 
@@ -423,6 +426,21 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
+    /// Ownership recovery stays available even when every faction has a player.
+    /// </summary>
+    void BindOwnership(UiBindings b)
+    {
+        if (!IsHost)
+        {
+            b.Hidden.Add("OwnerButton");
+            return;
+        }
+
+        b.Text["OwnerButton"] = FrontendScreens.UpperCaption("Make owner");
+        if (OwnershipTarget is not null) Enable(b, "OwnerButton");
+    }
+
+    /// <summary>
     /// The bans: the search box, the bans found and Unban for the one selected.
     /// </summary>
     void BindBans(UiBindings b)
@@ -538,6 +556,7 @@ sealed class PlayersWindow(PlayerInterface player)
             HostRequestKind.Unmute => Loc.Tr("The player can chat again."),
             HostRequestKind.Warn => Loc.Tr("The player was warned."),
             HostRequestKind.Allow => Loc.Tr("The player is on the allowlist."),
+            HostRequestKind.RecoverOwnership => Loc.Tr("Ownership transfer requested."),
             _ => Loc.Tr("The faction was given."),
         },
         HostResult.NotAdmin => Loc.Tr("Only the server's host and its admins can do this."),
@@ -547,6 +566,7 @@ sealed class PlayersWindow(PlayerInterface player)
         HostResult.NoAllowlist => Loc.Tr("The server's allowlist could not be written."),
         HostResult.NoSuchPlayer when reply.Kind is HostRequestKind.Unban or HostRequestKind.Unmute => Loc.Tr("That player is not banned or muted."),
         HostResult.NoSuchPlayer => Loc.Tr("That player is not connected."),
+        HostResult.BadText when reply.Kind == HostRequestKind.RecoverOwnership => Loc.Tr("That player cannot become the owner."),
         _ => Loc.Tr("That name cannot be used."),
     };
 
@@ -613,6 +633,9 @@ sealed class PlayersWindow(PlayerInterface player)
             case "BanButton": BanSelected(); break;
             case "GivePrev" or "GiveNext": Recovery.Step(e.Widget == "GiveNext" ? 1 : -1); break;
             case "GiveButton": GiveSelected(); break;
+            case "OwnerButton":
+                MakeOwner();
+                break;
             case "UnbanButton": UnbanSelected(); break;
         }
     }
@@ -735,6 +758,38 @@ sealed class PlayersWindow(PlayerInterface player)
 
         player.Confirm("Allow", Loc.Tr("Add {1} to the allowlist? While the server has one, only the players on it can join.", p.Name),
             () => Request(HostRequestKind.Allow, p.PlayerId));
+    }
+
+    /// <summary>
+    /// The connected member and current faction the host can select for ownership recovery. Waiting players have no seat yet.
+    /// </summary>
+    internal (HostPlayer Player, HumanFactionView Faction)? OwnershipTarget
+    {
+        get
+        {
+            if (!IsHost || SelectedPlayer is not { Connected: true, Seat: > 0 } target) return null;
+
+            var snapshot = player.Session.CurrentSnapshot;
+            var seat = snapshot.Players.FirstOrDefault(p => p.Seat == target.Seat);
+            if (seat.Seat == 0 || seat.Away || seat.Role == FactionRole.Owner) return null;
+
+            var faction = snapshot.HumanFactions.FirstOrDefault(f => f.Index == seat.Faction);
+            return faction.Id is null ? null : (target, faction);
+        }
+    }
+
+    /// <summary>
+    /// Confirms the player and faction together so a later selection change cannot redirect the transfer.
+    /// </summary>
+    internal void MakeOwner()
+    {
+        if (OwnershipTarget is not { } target) return;
+
+        var (recipient, faction) = target;
+        string name = player.ShownFactionName(faction.Index) ?? faction.Id;
+        string text = Loc.Tr("Make {1} the owner of {2}? The previous owner becomes a leader.", recipient.Name, name);
+        string request = recipient.PlayerId + "\n" + faction.Id;
+        player.Confirm("Make owner", text, () => Request(HostRequestKind.RecoverOwnership, request));
     }
 
     /// <summary>

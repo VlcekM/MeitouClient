@@ -196,6 +196,11 @@ public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = n
 public sealed record SeatFactionCommand(string PlayerId, string FactionId) : SimCommand;
 
 /// <summary>
+/// The host makes a connected player the owner of the faction they still play. The member key survives seat renumbering.
+/// </summary>
+public sealed record RecoverOwnershipCommand(string Member, int Faction) : SimCommand;
+
+/// <summary>
 /// A seat asks for the game's clock (docs/replication.md "Replica session"; <b>Engine</b>): <paramref name="Paused"/> holds the game paused for as
 /// long as the seat is present, <paramref name="Speed"/> is the speed it runs at (the speed buttons' 1, 2, 5). In <see cref="PlayerMode.SharedCoop"/>
 /// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> the seats
