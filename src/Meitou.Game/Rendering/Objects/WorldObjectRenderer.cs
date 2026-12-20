@@ -1857,6 +1857,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     internal InteriorVolume? ContainerFor(string parent, Vector3 near) => _streamer.Rooms.ContainerFor(parent, near);
 
+    /// <inheritdoc/>
+    InteriorVolume? IObjectSpace.ContainerFor(string parent, Vector3 near) => ContainerFor(parent, near);
+
     /// <summary>
     /// Whether a building's mask meshes cut: it has some, they do not hold its own ground while <see cref="KeepHeldGround"/>, and the building is
     /// drawn (one still streaming in would open a hole in the ground with no floor over it, <see cref="Arriving"/>).

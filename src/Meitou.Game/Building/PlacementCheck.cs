@@ -100,6 +100,12 @@ public sealed record GhostFloor(string Building, Vector2[] Footprint, int Floor,
     public Func<float, float, float?>? FloorY { get; init; }
 
     /// <summary>
+    /// The supporting floor surface directly under a world point (floors, stairs, or terrain for interior-terrain buildings); null when none or
+    /// unknown.
+    /// </summary>
+    internal Func<Vector3, float?>? SupportY { get; init; }
+
+    /// <summary>
     /// The parent the placed building records: the site's id, or the level building's instance id.
     /// </summary>
     public string Parent => Level ?? Building;
@@ -118,9 +124,9 @@ public readonly record struct ObjectSurface(Vector3 Normal, Vector3 Up);
 public sealed class PlacementServices
 {
     /// <summary>
-    /// The supporting floor and structural collision of a queued or snapped preview's parent.
+    /// The supporting floor and structural collision of a queued or snapped preview's parent (site id or level instance id near the ghost).
     /// </summary>
-    internal Func<string, int, GhostFloor?> ParentFloor { get; init; } = (_, _) => null;
+    internal Func<string, Vector3, int, GhostFloor?> ParentFloor { get; init; } = (_, _, _) => null;
 
     /// <summary>
     /// The ground height at (x, z).

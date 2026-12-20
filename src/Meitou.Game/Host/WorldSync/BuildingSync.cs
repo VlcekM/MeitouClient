@@ -705,7 +705,7 @@ sealed class BuildingSync(GameHost host)
             StaticPlacementsIn = zone => footprints.PlacementsIn(zone).Where(b => Pickable(b.BuildingId)),
             StaticAlong = (origin, direction, length) => footprints.Along(origin, direction, length).Where(b => Pickable(b.Placement.BuildingId)),
             FloorAlong = GhostFloorAlong,
-            ParentFloor = (id, floor) => host.ObjectSpace?.InteriorFor(id, ruins: true) is { } room ? PlacementFloor(room, floor) : null,
+            ParentFloor = ParentFloorFor,
             SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building, ruins: true)?.FloorAt(at),
             Readout = Readout,
             Foreign = OtherPlayersBuilding,
@@ -746,6 +746,16 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
+    /// The floor and structural collision of the building <paramref name="parent"/> (site id or level instance id) nearest to
+    /// <paramref name="position"/>, or null when no interior volume is loaded for it.
+    /// </summary>
+    Building.GhostFloor? ParentFloorFor(string parent, Vector3 position, int floor)
+    {
+        var room = host.ObjectSpace?.InteriorFor(parent, ruins: true) ?? host.ObjectSpace?.ContainerFor(parent, position);
+        return room is null ? null : PlacementFloor(room, floor);
+    }
+
+    /// <summary>
     /// The same collision and floor queries for previews under the cursor and in the queue.
     /// </summary>
     Building.GhostFloor PlacementFloor(InteriorVolume room, int floor) =>
@@ -754,7 +764,14 @@ sealed class BuildingSync(GameHost host)
             Structure = room.StructureCuts,
             Roof = room.RoofCuts,
             FloorY = room.KnowsCover ? (x, z) => room.HighestFloorUpTo(x, z, floor) : null,
+            SupportY = room.KnowsCover ? at => FloorSupport(room, at) : null,
         };
+
+    /// <summary>
+    /// The supporting floor height under <paramref name="at"/> in <paramref name="room"/>, falling back to terrain for interior-terrain buildings.
+    /// </summary>
+    float? FloorSupport(InteriorVolume room, Vector3 at) =>
+        room.SurfaceUnder(at)?.Y ?? (room.InteriorTerrain ? host.ActiveGround(at.X, at.Z) : null);
 
     /// <summary>
     /// Whether a level building is drawn as a ruin: a town's override, else the placement's own flag or its level state's (as the object renderer

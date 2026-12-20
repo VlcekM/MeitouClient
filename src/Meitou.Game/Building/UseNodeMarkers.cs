@@ -24,22 +24,36 @@ sealed class UseNodeMarkers
     readonly Dictionary<QueuedGhost, IReadOnlyList<PlacedMesh>> _shown = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// The renderer retains loose mesh instances while the list of visible markers stays the same.
+    /// The renderer retains loose mesh instances while each held preview's list of visible markers stays the same.
     /// </summary>
-    IReadOnlyList<PlacedMesh> _held = [];
+    readonly List<IReadOnlyList<PlacedMesh>> _held = [];
 
     /// <summary>
-    /// Rechecks the moving preview against the queue and the world at its current pose.
+    /// Rechecks a moving preview against the queue and the world at its current pose.
     /// </summary>
-    internal void AddHeld(BuildServices host, QueuedGhost ghost, GhostFloor? floor, IReadOnlyList<QueuedGhost> queue,
-        IReadOnlyList<BuildingSnapshot> sites, List<WorldObjectRenderer.GhostDraw> draws)
+    internal void AddHeld(BuildServices host, QueuedGhost ghost, GhostFloor? floor, bool offTerrain, Func<string, bool>? passThrough, int slot,
+        IReadOnlyList<QueuedGhost> queue, IReadOnlyList<BuildingSnapshot> sites, List<WorldObjectRenderer.GhostDraw> draws)
     {
-        var shown = Shown(host, ghost, queue, sites, floor);
-        if (shown.Count == 0) return;
+        while (_held.Count <= slot) _held.Add([]);
 
-        if (!_held.SequenceEqual(shown)) _held = shown;
+        var shown = Shown(host, ghost, queue, sites, floor, offTerrain, passThrough);
+        if (shown.Count == 0)
+        {
+            _held[slot] = [];
+            return;
+        }
 
-        draws.Add(new(_held, BuildMode.World(ghost.Position, ghost.Rotation), WorldObjectRenderer.GhostState.UseNode));
+        if (!_held[slot].SequenceEqual(shown)) _held[slot] = shown;
+
+        draws.Add(new(_held[slot], BuildMode.World(ghost.Position, ghost.Rotation), WorldObjectRenderer.GhostState.UseNode));
+    }
+
+    /// <summary>
+    /// Drops cached held marker lists beyond the active held previews drawn this frame.
+    /// </summary>
+    internal void TrimHeld(int count)
+    {
+        if (_held.Count > count) _held.RemoveRange(count, _held.Count - count);
     }
 
     /// <summary>
@@ -62,7 +76,7 @@ sealed class UseNodeMarkers
     /// </summary>
     internal void Clear()
     {
-        _held = [];
+        _held.Clear();
         _judged.Clear();
         _shown.Clear();
     }
@@ -94,18 +108,31 @@ sealed class UseNodeMarkers
     /// The markers of <paramref name="ghost"/> whose node box is clear (the full list when all are).
     /// </summary>
     static IReadOnlyList<PlacedMesh> Shown(BuildServices host, QueuedGhost ghost, IReadOnlyList<QueuedGhost> queue,
-        IReadOnlyList<BuildingSnapshot> sites, GhostFloor? floor = null)
+        IReadOnlyList<BuildingSnapshot> sites, GhostFloor? floor = null, bool offTerrain = false, Func<string, bool>? passThrough = null)
     {
         var markers = host.UseNodeMarkers(ghost.Building.Id);
         if (markers.Count == 0) return markers;
 
-        if (floor is null && ghost.Parent is { } parent) floor = host.Placement.ParentFloor(parent, ghost.Floor);
+        if (floor is null && ghost.Parent is { } parent) floor = ResolveParentFloor(host, ghost, parent);
 
         var world = BuildMode.World(ghost.Position, ghost.Rotation);
-        var shown = markers.Where(m => Clear(host, ghost, m.Transform * world, floor, queue, sites))
+        var shown = markers.Where(m => Clear(host, ghost, m.Transform * world, floor, offTerrain, passThrough, queue, sites))
             .ToList();
 
         return shown.Count == markers.Count ? markers : shown;
+    }
+
+    /// <summary>
+    /// Looks up the parent building's floor for a queued or snapped ghost; exterior wall attachments that do not stand on a room floor return null.
+    /// </summary>
+    static GhostFloor? ResolveParentFloor(BuildServices host, QueuedGhost ghost, string parent)
+    {
+        var floor = host.Placement.ParentFloor(parent, ghost.Position, ghost.Floor);
+        if (floor is null || !ghost.Outside) return floor;
+
+        return FloorSupport(floor, ghost.Position) is { } y && MathF.Abs(y - ghost.Position.Y) <= Simulation.Movement.MovementSystem.FloorSlack
+            ? floor
+            : null;
     }
 
     #endregion
@@ -134,34 +161,49 @@ sealed class UseNodeMarkers
     /// the physics shapes; Meitou against the buildings' collision footprints (sites, and outdoors the level's buildings), their own height span
     /// included (engine choice).
     /// </summary>
-    static bool Clear(BuildServices host, QueuedGhost ghost, Matrix4x4 node, GhostFloor? floor,
+    static bool Clear(BuildServices host, QueuedGhost ghost, Matrix4x4 node, GhostFloor? floor, bool offTerrain, Func<string, bool>? passThrough,
         IReadOnlyList<QueuedGhost> queue, IReadOnlyList<BuildingSnapshot> sites)
     {
         var at = node.Translation;
-        if (ghost.Parent is null && MathF.Abs(host.Placement.Ground(at.X, at.Z) - at.Y) > GroundReach) return false;
+        if (ghost.Parent is null && !offTerrain && MathF.Abs(host.Placement.Ground(at.X, at.Z) - at.Y) > GroundReach) return false;
 
         var box = Box(node);
         float top = at.Y + BoxHeight;
         if (floor is not null && !FitsRoom(floor, at, box, top)) return false;
         if (HitsQueued(host, ghost, box, at.Y, top, queue)) return false;
-        if (HitsSite(host, ghost, box, at.Y, top, sites)) return false;
+        if (HitsSite(host, ghost, floor, passThrough, box, at.Y, top, sites)) return false;
 
-        return ghost.Parent is not null || !HitsLevel(host, box, at, top);
+        return ghost.Parent is not null || !HitsLevel(host, passThrough, box, at, top);
     }
 
     /// <summary>
-    /// A worker needs a floor under the marker and room above it. Leave the same clearance for uneven floors as the building check.
+    /// A worker needs a floor under the marker and room above it. Leave the same clearance for uneven floors as the building check, measured from
+    /// the supporting floor when the node sits slightly below the ghost origin.
     /// </summary>
     static bool FitsRoom(GhostFloor floor, Vector3 at, Vector2[] box, float top)
     {
-        if (floor.FloorY is { } height)
+        float bottom = at.Y;
+        if (HasFloorQuery(floor))
         {
-            if (height(at.X, at.Z) is not { } y) return false;
+            if (FloorSupport(floor, at) is not { } y) return false;
             if (MathF.Abs(y - at.Y) > Simulation.Movement.MovementSystem.FloorSlack) return false;
+
+            bottom = MathF.Max(bottom, y);
         }
 
-        return !PlacementCheck.Cuts(floor.Structure, box, at.Y + PlacementCheck.StructureClearance, top);
+        return !PlacementCheck.Cuts(floor.Structure, box, bottom + PlacementCheck.StructureClearance, MathF.Max(top, bottom + BoxHeight));
     }
+
+    /// <summary>
+    /// Whether <paramref name="floor"/> exposes a floor-height query.
+    /// </summary>
+    static bool HasFloorQuery(GhostFloor floor) => floor.SupportY is not null || floor.FloorY is not null;
+
+    /// <summary>
+    /// The supporting floor height under <paramref name="at"/>, preferring the ray-below surface query over the highest-floor fallback.
+    /// </summary>
+    static float? FloorSupport(GhostFloor floor, Vector3 at) =>
+        floor.SupportY is { } support ? support(at) : floor.FloorY?.Invoke(at.X, at.Z);
 
     /// <summary>
     /// The node box's corners on the ground plane, turned with the node.
@@ -196,13 +238,16 @@ sealed class UseNodeMarkers
     }
 
     /// <summary>
-    /// Whether the box meets a shape of a site's footprint within its height, the site the ghost stands in aside.
+    /// Whether the box meets a shape of a site's footprint within its height, the building the ghost stands in and other floors aside.
     /// </summary>
-    static bool HitsSite(BuildServices host, QueuedGhost ghost, Vector2[] box, float bottom, float top, IReadOnlyList<BuildingSnapshot> sites)
+    static bool HitsSite(BuildServices host, QueuedGhost ghost, GhostFloor? floor, Func<string, bool>? passThrough, Vector2[] box, float bottom,
+        float top, IReadOnlyList<BuildingSnapshot> sites)
     {
         foreach (var site in sites)
         {
-            if (site.Id == ghost.Parent || host.Placement.Footprint(site.Record) is not { } footprint) continue;
+            if (site.Stowed || SameParent(site, ghost.Parent, floor) || OtherFloor(ghost, site) || passThrough?.Invoke(site.Record) == true)
+                continue;
+            if (host.Placement.Footprint(site.Record) is not { } footprint) continue;
             if (bottom > site.Position.Y + footprint.YMax || site.Position.Y + footprint.YMin > top) continue;
             if (Shapes(footprint, site.Position, site.Rotation).Any(shape => PlacementCheck.Overlap(box, shape))) return true;
         }
@@ -210,12 +255,28 @@ sealed class UseNodeMarkers
     }
 
     /// <summary>
+    /// Whether <paramref name="site"/> is the host building of <paramref name="parent"/> (matching either site id, a repaired town house's level
+    /// instance id, or <paramref name="floor"/>'s placement id).
+    /// </summary>
+    static bool SameParent(BuildingSnapshot site, string? parent, GhostFloor? floor) =>
+        parent is not null && (site.Id == parent || site.LevelPlacement?.InstanceId == parent)
+        || floor is not null && site.Id == floor.Building;
+
+    /// <summary>
+    /// Whether <paramref name="site"/> stands on a different floor of the same host building as <paramref name="ghost"/>.
+    /// </summary>
+    static bool OtherFloor(QueuedGhost ghost, BuildingSnapshot site) =>
+        ghost.Parent is not null && site.Parent == ghost.Parent && site.Floor != ghost.Floor;
+
+    /// <summary>
     /// Whether the box meets a shape of a level building's footprint within its height.
     /// </summary>
-    static bool HitsLevel(BuildServices host, Vector2[] box, Vector3 at, float top)
+    static bool HitsLevel(BuildServices host, Func<string, bool>? passThrough, Vector2[] box, Vector3 at, float top)
     {
         foreach (var other in host.Placement.StaticAround(new Vector2(at.X, at.Z), StaticReach))
         {
+            if (passThrough?.Invoke(other.Record) == true) continue;
+
             var footprint = host.Placement.Footprint(other.Record);
             if (footprint is not null && (at.Y > other.Position.Y + footprint.YMax || other.Position.Y + footprint.YMin > top)) continue;
 

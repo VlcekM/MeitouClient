@@ -613,11 +613,13 @@ and pick-up `FUN_1404d4240`, `FUN_1404d5130`, `FUN_1404e1f70`, `FUN_1404e27e0`);
   footprint test), when the ghost stands outdoors and the terrain under the node is more than 40 above or below it, or when it meets a footprint box
   of another queued ghost that does not pass through this one (`isNoCollideWithThisBuilding`).
 - Meitou (`UseNodeMarkerLayout`, `UseNodeMarkers`): both held and queued previews hide blocked markers and draw the rest green. The held
-  preview checks each pose, the queue each change. Indoors a marker needs floor support within `MovementSystem.FloorSlack` where floor data is
-  available, and its box must clear the room structure above the placement floor clearance. A node's box is tested in X/Z against the
-  collision shapes of the player's sites (the one the ghost stands in aside) and, outdoors, of the level's buildings, and against the other queued
-  ghosts' footprints, each within its height span (engine stand-in for the physics shapes; indoors the level building the ghost stands in is not
-  told apart, so level buildings are not tested there). A node whose record has no part with a mesh has no marker.
+  preview checks each pose, the queue each change. Indoors a marker needs supporting floor surface under it (`InteriorVolume.SurfaceUnder`, or
+  terrain for `interior terrain` buildings) within `MovementSystem.FloorSlack`, and its box must clear the room structure above the placement floor
+  clearance (exterior wall attachments without a supporting floor skip the indoor floor check). A node's box is tested in X/Z against the
+  collision shapes of the player's sites (skipping the host building by site id or repaired town-house instance id, stowed sites, other floors of
+  the same host, and pass-through records such as walls under a wall-top turret) and, outdoors, of the level's buildings, and against the other
+  queued ghosts' footprints, each within its height span (engine stand-in for the physics shapes; indoors the level building the ghost stands in is
+  not told apart, so level buildings are not tested there). A node whose record has no part with a mesh has no marker.
 
 ### Town range ring
 

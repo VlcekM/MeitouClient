@@ -57,6 +57,12 @@ interface IObjectSpace
     InteriorVolume? InteriorFor(string placementId, bool ruins = false);
 
     /// <summary>
+    /// The loaded volume of the building named by <paramref name="parent"/> (a site id or a level building's bare instance id), nearest to
+    /// <paramref name="near"/>; or null.
+    /// </summary>
+    InteriorVolume? ContainerFor(string parent, Vector3 near);
+
+    /// <summary>
     /// The GroundType of the building floor under <paramref name="feet"/> (its interior material when <paramref name="inside"/>), or -1.
     /// </summary>
     int FloorMaterialUnder(Vector3 feet, bool inside);

@@ -231,7 +231,7 @@ sealed class BuildMode(PlayerInterface player)
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
     internal (Vector3 Position, Quaternion Rotation, PlacementFailure Failure, BuildingBuildData Building, Vector2[]? Hull, GhostFloor? On,
-        string? Refusal, int Floor)? Ghost;
+        string? Refusal, int Floor, bool OffTerrain, Func<string, bool>? PassThrough)? Ghost;
     /// <summary>
     /// The build map's keys held down (the ghost's controls run while held).
     /// </summary>
@@ -1072,7 +1072,8 @@ sealed class BuildMode(PlayerInterface player)
             : !Unlocked().Contains(building.Id) ? PlacementFailure.NotAvailable
             : PlacementCheck.Evaluate(query, out refusal);
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
-        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor);
+        bool offTerrain = query.Surface is not null || query.Carrier is not null;
+        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor, offTerrain, query.PassThrough);
     }
 
     /// <summary>
@@ -1757,32 +1758,42 @@ sealed class BuildMode(PlayerInterface player)
     string? GhostParent => Ghost?.On?.Parent ?? _ghostSnappedOn?.Parent;
 
     /// <summary>
+    /// Whether the held building sits outside a covered interior (open roof or exterior snap attachment).
+    /// </summary>
+    bool GhostOutside => Ghost is { } g && (g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null));
+
+    /// <summary>
     /// The preview at the cursor and any wall pieces along the current line.
     /// </summary>
     void DrawHeldGhosts(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws)
     {
+        int heldSlot = 0;
+
         if (Ghost is { } g)
         {
-            var held = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, GhostParent);
-            DrawHeld(host, draws, held, g.Failure, g.On);
+            var held = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, GhostParent, GhostOutside);
+            DrawHeld(host, draws, held, g.Failure, g.On, g.OffTerrain, g.PassThrough, heldSlot++);
         }
 
         foreach (var (piece, failure, hull, _) in WallPieces)
         {
             var held = new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull);
-            DrawHeld(host, draws, held, failure, null);
+            DrawHeld(host, draws, held, failure, null, false, null, heldSlot++);
         }
+
+        _useNodeMarkers.TrimHeld(heldSlot);
     }
 
     /// <summary>
     /// Draws a held preview with its available interaction spots and facing arrow.
     /// </summary>
-    void DrawHeld(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws, QueuedGhost held, PlacementFailure failure, GhostFloor? floor)
+    void DrawHeld(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws, QueuedGhost held, PlacementFailure failure, GhostFloor? floor,
+        bool offTerrain, Func<string, bool>? passThrough, int slot)
     {
         var state = failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid;
         draws.Add(new(host.PartsAt(held.Building.Id, held.Position), World(held.Position, held.Rotation), state));
 
-        _useNodeMarkers.AddHeld(host, held, floor, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
+        _useNodeMarkers.AddHeld(host, held, floor, offTerrain, passThrough, slot, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
         AddFacingArrow(held.Building, held.Position, held.Rotation);
     }
 
@@ -1977,7 +1988,7 @@ sealed class BuildMode(PlayerInterface player)
         if (WallClick()) return;
         if (Ghost is not { Failure: PlacementFailure.None } g) return;
         string? parent = GhostParent;
-        bool outside = g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null);
+        bool outside = GhostOutside;
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
         var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };
         BuildQueue.Add(added);
