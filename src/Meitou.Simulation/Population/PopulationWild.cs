@@ -1065,6 +1065,7 @@ public sealed partial class PopulationSystem
         foreach (int id in state.Squads)
         {
             if (world.Squads.Find(id) is not { } squad) continue;
+            if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
             var stored = new StoredSquad { Name = squad.Name, Shop = squad.Shop, HomeFilled = squad.HomeFilled,
                 Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi, Memory = Memory?.Take(squad.Id) };
             Store(world, squad, stored);

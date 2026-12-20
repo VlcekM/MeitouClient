@@ -24,13 +24,15 @@ public static class PackLoad
     const ulong Salt = 0x5061_636B_4C6F_6164UL;
 
     /// <summary>
-    /// Loads the bag <paramref name="inventory"/> wears from each list in turn. <b>Engine choice</b>: a <paramref name="homeless"/> squad with a shop
-    /// loads none, as its squad stock stands in for its bags (the original's squad fill empties them and fills them again, economy.md "Who trades").
+    /// Loads the bag <paramref name="inventory"/> wears from each list in turn, whether or not the squad is a trader (<c>FUN_14062a130</c>,
+    /// <c>FUN_14074a3d0</c>, <b>Verified</b>). For a homeless trader squad, the squad shop fill (<c>FUN_14095ab10</c>) later clears and replaces the
+    /// bags' non-unique goods. <paramref name="homeless"/> is kept for API compatibility.
     /// </summary>
     public static void Fill(PopulationData data, VendorTables tables, Inventory inventory, GameRecord animal, SquadTemplate template, bool homeless,
         int faction, ulong seed, ulong key)
     {
-        if (inventory.Backpack?.Contents is not { } bag || homeless && template.HasShop) return;
+        _ = homeless;
+        if (inventory.Backpack?.Contents is not { } bag) return;
 
         var rng = new RandomStream(seed, Rng.Mix(key ^ Salt), RngPurpose.Spawn);
         var lists = template.Vendors.Count > 0

@@ -927,6 +927,8 @@ public sealed partial class PopulationSystem
     /// </summary>
     void KeepCharacters(World world, Platoon p, Squad squad)
     {
+        if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
+
         // a made never-made one keeps its squad in Stored
         if (p.Saved is { } saved && p.Stored is null) Saving.SavedCharacters.Store(world, saved, p.Position);
         p.Money = squad.Money;

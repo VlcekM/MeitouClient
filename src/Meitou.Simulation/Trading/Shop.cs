@@ -11,10 +11,12 @@ namespace Meitou.Simulation.Trading;
 
 /// <summary>
 /// A trader squad's shop: the stock it sells, its trade terms and when it restocks (docs/game/economy.md section 9). The purse is the squad's
-/// <see cref="Squad.Money"/>, the game's <c>Platoon+0x88</c>, with each player faction's share (<see cref="PurseFor"/>) on a server. A squad
-/// shop's goods are one inventory of <see cref="Width"/> x <see cref="Height"/> cells held by the squad (<b>Engine choice</b>: in the original
-/// they lie in its members' inventories); a building shop's lie in the shop building's stock containers (<see cref="Containers"/>), as in the original. Either way the trader window is a copy of the goods
-/// (<see cref="Window"/>, <see cref="ShopView"/>), as the original's shop wrapper <c>FUN_140953850</c> is for both.
+/// <see cref="Squad.Money"/>, the game's <c>Platoon+0x88</c>, with each player faction's share (<see cref="PurseFor"/>) on a server. A building
+/// shop's goods lie in its home's stock containers (<see cref="Containers"/>), as in the original; a homeless NPC squad whose members wear backpacks
+/// keeps its goods in those worn backpacks (<see cref="UsesBags"/>, <c>FUN_14095ab10</c> / <c>FUN_140953850</c>, <b>Verified</b>); a code mod's
+/// faction shop or a homeless squad without worn backpacks holds one <see cref="Width"/> x <see cref="Height"/> <see cref="Stock"/> grid. In all
+/// cases the trader window is a copy of the goods (<see cref="Window"/>, <see cref="ShopView"/>), as the original's shop wrapper
+/// <c>FUN_140953850</c> is.
 /// </summary>
 public sealed class Shop
 {
@@ -68,6 +70,12 @@ public sealed class Shop
     /// A building shop's building (<see cref="Meitou.Data.World.TownBuilding.Key"/>), whose stock containers hold its goods; null for a squad shop.
     /// </summary>
     public string? Building { get; init; }
+    /// <summary>
+    /// Whether this squad shop's goods lie in its squad's members' worn backpacks (<c>FUN_14095ab10</c>, <c>FUN_140953850</c>, <b>Verified</b>)
+    /// instead of <see cref="Stock"/>: true for a homeless NPC squad whose members wear backpacks, false for a building shop, a code mod's faction
+    /// shop or a squad without worn backpacks.
+    /// </summary>
+    public bool UsesBags { get; init; }
     /// <summary>
     /// The world tick at which the stock is next replaced (<c>Platoon+0x1f8</c>, saved as <c>inventory refresh time</c> in game hours).
     /// </summary>
@@ -185,14 +193,16 @@ public sealed class Shop
     public bool Holds(string fixture) => Containers.Contains(fixture);
 
     /// <summary>
-    /// Adds the next restock tick, the fill count, a squad shop's stock, a restock wait, the player factions' purse shares and a vendor wait to the
-    /// world hash (a building shop's goods are hashed with its containers; its trader window is not state).
+    /// Adds the next restock tick, the fill count, a bag-backed mark or a virtual squad shop's stock, a restock wait, the player factions' purse
+    /// shares and a vendor wait to the world hash (a building shop's goods are hashed with its containers and a bag-backed squad shop's with its
+    /// members' inventories; the trader window is not state).
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
         h.Add(NextRestockTick);
         h.Add(Fills);
-        if (Building is null) Stock.Hash(ref h);
+        if (UsesBags) h.Add(true);
+        if (Building is null && !UsesBags) Stock.Hash(ref h);
         if (RestockWaits) h.Add(true);
         foreach (var (faction, share) in _playerPurses)
         {
@@ -387,33 +397,55 @@ public static class ShopFiller
     public static long Purse(ShopFill fill, long placedValue) => fill.VendorPurse ?? (long)Math.Clamp(0.25f * placedValue, 3000, 25000);
 
     /// <summary>
-    /// A squad shop's stock after a fill (<c>FUN_14095ab10</c>): cleared but its unique items, the special items, then the units dearest first by
-    /// unit price (a sort over reversed bounds, <c>FUN_140969ff0</c>; ties by record id here, the original's by the items' addresses); what does not
-    /// fit is destroyed. Returns the purse, or null when the fill made no unit (the purse stays).
+    /// A virtual squad shop's stock after a fill (<c>FUN_14095ab10</c>): cleared but its unique items, the special items, then the units dearest
+    /// first by unit price (a sort over reversed bounds, <c>FUN_140969ff0</c>; ties by record id here, the original's by the items' addresses); what
+    /// does not fit is destroyed. Returns the purse, or null when the fill made no unit (the purse stays).
     /// </summary>
     public static long? StockSquad(Shop shop, ShopFill fill, Market market)
     {
         shop.Stock.Items.RemoveAll(i => !i.Unique);
-        foreach (var special in fill.Specials) shop.Stock.Add(special);
+        return StockBoxes([new StockBox(shop.Stock)], shop, fill, market);
+    }
+
+    /// <summary>
+    /// Places a squad shop fill's special items and units into <paramref name="boxes"/> (already cleared of non-unique items), dearest first by unit
+    /// price (<c>FUN_14095ab10</c>, <c>FUN_140969ff0</c>; ties by record id here, the original's by the items' addresses); what fits nowhere is
+    /// destroyed. Returns the purse, or null when the fill made no unit (the purse stays).
+    /// </summary>
+    internal static long? StockBoxes(IReadOnlyList<StockBox> boxes, Shop shop, ShopFill fill, Market market)
+    {
+        foreach (var special in fill.Specials) PlaceIn(boxes, special);
         if (fill.Units.Count == 0) return null;
 
         var ordered = fill.Units
             .OrderByDescending(u => market.UnitPrice(u, false, shop.Terms, shop.Terms.Faction))
             .ThenBy(u => u.Record, StringComparer.Ordinal);
         long value = 0;
-        foreach (var item in ordered) value += Stock(shop, item, market);
+        foreach (var item in ordered) value += StockIn(boxes, shop, item, market);
 
         return Purse(fill, value);
     }
 
     /// <summary>
-    /// Adds a fill's <paramref name="item"/> to <paramref name="shop"/>'s stock and returns the value of the units it took (what it did not take is
-    /// destroyed). Counted as placed, not from the stock afterwards: units may top up a kept unique stack.
+    /// Places <paramref name="item"/> into the first box of <paramref name="boxes"/> that takes it (splitting partial stacks across boxes); true
+    /// when every unit fit.
     /// </summary>
-    static long Stock(Shop shop, ItemInstance item, Market market)
+    static bool PlaceIn(IReadOnlyList<StockBox> boxes, ItemInstance item)
+    {
+        foreach (var box in boxes)
+            if (box.Take(item)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Adds a fill's <paramref name="item"/> across <paramref name="boxes"/> and returns the value of the units they took (what fit nowhere is
+    /// destroyed). Counted as placed, not from the boxes afterwards: units may top up a kept unique stack.
+    /// </summary>
+    static long StockIn(IReadOnlyList<StockBox> boxes, Shop shop, ItemInstance item, Market market)
     {
         var piece = item.WithQuantity(item.Quantity);
-        int placed = shop.Stock.Add(item) ? piece.Quantity : piece.Quantity - item.Quantity;
+        int placed = PlaceIn(boxes, item) ? piece.Quantity : piece.Quantity - item.Quantity;
         return placed > 0 ? market.StackPrice(piece.WithQuantity(placed), false, shop.Terms, shop.Terms.Faction) : 0;
     }
 

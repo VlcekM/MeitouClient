@@ -195,8 +195,7 @@ decompile), so a grown animal's run slows and starts at a higher speed with its 
 - The load (`FUN_14062a130`, `FUN_14074a3d0`, **Verified** by decompile): when the new animal wears a bag, each entry of its squad template's `vendors` list, or with none there of its own
   `inventory` list (VENDOR_LISTs too; no base animal has one), puts the list's `items count` items (40 when below 1) into the bag: picks as an item slot's
   ([`FUN_1409540d0`](factions-squads-towns.md#loose-items-in-buildings), for the animal's faction), at most twice as many tries, a pick that does not fit is destroyed. No chance, weight or
-  `is trader` test. So the pack animals of any squad with `vendors` carry goods: all a Traders Guild `Caravan` sells ([who trades](economy.md#who-trades)). Meitou: `PackLoad`, not for a
-  homeless trader squad, whose squad stock stands in for its bags. The animal's `inventory` list gives nothing else: the setup makes no items of its
+  `is trader` test. So the pack animals of any squad with `vendors` carry goods: all a Traders Guild `Caravan` sells ([who trades](economy.md#who-trades)). Meitou: `PackLoad` loads every new pack animal's bag (for a homeless trader squad, `TradeSystem.RefillSquadBags` later clears and replaces the squad's bags with the shop fill, as `FUN_14095ab10` does). The animal's `inventory` list gives nothing else: the setup makes no items of its
   entries, with or without a bag (**Verified** by decompile of `FUN_14062a130`: after the grids and the `backpack` list it reads `inventory` only for
   this load, then adds the death items), and the item factory makes no item of a VENDOR_LIST (`FUN_140580750` returns at once for type 49). Meitou
   the same, for every animal, a start squad's and a town's included (`ItemFactory.Build`, `ItemFactory.Info`, `PackLoad`; #2806).

@@ -1687,6 +1687,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             // A member carried off or jailed stays in the world as a squad of its own (FUN_14079c1c0), before the squad is placed by the rest.
             if (squad.Members.Count >= 2) SplitCaptives(world, squad, new SplitFrom(site, squad.TemplateId, squad.Faction, 0, squad.Pinned));
             if (KeepLoaded(world, site, squad)) continue;
+            if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
             var stored = new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Shop = squad.Shop,
                 HomeFilled = squad.HomeFilled, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
                 Memory = Memory?.Take(squad.Id) };
@@ -1696,11 +1697,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             // A squad with no one alive left is declared dead, unless its template `regenerates` and its town lives: then it is made afresh next
             // time (CM_REFRESH).
             bool refresh = stored.Members.Count == 0 && KeptWiped(world, squad, site);
-            if (stored.Members.Count == 0 && !refresh)
-            {
-                if (squad.Shop is { } shop) Trading.TradeSystem.Settle(world, shop);
-                continue;
-            }
+            if (stored.Members.Count == 0 && !refresh) continue;
 
             world.Platoons.Add(new Platoon
             {
