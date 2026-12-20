@@ -2245,6 +2245,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.GraphicsWindowDock = GraphicsDockMode.Normal;
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
+        Player.ShowModInformation = Config.ShowModInformation = true;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;

@@ -4362,6 +4362,12 @@ msgstr "界面缩放"
 msgid "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it)."
 msgstr "整个界面的大小：文字、按钮和窗口（100%：由窗口高度决定）。"
 
+msgid "Show mod information"
+msgstr "显示模组信息"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "物品或建筑来自哪些模组，显示在物品提示和建筑说明的末尾。"
+
 msgid "Show names"
 msgstr "显示名字"
 

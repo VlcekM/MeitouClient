@@ -490,7 +490,7 @@ sealed class BuildingSync(GameHost host)
         {
             Menu = new Building.BuildMenu([.. BuildData().Values]),
             ItemName = id => db.Find(id)?.Name ?? id,
-            Description = id => Building.BuildingDescriptions.WithMods(db, id),
+            Description = id => BuildDescription(db, id),
             Parts = ghostParts.AtOrigin,
             PartsAtPosition = ghostParts.AtPosition,
             UseNodeMarkers = id => markers.TryGetValue(id, out var cached) ? cached
@@ -503,6 +503,14 @@ sealed class BuildingSync(GameHost host)
             DrawGhosts = draws => host.ActiveObjects?.SetGhosts(draws),
         };
     }
+
+    /// <summary>
+    /// The build menu's description of BUILDING <paramref name="id"/>: with the mods line unless Interface > Show mod information is off.
+    /// </summary>
+    string BuildDescription(Data.GameDatabase db, string id) =>
+        host.Player.ShowModInformation
+            ? Building.BuildingDescriptions.WithMods(db, id)
+            : Building.BuildingDescriptions.Of(db.Find(id));
 
     /// <summary>
     /// The ids of the real factions (not <c>not real</c>) in the snapshot's faction directory, with the list they were made from.

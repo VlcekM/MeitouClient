@@ -3156,6 +3156,12 @@ msgstr "Ombre del sole brevi e nitide dove piccole cose toccano una superficie."
 msgid "Shoulder"
 msgstr "Spalla"
 
+msgid "Show mod information"
+msgstr "Mostra informazioni sui mod"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "I mod da cui proviene un oggetto o un edificio, in fondo al suggerimento dell'oggetto e alla descrizione dell'edificio."
+
 msgid "Show names"
 msgstr "Mostra nomi"
 

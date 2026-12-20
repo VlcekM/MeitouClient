@@ -3156,6 +3156,12 @@ msgstr "Ombres du soleil courtes et nettes là où de petites choses touchent un
 msgid "Shoulder"
 msgstr "Épaule"
 
+msgid "Show mod information"
+msgstr "Afficher les informations de mods"
+
+msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
+msgstr "Les mods dont provient un objet ou un bâtiment, en bas de l'infobulle de l'objet et de la description du bâtiment."
+
 msgid "Show names"
 msgstr "Afficher les noms"
 
