@@ -271,7 +271,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `BuildingsRevision` | Public | construction registry |  |
 | `NestBuildings` | Public | nest buildings |  |
 | `NestMeshes` | Public | nest buildings |  |
-| `NestBuildingsRevision` | Public | nest buildings |  |
+| `NestBuildingsRevision` | Public | nest buildings | World-wide. Clients track the visible building and debris lists independently as zones change. |
 | `Ruins` | Public | fixtures |  |
 | `RuinsRevision` | Public | fixtures |  |
 | `EmptiedHouses` | Public | fixtures |  |

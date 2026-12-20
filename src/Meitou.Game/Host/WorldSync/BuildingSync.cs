@@ -33,10 +33,20 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     World? _navPreparedFor;
     /// <summary>
-    /// The snapshot's <see cref="WorldSnapshot.BuildingsRevision"/> and <see cref="WorldSnapshot.NestBuildingsRevision"/> last diffed; -1 diffs the
-    /// next snapshot.
+    /// The revision of the player buildings last shown.
     /// </summary>
-    long _buildingsRevision = -1, _nestBuildingsRevision = -1;
+    long _buildingsRevision = -1;
+
+    /// <summary>
+    /// The camp buildings last shown. Each client sees its own zones, which can change without a new server revision.
+    /// </summary>
+    IReadOnlyList<BuildingSnapshot>? _nestBuildings;
+
+    /// <summary>
+    /// The debris list for the visible zones, independent of the buildings list.
+    /// </summary>
+    IReadOnlyList<NestMesh>? _nestMeshes;
+
     /// <summary>
     /// What the overlays were last told, by instance id: the sites and nest buildings shown, as of their last snapshot.
     /// </summary>
@@ -99,13 +109,19 @@ sealed class BuildingSync(GameHost host)
         host.TownChanges.UpdateEmptiedHouses(snapshot);
         host.ShopSigns.Update(snapshot);
         UpdateFoliageTowns(snapshot);
-        if (snapshot.BuildingsRevision != _buildingsRevision || snapshot.NestBuildingsRevision != _nestBuildingsRevision)
+        if (snapshot.BuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
         {
             DiffBuildings(snapshot);
-            if (snapshot.NestBuildingsRevision != _nestBuildingsRevision) DiffNestMeshes(snapshot);
             _buildingsRevision = snapshot.BuildingsRevision;
-            _nestBuildingsRevision = snapshot.NestBuildingsRevision;
+            _nestBuildings = snapshot.NestBuildings;
         }
+
+        if (!ReferenceEquals(snapshot.NestMeshes, _nestMeshes))
+        {
+            DiffNestMeshes(snapshot);
+            _nestMeshes = snapshot.NestMeshes;
+        }
+
         host.CorpseFlies.UpdateCorpseFlies();
         UpdateLampPower(snapshot);
         host.GroundItemSync.UpdateGroundItems(snapshot);
@@ -433,7 +449,8 @@ sealed class BuildingSync(GameHost host)
         ShownBuildings.Clear();
         _constructionLook.Clear();
         _buildingsRevision = -1;
-        _nestBuildingsRevision = -1;
+        _nestBuildings = null;
+        _nestMeshes = null;
         _shownNestMeshes.Clear();
         if (host.ObjectSpace is { } objects) objects.Construction = null;
     }
