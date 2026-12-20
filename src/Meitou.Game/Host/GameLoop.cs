@@ -1263,7 +1263,7 @@ sealed class GameLoop(GameHost host)
         bool ctrl = CtrlDown(keyboard);
         bool cameraKey = host.Input.CameraKeyAllowed(k);
 
-        if (cameraKey && k == SilkKey.KeypadDivide && !host.Duel.IsDuel)
+        if (host.Input.SquadTourKey(k))
         {
             ToggleSquadTour();
             return;

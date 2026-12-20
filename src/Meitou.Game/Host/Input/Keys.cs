@@ -377,6 +377,10 @@ public enum Key
     /// The numeric keypad's - (NUM-, the build map's second key for tilt, docs/game/ui-input.md section 4).
     /// </summary>
     KeypadSubtract,
+    /// <summary>
+    /// The numeric keypad's / (NUM/), separate from the main slash key.
+    /// </summary>
+    KeypadDivide,
 }
 
 /// <summary>
@@ -608,6 +612,7 @@ public readonly record struct Binding
             Key.Keypad9 => "Num 9",
             Key.KeypadAdd => "Num +",
             Key.KeypadSubtract => "Num -",
+            Key.KeypadDivide => "Num /",
             Key.PageUp => "Page Up",
             Key.PageDown => "Page Down",
             Key.PrintScreen => "Print Screen",

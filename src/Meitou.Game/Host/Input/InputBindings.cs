@@ -544,7 +544,7 @@ public sealed class InputBindings
     /// <summary>
     /// Whether the game takes <paramref name="binding"/> before the bindings see it, or the Controls page keeps it: Insert opens the console, Delete
     /// and Backspace unbind a row there (Backspace also restarts a duel or battle). A code mod's action never gets one by default or from a saved
-    /// entry. (The numpad divide key, the squad tour's, has no <see cref="Key"/>, so no binding can name it.)
+    /// entry. The squad tour yields to bindings on numpad divide.
     /// </summary>
     public static bool HostKey(Binding binding) =>
         !binding.IsMouse && (binding.Key is Key.Insert or Key.Delete or Key.Backspace || (binding.IsChord && HostChord(binding)));
@@ -699,7 +699,7 @@ public sealed class InputBindings
     /// </summary>
     public bool IsNumpadBound(Key key)
     {
-        if (key is < Key.Keypad0 or > Key.KeypadSubtract) return false;
+        if (key is < Key.Keypad0 or > Key.KeypadDivide) return false;
 
         var binding = Binding.Of(key);
         foreach (var (action, list) in _map)

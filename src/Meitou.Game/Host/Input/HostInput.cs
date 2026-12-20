@@ -20,6 +20,21 @@ sealed class HostInput(GameHost host)
     internal bool CameraKeyAllowed(SilkKey key) => host.Session.Camera.IsFree || key is < SilkKey.Keypad0 or > SilkKey.KeypadEqual;
 
     /// <summary>
+    /// The squad tour uses numpad / only when a game, mod or active build binding does not claim that press.
+    /// </summary>
+    internal bool SquadTourKey(SilkKey key)
+    {
+        if (key != SilkKey.KeypadDivide || host.Duel.IsDuel || !CameraKeyAllowed(key)) return false;
+
+        var bindings = host.Session.Bindings;
+        const Key divide = Key.KeypadDivide;
+        var held = host.Player.HeldModifiers;
+        if (bindings.IsNumpadBound(divide) || bindings.HasChord(divide, held, buildMap: false)) return false;
+
+        return !host.Player.Build.OwnsBuildNumpad(divide) && !(host.Player.Build.Active && bindings.HasChord(divide, held, buildMap: true));
+    }
+
+    /// <summary>
     /// Only a single-player session can use the local save browser and quicksave or quickload keys.
     /// </summary>
     internal bool CanUseLocalSaves() => host.Replica is null && !host.GameOptions.Server;

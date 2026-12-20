@@ -97,7 +97,8 @@ Vulkan: `GameLoop`; Metal: `MetalGameLoop`'s `Photo mode` region, the same keys,
 
 ## Squad tour
 
-Game only (`SquadTour`, not --duel): numpad / flies the camera over the squad bar members in order, keeping the view's yaw, pitch and
+Game only (`SquadTour`, not --duel): numpad / (`NUM/`) starts the tour unless a game, mod or active build binding takes it.
+It flies the camera over the squad bar members in order, keeping the view's yaw, pitch and
 distance at each; starts at member 1 (flies there first if the view is elsewhere), 1.5 s on each. Hops are inverted brachistochrone
 (cycloid) arches lasting Advanced "Character flight time" (0.5-6 s, default 2), angle linear in time:
 climb first, pitch steepens up to +0.35 rad, fastest at the top, slow landing; the target tracks the moving member. Camera input or / again ends it in

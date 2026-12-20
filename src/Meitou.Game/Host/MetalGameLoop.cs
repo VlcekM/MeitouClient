@@ -2092,7 +2092,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         if (ViewKey(key)) return;
         if (CameraCodeKey(keyboard, key, ctrl)) return;
-        if (host.Input.CameraKeyAllowed(key) && TourKey(key)) return;
+        if (TourKey(key)) return;
         if (KeyMap.Map(key) is not { } mapped) return;
         // The interface's keys come first (I/C, M/T/Y, Esc, B), as in the Vulkan host; what it does not take reaches
         // the session (WASD, Q/E, Space, F2..F4, PageUp/PageDown, the camera bindings).
@@ -2260,7 +2260,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool TourKey(SilkKey key)
     {
         // Numpad / flies the camera across the squad in portrait order; it holds the camera like the tour on Vulkan.
-        if (key == SilkKey.KeypadDivide && !host.Duel.IsDuel && _hud is not null)
+        if (_hud is not null && host.Input.SquadTourKey(key))
         {
             if (_tour.Active) EndTour();
             else

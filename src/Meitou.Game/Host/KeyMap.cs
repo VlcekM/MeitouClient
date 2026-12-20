@@ -40,6 +40,7 @@ static class KeyMap
         >= SilkKey.Keypad0 and <= SilkKey.Keypad9 => EngineKey.Keypad0 + (k - SilkKey.Keypad0),
         SilkKey.KeypadAdd => EngineKey.KeypadAdd,
         SilkKey.KeypadSubtract => EngineKey.KeypadSubtract,
+        SilkKey.KeypadDivide => EngineKey.KeypadDivide,
         SilkKey.Left => EngineKey.Left,
         SilkKey.Right => EngineKey.Right,
         SilkKey.Up => EngineKey.Up,
