@@ -114,6 +114,17 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var fixture = cold.InSomething == Locks.HeldState.Bed && cold.InWhat is { } id ? world.Fixtures.Find(id)
             : n.Task == (byte)CharacterTask.Rest && cold.Ai?.Behaviour == AiBehaviour.Sleep ? world.Fixtures.BedAt(n.Position, BedReach) : null;
         if (fixture is null) return cold.InSomething == Locks.HeldState.Bed ? (BedKind.Bed, 1) : (BedKind.None, 1);
+
+        return BedEffect(world, fixture);
+    }
+
+    /// <summary>
+    /// The same effective multiplier for a sleeper and the selected bed's panel, including research and server rules.
+    /// </summary>
+    internal (BedKind Kind, float Factor) BedEffect(World world, Locks.Fixture fixture)
+    {
+        if (db is null) return (BedKind.None, 1);
+
         var (kind, factor) = _beds.GetOrAdd(fixture.RecordId, rid =>
         {
             if (db.Find(rid) is not { } bed) return (BedKind.Bed, 1);

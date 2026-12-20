@@ -406,7 +406,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// </summary>
     public MachinePanel Panel { get; init; }
     /// <summary>
-    /// The exe's output value <c>+0x1a4</c> (<see cref="MachineData.OutputValue"/>): a bed's Healing bonus, a training dummy's skill cap.
+    /// The exe's output value <c>+0x1a4</c> (<see cref="MachineData.OutputValue"/>): a training dummy's skill cap. Beds show their effective healing bonus.
     /// </summary>
     public float OutputValue { get; init; }
     /// <summary>
@@ -510,7 +510,8 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// <param name="storageItems">Whether <see cref="Storage"/> is made with its items (a machine the host shows); else only
     /// <see cref="StorageSize"/> and <see cref="StorageEmpty"/> are.</param>
     /// <param name="holders">What marks the storage's items stolen for its owner (null: no marks).</param>
-    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null)
+    /// <param name="panelOutput">The effective output for a bed with a sleeping fixture.</param>
+    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null, float? panelOutput = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
         MachineSlotView[] inputs;
@@ -560,7 +561,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             Craft = Crafting(m, items),
             Power = PowerOf(m),
             Panel = PanelOf(m.Data),
-            OutputValue = m.Data.OutputValue,
+            OutputValue = panelOutput ?? m.Data.OutputValue,
             Research = m.ProductionMult,
             Broken = m.Broken,
             Hydroponic = m.Data.Farm is { Indoor: true },

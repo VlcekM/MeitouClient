@@ -685,7 +685,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             return null;
 
         string? town = bed.Site >= 0 && bed.Site < data.Sites.Count ? data.Sites[bed.Site].Town.ShownName() : null;
-        float healing = Data.Gameplay.Construction.MachineData.From(data.Db, record)?.OutputValue ?? 1;
+        float healing = world.SystemOf<Bodies.BodySystem>()?.BedEffect(world, bed).Factor
+            ?? Data.Gameplay.Construction.MachineData.From(data.Db, record)?.OutputValue ?? 1;
+
         return new BuildingDetail(instance, [], bed.Owner == viewerFaction)
         {
             Bed = new(record.ShownName(), town, Cost(world, bed, viewerFaction), healing),

@@ -278,9 +278,9 @@ public sealed partial class World
         if (_production is null) return [];
 
         var holders = _storageHolders ??= new(this);
-        if (Settings.Server is null) return Machines.Published(_production.Items, shown, holders);
+        if (Settings.Server is null) return Machines.Published(this, _production.Items, shown, holders);
 
-        return ShownMachines(_publicMachines = Machines.Published(_production.Items, [], holders), shown);
+        return ShownMachines(_publicMachines = Machines.Published(this, _production.Items, [], holders), shown);
     }
 
     /// <summary>
@@ -293,7 +293,7 @@ public sealed partial class World
         if (_publicMachines is { } published && Settings.Server is not null) return published;
 
         var holders = _storageHolders ??= new(this);
-        return [.. Machines.All.Select(m => Production.MachineSnapshot.Of(m, _production.Items, false, holders))];
+        return [.. Machines.All.Select(m => Production.MachineSnapshot.Of(m, _production.Items, false, holders, m.HealingBonus(this)))];
     }
 
     /// <summary>
@@ -316,7 +316,7 @@ public sealed partial class World
             if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
             views ??= [.. neutral];
-            views[i] = m.ShownView.ViewOf(m, _production.Items, true, holders);
+            views[i] = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
         }
 
         return views ?? neutral;

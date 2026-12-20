@@ -625,6 +625,23 @@ public sealed class Machine : IPowerDraw
     internal MachineViewCache ShownView => field ??= new MachineViewCache();
 
     /// <summary>
+    /// A player-built bed's effective healing bonus from its sleeping fixture. Other panels keep the data's output value.
+    /// </summary>
+    internal float? HealingBonus(World world)
+    {
+        if (Data.Function != Meitou.Data.World.TownBuildings.BedFunction) return null;
+
+        foreach (var fixture in world.Fixtures.OfBuilding(Site))
+        {
+            if (fixture.Kind != Locks.FixtureKind.Bed) continue;
+
+            return world.SystemOf<Bodies.BodySystem>()?.BedEffect(world, fixture).Factor;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Adds the machine's state to the world's state hash.
     /// </summary>
     internal void Hash(ref StateHasher h)
@@ -951,14 +968,14 @@ public sealed class MachineRegistry
     /// (<see cref="MachineViewCache"/>), and the list and <see cref="Version"/> only when a view or the set of machines changed. Only the machines
     /// of <paramref name="shown"/> (sites) get their storage's items, stolen marked for their owner by <paramref name="holders"/> (null: no marks).
     /// </summary>
-    internal IReadOnlyList<MachineSnapshot> Published(ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
+    internal IReadOnlyList<MachineSnapshot> Published(World world, ItemFactory items, IReadOnlyList<string> shown, StorageHolders? holders = null)
     {
         MachineSnapshot[]? fresh = null;
 
         for (int i = 0; i < _all.Count; i++)
         {
             var m = _all[i];
-            var view = m.View.ViewOf(m, items, shown.Contains(m.Site), holders);
+            var view = m.View.ViewOf(world, m, items, shown.Contains(m.Site), holders);
             if (fresh is null && i < _published.Count && ReferenceEquals(view, _published[i])) continue;
             fresh ??= Started(i);
             fresh[i] = view;
