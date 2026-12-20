@@ -12374,3 +12374,12 @@ msgstr "盗贼公会"
 
 msgid "Not a member"
 msgstr "非成员"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "按住 Ctrl 点击头像可打开该角色的物品栏。"
+
+msgid "Unpin inventory"
+msgstr "取消固定物品栏"
+
+msgid "Keep open when selecting another character"
+msgstr "选择其他角色时保持打开"

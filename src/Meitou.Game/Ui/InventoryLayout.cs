@@ -100,24 +100,27 @@ sealed class InventoryLayout(PlayerInterface player)
     /// <summary>
     /// Places a newly opened independent character inventory after the other inventory windows, using another row when necessary.
     /// </summary>
-    internal void PlaceCharacterWindow(bool newCharacter = false)
+    internal void PlaceCharacterWindow(bool newCharacter = false, string screen = "inventory")
     {
-        if (_inventoryPlaced && !newCharacter) return;
+        bool besidePins = player.UiMode == UiMode.Meitou && player.InventoryWindows.PinnedInventories.Count > 0;
+        if (_inventoryPlaced && !newCharacter && !besidePins) return;
 
         var roots = WindowRoots();
-        if (!roots.TryGetValue("inventory", out var own)) return;
+        if (!roots.TryGetValue(screen, out var own)) return;
 
-        _inventoryPlaced = true;
+        if (screen == "inventory") _inventoryPlaced = true;
 
-        var occupied = roots.Where(p => p.Key != "inventory" && InventoryWindows.ScreenKind(p.Key) is "inventory" or "bag")
-            .Select(p => p.Value).ToArray();
+        var occupied = roots
+            .Where(p => p.Key != screen && InventoryWindows.IsCharacterWindow(p.Key))
+            .Select(p => p.Value)
+            .ToArray();
         var position = InventoryPlacement.FindSpace(player.Width, player.Height, own.Width, occupied);
         foreach (string machine in ProductionWindows.MachineScreens)
         {
             if (roots.TryGetValue(machine, out var r)) position.X = Math.Max(position.X, r.X + r.Width);
         }
 
-        player.FaithfulScreens.SetOffset("inventory", player.FaithfulScreens.GetOffset("inventory") + position - new Vector2(own.X, own.Y));
+        player.FaithfulScreens.SetOffset(screen, player.FaithfulScreens.GetOffset(screen) + position - new Vector2(own.X, own.Y));
     }
 
     /// <summary>

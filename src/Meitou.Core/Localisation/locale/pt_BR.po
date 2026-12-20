@@ -11981,3 +11981,12 @@ msgstr "Guilda dos Ladrões"
 
 msgid "Not a member"
 msgstr "Não é membro"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl + clique em um retrato para abrir o inventário."
+
+msgid "Unpin inventory"
+msgstr "Desafixar inventário"
+
+msgid "Keep open when selecting another character"
+msgstr "Manter aberto ao selecionar outro personagem"

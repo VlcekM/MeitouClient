@@ -11565,3 +11565,12 @@ msgstr "Gremio de Ladrones"
 
 msgid "Not a member"
 msgstr "No es miembro"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl + clic en un retrato para abrir su inventario."
+
+msgid "Unpin inventory"
+msgstr "Desfijar inventario"
+
+msgid "Keep open when selecting another character"
+msgstr "Mantener abierto al seleccionar otro personaje"

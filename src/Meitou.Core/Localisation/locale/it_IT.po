@@ -11565,3 +11565,12 @@ msgstr "Gilda dei ladri"
 
 msgid "Not a member"
 msgstr "Non membro"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl + clic su un ritratto per aprire il suo inventario."
+
+msgid "Unpin inventory"
+msgstr "Sblocca inventario"
+
+msgid "Keep open when selecting another character"
+msgstr "Lascia aperto quando selezioni un altro personaggio"

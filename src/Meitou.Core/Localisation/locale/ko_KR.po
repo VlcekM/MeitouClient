@@ -11561,3 +11561,12 @@ msgstr "도둑 길드"
 
 msgid "Not a member"
 msgstr "구성원 아님"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl 키를 누른 채 초상화를 클릭하면 소지품 창이 열립니다."
+
+msgid "Unpin inventory"
+msgstr "소지품 창 고정 해제"
+
+msgid "Keep open when selecting another character"
+msgstr "다른 캐릭터를 선택해도 열린 상태 유지"

@@ -11565,3 +11565,12 @@ msgstr "Guilde des voleurs"
 
 msgid "Not a member"
 msgstr "Non membre"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl + clic sur un portrait pour ouvrir son inventaire."
+
+msgid "Unpin inventory"
+msgstr "Détacher l’inventaire"
+
+msgid "Keep open when selecting another character"
+msgstr "Garder ouvert en sélectionnant un autre personnage"

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
 
@@ -94,7 +95,7 @@ sealed class InventoryWindows(PlayerInterface player)
     CharacterId[] _pinnedSent = [];
 
     /// <summary>
-    /// The character whose window was pinned last: selecting someone else opens the inventory again for them, beside it.
+    /// The lead at pin time. Meitou tracks subsequent selections too so closing the second window lasts until selection changes.
     /// </summary>
     CharacterId _pinnedFrom = CharacterId.None;
 
@@ -226,6 +227,40 @@ sealed class InventoryWindows(PlayerInterface player)
         || PinnedInventories.Any(p => p.Value == character && player.FaithfulScreens.IsOpen(PinnedBagOf(p.Key)));
 
     /// <summary>
+    /// Shortcut shared by the portrait and inventory pin tooltips.
+    /// </summary>
+    internal static string PortraitHint => Loc.Tr("Ctrl-click a portrait to open its inventory.");
+
+    /// <summary>
+    /// Ctrl-click on a Meitou squad portrait opens or raises one inventory without changing the selection or taking over another window.
+    /// </summary>
+    internal void OpenPortraitInventory(CharacterSnapshot member)
+    {
+        if (player.TradeWindows.CharacterInventoryLayout is null) return;
+
+        var screens = player.FaithfulScreens;
+        if (PinnedWindowOf(member.Id) is { } existing)
+        {
+            screens.Open(existing);
+            return;
+        }
+
+        var lead = InventoryOwner();
+        if (lead?.Id == member.Id)
+        {
+            if (screens.IsOpen("inventory")) screens.Open("inventory");
+            else player.ToggleWindow("inventory");
+
+            return;
+        }
+
+        string slot = FreePinnedSlot();
+        OpenPinned(slot, member.Id);
+        _pinnedFrom = lead?.Id ?? CharacterId.None;
+        player.InventoryLayout.PlaceCharacterWindow(newCharacter: true, screen: slot);
+    }
+
+    /// <summary>
     /// Once a frame: the inventory window's pin (its caption's "O") moves it to a pinned window of its own that stays on its character, and the
     /// inventory opens again beside it for the next character selected, so several inventories show at once (docs/game/ui-screens.md section 6).
     /// Unpinning a pinned window gives it back to the selection when the inventory is closed, else closes it. A pinned window whose character is gone
@@ -252,15 +287,32 @@ sealed class InventoryWindows(PlayerInterface player)
             }
         }
 
-        if (lead is not null) YieldToPinned(lead);
-
-        if (PinnedInventories.Count == 0) _pinnedFrom = CharacterId.None;
-        else if (lead is not null && lead.Id != _pinnedFrom && !PinnedInventories.ContainsValue(lead.Id) && !player.FaithfulScreens.IsOpen("inventory"))
-            OpenBesidePinned();
+        SyncSelection(lead);
 
         var shown = PinnedInventories.Values.ToArray();
         if (!shown.SequenceEqual(_pinnedSent))
             player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Raise an existing pin or open beside it on selection. Faithful keeps reopening the lead window while a different character is pinned.
+    /// </summary>
+    void SyncSelection(CharacterSnapshot? lead)
+    {
+        if (PinnedInventories.Count == 0)
+        {
+            _pinnedFrom = CharacterId.None;
+            return;
+        }
+
+        if (lead is null) return;
+
+        YieldToPinned(lead);
+
+        if (lead.Id != _pinnedFrom && !PinnedInventories.ContainsValue(lead.Id) && !player.FaithfulScreens.IsOpen("inventory"))
+            OpenBesidePinned();
+
+        if (player.UiMode == UiMode.Meitou) _pinnedFrom = lead.Id;
     }
 
     /// <summary>
@@ -312,8 +364,7 @@ sealed class InventoryWindows(PlayerInterface player)
     /// </summary>
     void PinInventory(CharacterSnapshot lead)
     {
-        string slot = PinnedInventories.FirstOrDefault(p => p.Value == lead.Id).Key ?? FreePinnedSlot();
-        PinnedInventories[slot] = lead.Id;
+        string slot = PinnedWindowOf(lead.Id) ?? FreePinnedSlot();
         string bag = PinnedBagOf(slot);
         bool bagOpen = player.FaithfulScreens.IsOpen("bag") && player.FaithfulScreens.IsRegistered(bag);
         player.FaithfulScreens.SetOffset(slot, player.FaithfulScreens.GetOffset("inventory"));
@@ -323,8 +374,7 @@ sealed class InventoryWindows(PlayerInterface player)
             if (_bagSize.TryGetValue("bag", out var bagSize)) _bagSize[bag] = bagSize;
         }
         player.FaithfulScreens.Close("inventory");
-        player.FaithfulScreens.Open(slot);
-        player.FaithfulScreens.SetPinned(slot, true);
+        OpenPinned(slot, lead.Id);
         if (bagOpen) player.FaithfulScreens.Open(bag);
 
         // The same windows, not new ones: no closing and opening sounds.
@@ -332,6 +382,16 @@ sealed class InventoryWindows(PlayerInterface player)
         player.InterfaceSounds.SoundScreens.Add(slot);
         if (bagOpen) MoveSound("bag", bag);
         _pinnedFrom = lead.Id;
+    }
+
+    /// <summary>
+    /// Binds an independent inventory to its owner and shows its pin pressed.
+    /// </summary>
+    void OpenPinned(string slot, CharacterId owner)
+    {
+        PinnedInventories[slot] = owner;
+        player.FaithfulScreens.Open(slot);
+        player.FaithfulScreens.SetPinned(slot, true);
     }
 
     /// <summary>

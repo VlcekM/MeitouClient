@@ -307,9 +307,7 @@ internal sealed class SquadDock
 
             string shownName = player.ShownName(m, ShownPlace.Squad);
             bool inGrid = totalRows <= visibleRows || canvas.Input.PointerIn(gridR);
-            string? portraitTip = i < 10 && inGrid
-                ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
-                : null;
+            string? portraitTip = inGrid && canvas.Input.Hovers(tileR) ? PortraitTip(player, m, shownName, i) : null;
 
             // The dragged member's tile stays in its place, faded, while a copy follows the pointer
             ulong tileId = KitMotion.Id(0x220u, i);
@@ -330,14 +328,7 @@ internal sealed class SquadDock
             if (canvas.Input.LeftJustPressed && canvas.Input.ActiveId == tileId) _drag.Press(m.Id, canvas.Input.Pointer);
             _drag.Picture(m.Id, tex, uv);
 
-            if (dbl)
-            {
-                player.FocusMember(m.Id, false);
-            }
-            else if (clicked)
-            {
-                player.Select([m.Id], canvas.Input.ShiftHeld, toggle: true);   // Shift toggles, as the squad bar's (FUN_140413cd0)
-            }
+            if (clicked || dbl) PressPortrait(canvas.Input, player, m, dbl);
         }
 
         if (totalRows > visibleRows)
@@ -350,6 +341,30 @@ internal sealed class SquadDock
 
         EndDrag(canvas, player, new Vector2(tileW, frameH) * s);
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// The portrait's selection hotkey and the shortcut for opening a living member's inventory.
+    /// </summary>
+    static string PortraitTip(PlayerInterface player, CharacterSnapshot member, string name, int index)
+    {
+        string title = index < 10
+            ? HudHotkeyTips.Format(player.Session.Bindings, name, InputAction.SelectMember1 + index)!
+            : TooltipRuntime.TitleTag + name;
+
+        if (member.Body is { Dead: true }) return title;
+
+        return string.Concat(title, "\n", TooltipRuntime.MainTag, InventoryWindows.PortraitHint);
+    }
+
+    /// <summary>
+    /// Ctrl-click keeps the selection intact. Ordinary clicks select, Shift toggles and a double click focuses the camera.
+    /// </summary>
+    static void PressPortrait(KitInput input, PlayerInterface player, CharacterSnapshot member, bool doubleClick)
+    {
+        if (input.CtrlHeld && member.Body is not { Dead: true }) player.InventoryWindows.OpenPortraitInventory(member);
+        else if (doubleClick) player.FocusMember(member.Id, false);
+        else player.Select([member.Id], input.ShiftHeld, toggle: true);   // Shift toggles, as the squad bar's (FUN_140413cd0)
     }
 
     /// <summary>

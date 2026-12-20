@@ -11565,3 +11565,12 @@ msgstr "Diebesgilde"
 
 msgid "Not a member"
 msgstr "Kein Mitglied"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Strg-Klick auf ein Porträt öffnet das Inventar."
+
+msgid "Unpin inventory"
+msgstr "Inventar lösen"
+
+msgid "Keep open when selecting another character"
+msgstr "Bei der Auswahl einer anderen Figur geöffnet lassen"

@@ -11569,3 +11569,12 @@ msgstr "Гильдия воров"
 
 msgid "Not a member"
 msgstr "Не состоит"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrl + щелчок по портрету открывает инвентарь."
+
+msgid "Unpin inventory"
+msgstr "Открепить инвентарь"
+
+msgid "Keep open when selecting another character"
+msgstr "Оставлять открытым при выборе другого персонажа"

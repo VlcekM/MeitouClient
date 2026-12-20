@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meitou.Data.Ui;
 using Meitou.Game.DevTools;
+using Meitou.Localisation;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Ui;
@@ -416,6 +417,9 @@ sealed class ScreenRouter(PlayerInterface player)
 
         // The bag window has no caption buttons (the vanilla screenshot): OPEN BAG closes it.
         if (InventoryWindows.ScreenKind(id) is "bag" or "loot-bag") controls.RemoveAll(IsCaptionButton);
+        if (player.UiMode == UiMode.Meitou && InventoryWindows.ScreenKind(id) == "inventory")
+            AddPinTooltip(controls, player.FaithfulScreens.IsPinned(id));
+
         player.WorldMap.AddMapContent(id, controls);
         if (id == "overview")
         {
@@ -541,6 +545,22 @@ sealed class ScreenRouter(PlayerInterface player)
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Explain what the pin does and how to open another inventory directly.
+    /// </summary>
+    static void AddPinTooltip(List<UiControl> controls, bool pinned)
+    {
+        int index = controls.FindIndex(c => c.Action.StartsWith("mygui:pin", StringComparison.Ordinal));
+        if (index < 0) return;
+
+        var pin = controls[index];
+        string action = pinned ? Loc.Tr("Unpin inventory") : Loc.Tr("Keep open when selecting another character");
+        var properties = UiTooltips.RowProperties([(action, ""), (InventoryWindows.PortraitHint, "")]);
+        foreach (var (key, value) in pin.Properties) properties.TryAdd(key, value);
+
+        controls[index] = pin with { Properties = properties };
     }
 
     /// <summary>

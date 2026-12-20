@@ -11561,3 +11561,12 @@ msgstr "盗賊ギルド"
 
 msgid "Not a member"
 msgstr "非メンバー"
+
+msgid "Ctrl-click a portrait to open its inventory."
+msgstr "Ctrlキーを押しながら顔アイコンをクリックすると所持品を開きます。"
+
+msgid "Unpin inventory"
+msgstr "所持品の固定を解除"
+
+msgid "Keep open when selecting another character"
+msgstr "別のキャラクターを選択しても開いたままにする"
