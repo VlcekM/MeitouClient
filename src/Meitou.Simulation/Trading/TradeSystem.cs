@@ -2166,14 +2166,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var into = cold.Inventory!;
         bool shut = InventoryCommands.MainClosed(cold);
 
-        if (item.Contents is not null)
-        {
-            // An empty bag moves itself with its contents inventory; its receipt is replaced (none: this undid a sale).
-            int moved = TransferContainer(stock, buy.Item, into, buy.Section, buy.X, buy.Y, buy.Equip, cold);
-            if (moved > 0) item.Buyback = receipt;
-            if (moved > 0 && InventoryCommands.IsEquipmentSection(item.Section)) _assembly.RefreshEquipment(cold);
-            return moved;
-        }
+        if (item.Contents is not null) return PutBoughtBag(buy, stock, item, receipt, cold);
 
         if (buy.Section == "backpack_attach") return 0;
         if (buy.Section is { } section) return PlaceAt(into, bought, units, section, buy.X, buy.Y, shut);
@@ -2182,6 +2175,28 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (inBag == units) return units;
 
         return inBag + PutRest(buy, into, bought, units - inBag, shut, cold);
+    }
+
+    /// <summary>
+    /// An empty bag moves whole with its contents inventory. A right click tries the open worn bag first, as for other goods,
+    /// then the usual bag slot and main grid. Replace its receipt on success (none when undoing a sale).
+    /// </summary>
+    int PutBoughtBag(BuyItem buy, Inventory stock, ItemInstance item, TradeReceipt? receipt, CharacterCold cold)
+    {
+        var into = cold.Inventory!;
+        if (item.LockedOn) return 0;
+
+        int moved = 0;
+        if (buy.Equip && buy.IntoBag && buy.Section is null)
+            moved = InventoryCommands.MoveInto(stock, item, 1, into, true, out _, cold, bagOnly: true);
+
+        if (moved == 0) moved = TransferContainer(stock, buy.Item, into, buy.Section, buy.X, buy.Y, buy.Equip, cold);
+        if (moved == 0) return 0;
+
+        item.Buyback = receipt;
+        if (InventoryCommands.IsEquipmentSection(item.Section)) _assembly.RefreshEquipment(cold);
+
+        return moved;
     }
 
     /// <summary>
