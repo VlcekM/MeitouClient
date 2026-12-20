@@ -420,7 +420,7 @@ sealed class GamePages(SettingsMenu menu)
             "0.##", Text: v => $"{v:0.##}x", Faithful: 1, Step: 0.25f);
 
     /// <summary>
-    /// The max faction size slider (1 to 256), marked at the game's 30.
+    /// The max faction size slider (1 to 2048), marked at the game's 30.
     /// </summary>
     Slider MaxFactionSizeSlider => _maxFactionSizeSlider ??= SquadLimitSlider("Max faction size", UserConfig.DefaultMaxFactionSize,
         () => menu.Config.MaxFactionSize ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxFactionSize
@@ -428,7 +428,7 @@ sealed class GamePages(SettingsMenu menu)
         v => menu.Config.MaxFactionSize = v);
 
     /// <summary>
-    /// The max squad size slider (1 to 256), marked at the game's 20.
+    /// The max squad size slider (1 to 2048), marked at the game's 20.
     /// </summary>
     Slider MaxSquadSizeSlider => _maxSquadSizeSlider ??= SquadLimitSlider("Max squad size", UserConfig.DefaultMaxSquadSize,
         () => menu.Config.MaxSquadSize ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxSquadSize
@@ -436,7 +436,7 @@ sealed class GamePages(SettingsMenu menu)
         v => menu.Config.MaxSquadSize = v);
 
     /// <summary>
-    /// The max squads slider (1 to 256), marked at the game's 10.
+    /// The max squads slider (1 to 2048), marked at the game's 10.
     /// </summary>
     Slider MaxSquadsSlider => _maxSquadsSlider ??= SquadLimitSlider("Max squads", UserConfig.DefaultMaxSquads,
         () => menu.Config.MaxSquads ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxSquads
@@ -444,7 +444,7 @@ sealed class GamePages(SettingsMenu menu)
         v => menu.Config.MaxSquads = v);
 
     /// <summary>
-    /// A player squad or faction cap slider (1 to 256, whole counts, marked at the game's <paramref name="faithful"/>), applied to the running
+    /// A player squad or faction cap slider (1 to 2048, whole counts, marked at the game's <paramref name="faithful"/>), applied to the running
     /// world at once.
     /// </summary>
     Slider SquadLimitSlider(string label, int faithful, Func<int> get, Action<int> set) =>

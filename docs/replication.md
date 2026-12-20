@@ -1555,9 +1555,9 @@ Whatever the rules, the characters of players who are not there leave the world 
   whose panels then offer no Rent out.
 - `maxHousesPerTown` (`--max-houses-per-town <n>`, 0-1000, default 0 = no cap) is the most houses one human faction may own or rent in one
   town ([house cap](simulation.md#house-cap)); server only, not in `WorldRules`: a refused purchase posts why.
-- `charactersPerPlayer` (`--characters-per-player <n>`, 1-256, default 10) is the character cap each human player adds to their faction in
+- `charactersPerPlayer` (`--characters-per-player <n>`, 1-2048, default 10) is the character cap each human player adds to their faction in
   Clans mode (`ServerScaling.CharactersPerPlayer`, `WorldRules.CharactersPerPlayer`, protocol 55; also on the Host game page).
-- `coopFactionSize`, `coopSquadSize`, `coopMaxSquads` (`--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`, 1-256, defaults
+- `coopFactionSize`, `coopSquadSize`, `coopMaxSquads` (`--coop-faction-size`, `--coop-squad-size`, `--coop-max-squads`, 1-2048, defaults
   30 / 20 / 10) set the shared faction's character cap, squad size and max squads in Co-op mode (`ServerScaling.CoopMaxFactionSize` /
   `CoopMaxSquadSize` / `CoopMaxSquads`, replicated in `WorldRules`, protocol 55; also on the Host game page).
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:

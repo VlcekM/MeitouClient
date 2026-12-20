@@ -812,7 +812,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Parses one character/squad cap box (empty: <paramref name="fallback"/>; range 1 to 256); false with the status error when out of range.
+    /// Parses one character/squad cap box (empty: <paramref name="fallback"/>; range 1 to 2048); false with the status error when out of range.
     /// </summary>
     bool TryTakeCap(string box, int fallback, out int value)
     {

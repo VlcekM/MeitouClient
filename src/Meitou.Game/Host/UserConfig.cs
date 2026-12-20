@@ -194,9 +194,10 @@ sealed class UserConfig
     /// </summary>
     public const float MinPlayerTagRange = 0, MaxPlayerTagRange = 3000, DefaultPlayerTagRange = 3000;
     /// <summary>
-    /// The Advanced settings' player squad and faction cap sliders: 1 to 256, with the base game's CONSTANTS values (30, 20, 10) as defaults.
+    /// The Advanced settings' player squad and faction cap sliders: the server caps' range (<see cref="Simulation.ServerScaling.MaxCharacterCap"/>), with
+    /// the base game's CONSTANTS values (30, 20, 10) as defaults.
     /// </summary>
-    public const int MinSquadLimit = 1, MaxSquadLimit = 256,
+    public const int MinSquadLimit = Simulation.ServerScaling.MinCharacterCap, MaxSquadLimit = Simulation.ServerScaling.MaxCharacterCap,
         DefaultMaxFactionSize = 30, DefaultMaxSquadSize = 20, DefaultMaxSquads = 10;
 
     /// <summary>

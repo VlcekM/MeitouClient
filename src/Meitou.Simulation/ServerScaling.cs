@@ -438,9 +438,10 @@ public sealed record ServerScaling
     public float CameraLeash { get; init; } = 2250;
 
     /// <summary>
-    /// The lowest and highest value a server's character or squad limit may hold (1 to 256, matching the game's Advanced sliders).
+    /// The lowest and highest value a player faction, squad size or squad count limit may hold (1 to 2048), on a server and in the game's Advanced
+    /// sliders alike.
     /// </summary>
-    public const int MinCharacterCap = 1, MaxCharacterCap = 256;
+    public const int MinCharacterCap = 1, MaxCharacterCap = 2048;
 
     /// <summary>
     /// Default characters per player in a faction in Clans mode (<see cref="CharactersPerPlayer"/>).

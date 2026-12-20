@@ -115,22 +115,22 @@ public sealed class MultiplayerSettings
     public int MaxPlayers { get; set; }
 
     /// <summary>
-    /// Characters each player in a faction adds to its character cap in Clans mode (<c>--characters-per-player</c>); 1 to 256 (default 10).
+    /// Characters each player in a faction adds to its character cap in Clans mode (<c>--characters-per-player</c>); 1 to 2048 (default 10).
     /// </summary>
     public int CharactersPerPlayer { get; set; } = Simulation.ServerScaling.DefaultCharactersPerPlayer;
 
     /// <summary>
-    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>); 1 to 256 (default 30).
+    /// Total character limit of the shared faction in Co-op mode (<c>--coop-faction-size</c>); 1 to 2048 (default 30).
     /// </summary>
     public int CoopFactionSize { get; set; } = Simulation.ServerScaling.DefaultCoopMaxFactionSize;
 
     /// <summary>
-    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>); 1 to 256 (default 20).
+    /// Maximum members in one squad in Co-op mode (<c>--coop-squad-size</c>); 1 to 2048 (default 20).
     /// </summary>
     public int CoopSquadSize { get; set; } = Simulation.ServerScaling.DefaultCoopMaxSquadSize;
 
     /// <summary>
-    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>); 1 to 256 (default 10).
+    /// Maximum squads the shared faction may create in Co-op mode (<c>--coop-max-squads</c>); 1 to 2048 (default 10).
     /// </summary>
     public int CoopMaxSquads { get; set; } = Simulation.ServerScaling.DefaultCoopMaxSquads;
 

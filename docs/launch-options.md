@@ -74,10 +74,10 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-boss-assassination` | | off | With `--server`: a unique character no player plays is never knocked out from behind or kidnapped in its sleep ([no boss assassination](simulation.md#no-boss-assassination-meitou-only)). |
 | `--reclaim-notice <hours>` | 0-2400 | `24` | With `--server`: the notice a reclaim by [eminent domain](simulation.md#eminent-domain) gives a house's holder, and a landlord a tenant, in game hours (0: at once). |
 | `--max-houses-per-town <n>` | 0-1000 | `0` | With `--server`: the most houses one human faction may own or rent in one town ([house cap](simulation.md#house-cap)); 0: no cap. |
-| `--characters-per-player <n>` | 1-256 | `10` | With `--server`: in Clans mode, characters each human player adds to their faction's character cap ([server rules](replication.md#server-rules)). |
-| `--coop-faction-size <n>` | 1-256 | `30` | With `--server`: in Co-op mode, total character limit of the shared faction ([server rules](replication.md#server-rules)). |
-| `--coop-squad-size <n>` | 1-256 | `20` | With `--server`: in Co-op mode, maximum members in one squad ([server rules](replication.md#server-rules)). |
-| `--coop-max-squads <n>` | 1-256 | `10` | With `--server`: in Co-op mode, maximum squads the shared faction may create ([server rules](replication.md#server-rules)). |
+| `--characters-per-player <n>` | 1-2048 | `10` | With `--server`: in Clans mode, characters each human player adds to their faction's character cap ([server rules](replication.md#server-rules)). |
+| `--coop-faction-size <n>` | 1-2048 | `30` | With `--server`: in Co-op mode, total character limit of the shared faction ([server rules](replication.md#server-rules)). |
+| `--coop-squad-size <n>` | 1-2048 | `20` | With `--server`: in Co-op mode, maximum members in one squad ([server rules](replication.md#server-rules)). |
+| `--coop-max-squads <n>` | 1-2048 | `10` | With `--server`: in Co-op mode, maximum squads the shared faction may create ([server rules](replication.md#server-rules)). |
 | `--chat-local-radius <units>` | 1-100000 | `2250` | With `--listen`: how far a Local chat message carries from the speaker, X/Z world units ([chat](replication.md#chat)); the default is the camera leash's radius. |
 | `--no-voice` | | off | With `--listen`: disables proximity voice chat on this server ([proximity voice chat](replication.md#proximity-voice-chat)); on by default. |
 | `--voice-radius <units>` | 1-100000 | same as `--chat-local-radius` (`2250`) | With `--listen`: how far proximity voice chat carries from the speaker, in world units ([proximity voice chat](replication.md#proximity-voice-chat)). |
