@@ -871,7 +871,11 @@ internal sealed class MeitouBuildWindow
         float titlePx = 15f * s;
         float headH = 22f * s;
         string shownName = ShownText.Record(building.Id, building.Name);
-        string fittedTitle = canvas.Renderer.FitText(shownName, innerW - stepperW - (hasVariants ? 6f * s : 0f), titlePx);
+        float titleWidth = innerW - stepperW - (hasVariants ? 6f * s : 0f);
+        string fittedTitle = canvas.Renderer.FitText(shownName, titleWidth, titlePx);
+        var titleRect = new UiRect(r.X + pad, y, titleWidth, headH);
+        if (fittedTitle != shownName && canvas.Input.Hovers(titleRect)) canvas.Input.SetTooltip(titleRect, shownName);
+
         canvas.Renderer.DrawText(fittedTitle, r.X + pad, y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, t.PaperLight);
 
         if (hasVariants && group is not null)
