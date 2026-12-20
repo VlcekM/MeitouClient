@@ -249,6 +249,16 @@ public sealed class PlayerFaction
     public TownKnowledge[] Towns { get; private set; } = [];
 
     /// <summary>
+    /// A newly split clan keeps completed research, known factions and town discoveries. Both factions replace their map and contact lists on change.
+    /// </summary>
+    internal void InheritKnowledge(PopulationData data, PlayerFaction from)
+    {
+        Research.Set(data.Db, from.Research.Completed);
+        KnownFactions = from.KnownFactions;
+        Towns = from.Towns;
+    }
+
+    /// <summary>
     /// Adds <paramref name="flags"/> to a town's knowledge; true when that changed it.
     /// </summary>
     public bool Know(int site, TownKnowledge flags)

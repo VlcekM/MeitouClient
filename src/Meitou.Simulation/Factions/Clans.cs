@@ -27,12 +27,11 @@ static class Clans
     }
 
     /// <summary>
-    /// The new clan keeps the founding faction's completed research and known factions. Returns the founders' new squad.
+    /// The new clan inherits the founding faction's knowledge. Returns the founders' new squad.
     /// </summary>
     internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, List<CharacterId> movers)
     {
-        clan.Research.Set(data.Db, from.Research.Completed);
-        clan.KnownFactions = from.KnownFactions;
+        clan.InheritKnowledge(data, from);
 
         return Join(world, data, clan, movers);
     }
