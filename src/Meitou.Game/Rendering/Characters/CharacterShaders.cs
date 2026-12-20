@@ -484,7 +484,7 @@ static class CharacterShaders
         bool flag(uint f, uint bit) { return (f & bit) != 0u; }
 
         // A clothing "vest" layer drawn on the body (docs/characters.md): the coverage is the vest normal map's alpha (skin: what it leaves bare).
-        void vest(uint d, uint nm, uint c, bool coloured, vec3 shirt, float layerSheen, vec2 uv, inout vec3 albedo, inout vec4 normalMap, inout float gloss, inout float skin, inout float sheen)
+        void vest(uint d, uint nm, uint c, bool coloured, vec3 shirt, float layerSheen, vec2 uv, inout vec3 albedo, inout vec4 normalMap, inout float gloss, inout float skin, inout float sheen, inout float vestCover)
         {
             vec4 v = TEXG(d, uv, vUvGx, vUvGy);
             vec4 vn = TEXG(nm, uv, vUvGx, vUvGy);
@@ -494,6 +494,7 @@ static class CharacterShaders
             gloss = mix(gloss, v.a, vn.a);
             skin *= 1.0 - vn.a;
             sheen = mix(sheen, layerSheen, vn.a);
+            vestCover = mix(vestCover, 1.0, vn.a);
         }
 
         {{CharacterLookTints.Functions}}
@@ -626,6 +627,9 @@ static class CharacterShaders
             bool swizzled = flag(f, 4u);
             bool cut = false;
             float skin = 0.0;                         // how much of the fragment is bare skin (the Meitou skin switch)
+            float bodyBare = 0.0;                     // bare skin share for wetness absorbance (character.hlsl: 1 - saturate(vest + 1 - skinToneMask))
+            float wetCloth = 0.0;                     // porous fabric share for Meitou wetness gloss cap (1 cloth / underwear, 0.35 leather, 0 hard)
+            float hairCover = 0.0, beardCover = 0.0;  // painted hair and beard overlays on the head (character.hlsl dims their wet gloss)
             float headTone = 1.0, headGloss = 0.0;    // the body's skin-tone mask and gloss map, under the clothing (the eyeball's island)
             float eyeGlow = 0.0;                      // the head mask's green: a race's glowing eyes (character.hlsl "Glowy eyes")
             float sheen = 0.0;                        // how much of it is cloth (chars2): for shading other than hair, diffuseChannel holds PartMaterial.Sheen
@@ -662,24 +666,32 @@ static class CharacterShaders
                 if (flag(f, 128u))
                 {
                     vec4 h = TEXG(m.tex[7], huv, vUvGx, vUvGy);
-                    float cover = clamp(dot(h, m.hairAlpha), 0.0, 1.0);
-                    body.rgb = mix(body.rgb, m.hairColour.rgb * clamp(dot(h, m.hairMult), 0.0, 1.0), cover);
-                    skin *= 1.0 - cover;
+                    hairCover = clamp(dot(h, m.hairAlpha), 0.0, 1.0);
+                    body.rgb = mix(body.rgb, m.hairColour.rgb * clamp(dot(h, m.hairMult), 0.0, 1.0), hairCover);
+                    skin *= 1.0 - hairCover;
                 }
                 if (flag(f, 256u))
                 {
-                    float b = clamp(dot(TEXG(m.tex[8], huv, vUvGx, vUvGy), m.beardAlpha), 0.0, 1.0);
-                    body.rgb = mix(body.rgb, m.hairColour.rgb * b, b);
-                    skin *= 1.0 - b;
+                    beardCover = clamp(dot(TEXG(m.tex[8], huv, vUvGx, vUvGy), m.beardAlpha), 0.0, 1.0);
+                    body.rgb = mix(body.rgb, m.hairColour.rgb * beardCover, beardCover);
+                    skin *= 1.0 - beardCover;
                 }
                 albedo = body.rgb;
                 gloss = body.a;
                 headTone = tone;
                 headGloss = body.a;
+                // Painted underwear on the body (body_mask red == 0; feet and palms sit at 0.75) is clothing, not bare skin (character.hlsl).
+                float underwear = uv.y >= 0.0 && flag(f, 64u) ? 1.0 - smoothstep(0.05, 0.35, tone) : 0.0;
+                skin *= 1.0 - underwear;
+                float vestCover = 0.0;
                 // vestCount: a bit per worn layer whose textures are resident (one still streaming in is left out, not drawn black).
-                if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen);
-                if ((m.vestCount & 2u) != 0u) vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), m.shirtColour.rgb, m.diffuseChannel.y, uv, albedo, nm, gloss, skin, sheen);
-                if ((m.vestCount & 4u) != 0u) vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), m.shirtColour.rgb, m.diffuseChannel.z, uv, albedo, nm, gloss, skin, sheen);
+                if ((m.vestCount & 1u) != 0u) vest(m.tex[9], m.tex[10], m.tex[11], flag(f, 2048u), m.shirtColour.rgb, m.diffuseChannel.x, uv, albedo, nm, gloss, skin, sheen, vestCover);
+                if ((m.vestCount & 2u) != 0u) vest(m.tex[12], m.tex[13], m.tex[14], flag(f, 4096u), m.shirtColour.rgb, m.diffuseChannel.y, uv, albedo, nm, gloss, skin, sheen, vestCover);
+                if ((m.vestCount & 4u) != 0u) vest(m.tex[15], m.tex[16], m.tex[17], flag(f, 8192u), m.shirtColour.rgb, m.diffuseChannel.z, uv, albedo, nm, gloss, skin, sheen, vestCover);
+                bool hasMask = uv.y < 0.0 ? flag(f, 32u) : flag(f, 64u);
+                float bodyClothing = clamp(vestCover + (hasMask ? 1.0 - clamp(tone, 0.0, 1.0) : 0.0), 0.0, 1.0);
+                bodyBare = flag(f, {{Mechanical}}u) ? 0.0 : 1.0 - bodyClothing;
+                wetCloth = flag(f, {{Mechanical}}u) ? 0.0 : max(sheen, underwear * (1.0 - vestCover));
                 swizzled = true;                          // character normals: X in alpha, Y in green
             }
             else
@@ -711,6 +723,7 @@ static class CharacterShaders
                 if (flag(f, 16384u) && flag(f, 1024u)) metal = cm.b;
                 if (flag(f, {{MetalMapFlag}}u)) metal = TEXG(m.tex[2], uv, vUvGx, vUvGy).r;
                 sheen = m.diffuseChannel.x * (1.0 - metal);
+                wetCloth = sheen;
             }
             if (flag(f, 1048576u))
             {
@@ -901,16 +914,19 @@ static class CharacterShaders
                 eyeShare = eyeOf(uv.y, headTone, headGloss, curvature, skin);
                 skin *= 1.0 - eyeShare;
             }
+            bodyBare *= 1.0 - eyeShare;
             float dryGloss = gloss;
-            wetSurface(albedo, gloss, surfaceOn ? metal : 0.0, skin, vSoak);
+            if (m.shading != 2u) wetSurface(albedo, gloss, surfaceOn ? metal : 0.0, bodyBare, wetCloth, vSoak);
+            if (m.shading == 1u) gloss *= mix(1.0, 0.4, max(hairCover, beardCover));   // character.hlsl: stop painted hair/beard being shiny
             if ((surfaceParts & 4u) != 0u && m.shading != 2u) skinMicro(n, gloss, dryGloss, skin, vSoak);
-            if ((surfaceParts & 32u) != 0u && m.shading != 2u) wetBeads(n, albedo, gloss, dryGloss, surfaceOn ? metal : 0.0, skin, vSoak);
+            if ((surfaceParts & 32u) != 0u && m.shading != 2u) wetBeads(n, albedo, gloss, dryGloss, surfaceOn ? metal : 0.0, bodyBare, vSoak);
             if ((surfaceParts & 1u) != 0u && m.shading == 2u) hairSurface(n, v, albedo, gloss, flag(f, {{Strands}}u));
             surfaceNormal = n; surfaceView = v;
-            // Bare skin's own lobe is the measured one, not the game's gloss map's (a chalk's: 0.08 to 0.23); wet skin is as smooth as the water makes it. The sky's
-            // reflection keeps the game's gloss: with the lobe's own it doubled (measured against the reference) and drew the sky's shapes on a cheek.
-            skinRoughness = clamp(min({{F(SkinRoughness)}}, 1.0 - clamp(gloss, 0.0, 1.0) * 0.99) + skinRoughnessBias, 0.08, 0.72);
-            clothSheen = (surfaceParts & 2u) != 0u ? sheen * 0.25 : 0.0;
+            float wetAmt = view.fogDistance > 0.0 && uWeatherWet.w <= vWorld.y ? max(vInterior == 0u ? uWeatherWet.x : 0.0, vSoak) : 0.0;
+            // Bare skin's own lobe stays at measured skin roughness (~0.50) while wet skin adds a thin water-film clearcoat in skinLight,
+            // keeping envSpecular's gloss low so wet limbs do not look like glossy plastic.
+            skinRoughness = clamp(min({{F(SkinRoughness)}}, 1.0 - clamp(gloss, 0.0, 1.0) * 0.99) + skinRoughnessBias, 0.12, 0.72);
+            clothSheen = (surfaceParts & 2u) != 0u ? sheen * 0.25 * (1.0 - 0.7 * wetAmt) : 0.0;
             clothTint = sqrt(clamp(albedo, 0.0, 1.0));
             vec3 colour;
             giInterior = vInterior != 0u;
