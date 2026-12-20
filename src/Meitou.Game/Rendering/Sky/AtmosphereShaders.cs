@@ -1020,9 +1020,15 @@ static class AtmosphereShaders
         // The game's haze: AtmosphereFogMaterial (post/fog.hlsl), the in-scattered colour blended in by a linear ramp between 0.06 D
         // and 0.6 D; the weather's fog (colour, density) by an ease-in-out curve over it. uAtmoAltitude.y (the viewer's haze strength,
         // 1 = the game's) scales the ramp.
-        vec3 atmoKenshiHaze(vec3 colour, vec3 ray, float dist)
+        // given: the medium's transform of this ray (atmoVolume) is volMul, volAdd, worked out beforehand (atmoHazeVolume).
+        vec3 atmoKenshiHaze(vec3 colour, vec3 ray, float dist, bool given, vec3 volMul, vec3 volAdd)
         {
-            if (uAtmoVolume.x > 0.5) { vec3 volMul, volAdd; atmoVolume(ray, dist, volMul, volAdd); return colour * volMul + volAdd; }
+            if (uAtmoVolume.x > 0.5)
+            {
+                if (!given) atmoVolume(ray, dist, volMul, volAdd);
+                return colour * volMul + volAdd;
+            }
+
             float curve;
             float alpha = atmoKenshiAlpha(dist, curve);
             // Nearer than the ramp's start, without the weather's fog, nothing is blended in: the in-scattered colour (a march) is not worked out.
@@ -1052,7 +1058,7 @@ static class AtmosphereShaders
         // The colour of a lit surface point seen from the eye through the air. With the game's haze, an eye above the game's camera
         // heights (uAtmoAltitude.x > 0, a viewer choice: the game's haze measures from a fixed eye near the ground) blends towards the
         // physical haze; the weight is the same for the whole frame, so only the branch in use is evaluated.
-        vec3 atmoApplyHaze(vec3 colour, vec3 eye, vec3 position)
+        vec3 atmoApplyHaze(vec3 colour, vec3 eye, vec3 position, bool given, vec3 volMul, vec3 volAdd)
         {
             vec3 ray = position - eye;
             float dist = length(ray);
@@ -1065,11 +1071,22 @@ static class AtmosphereShaders
             }
             if (uAtmoHaze.x > 0.5 && uAtmoAltitude.x < 1.0)
             {
-                vec3 kenshi = atmoKenshiHaze(colour, ray, dist);
+                vec3 kenshi = atmoKenshiHaze(colour, ray, dist, given, volMul, volAdd);
                 if (uAtmoAltitude.x <= 0.0) return kenshi;
                 return mix(kenshi, atmoPhysicalHaze(colour, eye, d, dist), uAtmoAltitude.x);
             }
             return atmoPhysicalHaze(colour, eye, d, dist);
+        }
+        vec3 atmoApplyHaze(vec3 colour, vec3 eye, vec3 position) { return atmoApplyHaze(colour, eye, position, false, vec3(1.0), vec3(0.0)); }
+        // atmoApplyHaze's medium lookup for the ray from eye to position, ahead of the call (given): a shader runs it where few of its own values
+        // are alive. mul, add stay 1, 0 where atmoApplyHaze would not read the medium.
+        void atmoHazeVolume(vec3 eye, vec3 position, out vec3 mul, out vec3 add)
+        {
+            mul = vec3(1.0);
+            add = vec3(0.0);
+            vec3 ray = position - eye;
+            float dist = length(ray);
+            if (uAtmoParams.x >= 0.5 && uAtmoHaze.x > 0.5 && uAtmoAltitude.x < 1.0 && uAtmoVolume.x > 0.5 && dist >= 1.0) atmoVolume(ray, dist, mul, add);
         }
         // The haze (and the weather's fog) every world shader ends with. The placed fog volumes are not here: the game draws them over the finished,
         // hazed scene, so Meitou does in one full-screen pass (FogVolumeShaders, PostProcessShaders.FogVolumes), not once per fragment.

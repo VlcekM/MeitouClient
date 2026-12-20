@@ -208,12 +208,14 @@ static class AtmosphereMedium
         {
             vec3 base = atmoSkyFog(colour);
             if (uAtmoVolume.x <= 0.5) return base;
+            float y = max(dir.y, 0.0);
+            float w = max(1.0 - smoothstep(0.02, 0.22, y), clamp(uAtmoFog.z, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.45, y)));
+            if (w <= 0.0) return base;   // the upper sky in clear weather takes none of the medium: its lookups are skipped
+
             float farDist = max(uAtmoFog.w, uAtmoHaze.z);
             vec3 volMul, volAdd;
             atmoVolume(dir * farDist, farDist, volMul, volAdd);
             vec3 volCol = colour * volMul + volAdd;
-            float y = max(dir.y, 0.0);
-            float w = max(1.0 - smoothstep(0.02, 0.22, y), clamp(uAtmoFog.z, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.45, y)));
             return mix(base, volCol, w);
         }
 

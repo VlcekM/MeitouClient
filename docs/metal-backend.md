@@ -66,6 +66,28 @@ On Metal the stages have their own binding tables, so the Vulkan scheme (the fra
 bindings at 32, to keep them apart from the vertex stage's) is not needed: the fragment stage's
 bindings start at 0.
 
+### Half precision
+
+A shader marks the values it may compute in 16 bits with `HALF` (a local, a parameter or a return type: `HALF vec3 colour`). The compiler
+defines it as `mediump` on Metal (`ShaderCompileOptions.HalfPrecision`) and as nothing on Vulkan, whose SPIR-V is then the same as without
+the mark. glslang decorates a `mediump` value, and every operation whose operands are all `mediump` or constants, `RelaxedPrecision`; an
+operation with an unmarked operand stays 32-bit, so the 16-bit set is exactly what is marked (an unmarked value converts on assignment).
+spirv-cross ignores the decoration (it writes `float`). `RelaxedToHalf` runs SPIRV-Tools' `--eliminate-local-single-store`,
+`--eliminate-local-multi-store` and `--convert-relaxed-to-half` (the optimizer in the shipped shaderc library) on the module straight from
+shaderc, which makes the relaxed values `half` in the MSL. A module without the mark is not touched. **Verified**: the SPIR-V and the MSL
+of a test shader compiled both ways, and the Meitou water's MSL.
+
+- Mark only values that tolerate 16 bits (an 11-bit significand, at most 65504): colours, light terms, weights, blend factors, foam
+  patterns. Never world positions or distances, depths, texture coordinates, times and phases, noise inputs, shadow coordinates, normals
+  that feed a sharp specular, or a specular term that can exceed 65504 (a GGX peak at gloss 1).
+- Never mark interface variables or uniforms (`InterfaceLocations` and the native port parse their declarations).
+- The optimizer takes the module before the backend's binding patches (`SpirvPatch`): a patched module uses a type before its definition,
+  which SPIRV-Tools does not take.
+- **Observed** (Apple M6, High, 1920x1080, the bench's sea, coast and lake views, two interleaved pairs each): the Meitou water's colour,
+  light, weight and foam values marked (`WaterRenderer`) took its stage from 9.14 / 7.85 / 5.69 ms to 8.90 / 7.62 / 5.52 and the frame
+  0.2 ms down at sea and lake. Marking the shared sky, haze and shadow-filter helpers too took the water stage another 0.1 ms down and the
+  terrain stage 0.08 ms up (the frame unchanged), so they are not marked.
+
 **Observed**, macOS Metal with `Haircut08-hobo`: the shaded, depth-tested editor loses hair layers while an unlit mask agrees with native Kenshi 1.0.68 D3D11.
 Writing the unchanged `gl_FragCoord.z` to `gl_FragDepth` restores 98.9% mask overlap at matched cameras, with depth testing and writes enabled;
 the source alpha in mip levels 0–3, channel selection, threshold and bone transforms agree. `MetalShaders.DiscardNeedsLateDepth` requests this output

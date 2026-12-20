@@ -462,7 +462,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         _giResolve ??= new Gi.MetalGiResolve(_ctx);
         var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
         var cmd = (MetalCommandList)_ctx.BeginNative("traced sun add");
-        DrawTracedSun(cmd, null);
+        DrawTracedSun(cmd);
         _tracedSunRan = true;
         if (TracedDebug)
         {
@@ -481,10 +481,9 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     bool _tracedSunRan;
 
     /// <summary>
-    /// The sun the rays let through (term x mask x the haze's multiplier) over the scene colour: added, or taken off with <paramref name="subtract"/>
-    /// (<see cref="KeepSunOutOfOcclusion"/>).
+    /// The sun the rays let through (term x mask x the haze's multiplier) added over the scene colour.
     /// </summary>
-    void DrawTracedSun(MetalCommandList cmd, BlendState? subtract)
+    void DrawTracedSun(MetalCommandList cmd)
     {
         var sun = ((Gi.MetalProbeGi)Probes!).Sun;
         if (_tracedTerm is not { } term || sun.Filtered is not { } filtered || _sceneColour is null) return;
@@ -496,17 +495,55 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         add.Pass.P.Bind(add.Term, new SampledTexture(resolve.Point, term.View()));
         add.Pass.P.Bind(add.Mask, new SampledTexture(resolve.Point, filtered.View()));
         add.Pass.P.ApplyGlobals();
-        if (subtract is { } taken) resolve.Fullscreen(cmd, add.Pass.P, _sceneColour, taken, load: true);
-        else resolve.Fullscreen(cmd, add.Pass.P, _sceneColour, blend: true, load: true);
+        resolve.Fullscreen(cmd, add.Pass.P, _sceneColour, blend: true, load: true);
     }
 
     /// <summary>
-    /// GTAO keeps the sun out of its occlusion (docs/render-post.md "GTAO"): the traced sun taken off before the multiply (<paramref name="off"/>)
-    /// and put back after it; nothing while the sun stays in the colour (not traced).
+    /// GTAO's apply pass keeping the traced sun out of the occlusion and its slots (made on first use).
     /// </summary>
-    void KeepSunOutOfOcclusion(IGpuCommandList cmd, bool off)
+    (Gi.MetalGiResolve.Pass Pass, SamplerSlot Ao, SamplerSlot Term, SamplerSlot Mask, UniformHandle AoSize, UniformHandle Curve)? _gtaoTraced;
+
+    /// <summary>
+    /// <see cref="Post.GtaoShaders.ApplyTracedSun"/>'s blend: <c>sun * (1 - v) + scene * v</c> over red, green and blue.
+    /// </summary>
+    static readonly BlendState AoKeepSun = new(true, BlendingFactor.One, BlendingFactor.SrcAlpha);
+
+    /// <summary>
+    /// GTAO keeps the sun out of its occlusion (docs/render-post.md "GTAO"): while the sun was traced this frame, the occlusion <paramref name="ao"/>
+    /// multiplied onto the scene with the traced sun kept out of it in one pass, <c>(scene - sun) * v + sun</c> (Vulkan's
+    /// <c>DrawGtaoApplyTraced</c>); false while the sun stays in the colour (the plain multiply then).
+    /// </summary>
+    bool ApplyOcclusionKeepingSun(IGpuCommandList cmd, GpuTexture ao)
     {
-        if (_tracedSunRan) DrawTracedSun((MetalCommandList)cmd, off ? LampTakeBack : null);
+        var sun = ((Gi.MetalProbeGi)Probes!).Sun;
+        if (!_tracedSunRan || _tracedTerm is not { } term || sun.Filtered is not { } filtered || _sceneColour is not { } scene) return false;
+
+        var resolve = _giResolve ??= new Gi.MetalGiResolve(_ctx);
+        var a = _gtaoTraced ??= MakeGtaoTraced(resolve);
+        var view = new Gi.MetalGiResolve.View(_eye, _view, _fov, _aspect, _nearPlane, _farPlane);
+        int width = scene.Desc.Width, height = scene.Desc.Height;
+        resolve.SetView(a.Pass, _ctx.Depth, _ctx.Albedo, view, width, height, 1);
+        a.Pass.P.Bind(a.Ao, new SampledTexture(resolve.Point, ao.View()));
+        a.Pass.P.Bind(a.Term, new SampledTexture(resolve.Point, term.View()));
+        a.Pass.P.Bind(a.Mask, new SampledTexture(resolve.Point, filtered.View()));
+        a.Pass.P.Set(a.AoSize, (float)ao.Desc.Width, (float)ao.Desc.Height);
+
+        // A half-size texel's gather read the depth texel past its centre (GtaoShaders' floor): a quarter of that texel, as the plain apply.
+        float shift = ao.Desc.Width < width ? 0.25f : 0f;
+        a.Pass.P.Set(a.Curve, PostOptions.GtaoPower, PostOptions.GtaoStrength, 0f, shift);
+        a.Pass.P.ApplyGlobals();
+        resolve.Fullscreen((MetalCommandList)cmd, a.Pass.P, scene, AoKeepSun, load: true);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="Post.GtaoShaders.ApplyTracedSun"/> and its slots.
+    /// </summary>
+    static (Gi.MetalGiResolve.Pass, SamplerSlot, SamplerSlot, SamplerSlot, UniformHandle, UniformHandle) MakeGtaoTraced(Gi.MetalGiResolve resolve)
+    {
+        var pass = resolve.Program(Post.GtaoShaders.ApplyTracedSun, "metal gtao apply traced");
+        var p = pass.P;
+        return (pass, p.Sampler("uAo"), p.Sampler("uTerm"), p.Sampler("uMask"), p.Uniform("uAoSize"), p.Uniform("uCurve"));
     }
 
     /// <summary>
@@ -856,7 +893,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
             float noise = Temporal ? _frame % 64 * 5.588238f : 0f;
             var surface = GiResolve > 0 ? _ctx.Albedo : null;
-            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface, KeepSunOutOfOcclusion);
+            return new Post.CompositeGtao.Frame(Options.GtaoSlices, Options.GtaoSteps, Options.GtaoFullSize, noise, surface, ApplyOcclusionKeepingSun);
         }
     }
 

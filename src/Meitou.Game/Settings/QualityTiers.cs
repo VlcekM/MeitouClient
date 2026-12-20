@@ -61,6 +61,10 @@ sealed class QualityTiers(SettingsMenu menu)
         new(WorldFrame.GrassDistanceSlider, float.NaN, 0.5f, 2, Scale: true),
         new(WorldFrame.GrassDensitySlider, WorldOptions.LowEndGrassDensity, 0.5f, float.NaN),
         new(WorldFrame.WaterReflectionSlider, 0, 1, 4),
+
+        // The water's grid (read at start-up, so a tier's value draws from the next start): 512 at High saved 2.0 ms of the frame at sea on an M6
+        // (1080p) against 1024, each wave shifting about a pixel. Low's water is Faithful (no grid); a player who turns it on gets Medium's.
+        new(WorldFrame.WaterGridSlider, 256, 256, 1024, High: 512),
         new(WorldFrame.ReflectionRangeSlider, float.NaN, 1, 6),
 
         // The samples are 4x by default (docs/render-water.md). Low draws no reflection, but a player may turn it on: 2x, as Medium.
@@ -119,9 +123,11 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Advanced materials", false, true, true, High: true),
         new("Ground trails", false, true, true, High: true),
         new("Water contact foam, wakes and ripples", false, true, true, High: true),
-        // The water surface shadows and the caustics: each within the runs' noise (0.15 ms of the GPU frame) at Shark (RTX 3060 Laptop, 1080p, default
-        // settings, rain, switched in one session, two sessions), left at their start values. The underwater view draws nothing above water.
-        new("Water surface shadows", false, true, true, High: true),
+        // The water surface shadows: on from Ultra. Off, the water's program has no cascade lookup (docs/render-water.md): 1.7 ms of the frame at
+        // sea at High on an M6 (1080p), 0.9 at a lake. The caustics: within the runs' noise (0.15 ms of the GPU frame) at Shark (RTX 3060 Laptop,
+        // 1080p, default settings, rain, switched in one session, two sessions), left at their start value. The underwater view draws nothing
+        // above water.
+        new("Water surface shadows", false, false, true, High: false),
         new("Optical wave caustics", false, false, true, High: true),
         new("Underwater view", false, true, true, High: true),
         new(WorldFrame.GrassCoverSwitch, false, true, true, High: true),
@@ -224,9 +230,8 @@ sealed class QualityTiers(SettingsMenu menu)
         .. SwitchKeys("Character levels", "Foliage levels", "Far impostors"),
 
         // No measurable cost (same machine and tier, the noise about 0.3 ms, in close and wide views, the sea's for the water): left at their start
-        // values. The water at 128 segments or the smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed
-        // within the noise.
-        WorldFrame.WaterGridSlider, WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
+        // values. The water's smallest wave grid, the GI parts (with the hybrid GI on) and the blood detail effects all stayed within the noise.
+        WorldFrame.WaterOceanSlider, WorldFrame.BloodDrawsSlider,
         .. SwitchKeys("Blood cells", "Bloody footprints", "Blood on weapons and gear", WorldFrame.GiRelocateSwitch, WorldFrame.GiCloudShadowsSwitch),
 
         // The game's NPC View Range: the simulation's on-screen test reads it too (docs/formats/settings.md), so a tier would change play. Observed:
@@ -636,13 +641,10 @@ sealed class QualityTiers(SettingsMenu menu)
             }
         }
 
+        ApplyLowOffOutsideLook(preset);
         if (preset == LowPreset)
         {
-            // --low-end's switches outside the look (anti-aliasing), then no anti-aliasing at all (not even FXAA) at its render scale.
-            var lowOff = menu.Values.Toggles
-                .Where(t => t.Remaster && LowOffSwitches.Contains(t.Label) && !LookPresets.IsLook(t.Label, true) && t.Get());
-            foreach (var toggle in lowOff) toggle.Set(false);
-
+            // No anti-aliasing at all (not even FXAA) at --low-end's render scale.
             if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]) is { } antiAliasing) antiAliasing.Set(0);
             if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is { } scale)
                 scale.Set(WorldOptions.LowEndRenderScale);
@@ -651,6 +653,32 @@ sealed class QualityTiers(SettingsMenu menu)
         if (preset == HighPreset) SetHighRenderScale();
         ApplyReflectionScale(preset);
         foreach (var (p, slider) in PresetPairs()) slider.Set(PresetTarget(p, slider, preset));
+    }
+
+    /// <summary>
+    /// The switches outside the look that the Low tier turned off (<see cref="ApplyLowOffOutsideLook"/>), for another tier to turn on again.
+    /// </summary>
+    readonly HashSet<string> _lowTurnedOff = [];
+
+    /// <summary>
+    /// --low-end's switches outside the look (<see cref="LowOffSwitches"/> that are no look switch: the ground parallax and displacement): Low turns
+    /// them off, another tier turns on again those Low turned off; the look's are <see cref="LookPresets.ApplyLowCut"/>'s. Left off, a later tier
+    /// read back as that tier without them (Observed, M6, Metal, High at a sea view after Low: the parallax off, 2.5 ms less terrain).
+    /// </summary>
+    void ApplyLowOffOutsideLook(int preset)
+    {
+        foreach (var toggle in menu.Values.Toggles)
+        {
+            if (!toggle.Remaster || !LowOffSwitches.Contains(toggle.Label) || LookPresets.IsLook(toggle.Label, true)) continue;
+
+            if (preset == LowPreset && toggle.Get())
+            {
+                toggle.Set(false);
+                _lowTurnedOff.Add(toggle.Label);
+            }
+            else if (preset != LowPreset && !menu.LookPresets.FaithfulLook && _lowTurnedOff.Remove(toggle.Label) && !toggle.Get())
+                toggle.Set(true);
+        }
     }
 
     /// <summary>

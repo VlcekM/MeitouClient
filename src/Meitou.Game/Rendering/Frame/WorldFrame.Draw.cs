@@ -127,6 +127,12 @@ static partial class WorldFrame
         public bool OpaqueLit;
 
         /// <summary>
+        /// DrawScene: whether a lamp's light reaches the view (its radius' box meets the frustum); without one Metal's traced lamp shadows would
+        /// take nothing off the scene.
+        /// </summary>
+        public bool LampsInView;
+
+        /// <summary>
         /// DrawSky: the scene's pass host.
         /// </summary>
         public SceneHost Host;
@@ -404,7 +410,10 @@ static partial class WorldFrame
         }
 
         // Without the probes the GI's parameters stay the published zeros (no GI, traced or contact sun); with the shadow pass off its term is 1.
-        LeanLighting.Active = LeanLighting.Enabled && gpu.Probes is null && gpu.ProbeGi is null && gpu.Shadow is not { Enabled: true };
+        // Metal's probes, made wherever the GPU traces, publish the same while they neither light nor resolve nor trace (MetalProbeGi.Params: x 0,
+        // of z only the reflections' bit).
+        bool metalProbesIdle = gpu.ProbeGi is null || (!giResolve && !ProbesLight(gpu) && !TracedWithoutProbes(gpu, post));
+        LeanLighting.Active = LeanLighting.Enabled && gpu.Probes is null && metalProbesIdle && gpu.Shadow is not { Enabled: true };
         System.Diagnostics.Debug.Assert(!LeanLighting.NoProbes || (gpu.Probes is null && gpu.ProbeGi is null), "probes in a world built without them");
     }
 
@@ -1174,7 +1183,8 @@ static partial class WorldFrame
         bool traced = MarkTracedSun(ref f);
         bool apart = MarkContactSun(gpu, traced);
         bool lampReceivers = MarkLampReceivers(gpu);
-        bool lampsApart = MarkLampsApart(ref f, s.Frustum);
+        f.LampsInView = gpu.Lamps is { Grid.W: > 0 } inView && inView.AnyInFrustum(s.Frustum);
+        bool lampsApart = MarkLampsApart(ref f);
 
         DrawSceneTerrain(ref f, s);
         if (projectedBlood) CaptureDepth(ref f, 7, gpu.Decals!.CaptureTerrainDepth);
@@ -1259,11 +1269,10 @@ static partial class WorldFrame
     /// Whether linear lighting's lamps are written apart this frame (docs/render-lights.md "Linear lighting": the scene's targets hold their light and
     /// lamps are near); if so the lit fragments write them apart (<see cref="LightModel.Apart"/>) until <see cref="AddLampsApart"/>.
     /// </summary>
-    static bool MarkLampsApart(ref FrameState f, Vector4[] frustum)
+    static bool MarkLampsApart(ref FrameState f)
     {
         f.OpaqueLit = false;
-        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull
-            && f.Gpu.Lamps is { Grid.W: > 0 } lamps && lamps.AnyInFrustum(frustum);
+        bool apart = LightModel.Linear && !f.Post.SceneTargets.Extra3.IsNull && f.LampsInView;
         LightModel.Apart = apart;
         return apart;
     }
@@ -1753,7 +1762,7 @@ static partial class WorldFrame
 
         post.Context.BeginTransientPhase(TransientPhase.LampShadows);
         gpu.Post?.RunLampShadows(gpu.Gi, gpu.Lamps);
-        gpu.ProbeGi?.FinishScene(post, gpu.Lamps, gpu.Characters?.SkinTable ?? 0);
+        gpu.ProbeGi?.FinishScene(post, f.LampsInView ? gpu.Lamps : null, gpu.Characters?.SkinTable ?? 0);
         post.Context.BeginTransientPhase(TransientPhase.CharacterOcclusion);
         gpu.Post?.RunCharacterOcclusion(gpu.Probes, ProbesLight(gpu) ? gpu.Gi : null);
     }

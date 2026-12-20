@@ -807,9 +807,7 @@ sealed class PostComposite : IDisposable
 
         _gtao.Gather(this, cmd, scene, depth, _aoA!, i, f, UpAxis(i.View));
         _gtao.Blur(this, cmd, scene, _aoA!, _aoB!, i, f, UpAxis(i.View));
-        f.KeepSun?.Invoke(cmd, true);
-        _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
-        f.KeepSun?.Invoke(cmd, false);
+        if (f.ApplyKeepingSun?.Invoke(cmd, _aoA!) != true) _gtao.Apply(this, cmd, scene, depth, _aoA!, i);
     }
 
     /// <summary>

@@ -23,6 +23,11 @@ public sealed partial class GlslProgramCompiler
     static readonly Lazy<Shaderc> Api = new(LoadApi);
 
     /// <summary>
+    /// The shaderc library this assembly ships, 0 when it is not found there.
+    /// </summary>
+    static readonly Lazy<nint> Library = new(LoadLibrary);
+
+    /// <summary>
     /// Part of the cache key; bump when the output for the same source and options can change.
     /// </summary>
     public const int CacheVersion = 4;   // 4: clip depth remap removed, MEITOU_DEPTH_REVERSED; 3: bindings shifted after compiling, shaderc pinned
@@ -198,20 +203,33 @@ public sealed partial class GlslProgramCompiler
     /// </summary>
     static Shaderc LoadApi()
     {
-        // With the assembly given, .NET resolves the name through deps.json (runtimes/<rid>/native) or beside the assembly; PATH is not searched.
-        if (NativeLibrary.TryLoad("shaderc_shared", typeof(Shaderc).Assembly, DllImportSearchPath.AssemblyDirectory, out nint lib))
+        if (Library.Value is var lib && lib != 0)
             return new Shaderc(new LamdaNativeContext(name => NativeLibrary.TryGetExport(lib, name, out nint p) ? p : 0));
 
         return Shaderc.GetApi();
     }
 
     /// <summary>
+    /// The shaderc library this assembly ships (also SPIRV-Tools' optimizer: <see cref="RelaxedToHalf"/>); throws when it is not found.
+    /// </summary>
+    internal static nint ShadercLibrary => Library.Value != 0 ? Library.Value
+        : throw new DllNotFoundException("shaderc_shared is not beside the Silk.NET.Shaderc assembly");
+
+    /// <summary>
+    /// Loads the shaderc library this assembly ships: with the assembly given, .NET resolves the name through deps.json
+    /// (runtimes/&lt;rid&gt;/native) or beside the assembly; PATH is not searched.
+    /// </summary>
+    static nint LoadLibrary() =>
+        NativeLibrary.TryLoad("shaderc_shared", typeof(Shaderc).Assembly, DllImportSearchPath.AssemblyDirectory, out nint lib) ? lib : 0;
+
+    /// <summary>
     /// Compiles both stages in parallel, then stores the pair in the disk cache when it is on.
     /// </summary>
     CompiledProgram CompileFresh(string vs, string fs, ShaderCompileOptions options, string dir, string key)
     {
-        var fragTask = Task.Run(() => CompileStage(fs, ShaderKind.FragmentShader, "fragment", options.FragmentBindingBase));
-        byte[] v = CompileStage(vs, ShaderKind.VertexShader, "vertex", options.VertexBindingBase);
+        var fragTask = Task.Run(() => CompileStage(fs, ShaderKind.FragmentShader, "fragment", options.FragmentBindingBase,
+            options.HalfPrecision));
+        byte[] v = CompileStage(vs, ShaderKind.VertexShader, "vertex", options.VertexBindingBase, options.HalfPrecision);
         byte[] f = fragTask.GetAwaiter().GetResult();
         var program = new CompiledProgram(v, f, vs, fs, ProgramSource.Compiled);
         if (options.UseDiskCache) ShaderCache.Write(dir, key, CacheVersion, v, f);
@@ -351,7 +369,7 @@ public sealed partial class GlslProgramCompiler
         }
         else
         {
-            spirv = CompileStage(Define(glsl, options, kind == ShaderKind.FragmentShader), kind, stage, 0, legacy: false);
+            spirv = CompileStage(Define(glsl, options, kind == ShaderKind.FragmentShader), kind, stage, 0, options.HalfPrecision, legacy: false);
 
             // The cache file holds a pair; a single stage is stored twice.
             if (options.UseDiskCache) ShaderCache.Write(dir, key, NativeCacheVersion, spirv, spirv);
@@ -363,9 +381,9 @@ public sealed partial class GlslProgramCompiler
 
     /// <summary>
     /// Compiles one stage with shaderc for Vulkan 1.3 (relaxed rules, auto-bound uniforms and a forced GLSL 450 core profile when
-    /// <paramref name="legacy"/>), unoptimised so names survive.
+    /// <paramref name="legacy"/>), unoptimised so names survive; <c>HALF</c> is <c>mediump</c> with <paramref name="half"/>, else nothing.
     /// </summary>
-    static unsafe byte[] CompileStage(string source, ShaderKind kind, string stage, uint bindingBase, bool legacy = true)
+    static unsafe byte[] CompileStage(string source, ShaderKind kind, string stage, uint bindingBase, bool half, bool legacy = true)
     {
         ShaderWork.CountCompile();
         var api = Api.Value;
@@ -387,7 +405,12 @@ public sealed partial class GlslProgramCompiler
             // GLSL has no stage macro; code shared by both stages (the shadow receiver) needs one for gl_FragCoord and derivatives.
             if (kind == ShaderKind.FragmentShader) api.CompileOptionsAddMacroDefinition(opts, "MEITOU_FRAGMENT", 15, "1", 1);
 
-            return CompileToSpirv(api, compiler, opts, source, kind, stage, bindingBase);
+            // The values a shader may compute at 16 bits (docs/metal-backend.md "Half precision"): relaxed precision where the backend makes it
+            // half (Metal), else no qualifier, so the other backend's SPIR-V carries no RelaxedPrecision a driver could act on.
+            if (half) api.CompileOptionsAddMacroDefinition(opts, "HALF", 4, "mediump", 7);
+            else api.CompileOptionsAddMacroDefinition(opts, "HALF", 4, "", 0);
+
+            return CompileToSpirv(api, compiler, opts, source, kind, stage, bindingBase, half);
         }
         finally
         {
@@ -397,11 +420,12 @@ public sealed partial class GlslProgramCompiler
     }
 
     /// <summary>
-    /// Compiles the source into SPIR-V and shifts its bindings by <paramref name="bindingBase"/>; throws a <see cref="ShaderCompileException"/> with
+    /// Compiles the source into SPIR-V, its relaxed arithmetic made 16-bit with <paramref name="half"/> (<see cref="RelaxedToHalf"/>), and shifts
+    /// its bindings by <paramref name="bindingBase"/>; throws a <see cref="ShaderCompileException"/> with
     /// shaderc's log and the numbered source lines on failure.
     /// </summary>
     static unsafe byte[] CompileToSpirv(Shaderc api, Compiler* compiler, CompileOptions* opts, string source, ShaderKind kind, string stage,
-        uint bindingBase)
+        uint bindingBase, bool half)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(source);
         CompilationResult* result;
@@ -419,6 +443,9 @@ public sealed partial class GlslProgramCompiler
             int length = (int)api.ResultGetLength(result);
             var spirv = new byte[length];
             System.Runtime.InteropServices.Marshal.Copy((nint)api.ResultGetBytes(result), spirv, 0, length);
+
+            // On shaderc's own module: the Metal backend's binding patches leave a type used before its definition, which SPIRV-Tools rejects.
+            if (half) spirv = RelaxedToHalf.Apply(spirv);
             ShiftBindings(spirv, bindingBase);
             return spirv;
         }

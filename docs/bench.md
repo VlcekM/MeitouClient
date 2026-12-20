@@ -255,7 +255,7 @@ recorded; then each listed switch is flipped from the tier's value and measured,
   water, clouds and particles animate on game time and would stop if paused; the simulation goes on. The weather is locked only at start:
   `weather` must equal the run's `--weather` (else the run exits 1).
 - What a run-time tier does not apply, as the settings window marks them: terrain texture quality (its layer arrays are sized at start), water
-  grid and wave resolution (no tier sets them), HDR and the GPU. Character and object textures reload at the new level. So start the run at
+  grid (the tiers set it: start the run with the tier's `--water-grid`) and wave resolution, HDR and the GPU. Character and object textures reload at the new level. So start the run at
   the highest texture quality the points need; a Low or Medium point then draws full terrain textures where a fresh start at that tier does not.
 - Metal: frame time and `gpu_total_ms` come from frames with the stage timer off; a second pass per measurement (`stageFrames`, after 0.5 s)
   runs the profiler's stage timer (`FrameProfiler.TimeGpu`, without drawing the chart) for the `gpu_*` columns, since the timer's splits change
