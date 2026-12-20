@@ -74,7 +74,7 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
 /// players this player ignores left out, and the notices. It starts over when the game leaves its server or plays another (a reconnect to the same
 /// server keeps it). Game's thread only.
 /// </summary>
-sealed class ChatLog
+sealed class ChatLog(Action<string> announce)
 {
     #region Lines
 
@@ -246,6 +246,8 @@ sealed class ChatLog
             Mentions = mentions,
         };
         Add(entry);
+        if (arrival.Epoch == _speechEpoch && server && line.IsAnnouncement) announce(text);
+
         if (line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 
         _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);

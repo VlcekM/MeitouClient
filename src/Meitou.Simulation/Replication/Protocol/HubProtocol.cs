@@ -484,6 +484,11 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// Meitou chat highlight is on); the chat shows the name in yellow with a tooltip explaining why.
     /// </summary>
     public bool HasMeitou { get; init; }
+
+    /// <summary>
+    /// Whether this operator announcement also goes to the client's on-screen message panel.
+    /// </summary>
+    public bool IsAnnouncement { get; init; }
 }
 
 /// <summary>
@@ -912,7 +917,7 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
-        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0)));
+        writer.WriteByte((byte)((line.IsAdmin ? 1 : 0) | (line.HasMeitou ? 2 : 0) | (line.IsAnnouncement ? 4 : 0)));
         writer.WriteCharacterId(line.Speaker);
     }
 
@@ -924,7 +929,7 @@ public static class HubProtocol
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
         byte flags = reader.ReadByte();
-        line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0 };
+        line = line with { IsAdmin = (flags & 1) != 0, HasMeitou = (flags & 2) != 0, IsAnnouncement = (flags & 4) != 0 };
 
         return line with { Speaker = reader.ReadCharacterId() };
     }

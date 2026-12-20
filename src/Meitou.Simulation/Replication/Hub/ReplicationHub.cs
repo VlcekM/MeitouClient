@@ -186,7 +186,7 @@ public sealed class ReplicationHub : IDisposable
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
-        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(world, _clients, line);
+        foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, sendRate);
@@ -236,9 +236,9 @@ public sealed class ReplicationHub : IDisposable
     /// </summary>
     public HostResult Announce(string text)
     {
-        if (_world is not { } world) return HostResult.Busy;
+        if (_world is null) return HostResult.Busy;
 
-        return _chat.Announce(world, _clients, text) ? HostResult.Ok : HostResult.BadText;
+        return _chat.Announce(_clients, text) ? HostResult.Ok : HostResult.BadText;
     }
 
     /// <summary>

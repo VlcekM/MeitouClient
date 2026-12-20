@@ -59,7 +59,7 @@ sealed class ChatBox(PlayerInterface player)
     /// <summary>
     /// The lines.
     /// </summary>
-    public ChatLog Log { get; } = new();
+    public ChatLog Log { get; } = new(text => player.MessageRoller.QueueNotice(text, false, null, announcement: true));
 
     /// <summary>
     /// The pings: the sound, the panel's flash and the unread mark on a hidden channel's tab when a line names this player.
