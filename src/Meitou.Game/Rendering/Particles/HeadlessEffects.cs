@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Meitou.Content;
-using Meitou.Data;
 using Meitou.Data.Ogre;
 using Meitou.Data.Particles;
 using Meitou.Data.World;
@@ -81,6 +80,11 @@ sealed class HeadlessEffects : IEffectGroups
     /// <inheritdoc/>
     public IReadOnlyList<EffectGroup> Groups => _groups.WeatherGroups;
 
+    /// <summary>
+    /// Map feature groups eligible to supply local weather damage.
+    /// </summary>
+    public IReadOnlyList<EffectGroup> MapGroups => _groups.MapGroups;
+
     /// <inheritdoc/>
     public IReadOnlyList<EffectGroup> PlacerGroups => _groups.Placers;
 
@@ -141,17 +145,7 @@ sealed class HeadlessEffects : IEffectGroups
     /// <inheritdoc/>
     public void SetBuildingEffects(string key, IReadOnlyList<PlacedEffect> effects)
     {
-        if (_hazardsOnly)
-        {
-            var hazards = FilterBuildingEffects(effects);
-            if (hazards.Count == 0)
-            {
-                _groups.RemoveBuildingEffects(key);
-                return;
-            }
-
-            effects = hazards;
-        }
+        if (_hazardsOnly) return;
 
         _groups.SetBuildingEffects(key, effects);
     }
@@ -166,12 +160,6 @@ sealed class HeadlessEffects : IEffectGroups
     /// Whether <paramref name="e"/> is a local hazard effect (burning or gas with a positive radius).
     /// </summary>
     static bool IsHazard(EffectRecord e) => e.AffectType is WeatherAffecting.Burning or WeatherAffecting.Gas && e.EffectRadius > 0;
-
-    /// <summary>
-    /// Whether the EFFECT record <paramref name="effect"/> is a local hazard effect (burning or gas with a positive radius).
-    /// </summary>
-    static bool IsHazard(GameRecord effect) =>
-        (WeatherAffecting)effect.GetInt("affect type") is WeatherAffecting.Burning or WeatherAffecting.Gas && effect.GetFloat("effect radius") > 0;
 
     /// <summary>
     /// Returns <paramref name="weather"/> with its <see cref="WeatherEffectInput.Effects"/> reduced to hazards only.
@@ -211,26 +199,6 @@ sealed class HeadlessEffects : IEffectGroups
         int k = 0;
         for (int i = 0; i < entries.Count; i++)
             if (IsHazard(entries[i].Effect)) result[k++] = entries[i];
-
-        return result;
-    }
-
-    /// <summary>
-    /// Filters a building's placed effects to hazards only.
-    /// </summary>
-    static IReadOnlyList<PlacedEffect> FilterBuildingEffects(IReadOnlyList<PlacedEffect> effects)
-    {
-        int count = 0;
-        for (int i = 0; i < effects.Count; i++)
-            if (IsHazard(effects[i].Effect)) count++;
-
-        if (count == 0) return [];
-        if (count == effects.Count) return effects;
-
-        var result = new PlacedEffect[count];
-        int k = 0;
-        for (int i = 0; i < effects.Count; i++)
-            if (IsHazard(effects[i].Effect)) result[k++] = effects[i];
 
         return result;
     }

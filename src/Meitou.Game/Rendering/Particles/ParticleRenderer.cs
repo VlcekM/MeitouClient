@@ -527,8 +527,14 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// The weather's groups (camera and nearby regions, not the map placers').
     /// </summary>
     public IReadOnlyList<EffectGroup> Groups => _groups.WeatherGroups;
+
     /// <summary>
-    /// The map placers' groups.
+    /// Map feature groups eligible to supply local weather damage.
+    /// </summary>
+    IReadOnlyList<EffectGroup> IEffectGroups.MapGroups => _groups.MapGroups;
+
+    /// <summary>
+    /// The map's placers, bursts and building effects.
     /// </summary>
     public IReadOnlyList<EffectGroup> PlacerGroups => _groups.Placers;
     /// <summary>

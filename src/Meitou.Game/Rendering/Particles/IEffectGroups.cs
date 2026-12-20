@@ -21,6 +21,11 @@ interface IEffectGroups
     IReadOnlyList<EffectGroup> Groups { get; }
 
     /// <summary>
+    /// Map feature groups eligible to supply local weather damage.
+    /// </summary>
+    IReadOnlyList<EffectGroup> MapGroups { get; }
+
+    /// <summary>
     /// The map's placers, the bursts and the buildings' effects.
     /// </summary>
     IReadOnlyList<EffectGroup> PlacerGroups { get; }

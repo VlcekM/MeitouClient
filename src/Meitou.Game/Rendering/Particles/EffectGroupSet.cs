@@ -101,6 +101,11 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     public IReadOnlyList<EffectGroup> WeatherGroups => _weatherGroups;
 
     /// <summary>
+    /// Effects from map features alone. Building particles and bursts never supply local weather damage.
+    /// </summary>
+    public IReadOnlyList<EffectGroup> MapGroups { get; private set; } = [];
+
+    /// <summary>
     /// The placers' groups (not the weather's).
     /// </summary>
     public IReadOnlyList<EffectGroup> Placers => _placerGroups;
@@ -127,7 +132,8 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     {
         _toWarm.RemoveAll(_placerGroups.Contains);
         _placerGroups.Clear();
-        _placerGroups.AddRange(MapEffectPlacers.Groups(placements, library, world, Weather.Seed));
+        MapGroups = MapEffectPlacers.Groups(placements, library, world, Weather.Seed);
+        _placerGroups.AddRange(MapGroups);
         _toWarm.AddRange(_placerGroups);
         _placerGroups.AddRange(_bursts.Values);
         foreach (var groups in _buildingEffects.Values) _placerGroups.AddRange(groups);

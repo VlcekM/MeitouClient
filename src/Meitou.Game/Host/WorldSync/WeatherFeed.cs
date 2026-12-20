@@ -82,7 +82,7 @@ sealed class WeatherFeed(GameHost host)
         zones.Clear();
         if (host.ActiveEffects is not { } effects) return;
         Collect(effects.Groups);
-        Collect(effects.PlacerGroups);
+        Collect(effects.MapGroups);
 
         void Collect(IReadOnlyList<EffectGroup> groups)
         {

@@ -145,6 +145,10 @@ mapping stays gated on tangents. In Hub and Stack at noon no lamp building has a
 
 ## Effects on buildings
 
+- **Damage** (**Verified**, 1.0.68 decompile): the building walk (`FUN_140553dc0`) attaches a pooled `Effect` directly
+  (`FUN_14040a3a0`, `FUN_14040a100`, `FUN_1400f9300`). Its on/off update (`FUN_1405626a0`) starts or stops that particle effect.
+  There is no [local weather handler](weather.md#effects-on-characters) (`EffectHandler` slot 7, `FUN_1401020e0`) applying
+  gas or burning to nearby characters, even when the same EFFECT record deals damage as a weather unit.
 - **Data** (**Verified**, merged base game, `meitou-tools particles effects` "building effect" lines): EFFECT instances sit on
   BUILDING Campfire and Cooking Pit (`small- fire1_small`) and on BUILDING_PARTs: torches (`small- fire2_torch`, Holy torches),
   furnace smoke, generator smoke/sparks, stone processor and windmill sparks, Peeler blood, Droid streetlight jet. None has a `sound`.
