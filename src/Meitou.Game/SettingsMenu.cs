@@ -231,7 +231,20 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The action waiting for a key or button to bind; null when none.
     /// </summary>
-    internal InputAction? Rebinding;
+    internal InputAction? Rebinding
+    {
+        get;
+        set
+        {
+            _highlightAlt = null;
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// An Alt press while rebinding Highlight. Releasing it alone restores the original binding, another key makes a chord.
+    /// </summary>
+    Key? _highlightAlt;
     /// <summary>
     /// The open drop-down; null when none.
     /// </summary>
@@ -2042,6 +2055,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void RebindKey(InputAction action, Key key)
     {
+        bool altAlone = (_heldModifiers & ~KeyModifiers.Alt) == 0 && IsHighlightAlt(action, key);
+        _highlightAlt = altAlone ? key : null;
+
         if (key == Key.Escape) Rebinding = null;
         else if (key == Key.Delete || key == Key.Backspace)
         {
@@ -2051,6 +2067,20 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         }
         else if (IsModifier(key)) return;
         else SetBinding(action, _heldModifiers != KeyModifiers.None ? Binding.Of(key).With(_heldModifiers) : key);
+    }
+
+    /// <summary>
+    /// The original Highlight binding can use either Alt key on its own.
+    /// </summary>
+    static bool IsHighlightAlt(InputAction action, Key key) =>
+        action == InputAction.Highlight && key is Key.LeftAlt or Key.RightAlt;
+
+    /// <summary>
+    /// Complete a standalone Alt binding only if no chord key followed its press in this capture.
+    /// </summary>
+    internal void KeyUp(Key key)
+    {
+        if (Modal && Rebinding is { } action && _highlightAlt == key) SetBinding(action, key);
     }
 
     /// <summary>
@@ -2106,6 +2136,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         if (binding.IsMouse && InputBindings.IsBuildMap(action)) return "Build keys take a key, not a mouse button. Choose a key, or Esc to cancel.";
         if (binding.IsMouse) return null;
+
+        if (!binding.IsChord && IsHighlightAlt(action, binding.Key)) return null;
 
         bool reserved = InputBindings.Reserved(binding)
             || (binding.IsChord && InputBindings.HostChord(binding))

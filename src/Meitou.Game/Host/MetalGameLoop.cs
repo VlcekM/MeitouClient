@@ -2003,6 +2003,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (KeyMap.Map(key) is { } mapped)
             {
                 host.Session.Input.SetKey(mapped, false);
+                _settings?.KeyUp(mapped);
                 _hud?.Build.BuildKeyUp(mapped);
             }
         };

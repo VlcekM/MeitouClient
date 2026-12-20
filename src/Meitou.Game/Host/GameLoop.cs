@@ -1045,6 +1045,7 @@ sealed class GameLoop(GameHost host)
             if (KeyMap.Map(k) is { } key)
             {
                 host.Session.Input.SetKey(key, false);
+                _panel?.KeyUp(key);
                 host.Player.Build.BuildKeyUp(key);
             }
             if (_itemLabelGrab is { Active: true } && !ItemLabelModifierHeld()) _itemLabelGrab.Update(false);

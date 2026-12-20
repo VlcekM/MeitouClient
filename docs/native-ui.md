@@ -155,7 +155,8 @@ Low less. The distances and densities save under 0.3 ms even in the wide view (f
 Noise is about 0.3 ms either way; a scene's baseline that jumps (a stall) is dropped. Advanced and Fixes start
 with an all-Faithful / all-Meitou switch over their page's switches and two-mark sliders (luckyren Mode, Follow camera offset, Item rotation and Hide hats left out: optional, off by default).
 The modal pauses simulation and captures world input; wheel/PageUp/PageDown scroll, Tab/arrows
-focus/adjust, Enter activates. Binding capture rejects conflicting/reserved controls; Esc cancels,
+focus/adjust, Enter activates. Highlight accepts a standalone Alt on release so Alt chords still bind.
+Binding capture rejects conflicting/reserved controls; Esc cancels,
 Delete unbinds. Defaults and cache deletion ask first. The viewer retains its debug panel.
 Settings use 42px rows with a concise description for every setting, 14px labels,
 13px values/buttons and 11px hints, with a 17px label-to-description offset;
