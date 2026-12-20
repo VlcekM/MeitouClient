@@ -122,7 +122,7 @@ sealed unsafe partial class SplashWindow : IDisposable
                     (bgra[i], bgra[i + 1], bgra[i + 2], bgra[i + 3]) = (image.Pixels[i + 2], image.Pixels[i + 1], image.Pixels[i], 255);
                 (s_pictureWidth, s_pictureHeight, s_picture) = (image.Width, image.Height, bgra);
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+            catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
             {
                 Console.Error.WriteLine($"splash    {e.Message}");
             }

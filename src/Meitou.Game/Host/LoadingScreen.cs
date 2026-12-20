@@ -326,8 +326,9 @@ sealed class LoadingScreen : IDisposable
             string skinInk = _resources is not null ? MyGuiColours.TemplateInk(_resources, "Kenshi_GenericTextBoxSkin") : "";
             _tipInk = PaperInk.Pick(MenuArt.MeanLuminance(atlas, MenuArt.PaperCrop), skinInk);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
         {
+            Console.Error.WriteLine($"loading   Meitou loading art did not load ({e.Message}); using fallback panels");
         }
     }
 

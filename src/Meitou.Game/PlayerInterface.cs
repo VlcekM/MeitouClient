@@ -848,6 +848,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// Kenshi_UI.png, decoded on first use (<see cref="UiAtlas"/>).
     /// </summary>
     RgbaImage? _uiAtlas;
+
+    /// <summary>
+    /// Last resolved path tried by <see cref="UiAtlas"/>, so an unreadable atlas is not decoded again each frame.
+    /// </summary>
+    string? _uiAtlasPath;
+
     /// <summary>
     /// The stats panel's labels (MARTIAL ARTS, STRENGTH, ...): the ink of the painted-text template, grey in the base game and a UI mod's colour
     /// when it recolours that template (docs/game/ui-screens.md).
@@ -860,12 +866,17 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal RgbaImage? UiAtlas()
     {
         if (_uiAtlas is not null || UiResolve?.Invoke("Kenshi_UI.png") is not { } path) return _uiAtlas;
+        if (string.Equals(_uiAtlasPath, path, StringComparison.Ordinal)) return null;
+
+        _uiAtlasPath = path;
+
         try
         {
             return _uiAtlas = TextureLoader.LoadFile(path, allMips: false).Levels[0];
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
         {
+            Console.Error.WriteLine($"ui        Kenshi_UI.png did not load ({e.Message})");
             return null;
         }
     }

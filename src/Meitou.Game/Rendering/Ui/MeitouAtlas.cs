@@ -458,8 +458,9 @@ internal sealed class MeitouAtlas : IDisposable
         {
             if (resolve("Kenshi_UI.png") is { } path) return TextureLoader.LoadFile(path, allMips: false).Levels[0];
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or OutOfMemoryException)
         {
+            Console.Error.WriteLine($"ui        Meitou HUD atlas did not load ({e.Message})");
         }
 
         return null;
