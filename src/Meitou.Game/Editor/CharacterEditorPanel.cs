@@ -132,6 +132,11 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     internal EditorRaceStats RaceStats => field ??= new(player, this);
 
+    /// <summary>
+    /// The name box's retry button: takes a new name from the name pool.
+    /// </summary>
+    internal EditorNames Names => field ??= new();
+
     #endregion
 
     #region Editor control

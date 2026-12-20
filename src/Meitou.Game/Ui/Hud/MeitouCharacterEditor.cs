@@ -321,8 +321,10 @@ internal sealed class MeitouCharacterEditor
         CharacterDraft? draft, bool isAnimal, UiRect cardR, float s)
     {
         float p = 8f * s;
-        float boxW = cardR.Width - p * 2f;
-        var nameR = new UiRect(cardR.X + p, cardR.Y + p, boxW, 32f * s);
+        float boxH = 32f * s;
+        bool drawable = !isAnimal && draft is not null;
+        float boxW = cardR.Width - p * 2f - (drawable ? boxH + 6f * s : 0f);
+        var nameR = new UiRect(cardR.X + p, cardR.Y + p, boxW, boxH);
         string currentName = isAnimal ? panel.AnimalName(session, session.Current) : draft?.Name ?? "";
         string updated = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(0x7E01u), KitMotion.Id(0x7E02u),
             nameR, currentName, Loc.Tr("Name"), s, showSearchIcon: false);
@@ -331,6 +333,8 @@ internal sealed class MeitouCharacterEditor
             if (isAnimal) session.AnimalNames[session.Current] = updated;
             else if (draft is not null) draft.Name = updated;
         }
+
+        if (drawable) DrawNameButton(canvas, panel, session, draft!, new UiRect(nameR.X + boxW + 6f * s, nameR.Y, boxH, boxH), s);
 
         if (session.Characters.Count > 1)
         {
@@ -356,6 +360,53 @@ internal sealed class MeitouCharacterEditor
 
         _ = player;
     }
+
+    /// <summary>
+    /// A button beside the name input box. When selected, draws a new character name from the built-in name pool (<see cref="EditorNames"/>).
+    /// </summary>
+    static void DrawNameButton(KitCanvas canvas, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session, CharacterDraft draft,
+        UiRect r, float s)
+    {
+        var (clicked, _, _, drawR, ink) = canvas.ForgedButtonFrame(KitMotion.Id(0x7E05u), r, tooltip: Loc.Tr("New name"));
+        DrawRetry(canvas, drawR, ink, s);
+        if (!clicked || panel.EditorData is not { } data) return;
+
+        // A name being typed is dropped, so the box shows the drawn one.
+        if (canvas.Input.EditingId == KitMotion.Id(0x7E01u)) canvas.Input.CancelEdit();
+        panel.Names.Draw(draft, data.InstallRoot, session.Seed++);
+    }
+
+    /// <summary>
+    /// A retry glyph centred in <paramref name="r"/>: a circular arrow turning clockwise, open at the top right where its head points.
+    /// </summary>
+    static void DrawRetry(KitCanvas canvas, UiRect r, Vector4 ink, float s)
+    {
+        var centre = new Vector2(r.X + r.Width * 0.5f, r.Y + r.Height * 0.5f);
+        float radius = 6f * s;
+        float thickness = 1.6f * s;
+        const int segments = 16;
+        const float start = 0.6f;
+        const float end = 5.6f;
+
+        for (int i = 0; i < segments; i++)
+        {
+            float a0 = start + (end - start) * i / segments;
+            float a1 = start + (end - start) * (i + 1) / segments;
+            canvas.Renderer.Line(ArcPoint(centre, radius, a0), ArcPoint(centre, radius, a1), thickness, ink);
+        }
+
+        // arrow head
+        var radial = new Vector2(MathF.Cos(end), MathF.Sin(end));
+        var tangent = new Vector2(-radial.Y, radial.X);
+        var tip = ArcPoint(centre, radius, end);
+        float half = 3.2f * s;
+        canvas.Renderer.Triangle(tip + tangent * 3.6f * s, tip + radial * half, tip - radial * half, ink);
+    }
+
+    /// <summary>
+    /// The point at angle <paramref name="angle"/> (radians, clockwise on screen) on the circle round <paramref name="centre"/>.
+    /// </summary>
+    static Vector2 ArcPoint(Vector2 centre, float radius, float angle) => centre + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
 
     /// <summary>
     /// Draws the dark-iron Race, Subrace, and Gender card with optional creation-mode cycle arrows and Race/Subrace Grid Picker triggers.

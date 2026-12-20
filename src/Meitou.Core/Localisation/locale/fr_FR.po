@@ -11445,3 +11445,6 @@ msgstr "Crée un nouveau monde pour tous les joueurs en conservant toutes les fa
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "Déplace les escouades de chaque faction vers le point de réinitialisation près du Hub. Utile si des escouades sont bloquées ou si des mods ont modifié le terrain."
+
+msgid "New name"
+msgstr "Nouveau nom"
