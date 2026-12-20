@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Navigation;
 
 namespace Meitou.Simulation;
@@ -45,6 +46,12 @@ public sealed record ServerScaling
     /// Honour hidden slots even for hostile viewers and in PvP zones (<c>--shared-hidden-slots</c>).
     /// </summary>
     public bool SharedHiddenSlots { get; init; }
+
+    /// <summary>
+    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>):
+    /// <see cref="GearDyeMode.PerItem"/> by default (all colourable gear can be dyed when enabled per item).
+    /// </summary>
+    public GearDyeMode DyeAllGear { get; init; } = GearDyeMode.PerItem;
 
     /// <summary>
     /// Blueprints and map items are read in place for the reader's faction and never move (docs/game/loot-recovery.md "Learn in place").

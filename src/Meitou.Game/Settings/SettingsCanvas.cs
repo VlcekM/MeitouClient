@@ -227,10 +227,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// A button with its hover fade and press offset; a hit is added when it is not clipped.
     /// </summary>
     internal void Button(string label, UiRect at, Action action, bool selected = false, bool primary = false, UiRect? clip = null,
-        float textInset = 0, bool uppercase = false, string? prefix = null)
+        float textInset = 0, bool uppercase = false, string? prefix = null, bool disabled = false)
     {
-        bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y) && (clip is null || clip.Value.Contains(menu.Pointer.X, menu.Pointer.Y));
-        float hover = menu.Motion.Hover(label, hovered);
+        bool hovered = !disabled && at.Contains(menu.Pointer.X, menu.Pointer.Y) && (clip is null || clip.Value.Contains(menu.Pointer.X, menu.Pointer.Y));
+        float hover = disabled ? 0 : menu.Motion.Hover(label, hovered);
         var drawn = at with { Y = at.Y + (hovered && menu.PointerDown ? menu.Scale : 0) };
         bool pressed = hovered && menu.PointerDown;
         Surface(drawn, primary ? "primary" : "button", selected || pressed, false, clip);
@@ -241,12 +241,12 @@ sealed class SettingsCanvas(SettingsMenu menu)
             menu.Motion.Opacity(first, hover);
         }
 
-        var ink = primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
+        var ink = disabled ? MutedInk : primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
         string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
         if (prefix is not null) caption = prefix + caption;
         Text(caption, textAt, primary ? 14 : 13, ink, "Center", clip, translate: false);
-        if (clip is null || at.Intersect(clip.Value).Height >= at.Height - 1)
+        if (!disabled && (clip is null || at.Intersect(clip.Value).Height >= at.Height - 1))
             menu.Hits.Add(new(at, action, Label: label));
     }
 
@@ -451,10 +451,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// A button that opens a list: its text, and the list's arrow against its right edge.
     /// </summary>
-    internal void DropDown(string label, UiRect at, Action open, UiRect? clip = null)
+    internal void DropDown(string label, UiRect at, Action open, UiRect? clip = null, bool disabled = false)
     {
-        Button(label, at, open, clip: clip, textInset: 20);
-        Arrow(at.X + at.Width - 14 * menu.Scale, at.Y + at.Height / 2, true, at.Contains(menu.Pointer.X, menu.Pointer.Y), clip, size: 0.78f);
+        Button(label, at, open, clip: clip, textInset: 20, disabled: disabled);
+        Arrow(at.X + at.Width - 14 * menu.Scale, at.Y + at.Height / 2, true, !disabled && at.Contains(menu.Pointer.X, menu.Pointer.Y), clip,
+            size: 0.78f);
     }
 
     /// <summary>
@@ -697,11 +698,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
             string[] opts = [.. sides.Options()];
             float minW = opts.Length <= 2 ? seg2W : Compact ? 216 : 252;
             float segW = SegmentedWidth(opts, minW, segMaxW);
-            Segmented(C(innerRight - segW, y + (row - 20) / 2, segW, 20), sides.Current(), sides.Choose, opts);
+            Segmented(C(innerRight - segW, y + (row - 20) / 2, segW, 20), sides.Current(), sides.Choose, opts, entry.Locked);
         }
         else if (entry.Choice is { } choice)
         {
-            DrawChoiceButton(choice, buttonY, innerRight);
+            DrawChoiceButton(choice, buttonY, innerRight, entry.Locked);
         }
         else if (entry.Text is { } text)
         {
@@ -752,7 +753,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// A choice's compact right-aligned drop-down showing the current option.
     /// </summary>
-    void DrawChoiceButton(SettingsMenu.Choice choice, float buttonY, float innerRight)
+    void DrawChoiceButton(SettingsMenu.Choice choice, float buttonY, float innerRight, bool locked = false)
     {
         var options = choice.Options();
         int index = choice.Current();
@@ -766,7 +767,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             menu.ChoiceScroll = Math.Max(0, menu.ChoiceSelection - 3);
             ChoiceAnchor = at;
             menu.Focus = -1;
-        }, menu.Viewport);
+        }, menu.Viewport, locked);
     }
 
     /// <summary>

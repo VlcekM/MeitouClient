@@ -58,6 +58,14 @@ static class HostRuledRows
     };
 
     /// <summary>
+    /// The choices the world rules carry, with the server's selected index for each.
+    /// </summary>
+    static readonly Dictionary<string, Func<WorldRules, int>> CarriedChoices = new()
+    {
+        ["Dye all colourable player gear"] = r => (int)r.DyeAllGear,
+    };
+
+    /// <summary>
     /// The rows of the server's world whose value no client is told: the Gameplay page's multipliers, attacks, dismemberment, autosave and zone
     /// hopping; the fixes and changes inside the simulation's systems; the offscreen world; the body rates and the faction's limits (a server
     /// takes these from its character limits, docs/replication.md "Server rules").
@@ -96,6 +104,9 @@ static class HostRuledRows
     {
         if (row.Toggle is { } carried && Carried.TryGetValue(row.Label, out var side))
             return Locked(row) with { Toggle = carried with { Get = () => side(rules), Set = _ => { } } };
+
+        if (row.Choice is { } choice && CarriedChoices.TryGetValue(row.Label, out var pick))
+            return Locked(row) with { Choice = choice with { Current = () => pick(rules), Choose = _ => { }, Disabled = _ => true } };
 
         return Kept.Contains(row.Label) || IsSkillXp(row) ? Locked(row) : row;
     }

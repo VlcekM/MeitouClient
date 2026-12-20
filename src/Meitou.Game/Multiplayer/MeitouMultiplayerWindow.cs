@@ -439,15 +439,16 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// The selected rule under the list: its name over its Off / On switch or its box (the server's own number where the box is empty), with
-    /// what the rule does beside it. A rule the chosen mode has no use for has its switch greyed and no box.
+    /// The selected rule under the list: its name over its Off / On switch, segmented choice or box (the server's own number where the box is
+    /// empty), with what the rule does beside it. A rule the chosen mode has no use for has its switch greyed and no box.
     /// </summary>
     static void DrawRuleEditor(KitCanvas canvas, ServerRulesPage rules, UiRect r, float s)
     {
         var rule = rules.Selected;
-        float fieldW = (rule.Kind == ServerRuleKind.Text ? 190f : 140f) * s, gap = 12f * s;
+        float fieldW = (rule.Kind == ServerRuleKind.Choice ? 220f : rule.Kind == ServerRuleKind.Text ? 190f : 140f) * s, gap = 12f * s;
         var fieldR = DrawLabel(canvas, Loc.Tr(rule.Caption), r with { Width = fieldW }, s) with { Height = FieldHeight * s };
         if (rule.Kind == ServerRuleKind.Switch) DrawRuleSwitch(canvas, rules, rule, fieldR);
+        else if (rule.Kind == ServerRuleKind.Choice) DrawRuleChoice(canvas, rules, rule, fieldR);
         else if (rules.Live(rule)) DrawRuleBox(canvas, rules, rule, fieldR, s);
 
         var hintR = new UiRect(r.X + fieldW + gap, r.Y + LabelHeight * s, r.Width - fieldW - gap, r.Height - LabelHeight * s);
@@ -463,6 +464,20 @@ internal sealed class MeitouMultiplayerWindow
         int current = live && rules.IsOn(rule) ? 1 : 0;
         int chosen = canvas.SegmentedSwitch(IdRuleSwitch, fieldR, [Loc.Tr("Off"), Loc.Tr("On")], current, _ => !live);
         if (chosen != current) rules.SetOn(chosen == 1);
+    }
+
+    /// <summary>
+    /// The selected choice rule: one segment per option, greyed for a rule the chosen mode has no use for.
+    /// </summary>
+    static void DrawRuleChoice(KitCanvas canvas, ServerRulesPage rules, ServerRule rule, UiRect fieldR)
+    {
+        if (rule.Choices is not { Count: > 0 } choices) return;
+
+        bool live = rules.Live(rule);
+        int current = rules.ChoiceIndex(rule);
+        string[] labels = [.. choices.Select(c => Loc.Tr(c.Label))];
+        int chosen = canvas.SegmentedSwitch(IdRuleSwitch, fieldR, labels, current, _ => !live);
+        if (chosen != current) rules.SetChoice(chosen);
     }
 
     /// <summary>

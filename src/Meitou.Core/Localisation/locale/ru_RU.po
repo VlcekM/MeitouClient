@@ -9530,6 +9530,9 @@ msgstr "Окрашивать всё окрашиваемое снаряжени�
 msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
 msgstr "Выкл. — обычные правила окраски. Для каждого предмета — можно красить и другое снаряжение игрока с картой цвета. Вкл. — оно окрашивается по умолчанию. Выбор с помощью капли под глазом виден всем, кто видит предмет."
 
+msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
+msgstr "Выкл.: обычные правила окраски. Для каждого предмета: игроки могут включать окраску дополнительного снаряжения по отдельности. Вкл.: оно окрашивается по умолчанию."
+
 msgid "Removed {1} from the market."
 msgstr "Объявление о продаже {1} снято с рынка."
 

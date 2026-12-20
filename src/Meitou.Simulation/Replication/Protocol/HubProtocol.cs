@@ -640,8 +640,9 @@ public static class HubProtocol
     /// <see cref="ClientMessage.WarningSeen"/>).
     /// Version 78 adds the Thieves Guild membership to the <see cref="QueryKind.FactionInfo"/> answer.
     /// Version 79 adds the host's item rotation setting (<see cref="Meitou.Simulation.Session.WorldRules.RotateItems"/>).
+    /// Version 80 adds the server's equipment dye mode (<see cref="Meitou.Simulation.Session.WorldRules.DyeAllGear"/>).
     /// </summary>
-    public const int Version = 79;
+    public const int Version = 80;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

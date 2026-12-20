@@ -621,6 +621,12 @@ sealed partial class GameHost(
     }
 
     /// <summary>
+    /// Applies the active equipment dye mode: the connected server's rule while playing on a server, otherwise the player's local setting.
+    /// </summary>
+    internal void SyncGearDyeMode() =>
+        Data.Gameplay.ItemColours.ApplyMode(Replica is not null ? Session.CurrentSnapshot.Rules.DyeAllGear : Config.LocalGearDyeMode());
+
+    /// <summary>
     /// Notifies the Metal platform split after a new world settled.
     /// </summary>
     internal void NotifyWorldSettled() => OnWorldSettled();

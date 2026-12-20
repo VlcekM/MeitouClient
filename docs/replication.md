@@ -974,6 +974,7 @@ Version 74 adds the host's tick time to the clock (`ClockMode.TickMs`).
 Version 77 adds moderators' warnings (`HostRequestKind.Warn`, `QueryKind.HostWarnings`, `ServerMessage.Warning` 11, `ClientMessage.WarningSeen` 13; "Moderation").
 Version 78 adds the Thieves Guild membership byte after the `FactionInfo` answer's lists.
 Version 79 adds the host's Item rotation setting (`WorldRules.RotateItems`).
+Version 80 adds the server's equipment dye mode (`WorldRules.DyeAllGear`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1515,6 +1516,10 @@ Whatever the rules, the characters of players who are not there leave the world 
   distance* setting does, which the client shows on and greyed (`WorldRules.LimitBuildingMoves`, protocol 43; the client clamps its drags,
   the server does not check `MoveBuilding`). `freeBuildingMoves` (`--free-building-moves`) leaves each client to its own setting; a server the
   Host game window starts (`--stop-with-host`) never limits them.
+- `dyeAllGear` (`--dye-all-gear <off|per-item|on>`, default `per-item`) sets how extra player gear marked `dont colorise` handles dyes for
+  every client (`WorldRules.DyeAllGear`, protocol 80; *Dye all colourable player gear* is shown greyed and tagged "Overridden by host"):
+  `per-item` lets players enable dye per item while leaving extra gear undyed by default, `on` dyes it by default, and `off` honours
+  `dont colorise` (and the server rejects enabling dye on exempt gear).
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.
 - `pvpZone` (`--pvp-zone <names>`, needs `--listen`; default Bast, `off` for none) names the biome groups of the [PvP zone](simulation.md#pvp-zone)

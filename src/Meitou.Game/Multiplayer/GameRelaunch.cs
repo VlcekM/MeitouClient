@@ -19,7 +19,7 @@ static class GameRelaunch
         "--interaction-time", "--bed-heal-rate", "--bedroll-heal-rate", "--boss-attack-slots",
         "--boss-respawn", "--boss-leash",
         "--boss-guards", "--boss-guard-respawn", "--nest-respawn", "--loot-respawn", "--unique-respawn", "--reclaim-notice",
-        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--max-houses-per-town", "--chat-local-radius", "--server-name", "--public-port",
+        "--blueprint-recovery", "--pvp-zone", "--release-normal-speed", "--dye-all-gear", "--max-houses-per-town", "--chat-local-radius", "--server-name", "--public-port",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 

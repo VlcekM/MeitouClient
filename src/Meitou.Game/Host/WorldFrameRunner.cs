@@ -245,6 +245,7 @@ sealed class WorldFrameRunner(GameHost host)
     internal void StepSessionRequests(double frameDt)
     {
         host.SyncReplicaEpoch();
+        host.SyncGearDyeMode();
         host.News.Pump();
         host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, the server's save with it
 

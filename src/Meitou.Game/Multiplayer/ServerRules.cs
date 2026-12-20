@@ -27,6 +27,11 @@ enum ServerRuleKind
     /// A text.
     /// </summary>
     Text,
+
+    /// <summary>
+    /// One of a fixed set of values (<see cref="ServerRule.Choices"/>).
+    /// </summary>
+    Choice,
 }
 
 /// <summary>
@@ -85,6 +90,11 @@ sealed record ServerRule(string Option, ServerRuleKind Kind, ServerRuleScope Sco
     /// What a switch that is on adds to the server's command line; null: <see cref="Option"/> alone.
     /// </summary>
     public string[]? OnArguments { get; init; }
+
+    /// <summary>
+    /// For <see cref="ServerRuleKind.Choice"/>: the option values with their display labels (English; translated where shown).
+    /// </summary>
+    public IReadOnlyList<(string Value, string Label)>? Choices { get; init; }
 
     /// <summary>
     /// The rule's key in <see cref="MultiplayerSettings.Rules"/>, which is its key in <c>meitou.server.json</c>: the option in camelCase
@@ -182,6 +192,10 @@ static class ServerRules
         {
             OnArguments = ["--release-normal-speed", "on"],
         },
+        Choice("--dye-all-gear", ServerRuleScope.Both, "per-item",
+            [("off", Loc.Mark("Off")), ("per-item", Loc.Mark("Per item")), ("on", Loc.Mark("On"))],
+            Loc.Mark("Dye all colourable player gear"),
+            Loc.Mark("Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default.")),
         Switch("--no-voice", ServerRuleScope.Both, Loc.Mark("No voice chat"), Loc.Mark("Turns proximity voice chat off.")),
         Number("--voice-radius", ServerRuleScope.Both, ServerScaling.MinVoiceRadius, ServerScaling.MaxVoiceRadius, "",
             Loc.Mark("Voice range"), Loc.Mark("How far voice chat carries, in world units; empty: as far as Local chat.")),
@@ -257,6 +271,13 @@ static class ServerRules
     static ServerRule Hours(string option, ServerRuleScope scope, double max, string standard, string caption, string hint) =>
         Number(option, scope, 0, max, standard, caption, hint);
 
+    /// <summary>
+    /// A choice rule picking one of <paramref name="choices"/>, defaulting to <paramref name="standard"/>.
+    /// </summary>
+    static ServerRule Choice(string option, ServerRuleScope scope, string standard, IReadOnlyList<(string Value, string Label)> choices,
+        string caption, string hint) =>
+        new(option, ServerRuleKind.Choice, scope, caption, hint) { Default = standard, Choices = choices };
+
     #endregion
 
     #region Values
@@ -273,7 +294,7 @@ static class ServerRules
     public static void Set(MultiplayerSettings settings, ServerRule rule, string value)
     {
         string kept = value.Trim();
-        if (kept.Length == 0) settings.Rules.Remove(rule.Key);
+        if (kept.Length == 0 || rule.Kind == ServerRuleKind.Choice && kept == rule.Default) settings.Rules.Remove(rule.Key);
         else
         {
             if (rule.Key == "sharedHiddenSlots") settings.Rules.Remove("localHiddenSlots");

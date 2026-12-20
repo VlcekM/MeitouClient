@@ -52,6 +52,22 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     internal bool IsOn(ServerRule rule) => ServerRules.Value(dialog.Settings, rule) == ServerRules.On;
 
     /// <summary>
+    /// The selected option index for a choice <paramref name="rule"/>.
+    /// </summary>
+    internal int ChoiceIndex(ServerRule rule)
+    {
+        if (rule.Choices is not { Count: > 0 } choices) return 0;
+
+        string current = ServerRules.Value(dialog.Settings, rule);
+        if (current.Length == 0) current = rule.Default;
+
+        for (int i = 0; i < choices.Count; i++)
+            if (choices[i].Value == current) return i;
+
+        return 0;
+    }
+
+    /// <summary>
     /// What the list shows as <paramref name="rule"/>'s value: "Clans only" for a rule the chosen mode has no use for, On or Off, or the number
     /// or text kept (the server's own number, or a dash, without one).
     /// </summary>
@@ -59,6 +75,7 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     {
         if (!Live(rule)) return Loc.Tr(ServerRules.ClansOnlyText);
         if (rule.Kind == ServerRuleKind.Switch) return IsOn(rule) ? Loc.Tr("On") : Loc.Tr("Off");
+        if (rule.Kind == ServerRuleKind.Choice && rule.Choices is { Count: > 0 } choices) return Loc.Tr(choices[ChoiceIndex(rule)].Label);
 
         string value = ServerRules.Value(dialog.Settings, rule);
         if (value.Length > 0) return value;
@@ -94,7 +111,7 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
         if (ServerRules.All.FirstOrDefault(rule => rule.Key == key) is not { } rule) return;
 
         _selected = key;
-        dialog.SetText(ValueBox, rule.Kind == ServerRuleKind.Switch ? "" : ServerRules.Value(dialog.Settings, rule));
+        dialog.SetText(ValueBox, rule.Kind is ServerRuleKind.Switch or ServerRuleKind.Choice ? "" : ServerRules.Value(dialog.Settings, rule));
     }
 
     /// <summary>
@@ -107,12 +124,24 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
+    /// Selects option <paramref name="index"/> for the selected choice rule.
+    /// </summary>
+    internal void SetChoice(int index)
+    {
+        var rule = Selected;
+        if (rule.Kind != ServerRuleKind.Choice || !Live(rule) || rule.Choices is not { Count: > 0 } choices) return;
+
+        string value = choices[Math.Clamp(index, 0, choices.Count - 1)].Value;
+        ServerRules.Set(dialog.Settings, rule, value);
+    }
+
+    /// <summary>
     /// The box was typed in: its text is the selected rule's value (checked when the game is hosted, <see cref="ServerRules.Invalid"/>).
     /// </summary>
     internal void Typed(string text)
     {
         var rule = Selected;
-        if (rule.Kind == ServerRuleKind.Switch || !Live(rule)) return;
+        if (rule.Kind is ServerRuleKind.Switch or ServerRuleKind.Choice || !Live(rule)) return;
 
         dialog.SetText(ValueBox, text);
         ServerRules.Set(dialog.Settings, rule, text);
@@ -126,6 +155,9 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
         switch (e.Widget)
         {
             case ListName when e.Action == "select": Select(e.Text); break;
+            case SwitchButton when Selected.Kind == ServerRuleKind.Choice && Selected.Choices is { Count: > 0 } choices:
+                SetChoice((ChoiceIndex(Selected) + 1) % choices.Count);
+                break;
             case SwitchButton: SetOn(!IsOn(Selected)); break;
             case ValueBox when e.Action == "text": Typed(dialog.Text(ValueBox)); break;
             default: return false;
@@ -146,7 +178,7 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
         BindList(b);
         var rule = Selected;
         b.Text[HintLabel] = Hint(rule);
-        if (rule.Kind == ServerRuleKind.Switch) BindSwitch(b, rule);
+        if (rule.Kind is ServerRuleKind.Switch or ServerRuleKind.Choice) BindSwitch(b, rule);
         else BindBox(b, rule);
     }
 
@@ -173,14 +205,17 @@ sealed class ServerRulesPage(MultiplayerDialog dialog, PlayerInterface player)
     }
 
     /// <summary>
-    /// The selected switch: its button down while on, dead for a rule the chosen mode has no use for; the box hidden.
+    /// The selected switch or choice: its button down while on or set, dead for a rule the chosen mode has no use for; the box hidden.
     /// </summary>
     void BindSwitch(UiBindings b, ServerRule rule)
     {
         b.Hidden.Add(ValueLabel);
         b.Hidden.Add(ValueBox);
-        b.Text[SwitchButton] = FrontendScreens.UpperCaption(IsOn(rule) ? "On" : "Off");
-        b.Properties[SwitchButton] = new Dictionary<string, string> { ["StateSelected"] = IsOn(rule) && Live(rule) ? "true" : "false" };
+        bool isChoice = rule.Kind == ServerRuleKind.Choice && rule.Choices is { Count: > 0 };
+        string caption = isChoice ? rule.Choices![ChoiceIndex(rule)].Label : IsOn(rule) ? "On" : "Off";
+        b.Text[SwitchButton] = FrontendScreens.UpperCaption(caption);
+        bool selected = isChoice ? IsSet(rule) : IsOn(rule);
+        b.Properties[SwitchButton] = new Dictionary<string, string> { ["StateSelected"] = selected && Live(rule) ? "true" : "false" };
         if (!Live(rule)) return;
 
         b.Disabled.Remove(SwitchButton);

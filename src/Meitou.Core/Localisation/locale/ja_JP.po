@@ -9524,6 +9524,9 @@ msgstr "プレイヤー勢力の着色可能な装備をすべて染める"
 msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
 msgstr "オフでは通常の染色ルールに従います。アイテムごとでは、カラーマップのある他のプレイヤー装備も個別に染められます。オンではそれらも標準で染まります。目の下のしずくで変更すると、その装備を見る全員に反映されます。"
 
+msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
+msgstr "オフでは通常の染色ルールに従います。アイテムごとでは、プレイヤーが他の装備も個別に染色を有効にできます。オンでは標準で染まります。"
+
 msgid "Removed {1} from the market."
 msgstr "{1}を市場から取り下げました。"
 

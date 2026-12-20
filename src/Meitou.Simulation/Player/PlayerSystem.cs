@@ -183,6 +183,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         if (item is null || !inventory.Items.Contains(item)) return;
         if (item.Section != dye.Section || item.Record != dye.Record || item.DyeEnabled == dye.Enabled) return;
         if (data.Db.Find(item.Record) is not { } record || !Meitou.Data.Gameplay.ItemColours.CanDye(data.Db, record, item.MaterialId)) return;
+        if (world.ServerDyeAllGear == Meitou.Data.Gameplay.GearDyeMode.Off && dye.Enabled && Meitou.Data.Gameplay.ItemColours.HasDontColorise(record))
+            return;
 
         item.DyeEnabled = dye.Enabled;
         if (dye.Enabled && seat.Faction.FactionColour is { Length: > 0 } colour) item.ColourId = colour;

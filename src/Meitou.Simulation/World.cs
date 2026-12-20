@@ -822,6 +822,11 @@ public sealed partial class World : IDisposable
     public bool PvpHiddenSlots => Settings.Server is { LocalHiddenSlots: false, SharedHiddenSlots: false };
 
     /// <summary>
+    /// The server's equipment dye mode (<see cref="ServerScaling.DyeAllGear"/>); null outside a server.
+    /// </summary>
+    public Data.Gameplay.GearDyeMode? ServerDyeAllGear => Settings.Server?.DyeAllGear;
+
+    /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.
     /// </summary>
     internal Trading.ICopyRegister[]? CopyRegisters { get; set; }

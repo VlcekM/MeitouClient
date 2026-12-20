@@ -10339,6 +10339,9 @@ msgstr "为玩家派系所有可染色装备上色"
 msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
 msgstr "关闭时遵循常规染色规则。选择逐件设置后，可为其他带颜色贴图的玩家装备单独开启染色。开启时默认也为这些装备染色。点击眼睛下方的水滴可更改该物品的设置，所有能看到物品的人都会看到更改。"
 
+msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
+msgstr "关闭时遵循常规染色规则。选择逐件设置后，玩家可为额外装备单独开启染色。开启时默认染色。"
+
 msgid "Removed {1} from the market."
 msgstr "已将{1}从市场下架。"
 

@@ -1634,20 +1634,16 @@ sealed class GamePages(SettingsMenu menu)
     /// <summary>
     /// Existing enabled configurations retain automatic dye on player gear.
     /// </summary>
-    int DyeMode()
-    {
-        if (menu.Config.DyeAllPlayerGear) return 2;
-
-        return menu.Config.DyeGearPerItem ? 1 : 0;
-    }
+    int DyeMode() => (int)menu.Config.LocalGearDyeMode();
 
     /// <summary>
     /// Changes the default for extra player gear without altering saved item choices.
     /// </summary>
     void SetDyeMode(int mode)
     {
-        menu.Config.DyeGearPerItem = Data.Gameplay.ItemColours.PerItem = mode == 1;
-        menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = mode == 2;
+        menu.Config.DyeGearPerItem = mode == 1;
+        menu.Config.DyeAllPlayerGear = mode == 2;
+        if (!menu.Player.PlaysOnServer) Data.Gameplay.ItemColours.ApplyMode((Data.Gameplay.GearDyeMode)mode);
     }
 
     /// <summary>

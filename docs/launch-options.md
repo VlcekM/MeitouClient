@@ -49,6 +49,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--free-building-moves` | | off | With `--server`: each client's build gizmo follows its own *Limit building move distance* setting; without it a dedicated server holds every client's gizmo moves to half the building's size ([server rules](replication.md#server-rules)). |
 | `--local-hidden-slots` | | off | Only the wearer's faction sees gear as hidden. With both switches off, other factions see the full outfit when hostile or when the wearer is inside a PvP zone. |
 | `--shared-hidden-slots` | | off | Honour hidden slots for everyone, even in PvP. The last visibility switch wins. |
+| `--dye-all-gear <mode>` | `off`, `per-item`, `on` | `per-item` | With `--server`: overrides clients' *Dye all colourable player gear* setting (`WorldRules.DyeAllGear`, protocol 80): `off` honours `dont colorise`, `per-item` allows dyeing extra colourable player gear when enabled per item, `on` dyes it by default. |
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
 | `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |

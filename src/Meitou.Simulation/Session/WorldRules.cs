@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Bodies;
 
 namespace Meitou.Simulation.Session;
@@ -28,6 +29,11 @@ public sealed record WorldRules
     /// Whether other factions see hidden gear in PvP (<see cref="World.PvpHiddenSlots"/>).
     /// </summary>
     public bool PvpHiddenSlots { get; init; }
+
+    /// <summary>
+    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<see cref="ServerScaling.DyeAllGear"/>).
+    /// </summary>
+    public GearDyeMode DyeAllGear { get; init; }
 
     /// <summary>
     /// The server sends no feedback saves (<see cref="ServerScaling.NoFeedbackSaves"/>).
@@ -290,6 +296,7 @@ public sealed record WorldRules
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
         LocalHiddenSlots = world.LocalHiddenSlots,
         PvpHiddenSlots = world.PvpHiddenSlots,
+        DyeAllGear = world.ServerDyeAllGear ?? GearDyeMode.Off,
         NoFeedbackSaves = world.Settings.Server?.NoFeedbackSaves == true,
         VoiceChat = world.Settings.Server?.VoiceChat == true,
         VoiceRadius = world.Settings.Server is { VoiceChat: true } srv ? srv.VoiceRadius : 0,

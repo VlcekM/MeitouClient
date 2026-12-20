@@ -9527,6 +9527,9 @@ msgstr "Alle färbbare Spieler-Ausrüstung färben"
 msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
 msgstr "Aus verwendet die normalen Färberegeln. Pro Gegenstand erlaubt das Färben weiterer Spielerausrüstung mit Farbkarte. Ein färbt sie standardmäßig. Der Tropfen unter dem Auge ändert die Einstellung für alle, die den Gegenstand sehen."
 
+msgid "Off follows normal dye rules. Per item lets players enable dye on extra gear individually. On dyes it by default."
+msgstr "Aus verwendet die normalen Färberegeln. Pro Gegenstand erlaubt Spielern, weitere Ausrüstung einzeln zu färben. Ein färbt sie standardmäßig."
+
 msgid "Removed {1} from the market."
 msgstr "{1} wurde vom Markt entfernt."
 

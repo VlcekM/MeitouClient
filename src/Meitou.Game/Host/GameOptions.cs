@@ -52,6 +52,12 @@ sealed class GameOptions
     public bool SharedHiddenSlots { get; set; }
 
     /// <summary>
+    /// How player faction gear marked <c>dont colorise</c> handles dyes on this server (<c>--dye-all-gear</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.DyeAllGear"/>): <c>per-item</c> by default.
+    /// </summary>
+    public Data.Gameplay.GearDyeMode DyeAllGear { get; set; } = Simulation.ServerScaling.Default.DyeAllGear;
+
+    /// <summary>
     /// Human factions harm each other only at a war both declared (<c>--mutual-war</c>, with --listen; docs/simulation.md "Mutual war").
     /// </summary>
     public bool MutualWar { get; set; }
@@ -708,6 +714,7 @@ sealed class GameOptions
           --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
           --local-hidden-slots       only your faction sees slots as hidden (default: reveal gear to enemies and in PvP zones)
           --shared-hidden-slots      hide slots for everyone even in PvP
+          --dye-all-gear <mode>      player gear dye mode: off, per-item or on (default per-item)
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -1077,6 +1084,9 @@ sealed class GameOptions
                 g.LocalHiddenSlots = false;
                 g.SharedHiddenSlots = true;
                 break;
+            case "--dye-all-gear":
+                g.DyeAllGear = ParseGearDyeMode(Next());
+                break;
             case "--no-player-shops":
                 g.NoPlayerShops = true;
                 break;
@@ -1441,6 +1451,7 @@ sealed class GameOptions
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
             LocalHiddenSlots = LocalHiddenSlots,
             SharedHiddenSlots = SharedHiddenSlots,
+            DyeAllGear = DyeAllGear,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
@@ -1505,6 +1516,17 @@ sealed class GameOptions
         "towns" => Simulation.Navigation.NavPrebakeSet.Towns,
         "all" => Simulation.Navigation.NavPrebakeSet.All,
         _ => throw new ArgumentException("--nav-prebake must be none, towns or all"),
+    };
+
+    /// <summary>
+    /// Parses <c>--dye-all-gear</c>'s value: <c>off</c>, <c>per-item</c> or <c>on</c>.
+    /// </summary>
+    static Data.Gameplay.GearDyeMode ParseGearDyeMode(string value) => value switch
+    {
+        "off" => Data.Gameplay.GearDyeMode.Off,
+        "per-item" => Data.Gameplay.GearDyeMode.PerItem,
+        "on" => Data.Gameplay.GearDyeMode.On,
+        _ => throw new ArgumentException("--dye-all-gear must be off, per-item or on"),
     };
 
     /// <summary>
