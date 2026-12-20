@@ -356,7 +356,9 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
 - **The answer to an ask** (`FUN_140666a30`, CombatClass vtable +0x28). `FUN_14060c670` calls it on the *target's* CombatClass with the asker, the
   asker's fighting stat (`FUN_140885e40`) and its +0x14c timer; the return value is the asker's planned next state (+0x1f4): 0 attack, 1 defend,
   5 circle. **Observed**, in order: target's fight task not running (+0x130) → 0; target attacking (state 0, or deciding with plan 0) while
-  `FUN_140665420` (its +0x140 value, read only when the asker's hand passes a test) is strictly between 0 and 1 → 1; no free slot
+  `FUN_140665420` is strictly between 0 and 1 → 1. **Verified** (decompile of `FUN_140666a30`, `FUN_140665420`, `FUN_140608460`):
+  the target gives its swing progress (+0x140) when the asker is in its attack zone (+0x1e0) or is its direct target (+0x298).
+  Either case forces defence before the slot check, including a second attacker caught in a sweep. Otherwise, no free slot
   (`FUN_140666310`) → 5; target stumbling (state 8, or deciding with plan 8) or `Character::stumbleState` `FUN_140435570` true (a stumble clip still playing) →
   **mass combat XP** to the target, take the slot again, +0x120 = 1 → 0; target without a target (+0x2a0 = 0xb) → plan 2, slot → 0 / 5;
   the target fighting someone other than the asker (its target handle +0x298 `operator!=` the asker, **Verified**) with +0x144 (`inDeadTime`) clear (+0x144 is set when the defence update `FUN_14060a190` →

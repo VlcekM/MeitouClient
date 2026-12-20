@@ -944,6 +944,7 @@ public sealed partial class CombatSystem
         // In reach with a technique: ask the target (and hold an attack slot). A target out of a melee fight answers "attack" at once, with no slot
         // and no contest (FUN_140666a30's first test); only a fighter circling in (state 5) still needs a slot to come in (CircleStateAI).
         bool melee = InMeleeFight(t);
+        if (melee && FacesBlow(world, i, t, now)) return;
         if ((melee || s.CircleState) && !HasSlot(world, i, t, tc, now)) return;
         if (melee && !HasInitiative(world, i, ref s, t, cold, tc, now, effects)) return;
         var tech = _techniques[pick];
@@ -964,8 +965,21 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="i"/> may swing at <paramref name="t"/> now, asking the target first (<b>Verified</b>, FUN_14060c670 / FUN_140666a30,
-    /// docs/game/combat.md "Pacing"): yes when the target lost the initiative to it; not while the target is swinging at it (it defends instead); yes
+    /// The target answers "defend" before checking slots when its swing threatens the asker directly or through its attack zone
+    /// (<c>FUN_140666a30</c>, <c>FUN_140665420</c>).
+    /// </summary>
+    bool FacesBlow(World world, int asker, int t, int now)
+    {
+        ref readonly var target = ref _read[t];
+        if (SwingProgress(in target, now) is not (> 0 and < 1)) return false;
+
+        bool direct = target.TargetSlot == asker && target.TargetGeneration == world.Characters.Previous[asker].Generation;
+        return direct || _zones.Contains(t, asker);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="i"/> may swing at <paramref name="t"/> after the incoming blow and slot checks (<b>Verified</b>, FUN_140666a30,
+    /// docs/game/combat.md "Pacing"): yes when the target lost the initiative to it; yes
     /// while the target is open (staggered, defending, already under another incoming attack while not swinging, or unable to swing back); otherwise
     /// an initiative roll on both attack skills (the skill roll with <c>attack chance factor</c>, 50/50 at equal skill), drawn from the pair and tick
     /// so both sides agree. A lost roll against a target swinging at someone else only refuses this tick (state 5); against a free target the loser
@@ -977,8 +991,6 @@ public sealed partial class CombatSystem
         var prev = world.Characters.Previous;
         bool atMe = target.TargetSlot == i && target.TargetGeneration == prev[i].Generation;
         if (target.YieldTo == i && now < target.YieldUntil) return true;
-        // its swing at me is on the way to its blow (progress strictly between 0 and 1, FUN_140665420): I defend (FUN_140666a30)
-        if (atMe && SwingProgress(in target, now) is > 0 and < 1) return false;
         if (MassCombatAnswer(in target, atMe, now)) effects.Emit(i, t, MassCombatEffect);
         if (Open(world, t, tc, now)) return true;
         if (s.YieldTo == t && now < s.YieldUntil) return false;
@@ -1316,8 +1328,10 @@ public sealed partial class CombatSystem
         if (now < ready && !(_read[t].YieldTo == other && now < _read[t].YieldUntil) && incomingOther < 0)
             return false;
 
-        // At a target out of a melee fight only a fighter circling in asks for a slot (StartAttack).
-        if (!InMeleeFight(t) && !o.CircleState) return false;
+        // A fighter forced to defend never asks for a slot. Outside melee only a fighter circling in asks (StartAttack).
+        bool melee = InMeleeFight(t);
+        if (melee && FacesBlow(world, other, t, now)) return false;
+        if (!melee && !o.CircleState) return false;
 
         // A yielder asks in vain unless the target is open (HasInitiative).
         if (o.YieldTo == t && now < o.YieldUntil && !open) return false;
