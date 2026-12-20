@@ -387,10 +387,10 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     /// </summary>
     public void FinishScene(Post.IWorldPostChain post, WorldLamps? lamps, uint skinTable)
     {
-        if (post is not MetalPostChain chain || !_updated) return;
+        if (post is not MetalPostChain chain || _scene.Top is null) return;
 
         if (lamps is not null) chain.RunLampShadows(_scene, lamps, SceneToEye, skinTable);
-        chain.RunCharacterOcclusion(this);
+        if (_updated) chain.RunCharacterOcclusion(this);
     }
 
     /// <summary>

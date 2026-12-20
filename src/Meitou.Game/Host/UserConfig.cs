@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -871,6 +871,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixIndoorShots { get; set; } = true;
     /// <summary>
+    /// A closed gate stops the lines of fire and bolts (Fixes settings; off by default: shots pass it, as the game's do; docs/game/combat.md "Line
+    /// of fire and the hit shape").
+    /// </summary>
+    public bool FixGateShots { get; set; }
+    /// <summary>
     /// An animal fighting with a weapon drawn from its manufacturer (the Swamp Turtle) attacks with the elephant creature moves (Fixes settings;
     /// off: its weapon's moves, which its body cannot play, as the game does).
     /// </summary>
@@ -1076,10 +1081,10 @@ sealed class UserConfig
     /// </summary>
     public bool FixRuinGround { get; set; } = true;
     /// <summary>
-    /// A head a task turned toward something turns back to the front once nothing is looked at (Fixes settings; off by default: it stays turned
+    /// A head a task turned toward something turns back to the front once nothing is looked at (Fixes settings; on by default; off: it stays turned
     /// until the next look, as the game does; docs/animation.md "Head turning").
     /// </summary>
-    public bool FixHeadTurnBack { get; set; }
+    public bool FixHeadTurnBack { get; set; } = true;
     /// <summary>
     /// Fits male-only armour meshes worn by female characters clear of the body and tucks bulky leg armour under long coats when no overlap mesh is
     /// supplied (Fixes settings; on by default; <see cref="Rendering.Characters.ArmourClipFix"/>).
@@ -1812,6 +1817,15 @@ sealed class UserConfig
         if (from < 8) MigrateArmourClipping(json);
         if (from < 9) MigrateDyeAllGear(json);
         if (from < 10) MigrateEffectiveStats(json);
+        if (from < 11) MigrateHeadTurnBack(json);
+    }
+
+    /// <summary>
+    /// Layout 11 turns the head-turn-back fix on by default (#3038): a file's off (the earlier default, which every file wrote) becomes on.
+    /// </summary>
+    static void MigrateHeadTurnBack(JsonObject json)
+    {
+        if (json["fixHeadTurnBack"] is JsonValue value && value.TryGetValue(out bool on) && !on) json["fixHeadTurnBack"] = true;
     }
 
     /// <summary>

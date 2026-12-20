@@ -1165,6 +1165,10 @@ still running answers "pending". **Line of fire** (`FUN_140437ad0`): from the mu
 the shape's handle: a character that is not the shooter and not an enemy (`Character::isEnemy` slot 0x3e8, disguises counted) holds (2); any enemy, the target or another, fires (1);
 another object (a building) blocks (0) unless the shooter is nearer the target than the hit point (feet to feet, `FUN_1404346d0`); a shape without an object and no hit at all
 fire. The terrain is such a shape (`FUN_1407eaf90`: heightfield, group 2, no user data and no handle set), so a hill in the way fires into the hill. So packed ranks hold: a rear rank's line runs into the front rank's hulls (5 wide, 6 apart in Meitou's battle) unless they stand aside.
+Door parts (group 5, [collision](../formats/collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)) are in neither this mask nor the flight's, so a shut gate
+stops no shot: **Verified** with the harness on 1.0.65 (#2949's save: a crossbowman inside a player outpost's closed, locked Defensive Gate IV, ordered
+to attack a slaver outside it, shot through the gate, hit for 79 and gained Crossbows XP). Meitou: the same (door parts are not in `SolidHits`);
+the Fixes option "Gates stop shots" (off by default) makes a shut gate's leaf stop them ([optional fixes](../optional-fixes.md#shots-through-a-closed-gate-2949)).
 **Turret's mount** (**Verified** by decompile; names from KenshiLib's exports): the ray request (`FUN_140435b40`) asks the gun whether the first shape met is a building
 (object kind 0) whose handle equals its turret's mounted building (gun slot 11 `GunClassTurret::didThisTraceHitOurMountedBuilding` `FUN_140438050`; the turret is gun `+0x128`,
 `TurretBuilding::getMountedBuilding` returns `+0x478`, the saved `mounted` handle). Then a second ray (`FUN_140434750`, same mask and direction) starts from gun slot 10

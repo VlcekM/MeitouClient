@@ -24,7 +24,13 @@ public readonly record struct CarryOffer(
     int TargetFaction,
     string CarrierName,
     string TargetName,
-    long Expires);
+    long Expires)
+{
+    /// <summary>
+    /// The banner asks for a sparring match instead of a lift.
+    /// </summary>
+    public bool Sparring { get; init; }
+}
 
 /// <summary>
 /// The pending pick-up offers between human factions (docs/simulation.md "Carrying, rescue and looting"; <b>Engine</b>): runtime state of the

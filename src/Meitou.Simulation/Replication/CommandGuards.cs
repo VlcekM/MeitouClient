@@ -102,6 +102,7 @@ internal static class CommandGuards
         LinkInnChestCommand c => c.Chest.Length <= MaxKey && (c.Bed?.Length ?? 0) <= MaxKey ? c : null,
         RentInnUnitCommand c => c.Site.Length <= MaxKey && c.ExpectedRent is > 0 and <= HouseMarket.MaxPrice ? c : null,
         EndInnLeaseCommand c => c.Site.Length <= MaxKey ? c : null,
+        SparCommand c => c.MaySend(Own(world, seat, c.From), Own(world, seat, c.Target)) ? c : null,
         OfferPickUpCommand c => OwnList(world, seat, c.Carriers) is { } own ? c with { Carriers = own } : null,
         AcceptPickUpOfferCommand c => Own(world, seat, c.Target) ? c : null,
         DeclinePickUpOfferCommand c => Own(world, seat, c.Target) || Own(world, seat, c.Carrier) ? c : null,

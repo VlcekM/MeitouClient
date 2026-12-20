@@ -136,7 +136,7 @@ if ($windows) {
         "bin/x64/sl.dlss_g.dll", "bin/x64/nvngx_dlssg.dll", "bin/x64/sl.reflex.dll", "bin/x64/sl.pcl.dll") $stage
     Copy-Entries $sl @("license.txt", "3rd-party-licenses.md", "bin/x64/nvngx_dlss.license.txt", "bin/x64/reflex.license.txt") (Join-Path $stage "licenses/NVIDIA") "streamline-"
 
-    # AMD FidelityFX SDK 1.1.4 (the FidelityFX API headers FsrUpscaler.cs follows): its signed prebuilt Vulkan library.
+    # AMD FidelityFX SDK 1.1.4 (the FidelityFX API headers FfxApi.cs follows): its signed prebuilt Vulkan library.
     $ffx = Get-Archive "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/download/v1.1.4/FidelityFX-SDK-v1.1.4.zip"
     Copy-Entries $ffx @("PrebuiltSignedDLL/amd_fidelityfx_vk.dll") $stage
     Copy-Entries $ffx @("sdk/LICENSE.txt") (Join-Path $stage "licenses/AMD") "fidelityfx-"
@@ -170,7 +170,7 @@ if ($linux) {
     Copy-Item (Get-Archive "$dlss/LICENSE.txt" "dlss-310.9.16-LICENSE.txt") (Join-Path $stage "licenses/NVIDIA/dlss-LICENSE.txt")
 
     # FSR 3 upscaling and frame generation: our unofficial Linux build of AMD FidelityFX SDK 1.1.4 (build-ffx-linux.sh: AMD's source at the
-    # pinned commit plus tools/patches), loaded from next to the executable (FsrUpscaler.cs). AMD's licence goes with the others.
+    # pinned commit plus tools/patches), loaded from next to the executable (FfxApi.cs). AMD's licence goes with the others.
     bash (Join-Path $root "tools/scripts/build-ffx-linux.sh") $stage
     if ($LASTEXITCODE -ne 0) { throw "build-ffx-linux.sh failed" }
     New-Item -ItemType Directory -Force (Join-Path $stage "licenses/AMD") | Out-Null

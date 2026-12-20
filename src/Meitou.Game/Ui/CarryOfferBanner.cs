@@ -22,9 +22,9 @@ sealed class CarryOfferBanner(PlayerInterface player)
         BannerDeclineButton = "CarryOfferDeclineButton";
 
     /// <summary>
-    /// Offers whose Faithful banner has already chimed (keyed by carrier, target and expiry tick so each chimes once).
+    /// Offers whose Faithful banner has already chimed (keyed by carrier, target, expiry tick and kind so each chimes once).
     /// </summary>
-    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires)> _announced = [];
+    readonly HashSet<(CharacterId Carrier, CharacterId Target, long Expires, bool Sparring)> _announced = [];
 
     /// <summary>
     /// The Faithful banner's layout, expanded once.
@@ -59,14 +59,14 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// The viewer's faction's open outgoing pick-up offer for <paramref name="target"/>, or null when none is open.
+    /// The viewer's faction's open outgoing offer for <paramref name="target"/>, or null when none is open.
     /// </summary>
-    internal CarryOffer? OutgoingFor(WorldSnapshot snapshot, CharacterId target)
+    internal CarryOffer? OutgoingFor(WorldSnapshot snapshot, CharacterId target, bool sparring = false)
     {
         int own = snapshot.Viewer.Faction;
         foreach (var offer in snapshot.Viewer.CarryOffers)
         {
-            if (offer.CarrierFaction == own && offer.Target == target && offer.Expires > snapshot.Tick) return offer;
+            if (offer.Sparring == sparring && offer.CarrierFaction == own && offer.Target == target && offer.Expires > snapshot.Tick) return offer;
         }
 
         return null;
@@ -79,6 +79,8 @@ sealed class CarryOfferBanner(PlayerInterface player)
     {
         string carrier = CharacterName(snapshot, offer.Carrier, offer.CarrierName);
         string target = CharacterName(snapshot, offer.Target, offer.TargetName);
+        if (offer.Sparring) return (Loc.Tr("Spar until knockout"), Loc.Tr("{1} vs. {2}", carrier, target));
+
         string? faction = player.ShownFactionName(offer.CarrierFaction);
         string detail = string.IsNullOrEmpty(faction)
             ? Loc.Tr("{1} wants to pick up {2}", carrier, target)
@@ -94,16 +96,20 @@ sealed class CarryOfferBanner(PlayerInterface player)
         player.Say(new OfferPickUpCommand([], target) { Tick = player.Session.CommandTick });
 
     /// <summary>
-    /// Sends <see cref="AcceptPickUpOfferCommand"/> for <paramref name="offer"/>.
+    /// Accepts the displayed challenge or pick-up offer.
     /// </summary>
     internal void Accept(CarryOffer offer) =>
-        player.Say(new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+        player.Say(offer.Sparring
+            ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, true, offer.Expires) { Tick = player.Session.CommandTick }
+            : new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
 
     /// <summary>
-    /// Sends <see cref="DeclinePickUpOfferCommand"/> for <paramref name="offer"/> (declines if target, withdraws if carrier).
+    /// Declines or withdraws the displayed challenge or pick-up offer.
     /// </summary>
     internal void Decline(CarryOffer offer) =>
-        player.Say(new DeclinePickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
+        player.Say(offer.Sparring
+            ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, false, offer.Expires) { Tick = player.Session.CommandTick }
+            : new DeclinePickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
 
     /// <summary>
     /// The live name of <paramref name="id"/> in <paramref name="snapshot"/>, falling back to <paramref name="fallback"/> when outside the stream.
@@ -125,7 +131,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
 
         if (FirstIncoming(snapshot) is not { } first) return;
 
-        if (_announced.Add((first.Carrier, first.Target, first.Expires))) player.InterfaceSounds.Sound("Thing_Complete");
+        if (_announced.Add((first.Carrier, first.Target, first.Expires, first.Sparring))) player.InterfaceSounds.Sound("Thing_Complete");
 
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
         var (title, detail) = Describe(snapshot, first);

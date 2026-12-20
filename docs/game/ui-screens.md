@@ -444,6 +444,10 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   `data/gui/templates/kenshi_templates.xml` and `skins/kenshi_skins.xml`). The "Palette UI" mods (Dracula, Catppuccin, Tokyo Night, ...) recolour these
   templates and skins together with a dark `Kenshi_UI.png` but leave Secondary unchanged (**Observed**, PR #114). Meitou's code-drawn text therefore takes the
   colour of the template it sits on when that differs from #140806, else the palette's Secondary, so palette-only mods still apply (`MyGuiColours.TemplateInk`).
+  The original's panels (`Kenshi_FloatingPanelSkin`) put this dark ink only inside a parchment frame (`Kenshi_GenericTextBoxFlat`) or use painted text, and its
+  text straight on a dark surface takes `TextColour` 0.894737 0.860072 0.811019 (the name over `Kenshi_CharacterSelectionBox`'s portrait) (**Verified**, the
+  install's `Kenshi_ImportGamePanel`, `Kenshi_LoadGamePanel`, `Kenshi_CharacterSelectionWindow` and `Kenshi_CharacterSelectionBox` layouts). Meitou's own
+  Faithful windows and banners write their text on the panel in that ink (`MyGuiColours.PanelInk`).
   - Name: the character's name left and its faction's name right (the player's default faction name is "Nameless"), both Title.
   - State lines: `State:` (**Verified**, `FUN_1405d4260` panel 3, value colour and tooltip): dead `Dead` Bad, "This guy is dead and gone."; imprisoned (`+0x2f8` = 2),
     with `+0x308` clear and the cage's lock found: locked (`FUN_1402aa590`) `Locked (lvl: N)` Bad, "You are locked in a cage.\nThe lock has a difficulty level
@@ -1486,7 +1490,10 @@ A drop is ignored if jobs were added, removed or reordered during the drag, incl
 `CraftQueue` is an
 ItemBox of the bench's queue (building `+0x498` deque, filled by `FUN_1402b5ca0`, the ITEMS click `FUN_1402b9770` and the save loader); its tooltip callback `FUN_1402be650` sets the hovered index
 and calls `FUN_1402bcf60`, which writes into `QueueDescriptionPanel2` (the ingredients and the item's own tooltip rows come from `FUN_1402b6b40`, Panel 1 and 2). A hovered ITEMS row
-has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24):
+has a different description, `FUN_1402b79b0` (`mouseOverCraftList`, **Verified**, decompile 2026-11-24). It is the row's mouse-move handler
+(`FUN_1402be110` binds it), and nothing clears it when the pointer leaves: the last hovered row's description stays until another row is
+hovered or a queued craft's replaces it. Meitou: hovering a row focuses it (`ProductionWindows.HoverCraftRow`), hovering a queued craft drops
+the focus, in both UI modes (#2950).
 - It makes the item the row crafts with the item factory (`FUN_140580750`): armour at the quality `FUN_14082e6b0` gives level 40 with no critical (Standard),
   everything else at 0; a weapon of the row's model (user strings `id` / `id2`, the `PLAYER_WEAPONS` manufacturer). Panel 2 gets `Estimated Craft Time:` (the
   item's hours, vfunc `0x328`, truncated; "{1,num} hr" / "{1,num} hrs"), then for armour (type 3) `-Materials Cost:` (`FUN_1402b7800`: `total coverage` x 0.01)
@@ -1638,6 +1645,9 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     section (unless flagged) is emptied and re-added by auto-add (partial stacks merge) in a sorted order, pass 1 by the longest footprint side, pass 2 by area, pass 3 by width, all
     descending; the first pass where everything fits wins, else the old positions are restored. Each window's button arranges only the inventory that window shows (its
     vtable `+0x70`): the pocket window's ARRANGE leaves the worn bag alone and the bag window's leaves the pockets (**Observed**: decompile, and vanilla per #524).
+    The handler tests no owner (**Verified**, `FUN_14070f740` decompile). Meitou (engine choice): ARRANGE is enabled in every character window that shows one of the viewer's
+    own characters (`InventoryWindows.BindArrangeButton`): the inventory, a pinned one, the loot window and both bags, so a Trade with a squad mate arranges either side (#3030);
+    a stranger's or a body's inventory keeps it disabled, as the simulation arranges only the seat's own characters.
   - Loading a saved inventory (`FUN_14074c0e0`, **Verified** by decompile; the INVENTORY_STATE's items in file order): each item is looked up by its `section` name; it goes to its saved `inventory x` / `inventory y`
     only if the section exists and accepts it (`FUN_14074bc30`: an owned section asks the `RaceLimiter`, so a worn item the wearer's race may not wear is refused and auto-added; **Observed** in 1.0.68, #704: a Small Backpack worn by a bonedog loads into its main grid with its contents), the footprint lies inside the section's width and height and `FUN_1407466f0` finds no item of that section overlapping it. Otherwise it is
     auto-added to the inventory (`FUN_140745c80` to `FUN_14074bd20`: the sections that accept it, the backpack's last, each by `FUN_14074c8b0`), and when nothing has room it is not added (lost). No saved
@@ -1864,10 +1874,10 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
     (rtticons.hlsl, rtticons.material, FUN_140846060, FUN_140841a50, **Verified** in the source and decompile; fitted against 22 saved pictures with a CPU model, mean error 3.4/255).
   - **Meitou's order** (`ItemIcons.Choose`): a drawn kind takes the game's saved picture of exactly that item, material and colour (`ItemIcons.ColourOf`, below), then a mod's picture of that name (`ItemIconFiles.ModIconFolders`; also with the
     `icons` switch on Meitou, a mod's picture being drawn by its author), then Meitou's own saved one
-    (`%LOCALAPPDATA%\Meitou\icons`, same names, emptied when its `version` file is not `GameHost.IconVersion`; an item without a material of its own is named by its first), else is drawn by `CharacterRenderer`
+    (`%LOCALAPPDATA%\Meitou\icons`, same names, emptied when its `version` file is not `ItemIconFiles.IconVersion`; an item without a material of its own is named by its first), else is drawn by `CharacterRenderer`
     (below); the other kinds take their static file, else `default_icon.png`; with nothing (or while the picture loads), the cell shows the item's name.
   - **Meitou's drawing** (`CharacterRenderer.Icons.cs`, `ItemIconStyle`): the item's mesh through the character shader's item mode with the lighting above (a negative `FogDistance` in the view
-    constants selects it), into its own UNORM texture, drawn each frame until the textures it uses are resident, then kept (rows bottom first like every target: shown with `ImageFlipV`).
+    constants selects it), into its own UNORM texture, drawn each frame until the textures it uses are resident at full quality (each asked for at its finest: mip streaming may hold a coarse image for a distant wearer), then kept (rows bottom first like every target: shown with `ImageFlipV`).
     The mesh is read on a worker with its full level only (`CharacterContent.IconMeshReady`); up to 16 icons (4 supersampled) draw
     and 8 upload a frame; one that gives up waiting for its textures is drawn plainly from then on. The final drawing is read back without stalling (`ReadbackBuffer`) and written as a PNG on a worker (`CharacterRenderer.IconSaveDirectory`).
     The game writes its pictures into the install; Meitou leaves the install alone.

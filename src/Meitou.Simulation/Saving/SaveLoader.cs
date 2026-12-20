@@ -588,6 +588,10 @@ public static class SaveLoader
             // Meitou's boss respawn clock, by CHARACTER id; without one an away unique's starts at the first look after the load.
             uniques.LoadAway(id, camera.Floats.GetValueOrDefault(UniqueCharacters.AwayKey + id, -1f),
                 camera.Bools.GetValueOrDefault(UniqueCharacters.OwnKey + id));
+
+            // Meitou's boss guards state, by CHARACTER id; without it the guards are boosted at the first look that finds the boss at home.
+            uniques.LoadGuards(id, camera.Bools.GetValueOrDefault(UniqueCharacters.GuardsKey + id),
+                camera.Floats.GetValueOrDefault(UniqueCharacters.GuardsShortKey + id, -1f));
         }
     }
 
@@ -822,13 +826,13 @@ public static class SaveLoader
         int faction = data.FactionIndex(platoon.FactionId);
 
         // A platoon without characters (no file, or none in it) has nothing to make: a town's stays in the save as it is, a travelling one is a
-        // stand-in whose members the template makes, as for the population's own.
+        // stand-in whose members the template makes, as for the population's own. A town's kept for its new vendor or its boss is made afresh.
         bool hasCharacters = platoon.IsLoaded && platoon.Characters.Count > 0;
         bool unmade = !hasCharacters && !travels && Unmade(platoon);
-        bool awaitsVendor = !hasCharacters && !travels && !unmade && AwaitsVendor(world, platoon);
-        if (!hasCharacters && !travels && !unmade && !awaitsVendor) return;
+        bool remade = !hasCharacters && !travels && !unmade && (AwaitsVendor(world, platoon) || AwaitsBoss(world, platoon, data));
+        if (!hasCharacters && !travels && !unmade && !remade) return;
 
-        var sp = SavedOf(platoon, context, unmade || awaitsVendor, hasCharacters, travels);
+        var sp = SavedOf(platoon, context, unmade || remade, hasCharacters, travels);
 
         var (key, size) = SquadOf(world, platoon, data, campaign || modSpawn);
 
@@ -849,7 +853,7 @@ public static class SaveLoader
             Unmade = unmade,
             Target = MissionTownOf(platoon.Record, data),
             Guest = platoon.Record.Bools.GetValueOrDefault(SavedPlatoon.GuestKey),
-            Regenerate = awaitsVendor,
+            Regenerate = remade,
         };
         ReadSavedState(p, platoon);
         Register(world, platoon, loaded, context, p, sp, unmade, travels);
@@ -1020,6 +1024,16 @@ public static class SaveLoader
     /// (<see cref="ShopSave.WaitsForVendor"/>). It loads as a stand-in marked to be made afresh (<see cref="Platoon.Regenerate"/>), not left in the save.
     /// </summary>
     static bool AwaitsVendor(World world, SavePlatoon platoon) => world.VendorRespawn && ShopSave.WaitsForVendor(platoon.Record);
+
+    /// <summary>
+    /// Whether a saved town platoon with no characters is a boss's home kept to be made afresh (Meitou, the server's boss respawn: a wiped one whose
+    /// dead were gone, <c>BossRespawn.AwaitsHome</c>; the original drops a wiped platoon from the save): the option on and its template naming a
+    /// returning unique that is away or free to be made (<see cref="BossRespawn.NamesMissingBoss"/>; the unique table is read before the platoons).
+    /// It loads as a stand-in marked to be made afresh, as <see cref="AwaitsVendor"/>; left in the save, the boss would find no home when due and come
+    /// back nowhere (#2887).
+    /// </summary>
+    static bool AwaitsBoss(World world, SavePlatoon platoon, PopulationData data) =>
+        world.BossRespawnHours > 0 && BossRespawn.NamesMissingBoss(data.Db, world.Uniques, platoon.SquadTemplate);
 
     /// <summary>
     /// Whether a saved town platoon with no file is one the game never made: the original builds a <c>never been activated</c> platoon from its

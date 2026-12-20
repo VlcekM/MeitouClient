@@ -156,6 +156,12 @@ public sealed record CombatOptions
     public bool IndoorTargetsNeedSight { get; init; }
 
     /// <summary>
+    /// A gate's leaf that is not open stops the lines of fire, the closing ray and bolts (Meitou option; <see cref="GateLeaves"/>); false: they
+    /// pass it, as the game's do (door parts are in none of their masks).
+    /// </summary>
+    public bool GatesStopShots { get; init; }
+
+    /// <summary>
     /// An animal fighting with a weapon drawn from its manufacturer (the Swamp Turtle) picks the elephant creature techniques (Meitou fix); false:
     /// its weapon's own, whose clips its skeleton lacks, as the game does.
     /// </summary>

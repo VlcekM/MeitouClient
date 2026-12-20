@@ -33,9 +33,9 @@ internal sealed class OverviewCraftTab
     int _hoveredQueueIndex = -1;
 
     /// <summary>
-    /// Recipe key hovered in the Items column this frame (null when none).
+    /// The Items column's search text (case-insensitive substring match on recipe name).
     /// </summary>
-    string? _hoveredItemKey;
+    string _craftSearch = "";
 
     #endregion
 
@@ -66,7 +66,6 @@ internal sealed class OverviewCraftTab
         var col3R = new UiRect(col2R.X + col2W + colGap, topR.Y, col3W, topR.Height);
 
         _hoveredQueueIndex = -1;
-        _hoveredItemKey = null;
 
         DrawStationsColumn(canvas, prod, stations, col1R, s);
 
@@ -76,7 +75,13 @@ internal sealed class OverviewCraftTab
             ? player.Session.CurrentSnapshot.Crafts.GetValueOrDefault(activeSite) ?? []
             : [];
 
-        DrawItemsColumn(canvas, player, activeSite, options, col2R, s);
+        // Search box at the top of the Items column.
+        float searchH = 26f * s;
+        var searchR = new UiRect(col2R.X, col2R.Y, col2R.Width, searchH);
+        var itemsR = new UiRect(col2R.X, col2R.Y + searchH + 6f * s, col2R.Width, col2R.Height - searchH - 6f * s);
+        _craftSearch = MeitouPanelHelpers.DrawSearchBox(canvas, KitMotion.Id(0x7425u), KitMotion.Id(0x7426u), searchR, _craftSearch, Loc.Tr("Search"), s);
+
+        DrawItemsColumn(canvas, player, activeSite, options, itemsR, s, _craftSearch);
         DrawQueueColumn(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
         DrawDescriptionCard(canvas, player, activeSite, activeMachine?.Craft, options, descR, s);
     }
@@ -129,7 +134,7 @@ internal sealed class OverviewCraftTab
     /// <summary>
     /// Draws Column 2 (ITEMS): scrollable list of researched craft recipes for the selected bench; clicking an unlocked recipe queues it.
     /// </summary>
-    void DrawItemsColumn(KitCanvas canvas, PlayerInterface player, string? site, IReadOnlyList<CraftOptionView> options, UiRect r, float s)
+    void DrawItemsColumn(KitCanvas canvas, PlayerInterface player, string? site, IReadOnlyList<CraftOptionView> options, UiRect r, float s, string search)
     {
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Items"), new UiRect(r.X, r.Y, r.Width, headH), s);
@@ -138,6 +143,8 @@ internal sealed class OverviewCraftTab
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
         var rows = options.Where(o => o.Listed).ToList();
+        if (search.Length > 0)
+            rows = rows.Where(o => o.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         float pad = 6f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
         float rowH = 26f * s, rowGap = 4f * s;
@@ -168,7 +175,7 @@ internal sealed class OverviewCraftTab
                             danger: !opt.Unlocked)
                         : (false, false, false, rowR, canvas.Tokens.Main);
 
-                    if (hovered) _hoveredItemKey = opt.Key;
+                    if (hovered) player.Production.HoverCraftRow(opt.Key);
                     if (clicked)
                     {
                         player.Production.CraftFocus = opt.Key;
@@ -310,7 +317,7 @@ internal sealed class OverviewCraftTab
 
         var bodyHitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
         var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7460u, i), bodyHitR, silent: true);
-        if (hov) _hoveredQueueIndex = i;
+        if (hov) HoverQueueRow(player, i);
         _queueDrag.Hold(i, pressed && site is not null, canvas.Input.Pointer.Y, rowR.Y);
 
         float px = 12f * s;
@@ -320,6 +327,15 @@ internal sealed class OverviewCraftTab
         canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, ty, px, active ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
 
         if (site is not null) DrawQueueRowButtons(canvas, player, site, craft, i, rowR, s);
+    }
+
+    /// <summary>
+    /// Marks queue row <paramref name="i"/> as the one under the pointer, whose description shows instead of the focused craft's.
+    /// </summary>
+    void HoverQueueRow(PlayerInterface player, int i)
+    {
+        _hoveredQueueIndex = i;
+        player.Production.HoverCraftQueue();
     }
 
     /// <summary>
@@ -393,7 +409,7 @@ internal sealed class OverviewCraftTab
         }
         else
         {
-            string? key = _hoveredItemKey ?? player.Production.CraftFocus;
+            string? key = player.Production.CraftFocus;
             if (key is not null && options.FirstOrDefault(o => o.Key == key && o.Listed) is { } opt)
                 (left, right) = player.Production.BuildCraftOptionLines(site, opt);
         }

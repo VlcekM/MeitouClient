@@ -117,7 +117,7 @@ rows above its tabs:
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
   switches changed with the build) is applied at start. The menu, the launcher's preset row and the launcher benchmark apply the same tables,
   so a tier is one set of values everywhere; the benchmark only adds its own controls (window, anti-aliasing, no ray queries below Ultra).
-  What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options, the player's by hardware
+  What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options: DLSS preset, FSR version, SMAA quality, sharpness; the player's by hardware
   and taste; settings that follow the hardware; taste and content; the distances' Faithful / Meitou base; savings on at
   every tier; no-cost blood and GI/water knobs); sky, lighting and surface art settings belong to the look (`LookPresets.LookRoles`: Light, Sky, Colour, Water, Skin, Surfaces), and every other graphics setting is a tier row or the look's (`LauncherSchemaTests`). The game logs the result at start:
   `settings  preset <tier the settings sit at> (saved <name>); <technique choices>; <anti-aliasing, render scale>; GI on the device: yes|no`.
@@ -139,8 +139,9 @@ returns to the technique last used. A row shows only while it acts (`RowShown`):
 technique's with that technique (map size, filter and cascade count with the cascades; grass shadows with the traced sun; contact
 shadows with the cascades; the cache's parts with the hybrid GI; GTAO quality with GTAO; the GI traced on characters with the indirect light and GTAO). The launcher shows the choices as
 drop-downs and hides by `ShownWhen`. A look row that differs from the preset has a brass name and Reset (a header for anything
-inside); a moved quality row shows as Custom. Named values are drop-downs, amounts sliders with right = more (terrain error
-mirrored, `Slider.Reversed`).
+inside); a moved quality row shows as Custom. Named values are drop-downs (two of them too, as the wave resolution's 128 and 256; only Off / On
+is a switch), amounts sliders with right = more (terrain error mirrored, `Slider.Reversed`). The Meitou water's own rows (grid segments, wave
+resolution, wave scale, the clarity rows) show only while the water is Meitou, in the launcher too (`ShownWhen`).
 The `aa` and `particles` switches are hidden and not read back (`HiddenSwitch`): drop-downs cover them. Interior lamps is on
 Advanced (stealth counts its light), and so is Lamp warmth (no look preset sets either). Each Graphics row names its **impact** (No, Low, Medium, High, or Faster with Meitou;
 `ImpactOf`). **Observed** 2026-11-17 (RTX 4090, 1440p, render scale 1, pass meter GPU total, each setting one notch down against a baseline

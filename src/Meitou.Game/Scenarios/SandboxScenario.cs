@@ -349,8 +349,9 @@ sealed class SandboxScenario(GameHost host)
         }
 
         var tracked = host.Characters.Tracked(followed);
-        host.Session.Camera.MovePivot(new Vector2(tracked.Position.X, tracked.Position.Z));
-        var target = host.Characters.DrawnPosition(tracked) + new Vector3(0, KenshiCamera.TrackHeight, 0);
+        var drawn = host.Characters.DrawnPosition(tracked);
+        host.Session.Camera.MovePivot(new Vector2(drawn.X, drawn.Z));
+        var target = drawn + new Vector3(0, KenshiCamera.TrackHeight, 0);
         host.Camera.Target = host.Config.FollowCameraOffset ? Offset(target, tracked.Id) : target;
     }
 
@@ -376,13 +377,9 @@ sealed class SandboxScenario(GameHost host)
         var characters = host.Session.CurrentSnapshot.Characters;
         if (characters.FirstOrDefault(c => c.Id == SandboxHero) is not { } hero) return;
         var drawn = host.Characters.DrawnPosition(hero);
-        var latest = hero.Position;
         if (!SandboxFoe.IsNone && characters.FirstOrDefault(c => c.Id == SandboxFoe) is { } foe)
-        {
             drawn = (drawn + host.Characters.DrawnPosition(foe)) / 2;
-            latest = (latest + foe.Position) / 2;
-        }
-        host.Session.Camera.MovePivot(new Vector2(latest.X, latest.Z));
+        host.Session.Camera.MovePivot(new Vector2(drawn.X, drawn.Z));
         host.Camera.Target = drawn;
     }
 

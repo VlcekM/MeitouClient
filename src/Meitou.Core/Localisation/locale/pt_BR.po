@@ -661,6 +661,9 @@ msgstr "Aumenta a nitidez da imagem após a reconstrução da resolução."
 msgid "DLSS preset"
 msgstr "Predefinição do DLSS"
 
+msgid "FSR version"
+msgstr "Versão do FSR"
+
 msgid "Which DLSS model runs. Default picks one per render scale; L and M ghost less than K, L at the highest cost."
 msgstr "Qual modelo do DLSS é usado. O padrão escolhe um por escala de renderização; L e M deixam menos rastros que K, L com o maior custo."
 
@@ -1052,8 +1055,8 @@ msgstr "Sombras"
 msgid "Use soft shadows and include distant terrain."
 msgstr "Usa sombras suaves e inclui terrenos distantes."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "Adiciona ondas animadas e arrebentação junto à costa."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "Adiciona ondas animadas e arrebentação junto à costa. Integração do WaveWorks por deseven."
 
 msgid "Render weather at an adaptive lower resolution."
 msgstr "Renderiza os efeitos climáticos em uma resolução inferior adaptável."
@@ -3172,9 +3175,6 @@ msgstr "Qualidade das texturas 0-4 (jogo)"
 msgid "Water grid segments"
 msgstr "Segmentos da grade da água"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Resolução das ondas (tamanho da FFT)"
-
 msgid "Reflection samples"
 msgstr "Amostras de reflexo"
 
@@ -3898,6 +3898,15 @@ msgstr "Também mantém carregados os arredores dos membros dos seus outros esqu
 msgid "Water wave resolution"
 msgstr "Resolução das ondas"
 
+msgid "Water wave scale multiplier"
+msgstr "Multiplicador da escala das ondas"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "Escala das ondas x (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "O quanto o mar está agitado: 0 água parada, 1 como o clima o deixa, 10 tempestade em toda parte."
+
 msgid "Faithful cascades"
 msgstr "Cascatas Faithful"
 
@@ -4140,6 +4149,9 @@ msgstr "Resolução de renderização como parte dos pixels da janela, sob o ups
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "O modelo do DLSS. Padrão escolhe pela escala de renderização; L e M deixam menos rastros que K e custam mais."
 
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "Qual modelo do FSR é usado. Modo automático escolhe o FSR 4 em placas que o suportam; senão, FSR 3.1."
+
 msgid "How far away characters are drawn (the game's NPC View Range)."
 msgstr "A que distância os personagens são desenhados (o NPC View Range do jogo)."
 
@@ -4164,8 +4176,8 @@ msgstr "Amostras por pixel do reflexo da água: bordas mais suaves, mais memóri
 msgid "Segments of the water mesh: fewer is cheaper, far waves lose shape."
 msgstr "Segmentos da malha da água: menos é mais barato, ondas distantes perdem forma."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "Tamanho da simulação de ondas: menor é mais barato e mais grosseiro."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "Detalhe da simulação de ondas: 128 é mais barato e mais grosseiro, 256 mais fino."
 
 msgid "The game's cascades, Meitou's soft cascades to the horizon, or ray-traced shadows (need ray tracing)."
 msgstr "As cascatas do jogo, as cascatas suaves do Meitou até o horizonte, ou sombras com ray tracing (requerem ray tracing)."
@@ -6612,6 +6624,12 @@ msgstr "Disparos dentro de construções"
 #. machine-translated
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Torretas e besteiros não atiram em alguém dentro de outra construção que não conseguem ver; em vez disso, o besteiro se aproxima. No jogo, as paredes de muitas construções só bloqueiam disparos perto do chão, então torretas do lado de fora continuam acertando pessoas lá dentro através das paredes."
+
+msgid "Gates stop shots"
+msgstr "Portões bloqueiam disparos"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Um portão fechado bloqueia virotes de besta e arpões de torretas, então besteiros e torretas não atiram através dele; em vez disso, o besteiro se aproxima. No jogo, os disparos atravessam portões fechados."
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -11457,6 +11475,18 @@ msgstr "Reaparecimento de chefes"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Um personagem único morto ou preso há este número de horas de jogo é criado de novo (0: nunca)."
 
+msgid "Boss guards"
+msgstr "Guardas de chefes"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Os guardas de um personagem único vivo, em sua casa, são multiplicados por este fator (1: como no jogo)."
+
+msgid "Boss guard respawn"
+msgstr "Reaparecimento de guardas de chefes"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Guardas de chefes abaixo do seu número há este número de horas de jogo são criados de novo (0: nunca)."
+
 msgid "Nest respawn"
 msgstr "Reaparecimento de ninhos"
 
@@ -11595,6 +11625,15 @@ msgstr "Sem lojas de jogadores"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "Desliga a compra nos balcões de outros jogadores e as encomendas deles."
 
+msgid "Hide gear for own clan only"
+msgstr "Ocultar equipamento só para seu clã"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Os outros clãs sempre veem seu equipamento. Com ambas as opções desativadas, eles o veem em zonas PvP ou se forem hostis."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "Clãs hostis veem este equipamento. Em zonas PvP, todos os outros clãs o veem."
+
 msgid "Hidden gear hides for all"
 msgstr "Equipamento oculto some para todos"
 
@@ -11685,5 +11724,140 @@ msgstr "Jogo de {1}"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Este servidor usa uma versão diferente da sua. Escolha a versão dele na página Versões para entrar."
 
+msgid "Join IP"
+msgstr "Entrar por IP"
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Favorite"
+msgstr "Favorito"
+
+msgid "Pin server"
+msgstr "Fixar servidor"
+
+msgid "Unpin server"
+msgstr "Desafixar servidor"
+
+msgid "Remove favorite"
+msgstr "Remover favorito"
+
+msgid "Last joined"
+msgstr "Última entrada"
+
+msgid "Just now"
+msgstr "Agora mesmo"
+
+msgid "{1}m ago"
+msgstr "há {1}m"
+
+msgid "{1}h ago"
+msgstr "há {1}h"
+
+msgid "{1}d ago"
+msgstr "há {1}d"
+
+msgid "{1}mo ago"
+msgstr "há {1} mês(es)"
+
+msgid "{1}y ago"
+msgstr "há {1} ano(s)"
+
 msgid "Can't build a house on another building."
 msgstr "Não é possível construir uma casa sobre outro edifício."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "Somente o dono da sua facção pode convidar jogadores."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "Somente o dono da sua facção pode expulsar jogadores."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "Esse jogador não pode ser expulso da sua facção."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} foi expulso de {2}."
+
+msgid "You were kicked from {1}."
+msgstr "Você foi expulso de {1}."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} trouxe {2,num} propriedades."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} transferiu a posse da facção para {2}."
+
+msgid "---Accept invitation---"
+msgstr "---Aceitar convite---"
+
+msgid "Joining"
+msgstr "Entrando"
+
+msgid "Target capacity"
+msgstr "Capacidade do destino"
+
+msgid "Target squads"
+msgstr "Esquadrões do destino"
+
+msgid "Confirm join"
+msgstr "Confirmar entrada"
+
+msgid "Join this faction with the picked characters."
+msgstr "Entrar nesta facção com os personagens escolhidos."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "A facção de destino está cheia; você entrará sem personagens."
+
+msgid "Make owner"
+msgstr "Tornar dono"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "Transferir a posse da facção para este jogador; você passa a ser líder."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "Remover este jogador da sua facção para um clã próprio."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "Entrar nesta facção trazendo todos os seus personagens, cats, propriedades e pesquisas."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "Escolha quais personagens trazer para esta facção."
+
+msgid "Withdraw your pending invitation."
+msgstr "Retirar seu convite pendente."
+
+msgid "Bar recruit respawn"
+msgstr "Reposição de recrutas de bar"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "Esquadrões genéricos de recrutas de bar esgotados em cidades vivas são repostos após tantas horas de jogo (0: nunca)."
+
+msgid "Offer to spar"
+msgstr "Propor duelo de treino"
+
+msgid "Spar until knockout"
+msgstr "Treino até o nocaute"
+
+msgid "{1} vs. {2}"
+msgstr "{1} contra {2}"
+
+msgid "Disable sparring"
+msgstr "Desativar duelos de treino"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "Desativa os duelos de treino entre clãs."
+
+msgid "Kenshi game files differ"
+msgstr "Arquivos do Kenshi diferentes"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Os arquivos básicos do Kenshi diferem dos do servidor. Verifique os arquivos do jogo no Steam ou reinstale o Kenshi."
+
+msgid "Importing the save: the players join the imported world."
+msgstr "Importando o jogo salvo: os jogadores entram no mundo importado."
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "Inicia um novo mundo para todos os jogadores, mantendo todas as facções dos jogadores e os dados selecionados. O progresso não salvo será perdido."
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "Move os esquadrões de todas as facções para o ponto de reinício perto de The Hub. Útil se esquadrões estiverem presos ou mods alterarem o terreno."

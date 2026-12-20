@@ -192,9 +192,15 @@ internal sealed class WorldLamps : IDisposable
     Vector4 _grid;
 
     /// <summary>
-    /// The clock pulsing and shimmering lamps take their time from (60 steps a second).
+    /// The clock pulsing and shimmering lamps take their time from (60 steps a second) when <see cref="EffectSeconds"/> is not supplied.
     /// </summary>
     readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+
+    /// <summary>
+    /// Optional visual game-time clock (seconds, still while paused and scaled with game speed) for pulsing and shimmering lamps; null falls back to
+    /// <see cref="_clock"/> (the standalone viewer).
+    /// </summary>
+    public double? EffectSeconds { get; set; }
 
     /// <summary>
     /// Whether the lamps light the world (the bench's <c>lights</c> switch).
@@ -228,6 +234,21 @@ internal sealed class WorldLamps : IDisposable
             if (Frame.WorldCamera.Intersects(frustum, l.Position - r, l.Position + r)) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Appends the world position and radius of every lit lamp in the current grid whose light sphere intersects <paramref name="frustum"/>,
+    /// reading the uploaded row bounds so it stays safe to call before the next <see cref="Update"/>.
+    /// </summary>
+    public void CollectInFrustum(Vector4[] frustum, List<(Vector3 Position, float Radius)> into)
+    {
+        for (int k = 0; k < InGrid; k++)
+        {
+            var v = _dataValues[k * DataWidth];
+            var p = new Vector3(v.X, v.Y, v.Z);
+            var r = new Vector3(v.W);
+            if (Frame.WorldCamera.Intersects(frustum, p - r, p + r)) into.Add((p, v.W));
+        }
     }
 
     /// <summary>
@@ -901,7 +922,7 @@ internal sealed class WorldLamps : IDisposable
     void FillLampRows()
     {
         // The lamps' rows: position and radius; radiance (the game's power, its effect now) and type; spot direction, cos of the half cones, falloff.
-        float t = (float)(_clock.Elapsed.TotalSeconds * 60);
+        float t = (float)((EffectSeconds ?? _clock.Elapsed.TotalSeconds) * 60);
         for (int k = 0; k < _near.Count; k++)
         {
             var (lamp, room) = _near[k];

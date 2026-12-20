@@ -1124,13 +1124,8 @@ sealed class GameLoop(GameHost host)
             return true;
         }
         // F10 (rebindable) opens the debug menu, which then takes every key until it closes.
-        if (KeyMap.Map(k) is { } mapped && host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, mapped,
-                InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard))))
-        {
-            host.DebugMenu.DebugMenuOpen = !host.DebugMenu.DebugMenuOpen;
-            host.DebugMenu.DebugParts = null;
+        if (KeyMap.Map(k) is { } mapped && DebugMenuBinding(mapped, InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard))))
             return true;
-        }
         // The debug menu takes every key while its selection takes typed text, else only the navigation and activation keys; the rest are the game's.
         if (host.DebugMenu.DebugMenuOpen)
         {
@@ -1177,11 +1172,21 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool PhotoKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
-        if (host.Player.UiEditing || host.GameOptions.NoPopulation) return false;
+        if (!PhotoHears()) return false;
         if (ModalKeyOf(k) is not { } key) return _photo.Active;
-        if (!_photo.Active && (host.Sandbox.IsSandbox || host.Player.ModalOpen)) return false;
+        if (!PhotoCanTake()) return false;
         return _photo.KeyDown(key, k == SilkKey.Escape, InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard)));
     }
+
+    /// <summary>
+    /// Photo mode hears keys and buttons: no text field has the keyboard and the run has a world (not the terrain sandbox's patrol key).
+    /// </summary>
+    bool PhotoHears() => !host.Player.UiEditing && !host.GameOptions.NoPopulation;
+
+    /// <summary>
+    /// Photo mode may take a key or button: it is on, or it may start (not in the terrain sandbox, no window open over the game).
+    /// </summary>
+    bool PhotoCanTake() => _photo.Active || (!host.Sandbox.IsSandbox && !host.Player.ModalOpen);
 
     /// <summary>
     /// F7 hides the interface, Ctrl+C / Ctrl+V the free camera's code, the settings key opens the panel, Esc with the interface hidden brings it
@@ -1190,15 +1195,10 @@ sealed class GameLoop(GameHost host)
     bool InterfaceKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
         var held = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
-        // toggle_bar (F7, rebindable) hides the game's interface; F6 is the cinema's, and so is the numpad except the keys bound to the game's
-        // hotkeys (Space, Delete and the lens keys too while its editor is open).
-        if (KeyMap.Map(k) is { } hideKey && !host.Player.UiEditing
-                && host.Session.Bindings.Matches(InputAction.ToggleInterface, hideKey, held))
-        {
-            host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
-            Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
-            return true;
-        }
+
+        // toggle_bar (F7, rebindable) hides the game's interface.
+        if (KeyMap.Map(k) is { } hideKey && !host.Player.UiEditing && host.Input.ToggleInterface(hideKey, held)) return true;
+
         // Only in the free camera: elsewhere Ctrl+C and Ctrl+V keep their own meaning, and so do they in a focused edit box.
         if (k is SilkKey.C or SilkKey.V && host.Session.Camera.IsFree && !host.Player.UiEditing && CtrlDown(keyboard))
         {
@@ -1256,22 +1256,29 @@ sealed class GameLoop(GameHost host)
     void GameKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
         bool ctrl = CtrlDown(keyboard);
-        if (k == SilkKey.KeypadDivide && !host.Duel.IsDuel)
+        bool cameraKey = host.Input.CameraKeyAllowed(k);
+
+        if (cameraKey && k == SilkKey.KeypadDivide && !host.Duel.IsDuel)
         {
             ToggleSquadTour();
             return;
         }
+
         var mapped = KeyMap.Map(k);
         var mods = host.Player.HeldModifiers;
         bool boundChord = mods != KeyModifiers.None && mapped is { } chordKey
             && (host.Session.Bindings.HasChord(chordKey, mods, buildMap: false)
                 || (host.Player.Build.Active && host.Session.Bindings.HasChord(chordKey, mods, buildMap: true)));
-        // A numpad key bound to an action (the orders hotkeys, NUM0..NUM8 by default, or any the player binds, such as the speed keys) is the
+        // F6 opens the editor, which also takes Space, Delete and the lens keys.
+        // A free camera numpad key bound to an action (the orders hotkeys, NUM0..NUM8 by default, or any the player binds) is the
         // game's, except with Ctrl (saving a shot, unless that exact chord is bound) or the cinema's editor open (F6).
         bool hotkey = !host.Duel.IsDuel && !_cinema.EditorVisible && mapped is { } gameKey
             && (boundChord || (!ctrl && (host.Player.GameHotkeys.IsHotkey(gameKey) || host.Session.Bindings.IsNumpadBound(gameKey)
                 || host.Player.Build.OwnsBuildNumpad(gameKey))));
-        if (!hotkey && Enum.TryParse(k.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown)) return;
+
+        if (cameraKey && !hotkey && Enum.TryParse(k.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown))
+            return;
+
         // Consume the modified F9 before the quickload binding (unless that exact chord is bound). Keep Ctrl+F9 where the desktop passes it through.
         if (!boundChord && k == SilkKey.F9 && (_shiftDown || ctrl))
         {
@@ -1399,6 +1406,7 @@ sealed class GameLoop(GameHost host)
             return;
         }
         if (PanelLive() && _panel?.Contains(at) == true) return;
+        if (physical is { } bound && HostButton(bound)) return;
         // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
         if (select && PanelLive() && _overlay is not null && host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuContains(at))
         {
@@ -1433,11 +1441,46 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
+    /// A mouse button bound to one of the host's key-down actions, as the original sends every button through its key bindings (docs/game/ui-input.md,
+    /// Mouse buttons): the debug menu, photo mode's (while it is on, it takes the interface key) and the interface keys, before the interface or
+    /// photo mode sees the press (the settings key reaches the tick, <see cref="OnTicked"/>). Never the Select or Command button, nor while the
+    /// console, the settings or the animation list has the keys. True when taken.
+    /// </summary>
+    bool HostButton(EngineButton button)
+    {
+        if (host.Input.ClickButton(button) || host.DevConsoleHost.ConsoleOpen || _panel?.Modal == true) return false;
+        if (host.Sandbox.SandboxPicker is { Open: true }) return false;
+
+        var held = ButtonModifiers();
+        if (DebugMenuBinding(button, held)) return true;
+        if (PhotoHears() && PhotoCanTake() && _photo.ButtonDown(button, held)) return true;
+        return !_photo.Active && !host.Player.UiEditing && host.Input.ToggleInterface(button, held);
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/> pressed with <paramref name="held"/> is the debug menu's key (F10, rebindable): opens or closes the menu.
+    /// </summary>
+    bool DebugMenuBinding(Binding binding, KeyModifiers held)
+    {
+        if (!host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, binding, held)) return false;
+
+        host.DebugMenu.ToggleMenu();
+        return true;
+    }
+
+    /// <summary>
+    /// The modifiers held during a mouse press.
+    /// </summary>
+    KeyModifiers ButtonModifiers() =>
+        InputBindings.Modifiers(Held(SilkKey.ControlLeft, SilkKey.ControlRight), _shiftDown, Held(SilkKey.AltLeft, SilkKey.AltRight));
+
+    /// <summary>
     /// Photo mode's press: the panel takes the left button (the right one steps a choice back), a left click on the picture sets the focus point; no
     /// click reaches the world (no selecting, no orders), the camera sees the other buttons.
     /// </summary>
     void PhotoPointerDown(EngineButton? physical, Vector2 at)
     {
+        if (physical is { } bound && HostButton(bound)) return;
         if (physical == EngineButton.Left && _photo.Panel.MouseDown(at)) return;
         if (_photo.Panel.Contains(at))
         {

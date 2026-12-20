@@ -44,7 +44,7 @@ public sealed partial class MedicalState
     /// <summary>
     /// The body parts behind <see cref="Parts"/> and <see cref="PartSpan"/>.
     /// </summary>
-    readonly HealthPart[] _parts;
+    HealthPart[] _parts;
 
     /// <summary>
     /// <see cref="Parts"/> for the every-tick loops (no enumerator to allocate).
@@ -410,6 +410,72 @@ public sealed partial class MedicalState
         var state = new MedicalState(parts) { HasStatsObject = hasStats, ScaleK = hpMultiplier, ScaleZ = bodyScale };
         state.Blood = BloodCapacity(race, strength, hasStats, hpMultiplier, bodyScale);
         return state;
+    }
+
+    /// <summary>
+    /// Rebuilds the body parts on this existing <see cref="MedicalState"/> for <paramref name="race"/> (matching the original's
+    /// <c>Character::setRace</c>), carrying stumps, crushed limbs and fitted prosthetics (with their damage/wear/stun) from the previous parts
+    /// while keeping blood, hunger, knockout and all other medical fields intact.
+    /// </summary>
+    internal void SetRaceParts(RaceData race)
+    {
+        HealthPart[] previous = _parts;
+        var next = race.Anatomy.Select(a =>
+        {
+            var p = new HealthPart(a.Part, a.HitWeight, a.BaseHp)
+            {
+                HpMultiplier = ScaleK,
+                BodyScale = ScaleZ,
+                SelfHealing = race.SelfHealing,
+            };
+            p.Flesh = p.MaxHp;
+            return p;
+        }).OrderBy(p => p.Template, BodyPartTemplate.PartOrder).ToArray();
+
+        _parts = next;
+        CarryLimbs(previous, this);
+
+        lock (_summaryLock)
+        {
+            _summaryKnown = false;
+            _legsDownKnown = false;
+            _aidBaseKnown = false;
+        }
+    }
+
+    /// <summary>
+    /// Puts the old body's limbs onto <paramref name="medical"/>'s rebuilt parts (<c>FUN_14064dd10</c>): stumps and crushed limbs stay so
+    /// (with stump flesh clamped to stump max HP), and fitted prosthetics keep their item, damage, wear and stun.
+    /// </summary>
+    internal static void CarryLimbs(ReadOnlySpan<HealthPart> previous, MedicalState medical)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            HealthPart? old = null;
+            foreach (var p in previous)
+            {
+                if (p.Template.LimbSlot == k) { old = p; break; }
+            }
+
+            if (old is null || medical.LimbPart(k) is not { } part) continue;
+
+            if (old is { Limb: LimbState.Replaced, Replacement: { } limb })
+            {
+                medical.FitReplacement(limb, old.ReplacementItem);
+                part.Wear = old.Wear;
+                part.Stun = old.Stun;
+                part.Bandage = old.Bandage;
+                part.Rig = old.Rig;
+                part.Flesh = MathF.Min(old.Flesh, part.MaxHp);
+            }
+            else if (old.Limb is LimbState.Stump or LimbState.Crushed)
+            {
+                part.Limb = old.Limb;
+                if (old.Limb == LimbState.Stump) part.Flesh = MathF.Min(old.Flesh, part.MaxHp);
+            }
+
+            part.WasDown = part.IsDown;
+        }
     }
 
     /// <summary>

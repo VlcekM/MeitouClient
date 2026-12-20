@@ -148,6 +148,11 @@ public sealed partial class FixtureRegistry
     internal IReadOnlyList<Fixture> DoorFixtures => _doorList ??= [.. _all.Where(f => f.Kind == FixtureKind.Door)];
 
     /// <summary>
+    /// Every door of a gate (<see cref="Fixture.IsGate"/>), in registration order; a parallel read at worst builds it twice.
+    /// </summary>
+    internal IReadOnlyList<Fixture> GateDoors => _gateList ??= [.. _all.Where(f => f.Kind == FixtureKind.Door && f.IsGate)];
+
+    /// <summary>
     /// Every torture rack fixture, in registration order.
     /// </summary>
     internal IReadOnlyList<Fixture> Racks => _rackList ??= [.. _all.Where(f => f.Rack)];
@@ -314,6 +319,10 @@ public sealed partial class FixtureRegistry
     /// Every door (null: build it again).
     /// </summary>
     List<Fixture>? _doorList;
+    /// <summary>
+    /// Every gate's door (null: build it again).
+    /// </summary>
+    List<Fixture>? _gateList;
     /// <summary>
     /// Every torture rack in registration order, rebuilt when the fixtures change (<see cref="DropDerivedLists"/>).
     /// </summary>
@@ -1440,6 +1449,7 @@ public sealed partial class FixtureRegistry
         _bedList = null;
         _cageList = null;
         _doorList = null;
+        _gateList = null;
         _rackList = null;
         _publishedCages = null;
         _dummySpots = null;

@@ -8,7 +8,23 @@ namespace Meitou.Simulation.Factions;
 /// <param name="Id">The faction's string id (a clan's own).</param>
 /// <param name="Name">The name its players gave it (null: the record's).</param>
 /// <param name="Clan">A clan: a human faction other than the first (<see cref="Player.PlayerRoster.IsOtherHuman"/>).</param>
-public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan);
+public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan)
+{
+    /// <summary>
+    /// Distinct human members of this faction, including offline bound players (<see cref="Player.PlayerRoster.HumanMembersOf"/>).
+    /// </summary>
+    public int HumanMembers { get; init; }
+
+    /// <summary>
+    /// Living player characters of this faction counted under its character cap (<see cref="SquadManagement.CappedHeads(World, Player.PlayerFaction)"/>).
+    /// </summary>
+    public int CappedHeads { get; init; }
+
+    /// <summary>
+    /// Led player squads of this faction counted under <c>max squads</c> (<see cref="SquadManagement.LedSquads(World, Player.PlayerFaction)"/>).
+    /// </summary>
+    public int SquadCount { get; init; }
+}
 
 /// <summary>
 /// A seat of the session as the interface lists it (<see cref="WorldSnapshot.Players"/>): who plays which faction. The player's identity is left out:

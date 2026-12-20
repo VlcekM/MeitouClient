@@ -259,7 +259,7 @@ internal sealed unsafe partial class CharacterRenderer
             }
 
             if (entry.Asset is not { } asset) continue;
-            entry.TexturesReady = asset.Parts[0].Material.Tex.All(t => t is null || t.Native is not null || t.State == WorldTexture.Residency.Missing);
+            entry.TexturesReady = IconTexturesReady(asset);
             if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);
             ref var l = ref _live[_liveCount++];
             l = default;
@@ -274,6 +274,26 @@ internal sealed unsafe partial class CharacterRenderer
         }
 
         GatherLiveIcon(eye, ref attachCount);
+    }
+
+    /// <summary>
+    /// Whether every texture of an icon's material is resident at its full quality (missing ones count as ready). Each is asked for at its finest
+    /// (need 0) while the icon waits: mip streaming may hold a coarse image for a distant wearer of the same item, and an icon drawn from that would
+    /// be kept and saved blurry (#3039).
+    /// </summary>
+    static bool IconTexturesReady(CharacterAsset asset)
+    {
+        bool ready = true;
+        foreach (var t in asset.Parts[0].Material.Tex)
+        {
+            if (t is null || t.State == WorldTexture.Residency.Missing) continue;
+
+            t.OfferNow(0);
+            _ = t.Key;
+            if (t.Native is null || t.Dropped > t.QualityDrop) ready = false;
+        }
+
+        return ready;
     }
 
     /// <summary>
@@ -313,7 +333,7 @@ internal sealed unsafe partial class CharacterRenderer
         var mat = asset.Parts[0].Material;
         mat.Colour1 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color1), 0f);
         mat.Colour2 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color2), 0f);
-        _liveIcon.TexturesReady = mat.Tex.All(t => t is null || t.Native is not null || t.State == WorldTexture.Residency.Missing);
+        _liveIcon.TexturesReady = IconTexturesReady(asset);
         _liveIcon.Settled = false;
 
         if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);

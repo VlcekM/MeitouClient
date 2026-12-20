@@ -65,6 +65,10 @@ public sealed class EffectUnit
     /// </summary>
     public bool Scatters { get; set; }
     /// <summary>
+    /// With <see cref="Scatters"/>: the medium lets the light through (thrown water), so a shadow over it darkens it far less.
+    /// </summary>
+    public bool Translucent { get; set; }
+    /// <summary>
     /// When true, skips <see cref="ParticleRenderer"/>'s low-resolution target downscaling so hero bursts stay crisp at full resolution.
     /// </summary>
     public bool FullResolution { get; set; }

@@ -47,12 +47,14 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--no-camera-leash` | | off | Let clients' cameras leave their own faction; without it only admins' may ([server rules](replication.md#server-rules)). |
 | `--force-camera-leash` | | on | Keep clients' cameras but admins' near their own faction regardless of local settings; turns a `--no-camera-leash` before it off. |
 | `--free-building-moves` | | off | With `--server`: each client's build gizmo follows its own *Limit building move distance* setting; without it a dedicated server holds every client's gizmo moves to half the building's size ([server rules](replication.md#server-rules)). |
-| `--shared-hidden-slots` | | off | With `--server`: hiding an equipment slot hides it for other players too; without it (`ServerScaling.LocalHiddenSlots`, the default) hiding a slot only applies to the owning faction's own view while other players see the worn gear normally. |
+| `--local-hidden-slots` | | off | Only the wearer's faction sees gear as hidden. With both switches off, other factions see the full outfit when hostile or when the wearer is inside a PvP zone. |
+| `--shared-hidden-slots` | | off | Honour hidden slots for everyone, even in PvP. The last visibility switch wins. |
 | `--no-player-shops` | | off | Disable multiplayer counter purchases and orders. Faction barter remains available. |
 | `--no-feedback-saves` | | off | With `--listen`: refuse players' [feedback saves](feedback.md), so a feedback report sent from this server never carries its save. |
 | `--mutual-war` | | off | With `--listen`: each world starts with [mutual war](simulation.md#mutual-war) on (a war needs both factions to declare it; factions not at war cannot attack or rob each other); the host menu can turn it off. |
 | `--max-coalition-factions <n>` | 0-64 | `0` (unlimited) | With `--server`: maximum human factions allowed in one [coalition](simulation.md#coalitions-and-n-to-n-wars) (`0`: no cap). |
 | `--boss-loot-claim-seconds <s>` | 0-600 | `120` | With `--server`: exclusive loot/carry claim window on a downed unique boss for the solo faction or coalition that dealt strictly more than 50% of its damage received (`0`: disabled; [boss loot claim](simulation.md#boss-loot-claim)). |
+| `--no-sparring` | | off | In Clans, disable sparring. Otherwise select one fighter and right-click another clan’s fighter to invite them to fight until KO. |
 | `--war-open-reinforcements` | | off | With `--server`: allows factions joining an active [N-to-N war](simulation.md#coalitions-and-n-to-n-wars) mid-war with only the joined side's war leader approving instead of both war leaders. |
 | `--pvp-zone` | `<names>` | `Bast` | With `--listen`: the biome groups (comma-separated names or string ids) of the [PvP zone](simulation.md#pvp-zone), where human factions attack and rob each other without a war and start none; `off`: no zone. |
 | `--learn-in-place` | | off | Blueprints and map items are read where they lie, for the reader's faction, and never move ([Learn in place](game/loot-recovery.md#learn-in-place)). |
@@ -60,9 +62,12 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--per-player-vendor-cats` | | off | With `--server`: each player faction trades with its own share of a trader's purse; without it all share one, as in the game ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)). |
 | `--vendor-respawn` | | off | With `--server`: a town shop whose vendor is dead, caged or carried off for a game day gets a new one, and the old one trades no more ([vendor respawn](simulation.md#vendor-respawn-meitou-only)). |
 | `--boss-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a unique character dead or imprisoned for that many game hours is made again in its town squad, and its old body is a unique no more ([boss respawn](simulation.md#boss-respawn-meitou-only)). |
+| `--boss-guards <factor>` | 1-10 | `1` | With `--server`: the guard squads of a living unique character at home are brought to this many times their template's most members ([boss guards](simulation.md#boss-guards-meitou-only)). |
+| `--boss-guard-respawn <hours>` | 0-2400 | `0` (never) | With `--server` and `--boss-guards` above 1: boss guards under that size for that many game hours are made again up to it. |
 | `--nest-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest wiped out for that many game hours stands again as a new nest ([nest respawn](simulation.md#nest-respawn-meitou-only)). |
 | `--loot-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a nest's or camp's laid items that are gone are laid again that many game hours after one was first missed, and a town building's containers are filled again (what lies in them cleared) that many game hours after a player first opened one ([loot respawn](simulation.md#loot-respawn-meitou-only)). |
 | `--unique-respawn <hours>` | 0-2400 | `0` (never) | With `--server`: a town's artifacts and its homes' special items that are gone from its containers are put back that many game hours after one was first missed ([unique respawn](simulation.md#unique-respawn-meitou-only)). |
+| `--bar-recruit-respawn <hours>` | 0-2400 | `24` (0 disables) | With `--server`: depleted non-unique bar recruit squads in living non-player towns are replenished that many game hours after first found short ([bar recruit respawn](simulation.md#bar-recruit-respawn-meitou-only)). |
 | `--blueprint-recovery <days>` | 0, 1-60 | `0` (never) | With `--server`: an ordinary blueprint from a one-time loot site comes back once in its container that many game days after its last copy anywhere was destroyed ([recovery](game/loot-recovery.md#recovery)). |
 | `--no-meitou-chat-highlight` | | off | With `--listen`: disables highlighting the chat names of players carrying a Meitou-grade weapon in yellow with an explanatory tooltip ([chat](replication.md#chat)); on by default. |
 | `--no-takeovers` | | off | With `--server`: no town changes to one of its override versions, whatever the world states say ([no takeovers](simulation.md#no-takeovers-meitou-only)). |
@@ -293,7 +298,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--grass-density <x>` | `0.1` to `2` | `1` | Scales grass blade density. |
 | `--no-water` | | off | Disables water rendering. |
 | `--water-grid <n>` | `64` to `1024` | `1024` | Water mesh grid segments around the camera (Graphics > World > Water, steps of 64, startup only). |
-| `--water-ocean <n>` | `64`, `128`, or `256` | `256` | Ocean wave FFT resolution per cascade; defaults to `128` on integrated GPUs (Water wave resolution, startup only). |
+| `--water-waves <n>` | `128` or `256` | `256` | Wave resolution of the Meitou water: the texels a side of each of its four wave maps (Graphics > Water: Water wave resolution, startup only). `--water-ocean <n>`, its old name, is still taken (`64` runs `128`). |
 | `--water-reflection <0..4>` | `0` to `4` | `4` | Water reflection detail (`0` = sky only, `4` = includes trees and rocks). |
 | `--reflection-samples <n>` | samples | `4` | Samples per texel for half-res reflections (Reflection samples: off, 2x, 4x, 8x, live). |
 | `--texture-quality <0..4>` | `0` to `4` | `0` | Drops `n` top mip levels from compressed textures (`0` = full resolution). |
@@ -324,7 +329,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--post <meitou\|kenshi\|off>` | preset | `meitou` | Selects the post-processing chain preset (applied before the options below). |
-| `--upscaler <off\|taa\|fsr\|dlss\|metalfx>` | upscaler | `taa` (Meitou), `off` (Faithful) | Chooses temporal upscaling. FSR and DLSS require vendor libraries; MetalFX is macOS Metal only (falls back to TAA). |
+| `--upscaler <off\|taa\|fsr\|dlss\|metalfx>` | upscaler | `taa` (Meitou), `off` (Faithful) | Chooses temporal upscaling. FSR and DLSS require vendor libraries; FSR runs FSR 4 or 3.1 by the FSR version setting; MetalFX is macOS Metal only (falls back to TAA). |
 | `--render-scale <0.25..1 or name>` | `0.25..1` or `native`, `ultra-quality`, `quality`, `balanced`, `performance`, `ultra` | `0.67` (Quality) with Meitou upscaler, else `1` | Internal render resolution multiplier per axis. |
 | `--no-fxaa` | | FXAA on | Disables FXAA when no temporal upscaler is active. |
 | `--smaa` | | off | Uses SMAA instead of FXAA when no temporal upscaler is active. |
@@ -485,10 +490,10 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_IMPOSTOR_CACHE` | `src/Meitou.Game/Rendering/Impostors/ImpostorCache.cs` | Custom folder for the impostor cache. |
 | `MEITOU_SSAO_STAMPS` | `src/Meitou.Game/Rendering/Post/AmbientOcclusion.cs` | `1`: records GPU timestamps around the SSAO pass (diagnostic). |
 | `MEITOU_SHAFT_STAMPS` | `src/Meitou.Game/Rendering/Post/LightShafts.cs` | `1`: records GPU timestamps around the light-shaft pass (diagnostic). |
-| `MEITOU_UPSCALER_LOG` | `src/Meitou.Game/Rendering/Upscalers/Streamline.cs`, `FsrUpscaler.cs`, `FrameGeneration.cs` | `1`: logs verbose upscaler info (errors are always logged). |
+| `MEITOU_UPSCALER_LOG` | `src/Meitou.Game/Rendering/Upscalers/Streamline.cs`, `FfxUpscaleContext.cs`, `FrameGeneration.cs` | `1`: logs verbose upscaler info (errors are always logged). |
 | `MEITOU_DLSS_PATH` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Folder containing the DLSS runtime (Streamline DLLs on Windows; DLSS model and `libmeitou_ngx.so` on Linux). |
 | `MEITOU_STREAMLINE_PATH` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Legacy alias for `MEITOU_DLSS_PATH` (used if that is unset). |
-| `MEITOU_FFX_PATH` | `src/Meitou.Game/Rendering/Upscalers/FsrUpscaler.cs` | Path to the AMD FidelityFX library (FSR). |
+| `MEITOU_FFX_PATH` | `src/Meitou.Game/Rendering/Upscalers/FfxApi.cs` | The AMD FidelityFX libraries, looked for there before the executable's folder: FSR 3.1 and frame generation's `libamd_fidelityfx_vk.so` / `amd_fidelityfx_vk.dll`, FSR 4's `libamd_fidelityfx_upscaler_vk.so` / `amd_fidelityfx_loader_vk.dll`. A folder holds them under those names; a file is the library its name says (named as FSR 4's: FSR 4's, any other name: FSR 3.1's) and the other is looked for in its folder, then the executable's. On Windows AMD's loader takes `amd_fidelityfx_upscaler_vk.dll` from the executable's folder when one is there ([FSR 4](render-post.md#fsr-4)). |
 | `MEITOU_DLSS_PRESET` | `src/Meitou.Game/Rendering/Upscalers/VendorUpscalers.cs` | Overrides the DLSS preset number from settings. |
 | `MEITOU_NGX_LOG` | `src/Meitou.Game/Rendering/Upscalers/Ngx.cs` | `1`: prints the full NGX log (DLSS on Linux). |
 | `MEITOU_DLSS` | `src/Meitou.Game/Rendering/Upscalers/Ngx.cs` | `0`: disables NGX/DLSS loading on Linux (falls back to TAA). |

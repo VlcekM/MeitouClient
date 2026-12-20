@@ -382,7 +382,7 @@ public sealed class ReplicationParts
 
     /// <summary>
     /// The characters whose faction members differ from neutral for <paramref name="faction"/>, filled for it, in slot order: its shopkeepers, the
-    /// sleepers in its buildings and the NPCs fighting its characters, each once.
+    /// sleepers in its buildings, NPCs fighting its characters and wearers with cosmetic overrides, each once.
     /// </summary>
     List<CharacterSnapshot> SingledOutByFaction(PlayerFaction faction)
     {
@@ -391,7 +391,15 @@ public sealed class ReplicationParts
         AddSources(sources, ShopKeepers(), faction);
         AddSources(sources, SleepersIn(), faction);
         AddSources(sources, Fighters(), faction);
-        AddSources(sources, OwnLooks(), faction);
+
+        if (_world.PvpHiddenSlots)
+        {
+            foreach (var group in OwnLooks().Values)
+            {
+                foreach (var wearer in group) sources.TryAdd(wearer.Id.Slot, wearer);
+            }
+        }
+        else AddSources(sources, OwnLooks(), faction);
 
         var singled = new List<CharacterSnapshot>(sources.Count);
         foreach (var c in sources.Values) singled.Add(_world.ForFaction(c, _facts, faction));
@@ -452,19 +460,23 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// The human characters with a hidden-slots look (<see cref="CharacterCold.OwnAppearance"/>) when the server keeps hidden slots local
-    /// (<see cref="World.LocalHiddenSlots"/>), by their own faction, in slot order; made on first use.
+    /// The human characters with a hidden-slots look (<see cref="CharacterCold.OwnAppearance"/>) when visibility depends on the viewer,
+    /// by their own faction, in slot order; made on first use.
     /// </summary>
     Dictionary<int, List<CharacterSnapshot>> OwnLooks()
     {
         if (_ownLooks is not null) return _ownLooks;
 
         var looks = new Dictionary<int, List<CharacterSnapshot>>();
-        if (!_world.LocalHiddenSlots) return _ownLooks = looks;
+        if (!_world.LocalHiddenSlots && !_world.PvpHiddenSlots) return _ownLooks = looks;
 
         foreach (var human in Humans())
         {
-            if (human.Faction < 0 || _world.Characters.Cold(human.Id.Slot)?.OwnAppearance is null) continue;
+            if (human.Faction < 0 || _world.Characters.Cold(human.Id.Slot) is not { OwnAppearance: not null } cold) continue;
+
+            // Warm the mutable bulge cache before multiple faction workers read the same look.
+            if (_world.PvpHiddenSlots) _ = cold.DrawnOwnAppearance(_world.ModFaults);
+
             if (!looks.TryGetValue(human.Faction, out var list)) looks[human.Faction] = list = [];
 
             list.Add(human);

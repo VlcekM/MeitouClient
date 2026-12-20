@@ -43,6 +43,22 @@ internal static class LuaActionApplier
             case "medical.add_fed" when double.IsFinite(act.X):
                 world.Commands.Enqueue(new ScriptAddFed(Target(act), (float)Math.Clamp(act.X, -10, 10)) { Tick = tick });
                 break;
+            case "appearance.apply" when act.Appearance is not null:
+                world.Commands.Enqueue(new ScriptSetAppearance(Target(act), act.Appearance) { Tick = tick });
+                break;
+            case "char.set_race" when !string.IsNullOrEmpty(act.TargetId):
+                world.Commands.Enqueue(new ScriptSetRace(Target(act), act.TargetId!) { Tick = tick });
+                break;
+            case "stat.set" when double.IsFinite(act.X) && act.Amount > 0:
+                world.Commands.Enqueue(new ScriptSetStat(Target(act), act.Amount, (float)Math.Clamp(act.X, 0, 1000)) { Tick = tick });
+                break;
+            case "medical.set_part" when act.Amount >= 0 && (double.IsFinite(act.X) || double.IsFinite(act.Y)):
+                world.Commands.Enqueue(new ScriptSetPartHealth(
+                    Target(act),
+                    act.Amount,
+                    double.IsFinite(act.X) ? (float)act.X : null,
+                    double.IsFinite(act.Y) ? (float)act.Y : null) { Tick = tick });
+                break;
         }
     }
 

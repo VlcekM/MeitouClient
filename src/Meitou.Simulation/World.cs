@@ -745,6 +745,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float UniqueRespawnHours => Settings.Server?.UniqueRespawnHours ?? 0;
     /// <summary>
+    /// The server's bar recruit respawn (<c>--bar-recruit-respawn</c>, Meitou; docs/simulation.md "Bar recruit respawn"): a living
+    /// non-player town's depleted generic bar squads are replenished this many game hours after first found short
+    /// (<see cref="Population.BarRecruitRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
     /// </summary>
@@ -766,6 +772,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool NoBossAssassination => Settings.Server?.NoBossAssassination == true;
     /// <summary>
+    /// The server's boss guards factor (<c>--boss-guards</c>, Meitou; docs/simulation.md "Boss guards"): what a living boss's guards at home are
+    /// multiplied by (<see cref="Population.BossGuards"/>); 1: as in the game.
+    /// </summary>
+    public float BossGuardFactor => Settings.Server?.BossGuardFactor ?? 1;
+    /// <summary>
+    /// The server's boss guard respawn (<c>--boss-guard-respawn</c>, Meitou): the game hours boosted guards stay under their size before they
+    /// are made again; 0: never.
+    /// </summary>
+    public float BossGuardRespawnHours => Settings.Server?.BossGuardRespawnHours ?? 0;
+    /// <summary>
     /// Whether the landlord system is on (Meitou, on unless the server's <c>--no-landlords</c>; docs/simulation.md "Eminent domain"): houses of
     /// outposts held apart from their outpost (<see cref="Construction.PropertyScope.PlotRefOf"/>), eminent domain
     /// (<see cref="Construction.HouseReclaims"/>) and renting (<see cref="Construction.HouseLeases"/>).
@@ -773,10 +789,14 @@ public sealed partial class World : IDisposable
     public bool Landlords => Settings.Server?.NoLandlords != true;
 
     /// <summary>
-    /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>; on by
-    /// default on a server, off with <c>--shared-hidden-slots</c> and in single player).
+    /// Whether hidden equipment slots only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
     /// </summary>
-    public bool LocalHiddenSlots => Settings.Server?.LocalHiddenSlots == true;
+    public bool LocalHiddenSlots => Settings.Server is { LocalHiddenSlots: true, SharedHiddenSlots: false };
+
+    /// <summary>
+    /// Other factions see the full outfit in PvP zones and when hostile.
+    /// </summary>
+    public bool PvpHiddenSlots => Settings.Server is { LocalHiddenSlots: false, SharedHiddenSlots: false };
 
     /// <summary>
     /// The registers of tracked item copies items leaving the world are told to (<see cref="Trading.ItemsGone"/>), made at the first.

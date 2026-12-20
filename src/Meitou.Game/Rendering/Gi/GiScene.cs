@@ -185,6 +185,12 @@ internal sealed unsafe class GiScene : IDisposable
     public bool LampShadows { get; set; }
 
     /// <summary>
+    /// Characters are kept in the traced scene for their gathered indirect light (<c>PostOptions.CharacterOcclusion</c>, docs/render-gi.md
+    /// "Characters") even when neither <see cref="Traced"/> nor <see cref="LampShadows"/> is active. Set before <see cref="Update"/>.
+    /// </summary>
+    public bool TraceCharacters { get; set; }
+
+    /// <summary>
     /// The scene holds no terrain and no foliage this frame (the character editor's bar; the objects are filtered by
     /// <see cref="WorldObjectRenderer.Isolated"/>).
     /// </summary>
@@ -446,6 +452,16 @@ internal sealed unsafe class GiScene : IDisposable
     /// What the probes leave out is in the scene: the small foliage, the grass and the objects' cut-out maps.
     /// </summary>
     bool Casters => Traced || LampShadows;
+
+    /// <summary>
+    /// Whether characters join the traced scene this frame (traced sun, lamp shadows, or traced character GI).
+    /// </summary>
+    bool HasCharacters => Casters || TraceCharacters;
+
+    /// <summary>
+    /// Instance slots reserved at the end of the top level for traced grass and characters.
+    /// </summary>
+    int DynamicReserve => (Casters ? GrassInstances : 0) + (HasCharacters ? TracedCharacters.MaxCharacters : 0);
 
     /// <summary>
     /// A caster's least radius over its distance (<see cref="CasterPixels"/> at this frame's lens).
@@ -815,8 +831,8 @@ internal sealed unsafe class GiScene : IDisposable
 
     /// <summary>
     /// The foliage's cached block (rebuilt when stale), moved to this frame's origin, its records with this frame's texture indices (a texture
-    /// can be unloaded or move in the table between rebuilds; the structures cannot, FoliageRenderer.RayGeneration rebuilds the block when a
-    /// mesh goes). With <see cref="Casters"/> it leaves room for the grass and the characters.
+    /// can be unloaded or move in the table between rebuilds). The block's structures stay while it holds them, including frames
+    /// <see cref="SkipWorld"/> leaves the world foliage out. With <see cref="Casters"/> it leaves room for the grass and the characters.
     /// </summary>
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
@@ -839,7 +855,7 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         var shift = _foliageOrigin - Origin;
-        int reserved = Casters ? GrassInstances + TracedCharacters.MaxCharacters : 0;
+        int reserved = DynamicReserve;
         int count = Math.Min(_foliageBlock.Count, MaxInstances - _instances.Count - reserved);
         int start = _instances.Count;
         CollectionsMarshal.SetCount(_instances, start + count);
@@ -1005,7 +1021,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void AddFarObjects(WorldObjectRenderer objects, WorldLamps? lamps)
     {
-        int room = MaxInstances - (Casters ? GrassInstances + TracedCharacters.MaxCharacters : 0);
+        int room = MaxInstances - DynamicReserve;
         foreach (var inst in _farObjects)
             if (!TryAddObject(inst, objects, lamps, room)) break;
     }
@@ -1128,7 +1144,7 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     void UpdateCharacters(Vector3 eye, Characters.CharacterRenderer? characters)
     {
-        if (!Casters || characters is null)
+        if (!HasCharacters || characters is null)
         {
             _people?.Release();
             return;
@@ -1646,9 +1662,19 @@ internal sealed unsafe class GiScene : IDisposable
     }
 
     /// <summary>
+    /// Whether a structure the cached foliage block still names is no longer in <see cref="_meshes"/>.
+    /// </summary>
+    bool HasMissingFoliageStructures()
+    {
+        foreach (var mesh in _foliageMeshes)
+            if (!_meshes.ContainsKey(mesh.Key)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Whether the foliage block is due again: on the first update, on a commit (else when the eye moved past the hysteresis threshold), when a mesh
-    /// in the block was unloaded, when new plants or levels came in within the block's range, soon after a block that lacked meshes, or when
-    /// <see cref="Casters"/>, the clamped gather range or the caster angle changed significantly.
+    /// in the block was unloaded or its structure is gone, when new plants or levels came in within the block's range, soon after a block that lacked
+    /// meshes, or when <see cref="Casters"/>, the clamped gather range or the caster angle changed significantly.
     /// </summary>
     bool FoliageStale(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
@@ -1660,7 +1686,7 @@ internal sealed unsafe class GiScene : IDisposable
         float moveLimit = FoliageMoveLimitFor(_foliageRange);
         if ((!lazy || commit) && Vector3.DistanceSquared(eye, _foliageEye) > moveLimit * moveLimit)
             return true;
-        if (HasDisposedFoliage()) return true;
+        if (HasDisposedFoliage() || HasMissingFoliageStructures()) return true;
         if (_frame - _foliageFrame >= AppearRebuildFrames && foliage.RayStamp(_foliageEye, _foliageRange) != _foliageAppearStamp) return true;
         return !_foliageComplete && _frame - _foliageFrame >= 2;
     }
@@ -1687,7 +1713,7 @@ internal sealed unsafe class GiScene : IDisposable
 
         // Room for the terrain and the objects; once all foliage BLASes are built, linear selection picks the exact nearest set without O(N log N) sort.
         float gatherRange = FoliageGatherRange(Casters, Range, foliage);
-        int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
+        int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances : 0) - DynamicReserve;
         bool sortTop = !_foliageComplete;
         int extra = sortTop ? 2048 : 0;
         (_foliageNewest, _foliageAppearStamp) = (0, foliage.RayStamp(eye, gatherRange));
@@ -1848,13 +1874,14 @@ internal sealed unsafe class GiScene : IDisposable
     #region Eviction and disposal
 
     /// <summary>
-    /// Drops the meshes' structures not in the scene for <see cref="KeepFrames"/> updates.
+    /// Drops the meshes' structures not in the scene for <see cref="KeepFrames"/> updates. A structure the cached foliage block still names stays,
+    /// even on frames <see cref="SkipWorld"/> does not add that block.
     /// </summary>
     void Evict()
     {
         _stale.Clear();
         foreach (var (key, entry) in _meshes)
-            if (_frame - entry.LastUsed > KeepFrames) _stale.Add(key);
+            if (_frame - entry.LastUsed > KeepFrames && !_foliageEntries.Contains(entry)) _stale.Add(key);
         foreach (var key in _stale) Drop(key, _meshes[key]);
     }
 

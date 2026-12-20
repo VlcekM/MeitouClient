@@ -107,9 +107,17 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly BossRespawn _bosses;
     /// <summary>
+    /// The server's boss guards (<see cref="World.BossGuardFactor"/>): a living boss's guards at home are multiplied and made again.
+    /// </summary>
+    readonly BossGuards _guards;
+    /// <summary>
     /// The server's nest respawn (<see cref="World.NestRespawnHours"/>): nests wiped out for that long stand again.
     /// </summary>
     readonly NestRespawn _nestRespawn;
+    /// <summary>
+    /// The server's bar recruit respawn (<see cref="World.BarRecruitRespawnHours"/>): depleted generic bar squads are replenished.
+    /// </summary>
+    readonly BarRecruitRespawn _barRecruits;
     /// <summary>
     /// The server's loot respawn for camps (<see cref="World.LootRespawnHours"/>): a camp's items that are gone are laid again.
     /// </summary>
@@ -230,7 +238,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _live = new WorldStates(data.Db, data.Relations);
         _vendors = new ShopVendorRespawn(this, data);
         _bosses = new BossRespawn(this, data);
+        _guards = new BossGuards(this, data, _bosses, _vendors);
         _nestRespawn = new NestRespawn(this, data, this._settings);
+        _barRecruits = new BarRecruitRespawn(this, data);
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
@@ -492,6 +502,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
         _bosses.Step(world);
+        _guards.Step(world);
         RefreshStates(world);
         if (world.Settings.Server is { } server)
         {

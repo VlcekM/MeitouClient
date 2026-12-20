@@ -42,8 +42,12 @@ sealed class GameOptions
     public bool FreeBuildingMoves { get; set; }
 
     /// <summary>
-    /// Hidden equipment slots hide gear for all players instead of only the owning player's own view (<c>--shared-hidden-slots</c>; without it
-    /// <see cref="Simulation.ServerScaling.LocalHiddenSlots"/> is on).
+    /// Keep hidden equipment private to its owner's faction (<c>--local-hidden-slots</c>).
+    /// </summary>
+    public bool LocalHiddenSlots { get; set; }
+
+    /// <summary>
+    /// Honour hidden equipment even in PvP (<c>--shared-hidden-slots</c>).
     /// </summary>
     public bool SharedHiddenSlots { get; set; }
 
@@ -98,6 +102,18 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
+    /// What a living boss's guards at home are multiplied by (<c>--boss-guards</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.BossGuardFactor"/>); 1: as in the game.
+    /// </summary>
+    public float BossGuards { get; set; } = 1;
+
+    /// <summary>
+    /// Boosted boss guards under their size for this many game hours are made again (<c>--boss-guard-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.BossGuardRespawnHours"/>); 0: never.
+    /// </summary>
+    public float BossGuardRespawn { get; set; }
+
+    /// <summary>
     /// A nest wiped out for this many game hours stands again (<c>--nest-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.NestRespawnHours"/>); 0: never.
     /// </summary>
@@ -114,6 +130,12 @@ sealed class GameOptions
     /// (<c>--unique-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.UniqueRespawnHours"/>); 0: never.
     /// </summary>
     public float UniqueRespawn { get; set; }
+
+    /// <summary>
+    /// A living non-player town's depleted generic bar recruit squads are replenished after this many game hours
+    /// (<c>--bar-recruit-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.BarRecruitRespawnHours"/>); 0: never.
+    /// </summary>
+    public float BarRecruitRespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitRespawnHours;
 
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
@@ -382,6 +404,12 @@ sealed class GameOptions
     /// <c>--war-open-reinforcements</c>: allow factions to join ongoing wars without both war leaders approving under <c>--mutual-war</c>.
     /// </summary>
     public bool WarOpenReinforcements;
+
+    /// <summary>
+    /// Disable consensual sparring between clans.
+    /// </summary>
+    public bool NoSparring;
+
     /// <summary>
     /// Optional dedicated administration HTTP port.
     /// </summary>
@@ -652,7 +680,8 @@ sealed class GameOptions
           --no-camera-leash          Let clients' cameras leave their squads (by default only admins' may).
           --force-camera-leash       Keep each client camera but an admin's near its own squads (the default).
           --free-building-moves      with --server: clients may move buildings with the build gizmo past half their size, as their setting says
-          --shared-hidden-slots      with --server: hiding an equipment slot hides it for other players too (default: own view only)
+          --local-hidden-slots       only your faction sees slots as hidden (default: reveal gear to enemies and in PvP zones)
+          --shared-hidden-slots      hide slots for everyone even in PvP
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -661,6 +690,8 @@ sealed class GameOptions
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
+          --boss-guard-respawn <hours> with --server: boss guards under that size for that many game hours are made again (default 0: never)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
           --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
@@ -775,7 +806,7 @@ sealed class GameOptions
           numpad 0..8 Block, Hold, Passive, Ranged, Sneak, Taunt, run speed, Medic (also H), Rescue (also J), L rest, K put down, I/C/M/T/Y windows, Tab next squad (all rebindable),
           ; free camera (R/F up/down), Space pause, F2/F3/F4 speed 1x/2x/5x, F8 or PrintScreen screenshot, Ctrl+/ Metal GPU capture (MTL_CAPTURE_ENABLED=1),
           F5 quicksave, F9 quickload (Meitou's own slot in the data folder's save), Shift+F9 fps counter, F10 debug menu (teleport, spawn, give and drop items, money, heal, edit characters, damage, bounties; the debug tools; Metal: F10 is the settings panel and Ctrl+F10 the debug menu), F11 statistics, F12 profiler (gpu, cpu, off), Shift+F12 level editor, Ctrl+F12 VRAM pie, Esc game menu (save, load, exit). Shift+F1 Meitou on / off, Shift+F2 skin scattering on / off, Alt+Enter full screen,
-          F6 cinematic camera editor (numpad keys as in the viewer; game-shots.json; Home the lens also in the free camera), F7 hide the interface,
+          F6 cinematic camera editor (game-shots.json), free camera only for numpad camera shortcuts, Home resets the free camera lens, F7 hide the interface,
           Backspace restarts the --duel lap or the --battle, PageUp/PageDown narrow/widen its lens, Home resets it.
         Settings (frame limit, vsync, full screen (--windowed for one run), tick rate (tickRate), simulation threads (simThreads), the settings sliders, key bindings) are kept in meitou.user.json.
         """;
@@ -1005,7 +1036,12 @@ sealed class GameOptions
             case "--free-building-moves":
                 g.FreeBuildingMoves = true;
                 break;
+            case "--local-hidden-slots":
+                g.LocalHiddenSlots = true;
+                g.SharedHiddenSlots = false;
+                break;
             case "--shared-hidden-slots":
+                g.LocalHiddenSlots = false;
                 g.SharedHiddenSlots = true;
                 break;
             case "--no-player-shops":
@@ -1032,6 +1068,12 @@ sealed class GameOptions
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
+            case "--boss-guards":
+                g.BossGuards = ParseBossGuards(Next());
+                break;
+            case "--boss-guard-respawn":
+                g.BossGuardRespawn = ParseRespawnHours(Next(), a);
+                break;
             case "--nest-respawn":
                 g.NestRespawn = ParseRespawnHours(Next(), a);
                 break;
@@ -1040,6 +1082,9 @@ sealed class GameOptions
                 break;
             case "--unique-respawn":
                 g.UniqueRespawn = ParseRespawnHours(Next(), a);
+                break;
+            case "--bar-recruit-respawn":
+                g.BarRecruitRespawn = ParseRespawnHours(Next(), a);
                 break;
             case "--reclaim-notice":
                 g.ReclaimNotice = ParseRespawnHours(Next(), a);
@@ -1073,6 +1118,9 @@ sealed class GameOptions
                 break;
             case "--boss-loot-claim-seconds":
                 g.BossLootClaimSeconds = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 3600f);
+                break;
+            case "--no-sparring":
+                g.NoSparring = true;
                 break;
             case "--war-open-reinforcements":
                 g.WarOpenReinforcements = true;
@@ -1236,6 +1284,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The factor of <c>--boss-guards</c> <paramref name="value"/>, from 1 (as in the game) to
+    /// <see cref="Simulation.ServerScaling.MaxBossGuardFactor"/>.
+    /// </summary>
+    static float ParseBossGuards(string value)
+    {
+        float factor = float.Parse(value, CultureInfo.InvariantCulture);
+        if (factor is >= 1 and <= Simulation.ServerScaling.MaxBossGuardFactor) return factor;
+
+        throw new ArgumentException("--boss-guards must be from 1 to 10");
+    }
+
+    /// <summary>
     /// The game hours of the respawn <paramref name="option"/>'s <paramref name="value"/>, from 0 (never) to
     /// <see cref="Simulation.ServerScaling.MaxRespawnHours"/>.
     /// </summary>
@@ -1330,7 +1390,8 @@ sealed class GameOptions
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
-            LocalHiddenSlots = !SharedHiddenSlots,
+            LocalHiddenSlots = LocalHiddenSlots,
+            SharedHiddenSlots = SharedHiddenSlots,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
@@ -1339,10 +1400,13 @@ sealed class GameOptions
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
+            BarRecruitRespawnHours = BarRecruitRespawn,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             NoBossAssassination = NoBossAssassination,
+            BossGuardFactor = BossGuards,
+            BossGuardRespawnHours = BossGuardRespawn,
             NoFeedbackSaves = NoFeedbackSaves,
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
@@ -1354,6 +1418,7 @@ sealed class GameOptions
             CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
             MaxCoalitionFactions = MaxCoalitionFactions,
             BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
+            NoSparring = NoSparring,
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,

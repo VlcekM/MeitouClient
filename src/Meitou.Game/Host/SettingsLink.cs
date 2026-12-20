@@ -41,6 +41,7 @@ static class SettingsLink
         menu.ArmOutKickChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.ArmOutKickFix = on);
         menu.TurretAssaultChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.TurretAssault = on);
         menu.IndoorShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.IndoorTargetsNeedSight = on);
+        menu.GateShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.GatesStopShots = on);
         menu.WorldSwitchChanged = (s, on) =>
         {
             if (host.LocalWorld is { } world) s.Set(world, on);

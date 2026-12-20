@@ -199,6 +199,15 @@ public sealed class BirdFlocks
     /// reversed heading; a follower aims this far beside its mate; a returning bird aims this far beside its target (units).
     /// </summary>
     const float TooLow = 30, ClimbRate = 5, HeightScale = 2000, TurnPi = 3.14159f, FollowOffset = 100, ReturnOffset = 200;
+    /// <summary>
+    /// Largest single flight substep (seconds) and substep cap per <see cref="Update"/> call, keeping turns and terrain clearance stable at high
+    /// game speeds or after a frame hitch (#3056).
+    /// </summary>
+    const float MaxStep = 0.1f;
+    /// <summary>
+    /// Maximum substeps per <see cref="Update"/> call.
+    /// </summary>
+    const int MaxSubsteps = 5;
 
     /// <summary>
     /// The kinds that fly (a speed and a spawn count above 0).
@@ -269,12 +278,18 @@ public sealed class BirdFlocks
     /// </summary>
     public void Update(float dt, Vector3 eye, Vector3 focus, Vector4[]? frustum)
     {
+        if (dt <= 0) return;
+
+        int steps = Math.Clamp((int)MathF.Ceiling(dt / MaxStep), 1, MaxSubsteps);
+        float stepDt = MathF.Min(dt / steps, MaxStep);
+
         foreach (var g in _groups)
         {
             var range = CellsAround(g, eye);
             if (g.Birds.Count + g.Kind.SpawnCount <= range.Total) SpawnFlock(g, range, focus);
-            for (int i = 0; i < g.Birds.Count; i++)
-                if (g.Birds[i].State != BirdState.Gone) Step(g, g.Birds[i], i, dt, eye, frustum);
+            for (int s = 0; s < steps; s++)
+                for (int i = 0; i < g.Birds.Count; i++)
+                    if (g.Birds[i].State != BirdState.Gone) Step(g, g.Birds[i], i, stepDt, eye, frustum);
             g.Birds.RemoveAll(b => b.State == BirdState.Gone);
         }
     }
@@ -542,7 +557,15 @@ public sealed class BirdFlocks
         double scatter = index * 4.32167;
         float wobble = (float)(scatter - Math.Floor(scatter) - 0.5);
         float height = b.Position.Y - groundY;
-        if (height < 0) b.Position.Y = groundY;
+        if (height < 0)
+        {
+            b.Position.Y = groundY;
+            if (b.Forward.Y < 0)
+            {
+                var flat = new Vector3(b.Forward.X, 0, b.Forward.Z);
+                b.Forward = flat.LengthSquared() > 1e-6f ? Vector3.Normalize(flat) : Vector3.UnitX;
+            }
+        }
         if (TooLow > height) desired.Y = ClimbRate;
         else if (b.State != BirdState.Follow)
         {
@@ -558,6 +581,17 @@ public sealed class BirdFlocks
             return;
         }
         float angle = -1 < cos ? MathF.Acos(cos) : TurnPi;
+        if (dt >= angle)
+        {
+            b.Forward = desired;
+            return;
+        }
+        if (cos <= -0.999f)
+        {
+            var axis = Vector3.Cross(b.Forward, MathF.Abs(b.Forward.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
+            b.Forward = Normalise(Vector3.Transform(b.Forward, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), dt)));
+            return;
+        }
         b.Forward = Normalise(b.Forward + (desired - b.Forward) * (dt / angle));
     }
 

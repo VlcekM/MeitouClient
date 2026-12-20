@@ -1,4 +1,5 @@
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -31,6 +32,11 @@ public interface IHubHostActions
     /// Queues a load of the save named <paramref name="name"/> (empty: the quicksave).
     /// </summary>
     HostResult Load(string name);
+
+    /// <summary>
+    /// Queues an import of the save named <paramref name="name"/> (empty: the quicksave) with <paramref name="options"/>.
+    /// </summary>
+    HostResult Import(string name, ImportOptions options) => HostResult.Busy;
 
     /// <summary>
     /// The saves the server can load, the newest first.

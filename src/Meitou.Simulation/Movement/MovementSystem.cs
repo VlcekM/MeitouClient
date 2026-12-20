@@ -347,6 +347,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         n.Flags = (ushort)((n.Flags & ~(ushort)MoveFlags.Pending) | (ushort)MoveFlags.NeedPath);
         cold.PathRequest = 0;
         cold.SplicePath = null;
+        ClearRoad(cold);
     }
 
     /// <summary>
@@ -449,6 +450,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var cold = table.Cold(slot)!;
         cold.PathRequest = 0;
         cold.MoveRoute = null;
+        ClearRoad(cold);
         cold.FollowHeading = Vector2.Zero;
         cold.WalkEnd = WalkEnd.None;   // stopped from outside: neither arrived nor failed
     }
@@ -465,27 +467,46 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             if (!c.Alive || !Walks(c.Task) || (c.Flags & (ushort)(MoveFlags.Pending | MoveFlags.HasPath)) == 0)
                 continue;
 
+            var cold = table.Cold(s)!;
+            bool onRoad = HasRoadRoute(c, cold);
+
             // A walker whose way on does not lead through a changed zone keeps its path (a long walk loads zones ahead all the way, and each
-            // would otherwise turn every walker about). One waiting for an answer asks again: it may have been made on the old meshes.
-            if (repath.Zones is { } zones && (c.Flags & (ushort)MoveFlags.Pending) == 0
-                && !Crosses(c.Position, table.Cold(s)!.Path, c.PathCursor, zones))
+            // would otherwise turn every walker about). A road walker whose exact head does not cross the changed zone keeps walking it so
+            // distant zone loads 4000 ahead do not burst every road walker; its continuation at PathExact plans into the new zone.
+            if (repath.Zones is { } zones && (c.Flags & (ushort)MoveFlags.Pending) == 0)
             {
-                continue;
+                if (onRoad)
+                {
+                    if (c.PathCursor < cold.PathExact && !Crosses(c.Position, cold.Path, c.PathCursor, zones, cold.PathExact))
+                        continue;
+                }
+                else if (!Crosses(c.Position, cold.Path, c.PathCursor, zones))
+                {
+                    continue;
+                }
             }
 
             // One following a path splices in the part through the new meshes and walks on meanwhile (an answer it waits for may be made on
-            // the old ones).
+            // the old ones). A road route continues along its committed waypoints instead of splicing across bends.
             if ((c.Flags & (ushort)MoveFlags.HasPath) != 0)
             {
                 c.Flags = (ushort)(c.Flags & ~(ushort)MoveFlags.Pending);
-                table.Cold(s)!.PathRequest = 0;
-                AskSplice(ref c, table.Cold(s)!, repath.Zones);
+                cold.PathRequest = 0;
+                if (onRoad)
+                {
+                    cold.SplicePath = null;
+                    c.Flags |= (ushort)MoveFlags.NeedPath;
+                }
+                else
+                {
+                    AskSplice(ref c, cold, repath.Zones);
+                }
                 continue;
             }
 
             c.Flags = (ushort)((c.Flags & ~(ushort)(MoveFlags.Pending | MoveFlags.HasPath)) | (ushort)MoveFlags.NeedPath);
             c.PathCursor = 0;
-            table.Cold(s)!.PathRequest = 0;
+            cold.PathRequest = 0;
         }
     }
 
@@ -954,7 +975,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Submits the first request with the order's route if it still goes to that goal. A splice or retry needs its own search.
+    /// Submits the first request with the order's route if it still goes to that goal. A road route continuation carries the remaining road
+    /// waypoints; a splice or retry needs its own search.
     /// </summary>
     void SubmitPath(World world, int slot, ref CharacterHot next, CharacterCold cold)
     {
@@ -965,16 +987,104 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var splice = SpliceTarget(next, cold);
         var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
 
-        var route = splice is null ? cold.MoveRoute : null;
+        int roadStartIndex = 0;
+        var roadWaypoints = splice is null ? NextRoadWaypoints(next, cold, out roadStartIndex) : null;
+        var route = splice is null && roadWaypoints is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,
-            CombatSteering.Radius(cold), WaterCost.Of(cold), cold.RoadPreference, route);
+            CombatSteering.Radius(cold), WaterCost.Of(cold), cold.EffectiveRoadPreference, route, roadWaypoints, roadStartIndex,
+            roadWaypoints is not null ? cold.RoadExitChecked : default);
 
         if (splice is null) cold.SplicePath = null;
         else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
 
         next.Flags = (ushort)((next.Flags & ~(ushort)MoveFlags.NeedPath) | (ushort)MoveFlags.Pending);
+    }
+
+    /// <summary>
+    /// Clears any committed road route state on <paramref name="cold"/>.
+    /// </summary>
+    static void ClearRoad(CharacterCold cold)
+    {
+        cold.RoadRoute = null;
+        cold.RoadIndex = 0;
+        cold.RoadStopCursors = null;
+        cold.RoadExitChecked = default;
+    }
+
+    /// <summary>
+    /// Snapshots <paramref name="cold"/>'s current road waypoint progress into <see cref="CharacterCold.RoadIndex"/> and clears the path-bound
+    /// <see cref="CharacterCold.RoadStopCursors"/> before the path cursor resets (for example on a combat stagger restart or an older path answer
+    /// for the same goal), so the next continuation resumes from the current node instead of rewinding to index 0.
+    /// </summary>
+    internal static void FreezeRoadProgress(in CharacterHot n, CharacterCold cold)
+    {
+        if (!HasRoadRoute(n, cold)) return;
+
+        cold.RoadIndex = CurrentRoadIndex(in n, cold);
+        cold.RoadStopCursors = null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> holds an active road route matching <paramref name="n"/>'s current walk goal.
+    /// </summary>
+    static bool HasRoadRoute(in CharacterHot n, CharacterCold cold) =>
+        cold.RoadRoute is { Length: > 0 } && Walks(n.Task) && cold.RoadGoal == n.Goal;
+
+    /// <summary>
+    /// Committed road waypoints and current continuation start index (<paramref name="startIndex"/>) for <paramref name="cold"/> without copying
+    /// the array, or null when no road route applies or the walker is within <see cref="Navigation.NavmeshWalkability.RoadLeaveDistanceSq"/> of
+    /// its final goal.
+    /// </summary>
+    static RoadWaypoint[]? NextRoadWaypoints(in CharacterHot n, CharacterCold cold, out int startIndex)
+    {
+        startIndex = 0;
+        if (!HasRoadRoute(n, cold))
+        {
+            ClearRoad(cold);
+            return null;
+        }
+
+        // Within sqrt(300000) (~547.7) X/Z of the final goal, leave the road for the final goal (CharMovement::update 0x14065ffa0).
+        var pos = new Vector2(n.Position.X, n.Position.Z);
+        if (Vector2.DistanceSquared(pos, n.Goal) < Navigation.NavmeshWalkability.RoadLeaveDistanceSq)
+        {
+            ClearRoad(cold);
+            return null;
+        }
+
+        var road = cold.RoadRoute!;
+        int idx = CurrentRoadIndex(n, cold);
+
+        // Advance past any intermediate road waypoint already within its road's width (FUN_14045b850).
+        while (idx + 1 < road.Length && road[idx].Width > 0
+            && Vector2.DistanceSquared(pos, new(road[idx].Position.X, road[idx].Position.Z)) < road[idx].Width * road[idx].Width)
+            idx++;
+
+        startIndex = idx;
+        return road;
+    }
+
+    /// <summary>
+    /// Index in <see cref="CharacterCold.RoadRoute"/> of the waypoint the character is currently heading toward, read from
+    /// <see cref="CharacterCold.RoadIndex"/>, <see cref="CharacterCold.RoadStopCursors"/> and <see cref="CharacterHot.PathCursor"/> so hairpin
+    /// bends, stagger restarts, older answers and provisional advances keep exact progress.
+    /// </summary>
+    internal static int CurrentRoadIndex(in CharacterHot n, CharacterCold cold)
+    {
+        var road = cold.RoadRoute!;
+        var stops = cold.RoadStopCursors;
+        int baseIdx = Math.Clamp(cold.RoadIndex, 0, road.Length - 1);
+        if (stops is null) return baseIdx;
+        if (n.PathCursor >= cold.PathExact)
+            return Math.Min(baseIdx + stops.Length + (n.PathCursor - cold.PathExact), road.Length - 1);
+        if (stops.Length == 0) return baseIdx;
+
+        for (int k = 0; k < stops.Length; k++)
+            if (n.PathCursor <= stops[k]) return Math.Min(baseIdx + k, road.Length - 1);
+
+        return Math.Min(baseIdx + stops.Length, road.Length - 1);
     }
 
     /// <summary>
@@ -1054,13 +1164,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The answer to an older request: the character was given another goal since. Orders given again every tick (a held right button) are each
     /// replaced before their path comes, so a found path newer than the one followed is still taken while the latest request is on its way.
     /// </summary>
-    static void TakeOlderAnswer(IWalkability walk, ref CharacterHot n, CharacterCold cold, PathAnswer answer)
+    internal static void TakeOlderAnswer(IWalkability walk, ref CharacterHot n, CharacterCold cold, PathAnswer answer)
     {
         bool waiting = (n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0;
         if (!answer.Path.Found || !waiting || !Walks(n.Task) || answer.Id <= cold.PathApplied || answer.Id == cold.LastSplice)
             return;
 
-        TakePath(walk, ref n, cold, answer.Path);
+        TakePath(walk, ref n, cold, answer.Path, adoptRoad: false);
         cold.PathApplied = answer.Id;
     }
 
@@ -1085,6 +1195,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (cold.IsPlayer && n.Task == (byte)CharacterTask.GoTo && shortHop && !unreachable)
         {
             cold.PathFailed = false;
+            ClearRoad(cold);
             cold.Path = [new Vector3(n.Goal.X, n.Position.Y, n.Goal.Y)];
             cold.PathStart = n.Position;
             cold.PathExact = int.MaxValue;
@@ -1096,6 +1207,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // No way there: the old path (an order given on the move) is dropped too.
         bool following = (n.Flags & (ushort)MoveFlags.HasPath) != 0;
         cold.PathFailed = true;
+        ClearRoad(cold);
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.HasPath);
         n.PathCursor = 0;
         n.TaskTime = FailedPathWait;
@@ -1113,11 +1225,34 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// Follows a found path from its point after the start (the start is where the walker stood when it asked), entering it at <see cref="Join"/>.
     /// </summary>
-    static void TakePath(IWalkability walk, ref CharacterHot n, CharacterCold cold, PathResult path)
+    static void TakePath(IWalkability walk, ref CharacterHot n, CharacterCold cold, PathResult path, bool adoptRoad = true)
     {
         cold.Path = [.. path.Points.Skip(1)];
         cold.PathStart = path.Points[0];
         cold.PathExact = path.IsProvisional ? path.Exact - 1 : int.MaxValue;
+        if (adoptRoad)
+        {
+            if (Walks(n.Task) && path.RoadWaypoints is not null)
+            {
+                cold.RoadRoute = path.RoadWaypoints;
+                cold.RoadIndex = path.RoadStartIndex;
+                cold.RoadStopCursors = path.RoadStopCursors;
+                cold.RoadGoal = n.Goal;
+                cold.RoadExitChecked = path.RoadExitChecked;
+            }
+            else
+            {
+                ClearRoad(cold);
+            }
+        }
+        else if (HasRoadRoute(n, cold))
+        {
+            FreezeRoadProgress(in n, cold);
+        }
+        else
+        {
+            ClearRoad(cold);
+        }
         if (path.Exact > 1) cold.ProvisionalBlocked = 0;
 
         n.PathCursor = Join(walk, n.Position, path.Points[0], cold.Path);
@@ -1177,25 +1312,30 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         cold.ProvisionalRepathTick = world.Tick + (long)MathF.Ceiling(ProvisionalRepathSeconds / world.TickSeconds);
 
-        // Blocked: the whole way again from where it stands; on the provisional part, a splice of the stretch ahead (MovementSystem.Splice.cs).
-        if (now)
+        // Blocked or on a committed road route: ask for a road continuation (or full search when off-road); on a non-road provisional part, splice
+        // the stretch ahead (MovementSystem.Splice.cs).
+        if (now || HasRoadRoute(n, cold))
         {
             cold.SplicePath = null;
             n.Flags |= (ushort)MoveFlags.NeedPath;
         }
-        else AskSplice(ref n, cold);
+        else
+        {
+            AskSplice(ref n, cold);
+        }
     }
 
     /// <summary>
     /// Whether the way from <paramref name="at"/> along <paramref name="path"/> from <paramref name="cursor"/> on enters one of
     /// <paramref name="zones"/>.
     /// </summary>
-    static bool Crosses(Vector3 at, Vector3[] path, int cursor, IReadOnlySet<ZoneCoordinate> zones)
+    static bool Crosses(Vector3 at, Vector3[] path, int cursor, IReadOnlySet<ZoneCoordinate> zones, int limit = int.MaxValue)
     {
         var a = new Vector2(at.X, at.Z);
         if (zones.Contains(WorldLayout.ZoneOf(a.X, a.Y))) return true;
 
-        for (int i = cursor; i < path.Length; i++)
+        int end = Math.Min(path.Length, limit);
+        for (int i = cursor; i < end; i++)
         {
             var b = new Vector2(path[i].X, path[i].Z);
             float length = Vector2.Distance(a, b);
@@ -1298,6 +1438,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         cold.OperateWalkSent = false;
         n.TaskTime = FailedPathWait;
         cold.PathFailed = true;
+        ClearRoad(cold);
         return true;
     }
 
@@ -1320,6 +1461,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     static void EndWalk(CharacterCold cold, WalkEnd how)
     {
         cold.WalkEnd = how;
+        ClearRoad(cold);
         if (cold.Ai is { } mind) mind.Replan = true;
     }
 
@@ -2424,9 +2566,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
             else
             {
-                reached = near && (dist <= CornerReachOf(p, climbs, s.Dt) || Cuts(walk, p.Position, next, climbs, pass))
-                    || CarriedPast(walk, p, to, dist, next, climbs, pass)
-                    || AtFeet(p.Position, next);
+                reached = CornerPassed(walk, p, n, cold, to, dist, near, climbs, pass, s.Dt);
             }
 
             if (reached)
@@ -2464,6 +2604,23 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
         if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+    }
+
+    /// <summary>
+    /// Whether a walker has passed the corner it heads for (a path point but the last), <paramref name="dist"/> away along
+    /// <paramref name="to"/>: <paramref name="near"/> it and touching it or able to cut to the next point (<see cref="Cuts"/>), carried past it
+    /// (<see cref="CarriedPast"/>), with the next point at its feet (<see cref="AtFeet"/>), or past it on open ground (<see cref="PastOnGround"/>).
+    /// </summary>
+    static bool CornerPassed(IWalkability walk, in CharacterHot p, in CharacterHot n, CharacterCold cold, Vector2 to, float dist, bool near,
+        bool climbs, float pass, float dt)
+    {
+        var corner = cold.Path[n.PathCursor];
+        var next = cold.Path[n.PathCursor + 1];
+
+        return near && (dist <= CornerReachOf(p, climbs, dt) || Cuts(walk, p.Position, next, climbs, pass))
+            || CarriedPast(walk, p, to, dist, next, climbs, pass)
+            || AtFeet(p.Position, next)
+            || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist);
     }
 
     /// <summary>
@@ -2883,7 +3040,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if ((n.Flags & (ushort)MoveFlags.HasPath) == 0 || n.PathCursor >= cold.Path.Length || n.PathCursor >= cold.PathExact) return null;
 
         var to = cold.Path[n.PathCursor];
-        var start = n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+        var start = LegStart(n, cold);
         var leg = new Vector2(to.X - start.X, to.Z - start.Z);
         float length = leg.Length();
         if (length < 1e-3f) return to;
@@ -3137,7 +3294,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static bool LeavesStranding(IWalkability walk, in CharacterHot n, CharacterCold cold, Vector3 from, float x, float z)
     {
-        if (n.PathCursor != 0 || cold.Path.Length == 0 || MathF.Abs(from.Y - walk.TerrainHeight(from.X, from.Z)) > OnTerrainSlack) return false;
+        if (n.PathCursor != 0 || cold.Path.Length == 0 || !OnTerrain(walk, from)) return false;
 
         var first = cold.Path[0];
         float leg = Vector2.Distance(new Vector2(cold.PathStart.X, cold.PathStart.Z), new Vector2(first.X, first.Z));
@@ -3159,13 +3316,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>, not on a building's floor) where it is
+    /// Whether <paramref name="at"/> is on the terrain itself (<see cref="OnTerrain"/>) where it is
     /// steeper than the navmesh's terrain slope limit (<see cref="Navigation.ZoneGeometryGatherer.TerrainSlopeDegrees"/>), measured
     /// <see cref="SlopeProbe"/> to each side.
     /// </summary>
     static bool OnSteepTerrain(IWalkability walk, Vector3 at)
     {
-        if (MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) > OnTerrainSlack) return false;
+        if (!OnTerrain(walk, at)) return false;
 
         float dx = walk.TerrainHeight(at.X + SlopeProbe, at.Z) - walk.TerrainHeight(at.X - SlopeProbe, at.Z);
         float dz = walk.TerrainHeight(at.X, at.Z + SlopeProbe) - walk.TerrainHeight(at.X, at.Z - SlopeProbe);
@@ -3227,6 +3384,40 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var ahead = new Vector2(next.X - p.Position.X, next.Z - p.Position.Z);
         return ahead.X * p.Velocity.X + ahead.Y * p.Velocity.Z > 0 && Cuts(walk, p.Position, next, climbs, pass);
     }
+
+    /// <summary>
+    /// Whether a walker at <paramref name="at"/> on open ground stands past the corner it heads for, <paramref name="dist"/> away: within
+    /// <see cref="ArriveRadius"/> of it and beyond the line through it square to the path's mean heading there (of the leg from
+    /// <paramref name="before"/> and the leg on to <paramref name="next"/>). The original's agent passes a corner once its X/Z position has
+    /// crossed the portal's line, at no radius and with no cut test (<c>FUN_140144330</c>, <b>Verified</b>, docs/game/pathfinding.md). Meitou's
+    /// path keeps no portals, so that line stands in for the portal's (engine choice), and only where the walker, the corner and the next point
+    /// are all on the terrain (<see cref="OnTerrain"/>): one layer lies there, so one past the line is through the portal, which one beside a
+    /// stair's foot is not (#1671). Without it a corner whose cut is refused (<see cref="Cuts"/>) is passed only by touching it
+    /// (<see cref="CornerReachOf"/>), which walkers held apart by their footprints cannot all do: two or three circled it for good (#3008).
+    /// </summary>
+    static bool PastOnGround(IWalkability walk, Vector3 at, Vector3 before, Vector3 corner, Vector3 next, float dist)
+    {
+        if (dist > ArriveRadius || !OnTerrain(walk, at) || !OnTerrain(walk, corner) || !OnTerrain(walk, next)) return false;
+
+        var into = new Vector2(corner.X - before.X, corner.Z - before.Z);
+        var onward = new Vector2(next.X - corner.X, next.Z - corner.Z);
+        if (into.LengthSquared() < 1e-6f || onward.LengthSquared() < 1e-6f) return false;
+
+        var heading = Vector2.Normalize(into) + Vector2.Normalize(onward);
+        return Vector2.Dot(new Vector2(at.X - corner.X, at.Z - corner.Z), heading) > 0;
+    }
+
+    /// <summary>
+    /// Where the leg to the walker's next path point starts: the point before it, or where the path was asked from
+    /// (<see cref="CharacterCold.PathStart"/>).
+    /// </summary>
+    static Vector3 LegStart(in CharacterHot n, CharacterCold cold) => n.PathCursor > 0 ? cold.Path[n.PathCursor - 1] : cold.PathStart;
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is on the terrain itself (within <see cref="OnTerrainSlack"/>), not on a building's floor, a stair or a
+    /// walkway.
+    /// </summary>
+    static bool OnTerrain(IWalkability walk, Vector3 at) => MathF.Abs(at.Y - walk.TerrainHeight(at.X, at.Z)) <= OnTerrainSlack;
 
     /// <summary>
     /// Whether a walker at <paramref name="from"/> may cut a corner toward <paramref name="next"/> (<see cref="CanCut"/>): tested for twice its

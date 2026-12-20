@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Meitou.Audio;
 using Silk.NET.OpenAL;
 
 namespace Meitou.Game.Audio;
@@ -142,6 +143,7 @@ public sealed unsafe class AudioCapture : IDisposable
         error = null;
         try
         {
+            OpenAlBackend.Preload();
             var alc = ALContext.GetApi(soft: true);
             var openDevice = (delegate* unmanaged[Cdecl]<byte*, uint, int, int, Device*>)alc.GetProcAddress(null, "alcCaptureOpenDevice");
             var closeDevice = (delegate* unmanaged[Cdecl]<Device*, byte>)alc.GetProcAddress(null, "alcCaptureCloseDevice");

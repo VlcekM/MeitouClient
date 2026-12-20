@@ -218,12 +218,13 @@ sealed class StealthView(PlayerInterface player)
 
     /// <summary>
     /// Whether <paramref name="c"/>'s overhead name text is shown (with any extension override in <paramref name="over"/>); shared by
-    /// <see cref="AddNameTags"/> and <see cref="TagClearance"/> so tags and speech bubbles never drift.
+    /// <see cref="AddNameTags"/> and <see cref="TagClearance"/> so tags and speech bubbles never drift. Another clan's character has none while
+    /// one of its players hides their name (<see cref="NameHidden"/>), as its character name would give them away.
     /// </summary>
     bool ResolveTag(CharacterSnapshot c, Vector3 feet, bool own, out UiNameTagOverride? over)
     {
         bool speaking = player.Voice.IsCharacterSpeaking(c.Id);
-        bool defaultVisible = c.IsPlayer && c.Name.Length > 0
+        bool defaultVisible = c.IsPlayer && c.Name.Length > 0 && (own || !NameHidden(c.Faction))
             && (speaking || (player.ShowNames && (own || player.Viewer.Mode == PlayerMode.FreeClans && player.PlayerTagRange > 0 && OthersTagShown(feet))));
         if (!player.HasModNameTags)
         {
@@ -420,6 +421,19 @@ sealed class StealthView(PlayerInterface player)
         }
 
         return (names is null ? "" : string.Join(", ", names), names?.Count ?? 0, connected);
+    }
+
+    /// <summary>
+    /// Whether a player of <paramref name="faction"/> hides their name (the admin cheat <see cref="Simulation.Factions.SeatListing.HideName"/>).
+    /// </summary>
+    bool NameHidden(int faction)
+    {
+        foreach (var seat in player.Session.CurrentSnapshot.Players)
+        {
+            if (seat.Seat != 0 && seat.Faction == faction && seat.HideName) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

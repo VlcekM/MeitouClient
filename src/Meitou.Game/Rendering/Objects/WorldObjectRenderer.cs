@@ -1690,17 +1690,28 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// picks only drawn ones, #1750), else an object of its own drawn while it is closed (<see cref="DrawnFurnitureAt"/>: a bed on its roof, #1376).
     /// Null when none is in the way.
     /// </summary>
-    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn)
+    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn) =>
+        ClosedBuildingHit(origin, direction, maxDistance, drawn, false);
+
+    /// <summary>
+    /// <see cref="ClosedBuildingHit(Vector3, Vector3, float, bool)"/>, where with <paramref name="ownInside"/> a building that holds the target at
+    /// <paramref name="maxDistance"/> does not hide it: the player's site inside a closed house, as the original takes what stands inside a
+    /// whole-shown interior of the player's though it is not visible (docs/game/ui-input.md "Building picking and selection", #3042).
+    /// </summary>
+    public float? ClosedBuildingHit(Vector3 origin, Vector3 direction, float maxDistance, bool drawn, bool ownInside)
     {
         if (HiddenSurfaceBuilding is not null) return null;
+
+        var at = origin + direction * maxDistance;
         float? best = null;
         foreach (var zone in _streamer.AllZones)
         {
             foreach (var room in zone.Interiors)
             {
                 if (InteriorView.ContainsKey(room.PlacementId) || RoomCutAway(room)) continue;
+                if (ownInside && room.Contains(at)) continue;
                 if (room.MaskHit(origin, direction, best ?? maxDistance) is not { } t) continue;
-                if (room.InTheOpen(origin, direction, maxDistance) && (drawn || DrawnFurnitureAt(room, origin + direction * maxDistance))) continue;
+                if (room.InTheOpen(origin, direction, maxDistance) && (drawn || DrawnFurnitureAt(room, at))) continue;
 
                 best = t;
             }

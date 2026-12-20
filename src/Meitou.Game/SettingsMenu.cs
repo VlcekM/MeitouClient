@@ -641,6 +641,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? IndoorShotsChanged { get; set; }
 
     /// <summary>
+    /// Applies the gate shots option (<see cref="UserConfig.FixGateShots"/>) to the running combat system.
+    /// </summary>
+    public Action<bool>? GateShotsChanged { get; set; }
+
+    /// <summary>
     /// Applies the animal moves fix (<see cref="UserConfig.FixAnimalMoves"/>) to the running combat system.
     /// </summary>
     public Action<bool>? AnimalMovesChanged { get; set; }
@@ -867,7 +872,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (label is "Time of day" or "Time speed") return "Advanced";
         if (label is "VSync" or "Full screen" or MetalUseUpscalingSlider or MetalPresetSlider or MetalRenderScaleSlider or MetalRenderResolutionSlider
                 or MetalRetinaResolutionSlider or MetalUiResolutionSlider
-            || WorldFrame.UpscalerSliders.Contains(label) || label is WorldFrame.DlssPresetSlider or WorldFrame.SmaaQualitySlider
+            || WorldFrame.UpscalerSliders.Contains(label)
+            || label is WorldFrame.DlssPresetSlider or WorldFrame.FsrVersionSlider or WorldFrame.SmaaQualitySlider
             || label == WorldFrame.FilteringSlider
             || label is WorldFrame.TextureQualitySlider or WorldFrame.CharacterTextureQualitySlider
                 or WorldFrame.TerrainTextureQualitySlider or WorldFrame.ObjectTextureQualitySlider) return "Display";
@@ -1036,8 +1042,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 && d.Min > 0, Reversed = d.Reversed, Text = d.Text, Scale = d.Scale };
         }
 
-        // An on / off setting in the catalogue (full screen, VSync; colour grading's two choices) is a switch, whatever the panel's slider.
-        if (d is { Kind: global::Meitou.Settings.SettingKind.Toggle } or { Labels.Length: 2 })
+        // An on / off setting in the catalogue (full screen, VSync; colour grading's Off / On) is a switch, whatever the panel's slider; two
+        // other named values (the wave resolution's 128 and 256) are a choice like any named values.
+        if (d is { Kind: global::Meitou.Settings.SettingKind.Toggle } or { Labels: ["Off", "On"] })
         {
             return new(d?.Name ?? Label(key), SettingHints.SliderHint(slider),
                 Toggle: new(key, () => slider.Get() >= 0.5f, v => slider.Set(v ? 1 : 0)), Raw: CatalogueKey(key));
@@ -1112,7 +1119,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.ShaftQualitySlider => SwitchOn("Light shafts"),
             WorldFrame.PlanetshineStrengthSlider => SwitchOn("Planetshine"),
             _ when WorldFrame.HighCloudSliders.Contains(label) => SwitchOn("High Altitude Clouds"),
-            WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider => SwitchOn("Water"),
+            WorldFrame.WaterClaritySlider or WorldFrame.FarWaterClaritySlider or WorldFrame.WaterClearDistanceSlider or WorldFrame.WaveScaleSlider
+                or WorldFrame.WaterGridSlider or WorldFrame.WaterOceanSlider => SwitchOn("Water"),
             WorldFrame.LandmarkDistanceSlider => SwitchOn("Draw distances"),
             WorldFrame.FoliageLodSlider => SwitchOn("Foliage levels"),
             WorldFrame.LargeFoliageRangeSlider or WorldFrame.MediumFoliageRangeSlider
@@ -1531,8 +1539,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             : v.ToString("0", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// False for a row the catalogue shows only while another setting is at a value (<c>ShownWhen</c>: the DLSS preset, SMAA's quality, the
-    /// upscalers' render scale and sharpness) and that one is not.
+    /// False for a row the catalogue shows only while another setting is at a value (<c>ShownWhen</c>: the DLSS preset, the FSR version, SMAA's
+    /// quality, the upscalers' render scale and sharpness) and that one is not.
     /// </summary>
     bool ShownNow(Entry entry) => entry.Raw is not { } key || (DisplayRowShown?.Invoke(key) ?? true)
         && (LauncherSchema.Find(key)?.ShownWhen is not { } when || when.Holds(SliderValue));
@@ -2165,13 +2173,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         PunchReachChanged?.Invoke(true);
         Config.FixIndoorShots = true;
         IndoorShotsChanged?.Invoke(true);
+        Config.FixGateShots = false;
+        GateShotsChanged?.Invoke(false);
         Config.FixAnimalMoves = true;
         AnimalMovesChanged?.Invoke(true);
         Config.FixArmOutKick = true;
         ArmOutKickChanged?.Invoke(true);
         Config.FixTurretAssault = true;
         TurretAssaultChanged?.Invoke(true);
-        Config.FixHeadTurnBack = false;
+        Config.FixHeadTurnBack = true;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;

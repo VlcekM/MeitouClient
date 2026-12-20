@@ -62,13 +62,16 @@ static class ModParityPrompt
     /// </summary>
     static void Show(PlayerInterface player, ModParityRefusal refusal)
     {
+        bool core = refusal.Differences.Any(d => d.IsCore);
+        string title = core ? Loc.Tr("Kenshi game files differ").ToUpperInvariant() : ModParityText.Title;
         string body = ModParityText.Body(refusal);
+
         bool fetches = refusal.Plan.Downloads.Count > 0;
         string button = fetches ? ModParityText.SyncButton : ModParityText.SwitchButton;
-        if (!refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList()))
-            player.MessageBox(ModParityText.Title, body, large: true);
+        if (core || !refusal.Plan.CanJoinByPlan || (!fetches && OnSessionList()))
+            player.MessageBox(title, body, large: true);
         else
-            player.Confirm(ModParityText.Title, body, () => Apply(player, refusal), button, large: true);
+            player.Confirm(title, body, () => Apply(player, refusal), button, large: true);
     }
 
     /// <summary>

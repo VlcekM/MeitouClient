@@ -996,14 +996,15 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, floating status icons (cross, zzz),
-    /// and pulsing under-attack name. Returns interaction results for selection, camera focus, and context menu.
+    /// Draws a live squad portrait tile with hover lift, selection scale/bar, combat/hurt crimson glow, hit flash, the original's being-eaten
+    /// overlay, floating status icons (cross, zzz), and pulsing under-attack name. Returns interaction results for selection, camera focus, and
+    /// context menu.
     /// </summary>
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
         ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
         string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
         string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false, bool isUnderAttack = false, float hitFlash = 0f,
-        bool isUnconscious = false, bool needsHealing = false)
+        bool isUnconscious = false, bool needsHealing = false, bool isEaten = false)
     {
         var (hovered, _, clicked, dbl, right) = Input.Interact(id, tileR, tooltip, focusable: true);
         float hoverT = Motion.Approach(id, hovered ? 1f : 0f, KitMotion.HoverTau);
@@ -1119,6 +1120,8 @@ internal sealed class KitCanvas
             Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, rimWidth);
         }
 
+        if (isEaten) DrawPortraitEaten(frameR);
+
         // Compact floating status icons in the top-right corner of the portrait (zzz, red cross)
         DrawPortraitStatusIcons(frameR, isUnconscious, needsHealing);
 
@@ -1154,6 +1157,18 @@ internal sealed class KitCanvas
         Renderer.DrawText(fitted, startX, capY, fontPx, nameCol);
         FocusRingIfFocused(id, frameR, rad);
         return (clicked, dbl, right);
+    }
+
+    /// <summary>
+    /// Draws the original's being-eaten overlay (<c>Kenshi_PortraitImage</c> <c>FrontOverlay</c> <c>Eaten</c>) over the portrait, unfaded, as
+    /// the squad bar's front image (docs/game/ui-screens.md "Portrait cells", flag 0x40).
+    /// </summary>
+    void DrawPortraitEaten(UiRect frameR)
+    {
+        var atlas = Renderer.Atlas;
+        if (!atlas.HasAtlas || !atlas.PortraitEaten.Valid) return;
+
+        Renderer.Sprite(atlas.PortraitEaten, frameR, Vector4.One);
     }
 
     /// <summary>

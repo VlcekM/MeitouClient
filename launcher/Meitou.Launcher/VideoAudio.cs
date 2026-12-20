@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meitou.Audio;
 
 namespace Meitou.Launcher;
 
@@ -108,6 +109,7 @@ sealed partial class VideoAudio : IDisposable
         IntPtr device = 0, context = 0;
         try
         {
+            OpenAlBackend.Preload();
             device = AlcOpenDevice(null);
             if (device == 0) return null;
             context = alcCreateContext(device, 0);

@@ -2499,7 +2499,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// record of the same type stand in for a non-ITEM material). With <paramref name="beyondCarried"/> (<see cref="FetchOnward"/>), a material the
     /// builder already carries all the site owes of is passed over, and the ranges are measured from the site, so a chain of stops stays near it.
     /// </summary>
-    MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false)
+    MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false,
+        Dictionary<string, MaterialSource?>? sources = null)
     {
         var at = beyondCarried ? site.Position : world.Characters.Next[slot].Position;
 
@@ -2511,13 +2512,29 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             if (material.Required <= material.Delivered) continue;
             string want = material.Item;
             if (beyondCarried && cold.Inventory is { } inv && Short(site, inv, want) <= 0) continue;
-            if (LooseSource.Nearest(world, data, cold, at, want) is { } loose) return new MaterialSource(null, loose.Id, want);
 
-            if ((MaterialStore(world, cold, at, want, inTown) ?? MaterialMachine(world, cold, at, want, inTown)) is { } from)
-                return new MaterialSource(from, null, want);
+            if (sources is null || !sources.TryGetValue(want, out var source))
+            {
+                source = FindMaterial(world, data, cold, at, want, inTown);
+                sources?.Add(want, source);
+            }
+
+            if (source is not null) return source;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The first source for one record at a fixed search origin, independent of which site needs it.
+    /// </summary>
+    static MaterialSource? FindMaterial(World world, PopulationData? data, CharacterCold cold, Vector3 at, string want, Func<Vector3, bool>? inTown)
+    {
+        if (LooseSource.Nearest(world, data, cold, at, want) is { } loose) return new MaterialSource(null, loose.Id, want);
+
+        var from = MaterialStore(world, cold, at, want, inTown) ?? MaterialMachine(world, cold, at, want, inTown);
+
+        return from is null ? null : new MaterialSource(from, null, want);
     }
 
     /// <summary>
@@ -3075,6 +3092,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         EngineerTarget? best = null;
         float bestScore = 0;
 
+        // All sites in this pick search from the same builder position. Cache misses too, but never across picks: stock can change before StartPick.
+        Dictionary<string, MaterialSource?>? sources = null;
+
         // By index: Source registers the builder's town on first use (FixtureRegistry.TownCandidates), which adds its properties' construction
         // sites to the registry mid-loop (a first tick after a load); they are appended and get looked at too.
         for (int i = 0; i < reg.All.Count; i++)
@@ -3082,7 +3102,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             var site = reg.All[i];
             if (site.Owner != owner) continue;
 
-            if (site.NeedsWork && EngineerCandidate(world, cold, site)) WeighSite(world, slot, cold, site, ref best, ref bestScore);
+            if (site.NeedsWork && EngineerCandidate(world, cold, site))
+            {
+                WeighSite(world, slot, cold, site, ref sources, ref best, ref bestScore);
+            }
+
             WeighDoors(world, slot, cold, site.Id, ref best, ref bestScore);
         }
 
@@ -3106,9 +3130,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// Weighs a site that needs work; a stalled one counts only when the character carries its material or a source has it.
     /// </summary>
-    void WeighSite(World world, int slot, CharacterCold cold, BuildSite site, ref EngineerTarget? best, ref float bestScore)
+    void WeighSite(World world, int slot, CharacterCold cold, BuildSite site, ref Dictionary<string, MaterialSource?>? sources,
+        ref EngineerTarget? best, ref float bestScore)
     {
-        if (Stalled(world, site) && !Carries(cold, site) && Source(world, slot, cold, site) is null) return;
+        if (Stalled(world, site) && !Carries(cold, site))
+        {
+            sources ??= new(StringComparer.Ordinal);
+            if (Source(world, slot, cold, site, sources: sources) is null) return;
+        }
 
         Weigh(world, slot, new EngineerTarget(site.Id, site.Position, site), ref best, ref bestScore);
     }

@@ -490,7 +490,8 @@ sealed class DevConsoleHost(GameHost host)
         Add("clearcorpses", "clearcorpses [radius]", "remove dead non-player corpses (not carried or held) and severed limbs on the ground; "
             + "with a radius in metres, only around the camera target", ConsoleClearCorpses);
 
-        Add("hidename", "hidename [on|off]", "hide or show your admin player name on overhead nametags and co-selector labels",
+        Add("hidename", "hidename [on|off]", "hide or show your admin player name on overhead nametags and co-selector labels, "
+            + "and your clan's name tags to other players",
             (args, con) =>
             {
                 if (Need(args, 0, 1, Self("hidename")))

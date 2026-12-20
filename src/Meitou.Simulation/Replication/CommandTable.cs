@@ -251,6 +251,10 @@ public static class CommandTable
         new(145, typeof(Scripting.ScriptGiveItems), CommandAccess.Server),
         new(146, typeof(Scripting.ScriptRemoveItems), CommandAccess.Server),
         new(147, typeof(Scripting.ScriptSetBlood), CommandAccess.Server),
+        new(276, typeof(Scripting.ScriptSetAppearance), CommandAccess.Server),
+        new(277, typeof(Scripting.ScriptSetRace), CommandAccess.Server),
+        new(278, typeof(Scripting.ScriptSetStat), CommandAccess.Server),
+        new(279, typeof(Scripting.ScriptSetPartHealth), CommandAccess.Server),
 
         // The code-mod API (no interface sends them)
         new(148, typeof(Ai.SetSquadAutonomy), CommandAccess.Mod),
@@ -369,6 +373,10 @@ public static class CommandTable
         new(266, typeof(Factions.WarOfferPeaceCommand), CommandAccess.Seat),
         new(267, typeof(Factions.WarRespondPeaceCommand), CommandAccess.Seat),
         new(271, typeof(Factions.CoalitionWithdrawInviteCommand), CommandAccess.Seat),
+        new(272, typeof(Factions.TransferOwnershipCommand), CommandAccess.Seat),
+        new(273, typeof(Factions.ClanKickCommand), CommandAccess.Seat),
+        new(274, typeof(Factions.ClanWithdrawInviteCommand), CommandAccess.Seat),
+        new(275, typeof(Combat.SparCommand), CommandAccess.Seat),
     ];
 
     /// <summary>

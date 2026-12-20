@@ -66,6 +66,7 @@ public sealed class ReplicaSession : ClientSession
         Simulation = new SimulationClock();
         Clock = _frame.Current.Clock.ToGameClock();
         TakeClock(_frame.Current.Clock);
+        _visualClock.Reset(_frame.Epoch, _frame.Previous, _frame.Current, _alpha, Clock.GameSeconds);
     }
 
     /// <summary>
@@ -125,6 +126,11 @@ public sealed class ReplicaSession : ClientSession
     /// Which tick of the server's the picture shows (<see cref="ReplicaTimeline"/>).
     /// </summary>
     readonly ReplicaTimeline _timeline = new();
+
+    /// <summary>
+    /// Display-rate visual game clock decoupled from the server's send cadence (<see cref="ReplicaVisualClock"/>).
+    /// </summary>
+    readonly ReplicaVisualClock _visualClock = new();
 
     /// <summary>
     /// The sequence number of the last frame given to <see cref="_timeline"/>, of the last one taken as the shown frame, and of the newest frame
@@ -375,6 +381,15 @@ public sealed class ReplicaSession : ClientSession
     public override float SimulationAlpha => _alpha;
 
     /// <inheritdoc/>
+    public override double ShownGameSeconds => _visualClock.GameSeconds;
+
+    /// <inheritdoc/>
+    public override double ShownTotalHours => _visualClock.TotalHours;
+
+    /// <inheritdoc/>
+    public override double ShownTickPosition => _visualClock.Tick;
+
+    /// <inheritdoc/>
     public override long Epoch => _frame.Epoch;
 
     /// <summary>
@@ -409,6 +424,9 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     long _ragdollEpoch;
 
+    /// <inheritdoc/>
+    internal override bool AdvanceSimulationBeforeTicks => true;
+
     /// <summary>
     /// Takes the frames the receive thread applied, shows the tick the timeline says (<see cref="ReplicaTimeline"/>: a little behind the newest) and
     /// places the picture between the last two frames of it, lets go of the commands the server has shown, and sends the seat's interest. Returns 1
@@ -438,6 +456,8 @@ public sealed class ReplicaSession : ClientSession
         var newest = _connection.Latest is { } cur && cur.Epoch == _frame.Epoch ? cur : _frame;
         if (_inventoryEcho.Settle(Math.Max(newest.Tick, _frame.Tick), newest.Current.HeldSerial, _connection.Pings, WaitSeconds)) _shown = null;
         _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Previous, _frame.Current, _alpha);
+        _visualClock.Advance(realSeconds, _frame.Epoch, Simulation.IsPaused, Simulation.Speed, _frame.Previous, _frame.Current, _alpha,
+            Clock.GameSeconds);
         SettleVote(CurrentSnapshot);
 
         SendInterest();

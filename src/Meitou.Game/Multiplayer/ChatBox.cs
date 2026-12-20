@@ -242,14 +242,16 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Starts typing when <paramref name="key"/> is the open chat key and nothing before the chat in the interface took it (asked after the windows'
-    /// own keys: Enter still presses a window's button). True when taken.
+    /// Starts typing when <paramref name="binding"/> (a key or a mouse button) is the open chat key and nothing before the chat in the interface took
+    /// it (asked after the windows' own keys: Enter still presses a window's button). True when taken.
     /// </summary>
-    public bool Open(EngineKey key)
+    public bool Open(Binding binding)
     {
-        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, key)) return false;
+        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, binding)) return false;
 
-        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, key != EngineKey.Enter, null);
+        // A printable key's character follows its key-down and is dropped; Enter and a mouse button send none.
+        bool swallow = !binding.IsMouse && binding.Key != EngineKey.Enter;
+        (Typing, _scroll, _scrollLimit, _swallowChar, _high) = (true, 0, null, swallow, null);
         return true;
     }
 

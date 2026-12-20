@@ -76,6 +76,11 @@ static class BodyHash
             h.Add(p.Wear);
             h.Add(p.HitMult);
             h.Add((int)p.Limb);
+            if (p.ScriptBaseHp is { } scriptBase)
+            {
+                h.Add(0x53424850);
+                h.Add(scriptBase);
+            }
         }
         h.Add(medical.Blood);
         h.Add(medical.Bleeding);

@@ -1154,7 +1154,7 @@ sealed class AgentOrders(PlayerInterface player)
             var shot = player.Session.CurrentSnapshot;
             var floor = BuildMode.FloorUnder(shot, position);
             rotation = BuildMode.FloorTurn(shot, position, yawDegrees * MathF.PI / 180) ?? rotation;
-            return new PlacementQuery(data, position, rotation, yawDegrees * MathF.PI / 180, 0, host.Parts(data.Id), [], shot.Characters,
+            return new PlacementQuery(data, position, rotation, yawDegrees * MathF.PI / 180, 0, host.PartsAt(data.Id, position), [], shot.Characters,
                 shot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement) { Surface = surface, Carrier = floor };
         }
 
@@ -1170,7 +1170,7 @@ sealed class AgentOrders(PlayerInterface player)
         rotation = tilt * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         position = new Vector3(x, player.Ground(x, z), z);
         var snapshot = player.Session.CurrentSnapshot;
-        var query = new PlacementQuery(data, position, rotation, yaw, 0, host.Parts(data.Id), [], snapshot.Characters, snapshot.Buildings,
+        var query = new PlacementQuery(data, position, rotation, yaw, 0, host.PartsAt(data.Id, position), [], snapshot.Characters, snapshot.Buildings,
             host.Towns(), host.PlayerFactionId(), host.Placement);
         if (PlacementCheck.Settle(query) is { } settled)
         {

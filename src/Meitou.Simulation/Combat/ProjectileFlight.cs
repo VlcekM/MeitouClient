@@ -315,8 +315,7 @@ sealed class ProjectileFlight
         {
             // The ground, a building, a map feature or foliage first along the step (the flight mask 0x87fde47; collision still being read is not
             // there yet), then the nearest body before it.
-            float ground = SolidHits.Hit(world.Walkability, combat.Buildings, p.Position, seg, RangedTuning.FlightTerrainStep, out bool building,
-                foliage: true);
+            float ground = combat.ShotHit(world, p.Position, seg, RangedTuning.FlightTerrainStep, out bool building, out _, foliage: true);
             int v = FirstBody(world, p, seg, step, after, ground, out float best);
             if (v >= 0)
             {

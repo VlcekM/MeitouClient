@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "Добавить ночное свечение неба в дымку."
 
-msgid "Add animated waves and shoreline surf."
-msgstr "Добавить анимированные волны и прибой у берега."
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "Добавить анимированные волны и прибой у берега. Интеграция WaveWorks от deseven."
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "Добавить контактное затенение вокруг близких поверхностей и в складках."
@@ -875,6 +875,9 @@ msgstr "Переключить профилировщик GPU, CPU или скр
 
 msgid "DLSS preset"
 msgstr "Пресет DLSS"
+
+msgid "FSR version"
+msgstr "Версия FSR"
 
 msgid "Damage floaters"
 msgstr "Всплывающие цифры урона"
@@ -3183,8 +3186,8 @@ msgstr "Симуляция"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "Размер отрядов, создаваемых с этого момента: горожане, бродячие отряды и набеги (в игре: 1). Влияет на производительность."
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "Размер симуляции волн: меньше — дешевле и грубее."
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "Детализация симуляции волн: 128 — дешевле и грубее, 256 — тоньше."
 
 msgid "Skin"
 msgstr "Кожа"
@@ -3437,6 +3440,9 @@ msgstr "Эта клавиша зарезервирована. Выберите �
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "Модель DLSS. «По умолчанию» выбирает по масштабу рендера; L и M дают меньше шлейфов, чем K, и дороже."
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "Какой FSR используется. «Авто» выбирает FSR 4 на видеокартах AMD, которые его поддерживают, иначе FSR 3.1."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Кнопка ОТЗЫВ справа вверху во время игры. Если выключить, она всё равно показывается на титульном экране и в меню Esc."
@@ -3949,8 +3955,14 @@ msgstr "Видимость сквозь воду (Meitou, в игре 4000)"
 msgid "Water wave resolution"
 msgstr "Разрешение волн воды"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "Разрешение волн воды (размер FFT)"
+msgid "Water wave scale multiplier"
+msgstr "Множитель масштаба волн"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "Множитель масштаба волн (Meitou)"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "Насколько неспокойно море: 0 — гладкая вода, 1 — как задаёт погода, 10 — шторм повсюду."
 
 msgid "Weak punch reach"
 msgstr "Дальность слабого удара"
@@ -6188,6 +6200,12 @@ msgstr "Стрельба в здания"
 #. machine-translated
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "Турели и арбалетчики не стреляют в того, кто находится в другом здании и кого они не видят; арбалетчик вместо этого подходит ближе. В игре стены многих зданий задерживают выстрелы только у самого пола, поэтому турели снаружи продолжают попадать сквозь стены в тех, кто внутри."
+
+msgid "Gates stop shots"
+msgstr "Ворота задерживают выстрелы"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "Закрытые ворота задерживают арбалетные болты и гарпуны турелей, поэтому арбалетчики и турели не стреляют сквозь них; арбалетчик вместо этого подходит ближе. В игре выстрелы проходят сквозь закрытые ворота."
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -11045,6 +11063,18 @@ msgstr "Возрождение боссов"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "Уникальный персонаж, мёртвый или пленённый столько игровых часов, создаётся заново (0: никогда)."
 
+msgid "Boss guards"
+msgstr "Охрана боссов"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "Охрана живого уникального персонажа у него дома увеличивается во столько раз (1: как в игре)."
+
+msgid "Boss guard respawn"
+msgstr "Возрождение охраны боссов"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "Охрана боссов, которой столько игровых часов меньше положенного, создаётся заново (0: никогда)."
+
 msgid "Nest respawn"
 msgstr "Возрождение гнёзд"
 
@@ -11183,6 +11213,15 @@ msgstr "Без лавок игроков"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "Отключает покупки с прилавков других игроков и их заказы."
 
+msgid "Hide gear for own clan only"
+msgstr "Скрывать снаряжение только для своего клана"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "Другие кланы всегда видят ваше снаряжение. Если обе настройки выключены, его видно в зонах PvP или при вражде."
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "Враждебные кланы видят это снаряжение. В зонах PvP его видят все остальные кланы."
+
 msgid "Hidden gear hides for all"
 msgstr "Скрытое снаряжение скрыто для всех"
 
@@ -11273,5 +11312,140 @@ msgstr "Игра {1}"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "Этот сервер работает на другой версии, чем у вас. Чтобы подключиться, выберите его версию на странице «Версии»."
 
+msgid "Join IP"
+msgstr "Войти по IP"
+
+msgid "Favorites"
+msgstr "Избранное"
+
+msgid "Favorite"
+msgstr "В избранное"
+
+msgid "Pin server"
+msgstr "Закрепить сервер"
+
+msgid "Unpin server"
+msgstr "Открепить сервер"
+
+msgid "Remove favorite"
+msgstr "Убрать из избранного"
+
+msgid "Last joined"
+msgstr "Последний вход"
+
+msgid "Just now"
+msgstr "Только что"
+
+msgid "{1}m ago"
+msgstr "{1} мин назад"
+
+msgid "{1}h ago"
+msgstr "{1} ч назад"
+
+msgid "{1}d ago"
+msgstr "{1} дн назад"
+
+msgid "{1}mo ago"
+msgstr "{1} мес назад"
+
+msgid "{1}y ago"
+msgstr "{1} г назад"
+
 msgid "Can't build a house on another building."
 msgstr "Нельзя строить дом на другом здании."
+
+msgid "Only the owner of your faction can invite players."
+msgstr "Приглашать игроков может только владелец вашей фракции."
+
+msgid "Only the owner of your faction can kick players."
+msgstr "Исключать игроков может только владелец вашей фракции."
+
+msgid "That player cannot be kicked from your faction."
+msgstr "Этого игрока нельзя исключить из вашей фракции."
+
+msgid "{1} was kicked from {2}."
+msgstr "{1} исключён из {2}."
+
+msgid "You were kicked from {1}."
+msgstr "Вас исключили из {1}."
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1} передал {2,num} объектов недвижимости."
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1} передал владение фракцией игроку {2}."
+
+msgid "---Accept invitation---"
+msgstr "---Принять приглашение---"
+
+msgid "Joining"
+msgstr "Вступление"
+
+msgid "Target capacity"
+msgstr "Лимит цели"
+
+msgid "Target squads"
+msgstr "Отряды цели"
+
+msgid "Confirm join"
+msgstr "Подтвердить вступление"
+
+msgid "Join this faction with the picked characters."
+msgstr "Вступить в эту фракцию с выбранными персонажами."
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "В целевой фракции нет мест; вы вступите без персонажей."
+
+msgid "Make owner"
+msgstr "Передать владение"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "Передать владение фракцией этому игроку; вы станете лидером."
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "Исключить этого игрока из фракции в собственный клан."
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "Вступить в эту фракцию и перенести всех персонажей, каты, недвижимость и исследования."
+
+msgid "Choose which characters to bring into this faction."
+msgstr "Выберите персонажей, которых заберёте в эту фракцию."
+
+msgid "Withdraw your pending invitation."
+msgstr "Отозвать отправленное приглашение."
+
+msgid "Bar recruit respawn"
+msgstr "Пополнение рекрутов в барах"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "Опустевшие обычные отряды рекрутов в барах живых городов пополняются через указанное число игровых часов (0: никогда)."
+
+msgid "Offer to spar"
+msgstr "Предложить спарринг"
+
+msgid "Spar until knockout"
+msgstr "Спарринг до нокаута"
+
+msgid "{1} vs. {2}"
+msgstr "{1} против {2}"
+
+msgid "Disable sparring"
+msgstr "Отключить спарринги"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "Отключить спарринги один на один между кланами."
+
+msgid "Kenshi game files differ"
+msgstr "Файлы Kenshi отличаются"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Основные файлы Kenshi отличаются от файлов на сервере. Проверьте целостность файлов игры в Steam или переустановите Kenshi."
+
+msgid "Importing the save: the players join the imported world."
+msgstr "Импорт сохранения: игроки подключаются к импортированному миру."
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "Создаёт новый мир для всех игроков, сохраняя все фракции игроков и выбранные данные. Несохранённый прогресс будет потерян."
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "Перемещает отряды всех фракций в точку сброса рядом с Хабом. Полезно, если отряды застряли или моды изменили ландшафт."

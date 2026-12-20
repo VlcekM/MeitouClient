@@ -603,7 +603,7 @@ sealed class GameMods(GameHost host)
 
         var glows = Mods.Glows;
         long epoch = host.Session?.Epoch ?? 0;
-        double now = host.Session?.Clock.GameSeconds ?? 0;
+        double now = host.Session?.ShownGameSeconds ?? 0;
         if (_glowsFor.Epoch != epoch)
         {
             _glowsFor = (epoch, now);
@@ -741,6 +741,7 @@ sealed class GameMods(GameHost host)
         {
             mods.Navigation.Nav ??= () => host.Nav;
             if (host.Session is WorldSession local) local.World.NavShapes = mods.Navigation;
+            host.Characters.Motions.Clear();
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }

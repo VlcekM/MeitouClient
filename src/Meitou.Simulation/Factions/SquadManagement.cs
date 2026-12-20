@@ -255,10 +255,10 @@ public static class SquadManagement
     /// The most characters the human faction <paramref name="faction"/> may hold (what <see cref="CappedHeads(World, PlayerFaction)"/> is held under):
     /// CONSTANTS <c>max faction size</c> (<paramref name="maxFactionSize"/>), or on a server (<see cref="WorldSettings.Server"/>) the server's cap
     /// (<see cref="ServerScaling.CharacterCap(PlayerMode, int)"/>: <see cref="ServerScaling.CoopMaxFactionSize"/> in Co-op, or
-    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human seat in Clans).
+    /// <see cref="ServerScaling.CharactersPerPlayer"/> per human member in Clans, offline bound members included).
     /// </summary>
     public static int HeadCap(World world, PlayerFaction faction, int maxFactionSize) =>
-        HeadCap(world.Settings.Server, world.Players.Mode, world.Players.HumanSeatsOf(faction), maxFactionSize);
+        HeadCap(world.Settings.Server, world.Players.Mode, world.Players.HumanMembersOf(faction), maxFactionSize);
 
     /// <summary>
     /// The head cap of a human faction played by <paramref name="humanSeats"/> human seats under <paramref name="server"/> and

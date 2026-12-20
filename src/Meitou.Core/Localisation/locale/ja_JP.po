@@ -266,8 +266,8 @@ msgstr ""
 msgid "Add airglow to the night haze."
 msgstr "夜のもやに大気光を加えます。"
 
-msgid "Add animated waves and shoreline surf."
-msgstr "アニメーションする波と海岸の打ち寄せる波を加えます。"
+msgid "Add animated waves and shoreline surf. WaveWorks integration by deseven."
+msgstr "アニメーションする波と海岸の打ち寄せる波を加えます。WaveWorks統合：deseven。"
 
 msgid "Add contact shading around nearby surfaces and creases."
 msgstr "近くの面やくぼみの周りに接触陰影を加えます。"
@@ -875,6 +875,9 @@ msgstr "GPU、CPU、非表示のプロファイラー表示を切り替えます
 
 msgid "DLSS preset"
 msgstr "DLSS プリセット"
+
+msgid "FSR version"
+msgstr "FSR のバージョン"
 
 msgid "Damage floaters"
 msgstr "ダメージ表示"
@@ -3183,8 +3186,8 @@ msgstr "シミュレーション"
 msgid "Size of the squads made from now on: townspeople, roaming squads and raids (the game: 1). Affects performance."
 msgstr "今後作られる部隊の規模：町の住人、放浪部隊、襲撃（ゲーム：1）。パフォーマンスに影響します。"
 
-msgid "Size of the wave simulation: smaller is cheaper and coarser."
-msgstr "波のシミュレーションのサイズ：小さいほど軽く、粗くなります。"
+msgid "Detail of the wave simulation: 128 is cheaper and coarser, 256 finer."
+msgstr "波のシミュレーションの細かさ：128は軽く粗く、256は細かくなります。"
 
 msgid "Skin"
 msgstr "肌"
@@ -3437,6 +3440,9 @@ msgstr "そのキーは予約されています。別のキーを選ぶか、Esc
 
 msgid "The DLSS model. Default picks by render scale; L and M ghost less than K and cost more."
 msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選びます。L と M は K より残像が少ない代わりに負荷が高くなります。"
+
+msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
+msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。"
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "プレイ中に右上に表示されるフィードバックボタン。オフでも、タイトル画面と Esc メニューには表示されます。"
@@ -3949,8 +3955,14 @@ msgstr "水中の見通し距離（Meitou、ゲーム 4000）"
 msgid "Water wave resolution"
 msgstr "波の解像度"
 
-msgid "Water wave resolution (FFT size)"
-msgstr "波の解像度（FFT サイズ）"
+msgid "Water wave scale multiplier"
+msgstr "波の大きさの倍率"
+
+msgid "Water wave scale x (Meitou)"
+msgstr "波の大きさ x（Meitou）"
+
+msgid "How rough the sea is: 0 still water, 1 as the weather makes it, 10 a storm everywhere."
+msgstr "海の荒れ具合：0で静かな水面、1で天候どおり、10でどこも嵐になります。"
 
 msgid "Weak punch reach"
 msgstr "弱いパンチの届く距離"
@@ -6182,6 +6194,12 @@ msgstr "建物内への射撃"
 #. machine-translated
 msgid "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls."
 msgstr "タレットとクロスボウ兵は、見えていない別の建物内の相手を撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは多くの建物の壁が床付近の射撃しか防がないため、外のタレットが壁越しに屋内の人に当て続けます。"
+
+msgid "Gates stop shots"
+msgstr "門が射撃を防ぐ"
+
+msgid "A closed gate stops crossbow bolts and turret harpoons, so crossbowmen and turrets do not shoot through it; a crossbowman walks closer instead. In the game shots pass through closed gates."
+msgstr "閉じた門はクロスボウの矢とタレットの銛を防ぐため、クロスボウ兵とタレットは門越しに撃ちません。クロスボウ兵は代わりに近づきます。本来のゲームでは射撃が閉じた門を通り抜けます。"
 
 #. machine-translated
 msgid "Freed slaves stay free"
@@ -11037,6 +11055,18 @@ msgstr "ボスの復活"
 msgid "A unique character dead or imprisoned for this many game hours is made again (0: never)."
 msgstr "ユニークキャラクターが死亡または投獄されてからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
 
+msgid "Boss guards"
+msgstr "ボスの護衛"
+
+msgid "A living unique character's guards at home are made this many times as numerous (1: as in the game)."
+msgstr "生きているユニークキャラクターの拠点の護衛が、この倍率で増えます（1: ゲームどおり）。"
+
+msgid "Boss guard respawn"
+msgstr "ボスの護衛の復活"
+
+msgid "Boss guards under their number for this many game hours are made again (0: never)."
+msgstr "ボスの護衛が定数を下回ってからこのゲーム内時間が経つと、新しく作られます（0: なし）。"
+
 msgid "Nest respawn"
 msgstr "巣の復活"
 
@@ -11175,6 +11205,15 @@ msgstr "プレイヤーの店なし"
 msgid "Turns off buying from other players' shop counters and their orders."
 msgstr "他のプレイヤーの店のカウンターでの購入と注文をオフにします。"
 
+msgid "Hide gear for own clan only"
+msgstr "自クランにのみ装備を非表示"
+
+msgid "Other clans always see your gear. With both options off, they see it in PvP zones or when hostile."
+msgstr "他のクランには常に装備が表示されます。両方の設定がオフの場合は、PvPエリア内か敵対時に表示されます。"
+
+msgid "Hostile clans see this gear. In PvP zones all other clans see it."
+msgstr "敵対クランにはこの装備が見えます。PvPエリアでは他のすべてのクランに見えます。"
+
 msgid "Hidden gear hides for all"
 msgstr "非表示の装備を全員に非表示"
 
@@ -11265,5 +11304,140 @@ msgstr "{1} のゲーム"
 msgid "This server runs another version than yours. Pick its version on the Versions page to join."
 msgstr "このサーバーはあなたとは別のバージョンで動いています。参加するには「バージョン」ページでそのバージョンを選んでください。"
 
+msgid "Join IP"
+msgstr "IPで参加"
+
+msgid "Favorites"
+msgstr "お気に入り"
+
+msgid "Favorite"
+msgstr "お気に入り登録"
+
+msgid "Pin server"
+msgstr "サーバーをピン留め"
+
+msgid "Unpin server"
+msgstr "ピン留めを解除"
+
+msgid "Remove favorite"
+msgstr "お気に入りから削除"
+
+msgid "Last joined"
+msgstr "最終参加"
+
+msgid "Just now"
+msgstr "たった今"
+
+msgid "{1}m ago"
+msgstr "{1}分前"
+
+msgid "{1}h ago"
+msgstr "{1}時間前"
+
+msgid "{1}d ago"
+msgstr "{1}日前"
+
+msgid "{1}mo ago"
+msgstr "{1}か月前"
+
+msgid "{1}y ago"
+msgstr "{1}年前"
+
 msgid "Can't build a house on another building."
 msgstr "他の建物の上に家を建てることはできません。"
+
+msgid "Only the owner of your faction can invite players."
+msgstr "プレイヤーを招待できるのは勢力のオーナーだけです。"
+
+msgid "Only the owner of your faction can kick players."
+msgstr "プレイヤーを追放できるのは勢力のオーナーだけです。"
+
+msgid "That player cannot be kicked from your faction."
+msgstr "そのプレイヤーは勢力から追放できません。"
+
+msgid "{1} was kicked from {2}."
+msgstr "{1}は{2}から追放されました。"
+
+msgid "You were kicked from {1}."
+msgstr "{1}から追放されました。"
+
+msgid "{1} brought {2,num} properties."
+msgstr "{1}は{2,num}件の物件を持ち込みました。"
+
+msgid "{1} transferred faction ownership to {2}."
+msgstr "{1}は勢力の所有権を{2}に譲渡しました。"
+
+msgid "---Accept invitation---"
+msgstr "---招待を承諾---"
+
+msgid "Joining"
+msgstr "参加先"
+
+msgid "Target capacity"
+msgstr "参加先の定員"
+
+msgid "Target squads"
+msgstr "参加先の部隊数"
+
+msgid "Confirm join"
+msgstr "参加を確定"
+
+msgid "Join this faction with the picked characters."
+msgstr "選んだキャラクターと共にこの勢力へ参加します。"
+
+msgid "Target faction has no room; you will join without characters."
+msgstr "参加先の勢力に空きがありません。キャラクターなしで参加します。"
+
+msgid "Make owner"
+msgstr "オーナーにする"
+
+msgid "Transfer faction ownership to this player; you become a leader."
+msgstr "勢力の所有権をこのプレイヤーに譲渡し、自分はリーダーになります。"
+
+msgid "Remove this player from your faction into a clan of their own."
+msgstr "このプレイヤーを勢力から外し、独自のクランへ移します。"
+
+msgid "Join this faction and bring all your characters, cats, properties and research."
+msgstr "この勢力に参加し、すべてのキャラクター、キャット、物件、研究を持ち込みます。"
+
+msgid "Choose which characters to bring into this faction."
+msgstr "この勢力へ連れて行くキャラクターを選びます。"
+
+msgid "Withdraw your pending invitation."
+msgstr "送信済みの招待を取り下げます。"
+
+msgid "Bar recruit respawn"
+msgstr "酒場の新兵補充"
+
+msgid "Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never)."
+msgstr "存続中の町で減った一般の酒場新兵部隊は、指定のゲーム内時間後に補充されます（0：なし）。"
+
+msgid "Offer to spar"
+msgstr "手合わせを申し込む"
+
+msgid "Spar until knockout"
+msgstr "気絶するまで手合わせ"
+
+msgid "{1} vs. {2}"
+msgstr "{1} 対 {2}"
+
+msgid "Disable sparring"
+msgstr "手合わせを無効化"
+
+msgid "Disable one-on-one sparring between clans."
+msgstr "異なるクランのメンバー同士の一対一の手合わせを無効にします。"
+
+msgid "Kenshi game files differ"
+msgstr "Kenshi のゲームファイルが異なります"
+
+msgid "Kenshi's base files differ from the server's. Verify game files in Steam or reinstall Kenshi."
+msgstr "Kenshi の基本ファイルがサーバーと異なります。Steam でゲームファイルの整合性を確認するか、Kenshi を再インストールしてください。"
+
+msgid "Importing the save: the players join the imported world."
+msgstr "セーブをインポート中: プレイヤーはインポート後のワールドに参加します。"
+
+msgid "Starts a fresh world for every player, keeping all player factions and the selected data. Unsaved progress will be lost."
+msgstr "全プレイヤー向けに新しいワールドを開始し、すべてのプレイヤー勢力と選択したデータを引き継ぎます。未保存の進行状況は失われます。"
+
+msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
+msgstr "全勢力の部隊をハブ付近のリセット地点へ移動します。部隊がスタックした場合やMODで地形が変わった場合に便利です。"
