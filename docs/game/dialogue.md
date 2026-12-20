@@ -34,6 +34,8 @@ FACTION_CAMPAIGN `dialog announcement` 121, AI_PACKAGE `contract end talk passiv
 
 ### DIALOGUE and DIALOGUE_LINE
 
+**Observed** in the English `Dialogue.mod` raw `text0` field, the slaver line already misspells "possessions" as "posessions" (#3041).
+
 One shared runtime object per DIALOGUE / DIALOGUE_LINE / WORD_SWAPS record (`FUN_14067ddd0`, reader `FUN_14067b070`, tree
 `FUN_14067d260`), used by every character. A DIALOGUE is a root; `lines` are DIALOGUE_LINE children, recursively; the tree may
 link back to earlier lines (loops; **Verified** in the data).
