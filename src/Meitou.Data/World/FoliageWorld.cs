@@ -24,6 +24,12 @@ public sealed class FoliageWorld : IDisposable
     /// The world's level data (towns).
     /// </summary>
     readonly WorldLevelData _world;
+
+    /// <summary>
+    /// Level building floors shared with the other foliage workers.
+    /// </summary>
+    FoliageFloors? _floors;
+
     /// <summary>
     /// The layout cache; null places every zone.
     /// </summary>
@@ -144,6 +150,7 @@ public sealed class FoliageWorld : IDisposable
         _blend = BlendInfoFile.Open(_install);
         _biomes = FoliageBiomeMap.Open(_install);
         _map ??= TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(_install));
+        _floors = FoliageFloors.For(_install, _db, _world, _map);
     }
 
     /// <summary>
@@ -222,10 +229,11 @@ public sealed class FoliageWorld : IDisposable
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
         bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
-        var (laid, ground) = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit
+        var placed = cached && _cache?.TryLoad(zone, farOnly, owned) is { } hit
             ? (hit.Zone, hit.Ground)
             : Place(zone, farOnly, maps, cached, owned);
-        return FollowGround(laid, ground);
+
+        return FollowGround(placed);
     }
 
     /// <summary>
@@ -240,9 +248,12 @@ public sealed class FoliageWorld : IDisposable
         UseTowns(owned);
         var maps = Terrain?.Maps ?? GroundMaps.Empty;
         bool cached = !ExtraTownsReach(zone) && !FoliageMapReach.Reaches(maps, zone);
-        if (cached && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
+        bool filter = _floors!.Reaches(zone);
+        if (cached && !filter && _cache?.TryLoadGrouped(zone, farOnly, owned) is { } hit) return FollowGround(hit);
 
-        var (laid, ground) = FollowGround(Place(zone, farOnly, maps, cached, owned));
+        var (laid, ground) = cached && filter && _cache is not null
+            ? Load(zone, farOnly)
+            : FollowGround(Place(zone, farOnly, maps, cached, owned));
         var grouped = FoliageGrouping.Group(laid, ground);
         laid.Instances.Clear();
         laid.Instances.TrimExcess();
@@ -320,14 +331,11 @@ public sealed class FoliageWorld : IDisposable
     /// <paramref name="placed"/> on the patched ground (<see cref="FollowGround(ZoneCoordinate)"/>): each instance over a patch carried by the change
     /// of the ground under it, and the ground read again with the patches.
     /// </summary>
-    (FoliageZone Zone, FoliageGround? Ground) FollowGround((FoliageZone Zone, FoliageGround? Ground) placed) =>
-        FollowGround(placed.Zone, placed.Ground);
-
-    /// <summary>
-    /// <paramref name="zone"/> and <paramref name="ground"/> on the patched ground, as <see cref="FollowGround((FoliageZone, FoliageGround?))"/>.
-    /// </summary>
-    (FoliageZone Zone, FoliageGround? Ground) FollowGround(FoliageZone zone, FoliageGround? ground)
+    (FoliageZone Zone, FoliageGround? Ground) FollowGround((FoliageZone Zone, FoliageGround? Ground) placed)
     {
+        var (zone, ground) = placed;
+        _floors!.ClearPlants(zone);
+
         if (!FollowGround(zone.Zone)) return (zone, ground);
 
         var instances = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(zone.Instances);

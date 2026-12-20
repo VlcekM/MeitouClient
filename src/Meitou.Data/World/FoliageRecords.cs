@@ -52,7 +52,21 @@ public sealed class FoliageMesh
     /// <summary>
     /// <c>mesh</c>: the mesh file.
     /// </summary>
-    public required string MeshPath { get; init; }
+    public required string MeshPath
+    {
+        get;
+        init
+        {
+            field = value;
+            IsPlant = FoliageSizes.IsVegetation(value);
+        }
+    }
+
+    /// <summary>
+    /// Whether this mesh comes from a vegetation folder, shared by every instance.
+    /// </summary>
+    internal bool IsPlant { get; private init; }
+
     /// <summary>
     /// <c>leaves mesh</c>; null when empty.
     /// </summary>

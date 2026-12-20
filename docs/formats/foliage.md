@@ -45,6 +45,10 @@ Algorithm verification does not establish screenshot parity for complete generat
   A town with range 0 keeps nothing away (**Observed**: Newwworld's The Hub `18919-Newwworld.mod`, so its trees grow among the buildings, issue #522).
 - **No building test** (**Verified (decompiled)**, `FUN_1406d2410`): the mesh placer rejects by slope, zone, town range, altitude and the overlay's road
   channel only (the grid test there is the overlay A byte, `FUN_1406d82d0`); nothing checks buildings, so a tree can stand in a building's yard or room.
+- **Meitou** clears vegetation rooted under the floors and stairs of level buildings with interior masks, using the intact footprint even for ruins.
+  Rendering and collision filter after placement or cache read, preserving other placements and resource nodes.
+  **Observed** (base game, The Hub, zone 20.32): four ThinTree01 roots under the Stationhouse room and two under its entrance platform
+  outside the room trigger disappear. The nearby tree at X −50891, Z 4248 stays.
 
 ## Randomness, noise and ground
 
