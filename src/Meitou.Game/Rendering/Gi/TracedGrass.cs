@@ -1197,7 +1197,6 @@ sealed unsafe class TracedGrass : IDisposable
             if (pending) complete = false;
             if (entry is null) continue;
 
-            entry.LastUsed = frame;
             _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage));
             if (patch.Sway != 0f)
             {
@@ -1257,6 +1256,9 @@ sealed unsafe class TracedGrass : IDisposable
         int blades = Math.Min(patch.Blades, MaxBlades);
         int hash = CollectCuts(patch, cuts);
         bool have = _entries.TryGetValue(patch.Key, out var entry);
+
+        // MakeRoom must leave this patch alive until we either return it or replace it. Its corner can be farther than its page bounds.
+        if (have) entry!.LastUsed = frame;
 
         // A patch come within the sway's reach is built again to be refittable.
         if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !Sways(patch, _eye))) return entry;

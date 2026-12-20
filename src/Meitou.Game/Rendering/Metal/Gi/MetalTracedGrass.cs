@@ -253,7 +253,6 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
             var entry = Current(patch, cuts, phase, ref builds, ref triangles);
             if (entry is null) continue;
 
-            entry.LastUsed = _frame;
             _shown.Add((entry, patch.Sprite, patch.Sunk, patch.Coverage));
             _tallest = MathF.Max(_tallest, patch.Size.W);
 
@@ -277,6 +276,9 @@ sealed unsafe class MetalTracedGrass(MetalContext ctx) : IDisposable
         int blades = Math.Min(patch.Blades, TracedGrass.MaxBlades);
         int hash = TracedGrass.CollectCuts(patch, cuts, _pageCuts);
         bool have = _entries.TryGetValue(patch.Key, out var entry);
+
+        // As in TracedGrass.Current, protect the fallback from MakeRoom until the replacement is certain.
+        if (have) entry!.LastUsed = _frame;
 
         // A patch come within the sway's reach is built again to be refittable.
         if (have && entry!.Blades == blades && entry.CutHash == hash && (entry.Updatable || !TracedGrass.Sways(patch, _eye)))
