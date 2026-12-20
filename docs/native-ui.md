@@ -113,7 +113,8 @@ rows above its tabs:
   the scale; distances that follow a switch's side (Draw distances, Shadows) are multiples of that side's mark, so a tier reads
   the same in either look. Low is `--low-end` (`WorldOptions.LowEnd*`): also shadows and relief off, quarter-size particles, no
   anti-aliasing at 0.83 render scale. Low holds the costly look switches off (AO, light shafts, water, Meitou shadows, parallax,
-  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back. The
+  displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back (parallax and
+  displacement, quality switches outside the look, as Low turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
   switches changed with the build) is applied at start. The menu, the launcher's preset row and the launcher benchmark apply the same tables,
   so a tier is one set of values everywhere; the benchmark only adds its own controls (window, anti-aliasing, no ray queries below Ultra).

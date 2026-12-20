@@ -22,6 +22,12 @@ public sealed record ShaderCompileOptions
     public bool DemoteDiscard { get; init; }
 
     /// <summary>
+    /// Defines <c>HALF</c> as <c>mediump</c> (else as nothing): what a shader qualifies with it is computed at relaxed precision, which the Metal
+    /// translation makes 16-bit (<see cref="RelaxedToHalf"/>; docs/metal-backend.md "Half precision"). Set on Metal, unset on Vulkan.
+    /// </summary>
+    public bool HalfPrecision { get; init; }
+
+    /// <summary>
     /// Directory of the disk cache; null is <c>%LOCALAPPDATA%\Meitou\shader-cache</c>.
     /// </summary>
     public string? CacheDirectory { get; init; }

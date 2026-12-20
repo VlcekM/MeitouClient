@@ -10,7 +10,7 @@ Faithful: flat surface and game shading/reflection rules. Its quad round the eye
 whose lines lie at ±2^-k of the half side (k 0 to 20, `FaithfulLattice`), so no cell is wider than its distance from the eye. **Observed** (#2664, an
 AMD integrated GPU at 1280x720, Faithful water, no reflection): drawn as four corners, the water's normal map showed in screen-aligned blocks about
 16 pixels wide from the shore to the horizon. Meitou: camera-centred polar grid,
-default 1024 segments (a vertex every 0.6 % of its distance from the eye, about 8 pixels at 1080p; 256 was 30); `--water-grid 256` reduces geometry with visible quality differences (Graphics > Water: "Water grid segments" and "Water wave resolution", 128 or 256, read at start-up; like the wave scale, shown only while the water is Meitou). The waves a vertex carries are those its spacing can hold, so their shape at a world point depends on the eye's distance: **Observed** (an open beach, paused, the same moment with 256 and 1024 segments): at 256 the swell 150 to 300 units out was long smooth crests where 1024 draws the choppy waves, and breakers' crests changed shape as the camera moved (the user). The rings are spaced for the eye's height over
+default 512 segments, the High tier's (Medium 256, Ultra and Extreme 1024: a vertex every 0.6 % of its distance from the eye, about 8 pixels at 1080p; 256 was 30. **Observed**, M6, Metal, 1080p, High, frame ms at open sea / coast / lake against 1024: 512 saved 2.0 / 1.5 / 0.8, each wave shifting about a pixel in paused frames with no faceting seen); `--water-grid 256` reduces geometry with visible quality differences (Graphics > Water: "Water grid segments" and "Water wave resolution", 128 or 256, read at start-up; like the wave scale, shown only while the water is Meitou). The waves a vertex carries are those its spacing can hold, so their shape at a world point depends on the eye's distance: **Observed** (an open beach, paused, the same moment with 256 and 1024 segments): at 256 the swell 150 to 300 units out was long smooth crests where 1024 draws the choppy waves, and breakers' crests changed shape as the camera moved (the user). The rings are spaced for the eye's height over
 the highest the surface reaches (h, `GridHeight`; 0 within it): grid radius r lies r − h²/4r from the eye's foot (those within h/2 meet there), so
 the spacing is the step times sqrt(radius² + h²), the distance to the eye h above (the vertex stage's `spacing`, which picks the waves a vertex
 carries). The grid's triangles are drawn in bands of 8 ring pairs (5 % of their distance deep) from the outer rings in, in a band its 16 slices
@@ -170,8 +170,11 @@ Open water (`shoreAt`, both stages): further than 1600 units from every shore (t
 the distance, exposure, arrival time and swell come from that lookup alone; the five cubic lookups (20 reads) for the shore's and the swell's
 directions and the breakers' noise are left out, as nothing there uses them. **Observed** (M6, Metal, 1080p, the open sea east of Bark, 60 s):
 the water stage 8.25 ms with them, 6.4 without; paused frames of the open sea, the Bark coast and an inland lake differ by no more pixels
-(under 130 of 2 million) than two runs of one build do. The foam's sun shadow is looked up only where a pixel has foam (its plane from the
-position's derivatives, taken before the branch): 0.3 ms less in the same view, the frames again the same.
+(under 130 of 2 million) than two runs of one build do. The sun shadow is looked up once for every water pixel within 8000 units (its plane
+from the position's derivatives, taken before the discard) while the surface shadows switch is on. Off (the tiers below Ultra), the water draws
+a second program compiled without the lookup (`WATER_NO_SUN_SHADOW`, made at its first use): the foam and the scum take the terrain's far
+shadow alone, the same picture as the switch gave before, and the cascade lookup's cost goes with it (**Observed**, M6, Metal, 1080p, frame
+ms at open sea / coast / lake: 1.7 / 1.2 / 0.9 at High; a branch on the switch in one program saved 0.1).
 
 River coverage and biome scum are incomplete; object-contact foam and character wakes are the off-by-default [switch below](#contact-foam-wakes-and-ripples).
 
@@ -180,7 +183,7 @@ River coverage and biome scum are incomplete; object-contact foam and character 
 Water combines Fresnel, normal distortion, depth absorption/refraction, sky/scene reflection,
 caustics, crest light/glitter and persistent foam. Surface colour/clarity depend on biome/Tab
 settings. Six live toggleable features (`WaterFeatures`, Settings > Water & reflections; Faithful turns all six off; packed in `WaterConstants.DepthPlanes.w` bits 0..4 plus `Underwater`):
-- **Water surface shadows (`watershadows`)**: reuses the single `kenshiShadow(vWorld, up)` lookup (already evaluated for foam) together with `atmoCloudShadow` to shadow the sun glint, caustics, sunlit volume scattering and crest glow.
+- **Water surface shadows (`watershadows`)**: the single `kenshiShadow(vWorld, up)` lookup (for the surface, the foam and the scum; compiled out with the switch off) together with `atmoCloudShadow` to shadow the sun glint, caustics, sunlit volume scattering and crest glow.
 - **Physical water shading (`waterpbr`)**: flat-normal single-scattering volume in-scatter `(1 - exp(-sigma * l * k)) / (0.5k + 0.5)` (no wave-normal terminator on volume colour), downward sun attenuation `T_down = exp(-sigma * h / muL * 0.65)` on the dry-lit seabed copy, Snell-refracted view path `h / muV`, GGX sun glint (`F0 = 0.02`, `n = 1.333`) widened by screen-space normal variance (Tokuyoshi–Kaplanyan), and `uWaterShore` in `AtmosphereShaders.makeWet` capping the waterline sheen at `0.25` (never below rain's) and fading it over `1.5` units under water.
 - **Clouds in water reflections (`waterclouds`)**: clamps below-horizon reflection rays to `y >= 0.002` and evaluates `atmoSkySeen` (volumetric clouds and weather fog) for the reflected sky fallback; when off, `ReflectionPass` also skips `SkyRenderer.PrepareClouds` and hides cloud layers in the mirrored sky draw.
 - **Optical wave caustics (`watercaustics`)**: computes `1 / max(det(I + d * 0.25 * H), 0.28) - 1` from the centred-difference 2×2 height Hessian of `WindWaveMaps` surface gradient cascades 2 and 3 (`uOceanSurface` layers 2–3, tiles ~366 and ~70 units, at depth-blurred mips; kept active at reduced weight in sheltered ponds/lakes so caustics always animate smoothly with wind-wave dispersion), gated by shadows and shared with the underwater pass.
@@ -312,6 +315,10 @@ in its constants (`wakeShape.w`).
 Surf branches only for surf/swash contribution. Zero ocean strength skips displacement/slope
 reads with explicit fragment gradients. Caustics skip beyond2500, at depth<=1.5 or sun below
 horizon; bubble reads skip beyond600. Reuse depth/shore reads when compatible.
+`shoreAt` reads the shore field's four neighbours (the directions to the shore and of the swell) only where the shore is exposed (`open` over 0):
+only the surf reads them. The run-up's and the wet sand's noise is read only on the swash or under the vertices' lift, the only places their levels
+count. **Observed** (M6, Metal, 1080p High, a new game, frame ms, each against the same build without it): the neighbours sea 19.0 -> 19.0, coast 18.8
+-> 18.7, a lake 13.8 -> 13.4; the noise 19.0 -> 18.8, 18.8 -> 18.7, 13.8 -> 13.7.
 Water that lets under a thousandth of the floor's light through skips the refracted scene's lookups (two depth reads, the four depth
 gathers and four colour reads of the depth-weighted filter, the caustics). **Observed** (an M6, Metal, 1080p, High, a new game, the sea
 off Bark, 60 s): GPU water stage 5.55 to 4.90 ms, frame 15.30 to 15.10 ms; with the copy taken but not read (colour only, depth only or
@@ -328,8 +335,11 @@ surface stays in (water level ± the reach, `GridReach`: twice the sum of the sh
 4 √ of the heights' variance summed over the cascades' tiles, measured on the CPU after each spectrum change, raised by `OffshoreGrowth`) times the choppiness, the breakers' largest hump (3.65 × `Shore.W`: 1.92 the largest
 wave size, 1.9 the build-up; or the run-up, 1.92 × `Shore.Y`) and the ripples' clamp (4); at most 200, the fixed reach it replaced). The steepest ray
 gives the nearest distance, the flattest the farthest (no cut when it does not go down). Sideways, a slice outside the rays' directions round the
-eye by an angle g is drawn only out to the reach / sin g (the reach past a quarter turn), where the surface's sideways reach can bring it in. The
-whole grid when the eye is within the reach above the level or under it. **Verified** (M6, Metal, Bark, paused,
+eye by an angle g is drawn only out to the reach / sin g (the reach past a quarter turn), where the surface's sideways reach can bring it in. With
+the eye within the reach above the level a crest can rise to it: no nearest distance, the slices and the farthest distance still cut. The whole grid
+with the eye at or under the level. **Observed** (M6, Metal, 1080p High, a new game, the open sea east of Bark at pitch 12° and zoom 120, the eye 30
+units over the level, the reach 52.5): 65 % of the indices against all of them, frame 19.0 -> 18.6 ms; three paused views (sea, coast, a lake) within
+the noise floor of two launches of one build. **Verified** (M6, Metal, Bark, paused,
 8 views from 8° to 70° pitch, 200 to 2000 zoom, the reach against a fixed 200): no difference on the water; 0.01 to 0.05 % of pixels differ, on object
 and shadow edges, between the two launches. **Observed** (M6, 8 characters on open ground at (-11270, 24317), 11:00, 1080p High, the eye 67 units over the water level, no water in
 sight): 61.2 -> 63.8 frames a second at zoom 31, 74.4 -> 78.5 at zoom 300; the Xcode trace gave the grid's vertex stage 11 % of the frame before.
@@ -349,6 +359,23 @@ before the shaders read them, and their foam starts from none. **Observed** (M6,
 the sea's first frame back shows waves, no garbage. Water first seen beyond
 `WaveFadeEnd` (5500 units, no wave displacement there) draws the flat quad while the polar grid is built off the render thread. **Observed**
 (RTX 4090, 2560x1440): no water memory at The Hub, Sho-Battai and Squin, 189 MB at Shark.
+
+## Register pressure
+
+The Meitou water's fragment program runs at the register ceiling of Apple GPUs (252 registers and 512 bytes spilled in an Xcode capture at High), so a
+heavy lookup costs by how many of the program's own values are alive around it, not only by its own work. The order in `main` follows that, with the
+same values and operations: the haze's medium lookup (`atmoHazeVolume`) runs first and is handed to `atmoApplyHaze` at the end (`given`); the foam,
+the breaker's lip and trough, the edge fade and the wet sand are worked out right after the normal, so the shore's and the foam's inputs are dead
+before the sun shadow and the reflected sky; their colours are applied where they were. **Observed** (M6, Metal, 1080p, a new game, the
+sweep's sea, coast and lake views, against the haze at the end and the foam after the colour): at High the frame 19.06 to 16.53 ms at sea, 18.83 to
+17.20 on the coast, 13.74 to 12.67 at the lake (water stage 9.09 to 6.67, 7.82 to 6.21, 5.67 to 4.58), the foam's move alone 1.15, 0.76 and
+0.48 ms of it; in one run switching Medium, Ultra and Low: Medium 15.42 to 12.98 at sea, 10.86 to 9.69 at the lake, Ultra 30.37 to 27.82
+and 23.12 to 21.91, Low (the flat water) unchanged. Paused frames (the same tick)
+of the three views differ by no more pixels than two runs of one build do. **Observed**, the same views at High: with the haze first and the foam
+after the colour, the sun shadow after the reflected sky was 0.5 to 1.0 ms slower at sea, the reflected sky before the shadow and the glint about
+0.9, the haze's and the sky's medium lookups through one call site (a loop) 0.3 to 0.7; with the order above, the shadow right after the discard
+0.8 (sea) and the foam's lighting next to the shadow 0.2 to 0.4 ms slower; the normal map's samples after the foam, the sky after the refraction
+and the water depths before the shadow within 0.15 ms.
 
 ## Verification and limitations
 

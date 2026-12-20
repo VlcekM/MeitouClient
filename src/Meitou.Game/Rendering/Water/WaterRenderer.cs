@@ -38,7 +38,7 @@ public static class WaterFeatures
     /// <summary>
     /// Cast sun and cloud shadows onto the water surface (glint, caustics and sunlit volume scattering).
     /// </summary>
-    public static bool SurfaceShadows { get; set; } = true;
+    public static bool SurfaceShadows { get; set; }
 
     /// <summary>
     /// Physical volume absorption and single scattering (flat-normal in-scatter, downward sun attenuation, Snell path), GGX sun glint with
@@ -704,20 +704,25 @@ public sealed unsafe class WaterRenderer : IDisposable
             else if (extent.x > 0.0)
             {
                 vec4 f = shoreField(uv);
-                vec2 e = vec2(12.0) / extent;
-                vec4 fx1 = shoreField(uv + vec2(e.x, 0.0)), fx0 = shoreField(uv - vec2(e.x, 0.0));
-                vec4 fz1 = shoreField(uv + vec2(0.0, e.y)), fz0 = shoreField(uv - vec2(0.0, e.y));
-                vec2 grad = vec2(fx1.r - fx0.r, fz1.r - fz0.r);
-                vec2 gradT = vec2(fx1.b - fx0.b, fz1.b - fz0.b);
                 r.dist = f.r;
-                r.dir = length(grad) > 1e-6 ? -normalize(grad) : vec2(0.0);
-                // The way the swell runs: up its arrival time (smooth; it bends round headlands and the ends of walls, it has no seam where two shores meet).
-                r.prop = length(gradT) > 1e-7 ? normalize(gradT) : r.dir;
                 travel = f.b;
                 r.swell = f.a;
                 // Fade out towards the field's edge (it follows the eye; beyond it nothing is known).
                 vec2 inside = min(uv, 1.0 - uv) * extent;
                 r.open = f.g * smoothstep(0.0, 600.0, min(inside.x, inside.y));
+                // The shore's and the swell's directions only shape the surf, which a sheltered shore (open 0) has none of: their four lookups
+                // are skipped there.
+                if (r.open > 0.0)
+                {
+                    vec2 e = vec2(12.0) / extent;
+                    vec4 fx1 = shoreField(uv + vec2(e.x, 0.0)), fx0 = shoreField(uv - vec2(e.x, 0.0));
+                    vec4 fz1 = shoreField(uv + vec2(0.0, e.y)), fz0 = shoreField(uv - vec2(0.0, e.y));
+                    vec2 grad = vec2(fx1.r - fx0.r, fz1.r - fz0.r);
+                    vec2 gradT = vec2(fx1.b - fx0.b, fz1.b - fz0.b);
+                    r.dir = length(grad) > 1e-6 ? -normalize(grad) : vec2(0.0);
+                    // The way the swell runs: up its arrival time (smooth; it bends round headlands and the ends of walls, it has no seam where two shores meet).
+                    r.prop = length(gradT) > 1e-7 ? normalize(gradT) : r.dir;
+                }
                 // In a river the bank's isolines give the channel's axis at the shore field's resolution; the map says which way is down.
                 if (r.river > 0.0)
                 {
@@ -1108,9 +1113,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         // by the ambient map's colour and the environment factor; no specular), with the ambient map read at level 0 as the shader runs in a branch.
         vec3 foamLight(vec3 albedo, vec3 n, vec3 world, float shadow)
         {
-            vec4 am = uAtmoMaps.z < 0.5 ? vec4(1.0, 1.0, 1.0, 0.5) : atmoAmbientFloor(textureLod(uAtmoAmbientMap, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), 0.0), uAtmoMaps);
-            vec3 sun = uAtmoSunLight * am.a * 2.0 * atmoCloudShadow(world) * shadow;
-            vec3 diffuse = ATMO_PI * clamp(dot(n, uAtmoLight.xyz), 0.0, 1.0) * sun * 0.96;
+            HALF vec4 am = uAtmoMaps.z < 0.5 ? vec4(1.0, 1.0, 1.0, 0.5) : atmoAmbientFloor(textureLod(uAtmoAmbientMap, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), 0.0), uAtmoMaps);
+            HALF vec3 sun = uAtmoSunLight * am.a * 2.0 * atmoCloudShadow(world) * shadow;
+            HALF vec3 diffuse = ATMO_PI * clamp(dot(n, uAtmoLight.xyz), 0.0, 1.0) * sun * 0.96;
             return albedo * (diffuse + atmoIrradiance(n) * 0.96 * am.rgb * uAtmoLight.w);
         }
 
@@ -1153,16 +1158,19 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec2 map = (p + uHalfWorld) / (2.0 * uHalfWorld);
             vec4 pa = mapExact(uParamsA, map);
             vec4 pb = texture(uParamsB, map);
-            vec3 waterColour = texture(uColourMap, map).rgb;
+            HALF vec3 waterColour = texture(uColourMap, map).rgb;
             vec2 beyond = abs(p) - uHalfWorld;
             float outside = max(max(beyond.x, beyond.y), 0.0);
-            float sea = smoothstep(-30000.0, 12000.0, max(beyond.x, beyond.y));
+            HALF float sea = smoothstep(-30000.0, 12000.0, max(beyond.x, beyond.y));
             pa = mix(pa, uSeaA, sea);
             pb = mix(pb, uSeaB, sea);
             waterColour = mix(waterColour, uSeaColour, sea);
             vec3 toEye = uEye - vWorld;
             float dist = length(toEye);
             vec3 toEyeDir = toEye / dist;
+            // The haze's medium lookup first, while few values are alive (docs/render-water.md "Register pressure").
+            vec3 hazeMul, hazeAdd;
+            atmoHazeVolume(uEye, vWorld, hazeMul, hazeAdd);
 
             // The motion fades with the eye distance; beyond it (and past the world's edge) this is the game's flat water.
             float fade = outside <= 0.0 ? 1.0 - smoothstep(uWaveFade.z, uWaveFade.w, dist) : 0.0;
@@ -1179,8 +1187,9 @@ public sealed unsafe class WaterRenderer : IDisposable
             float level = runup * breakerProfile(s.g);
             float wetLevel = uShore.y * s.open * s.sizeWet * fade * smoothstep(-120.0, -40.0, s.dist) * (1.0 - 0.8 * sinceCrest);
             // Each wave runs further up the beach in some places than in others (tongues some 70 units across), and the wet sand it leaves is as ragged,
-            // so the waterline is not one smooth copy of the shore.
-            if (runup > 0.0)
+            // so the waterline is not one smooth copy of the shore. Both levels only count on the swash or where the vertices raised the surface
+            // (above over 0 or the lift): over the rest of the water they are read nowhere, so their noise is skipped there.
+            if (runup > 0.0 && (above > 0.0 || vRaise.x > 0.0))
             {
                 level *= mix(0.55, 1.0, wNoise(p / 70.0 + vec2(wHash(vec2(s.wave, 3.1)), wHash(vec2(s.wave, 8.7))) * 97.0));
                 wetLevel *= mix(0.7, 1.0, wNoise(p / 55.0 + 13.7));
@@ -1250,8 +1259,8 @@ public sealed unsafe class WaterRenderer : IDisposable
             nm += rotatedNormal(tex * 1.37 + vec2(0.4, 0.7), direction, speed, time + 0.66, mat2(-0.74, 0.67, -0.67, -0.74));
             // Rivers: the normals run with the current instead (faster where it is narrow and shallow), rougher where it rushes.
             float rw = s.river * fade;
-            float blotch = texture(uFoamMap, p * 0.0013 + vec2(0.31, 0.17)).g;
-            float rapid = rw * smoothstep(32.0, 46.0, s.speed) * smoothstep(0.35, 0.7, blotch);   // fast, shallow stretches, in patches
+            HALF float blotch = texture(uFoamMap, p * 0.0013 + vec2(0.31, 0.17)).g;
+            HALF float rapid = rw * smoothstep(32.0, 46.0, s.speed) * smoothstep(0.35, 0.7, blotch);   // fast, shallow stretches, in patches
             if (rw > 0.01)
             {
                 vec3 rn = vec3(0.0, 1.0, 0.0);
@@ -1261,7 +1270,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 rn.xz *= 1.0 + 1.3 * rapid;
                 nm = mix(nm, rn, rw);
             }
-            float rough = texture(uFoamMap, p * 0.00035 + vec2(uTime * 0.02, 0.0)).g;
+            HALF float rough = texture(uFoamMap, p * 0.00035 + vec2(uTime * 0.02, 0.0)).g;
             // Near the eye the ocean's own slopes carry the detail; the game's map takes over with the distance.
             nm.xz *= (0.55 + 0.9 * rough) * mix(0.35, 1.0, smoothstep(1500.0, 6000.0, dist));
             nm.y *= pa.z;
@@ -1308,21 +1317,210 @@ public sealed unsafe class WaterRenderer : IDisposable
             #endif
             vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
 
-            float gloss = clamp(pb.x, 0.0, 1.0);
+            // The foam and the shore's other terms, worked out before the sun shadow and the reflected sky so that their inputs are dead there
+            // (docs/render-water.md "Register pressure"); their colours are applied further down.
+            // What the biome's water colour says: its brightness, hue (the strongest channel 1), how coloured it is, and `clean`: bright,
+            // blue-green water, the only kind that glows through its crests and foams white (black, rusty or olive water does neither).
+            HALF float wLuma = dot(waterColour, vec3(0.299, 0.587, 0.114));
+            HALF vec3 hue = waterColour / max(max(waterColour.r, waterColour.g), max(waterColour.b, 1e-3));
+            HALF float saturation = 1.0 - min(hue.r, min(hue.g, hue.b));
+            HALF float warm = clamp((waterColour.r - waterColour.b) / (wLuma + 0.02), 0.0, 1.0);
+            HALF float clean = smoothstep(0.06, 0.3, wLuma) * (1.0 - 0.75 * warm);
+            // In the water beside the swash its raise is no water either, else the water stood a few units deep at the waterline while the
+            // sand beside it was dry.
+            if (thick >= 0.0 && !swash) thick = max(thick - raise / max(toEyeDir.y, 0.05), 0.0);
+            // A breaker's face: light comes through its thin lip, so it is brighter than the water (in its colour), and less see-through.
+            // Only as the wave steepens just before it breaks (along the whole swell it drew a yellow-green band ahead of every crest).
+            // Both by the wave's own height in units, not the day's largest: in calm weather a low wave got all of it and read as a dark crease.
+            HALF float lip = smoothstep(0.22, 0.45, s.g) * (1.0 - smoothstep(0.46, 0.51, s.g)) * smoothstep(1.0, 8.0, breaker) * smoothstep(4.0, 24.0, s.depth)
+                * smoothstep(s.breakAt + 80.0, s.breakAt + 10.0, s.dist);
+            // and the trough in front of it is darker.
+            HALF float trough = smoothstep(0.05, 0.2, s.g) * (1.0 - smoothstep(0.2, 0.3, s.g)) * smoothstep(1.0, 8.0, behindHeight) * (1.0 - smoothstep(s.breakAt, s.breakAt - 30.0, s.dist));
+            // Foam (WaterFoam's lace, let through the more the more foam there is): sharp open-water crests in a wind and the foam they leave
+            // behind (WindWaveMaps' foam energy); the breaking crest as a line and the foam it leaves behind; a thin edge at the
+            // waterline; the swash's front and the lace in its sheet.
+            // Outside the break point the swell only feathers at its crest; at the break it bursts white; inside it a bore of whitewater runs
+            // to the shore with lace trailing behind it.
+            float surfZone = smoothstep(-2.0, 10.0, s.dist) * smoothstep(250.0, 120.0, s.depth) * fade * s.open * min(uShore.w, 1.0);
+            // The surf's foam is read from the lace in the wave's own frame: q0 is the point's nearest shore point (where the wave front it
+            // sits on crosses the shore) shifted along the normal by the phase g, so a point carried by the wave keeps its q0 and the foam
+            // drifts in with it instead of swimming through a fixed pattern. A slow clump noise ragged-edges the band's front and back.
+            // Every wave reads its own part of the lace: q0 is offset by a hash of the wave's number (which changes in the trough, g 0/1,
+            // where there is no foam), so the next wave is not a copy of this one.
+            // As the foam ages (ageS below: the way run in since the break, and the distance behind the crest) the lace is stretched along
+            // the direction of travel about the crest, up to 2.1 times (the lookup's along-shore-normal scale shrinks): the bore's round
+            // blobs run out into streaks in its wake. The clump (the bands' envelope) is not stretched.
+            // Whitecaps where the crests fold past WaveWorks' threshold, and the foam energy they leave behind.
+            // They stop short of the coast (none within 4 m of the waterline, all from 30 m out): there the foam is the surf's.
+            // Where the depth breaks the long waves (waves.z: a shore without a train of its own) their crests whiten well below the
+            // threshold and leave their foam, by what reaches the place (waves.w).
+            HALF float offshore = smoothstep(0.5, 6.0, s.depth);
+            HALF float amount = max(clamp((oceanFold - uOcean.z) * 10.0, 0.0, 1.0), clamp(oceanFoam * open, 0.0, 1.0) * 0.75) * offshore;
+            if (waves.z > 0.0)
+            {
+                // A sea made higher than the weather's stands at the coast as a share of itself (uSeaCalm): it folds that much less there.
+                HALF float calm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist));
+                HALF float breaking = max(clamp((swellFold * calm - uOcean.z * (1.0 - 0.6 * waves.z)) * 6.0, 0.0, 1.0), clamp(oceanFoam * calm, 0.0, 1.0) * 0.6);
+                amount = max(amount, breaking * waves.z * min(waves.w, 1.0) * offshore * fade * 0.85);
+            }
+            HALF float surfAmount = 0.0, clump = 0.5, ageS = 0.0;
+            vec2 q = vec2(0.0), b1 = vec2(0.5), b2 = vec2(0.5);
+            HALF float fine = 0.5;
+            // Sheltered ponds have no surf; keep river, open-water and waterline foam independent below.
+            if (uLean < 0.5 || surfZone > 0.0 || swash)
+            {
+                HALF float travel = clamp((s.breakAt - (s.dist - s.len * (s.g - 0.5))) / max(s.breakAt + 10.0, 40.0), 0.0, 1.0);
+                ageS = clamp(0.6 * travel + 0.5 * smoothstep(0.5, 0.95, s.g), 0.0, 1.0);
+                HALF float squeeze = 1.0 - 1.0 / (1.0 + 1.1 * ageS * ageS);
+                // The foam's frame runs with the wave (the phase goes back as the crest comes in), and is a new one for every wave (its number's hash).
+                vec2 q0 = p - s.prop * (s.len * s.g) + vec2(wHash(vec2(s.wave, 21.7)), wHash(vec2(s.wave, 5.3))) * 997.0;
+                q = q0 + s.prop * (s.len * (s.g - 0.5) * squeeze);
+                vec2 gx = dpx + s.prop * (dot(s.prop, dpx) * (1.0 - squeeze)), gy = dpy + s.prop * (dot(s.prop, dpy) * (1.0 - squeeze));
+                // On the swash the foam rides the sheet: up the beach with the uprush and back down with the backwash (the sheet's edge moves level / slope
+                // across the sand; no per-wave hash, whose change would draw a line on the sand).
+                if (swash)
+                {
+                    float beach = clamp(abs(s.depth) / max(abs(s.dist), 1.0), 0.02, 0.5);
+                    q = p - s.prop * (level / beach);
+                    gx = dpx;
+                    gy = dpy;
+                }
+                clump = textureGrad(uFoamMap, q0 * 0.0037 + vec2(0.21, 0.63), dpx * 0.0037, dpy * 0.0037).g;
+                if (fade > 0.0)
+                {
+                    b1 = textureGrad(uFoamMap, q * 0.009, gx * 0.009, gy * 0.009).ag;
+                    b2 = textureGrad(uFoamMap, q * 0.027 + 0.37, gx * 0.027, gy * 0.027).ag;
+                    mat2 turnA = mat2(0.8, 0.6, -0.6, 0.8), turnB = mat2(-0.28, 0.96, -0.96, -0.28);
+                    fine = textureGrad(uFoamMap, turnA * q * 0.027 + 0.61, turnA * gx * 0.027, turnA * gy * 0.027).a * 0.5
+                         + textureGrad(uFoamMap, turnB * q * 0.045 + 0.23, turnB * gx * 0.045, turnB * gy * 0.045).a * 0.5;
+                }
+                float gw = s.g + (clump - 0.5) * 0.22, dw = s.dist + (clump - 0.5) * 36.0;
+                float crestAt = dw - s.len * (gw - 0.5);   // the distance of the crest this point trails (or leads)
+                HALF float broken = smoothstep(s.breakAt + 15.0, s.breakAt - 15.0, crestAt);   // the wave has broken: its foam follows the crest back out to the break point
+                HALF float burst = (1.0 - smoothstep(0.0, 45.0, abs(dw - s.breakAt + 10.0))) * smoothstep(0.42, 0.5, gw) * (1.0 - smoothstep(0.62, 0.8, gw));
+                HALF float bore = broken * smoothstep(0.43, 0.5, gw) * (1.0 - smoothstep(0.54, 0.68, gw));
+                HALF float trail = broken * smoothstep(0.56, 0.66, gw) * (1.0 - smoothstep(0.66, 0.95, gw)) * 0.8;
+                HALF float feather = (1.0 - broken) * smoothstep(0.47, 0.5, gw) * (1.0 - smoothstep(0.5, 0.53, gw)) * smoothstep(s.breakAt + 120.0, s.breakAt + 20.0, dw);
+                // Along the shore the breakers break harder in some stretches than others, and not at all in a few.
+                HALF float stretch = smoothstep(0.2, 0.75, textureGrad(uFoamMap, p * 0.0011, dpx * 0.0011, dpy * 0.0011).g);
+                HALF float surfFoam = max(max(burst * 1.3, bore * 0.9), max(trail * 1.1, feather * 0.6)) * min(s.size * 1.1, 1.3) * mix(0.275, 1.0, s.brk);
+                surfAmount = min(surfFoam * surfZone * (0.525 + 0.725 * stretch) * (0.825 + 0.4 * clump) * 1.65, 0.88);   // capped: the lace shows through even the thickest whitewater
+            }
+            // At the waterline of an exposed shore a little foam comes in with each wave and wears off before the next (a pond's edge has none: it stood still).
+            amount = max(amount, (1.0 - smoothstep(0.0, 4.0, abs(s.dist))) * 0.3 * s.open * (1.0 - sinceCrest) * fade);
+            // The swash: its front is dense, the sheet behind it thins out.
+            // The swash's front: a line of foam whose width wanders along the shore (a thread here, a broad band there), thinning out at its very
+            // edge and broken by the lace, and a thin lace in the sheet behind it.
+            if (swash && sheet > 0.0)
+            {
+                float wander = wNoise(p / 40.0 + 7.3);
+                float band = runup * mix(0.04, 0.3, wander * wander);
+                HALF float frontFoam = 0.8 * (1.0 - smoothstep(0.0, band, sheet + (b1.g - 0.5) * band)) * smoothstep(0.0, 0.03 + 0.12 * b2.g, sheet);
+                surfAmount = max(surfAmount, max(frontFoam, 0.3 * (1.0 - sinceCrest) * smoothstep(0.0, 0.08, sinceCrest) * smoothstep(0.35, 0.75, b1.g)));
+            }
+            // Foam wears away as it ages: fresh at the break, and the further the wave has run in since (travel, from the break point to the
+            // waterline) and the further behind its crest, the more of it is lace with holes (on the swash too: the sheet thins as it recedes).
+            HALF float age = clamp(ageS + (0.5 - clump) * 0.5, 0.0, 1.0);
+            // Carried by the current; on still water it still wanders a little (half a unit, over about a minute), so standing foam is never frozen.
+            vec2 wander = fract(uTime * vec2(10.5, 7.93)) * 6.2832;   // phases of 57 and 76 s (uTime counts 600 s), kept small so they stay precise
+            vec2 drift = direction * speed * uTime * 0.2 + vec2(sin(wander.x), cos(wander.y)) * (0.5 * 0.009);
+            vec2 driftDx = dFdx(drift), driftDy = dFdy(drift);
+            // Blotches (the multi-octave noise at two scales) with the froth's holes in them; the more foam, the lower the threshold. Up close the
+            // foam shows its bubbles (B: rings of 0.13 to 0.4 units), lit on their walls and darker inside.
+            HALF vec2 a1 = texture(uFoamMap, p * 0.009 + drift).ag, a2 = texture(uFoamMap, p * 0.027 - drift * 1.3).ag;
+            if (rw > 0.01)
+            {
+                // A river's foam: streaks along the current, a thin trace everywhere in it and a white rush in its rapids.
+                HALF vec2 r1, r2;
+                riverFoam(p, s.flow, s.speed, dpx, dpy, r1, r2);
+                a1 = mix(a1, r1, rw); a2 = mix(a2, r2, rw);
+                amount = max(amount, rw * (0.02 + 0.55 * rapid));
+            }
+            HALF float touched = 0.0;
+            #ifdef WATER_CONTACT
+            HALF float contact = 0.0;
+            if (!swash && outside <= 0.0 && dist < ContactFar)
+            {
+                // No foam through 4 units of water or more, whatever the ray meets (contactFoam): the terrain under it is not read there.
+                if (thick >= 0.0 && thick < 4.0) contact = contactFoam(thick, end.y - terrainHeight(end.xz), a1.g);
+                touched = max(contact, ripple.a) * (1.0 - smoothstep(ContactFar - ContactFade, ContactFar, dist));
+            }
+            #endif
+            // Every foam pattern is in the world at fixed scales, so zooming never changes its size or shape. Detail finer than a pixel is filtered (the
+            // texture's mips), and the finest octave, the bubbles' walls, is faded out by the pixel's footprint rather than the eye's distance.
+            HALF float footprint = max(length(dpx), length(dpy));
+            HALF float bubbleShow = 1.0 - smoothstep(0.12, 0.3, footprint);
+            HALF float bubbles = 0.0;
+            if (bubbleShow > 0.0)
+                bubbles = textureGrad(uFoamMap, p * 0.06 - drift * 2.0, dpx * 0.06 - driftDx * 2.0, dpy * 0.06 - driftDy * 2.0).b * bubbleShow;
+            // The blotches and the froth at two scales (holes of 0.4 to 9 units): organic clusters, holes and dots as the threshold rises, never a line network.
+            HALF float pattern = (a1.g * 0.6 + a2.g * 0.4) * 0.8 + (a1.r * 0.4 + a2.r * 0.6) * 0.3 + bubbles * 0.08;
+            // Dark and coloured water foams less (a thinner, more broken lace), and the foam takes its colour: white only on clear water, a dirty
+            // grey-brown on black water, rust on red.
+            amount *= mix(0.7, 1.0, clean);
+            // Foam churned up by what moves in the water (a splash, a wake, a rock's surge) is as thick on dark water as on clear: only its colour changes.
+            if (uWakeShape.w > 0.0 && outside <= 0.0) touched = max(touched, wakeFoam(vWorld.xz, dFdx(vWorld.xz), dFdy(vWorld.xz)));
+            amount = max(amount, touched);
+            HALF float foam = smoothstep(0.95 - amount, 1.25 - amount, pattern);
+            if (surfAmount > 0.0)
+            {
+                // Where the foam lies: clumps and blotches of noise in the wave's frame, the holes opening as it ages (its threshold rises). Its texture: the froth at two
+                // finer scales, turned against each other, which only shades it, so even the densest whitewater is not a flat white sheet.
+                // Streaks along the waves' way: the blotch noise stretched five to one along it.
+                vec2 along = s.prop, across = vec2(-s.prop.y, s.prop.x);
+                vec2 sk = vec2(0.006, 0.03);
+                HALF float streak = textureGrad(uFoamMap, vec2(dot(q, along), dot(q, across)) * sk + 0.13,
+                    vec2(dot(dpx, along), dot(dpx, across)) * sk, vec2(dot(dpy, along), dot(dpy, across)) * sk).g;
+                HALF float lace = smoothstep(0.15, 0.9, clump) * 0.35 + b1.g * 0.25 + b2.g * 0.15 + streak * 0.25;
+                HALF float wear = 0.2 + age * 0.4;   // even fresh whitewater has holes
+                HALF float surf = surfAmount * mix(0.7, 1.0, clean);
+                // The rims also fray its edges, which stay crisp (a narrow threshold) rather than soft blobs.
+                // The froth at fixed world scales (holes of 0.3 to 3.5 units, two scales turned against each other); far away the mips average it.
+                HALF float rims = fine;
+                HALF float cover = smoothstep(0.95 - surf + wear, 1.03 - surf + wear + 0.05 * age, lace + (rims - 0.3) * 0.35);
+                // Inside, the foam's density follows its texture (bubbles, streaks), so even dense whitewater is never a flat white sheet.
+                HALF float texture_ = rims * 0.5 + b2.g * 0.25 + streak * 0.25;
+                foam = max(foam, min(cover * mix(0.3, 1.2, clamp(texture_, 0.0, 1.0)), 1.0));   // linear, so the filtered (distant) foam keeps the same mean
+            }
+            foam *= mix(0.8, 0.92, clean);
+            // The last two units of water fade into what is behind it (the game's alpha term saturate(depth / 2), on the distance through the
+            // water): no line where the surface meets the ground (displaced or not), a rock or a leg. The swash's raised surface lies nearly
+            // along the beach, so it fades over half a unit where it meets the sand.
+            // Over 2 units along the ray (0.5 for the swash) and 0.6 units of depth (0.2), whichever is longer, so a grazing view of ripples standing out of a thin
+            // film does not cut them with a line; smoothstep, so no band shows at either end.
+            HALF float edge = thick >= 0.0 ? smoothstep(0.0, 1.0, min(thick / max(swash ? 0.5 : 2.0, thicknessError(dist)), thick * max(toEyeDir.y, 0.02) / (swash ? 0.2 : 0.6))) : 1.0;
+            #ifdef WATER_CONTACT
+            edge = max(edge, max(contact, ripple.a) * foam);   // the foam stays up to the line it clings to, where the water itself has faded out
+            #endif
+            // Wet sand, behind the swash and under its front: darker and glossy, drying out until the next wave, faded out over the edge of its band.
+            // The sand dries in patches after the backwash (a slow noise sets which patch dries first), and the wet line fades out over a soft band.
+            HALF float wet = 0.0;
+            if (swash || vRaise.x > 0.0)
+            {
+                HALF float drying = smoothstep(sinceCrest * 1.3 - 0.3, sinceCrest * 1.3, wNoise(p / 9.0 + 3.7) * 0.6 + wNoise(p / 23.0) * 0.4);
+                wet = drying * 0.6 * smoothstep(0.0, 0.5, max(level, wetLevel) - above);
+            }
+
+            HALF float gloss = clamp(pb.x, 0.0, 1.0);
             uint wf = uint(uDepthPlanes.w + 0.5);
             bool fShadows = (wf & 1u) != 0u, fPbr = (wf & 2u) != 0u, fClouds = (wf & 4u) != 0u, fOptCaustics = (wf & 8u) != 0u, fScum = (wf & 16u) != 0u;
             vec3 l = normalize(uSunDir);
             vec3 glintL = normalize(uGlintDir);
             vec3 h = normalize(glintL + toEyeDir);
             // Sun shadow evaluated once per water pixel (reused for surface lighting, glint, caustics, scum and foam; single kenshiShadow call site).
+            #ifdef WATER_NO_SUN_SHADOW
+            // The surface shadows off: no cascade lookup in the program; the foam and the scum take the terrain's far shadow alone.
+            HALF float sunShadow = uShadowAtlas.w > 0.5 && uShadowOrigin.w > 0.5 ? msTerrain(vWorld, dot(vWorld - uShadowOrigin.xyz, uShadowForward.xyz)) : 1.0;
+            #else
             msPlaneSet = true;
-            float sunShadow = dist < 8000.0 ? kenshiShadow(vWorld, vec3(0.0, 1.0, 0.0)) : 1.0;
+            HALF float sunShadow = dist < 8000.0 ? kenshiShadow(vWorld, vec3(0.0, 1.0, 0.0)) : 1.0;
             msPlaneSet = false;
-            float cloudVis = atmoCloudShadow(vWorld);
-            float waterSunVis = (fShadows ? sunShadow : 1.0) * cloudVis;
+            #endif
+            HALF float cloudVis = atmoCloudShadow(vWorld);
+            HALF float waterSunVis = (fShadows ? sunShadow : 1.0) * cloudVis;
             float cosv = max(dot(toEyeDir, n), 0.0);
-            float schlick = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
-            float far = smoothstep(800.0, 4000.0, dist);
+            HALF float schlick = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
+            HALF float far = smoothstep(800.0, 4000.0, dist);
             float spec;
             if (fPbr)
             {
@@ -1351,7 +1549,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             // Reflected sky: clamp below-horizon rays to the horizon (avoids SkyX cyan blowup) and read volumetric clouds via atmoSkySeen when on.
             vec3 reflDir = reflect(-toEyeDir, n);
             if (reflDir.y < 0.002) reflDir = normalize(vec3(reflDir.x, 0.002, reflDir.z));
-            vec3 reflected = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(reflDir, vWorld)
+            HALF vec3 reflected = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(reflDir, vWorld)
                 : (uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false));
             if (uReflect > 0.5)
             {
@@ -1363,37 +1561,30 @@ public sealed unsafe class WaterRenderer : IDisposable
                 offset /= 1.0 + length(offset) / 0.03;
                 vec2 uv = rc.xy / rc.w * 0.5 + 0.5 + offset;
                 uv.y = mix(uv.y, 1.0 - uv.y, uReflectFlip);
-                vec2 inside = smoothstep(vec2(0.0), vec2(0.04), uv) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - uv);
-                vec3 mirrored = min(texture(uReflection, uv).rgb, vec3(3.0));
+                HALF vec2 inside = smoothstep(vec2(0.0), vec2(0.04), uv) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - uv);
+                HALF vec3 mirrored = min(texture(uReflection, uv).rgb, vec3(3.0));
                 // The sun's glint only where the mirror shows sky: where it shows land (darker than the sky the same way), the land hides the
                 // sun, else its streak runs through the hills' reflection. The game multiplies its specular by the reflection's brightness.
                 const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
-                float openSky = smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(reflected, lum), 1e-4));
+                HALF float openSky = smoothstep(0.5, 0.85, dot(mirrored, lum) / max(dot(reflected, lum), 1e-4));
                 spec *= mix(1.0, openSky, inside.x * inside.y);
                 reflected = mix(reflected, mirrored, inside.x * inside.y);
             }
-            float sunFactor = fPbr ? max(l.y, 0.0) : max(dot(n, l), 0.0);
-            vec3 sunBodyLight = sunFactor * uSunColour * 0.6 * (fShadows ? sunShadow * cloudVis : 1.0);
-            vec3 skyBodyLight = uSkyZenith * 0.5 + 0.03;
-            vec3 light = sunBodyLight + skyBodyLight;
-            // What the biome's water colour says: its brightness, hue (the strongest channel 1), how coloured it is, and `clean`: bright,
-            // blue-green water, the only kind that glows through its crests and foams white (black, rusty or olive water does neither).
-            float wLuma = dot(waterColour, vec3(0.299, 0.587, 0.114));
-            vec3 hue = waterColour / max(max(waterColour.r, waterColour.g), max(waterColour.b, 1e-3));
-            float saturation = 1.0 - min(hue.r, min(hue.g, hue.b));
-            float warm = clamp((waterColour.r - waterColour.b) / (wLuma + 0.02), 0.0, 1.0);
-            float clean = smoothstep(0.06, 0.3, wLuma) * (1.0 - 0.75 * warm);
-            float overcast = 1.0 - 0.8 * uWeatherWet.y;   // rain: no sun to shine through crests or to focus on the floor
-            float deepWater = smoothstep(6.0, 40.0, s.depth);   // over sand, a few units deep, there is nothing to glow
+            HALF float sunFactor = fPbr ? max(l.y, 0.0) : max(dot(n, l), 0.0);
+            HALF vec3 sunBodyLight = sunFactor * uSunColour * 0.6 * (fShadows ? sunShadow * cloudVis : 1.0);
+            HALF vec3 skyBodyLight = uSkyZenith * 0.5 + 0.03;
+            HALF vec3 light = sunBodyLight + skyBodyLight;
+            HALF float overcast = 1.0 - 0.8 * uWeatherWet.y;   // rain: no sun to shine through crests or to focus on the floor
+            HALF float deepWater = smoothstep(6.0, 40.0, s.depth);   // over sand, a few units deep, there is nothing to glow
             // The light the water scatters back out of its body, and the light through the crests: with the sun behind a wave its thin top
             // glows in the water's own colour (a faint blue-green only in clear water; stronger the higher the crest and the more the eye looks
             // towards the sun), and not at all in the shallows.
-            vec3 body = waterColour * light;
+            HALF vec3 body = waterColour * light;
             // The wind waves' swell is higher than this glow's fixed heights over whole stretches of sea (pale blotches from above): none there.
-            float crest = 0.0;
+            HALF float crest = 0.0;
             vec2 towardsSun = normalize(l.xz + vec2(1e-5)), looking = normalize(-toEyeDir.xz + vec2(1e-5));
-            float back = pow(clamp(dot(looking, towardsSun), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.2, l.y);
-            vec3 crestGlow = (waterColour * 1.2 + vec3(0.02, 0.1, 0.09) * clean) * uSunColour * crest * deepWater * overcast * waterSunVis * (back * 0.7 + 0.04) * (1.0 - 0.6 * toEyeDir.y) * (1.0 - far);
+            HALF float back = pow(clamp(dot(looking, towardsSun), 0.0, 1.0), 3.0) * smoothstep(-0.05, 0.2, l.y);
+            HALF vec3 crestGlow = (waterColour * 1.2 + vec3(0.02, 0.1, 0.09) * clean) * uSunColour * crest * deepWater * overcast * waterSunVis * (back * 0.7 + 0.04) * (1.0 - 0.6 * toEyeDir.y) * (1.0 - far);
             body += crestGlow;
 
             // The water's depth along the view: the distance through it to what is behind it (the floor, a rock, a leg), from the depth copy;
@@ -1401,9 +1592,6 @@ public sealed unsafe class WaterRenderer : IDisposable
             // and cut back to the run-up here, so its height over the sand is not the water's). The slant path grows to 20 times the depth at
             // grazing angles, so far water reads opaque; the far clarity (uClarity.y) shortens it towards the plain depth.
             float floorDepth = max(0.0, vWorld.y - (uLean > 0.5 && outside <= 0.0 ? uWaterHeight - s.depth : terrainHeight(p)));
-            // In the water beside the swash its raise is no water either, else the water stood a few units deep at the waterline while the
-            // sand beside it was dry.
-            if (thick >= 0.0 && !swash) thick = max(thick - raise / max(toEyeDir.y, 0.05), 0.0);
             float hVert = thick >= 0.0 && !swash ? thick * max(toEyeDir.y, 0.05) : (swash ? max(sheet, 0.0) : floorDepth);
             float muV = sqrt(max(1.0 - (1.0 - toEyeDir.y * toEyeDir.y) * 0.5628, 0.437));
             float muL = sqrt(max(1.0 - (1.0 - max(l.y, 0.0) * max(l.y, 0.0)) * 0.5628, 0.437));
@@ -1412,23 +1600,23 @@ public sealed unsafe class WaterRenderer : IDisposable
                     : (swash ? max(sheet, 0.0) : floorDepth) / pow(max(toEyeDir.y, 0.05), 1.0 - uClarity.y));
             if (outside > 0.0) depth = 1e4;
             bool refract = uRefract > 0.5;
-            vec3 under = vec3(0.0);
-            vec3 colour;
+            HALF vec3 under = vec3(0.0);
+            HALF vec3 colour;
             if (refract)
             {
                 // Absorption: in clear water red goes first, then green, so the shallows over sand are turquoise and the deep water dark; a
                 // strongly coloured biome water (a swamp's olive, a red lake) filters towards its own colour instead.
-                vec3 sigma = mix(1.0 + 3.0 * (1.0 - hue), vec3(4.5, 1.6, 1.1), (1.0 - smoothstep(0.15, 0.5, saturation)) * smoothstep(0.06, 0.3, wLuma));
-                vec3 kExt = max(pa.w, 0.002) * uClarity.x * sigma;
-                float clearFade = 1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist);
-                vec3 transmit = exp(-depth * kExt) * clearFade;
+                HALF vec3 sigma = mix(1.0 + 3.0 * (1.0 - hue), vec3(4.5, 1.6, 1.1), (1.0 - smoothstep(0.15, 0.5, saturation)) * smoothstep(0.06, 0.3, wLuma));
+                HALF vec3 kExt = max(pa.w, 0.002) * uClarity.x * sigma;
+                HALF float clearFade = 1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist);
+                HALF vec3 transmit = exp(-depth * kExt) * clearFade;
                 // Calibrate Snell-path extinction (~1.45x compensates the shorter refracted slant path so breaking/shallow waves keep volume and
                 // colour instead of turning glass-clear) and add slight foam-aeration turbidity in breaking waves.
-                float waveTurb = 1.0 + 0.6 * clamp(breaker / max(uShore.w, 0.2), 0.0, 1.0);
-                vec3 kPbr = kExt * 1.45 * waveTurb;
-                vec3 transmitPbr = exp(-depth * kPbr) * clearFade;
-                vec3 tDown = fPbr ? exp(-(hVert / muL) * kPbr * 0.65) : vec3(1.0);
-                vec3 underWeight = fPbr ? transmitPbr * tDown : transmit;
+                HALF float waveTurb = 1.0 + 0.6 * clamp(breaker / max(uShore.w, 0.2), 0.0, 1.0);
+                HALF vec3 kPbr = kExt * 1.45 * waveTurb;
+                HALF vec3 transmitPbr = exp(-depth * kPbr) * clearFade;
+                HALF vec3 tDown = fPbr ? exp(-(hVert / muL) * kPbr * 0.65) : vec3(1.0);
+                HALF vec3 underWeight = fPbr ? transmitPbr * tDown : transmit;
                 // Water that lets under a thousandth of the floor's light through shows none of it: its lookups are skipped.
                 if (uLean < 0.5 || max(underWeight.r, max(underWeight.g, underWeight.b)) > 0.001)
                 {
@@ -1447,7 +1635,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                     if (uLean < 0.5 || (dist < 2500.0 && floorDepth > (fOptCaustics ? 0.8 : 1.5) && l.y > 0.0))
                     {
                         vec2 floorP = p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
-                        float caustic;
+                        HALF float caustic;
                         if (fOptCaustics)
                         {
                             float focus = opticalCaustic(floorP, floorDepth, l, open);
@@ -1467,14 +1655,14 @@ public sealed unsafe class WaterRenderer : IDisposable
                 if (fPbr)
                 {
                     float kSun = 1.0 + muV / muL;
-                    vec3 inSun = waterColour * sunBodyLight * (1.0 - exp(-depth * kPbr * kSun)) / (0.5 * kSun + 0.5);
-                    vec3 inSky = waterColour * skyBodyLight * (1.0 - transmitPbr);
+                    HALF vec3 inSun = waterColour * sunBodyLight * (1.0 - exp(-depth * kPbr * kSun)) / (0.5 * kSun + 0.5);
+                    HALF vec3 inSky = waterColour * skyBodyLight * (1.0 - transmitPbr);
                     colour = mix(under * transmitPbr * tDown + inSun + inSky + crestGlow * (1.0 - transmitPbr), reflected, schlick);
                 }
                 else colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
             }
             else colour = mix(body, reflected, fPbr ? schlick : schlick * gloss);
-            float glintWeight = fPbr ? 0.30 : 0.25;
+            HALF float glintWeight = fPbr ? 0.30 : 0.25;
             colour += min(spec, fPbr ? 12.0 : 4.0) * uGlintColour * glintWeight * waterSunVis * (swash ? 0.25 : 1.0) + pb.y * waterColour;
             vec2 nDx = dFdx(n.xz), nDy = dFdy(n.xz);
             // Biome floating algae and scum (flowmap.b * scumNormal.a, scumAlbedo.a = gloss, per-biome texture array layer in uScumIndex.r).
@@ -1492,214 +1680,43 @@ public sealed unsafe class WaterRenderer : IDisposable
                     vec2 scumDx = dpx * pb.w + nDx * (scIdx.b * 0.12), scumDy = dpy * pb.w + nDy * (scIdx.b * 0.12);
                     vec4 sc = textureGrad(uScumMap, vec3(scumUv, layer), scumDx, scumDy);
                     vec4 snTex = textureGrad(uScumNormal, vec3(scumUv, layer), scumDx, scumDy);
-                    float scumMask = clamp(flowB * snTex.a * scIdx.g, 0.0, 1.0) * (1.0 - smoothstep(2500.0, 5000.0, dist));
+                    HALF float scumMask = clamp(flowB * snTex.a * scIdx.g, 0.0, 1.0) * (1.0 - smoothstep(2500.0, 5000.0, dist));
                     if (scumMask > 0.004)
                     {
                         // Kenshi's scum diffuse textures are stored as dark linear values (water.material reads them without sRGB decode).
-                        vec3 scAlbedo = sc.rgb;
-                        vec3 sn = normalize((snTex.rgb * 2.0 - 1.0).xzy);
-                        vec3 scumLit = uAtmoParams.x > 0.5 ? foamLight(scAlbedo, sn, vWorld, sunShadow)
+                        HALF vec3 scAlbedo = sc.rgb;
+                        HALF vec3 sn = normalize((snTex.rgb * 2.0 - 1.0).xzy);
+                        HALF vec3 scumLit = uAtmoParams.x > 0.5 ? foamLight(scAlbedo, sn, vWorld, sunShadow)
                             : scAlbedo * (max(dot(sn, l), 0.0) * uSunColour * 0.9 * sunShadow + uSkyZenith * 0.8 + 0.04);
-                        float scGloss = sc.a;
-                        float scFresnel = 0.02 + 0.98 * pow(1.0 - max(dot(toEyeDir, sn), 0.0), 5.0);
+                        HALF float scGloss = sc.a;
+                        HALF float scFresnel = 0.02 + 0.98 * pow(1.0 - max(dot(toEyeDir, sn), 0.0), 5.0);
                         colour = mix(colour, scumLit + reflected * scFresnel * scGloss * 0.45, scumMask);
                     }
                 }
             }
 
-            // A breaker's face: light comes through its thin lip, so it is brighter than the water (in its colour), and less see-through.
-            // Only as the wave steepens just before it breaks (along the whole swell it drew a yellow-green band ahead of every crest).
-            // Both by the wave's own height in units, not the day's largest: in calm weather a low wave got all of it and read as a dark crease.
-            float lip = smoothstep(0.22, 0.45, s.g) * (1.0 - smoothstep(0.46, 0.51, s.g)) * smoothstep(1.0, 8.0, breaker) * smoothstep(4.0, 24.0, s.depth)
-                * smoothstep(s.breakAt + 80.0, s.breakAt + 10.0, s.dist);
-            vec3 lipColour = (waterColour * 1.8 + vec3(0.01, 0.04, 0.035) * clean) * (uSunColour * 0.7 * overcast + uSkyZenith * 0.6);
+            HALF vec3 lipColour = (waterColour * 1.8 + vec3(0.01, 0.04, 0.035) * clean) * (uSunColour * 0.7 * overcast + uSkyZenith * 0.6);
             colour = mix(colour, max(colour, lipColour), lip * 0.35 * near);   // it only brightens: dark water has no light to show through its lip
-            // and the trough in front of it is darker.
-            float trough = smoothstep(0.05, 0.2, s.g) * (1.0 - smoothstep(0.2, 0.3, s.g)) * smoothstep(1.0, 8.0, behindHeight) * (1.0 - smoothstep(s.breakAt, s.breakAt - 30.0, s.dist));
             colour *= 1.0 - 0.25 * trough * near;
 
-            // Foam (WaterFoam's lace, let through the more the more foam there is): sharp open-water crests in a wind and the foam they leave
-            // behind (WindWaveMaps' foam energy); the breaking crest as a line and the foam it leaves behind; a thin edge at the
-            // waterline; the swash's front and the lace in its sheet.
-            // Outside the break point the swell only feathers at its crest; at the break it bursts white; inside it a bore of whitewater runs
-            // to the shore with lace trailing behind it.
-            float surfZone = smoothstep(-2.0, 10.0, s.dist) * smoothstep(250.0, 120.0, s.depth) * fade * s.open * min(uShore.w, 1.0);
-            // The surf's foam is read from the lace in the wave's own frame: q0 is the point's nearest shore point (where the wave front it
-            // sits on crosses the shore) shifted along the normal by the phase g, so a point carried by the wave keeps its q0 and the foam
-            // drifts in with it instead of swimming through a fixed pattern. A slow clump noise ragged-edges the band's front and back.
-            // Every wave reads its own part of the lace: q0 is offset by a hash of the wave's number (which changes in the trough, g 0/1,
-            // where there is no foam), so the next wave is not a copy of this one.
-            // As the foam ages (ageS below: the way run in since the break, and the distance behind the crest) the lace is stretched along
-            // the direction of travel about the crest, up to 2.1 times (the lookup's along-shore-normal scale shrinks): the bore's round
-            // blobs run out into streaks in its wake. The clump (the bands' envelope) is not stretched.
-            // Whitecaps where the crests fold past WaveWorks' threshold, and the foam energy they leave behind.
-            // They stop short of the coast (none within 4 m of the waterline, all from 30 m out): there the foam is the surf's.
-            // Where the depth breaks the long waves (waves.z: a shore without a train of its own) their crests whiten well below the
-            // threshold and leave their foam, by what reaches the place (waves.w).
-            float offshore = smoothstep(0.5, 6.0, s.depth);
-            float amount = max(clamp((oceanFold - uOcean.z) * 10.0, 0.0, 1.0), clamp(oceanFoam * open, 0.0, 1.0) * 0.75) * offshore;
-            if (waves.z > 0.0)
-            {
-                // A sea made higher than the weather's stands at the coast as a share of itself (uSeaCalm): it folds that much less there.
-                float calm = mix(uSeaCalm, 1.0, smoothstep(600.0, 4000.0, s.dist));
-                float breaking = max(clamp((swellFold * calm - uOcean.z * (1.0 - 0.6 * waves.z)) * 6.0, 0.0, 1.0), clamp(oceanFoam * calm, 0.0, 1.0) * 0.6);
-                amount = max(amount, breaking * waves.z * min(waves.w, 1.0) * offshore * fade * 0.85);
-            }
-            float surfAmount = 0.0, clump = 0.5, ageS = 0.0;
-            vec2 q = vec2(0.0), b1 = vec2(0.5), b2 = vec2(0.5);
-            float fine = 0.5;
-            // Sheltered ponds have no surf; keep river, open-water and waterline foam independent below.
-            if (uLean < 0.5 || surfZone > 0.0 || swash)
-            {
-                float travel = clamp((s.breakAt - (s.dist - s.len * (s.g - 0.5))) / max(s.breakAt + 10.0, 40.0), 0.0, 1.0);
-                ageS = clamp(0.6 * travel + 0.5 * smoothstep(0.5, 0.95, s.g), 0.0, 1.0);
-                float squeeze = 1.0 - 1.0 / (1.0 + 1.1 * ageS * ageS);
-                // The foam's frame runs with the wave (the phase goes back as the crest comes in), and is a new one for every wave (its number's hash).
-                vec2 q0 = p - s.prop * (s.len * s.g) + vec2(wHash(vec2(s.wave, 21.7)), wHash(vec2(s.wave, 5.3))) * 997.0;
-                q = q0 + s.prop * (s.len * (s.g - 0.5) * squeeze);
-                vec2 gx = dpx + s.prop * (dot(s.prop, dpx) * (1.0 - squeeze)), gy = dpy + s.prop * (dot(s.prop, dpy) * (1.0 - squeeze));
-                // On the swash the foam rides the sheet: up the beach with the uprush and back down with the backwash (the sheet's edge moves level / slope
-                // across the sand; no per-wave hash, whose change would draw a line on the sand).
-                if (swash)
-                {
-                    float beach = clamp(abs(s.depth) / max(abs(s.dist), 1.0), 0.02, 0.5);
-                    q = p - s.prop * (level / beach);
-                    gx = dpx;
-                    gy = dpy;
-                }
-                clump = textureGrad(uFoamMap, q0 * 0.0037 + vec2(0.21, 0.63), dpx * 0.0037, dpy * 0.0037).g;
-                if (fade > 0.0)
-                {
-                    b1 = textureGrad(uFoamMap, q * 0.009, gx * 0.009, gy * 0.009).ag;
-                    b2 = textureGrad(uFoamMap, q * 0.027 + 0.37, gx * 0.027, gy * 0.027).ag;
-                    mat2 turnA = mat2(0.8, 0.6, -0.6, 0.8), turnB = mat2(-0.28, 0.96, -0.96, -0.28);
-                    fine = textureGrad(uFoamMap, turnA * q * 0.027 + 0.61, turnA * gx * 0.027, turnA * gy * 0.027).a * 0.5
-                         + textureGrad(uFoamMap, turnB * q * 0.045 + 0.23, turnB * gx * 0.045, turnB * gy * 0.045).a * 0.5;
-                }
-                float gw = s.g + (clump - 0.5) * 0.22, dw = s.dist + (clump - 0.5) * 36.0;
-                float crestAt = dw - s.len * (gw - 0.5);   // the distance of the crest this point trails (or leads)
-                float broken = smoothstep(s.breakAt + 15.0, s.breakAt - 15.0, crestAt);   // the wave has broken: its foam follows the crest back out to the break point
-                float burst = (1.0 - smoothstep(0.0, 45.0, abs(dw - s.breakAt + 10.0))) * smoothstep(0.42, 0.5, gw) * (1.0 - smoothstep(0.62, 0.8, gw));
-                float bore = broken * smoothstep(0.43, 0.5, gw) * (1.0 - smoothstep(0.54, 0.68, gw));
-                float trail = broken * smoothstep(0.56, 0.66, gw) * (1.0 - smoothstep(0.66, 0.95, gw)) * 0.8;
-                float feather = (1.0 - broken) * smoothstep(0.47, 0.5, gw) * (1.0 - smoothstep(0.5, 0.53, gw)) * smoothstep(s.breakAt + 120.0, s.breakAt + 20.0, dw);
-                // Along the shore the breakers break harder in some stretches than others, and not at all in a few.
-                float stretch = smoothstep(0.2, 0.75, textureGrad(uFoamMap, p * 0.0011, dpx * 0.0011, dpy * 0.0011).g);
-                float surfFoam = max(max(burst * 1.3, bore * 0.9), max(trail * 1.1, feather * 0.6)) * min(s.size * 1.1, 1.3) * mix(0.275, 1.0, s.brk);
-                surfAmount = min(surfFoam * surfZone * (0.525 + 0.725 * stretch) * (0.825 + 0.4 * clump) * 1.65, 0.88);   // capped: the lace shows through even the thickest whitewater
-            }
-            // At the waterline of an exposed shore a little foam comes in with each wave and wears off before the next (a pond's edge has none: it stood still).
-            amount = max(amount, (1.0 - smoothstep(0.0, 4.0, abs(s.dist))) * 0.3 * s.open * (1.0 - sinceCrest) * fade);
-            // The swash: its front is dense, the sheet behind it thins out.
-            // The swash's front: a line of foam whose width wanders along the shore (a thread here, a broad band there), thinning out at its very
-            // edge and broken by the lace, and a thin lace in the sheet behind it.
-            if (swash && sheet > 0.0)
-            {
-                float wander = wNoise(p / 40.0 + 7.3);
-                float band = runup * mix(0.04, 0.3, wander * wander);
-                float frontFoam = 0.8 * (1.0 - smoothstep(0.0, band, sheet + (b1.g - 0.5) * band)) * smoothstep(0.0, 0.03 + 0.12 * b2.g, sheet);
-                surfAmount = max(surfAmount, max(frontFoam, 0.3 * (1.0 - sinceCrest) * smoothstep(0.0, 0.08, sinceCrest) * smoothstep(0.35, 0.75, b1.g)));
-            }
-            // Foam wears away as it ages: fresh at the break, and the further the wave has run in since (travel, from the break point to the
-            // waterline) and the further behind its crest, the more of it is lace with holes (on the swash too: the sheet thins as it recedes).
-            float age = clamp(ageS + (0.5 - clump) * 0.5, 0.0, 1.0);
-            // Carried by the current; on still water it still wanders a little (half a unit, over about a minute), so standing foam is never frozen.
-            vec2 wander = fract(uTime * vec2(10.5, 7.93)) * 6.2832;   // phases of 57 and 76 s (uTime counts 600 s), kept small so they stay precise
-            vec2 drift = direction * speed * uTime * 0.2 + vec2(sin(wander.x), cos(wander.y)) * (0.5 * 0.009);
-            vec2 driftDx = dFdx(drift), driftDy = dFdy(drift);
-            // Blotches (the multi-octave noise at two scales) with the froth's holes in them; the more foam, the lower the threshold. Up close the
-            // foam shows its bubbles (B: rings of 0.13 to 0.4 units), lit on their walls and darker inside.
-            vec2 a1 = texture(uFoamMap, p * 0.009 + drift).ag, a2 = texture(uFoamMap, p * 0.027 - drift * 1.3).ag;
-            if (rw > 0.01)
-            {
-                // A river's foam: streaks along the current, a thin trace everywhere in it and a white rush in its rapids.
-                vec2 r1, r2;
-                riverFoam(p, s.flow, s.speed, dpx, dpy, r1, r2);
-                a1 = mix(a1, r1, rw); a2 = mix(a2, r2, rw);
-                amount = max(amount, rw * (0.02 + 0.55 * rapid));
-            }
-            float touched = 0.0;
-            #ifdef WATER_CONTACT
-            float contact = 0.0;
-            if (!swash && outside <= 0.0 && dist < ContactFar)
-            {
-                // No foam through 4 units of water or more, whatever the ray meets (contactFoam): the terrain under it is not read there.
-                if (thick >= 0.0 && thick < 4.0) contact = contactFoam(thick, end.y - terrainHeight(end.xz), a1.g);
-                touched = max(contact, ripple.a) * (1.0 - smoothstep(ContactFar - ContactFade, ContactFar, dist));
-            }
-            #endif
-            // Every foam pattern is in the world at fixed scales, so zooming never changes its size or shape. Detail finer than a pixel is filtered (the
-            // texture's mips), and the finest octave, the bubbles' walls, is faded out by the pixel's footprint rather than the eye's distance.
-            float footprint = max(length(dpx), length(dpy));
-            float bubbleShow = 1.0 - smoothstep(0.12, 0.3, footprint);
-            float bubbles = 0.0;
-            if (bubbleShow > 0.0)
-                bubbles = textureGrad(uFoamMap, p * 0.06 - drift * 2.0, dpx * 0.06 - driftDx * 2.0, dpy * 0.06 - driftDy * 2.0).b * bubbleShow;
-            // The blotches and the froth at two scales (holes of 0.4 to 9 units): organic clusters, holes and dots as the threshold rises, never a line network.
-            float pattern = (a1.g * 0.6 + a2.g * 0.4) * 0.8 + (a1.r * 0.4 + a2.r * 0.6) * 0.3 + bubbles * 0.08;
-            // Dark and coloured water foams less (a thinner, more broken lace), and the foam takes its colour: white only on clear water, a dirty
-            // grey-brown on black water, rust on red.
-            amount *= mix(0.7, 1.0, clean);
-            // Foam churned up by what moves in the water (a splash, a wake, a rock's surge) is as thick on dark water as on clear: only its colour changes.
-            if (uWakeShape.w > 0.0 && outside <= 0.0) touched = max(touched, wakeFoam(vWorld.xz, dFdx(vWorld.xz), dFdy(vWorld.xz)));
-            amount = max(amount, touched);
-            float foam = smoothstep(0.95 - amount, 1.25 - amount, pattern);
-            if (surfAmount > 0.0)
-            {
-                // Where the foam lies: clumps and blotches of noise in the wave's frame, the holes opening as it ages (its threshold rises). Its texture: the froth at two
-                // finer scales, turned against each other, which only shades it, so even the densest whitewater is not a flat white sheet.
-                // Streaks along the waves' way: the blotch noise stretched five to one along it.
-                vec2 along = s.prop, across = vec2(-s.prop.y, s.prop.x);
-                vec2 sk = vec2(0.006, 0.03);
-                float streak = textureGrad(uFoamMap, vec2(dot(q, along), dot(q, across)) * sk + 0.13,
-                    vec2(dot(dpx, along), dot(dpx, across)) * sk, vec2(dot(dpy, along), dot(dpy, across)) * sk).g;
-                float lace = smoothstep(0.15, 0.9, clump) * 0.35 + b1.g * 0.25 + b2.g * 0.15 + streak * 0.25;
-                float wear = 0.2 + age * 0.4;   // even fresh whitewater has holes
-                float surf = surfAmount * mix(0.7, 1.0, clean);
-                // The rims also fray its edges, which stay crisp (a narrow threshold) rather than soft blobs.
-                // The froth at fixed world scales (holes of 0.3 to 3.5 units, two scales turned against each other); far away the mips average it.
-                float rims = fine;
-                float cover = smoothstep(0.95 - surf + wear, 1.03 - surf + wear + 0.05 * age, lace + (rims - 0.3) * 0.35);
-                // Inside, the foam's density follows its texture (bubbles, streaks), so even dense whitewater is never a flat white sheet.
-                float texture_ = rims * 0.5 + b2.g * 0.25 + streak * 0.25;
-                foam = max(foam, min(cover * mix(0.3, 1.2, clamp(texture_, 0.0, 1.0)), 1.0));   // linear, so the filtered (distant) foam keeps the same mean
-            }
-            foam *= mix(0.8, 0.92, clean);
             // Reuse the sun shadow already sampled at the start of main (0 extra shadow taps).
-            vec3 foamN = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.6));   // up, a little tilted by the waves
-            float foamShadow = sunShadow;
-            vec3 surface = colour, foamColour = vec3(0.0);   // the water before its foam
+            HALF vec3 foamN = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.6));   // up, a little tilted by the waves
+            HALF float foamShadow = sunShadow;
+            HALF vec3 surface = colour, foamColour = vec3(0.0);   // the water before its foam
             if (foam > 0.004)
             {
-                vec3 dirt = mix(vec3(0.8), hue, 0.5) * mix(0.42, 0.6, smoothstep(0.02, 0.25, wLuma));
-                vec3 foamAlbedo = mix(dirt, vec3(0.72) * mix(vec3(1.0), hue, 0.12), clean);
+                HALF vec3 dirt = mix(vec3(0.8), hue, 0.5) * mix(0.42, 0.6, smoothstep(0.02, 0.25, wLuma));
+                HALF vec3 foamAlbedo = mix(dirt, vec3(0.72) * mix(vec3(1.0), hue, 0.12), clean);
                 // Lit as the land is (the sun through the sun shadows and the biome's ambient map, and the environment light), so it falls
                 // into shadow and dims at night and in dark biomes; in the simple sky, by its old formula times the shadow.
-                vec3 foamLit = uAtmoParams.x > 0.5 ? foamLight(foamAlbedo, foamN, vWorld, foamShadow)
+                HALF vec3 foamLit = uAtmoParams.x > 0.5 ? foamLight(foamAlbedo, foamN, vWorld, foamShadow)
                     : foamAlbedo * (max(dot(foamN, l), 0.0) * uSunColour * 0.9 * foamShadow + uSkyZenith * 0.8 + 0.04);
                 foamColour = foamLit * (0.84 + 0.2 * bubbles);
                 colour = mix(colour, foamColour, foam);
             }
 
-            // The last two units of water fade into what is behind it (the game's alpha term saturate(depth / 2), on the distance through the
-            // water): no line where the surface meets the ground (displaced or not), a rock or a leg. The swash's raised surface lies nearly
-            // along the beach, so it fades over half a unit where it meets the sand.
-            // Over 2 units along the ray (0.5 for the swash) and 0.6 units of depth (0.2), whichever is longer, so a grazing view of ripples standing out of a thin
-            // film does not cut them with a line; smoothstep, so no band shows at either end.
-            float edge = thick >= 0.0 ? smoothstep(0.0, 1.0, min(thick / max(swash ? 0.5 : 2.0, thicknessError(dist)), thick * max(toEyeDir.y, 0.02) / (swash ? 0.2 : 0.6))) : 1.0;
-            #ifdef WATER_CONTACT
-            edge = max(edge, max(contact, ripple.a) * foam);   // the foam stays up to the line it clings to, where the water itself has faded out
-            #endif
-            // Wet sand, behind the swash and under its front: darker and glossy, drying out until the next wave, faded out over the edge of its band.
-            // The sand dries in patches after the backwash (a slow noise sets which patch dries first), and the wet line fades out over a soft band.
-            float wet = 0.0;
-            if (swash || vRaise.x > 0.0)
-            {
-                float drying = smoothstep(sinceCrest * 1.3 - 0.3, sinceCrest * 1.3, wNoise(p / 9.0 + 3.7) * 0.6 + wNoise(p / 23.0) * 0.4);
-                wet = drying * 0.6 * smoothstep(0.0, 0.5, max(level, wetLevel) - above);
-            }
-            vec3 wetGloss = reflected * schlick * gloss + min(spec, 4.0) * uGlintColour * 0.15 * waterSunVis;
-            float a;
+            HALF vec3 wetGloss = reflected * schlick * gloss + min(spec, 4.0) * uGlintColour * 0.15 * waterSunVis;
+            HALF float a;
             if (refract)
             {
                 // Composited here (the scene behind was copied at half size), over the scene itself where the edge fades.
@@ -1743,7 +1760,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 a = mix(1.0, a, 1.0 - smoothstep(uClarity.z * 0.9, uClarity.z * 1.25, dist));
             }
 
-            fragColour = vec4(atmoApply(colour, uEye, vWorld), a * atmoWaterWeight(dist, uWaterFar));
+            fragColour = vec4(atmoApplyHaze(colour, uEye, vWorld, true, hazeMul, hazeAdd), a * atmoWaterWeight(dist, uWaterFar));
         }
         """;
 
@@ -2072,7 +2089,12 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// <paramref name="source"/> with <c>WATER_CONTACT</c> defined.
     /// </summary>
-    static string WithContact(string source) => source.Insert(source.IndexOf('\n') + 1, "#define WATER_CONTACT\n");
+    static string WithContact(string source) => WithDefine(source, "WATER_CONTACT");
+
+    /// <summary>
+    /// <paramref name="source"/> with <paramref name="name"/> defined after its version line.
+    /// </summary>
+    static string WithDefine(string source, string name) => source.Insert(source.IndexOf('\n') + 1, "#define " + name + "\n");
 
     /// <summary>
     /// The water's own uniforms in the native model: <see cref="ConstantsBlock"/> and the bindless arrays.
@@ -2294,6 +2316,12 @@ public sealed unsafe class WaterRenderer : IDisposable
     WaterProgram? _meitouContact;
 
     /// <summary>
+    /// <see cref="_meitou"/> and <see cref="_meitouContact"/> without the sun shadow's lookup (<c>WATER_NO_SUN_SHADOW</c>), for the surface
+    /// shadows switched off; made at their first use.
+    /// </summary>
+    WaterProgram? _meitouUnshadowed, _meitouContactUnshadowed;
+
+    /// <summary>
     /// The fullscreen underwater view program (<see cref="WaterFeatures.Underwater"/>), compiled at startup with <see cref="_meitou"/>.
     /// </summary>
     WaterProgram? _underwater;
@@ -2416,10 +2444,30 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// The Meitou program to draw with: with the contact foam (it reads the scene depth, <see cref="CaptureScene"/>), made the first time it is
     /// asked for.
     /// </summary>
-    WaterProgram MeitouProgram() =>
-        !WaterContact.Enabled
+    WaterProgram MeitouProgram()
+    {
+        if (!WaterFeatures.SurfaceShadows)
+        {
+            return !WaterContact.Enabled
+                ? _meitouUnshadowed ??= MeitouVariantProgram(false, "water meitou unshadowed")
+                : _meitouContactUnshadowed ??= MeitouVariantProgram(true, "water meitou contact unshadowed");
+        }
+
+        return !WaterContact.Enabled
             ? _meitou!
             : _meitouContact ??= MeitouContactProgram();
+    }
+
+    /// <summary>
+    /// Makes a Meitou program without the sun shadow's lookup, with or without the contact foam, on the grid's inputs.
+    /// </summary>
+    WaterProgram MeitouVariantProgram(bool contact, string name)
+    {
+        string vertex = contact ? MeitouContactVertex() : NativeVertex(MeitouVertex);
+        string fragment = WithDefine(contact ? WithContact(MeitouFragment) : MeitouFragment, "WATER_NO_SUN_SHADOW");
+
+        return new WaterProgram(Gpu, _frame, vertex, NativeFragment(fragment), name, PrimitiveType.Triangles, _gridInputs, _constantsLayout);
+    }
 
     /// <summary>
     /// Makes the Meitou program with the contact foam, on the grid's inputs.
@@ -2449,7 +2497,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// times 2 pi over this, and the waves it carries are those that spacing can hold: at 256 (30 pixels a cell at 1080p) the crests a few hundred
     /// units out changed shape as the camera moved.
     /// </summary>
-    public const int DefaultGridSegments = 1024;
+    public const int DefaultGridSegments = 512;
 
     /// <summary>
     /// Out to this radius the Meitou grid is fine enough for the waves; beyond it the water is flat.
@@ -2835,6 +2883,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         _faithful.Dispose();
         _meitou?.Dispose();
         _meitouContact?.Dispose();
+        _meitouUnshadowed?.Dispose();
+        _meitouContactUnshadowed?.Dispose();
         _underwater?.Dispose();
         _frame.Dispose();
         _quad.Dispose();
@@ -3006,21 +3056,23 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The view's window on the grid (<see cref="GridWindow"/>); null for the whole grid: the eye within the slab or under it, or the matrix cannot
-    /// be inverted. A ray going down by angle a meets depth h under the eye at h / tan a from the point under the eye: the steepest ray of the
-    /// picture gives the nearest distance, the flattest the farthest (none when it does not go down; no ray going down: Near above Far).
+    /// The view's window on the grid (<see cref="GridWindow"/>); null for the whole grid: the eye at or under the level, or the matrix cannot be
+    /// inverted. A ray going down by angle a meets depth h under the eye at h / tan a from the point under the eye: the steepest ray of the
+    /// picture gives the nearest distance, the flattest the farthest (none when it does not go down; no ray going down: Near above Far). With
+    /// the eye within the slab a crest can rise to it, so there is no nearest distance, but the directions round the eye still bound the slices.
     /// </summary>
     GridWindow? GridInView(Matrix4x4 relativeViewProjection, Vector3 eye)
     {
         float depth = eye.Y - WorldWater.Height, reach = GridReach();
         Span<Vector3> corners = stackalloc Vector3[4];
-        if (depth <= reach || !CornerRays(relativeViewProjection, corners)) return null;
+        if (depth <= 0 || !CornerRays(relativeViewProjection, corners)) return null;
 
         float steepest = MostAlong(corners, -Vector3.UnitY), flattest = -MostAlong(corners, Vector3.UnitY);
         if (!float.IsFinite(steepest) || !float.IsFinite(flattest)) return null;
-        if (steepest <= 0) return new GridWindow(1, 0, reach, 0, Math.PI);   // no ray goes down: the slab is under the eye
+        bool inSlab = depth <= reach;
+        if (steepest <= 0 && !inSlab) return new GridWindow(1, 0, reach, 0, Math.PI);   // no ray goes down: the slab is under the eye
 
-        double near = steepest >= 1 ? 0 : (depth - reach) * Math.Sqrt(1 - (double)steepest * steepest) / steepest - reach;
+        double near = steepest >= 1 || inSlab ? 0 : (depth - reach) * Math.Sqrt(1 - (double)steepest * steepest) / steepest - reach;
         double far = flattest <= 0 ? double.PositiveInfinity : (depth + reach) * Math.Sqrt(1 - (double)flattest * flattest) / flattest + reach;
         var (centre, half) = steepest >= 1 || flattest <= -1 ? (0.0, Math.PI) : Around(corners);
 

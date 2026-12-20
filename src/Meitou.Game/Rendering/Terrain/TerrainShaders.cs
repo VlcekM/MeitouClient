@@ -3509,11 +3509,18 @@ static partial class TerrainShaders
     {
         string f = ResolvedFragment(simple, lean);
         f = ResolvePatch(f, "out vec4 fragColour;", "layout(location = 0) out vec4 fragColour;\n        layout(location = 1) out vec4 reliefSecond;");
+        f = ResolvePatch(f, "// RESOLVE_PART", ReliefReachTest);
         string feature = OfFeature(Native(Trailed(Baked(Marched(f, true)), trails)), false);
         string native = Defined(Variant(feature, normalMaps: false, reliefQuality), "RELIEF_PASS");
 
         return rowsDown ? Defined(native, "RESOLVE_ROWS_DOWN") : native;
     }
+
+    /// <summary>
+    /// The relief pass's test in the resolve's prelude: a pixel beyond the march's reach is discarded before its steps to the neighbours are read,
+    /// by the condition both marches take (the cache's and the layers'), so the pass writes the same pixels (docs/render-terrain.md "Relief pass").
+    /// </summary>
+    const string ReliefReachTest = "if (!(uParallax > 0.0 && length(vWorld - uEye) < uParallaxEnd)) discard;   // not marched: nothing written";
 
     /// <summary>
     /// <see cref="Fragment"/> with its point rebuilt per pixel (<see cref="ResolveFragmentNative(bool, bool?, int?, bool, ResolvePart, bool, bool)"/>).

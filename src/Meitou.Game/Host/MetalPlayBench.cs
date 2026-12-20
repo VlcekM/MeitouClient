@@ -11,7 +11,8 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The play benchmark on the Metal loop (docs/bench.md "Play benchmark"): <see cref="PlayBench"/>'s hooks at the Metal loop's points, the
 /// render-thread stage clock (the Vulkan loop's FrameProfiler starts it; Metal has no profiler), each frame's command-buffer GPU time and the
-/// device's allocated size as the video memory. Inert without <c>--play-bench</c>.
+/// device's allocated size as the video memory. A sweep's stage pass (<see cref="PlayBench.StageTiming"/>) runs the profiler's stage timer on its
+/// frames, and a sweep's capture asks the loop for a frame capture. Inert without <c>--play-bench</c>.
 /// </summary>
 sealed class MetalPlayBench
 {
@@ -26,14 +27,25 @@ sealed class MetalPlayBench
     readonly MetalContext _ctx;
 
     /// <summary>
+    /// The profiler whose stage timer a sweep's stage pass runs; null without the overlay.
+    /// </summary>
+    readonly FrameProfiler? _profiler;
+
+    /// <summary>
+    /// The frame being drawn runs the profiler (a stage pass's frame).
+    /// </summary>
+    bool _profiled;
+
+    /// <summary>
     /// The run has <c>--play-bench</c>.
     /// </summary>
     public bool Active { get; }
 
     /// <summary>
-    /// The benchmark of <paramref name="host"/>'s run on <paramref name="ctx"/>; <paramref name="describe"/> is the summary's run line.
+    /// The benchmark of <paramref name="host"/>'s run on <paramref name="ctx"/>; <paramref name="describe"/> is the summary's run line,
+    /// <paramref name="capture"/> captures the next frame into a <c>.gputrace</c> path.
     /// </summary>
-    public MetalPlayBench(GameHost host, MetalContext ctx, Func<string> describe)
+    public MetalPlayBench(GameHost host, MetalContext ctx, Func<string> describe, Action<string> capture)
     {
         _bench = host.PlayBench;
         _ctx = ctx;
@@ -43,6 +55,13 @@ sealed class MetalPlayBench
         ctx.OnGpuFrame = _bench.PlayBenchGpu;
         _bench.VideoMemoryMb = () => ctx.Device.CurrentAllocatedSize / 1048576.0;
         _bench.RunDescription = describe;
+        _bench.CaptureFrame = capture;
+        _profiler = host.DebugMenu.Profiler;
+        if (_profiler is null) return;
+
+        _bench.SeparateStagePass = true;
+        _profiler.TimeGpu = true;
+        _profiler.OnGpuFrame = _bench.PlayBenchGpuStages;
     }
 
     /// <summary>
@@ -82,7 +101,18 @@ sealed class MetalPlayBench
 
         _bench.BenchLap(6);
         _bench.PlayBenchGpuTag(_ctx.FrameNumber);
-        StageClock.Start();
+        bool wasProfiled = _profiled;
+        _profiled = _bench.StageTiming && _profiler is not null;
+        if (!_profiled)
+        {
+            // The stage timer stores every pass for its splits until its next frame without timing: the play bench's frames have none.
+            if (wasProfiled) _ctx.StoreAll = false;
+            StageClock.Start();
+            return;
+        }
+
+        _profiler!.Tag = _bench.FrameIndex;
+        _profiler.BeginFrame();
     }
 
     /// <summary>
@@ -93,7 +123,8 @@ sealed class MetalPlayBench
     {
         if (!Active) return;
 
-        StageClock.EndFrame();
+        if (_profiled) _profiler!.EndFrame();
+        else StageClock.EndFrame();
         _bench.BenchLap(7);
         _bench.PlayBenchRendered(busyMs, _ctx.Pipelines.LatePipelines);
     }

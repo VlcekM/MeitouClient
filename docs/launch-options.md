@@ -117,7 +117,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--ticks <n>` | integer | `0` | With `--screenshot`: runs `n` simulation ticks before capturing. |
 | `--quit-after <s>` | seconds | none | Exits automatically after `s` seconds and prints the frame rate (smoke test). |
 | `--no-precompile` | | off | Disables background JIT precompilation; methods compile on first use instead. |
-| `--play-bench <dir>` | folder | none | Runs a scripted benchmark, logs every frame to `frames.csv` and `summary.md`, and exits. Forces unlimited FPS and vsync off (a later `--vsync` turns vsync back on). Works with `--load` or `--new-game` on Vulkan and Metal ([bench](bench.md#play-benchmark)). |
+| `--play-bench <dir>` | folder | none | Runs a scripted benchmark, logs every frame to `frames.csv` and `summary.md`, and exits. Forces unlimited FPS and vsync off (a later `--vsync` turns vsync back on). Works with `--load` or `--new-game` on Vulkan and Metal. Reads `meitou.user.json` but never writes it ([bench](bench.md#play-benchmark)). |
+| `--play-sweep <file>` | sweep file (JSON) | none | With `--play-bench`: measures the file's quality tiers at its camera views, each settled first, and attributes its switches, instead of the script; also writes `sweep.csv` and `attribution.csv`. A malformed file exits 2, a sweep the run cannot do (unknown switch, other weather) or did not finish exits 1 ([bench](bench.md#sweep)). |
 | `--benchmark <tier>` | `low`, `medium`, `high`, `ultra`, `extreme` | none | Runs the launcher benchmark at the given quality tier using default settings (ignores and doesn't touch `meitou.user.json`). Requires `--benchmark-out`. On macOS runs on Vulkan or, with `--renderer metal`, in a full-screen Space with a fixed 1920x1080 scene. Exit codes: `0` ok, `5` GPU lacks ray queries required by tier, `6` wrong save for scenario, `7` unknown scenario ([bench](bench.md#launcher-benchmark)). |
 | `--benchmark-scenario <id>` | `bases`, `shark-flyby`, `stress-base` | `bases` | Selects the benchmark scenario. `bases` and `stress-base` require `--load` with their saves; `shark-flyby` forbids `--load`. |
 | `--benchmark-out <dir>` | folder | none | Output directory for `--benchmark` (`frames.csv`, `summary.md`, `result.json`). |
@@ -301,7 +302,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--no-foliage` | | off | Hides trees, bushes, rocks, and grass. |
 | `--grass-density <x>` | `0.1` to `2` | `1` | Scales grass blade density. |
 | `--no-water` | | off | Disables water rendering. |
-| `--water-grid <n>` | `64` to `1024` | `1024` | Water mesh grid segments around the camera (Graphics > World > Water, steps of 64, startup only). |
+| `--water-grid <n>` | `64` to `1024` | `512` | Water mesh grid segments around the camera (Graphics > World > Water, steps of 64, startup only; the quality tiers set 256 at Medium, 512 at High and 1024 from Ultra). |
 | `--water-waves <n>` | `128` or `256` | `256` | Wave resolution of the Meitou water: the texels a side of each of its four wave maps (Graphics > Water: Water wave resolution, startup only). `--water-ocean <n>`, its old name, is still taken (`64` runs `128`). |
 | `--water-reflection <0..4>` | `0` to `4` | `4` | Water reflection detail (`0` = sky only, `4` = includes trees and rocks). |
 | `--reflection-samples <n>` | samples | `4` | Samples per texel for half-res reflections (Reflection samples: off, 2x, 4x, 8x, live). |

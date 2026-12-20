@@ -297,7 +297,7 @@ public sealed class FrameProfiler : IDisposable
         StageClock.Ms[StageClock.Sim] = _outsideSim;
         _outsideSim = 0;
         StageClock.Profiler = this;
-        if (_timer is not null) _timer.BeginFrame(_slot, Showing == Mode.Gpu);
+        if (_timer is not null) _timer.BeginFrame(_slot, Showing == Mode.Gpu || TimeGpu);
         else Stamp(-1);
     }
 
@@ -667,6 +667,11 @@ public sealed class FrameProfiler : IDisposable
     /// What the chart shows; F12 cycles it.
     /// </summary>
     public Mode Showing { get; set; }
+
+    /// <summary>
+    /// A backend with its own stage timer times the GPU stages whatever the chart shows (a play bench sweep's stage pass, without drawing the chart).
+    /// </summary>
+    internal bool TimeGpu { get; set; }
 
     /// <summary>
     /// Frames whose GPU stage times have been read (at most <see cref="History"/>).

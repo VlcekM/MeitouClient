@@ -126,12 +126,12 @@ sealed class CompositeGtao : IDisposable
     /// <param name="Surface">
     /// The GI resolve's surface target, with this frame's normals (null: the depth's normals).
     /// </param>
-    /// <param name="KeepSun">
-    /// Draws the sun written apart over the scene, taken off (true) or put back (false), around the occlusion's multiply, so it darkens the sun not
-    /// (null: the sun stays in the colour and is darkened with the rest).
+    /// <param name="ApplyKeepingSun">
+    /// Draws the occlusion (its argument, the blurred one at the gather's size) over the scene itself, keeping the sun written apart out of it, and
+    /// says whether it did (null, or false: the plain multiply, the sun darkened with the rest).
     /// </param>
     public readonly record struct Frame(int Slices, int Steps, bool FullSize, float Noise, GpuTexture? Surface,
-        Action<IGpuCommandList, bool>? KeepSun = null);
+        Func<IGpuCommandList, GpuTexture, bool>? ApplyKeepingSun = null);
 
     /// <summary>
     /// The programs are made on first use.

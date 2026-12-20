@@ -23,7 +23,7 @@ sealed class PlayBench(GameHost host)
     /// <summary>
     /// One recorded frame: its segment, times, ticks, world counts, steps, stages, collections, memory and loop sections.
     /// </summary>
-    sealed class BenchFrame
+    internal sealed class BenchFrame
     {
         /// <summary>
         /// The script segment the frame fell in.
@@ -238,6 +238,42 @@ sealed class PlayBench(GameHost host)
     internal bool Completed { get; private set; }
 
     /// <summary>
+    /// The sweep being run (<c>--play-sweep</c>); null for the other scripts.
+    /// </summary>
+    PlaySweep? _sweep;
+
+    /// <summary>
+    /// The backend's frames carry no GPU stages, so a sweep times them in a pass of its own with <see cref="StageTiming"/> (Metal, whose stage
+    /// timer changes the frame).
+    /// </summary>
+    internal bool SeparateStagePass { get; set; }
+
+    /// <summary>
+    /// A sweep's stage pass is running: the backend times the GPU stages of the frames.
+    /// </summary>
+    internal bool StageTiming { get; set; }
+
+    /// <summary>
+    /// Captures the next frame into the <c>.gputrace</c> path given, where the backend can (Metal); null elsewhere.
+    /// </summary>
+    internal Action<string>? CaptureFrame { get; set; }
+
+    /// <summary>
+    /// The pipelines created while drawing, counted up to the last recorded frame.
+    /// </summary>
+    internal int LatePipelinesSeen => _benchLateAt;
+
+    /// <summary>
+    /// The index the frame being recorded gets (a profiler's <see cref="FrameProfiler.Tag"/>).
+    /// </summary>
+    internal long FrameIndex => _benchFrames.Count;
+
+    /// <summary>
+    /// The recorded frames of script segment <paramref name="segment"/>.
+    /// </summary>
+    internal List<BenchFrame> FramesOf(int segment) => [.. _benchFrames.Where(f => f.Segment == segment)];
+
+    /// <summary>
     /// When the script started (UTC).
     /// </summary>
     DateTime _startedAt;
@@ -253,10 +289,17 @@ sealed class PlayBench(GameHost host)
     CharacterId _benchLeader;
 
     /// <summary>
-    /// The script to run: a launcher benchmark's scenario's (Shark's fly-by, or the play bench's segments of its timeline), else the whole play bench.
+    /// The script to run: a launcher benchmark's scenario's (Shark's fly-by, or the play bench's segments of its timeline), a sweep's
+    /// (<c>--play-sweep</c>; null when the run cannot do it), else the whole play bench.
     /// </summary>
-    BenchSegment[] BenchScript()
+    BenchSegment[]? BenchScript()
     {
+        if (host.GameOptions.Sweep is { } file)
+        {
+            _sweep = new PlaySweep(host, this, file);
+            return _sweep.Segments();
+        }
+
         var script = new PlayBenchScript(host, _benchLeader, _benchOrigin, _benchDirection);
         if (host.GameOptions.Benchmark is null || Benchmark.BenchmarkSpec.Find(host.GameOptions.BenchmarkScenario) is not { } scenario)
             return script.Segments();
@@ -285,6 +328,7 @@ sealed class PlayBench(GameHost host)
             _benchOrigin = host.Session.Camera.Strategy.PivotXz;
             _benchDirection = _benchOrigin.LengthSquared() > 1 ? Vector2.Normalize(-_benchOrigin) : Vector2.UnitX;
             _benchScript = BenchScript();
+            if (_benchScript is null) return false;
 
             // MEITOU_BENCH_ONLY=settle,zoom: only those segments (iterating on one hitch); the launcher benchmark runs them all.
             if (Environment.GetEnvironmentVariable("MEITOU_BENCH_ONLY") is { Length: > 0 } only && host.GameOptions.Benchmark is null)
@@ -299,11 +343,7 @@ sealed class PlayBench(GameHost host)
             }
             _benchGc = new BenchGcListener();
             _benchGcStart = _benchGc.NowMs;
-            if (profiler is not null) profiler.OnGpuFrame = (tag, stages, total) =>
-            {
-                if (tag >= 0 && tag < _benchFrames.Count)
-                    (_benchFrames[(int)tag].Gpu, _benchFrames[(int)tag].GpuTotal, _benchFrames[(int)tag].GpuKnown) = ([.. stages], total, true);
-            };
+            if (profiler is not null) profiler.OnGpuFrame = PlayBenchGpuStages;
             Console.WriteLine($"bench     the script starts: {_benchScript.Length} segments, {_benchScript.Sum(s => s.Seconds):0} s, "
                 + $"leader {_benchLeader}, from {_benchOrigin.X:0}, {_benchOrigin.Y:0}");
             _startedAt = DateTime.UtcNow;
@@ -418,6 +458,17 @@ sealed class PlayBench(GameHost host)
     }
 
     /// <summary>
+    /// The profiler's GPU stages and total of recorded frame <paramref name="tag"/> (its <see cref="FrameProfiler.Tag"/>), frames later.
+    /// </summary>
+    internal void PlayBenchGpuStages(long tag, double[] stages, double total)
+    {
+        if (tag < 0 || tag >= _benchFrames.Count) return;
+
+        var f = _benchFrames[(int)tag];
+        (f.Gpu, f.GpuTotal, f.GpuKnown) = ([.. stages], total, true);
+    }
+
+    /// <summary>
     /// The GPU time of the backend's frame <paramref name="backendFrame"/>, once it has completed (Metal: when its ring slot is reused).
     /// </summary>
     internal void PlayBenchGpu(long backendFrame, double ms)
@@ -461,7 +512,8 @@ sealed class PlayBench(GameHost host)
             csv.AppendLine();
         }
         File.WriteAllText(Path.Combine(dir, "frames.csv"), csv.ToString());
-        File.WriteAllText(Path.Combine(dir, "summary.md"), BenchSummary(size) + GcSummary());
+        string sweep = _sweep is null ? "" : new SweepReport(_sweep, FramesOf).Write(dir, _benchClock);
+        File.WriteAllText(Path.Combine(dir, "summary.md"), sweep + BenchSummary(size) + GcSummary());
         _benchGc?.Dispose();
         Console.WriteLine($"bench     {_benchFrames.Count} frames: {Path.GetFullPath(Path.Combine(dir, "summary.md"))}");
         WriteBenchmarkResult(dir, size);
@@ -598,7 +650,7 @@ sealed class PlayBench(GameHost host)
     /// <summary>
     /// The value at quantile <paramref name="q"/> of <paramref name="v"/> (0 when empty).
     /// </summary>
-    static double P(List<double> v, double q)
+    internal static double P(List<double> v, double q)
     {
         if (v.Count == 0) return 0;
         var s = v.Order().ToList();

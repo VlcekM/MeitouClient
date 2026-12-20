@@ -84,7 +84,9 @@ side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
   times the disc's share above the horizon.
 - **Colour.** The sky light is solved per direction so the medium has the game's fog colour K (`hazeTarget` at D along the ray, the horizon ray below the horizon,
   mixed with `horizonClouds`) at D, the glow capped to fit under K with one factor; the weather branch is solved so the mix is K eased into the weather colour. So the far
-  colour is the game's and only the shape and the glow differ. `atmoSkyVolume` blends the sky into the same horizon medium without unshadowed rays.
+  colour is the game's and only the shape and the glow differ. `atmoSkyVolume` blends the sky into the same horizon medium without unshadowed rays,
+  and skips the medium where it blends in none of it (rays above 0.22 in clear weather): **Observed** (M6, Metal, 1080p, High, the water's
+  reflected sky) the water stage 0.1 to 0.2 ms less at the sea, coast and lake views ([water](render-water.md#register-pressure)).
 - **Not ported.** The traced sun-share (`volRays`, handled by `LightShaftShaders` instead), the storm's clumps, the lamps' shafts,
   the water-plane distance rules. The haze strength (`uAtmoAltitude.y`, Meitou 0.93, KN 1) scales the ramp as before.
 - **Cost (Observed).** 2560 x 1440, `--fps-limit 0`, Howler Maze at 9:35, Meitou High-like settings, `gpu-times 400`, alternated off/on five times each after the GPU clocks settled:

@@ -328,7 +328,8 @@ targets; the Metal panel's Ground-truth occlusion row. The Metal side of the blu
   deferred lighting shader: the occlusion scales the environment's diffuse light and its specular occlusion, the bounce through `ao_on_bounce`; the sun and
   emissive terms are added untouched). With the GI resolve the sun is written apart for GTAO (`OcclusionWantsSunApart`, the contact shadows' circuit when
   the sun is not traced); the traced or contact sun pass is drawn subtracted before the multiply and added after it, so the scene ends as
-  `(colour - sun) x occlusion + sun`. Without the GI resolve or with the sun shadows Off the sun stays in the colour and is occluded with it.
+  `(colour - sun) x occlusion + sun`. With the traced sun both backends draw that in one pass (`GtaoShaders.ApplyTracedSun`, blended
+  `sun x (1 - occlusion) + colour x occlusion`). Without the GI resolve or with the sun shadows Off the sun stays in the colour and is occluded with it.
   **Observed** (Howler Maze, 09:36, clear, same build with and without, run noise 1 / 255): under bushes and grass the sunlit ground brightens by up to
   30 / 255; open sand, whose occlusion is near 1, does not change.
 - **Quality** (`--gtao-quality`, the "Ambient occlusion quality" slider, also the SSAO's taps): 0 half size, 2 x 4; 1 half size, 3 x 6 (default); 2 render size, 3 x 6. Full size remakes the occlusion's targets at that size.

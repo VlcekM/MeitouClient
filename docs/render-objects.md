@@ -409,7 +409,10 @@ so no GI, traced sun or contact sun), the objects' colour and solid programs, th
 the foliage meshes' colour programs (`FoliageColourPrograms`), the impostors' colour programs (`ImpostorDraw.VariantOf`)
 and the characters' world colour program (not a portrait's) are swapped for ones built with `LIGHTING_LEAN` (`LeanLighting`,
 `AtmosphereShaders.kenshiLight`): the shadow lookup, the traced-sun share and the probe reads are compiled out; the lamps, sky, haze and reflections'
-surface target stay. Decided each frame (`WorldFrame.PrepareTracedSun`), made the first frame it applies; A/B `lean-lighting`.
+surface target stay. Decided each frame (`WorldFrame.PrepareTracedSun`), made the first frame it applies; A/B `lean-lighting`. Metal's probes
+(`MetalProbeGi`, made wherever the GPU traces rays) count as none while they neither light, resolve nor trace: their `uGiParams` is then x 0 and
+of z only the reflections' bit, what the lean programs keep. **Observed** (M6, Metal, 1080p, Low, a new game at 10.8 h, the terrain's resolve
+alone built lean): terrain 2.05 -> 1.74 ms at a sea view, 2.36 -> 1.97 on a coast, 2.13 -> 1.73 at a lake, 2.41 -> 2.00 on desert ground.
 **Observed** (2026-11-23, Iris Xe, `--low-end` 1920x1080 at scale 0.83, a test scene's spot, camera 800 units off, paired A/B): objects 6.79 -> 5.69 ms,
 GPU frame 21.2 -> 19.7; 10 pixels differ, by 1 / 255. With the terrain too: terrain 4.97 -> 4.50 ms there, 9.43 -> 7.98 from the viewer's default
 distance (GPU 16.0 -> 14.4; 193 scattered pixels differ, as the dust's from run to run). Play bench idle (one run each): GPU 18.1 -> 17.0 ms, 53 -> 56 fps. Stripping the paths one by one in separate runs: the shadow lookup and the probe and traced paths

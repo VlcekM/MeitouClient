@@ -315,7 +315,10 @@ Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `Pos
   part shades (the whole picture, or the near side's rectangle when split). It is the resolve's program (`RELIEF_PASS`) up to the march: the material cache's
   choice of level is kept, its reads and its own march skipped, so it marches exactly the pixels whose layers the resolve shades; it writes the moves (ground, both
   cliff projections, in world units), the self-shadow and the puddles' trough (65504: not read) into two RGBA16F targets and discards every other pixel. The
-  resolve's marching part is built with `RELIEF_READ` and reads them instead of marching; the cache's march stays in it. With trails, the pass tests whether a
+  resolve's marching part is built with `RELIEF_READ` and reads them instead of marching; the cache's march stays in it. A pixel beyond the
+  march's reach is discarded right after its point is rebuilt, before the neighbours' points are read (the marches' own test, so the same pixels
+  are written): **Observed** (M6, Metal, 1080p, High, a new game at 10.8 h) terrain 6.12 -> 5.97 ms on a coast seen from 600, 4.40 -> 4.19 at a
+  lake from 850, unchanged at a sea view and on desert ground from 60. With trails, the pass tests whether a
   mark is within the march's reach (`trailWithin`) at the unmoved point where the cache and the layers blend; the resolve tests it where the cache's march
   moved it. The test has a margin of 3 units, so only a mark at the very edge of its reach could differ.
   **Why**: the march's registers weigh on all the shading after it (Metal: at Low quality the march alone took about 1.5 ms, but the resolve with it took about 8 ms
