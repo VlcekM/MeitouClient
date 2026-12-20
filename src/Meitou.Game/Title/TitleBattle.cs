@@ -74,7 +74,13 @@ sealed class TitleBattle : IDisposable
     readonly ConcurrentQueue<CombatHit> _hits = new();
 
     /// <summary>
-    /// The fighters that parried since the last drain (the world's display-only spark feed).
+    /// The most parries kept waiting for a frame to throw their sparks on: a title that is not drawn, or has no particles, never takes them.
+    /// </summary>
+    const int MaxWaitingSparks = 32;
+
+    /// <summary>
+    /// The fighters that parried since the last drain (the world's display-only spark feed), the oldest dropped past
+    /// <see cref="MaxWaitingSparks"/>.
     /// </summary>
     readonly ConcurrentQueue<CharacterId> _sparks = new();
 
@@ -204,6 +210,8 @@ sealed class TitleBattle : IDisposable
         {
             if (hit.Source == CombatHitSource.Melee && Ambush is null) Tornado.Hit(hit.Victim.Slot);
         }
+
+        while (_sparks.Count > MaxWaitingSparks) _sparks.TryDequeue(out _);
     }
 
     /// <summary>
