@@ -163,9 +163,9 @@ public sealed class PostOptions
     public float GiBounceSaturation = Gi.GiProbes.DefaultBounceSaturation;
 
     /// <summary>
-    /// Whether the probes are relocated this frame: <see cref="GiHybrid"/> with <see cref="GiRelocate"/>.
+    /// Whether the probes are relocated out of walls this frame (on for both probe-only and hybrid GI while <see cref="GiRelocate"/> is set).
     /// </summary>
-    public bool GiRelocating => GiHybrid && GiRelocate;
+    public bool GiRelocating => GiRelocate;
 
     /// <summary>
     /// Whether the cloud shadows reach the probes and the shafts: <see cref="GiHybrid"/> with <see cref="GiCloudShadows"/>.
@@ -302,10 +302,10 @@ public sealed class PostOptions
     public bool ToneMapping = true;
 
     /// <summary>
-    /// The Meitou curve after the exposure (the hybrid by default); <see cref="ToneMapOperator.Clamp"/> is the game's (it has none, values over 1
-    /// clip).
+    /// The Meitou curve after the exposure (<see cref="ToneMapOperator.Shoulder"/> by default); <see cref="ToneMapOperator.Clamp"/> is the game's
+    /// (it has none, values over 1 clip).
     /// </summary>
-    public ToneMapOperator ToneMap = ToneMapOperator.Hybrid;
+    public ToneMapOperator ToneMap = ToneMapOperator.Shoulder;
 
     /// <summary>
     /// The curve and grade used: the Meitou ones with the switch, else the game's clamp and none.
@@ -974,7 +974,8 @@ public enum ToneMapOperator
     Clamp,
 
     /// <summary>
-    /// Identity up to 0.8 on the brightest channel, then an exponential shoulder towards 1: the same look without the hard clip.
+    /// Per-channel soft shoulder: identity up to 0.75 on each channel, then an exponential roll-off towards 1 with continuous slope, keeping
+    /// mid-tones faithful to the game's clamp while rolling off sunlit highlights without hard clipping.
     /// </summary>
     Shoulder,
 

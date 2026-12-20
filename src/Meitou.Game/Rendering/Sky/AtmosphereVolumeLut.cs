@@ -146,13 +146,14 @@ sealed class AtmosphereVolumeLut : IDisposable
             float haze = max(u.altitude.y, 0.0);
             float start = u.haze.y, end = u.haze.z;
             bool on = haze > 0.0 && end > start;
-            m.rampStart = on ? start / haze : 0.0;
-            m.rampEnd = on ? end / haze : 0.0;
+            m.rampStart = on ? start : 0.0;
+            m.rampEnd = on ? start + (end - start) / haze : 0.0;
             m.column = on ? haze * 0.693147181 / max(0.5 * (start + end), 1.0) : 0.0;
             bool dusty = on && u.volume.y > 0.0 && start > 0.0;
-            m.nearEnd = dusty ? start / haze : 0.0;
+            m.nearEnd = dusty ? m.rampStart : 0.0;
             m.nearSigma = dusty ? u.volume.y * haze / (end - start) : 0.0;
             m.rho = u.haze.w;
+            m.airScale = clamp(haze, 0.0, 1.0);
             return m;
         }
 
@@ -199,8 +200,9 @@ sealed class AtmosphereVolumeLut : IDisposable
                     float x = s * rho;
                     float tws = weather ? 1.0 - volEase(x) : 1.0;
                     float dw = weather ? rho * volEaseSlope(x) : 0.0;
-                    vec3 ta = exp(-VOL_RAYLEIGH * volSegment(s, kr));
-                    vec3 sa = VOL_RAYLEIGH * exp(-max(kr * s, -80.0));
+                    vec3 rayleigh = VOL_RAYLEIGH * m.airScale;
+                    vec3 ta = exp(-rayleigh * volSegment(s, kr));
+                    vec3 sa = rayleigh * exp(-max(kr * s, -80.0));
                     float sun = exp(-sigmaCol * exp(-max(ka * s, -80.0)) * shadowDepth);
                     bool inDust = dusty && s < m.nearEnd;
                     float tn = dusty ? exp(-m.nearSigma * min(s, m.nearEnd)) : 1.0;
@@ -224,7 +226,7 @@ sealed class AtmosphereVolumeLut : IDisposable
             float oh = haze ? volRamp(dist, m.rampStart, m.rampEnd) : 0.0;
             float ow = weather ? volEase(dist * rho) : 0.0;
             float on = dusty ? volSegment(m.nearSigma * min(dist, m.nearEnd), 1.0) : 0.0;
-            vec3 tauAir = VOL_RAYLEIGH * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
+            vec3 tauAir = (VOL_RAYLEIGH * m.airScale) * volSegment(dist, dirY * (1.0 / VOL_AIR_H));
             vec3 oa = vec3(volSegment(tauAir.r, 1.0), volSegment(tauAir.g, 1.0), volSegment(tauAir.b, 1.0));
             float tw = (1.0 - on) * (1.0 - oh) * (1.0 - ow);
             return vec3(on + (1.0 - on) * (oh + (1.0 - oh) * ow)) + tw * oa;
@@ -381,7 +383,7 @@ sealed class AtmosphereVolumeLut : IDisposable
         float haze = MathF.Max(u.Altitude.Y, 0f);
         float start = u.Haze.Y, end = u.Haze.Z;
         bool hasHaze = haze > 0f && end > start;
-        float rampEnd = hasHaze ? end / haze : 0f;
+        float rampEnd = hasHaze ? start + (end - start) / haze : 0f;
         float rho = u.Haze.W;
         float cover = Math.Clamp(u.Fog.Z, 0f, 1f);
         bool hasWeather = cover > 0f && rho > 0f;

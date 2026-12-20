@@ -914,7 +914,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         return label switch
         {
             "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
-            "Anti-aliasing" or "Weather particles" => "Hidden",
+            "Anti-aliasing" or "Weather particles" or "Haze" => "Hidden",
             "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
                 or WorldFrame.TracedGrassSwitch or "Light through grass" or "PBR highlights"
                 or "Linear lighting" or "Fires by day" => "Lighting",
@@ -929,7 +929,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
             "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch
                 or "Interactive grass" => "Vegetation",
-            "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
+            "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",
             "Heat haze" or WorldFrame.BloomSwitch or WorldFrame.DepthOfFieldSwitch or WorldFrame.CameraEffectsSwitch or WorldFrame.VignetteSwitch
@@ -1125,9 +1125,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Contact shadows" => sun is not (3 or 4),
             "Moving shadows" => sun is -1 or 2,
             WorldFrame.TracedGrassSwitch or "Light through grass" or WorldFrame.SunSizeSlider => sun is -1 or 3 or 4,
-            "Indoor GI" or WorldFrame.GiRaysSwitch or WorldFrame.GiBounceIntensitySlider or WorldFrame.GiBounceSaturationSlider => gi != 0,
+            "Indoor GI" or WorldFrame.GiRelocateSwitch or WorldFrame.GiRaysSwitch
+                or WorldFrame.GiBounceIntensitySlider or WorldFrame.GiBounceSaturationSlider => gi != 0,
             WorldFrame.GiCharactersSwitch => gi != 0 && occlusion is -1 or 2,
-            WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch => gi is -1 or 2,
+            WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch => gi is -1 or 2,
             WorldFrame.GtaoQualitySlider => occlusion != 0 && SwitchOn("Ambient occlusion"),
             WorldFrame.ShaftStrengthSlider or WorldFrame.ShaftAirSlider or WorldFrame.ShaftAirDawnSlider
                 or WorldFrame.ShaftQualitySlider => SwitchOn("Light shafts"),
@@ -1146,6 +1147,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.MaterialHairSwitch or WorldFrame.MaterialClothSwitch or WorldFrame.MaterialSkinSwitch or WorldFrame.MaterialEyesSwitch
                 or WorldFrame.MaterialMetalSwitch or WorldFrame.MaterialBeadsSwitch => SwitchOn("Advanced materials"),
             WorldFrame.MaterialPolishSwitch => SwitchOn("Advanced materials") && SwitchOn(WorldFrame.MaterialMetalSwitch),
+            WorldFrame.ToneMapSlider or WorldFrame.GradingSlider => SwitchOn("Tone map and grade"),
+            WorldFrame.ToneMixSlider => SwitchOn("Tone map and grade")
+                && ChoiceAt(WorldFrame.ToneMapSlider) is -1 or (int)ToneMapOperator.Hybrid,
             WorldFrame.NightGradeStrengthSlider => SwitchOn("Night grading"),
             WorldFrame.AdaptiveExposureSlider => SwitchOn("Adaptive exposure"),
             WorldFrame.BloomStrengthSlider => SwitchOn(WorldFrame.BloomSwitch),

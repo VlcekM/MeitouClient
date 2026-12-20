@@ -103,6 +103,20 @@ static class PostProcessShaders
         """;
 
     /// <summary>
+    /// Per-channel soft shoulder (<see cref="ToneMapOperator.Shoulder"/>; docs/render-post.md "Colour, night and particles"), shared by the composite
+    /// and the portraits: identity up to 0.75 on each channel, then an exponential roll-off towards 1 with the same slope at 0.75, keeping mid-tones
+    /// faithful to the game's clamp while rolling off sunlit highlights without hard clipping.
+    /// </summary>
+    internal const string SoftShoulder = """
+        const float SHOULDER_KNEE = 0.75;
+        vec3 shoulder(vec3 c)
+        {
+            return min(c, vec3(SHOULDER_KNEE))
+                + (1.0 - SHOULDER_KNEE) * (1.0 - exp(-max(c - vec3(SHOULDER_KNEE), vec3(0.0)) / (1.0 - SHOULDER_KNEE)));
+        }
+        """;
+
+    /// <summary>
     /// The AgX tone curve (<see cref="ToneMapOperator.AgX"/>; docs/render-post.md "Tone map and grading"), shared by the composite and the
     /// portraits: the exposed scene, gamma encoded as the game's, decoded to light, scaled as KenshiNative's grey target scales it, through Sobotka's
     /// AgX (the published polynomial fit: inset, log2 over -12.47 to 4.03 EV, the sigmoid, outset) and encoded again.
@@ -1351,7 +1365,7 @@ static class PostProcessShaders
     /// <summary>
     /// Exposure, occlusion, the game's clip at 1 (no tone curve) and dither: HDR scene in, display colour out.
     /// </summary>
-    public const string Composite = "#version 330 core\n" + Noise + AgX + """
+    public const string Composite = "#version 330 core\n" + Noise + "\n" + SoftShoulder + "\n" + AgX + """
 
         in vec2 vUv;
         out vec4 fragColour;
@@ -1405,31 +1419,19 @@ static class PostProcessShaders
             return sum / weight;
         }
 
-        // Ours, not the game's (docs/render-post.md "Tone map and grading"): identity up to K on the brightest channel, then an
-        // exponential roll-off towards 1 with the same slope at K, hue kept; Narkowicz's ACES fit; and the hybrid, a mix of the clip and ACES.
-        vec3 shoulder(vec3 c)
-        {
-            const float K = 0.8;
-            float m = max(c.r, max(c.g, c.b));
-            if (m <= K) return c;
-            return c * ((K + (1.0 - K) * (1.0 - exp(-(m - K) / (1.0 - K)))) / m);
-        }
-        // HDR output: the shoulder with a ceiling of uHdrPeak, so the picture matches SDR below K and its highlights keep going.
+        // HDR output: the per-channel soft shoulder with a ceiling of uHdrPeak, so the picture matches SDR below SHOULDER_KNEE and its highlights keep going.
         vec3 hdrShoulder(vec3 c)
         {
-            const float K = 0.8;
-            float m = max(c.r, max(c.g, c.b));
-            if (m <= K) return c;
-            float span = uHdrPeak - K;
-            return c * ((K + span * (1.0 - exp(-(m - K) / span))) / m);
+            float span = uHdrPeak - SHOULDER_KNEE;
+            return min(c, vec3(SHOULDER_KNEE)) + span * (1.0 - exp(-max(c - vec3(SHOULDER_KNEE), vec3(0.0)) / span));
         }
         // HDR output: how much the HDR shoulder leaves of a value over what the SDR shoulder leaves of it.
         float hdrGain(float m)
         {
-            const float K = 0.8;
-            if (m <= K) return 1.0;
-            float span = uHdrPeak - K;
-            return (K + span * (1.0 - exp(-(m - K) / span))) / (K + (1.0 - K) * (1.0 - exp(-(m - K) / (1.0 - K))));
+            if (m <= SHOULDER_KNEE) return 1.0;
+            float span = uHdrPeak - SHOULDER_KNEE;
+            return (SHOULDER_KNEE + span * (1.0 - exp(-(m - SHOULDER_KNEE) / span)))
+                / (SHOULDER_KNEE + (1.0 - SHOULDER_KNEE) * (1.0 - exp(-(m - SHOULDER_KNEE) / (1.0 - SHOULDER_KNEE))));
         }
         vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         // How much of a pixel's light is fire, 0 to 1: the fire's light over the scene's brightest channel (both before the exposure).

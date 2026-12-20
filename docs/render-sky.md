@@ -64,15 +64,14 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
 
 ## Volumetric haze
 
-The Meitou `volhaze` switch (`SkyRenderer.VolumetricHaze`, on; Faithful off; `AtmosphereMedium`, Sky & weather > Haze) replaces the game's flat haze blend with an analytic medium, a port
+The Meitou `volhaze` switch (`SkyRenderer.VolumetricHaze`, on; Faithful off; `AtmosphereMedium`, the single haze toggle under Sky & weather > Haze, with `Haze strength`, `Full haze distance`, and the volumetric haze day/night strength sliders folded beneath it; the legacy `haze` switch is hidden from the UI and kept only for CLI compatibility) replaces the game's flat haze blend with an analytic medium, a port
 of KenshiNative's `volfog` (`fx_vol_medium_ps`, `kn_vol_distance.hlsl` in KenshiNative's Vulkan shaders, GPL-3.0; the parameters are the preset
 `Pipi.knpreset` `[volfog]`). It runs wherever `atmoKenshiHaze`, `atmoKenshiHazeCoefficients` and `atmoTransmittance` run (every world shader, the grass's
 vertices, the passes that read the haze's transmittance), per fragment, with no froxels or temporal filtering, on Vulkan and Metal (same GLSL; the Metal
 side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
 
-- **Shape (Verified against KN's source).** The aerosol is spread along the view where the game's fog puts it: none nearer than the ramp's start (0.06 D), all of
-  it by its end (0.6 D), its transmittance exactly `1 - ramp`; the weather's is the game's ease reaching `fogColour.a` at `1 / fogDensity` (the fog is a veil of that
-  cover, the haze alone the rest). Rayleigh air (sea-level extinction 5.5e-7, 1.29e-6, 3.15e-6 per unit, scale height 84000 units) rides along. Per ray, four
+- **Shape (Verified against KN's source and `atmoKenshiAlpha`).** The aerosol is spread along the view over the exact same ramp as the game's flat haze: none nearer than the ramp's start (`0.06 D`), completing at `0.06 D + 0.54 D / hazeStrength`, its transmittance `1 - ramp`; the weather's is the game's ease reaching `fogColour.a` at `1 / fogDensity` (the fog is a veil of that
+  cover, the haze alone the rest). Rayleigh air (sea-level extinction 5.5e-7, 1.29e-6, 3.15e-6 per unit, scale height 84000 units, scaled by `clamp(hazeStrength, 0, 1)` so strength 0 clears haze) rides along. Per ray, four
   Gauss-Legendre nodes a piece (at most three pieces), closed-form ends.
 - **2D LUT (`AtmosphereVolumeLut`).** Because the optical-depth integrals and `hazeTarget` horizon colour depend only on `(distance, dir.y)` and `(cosSun, calDir.y)`
   for a given frame's atmosphere parameters, `SkyRenderer.Prepare` precomputes a 128 x 448 `Rgba16F` 2D LUT (7 bands of 128 x 64: haze and weather scattering integrals
@@ -80,7 +79,7 @@ side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
   Metal compiles with `-p:MeitouMetal=true`, untested on a Mac). Fragment shaders evaluate analytical transmittance, Henyey-Greenstein/Rayleigh phase and sun cap per
   pixel against the LUT. **Observed** (RTX 4090, `shark-flyby` normalized benchmark, 1440p): terrain -0.40 to -0.68 ms GPU and water reflection -0.44 to -0.97 ms GPU
   across Medium to Extreme with zero Vulkan validation errors.
-- **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`), its own glow (g 0.88). Unshadowed `volRays` (g 0.98, reach 500) is omitted so the sun never shines through occluding ridges or clouds (shadowed sun shafts are drawn by `LightShaftShaders`). Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
+- **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`, scaled by the day/night strength sliders below), its own glow (g 0.88). Unshadowed `volRays` (g 0.98, reach 500) is omitted so the sun never shines through occluding ridges or clouds (shadowed sun shafts are drawn by `LightShaftShaders`). Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
   times the disc's share above the horizon.
 - **Day and night strength.** `Volumetric haze day strength` and `Volumetric haze night strength` (`SkyRenderer.VolumetricHazeDayStrength`,
   `SkyRenderer.VolumetricHazeNightStrength`, 0 to 3x, defaults 0.2 day / 1 night, shown under `Volumetric haze` when Meitou) scale `NearDust` and
