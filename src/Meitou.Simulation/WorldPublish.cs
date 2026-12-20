@@ -432,6 +432,8 @@ public sealed partial class World
             FactionsRevision = FactionViews.FactionsRevision,
             WeatherRegions = GroundViews.WeatherRegions(),
             WeatherRegionsRevision = GroundViews.WeatherRegionsRevision,
+            ForcedWeatherId = ForcedWeatherId,
+            ForcedWeatherRevision = ForcedWeatherRevision,
             HazardZones = GroundViews.HazardZones(),
             HazardZonesRevision = GroundViews.HazardZonesRevision,
             TerrainPatches = GroundViews.TerrainPatches,

@@ -28,6 +28,10 @@ sealed class WeatherFeed(GameHost host)
         /// A weather every point gets instead of the schedule's (the <c>--scene acid</c> harness).
         /// </summary>
         public WeatherHere? Forced;
+        /// <summary>
+        /// The WEATHER record forced by an admin (<see cref="DebugSetWeather"/>), or null when each region follows its own schedule.
+        /// </summary>
+        public WeatherDef? AdminWeather;
 
         /// <inheritdoc/>
         public IReadOnlyList<WeatherRegionSnapshot> Regions => weather()?.World.Snapshot() ?? [];
@@ -38,6 +42,13 @@ sealed class WeatherFeed(GameHost host)
             if (Forced is { } forced) return forced;
             if (weather()?.World is not { } world) return null;
             var region = world.RegionAt(x, z);
+            if (AdminWeather is { } admin)
+            {
+                float strength = world.ForcedStrength;
+                return new WeatherHere(admin.AffectType, strength, region.Def.AcidicGround, region.Def.AcidicWater,
+                    admin.WindSpeedAt(strength), admin.Wetness);
+            }
+
             return new WeatherHere(region.Weather.AffectType, region.Strength, region.Def.AcidicGround, region.Def.AcidicWater,
                 region.WindSpeed, region.Weather.Wetness);
         }
@@ -52,6 +63,16 @@ sealed class WeatherFeed(GameHost host)
     /// The session epoch whose weather a replica took from the server (0: none yet).
     /// </summary>
     long _replicaWeatherEpoch;
+
+    /// <summary>
+    /// The session epoch for which <see cref="_forcedWeatherRevision"/> was last synced (0: none yet).
+    /// </summary>
+    long _forcedWeatherEpoch;
+
+    /// <summary>
+    /// The last <see cref="WorldSnapshot.ForcedWeatherRevision"/> applied to <see cref="GameHost.ActiveWeather"/> (-1: none yet).
+    /// </summary>
+    long _forcedWeatherRevision = -1;
 
     /// <summary>
     /// A replica's scheduler starts from the weather regions the server shows (the schedule is the same, so it goes on alike from there): once for
@@ -69,6 +90,44 @@ sealed class WeatherFeed(GameHost host)
     }
 
     /// <summary>
+    /// Applies the world's admin weather override (<see cref="WorldSnapshot.ForcedWeatherId"/>) to the renderer's scheduler and the simulation's
+    /// weather source whenever its revision changes or a new world loads with one active.
+    /// </summary>
+    void SyncForcedWeather()
+    {
+        if (host.ActiveWeather is not { } weather) return;
+
+        long epoch = host.Session.Epoch;
+        var snapshot = host.Session.CurrentSnapshot;
+        long revision = snapshot.ForcedWeatherRevision;
+        if (_forcedWeatherEpoch == epoch && _forcedWeatherRevision == revision) return;
+
+        bool epochChanged = _forcedWeatherEpoch != epoch;
+        _forcedWeatherEpoch = epoch;
+        _forcedWeatherRevision = revision;
+
+        string? wanted = snapshot.ForcedWeatherId;
+
+        // A new world without an admin override keeps its launch options (--weather) or natural schedule.
+        if (epochChanged && wanted is null)
+        {
+            if (WeatherSource is not null) WeatherSource.AdminWeather = null;
+            return;
+        }
+
+        if (wanted is null)
+        {
+            weather.World.ForceWeather((WeatherDef?)null, snap: true);
+            if (WeatherSource is not null) WeatherSource.AdminWeather = null;
+            return;
+        }
+
+        var def = weather.World.Data.Weathers.FirstOrDefault(w => w.StringId == wanted);
+        weather.World.ForceWeather(def, snap: true);
+        if (WeatherSource is not null) WeatherSource.AdminWeather = def;
+    }
+
+    /// <summary>
     /// Once a frame, before the simulation's ticks: hands the weather to the world and collects the affecting units of the particle groups (units
     /// whose life is over do not act; an effect without an <c>effect radius</c> is left out, an engine choice: the original then takes 0.375 x the
     /// width of its particle bounds, which Meitou does not keep).
@@ -78,6 +137,7 @@ sealed class WeatherFeed(GameHost host)
         WeatherSource ??= new HostWeather(() => host.ActiveWeather);
         if (host.Session is WorldSession local) local.World.Weather = WeatherSource;
         TakeServerWeather();
+        SyncForcedWeather();
         var zones = WeatherSource.ZoneList;
         zones.Clear();
         if (host.ActiveEffects is not { } effects) return;

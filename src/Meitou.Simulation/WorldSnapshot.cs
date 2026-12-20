@@ -1872,6 +1872,16 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public long WeatherRegionsRevision { get; init; }
     /// <summary>
+    /// The WEATHER record id forced by an admin (<see cref="DebugSetWeather"/>), or null when each region follows its own schedule.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public string? ForcedWeatherId { get; init; }
+    /// <summary>
+    /// How often <see cref="ForcedWeatherId"/> was changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long ForcedWeatherRevision { get; init; }
+    /// <summary>
     /// The live effect zones that act on characters (burning, gas, dust: <see cref="IWeatherSource.Zones"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]

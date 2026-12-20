@@ -142,6 +142,11 @@ public sealed record DebugFreeBuild(bool On) : DebugCommand;
 public sealed record DebugDiscoverTowns : DebugCommand;
 
 /// <summary>
+/// Forces the world's weather to the WEATHER record <see cref="WeatherId"/> everywhere, or returns to each region's schedule when null.
+/// </summary>
+public sealed record DebugSetWeather(string? WeatherId) : DebugCommand;
+
+/// <summary>
 /// Removes NPC and optionally player corpses (unless carried or held in a cage/bed) and severed limbs on the ground, either across the loaded world or within
 /// <see cref="Radius"/> metres of <see cref="At"/> when <see cref="Radius"/> is positive.
 /// </summary>
@@ -1090,6 +1095,9 @@ static class DebugCheats
             case DebugDiscoverTowns discover when data is not null:
                 DiscoverTowns(world, data, discover);
                 break;
+            case DebugSetWeather weather:
+                SetWeather(world, data, weather);
+                break;
             case DebugUnlockResearch unlock when data is not null:
                 world.Post(unlock, $"Research unlocked: {FactionOf(world, unlock).Research.CompleteAll(data.Db)} finished.");
                 break;
@@ -1245,6 +1253,27 @@ static class DebugCheats
         }
 
         world.Post(discover, $"{found} location(s) added to the map.");
+    }
+
+    /// <summary>
+    /// The debug menu's Weather row: forces the world's weather to the picked WEATHER record, or returns to each region's schedule when
+    /// <see cref="DebugSetWeather.WeatherId"/> is null; an unknown or non-WEATHER record id is ignored.
+    /// </summary>
+    static void SetWeather(World world, PopulationData? data, DebugSetWeather command)
+    {
+        if (command.WeatherId is null)
+        {
+            world.ForcedWeatherId = null;
+            world.ForcedWeatherRevision++;
+            world.Post(command, "Weather returned to the region schedule.");
+            return;
+        }
+
+        if (data?.Db.Find(command.WeatherId) is not { Type: FcsRecordType.Weather } record) return;
+
+        world.ForcedWeatherId = record.StringId;
+        world.ForcedWeatherRevision++;
+        world.Post(command, $"Weather set to {record.Name}.");
     }
 
     /// <summary>
