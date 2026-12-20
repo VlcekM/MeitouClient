@@ -72,6 +72,21 @@ public sealed record ServerScaling
     public bool DailyRestock { get; init; }
 
     /// <summary>
+    /// Former trader time limit switch retained for mods built against 0.39.1. Shared traders ignore it.
+    /// </summary>
+    public bool TraderTimeLimit { get; init; }
+
+    /// <summary>
+    /// Former trading allowance in seconds, retained for mod compatibility and ignored by shared traders.
+    /// </summary>
+    public int TraderTimeSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// Former trading window in seconds, retained for mod compatibility and ignored by shared traders.
+    /// </summary>
+    public int TraderWindowSeconds { get; init; } = 300;
+
+    /// <summary>
     /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
     /// </summary>
     public const float DailyRestockHours = 24;
