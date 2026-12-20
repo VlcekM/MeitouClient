@@ -2181,7 +2181,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         ArmOutKickChanged?.Invoke(true);
         Config.FixTurretAssault = true;
         TurretAssaultChanged?.Invoke(true);
-        Config.FixHeadTurnBack = false;
+        Config.FixHeadTurnBack = true;
         Config.FixArmourClipping = Rendering.Characters.ArmourClipFix.Enabled = true;
         Config.KeepInfoPanel = true;
         Player.FixLockpickLabel = Config.FixLockpickLabel = true;
