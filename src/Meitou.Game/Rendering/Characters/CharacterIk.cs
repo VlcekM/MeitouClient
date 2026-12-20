@@ -1138,29 +1138,18 @@ internal static class CharacterIk
         dist = MathF.Max(dist, 0.08f * totalLen);
         var clampedTarget = origin + toTarget * (dist / rawDist);
 
-        // Preserve the limb's animated bend plane so multi-joint animal/spider legs never flip sideways.
+        // Preserve the limb's animated bend plane around its most-bent joint (on arched spider legs the outer knee dominates over the first joint)
+        // and keep each segment's animated out-of-plane offset so planar legs never flip sideways while 3D spider legs keep their arch.
         var uAT = toTarget / rawDist;
-        var bendDir = ResolveBendDirection(pts[0], pts[1], pts[count - 1], uAT, scratch.DerivedRotation[leg.Chain[0]], leg.LocalPoleHint);
+        int bendJoint = DominantBendJoint(pts);
+        var bendDir = ResolveBendDirection(pts[0], pts[bendJoint], pts[count - 1], uAT, scratch.DerivedRotation[leg.Chain[0]], leg.LocalPoleHint);
         var planeNormal = NormalizeOr(Vector3.Cross(uAT, bendDir), Vector3.UnitX);
 
-        // Break straight/columnar leg singularities when compressing: seed intermediate joints slightly out of line in their existing bend sense
-        // (falls back to +bendDir for joint 1 and -bendDir for joint 2 on a 3-segment Z-leg) so FABRIK converges cleanly instead of stalling.
-        float curDist = Vector3.Distance(origin, pts[count - 1]);
-        if (dist < curDist - 1e-3f)
-        {
-            float minOff = 0.08f * totalLen;
-            for (int i = 1; i < count - 1; i++)
-            {
-                var rel = pts[i] - origin;
-                var perp = rel - uAT * Vector3.Dot(rel, uAT);
-                float perpLen = perp.Length();
-                if (perpLen < minOff)
-                {
-                    var dir = perpLen > 0.01f * totalLen ? perp / perpLen : (i == 1 ? bendDir : -bendDir);
-                    pts[i] += dir * (minOff - perpLen);
-                }
-            }
-        }
+        SeedStraightJoints(pts, origin, uAT, bendDir, dist, totalLen);
+
+        Span<float> animOffPlane = stackalloc float[count - 1];
+        for (int i = 1; i < count - 1; i++)
+            animOffPlane[i - 1] = Vector3.Dot(pts[i] - pts[i - 1], planeNormal);
 
         for (int iter = 0; iter < 12; iter++)
         {
@@ -1172,15 +1161,15 @@ internal static class CharacterIk
                 pts[i] = pts[i + 1] + dir * lens[i];
             }
 
-            // Forward pass from hip back to target, keeping intermediate joints on the anatomical bend plane.
+            // Forward pass from hip back to target, damping only excess drift away from each segment's animated plane offset.
             pts[0] = origin;
             for (int i = 1; i < count; i++)
             {
                 var d = pts[i] - pts[i - 1];
                 if (i < count - 1)
                 {
-                    float offPlane = Vector3.Dot(d, planeNormal);
-                    d -= planeNormal * (offPlane * 0.65f);
+                    float excess = Vector3.Dot(d, planeNormal) - animOffPlane[i - 1];
+                    d -= planeNormal * (excess * 0.5f);
                 }
                 pts[i] = pts[i - 1] + NormalizeOr(d, uAT) * lens[i - 1];
             }
@@ -1198,6 +1187,55 @@ internal static class CharacterIk
 
             var q = FromTo(Vector3.Normalize(curDir), Vector3.Normalize(newDir));
             RotateSubtree(scratch, bone, leg.Descendants[i], q);
+        }
+    }
+
+    /// <summary>
+    /// Index of the intermediate joint in <paramref name="pts"/> furthest from the hip-to-foot chord (falls back to 1 when nearly straight).
+    /// </summary>
+    static int DominantBendJoint(ReadOnlySpan<Vector3> pts)
+    {
+        var origin = pts[0];
+        var ac = pts[^1] - origin;
+        float acLenSq = ac.LengthSquared();
+        if (acLenSq <= 1e-6f) return 1;
+
+        int best = 1;
+        float bestSq = -1f;
+        for (int i = 1; i < pts.Length - 1; i++)
+        {
+            var rel = pts[i] - origin;
+            var perp = rel - ac * (Vector3.Dot(rel, ac) / acLenSq);
+            float sq = perp.LengthSquared();
+            if (sq > bestSq)
+            {
+                bestSq = sq;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Breaks straight/columnar leg singularities when compressing by seeding intermediate joints slightly out of line in their existing bend sense
+    /// (falling back to <c>+bendDir</c> for joint 1 and <c>-bendDir</c> for joint 2 on a 3-segment Z-leg) so FABRIK converges instead of stalling.
+    /// </summary>
+    static void SeedStraightJoints(Span<Vector3> pts, Vector3 origin, Vector3 uAT, Vector3 bendDir, float dist, float totalLen)
+    {
+        float curDist = Vector3.Distance(origin, pts[^1]);
+        if (dist >= curDist - 1e-3f) return;
+
+        float minOff = 0.08f * totalLen;
+        for (int i = 1; i < pts.Length - 1; i++)
+        {
+            var rel = pts[i] - origin;
+            var perp = rel - uAT * Vector3.Dot(rel, uAT);
+            float perpLen = perp.Length();
+            if (perpLen < minOff)
+            {
+                var dir = perpLen > 0.01f * totalLen ? perp / perpLen : (i == 1 ? bendDir : -bendDir);
+                pts[i] += dir * (minOff - perpLen);
+            }
         }
     }
 

@@ -282,8 +282,9 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   and `Stationhouse` meshes), `BuildingFloor` also builds `FloorSurfaces.ForVisual` lazily from upward-facing render-mesh triangles, and `IkGround`
   refines a collision floor hit onto the visual floor when one lies within 1.5 units below or 0.5 above it.
 - **Rigs** (`CharacterIkRig`, cached per `SkeletonRig`): upright `Bip01` humanoids (quadrupeds on a `Bip01` skeleton, whose `Foot` is a raised hock,
-  are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips. **Verified** against the base game's 20 humanoid and animal
-  skeletons. Lost limbs are read from the posed segment lengths.
+  are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips (dropping short non-walking appendages under 30 % of the
+  longest leg, such as a Blood Spider's hanging front claws `Hand2..FingerTip2Nub`, and intersecting all legs' ancestors for the common trunk).
+  **Verified** against the base game's humanoid and all 32 animal skeletons. Lost limbs are read from the posed segment lengths.
 - **Bipeds**: a probe under each foot (35 % toward the toe). Each leg's bind-pose sole clearance below the foot bone is measured once per appearance
   and shape from the asset's skinned part boxes (body, boots, sandals and leg replacements, respecting `HiddenLimbs` and `HideSide`), compensating for
   the 0.23–0.57 unit hover of the original `-(H - 1) x Bip01` ground offset on tall/barefoot bodies (due to `Thigh` Y scale `0.95 x H` and `Foot` Y
@@ -300,6 +301,9 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (male 0-1), which the IK keeps.
 - **Many legs**: a least-squares plane through the feet's ground points (at most 35 degrees) tilts the body, by 0.18 to 1 from the footprint's
   width over the body's height, so tall creatures (Beak Things, Leviathans) stay upright, their neck and head turned back toward level.
+  3-segment FABRIK chooses its bend plane from the intermediate joint furthest from the hip-to-foot chord and damps only excess drift from each
+  segment's animated out-of-plane offset, preserving 3D high-knee spider arches (`flesh_insect.skeleton`, **Verified** on 10° slopes across `walk`,
+  `idle1`, `attack1` and `strafeleft`).
 - **Off or faded**: in beds, cages, carried, held or anchored, portraits, the Faithful editor stage (active for standing characters in the Meitou
   editor bar), under 18 px on screen (faded 18-32 px); terrain normals,
   ankle tilt and spine balance fade in over 36-56 px; faded out by a ragdoll's weight and in water 0.45-0.65 of the body's height deep. Crawling,
