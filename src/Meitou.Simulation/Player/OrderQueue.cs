@@ -268,6 +268,11 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     public bool IsMove => Row == TaskType.MoveCusOrdered;
 
     /// <summary>
+    /// The group at the end of the walk, before task cleanup. Only an Attack Move continuing into a fight uses it.
+    /// </summary>
+    internal int ArrivalGroup { get; set; } = -1;
+
+    /// <summary>
     /// The <see cref="TaskPoint"/> of a building's order given by <paramref name="order"/>: on a right click (<see cref="OrderCommand.Clicked"/>)
     /// the building's position with the terrain's height there (<c>FUN_1407fc6e0</c> passes the clicked object's position, vfunc <c>0x40</c>, at
     /// the height <c>FUN_1409b32f0</c> gives), else zero.
@@ -801,6 +806,7 @@ public static class PlayerOrders
         // A move done short of its point leaves alone, the moves queued after it staying (Leave drops them with an ended walk); then its task ends.
         if (step.EndsTask && step.Front.IsMove && !WalksOn(step.Front))
         {
+            step.Front.ArrivalGroup = world.Characters.Cold(slot)!.SpeedGroup;
             q.PopFront();
             TaskStart.End(world, slot, TaskEnd.Done);
             return;

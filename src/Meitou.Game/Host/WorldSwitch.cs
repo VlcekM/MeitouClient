@@ -214,6 +214,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.StockBuildings, (w, on) => w.StockBuildings = on);
 
     /// <summary>
+    /// The Advanced setting for retaining group speed in combat.
+    /// </summary>
+    internal static readonly WorldSwitch KeepGroupSpeedInCombat = new(c => c.KeepGroupSpeedInCombat, (c, on) => c.KeepGroupSpeedInCombat = on,
+        w => w.KeepGroupSpeedInCombat, (w, on) => w.KeepGroupSpeedInCombat = on);
+
+    /// <summary>
     /// "Loot into backpack" (<see cref="UserConfig.TakeIntoBackpack"/>, <see cref="World.TakeIntoBackpack"/>).
     /// </summary>
     internal static readonly WorldSwitch TakeIntoBackpack = new(c => c.TakeIntoBackpack, (c, on) => c.TakeIntoBackpack = on,
@@ -239,7 +245,8 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
-        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
+        SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, KeepGroupSpeedInCombat,
+        TakeIntoBackpack, DropFromLoot, RotateItems, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills, StockBuildings,
     ];
 

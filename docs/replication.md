@@ -982,6 +982,7 @@ Version 77 adds moderators' warnings (`HostRequestKind.Warn`, `QueryKind.HostWar
 Version 78 adds the Thieves Guild membership byte after the `FactionInfo` answer's lists.
 Version 79 adds the host's Item rotation setting (`WorldRules.RotateItems`).
 Version 80 adds the server's equipment dye mode (`WorldRules.DyeAllGear`).
+Version 82 carries the host's Advanced combat speed setting (`WorldRules.KeepGroupSpeedInCombat`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

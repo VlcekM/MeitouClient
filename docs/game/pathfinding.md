@@ -432,6 +432,9 @@ follow (#1236). Meitou regroups the ordered characters on each right-click order
 `PlayerSystem.Inputs`, or from `MovementSystem` when `PlayerSystem` is absent), leaves the speed group in `TaskStart.Start` on any task other
 than `MoveCusOrdered` (and in `TaskStart.End` when stopped/done), and gives a player character with no group (`SpeedGroup < 0`) no group cap
 (`GroupSpeeds.Of` returns `float.MaxValue`).
+**Meitou** (Advanced, **Keep group speed in combat**, on by default, #2733) retains Group speed for attacks. Retaliation and the individual attacks
+at the end of Attack Move keep the existing selection. Pursuit respects the group cap alongside combat footwork. A new player order still regroups
+its selection. Turning the option off restores the original rule.
 
 ## Own builder
 

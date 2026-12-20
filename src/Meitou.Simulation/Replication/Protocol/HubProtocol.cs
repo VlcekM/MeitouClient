@@ -642,8 +642,9 @@ public static class HubProtocol
     /// Version 79 adds the host's item rotation setting (<see cref="Meitou.Simulation.Session.WorldRules.RotateItems"/>).
     /// Version 80 adds the server's equipment dye mode (<see cref="Meitou.Simulation.Session.WorldRules.DyeAllGear"/>).
     /// Version 81 adds world map place population and occupation figures (<see cref="WorldSnapshot.MapPlacePopulations"/>).
+    /// Version 82 adds the host's group speed setting for combat (<see cref="Meitou.Simulation.Session.WorldRules.KeepGroupSpeedInCombat"/>).
     /// </summary>
-    public const int Version = 81;
+    public const int Version = 82;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

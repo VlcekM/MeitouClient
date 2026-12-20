@@ -2742,7 +2742,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (cold.InCombat && !cold.CombatRunning && n.Task == (byte)CharacterTask.Attack)
             desired = MathF.Min(desired, CombatTuning.FootworkSpeed);
 
-        if (mode == SpeedMode.Group && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
+        // Pursuit requests Free speed. Apply the group's cap after footwork without overriding a forced movement mode.
+        bool groupedFight = n.Task == (byte)CharacterTask.Attack && cold.ModeOverride is null && GroupSpeeds.KeepsCombatPace(world, cold);
+        if ((mode == SpeedMode.Group || groupedFight) && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
             desired = MathF.Min(desired, _groupSpeeds.Of(world, i, cold, p.Position));
 
         // A campaign member near its formation's destination keeps to the campaign leader's pace (215, Ai.MissionFormation); a travel step to the

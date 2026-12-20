@@ -12407,3 +12407,9 @@ msgstr "优先将骨人送到修理床"
 
 msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
 msgstr "救援时，若有可用的空闲修理床，就将骨人送到修理床上。否则使用普通床。"
+
+msgid "Keep group speed in combat"
+msgstr "战斗中保持队伍速度"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "移动速度设为队伍的角色在反击或攻击移动时也会跟上队伍的步伐。关闭后，角色会以各自的速度奔跑。"

@@ -221,6 +221,11 @@ public sealed record WorldRules
     public bool StockBuildings { get; init; }
 
     /// <summary>
+    /// <see cref="World.KeepGroupSpeedInCombat"/>.
+    /// </summary>
+    public bool KeepGroupSpeedInCombat { get; init; }
+
+    /// <summary>
     /// <see cref="World.TakeIntoBackpack"/>.
     /// </summary>
     public bool TakeIntoBackpack { get; init; }
@@ -332,6 +337,7 @@ public sealed record WorldRules
         CarryUnstoredOutput = world.CarryUnstoredOutput,
         CopperDrills = world.CopperDrills,
         StockBuildings = world.StockBuildings,
+        KeepGroupSpeedInCombat = world.KeepGroupSpeedInCombat,
         TakeIntoBackpack = world.TakeIntoBackpack,
         DropFromLoot = world.DropFromLoot,
         RotateItems = world.RotateItems,

@@ -11594,3 +11594,9 @@ msgstr "스켈레톤 구조 시 수리 침대 우선"
 
 msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
 msgstr "구조자는 가능하면 스켈레톤을 비어 있는 수리 침대로 옮깁니다. 사용할 수 있는 수리 침대가 없으면 일반 침대를 사용합니다."
+
+msgid "Keep group speed in combat"
+msgstr "전투 중 그룹 속도 유지"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "이동 속도를 그룹으로 설정한 캐릭터는 반격하거나 공격 이동할 때도 그룹의 속도에 맞춥니다. 끄면 각자 자신의 속도로 달립니다."

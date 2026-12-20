@@ -875,6 +875,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalsEatLimbs { get; set; } = true;
     /// <summary>
+    /// Keep player characters at their group's pace during combat, including retaliation and Attack Move (Advanced settings).
+    /// </summary>
+    public bool KeepGroupSpeedInCombat { get; set; } = true;
+
+    /// <summary>
     /// The player's pick-ups and right-click takes out of loot, containers and storage go into the character's backpack first, then its slots and
     /// grid (Controls settings, off by default as in the game, where only an open bag window does that).
     /// </summary>

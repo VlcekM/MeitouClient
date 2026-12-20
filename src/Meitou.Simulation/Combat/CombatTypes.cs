@@ -16,6 +16,11 @@ namespace Meitou.Simulation.Combat;
 public sealed record AttackOrder(IReadOnlyList<CharacterId> Attackers, CharacterId Target) : OrderCommand
 {
     /// <summary>
+    /// The individual attack at the end of a shared Attack Move. It continues the move's selection.
+    /// </summary>
+    internal bool FromAttackMove { get; init; }
+
+    /// <summary>
     /// A fight the attackers did not pick: an answer to being attacked (<see cref="RetaliationSystem"/>). The player's defence does not count as an
     /// assault on the other faction.
     /// </summary>

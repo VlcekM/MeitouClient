@@ -1171,6 +1171,11 @@ sealed class UserConfig
     /// </summary>
     public bool ShiftPanBoost { get; set; } = true;
     /// <summary>
+    /// Keep player characters at their group's pace during combat, including retaliation and Attack Move (Advanced settings).
+    /// </summary>
+    public bool KeepGroupSpeedInCombat { get; set; } = true;
+
+    /// <summary>
     /// Picked-up and looted items go into the backpack first (Advanced settings, an on / off switch; off by default, as in the game;
     /// <c>World.TakeIntoBackpack</c>).
     /// </summary>

@@ -202,6 +202,10 @@ public static class OrderGiver
     /// </summary>
     internal static void AssignSpeedGroup(World world, SimCommand command, IReadOnlyList<CharacterId> ordered)
     {
+        // A per-character combat reaction or Attack Move continuation is not a new selection.
+        if (world.KeepGroupSpeedInCombat && command is AttackOrder attack
+            && (attack.FromAttackMove || attack.Defensive || attack.Source is Ai.TaskSource.Goal or Ai.TaskSource.Reaction)) return;
+
         if (world.Players.SeatOf(command) is not { } seat) return;
 
         var table = world.Characters;

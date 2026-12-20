@@ -516,7 +516,8 @@ public static class TaskStart
 
         PlayerOrders.Replacing(world, slot, request, step);
         // CharBody::setCurrentAction (FUN_1405c6ec0:48-50): any task other than MoveCusOrdered (29) leaves the character's speed group.
-        if (request.Row != TaskType.MoveCusOrdered) cold.SpeedGroup = -1;
+        if (request.Row != TaskType.MoveCusOrdered && !(request.Task == CharacterTask.Attack && GroupSpeeds.KeepsCombatPace(world, cold)))
+            cold.SpeedGroup = -1;
         if (request.Task != CharacterTask.Attack) world.Tasks.Of(CharacterTask.Attack)?.End(world, slot, CharacterTask.Attack, TaskEnd.Replaced);
         if (current != CharacterTask.Attack && world.Tasks.Of(cold, current) is { } before
             && (current != request.Task || before != handler))

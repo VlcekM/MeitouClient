@@ -1355,6 +1355,10 @@ sealed class GamePages(SettingsMenu menu)
             "How many bolts and harpoons stay stuck in the ground and buildings, per kind of bolt; past it the one that flew longest disappears (the "
             + "game: 60).",
             Slider: HarpoonLimitSlider));
+        result.Add(new("Keep group speed in combat",
+            "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed.",
+            Toggle: new("Keep group speed in combat", () => menu.Config.KeepGroupSpeedInCombat,
+                v => menu.SetWorldSwitch(WorldSwitch.KeepGroupSpeedInCombat, v), Remaster: true, OnOff: true)));
         result.Add(new("Late dodges and blocks",
             "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, "
             + "instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once.",

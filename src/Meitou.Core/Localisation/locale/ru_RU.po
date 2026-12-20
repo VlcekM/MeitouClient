@@ -11602,3 +11602,9 @@ msgstr "Ремонтные кровати для скелетов"
 
 msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
 msgstr "Спасатели по возможности укладывают скелетов на свободную ремонтную кровать. Если такой нет, используют обычную."
+
+msgid "Keep group speed in combat"
+msgstr "Сохранять скорость группы в бою"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "В режиме групповой скорости персонажи сохраняют темп группы при ответной атаке и движении с атакой. Если отключить, каждый бежит со своей скоростью."

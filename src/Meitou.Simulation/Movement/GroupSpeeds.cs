@@ -9,6 +9,12 @@ namespace Meitou.Simulation.Movement;
 internal sealed class GroupSpeeds
 {
     /// <summary>
+    /// Only an existing player group can carry its pace into combat. A lone order still regroups the selection first.
+    /// </summary>
+    internal static bool KeepsCombatPace(World world, CharacterCold cold) =>
+        world.KeepGroupSpeedInCombat && cold is { IsPlayer: true, RunSpeed: SpeedMode.Group, SpeedGroup: >= 0 };
+
+    /// <summary>
     /// One speed group of this tick: its speed, its members' mean position and the sum of their velocities.
     /// </summary>
     readonly record struct SpeedGroupState(float Speed, Vector2 Centre, Vector2 Direction);

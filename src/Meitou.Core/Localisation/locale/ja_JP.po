@@ -11594,3 +11594,9 @@ msgstr "スケルトンには修理ベッドを優先"
 
 msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
 msgstr "スケルトンを救助するときは、空いている修理ベッドに運びます。使える修理ベッドがなければ通常のベッドに運びます。"
+
+msgid "Keep group speed in combat"
+msgstr "戦闘中もグループ速度を維持"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "移動速度がグループのキャラクターは、反撃時や攻撃移動時も仲間と足並みをそろえます。オフにすると各自の速度で走ります。"

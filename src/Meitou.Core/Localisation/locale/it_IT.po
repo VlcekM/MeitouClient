@@ -11598,3 +11598,9 @@ msgstr "Letti di riparazione per gli scheletri"
 
 msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
 msgstr "Se possibile, i soccorritori portano gli scheletri in un letto di riparazione libero. Altrimenti usano un letto normale."
+
+msgid "Keep group speed in combat"
+msgstr "Mantieni la velocità del gruppo in combattimento"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "In modalità Gruppo, i personaggi tengono il passo del gruppo quando contrattaccano o avanzano attaccando. Se disattivata, ognuno corre alla propria velocità."

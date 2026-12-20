@@ -51,6 +51,7 @@ static class HostRuledRows
         ["Copper drills"] = r => r.CopperDrills,
         ["Research town buildings"] = r => r.StockBuildings,
         ["Talk across shop counters"] = r => r.CounterTalk,
+        ["Keep group speed in combat"] = r => r.KeepGroupSpeedInCombat,
         ["Drop from loot"] = r => r.DropFromLoot,
         ["Item rotation"] = r => r.RotateItems,
         ["Loot into backpack"] = r => r.TakeIntoBackpack,

@@ -11598,3 +11598,9 @@ msgstr "Reparaturbetten für Skelette"
 
 msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
 msgstr "Wenn möglich, bringen Retter Skelette in ein freies Reparaturbett. Sonst nehmen sie ein normales Bett."
+
+msgid "Keep group speed in combat"
+msgstr "Gruppentempo im Kampf beibehalten"
+
+msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
+msgstr "Charaktere mit Gruppentempo halten beim Zurückschlagen und beim Angriffsmarsch mit der Gruppe Schritt. Ausgeschaltet laufen sie in ihrem eigenen Tempo."
