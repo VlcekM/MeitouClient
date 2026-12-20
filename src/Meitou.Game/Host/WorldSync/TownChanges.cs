@@ -15,9 +15,9 @@ sealed class TownChanges(GameHost host)
     // furniture, so each replaces its level placement in the renderer's runtime placements, the navmesh overlay and the lamps, by its key, as
     // standing and with BuildingPlacement.WithoutInterior set. A bought ruin is a construction site instead, whose own placement says it.
     /// <summary>
-    /// The snapshot's <see cref="WorldSnapshot.EmptiedHousesRevision"/> last diffed; -1 diffs the next snapshot.
+    /// The last visible <see cref="WorldSnapshot.EmptiedHouses"/> list. A replica entering or leaving a zone can change it without a world revision.
     /// </summary>
-    long _emptiedRevision = -1;
+    IReadOnlyList<TownBuilding>? _emptiedList;
     /// <summary>
     /// The bought houses shown, by key.
     /// </summary>
@@ -33,8 +33,9 @@ sealed class TownChanges(GameHost host)
     /// </summary>
     internal void UpdateEmptiedHouses(WorldSnapshot snapshot)
     {
-        if (snapshot.EmptiedHousesRevision == _emptiedRevision) return;
-        _emptiedRevision = snapshot.EmptiedHousesRevision;
+        if (ReferenceEquals(snapshot.EmptiedHouses, _emptiedList)) return;
+        _emptiedList = snapshot.EmptiedHouses;
+
         var current = new Dictionary<string, TownBuilding>(StringComparer.Ordinal);
         foreach (var b in snapshot.EmptiedHouses) current[b.Key] = b;
         foreach (string key in _shownEmptied.Keys.Where(k => !current.ContainsKey(k)).ToArray()) HideEmptied(key);
@@ -93,7 +94,7 @@ sealed class TownChanges(GameHost host)
     {
         if (!keepNav && _shownEmptied.Count > 0) host.Nav?.UpdateRuntimeBuildings(_shownEmptied.Keys, []);
         _shownEmptied.Clear();
-        _emptiedRevision = -1;
+        _emptiedList = null;
     }
 
     #endregion
@@ -105,9 +106,9 @@ sealed class TownChanges(GameHost host)
     // placement in the renderer's runtime placements, the navmesh overlay and the lamps, by its key, with BuildingPlacement.DestroyedOverride set and
     // its layout names; a ruin's particle effects go, a standing one's come.
     /// <summary>
-    /// The snapshot's <see cref="WorldSnapshot.RuinsRevision"/> last diffed; -1 diffs the next snapshot.
+    /// The last visible <see cref="WorldSnapshot.Ruins"/> list. A replica entering or leaving a zone can change it without a world revision.
     /// </summary>
-    long _ruinsRevision = -1;
+    IReadOnlyList<RuinedBuilding>? _ruinsList;
     /// <summary>
     /// The ruined or stood-up town buildings shown, by key.
     /// </summary>
@@ -120,8 +121,9 @@ sealed class TownChanges(GameHost host)
     internal void UpdateRuins(WorldSnapshot snapshot)
     {
         RedoPendingEffects();
-        if (snapshot.RuinsRevision == _ruinsRevision) return;
-        _ruinsRevision = snapshot.RuinsRevision;
+        if (ReferenceEquals(snapshot.Ruins, _ruinsList)) return;
+        _ruinsList = snapshot.Ruins;
+
         var current = new Dictionary<string, RuinedBuilding>(StringComparer.Ordinal);
         foreach (var r in snapshot.Ruins) current[r.Building.Key] = r;
         var navRemoves = new List<string>();
@@ -189,7 +191,7 @@ sealed class TownChanges(GameHost host)
     {
         if (!keepNav && ShownRuins.Count > 0) host.Nav?.UpdateRuntimeBuildings(ShownRuins.Keys, []);
         ShownRuins.Clear();
-        _ruinsRevision = -1;
+        _ruinsList = null;
     }
 
     /// <summary>

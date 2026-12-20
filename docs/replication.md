@@ -876,6 +876,10 @@ before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, 
 shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after
 three publishes, `World.PublishSerial` counts them); sends further apart compare bytes.
 
+**Town interiors.** `TownChanges` tracks the composed `EmptiedHouses` and `Ruins` lists by reference. Entering a zone can bring a purchased or
+remodelled house into view while the global revisions stay unchanged. The renderer must then remove the old layout's furniture, including beds
+that have no matching fixture on the server.
+
 **Level-local records.** A zone, level or interior database holds records defined by the level itself (the placements of ruins and emptied houses, level building states), which exist in no
 base or mod database a replica loads (`GameRecord.IsLocal`, `GameDatabase.LocalRecords`). A `GameRecord` on the wire is the string id behind a bit; a local one is sent whole instead (the
 bit, the file that defines it, its modified-by name and its `FcsRecord` through the record codec) and a replica makes it with `GameRecord.Local`, so a replica resolves every record it is sent
