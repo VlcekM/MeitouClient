@@ -35,7 +35,8 @@ Algorithm verification does not establish screenshot parity for complete generat
   distance alone. The town list is the live one, so it includes towns the player founded or took, and the test runs when the zone is paged.
   **Player outposts** (**Verified** for the rule, parity round 9: Goonrock's three `avoid towns` boulders, 235-630 from its centre, are absent from the original's runtime tile; **Observed** in
   Meitou, round 10): the navmesh's foliage (`FoliageObstacles`) places with the level's towns plus the player's outposts at their current centre, each with the template's range
-  (`player_town_template`, 1000; `FoliageWorld.ExtraTowns`, fed by `NavSystem.SetPlayerTowns` from the snapshot's outposts, owned flag = the player's faction). A town founded, moved or gone drops the
+  (`player_town_template`, 1000; `FoliageWorld.ExtraTowns`, fed by `NavSystem.SetPlayerTowns` from the snapshot's outposts).
+  **Engine**: all player outposts keep resource rocks for every clan, matching `SaveNavSeed` and the shared mining sites. A town founded, moved or gone drops the
   kept obstacles of the zones it can change (within the larger of its range and the level's largest range, since it can become the nearest town for points a level town covered)
   and builds the loaded zones again, and the navmesh cache key (`BuildingHash`) carries the towns near the zone. Timing differs from the original, which re-places a zone's foliage only when
   it pages in: Meitou builds again at once, the nearest approximation.

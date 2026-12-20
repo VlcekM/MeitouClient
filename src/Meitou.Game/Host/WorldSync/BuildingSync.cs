@@ -151,10 +151,10 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     IReadOnlyList<Simulation.Production.OutpostSnapshot>? _foliageOutposts;
     /// <summary>
-    /// The navmesh, database (and its version, which the outposts' range is read from) and player faction <see cref="_foliageOutposts"/> were given
+    /// The navmesh, database (and its version, which the outposts' range is read from) <see cref="_foliageOutposts"/> were given
     /// with: a change of any gives the towns again.
     /// </summary>
-    (Simulation.Navigation.NavSystem? Nav, Meitou.Data.GameDatabase? Db, int DbVersion, int Faction) _foliageKey;
+    (Simulation.Navigation.NavSystem? Nav, Meitou.Data.GameDatabase? Db, int DbVersion) _foliageKey;
 
     /// <summary>
     /// Gives the navmesh the player's outposts as towns that keep <c>avoid towns</c> foliage away, then the foliage renderer the navmesh's list, so
@@ -170,37 +170,35 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
-    /// Gives <paramref name="nav"/> the snapshot's outposts as towns (centre, the template's <c>no-foliage range</c>, owned by the player's faction
-    /// or not). A new list whose towns are the same (only a grid's power moved) is not given again.
+    /// Every outpost is player-owned for foliage, as in SaveNavSeed. The simulation's resource nodes and every clan's view must agree
+    /// on the mineable rocks. A change to power or ownership alone leaves the layout in place.
     /// </summary>
     void UpdateNavFoliageTowns(Simulation.Navigation.NavSystem nav, Meitou.Data.GameDatabase db, WorldSnapshot snapshot)
     {
-        int player = snapshot.Viewer.Faction;
-        var key = (nav, db, db.Version, player);
+        var key = (nav, db, db.Version);
         bool sameKey = key == _foliageKey;
         if (sameKey && ReferenceEquals(snapshot.Outposts, _foliageOutposts)) return;
 
-        bool sameTowns = sameKey && _foliageOutposts is { } before && SameFoliageTowns(before, snapshot.Outposts, player);
+        bool sameTowns = sameKey && _foliageOutposts is { } before && SameFoliageTowns(before, snapshot.Outposts);
         (_foliageOutposts, _foliageKey) = (snapshot.Outposts, key);
         if (sameTowns) return;
 
         float range = FoliageWorld.OutpostRange(db);
-        nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, o.Owner == player))]);
+        nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, Owned: true))]);
     }
 
     /// <summary>
-    /// Whether <paramref name="before"/> and <paramref name="now"/> give the same foliage towns: the same centres on the ground and the same
-    /// ownership by <paramref name="player"/>, in order.
+    /// Whether the outpost centres on the ground match in order.
     /// </summary>
     static bool SameFoliageTowns(IReadOnlyList<Simulation.Production.OutpostSnapshot> before,
-        IReadOnlyList<Simulation.Production.OutpostSnapshot> now, int player)
+        IReadOnlyList<Simulation.Production.OutpostSnapshot> now)
     {
         if (before.Count != now.Count) return false;
 
         for (int k = 0; k < now.Count; k++)
         {
             var (a, b) = (before[k], now[k]);
-            if (a.Position.X != b.Position.X || a.Position.Z != b.Position.Z || (a.Owner == player) != (b.Owner == player)) return false;
+            if (a.Position.X != b.Position.X || a.Position.Z != b.Position.Z) return false;
         }
 
         return true;
