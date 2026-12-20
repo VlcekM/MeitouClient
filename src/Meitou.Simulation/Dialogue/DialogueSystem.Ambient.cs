@@ -373,8 +373,9 @@ public sealed partial class DialogueSystem
         if (OwnConversation(npc) is not { } c || UninterruptedByAttack.Contains(c.Event)) return;
 
         var by = world.Characters.IdOf(attacker);
+        bool byTarget = c.Player == by || _opens.Values.Any(o => o.Npc == npc && o.Player == by);
         EndTalkOf(world, npc);
-        Fire(world, npc, by, c.Player == by ? AttackedByTarget : AttackedByStrangers);
+        Fire(world, npc, by, byTarget ? AttackedByTarget : AttackedByStrangers);
     }
 
     /// <summary>
@@ -416,12 +417,12 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Ends the conversation the character is in (<c>FUN_140674830</c>): the open player conversation when it is its NPC, the bubble chains it owns
+    /// Ends the conversations the character is in (<c>FUN_140674830</c>): every open player conversation it is the NPC of, the bubble chains it owns
     /// or speaks in (each conversation counted once), and its line on show.
     /// </summary>
     void EndTalkOf(World world, CharacterId who)
     {
-        if (OpenWithNpc(who) is { } open) End(world, open);
+        foreach (var open in _opens.Values.Where(o => o.Npc == who).ToArray()) End(world, open);
         foreach (var c in _bubbles.Where(b => b.C.Npc == who || b.Speaker == who).Select(b => b.C).Distinct().ToArray())
         {
             EndBubbles(world, c);

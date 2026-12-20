@@ -72,21 +72,6 @@ public sealed record ServerScaling
     public bool DailyRestock { get; init; }
 
     /// <summary>
-    /// Limit each player's combined conversation and shopping time per trader squad.
-    /// </summary>
-    public bool TraderTimeLimit { get; init; }
-
-    /// <summary>
-    /// Real seconds a player can occupy one shop within the rolling window.
-    /// </summary>
-    public int TraderTimeSeconds { get; init; } = 60;
-
-    /// <summary>
-    /// Length of the rolling trader time window in real seconds.
-    /// </summary>
-    public int TraderWindowSeconds { get; init; } = 300;
-
-    /// <summary>
     /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
     /// </summary>
     public const float DailyRestockHours = 24;

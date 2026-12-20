@@ -1390,15 +1390,12 @@ Trade and dialogue windows (**Engine**): each seat has its own trade session (`T
 window (`DialogueSystem`'s open conversations, by seat), and its trade, talk, choice and close commands act on the giving seat's. The seat travels from the
 command through the order it gives (`OrderEntry.Seat`) to the window its talker's arrival opens, never from the character's faction (in coop two seats play
 one faction). A seat other than the host's gives a Talk or Trade order only to its faction's characters, and trades only for them. A trade pays from and
-into the human faction of its customer (`PlayerFaction.Money`). Busy rules: a shop (the trader's squad's) that one seat trades with is busy for the other
-seats, whose open is refused until it closes, so its stock is in one session only; an NPC in one seat's conversation window is busy for the others, whose
-conversation does not open and whose talker waits at it until it ends. Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0
-is hashed as before (other seats' open conversations after it). **Verified** by `SeatSessionTests`.
-
-**Engine.** With [`traderTimeLimit`](dedicated-server.md#server-config) enabled (off by default), each seat gets a configurable allowance
-per trader squad, by default 60 real seconds in any rolling five minutes. Trader dialogue and the shop window
-share that time, even across customer switches or reopening. On expiry the server returns stock on the cursor and closes the affected windows.
-The history lives in the running world. Single-player has no limit.
+into the human faction of its customer (`PlayerFaction.Money`). Shared traders and busy rules: several seats may open the same trader's shop at once and share
+its live `Shop.Window` (opening another seat keeps the live grid and its buy-back receipts, an item lifted onto a seat's cursor leaves the shared grid until
+bought or returned, and the view drops only once no seat shows the shop or holds its stock); several seats may also talk to a trader NPC at once, while a
+non-trader NPC in one seat's conversation window stays busy for the others, whose conversation does not open and whose talker waits at it until it ends.
+Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0 is hashed as before (other seats' open conversations after it). **Observed** in
+`TradeSystem` and `DialogueSystem`.
 
 A character or owner of no human faction answers as the first faction, as a single player's game always did. Per human faction (`PlayerFaction`):
 research (`Research`, resolved by `PlayerRoster.ResearchOf` from a faction, a character or a building owner: a research command acts for the giving

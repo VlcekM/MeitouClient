@@ -1167,6 +1167,8 @@ sealed class HeldItems(PopulationData? data)
             return;
         }
 
+        if (held.From.Holder == ItemHolder.Stock && Trading.ShopView.Put(root, item)) return;
+
         if (held.From.Holder == ItemHolder.Site && ContainerSections.Find(world, held.From.Site, held.Section) is not null)
         {
             ReturnFromSection(world, held, item, root);
@@ -1286,7 +1288,7 @@ sealed class HeldItems(PopulationData? data)
                 || actor.Medical is not { Incapacitated: true } || (stock && actor.Medical is not { Dead: true })) && held.From.Holder switch
         {
             ItemHolder.Character => CharacterWindow(world, seat, held.From.Character, held.Actor, out _) is not null,
-            ItemHolder.Stock => world.SystemOf<Trading.TradeSystem>()?.OpenStock(world, seat, out _) is not null,
+            ItemHolder.Stock => ReferenceEquals(world.SystemOf<Trading.TradeSystem>()?.OpenStock(world, seat, out _), held.Grid),
             _ => seat.OpenContainer == held.From.Site || world.Machines.Find(held.From.Site) is not null
                 || ContainerSections.Find(world, held.From.Site, held.Section) is not null,
         };

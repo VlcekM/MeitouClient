@@ -81,7 +81,8 @@ sealed class PlayerTalks(DialogueSystem dialogue)
             return;
         }
 
-        if (dialogue.WindowBusy(SeatOf(world, world.Characters.Cold(p)!, talk.Target).Id, talk.Target)) return;
+        bool shared = talk.Trade || dialogue.Trades(world, n);
+        if (dialogue.WindowBusy(SeatOf(world, world.Characters.Cold(p)!, talk.Target).Id, talk.Target, shared)) return;
 
         if (DialogueSystem.InTalkRange(world, p, n))
         {

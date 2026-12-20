@@ -33,7 +33,6 @@ static class ServerConfigFile
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--bed-heal-rate", true),
         ("--bedroll-heal-rate", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--vendor-respawn", false),
-        ("--trader-time-limit", false), ("--trader-time-seconds", true), ("--trader-window-seconds", true),
         ("--daily-restock", false), ("--per-player-vendor-cats", false),
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--boss-guards", true),
         ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
