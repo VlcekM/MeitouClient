@@ -5,6 +5,53 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.41.0
+
+### Multiplayer
+
+- Protocol 84 requires servers and players to update together.
+- Dedicated servers enable Slowshift by default, stepping between 30 and 15 TPS under load while allowing 2x votes (`--slowshift off` or `"slowshift": false`).
+- Servers with `--player-quicksaves` (`playerQuicksaves`) let players (admins only in Clans) use `/quicksave` and `/quickload` in chat, once per minute (#3116).
+- Faction membership now carries over across Steam host transfers.
+- In Esc → Players, hosts can assign waiting guests to vacant clans before creation and use Make owner to recover faction ownership.
+- Admins can force any weather or return to the region schedule from F10 → World / Spawn → Weather, synced to all connected players.
+- Busy servers handle NPC replans and captive searches more promptly and spend less time on benches, town duties, loose items, camp counts, replication and navigation.
+- Transferring or selling a town house now reliably transfers its interior furniture.
+
+### Gameplay and controls
+
+- Improved long-distance pathfinding and repathing to prevent stalled far routes, off-mesh retry loops and sudden U-turns (#3142, #3153).
+- Parallelized group movement floor searches and streamlined construction builder assignment.
+- Ditch Items now deposits resources into nearby machines with input room, such as campfires (#3160).
+- Building worker slots are now shared and enforced across both player and NPC workers (#3154).
+- Caravan traders now keep their stock in their members' worn backpacks, matching the original game (#3150).
+- Visiting caravans now patrol player outposts and nests instead of standing idle (#3156).
+- Destroyed player walls now stay broken and attackers only smash valid wall targets (#3149).
+- Nests and camps now report as wiped out when no intact squad remains and no replacement fits.
+- Outdoor ragdolls now collide with walkable foliage and lift out of terrain instead of sinking through (#3144).
+- Animal characters with weighted FCS race lists now spawn, save and animate using their rolled race (#3141).
+- Characters no longer drift from combat steering while dodging (#3139).
+- Orbiting the camera now locks the cursor on Windows and pauses hover repicks.
+
+### Interface
+
+- The Player Shops banner can now be dismissed for the current town visit in both Meitou and Faithful UI.
+- In Meitou UI, entering Build mode closes open floating windows, windows opened afterward stay on top, and closing the map clears its viewport (#3146).
+- Fixed scrolling long New Game start descriptions in both Meitou and Faithful UI (#3137).
+- Updated "Where you left off" title scenes with custom weather, time, bar interiors and distant leviathans; the watchtower and road fight stay in Okran's Pride.
+- Press F10 (Ctrl+F10 on Metal) on the main menu to switch between title scenes live.
+- Missing, unreadable or out-of-memory optional UI art now falls back cleanly instead of crashing (#3145).
+
+### Graphics and performance
+
+- Per-channel soft shoulder is now the default tone mapper, keeping midtones faithful while rolling off bright highlights without hard clipping (#3171).
+- Volumetric haze now matches flat haze, uses a single toggle under Sky & weather → Haze, and adds Day (0.2) and Night (1.0) strength sliders (#3171).
+- GI probe relocation now runs in probe-only GI as well as hybrid GI, fixing dark probe leaks on shaded walls and balconies (#3171).
+- Fixed foot placement for Blood Spiders and other multi-legged animals, and aligned crawling characters and partial-limb ragdolls to terrain slopes (#3170).
+- Fixed traced grass eviction during patch replacement on Vulkan and Metal.
+- Fixed terrain height lookups for picking and ground queries on Metal (#3140).
+- Cached frame-generation system cursors and reduced transient allocations in HUD formatting and navigation tile generation.
+
 ## v0.40.0
 
 ### Multiplayer
