@@ -231,6 +231,19 @@ sealed class WorldFrameRunner(GameHost host)
     /// </summary>
     internal void StepBetweenTicks(double frameDt)
     {
+        StepSessionRequests(frameDt);
+        host.Transitions.StepSceneLoad();   // a server joined or left in this process swaps its session under a scene load
+
+        host.AnimSeconds += frameDt;
+        host.AnimClock = true;
+        host.NavStreamer.UpdateNav();
+    }
+
+    /// <summary>
+    /// Process notices and session requests between ticks on every backend. A replica can send feedback and leave the server.
+    /// </summary>
+    internal void StepSessionRequests(double frameDt)
+    {
         host.SyncReplicaEpoch();
         host.News.Pump();
         host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, the server's save with it
@@ -244,11 +257,6 @@ sealed class WorldFrameRunner(GameHost host)
 
         host.NewGame.HandleMainMenu();
         host.Servers.Step();
-        host.Transitions.StepSceneLoad();   // a server joined or left in this process swaps its session under a scene load
-
-        host.AnimSeconds += frameDt;
-        host.AnimClock = true;
-        host.NavStreamer.UpdateNav();
     }
 
     #endregion

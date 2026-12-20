@@ -3158,15 +3158,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The duel restarts between ticks when Backspace asks or its measured lap ends; its sun then holds at the lap's hour.
         if (_hud is not null) host.Duel.DuelFrame(false);
         AdvanceTicks(dt);
-        if (_hud is not null)
-        {
-            host.News.Pump();
-            host.FeedbackCapture.HandleFeedback();
-            host.Saves.HandleSaves(dt);
-            host.NewGame.HandleNewGame();
-            host.NewGame.HandleMainMenu();
-            host.Servers.Step();
-        }
+
+        if (_hud is not null) host.FrameRunner.StepSessionRequests(dt);
+
         host.Transitions.StepSceneLoad();
         host.Transitions.AdvanceSkyArrival(dt);
         _bench.Lap(2);
