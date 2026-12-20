@@ -404,6 +404,18 @@ sealed class PropertyGifts(PlayerInterface player)
         player.Say(new ListHouseForSaleCommand(building, 0) { Tick = player.Session.CommandTick });
 
     /// <summary>
+    /// Closes the Overview window, selects <paramref name="listing"/>'s house and flies the camera to it when within camera range.
+    /// </summary>
+    internal static void FocusListedHouse(PlayerInterface player, HouseMarketListing listing)
+    {
+        if (!player.Session.Camera.InRange(listing.Position)) return;
+
+        player.FaithfulScreens.Close("overview");
+        var target = player.BuildingSelection.SelectHouse(listing.Building, listing.Position) ?? listing.Position;
+        player.FocusPosition(target);
+    }
+
+    /// <summary>
     /// Asks whether to offer the property to the recipient at place <paramref name="place"/> (wrapping), with what the gift includes; the middle
     /// button asks again for the next recipient.
     /// </summary>

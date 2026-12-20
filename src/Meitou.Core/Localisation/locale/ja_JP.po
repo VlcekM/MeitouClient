@@ -11612,3 +11612,9 @@ msgstr "近くのキャラクターや動物の下で草が分かれてしなり
 
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "原作の草は風で揺れるだけでキャラクターをすり抜けます。Meitouでは近くのキャラクターや動物の下で草を分けてしならせ、その後しなり戻します (docs/render-foliage.md \"Interactive grass\")"
+
+msgid "Fly the camera to {1} and select it."
+msgstr "{1}へカメラを移動して選択します。"
+
+msgid "Out of camera range."
+msgstr "カメラの到達範囲外です。"

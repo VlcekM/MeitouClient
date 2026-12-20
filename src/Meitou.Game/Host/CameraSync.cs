@@ -38,6 +38,11 @@ sealed class CameraSync(GameHost host)
     internal float ViewAspect = 16f / 9;
 
     /// <summary>
+    /// Reused buffer for <see cref="LeashAnchors"/> so per-frame and per-row range checks do not allocate.
+    /// </summary>
+    readonly List<Vector3> _leashAnchors = [];
+
+    /// <summary>
     /// The character draw distance: the renderer's slider, else the settings' <c>npc range</c> (read once).
     /// </summary>
     float NpcRange => host.ActiveCharacters?.DrawDistance ?? (_npcRange ??= GameplaySettings.NpcRange(host.Install));
@@ -124,9 +129,11 @@ sealed class CameraSync(GameHost host)
     {
         var leash = host.Session.Camera.Leash;
         leash.Anchors ??= LeashAnchors;
-        leash.Enabled = host.Session.LeashForced
-            || host.Config.CameraLeash && !held && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
+        bool restricted = host.Session.LeashForced
+            || host.Config.CameraLeash && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
             && host.GameOptions.PlayBench is null;
+        leash.Restricted = restricted;
+        leash.Enabled = host.Session.LeashForced || restricted && !held;
     }
 
     /// <summary>
@@ -136,11 +143,11 @@ sealed class CameraSync(GameHost host)
     IReadOnlyList<Vector3> LeashAnchors()
     {
         bool forced = host.Session.LeashForced;
-        var anchors = new List<Vector3>();
+        _leashAnchors.Clear();
         foreach (var c in host.Session.CurrentSnapshot.Characters)
             if (c.IsPlayer && (!forced || host.Player.IsViewers(c)))
-                anchors.Add(host.Characters.TrackedPosition(c));
+                _leashAnchors.Add(host.Characters.TrackedPosition(c));
 
-        return anchors;
+        return _leashAnchors;
     }
 }

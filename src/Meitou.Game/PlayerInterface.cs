@@ -1408,6 +1408,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The host's camera flight to a double-clicked squad member (Advanced settings "Character flights"); false: centre on it at once.
     /// </summary>
     public Func<CharacterId, bool>? FlyTo { get; set; }
+
+    /// <summary>
+    /// The host's camera flight to a world position (e.g. a house listed on the Market tab); false: place the camera there at once.
+    /// </summary>
+    public Func<Vector3, bool>? FlyToPosition { get; set; }
+
     /// <summary>
     /// A third press (a single one while the flight to that member is under way): the host ends the flight on it at once.
     /// </summary>
@@ -2142,6 +2148,18 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         c = Carrier(c);
         Session.Camera.Place(new Vector2(c.Position.X, c.Position.Z), view.Yaw, view.Pitch, view.Distance, c.Position.Y);
         Follow = follow ? id : null;
+    }
+
+    /// <summary>
+    /// Flies the camera to <paramref name="position"/> (cutting there when a flight cannot run), stopping any character follow.
+    /// </summary>
+    internal void FocusPosition(Vector3 position)
+    {
+        if (FlyToPosition?.Invoke(position) == true) return;
+
+        var view = Session.Camera.Current;
+        Session.Camera.Place(new Vector2(position.X, position.Z), view.Yaw, view.Pitch, view.Distance, position.Y);
+        Follow = null;
     }
 
     /// <summary>

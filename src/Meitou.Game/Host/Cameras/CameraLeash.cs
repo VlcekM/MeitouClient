@@ -16,9 +16,21 @@ public sealed class CameraLeash
     public bool Enabled { get; set; }
 
     /// <summary>
+    /// Whether the leash constrains the camera's reachable range (stays true during temporary holds such as a camera flight so out-of-range
+    /// destinations stay blocked).
+    /// </summary>
+    public bool Restricted { get; set; }
+
+    /// <summary>
     /// The points the camera is kept near; none (or no list) leaves it free.
     /// </summary>
     public Func<IReadOnlyList<Vector3>>? Anchors { get; set; }
+
+    /// <summary>
+    /// Whether <paramref name="point"/> lies within the camera leash's reach (always true when the leash is off or has no anchors).
+    /// </summary>
+    public bool InRange(Vector3 point) =>
+        !(Enabled || Restricted) || Anchors?.Invoke() is not { Count: > 0 } anchors || Pulled(point, anchors) is null;
 
     /// <summary>
     /// Pulls the active camera of <paramref name="rig"/> back within the radius of the nearest anchor over a tick of <paramref name="dt"/> seconds.

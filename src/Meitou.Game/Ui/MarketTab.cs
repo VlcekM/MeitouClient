@@ -46,6 +46,11 @@ sealed class MarketTab(PlayerInterface player)
     const string HouseUnlistPrefix = "market:house-unlist:";
 
     /// <summary>
+    /// Action prefix for faithful Market tab house camera-focus buttons.
+    /// </summary>
+    const string HouseShowPrefix = "market:house-show:";
+
+    /// <summary>
     /// Whether the overview shows the Market tab: multiplayer with player shops enabled or open house listings.
     /// </summary>
     internal static bool Available(WorldSnapshot snapshot) =>
@@ -169,6 +174,17 @@ sealed class MarketTab(PlayerInterface player)
             return true;
         }
 
+        if (e.Action.StartsWith(HouseShowPrefix, StringComparison.Ordinal))
+        {
+            if (!int.TryParse(e.Action[HouseShowPrefix.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) return false;
+
+            var houses = player.Session.CurrentSnapshot.HouseListings;
+            if ((uint)idx >= (uint)houses.Count) return false;
+
+            PropertyGifts.FocusListedHouse(player, houses[idx]);
+            return true;
+        }
+
         return false;
     }
 
@@ -222,7 +238,7 @@ sealed class MarketTab(PlayerInterface player)
     /// <summary>
     /// Appends open town house listings to the faithful For Sale panel.
     /// </summary>
-    static void AddHouseLines(WorldSnapshot snapshot, List<PlayerInterface.HudLine> lines)
+    void AddHouseLines(WorldSnapshot snapshot, List<PlayerInterface.HudLine> lines)
     {
         lines.Add(new("---" + Loc.Tr("Houses") + "---", "", PlayerInterface.GreyColour));
         int viewerFaction = snapshot.Viewer.Faction;
@@ -243,6 +259,13 @@ sealed class MarketTab(PlayerInterface player)
                 string take = house.Rent ? Loc.Tr("Rent c.{1,num} a day", house.Price) : Loc.Tr("Buy c.{1,num}", house.Price);
                 lines.Add(new(title, take, PlayerInterface.MainColour, PlayerInterface.GoodColour, tip,
                     HouseBuyPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.35f));
+            }
+
+            if (player.Session.Camera.InRange(house.Position))
+            {
+                lines.Add(new("  ", Loc.Tr("Show"), PlayerInterface.GreyColour, PlayerInterface.MainColour,
+                    Loc.Tr("Fly the camera to {1} and select it.", house.Name),
+                    HouseShowPrefix + i.ToString(CultureInfo.InvariantCulture), ButtonWidth: 0.3f));
             }
         }
     }

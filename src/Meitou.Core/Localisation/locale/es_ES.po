@@ -11616,3 +11616,9 @@ msgstr "La hierba se aparta y se dobla bajo los personajes y animales cercanos, 
 
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "la hierba del juego solo se mece con el viento y atraviesa a los personajes; Meitou aparta y dobla las briznas bajo los personajes y animales cercanos y luego las deja volver a su sitio (docs/render-foliage.md \"Interactive grass\")"
+
+msgid "Fly the camera to {1} and select it."
+msgstr "Volar la cámara hasta {1} y seleccionarlo."
+
+msgid "Out of camera range."
+msgstr "Fuera del alcance de la cámara."

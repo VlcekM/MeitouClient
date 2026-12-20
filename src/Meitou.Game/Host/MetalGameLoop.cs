@@ -1345,6 +1345,19 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             (_tourHolds, _tourFollows) = (true, true);
             return true;
         };
+        hud.FlyToPosition = at =>
+        {
+            if (host.Duel.IsDuel || host.Session.Camera.IsFree) return false;
+
+            float ground = new Vector2(at.X - host.Camera.Target.X, at.Z - host.Camera.Target.Z).Length();
+            if (ground < 1f) return false;
+
+            hud.Follow = null;
+            _tour.HopSeconds = SquadTour.PointHopSeconds(ground, host.Config.CharacterFlightSeconds);
+            _tour.Fly(host.Camera, at);
+            (_tourHolds, _tourFollows) = (true, false);
+            return true;
+        };
         hud.SkipFlight = id =>
         {
             if (!_tour.Active || !_tourFollows || _tour.Current != id) return;
@@ -3245,8 +3258,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // A flight puts the focus where it lands, so the towns there populate during the flight; otherwise the
         // followed character's pivot is already in the rig.
         host.CameraSync.ViewAspect = _window.Size.X / (float)Math.Max(_window.Size.Y, 1);
-        host.CameraSync.SendFocus(_tour.Active && _tour.Current is { } tourLanding && TourPosition(tourLanding) is { } tourAt ? tourAt
-            : _tourHolds ? host.Camera.Target : null);
+        host.CameraSync.SendFocus(_tour.Destination(TourPosition) ?? (_tourHolds ? host.Camera.Target : null));
         // The strategy camera's eye clearance for the followed character and the tour's arcs over hills.
         if (host.Transitions.SkyArrival is null && _hud is not null && !host.TitleScreen.TitleVisible
             && (_tour.Active || !host.Session.Camera.IsFree && !_tourHolds))

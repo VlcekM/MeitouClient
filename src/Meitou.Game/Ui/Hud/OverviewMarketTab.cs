@@ -236,7 +236,7 @@ internal sealed class OverviewMarketTab
         _shopSort.Header(canvas, KitMotion.Id(BaseId + 0x900u, (int)column), r, label, column, s, restInk);
 
     /// <summary>
-    /// Draws aligned column headers for the houses table, all but Map sorting it when clicked. Each header's text starts at its column's
+    /// Draws aligned column headers for the houses table, all but Actions sorting it when clicked. Each header's text starts at its column's
     /// (<see cref="KitCanvas.SortHeader"/> indents it by 4 px).
     /// </summary>
     void DrawHouseHeaders(KitCanvas canvas, UiRect r, float s)
@@ -250,7 +250,7 @@ internal sealed class OverviewMarketTab
         HouseHeader(canvas, HouseColumn.Price, Loc.Tr("Price / Qty"), cols.PriceX, cols.OutpostX, r, s);
         HouseHeader(canvas, HouseColumn.Location, Loc.Tr("Location"), cols.OutpostX, cols.OwnerX, r, s);
         HouseHeader(canvas, HouseColumn.Owner, Loc.Tr("Owner"), cols.OwnerX, cols.PinX, r, s);
-        canvas.Renderer.DrawText(Loc.Tr("Map"), cols.PinX, ty, px, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+        canvas.Renderer.DrawText(Loc.Tr("Actions"), cols.PinX, ty, px, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
     }
 
     /// <summary>
@@ -433,7 +433,7 @@ internal sealed class OverviewMarketTab
     }
 
     /// <summary>
-    /// Draws a single listed town house row with its building icon, details, Buy/Unlist, and Map focus buttons.
+    /// Draws a single listed town house row with its building icon, details, Buy/Unlist, Show (camera focus when in range), and Map focus buttons.
     /// </summary>
     static void DrawHouseRow(KitCanvas canvas, PlayerInterface player, int viewerFaction, HouseMarketListing house, HouseColumns cols,
         UiRect rowR, int index, float s)
@@ -478,6 +478,20 @@ internal sealed class OverviewMarketTab
                 PropertyGifts.ConfirmBuyListed(player, house);
         }
 
+        bool inRange = player.Session.Camera.InRange(house.Position);
+        var showR = new UiRect(cols.ShowBtnX, rowR.Y + 5f * s, cols.ShowBtnW, rowR.Height - 10f * s);
+        string showTip = inRange
+            ? Loc.Tr("Fly the camera to {1} and select it.", house.Name)
+            : Loc.Tr("Out of camera range.");
+        if (canvas.ForgedButton(KitMotion.Id(BaseId + 0x600u, index), showR, Loc.Tr("Show"), disabled: !inRange, fontSize: 10.5f, uppercase: false,
+            tooltip: showTip))
+            PropertyGifts.FocusListedHouse(player, house);
+        if (!inRange && canvas.Input.PointerIn(showR))
+        {
+            canvas.Input.HoveredTooltip = showTip;
+            canvas.Input.HoveredRect = showR;
+        }
+
         var mapR = new UiRect(cols.MapBtnX, rowR.Y + 5f * s, cols.MapBtnW, rowR.Height - 10f * s);
         string focusName = house.TownName.Length > 0 ? house.TownName : house.Name;
         string mapTip = Loc.Tr("Center the Map on {1}.", focusName);
@@ -498,7 +512,7 @@ internal sealed class OverviewMarketTab
     /// Column X offsets, icon slot geometry, and button widths for the Houses table.
     /// </summary>
     readonly record struct HouseColumns(float IconX, float IconSize, float ItemX, float TypeX, float PriceX, float OutpostX, float OwnerX,
-        float PinX, float PinBtnW, float MapBtnX, float MapBtnW);
+        float PinX, float PinBtnW, float ShowBtnX, float ShowBtnW, float MapBtnX, float MapBtnW);
 
     /// <summary>
     /// Resolves the display title, subtitle, and town flag for <paramref name="outpost"/>, enriching town shops with custom building names from
@@ -567,10 +581,12 @@ internal sealed class OverviewMarketTab
     static HouseColumns ComputeHouseColumns(UiRect r, float s)
     {
         float mapBtnW = 50f * s;
+        float showBtnW = 54f * s;
         float pinBtnW = 68f * s;
         float gap = 5f * s;
         float mapBtnX = r.X + r.Width - mapBtnW;
-        float pinX = mapBtnX - gap - pinBtnW;
+        float showBtnX = mapBtnX - gap - showBtnW;
+        float pinX = showBtnX - gap - pinBtnW;
         float leftW = MathF.Max(200f * s, pinX - r.X - 10f * s);
 
         float iconX = r.X;
@@ -580,7 +596,7 @@ internal sealed class OverviewMarketTab
         float priceX = r.X + leftW * 0.43f;
         float outpostX = r.X + leftW * 0.60f;
         float ownerX = r.X + leftW * 0.82f;
-        return new(iconX, iconSize, itemX, typeX, priceX, outpostX, ownerX, pinX, pinBtnW, mapBtnX, mapBtnW);
+        return new(iconX, iconSize, itemX, typeX, priceX, outpostX, ownerX, pinX, pinBtnW, showBtnX, showBtnW, mapBtnX, mapBtnW);
     }
 
     /// <summary>

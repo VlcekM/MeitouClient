@@ -11620,3 +11620,9 @@ msgstr "Трава расступается и пригибается под б�
 
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "трава в оригинальной игре колышется только от ветра и проходит сквозь персонажей; Meitou раздвигает и пригибает стебли под ближайшими персонажами и животными, а затем даёт им выпрямиться (docs/render-foliage.md \"Interactive grass\")"
+
+msgid "Fly the camera to {1} and select it."
+msgstr "Перелететь камерой к «{1}» и выбрать это здание."
+
+msgid "Out of camera range."
+msgstr "Вне зоны досягаемости камеры."

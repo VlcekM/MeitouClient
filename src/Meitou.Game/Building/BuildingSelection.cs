@@ -173,6 +173,44 @@ sealed class BuildingSelection(PlayerInterface player)
         return new(name, null, owner, null, site.Id, site.Id, site.Position, hull, Record: site.Record);
     }
 
+    /// <summary>
+    /// A level-data building placement as a selected building, with its live world info and ground-adjusted position.
+    /// </summary>
+    SelectedBuilding LevelBuilding(BuildServices host, Data.World.BuildingPlacement b, Vector2[]? hull = null, float? worldY = null)
+    {
+        float y = worldY ?? b.WorldY ?? player.Ground(b.Position.X, b.Position.Z) + b.Position.Y;
+        hull ??= (host.Placement.Footprint(b.BuildingId) ?? host.Placement.Plot(b.BuildingId))?.Place(b.Position, b.Rotation);
+        var info = host.WorldInfo(b);
+        var position = new Vector3(b.Position.X, y, b.Position.Z);
+        return new(info.Name, info.Type, info.Owner, info.Town, null, b.Key, position, hull,
+            info.PublicDay, info.PublicNight, b.BuildingId, info.Destroyed) { Placement = b };
+    }
+
+    /// <summary>
+    /// Selects the player site or level-data house <paramref name="instance"/> standing near <paramref name="position"/>, returning its world
+    /// position when found.
+    /// </summary>
+    internal Vector3? SelectHouse(string instance, Vector3 position)
+    {
+        if (player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == instance) is { } site)
+        {
+            var selected = SiteBuilding(site);
+            SetBuilding(selected);
+            return selected.Position;
+        }
+
+        if (player.Build.Services is { } host
+            && host.Placement.StaticPlacementsAround(new Vector2(position.X, position.Z), HouseReach)
+                .FirstOrDefault(p => p.Key == instance) is { } placement)
+        {
+            var selected = LevelBuilding(host, placement);
+            SetBuilding(selected);
+            return selected.Position;
+        }
+
+        return null;
+    }
+
     #endregion
 
     #region Picking
@@ -224,10 +262,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
                 bestT = t;
                 level = candidate;
-                var info = host.WorldInfo(b);
-                var position = new Vector3(b.Position.X, y, b.Position.Z);
-                best = new(info.Name, info.Type, info.Owner, info.Town, null, b.Key, position, hull,
-                    info.PublicDay, info.PublicNight, b.BuildingId, info.Destroyed) { Placement = b };
+                best = LevelBuilding(host, b, hull, y);
             }
         }
 

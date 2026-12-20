@@ -54,6 +54,11 @@ sealed class SquadTour
     Vector3 _from;
 
     /// <summary>
+    /// A fixed world destination when flying to a point instead of <see cref="_stops"/>; null during character flights and tours.
+    /// </summary>
+    Vector3? _point;
+
+    /// <summary>
     /// The camera holds on a member between hops.
     /// </summary>
     bool _holding;
@@ -74,6 +79,7 @@ sealed class SquadTour
     public void Start(WorldCamera camera, IReadOnlyList<CharacterId> members, Func<CharacterId, Vector3?> position)
     {
         _stops.Clear();
+        _point = null;
         _stops.AddRange(members);
         if (!Active) (_yaw, _pitch, _distance) = (camera.Yaw, camera.Pitch, camera.Distance);   // a new flight mid-flight keeps the view it left from
         _next = 0;
@@ -89,6 +95,7 @@ sealed class SquadTour
     public void Fly(WorldCamera camera, CharacterId id, Func<CharacterId, Vector3?> position)
     {
         _stops.Clear();
+        _point = null;
         _stops.Add(id);
         if (!Active) (_yaw, _pitch, _distance) = (camera.Yaw, camera.Pitch, camera.Distance);   // a new flight mid-flight keeps the view it left from
         _next = 0;
@@ -97,17 +104,46 @@ sealed class SquadTour
     }
 
     /// <summary>
+    /// Hop duration for a point flight across <paramref name="ground"/> units, scaled between a short town hop and <paramref name="maxSeconds"/>.
+    /// </summary>
+    public static float PointHopSeconds(float ground, float maxSeconds) =>
+        Math.Clamp(0.45f + ground / 2500f, 0.45f, MathF.Max(0.45f, maxSeconds));
+
+    /// <summary>
+    /// One hop from the camera's view to the fixed world point <paramref name="target"/>, ending on it.
+    /// </summary>
+    public void Fly(WorldCamera camera, Vector3 target)
+    {
+        _stops.Clear();
+        _next = 0;
+        _point = target;
+        if (!Active) (_yaw, _pitch, _distance) = (camera.Yaw, camera.Pitch, camera.Distance);   // a new flight mid-flight keeps the view it left from
+        _from = camera.Target;
+        (_time, _holding) = (0, false);
+        Active = true;
+    }
+
+    /// <summary>
     /// The member the camera is on or flying to.
     /// </summary>
     public CharacterId? Current => _next < _stops.Count ? _stops[_next] : _stops.Count > 0 ? _stops[^1] : null;
+
+    /// <summary>
+    /// Where the hop under way lands (or the next stop during a hold); null with no active destination.
+    /// </summary>
+    public Vector3? Destination(Func<CharacterId, Vector3?> position) =>
+        !Active ? null
+        : _point is { } at ? at
+        : Current is { } id ? position(id) : null;
 
     /// <summary>
     /// Ends the hop under way at once: the camera cuts to the view it was flying to.
     /// </summary>
     public void Finish(WorldCamera camera, Func<CharacterId, Vector3?> position)
     {
-        if (Current is { } id && position(id) is { } at)
+        if (Destination(position) is { } at)
             (camera.Target, camera.Yaw, camera.Pitch, camera.Distance) = (at, _yaw, _pitch, _distance);
+        _point = null;
         Active = false;
     }
 
@@ -115,7 +151,7 @@ sealed class SquadTour
     /// The eye of the view the hop under way lands on (the next stop's during a hold), for the streaming to load there first; null with no flight.
     /// </summary>
     public Vector3? ArrivalEye(Func<CharacterId, Vector3?> position) =>
-        Active && Current is { } id && position(id) is { } at
+        Destination(position) is { } at
             // WorldCamera.Eye's boom
             ? at + new Vector3(MathF.Cos(_pitch) * MathF.Sin(_yaw), MathF.Sin(_pitch), MathF.Cos(_pitch) * MathF.Cos(_yaw)) * _distance
             : null;
@@ -123,7 +159,11 @@ sealed class SquadTour
     /// <summary>
     /// Ends the flight where the camera is.
     /// </summary>
-    public void Stop() => Active = false;
+    public void Stop()
+    {
+        _point = null;
+        Active = false;
+    }
 
     /// <summary>
     /// Moves the camera by <paramref name="dt"/> seconds; false once the tour is over (the camera is left on the last member).
@@ -140,20 +180,29 @@ sealed class SquadTour
             if (!Active) return false;
         }
         // A member gone mid-hop (dead and removed, left the squad): the hop ends where the camera is.
-        var to = position(_stops[_next]) ?? camera.Target;
+        var to = _point ?? position(_stops[_next]) ?? camera.Target;
         float s = Math.Clamp(_time / HopSeconds, 0, 1);
         // A brachistochrone (cycloid) arch, upside down for a climb: its angle runs evenly in time, so the camera rises first (the ground move
         // starts as the cube of time, the lift as its square), crosses fastest at the top and slows into the descent onto the member.
         float theta = 2 * MathF.PI * s;
         float across = (theta - MathF.Sin(theta)) / (2 * MathF.PI);
         float lift = (1 - MathF.Cos(theta)) / 2;
-        float height = MathF.Max(LiftPerDistance * Ground(to - _from), MinLift * _distance);
+        float ground = Ground(to - _from);
+        float height = _point is not null ? LiftPerDistance * ground : MathF.Max(LiftPerDistance * ground, MinLift * _distance);
+        float pitchLift = _point is not null ? PitchLift * Math.Clamp(ground / MathF.Max(_distance, 400f), 0f, 1f) : PitchLift;
         camera.Target = Meitou.Simulation.Session.Interp.Lerp(_from, to, across);
         camera.Yaw = _yaw;
-        camera.Pitch = _pitch + (MathF.Max(MathF.Min(_pitch + PitchLift, MaxPitch), _pitch) - _pitch) * lift;
+        camera.Pitch = _pitch + (MathF.Max(MathF.Min(_pitch + pitchLift, MaxPitch), _pitch) - _pitch) * lift;
         camera.Distance = MathF.Min(_distance + height * lift, camera.ViewDistance * 0.5f);
         if (s >= 1)
         {
+            if (_point is not null)
+            {
+                _point = null;
+                Active = false;
+                return false;
+            }
+
             _next++;
             _holding = true;
             _time = 0;

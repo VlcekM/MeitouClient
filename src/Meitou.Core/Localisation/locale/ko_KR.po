@@ -11612,3 +11612,9 @@ msgstr "가까운 캐릭터와 동물 아래에서 풀이 갈라지고 휘어졌
 
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "원작의 풀은 바람에만 흔들리며 캐릭터를 그대로 통과합니다. Meitou는 가까운 캐릭터와 동물 아래에서 풀잎을 갈라지고 휘어지게 한 뒤 다시 서게 합니다 (docs/render-foliage.md \"Interactive grass\")"
+
+msgid "Fly the camera to {1} and select it."
+msgstr "카메라를 {1}(으)로 이동하고 선택합니다."
+
+msgid "Out of camera range."
+msgstr "카메라 범위 밖입니다."
