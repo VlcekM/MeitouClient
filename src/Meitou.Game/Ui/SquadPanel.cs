@@ -705,6 +705,7 @@ sealed class SquadPanel(PlayerInterface player)
     /// </summary>
     static readonly Dictionary<string, Data.Gameplay.Ai.TaskType> JobVerbs = new()
     {
+        ["Attack All"] = Data.Gameplay.Ai.TaskType.AttackEnemies,
         ["Attack Target"] = Data.Gameplay.Ai.TaskType.MeleeAttack,
         ["Attack Unprovoked"] = Data.Gameplay.Ai.TaskType.UnprovokedFocusedMeleeAttack,
         ["First Aid"] = Data.Gameplay.Ai.TaskType.FirstAidOrder,
