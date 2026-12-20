@@ -481,7 +481,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The implicit job of a character whose list has none to run (docs/game/ai-tasks.md "Perma-jobs": the original's lowest keys, in this order),
     /// with the jobs switch on and not sneaking (the tail has no slave test); Sleep and Sit not while it holds position, carries someone or is selected. <see cref="SquadAi.Ditch"/>: carried items a
-    /// storage takes go there (242; only with no queued orders). <see cref="SquadAi.Sleep"/>: an injured character lies in the bed the bed search
+    /// storage or machine takes go there (242; only with no queued orders). <see cref="SquadAi.Sleep"/>: an injured character lies in the bed the bed search
     /// finds (153, whose target finder it is, <b>Verified</b>; <see cref="Locks.FixtureRegistry.FindBed"/>) until healed (then 257 gets it up).
     /// <see cref="SquadAi.Sit"/>: a free chair (275). The one it is on is kept while it holds (a bed within
     /// <see cref="Locks.FixtureRegistry.BedSearchRange"/>). Distances are from the character.
@@ -499,13 +499,12 @@ public sealed partial class ProductionSystem
         var on = PermaJobs.ListJob(cold, (CharacterTask)table.Next[slot].Task) is { Implicit: true } running ? running.Row : TaskType.None;
         if ((options & SquadAi.Ditch) != 0)
         {
-            // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its storage, one the
+            // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its target, one the
             // faction's Haul to storage still takes, still takes something carried.
             if (on == TaskType.DitchAllResources && cold.HaulTo is { } keep && !PlayerOrders.Holds(world, slot) && cold.Inventory is { } held
                 && Site(world, keep) is { Complete: true } keptSite
                 && world.Players.MayPick(cold, keptSite, world.Players.StoreReachOf(world, cold))
-                && Ensure(world, keptSite) is { } keptStore && keptStore.Data.IsStorageBuilding && keptStore.Storage is not null
-                && Ditchable(world, cold, held).Any(item => Stores(keptStore, item))
+                && Ensure(world, keptSite) is { } keptStore && TakesDitched(world, cold, held, keptStore)
                 && world.StorageRank(cold, keep, StorageUse.Put, DitchRecord(world, cold, held)) != StoragePriority.Forbidden)
                 return (TaskType.DitchAllResources, keep);
 
@@ -813,22 +812,29 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// <see cref="NearestSite"/> for a storage search: the player's complete storage (<see cref="MachineRegistry.Stores"/>) that <paramref name="by"/>'s
-    /// faction's Haul to storage takes (<see cref="Player.PlayerRoster.MayPick"/> under <see cref="Player.PlayerRoster.StoreReachOf"/>) and whose
-    /// <paramref name="rank"/> (a test of the site and machine that answers <see cref="StoragePriority.Forbidden"/> for one that fails, else its
-    /// storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest (ties: the
-    /// lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
+    /// <see cref="BestTarget"/> over the player's storages (<see cref="MachineRegistry.Stores"/>).
     /// </summary>
-    string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null)
+    string? BestStore(World world, CharacterCold by, Vector3 at, Func<BuildSite, Machine, StoragePriority> rank, HaulReach? overrideReach = null) =>
+        BestTarget(world, by, at, world.Machines.Stores, rank, overrideReach);
+
+    /// <summary>
+    /// <see cref="NearestSite"/> for a storage or put-target search over <paramref name="targets"/>: the player's complete building that
+    /// <paramref name="by"/>'s faction's Haul to storage takes (<see cref="Player.PlayerRoster.MayPick"/> under
+    /// <see cref="Player.PlayerRoster.StoreReachOf"/>) and whose <paramref name="rank"/> (a test of the site and machine that answers
+    /// <see cref="StoragePriority.Forbidden"/> for one that fails, else its storage priority,
+    /// <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest (ties: the lower site id).
+    /// With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
+    /// </summary>
+    string? BestTarget(World world, CharacterCold by, Vector3 at, IReadOnlyList<Machine> targets, Func<BuildSite, Machine, StoragePriority> rank,
+        HaulReach? overrideReach = null)
     {
         string? best = null;
         float bestGap = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        var stores = world.Machines.Stores;
-        for (int k = 0; k < stores.Count; k++)
+        for (int k = 0; k < targets.Count; k++)
         {
-            var m = stores[k];
+            var m = targets[k];
             if (Site(world, m) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
 
             float gap = Gap(site.Position, at);
@@ -845,18 +851,18 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The storage 242 Ditch all resources takes the character's ditchable items to (<see cref="Ditchable"/>), the best within the finder's range of
-    /// <paramref name="at"/> (and within <paramref name="range"/>) by the storage priorities; null with no queued order holding it, nothing
-    /// ditchable or no storage that takes any.
+    /// The storage or machine 242 Ditch all resources takes the character's ditchable items to (<see cref="Ditchable"/>; <c>FUN_1405a59a0</c> ->
+    /// <c>FUN_14059acd0</c>, <b>Verified</b>), the best within the finder's range of <paramref name="at"/> (and within <paramref name="range"/>) by
+    /// the storage priorities; null with a queued order holding it, nothing ditchable or no storage or machine that takes any.
     /// </summary>
     string? DitchStore(World world, int slot, CharacterCold cold, Vector3 at, float range = float.MaxValue)
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestStore(world, cold, at, Ditches);
+        return BestTarget(world, cold, at, world.Machines.PutTargets, Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
-            InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, m)
+            InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, carried, m)
             ? world.StorageRank(cold, s.Id, StorageUse.Put, DitchRecord(world, cold, carried))
             : StoragePriority.Forbidden;
     }
@@ -1436,11 +1442,17 @@ public sealed partial class ProductionSystem
     static bool IsMaker(Machine m) => !m.Data.IsStorage;
 
     /// <summary>
-    /// A storage machine that takes something 242 Ditch all resources carries off from <paramref name="cold"/>'s inventory: a function 2 one
-    /// (<see cref="MachineData.IsStorageBuilding"/>), as the finder <c>FUN_1405a59a0</c>'s vfunc <c>0x2f8</c> cast keeps.
+    /// Whether <paramref name="m"/> takes <paramref name="item"/> during 242 Ditch all resources (the per-item storage finder
+    /// <c>FUN_14059acd0</c>, slot <c>0x4a0</c>, <b>Verified</b>): a function 2 storage that accepts it and has room, or a machine of the finder's
+    /// mask whose input of it has room (<see cref="TakesOutput"/>), such as a Campfire taking Raw Meat.
     /// </summary>
-    static bool TakesDitched(World world, CharacterCold cold, Machine m) =>
-        m.Data.IsStorageBuilding && m.Storage is not null && Ditchable(world, cold, cold.Inventory!).Any(item => Stores(m, item));
+    static bool DitchesInto(Machine m, ItemInstance item) => IsLoose(item) && !m.Closed && TakesOutput(m, own: null, item);
+
+    /// <summary>
+    /// A storage or machine that takes something 242 Ditch all resources carries off from <paramref name="inv"/> (<see cref="DitchesInto"/>).
+    /// </summary>
+    static bool TakesDitched(World world, CharacterCold cold, Inventory inv, Machine m) =>
+        m.IsPutTarget && Ditchable(world, cold, inv).Any(item => DitchesInto(m, item));
 
     /// <summary>
     /// What 242 Ditch all resources carries off (finder <c>FUN_1405a59a0</c>, its item collection <c>FUN_140749490</c>, <b>Verified</b>): ITEMs with
@@ -1473,11 +1485,11 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// What a hauler puts into the storage: for a ditch run what <see cref="Ditchable"/> lists and the storage takes, else what <see cref="Takes"/>
-    /// allows.
+    /// What a hauler puts into the target: for a ditch run what <see cref="Ditchable"/> lists and <see cref="DitchesInto"/> takes, else what
+    /// <see cref="Takes"/> allows.
     /// </summary>
     static IEnumerable<Items.ItemInstance> Delivered(World world, CharacterCold cold, Items.Inventory inv, Machine store, bool ditch) =>
-        ditch ? Ditchable(world, cold, inv).Where(i => Stores(store, i)) : inv.Searched(carriedBags: false).Where(i => Takes(world, store, i));
+        ditch ? Ditchable(world, cold, inv).Where(i => DitchesInto(store, i)) : inv.Searched(carriedBags: false).Where(i => Takes(world, store, i));
 
     /// <summary>
     /// The player's complete machine (not a storage) nearest a storage within <see cref="InFinderRange"/> whose output (a bench's:
@@ -1547,13 +1559,21 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// A <see cref="CharacterTask.Haul"/> trip to a storage: what the character already carries for it goes there first; else a "Hauling to" job
-    /// picks up a loose item (<see cref="LooseFor"/>, the finder's first pass); else it fetches a machine's output.
+    /// Whether <paramref name="store"/> is a valid destination for a <see cref="CharacterTask.Haul"/> trip: a storage or item furnace with an open
+    /// grid, or for a ditch trip (<paramref name="ditch"/>) any put-target machine with inputs (<see cref="Machine.IsPutTarget"/>).
+    /// </summary>
+    static bool ValidHaulTarget(Machine store, bool ditch) =>
+        (store.Data.IsStorage || store.Data.IsFurnace) && store.Storage is not null && !store.Closed
+        || ditch && store.IsPutTarget && !store.Data.IsStorage && store.Inputs.Length > 0;
+
+    /// <summary>
+    /// A <see cref="CharacterTask.Haul"/> trip to a storage or ditch target: what the character already carries for it goes there first; else a
+    /// "Hauling to" job picks up a loose item (<see cref="LooseFor"/>, the finder's first pass); else it fetches a machine's output.
     /// </summary>
     void StartHaulTrip(World world, int slot, BuildSite storage, Machine store, bool ditch = false)
     {
         var table = world.Characters;
-        if (!(store.Data.IsStorage || store.Data.IsFurnace) || store.Storage is null || store.Closed)
+        if (!ValidHaulTarget(store, ditch))
         {
             TaskStart.Stand(table, slot);
             TaskStart.End(world, slot, TaskEnd.Done);
@@ -1582,29 +1602,63 @@ public sealed partial class ProductionSystem
 
         cold.HaulSite = carries
             ? storage.Id
-            : cold.Inventory is { } bag
+            : !ditch && cold.Inventory is { } bag
                 ? HaulSource(world, cold, storage, store, bag, RunningJobReach(cold))
                 : null;
         _sweep = true;
     }
 
     /// <summary>
-    /// Puts what the hauler delivers into <paramref name="store"/> until one does not fit, which goes back into its inventory (or onto the ground).
-    /// A storage that clears marks (<see cref="Player.HeldItemTheft.ClearsMarks"/>) takes each item unmarked.
+    /// Puts what the hauler delivers into <paramref name="store"/>: into its matching inputs for a production machine
+    /// (<see cref="DepositInputs"/>), else into its grid until one does not fit, which goes back into its inventory (or onto the ground). A storage
+    /// that clears marks (<see cref="Player.HeldItemTheft.ClearsMarks"/>) takes each item unmarked.
     /// </summary>
     static void Deposit(World world, CharacterCold cold, Items.Inventory inv, Machine store)
     {
+        var items = Delivered(world, cold, inv, store, Ditching(cold)).ToList();
+        if (!(store.Data.IsStorage || store.Data.IsFurnace) || store.Storage is not { } grid)
+        {
+            DepositInputs(inv, store, items);
+            return;
+        }
+
         bool clears = Player.HeldItemTheft.ClearsMarks(world, store.Site);
-        foreach (var item in Delivered(world, cold, inv, store, Ditching(cold)).ToList())
+        foreach (var item in items)
         {
             var mark = item.Mark;
             inv.Remove(item);
             if (clears) item.Mark = StolenMark.None;
-            if (store.Storage!.Add(item)) continue;
+            if (grid.Add(item)) continue;
 
             item.Mark = mark;
             if (!inv.Add(item)) world.GroundItems.Drop(item, store.Position, 0);
             break;
+        }
+    }
+
+    /// <summary>
+    /// Puts the delivered items <paramref name="items"/> into <paramref name="machine"/>'s matching inputs up to each input's
+    /// <see cref="InputSlot.FillRoom"/>, removing what moved from <paramref name="inv"/>.
+    /// </summary>
+    static void DepositInputs(Inventory inv, Machine machine, List<ItemInstance> items)
+    {
+        foreach (var item in items)
+        {
+            foreach (var input in machine.Inputs)
+            {
+                if (!input.Takes(item.Record)) continue;
+
+                int n = Math.Min(input.FillRoom, item.Quantity);
+                if (n <= 0) continue;
+
+                input.Count += n;
+                item.Quantity -= n;
+                if (item.Quantity == 0)
+                {
+                    inv.Remove(item);
+                    break;
+                }
+            }
         }
     }
 
@@ -1614,8 +1668,8 @@ public sealed partial class ProductionSystem
     static bool Ditching(CharacterCold cold) => cold.Running is { Row: TaskType.DitchAllResources } run && run.Runs(CharacterTask.Haul);
 
     /// <summary>
-    /// A hauler at the end of a leg (serial): at the source it takes the output, then makes for the storage; at the storage it puts in what the
-    /// storage takes and the job's trip ends.
+    /// A hauler at the end of a leg (serial): at the source it takes the output, then makes for the storage; at the destination it puts in what it
+    /// takes and the job's trip ends.
     /// </summary>
     void HaulStep(World world, int slot)
     {
@@ -1630,7 +1684,7 @@ public sealed partial class ProductionSystem
 
         if (cold.HaulTo is not { } storeId || cold.HaulSite is not { } at
             || Site(world, storeId) is not { Complete: true }
-            || world.Machines.Find(storeId) is not { Storage: not null, Closed: false } store || !(store.Data.IsStorage || store.Data.IsFurnace)
+            || world.Machines.Find(storeId) is not { } store || !ValidHaulTarget(store, Ditching(cold))
             || Site(world, at) is not { Complete: true } atSite || world.Machines.Find(at) is not { } there || !Able(cold)
             || cold.Inventory is not { } inv)
         {
