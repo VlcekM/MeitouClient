@@ -113,7 +113,7 @@ public sealed class ReplicationParts
     /// The public characters by the zone they stand in, in slot order within a zone: what a zone's chunk is encoded from. Made on first use, once
     /// for the publish.
     /// </summary>
-    public IReadOnlyDictionary<ZoneCoordinate, List<CharacterSnapshot>> ByZone => _byZone ??= GroupByZone();
+    public IReadOnlyDictionary<ZoneCoordinate, List<CharacterSnapshot>> ByZone => LazyInitializer.EnsureInitialized(ref _byZone, GroupByZone);
 
     /// <summary>
     /// The machines' views with no storage shown: <see cref="WorldSnapshot.Machines"/>'s neutral value, which a seat's
@@ -137,13 +137,12 @@ public sealed class ReplicationParts
     Dictionary<string, int> MachineZones() => _machineZones ??= _world.FactionParts.MachineZones(_world);
 
     /// <summary>
-    /// Makes every part that is made on first use and reads the live world (the characters by zone, the machines, their sites and zones), so
+    /// Makes every part that is made on first use and reads the live world (the machines, their sites and zones), so
     /// that what reads the parts after this does not touch the world: the capture of a send does it on the world's thread
     /// (<see cref="ReplicationCapture"/>).
     /// </summary>
     internal void Freeze()
     {
-        _ = ByZone;
         _ = MachineSites;
         _ = MachineZones();
     }
@@ -606,16 +605,29 @@ public sealed class ReplicationParts
     /// it: read only the members of <see cref="OverlayUnits.Details"/> from them, which the character and the faction decide, so they are the same
     /// whichever seat's copy this is. What a send puts in the faction's overlay once, for all its seats (docs/replication.md "Zone chunks and overlays").
     /// </summary>
-    public IReadOnlyList<CharacterSnapshot> DetailsOf(PlayerFaction faction)
-    {
-        var bySlot = new SortedDictionary<int, CharacterSnapshot>();
+    public IReadOnlyList<CharacterSnapshot> DetailsOf(PlayerFaction faction) =>
+        CollectDetails(_seats.Values.Where(p => p.Seat.Faction.Index == faction.Index));
 
-        foreach (var part in _seats.Values.Where(p => p.Seat.Faction.Index == faction.Index))
+    /// <summary>
+    /// Capture membership while seats are stable. Preserve insertion order including parts made earlier in this publish.
+    /// </summary>
+    internal ILookup<int, SeatPart> DetailSeats() => _seats.Values.ToLookup(static p => p.Seat.Faction.Index);
+
+    /// <summary>
+    /// Merge only the frozen character lists. The encoding worker must never dereference a live player seat.
+    /// </summary>
+    internal static IReadOnlyList<CharacterSnapshot> CollectDetails(IEnumerable<SeatPart> seats)
+    {
+        SortedDictionary<int, CharacterSnapshot>? bySlot = null;
+        foreach (var part in seats)
         {
-            foreach (var c in part.Characters.Where(static c => c.Selected || c.Inspected)) bySlot.TryAdd(c.Id.Slot, c);
+            foreach (var c in part.Characters)
+            {
+                if (c.Selected || c.Inspected) (bySlot ??= []).TryAdd(c.Id.Slot, c);
+            }
         }
 
-        return [.. bySlot.Values];
+        return bySlot is null ? [] : [.. bySlot.Values];
     }
 
     /// <summary>

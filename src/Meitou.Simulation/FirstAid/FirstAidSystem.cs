@@ -1093,13 +1093,13 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         try
         {
             round?.Begin();
-            for (int i = 0; i < world.Characters.HighWater; i++)
+            foreach (int i in world.SlowTurns(every))
             {
-                if (TurnMedic(world, i, every) is not { } mind) continue;
+                if (TurnMedic(world, i) is not { } mind) continue;
                 if (taken is null)
                 {
                     taken = SquadGoals.Of(world);
-                    BeginSweep(world);
+                    BeginSweep(world, spatial: round is not null);
                 }
 
                 if (round is not null) round.Take(i);
@@ -1120,10 +1120,10 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     /// (AiBehaviour.Medic). One whose lists hold no Medic goal does not treat (its score is cleared here), nor does a character without a full
     /// mind: in the original a character treats only through goal 58, a job or an order.
     /// </summary>
-    AiMind? TurnMedic(World world, int i, int every)
+    AiMind? TurnMedic(World world, int i)
     {
         var table = world.Characters;
-        if (!table.Next[i].Alive || !world.Turn(i, every)) return null;
+        if (!table.Next[i].Alive) return null;
 
         var cold = table.Cold(i)!;
         if (cold.IsPlayer || !Settings.AutoNpcs || cold.Ai is not { } mind) return null;

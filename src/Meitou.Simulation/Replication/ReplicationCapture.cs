@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Replication;
 /// <summary>
 /// What a server send reads of the world, taken at once on the thread that ticks it (docs/replication.md "Capture and encode"): the publish's
 /// <see cref="ReplicationParts"/> with every lazy part made (the public machines and their zones), the part of each faction and seat in play, the
-/// stealth masks, the sneakers each faction may see and the zones round each faction's characters. After <see cref="Take"/> the capture touches
+/// stealth masks and the faction membership of each prepared seat. After <see cref="Take"/> the capture touches
 /// the world no more, so
 /// <see cref="ReplicationSend.Encode(ReplicationCapture, ReplicationSend?, bool, Action{int, Action{int}})"/> may run beside the world's next ticks,
 /// as long as the snapshot ring still holds the publish's characters (<see cref="IsIntact"/>).
@@ -45,19 +45,9 @@ internal sealed class ReplicationCapture
     public IReadOnlyDictionary<int, SeatPart> Seats { get; }
 
     /// <summary>
-    /// The characters the seats of each faction in play select or inspect, by faction index (<see cref="ReplicationParts.DetailsOf"/>).
+    /// Seat membership by faction frozen on the world thread for the encoder.
     /// </summary>
-    public IReadOnlyDictionary<int, IReadOnlyList<CharacterSnapshot>> Details { get; }
-
-    /// <summary>
-    /// The sneakers each faction in play may see as public records, by faction index (<see cref="StealthMasks.SeenBy"/>).
-    /// </summary>
-    public IReadOnlyDictionary<int, List<CharacterSnapshot>> Revealed { get; }
-
-    /// <summary>
-    /// The keys of the zones round each faction's characters, by faction index (<see cref="ReplicationSend.OwnZones"/>).
-    /// </summary>
-    public Dictionary<int, int[]> OwnZones { get; }
+    readonly ILookup<int, SeatPart> _detailSeats;
 
     /// <summary>
     /// The world, weakly: a send of another world is not a previous one.
@@ -86,13 +76,7 @@ internal sealed class ReplicationCapture
         Factions = factions;
         Seats = seats;
 
-        var keys = factions.Keys.ToArray();
-        var order = factions.Values.ToArray();
-        var reads = ReadFactions(world, parts, masks, keys, order);
-
-        Revealed = Enumerable.Range(0, keys.Length).ToDictionary(i => keys[i], i => reads[i].Revealed);
-        Details = Enumerable.Range(0, order.Length).ToDictionary(i => order[i].Faction.Index, i => reads[i].Details);
-        OwnZones = Enumerable.Range(0, order.Length).ToDictionary(i => order[i].Faction.Index, i => reads[i].OwnZones);
+        _detailSeats = parts.DetailSeats();
     }
 
     /// <summary>
@@ -130,42 +114,18 @@ internal sealed class ReplicationCapture
         world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
 
     /// <summary>
-    /// What a send reads of one faction in play besides its part.
+    /// The selected and inspected characters of a captured faction. Runs beside the next tick.
     /// </summary>
-    /// <param name="Revealed">The sneakers the faction may see (<see cref="RevealedTo"/>).</param>
-    /// <param name="Details">The characters its seats select or inspect (<see cref="ReplicationParts.DetailsOf"/>).</param>
-    /// <param name="OwnZones">The keys of the zones round its characters (<see cref="ZonesAround"/>).</param>
-    readonly record struct FactionReads(List<CharacterSnapshot> Revealed, IReadOnlyList<CharacterSnapshot> Details, int[] OwnZones);
-
-    /// <summary>
-    /// The reads of the factions <paramref name="order"/> (their parts, with their keys <paramref name="keys"/> at the same places), by place:
-    /// each faction's on one of the world's workers while the calling thread waits (fewer than <see cref="World.ParallelFromJobs"/> factions: on
-    /// the calling thread, in order). A read takes the masks, the made seat parts and the publish's characters, none of which changes here, and
-    /// writes its own place, so the result is the same whatever the thread count.
-    /// </summary>
-    static FactionReads[] ReadFactions(World world, ReplicationParts parts, StealthMasks masks, int[] keys, FactionPart[] order)
-    {
-        var reads = new FactionReads[order.Length];
-
-        world.ParallelFor(order.Length, World.ParallelFromJobs, i => reads[i] = ReadFaction(parts, masks, keys[i], order[i]));
-
-        return reads;
-    }
-
-    /// <summary>
-    /// The reads of the faction of <paramref name="faction"/>, whose key in the capture is <paramref name="key"/>.
-    /// </summary>
-    static FactionReads ReadFaction(ReplicationParts parts, StealthMasks masks, int key, FactionPart faction) =>
-        new(RevealedTo(masks, key), parts.DetailsOf(faction.Faction), ZonesAround(parts, faction));
+    internal IReadOnlyList<CharacterSnapshot> DetailsOf(int faction) => ReplicationParts.CollectDetails(_detailSeats[faction]);
 
     /// <summary>
     /// The sneakers a faction may see: its side's whole, the ones only spotted without what is the sneaker's side's to know.
     /// </summary>
-    static List<CharacterSnapshot> RevealedTo(StealthMasks masks, int faction)
+    internal List<CharacterSnapshot> RevealedTo(int faction)
     {
         var list = new List<CharacterSnapshot>();
 
-        foreach (var (character, ownSide) in masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
+        foreach (var (character, ownSide) in Masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
 
         return list;
     }
@@ -173,7 +133,7 @@ internal sealed class ReplicationCapture
     /// <summary>
     /// The keys of the zones round the characters of <paramref name="faction"/> (the 3 x 3 block of each zone one of its squads' members stands in).
     /// </summary>
-    static int[] ZonesAround(ReplicationParts parts, FactionPart faction)
+    internal int[] ZonesAround(FactionPart faction)
     {
         var centres = new HashSet<int>();
 
@@ -181,7 +141,7 @@ internal sealed class ReplicationCapture
         {
             foreach (var member in squad.Members)
             {
-                if (parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
+                if (Parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
             }
         }
 

@@ -40,6 +40,16 @@ sealed class TownPlaceIndex(PopulationData data)
     readonly Dictionary<int, TownPlaces> _places = [];
 
     /// <summary>
+    /// Structural inputs to the last classification, in placement order. Replaced building records invalidate even when their ids match.
+    /// </summary>
+    readonly Dictionary<int, PlaceState[]> _layouts = [];
+
+    /// <summary>
+    /// Per-building inputs that can change without replacing the placement.
+    /// </summary>
+    readonly record struct PlaceState(TownBuilding Building, bool Open, bool Shop, bool Bar, bool Standing, bool Furnished, bool Outdoor);
+
+    /// <summary>
     /// The workplaces of each town 189 can really work at (<see cref="AiSystem.RealWork"/>), by site: rebuilt with the places (derived, not hashed).
     /// </summary>
     readonly Dictionary<int, IReadOnlyList<TownBuilding>> _realWork = [];
@@ -184,6 +194,7 @@ sealed class TownPlaceIndex(PopulationData data)
     public void Refresh(World world, AiSystem ai)
     {
         _places.Clear();
+        _layouts.Clear();
         _realWork.Clear();
         var refresh = Begin(world, ai);
 
@@ -421,6 +432,16 @@ sealed class TownPlaceIndex(PopulationData data)
         readonly HashSet<TownBuilding> _shops = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
+        /// Sites in this slice, reused across slices of a refresh.
+        /// </summary>
+        readonly HashSet<int> _looked = [];
+
+        /// <summary>
+        /// Sites to drop after enumerating the index.
+        /// </summary>
+        readonly List<int> _gone = [];
+
+        /// <summary>
         /// The shop counters the players built, by the key of the building each stands in (<see cref="Trading.PlayerShops.ByBuilding"/>, every
         /// faction a human plays, the first player's first).
         /// </summary>
@@ -495,7 +516,8 @@ sealed class TownPlaceIndex(PopulationData data)
         /// </summary>
         public void AddTowns(int slice, int slices)
         {
-            var looked = new HashSet<int>();
+            var looked = _looked;
+            looked.Clear();
             foreach (var squad in world.Squads.All)
             {
                 NoteLooked(squad.Ai?.Town ?? -1, slice, slices, looked);
@@ -504,9 +526,14 @@ sealed class TownPlaceIndex(PopulationData data)
 
             foreach (int site in looked) AddPlaces(site);
 
-            foreach (int site in index._places.Keys.Where(site => site % slices == slice && !looked.Contains(site)).ToList())
+            _gone.Clear();
+            foreach (int site in index._places.Keys)
+                if (site % slices == slice && !looked.Contains(site)) _gone.Add(site);
+
+            foreach (int site in _gone)
             {
                 index._places.Remove(site);
+                index._layouts.Remove(site);
                 index._realWork.Remove(site);
             }
         }
@@ -550,38 +577,78 @@ sealed class TownPlaceIndex(PopulationData data)
             foreach (var b in buildings)
                 if (b.ResidentsTemplate.Length > 0) Note(b, ai.TemplateOf(b.ResidentsTemplate).Template);
 
-            var wander = buildings.Where(b => IsPublic(b)).GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-            var shopList = buildings.Where(b => (IsTownShop(b) || OwnedShop(site, b)) && IsPublic(b)).ToArray();
+            var layout = Layout(site, buildings);
             var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
-            foreach (var b in shopList) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
+            foreach (var b in layout.Shops) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
 
-            // The town's furniture to sit around at (chairs, thrones, dummies) and the faction owning each building: its property owner, else its
-            // level owner, else the town's.
+            // Property transfers, stock, walkability and machine availability can change without a layout change.
             int townFaction = data.FactionOfSite(site);
-            var seats = new List<SeatClaim>();
-            var seatOwners = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
-
-            foreach (var b in buildings)
+            var owners = new Dictionary<TownBuilding, int>(ReferenceEqualityComparer.Instance);
+            foreach (var seat in layout.Seats)
             {
-                if (world.Fixtures.IsEmptied(b.Key)) continue;   // a bought house's furniture is gone
-
-                for (int i = 0; i < b.SeatCount; i++)
-                {
-                    if (TownPlaceClaims.Sittable(b.SeatAt(i).Kind, dummies: true))
-                    {
-                        seats.Add(new SeatClaim(b, i));
-                        if (!seatOwners.ContainsKey(b)) seatOwners[b] = ai.BuildingOwner(world, b, townFaction);
-                    }
-                }
+                var b = seat.Building;
+                if (!owners.ContainsKey(b)) owners[b] = ai.BuildingOwner(world, b, townFaction);
             }
 
-            index._places[site] = new(wander, shopList, [.. buildings.Where(b => (b.IsBar || _bars.Contains(b)) && IsPublic(b))],
-                [.. buildings.Where(b => b.IsOutdoorTable)],
-                [.. buildings.Where(b => !world.Fixtures.IsDestroyed(b) && b.Function is >= 0 and var fn && (WorkFunctions >> fn & 1) != 0)],
-                stock, seats, seatOwners,
-                [.. buildings.Where(b => b.HasInterior && !b.IsWall && !world.Fixtures.IsDestroyed(b) && IsPublic(b))],
-                TownPosts(buildings));
-            index._realWork[site] = [.. index._places[site].Workplaces.Where(b => AiSystem.RealWork(world, b))];
+            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = TownPosts(buildings) };
+            index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b))];
+        }
+
+        /// <summary>
+        /// Keep the public zone groups, seat indices and building lists while their ordered inputs match exactly.
+        /// </summary>
+        TownPlaces Layout(int site, IReadOnlyList<TownBuilding> buildings)
+        {
+            bool changed = !index._layouts.TryGetValue(site, out var states) || states.Length != buildings.Count;
+            if (changed) index._layouts[site] = states = new PlaceState[buildings.Count];
+
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                bool open = IsPublic(b);
+                var state = new PlaceState(b, open, open && (IsTownShop(b) || OwnedShop(site, b)), open && (b.IsBar || _bars.Contains(b)),
+                    !world.Fixtures.IsDestroyed(b), !world.Fixtures.IsEmptied(b.Key), b.IsOutdoorTable);
+                if (!changed && (!ReferenceEquals(states![i].Building, b) || states[i] != state)) changed = true;
+
+                states![i] = state;
+            }
+
+            if (!changed && index._places.TryGetValue(site, out var previous)) return previous;
+
+            return Classify(states!);
+        }
+
+        /// <summary>
+        /// Derive the structural lists in building and furniture order. Occupied or emptied homes follow the current fixture state.
+        /// </summary>
+        static TownPlaces Classify(PlaceState[] states)
+        {
+            var seats = new List<SeatClaim>();
+            foreach (var state in states)
+            {
+                if (!state.Furnished) continue;
+
+                var b = state.Building;
+                for (int i = 0; i < b.SeatCount; i++)
+                    if (TownPlaceClaims.Sittable(b.SeatAt(i).Kind, dummies: true)) seats.Add(new SeatClaim(b, i));
+            }
+
+            var wander = states.Where(s => s.Open)
+                .Select(s => s.Building)
+                .GroupBy(b => b.Zone)
+                .ToDictionary(g => g.Key, g => g.ToArray());
+
+            return None with
+            {
+                Wander = wander,
+                Seats = seats,
+                Shops = [.. states.Where(s => s.Shop).Select(s => s.Building)],
+                Bars = [.. states.Where(s => s.Bar).Select(s => s.Building)],
+                OutdoorTables = [.. states.Where(s => s.Outdoor).Select(s => s.Building)],
+                Workplaces = [.. states.Where(s => s.Standing && s.Building.Function is >= 0 and var fn && (WorkFunctions >> fn & 1) != 0)
+                    .Select(s => s.Building)],
+                Public = [.. states.Where(s => s.Open && s.Standing && s.Building.HasInterior && !s.Building.IsWall).Select(s => s.Building)],
+            };
         }
 
         /// <summary>

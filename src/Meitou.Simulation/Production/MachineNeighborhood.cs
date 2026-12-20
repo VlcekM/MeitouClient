@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Production;
 /// <summary>
 /// Candidate machines in registry order for a fixed search radius. A query still checks exact reach, contents, ownership and reservations.
 /// </summary>
-sealed class MachineNeighborhood(float radius)
+sealed class MachineNeighborhood(float radius, bool registeredOnly = false)
 {
     /// <summary>
     /// Publish complete maps only. Concurrent readers may build the same layout independently.
@@ -23,7 +23,7 @@ sealed class MachineNeighborhood(float radius)
         var layout = _layout;
         if (layout is null || layout.Version != version)
         {
-            layout = new Layout(version, Build(machines, sites));
+            layout = new Layout(version, Build(world, machines, sites));
             _layout = layout;
         }
 
@@ -35,14 +35,26 @@ sealed class MachineNeighborhood(float radius)
     /// <summary>
     /// Insert each machine into all nine cells whose searches might reach it. Never resolve a rock as a side effect of building the index.
     /// </summary>
-    Dictionary<(int, int), List<Machine>>? Build(IReadOnlyList<Machine> machines, long sites)
+    Dictionary<(int, int), List<Machine>>? Build(World world, IReadOnlyList<Machine> machines, long sites)
     {
         var cells = new Dictionary<(int, int), List<Machine>>();
         foreach (var machine in machines)
         {
-            if (machine.Resolved is not { } known || known.Stamp != sites) return null;
+            Vector3 position;
+            if (registeredOnly)
+            {
+                if (world.Buildings.Find(machine.Site) is not { } site) continue;
 
-            var (x, z) = Cell(known.Site.Position);
+                position = site.Position;
+            }
+            else
+            {
+                if (machine.Resolved is not { } known || known.Stamp != sites) return null;
+
+                position = known.Site.Position;
+            }
+
+            var (x, z) = Cell(position);
             for (int i = x - 1; i <= x + 1; i++)
             {
                 for (int j = z - 1; j <= z + 1; j++)

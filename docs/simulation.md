@@ -491,8 +491,13 @@ The town look gathers occupied destinations once. Cage searches share cages in r
 invalidated by fixture changes. Permissions, ignore lists, occupants and reservations are checked live.
 `SquadMemory.Forget` rechecks overdue played characters separately so they cannot keep the next full expiry scan due.
 
+**Slow turns** (**Engine**). On servers, `SlowTurnIndex` batches the periods requested last tick into one worker pass when enough slots are due for scanning.
+`World.SlowTurns` fills new periods and newly added slots on demand. Systems share the ordered turns but check live eligibility at their own place in the tick.
+Kidnap proposals query a grid of possible victims at their committed positions. Grants resolve the town and cage checks in slot order.
+Large medic goal rounds query a patient grid and restore slot order before choosing a patient.
+
 **Look rounds** (`LookRound<T>`, `IRoundLook<T>`; **Engine**, a server's world only: `Settings.Server` set, no setting). A slow-world look whose characters each keep
-what their finders find runs as propose, then grant. *Propose*, on the workers (2 turns per job for arrest goals and medic jobs, 8 elsewhere,
+what their finders find runs as propose, then grant. *Propose*, on the workers (2 turns per job for arrest goals and medic jobs, 4 for kidnap, 8 elsewhere,
 inline below `World.ParallelFromJobs` jobs). Each character
 that takes a turn reads only the state at the start of the pass and writes one proposal into its own entry; nothing it calls fans out (the pool is not reentrant). What
 the finders would make on first need is made on the tick thread before the fan-out. A step that would write shared state (a town's fixtures registered on first need, a
@@ -526,7 +531,7 @@ MARKED_FOR_DEATH line a fresh pick defers).
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.
-Inputs/Schedule/Apply/SlowWorld are serial; each implemented parallel phase has a system barrier. Publish makes the character snapshots on the
+The tick thread orders Inputs, Schedule, Apply and SlowWorld. Read-only searches and independent per-slot work can fan out within a system and join before the next. Publish makes the character snapshots on the
 workers in 64-slot chunks, so a few hundred characters still spread over them (each reads only the tick's state), listed in slot order.
 Engine choice, to keep the publish small with ~1,400 characters: the context menu's figures (kidnap and stealth KO chances, shackles) and the AI goal text
 go only to the selected, inspected and pointed character (`PlayerState.Pointed`, set by the host as the mouse moves; while paused, a move onto another
@@ -566,7 +571,7 @@ test only reads, and the work is the old loop's body, so the result is the scan'
 column's hits, "Slot sweeps" above). The same finder lists the slots a medic's finder cannot place from the grid.
 The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
 On a server the town, loot, warden and arrest goals' looks, the Medic goal's and the decision look's medic job finders fan out too (`TownGoals.Look`,
-`LootGoals.Look`, `WardenGoals.Look`, `ArrestGoals.Look`, `MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
+`LootGoals.Look`, `KidnapGoals.Look`, `WardenGoals.Look`, `ArrestGoals.Look`, `MedicGoalRound`, `MedicJobRound`; [server scaling](#server-scaling), "Look rounds": each turn's proposal on the workers, granted in slot order).
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 The neighbour grid (`SpatialGrid`) is built in Schedule from the last tick's alive and position columns and only read after: the living characters

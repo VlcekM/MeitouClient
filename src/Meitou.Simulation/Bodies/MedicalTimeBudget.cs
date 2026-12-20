@@ -61,6 +61,11 @@ public sealed class MedicalTimeBudget
     /// Per slot: whether it had a turn this frame (<see cref="HadTurn"/>).
     /// </summary>
     bool[] _turns = [];
+
+    /// <summary>
+    /// Medical turns in slot order for sight reactions later in the tick.
+    /// </summary>
+    internal readonly List<int> Observers = [];
     /// <summary>
     /// Per slot: the in-view flag as this frame's pass found it, with the generation it was found for (<see cref="InViewThisFrame"/>; Seen false:
     /// not looked at).
@@ -104,6 +109,7 @@ public sealed class MedicalTimeBudget
     public void Run(World world)
     {
         var table = world.Characters;
+        Observers.Clear();
         if (!world.FrameTick)
         {
             // Between the frames of a speed step nobody has a turn (World.FrameTick).
@@ -119,20 +125,23 @@ public sealed class MedicalTimeBudget
         int position = 0;
         if (_turns.Length < table.HighWater) _turns = new bool[Math.Max(table.HighWater, 2 * _turns.Length)];
         Array.Clear(_turns);
-        if (_inView.Length < table.HighWater) _inView = new (bool, int, bool)[Math.Max(table.HighWater, 2 * _inView.Length)];
-        Array.Clear(_inView);
+        Classify(world);
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
+            if (!_inView[i].Seen) continue;
 
-            // the update flag (+0xe4) holds exactly when the in-view flag (+0x1a9) does: both set for the immune, both from the view tests otherwise
-            bool flag = MedicalClock.InView(world, i, cold, table.Previous[i].Position);
-            _inView[i] = (true, table.Previous[i].Generation, flag);
+            var cold = table.Cold(i)!;
+            bool flag = _inView[i].InView;
             bool turn = flag ? flaggedRound.Take(position, listed) : unflaggedRound.Take(position, listed);
             _turns[i] = turn;
             if (flag) flagged++;
             if (turn && cold.Medical is { Dead: false }) cold.MedicalBudgetSeconds += world.FrameSeconds(world.TickSeconds);
-            if (turn) TopSpeedDelay.MedicalTurn(cold, flag);
+            if (turn)
+            {
+                Observers.Add(i);
+                TopSpeedDelay.MedicalTurn(cold, flag);
+            }
+
             if (periodicRound.Take(position, listed)) PeriodicTurn(cold);
             position++;
         }
@@ -140,6 +149,30 @@ public sealed class MedicalTimeBudget
         _flaggedCursor = flaggedRound.NextCursor;
         _periodicCursor = periodicRound.NextCursor;
         _flaggedLastFrame = flagged;
+    }
+
+    /// <summary>
+    /// Visibility reads the previous tick. Workers fill disjoint ranges before the three ordered budget cursors advance.
+    /// </summary>
+    void Classify(World world)
+    {
+        var table = world.Characters;
+        if (_inView.Length < table.HighWater) _inView = new (bool, int, bool)[Math.Max(table.HighWater, 2 * _inView.Length)];
+
+        Array.Clear(_inView);
+        const int block = 256;
+        world.ParallelFor((table.HighWater + block - 1) / block, World.ParallelFromJobs, job =>
+        {
+            int end = Math.Min((job + 1) * block, table.HighWater);
+            for (int i = job * block; i < end; i++)
+            {
+                ref readonly var row = ref table.Previous[i];
+                if (!row.Alive || table.Cold(i) is not { } cold) continue;
+
+                // Both the update and in-view flags are set for immune characters, otherwise both follow the camera tests.
+                _inView[i] = (true, row.Generation, MedicalClock.InView(world, i, cold, row.Position));
+            }
+        });
     }
 
     /// <summary>

@@ -83,6 +83,19 @@ internal sealed class LookRound<T>(int slotsPerJob = 8) where T : struct
     /// </summary>
     public void Run(World world, IRoundLook<T> look)
     {
+        if (!Applies(world))
+        {
+            foreach (int slot in _turns)
+            {
+                T proposal = default;
+                look.Propose(world, slot, ref proposal);
+                look.Grant(world, slot, ref proposal);
+            }
+
+            _turns.Clear();
+            return;
+        }
+
         int count = _turns.Count;
         if (_proposals.Length < count) _proposals = new T[Math.Max(count, _proposals.Length * 2)];
         Array.Clear(_proposals, 0, count);

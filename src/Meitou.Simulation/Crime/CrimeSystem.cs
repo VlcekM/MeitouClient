@@ -395,9 +395,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var table = world.Characters;
         var next = table.Next;
         double hoursPerTick = world.TickSeconds * 11.0 / 1200.0;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in world.SlowTurns(every))
         {
-            if (!next[s].Alive || !world.Turn(s, every) || table.Cold(s) is not { } c) continue;   // its turn (the far cadence, World.Turn)
+            if (!next[s].Alive || table.Cold(s) is not { } c) continue;
+
             if (c.RecentlyWanted > 0) c.RecentlyWanted = MathF.Max(0, c.RecentlyWanted - seconds);
             Locks.FixtureRegistry.LayLow(world, c);
             // The crime tick FUN_1405cbb80 is skipped for a dead character (FUN_1405d00b0): its bounties never expire and its pending crime stays

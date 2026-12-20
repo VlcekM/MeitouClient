@@ -21,12 +21,13 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// The NPC / player-character pairs sensed at the world's first look (a new game or a load) and not lost from the NPC's senses since: no sight
     /// line for them (engine choice; the original greets a character arriving, not one already beside it at the start, Observed). Hashed.
     /// </summary>
-    readonly SortedSet<(CharacterId Npc, CharacterId Player)> _quiet = new(Comparer<(CharacterId, CharacterId)>.Create(
-        (a, b) => DialogueSystem.CompareIds(a.Item1, b.Item1) is var c and not 0 ? c : DialogueSystem.CompareIds(a.Item2, b.Item2)));
+    readonly SortedDictionary<CharacterId, SortedSet<CharacterId>> _quiet = new(Comparer<CharacterId>.Create(DialogueSystem.CompareIds));
+
     /// <summary>
-    /// Number of entries in <see cref="_quiet"/> per NPC, so cursor wrap-arounds skip scanning <see cref="_quiet"/> when the NPC has none.
+    /// Stable player order inside each observer preserves the original pair hash.
     /// </summary>
-    readonly Dictionary<CharacterId, int> _quietCounts = [];
+    static readonly IComparer<CharacterId> PlayerOrder = Comparer<CharacterId>.Create(DialogueSystem.CompareIds);
+
     /// <summary>
     /// Whether the first look (<see cref="_quiet"/>'s fill) has run.
     /// </summary>
@@ -64,11 +65,15 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (_quiet.Count == 0 && _sightCursor.Count == 0) return;
 
         hasher.Add(0x53696768);
-        foreach (var (npc, pc) in _quiet)
+        foreach (var (npc, players) in _quiet)
         {
-            hasher.Add(npc);
-            hasher.Add(pc);
+            foreach (var pc in players)
+            {
+                hasher.Add(npc);
+                hasher.Add(pc);
+            }
         }
+
         foreach (var (who, cursor) in _sightCursor)
         {
             hasher.Add(who);
@@ -88,9 +93,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (!FirstLook(world, aggro)) return;
 
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in bodies.SightTurns)
         {
-            if (table.Next[i].Alive && bodies.UpdateTurn(i) && table.Cold(i) is { SquadId: >= 0 } && aggro.SensesOf(i) is { } senses)
+            if (i < table.HighWater && table.Next[i].Alive && table.Cold(i) is { SquadId: >= 0 } && aggro.SensesOf(i) is { } senses)
                 SeeNext(world, talk, i, senses);
         }
 
@@ -112,10 +117,16 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: false } || aggro.SensesOf(i) is not { } senses) continue;
+            var id = table.IdOf(i);
             foreach (var e in senses.Entries)
-                if (e.Now && SensedPlayer(world, e) is { } pc && _quiet.Add((table.IdOf(i), pc)))
-                    _quietCounts[table.IdOf(i)] = _quietCounts.GetValueOrDefault(table.IdOf(i)) + 1;
+            {
+                if (!e.Now || SensedPlayer(world, e) is not { } pc) continue;
+                if (!_quiet.TryGetValue(id, out var players)) _quiet[id] = players = new SortedSet<CharacterId>(PlayerOrder);
+
+                players.Add(pc);
+            }
         }
+
         return true;
     }
 
@@ -140,12 +151,12 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (cursor >= entries.Count)
         {
             _sightCursor.Remove(id);
-            if (_quietCounts.TryGetValue(id, out int count))
+            if (_quiet.TryGetValue(id, out var players))
             {
-                int removed = _quiet.RemoveWhere(q => q.Npc == id && !StillSensed(entries, q.Player));
-                if (removed >= count) _quietCounts.Remove(id);
-                else if (removed > 0) _quietCounts[id] = count - removed;
+                players.RemoveWhere(pc => !StillSensed(entries, pc));
+                if (players.Count == 0) _quiet.Remove(id);
             }
+
             return;
         }
 
@@ -185,14 +196,11 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     bool Quiet(CharacterId npc, CharacterId target, in SenseEntry e)
     {
-        if (_quiet.Count == 0 || !_quiet.Contains((npc, target))) return false;
-        if (e.Now) return true;
+        if (!_quiet.TryGetValue(npc, out var players)) return false;
+        if (e.Now) return players.Contains(target);
 
-        if (_quiet.Remove((npc, target)) && _quietCounts.TryGetValue(npc, out int count))
-        {
-            if (count <= 1) _quietCounts.Remove(npc);
-            else _quietCounts[npc] = count - 1;
-        }
+        if (players.Remove(target) && players.Count == 0) _quiet.Remove(npc);
+
         return false;
     }
 

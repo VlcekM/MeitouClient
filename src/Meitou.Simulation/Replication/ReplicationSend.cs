@@ -336,7 +336,7 @@ public sealed class ReplicationSend
 
         var spatial = SpatialLists.Encode(parts, before?._spatial);
         var zones = EncodeZones(capture, spatial, tables, before, parallelFor);
-        var (factions, seatStates) = EncodeOverlays(capture, tables, before, parallelFor);
+        var (factions, seatStates, ownZones) = EncodeOverlays(capture, tables, before, parallelFor);
 
         // The tables are final once every stream that names an entry is encoded, and the global stream carries their new entries.
         var counts = (tables.StringCount, tables.ClipCount);
@@ -344,7 +344,7 @@ public sealed class ReplicationSend
 
         int epoch = previous is null ? 1 : previous.Epoch + (continues ? 0 : 1);
         return new ReplicationSend(parts.Tick, epoch, before?.Sequence ?? 0, worldRef, tables, zones, global, counts, factions, seatStates, spatial,
-            parts.PublishSerial, capture.OwnZones);
+            parts.PublishSerial, ownZones);
     }
 
     /// <summary>
@@ -415,7 +415,8 @@ public sealed class ReplicationSend
     /// <summary>
     /// The overlays of the factions the seats play and of the seats.
     /// </summary>
-    static (Dictionary<int, StreamState>, Dictionary<int, StreamState>) EncodeOverlays(ReplicationCapture capture, WireTables tables,
+    static (Dictionary<int, StreamState>, Dictionary<int, StreamState>, Dictionary<int, int[]>) EncodeOverlays(
+        ReplicationCapture capture, WireTables tables,
         ReplicationSend? before, Action<int, Action<int>> parallelFor)
     {
         var parts = capture.Parts;
@@ -423,6 +424,7 @@ public sealed class ReplicationSend
         var seatKeys = capture.Seats.Keys.ToArray();
         var factionStates = new StreamState[factionKeys.Length];
         var seatStates = new StreamState[seatKeys.Length];
+        var zones = new int[factionKeys.Length][];
 
         parallelFor(factionKeys.Length + seatKeys.Length, i =>
         {
@@ -430,7 +432,9 @@ public sealed class ReplicationSend
             {
                 int faction = factionKeys[i];
                 var held = before?._factions.GetValueOrDefault(faction);
-                factionStates[i] = StreamEncoders.Faction(capture.Factions[faction], tables, capture.Revealed[faction], capture.Details[faction], held);
+                var part = capture.Factions[faction];
+                zones[i] = capture.ZonesAround(part);
+                factionStates[i] = StreamEncoders.Faction(part, tables, capture.RevealedTo(faction), capture.DetailsOf(faction), held);
             }
             else
             {
@@ -441,7 +445,8 @@ public sealed class ReplicationSend
         });
 
         return (Enumerable.Range(0, factionKeys.Length).ToDictionary(i => factionKeys[i], i => factionStates[i]),
-            Enumerable.Range(0, seatKeys.Length).ToDictionary(i => seatKeys[i], i => seatStates[i]));
+            Enumerable.Range(0, seatKeys.Length).ToDictionary(i => seatKeys[i], i => seatStates[i]),
+            Enumerable.Range(0, factionKeys.Length).ToDictionary(i => factionKeys[i], i => zones[i]));
     }
 
     #endregion

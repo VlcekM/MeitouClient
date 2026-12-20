@@ -60,10 +60,8 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     {
         if (round) _round.Begin();
 
-        for (int s = 0; s < world.Characters.HighWater; s++)
+        foreach (int s in world.SlowTurns(every))
         {
-            if (!world.Turn(s, every)) continue;
-
             if (round && Minded(world, s) is not null) _round.Take(s);
             else LookAt(world, s);
         }

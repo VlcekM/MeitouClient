@@ -181,6 +181,11 @@ public sealed partial class World : IDisposable
     readonly PhaseSlots _phaseSlots = new();
 
     /// <summary>
+    /// Slot turns shared by serial slow-world sweeps of the same period. Includes empty slots so stale picks can be cleared.
+    /// </summary>
+    readonly SlowTurnIndex _slowTurns = new();
+
+    /// <summary>
     /// The far cadence's step columns (<see cref="RefreshCadence"/>): per slot, the ticks this tick's step covers and the tick of its last step.
     /// </summary>
     readonly Cadence.CadenceSteps _steps = new();
@@ -1605,6 +1610,11 @@ public sealed partial class World : IDisposable
     public bool Turn(int slot, int every) => Due(Tick - slot, every, StepTicks(slot));
 
     /// <summary>
+    /// Materialize a period once on the tick thread after cadence classification. Later systems may have spawned additional slots.
+    /// </summary>
+    internal List<int> SlowTurns(int every) => _slowTurns.For(this, every);
+
+    /// <summary>
     /// A period may be twice the configured number of ticks on the background NPC clock.
     /// </summary>
     static bool Due(long phase, long every, int step)
@@ -1934,7 +1944,7 @@ public sealed partial class World : IDisposable
         SystemOf<Ai.AiSystem>()?.RevalidateSeats(this);
 
         // The chooser's serial look, after the systems' (the minds they give), before the think reads it.
-        Decisions.Look(this);
+        Decisions.Look(this, _phaseSlots.AllAwake);
         prof?.Part("decision look");
         prof?.Lap(TickProfile.Schedule);
     }
@@ -2033,6 +2043,9 @@ public sealed partial class World : IDisposable
     /// </summary>
     void RunSlowWorld(TickProfile? prof)
     {
+        if (Settings.Server is not null && _slowTurns.Prepare(this)) prof?.Lap(TickProfile.SlowWorld);
+
+
         for (int k = 0; k < _systems.Count; k++)
         {
             if (GuardSerial(k))

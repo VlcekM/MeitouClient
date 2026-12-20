@@ -301,20 +301,44 @@ public sealed class CorpseCandidates
     /// </summary>
     public static CorpseCandidates Gather(World world)
     {
-        var view = new CorpseCandidates();
         var table = world.Characters;
+        var view = new CorpseCandidates();
         for (int s = 0; s < table.HighWater; s++)
-        {
-            if (table.Next[s].Alive && table.Cold(s) is { Medical.Dead: true } body && CarrySystem.CanBeLifted(body)) view._bodies.Add(s);
-        }
+            if (IsBody(table, s)) view._bodies.Add(s);
 
+        view.GatherCages(table, world);
+        return view;
+    }
+
+    /// <summary>
+    /// The same corpse test for a combined census of dead and unconscious characters.
+    /// </summary>
+    internal static bool IsBody(CharacterTable table, int slot) =>
+        table.Next[slot].Alive && table.Cold(slot) is { Medical.Dead: true } body && CarrySystem.CanBeLifted(body);
+
+    /// <summary>
+    /// Refill from the town duty census, preserving slot and cage order.
+    /// </summary>
+    internal void Refresh(World world, IReadOnlyList<int> census)
+    {
+        _bodies.Clear();
+        _cages.Clear();
+        foreach (int slot in census)
+            if (IsBody(world.Characters, slot)) _bodies.Add(slot);
+
+        GatherCages(world.Characters, world);
+    }
+
+    /// <summary>
+    /// Append the cages holding dead non-robots.
+    /// </summary>
+    void GatherCages(CharacterTable table, World world)
+    {
         foreach (var f in world.Fixtures.Cages)
         {
             if (!table.TryResolveNext(f.Occupant, out int s) || table.Cold(s) is not { Medical.Dead: true, Race.IsRobot: false }) continue;
 
-            view._cages.Add(f);
+            _cages.Add(f);
         }
-
-        return view;
     }
 }

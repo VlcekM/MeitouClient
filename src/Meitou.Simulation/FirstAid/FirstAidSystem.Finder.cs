@@ -74,6 +74,16 @@ public sealed partial class FirstAidSystem
     readonly List<int> _sweepNeedy = [];
 
     /// <summary>
+    /// Positions for the read-only server goal pass. Serial treatment can move patients and uses the full list.
+    /// </summary>
+    readonly SpatialGrid _patients = new(AggroSystem.OutdoorSight);
+
+    /// <summary>
+    /// True only when this sweep indexed enough patients to justify querying cells.
+    /// </summary>
+    bool _indexed;
+
+    /// <summary>
     /// The slots one job of the needs pass works out.
     /// </summary>
     const int NeedSlotsPerJob = 256;
@@ -88,7 +98,7 @@ public sealed partial class FirstAidSystem
     /// these are a medic's only candidates: one pass over the table instead of a grid query per medic) and the factions that own a cage (one pass
     /// over the fixtures instead of one per medic).
     /// </summary>
-    internal void BeginSweep(World world)
+    internal void BeginSweep(World world, bool spatial = false)
     {
         var table = world.Characters;
         if (_sweepNeeds.Length < table.HighWater * 2) _sweepNeeds = new float[table.HighWater * 2];
@@ -97,6 +107,8 @@ public sealed partial class FirstAidSystem
         world.ParallelFor((table.HighWater + NeedSlotsPerJob - 1) / NeedSlotsPerJob, World.ParallelFromJobs, NeedsJob);
         _sweepWorld = null;
         ListNeedy(table.HighWater);
+        _indexed = spatial && _sweepNeedy.Count >= 64;
+        if (_indexed) _patients.BuildCurrent(table, _sweepNeedy);
 
         _sweepCageFactions.Clear();
         foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
@@ -518,13 +530,20 @@ public sealed partial class FirstAidSystem
     /// </summary>
     List<int> Candidates(World world, int i, Vector3 origin, float range)
     {
-        // A sweep's candidates are the characters with a need (in slot order, as the grid's): the passes test the range on each.
-        if (_sweeping) return _sweepNeedy;
+        if (_sweeping && !_indexed) return _sweepNeedy;
 
         var table = world.Characters;
         var previous = table.Previous;
         var candidates = s_patientCandidates ??= [];
         candidates.Clear();
+        if (_sweeping)
+        {
+            var local = new CandidateCollector(candidates);
+            _patients.Query(origin.X, origin.Z, MathF.Abs(range), ref local, CandidateCollector.Add);
+            candidates.Sort();
+
+            return candidates;
+        }
 
         // The grid is last tick's snapshot: a medic that spawned or jumped since (a teleport into a cage) is searched by the full scan.
         bool useGrid = previous[i].Alive && (previous[i].Position - origin).LengthSquared() <= PatientGridJump * PatientGridJump;

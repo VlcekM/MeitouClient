@@ -65,8 +65,7 @@ internal sealed class AssaultGoals(LockSystem locks)
     {
         ResolveData(world);
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (world.Turn(s, WardenGoals.LookEveryTicks)) LookAt(world, s);
+        foreach (int s in world.SlowTurns(WardenGoals.LookEveryTicks)) LookAt(world, s);
 
         Prune(table, _picks);
     }

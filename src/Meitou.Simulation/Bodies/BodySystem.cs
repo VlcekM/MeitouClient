@@ -200,6 +200,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public bool UpdateTurn(int slot) => _medicalBudget.HadTurn(slot);
 
     /// <summary>
+    /// Slots whose medical turn permits a sight reaction, in the order the dialogue system consumes them.
+    /// </summary>
+    internal List<int> SightTurns => _medicalBudget.Observers;
+
+    /// <summary>
     /// The in-view flag of the character in <paramref name="slot"/> (of <paramref name="generation"/>) as this frame's update pass set it
     /// (<see cref="MedicalTimeBudget.InViewThisFrame"/>; null: not looked at).
     /// </summary>

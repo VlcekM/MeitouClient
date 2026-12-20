@@ -232,6 +232,16 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly List<int> _downed = [];
 
     /// <summary>
+    /// Post-movement positions, stable only inside the server look round.
+    /// </summary>
+    readonly SpatialGrid _intruders = new(AggroSystem.OutdoorSight);
+
+    /// <summary>
+    /// Corpse candidates stored alongside the round's lift census.
+    /// </summary>
+    readonly CorpseCandidates _dead = new();
+
+    /// <summary>
     /// The bodies an errand, a refusal or a carrier holds, as of <see cref="_countedTick"/>: no lift finder offers them.
     /// </summary>
     readonly HashSet<CharacterId> _reserved = [];
@@ -252,14 +262,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly SlotFinder _census = new();
 
     /// <summary>
-    /// The finder of the characters whose mind asks for a fetch run (<see cref="StartRequestedFetches"/>).
+    /// A single pass finds both requests. Ditches still run first and both phases recheck the request before acting.
     /// </summary>
-    readonly SlotFinder _fetching = new();
-
-    /// <summary>
-    /// The finder of the characters whose mind asks for a ditch run (<see cref="StartRequestedDitches"/>).
-    /// </summary>
-    readonly SlotFinder _ditching = new();
+    readonly SlotFinder _requests = new();
 
     /// <summary>
     /// The tick the bodies were last counted (-1: never).
@@ -343,8 +348,12 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // "Spread sweeps").
         int every = world.Every(Settings.LookEveryTicks);
         Goals.Look(world, every);
-        StartRequestedDitches(world);
-        StartRequestedFetches(world);
+        var requests = _requests.Find(world, ColdColumn.Mind, static (t, s) =>
+        {
+            return t.Next[s].Alive && t.Cold(s)?.Ai is { DitchRequest: true } or { FetchRequest: true };
+        });
+        StartRequestedDitches(world, requests);
+        StartRequestedFetches(world, requests);
     }
 
     /// <summary>
@@ -413,10 +422,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// fills the ditch target): a <see cref="TownDutyKind.Ditch"/> errand walks there and puts the carried items in while the AI holds the character on
     /// that step (<see cref="AiSystem.RunsDitchStep"/>); the AI plans again when it ends.
     /// </summary>
-    void StartRequestedDitches(World world)
+    void StartRequestedDitches(World world, IReadOnlyList<int> requests)
     {
         var table = world.Characters;
-        foreach (int s in _ditching.Find(world, ColdColumn.Mind, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.DitchRequest: true }))
+        foreach (int s in requests)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Ai: { DitchRequest: true } mind } c) continue;
             mind.DitchRequest = false;
@@ -461,10 +470,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// first step walks to or takes from that source): a <see cref="TownDutyKind.Fetch"/> errand takes it while the AI holds the character on that
     /// step (<see cref="AiSystem.RunsFetchStep"/>); the AI plans again when it ends, anew when it took nothing.
     /// </summary>
-    void StartRequestedFetches(World world)
+    void StartRequestedFetches(World world, IReadOnlyList<int> requests)
     {
         var table = world.Characters;
-        foreach (int s in _fetching.Find(world, ColdColumn.Mind, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.FetchRequest: true }))
+        foreach (int s in requests)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Ai: { FetchRequest: true } mind } c) continue;
 
@@ -522,14 +531,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (_countedTick == world.Tick) return;
 
         _countedTick = world.Tick;
-        CountBodies(world);
+        CountBodies(world, _census.Find(world, CountsInCensus));
     }
 
     /// <summary>
     /// The lift finders' census: the bodies an errand or a refusal holds or a carrier carries or goes to pick up are taken (not an intruder its
     /// lifter still walks to, <see cref="WalksToIntruder(CharacterTable, TownDuty)"/>), and the downed that may be lifted are listed.
     /// </summary>
-    void CountBodies(World world)
+    void CountBodies(World world, IReadOnlyList<int> census)
     {
         var table = world.Characters;
         _downed.Clear();
@@ -540,7 +549,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         foreach (var d in _duties)
             if (!d.Body.IsNone && !WalksToIntruder(table, d)) _reserved.Add(d.Body);
 
-        foreach (int s in _census.Find(world, CountsInCensus))
+        foreach (int s in census)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { } c) continue;
 
@@ -632,24 +641,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     internal int HomeIntruder(World world, int slot, CharacterCold cold, Meitou.Data.World.TownBuilding home)
     {
-        EnsureCounted(world);
-        var table = world.Characters;
-        var at = Flat(table.Next[slot].Position);
-        float range = AggroSystem.RangeOf(cold, Settings.Sight), best2 = range * range;
-        string homeKey = home.Key;
-        int best = -1;
-        foreach (int v in _downed)
-        {
-            var body = table.Cold(v)!;
-            if (v == slot || body.InSomething != HeldState.None || _reserved.Contains(table.IdOf(v))) continue;
-            if (world.Sight.BuildingOf(v) != homeKey || carry.Friendly(cold, body)) continue;
-            if (!CharacterFacts.Perceives(world, slot, v)) continue;
-
-            float d2 = Vector2.DistanceSquared(at, Flat(table.Next[v].Position));
-            if (d2 <= best2) (best, best2) = (v, d2);
-        }
-
-        return best;
+        return FindIntruder(world, slot, cold, home.Key, default);
     }
 
     /// <summary>
@@ -661,25 +653,59 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     internal int Intruder(World world, int slot, CharacterCold cold, CampaignTown town)
     {
-        EnsureCounted(world);
-        var table = world.Characters;
-        var next = table.Next;
-        var at = Flat(next[slot].Position);
-        float range = AggroSystem.RangeOf(cold, Settings.Sight), best2 = range * range;
-        int best = -1;
-        foreach (int v in _downed)
-        {
-            var body = table.Cold(v)!;
-            if (v == slot || body.InSomething == HeldState.Bed || _reserved.Contains(table.IdOf(v))) continue;
-            if (carry.Friendly(cold, body) || !CharacterFacts.Perceives(world, slot, v)) continue;
+        return FindIntruder(world, slot, cold, null, town);
+    }
 
-            var p = next[v].Position;
-            float d2 = Vector2.DistanceSquared(at, Flat(p));
-            if (d2 > best2 || AiSystem.TownAt(data, world, p) != town || !InsideWalls(world, town, p)) continue;
-            (best, best2) = (v, d2);
+    /// <summary>
+    /// One member's search of the current census, by building or by town.
+    /// </summary>
+    record struct IntruderSearch(World World, int Slot, CharacterCold Cold, string? Home, CampaignTown Town, Vector2 At, float Distance, int Best);
+
+    /// <summary>
+    /// Inside a server round positions are fixed. Outside it, use the same test against live positions.
+    /// </summary>
+    int FindIntruder(World world, int slot, CharacterCold cold, string? home, CampaignTown town)
+    {
+        EnsureCounted(world);
+        var at = Flat(world.Characters.Next[slot].Position);
+        float range = MathF.Abs(AggroSystem.RangeOf(cold, Settings.Sight));
+        var search = new IntruderSearch(world, slot, cold, home, town, at, range * range, -1);
+
+        if (_corpseView == _dead) _intruders.Query(at.X, at.Y, range, ref search, ConsiderIntruder);
+        else
+        {
+            foreach (int v in _downed) ConsiderIntruder(v, ref search);
         }
 
-        return best;
+        return search.Best;
+    }
+
+    /// <summary>
+    /// Preserve the last qualifying slot on ties even when cells are visited out of slot order.
+    /// </summary>
+    void ConsiderIntruder(int v, ref IntruderSearch search)
+    {
+        if (v == search.Slot) return;
+
+        var world = search.World;
+        var table = world.Characters;
+        var p = table.Next[v].Position;
+        float distance = Vector2.DistanceSquared(search.At, Flat(p));
+        if (distance > search.Distance || distance == search.Distance && v < search.Best) return;
+
+        var body = table.Cold(v)!;
+        if (_reserved.Contains(table.IdOf(v))) return;
+        if (search.Home is { } home)
+        {
+            if (body.InSomething != HeldState.None || world.Sight.BuildingOf(v) != home) return;
+        }
+        else if (body.InSomething == HeldState.Bed) return;
+
+        if (carry.Friendly(search.Cold, body) || !CharacterFacts.Perceives(world, search.Slot, v)) return;
+        if (search.Home is null && (AiSystem.TownAt(data, world, p) != search.Town || !InsideWalls(world, search.Town, p))) return;
+
+        search.Distance = distance;
+        search.Best = v;
     }
 
     /// <summary>
@@ -707,7 +733,22 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             if (AiSystem.OccupationOf(squad) is { } town) _occupied.Add(town);
         }
 
-        _corpseView = CorpseCandidates.Gather(world);
+        if (world.Settings.Server is null)
+        {
+            _corpseView = CorpseCandidates.Gather(world);
+            return;
+        }
+
+        var census = _census.Find(world, static (table, slot) => CountsInCensus(table, slot) || CorpseCandidates.IsBody(table, slot));
+        _dead.Refresh(world, census);
+        _corpseView = _dead;
+        if (_countedTick != world.Tick)
+        {
+            _countedTick = world.Tick;
+            CountBodies(world, census);
+        }
+
+        _intruders.BuildCurrent(world.Characters, _downed);
     }
 
     /// <summary>

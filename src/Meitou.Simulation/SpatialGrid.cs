@@ -76,6 +76,29 @@ public sealed class SpatialGrid
     }
 
     /// <summary>
+    /// Index a stable subset after movement for one slow-world search round. Only the supplied slots occupy storage.
+    /// </summary>
+    internal void BuildCurrent(CharacterTable table, IReadOnlyList<int> slots)
+    {
+        Reserve(slots.Count);
+        _count = slots.Count;
+        for (int k = 0; k < _count; k++)
+        {
+            int slot = slots[k];
+            var at = table.Next[slot].Position;
+            _entries[k] = (CellOf(at.X, at.Z), slot);
+        }
+
+        Array.Sort(_entries, 0, _count);
+        for (int k = 0; k < _count; k++)
+        {
+            var (cell, slot) = _entries[k];
+            var at = table.Next[slot].Position;
+            (_cells[k], _slots[k], _x[k], _z[k]) = (cell, slot, at.X, at.Z);
+        }
+    }
+
+    /// <summary>
     /// The cell column and row of a point (the cell <see cref="Build"/> files it in).
     /// </summary>
     internal (int X, int Z) Cell(Vector3 at) => ((int)MathF.Floor(at.X / _cellSize), (int)MathF.Floor(at.Z / _cellSize));

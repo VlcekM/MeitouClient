@@ -29,6 +29,11 @@ sealed class PhaseSlots
     /// How many slots <see cref="_awake"/> holds.
     /// </summary>
     int _awakeCount;
+
+    /// <summary>
+    /// The complete ordered candidate list for the schedule's decision pass.
+    /// </summary>
+    internal ReadOnlyMemory<int> AllAwake => _awake.AsMemory(0, _awakeCount);
     /// <summary>
     /// How many slots are alive as of the last tick and not dormant, whether or not they step this tick.
     /// </summary>
