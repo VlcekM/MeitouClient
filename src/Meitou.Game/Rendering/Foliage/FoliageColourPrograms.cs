@@ -36,14 +36,23 @@ sealed class FoliageColourPrograms : IDisposable
     readonly ReflectedProgram?[] _programs = new ReflectedProgram?[16];
 
     /// <summary>
-    /// Makes the full programs: the four without the feedback writes and, with <paramref name="feedback"/>, the four with them.
+    /// Which full programs need lean lighting on this driver, indexed without the lean bit.
+    /// </summary>
+    readonly bool[] _faulted = new bool[LeanBit];
+
+    /// <summary>
+    /// Makes the full programs that have not faulted, including the feedback variants when available.
     /// </summary>
     public FoliageColourPrograms(IGpuContext gpu, NativeFrame frame, TextureFeedback? feedback)
     {
         (_gpu, _frame, _feedback) = (gpu, frame, feedback);
+
         for (int bits = 0; bits < LeanBit; bits++)
         {
-            if ((bits & FeedbackBit) == 0 || feedback is not null) _programs[bits] = Make(bits);
+            if ((bits & FeedbackBit) != 0 && feedback is null) continue;
+
+            _faulted[bits] = LeanLighting.AfterFault(gpu, Name(bits));
+            if (!_faulted[bits]) _programs[bits] = Make(bits);
         }
     }
 
@@ -54,9 +63,20 @@ sealed class FoliageColourPrograms : IDisposable
     /// </summary>
     public ReflectedProgram Get(bool solid, bool groundBlend, bool feedback)
     {
-        int bits = (solid ? SolidBit : 0) | (groundBlend ? 0 : NoBlendBit) | (feedback ? FeedbackBit : 0) | (LeanLighting.Active ? LeanBit : 0);
+        int bits = (solid ? SolidBit : 0) | (groundBlend ? 0 : NoBlendBit) | (feedback ? FeedbackBit : 0);
+        if (LeanLighting.Active || _faulted[bits]) bits |= LeanBit;
+
         return _programs[bits] ??= Make(bits);
     }
+
+    /// <summary>
+    /// The program name shared by the pipeline guard and shader compilation.
+    /// </summary>
+    static string Name(int bits) => "foliage meshes"
+        + ((bits & SolidBit) != 0 ? " solid" : "")
+        + ((bits & LeanBit) != 0 ? " lean" : "")
+        + ((bits & NoBlendBit) != 0 ? " no-blend" : "")
+        + ((bits & FeedbackBit) != 0 ? " feedback" : "");
 
     /// <summary>
     /// Compiles the program of <paramref name="bits"/>.
@@ -65,13 +85,9 @@ sealed class FoliageColourPrograms : IDisposable
     {
         bool solid = (bits & SolidBit) != 0, groundBlend = (bits & NoBlendBit) == 0, feedback = (bits & FeedbackBit) != 0, lean = (bits & LeanBit) != 0;
         string fragment = FoliageShaders.MeshFragmentNative(solid, feedback, groundBlend, lean);
-        string name = "foliage meshes"
-            + (solid ? " solid" : "")
-            + (lean ? " lean" : "")
-            + (groundBlend ? "" : " no-blend")
-            + (feedback ? " feedback" : "");
         GpuSetLayout[] own = feedback ? [_feedback!.SetLayout] : [];
-        return new ReflectedProgram(_gpu, _frame, FoliageShaders.MeshVertexNative(), fragment, name, FoliageShaders.InstanceLocation, own);
+
+        return new ReflectedProgram(_gpu, _frame, FoliageShaders.MeshVertexNative(), fragment, Name(bits), FoliageShaders.InstanceLocation, own);
     }
 
     /// <summary>

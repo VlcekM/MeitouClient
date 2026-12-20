@@ -1,3 +1,5 @@
+using Meitou.Game.Rendering.Gpu;
+
 namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
@@ -24,6 +26,17 @@ public static class LeanLighting
     /// The lean programs may be used (the A/B <c>lean-lighting</c>; false: always the full ones).
     /// </summary>
     public static bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Guards a full lighting program and selects its lean replacement after a pipeline fault on this device and driver.
+    /// </summary>
+    internal static bool AfterFault(IGpuContext gpu, string program)
+    {
+        if (gpu.GuardPipelines(program) != PipelineRecord.Faulted) return false;
+
+        Console.WriteLine($"pipeline  using lean lighting for {program} after a pipeline fault on this device and driver");
+        return true;
+    }
 
     /// <summary>
     /// <paramref name="glsl"/> with <c>LIGHTING_LEAN</c> defined after its version line.

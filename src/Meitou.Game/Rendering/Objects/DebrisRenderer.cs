@@ -262,7 +262,10 @@ public sealed unsafe class DebrisRenderer : IDisposable
         _frame = new NativeFrame(gpu);
         string vertex = NativeShaders.Port(Vertex, NativeShaders.Map(NativeOwn), PushMembers);
         string fragment = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(Fragment, NativeShaders.Map(NativeOwn), PushMembers));
-        _program = new ReflectedProgram(gpu, _frame, vertex, fragment, "debris", FoliageShaders.InstanceLocation);
+        const string name = "debris";
+        bool lean = LeanLighting.AfterFault(gpu, name);
+        _program = new ReflectedProgram(gpu, _frame, vertex, LeanLighting.Define(fragment, lean), lean ? "debris lean" : name,
+            FoliageShaders.InstanceLocation);
 
         // The object layout (GpuVertex), its colour at 3 and tangent at 4.
         uint stride = GpuVertex.ObjectSize;
@@ -670,7 +673,7 @@ public sealed unsafe class DebrisRenderer : IDisposable
         cmd.SetRaster(state.Cull, state.Front);
         cmd.SetDepth(state.DepthTest, state.DepthWrite, state.Compare);
         cmd.SetDepthBias(false, 0, 0);
-        cmd.BindPipeline(_gpu.Pipelines.Get(state.Pipeline(_program.P, _layout, PrimitiveType.Triangles, targets.Formats, "debris")));
+        cmd.BindPipeline(_gpu.Pipelines.Get(state.Pipeline(_program.P, _layout, PrimitiveType.Triangles, targets.Formats, _program.P.Name)));
     }
 
     /// <summary>

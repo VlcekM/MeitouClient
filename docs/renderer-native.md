@@ -41,7 +41,8 @@ program, or a pipeline by its name when its program is shared (`IGpuContext.Guar
 the next start that finds it logs each, records them as faulted for that device and driver in `pipeline-faults.txt` (a made one is recorded as
 made, once) and the renderer does without them (`SkyRenderer` falls back to the simple sky; `WorldObjectRenderer` falls back to `objects lean` /
 `objects solid lean`, dithers see-through items in the opaque pass, and turns off building mip feedback; `CharacterRenderer` dithers its
-see-through items when `characters see-through` faulted, #2596). Deleting `pipeline-faults.txt` tries again; a
+see-through items when `characters see-through` faulted, #2596). Foliage mesh colour variants and debris switch independently to
+[lean lighting](render-objects.md#lean-lighting) after a fault, keeping geometry, cut-outs and texture feedback. Deleting `pipeline-faults.txt` tries again; a
 new driver version starts clean. Only the game's device guards (tests' devices do not); Metal guards nothing (every program counts as
 made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
