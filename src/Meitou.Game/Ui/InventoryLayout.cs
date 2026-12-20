@@ -21,6 +21,11 @@ sealed class InventoryLayout(PlayerInterface player)
     bool _inventoryPlaced;
 
     /// <summary>
+    /// A Meitou inventory row awaiting its bag sizes. An empty string repacks the existing windows in place.
+    /// </summary>
+    string? _pendingRow;
+
+    /// <summary>
     /// A window's geometry at the inventory scale: a bag window sized to its bag, the trader's own.
     /// </summary>
     internal void BindInventoryGeometry(string id, UiBindings b)
@@ -102,8 +107,8 @@ sealed class InventoryLayout(PlayerInterface player)
     /// </summary>
     internal void PlaceCharacterWindow(bool newCharacter = false, string screen = "inventory")
     {
-        bool besidePins = player.UiMode == UiMode.Meitou && player.InventoryWindows.PinnedInventories.Count > 0;
-        if (_inventoryPlaced && !newCharacter && !besidePins) return;
+        if (QueueInventoryRow(screen)) return;
+        if (_inventoryPlaced && !newCharacter) return;
 
         var roots = WindowRoots();
         if (!roots.TryGetValue(screen, out var own)) return;
@@ -120,7 +125,83 @@ sealed class InventoryLayout(PlayerInterface player)
             if (roots.TryGetValue(machine, out var r)) position.X = Math.Max(position.X, r.X + r.Width);
         }
 
-        player.FaithfulScreens.SetOffset(screen, player.FaithfulScreens.GetOffset(screen) + position - new Vector2(own.X, own.Y));
+        MoveWindow(screen, own, position);
+    }
+
+    /// <summary>
+    /// Wait until both the main and pinned bags have synced before measuring independent Meitou inventories. Linked screens keep their own layout.
+    /// </summary>
+    internal bool QueueInventoryRow(string? opening = null)
+    {
+        if (player.UiMode != UiMode.Meitou || InWindowRow() || !player.TradeWindows.ShownTrader.IsNone) return false;
+
+        int count = player.InventoryWindows.PinnedInventories.Count;
+        if (player.FaithfulScreens.IsOpen("inventory")) count++;
+        if (count < 2) return false;
+
+        _pendingRow = opening ?? _pendingRow ?? "";
+        return true;
+    }
+
+    /// <summary>
+    /// Append the newly opened character to the existing windows in screen order. Each open backpack travels immediately before its inventory.
+    /// </summary>
+    internal void PlacePendingInventories()
+    {
+        if (_pendingRow is not { } opening) return;
+
+        _pendingRow = null;
+        var roots = WindowRoots();
+        var row = roots.Keys
+            .Where(id => InventoryWindows.ScreenKind(id) == "inventory")
+            .OrderBy(id => id == opening)
+            .ThenBy(id => roots[id].Y)
+            .ThenBy(id => roots[id].X)
+            .ToArray();
+        if (row.Length < 2) return;
+
+        if (roots.ContainsKey("inventory")) _inventoryPlaced = true;
+        PlaceInventoryGroups(row, roots);
+    }
+
+    /// <summary>
+    /// Keep the first group's position where possible, sliding left to fit the row before wrapping whole groups.
+    /// </summary>
+    void PlaceInventoryGroups(string[] row, Dictionary<string, UiRect> roots)
+    {
+        float Width(string id) => roots[id].Width + roots.GetValueOrDefault(InventoryWindows.BagOf(id)).Width;
+        var first = roots[row[0]];
+        float total = row.Sum(Width);
+        float start = first.X + first.Width - Width(row[0]);
+        var position = new Vector2(Math.Clamp(start, 0, Math.Max(0, player.Width - total)), first.Y);
+        var occupied = new List<UiRect>();
+
+        foreach (string id in row)
+        {
+            float width = Width(id);
+            if (total > player.Width) position = InventoryPlacement.FindSpace(player.Width, player.Height, width, occupied);
+
+            occupied.Add(new(position.X, position.Y, width, roots[id].Height));
+
+            string bag = InventoryWindows.BagOf(id);
+            if (roots.TryGetValue(bag, out var backpack))
+            {
+                MoveWindow(bag, backpack, position);
+                position.X += backpack.Width;
+            }
+
+            MoveWindow(id, roots[id], position);
+            position.X += roots[id].Width;
+        }
+    }
+
+    /// <summary>
+    /// Moves a window from its measured bounds to a screen position, retaining the layout's own origin.
+    /// </summary>
+    void MoveWindow(string screen, UiRect bounds, Vector2 position)
+    {
+        var offset = player.FaithfulScreens.GetOffset(screen) + position - new Vector2(bounds.X, bounds.Y);
+        player.FaithfulScreens.SetOffset(screen, offset);
     }
 
     /// <summary>
@@ -144,8 +225,7 @@ sealed class InventoryLayout(PlayerInterface player)
         foreach (string screen in row)
         {
             var r = roots[screen];
-            var move = new Vector2(x - r.X, (screen == "limbs" ? margin : y) - r.Y);
-            player.FaithfulScreens.SetOffset(screen, player.FaithfulScreens.GetOffset(screen) + move);
+            MoveWindow(screen, r, new(x, screen == "limbs" ? margin : y));
             x += r.Width;
         }
     }

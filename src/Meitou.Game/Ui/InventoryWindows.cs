@@ -136,9 +136,9 @@ sealed class InventoryWindows(PlayerInterface player)
     internal static bool IsCharacterWindow(string screen) => ScreenKind(screen) is "inventory" or "bag";
 
     /// <summary>
-    /// The bag window of pinned window <paramref name="slot"/>.
+    /// The bag window of character window <paramref name="slot"/>.
     /// </summary>
-    static string PinnedBagOf(string slot) => PinnedBagPrefix + slot[PinnedPrefix.Length..];
+    internal static string BagOf(string slot) => slot == "inventory" ? "bag" : PinnedBagPrefix + slot[PinnedPrefix.Length..];
 
     /// <summary>
     /// The pinned window a pinned bag window belongs to.
@@ -224,7 +224,7 @@ sealed class InventoryWindows(PlayerInterface player)
     /// </summary>
     internal bool BagShown(CharacterId character) =>
         player.FaithfulScreens.IsOpen("bag") && InventoryOwner()?.Id == character
-        || PinnedInventories.Any(p => p.Value == character && player.FaithfulScreens.IsOpen(PinnedBagOf(p.Key)));
+        || PinnedInventories.Any(p => p.Value == character && player.FaithfulScreens.IsOpen(BagOf(p.Key)));
 
     /// <summary>
     /// Shortcut shared by the portrait and inventory pin tooltips.
@@ -309,8 +309,10 @@ sealed class InventoryWindows(PlayerInterface player)
 
         YieldToPinned(lead);
 
-        if (lead.Id != _pinnedFrom && !PinnedInventories.ContainsValue(lead.Id) && !player.FaithfulScreens.IsOpen("inventory"))
-            OpenBesidePinned();
+        if (lead.Id == _pinnedFrom) return;
+
+        if (player.FaithfulScreens.IsOpen("inventory")) player.InventoryLayout.QueueInventoryRow();
+        else if (!PinnedInventories.ContainsValue(lead.Id)) OpenBesidePinned();
 
         if (player.UiMode == UiMode.Meitou) _pinnedFrom = lead.Id;
     }
@@ -365,7 +367,7 @@ sealed class InventoryWindows(PlayerInterface player)
     void PinInventory(CharacterSnapshot lead)
     {
         string slot = PinnedWindowOf(lead.Id) ?? FreePinnedSlot();
-        string bag = PinnedBagOf(slot);
+        string bag = BagOf(slot);
         bool bagOpen = player.FaithfulScreens.IsOpen("bag") && player.FaithfulScreens.IsRegistered(bag);
         player.FaithfulScreens.SetOffset(slot, player.FaithfulScreens.GetOffset("inventory"));
         if (bagOpen)
@@ -400,7 +402,7 @@ sealed class InventoryWindows(PlayerInterface player)
     void Unpin(string slot)
     {
         PinnedInventories.Remove(slot);
-        string bag = PinnedBagOf(slot);
+        string bag = BagOf(slot);
         bool hadBagSize = _bagSize.Remove(bag, out var bagSize);
 
         if (!player.FaithfulScreens.IsOpen("inventory"))
@@ -501,7 +503,7 @@ sealed class InventoryWindows(PlayerInterface player)
         if (!player.FaithfulScreens.IsRegistered(slot))
             player.FaithfulScreens.Register(slot, player.TradeWindows.CharacterInventoryLayout!);
 
-        string bag = PinnedBagOf(slot);
+        string bag = BagOf(slot);
         if (!player.FaithfulScreens.IsRegistered(bag) && BagLayout is not null)
         {
             player.FaithfulScreens.Register(bag, BagLayout);
@@ -1249,6 +1251,8 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         SyncInventoryBag();
         foreach (string slot in PinnedInventories.Keys) SyncPinnedBag(slot);
+
+        player.InventoryLayout.PlacePendingInventories();
     }
 
     /// <summary>
@@ -1284,7 +1288,7 @@ sealed class InventoryWindows(PlayerInterface player)
     /// </summary>
     void SyncPinnedBag(string slot)
     {
-        string bag = PinnedBagOf(slot);
+        string bag = BagOf(slot);
         if (!player.FaithfulScreens.IsRegistered(bag)) return;
 
         var owner = WindowCharacter(slot);
@@ -1293,14 +1297,18 @@ sealed class InventoryWindows(PlayerInterface player)
         if (!want)
         {
             NoteBagSize(bag, null);
-            if (open) player.FaithfulScreens.Close(bag);
+            if (!open) return;
+
+            player.FaithfulScreens.Close(bag);
+            player.InventoryLayout.QueueInventoryRow();
             return;
         }
 
         if (!NoteBagSize(bag, owner) && open) return;
 
         if (!open) player.FaithfulScreens.Open(bag);
-        player.InventoryLayout.PlaceInventoryBeside(bag, left: true, anchor: slot);
+        if (!player.InventoryLayout.QueueInventoryRow())
+            player.InventoryLayout.PlaceInventoryBeside(bag, left: true, anchor: slot);
     }
 
     /// <summary>
@@ -1317,6 +1325,8 @@ sealed class InventoryWindows(PlayerInterface player)
             if (!open) return;
 
             player.FaithfulScreens.Close("bag");
+            player.InventoryLayout.QueueInventoryRow();
+
             if (player.TradeWindows.ShownTrader.IsNone && player.FaithfulScreens.IsOpen("loot"))
                 player.InventoryLayout.PlaceWindowRow();
 
@@ -1326,6 +1336,8 @@ sealed class InventoryWindows(PlayerInterface player)
         if (!NoteBagSize("bag", owner) && open) return;
 
         if (!open) player.FaithfulScreens.Open("bag");
+        if (player.InventoryLayout.QueueInventoryRow()) return;
+
         if (player.TradeWindows.ShownTrader.IsNone)
             player.InventoryLayout.PlaceBagWindow();
         else
