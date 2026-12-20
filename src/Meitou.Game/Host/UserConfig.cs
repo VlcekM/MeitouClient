@@ -201,6 +201,12 @@ sealed class UserConfig
         DefaultMaxFactionSize = 30, DefaultMaxSquadSize = 20, DefaultMaxSquads = 10;
 
     /// <summary>
+    /// The cap the covered "256 Squad Limit" mods set, the sliders' top before they reached
+    /// <see cref="MaxSquadLimit"/>: marked with a hairline on their tracks.
+    /// </summary>
+    public const int ModSquadLimit = 256;
+
+    /// <summary>
     /// The file's layout: <see cref="CurrentVersion"/>, or the newer one of a later release whose file this is (kept, so that release does not
     /// convert its own keys again).
     /// </summary>

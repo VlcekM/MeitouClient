@@ -24,6 +24,11 @@ sealed class GamePages(SettingsMenu menu)
     const string OpenAlDevicePrefix = "OpenAL Soft on ";
 
     /// <summary>
+    /// The player squad and faction cap sliders' labels (Advanced settings).
+    /// </summary>
+    internal const string MaxFactionSizeLabel = "Max faction size", MaxSquadSizeLabel = "Max squad size", MaxSquadsLabel = "Max squads";
+
+    /// <summary>
     /// The Main menu transition speed slider (the sky flight's speed from the title).
     /// </summary>
     readonly Slider _mainMenuTransitionSpeed = new("Main menu transition speed", SkyArrival.MinSpeed, SkyArrival.MaxSpeed,
@@ -422,7 +427,7 @@ sealed class GamePages(SettingsMenu menu)
     /// <summary>
     /// The max faction size slider (1 to 2048), marked at the game's 30.
     /// </summary>
-    Slider MaxFactionSizeSlider => _maxFactionSizeSlider ??= SquadLimitSlider("Max faction size", UserConfig.DefaultMaxFactionSize,
+    Slider MaxFactionSizeSlider => _maxFactionSizeSlider ??= SquadLimitSlider(MaxFactionSizeLabel, UserConfig.DefaultMaxFactionSize,
         () => menu.Config.MaxFactionSize ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxFactionSize
             ?? UserConfig.DefaultMaxFactionSize,
         v => menu.Config.MaxFactionSize = v);
@@ -430,7 +435,7 @@ sealed class GamePages(SettingsMenu menu)
     /// <summary>
     /// The max squad size slider (1 to 2048), marked at the game's 20.
     /// </summary>
-    Slider MaxSquadSizeSlider => _maxSquadSizeSlider ??= SquadLimitSlider("Max squad size", UserConfig.DefaultMaxSquadSize,
+    Slider MaxSquadSizeSlider => _maxSquadSizeSlider ??= SquadLimitSlider(MaxSquadSizeLabel, UserConfig.DefaultMaxSquadSize,
         () => menu.Config.MaxSquadSize ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxSquadSize
             ?? UserConfig.DefaultMaxSquadSize,
         v => menu.Config.MaxSquadSize = v);
@@ -438,7 +443,7 @@ sealed class GamePages(SettingsMenu menu)
     /// <summary>
     /// The max squads slider (1 to 2048), marked at the game's 10.
     /// </summary>
-    Slider MaxSquadsSlider => _maxSquadsSlider ??= SquadLimitSlider("Max squads", UserConfig.DefaultMaxSquads,
+    Slider MaxSquadsSlider => _maxSquadsSlider ??= SquadLimitSlider(MaxSquadsLabel, UserConfig.DefaultMaxSquads,
         () => menu.Config.MaxSquads ?? menu.Player.SquadWindows.SquadLimits?.Invoke()?.Constants.MaxSquads
             ?? UserConfig.DefaultMaxSquads,
         v => menu.Config.MaxSquads = v);

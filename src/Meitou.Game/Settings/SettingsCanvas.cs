@@ -829,6 +829,27 @@ sealed class SettingsCanvas(SettingsMenu menu)
     };
 
     /// <summary>
+    /// A value marked on a slider's track with a hairline in every look: the "256 Squad Limit" mods' cap on the player squad and faction caps.
+    /// </summary>
+    static float? HairlineAt(string label) =>
+        label is GamePages.MaxFactionSizeLabel or GamePages.MaxSquadSizeLabel or GamePages.MaxSquadsLabel ? Host.UserConfig.ModSquadLimit : null;
+
+    /// <summary>
+    /// The width of a hairline across a slider's track.
+    /// </summary>
+    float HairlineWidth => MathF.Max(1.5f, MathF.Round(1.5f * menu.Scale));
+
+    /// <summary>
+    /// A hairline across a slider's <paramref name="track"/> at <paramref name="x"/> (its left edge), standing out above and below the track.
+    /// </summary>
+    void Hairline(UiRect track, float x)
+    {
+        float tickH = MathF.Round(track.Height + 4 * menu.Scale);
+        float tickY = track.Y - MathF.Round(2 * menu.Scale);
+        Rect(new(x, tickY, HairlineWidth, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
+    }
+
+    /// <summary>
     /// A slider row: track with knob (and Faithful default range markers when in Faithful look) plus a recessed clickable value box.
     /// </summary>
     void DrawSliderRow(SettingsMenu.Entry entry, Rendering.Frame.Slider slider, float y, float row, float innerRight)
@@ -866,11 +887,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
             float rx = MathF.Round(track.X + f0 * track.Width);
             float rw = MathF.Max(2, MathF.Round((f1 - f0) * track.Width));
             Rect(new(rx, track.Y + 1f, rw, MathF.Max(1f, track.Height - 2f)), FaithfulInk with { W = 0.28f }, menu.Viewport);
-            float tickW = MathF.Max(1.5f, MathF.Round(1.5f * menu.Scale));
-            float tickH = MathF.Round(track.Height + 4 * menu.Scale);
-            float tickY = track.Y - MathF.Round(2 * menu.Scale);
-            Rect(new(rx, tickY, tickW, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
-            Rect(new(rx + rw - tickW, tickY, tickW, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
+            Hairline(track, rx);
+            Hairline(track, rx + rw - HairlineWidth);
+        }
+
+        if (HairlineAt(slider.Label) is { } marked)
+        {
+            float centre = track.X + slider.FractionOf(marked) * track.Width;
+            Hairline(track, MathF.Round(centre - HairlineWidth / 2));
         }
 
         if (slider.Faithful is { } faithful) RemasterMark(slider, faithful, track, FaithfulInk);
