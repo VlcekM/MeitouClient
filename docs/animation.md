@@ -158,7 +158,8 @@ The base game uses none (one ANIMATION_FILE, `base animations`, that no race nam
 large modded install 355 of 573 ANIMATION clips exist only in linked files (**Observed**). Meitou: `AnimationFiles`,
 `CharacterRigs.Rig(name, appearance)` (`SkeletonRig.Clip`: linked files, then the own skeleton's animations, then the skeletons its file's
 animation links name, depth first: [animation links](formats/ogre-skeleton.md#animation-links)); `AnimationLengths.ForPerson` gives a
-body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton, then the shared table), so
+body's clip lengths and root tracks the same way (its race's and record's found files, then its sex's base skeleton, then the shared table; both
+base skeletons and animal meshes/skeletons resolve by bare name through `find` first so mod-replaced files win, #3021), so
 a synched clip wraps where the drawn clip ends; the name-only table (`Of` on the loaded table) keeps the base skeletons' clips and adds the
 files' others. **Verified** (the install's `male_skeleton.skeleton` and `female_skeleton.skeleton` read with `OgreSkeletonReader`): of the clips
 both have, only `guard5`, `stance3`, `ma 2strike` and `badpunch` differ in length (male 0.03 / 0.03 / 1.9 / 1.5 s, female 3.37 / 3.77 / 2.9 /
