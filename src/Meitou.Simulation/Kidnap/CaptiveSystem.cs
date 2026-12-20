@@ -1355,7 +1355,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (world.Fixtures.IsShut(cage.Building) && world.Fixtures.DoorOwner(cage.Building) == j.Faction)
             world.Fixtures.SetDoorsLocked(cage.Building, false);
 
-        TaskStart.Walk(world, w, cage.Position, SpeedMode.Walk, RowOf(j.Kind), j.Source);   // onto its floor: a flat goal ends under an upper cage
+        var at = FixtureRegistry.CageApproach(world, w, cage);
+        TaskStart.Walk(world, w, at, SpeedMode.Walk, RowOf(j.Kind), j.Source);
         return true;
     }
 

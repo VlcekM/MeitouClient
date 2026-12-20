@@ -2115,6 +2115,17 @@ public sealed partial class FixtureRegistry
     const double ExSlaveHours = 96;
 
     /// <summary>
+    /// Approach a cage or pole on the floor used by the arrival check. Its origin can lie inside the obstacle or above a different floor.
+    /// Keep the origin for a missing node or one outside the stationary use range.
+    /// </summary>
+    internal static Vector3 CageApproach(World world, int slot, Fixture cage)
+    {
+        var from = world.Characters.Next[slot].Position;
+        var marker = world.Fixtures.FloorMarker(cage.Id, from, world.Walkability);
+        return marker is { } at && InReach(cage, at, moving: false) ? at : cage.Position;
+    }
+
+    /// <summary>
     /// Whether a character is at a cage to use it (goal 108's <c>isAtLocation</c> for a building, <c>AI::isWithinChoppingRange</c>
     /// <c>FUN_14059c6d0</c>:114-122, docs/game/buildings-production.md "Work distance"): its flat distance to the cage's position is below the
     /// functionality's <c>use range</c>, doubled while it is not moving, and it stands on the cage's floor (<see cref="OnCageFloor"/>).

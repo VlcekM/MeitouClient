@@ -1499,7 +1499,8 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         var cage = GuardCage(world, g, a);
         if (cage is null) return Drop(world, a, g);
         a.Cage = cage.Id;
-        TaskStart.Walk(world, g, cage.Position, SpeedMode.Free, TaskType.FindCageAndPutIn, TaskSource.Order);
+        var at = FixtureRegistry.CageApproach(world, g, cage);
+        TaskStart.Walk(world, g, at, SpeedMode.Free, TaskType.FindCageAndPutIn, TaskSource.Order);
         return true;
     }
 
