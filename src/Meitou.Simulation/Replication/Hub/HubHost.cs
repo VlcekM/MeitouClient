@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -8,7 +11,8 @@ namespace Meitou.Simulation.Replication.Hub;
 /// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token (which also
 /// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode, the allowlist and giving a faction; the gate of the
 /// moderation requests, which an admin's connection may make too (<see cref="HubModeration"/>); and the feedback saves any seated player may ask
-/// for (<see cref="HostRequestKind.FeedbackSave"/>). The host flag is on the connection
+/// for (<see cref="HostRequestKind.FeedbackSave"/>); and, when the server turns it on (<see cref="ServerScaling.PlayerQuicksaves"/>), a seated
+/// player's quicksave and quickload. The host flag is on the connection
 /// (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the seats again.
 /// </summary>
 sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist, HubModeration moderation)
@@ -51,9 +55,38 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Requests
 
     /// <summary>
+    /// The least time between two quicksaves or two quickloads carried out for players (a world rewind for everyone, and a save whose target
+    /// just changed, so they cannot come one after another).
+    /// </summary>
+    internal static readonly TimeSpan QuickGap = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// When the quicksave and the quickload last asked for by a player were carried out (<see cref="Stopwatch"/> timestamps,
+    /// 0: never): each kind has its own clock, so a save does not block a load; a load rewinds the world for every player and a save overwrites
+    /// what that load would return to, so neither kind may come more than once per <see cref="QuickGap"/>. The minute is the carried-out
+    /// command's (<see cref="AnswerEndedSaves"/>): a load that found nothing to load spends it too, so the checks a refused load runs cannot
+    /// be asked for without limit.
+    /// </summary>
+    long _lastQuickSave, _lastQuickLoad;
+
+    /// <summary>
+    /// The clients whose quicksave and quickload the chat commands made due at the tick's end (<see cref="CarryDueCommands"/>, which empties
+    /// both): a command that passes the gate arrives here, because the game's save side is only reached on the tick thread.
+    /// </summary>
+    readonly ConcurrentQueue<HubClient> _savesDue = new(), _loadsDue = new();
+
+    /// <summary>
+    /// The answers to the players' quick commands, made at the gate (<see cref="Commands"/>), at the tick's end
+    /// (<see cref="CarryDueCommands"/>) or at the write's end, drained by <see cref="AnswerEndedSaves"/>: answers of the kinds the host window
+    /// takes for its own requests, so the chat window speaks only of the commands it sent (<c>ChatLog</c>).
+    /// </summary>
+    readonly ConcurrentQueue<(HubClient Client, HostRequestKind Kind, HostResult Result)> _playerSaves = new();
+
+    /// <summary>
     /// A host request: a moderation request is carried out for an admin's connection (the host's is one), a feedback save for any seated player's,
-    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, the host's save once it is written, unless
-    /// refused at once).
+    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, a save once it is written, unless
+    /// refused at once). A seated player's empty save and load are the chat commands' own (<see cref="Commands"/>), asked for no other way, and
+    /// are refused here rather than carried out unanswered.
     /// </summary>
     public void Request(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
@@ -71,7 +104,36 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
             return;
         }
 
+        if (!client.IsHost && text.Trim().Length == 0 && kind is HostRequestKind.Save or HostRequestKind.Load)
+        {
+            // the chat command's protocol placeholder: refused at once, never carried out (a named save or load of a not-host is Authorized's own)
+            replies.HostAnswered(client, kind, world.Settings.Server?.PlayerQuicksaves == true ? HostResult.Failed : HostResult.Off);
+            return;
+        }
+
         replies.HostAnswered(client, kind, Authorized(world, client, clients, kind, text));
+    }
+
+    /// <summary>
+    /// A player's quick command, from the chat line that is only <c>/quicksave</c> or <c>/quickload</c>
+    /// (<see cref="HubChat.IsQuickCommand"/>, <see cref="HubInbound.Chat"/>, docs/replication.md "Chat"): nothing is carried out and answered
+    /// at once (a load that runs, and a save once its write has ended, through <see cref="AnswerEndedSaves"/>), so the request's answer of
+    /// <see cref="HostResult"/> never reaches the player's chat window, which is only the one its own answer ever reaches; only the quicksave
+    /// and the quickload (never a named one), in the players' own slot (<see cref="QuickSave.PlayerQuicksaveName"/>, never the host's quicksave),
+    /// only when the server turns the pair on (<see cref="ServerScaling.PlayerQuicksaves"/>) and, in Clans, only for an admin's, the sender
+    /// seated, and one of each kind at most per <see cref="QuickGap"/>.
+    /// </summary>
+    public void Commands(World world, HubClient client, HostRequestKind kind)
+    {
+        if (QuickGate(world, client, kind) is { } refused)
+        {
+            _playerSaves.Enqueue((client, kind, refused));
+            return;
+        }
+
+        _playerSaves.Enqueue((client, kind, HostResult.Soon));
+        if (kind == HostRequestKind.Save) _savesDue.Enqueue(client);
+        else _loadsDue.Enqueue(client);
     }
 
     /// <summary>
@@ -84,6 +146,43 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
         var actor = new ModerationActor(client.PlayerId!, client.PlayerName ?? "");
         return moderation.Carry(world, clients, actor, kind, text);
+    }
+
+    /// <summary>
+    /// Carries out the quick commands the chat made due, on the tick thread (<see cref="AnswerEndedSaves"/>: the game's save side is only
+    /// reached there), by name so they reach the players' slot (<see cref="QuickSave.PlayerQuicksaveName"/>); the answers, and the write's end
+    /// for a queued save, go to <see cref="_playerSaves"/>.
+    /// </summary>
+    void CarryDueCommands()
+    {
+        while (_savesDue.TryDequeue(out var saver))
+        {
+            // The Ok comes back from the callback when the write has ended; anything else is how it ended at once.
+            var started = Actions?.Save(QuickSave.PlayerQuicksaveName, result => _playerSaves.Enqueue((saver, HostRequestKind.Save, result)));
+            if (started != HostResult.Ok)
+                _playerSaves.Enqueue((saver, HostRequestKind.Save, started ?? HostResult.Busy));
+        }
+
+        while (_loadsDue.TryDequeue(out var loader))
+            _playerSaves.Enqueue((loader, HostRequestKind.Load, Actions?.Load(QuickSave.PlayerQuicksaveName) ?? HostResult.Busy));
+    }
+
+    /// <summary>
+    /// Why a player's quick <paramref name="kind"/> may not run, or null when it may: the pair is off with the server rule
+    /// (<see cref="HostResult.Off"/>), a client not seated is <see cref="HostResult.NoSuchPlayer"/>, in Clans a client that is no admin's is
+    /// <see cref="HostResult.NotAdmin"/> (one player rewinding every clan is co-op's case, not this mode's), and another of the same kind
+    /// within <see cref="QuickGap"/> of that kind's last is <see cref="HostResult.Busy"/>.
+    /// </summary>
+    HostResult? QuickGate(World world, HubClient client, HostRequestKind kind)
+    {
+        if (world.Settings.Server?.PlayerQuicksaves != true) return HostResult.Off;
+        if (client.Seat is null) return HostResult.NoSuchPlayer;
+        if (world.Players.Mode == PlayerMode.FreeClans && !client.IsAdmin) return HostResult.NotAdmin;
+
+        long last = kind == HostRequestKind.Save ? _lastQuickSave : _lastQuickLoad;
+        if (last > 0 && Stopwatch.GetElapsedTime(last, Stopwatch.GetTimestamp()) < QuickGap) return HostResult.Busy;
+
+        return null;
     }
 
     /// <summary>
@@ -234,11 +333,17 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     static bool IsUploadToken(string token) => token.Length == 32 && token.All(char.IsAsciiHexDigitLower);
 
     /// <summary>
-    /// On the tick thread: tells each player whose feedback save or host's save has ended how it ended (a player who has left is not told).
+    /// On the tick thread: carries out the quick commands the chat made due, telling each player whose feedback save, host's save or quick command
+    /// has ended how it ended (a player who has left is not told); the minute of each quick kind is spent by its commands carried out here.
     /// </summary>
     public void AnswerEndedSaves()
     {
-        while (_savesDone.TryDequeue(out var done))
+        // The minute of each kind is spent by what of it was carried out, so a save leaves the load's clock as it was.
+        if (!_savesDue.IsEmpty) _lastQuickSave = Stopwatch.GetTimestamp();
+        if (!_loadsDue.IsEmpty) _lastQuickLoad = Stopwatch.GetTimestamp();
+        CarryDueCommands();
+
+        while (_savesDone.TryDequeue(out var done) || _playerSaves.TryDequeue(out done))
         {
             if (done.Client.Connection.IsOpen) replies.HostAnswered(done.Client, done.Kind, done.Result);
         }

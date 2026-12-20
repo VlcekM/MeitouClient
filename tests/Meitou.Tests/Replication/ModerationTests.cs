@@ -83,7 +83,8 @@ public sealed class ModerationTests : IDisposable
             LogIn(world, hub, admin, adminAnswers, settings.AdminPassword);
 
             Assert.Equal(HostResult.NotAdmin, Ask(world, hub, player, playerAnswers, HostRequestKind.Ban, BanText(adminKey.Identity)));
-            Assert.Equal(HostResult.NotHost, Ask(world, hub, admin, adminAnswers, HostRequestKind.Save, ""));
+            // The quick pair's rule-off answer, as an empty Load gets (docs/replication.md "Host and join").
+            Assert.Equal(HostResult.Off, Ask(world, hub, admin, adminAnswers, HostRequestKind.Save, ""));
             Assert.Equal(HostResult.NotHost, Ask(world, hub, admin, adminAnswers, HostRequestKind.SetMode, "clans"));
             Assert.Equal(HostResult.Protected, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(hostKey.Identity)));
             Assert.Equal(HostResult.Protected, Ask(world, hub, admin, adminAnswers, HostRequestKind.Ban, BanText(adminKey.Identity)));

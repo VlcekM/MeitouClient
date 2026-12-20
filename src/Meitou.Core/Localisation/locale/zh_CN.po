@@ -10676,6 +10676,9 @@ msgstr "/ignore 名字 隐藏该玩家的消息，/unignore 名字 重新显示�
 msgid "/help shows this list."
 msgstr "/help 显示此列表。"
 
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave 保存玩家的快速存档，/quickload 读取它；需服务器允许。"
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce 文本 或 /say 文本 以服务器身份向所有玩家公告。"
 
@@ -12014,6 +12017,30 @@ msgstr "反馈不附存档"
 
 msgid "A player's feedback report never carries this game's save."
 msgstr "玩家的反馈报告不会附带本局游戏的存档。"
+
+msgid "Player quicksaves and quickloads"
+msgstr "玩家的快速存档与读档"
+
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "所有玩家均可用 /quicksave 和 /quickload 对玩家自己的存档位快速存档/读档（氏族模式下仅限管理员，各每分钟最多一次）。"
+
+msgid "Quicksave successful."
+msgstr "快速存档成功。"
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "服务器无法写入快速存档，原因见日志。"
+
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "服务器每分钟只允许执行一次每个快速命令，且一次只能进行一个保存或读取；请稍后再试。"
+
+msgid "The server is taking the request up."
+msgstr "服务器正在接受该请求。"
+
+msgid "The server has no player quicksave yet; type /quicksave first."
+msgstr "服务器还没有快速存档，请先输入 /quicksave。"
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "只有在氏族模式的服务器上，服务器管理员才能快速保存或快速加载。"
 
 msgid "Freeze offline clans"
 msgstr "冻结离线氏族"

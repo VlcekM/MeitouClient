@@ -9869,6 +9869,9 @@ msgstr "/ignore имя скрывает сообщения игрока, /unigno
 msgid "/help shows this list."
 msgstr "/help показывает этот список."
 
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave сохраняет быстрое сохранение игроков, /quickload загружает его, если сервер это разрешает."
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce текст или /say текст объявляет его всем игрокам от имени сервера."
 
@@ -11209,6 +11212,30 @@ msgstr "Без сохранений в отзывах"
 
 msgid "A player's feedback report never carries this game's save."
 msgstr "Отчёт игрока об отзыве никогда не содержит сохранение этой игры."
+
+msgid "Player quicksaves and quickloads"
+msgstr "Быстрые сохранения и загрузки игроков"
+
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Любой игрок может быстро сохранять и загружать собственный слот сохранений игроков командами /quicksave и /quickload, в кланах — только администратор, каждая не чаще раза в минуту."
+
+msgid "Quicksave successful."
+msgstr "Быстрое сохранение выполнено успешно."
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "Сервер не смог записать быстрое сохранение; причина в журнале."
+
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "Сервер позволяет выполнять каждую быструю команду раз в минуту и только одно сохранение или загрузку за раз; попробуйте снова через минуту."
+
+msgid "The server is taking the request up."
+msgstr "Сервер принимает запрос."
+
+msgid "The server has no player quicksave yet; type /quicksave first."
+msgstr "У сервера пока нет быстрого сохранения; сначала введите /quicksave."
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "Только администраторы сервера могут быстро сохранять или загружаться на сервере в режиме кланов."
 
 msgid "Freeze offline clans"
 msgstr "Заморозить кланы не в сети"

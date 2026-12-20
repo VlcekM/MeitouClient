@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation.Dialogue;
+using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -84,6 +85,18 @@ sealed class ChatLog(Action<string> announce)
     const int MaxLines = 200;
 
     /// <summary>
+    /// What a quick command refused in Clans says: the mode keeps one player's rewind from every clan, so the pair is an admin's there
+    /// (<see cref="HubHost.QuickGate"/>).
+    /// </summary>
+    const string QuickAdminText = "Only the server's admins can quicksave or quickload on a Clans server.";
+
+    /// <summary>
+    /// What a quick command told to be busy says: busy is the minute the pair keeps as much as another save or load being written, and the
+    /// server answers with the one <see cref="HostResult"/> both are (<see cref="HubHost"/>).
+    /// </summary>
+    const string QuickBusyText = "The server allows each quick command once a minute and one save or load at a time; try again in a moment.";
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     readonly List<ChatEntry> _lines = [];
@@ -119,6 +132,17 @@ sealed class ChatLog(Action<string> announce)
     bool _guided;
 
     /// <summary>
+    /// The serial of the last server answer looked at by <see cref="TakeQuickAnswer"/>.
+    /// </summary>
+    int _shownAnswer;
+
+    /// <summary>
+    /// The quick commands this player's chat box sent (<see cref="AskedQuick"/>) whose answer is not looked at yet, one count per kind: the
+    /// server answers save and load kinds for the host window's own requests too, and only the commands typed are ones to speak about.
+    /// </summary>
+    int _askedSave, _askedLoad;
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     public IReadOnlyList<ChatEntry> Lines => _lines;
@@ -127,6 +151,16 @@ sealed class ChatLog(Action<string> announce)
     /// Entries appended, including those that displaced an older line at capacity.
     /// </summary>
     internal int Received { get; private set; }
+
+    /// <summary>
+    /// Records that the chat box is sending this player's <c>/quicksave</c> or <c>/quickload</c>, so the server's next answer of that kind is
+    /// this command's to be told about (<see cref="TakeQuickAnswer"/>).
+    /// </summary>
+    internal void AskedQuick(HostRequestKind kind)
+    {
+        if (kind == HostRequestKind.Save) _askedSave++;
+        else _askedLoad++;
+    }
 
     /// <summary>
     /// Once a frame: starts over when <paramref name="connection"/> is to another server (or none), then takes what it delivered.
@@ -145,7 +179,73 @@ sealed class ChatLog(Action<string> announce)
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, connection);
 
         _presence.Compare(connection, Presence);
+        TakeQuickAnswer(connection);
         GuideOnJoin();
+    }
+
+    /// <summary>
+    /// Tells the player how the server answered their quick command (docs/replication.md "Chat"): a chat command has no window to show the answer
+    /// in, so a save says what it ended as (written, failed, or busy) and a load says when it was busy or there was nothing to load, rather than
+    /// silence being taken for a lost message; a load that ran needs nothing, the world visibly rewinds. Save and load answers come for the host
+    /// window's own requests too, so only the commands this player sent are told about (the counts <see cref="AskedQuick"/> keeps); the save's
+    /// first answer (<see cref="HostResult.Soon"/>) needs nothing, its end will be the one spoken of. Each answer is looked at once.
+    /// </summary>
+    void TakeQuickAnswer(ReplicaConnection? connection)
+    {
+        if (connection?.LastHostReply is not { } reply || reply.Serial == _shownAnswer) return;
+
+        _shownAnswer = reply.Serial;
+        if (reply.Result == HostResult.Soon) return;
+
+        if (reply.Kind == HostRequestKind.Save)
+        {
+            if (_askedSave == 0) return;
+
+            _askedSave--;
+            if (QuickSaveNotice(reply.Result) is { } text) Notice(text);
+        }
+        else if (reply.Kind == HostRequestKind.Load)
+        {
+            if (_askedLoad == 0) return;
+
+            _askedLoad--;
+            if (QuickLoadNotice(reply.Result) is { } text) Notice(text);
+        }
+    }
+
+    /// <summary>
+    /// The notice text for a player's <c>/quicksave</c> answer, or null when nothing should be posted.
+    /// </summary>
+    static string? QuickSaveNotice(HostResult result) => result switch
+    {
+        HostResult.Ok => Loc.Tr("Quicksave successful."),
+        HostResult.Failed => Loc.Tr("The server could not write its quicksave; the log says why."),
+        HostResult.Busy => Loc.Tr(QuickBusyText),
+        HostResult.NotAdmin => Loc.Tr(QuickAdminText),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The notice text for a player's <c>/quickload</c> answer, or null when nothing should be posted.
+    /// </summary>
+    static string? QuickLoadNotice(HostResult result) => result switch
+    {
+        HostResult.Busy => Loc.Tr(QuickBusyText),
+        HostResult.NotAdmin => Loc.Tr(QuickAdminText),
+        HostResult.NoSuchSave => Loc.Tr("The server has no player quicksave yet; type /quicksave first."),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Forgets that this player asked a quick command (of one <see cref="HostRequestKind"/>, or of both when none is named), because the server will
+    /// not answer it: the line was refused as chat or came back as chat text, which is what the server does with a quick command while its rule is
+    /// off (<see cref="HubHost.Commands"/> is never reached). A count left standing would hand the next answer of that kind, the host window's own
+    /// maybe, to the chat to speak about (<see cref="TakeQuickAnswer"/>).
+    /// </summary>
+    void Unask(HostRequestKind? kind)
+    {
+        if (kind is null or HostRequestKind.Save) _askedSave = 0;
+        if (kind is null or HostRequestKind.Load) _askedLoad = 0;
     }
 
     /// <summary>
@@ -215,6 +315,8 @@ sealed class ChatLog(Action<string> announce)
         _ignored.Clear();
         _presence.Forget();
         _guided = false;
+        _shownAnswer = 0;
+        _askedSave = _askedLoad = 0;
     }
 
     /// <summary>
@@ -225,12 +327,19 @@ sealed class ChatLog(Action<string> announce)
     {
         if (arrival.Line is not { } line)
         {
+            // the line was refused as chat, so the quick command it may have been never reached the server's quick pair: the counts cannot say which
+            // line this was, so both kinds are dropped, and the worst of it is a notice a carried-out command would have spoken
+            Unask(null);
             Notice(RefusalText(arrival.Refusal));
             return;
         }
 
         // The server's own line (its operator's announcement) has no tag, which no player's has: it is named here and cannot be ignored.
         bool server = line.SenderTag.Length == 0;
+
+        // This player's quick command back as chat text means the server keeps its quick pair off, so nothing answers it.
+        if (!server && HubChat.IsQuickCommand(line.Text, out var command) && line.Sender == ChatPings.OwnName(connection))
+            Unask(command);
         if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
         string sender = server ? Loc.Tr("Server") : line.Sender;

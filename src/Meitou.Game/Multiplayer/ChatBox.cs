@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Host.Replica;
+using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Protocol;
 using EngineKey = Meitou.Game.Host.Input.Key;
 
@@ -341,7 +342,8 @@ sealed class ChatBox(PlayerInterface player)
 
     /// <summary>
     /// Sends the draft on the channel, its <c>@location</c>s filled in (<see cref="ChatLocation"/>), and ends typing; an empty draft just ends it, and a
-    /// local command is the player's own.
+    /// local command is the player's own. A quicksave or quickload command (<see cref="HubChat.IsQuickCommand"/>) is noted on the log first: its
+    /// answer comes back on the host-request channel, where the chat tells only the answers of the commands it sent.
     /// </summary>
     void Submit()
     {
@@ -349,6 +351,7 @@ sealed class ChatBox(PlayerInterface player)
         Close();
         if (text.Length == 0 || Command(text)) return;
 
+        if (Connection is not null && HubChat.IsQuickCommand(text, out var asked)) Log.AskedQuick(asked);
         Connection?.SendChat(Channel, ChatLocation.Fill(text, player.Session.Camera.Current.Target));
     }
 

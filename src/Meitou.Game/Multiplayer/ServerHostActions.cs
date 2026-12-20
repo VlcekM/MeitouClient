@@ -21,9 +21,7 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     public HostResult Save(string name, Action<HostResult> done)
     {
         if (!host.Saves.SavesAvailable(out _) || Occupied) return HostResult.Busy;
-
-        string folder = QuickSave.Folder();
-        if (name.Length > 0 && !TryFolder(name, out folder)) return HostResult.BadText;
+        if (!TrySaveFolder(name, out string folder)) return HostResult.BadText;
 
         host.Saves.HostSaveRequested = (folder, written => _ = Answer(written, done));
         return HostResult.Ok;
@@ -64,18 +62,19 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     }
 
     /// <summary>
-    /// Checks that saves can be read now and resolves <paramref name="name"/> (empty: the quicksave) to an existing save folder.
+    /// Checks that saves can be read now and resolves <paramref name="name"/> (empty: the host's quicksave, its name: the players' slot,
+    /// <see cref="QuickSave.PlayerQuicksaveName"/>) to an existing save folder.
     /// </summary>
     bool TryResolveSave(string name, out string folder, out HostResult error)
     {
-        folder = QuickSave.Folder();
+        folder = "";
         if (!host.Saves.SavesAvailable(out _) || Occupied)
         {
             error = HostResult.Busy;
             return false;
         }
 
-        if (name.Length > 0 && !TryFolder(name, out folder))
+        if (!TrySaveFolder(name, out folder))
         {
             error = HostResult.BadText;
             return false;
@@ -142,6 +141,27 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     /// </summary>
     static string NameOf(string root, SaveSlot slot) =>
         SaveCatalog.RelativeGroup(root, slot.Folder) is { Length: > 0 } group ? group + "/" + slot.Name : slot.Name;
+
+    /// <summary>
+    /// Resolves <paramref name="name"/> to a save folder: empty for the host's quicksave, <see cref="QuickSave.PlayerQuicksaveName"/> for the
+    /// players' slot (routed by name because the hub reaches a save only by name), or a validated save slot name.
+    /// </summary>
+    static bool TrySaveFolder(string name, out string folder)
+    {
+        if (name.Length == 0)
+        {
+            folder = QuickSave.Folder();
+            return true;
+        }
+
+        if (name.Equals(QuickSave.PlayerQuicksaveName, StringComparison.OrdinalIgnoreCase))
+        {
+            folder = QuickSave.PlayerFolder();
+            return true;
+        }
+
+        return TryFolder(name, out folder);
+    }
 
     /// <summary>
     /// The folder of the save <paramref name="name"/> under the save folder; false for a name that is not a safe one.

@@ -9866,6 +9866,9 @@ msgstr "/ignore Name blendet die Nachrichten eines Spielers aus, /unignore Name 
 msgid "/help shows this list."
 msgstr "/help zeigt diese Liste."
 
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave speichert den Schnellspeicherstand der Spieler, /quickload lädt ihn, wenn der Server dies erlaubt."
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce Text oder /say Text verkündet allen Spielern als Server."
 
@@ -11205,6 +11208,30 @@ msgstr "Keine Feedback-Spielstände"
 
 msgid "A player's feedback report never carries this game's save."
 msgstr "Der Feedback-Bericht eines Spielers enthält nie den Spielstand dieses Spiels."
+
+msgid "Player quicksaves and quickloads"
+msgstr "Schnellspeichern und -laden durch Spieler"
+
+msgid "Any player may /quicksave and /quickload the players' own save slot, only an admin's in Clans, each at most once a minute."
+msgstr "Jeder Spieler darf mit /quicksave und /quickload den eigenen Speicherstand der Spieler schnell speichern und laden, in Clans nur ein Admin, jeweils höchstens einmal pro Minute."
+
+msgid "Quicksave successful."
+msgstr "Schnellspeichern erfolgreich."
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "Der Server konnte seinen Schnell-Speicherstand nicht schreiben; das Log nennt den Grund."
+
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "Der Server erlaubt jedes Quick-Kommando einmal pro Minute und jeweils nur einen Speichern- oder Ladevorgang; versuche es gleich erneut."
+
+msgid "The server is taking the request up."
+msgstr "Der Server nimmt die Anfrage an."
+
+msgid "The server has no player quicksave yet; type /quicksave first."
+msgstr "Der Server hat noch keinen Schnell-Speicherstand; gib zuerst /quicksave ein."
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "Auf einem Clans-Server können nur die Admins des Servers schnell speichern oder schnell laden."
 
 msgid "Freeze offline clans"
 msgstr "Offline-Clans einfrieren"

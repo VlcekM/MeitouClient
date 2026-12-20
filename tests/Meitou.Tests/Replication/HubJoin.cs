@@ -39,6 +39,11 @@ static class HubJoin
         /// The answer to the admin login; null before it came.
         /// </summary>
         public AdminAnswer? AdminGrant { get; set; }
+
+        /// <summary>
+        /// The chat lines delivered, in order.
+        /// </summary>
+        public List<ChatLine> Chats { get; } = [];
     }
 
     /// <summary>
@@ -86,6 +91,16 @@ static class HubJoin
     }
 
     /// <summary>
+    /// Sends a chat message on <paramref name="channel"/> with <paramref name="text"/>.
+    /// </summary>
+    internal static void SendChat(IConnection connection, ChatChannel channel, string text)
+    {
+        using var writer = new WireWriter();
+        HubProtocol.WriteChat(writer, channel, text);
+        Assert.True(connection.TrySend(writer.Written));
+    }
+
+    /// <summary>
     /// Takes what <paramref name="connection"/> has received into <paramref name="answers"/>, answering a challenge with <paramref name="key"/>'s
     /// signature when one is given (frames are dropped).
     /// </summary>
@@ -127,6 +142,9 @@ static class HubJoin
                 break;
             case ServerMessage.AdminGrant:
                 answers.AdminGrant = (AdminAnswer)reader.ReadByte();
+                break;
+            case ServerMessage.Chat:
+                answers.Chats.Add(HubProtocol.ReadChatLine(reader));
                 break;
         }
     }
