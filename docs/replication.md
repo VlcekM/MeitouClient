@@ -1145,6 +1145,8 @@ Every run kept 256 to 297 frames/s with no failed frame, no closed link and no d
 ## Animations on a replica
 
 **Engine.** With `ServerScaling.AnimationProxy` (on by default; `--animation-proxy off` disables it), a `--server` runs only gameplay-coupled animation steps (`DrawYaw` for `SightMap`, `Strafing` for fight footwork, relocating root motion, `HoldsStill` and posture end timers `FinishStandUp`/`FinishCrouch`/`FinishBedExit`) and publishes compact `CharacterSnapshot.AnimationIntent` (`Public`) with `Animations` empty. `ReplicaAnimations` (`ReplicaSession.Animations`) runs `AnimationSystem.StepRemote` locally per character before `ReplicaRagdolls` and `ReplicaDerivedEvents`, populating `Animations` from the snapshot and intent.
+A humanoid get-up sets intent bit 14 and uses the inactive technique's progress field for clip seconds (negative during ragdoll blending).
+The replica follows that clock even if the entire knockout fell between snapshots (#3083).
 
 ## Ragdolls on a replica
 

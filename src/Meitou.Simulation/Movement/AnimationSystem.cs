@@ -126,6 +126,11 @@ public sealed class CharacterAnimation
     public bool WasDown;
 
     /// <summary>
+    /// The last replica step received a get-up clock from the server.
+    /// </summary>
+    internal bool RemoteGetUp;
+
+    /// <summary>
     /// Whether the character was crawling from a leg down (posture 2) the last tick: its end starts the get-up (docs/game/ragdolls.md "Getting up").
     /// </summary>
     public bool WasCrawling;
@@ -2645,6 +2650,14 @@ public sealed class AnimationSystem(
         float techProgress = technique >= 0 ? fight.Progress : 0;
         float techRate = technique >= 0 ? fight.PlayRate : 1;
         ushort flags = PackHumanFlags(cold, a, ragdoll, down, swims, approaching, atTreatment, heldFlat);
+
+        // A short knockout can fall entirely between snapshots. A get-up and a combat technique cannot play together.
+        if (_getUp >= 0 && a.Action == _getUp && technique < 0)
+        {
+            flags |= (ushort)AnimationIntentFlags.GettingUp;
+            techProgress = a.ActionTime;
+        }
+
         StoreIntent(cold, technique, techProgress, techRate, stumbleClip, stumbleStart, heldClip, heldRate, heldTime, painClip, liftTime,
             (byte)cold.DrawnWeapon, cold.WaterState, PackLegState(cold), flags);
         return root;
@@ -3094,6 +3107,7 @@ public sealed class AnimationSystem(
         UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, intent.Has(AnimationIntentFlags.AtTreatment),
             (intent.LegState & AnimationIntent.LegStayingLow) != 0, (intent.LegState & AnimationIntent.LegCrawling) != 0);
         int technique = TechniqueAndAction(a, cold, speed, dt, down, carried, fight);
+        SyncRemoteGetUp(a, intent);
         bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;
 
         var stance = StanceOfRemote(snapshot, intent, carried, prone);
@@ -3115,6 +3129,28 @@ public sealed class AnimationSystem(
         if (Rigs is not null) DropUnplayable(a, cold, lower, ref legs);
 
         Settle(a, lower, legs, lift, liftTime, technique, fight, speed, dt, LengthsOf(a, cold), 1, seed, key, tick, legsShare);
+    }
+
+    /// <summary>
+    /// Follow the server's get-up clock even when no down pose arrived. End only a server-timed action when the flag clears,
+    /// so a server without this flag still gets the local transition.
+    /// </summary>
+    void SyncRemoteGetUp(CharacterAnimation a, AnimationIntent intent)
+    {
+        if (_getUp < 0) return;
+
+        if (intent.Has(AnimationIntentFlags.GettingUp))
+        {
+            if (a.Action != _getUp) StartAction(a, _getUp, false);
+
+            a.ActionTime = intent.TechniqueProgress;
+            a.RemoteGetUp = true;
+            return;
+        }
+
+        if (a.RemoteGetUp && a.Action == _getUp) a.Action = -1;
+
+        a.RemoteGetUp = false;
     }
 
     /// <summary>
