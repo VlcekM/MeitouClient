@@ -196,8 +196,9 @@ overshoots by up to one step); the eye is never left below the clearance by the 
 follows the character; the host draws the character's smoothed position + 10 as the target and then lifts it until the eye clears the
 ground by the same clearance, as it does for the squad tour's arcs, [viewer.md](../viewer.md#squad-tour)); rotating pins the pointer as the game does (put back after every move, no
 marker drawn); `mouse_rotate` is the middle button or Ctrl (Ctrl+right click is also Meitou's carry binding); the free camera keeps its own
-engine feel (the mouse turns the view without a button held, the pointer pinned; photo mode keeps the drag; look turns ease in and out with `CameraSettings.Smoothing`; its Q/E turn the view left/right as named, not as the strategy camera's; base speed is fixed at `CameraSettings.FreeSpeed` rather than height-scaled, and each wheel notch scales it by 2^(1/4), 1/16 to
-16 times, so scrolling back always reaches 100%; a label shows the speed for 3 s after a change; Shift does not boost it). The sea height clamps the camera's ground
+engine feel (the mouse turns the view without a button held, the pointer pinned; photo mode keeps the drag; look turns ease in and out with `CameraSettings.Smoothing`; its Q/E turn the view left/right as named, not as the strategy camera's; base speed is fixed at `CameraSettings.FreeSpeed`).
+The wheel doubles speed every four notches from 1/16× up to 1000%, then every two notches up to 5000%. Scrolling back retraces the same steps.
+The label shows the wheel setting for 3 s after a change. Holding either Shift doubles flight speed on top of that setting (up to 10000%). The sea height clamps the camera's ground
 (**Observed**: the water node's height is the water height, 100). The settings above are constants of `CameraSettings`, not read
 from `settings.cfg`; `.`/`,` are no longer the time-step keys (they tilt, as in the game).
 **Follow camera offset** (Meitou, optional: Advanced → Follow camera offset, `UserConfig.FollowCameraOffset`, default off; the game has none;
