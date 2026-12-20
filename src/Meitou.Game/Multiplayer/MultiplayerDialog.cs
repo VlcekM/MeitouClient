@@ -223,7 +223,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Rules.Open();
         if (_page == MultiplayerPage.Join) Browser.Shown();
         player.UpdateMenuPause();
-        PromptUsernameIfDefault();
+        PromptUsernameOnce();
     }
 
     /// <summary>
@@ -248,20 +248,22 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Prompts once to choose a username when opening the window while the name is still the automatic <c>player-</c> default.
+    /// Prompts on the first visit outside an active connection attempt, prefilling only a name the player chose.
     /// </summary>
-    void PromptUsernameIfDefault()
+    void PromptUsernameOnce()
     {
-        if (Starting || Settings.NamePrompted || !Settings.UsesDefaultName) return;
+        if (Starting || Settings.NamePrompted) return;
 
         Settings.NamePrompted = true;
         SaveSettings?.Invoke();
-        player.PromptText(TitleMenu.UpperTr("Set username"), Loc.Tr("Choose a username for multiplayer."), Loc.Tr("Your name"), "",
+
+        string initial = Settings.UsesDefaultName ? "" : Settings.PlayerId;
+        player.PromptText(TitleMenu.UpperTr("Set username"), Loc.Tr("Choose a username for multiplayer."), Loc.Tr("Your name"), initial,
             HubProtocol.MaxPlayerIdBytes, ApplyUsername, TitleMenu.UpperTr("Save"), TitleMenu.UpperTr("CANCEL"));
     }
 
     /// <summary>
-    /// Applies the username typed into <see cref="PromptUsernameIfDefault"/>; empty keeps the default, an invalid name shows the name error.
+    /// Applies the username from <see cref="PromptUsernameOnce"/>. Empty input keeps the current name and invalid input shows the name error.
     /// </summary>
     void ApplyUsername(string typed)
     {

@@ -185,7 +185,7 @@ public sealed class MultiplayerSettings
     public bool DisclaimerAccepted { get; set; }
 
     /// <summary>
-    /// Whether the player has been prompted once to replace the automatic <c>player-</c> name after opening the Multiplayer window.
+    /// Whether the player has seen the username prompt on opening the Multiplayer window.
     /// </summary>
     public bool NamePrompted { get; set; }
 
