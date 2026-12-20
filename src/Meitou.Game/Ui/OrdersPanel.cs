@@ -30,6 +30,12 @@ sealed class OrdersPanel(PlayerInterface player)
     const string OrderAction = "meitou:order.";
 
     /// <summary>
+    /// The interface action of every job off (<see cref="PlayerInterface.ExecuteUiAction"/>: its sound and its order), the JOBS toggle's right
+    /// click in both HUDs.
+    /// </summary>
+    internal const string AllJobsOffAction = "order." + nameof(CharacterOrders.AllJobsOff);
+
+    /// <summary>
     /// The tint of the JOBS toggle while every job is off (<see cref="CharacterOrders.AllJobsOff"/>): a red over the button's skin, so it reads
     /// apart from both on (lit) and off (unlit). Meitou's look: the original has no third state.
     /// </summary>
@@ -146,12 +152,6 @@ sealed class OrdersPanel(PlayerInterface player)
         player.ExecuteUiAction(AllJobsOffAction, "");
         return true;
     }
-
-    /// <summary>
-    /// The interface action of every job off (<see cref="PlayerInterface.ExecuteUiAction"/>: its sound and its order), the JOBS toggle's right
-    /// click in both HUDs.
-    /// </summary>
-    internal const string AllJobsOffAction = "order." + nameof(CharacterOrders.AllJobsOff);
 
     #endregion
 

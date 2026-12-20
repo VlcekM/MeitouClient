@@ -56,8 +56,7 @@ public readonly record struct ParticleEnvironment(
     /// the wind is not pushed.
     /// </summary>
     public ParticleEnvironment(Vector2 wind, float windSpeedMultiplier, float emissionScale, bool windAffected, bool windDirectionEmission)
-        : this(wind, wind.LengthSquared() > 1e-12f ? Vector2.Normalize(wind) : Vector2.UnitX, windSpeedMultiplier, emissionScale, windAffected,
-            windDirectionEmission, false)
+        : this(wind, UnitDirection(wind), windSpeedMultiplier, emissionScale, windAffected, windDirectionEmission, false)
     {
     }
 
@@ -73,6 +72,12 @@ public readonly record struct ParticleEnvironment(
         windAffected = WindAffected;
         windDirectionEmission = WindDirectionEmission;
     }
+
+    /// <summary>
+    /// The one way to make a wind vector a unit direction: <paramref name="wind"/> normalised, +x when it has no length (the weather's wind state
+    /// keeps a direction at speed 0).
+    /// </summary>
+    public static Vector2 UnitDirection(Vector2 wind) => wind.LengthSquared() > 1e-12f ? Vector2.Normalize(wind) : Vector2.UnitX;
 
     /// <summary>
     /// No wind and every emission at its script rate.
@@ -940,7 +945,7 @@ public sealed class ParticleSimulation
     /// </summary>
     void ApplyWind(in ParticleEnvironment env)
     {
-        var wind = env.WindDirection.LengthSquared() > 1e-12f ? Vector2.Normalize(env.WindDirection) : Vector2.UnitX;
+        var wind = ParticleEnvironment.UnitDirection(env.WindDirection);
         var force = new Vector3(wind.X, 0, wind.Y) * (env.Wind.Length() * env.WindSpeedMultiplier);
         foreach (var t in _techniques)
         {

@@ -153,6 +153,11 @@ internal static class MetalShaderLayout
     #region Compute translation
 
     /// <summary>
+    /// The texture indices of a compute stage, and its buffer indices up to the push constants'.
+    /// </summary>
+    const int PlainSlots = 31;
+
+    /// <summary>
     /// A compute kernel's SPIR-V and MSL as the backend runs it.
     /// </summary>
     /// <param name="Code">The SPIR-V, the table's bindings flattened.</param>
@@ -190,11 +195,6 @@ internal static class MetalShaderLayout
 
         return new ComputeTranslation(code, r, msl, samplerSlots, discreteSet == 0);
     }
-
-    /// <summary>
-    /// The texture indices of a compute stage, and its buffer indices up to the push constants'.
-    /// </summary>
-    const int PlainSlots = 31;
 
     /// <summary>
     /// Throws for a set 0 that Metal's fixed tables cannot hold as plain bindings: a texture or buffer binding past the table, a buffer on the

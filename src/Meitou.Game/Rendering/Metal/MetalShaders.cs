@@ -368,7 +368,7 @@ public sealed class MetalShaders : IGpuShaders
 
     /// <summary>
     /// A compute program, its set <paramref name="discreteSet"/> (when given) as plain bindings and the others as argument buffers
-    /// (<see cref="TranslateCompute"/>).
+    /// (<see cref="MetalShaderLayout.TranslateCompute"/>).
     /// </summary>
     GpuProgram Compute(string glsl, string name, uint? discreteSet, GpuSetLayout[] extraSets)
     {

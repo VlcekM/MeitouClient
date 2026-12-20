@@ -168,8 +168,7 @@ public abstract class EffectGroup
         var e = Effect;
         float windSpan = e.WindAffected ? WindSpanScale(e, weather.Wind.Length()) : 1;
         if (Entry is not null) windSpan *= _world.Density;
-        var direction = weather.WindDirection.LengthSquared() > 1e-12f ? Vector2.Normalize(weather.WindDirection)
-            : weather.Wind.LengthSquared() > 1e-12f ? Vector2.Normalize(weather.Wind) : Vector2.UnitX;
+        var direction = ParticleEnvironment.UnitDirection(weather.WindDirection.LengthSquared() > 1e-12f ? weather.WindDirection : weather.Wind);
         return new ParticleEnvironment(weather.Wind, direction, e.WindSpeedMultiplier, windSpan, e.WindAffected, e.WindDirectionEmission,
             weather.WindPush);
     }

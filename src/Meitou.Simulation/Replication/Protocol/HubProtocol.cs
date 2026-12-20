@@ -603,7 +603,8 @@ public static class HubProtocol
     /// Version 70 adds sparring offers and replies.
     /// Version 71 adds PvP gear visibility to the world rules.
     /// Version 72 adds host save import (<see cref="HostRequestKind.Import"/>).
-    /// Version 73: the last prospecting result is the ordering seat's (<see cref="WorldSnapshot.Prospected"/>, <see cref="Production.ProspectReport.Seat"/>).
+    /// Version 73: the last prospecting result is the ordering seat's (<see cref="WorldSnapshot.Prospected"/>, <see cref="Production.ProspectReport.Seat"/>);
+    /// the orders gain every job off (<see cref="Player.CharacterOrders.AllJobsOff"/>).
     /// </summary>
     public const int Version = 73;
 
