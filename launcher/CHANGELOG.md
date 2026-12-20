@@ -3,6 +3,18 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## v1.29.0
+
+### Mods
+
+- Copy and paste mod load orders, preview missing mods before applying and undo the last import (#3068).
+- Hide disabled mods without losing their place in the load order. Moving enabled mods skips hidden entries (#2984).
+
+### Interface and startup
+
+- Adjust interface scale from 75% to 150% in Settings. Ctrl+0 resets it to 100% (#3009).
+- Fixed a macOS startup conflict between Vulkan loaders (#3106).
+
 ## v1.28.1
 
 - Fixed Refresh staying disabled after a server scan. If the server directory stalls, you can retry after 15 seconds.
