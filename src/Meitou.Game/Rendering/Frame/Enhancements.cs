@@ -68,9 +68,9 @@ public static class Enhancements
     public const float MeitouHazeStrength = 0.93f;
 
     /// <summary>
-    /// The Meitou <c>volhaze</c> switch's default day and night strength multiplier on the volumetric haze's near dust and sun glow.
+    /// The Meitou <c>volhaze</c> switch's default day and night strength multipliers on the volumetric haze's near dust and sun glow.
     /// </summary>
-    public const float MeitouVolumetricHazeStrength = 1f;
+    public const float MeitouVolumetricHazeDayStrength = 0.2f, MeitouVolumetricHazeNightStrength = 1f;
 
     /// <summary>
     /// The Meitou <c>planetshine</c> switch's strength: a multiple of the physical value (<see cref="Meitou.Data.World.Planetshine"/>; the Tab slider

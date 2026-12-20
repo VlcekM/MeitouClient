@@ -168,9 +168,9 @@ static class LauncherSchema
         Graphics(WorldFrame.ShadowCascadesSlider, ShadowPass.MinCascadeSetting, ShadowPass.MaxCascadeSetting, 1, MeitouShadowFit.DefaultCascades),
         Graphics(WorldFrame.HazeStrengthSlider, 0, 3, 0.01f, Enhancements.MeitouHazeStrength) with { Format = "0.00" },
         Graphics(WorldFrame.HazeDistanceSlider, 10000, 1000000, 1000, 250000) with { Logarithmic = true },
-        Graphics(WorldFrame.VolumetricHazeDayStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeStrength) with
+        Graphics(WorldFrame.VolumetricHazeDayStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeDayStrength) with
             { Format = "0.00", Suffix = "x", ShownWhen = VolumetricHazeOn() },
-        Graphics(WorldFrame.VolumetricHazeNightStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeStrength) with
+        Graphics(WorldFrame.VolumetricHazeNightStrengthSlider, 0, 3, 0.05f, Enhancements.MeitouVolumetricHazeNightStrength) with
             { Format = "0.00", Suffix = "x", ShownWhen = VolumetricHazeOn() },
         Graphics(WorldFrame.PlanetshineStrengthSlider, 0, 200, 1, Enhancements.MeitouPlanetshineStrength),
         Graphics(WorldFrame.GiBounceIntensitySlider, 0, 4, 0.05f, Rendering.Gi.GiProbes.DefaultBounceIntensity) with { Format = "0.00" },

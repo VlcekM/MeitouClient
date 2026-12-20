@@ -682,14 +682,14 @@ public sealed unsafe class SkyRenderer : IDisposable
     public bool VolumetricHaze { get; set; } = true;
 
     /// <summary>
-    /// Strength multiplier on the volumetric haze's near dust and sun glow during the day (1 = default, 0 = none).
+    /// Strength multiplier on the volumetric haze's near dust and sun glow during the day (0.2 = default, 0 = none).
     /// </summary>
-    public float VolumetricHazeDayStrength { get; set; } = Enhancements.MeitouVolumetricHazeStrength;
+    public float VolumetricHazeDayStrength { get; set; } = Enhancements.MeitouVolumetricHazeDayStrength;
 
     /// <summary>
     /// Strength multiplier on the volumetric haze's near dust and glow at night, faded in with <see cref="NightWeight"/> (1 = default, 0 = none).
     /// </summary>
-    public float VolumetricHazeNightStrength { get; set; } = Enhancements.MeitouVolumetricHazeStrength;
+    public float VolumetricHazeNightStrength { get; set; } = Enhancements.MeitouVolumetricHazeNightStrength;
 
     /// <summary>
     /// The viewer's haze strength (not the game's; 1 = the game's haze): scales how far the atmosphere haze is blended in (the game's ramp, or the
