@@ -195,9 +195,9 @@ internal sealed class KitCanvas
     /// Returns <see langword="true"/> when clicked.
     /// </summary>
     public bool ForgedButton(ulong id, UiRect r, string label, bool selected = false, bool danger = false, bool disabled = false,
-        float fontSize = 12f, bool uppercase = true, string? tooltip = null)
+        float fontSize = 12f, bool uppercase = true, string? tooltip = null, bool silent = false)
     {
-        var (clicked, _, _, drawR, textCol) = ForgedButtonFrame(id, r, selected, danger, disabled, tooltip);
+        var (clicked, _, _, drawR, textCol) = ForgedButtonFrame(id, r, selected, danger, disabled, tooltip, silent);
         DrawCenteredText(label, drawR, fontSize * Scale, textCol, uppercase ? 0.6f * Scale : 0f, uppercase);
         return clicked;
     }
@@ -212,11 +212,11 @@ internal sealed class KitCanvas
     /// the press-shifted interior rectangle, and the resolved foreground colour for custom button content.
     /// </summary>
     public (bool Clicked, bool Hovered, bool Pressed, UiRect DrawRect, Vector4 TextColour) ForgedButtonFrame(
-        ulong id, UiRect r, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null)
+        ulong id, UiRect r, bool selected = false, bool danger = false, bool disabled = false, string? tooltip = null, bool silent = false)
     {
         var (hovered, pressed, clicked, _, _) = disabled
             ? (false, false, false, false, false)
-            : Input.Interact(id, r, tooltip, focusable: true);
+            : Input.Interact(id, r, tooltip, focusable: true, silent: silent);
 
         float hover = Motion.Approach(id, hovered && !disabled ? 1f : 0f, KitMotion.HoverTau);
         float sink = pressed ? 1f * Scale : 0f;

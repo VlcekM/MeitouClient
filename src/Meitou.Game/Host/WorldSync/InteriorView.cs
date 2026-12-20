@@ -120,6 +120,12 @@ sealed partial class InteriorView(GameHost host)
     const float DeckSurfaceMargin = 4;
 
     /// <summary>
+    /// The active floor range <c>(Min, Max)</c> for this frame (0..3 for vanilla buildings; wider when an open or followed building reaches below
+    /// 0 or above 3).
+    /// </summary>
+    internal (int Min, int Max) FloorBounds => (_minFloor, _maxFloor);
+
+    /// <summary>
     /// The viewed floor (the game's global floor): 0 at the start, stepped by PageUp / PageDown (<see cref="StepFloor"/>), and set to the
     /// followed character's floor when the camera starts following it or that character changes floor. Clamped to <c>[_minFloor, _maxFloor]</c>
     /// (0..3 for vanilla buildings; wider when an open or followed building has basements or floors above 3).

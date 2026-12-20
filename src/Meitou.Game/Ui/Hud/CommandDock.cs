@@ -171,15 +171,17 @@ internal sealed class CommandDock
             | (player.FaithfulScreens.IsOpen("prospect") ? 8 : 0)
             | (player.Build.Active ? 16 : 0)
             | (sim.IsPaused ? 32 : 0);
+        var (minFloor, maxFloor) = player.Floor?.Bounds() ?? (0, 0);
         int h1 = HashCode.Combine(
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
             player.Lead()?.Id ?? CharacterId.None,
             player.Selected().Count,
             sim.Speed,
             player.Floor?.Get() ?? 0,
-            openFlags,
-            runSpeedLabels);
-        return (uint)HashCode.Combine(h1, bounds, s, themeHash, canvas.Input.ScrollOffset(KitMotion.Id(0x350u)));
+            minFloor,
+            maxFloor,
+            openFlags);
+        return (uint)HashCode.Combine(h1, runSpeedLabels, bounds, s, themeHash, canvas.Input.ScrollOffset(KitMotion.Id(0x350u)));
     }
 
     #endregion
@@ -228,66 +230,101 @@ internal sealed class CommandDock
     {
         canvas.Plate(r, tileOffset: new Vector2(40f, 110f));
         int floor = player.Floor?.Get() ?? 0;
+        var (minFloor, maxFloor) = player.Floor?.Bounds() ?? (0, 0);
         float btnW = 22f * s, btnH = 24f * s;
         float by = r.Y + (r.Height - btnH) * 0.5f;
         var dnR = new UiRect(r.X + 5f * s, by, btnW, btnH);
         var upR = new UiRect(r.X + r.Width - 5f * s - btnW, by, btnW, btnH);
         var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
 
-        DrawFloorArrows(canvas, player, r, dnR, upR, midR, floor, s);
-        DrawFloorReadout(canvas, player, midR, floor, s);
+        DrawFloorArrows(canvas, player, r, dnR, upR, midR, floor, minFloor, maxFloor, s);
+        DrawFloorReadout(canvas, player, midR, floor, minFloor, maxFloor, s);
     }
 
     /// <summary>
     /// Draws the floor stepper's down and up arrows in <paramref name="dnR"/> and <paramref name="upR"/>; each takes the plate's press beside
     /// <paramref name="midR"/> on its side.
     /// </summary>
-    static void DrawFloorArrows(KitCanvas canvas, PlayerInterface player, UiRect r, UiRect dnR, UiRect upR, UiRect midR, int floor, float s)
+    static void DrawFloorArrows(KitCanvas canvas, PlayerInterface player, UiRect r, UiRect dnR, UiRect upR, UiRect midR, int floor,
+        int minFloor, int maxFloor, float s)
     {
         var dnHitR = new UiRect(r.X, r.Y, midR.X - r.X, r.Height);
         var upHitR = new UiRect(midR.X + midR.Width, r.Y, r.X + r.Width - (midR.X + midR.Width), r.Height);
+        bool atMin = floor <= minFloor;
+        bool atMax = floor >= maxFloor;
 
         var atlas = canvas.Renderer.Atlas;
         var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnHitR,
-            HudHotkeyTips.For(canvas, dnHitR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true, silent: true);
+            HudHotkeyTips.For(canvas, dnHitR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: !atMin, silent: true);
         if (atlas.HasAtlas && atlas.FloorDownNormal.Valid)
-            canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
+            canvas.Renderer.Sprite(!atMin && dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR,
+                new Vector4(1f, 1f, 1f, atMin ? 0.30f : 1f));
         else
-            canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
-        if (dnClick) StepFloor(player, floor, -1);
+            canvas.DrawCenteredText("v", dnR, 11f * s, atMin ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
+        if (dnClick) StepFloor(player, floor, minFloor, maxFloor, -1);
 
         var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upHitR,
-            HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true, silent: true);
+            HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: !atMax, silent: true);
         if (atlas.HasAtlas && atlas.FloorUpNormal.Valid)
-            canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
+            canvas.Renderer.Sprite(!atMax && upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR,
+                new Vector4(1f, 1f, 1f, atMax ? 0.30f : 1f));
         else
-            canvas.DrawCenteredText("^", upR, 11f * s, canvas.Tokens.PaperLight);
-        if (upClick) StepFloor(player, floor, 1);
+            canvas.DrawCenteredText("^", upR, 11f * s, atMax ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
+        if (upClick) StepFloor(player, floor, minFloor, maxFloor, 1);
     }
 
     /// <summary>
     /// Draws the floor stepper's <c>Floor N</c> readout in <paramref name="midR"/>: a left click on it steps the floor up, a right click down.
     /// </summary>
-    static void DrawFloorReadout(KitCanvas canvas, PlayerInterface player, UiRect midR, int floor, float s)
+    static void DrawFloorReadout(KitCanvas canvas, PlayerInterface player, UiRect midR, int floor, int minFloor, int maxFloor, float s)
     {
         var (_, _, clicked, _, rightClicked) = canvas.Input.Interact(KitMotion.Id(0x303u), midR, silent: true);
-        if (clicked) StepFloor(player, floor, 1);
-        if (rightClicked) StepFloor(player, floor, -1);
+        if (clicked) StepFloor(player, floor, minFloor, maxFloor, 1);
+        if (rightClicked) StepFloor(player, floor, minFloor, maxFloor, -1);
 
-        string readout = Loc.Tr("Floor {1}", floor);
-        canvas.DrawCenteredText(readout, midR, 12.5f * s, canvas.Tokens.PaperLight);
+        DrawFloorLabel(canvas, midR, floor, 12.5f * s, 2f * s, s, canvas.Tokens.PaperLight);
     }
 
     /// <summary>
-    /// Steps the viewed floor by <paramref name="step"/> from <paramref name="floor"/> with the level sound; the stepper goes no lower than floor 0.
+    /// Draws a centered <c>Floor N</c> label inside <paramref name="midR"/>, scaling down before ellipsizing so negative or multi-digit floor
+    /// numbers stay readable between the stepper buttons.
     /// </summary>
-    static void StepFloor(PlayerInterface player, int floor, int step)
+    internal static void DrawFloorLabel(KitCanvas canvas, UiRect midR, int floor, float pixelSize, float pad, float s, Vector4 colour)
     {
-        if (step < 0 && floor <= 0) return;
+        string readout = Loc.Tr("Floor {1}", floor);
+        float availW = MathF.Max(12f * s, midR.Width - pad);
+        float minPx = 8f * s;
+        float px = pixelSize;
+        float measured = canvas.Renderer.MeasureText(readout, px);
+        if (measured > availW)
+        {
+            px = MathF.Max(minPx, pixelSize * (availW / measured));
+            while (px > minPx && canvas.Renderer.MeasureText(readout, px) > availW)
+                px = MathF.Max(minPx, px - 1f);
+        }
+        string fitted = canvas.Renderer.FitText(readout, availW, px);
+        canvas.DrawCenteredText(fitted, midR, px, colour);
+    }
+
+    /// <summary>
+    /// Steps the viewed floor by <paramref name="step"/> from <paramref name="floor"/> within <c>[<paramref name="minFloor"/>,
+    /// <paramref name="maxFloor"/>]</c> with the level sound.
+    /// </summary>
+    internal static bool StepFloor(PlayerInterface player, int floor, int minFloor, int maxFloor, int step)
+    {
+        if (player.Floor is not { } floorControl || !CanStepFloor(floor, minFloor, maxFloor, step)) return false;
 
         player.InterfaceSounds.Sound("Change_Level");
-        player.Floor?.Step(step);
+        floorControl.Step(step);
+        return true;
     }
+
+    /// <summary>
+    /// Whether stepping <paramref name="floor"/> by <paramref name="step"/> stays within <c>[<paramref name="minFloor"/>,
+    /// <paramref name="maxFloor"/>]</c>.
+    /// </summary>
+    internal static bool CanStepFloor(int floor, int minFloor, int maxFloor, int step) =>
+        step != 0 && (step > 0 ? floor < maxFloor : floor > minFloor);
 
     /// <summary>
     /// Draws the 4-button simulation speed plate (<c>Pause</c>, <c>1x</c>, <c>2x</c>, <c>5x</c>); a hovered play-speed button gets
