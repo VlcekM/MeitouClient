@@ -872,7 +872,7 @@ internal sealed class OverviewFactionTab
         MeitouPanelHelpers.DrawWarmWell(canvas, infoCardR, 4f);
 
         var (contracts, events) = player.FactionWindow.FactionInfo?.Invoke() ?? ([], []);
-        var lines = new List<PlayerInterface.HudLine>(contracts.Count + events.Count + 2);
+        var lines = new List<PlayerInterface.HudLine>(contracts.Count + events.Count + 3) { ThievesGuildLine(player) };
         if (contracts.Count > 0)
         {
             lines.Add(new(Loc.Tr("---Active Contracts---"), "", PlayerInterface.TitleColour));
@@ -886,6 +886,16 @@ internal sealed class OverviewFactionTab
             for (int i = 0; i < events.Count; i++) lines.Add(FactionWindow.InfoLine(events[i]));
 
         MeitouPanelHelpers.DrawPaperHudLines(canvas, KitMotion.Id(0x7320u), infoCardR, lines, fontSize: 12.5f, rowHeight: 22f, s, onPaper: false);
+    }
+
+    /// <summary>
+    /// The ledger's first line: whether the player has joined the Thieves Guild (a replica's comes with the contracts' answer).
+    /// </summary>
+    static PlayerInterface.HudLine ThievesGuildLine(PlayerInterface player)
+    {
+        if (player.Session.ThievesGuildMember) return new(Loc.Tr("Thieves Guild"), Loc.Tr("Member"));
+
+        return new(Loc.Tr("Thieves Guild"), Loc.Tr("Not a member"), ValueColour: PlayerInterface.GreyColour);
     }
 
     #endregion

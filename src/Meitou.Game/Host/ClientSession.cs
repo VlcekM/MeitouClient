@@ -285,6 +285,11 @@ public abstract class ClientSession : ISessionView, IDisposable
     public abstract (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events) FactionInfo(Func<int, string?> factionName);
 
     /// <summary>
+    /// Whether the player is in the Thieves Guild (the Faction tab's Information); a replica shows the last <see cref="FactionInfo"/> answer's.
+    /// </summary>
+    public virtual bool ThievesGuildMember => false;
+
+    /// <summary>
     /// The Luckyren blood setting the host hands the simulation; on a replica a server rule, so a write is ignored.
     /// </summary>
     public abstract bool Luckyren { get; set; }

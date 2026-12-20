@@ -11957,3 +11957,9 @@ msgstr "Digite \"{1}\" para fechar esta advertência."
 
 msgid "Warned by {1} on {2}"
 msgstr "Advertido por {1} em {2}"
+
+msgid "Thieves Guild"
+msgstr "Guilda dos Ladrões"
+
+msgid "Not a member"
+msgstr "Não é membro"

@@ -392,6 +392,11 @@ public sealed class ReplicaConnection : IDisposable
     public (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events)? FactionInfo { get; private set; }
 
     /// <summary>
+    /// Whether the last Faction tab answer had the player in the Thieves Guild (false before one came).
+    /// </summary>
+    public bool ThievesGuildMember { get; private set; }
+
+    /// <summary>
     /// Sends a command (the server stamps it with this seat).
     /// </summary>
     public bool Send(SimCommand command) => _link.SendCommand(command);
@@ -522,11 +527,20 @@ public sealed class ReplicaConnection : IDisposable
     }
 
     /// <summary>
+    /// Takes a Faction tab answer: its lists and the Thieves Guild membership.
+    /// </summary>
+    void ReadFactionInfo(WireReader answer)
+    {
+        FactionInfo = QueryAnswers.ReadFactionInfo(answer);
+        ThievesGuildMember = QueryAnswers.ReadThievesGuildMember(answer);
+    }
+
+    /// <summary>
     /// An answer arrived (receive thread).
     /// </summary>
     void OnReply(uint id, QueryKind kind, WireReader answer)
     {
-        if (kind == QueryKind.FactionInfo) FactionInfo = QueryAnswers.ReadFactionInfo(answer);
+        if (kind == QueryKind.FactionInfo) ReadFactionInfo(answer);
         else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
         else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
         else if (kind == QueryKind.HostBans) HostBans = HostAnswers.ReadBans(answer);

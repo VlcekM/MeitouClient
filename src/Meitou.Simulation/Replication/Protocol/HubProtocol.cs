@@ -638,8 +638,9 @@ public static class HubProtocol
     /// Version 76 adds per-item dye choices to inventory views and character appearances and the SetItemDye command.
     /// Version 77: moderators' warnings (<see cref="HostRequestKind.Warn"/>, <see cref="QueryKind.HostWarnings"/>, <see cref="ServerMessage.Warning"/>,
     /// <see cref="ClientMessage.WarningSeen"/>).
+    /// Version 78 adds the Thieves Guild membership to the <see cref="QueryKind.FactionInfo"/> answer.
     /// </summary>
-    public const int Version = 77;
+    public const int Version = 78;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

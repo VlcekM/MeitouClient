@@ -971,6 +971,7 @@ Version 72 adds host save import (`HostRequestKind.Import`).
 Version 73 moves the last prospecting result (`WorldSnapshot.Prospected`) from the faction overlay to the ordering seat's, and adds `ProspectReport.Seat` and the order bit `CharacterOrders.AllJobsOff`.
 Version 74 adds the host's tick time to the clock (`ClockMode.TickMs`).
 Version 77 adds moderators' warnings (`HostRequestKind.Warn`, `QueryKind.HostWarnings`, `ServerMessage.Warning` 11, `ClientMessage.WarningSeen` 13; "Moderation").
+Version 78 adds the Thieves Guild membership byte after the `FactionInfo` answer's lists.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

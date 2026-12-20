@@ -985,6 +985,12 @@ public sealed class PopulationData
     public int WildlifeFaction => FactionIndex("3943-gamedata.base");
 
     /// <summary>
+    /// Whether the player has joined the Shinobi Thieves (<c>14491-rebirth.mod</c>, the Thieves Guild): its rank is above 0, as the faction's
+    /// dialogue tests it (DC_FACTION_RANK; docs/game/factions-squads-towns.md "Faction rank").
+    /// </summary>
+    public bool ThievesGuildMember => Relations.Rank(FactionIndex("14491-rebirth.mod")) > 0;
+
+    /// <summary>
     /// The first faction, in load order, whose <c>squads</c> or <c>squad default</c> lists the squad template (<c>FUN_1402e7d10</c>), or -1. The map
     /// is built once.
     /// </summary>

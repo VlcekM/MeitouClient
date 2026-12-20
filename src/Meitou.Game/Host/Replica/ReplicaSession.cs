@@ -1117,5 +1117,8 @@ public sealed class ReplicaSession : ClientSession
         return _connection.FactionInfo ?? ([], []);
     }
 
+    /// <inheritdoc/>
+    public override bool ThievesGuildMember => _connection.ThievesGuildMember;
+
     #endregion
 }

@@ -11541,3 +11541,9 @@ msgstr "Escribe «{1}» para cerrar esta advertencia."
 
 msgid "Warned by {1} on {2}"
 msgstr "Advertencia de {1} el {2}"
+
+msgid "Thieves Guild"
+msgstr "Gremio de Ladrones"
+
+msgid "Not a member"
+msgstr "No es miembro"

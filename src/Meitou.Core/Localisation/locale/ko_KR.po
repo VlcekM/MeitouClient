@@ -11537,3 +11537,9 @@ msgstr "이 경고를 닫으려면 \"{1}\"을(를) 입력하세요."
 
 msgid "Warned by {1} on {2}"
 msgstr "{1}의 경고, {2}"
+
+msgid "Thieves Guild"
+msgstr "도둑 길드"
+
+msgid "Not a member"
+msgstr "구성원 아님"

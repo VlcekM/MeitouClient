@@ -12350,3 +12350,9 @@ msgstr "输入“{1}”以关闭此警告。"
 
 msgid "Warned by {1} on {2}"
 msgstr "由 {1} 于 {2} 警告"
+
+msgid "Thieves Guild"
+msgstr "盗贼公会"
+
+msgid "Not a member"
+msgstr "非成员"

@@ -11545,3 +11545,9 @@ msgstr "Введите «{1}», чтобы закрыть это предупр�
 
 msgid "Warned by {1} on {2}"
 msgstr "Предупреждение от {1}, {2}"
+
+msgid "Thieves Guild"
+msgstr "Гильдия воров"
+
+msgid "Not a member"
+msgstr "Не состоит"

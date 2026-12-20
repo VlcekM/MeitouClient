@@ -11541,3 +11541,9 @@ msgstr "Tapez « {1} » pour fermer cet avertissement."
 
 msgid "Warned by {1} on {2}"
 msgstr "Averti par {1} le {2}"
+
+msgid "Thieves Guild"
+msgstr "Guilde des voleurs"
+
+msgid "Not a member"
+msgstr "Non membre"

@@ -11537,3 +11537,9 @@ msgstr "「{1}」と入力するとこの警告を閉じられます。"
 
 msgid "Warned by {1} on {2}"
 msgstr "{1}による警告（{2}）"
+
+msgid "Thieves Guild"
+msgstr "盗賊ギルド"
+
+msgid "Not a member"
+msgstr "非メンバー"
