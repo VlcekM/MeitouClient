@@ -698,6 +698,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _taa.Dispose();
         _metalFx?.Dispose();           // PostTaa owns it while selected; safe to dispose again after a preset switch
         _metalFxSpatial?.Dispose();
+        _systemPointer.Dispose();
         double elapsed = _clock.Elapsed.TotalSeconds;
         Console.WriteLine($"metal     {_frames} frames in {elapsed:0.0} s: {_frames / Math.Max(elapsed, 1e-3):0} fps, " +
             $"camera {host.Camera.Target.X:0}, {host.Camera.Target.Z:0}, yaw {host.Camera.Yaw * 180 / MathF.PI:0}, " +
@@ -3777,7 +3778,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             var standard = enhanced && crosshair ? Silk.NET.Input.StandardCursor.Crosshair
                 : hand ? Silk.NET.Input.StandardCursor.Hand
                 : Silk.NET.Input.StandardCursor.Default;
-            _systemPointer.Standard(pointerMouse.Cursor, standard);
+            _systemPointer.Standard(_window, pointerMouse.Cursor, standard);
             if (!host.Config.HardwareMouse && !freeLook)
             {
                 _hud.PointerPanel.DrawPointer(pointerName, pointerAt, size.X, size.Y, overlayPass);

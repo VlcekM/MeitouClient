@@ -1,6 +1,10 @@
 using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Post;
+using Silk.NET.GLFW;
 using Silk.NET.Input;
+using Silk.NET.Windowing;
+using GlfwCursor = Silk.NET.GLFW.Cursor;
+using GlfwImage = Silk.NET.GLFW.Image;
 
 namespace Meitou.Game.Rendering.Upscalers;
 
@@ -88,11 +92,32 @@ static class FrameGenerationSetup
 
     /// <summary>
     /// The game's pointer as the window's cursor (a custom cursor image of the pointer at its drawn size, its hot spot on the mouse), set again only
-    /// when the pointer changes, or a system cursor. While frame generation runs the window system draws it: in a frame it would reach the screen a
-    /// held-back frame late and, as part of the interface, be interpolated between frames.
+    /// when the pointer changes, or a system cursor. Each GLFW cursor handle is created once and cached, avoiding per-change GDI icon creation and
+    /// destruction on the main thread (and Silk.NET 2.23.0's <c>GlfwCursor</c> leaks, #652). While frame generation runs the window system draws it:
+    /// in a frame it would reach the screen a held-back frame late and, as part of the interface, be interpolated between frames.
     /// </summary>
-    internal sealed class SystemPointer
+    internal sealed class SystemPointer : IDisposable
     {
+        /// <summary>
+        /// The GLFW API, resolved once when a GLFW window handle is available.
+        /// </summary>
+        Glfw? _glfw;
+
+        /// <summary>
+        /// The GLFW window handle a cursor was last applied to, so <see cref="Dispose"/> can clear it before destroying handles.
+        /// </summary>
+        nint _window;
+
+        /// <summary>
+        /// Cached custom GLFW cursor handles (<c>GLFWcursor*</c>), keyed by pointer name.
+        /// </summary>
+        readonly Dictionary<string, nint> _custom = [];
+
+        /// <summary>
+        /// Cached standard GLFW cursor handles (<c>GLFWcursor*</c>), keyed by standard cursor kind.
+        /// </summary>
+        readonly Dictionary<StandardCursor, nint> _standards = [];
+
         /// <summary>
         /// The pointer image last shown (null: a system cursor).
         /// </summary>
@@ -104,14 +129,158 @@ static class FrameGenerationSetup
         StandardCursor _standard = StandardCursor.Default;
 
         /// <summary>
-        /// Shows the pointer <paramref name="name"/> as the window's cursor: its image and hot spot, or the system arrow when the interface has no
+        /// The GLFW cursor handle last applied to <see cref="_window"/> (0: the platform default arrow).
+        /// </summary>
+        nint _active;
+
+        /// <summary>
+        /// Whether a GLFW cursor has been applied to <see cref="_window"/> yet.
+        /// </summary>
+        bool _activeSet;
+
+        /// <summary>
+        /// Shows the pointer <paramref name="name"/> as the window's cursor: its cached custom handle, or the system arrow when the interface has no
         /// image for it; nothing when it is already shown.
         /// </summary>
-        public void Show(ICursor cursor, PlayerInterface player, string name)
+        public void Show(IWindow? window, ICursor cursor, PlayerInterface player, string name)
         {
             if (name == _shown) return;
 
             _shown = name;
+            if (window?.Native?.Glfw is { } rawWindow)
+            {
+                SetGlfw(rawWindow, CustomHandle(player, name));
+                return;
+            }
+
+            ShowFallback(cursor, player, name);
+        }
+
+        /// <summary>
+        /// Back to a system cursor (Hardware mouse, or frame generation off): the arrow, or the enhanced Hardware mouse's hand or crosshair.
+        /// </summary>
+        public void Standard(IWindow? window, ICursor cursor, StandardCursor kind = StandardCursor.Default)
+        {
+            if (_shown is null && kind == _standard) return;
+
+            _shown = null;
+            _standard = kind;
+            if (window?.Native?.Glfw is { } rawWindow)
+            {
+                SetGlfw(rawWindow, StandardHandle(kind));
+                return;
+            }
+
+            cursor.Type = CursorType.Standard;
+            cursor.StandardCursor = kind;
+        }
+
+        /// <summary>
+        /// Clears the active GLFW cursor from the window and destroys every cached GLFW cursor handle.
+        /// </summary>
+        public unsafe void Dispose()
+        {
+            if (_glfw is not { } glfw) return;
+
+            if (_window != 0)
+            {
+                glfw.SetCursor((WindowHandle*)_window, null);
+                _window = 0;
+            }
+
+            foreach (nint handle in _custom.Values)
+            {
+                if (handle != 0) glfw.DestroyCursor((GlfwCursor*)handle);
+            }
+
+            foreach (nint handle in _standards.Values)
+            {
+                if (handle != 0) glfw.DestroyCursor((GlfwCursor*)handle);
+            }
+
+            _custom.Clear();
+            _standards.Clear();
+            _shown = null;
+            _standard = StandardCursor.Default;
+            _active = 0;
+            _activeSet = false;
+        }
+
+        /// <summary>
+        /// Applies <paramref name="handle"/> (0 for the system default arrow) to <paramref name="rawWindow"/> when it differs from the active one.
+        /// </summary>
+        unsafe void SetGlfw(nint rawWindow, nint handle)
+        {
+            if (_activeSet && _window == rawWindow && _active == handle) return;
+
+            var glfw = _glfw ??= Glfw.GetApi();
+            glfw.SetCursor((WindowHandle*)rawWindow, (GlfwCursor*)handle);
+            _window = rawWindow;
+            _active = handle;
+            _activeSet = true;
+        }
+
+        /// <summary>
+        /// Returns the cached custom GLFW cursor handle for <paramref name="name"/>, creating it once from <see cref="PointerView.PointerImage"/>.
+        /// </summary>
+        unsafe nint CustomHandle(PlayerInterface player, string name)
+        {
+            if (_custom.TryGetValue(name, out nint cached)) return cached;
+
+            if (player.PointerPanel.PointerImage(name) is not { } pointer) return 0;
+
+            var glfw = _glfw ??= Glfw.GetApi();
+            nint created;
+            fixed (byte* pixels = pointer.Image.Pixels)
+            {
+                var image = new GlfwImage { Width = pointer.Image.Width, Height = pointer.Image.Height, Pixels = pixels };
+                created = (nint)glfw.CreateCursor(&image, pointer.HotX, pointer.HotY);
+            }
+
+            if (created != 0) _custom[name] = created;
+            return created;
+        }
+
+        /// <summary>
+        /// Returns the cached standard GLFW cursor handle for <paramref name="kind"/> (0 for <see cref="StandardCursor.Default"/>).
+        /// </summary>
+        unsafe nint StandardHandle(StandardCursor kind)
+        {
+            if (kind == StandardCursor.Default) return 0;
+            if (_standards.TryGetValue(kind, out nint cached)) return cached;
+
+            var shape = StandardShape(kind);
+            if (shape is null) return 0;
+
+            var glfw = _glfw ??= Glfw.GetApi();
+            nint created = (nint)glfw.CreateStandardCursor(shape.Value);
+            if (created != 0) _standards[kind] = created;
+            return created;
+        }
+
+        /// <summary>
+        /// Maps Silk.NET's <see cref="StandardCursor"/> to GLFW's <see cref="CursorShape"/>, or null for the default arrow.
+        /// </summary>
+        static CursorShape? StandardShape(StandardCursor kind) => kind switch
+        {
+            StandardCursor.Arrow => CursorShape.Arrow,
+            StandardCursor.IBeam => CursorShape.IBeam,
+            StandardCursor.Crosshair => CursorShape.Crosshair,
+            StandardCursor.Hand => CursorShape.Hand,
+            StandardCursor.HResize => CursorShape.HResize,
+            StandardCursor.VResize => CursorShape.VResize,
+            StandardCursor.ResizeAll => CursorShape.AllResize,
+            StandardCursor.NeswResize => CursorShape.NeswResize,
+            StandardCursor.NwseResize => CursorShape.NwseResize,
+            StandardCursor.NotAllowed => CursorShape.NotAllowed,
+            _ => null,
+        };
+
+        /// <summary>
+        /// Non-GLFW fallback through Silk.NET's <see cref="ICursor"/>: switches to Standard before Custom so Silk.NET destroys the previous cursor.
+        /// </summary>
+        void ShowFallback(ICursor cursor, PlayerInterface player, string name)
+        {
             if (player.PointerPanel.PointerImage(name) is not { } pointer)
             {
                 cursor.Type = CursorType.Standard;
@@ -119,27 +288,11 @@ static class FrameGenerationSetup
                 return;
             }
 
-            // Silk.NET's GLFW cursor makes a new cursor on every hot spot or image change of a custom cursor and never destroys the one before
-            // (GlfwCursor.UpdateCustomCursor, 2.23.0); only leaving the Custom type destroys it. Each one holds GDI bitmaps, so pointer changes ran
-            // the process out of GDI handles and cursor creation failed (#652). As a system cursor the changes make none; Custom then makes one.
             cursor.Type = CursorType.Standard;
             cursor.HotspotX = pointer.HotX;
             cursor.HotspotY = pointer.HotY;
             cursor.Image = new Silk.NET.Core.RawImage(pointer.Image.Width, pointer.Image.Height, pointer.Image.Pixels);
             cursor.Type = CursorType.Custom;
-        }
-
-        /// <summary>
-        /// Back to a system cursor (Hardware mouse, or frame generation off): the arrow, or the enhanced Hardware mouse's hand.
-        /// </summary>
-        public void Standard(ICursor cursor, StandardCursor kind = StandardCursor.Default)
-        {
-            if (_shown is null && kind == _standard) return;
-
-            _shown = null;
-            _standard = kind;
-            cursor.Type = CursorType.Standard;
-            cursor.StandardCursor = kind;
         }
     }
 }

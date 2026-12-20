@@ -29,6 +29,11 @@ sealed class PointerView(PlayerInterface player)
     internal bool PointerOverButton;
 
     /// <summary>
+    /// Whether the camera is actively rotating under a locked mouse orbit: pauses hover repicking and cursor icon changes until rotation ends.
+    /// </summary>
+    internal bool Orbiting;
+
+    /// <summary>
     /// The pointer, the character it is over and the building (when no character), chosen again when the mouse or a modifier changed, every
     /// <see cref="CameraRepickSeconds"/> of real time while the camera moves, and every <see cref="RepickSeconds"/> while only the world moves (a
     /// pick walks every character, item and building near the ray: up to 1.7 ms on a large base).
@@ -170,6 +175,7 @@ sealed class PointerView(PlayerInterface player)
         if (player.UiVisible && PointerOverUi || player.UiCapturesPointer || player.ContextMenuWindow.ContextMenuOpen || player.ModalOpen
             || player.Dragging || player.SettingsOpen || player.TitleOpen)
             return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, "arrow", null, null);
+        if (Orbiting) return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, _pointer.Name, null, null);
         if (player.Build.BuildPointer() is { } building) return (-1, player.Mouse, player.CtrlHeld, player.AltHeld, building, null, null);
 
         var snapshot = player.Session.CurrentSnapshot;
