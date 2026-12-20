@@ -2483,7 +2483,10 @@ internal sealed class CharacterContent : IDisposable
 
         // Shirt colour for vest colour masks: the first dyed vest's colour, as its meshes would be (the shader has one; the original's vest
         // colour source is Unknown).
-        var colour = c.BodyLayers.Take(3).Where(l => !ItemColours.HasDontColorise(l.Record)).Select(l => l.Colour).FirstOrDefault(x => x is not null);
+        var colour = c.BodyLayers.Take(3)
+            .Where(l => l.ForceDye || !ItemColours.HasDontColorise(l.Record))
+            .Select(l => l.Colour)
+            .FirstOrDefault(x => x is not null);
         var allColour = c.BodyLayers.Take(3).Select(l => l.Colour).FirstOrDefault(x => x is not null);
         var m = new PartMaterial
         {
@@ -2524,7 +2527,7 @@ internal sealed class CharacterContent : IDisposable
             m.Tex[CharacterShaders.SlotVest + 3 * i + 2] = Texture(layer.ColourMap, true);
             m.VestCount = i + 1;
             m.VestColoured[i] = layer.ColourMap is not null && layer.Colour is not null;
-            m.VestExempt[i] = ItemColours.HasDontColorise(layer.Record);
+            m.VestExempt[i] = !layer.ForceDye && ItemColours.HasDontColorise(layer.Record);
             m.Sheen[i] = ClothSheen(layer.Record);
         }
         m.Swizzled = true;
@@ -2739,7 +2742,7 @@ internal sealed class CharacterContent : IDisposable
             // Paint factors (the colours' alpha): the item's record, not the material; 0 when unset (docs/characters.md "Clothing colours").
             m.Tex[CharacterShaders.SlotColourMap] = Texture(Tex(spec, "color map"), false);
             m.Dyed = true;
-            m.DyeExempt = ItemColours.HasDontColorise(item);
+            m.DyeExempt = part.DyeEnabled != true && ItemColours.HasDontColorise(item);
             m.Colour1 = new Vector4(CharacterAppearance.Rgb(dye!.GetInt("color 1")), item.GetFloat("paint factor 1"));
             m.Colour2 = new Vector4(CharacterAppearance.Rgb(dye.GetInt("color 2")), item.GetFloat("paint factor 2"));
         }

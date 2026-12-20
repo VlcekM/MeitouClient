@@ -258,6 +258,7 @@ sealed class MachineViewCache
         Ref(item.CrafterPlayers);
         Ref(item.Tags);
         Ref(item.ColourId);
+        Number(item.DyeEnabled switch { true => 1, false => 2, null => 0 });
         Number(item.X);
         Number(item.Y);
         Number(item.Width);

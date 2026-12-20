@@ -9482,11 +9482,14 @@ msgstr "거래 여는 중..."
 msgid "Hide"
 msgstr "숨기기"
 
+msgid "Per item"
+msgstr "아이템별"
+
 msgid "Dye all colourable player gear"
 msgstr "플레이어 세력의 염색 가능한 장비 모두 염색"
 
-msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "플레이어 세력의 방어구와 배낭 중 머티리얼에 컬러 맵이 있는 장비는 레코드에 dont colorise가 설정되어 있어도 세력 및 캐릭터 색상을 적용합니다(사무라이 갑옷, 장갑 누더기, 카고 바지, 일반 배낭 등). 끄면 dont colorise가 표시된 아이템은 원작처럼 염색되지 않습니다."
+msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
+msgstr "끄면 기본 염색 규칙을 따릅니다. 아이템별로 설정하면 색상 맵이 있는 다른 플레이어 장비도 개별적으로 염색할 수 있습니다. 켜면 해당 장비도 기본으로 염색됩니다. 눈 아래 물방울로 변경하면 장비를 보는 모든 사람에게 적용됩니다."
 
 msgid "Removed {1} from the market."
 msgstr "{1}을(를) 시장에서 내렸습니다."

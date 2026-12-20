@@ -248,7 +248,7 @@ sealed class ModWindowSlots(PlayerInterface player)
         var area = new UiRect(b.X + (b.Width - size.X) / 2, b.Y + (b.Height - size.Y) / 2, size.X, size.Y);
         var tip = TooltipRuntime.ItemTip.Of(item) with { Owner = window, Index = item.Index };
         player.ItemCells.AddItemCell(controls, $"{name}-item", area, item.Record, item.Material, item.Name, item.Quantity, tip, ItemProperty,
-            slot.Number, b.Intersect(slot.Clip), charge: item.Charge, colour: item.Colour, rotated: item.Rotated);
+            slot.Number, b.Intersect(slot.Clip), charge: item.Charge, colour: item.Colour, rotated: item.Rotated, dyeEnabled: item.DyeEnabled);
     }
 
     /// <summary>

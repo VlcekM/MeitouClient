@@ -9488,11 +9488,14 @@ msgstr "Открытие обмена..."
 msgid "Hide"
 msgstr "Скрыть"
 
+msgid "Per item"
+msgstr "Для каждого предмета"
+
 msgid "Dye all colourable player gear"
 msgstr "Окрашивать всё окрашиваемое снаряжение игрока"
 
-msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "Броня и рюкзаки фракции игрока, у материала которых есть карта цветов, принимают окраску фракции и персонажа даже при включённом флаге dont colorise, например Доспехи самурая, Бронированные лохмотья, Штаны-карго и обычные рюкзаки. При выключении предметы с dont colorise остаются неокрашенными, как в оригинальной игре."
+msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
+msgstr "Выкл. — обычные правила окраски. Для каждого предмета — можно красить и другое снаряжение игрока с картой цвета. Вкл. — оно окрашивается по умолчанию. Выбор с помощью капли под глазом виден всем, кто видит предмет."
 
 msgid "Removed {1} from the market."
 msgstr "Объявление о продаже {1} снято с рынка."

@@ -227,6 +227,7 @@ public sealed partial class World
             or Items.CloseContainer or Locks.BuyBuilding or Construction.UpgradeSite or Construction.DowngradeSite or Construction.SetBuildingPublic
             or Construction.SetSitePublicUse or Construction.SetSiteAccessTier or Production.SetStoragePriority or Production.SetStorageShopStock
             or InspectCommand or InspectBuildingCommand or ShowInventoryCommand or Items.HeldCommand or Items.QuickMoveItem or Items.ReadMapItem
+            or Items.SetItemDye
             or Items.SetSlotHidden
             or Items.ArrangeInventory or Items.RotateItem or Items.ShowContainers
             or Carrying.TakeLootItem or Carrying.PutLootItem or Carrying.OfferPickUpCommand or Carrying.AcceptPickUpOfferCommand

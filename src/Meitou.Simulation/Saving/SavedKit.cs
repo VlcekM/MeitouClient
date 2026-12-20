@@ -196,6 +196,7 @@ public static class SavedKit
         item.Tags = s.ModTag;
 
         // "" keeps the record's colour the factory gave: saves from before Meitou kept colours wrote "" for every item.
+        item.DyeEnabled = s.DyeEnabled;
         if (s.ColourId.Length > 0) item.ColourId = s.ColourId;
 
         item.Charges = s.Charges;
@@ -304,6 +305,7 @@ public static class SavedKit
             Uniform = i.Uniform,
             ModTag = i.Tags,
             ColourId = i.ColourId,
+            DyeEnabled = i.DyeEnabled,
             Section = section,
             X = i.X,
             Y = i.Y,
@@ -547,11 +549,12 @@ public static class SavedKit
                 loadout.Clothing.Add(new LoadoutItem(record)
                 {
                     Quality = (int)s.Quality, Material = Find(s.MaterialId), Colour = ColourOf(db, s.ColourId),
+                    DyeEnabled = s.DyeEnabled,
                     Section = ModSlots.Of(s.Section) is not null ? s.Section : null,
                 });
             }
             else if (s.Section == "backpack_attach")
-                loadout.Backpack = new LoadoutItem(record) { Quality = (int)s.Quality, Colour = ColourOf(db, s.ColourId) };
+                loadout.Backpack = new LoadoutItem(record) { Quality = (int)s.Quality, Colour = ColourOf(db, s.ColourId), DyeEnabled = s.DyeEnabled };
             else if ((s.Section == "belt" || ModSlots.Of(s.Section) is not null) && record.Type == FcsRecordType.Item)
                 loadout.Carried.Add(new LoadoutItem(record) { Colour = ColourOf(db, s.ColourId) });
             else if (s.Section is "hip" or "back" && record.Type is FcsRecordType.Weapon or FcsRecordType.Crossbow)

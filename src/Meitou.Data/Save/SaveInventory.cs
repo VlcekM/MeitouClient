@@ -61,6 +61,11 @@ public sealed class SaveItem
     public string ColourId { get; init; } = "";
 
     /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
+
+    /// <summary>
     /// The <c>section</c> key: the inventory section the item lies in (default <c>main</c>).
     /// </summary>
     public string Section { get; init; } = "main";
@@ -288,6 +293,7 @@ public static class SaveInventory
         CrafterClan = r.Strings.GetValueOrDefault(SaveItem.CrafterClanKey, ""),
         CrafterPlayers = r.Strings.GetValueOrDefault(SaveItem.CrafterPlayersKey, ""),
         Uniform = r.Strings.GetValueOrDefault("uniform", ""),
+        DyeEnabled = r.Bools.TryGetValue("meitou dye", out bool dye) ? dye : null,
         ColourId = r.Strings.GetValueOrDefault("color sid", ""),
         Section = r.Strings.GetValueOrDefault("section", "main"),
         X = r.Ints.GetValueOrDefault("inventory x"),
@@ -427,6 +433,8 @@ public static class SaveInventory
         r.Strings["company sid"] = item.CompanyId;
         r.Strings["uniform"] = item.Uniform;
         r.Strings["color sid"] = item.ColourId;
+        if (item.DyeEnabled is bool dye) r.Bools["meitou dye"] = dye;
+        else r.Bools.Remove("meitou dye");
         if (item.Crafter.Length > 0) r.Strings["crafter"] = item.Crafter;   // written only when not empty, as the original
         WriteMeitouString(r, SaveItem.CrafterClanKey, item.CrafterClan);
         WriteMeitouString(r, SaveItem.CrafterPlayersKey, item.CrafterPlayers);

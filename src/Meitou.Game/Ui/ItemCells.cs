@@ -43,12 +43,12 @@ sealed class ItemCells(PlayerInterface player)
     /// </summary>
     internal void AddItemCell(List<UiControl> controls, string name, UiRect area, string record, string material, string itemName, int quantity,
         TooltipRuntime.ItemTip? tip, string property, int index, UiRect? clip, bool pickable = true, float? charge = null, string colour = "",
-        bool rotated = false, bool tipAtPointer = false, string tags = "", bool playerFaction = false)
+        bool rotated = false, bool tipAtPointer = false, string tags = "", bool playerFaction = false, bool? dyeEnabled = null)
     {
         player.TooltipRuntime.ItemTips[name] = tip ?? TooltipRuntime.ItemTip.NameOnly(record, material, itemName, quantity) with { Tags = tags };
         string count = quantity > 1 ? quantity.ToString(CultureInfo.InvariantCulture) : "";
         Dictionary<string, string>? image = null;
-        if (ItemIcons?.Choose(record, material, colour, playerFaction) is { } choice && player.UiTextures is { } textures)
+        if (ItemIcons?.Choose(record, material, colour, playerFaction, dyeEnabled) is { } choice && player.UiTextures is { } textures)
         {
             if (choice is { Source: ItemIconSource.File, File: { } file } && textures.IconReady(file))
                 image = new() { ["ImageTexture"] = UiPainter.IconTexture(file) };

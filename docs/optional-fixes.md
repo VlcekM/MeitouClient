@@ -273,11 +273,11 @@ original's behaviour), or is to get one.
   `Small / Medium / Large Backpack` and 13 helmets on `helmets_masks_HI.dds`). Because `dont colorise` suppresses dye display, 34 base `CHARACTER`
   records carrying a faction or character colour scheme (such as `Holy Priest`, `Ninja Guard`, `Samurai`, `Elite Hunter`, `The Vault Warden`) and
   player-crafted copies wearing a faction dye show those pieces undyed.
-- **Tweak** (Advanced optional setting "Dye all colourable player gear", `UserConfig.DyeAllPlayerGear`, `ItemColours.ColouriseAll`, off by default):
-  bypasses `dont colorise` for player faction characters and their inventory icons in `ItemColours.IsExempt`, `ItemIcons.ColourOf`,
-  `CharacterRenderer` and `FactionDyePreviewHost`, so player faction `ARMOUR` and `CONTAINER` items whose material has a `color map` display their
-  assigned dye live (both singleplayer and multiplayer, on Vulkan and Metal), while NPC factions stay untouched. Off honours `dont colorise` as in
-  the original. A config file from before 0.28.1 whose `fixColouriseAll` (the switch's earlier name, on by default) is on
+- **Observed** in Meitou (Advanced, "Dye all colourable player gear"). Off respects `dont colorise`. Per item lets player factions opt in
+  on individual pieces with a colour map. On shows dye on all such player gear by default. Normally dyeable gear starts enabled in all modes.
+  The drop below the inventory eye toggles dye on that item. Its explicit choice (`meitou dye`) travels with it and overrides client defaults
+  for everyone who sees it, including when PvP reveals hidden gear. The eye still controls whether the gear itself is visible.
+  A config file from before 0.28.1 whose `fixColouriseAll` (the switch's earlier name, on by default) is on
   has the setting turned on when it is read (`UserConfig.MigrateDyeAllGear`, layout 9; #2690).
 
 ## Shots through a closed gate (#2949)

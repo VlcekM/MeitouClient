@@ -283,6 +283,7 @@ sealed class CharacterAssembly(PopulationData data)
         pair.CrafterPlayers = old.CrafterPlayers;
         pair.Uniform = old.Uniform;
         pair.ColourId = old.ColourId;
+        pair.DyeEnabled = old.DyeEnabled;
         inv.Items.Remove(old);
     }
 

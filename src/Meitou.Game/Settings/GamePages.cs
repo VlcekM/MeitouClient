@@ -1583,11 +1583,28 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(BuildMoveLimitRow());
         AddHideHatsRows(result);
         result.Add(new("Dye all colourable player gear",
-            "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has "
-            + "dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay "
-            + "undyed as in the game.",
-            Toggle: new("Dye all colourable player gear", () => menu.Config.DyeAllPlayerGear,
-                v => menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = v, OnOff: true)));
+            "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. "
+            + "On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item.",
+            Choice: new(() => ["Off", "Per item", "On"], DyeMode, SetDyeMode)));
+    }
+
+    /// <summary>
+    /// Existing enabled configurations retain automatic dye on player gear.
+    /// </summary>
+    int DyeMode()
+    {
+        if (menu.Config.DyeAllPlayerGear) return 2;
+
+        return menu.Config.DyeGearPerItem ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Changes the default for extra player gear without altering saved item choices.
+    /// </summary>
+    void SetDyeMode(int mode)
+    {
+        menu.Config.DyeGearPerItem = Data.Gameplay.ItemColours.PerItem = mode == 1;
+        menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = mode == 2;
     }
 
     /// <summary>
@@ -1679,7 +1696,7 @@ sealed class GamePages(SettingsMenu menu)
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);
-        menu.Config.DyeAllPlayerGear = Data.Gameplay.ItemColours.ColouriseAll = false;
+        SetDyeMode(0);
     }
 
     /// <summary>

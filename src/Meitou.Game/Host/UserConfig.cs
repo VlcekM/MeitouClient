@@ -1323,6 +1323,11 @@ sealed class UserConfig
     /// docs/optional-fixes.md).
     /// </summary>
     public bool DyeAllPlayerGear { get; set; }
+
+    /// <summary>
+    /// Allow extra player gear to be dyed individually, starting undyed.
+    /// </summary>
+    public bool DyeGearPerItem { get; set; }
     /// <summary>
     /// The second and third speed buttons' (and keys') game speeds (Advanced settings; the game's 2 and 5 by default; <see
     /// cref="Meitou.Simulation.Session.SimulationClock.SetFastSpeeds"/>).

@@ -76,6 +76,8 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (TradeWindows.IsLootScreen(e.Screen) && e.Widget == "ArrangeButton") ArrangeAction(e.Screen);
         else if (e.Screen == "trader" && e.Widget == "ArrangeButton")
             player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
+        else if (InventoryWindows.ScreenKind(e.Screen) == "inventory" && e.Action.StartsWith(InventoryLayout.DyeAction, StringComparison.Ordinal))
+            ToggleItemDye(e);
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "limbs"
             && e.Action.StartsWith(InventoryLayout.SlotToggleActionPrefix, StringComparison.Ordinal))
         {
@@ -100,6 +102,20 @@ sealed class ScreenRouter(PlayerInterface player)
 
         bool bag = InventoryWindows.ScreenKind(screen) == "bag" || screen == "loot-bag";
         player.Say(new Simulation.Items.ArrangeInventory(owner.Id, bag) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Sends the requested dye state for the item shown in this inventory window.
+    /// </summary>
+    void ToggleItemDye(MyGuiEvent e)
+    {
+        if (player.InventoryWindows.WindowCharacter(e.Screen) is not { } owner || !player.IsViewers(owner)) return;
+
+        string section = e.Action[InventoryLayout.DyeAction.Length..];
+        var item = owner.ItemGrid?.Items.FirstOrDefault(i => i.Section == section);
+        if (item is null || player.InventoryLayout.DyeState(item) is not bool enabled) return;
+
+        player.Say(new Simulation.Items.SetItemDye(owner.Id, item.Index, section, item.Record, !enabled) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -574,7 +590,8 @@ sealed class ScreenRouter(PlayerInterface player)
                 with { Owner = Simulation.Items.ItemOwner.Of(lead.Id), Index = item.Index };
             var clip = slot.Bounds.Intersect(slot.Clip ?? slot.Bounds);
             player.ItemCells.AddItemCell(controls, name, area, item.Record, item.Material, item.Name, item.Quantity, tip, "InventoryItem",
-                item.Index, clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, playerFaction: lead.IsPlayer);
+                item.Index, clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, playerFaction: lead.IsPlayer,
+                dyeEnabled: item.DyeEnabled);
         }
 
         if (id is "inventory" or "limbs" && player.IsViewers(lead))

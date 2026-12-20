@@ -206,6 +206,11 @@ public sealed class ItemInstance
     /// wearer (<see cref="Meitou.Data.Gameplay.ItemColours"/>).
     /// </summary>
     public string ColourId { get; set; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; set; }
     /// <summary>
     /// The item function (the save's <c>item function</c>, <see cref="ItemInfo.Function"/> when made).
     /// </summary>
@@ -406,6 +411,7 @@ public sealed class ItemInstance
         Uniform = Uniform,
         Tags = Tags,
         ColourId = ColourId,
+        DyeEnabled = DyeEnabled,
         ItemFunction = ItemFunction,
         Quality = Quality,
         Charges = quantity < Quantity && MaxCharges > 1 ? MaxCharges : Charges,

@@ -365,6 +365,11 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// The COLOR_DATA it is dyed with (<see cref="Items.ItemInstance.ColourId"/>; "" none), which also picks its icon.
     /// </summary>
     public string Colour { get; init; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
     /// <summary>
     /// How full the item is (0 to 1, <see cref="Items.ItemInstance.ChargeFraction"/>); null: no charge bar.
     /// </summary>
@@ -448,6 +453,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Material = item.MaterialId,
             Rotated = item.Rotated,
             Colour = item.ColourId,
+            DyeEnabled = item.DyeEnabled,
             Charge = item.ChargeFraction,
             Company = item.CompanyId,
             Crafter = item.Crafter,

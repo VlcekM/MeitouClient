@@ -302,12 +302,14 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
                 {
                     cloth.Section = c.Section ?? SectionOf(c.Record);
                     cloth.MaterialId = c.Material?.StringId ?? "";
+                    cloth.DyeEnabled = c.DyeEnabled;
                     if (c.Colour is { } colour) cloth.ColourId = colour.StringId;
                     inventory.Items.Add(cloth);
                 }
             if (loadout.Backpack is { } b && Create(b.Record.StringId, 1, b.Quality) is { } pack)
             {
                 pack.Section = "backpack_attach";
+                pack.DyeEnabled = b.DyeEnabled;
                 if (b.Colour is { } colour) pack.ColourId = colour.StringId;
                 inventory.Items.Add(pack);
             }

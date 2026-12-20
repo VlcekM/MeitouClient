@@ -833,7 +833,8 @@ sealed class ProductionWindows(PlayerInterface player)
                 new(area.X + item.X * area.Width / grid.Width, area.Y + item.Y * area.Height / grid.Height, item.Width * area.Width / grid.Width,
                     item.Height * area.Height / grid.Height),
                 item.Record, item.Material, item.Name, item.Quantity, MachineTip(item, m.Site), "MachineItem", 1000 + item.Index,
-                slot.Bounds.Intersect(slot.Clip ?? slot.Bounds), charge: item.Charge, colour: item.Colour, rotated: item.Rotated);
+                slot.Bounds.Intersect(slot.Clip ?? slot.Bounds), charge: item.Charge, colour: item.Colour, rotated: item.Rotated,
+                dyeEnabled: item.DyeEnabled);
         }
     }
 
@@ -933,7 +934,7 @@ sealed class ProductionWindows(PlayerInterface player)
                     new(g.Bounds.X + item.X * player.InventoryCell, g.Bounds.Y + item.Y * player.InventoryCellHeight, item.Width * player.InventoryCell,
                         item.Height * player.InventoryCellHeight),
                     item.Record, item.Material, item.Name, item.Quantity, MachineTip(item, m.Site), "MachineItem", 1000 + item.Index,
-                    g.Clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated);
+                    g.Clip, charge: item.Charge, colour: item.Colour, rotated: item.Rotated, dyeEnabled: item.DyeEnabled);
             }
         }
     }
@@ -964,7 +965,7 @@ sealed class ProductionWindows(PlayerInterface player)
             var area = new UiRect(ob.X, ob.Y, made.Width * cell, made.Height * player.InventoryCellHeight);
             var tip = TooltipRuntime.ItemTip.Of(made);
             player.ItemCells.AddItemCell(controls, "machine-out", area, made.Record, made.Material, made.Name, made.Quantity, tip, "MachineItem", 8,
-                clip, colour: made.Colour);
+                clip, colour: made.Colour, dyeEnabled: made.DyeEnabled);
             return;
         }
 

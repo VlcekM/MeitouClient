@@ -133,6 +133,11 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// The COLOR_DATA it is dyed with (<see cref="Items.ItemInstance.ColourId"/>), which picks its icon.
     /// </summary>
     public string Colour { get; init; } = "";
+
+    /// <summary>
+    /// Explicit faction dye choice for this item. Null follows the equipment dye setting.
+    /// </summary>
+    public bool? DyeEnabled { get; init; }
     /// <summary>
     /// How full the item is (0 to 1); null: no charge bar.
     /// </summary>
@@ -2643,6 +2648,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 Material = item.MaterialId,
                 Rotated = item.Rotated,
                 Colour = item.ColourId,
+                DyeEnabled = item.DyeEnabled,
                 Charge = item.ChargeFraction,
                 Value = value,
                 SellValue = sellValue,

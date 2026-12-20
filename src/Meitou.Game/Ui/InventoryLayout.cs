@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -310,7 +311,7 @@ sealed class InventoryLayout(PlayerInterface player)
     /// <summary>
     /// Control name prefixes and property keys for per-character equipment slot visibility toggles.
     /// </summary>
-    internal const string SlotTogglePrefix = "slot-vis-", SlotVeilPrefix = "slot-hidden-veil-",
+    internal const string DyeAction = "slot-dye:", SlotTogglePrefix = "slot-vis-", SlotVeilPrefix = "slot-hidden-veil-",
         SlotToggleActionPrefix = "slot-vis:", SlotHiddenProp = "SlotHidden";
 
     /// <summary>
@@ -323,7 +324,6 @@ sealed class InventoryLayout(PlayerInterface player)
     {
         float scale = player.UiScale;
         float pad = MathF.Round(2f * scale);
-        var rules = player.Session.CurrentSnapshot.Rules;
         int count = controls.Count;
 
         for (int i = 0; i < count; i++)
@@ -334,22 +334,7 @@ sealed class InventoryLayout(PlayerInterface player)
             if (slot.Bounds.Width < 12f || slot.Bounds.Height < 12f) continue;
 
             bool hidden = lead.HiddenSlots.Contains(slot.Name);
-            var clip = slot.Clip is { } c ? slot.Bounds.Intersect(c) : slot.Bounds;
-
-            if (hidden)
-            {
-                controls.Add(new UiControl(
-                    SlotVeilPrefix + slot.Name,
-                    "Widget",
-                    slot.Bounds,
-                    "",
-                    "",
-                    "",
-                    false,
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["NeedMouse"] = "false" },
-                    new Vector4(0.05f, 0.04f, 0.04f, 0.48f),
-                    Clip: clip));
-            }
+            if (hidden) AddSlotVeil(controls, slot);
 
             float size = MathF.Round(MathF.Min(Math.Clamp(16f * scale, 14f, 22f), MathF.Min(slot.Bounds.Width, slot.Bounds.Height) * 0.55f));
             var btnRect = new UiRect(
@@ -357,44 +342,108 @@ sealed class InventoryLayout(PlayerInterface player)
                 MathF.Round(slot.Bounds.Y + pad),
                 size,
                 size);
-            string tip = hidden ? Loc.Tr("Show slot") : Loc.Tr("Hide slot");
-
-            var props = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["NeedMouse"] = "true",
-                ["StateSelected"] = hidden ? "true" : "false",
-                [SlotHiddenProp] = hidden ? "true" : "false",
-                ["TextAlign"] = "Center",
-            };
-
-            if (rules.LocalHiddenSlots || rules.PvpHiddenSlots)
-            {
-                props[UiTooltips.Type] = "1";
-                props[UiTooltips.Size] = "2";
-                props[UiTooltips.KeyPrefix + "0"] = tip;
-                string warning = rules.PvpHiddenSlots
-                    ? Loc.Tr("Hostile clans see this gear. In PvP zones all other clans see it.")
-                    : Loc.Tr("Only applies to your own view; other players still see it.");
-                props[UiTooltips.KeyPrefix + "1"] = "#777777" + warning;
-            }
-            else
-            {
-                props[UiTooltips.Type] = "0";
-                props[UiTooltips.Text] = tip;
-            }
-
-            controls.Add(new UiControl(
-                SlotTogglePrefix + slot.Name,
-                "Button",
-                btnRect,
-                hidden ? "X" : "o",
-                SlotToggleActionPrefix + slot.Name,
-                "Kenshi_Button1Skin",
-                true,
-                props,
-                default,
-                Clip: slot.Clip));
+            AddEyeToggle(controls, slot, btnRect, hidden);
+            AddDyeToggle(controls, lead, slot, btnRect, pad);
         }
+    }
+
+    /// <summary>
+    /// Dims the slot below both controls when its gear is hidden.
+    /// </summary>
+    static void AddSlotVeil(List<UiControl> controls, UiControl slot)
+    {
+        var clip = slot.Clip is { } c ? slot.Bounds.Intersect(c) : slot.Bounds;
+        controls.Add(new UiControl(
+            SlotVeilPrefix + slot.Name,
+            "Widget",
+            slot.Bounds,
+            "",
+            "",
+            "",
+            false,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["NeedMouse"] = "false" },
+            new Vector4(0.05f, 0.04f, 0.04f, 0.48f),
+            Clip: clip));
+    }
+
+    /// <summary>
+    /// Adds the visibility toggle with the current server visibility rules.
+    /// </summary>
+    void AddEyeToggle(List<UiControl> controls, UiControl slot, UiRect btnRect, bool hidden)
+    {
+        var rules = player.Session.CurrentSnapshot.Rules;
+        string tip = hidden ? Loc.Tr("Show slot") : Loc.Tr("Hide slot");
+
+        var props = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NeedMouse"] = "true",
+            ["StateSelected"] = hidden ? "true" : "false",
+            [SlotHiddenProp] = hidden ? "true" : "false",
+            ["TextAlign"] = "Center",
+        };
+
+        if (rules.LocalHiddenSlots || rules.PvpHiddenSlots)
+        {
+            props[UiTooltips.Type] = "1";
+            props[UiTooltips.Size] = "2";
+            props[UiTooltips.KeyPrefix + "0"] = tip;
+            string warning = rules.PvpHiddenSlots
+                ? Loc.Tr("Hostile clans see this gear. In PvP zones all other clans see it.")
+                : Loc.Tr("Only applies to your own view; other players still see it.");
+            props[UiTooltips.KeyPrefix + "1"] = "#777777" + warning;
+        }
+        else
+        {
+            props[UiTooltips.Type] = "0";
+            props[UiTooltips.Text] = tip;
+        }
+
+        controls.Add(new UiControl(
+            SlotTogglePrefix + slot.Name,
+            "Button",
+            btnRect,
+            hidden ? "X" : "o",
+            SlotToggleActionPrefix + slot.Name,
+            "Kenshi_Button1Skin",
+            true,
+            props,
+            default,
+            Clip: slot.Clip));
+    }
+
+    /// <summary>
+    /// Returns the current dye choice for a worn item with a mask and a visible control.
+    /// </summary>
+    internal bool? DyeState(InventoryItemView item)
+    {
+        if (player.GameDb?.Invoke() is not { } db || db.Find(item.Record) is not { } record) return null;
+        if (!ItemColours.CanDye(db, record, item.Material)) return null;
+        if (item.DyeEnabled.HasValue) return item.DyeEnabled;
+        if (!ItemColours.IsExempt(record, playerFaction: true)) return true;
+
+        return ItemColours.PerItem ? false : null;
+    }
+
+    /// <summary>
+    /// Places the item dye button immediately below the slot eye. Its tooltip never inherits the visibility warning.
+    /// </summary>
+    void AddDyeToggle(List<UiControl> controls, CharacterSnapshot lead, UiControl slot, UiRect eye, float pad)
+    {
+        var item = lead.ItemGrid?.Items.FirstOrDefault(i => i.Section == slot.Name);
+        if (item is null || DyeState(item) is not bool enabled) return;
+
+        var bounds = eye with { Y = eye.Y + eye.Height + pad };
+        var props = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["NeedMouse"] = "true",
+            [SlotHiddenProp] = enabled ? "false" : "true",
+            ["TextAlign"] = "Center",
+            [UiTooltips.Type] = "0",
+            [UiTooltips.Text] = Loc.Tr("Faction colour"),
+        };
+
+        controls.Add(new UiControl(SlotTogglePrefix + "dye-" + slot.Name, "Button", bounds, enabled ? "+" : "-",
+            DyeAction + slot.Name, "Kenshi_Button1Skin", true, props, default, Clip: slot.Clip));
     }
 
     /// <summary>

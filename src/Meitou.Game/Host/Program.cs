@@ -112,6 +112,7 @@ static class Program
         Data.World.HeightmapRepair.Configure(install, config.FixGround);
         Rendering.Characters.ArmourClipFix.Enabled = config.FixArmourClipping;
         Data.Gameplay.ItemColours.ColouriseAll = config.DyeAllPlayerGear;
+        Data.Gameplay.ItemColours.PerItem = config.DyeGearPerItem;
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);

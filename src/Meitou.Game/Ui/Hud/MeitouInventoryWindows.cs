@@ -464,6 +464,12 @@ internal sealed class MeitouInventoryWindows
         float rad = MathF.Max(2f, MathF.Round(2.5f * s));
         canvas.Renderer.Rect(r, bg, rad, rim, 1f);
 
+        if (c.Action.StartsWith(InventoryLayout.DyeAction, StringComparison.Ordinal))
+        {
+            DrawDyeDrop(canvas, r, hidden);
+            return;
+        }
+
         int stroke = Math.Max(1, (int)MathF.Round(1.1f * s));
         int eyeW = SnapParity(rw * 0.62f, rw, 6);
         int eyeH = SnapParity(rh * 0.38f, rh, 4);
@@ -489,6 +495,26 @@ internal sealed class MeitouInventoryWindows
             var slashCol = hovered ? canvas.Tokens.PaperLight : UiTokens.Hex(0xe07050);
             canvas.Renderer.Line(new Vector2(cx - dx, cy + dy), new Vector2(cx + dx, cy - dy), MathF.Max(1.4f, MathF.Round(1.5f * s)), slashCol);
         }
+    }
+
+    /// <summary>
+    /// A pointed drop of dye, crossed out when the item is undyed.
+    /// </summary>
+    static void DrawDyeDrop(KitCanvas canvas, UiRect r, bool disabled)
+    {
+        var ink = disabled ? canvas.Tokens.Main : UiTokens.Hex(0xe5ae61);
+        float x = r.X + r.Width * 0.5f;
+        float y = r.Y + r.Height * 0.57f;
+        float radius = r.Width * 0.23f;
+        canvas.Renderer.Rect(new UiRect(x - radius, y - radius, 2 * radius, 2 * radius), ink, radius);
+        for (int i = 0; i < radius * 1.6f; i++)
+        {
+            float half = 0.5f + i * 0.5f;
+            canvas.Renderer.Rect(new UiRect(x - half, y - radius * 1.8f + i, 2 * half, 1), ink);
+        }
+
+        if (disabled)
+            canvas.Renderer.Line(new(x - radius, y + radius), new(x + radius, y - 1.5f * radius), 2f, UiTokens.Hex(0xe07050));
     }
 
     /// <summary>

@@ -9485,11 +9485,14 @@ msgstr "Ouverture de l'échange..."
 msgid "Hide"
 msgstr "Masquer"
 
+msgid "Per item"
+msgstr "Par objet"
+
 msgid "Dye all colourable player gear"
 msgstr "Teindre tout l'équipement colorable du joueur"
 
-msgid "Player faction armour and backpacks whose material has a colour map take faction and character dyes even when their record has dont colorise set, such as Samurai Armour, Armoured Rags, Cargopants and standard backpacks. Off, items marked dont colorise stay undyed as in the game."
-msgstr "Les armures et sacs à dos de la faction du joueur dont le matériau possède une carte de couleur prennent les teintures de faction et de personnage même si leur entrée active dont colorise, comme l'armure de samouraï, les haillons blindés, les pantalons cargo et les sacs standard. Désactivé, les objets marqués dont colorise restent non teints comme dans le jeu."
+msgid "Off follows the normal dye rules. Per item lets you enable dye on extra player gear with a colour map. On dyes it by default. Use the drop under the eye to override the default for everyone who sees the item."
+msgstr "Désactivé applique les règles habituelles. Par objet permet de teindre d’autres équipements du joueur dotés d’une carte de couleurs. Activé les teint par défaut. La goutte sous l’œil change ce choix pour tous ceux qui voient l’objet."
 
 msgid "Removed {1} from the market."
 msgstr "{1} retirée du marché."

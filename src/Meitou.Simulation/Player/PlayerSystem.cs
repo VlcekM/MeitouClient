@@ -163,6 +163,27 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
+    /// Applies a choice only while the same gear is still worn by a member of the issuing faction.
+    /// </summary>
+    void ApplyItemDye(World world, PlayerSeat seat, SetItemDye dye)
+    {
+        if (data is null || !world.Characters.TryResolveNext(dye.Character, out int slot)) return;
+        if (world.Characters.Cold(slot) is not { IsPlayer: true, Animal: null, Inventory: { } inventory } target) return;
+        if (!seat.Faction.Includes(target) || !InventoryCommands.IsHideableSlot(dye.Section)) return;
+
+        // The inventory window counts bag contents in its indices.
+        var item = inventory.Shown().FirstOrDefault(entry => entry.Index == dye.Index).Item;
+        if (item is null || !inventory.Items.Contains(item)) return;
+        if (item.Section != dye.Section || item.Record != dye.Record || item.DyeEnabled == dye.Enabled) return;
+        if (data.Db.Find(item.Record) is not { } record || !Meitou.Data.Gameplay.ItemColours.CanDye(data.Db, record, item.MaterialId)) return;
+
+        item.DyeEnabled = dye.Enabled;
+        if (dye.Enabled && seat.Faction.FactionColour is { Length: > 0 } colour) item.ColourId = colour;
+
+        _assembly?.RefreshLook(target);
+    }
+
+    /// <summary>
     /// Re-dyes worn items of every non-animal member of <paramref name="faction"/> whose colour is empty or matches <paramref name="oldColour"/>,
     /// then refreshes each changed character's look.
     /// </summary>
@@ -419,6 +440,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 {
                     world.Post(seat.Faction, "Cannot arrange inventory: the items do not fit.");
                 }
+                break;
+            case SetItemDye dye:
+                ApplyItemDye(world, seat, dye);
                 break;
             case Items.SetSlotHidden toggle:
                 if (table.TryResolveNext(toggle.Character, out int targetSlot)

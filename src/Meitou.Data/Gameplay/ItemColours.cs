@@ -29,6 +29,19 @@ public static class ItemColours
     public static bool ColouriseAll { get; set; }
 
     /// <summary>
+    /// Expose the extra equipment dye buttons while leaving their default off.
+    /// </summary>
+    public static bool PerItem { get; set; }
+
+    /// <summary>
+    /// Equipment with a dye mask, including shirts whose colour map is on the vest layer.
+    /// </summary>
+    public static bool CanDye(GameDatabase db, GameRecord item, string material) =>
+        item.Type is FcsRecordType.Armour or FcsRecordType.Container &&
+        (ItemIcons.MaterialOf(db, item, material)?.GetPath("color map") is { Length: > 0 }
+            || item.GetPath("vest colormap").Length > 0 || item.GetPath("vest colormap female").Length > 0);
+
+    /// <summary>
     /// Builds a synthetic COLOR_DATA string id for the primary (<paramref name="color1"/>) and secondary (<paramref name="color2"/>) 24-bit RGB
     /// colours (<c>0xRRGGBB</c>).
     /// </summary>
