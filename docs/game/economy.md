@@ -547,7 +547,9 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   the carrier is player-controlled; every cage put-in by the task also has the captive's squad remember the carrier as captor (`FUN_140673a20(captive, carrier, 5)`) and sends a kind-12 relation event. Meitou: `ArrestSystem.Claim` tests the carrier's faction;
   `TownDutySystem` raises `FactionDeeds.Caged` and calls `Claim` after its cage put-in.
 - **Dialogue** `DA_PAY_BOUNTY` (10) (`FUN_140680560` case 10): pays for the body the talking player carries, with the speaker's
-  booking faction; then the speaker takes the body (tasks 213 `LIFT_PERSON_SNATCHING_ALLOWED` and 112 `FIND_CAGE_AND_PUT_IN`, memory flag 5 on both),
+  booking faction (tests neither the carried body's player flag nor its escaped flag, **Verified**, 1.0.68 decompile: turning in a wanted
+  player character at a bounty desk pays once; lookup is `FUN_140854080`); then the speaker takes the body (tasks 213 `LIFT_PERSON_SNATCHING_ALLOWED`
+  and 112 `FIND_CAGE_AND_PUT_IN`, memory flag 5 on both),
   **whether or not a bounty was paid and in any town** (**Verified**, `FUN_140680560` case 10: the tail runs once the carried body resolves; Meitou hands the body over for DA 10 alone too).
   Base data uses it in `EV_PLAYER_TALK_TO_ME` dialogues gated by `DC_CARRYING_BOUNTY_ALIVE` / `_DEAD` (e.g. "shek bounty desk"),
   together with `DA_ARREST_TARGETS_CARRIED_PERSON` (30) and +relations (**Verified** by probe of the merged data). The two effects come in either
@@ -586,9 +588,9 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   writes both. Both gives clear the order queue first (**Verified** by disassembly: `FUN_1405d20d0` with its clear argument 1), so 133 replaces 128; the bail does not
   clear the hold, and 133's leave takes the prisoner out at its exit spot, an escape only for a `not real` or bandit cage owner ([locks](locks.md#cages-and-beds)). Meitou
   gives 133 (`Locks.FreedPrisoner`, its act-out `FixtureRegistry.GetOutLegit`) before event 51, as Meitou's events need a speaker out of its cage; so 128, which 133
-  wipes unrun, is not given (**engine order**). Only two base dialogues carry DA 43 (**Verified** by probe, 2026-10-21): "Shek law
-  bounty" (shek bounty desk, the reply "I'm here to bail out a friend.") and "Inquisitor heretic bounty" (Holy Nation Inquisitor); no United Cities law
-  dialogue offers bail.
+  wipes unrun, is not given (**engine order**). Three base dialogues carry DA 43 (**Verified** by probe of the base data): "police chief bounty"
+  (`1826-gamedata.base`, United Cities police chief, reply "I'm here to bail out a friend."), "Shek law bounty" (`59330-Dialogue.mod`, Shek bounty desk,
+  reply "I'm here to bail out a friend.") and "Inquisitor heretic bounty" (`49639-Dialogue.mod`, Holy Nation Inquisitor, NPC line).
 - **Escape**: leaving by 207/256 gives a pending Escaping Prison (0xc) and the escaped flag; being lifted out gives the flag only (the crime call is refused while still held, [locks](locks.md#cages-and-beds)) ([locks](locks.md#cages-and-beds));
   a pending crime becomes a bounty only when a booking witness sees it (11.2). Spotting the flag: 11.8.
 - `FUN_140851d10` (a lerp of 350/600 and 450/80-based values by a health fraction) is a different, undecoded function.

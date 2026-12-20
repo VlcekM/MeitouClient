@@ -231,8 +231,11 @@ public sealed partial class ArrestSystem : IOrderOwner
         var prisoner = table.IdOf(p);
         world.Players.OfOrFirst(table.Cold(payer)).Money -= price;
         if (pc.Bounties is { } ledger && ledger.BookedFor(Crimes.Factions.Relations, cage.Owner) is { } entry)
+        {
             CrimeSystem.ClearBounty(world, p, pc, ledger, entry, CrimeEndReason.Bailed,
                 cage.Site >= 0 ? CampaignTown.OfSite(cage.Site) : null);
+            if (entry.Faction != BountyLedger.NoFaction) Talk?.ForgiveBookingFaction(world, entry.Faction, prisoner);
+        }
         string payerName = world.ShownName(table.Cold(payer)!, ShownPlace.Notice);
         world.Post(world.Players.OfOrFirst(table.Cold(payer)),
             Loc.Tr("{1} paid a bail of c.{2} for {3}", payerName, price, world.ShownName(pc, ShownPlace.Notice)));
@@ -448,27 +451,29 @@ public sealed partial class ArrestSystem : IOrderOwner
 
     /// <summary>
     /// The reward for a captive the carrier just put in <paramref name="cage"/> (the game's <c>FUN_140330d50</c>, economy.md 11.4, <b>Observed</b>):
-    /// a carrier whose faction is the player's (the faction object's player flag, not whether the carrier is player-controlled, <b>Verified</b>), a
-    /// captive not of the player's faction, a cage whose owner is not the player's faction and not lawless (<c>not real</c> or BANDIT), neither of
-    /// them escaped; the captive's unclaimed entry for the cage owner's faction pays, halved (truncated) when the captive is dead, into the player's
-    /// money, and is marked claimed. The slaver exception does not apply (the player's characters are never slaves here). Returns what it paid (0:
-    /// nothing).
+    /// a carrier whose faction is a human player's (the faction object's player flag, not whether the carrier is player-controlled, <b>Verified</b>), a
+    /// captive not of the carrier's own human faction (so another clan's wanted player pays in multiplayer), a cage whose owner is not a human
+    /// faction and not lawless (<c>not real</c> or BANDIT), neither of them escaped; the captive's unclaimed entry for the cage owner's faction pays,
+    /// halved (truncated) when the captive is dead, into the carrier faction's money, and is marked claimed. The slaver exception does not apply (the
+    /// player's characters are never slaves here). Returns what it paid (0: nothing).
     /// </summary>
     public int Claim(World world, int carrier, CharacterId captive, Fixture cage)
     {
         var table = world.Characters;
         if (table.Cold(carrier) is not { Escaped: false } cc || world.Players.OfCharacter(cc) is not { } claimer
-            || !table.TryResolveNext(captive, out int b) || table.Cold(b) is not { IsPlayer: false, Escaped: false } bc)
+            || !table.TryResolveNext(captive, out int b) || table.Cold(b) is not { Escaped: false } bc)
         {
             return 0;
         }
+
+        if (world.Players.OfCharacter(bc) == claimer) return 0;
+
         int owner = cage.Owner;
-        if (cage.Kind != FixtureKind.Cage || owner < 0 || world.Players.IsPlayed(owner) || world.Players.IsPlayed(bc.Faction)
-            || Crimes.Factions.Lawless(owner))
-        {
+        if (cage.Kind != FixtureKind.Cage || owner < 0 || world.Players.IsPlayed(owner) || Crimes.Factions.Lawless(owner))
             return 0;
-        }
+
         if (bc.Bounties?.BookedFor(Crimes.Factions.Relations, owner) is not { Amount: > 0, Claimed: false } entry) return 0;
+
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
         claimer.Money += amount;
         entry.Claimed = true;
@@ -503,9 +508,9 @@ public sealed partial class ArrestSystem : IOrderOwner
         world.Characters.TryResolveNext(guard, out int g) && InOwnTown(world, g) && !SquadRegistry.IsAnimal(target);
 
     /// <summary>
-    /// The bounty desk's <c>DA_PAY_BOUNTY</c> (10, <c>FUN_140680560</c>, economy.md 11.4, <b>Observed</b>): the body <paramref name="carrier"/>
-    /// carries pays its unclaimed entry for the speaker's booking faction, halved (truncated) when dead, into the player's money, and the entry is
-    /// marked claimed. Returns what it paid (0: nothing).
+    /// The bounty desk's <c>DA_PAY_BOUNTY</c> (10, <c>FUN_140680560</c> case 10, economy.md 11.4, <b>Verified</b>): the body <paramref name="carrier"/>
+    /// carries (NPC or player, as the original tests no faction or player flag here) pays its unclaimed entry for the speaker's booking faction,
+    /// halved (truncated) when dead, into the carrier faction's money, and the entry is marked claimed. Returns what it paid (0: nothing).
     /// </summary>
     public int PayBounty(World world, CharacterId speaker, CharacterId carrier)
     {
@@ -515,16 +520,17 @@ public sealed partial class ArrestSystem : IOrderOwner
         {
             return 0;
         }
-        if (!table.TryResolveNext(cc.Carrying, out int b) || table.Cold(b) is not { IsPlayer: false } bc || world.Players.IsPlayed(bc.Faction))
-            return 0;
-        int booking = Crimes.Factions.BookingOf(sc.Faction);
-        if (booking < 0 || bc.Bounties?.Of(booking) is not { Amount: > 0, Claimed: false } entry) return 0;
+
+        if (!table.TryResolveNext(cc.Carrying, out int b) || table.Cold(b) is not { } bc) return 0;
+        if (bc.Bounties?.BookedFor(Crimes.Factions.Relations, sc.Faction) is not { Amount: > 0, Claimed: false } entry) return 0;
+
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
-        world.Players.OfOrFirst(cc).Money += amount;
+        var claimer = world.Players.OfOrFirst(cc);
+        claimer.Money += amount;
         entry.Claimed = true;
-        world.Post(world.Players.OfOrFirst(cc), Loc.Tr("Received c.{1} reward.", amount));
+        world.Post(claimer, Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);
-        Note(world, ArrestEventKind.Claimed, carrier, cc.Carrying, booking, amount);
+        Note(world, ArrestEventKind.Claimed, carrier, cc.Carrying, entry.Faction, amount);
         world.BountyPaymentObservers.Report(world, carrier, cc.Carrying, sc.Faction, amount);
         return amount;
     }
