@@ -441,7 +441,8 @@ sealed class TitleScreen(GameHost host)
         var left = -Vector3.Normalize(Vector3.Cross(host.Camera.Forward, Vector3.UnitY));
         float gust = 0.5f + 0.5f * MathF.Sin((float)(seconds % 120) * MathF.Tau / 24);
         var wind = new Vector2(left.X, left.Z) * (35 + 20 * gust);
-        dust.SetWeather(new WeatherEffectInput { Effects = _titleDust!, Wind = wind });
+        var windDirection = wind.LengthSquared() > 1e-12f ? Vector2.Normalize(wind) : Vector2.UnitX;
+        dust.SetWeather(new WeatherEffectInput { Effects = _titleDust!, Wind = wind, WindDirection = windDirection, WindPush = true });
         // Warm once before setting the tint; Draw advances subsequent frames on the menu's real-time clock.
         if (dust.Groups.Count == 0) dust.Update(seconds, host.Camera);
         float fade = Math.Clamp((host.Camera.Pitch + 0.65f) / 0.45f, 0, 1);

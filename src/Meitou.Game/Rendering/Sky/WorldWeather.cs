@@ -355,7 +355,8 @@ public sealed class WorldWeather
         // forced adapter did.
         return new Meitou.Data.Particles.WeatherEffectInput
         {
-            Effects = EffectsOf(s.Weather, s.Effects), Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed, Region = s.RegionName,
+            Effects = EffectsOf(s.Weather, s.Effects), Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed,
+            WindDirection = s.WindDirection, WindPush = WindPushing(Here), Region = s.RegionName,
         };
     }
 
@@ -372,7 +373,8 @@ public sealed class WorldWeather
             _cameraEffectLists[s.Weather] = list = [.. EffectsOf(s.Weather, s.Effects).Where(e => e.Effect.IsCameraCentric)];
         return new Meitou.Data.Particles.WeatherEffectInput
         {
-            Effects = list, Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed, Region = s.RegionName,
+            Effects = list, Strength = s.Strength, Wind = s.WindDirection * s.WindSpeed,
+            WindDirection = s.WindDirection, WindPush = WindPushing(Here), Region = s.RegionName,
         };
     }
 
@@ -414,6 +416,8 @@ public sealed class WorldWeather
                 Effects = spatial,
                 Strength = region.Strength,
                 Wind = region.WindDirection * region.WindSpeed,
+                WindDirection = region.WindDirection,
+                WindPush = WindPushing(region),
                 Region = region.Def.Name,
             };
             nearbyInputs.Add(new Meitou.Data.Particles.RegionWeatherInput(region.Def.StringId, region.Index, area, input, d2));
@@ -499,6 +503,18 @@ public sealed class WorldWeather
         float heading = MathF.Atan2(s.WindDirection.Y, s.WindDirection.X) * 180 / MathF.PI;
         return string.Create(inv,
             $"{where}; strength {s.Strength:0.00}, wind {s.WindSpeed:0} u/s heading {heading:0} deg, day {Day}");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="region"/> is still interpolating a wind change, so the weather pushes the wind onto its effects this frame.
+    /// A forced weather holds one wind and does not push.
+    /// </summary>
+    bool WindPushing(WeatherRegion? region)
+    {
+        if (region is null || World.ForcedWeather is not null) return false;
+
+        var wind = region.Wind;
+        return wind.DurationMinutes > 0 && World.Time.Minutes < wind.StartMinute + wind.DurationMinutes;
     }
 
     /// <summary>

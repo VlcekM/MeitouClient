@@ -79,7 +79,7 @@ GLOBAL count0 creates none; all units follow camera xz at ground+100, sphere wra
 emitter size (restored units use1000). Out-of-radius particles move 1.5d toward camera travel,
 then random-reset if still >=sqrt(1.5)d. CAMERA groups create one unit regardless of count.
 GLOBAL_POINT R defaults1000: ground rings within R and R..2R, bounded at3*count, stop beyond4R.
-Emitter wind factor=clamp((speed-min)/(max-min),0,1); invalid span leaves rate unchanged.
+Emitter wind factor=clamp((speed-min)/(max-min),0,1) when `max wind span rate` is above 0 and the effect is wind-affected; otherwise the rate is unchanged ([Wind on effects](#wind-on-effects)).
 Particle fade comes from affectors, fog volumes from effect fade/lifecycle.
 
 **Observed Meitou choices:** warm groups off-thread; camera-centric effects (`CAMERA*`, `GLOBAL`, `GLOBAL_POINT`, `POINT_LIGHTING`) follow the camera region with a 2 s region-change debounce and a 2.5 s alpha cross-fade on swaps, while spatial effects (`POINT`, `WANDERING*`) run per nearby region (entered within 9216 units, kept out to 12000) in each region's own cells; weather changes within a region immediate; static map-feature units immortal. Missing particle images/materials
@@ -229,10 +229,25 @@ type` / `effect radius` / `effect strength min/max` (damage area), `min/max alti
 none / all particles), `colour multiplier`, `sky colour multiplier`, `ground colour` ("multiply particle base colour by biome
 ground colour"), `maximum view distance`, fade times for particles, lights and fog volumes, and the lists `fog volumes` →
 EFFECT_FOG_VOLUME, `lights` → LIGHT, `sound` → AMBIENT_SOUND. The loader also measures the particle system's Box and Circle
-emitters (largest extent × the system's scale × 0.5 × 1.5) as the effect's size, and remembers its `LinearForce` affectors and
-its emitters' emission rates so the game can drive them by the wind (**Verified (decompiled)**; how they are driven was not
-traced). EFFECT_FOG_VOLUME: `type` SPHERE / CYLINDER, `radius`, `distance` (density distance), `colour`, `alpha`, `additive
+emitters (largest extent × the system's scale × 0.5 × 1.5) as the effect's size. Only when `wind affected` is set, it remembers
+each `LinearForce` whose name contains `Wind`, and it remembers emission-rate dynamics of emitters whose `getEmitsType` is 0
+(fixed rates and the other rate dynamics separately) (**Verified**, `FUN_1400fa0c0`). EFFECT_FOG_VOLUME: `type` SPHERE / CYLINDER, `radius`, `distance` (density distance), `colour`, `alpha`, `additive
 colour`, offsets, `ground movement`.
+
+### Wind on effects
+
+**Verified** (`FUN_1400fba70`, `FUN_1409ea060`, `FUN_1409dc4e0`, `FUN_1404077c0`, `FUN_140407610`, ParticleUniverse
+`setParticleDirection` / `getOriginalParticleDirection`): a wind-affected effect registers with its weather region when it starts
+and is pushed the current wind then. The weather pushes again on a new weather and on every frame while the wind is interpolating,
+then stops. The push does not move live particles. It copies the unit wind direction, sets each remembered `LinearForce` to that
+direction times the wind speed times `wind speed mult`, and when `max wind span rate` is above 0 scales the remembered fixed
+emission rates by `clamp((speed − min) / (max − min), 0, 1)`. With `wind direction emission`, each emitter's original direction
+keeps its Y and takes the unit wind's X and Z; that vector is normalised and stored as the emitter's direction and as the new
+original, so a later push reads the rewritten direction. `Furnace_smoke` has `wind affected` and `wind direction emission`,
+direction `400 500 40`, span 0–0 and no `LinearForce`: the first push leaves the plume nearly upright, and pushes during a wind
+change turn later emissions toward the wind. Meitou applies the same push when the simulation starts and on those weather frames,
+scales emission by the span factor while the effect is wind-affected, and does not slide particles by the wind. Wandering units
+still add the wind to the node's step.
 
 ## Unknowns
 
