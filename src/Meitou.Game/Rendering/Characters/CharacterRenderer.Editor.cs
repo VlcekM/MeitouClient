@@ -47,17 +47,31 @@ internal sealed unsafe partial class CharacterRenderer
 
         var c1 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color1);
         var c2 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color2);
-        foreach (var part in _live[index].Asset.Parts)
-        {
-            var m = part.Material;
-            if (m.Dyed)
-            {
-                m.Colour1 = new Vector4(c1, m.Colour1.W);
-                m.Colour2 = new Vector4(c2, m.Colour2.W);
-            }
+        foreach (var part in _live[index].Asset.Parts) DyeStagePart(part, c1, c2);
+    }
 
-            if (part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]))
-                m.ShirtColour = m.AllShirtColour = c1;
+    /// <summary>
+    /// Sets one stage part's dye colours (and a coloured vest's shirt colour) to <paramref name="c1"/> and <paramref name="c2"/>, marking its
+    /// material record for a rewrite when they changed: <see cref="WriteMaterials"/> rewrites only a stale record, so without the mark the
+    /// GPU kept the old colour until something else bumped the material epoch.
+    /// </summary>
+    static void DyeStagePart(AssetPart part, Vector3 c1, Vector3 c2)
+    {
+        var m = part.Material;
+        var colour1 = new Vector4(c1, m.Colour1.W);
+        var colour2 = new Vector4(c2, m.Colour2.W);
+        if (m.Dyed && (m.Colour1 != colour1 || m.Colour2 != colour2))
+        {
+            m.Colour1 = colour1;
+            m.Colour2 = colour2;
+            m.RecordEpoch = 0;
+        }
+
+        bool vest = part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]);
+        if (vest && (m.ShirtColour != c1 || m.AllShirtColour != c1))
+        {
+            m.ShirtColour = m.AllShirtColour = c1;
+            m.RecordEpoch = 0;
         }
     }
 

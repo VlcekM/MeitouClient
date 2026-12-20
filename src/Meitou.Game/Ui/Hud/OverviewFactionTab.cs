@@ -60,6 +60,22 @@ internal sealed class OverviewFactionTab
     int _color2 = DefaultSecondary;
 
     /// <summary>
+    /// Seconds between preview recolours while the picker is dragged (30 per second); otherwise the preview follows the working colours at once.
+    /// </summary>
+    const float PreviewDragInterval = 1f / 30f;
+
+    /// <summary>
+    /// Primary and secondary dye RGB the NPC and item previews show: <see cref="_color1"/> and <see cref="_color2"/>, at most
+    /// <see cref="PreviewDragInterval"/> behind while dragging.
+    /// </summary>
+    int _previewColor1 = DefaultPrimary, _previewColor2 = DefaultSecondary;
+
+    /// <summary>
+    /// UI clock time (<see cref="KitMotion.Time"/>) the previews were last recoloured during a drag.
+    /// </summary>
+    float _previewRecolouredAt = float.NegativeInfinity;
+
+    /// <summary>
     /// Which dye channel the colour picker is currently editing (false: primary, true: secondary).
     /// </summary>
     bool _editingSecondary;
@@ -688,6 +704,8 @@ internal sealed class OverviewFactionTab
             else _color1 = pick.Rgb;
         }
 
+        UpdatePreviewColours(canvas.Motion.Time, pick.Active);
+
         // Bottom action row: Reset & Apply.
         float actionY = r.Y + r.Height - bottomH;
         string? saved = player.FactionWindow.FactionColour?.Invoke();
@@ -752,7 +770,7 @@ internal sealed class OverviewFactionTab
 
         _npcView.DrawBackdrop(canvas, viewR, s);
         var (reqW, reqH) = StageView.PixelSize(viewR);
-        player.FactionWindow.RequestDyePreview?.Invoke(_color1, _color2, _npcView.Yaw, reqW, reqH);
+        player.FactionWindow.RequestDyePreview?.Invoke(_previewColor1, _previewColor2, _npcView.Yaw, reqW, reqH);
         StageView.DrawPicture(canvas, player, viewR, s, FactionDyePreviewHost.NpcTextureName);
 
         var rollR = new UiRect(r.X, viewR.Y + viewR.Height + gap, r.Width, btnH);
@@ -840,6 +858,21 @@ internal sealed class OverviewFactionTab
             float ly = slotR.Y + slotR.Height * (y / (float)cellsH);
             canvas.Renderer.Rect(new UiRect(slotR.X + 1f, ly, slotR.Width - 2f, 1f), lineCol);
         }
+    }
+
+    /// <summary>
+    /// Hands the working colours to the previews: at once when the picker is not being dragged, else when they moved and
+    /// <see cref="PreviewDragInterval"/> has passed since the last recolour at UI clock <paramref name="time"/>.
+    /// </summary>
+    void UpdatePreviewColours(float time, bool dragging)
+    {
+        bool moved = _previewColor1 != _color1 || _previewColor2 != _color2;
+        if (!moved) return;
+        if (dragging && time - _previewRecolouredAt < PreviewDragInterval) return;
+
+        _previewColor1 = _color1;
+        _previewColor2 = _color2;
+        _previewRecolouredAt = time;
     }
 
     /// <summary>

@@ -333,6 +333,9 @@ internal sealed unsafe partial class CharacterRenderer
         var mat = asset.Parts[0].Material;
         mat.Colour1 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color1), 0f);
         mat.Colour2 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color2), 0f);
+
+        // WriteMaterials rewrites only a stale record: without this the icon was redrawn in its old colour.
+        mat.RecordEpoch = 0;
         _liveIcon.TexturesReady = IconTexturesReady(asset);
         _liveIcon.Settled = false;
 
