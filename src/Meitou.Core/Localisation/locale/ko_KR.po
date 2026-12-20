@@ -11690,3 +11690,6 @@ msgstr "볼류메트릭 안개 (선택)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "대기 안개의 강도, 거리 및 선택적 볼류메트릭 산란을 설정합니다."
+
+msgid "Shapes"
+msgstr "체형"

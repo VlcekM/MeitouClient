@@ -11694,3 +11694,6 @@ msgstr "Brume volumétrique (optionnelle)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensité et distance de la brume atmosphérique, ainsi que diffusion volumétrique optionnelle."
+
+msgid "Shapes"
+msgstr "Formes"

@@ -12503,3 +12503,6 @@ msgstr "体积雾霾（可选）"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大气雾霾强度、距离以及可选的体积散射。"
+
+msgid "Shapes"
+msgstr "体型"

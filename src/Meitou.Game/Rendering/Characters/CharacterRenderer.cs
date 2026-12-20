@@ -1384,10 +1384,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     CharacterAsset[] _bulgeAssets = [];
 
     /// <summary>
-    /// Runs the GPU bulge delta bake for any live character whose look carries bulges (zero GPU work when none do).
+    /// Runs the GPU bulge delta bake for any live character whose look carries bulges (zero CPU loop and zero GPU work when no bulged asset exists).
     /// </summary>
     void BakeBulges()
     {
+        if (_content.BulgedAssetCount == 0 && _content.Bulges.Entries == 0) return;
         if (_liveCount == 0 && _content.Bulges.Entries == 0) return;
 
         if (_bulgeAssets.Length < _liveCount) _bulgeAssets = new CharacterAsset[Math.Max(_liveCount, 64)];

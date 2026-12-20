@@ -62,13 +62,18 @@ internal sealed class BulgeSequence : IEquatable<BulgeSequence>
 
     /// <summary>
     /// Precomputed per-bulge bind-space AABBs and outward growth caps for fast <see cref="CharacterBulgeArena.TouchesPart"/> tests,
-    /// aligned 1-to-1 with <see cref="Packed"/>.
+    /// aligned 1-to-1 with <see cref="Prepared"/> and <see cref="Packed"/>.
     /// </summary>
     internal BulgeBox[] Boxes { get; }
 
     /// <summary>
-    /// Precomputed GPU-ready bulge structs (same validation, push clamping and stretch axes as <see cref="OgreMeshBulge"/>), aligned 1-to-1
-    /// with <see cref="Boxes"/> and reused by both compute uploads and <see cref="CharacterBulgeArena.ExpandPickBoxes"/>.
+    /// Shared CPU-side prepared bulges from <see cref="OgreMeshBulge.Prepare"/>, aligned 1-to-1 with <see cref="Boxes"/> and
+    /// <see cref="Packed"/> and evaluated directly by <see cref="CharacterBulgeArena.ExpandPickBoxes"/>.
+    /// </summary>
+    internal OgreMeshBulge.PreparedBulge[] Prepared { get; }
+
+    /// <summary>
+    /// Precomputed GPU-ready bulge structs built from <see cref="Prepared"/>, uploaded to the compute kernel.
     /// </summary>
     internal CharacterBulgeArena.GpuBulge[] Packed { get; }
 
@@ -88,13 +93,14 @@ internal sealed class BulgeSequence : IEquatable<BulgeSequence>
     readonly int _hash;
 
     /// <summary>
-    /// Wraps <paramref name="items"/> and computes its structural hash, packed GPU structs and bind-space bounding boxes once.
+    /// Wraps <paramref name="items"/> and computes its structural hash, prepared CPU bulges, packed GPU structs and bind-space bounding boxes once.
     /// </summary>
     public BulgeSequence(MeshBulge[] items)
     {
         Items = items;
         var hash = new HashCode();
         var boxes = new List<BulgeBox>(items.Length);
+        var prepared = new List<OgreMeshBulge.PreparedBulge>(items.Length);
         var packed = new List<CharacterBulgeArena.GpuBulge>(items.Length);
         var bMin = new Vector3(float.PositiveInfinity);
         var bMax = new Vector3(float.NegativeInfinity);
@@ -102,17 +108,18 @@ internal sealed class BulgeSequence : IEquatable<BulgeSequence>
         {
             var b = items[i];
             hash.Add(b);
-            if (CharacterBulgeArena.Prepare(b) is not { } gpu) continue;
+            if (OgreMeshBulge.Prepare(b) is not { } edit) continue;
             var ext = CharacterBulgeArena.EllipsoidHalfExtents(b);
             var min = b.Centre - ext;
             var max = b.Centre + ext;
-            float grow = gpu.CentrePush.W > 0f ? gpu.CentrePush.W : 0f;
-            boxes.Add(new BulgeBox(min, max, grow));
-            packed.Add(gpu);
+            boxes.Add(new BulgeBox(min, max, edit.OutwardGrow));
+            prepared.Add(edit);
+            packed.Add(CharacterBulgeArena.Pack(edit));
             bMin = Vector3.Min(bMin, min);
             bMax = Vector3.Max(bMax, max);
         }
         Boxes = [.. boxes];
+        Prepared = [.. prepared];
         Packed = [.. packed];
         BoundsMin = bMin;
         BoundsMax = bMax;
@@ -166,8 +173,10 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
 
     /// <summary>
     /// Compute kernel that bakes a mesh part's optional face morph and sequential bulges into dense 16-byte vertex deltas (<c>uvec4</c>: position
-    /// delta bits in <c>xyz</c>, octahedral normal or <see cref="NormalUnchanged"/> in <c>w</c>). Kept as a static string so
-    /// <c>MetalComputeKernelTests</c> verifies its Metal translation on every platform.
+    /// delta bits in <c>xyz</c>, octahedral normal or <see cref="NormalUnchanged"/> in <c>w</c>). Deliberate GLSL mirror of
+    /// <see cref="OgreMeshBulge.PreparedBulge.Displace"/> plus its analytic inverse-transpose Jacobian, pinned on real Kenshi meshes by
+    /// <c>CharacterBulgeGpuTests.GpuBakeMatchesCpuOgreMeshBulgeOnRealMeshes</c>. Kept as a static string so <c>MetalComputeKernelTests</c> verifies
+    /// its Metal translation on every platform.
     /// </summary>
     internal static readonly string Kernel = $$"""
         #version 450
@@ -348,20 +357,35 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     const ulong EntryBytes = 16;
 
     /// <summary>
-    /// Initial arena capacity allocated when the first bulged character appears (4 MB).
+    /// Initial arena capacity allocated when the first bulged character appears (4 MB, engine choice: covers ~7 clothed humans or the initial
+    /// 3-slot editor scratch ring without immediately triggering a grow copy).
     /// </summary>
     const ulong InitialBytes = 4ul << 20;
 
     /// <summary>
-    /// Maximum arena capacity on discrete GPUs (64 MB) and integrated GPUs (32 MB).
+    /// Maximum arena capacity on discrete GPUs (64 MB, engine choice: holds ~115 unique clothed humans at ~558 KB each alongside a 1080p/1440p
+    /// scene on 4-8 GB cards) and integrated GPUs (32 MB, engine choice: half the discrete budget to stay comfortably inside 8 GB shared RAM).
     /// </summary>
     const ulong MaxBytesDiscrete = 64ul << 20, MaxBytesIntegrated = 32ul << 20;
 
     /// <summary>
-    /// Frames an unseen cached delta entry is kept normally (past <c>TracedCharacters.KeepFrames</c> so ray-traced entries evict first) and under
-    /// capacity pressure.
+    /// Frames an unseen cached delta entry is kept normally (180 frames, engine choice: past <c>TracedCharacters.KeepFrames</c> = 120 so ray-traced
+    /// entries retire first without premature rebakes) and under capacity pressure (16 frames, engine choice: roughly 0.25-0.5 s of off-screen grace
+    /// once usage exceeds 75% of the cap so approaching the cap reclaims off-screen townspeople before hitting LRU eviction).
     /// </summary>
     const long IdleEvictFrames = 180, PressureEvictFrames = 16;
+
+    /// <summary>
+    /// Frames between routine idle eviction sweeps (30 frames, engine choice: amortized to ~0.5 s at 60 fps instead of iterating the cache map every
+    /// frame).
+    /// </summary>
+    const long SweepIntervalFrames = 30;
+
+    /// <summary>
+    /// Minimum vertex count per editor scratch ring slot (4096 vertices, engine choice: rounds up small bare/head edits into one allocation so
+    /// switching clothes in the editor rarely reallocates the ring).
+    /// </summary>
+    const int MinScratchSlotVerts = 4096;
 
     /// <summary>
     /// Cache key for a permanent baked delta slot: the base mesh submesh, its optional face morph base and the placed bulges.
@@ -480,9 +504,16 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     bool _capWarned;
 
     /// <summary>
-    /// Incremented whenever entries are evicted so cap-skipped assets retry cleanly once space opens.
+    /// Incremented whenever freed ranges actually return to <see cref="_arena"/> (after frames in flight complete) so cap-skipped assets retry
+    /// cleanly without thrashing on intermediate frames.
     /// </summary>
     int _evictEpoch;
+
+    /// <summary>
+    /// Bytes currently queued in <see cref="BufferArena.Free"/> awaiting completion of in-flight frames; subtracted from LRU eviction targets so
+    /// consecutive cap-full frames do not over-evict off-screen entries while earlier frees are still pending.
+    /// </summary>
+    long _pendingFreeBytes;
 
     /// <summary>
     /// Reusable entry list used while building a <see cref="BulgeBinding"/> for one asset.
@@ -612,9 +643,10 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
             if (asset.ActiveBulges is not { Items.Length: > 0 } active) continue;
 
             // Fast O(parts) steady-state path: unchanged, non-blending asset with all resident entries still alive.
+            int epoch = Volatile.Read(ref _evictEpoch);
             if (!asset.Blending && asset.BulgeBound is { } bound && ReferenceEquals(bound.Arena, this)
                 && ReferenceEquals(bound.Sequence, active) && bound.MorphBase == asset.MorphBase
-                && (!bound.Partial || bound.EvictEpoch == _evictEpoch))
+                && (!bound.Partial || bound.EvictEpoch == epoch))
             {
                 bool allAlive = true;
                 var boundList = bound.Entries;
@@ -674,7 +706,7 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
             for (int g = 0; g < gps.Count; g++)
             {
                 var gp = gps[g];
-                float margin = sourceMorph != 0u ? 0.5f : 0f;
+                float margin = sourceMorph != 0u ? asset.MorphMaxDelta : 0f;
                 if (gp.VertexCount <= 0 || !TouchesPart(gp.BindMin, gp.BindMax, bulges, margin))
                 {
                     if (bases is not null && g < bases.Length) bases[g] = sourceMorph;
@@ -759,7 +791,7 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
                 Arena = this,
                 Sequence = bulges,
                 MorphBase = asset.MorphBase,
-                EvictEpoch = _evictEpoch,
+                EvictEpoch = Volatile.Read(ref _evictEpoch),
                 Partial = partial,
                 Entries = _boundEntries.Count == 0 ? [] : [.. _boundEntries],
             };
@@ -818,13 +850,13 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     {
         if (vertsPerFrame <= _scratchSlotVerts) return;
 
-        int slotVerts = Math.Max(vertsPerFrame, 4096);
-        slotVerts = (slotVerts + 4095) & ~4095;
+        int slotVerts = Math.Max(vertsPerFrame, MinScratchSlotVerts);
+        slotVerts = (slotVerts + (MinScratchSlotVerts - 1)) & ~(MinScratchSlotVerts - 1);
         ulong bytes = (ulong)_ringCount * (ulong)slotVerts * EntryBytes;
         var next = Allocate(bytes, frame, ref grownFrom, ref capFullThisFrame);
         if (next.IsEmpty) return;
 
-        if (!_scratchRange.IsEmpty) _arena!.Free(_scratchRange);
+        if (!_scratchRange.IsEmpty) FreeRange(_scratchRange);
         _scratchRange = next;
         _scratchSlotVerts = slotVerts;
         _scratchTurn = 0;
@@ -904,12 +936,30 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     }
 
     /// <summary>
-    /// Frees cached entries unseen past the idle threshold (tighter when usage exceeds 75% of <see cref="_maxBytes"/>).
+    /// Queues <paramref name="range"/> for deferred release in <see cref="_arena"/> while tracking its pending bytes until in-flight frames retire.
+    /// </summary>
+    void FreeRange(ArenaRange range)
+    {
+        if (range.IsEmpty || _arena is null) return;
+
+        long size = (long)range.Size;
+        Interlocked.Add(ref _pendingFreeBytes, size);
+        _arena.Free(range);
+        _gpu.DeferDelete(() =>
+        {
+            Interlocked.Add(ref _pendingFreeBytes, -size);
+            Interlocked.Increment(ref _evictEpoch);
+        });
+    }
+
+    /// <summary>
+    /// Frees cached entries unseen past the idle threshold (tighter when usage exceeds 75% of <see cref="_maxBytes"/>, engine choice: leaves a 25%
+    /// headroom band for newly arriving crowd members before hitting hard LRU eviction).
     /// </summary>
     void SweepIdle(long frame, bool force)
     {
         if (_arena is null || _entries.Count == 0) return;
-        if (!force && frame - _lastSweepFrame < 30) return;
+        if (!force && frame - _lastSweepFrame < SweepIntervalFrames) return;
         _lastSweepFrame = frame;
 
         bool pressure = (ulong)UsedBytes * 4 >= _maxBytes * 3;
@@ -926,19 +976,23 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
             var key = _evict[i];
             var evicted = _entries[key];
             evicted.Alive = false;
-            _arena.Free(evicted.Range);
+            FreeRange(evicted.Range);
             _entries.Remove(key);
             Evictions++;
         }
-        if (_evict.Count > 0) _evictEpoch++;
     }
 
     /// <summary>
-    /// Frees the oldest entries not used within frames in flight until at least <paramref name="needBytes"/> have been queued for release.
+    /// Frees the oldest entries not used within frames in flight until at least <paramref name="needBytes"/> (net of ranges already awaiting
+    /// deferred release) have been queued for release.
     /// </summary>
     void EvictLru(long frame, ulong needBytes)
     {
         if (_arena is null || _entries.Count == 0) return;
+
+        ulong pending = (ulong)Math.Max(0L, Volatile.Read(ref _pendingFreeBytes));
+        if (pending >= needBytes) return;
+        ulong target = needBytes - pending;
 
         long safeMin = Math.Max(_gpu.FramesInFlight + 1, 3);
         _lru.Clear();
@@ -949,17 +1003,16 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
         _lru.Sort((a, b) => a.LastUsed.CompareTo(b.LastUsed));
 
         ulong freed = 0;
-        for (int i = 0; i < _lru.Count && freed < needBytes; i++)
+        for (int i = 0; i < _lru.Count && freed < target; i++)
         {
             var key = _lru[i].Key;
             var evicted = _entries[key];
             evicted.Alive = false;
-            _arena.Free(evicted.Range);
+            FreeRange(evicted.Range);
             _entries.Remove(key);
             freed += evicted.Range.Size;
             Evictions++;
         }
-        if (freed > 0) _evictEpoch++;
     }
 
     #endregion
@@ -967,28 +1020,18 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     #region Packing, bounds, pick boxes and editor blend
 
     /// <summary>
-    /// Prepares one <see cref="MeshBulge"/> into a <see cref="GpuBulge"/> (same validation, push clamping and stretch axes as
-    /// <see cref="OgreMeshBulge"/>); null when the bulge can move nothing.
+    /// Packs a validated <see cref="OgreMeshBulge.PreparedBulge"/> into a 80-byte std430 <see cref="GpuBulge"/> for the compute kernel.
     /// </summary>
-    internal static GpuBulge? Prepare(MeshBulge b)
+    internal static GpuBulge Pack(OgreMeshBulge.PreparedBulge edit)
     {
-        if (b.Push == 0 || !Finite(b.Centre) || OgreMeshBulge.Problem(b.Radius, b.Push, b.Forward, b.Stretch, b.Axes) is not null)
-            return null;
-
-        bool directional = b.Forward != Vector3.Zero;
-        var forward = directional ? Vector3.Normalize(b.Forward) : Vector3.Zero;
-        var reach = b.Radius * b.Stretch;
-        float shortest = MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z));
-        float limit = OgreMeshBulge.MaxPushShare * shortest;
-        float push = Math.Clamp(b.Push, -limit, limit);
-        var axes = Quaternion.Normalize(b.Axes);
-        var ex = Vector3.Transform(Vector3.UnitX, axes) / reach.X;
-        var ey = Vector3.Transform(Vector3.UnitY, axes) / reach.Y;
-        var ez = Vector3.Transform(Vector3.UnitZ, axes) / reach.Z;
+        var axes = Quaternion.Inverse(edit.IntoAxes);
+        var ex = Vector3.Transform(Vector3.UnitX, axes) * edit.InverseReach.X;
+        var ey = Vector3.Transform(Vector3.UnitY, axes) * edit.InverseReach.Y;
+        var ez = Vector3.Transform(Vector3.UnitZ, axes) * edit.InverseReach.Z;
         return new GpuBulge
         {
-            CentrePush = new Vector4(b.Centre, push),
-            ForwardMode = new Vector4(forward, directional ? 1f : 0f),
+            CentrePush = new Vector4(edit.Centre, edit.Push),
+            ForwardMode = new Vector4(edit.Forward, edit.Directional ? 1f : 0f),
             AxisX = new Vector4(ex, 0f),
             AxisY = new Vector4(ey, 0f),
             AxisZ = new Vector4(ez, 0f),
@@ -1005,7 +1048,7 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
         {
             var part = asset.Parts[p];
             if (!part.Shared) continue;
-            float margin = part.Morphed && asset.MorphBase != 0u ? 0.5f : 0f;
+            float margin = part.Morphed && asset.MorphBase != 0u ? asset.MorphMaxDelta : 0f;
             var gps = part.Mesh.Parts;
             for (int g = 0; g < gps.Count; g++)
             {
@@ -1018,8 +1061,8 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     }
 
     /// <summary>
-    /// Fast path of <see cref="TouchesPart(Vector3, Vector3, ReadOnlySpan{MeshBulge}, float)"/> using <paramref name="bulges"/>'s precomputed
-    /// bind-space bounding boxes.
+    /// Whether any bulge in <paramref name="bulges"/> intersects the bind-space axis-aligned box [<paramref name="min"/>, <paramref name="max"/>]
+    /// (padded by <paramref name="margin"/> and conservatively expanding as earlier outward bulges touch it). Untouched parts keep zero delta memory.
     /// </summary>
     internal static bool TouchesPart(Vector3 min, Vector3 max, BulgeSequence bulges, float margin = 0f)
     {
@@ -1055,59 +1098,14 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     }
 
     /// <summary>
-    /// Whether any bulge in <paramref name="bulges"/> intersects the bind-space axis-aligned box [<paramref name="min"/>, <paramref name="max"/>]
-    /// (padded by <paramref name="margin"/> and conservatively expanding as earlier outward bulges touch it). Untouched parts keep zero delta memory.
-    /// </summary>
-    internal static bool TouchesPart(Vector3 min, Vector3 max, ReadOnlySpan<MeshBulge> bulges, float margin = 0f)
-    {
-        if (min.X > max.X || min.Y > max.Y || min.Z > max.Z) return true;
-        if (margin > 0f)
-        {
-            min -= new Vector3(margin);
-            max += new Vector3(margin);
-        }
-
-        bool touched = false;
-        for (int i = 0; i < bulges.Length; i++)
-        {
-            var b = bulges[i];
-            if (!OgreMeshBulge.Moves(b)) continue;
-
-            var ext = EllipsoidHalfExtents(b);
-            var bMin = b.Centre - ext;
-            var bMax = b.Centre + ext;
-            if (max.X < bMin.X || min.X > bMax.X || max.Y < bMin.Y || min.Y > bMax.Y || max.Z < bMin.Z || min.Z > bMax.Z)
-                continue;
-
-            touched = true;
-            if (b.Push > 0)
-            {
-                var reach = b.Radius * b.Stretch;
-                float shortest = MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z));
-                float grow = MathF.Min(b.Push, OgreMeshBulge.MaxPushShare * shortest);
-                min -= new Vector3(grow);
-                max += new Vector3(grow);
-            }
-        }
-
-        return touched;
-    }
-
-    /// <summary>
-    /// Expands <paramref name="boxes"/> in bind space to enclose vertices displaced by <paramref name="bulges"/> so mouse picking, IK foot height,
-    /// gear sway colliders and water capsules match the GPU-deformed silhouette without baking vertices on the CPU.
-    /// </summary>
-    internal static PickBox[] ExpandPickBoxes(PickBox[] boxes, ReadOnlySpan<MeshBulge> bulges) =>
-        boxes.Length == 0 || bulges.Length == 0 ? boxes : ExpandPickBoxes(boxes, new BulgeSequence(bulges.ToArray()));
-
-    /// <summary>
-    /// Fast path of <see cref="ExpandPickBoxes(PickBox[], ReadOnlySpan{MeshBulge})"/> using <paramref name="bulges"/>'s precomputed AABBs and
-    /// packed transforms, filtering each box to only its overlapping bulges so render-thread asset builds stay sub-millisecond.
+    /// Approximates expanded bind-space pick boxes for <paramref name="boxes"/> under <paramref name="bulges"/> by sampling a 5x5 surface grid per
+    /// face plus per-bulge closest/forward probes through only each box's overlapping <see cref="OgreMeshBulge.PreparedBulge"/>s, keeping mouse
+    /// picking, IK foot height, gear sway colliders and water capsules tracking the GPU-deformed silhouette without baking vertices on the CPU.
     /// </summary>
     internal static PickBox[] ExpandPickBoxes(PickBox[] boxes, BulgeSequence bulges)
     {
         var bulgeBoxes = bulges.Boxes;
-        var packed = bulges.Packed;
+        var prepared = bulges.Prepared;
         if (boxes.Length == 0 || bulgeBoxes.Length == 0) return boxes;
 
         var result = new PickBox[boxes.Length];
@@ -1149,8 +1147,7 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
             var subset = active[..activeCount];
             Vector3 outMin = new(float.MaxValue), outMax = new(float.MinValue);
 
-            // Sample the surface of a 5x5x5 grid across the box plus per-bulge closest/extremal points through only the overlapping packed bulges
-            // so curved lateral peaks on box faces are enclosed tightly without O(boxes * allBulges) render-thread stalls.
+            // Sample the surface of a 5x5x5 grid across the box plus per-bulge closest/extremal points through only the overlapping prepared bulges.
             for (int ix = 0; ix < 5; ix++)
             {
                 float x = float.Lerp(min.X, max.X, ix * 0.25f);
@@ -1163,7 +1160,7 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
                     {
                         if (!edgeXY && iz != 0 && iz != 4) continue;
                         float z = float.Lerp(min.Z, max.Z, iz * 0.25f);
-                        var p = MovePacked(new Vector3(x, y, z), packed, subset);
+                        var p = MovePrepared(new Vector3(x, y, z), prepared, subset);
                         outMin = Vector3.Min(outMin, p);
                         outMax = Vector3.Max(outMax, p);
                     }
@@ -1172,20 +1169,18 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
 
             for (int k = 0; k < subset.Length; k++)
             {
-                ref readonly var g = ref packed[subset[k]];
-                var centre = new Vector3(g.CentrePush.X, g.CentrePush.Y, g.CentrePush.Z);
-                var c = Vector3.Clamp(centre, min, max);
-                var movedC = MovePacked(c, packed, subset);
+                ref readonly var edit = ref prepared[subset[k]];
+                var c = Vector3.Clamp(edit.Centre, min, max);
+                var movedC = MovePrepared(c, prepared, subset);
                 outMin = Vector3.Min(outMin, movedC);
                 outMax = Vector3.Max(outMax, movedC);
 
-                if (g.ForwardMode.W > 0.5f)
+                if (edit.Directional)
                 {
-                    var dir = new Vector3(g.ForwardMode.X, g.ForwardMode.Y, g.ForwardMode.Z);
                     ref readonly var bb = ref bulgeBoxes[subset[k]];
                     float step = MathF.Max(bb.Max.X - bb.Min.X, MathF.Max(bb.Max.Y - bb.Min.Y, bb.Max.Z - bb.Min.Z)) * 0.125f;
-                    var front = Vector3.Clamp(centre + dir * step, min, max);
-                    var movedF = MovePacked(front, packed, subset);
+                    var front = Vector3.Clamp(edit.Centre + edit.Forward * step, min, max);
+                    var movedF = MovePrepared(front, prepared, subset);
                     outMin = Vector3.Min(outMin, movedF);
                     outMax = Vector3.Max(outMax, movedF);
                 }
@@ -1243,35 +1238,11 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     }
 
     /// <summary>
-    /// Moves <paramref name="p"/> through the indexed subset of pre-packed <see cref="GpuBulge"/>s (matching <see cref="OgreMeshBulge.Move"/>
-    /// without per-point validation or quaternion work).
+    /// Moves <paramref name="p"/> through the indexed subset of shared <see cref="OgreMeshBulge.PreparedBulge"/>s in order.
     /// </summary>
-    static Vector3 MovePacked(Vector3 p, GpuBulge[] packed, ReadOnlySpan<int> indices)
+    static Vector3 MovePrepared(Vector3 p, OgreMeshBulge.PreparedBulge[] prepared, ReadOnlySpan<int> indices)
     {
-        for (int k = 0; k < indices.Length; k++)
-        {
-            ref readonly var g = ref packed[indices[k]];
-            var from = p - new Vector3(g.CentrePush.X, g.CentrePush.Y, g.CentrePush.Z);
-            float r = from.Length();
-            if (!(r > 0f)) continue;
-
-            var q = new Vector3(
-                Vector3.Dot(from, new Vector3(g.AxisX.X, g.AxisX.Y, g.AxisX.Z)),
-                Vector3.Dot(from, new Vector3(g.AxisY.X, g.AxisY.Y, g.AxisY.Z)),
-                Vector3.Dot(from, new Vector3(g.AxisZ.X, g.AxisZ.Y, g.AxisZ.Z)));
-            float t = q.Length();
-            if (!(t < 1f)) continue;
-
-            var d = from / r;
-            float facing = g.ForwardMode.W > 0.5f ? Vector3.Dot(d, new Vector3(g.ForwardMode.X, g.ForwardMode.Y, g.ForwardMode.Z)) : 1f;
-            if (facing <= 0f) continue;
-
-            float fall = 1f - t;
-            float shift = g.CentrePush.W * facing * fall * fall;
-            if (shift < 0f) shift *= 2f * t;
-            p += d * shift;
-        }
-
+        for (int k = 0; k < indices.Length; k++) p = prepared[indices[k]].Displace(p);
         return p;
     }
 
@@ -1296,11 +1267,6 @@ internal sealed unsafe class CharacterBulgeArena : IDisposable
     /// </summary>
     static bool SamePlacement(MeshBulge a, MeshBulge b) =>
         a.Centre == b.Centre && a.Forward == b.Forward && a.Radius == b.Radius && a.Stretch == b.Stretch && a.Axes == b.Axes;
-
-    /// <summary>
-    /// Whether every component of <paramref name="v"/> is finite.
-    /// </summary>
-    static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     #endregion
 }

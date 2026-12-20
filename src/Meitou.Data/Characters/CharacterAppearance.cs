@@ -476,6 +476,22 @@ public sealed class CharacterAppearance
     public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
 
     /// <summary>
+    /// How many leading entries of <see cref="Bulges"/> came from <see cref="LookExtras.Bulges"/> (the rest came from live simulation layers).
+    /// </summary>
+    internal int BaseBulgeCount { get; private set; }
+
+    /// <summary>
+    /// Marks which entries of <see cref="Bulges"/> came from a simulation layer with <c>HideableInEditor</c> set; null when none did (zero
+    /// allocation when unused).
+    /// </summary>
+    internal bool[]? HideableBulges { get; private set; }
+
+    /// <summary>
+    /// Whether this look has at least one drawn simulation bulge layer marked hideable in the character editor preview.
+    /// </summary>
+    public bool HasHideableBulges => HideableBulges is not null;
+
+    /// <summary>
     /// What the build could not resolve or chose to leave out, as readable lines.
     /// </summary>
     public List<string> Notes { get; } = [];
@@ -741,7 +757,11 @@ public sealed class CharacterAppearance
         }
 
         result.Tints = extras.Tints;
-        if (extras.Bulges.Count > 0) result.Bulges = extras.Bulges.AsReadOnly();
+        if (extras.Bulges.Count > 0)
+        {
+            result.Bulges = extras.Bulges.AsReadOnly();
+            result.BaseBulgeCount = result.Bulges.Count;
+        }
 
         if (extras.Body is { } swapped) result.UseBody(swapped);
     }
@@ -1343,15 +1363,9 @@ public sealed class CharacterAppearance
     {
         if (item.GetPath("mesh") is not { Length: > 0 } mesh) return this;
 
-        var copy = CopyLook();
-        copy.HiddenLimbs = HiddenLimbs;
-        copy.HiddenParts = HiddenParts;
-        copy.HiddenHands = HiddenHands;
-        copy.Headless = Headless;
+        var copy = CopyFull();
         copy.Parts.Add(new CharacterPart { Record = item, Mesh = mesh, Field = "mesh", Mode = AttachMode.Bone, Slot = AttachSlot.Weapon,
                 Point = "hands" });
-        copy.Lights.AddRange(Lights);
-        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
         return copy;
     }
 
@@ -1363,15 +1377,78 @@ public sealed class CharacterAppearance
     {
         if (ReferenceEquals(bulges, Bulges) || bulges.SequenceEqual(Bulges)) return this;
 
-        var copy = CopyLook();
+        var copy = CopyFull();
         copy.Bulges = bulges;
-        copy.HiddenLimbs = HiddenLimbs;
-        copy.HiddenParts = HiddenParts;
-        copy.HiddenHands = HiddenHands;
-        copy.Headless = Headless;
-        copy.Lights.AddRange(Lights);
-        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        copy.BaseBulgeCount = bulges.Count;
+        copy.HideableBulges = null;
         return copy;
+    }
+
+    /// <summary>
+    /// This look with combined <paramref name="bulges"/> where the first <paramref name="baseBulgeCount"/> entries are base
+    /// <see cref="LookExtras.Bulges"/> and <paramref name="hideableBulges"/> (null when none) marks simulation entries hideable in the editor.
+    /// </summary>
+    internal CharacterAppearance WithSimulationBulges(IReadOnlyList<LookBulge> bulges, int baseBulgeCount, bool[]? hideableBulges)
+    {
+        if (ReferenceEquals(bulges, Bulges) && baseBulgeCount == BaseBulgeCount && ReferenceEquals(hideableBulges, HideableBulges)) return this;
+
+        var copy = CopyFull();
+        copy.Bulges = bulges;
+        copy.BaseBulgeCount = baseBulgeCount;
+        copy.HideableBulges = hideableBulges;
+        return copy;
+    }
+
+    /// <summary>
+    /// Appends the live simulation bulge layers from <paramref name="own"/> after this look's base <see cref="LookExtras.Bulges"/> in exact load
+    /// order, optionally leaving out entries marked hideable in the editor preview when <paramref name="hideHideable"/> is true.
+    /// </summary>
+    internal CharacterAppearance WithSimulationBulgesFrom(CharacterAppearance own, bool hideHideable = false)
+    {
+        int simStart = own.BaseBulgeCount;
+        if (own.Bulges.Count <= simStart) return this;
+
+        List<LookBulge>? list = null;
+        List<bool>? mask = null;
+        bool anyHideable = false;
+        var ownMask = own.HideableBulges;
+        for (int i = simStart; i < own.Bulges.Count; i++)
+        {
+            bool isHideable = ownMask is not null && i < ownMask.Length && ownMask[i];
+            if (hideHideable && isHideable) continue;
+
+            if (list is null)
+            {
+                list = new List<LookBulge>(Bulges.Count + own.Bulges.Count - simStart);
+                for (int b = 0; b < Bulges.Count; b++) list.Add(Bulges[b]);
+            }
+
+            if (isHideable && mask is null)
+            {
+                mask = new List<bool>(list.Capacity);
+                for (int m = 0; m < list.Count; m++) mask.Add(false);
+            }
+
+            list.Add(own.Bulges[i]);
+            mask?.Add(isHideable);
+            anyHideable |= isHideable;
+        }
+
+        if (list is null) return this;
+        return WithSimulationBulges(list.AsReadOnly(), Bulges.Count, anyHideable ? mask!.ToArray() : null);
+    }
+
+    /// <summary>
+    /// This look with simulation bulges marked hideable in the editor removed; this look itself when it has none.
+    /// </summary>
+    internal CharacterAppearance WithoutHideableBulges()
+    {
+        if (HideableBulges is not { } mask) return this;
+
+        var kept = new List<LookBulge>(Bulges.Count);
+        for (int i = 0; i < Bulges.Count; i++)
+            if (i >= mask.Length || !mask[i]) kept.Add(Bulges[i]);
+        return WithSimulationBulges(kept.AsReadOnly(), BaseBulgeCount, hideableBulges: null);
     }
 
     /// <summary>
@@ -1386,8 +1463,28 @@ public sealed class CharacterAppearance
         var options = new CharacterOptions { Loadout = Loadout, Shaved = Shaved, Faction = Faction?.StringId, HideHat = true };
         var bare = Build(db, installRoot, Character.StringId, options);
         bare.Shape = Shape;
-        if (Bulges.Count > 0) bare.Bulges = Bulges;
+        if (Bulges.Count > 0)
+        {
+            bare.Bulges = Bulges;
+            bare.BaseBulgeCount = BaseBulgeCount;
+            bare.HideableBulges = HideableBulges;
+        }
         return bare;
+    }
+
+    /// <summary>
+    /// <see cref="CopyLook"/> plus the hidden masks, lights and attachment points kept by whole-character derived looks.
+    /// </summary>
+    CharacterAppearance CopyFull()
+    {
+        var copy = CopyLook();
+        copy.HiddenLimbs = HiddenLimbs;
+        copy.HiddenParts = HiddenParts;
+        copy.HiddenHands = HiddenHands;
+        copy.Headless = Headless;
+        copy.Lights.AddRange(Lights);
+        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        return copy;
     }
 
     /// <summary>
@@ -1421,6 +1518,8 @@ public sealed class CharacterAppearance
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
             Bulges = Bulges,
+            BaseBulgeCount = BaseBulgeCount,
+            HideableBulges = HideableBulges,
             HairColour = HairColour,
         };
         copy.Parts.AddRange(Parts);

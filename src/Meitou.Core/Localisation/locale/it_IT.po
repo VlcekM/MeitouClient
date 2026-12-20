@@ -11694,3 +11694,6 @@ msgstr "Foschia volumetrica (opzionale)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensità e distanza della foschia atmosferica e diffusione volumetrica opzionale."
+
+msgid "Shapes"
+msgstr "Forme"

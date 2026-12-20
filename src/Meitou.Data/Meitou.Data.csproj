@@ -16,6 +16,8 @@
     <ProjectReference Include="..\Meitou.Core\Meitou.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MeitouClient" />
+    <InternalsVisibleTo Include="Meitou.Simulation" />
     <InternalsVisibleTo Include="Meitou.Tests" />
   </ItemGroup>
   <ItemGroup>

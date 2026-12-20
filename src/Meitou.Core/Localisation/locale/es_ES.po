@@ -11694,3 +11694,6 @@ msgstr "Calima volumétrica (opcional)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensidad y distancia de la bruma atmosférica y dispersión volumétrica opcional."
+
+msgid "Shapes"
+msgstr "Formas"

@@ -189,11 +189,11 @@ public sealed class OgreMeshBulgeTests
         var (bone, offset, radius, push) = edit;
         Assert.Equal(edit, new LookBulge(bone, offset, radius, push));
 
-        var forward = MeshEdits.Of(null, look.WithBulges([edit]), rig)!;
+        var forward = new BulgeSequence(MeshEdits.Place([edit], rig)!);
         var axis = Vector3.Normalize(new Vector3(1, 2, -1));
-        var angled = MeshEdits.Of(null, look.WithBulges([edit with { Direction = axis }]), rig)!;
-        Assert.Equal(Vector3.UnitZ, Assert.Single(forward.Bulges!).Forward);
-        Assert.Equal(new MeshBulge(Vector3.UnitX + Vector3.UnitY, axis, 4, -1), Assert.Single(angled.Bulges!));
+        var angled = new BulgeSequence(MeshEdits.Place([edit with { Direction = axis }], rig)!);
+        Assert.Equal(Vector3.UnitZ, Assert.Single(forward.Items).Forward);
+        Assert.Equal(new MeshBulge(Vector3.UnitX + Vector3.UnitY, axis, 4, -1), Assert.Single(angled.Items));
         Assert.NotEqual(forward, angled);
     }
 
@@ -275,9 +275,9 @@ public sealed class OgreMeshBulgeTests
         var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
         var kept = new LookBulge("root", Vector3.Zero, 3, 1);
 
-        var edits = MeshEdits.Of(null, look.WithBulges([kept with { Bone = null! }, kept]), rig)!;
-        Assert.Equal(new MeshBulge(Vector3.UnitY, Vector3.UnitZ, 3, 1), Assert.Single(edits.Bulges!));
-        Assert.Null(MeshEdits.Of(null, look.WithBulges([kept with { Bone = null! }]), rig));
+        var placed = MeshEdits.Place([kept with { Bone = null! }, kept], rig)!;
+        Assert.Equal(new MeshBulge(Vector3.UnitY, Vector3.UnitZ, 3, 1), Assert.Single(placed));
+        Assert.Null(MeshEdits.Place([kept with { Bone = null! }], rig));
     }
 
     /// <summary>
@@ -323,7 +323,7 @@ public sealed class OgreMeshBulgeTests
         var rig = Rig(Quaternion.Identity);
         var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
         var flat = new LookBulge("root", Vector3.Zero, 3, 0);
-        Assert.Null(MeshEdits.Of(null, look.WithBulges([flat]), rig));
+        Assert.Null(MeshEdits.Place([flat], rig));
 
         var cold = new CharacterCold { Appearance = look };
         var layer = Layer("ineffective");
@@ -377,14 +377,14 @@ public sealed class OgreMeshBulgeTests
         var look = new CharacterAppearance { Race = GameRecord.Synthetic("1-test", FcsRecordType.Race, "Test race") };
         var arm = new LookBulge("root", Vector3.UnitZ, 1, 0.3f) { Direction = Vector3.UnitZ, Stretch = new Vector3(1, 1, 3), AlongBone = true };
 
-        var placed = Assert.Single(MeshEdits.Of(null, look.WithBulges([arm]), rig)!.Bulges!);
+        var placed = Assert.Single(MeshEdits.Place([arm], rig)!);
         Assert.Equal(Vector3.UnitY + Vector3.UnitX, placed.Centre, new VectorClose());
         Assert.Equal(Vector3.UnitX, placed.Forward, new VectorClose());
         Assert.True(OgreMeshBulge.Move(placed.Centre + Vector3.UnitX * 2, placed) != placed.Centre + Vector3.UnitX * 2);
         var ahead = placed.Centre + Vector3.UnitZ * 2;
         Assert.Equal(ahead, OgreMeshBulge.Move(ahead, placed with { Forward = Vector3.Zero }));
 
-        var modelAxes = Assert.Single(MeshEdits.Of(null, look.WithBulges([arm with { AlongBone = false }]), rig)!.Bulges!);
+        var modelAxes = Assert.Single(MeshEdits.Place([arm with { AlongBone = false }], rig)!);
         Assert.Equal(Vector3.UnitY + Vector3.UnitZ, modelAxes.Centre);
         Assert.Equal(Quaternion.Identity, modelAxes.Axes);
     }
@@ -458,6 +458,12 @@ public sealed class OgreMeshBulgeTests
             // Hide Hats preserves both LookExtras.Bulges and simulation layers.
             Assert.Equal([editorA, editorB, simLayer], combined.WithoutHat(new GameDatabase(), "").Bulges);
 
+            // Editor preview stacking keeps a draft's updated base shape and appends the live look's simulation layers on top.
+            var draftLook = new CharacterAppearance { Race = race }.WithBulges([editorB]);
+            Assert.Same(draftLook, draftLook.WithSimulationBulgesFrom(look));
+            var previewed = draftLook.WithSimulationBulgesFrom(combined);
+            Assert.Equal([editorB, simLayer], previewed.Bulges);
+
             // Faulting the simulation mod removes only its simulation layer while keeping LookExtras.Bulges.
             var system = new IdleSystem();
             SimulationExtensions.Made(system, new SystemFactory("sim-mod", "idle", default, _ => null));
@@ -471,6 +477,53 @@ public sealed class OgreMeshBulgeTests
         {
             ModLooks.Clear();
         }
+    }
+
+    /// <summary>
+    /// <see cref="ModLookBulges.HideableInEditor"/> marks only that layer's simulation bulges as hideable in the editor preview: base
+    /// <see cref="LookExtras.Bulges"/> and non-hideable simulation layers stay visible when hidden, and a character with no hideable layer keeps
+    /// <see cref="CharacterAppearance.HasHideableBulges"/> false.
+    /// </summary>
+    [Fact]
+    public void HideableInEditorFiltersOnlyMarkedSimulationLayers()
+    {
+        var baseA = new LookBulge("Bip01 Spine1", Vector3.Zero, 2, 0.25f);
+        var baseEdited = new LookBulge("Bip01 Spine1", Vector3.Zero, 2, 0.75f);
+        var perm = new LookBulge("Bip01 Spine2", Vector3.UnitZ, 2, 0.4f);
+        var temp = new LookBulge("Bip01 Pelvis", Vector3.UnitZ, 3, 1.1f);
+
+        var race = GameRecord.Synthetic("1-test-hideable", FcsRecordType.Race, "Test race");
+        var baseLook = new CharacterAppearance { Race = race }.WithBulges([baseA]);
+        var editedDraftLook = new CharacterAppearance { Race = race }.WithBulges([baseEdited]);
+
+        var permLayer = Layer("perm_mod");
+        var tempLayer = Layer("temp_mod");
+        tempLayer.HideableInEditor = true;
+
+        var cold = new CharacterCold { Appearance = baseLook };
+        permLayer.Set(cold, [perm]);
+        var nonHideableDrawn = cold.DrawnAppearance(null)!;
+        Assert.False(nonHideableDrawn.HasHideableBulges);
+        Assert.Equal([baseA, perm], nonHideableDrawn.Bulges);
+
+        tempLayer.Set(cold, [temp]);
+        var bothDrawn = cold.DrawnAppearance(null)!;
+        Assert.True(bothDrawn.HasHideableBulges);
+        Assert.Equal([baseA, perm, temp], bothDrawn.Bulges);
+
+        // Opening the editor and moving a slider keeps all simulation layers by default, and hides only hideable ones when toggled off.
+        var shownPreview = editedDraftLook.WithSimulationBulgesFrom(bothDrawn, hideHideable: false);
+        Assert.True(shownPreview.HasHideableBulges);
+        Assert.Equal([baseEdited, perm, temp], shownPreview.Bulges);
+
+        var hiddenPreview = editedDraftLook.WithSimulationBulgesFrom(bothDrawn, hideHideable: true);
+        Assert.False(hiddenPreview.HasHideableBulges);
+        Assert.Equal([baseEdited, perm], hiddenPreview.Bulges);
+
+        // Direct removal on the live look (animal / unedited fast path) drops only hideable layers too.
+        var stripped = bothDrawn.WithoutHideableBulges();
+        Assert.False(stripped.HasHideableBulges);
+        Assert.Equal([baseA, perm], stripped.Bulges);
     }
 
     /// <summary>
@@ -504,7 +557,8 @@ public sealed class OgreMeshBulgeTests
     [Fact]
     public void TouchesPartAndExpandPickBoxesCoverDeformedBounds()
     {
-        var bulges = new[] { new MeshBulge(new Vector3(0, 10, 0), Vector3.UnitZ, 3, 1.5f) };
+        var rawBulges = new[] { new MeshBulge(new Vector3(0, 10, 0), Vector3.UnitZ, 3, 1.5f) };
+        var bulges = new BulgeSequence(rawBulges);
         Assert.False(CharacterBulgeArena.TouchesPart(new Vector3(-2, 0, -2), new Vector3(2, 3, 2), bulges));
         Assert.True(CharacterBulgeArena.TouchesPart(new Vector3(-2, 8, -2), new Vector3(2, 12, 2), bulges));
 
@@ -521,7 +575,7 @@ public sealed class OgreMeshBulgeTests
                         float.Lerp(box.Min.X, box.Max.X, ix / 4f),
                         float.Lerp(box.Min.Y, box.Max.Y, iy / 4f),
                         float.Lerp(box.Min.Z, box.Max.Z, iz / 4f));
-                    var moved = OgreMeshBulge.Move(p, bulges[0]);
+                    var moved = OgreMeshBulge.Move(p, rawBulges[0]);
                     Assert.True(moved.X >= expanded.Min.X - 1e-4f && moved.X <= expanded.Max.X + 1e-4f);
                     Assert.True(moved.Y >= expanded.Min.Y - 1e-4f && moved.Y <= expanded.Max.Y + 1e-4f);
                     Assert.True(moved.Z >= expanded.Min.Z - 1e-4f && moved.Z <= expanded.Max.Z + 1e-4f);

@@ -1171,6 +1171,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - `layer.SetStrength(cold, s)` multiplies each push of the layer by `s` (default 1; 0 draws none; negative turns the pushes around), read back
     by `StrengthOf`; set the shapes once and grow them by strength. `layer.Steps = n` rounds strengths to 1/n, so a growing strength rebuilds
     the look only at each step.
+  - `layer.HideableInEditor = true` (default `false`; set in `Initialize` after `AddLookBulges`) marks a simulation layer as hideable in the
+    character editor preview. By default the editor preview keeps every live simulation layer on top of the draft's editable base shape
+    (`LookExtras.Bulges`) from opening onward and while sliders move, in creation and in-play edits alike. When at least one drawn layer on the
+    shown character has `HideableInEditor = true`, both editor interfaces (Faithful MyGUI and native Meitou UI) show one built-in `SHAPES`
+    toggle beside `CLOTHES`; turning it off hides only the hideable layers in the preview (leaving base `LookExtras.Bulges` and non-hideable
+    simulation layers intact in load order). Preview only: never saved with the character and never changes the world. When no layer on the shown
+    character sets it, the toggle stays hidden and the editor renders and costs the same as without it. Checked once per drawn snapshot publish
+    when a layer changes (`CharacterBulges.Draw`, zero extra allocation when unused) and via a null check per editor frame (`HasHideableBulges`).
   - Each bulge is centred `Offset` from `Bone`'s bind position and reaches `Radius`, scaled by `Stretch` per axis (default (1, 1, 1), a ball; a
     longer axis makes an ellipsoid). Its axes are the model's (+Y up, +Z forward), or with `AlongBone` the bone's own as it lies in the bind
     pose, so one ellipsoid follows an arm bone on any race's skeleton. `Direction` (default +Z) picks the side it moves: a vertex moves along
@@ -1183,19 +1191,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     its vertices, so a dense body can still poke through a coarse garment whose vertices lie outside the reach. Parts on a bone (weapons,
     hats on the head bone) keep their shape. Normals follow the surface.
   - The snapshot publishes the combined `CharacterAppearance.Bulges`, prepending the base look's `LookExtras.Bulges` ahead of every simulation
-    layer in load order (`CharacterBulges.Draw`), and `CharacterAppearance.WithoutHat` keeps them so Hide Hats never drops body shapes. In an
-    in-play editor (Plastic Surgeon) on a bulged character, the preview shows the editable base shape (`LookExtras.Bulges` from the draft record)
-    consistently from opening onward so moving a slider never pops dynamic simulation layers off mid-edit. Frequency: `AddLookExtras` runs only
-    when a look builds (load, equipment change, or editor step), while `AddLookBulges` layers are read on snapshot publish when a layer changes;
-    the GPU bakes deltas once per unique bulge set (`CharacterBulgeArena`, bounded and LRU-evicted, zero allocation when unused) instead of
-    rebuilding meshes on the processor, though changing simulation layers in steps rather than every tick still avoids unnecessary cache churn.
-    Once a mod's tick system faults in a world, its simulation layers are no longer drawn there (base `LookExtras.Bulges` remain).
-    `cold.LookBulgeLayers` lists each simulation layer on a character (mod, bulges, strength, drawn) for diagnostics. Display only: not hashed or
-    saved; set simulation layers again after a load (editor slider keys live on the look record). Engine API, not in the original.
+    layer in load order (`CharacterBulges.Draw`), and `CharacterAppearance.WithoutHat` keeps them so Hide Hats never drops body shapes. In the
+    character editor (creation and Plastic Surgeon alike), the preview keeps live simulation layers on top of the draft's editable
+    `LookExtras.Bulges` by default, with the optional built-in `SHAPES` toggle hiding only `HideableInEditor` layers in the preview. Frequency:
+    `AddLookExtras` runs only when a look builds (load, equipment change, or editor step), while `AddLookBulges` layers are read on snapshot
+    publish when a layer changes; the GPU bakes deltas once per unique bulge set (`CharacterBulgeArena`, bounded and LRU-evicted, zero allocation
+    when unused) instead of rebuilding meshes on the processor, though changing simulation layers in steps rather than every tick still avoids
+    unnecessary cache churn. Once a mod's tick system faults in a world, its simulation layers are no longer drawn there (base
+    `LookExtras.Bulges` remain). `cold.LookBulgeLayers` lists each simulation layer on a character (mod, bulges, strength, drawn) for
+    diagnostics. Display only: not hashed or saved; set simulation layers again after a load (editor slider keys live on the look record). Engine
+    API, not in the original.
   - **Verified** by `OgreMeshBulgeTests` and `CharacterBulgeGpuTests` (order kept out and in, all round, stretched and along a bone, normals,
-    falloff, `LookExtras.Bulges` merge and validation, prepending ahead of simulation layers, `WithoutHat` preservation, faulted mods, GPU
-    position/normal parity against `OgreMeshBulge` on real Kenshi meshes, Metal MSL translation, bounded arena eviction and zero-growth editor
-    scratch ring).
+    falloff, `LookExtras.Bulges` merge and validation, prepending ahead of simulation layers, `HideableInEditor` preview filtering, `WithoutHat`
+    preservation, faulted mods, GPU position/normal parity against `OgreMeshBulge` on real Kenshi meshes including folded face morphs, Metal MSL
+    translation, bounded arena eviction and zero-growth editor scratch ring).
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

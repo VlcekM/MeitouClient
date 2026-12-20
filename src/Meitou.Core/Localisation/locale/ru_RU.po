@@ -11698,3 +11698,6 @@ msgstr "Объёмная дымка (опционально)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Интенсивность и дальность атмосферной дымки, а также опциональное объёмное рассеяние."
+
+msgid "Shapes"
+msgstr "Формы"

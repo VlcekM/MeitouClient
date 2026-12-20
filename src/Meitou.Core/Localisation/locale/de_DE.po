@@ -11694,3 +11694,6 @@ msgstr "Volumetrischer Dunst (optional)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Stärke und Reichweite des atmosphärischen Dunsts sowie optionale volumetrische Streuung."
+
+msgid "Shapes"
+msgstr "Formen"

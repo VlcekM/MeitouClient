@@ -37,6 +37,16 @@ public sealed class ModLookBulges
     public int Order { get; private set; } = -1;
 
     /// <summary>
+    /// Bumps whenever any layer flips <see cref="HideableInEditor"/> so cached drawn appearances refresh.
+    /// </summary>
+    static int s_hideableVersion;
+
+    /// <summary>
+    /// Current revision of <see cref="HideableInEditor"/> across all layers.
+    /// </summary>
+    internal static int HideableVersion => Volatile.Read(ref s_hideableVersion);
+
+    /// <summary>
     /// How many steps from 0 to 1 a strength is rounded to (8: eighths), so a growing strength rebuilds the look only at each step; 0, the default:
     /// not rounded. Set it before the layer's first strength.
     /// </summary>
@@ -44,6 +54,22 @@ public sealed class ModLookBulges
     {
         get;
         set => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Steps is 0 or more.");
+    }
+
+    /// <summary>
+    /// Whether the character editor offers a built-in preview toggle beside CLOTHES that can hide this layer while editing (default
+    /// <see langword="false"/>). Set in <c>Initialize</c> right after <c>AddLookBulges</c>. Preview only: toggling never saves or alters the world,
+    /// layers left false always remain visible, and when no drawn layer on the shown character sets this flag the button stays hidden.
+    /// </summary>
+    public bool HideableInEditor
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Interlocked.Increment(ref s_hideableVersion);
+        }
     }
 
     /// <summary>
@@ -68,6 +94,17 @@ public sealed class ModLookBulges
         lock (TakenLayers)
         {
             return (uint)order < (uint)TakenLayers.Count ? TakenLayers[order].Mod : "";
+        }
+    }
+
+    /// <summary>
+    /// Whether the layer at <paramref name="order"/> has <see cref="HideableInEditor"/> set.
+    /// </summary>
+    internal static bool IsHideableAt(int order)
+    {
+        lock (TakenLayers)
+        {
+            return (uint)order < (uint)TakenLayers.Count && TakenLayers[order].HideableInEditor;
         }
     }
 

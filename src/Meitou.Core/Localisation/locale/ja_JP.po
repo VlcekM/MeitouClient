@@ -11690,3 +11690,6 @@ msgstr "ボリューメトリックヘイズ（任意）"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大気のもやの強さ、距離、および任意のボリューメトリック散乱を設定します。"
+
+msgid "Shapes"
+msgstr "体型"

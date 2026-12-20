@@ -231,11 +231,114 @@ public sealed class CharacterBulgeGpuTests
 
                 // Exact float position match (< 1e-4 units on real Kenshi meshes).
                 Assert.True(maxPosErr < 1e-4f, $"{rel}: max position error {maxPosErr:E3}");
-                // Analytic Jacobian + 16-bit oct encoding matches CPU central differences (h=1e-3) tightly (> 0.999 cosine, ~2.5 deg worst case at
+                // Analytic Jacobian + 16-bit oct encoding matches CPU central differences (h=1e-3) tightly (> 0.995 cosine, worst case at
                 // grazing falloff edges where finite differences smooth across the r = reach boundary).
                 Assert.True(normalChecked > 100);
                 Assert.True(minNormalDot > 0.995f, $"{rel}: worst normal dot {minNormalDot:F6}");
             }
+
+            // Also verify the engine-choice ordering: face morphs applied before bulges into one delta slot on real human_male.mesh head vertices.
+            string maleFull = Path.Combine(install!.Root, relativeMeshes[0]);
+            var maleOgre = OgreMeshReader.ReadFile(maleFull);
+            var (maleVerts, maleBasePos, maleBaseNorm) = ExtractVertices(maleOgre);
+            var (mMin, mMax) = Bounds(maleBasePos);
+            float headMinY = mMax.Y - 2.6f;
+
+            var morphSlotList = new List<Vector4>();
+            var headCpuPos = new Vector3[maleVerts.Length];
+            for (int i = 0; i < maleVerts.Length; i++)
+            {
+                if (maleBasePos[i].Y >= headMinY)
+                {
+                    var dMorph = new Vector3(MathF.Sign(maleBasePos[i].X) * 0.14f, 0.06f, 0.18f);
+                    morphSlotList.Add(new Vector4(dMorph, 0f));
+                    uint slot = (uint)morphSlotList.Count;   // 1-based slot stored in Vertex.Colour.X, matching CharacterMorphs
+                    maleVerts[i] = maleVerts[i] with { Colour = new Vector4(BitConverter.UInt32BitsToSingle(slot), 0f, 0f, 0f) };
+                    headCpuPos[i] = maleBasePos[i] + dMorph;
+                }
+                else
+                {
+                    headCpuPos[i] = maleBasePos[i];
+                }
+            }
+            Assert.True(morphSlotList.Count > 50, "Expected head vertices in human_male.mesh");
+            var morphDeltas = morphSlotList.ToArray();
+
+            var headBulges = new MeshBulge[]
+            {
+                new(new Vector3(0.42f, mMax.Y - 1.1f, 0.35f), Vector3.Normalize(new Vector3(0.85f, -0.2f, 0.45f)), 1.4f, 0.42f),
+                new(new Vector3(-0.42f, mMax.Y - 1.1f, 0.35f), Vector3.Normalize(new Vector3(-0.85f, -0.2f, 0.45f)), 1.4f, -0.35f),
+            };
+            var headCpuNorm = (Vector3[])maleBaseNorm.Clone();
+            int headMoved = ApplyCpuReference(headCpuPos, headCpuNorm, headBulges);
+            Assert.True(headMoved > 30, "Expected cheek/jaw bulges to deform morphed head vertices");
+
+            using var morphArena = new MorphArena(ctx);
+            byte[] malePacked = GpuVertex.PackCharacter(maleVerts);
+            using var maleVb = DeviceBuffer.Create(ctx, (ulong)(malePacked.Length + GpuVertex.CharacterSize),
+                BufferUse.Vertex | BufferUse.Storage, "test morphed head vb");
+            var maleGpuPart = new GpuObjectPart
+            {
+                SubMeshIndex = 0,
+                MaterialName = "test",
+                HasTangents = false,
+                HasColours = false,
+                Vertices = maleVb,
+                Indices = dummyIb,
+                Offset = [0],
+                Count = [0],
+                Stride = GpuVertex.CharacterSize,
+                VertexCount = maleVerts.Length,
+                BindMin = mMin,
+                BindMax = mMax,
+            };
+            var maleGpuMesh = new GpuObjectMesh { Distances = [0], Manual = [null], Centre = Vector3.Zero, Radius = 20 };
+            maleGpuMesh.Parts.Add(maleGpuPart);
+            var headAsset = MakeTestAsset(maleGpuMesh, new BulgeSequence(headBulges));
+            headAsset.Parts[0].Morphed = true;
+
+            ctx.BeginFrame();
+            using (var uploads = ctx.Uploads.Begin()) uploads.Write(maleVb, 0, malePacked);
+            headAsset.MorphBase = morphArena.Add("test-head-morph", morphDeltas);
+            headAsset.MorphMaxDelta = CharacterContent.MaxDeltaLength(morphDeltas);
+            arena.BakeFrame([headAsset], morphArena.Binding(ctx.Frame), frame++);
+            uint headTag = headAsset.Parts[0].BulgeBases![0];
+            Assert.True((headTag & CharacterShaders.BulgeDeltaBit) != 0);
+            uint headOffset = headTag & ~CharacterShaders.BulgeDeltaBit;
+
+            using var headReadback = ReadbackBuffer.Create(ctx, (ulong)maleVerts.Length * 16, "morph bulge parity readback");
+            arena.CopyRangeForReadback(headOffset, maleVerts.Length, headReadback);
+            ctx.EndFrame();
+            d!.Frames.WaitAll();
+
+            var headRaw = MemoryMarshal.Cast<byte, uint>(headReadback.Read(0, (ulong)maleVerts.Length * 16)).ToArray();
+            float headMaxPosErr = 0f;
+            float headMinNormDot = 1f;
+            for (int i = 0; i < maleVerts.Length; i++)
+            {
+                int o = i * 4;
+                var delta = new Vector3(
+                    BitConverter.UInt32BitsToSingle(headRaw[o]),
+                    BitConverter.UInt32BitsToSingle(headRaw[o + 1]),
+                    BitConverter.UInt32BitsToSingle(headRaw[o + 2]));
+                uint packedN = headRaw[o + 3];
+
+                var gpuPos = maleBasePos[i] + delta;
+                float err = Vector3.Distance(gpuPos, headCpuPos[i]);
+                if (err > headMaxPosErr) headMaxPosErr = err;
+
+                if (maleBaseNorm[i].LengthSquared() > 0.25f)
+                {
+                    var quantBaseN = QuantizeNormal(maleBaseNorm[i]);
+                    var gpuN = packedN == 0x80008000u ? quantBaseN : OctDecode(packedN);
+                    var cpuN = Vector3.Normalize(headCpuNorm[i]);
+                    float dot = Vector3.Dot(gpuN, cpuN);
+                    if (dot < headMinNormDot) headMinNormDot = dot;
+                }
+            }
+
+            Assert.True(headMaxPosErr < 1e-4f, $"morphed head: max position error {headMaxPosErr:E3}");
+            Assert.True(headMinNormDot > 0.995f, $"morphed head: worst normal dot {headMinNormDot:F6}");
         }
 
         Assert.True(d!.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", d.ValidationLog));

@@ -14,11 +14,11 @@ namespace Meitou.Game.Editor;
 sealed class EditorPreviews(CharacterEditorPanel panel)
 {
     /// <summary>
-    /// What the editor shows of a character: the draft version and clothes it was made for, the look on screen, the one being prepared, and the look
-    /// the shown one replaced since when (the glide).
+    /// What the editor shows of a character: the draft version, clothes and shapes toggles, live bulge list it was made for, the look on screen, the
+    /// one being prepared, and the look the shown one replaced since when (the glide).
     /// </summary>
-    internal sealed record Preview(int Version, bool Clothes, CharacterAppearance? Shown, CharacterAppearance? Pending,
-        CharacterAppearance? From = null, double Started = 0);
+    internal sealed record Preview(int Version, bool Clothes, bool ShowModShapes, IReadOnlyList<LookBulge> OwnBulges, CharacterAppearance? Shown,
+        CharacterAppearance? Pending, CharacterAppearance? From = null, double Started = 0);
 
     /// <summary>
     /// Each character's preview while the editor has a draft of it.
@@ -85,24 +85,48 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     /// </summary>
     public CharacterAppearance? EditorPreview(CharacterId id, CharacterAppearance? own)
     {
-        if (!panel.EditorOpen || !panel.Editor!.Drafts.TryGetValue(id, out var draft) || own?.Loadout is not { } loadout || PreviewSource is null)
+        if (!panel.EditorOpen || panel.Editor is not { } session || own is null)
             return null;
 
-        bool clothes = panel.Editor.Clothes;
-        // An in-play editor (Plastic Surgeon) shows the editable base shape from draft.Record (LookExtras.Bulges without live simulation
-        // ModLookBulges layers) consistently from opening onward, so touching a slider never pops dynamic layers off mid-edit. Without bulges
-        // the live look is kept as is.
-        bool surgeonBase = panel.Editor.Kind != EditKind.Creation && own.Bulges.Count > 0;
-        if (draft.Version == 0 && clothes && !surgeonBase)
+        bool showShapes = session.ShowModShapes;
+        if (!session.Drafts.TryGetValue(id, out var draft))
+        {
+            if (showShapes || !own.HasHideableBulges || !session.Animals.Contains(id))
+            {
+                _previews.Remove(id);
+                return null;
+            }
+            var animalEntry = _previews.TryGetValue(id, out var af) ? af : new Preview(-1, true, true, own.Bulges, own, null);
+            if (animalEntry.ShowModShapes != showShapes || !ReferenceEquals(animalEntry.OwnBulges, own.Bulges))
+            {
+                animalEntry = animalEntry with
+                {
+                    ShowModShapes = showShapes,
+                    OwnBulges = own.Bulges,
+                    Shown = own.WithoutHideableBulges(),
+                    Pending = null,
+                    From = animalEntry.Shown ?? own,
+                    Started = _previewClock.Elapsed.TotalSeconds,
+                };
+                _previews[id] = animalEntry;
+            }
+            return animalEntry.Shown ?? own;
+        }
+        if (own.Loadout is not { } loadout || PreviewSource is null)
+            return null;
+
+        bool clothes = session.Clothes;
+        if (draft.Version == 0 && clothes && (showShapes || !own.HasHideableBulges))
         {
             _previews.Remove(id);
             return null;
         }
-        var entry = _previews.TryGetValue(id, out var found) ? found : new Preview(-1, true, own, null);
+        var entry = _previews.TryGetValue(id, out var found) ? found : new Preview(-1, true, true, own.Bulges, own, null);
         double now = _previewClock.Elapsed.TotalSeconds;
         if (entry.Pending is { } pending && (PreviewReady?.Invoke(pending) ?? true))
             entry = entry with { Shown = pending, Pending = null, From = entry.Shown ?? own, Started = now };
-        if ((entry.Version != draft.Version || entry.Clothes != clothes) && now - _lastPreviewBuild >= 0.12)
+        if ((entry.Version != draft.Version || entry.Clothes != clothes || entry.ShowModShapes != showShapes
+            || !ReferenceEquals(entry.OwnBulges, own.Bulges)) && now - _lastPreviewBuild >= 0.12)
         {
             _lastPreviewBuild = now;
             if (panel.EditorData is { } data && Simulation.Saving.SavedKit.Wear(loadout, draft.Record, data.Db) is { } worn)
@@ -112,9 +136,10 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
                     worn.Clothing.Clear();
                     worn.Backpack = null;
                 }
-                if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is { } look) entry = entry with { Pending = look };
+                if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is { } look)
+                    entry = entry with { Pending = look.WithSimulationBulgesFrom(own, hideHideable: !showShapes) };
             }
-            entry = entry with { Version = draft.Version, Clothes = clothes };
+            entry = entry with { Version = draft.Version, Clothes = clothes, ShowModShapes = showShapes, OwnBulges = own.Bulges };
         }
         _previews[id] = entry;
         if (entry.Pending is { } waiting && !ReferenceEquals(waiting, _warmedPending))

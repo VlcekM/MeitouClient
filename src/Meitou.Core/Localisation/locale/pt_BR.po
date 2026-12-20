@@ -12110,3 +12110,6 @@ msgstr "Névoa volumétrica (opcional)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensidade e distância da névoa atmosférica e espalhamento volumétrico opcional."
+
+msgid "Shapes"
+msgstr "Formas"
