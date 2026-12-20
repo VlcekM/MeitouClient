@@ -11633,3 +11633,15 @@ msgstr "共有されたMODリストを確認"
 
 msgid "No valid mod list on the clipboard."
 msgstr "クリップボードに有効なMODリストがありません。"
+
+msgid "Volumetric haze day strength"
+msgstr "日中のボリューメトリックヘイズの強さ"
+
+msgid "Volumetric haze night strength"
+msgstr "夜間のボリューメトリックヘイズの強さ"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "日中のボリューメトリックヘイズの近距離の砂埃と太陽の輝きを調整します。"
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "夜間のボリューメトリックヘイズの近距離の砂埃と輝きを調整します（夜間照明に合わせて切り替わります）。"

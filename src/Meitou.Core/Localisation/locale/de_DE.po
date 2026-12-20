@@ -11637,3 +11637,15 @@ msgstr "Geteilte Modliste ansehen"
 
 msgid "No valid mod list on the clipboard."
 msgstr "Die Zwischenablage enthält keine gültige Modliste."
+
+msgid "Volumetric haze day strength"
+msgstr "Stärke des volumetrischen Dunsts am Tag"
+
+msgid "Volumetric haze night strength"
+msgstr "Stärke des volumetrischen Dunsts bei Nacht"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Skaliert den nahen Staub und das Sonnenleuchten des volumetrischen Dunsts am Tag."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Skaliert den nahen Staub und das Leuchten des volumetrischen Dunsts bei Nacht, eingeblendet mit der Nachtbeleuchtung."

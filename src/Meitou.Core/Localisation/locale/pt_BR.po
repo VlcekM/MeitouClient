@@ -12053,3 +12053,15 @@ msgstr "Prévia da lista de mods compartilhada"
 
 msgid "No valid mod list on the clipboard."
 msgstr "Não há uma lista de mods válida na área de transferência."
+
+msgid "Volumetric haze day strength"
+msgstr "Intensidade da névoa volumétrica diurna"
+
+msgid "Volumetric haze night strength"
+msgstr "Intensidade da névoa volumétrica noturna"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Ajusta a poeira próxima e o brilho solar da névoa volumétrica durante o dia."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Ajusta a poeira próxima e o brilho da névoa volumétrica à noite, suavizado junto com a iluminação noturna."

@@ -491,6 +491,8 @@ static partial class WorldFrame
         ShadowFilterSlider = "Shadow filter 0-2 (Meitou; 0 low-end)",
         SunSizeSlider = "Sun size x",
         HazeStrengthSlider = "Haze strength (1 = game)",
+        VolumetricHazeDayStrengthSlider = "Volumetric haze day strength",
+        VolumetricHazeNightStrengthSlider = "Volumetric haze night strength",
         PlanetshineStrengthSlider = "Planetshine strength (x physical)",
         CloudHeightSlider = "Cloud height (Meitou)",
         HighCloudAmountSlider = "Altocumulus amount",
@@ -1100,6 +1102,10 @@ static partial class WorldFrame
         sliders.Add(new Slider(HazeStrengthSlider, 0, 3, () => sky.HazeStrength, v => sky.HazeStrength = v, "0.00", Faithful: 1,
             Meitou: Enhancements.MeitouHazeStrength));
         if (options is not null) sliders.Add(HazeDistance(options));
+        sliders.Add(new Slider(VolumetricHazeDayStrengthSlider, 0, 3, () => sky.VolumetricHazeDayStrength,
+            v => sky.VolumetricHazeDayStrength = Round20(v), "0.00"));
+        sliders.Add(new Slider(VolumetricHazeNightStrengthSlider, 0, 3, () => sky.VolumetricHazeNightStrength,
+            v => sky.VolumetricHazeNightStrength = Round20(v), "0.00"));
         // Ours (docs/formats/sky.md "Planetshine"): the planet's light at night, a multiple of the physical value.
         sliders.Add(new Slider(PlanetshineStrengthSlider, 0, 200, () => sky.PlanetshineStrength, v => sky.PlanetshineStrength = MathF.Round(v), "0"));
         sliders.Add(new Slider(CloudHeightSlider, VolumetricClouds.MinBottom, VolumetricClouds.MaxBottom, () => sky.CloudHeight,

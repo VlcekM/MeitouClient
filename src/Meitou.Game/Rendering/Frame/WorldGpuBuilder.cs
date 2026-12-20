@@ -274,6 +274,8 @@ static class WorldGpuBuilder
         sky.CloudShadows = o.CloudShadows;
         sky.CloudFog = o.CloudFog;
         sky.VolumetricHaze = o.VolumetricHaze;
+        sky.VolumetricHazeDayStrength = o.VolumetricHazeDayStrength;
+        sky.VolumetricHazeNightStrength = o.VolumetricHazeNightStrength;
         return gpu;
     }
 

@@ -81,6 +81,8 @@ static class SettingHints
         "Ambient occlusion quality" => "Samples of the shading in creases: lower is cheaper and noisier.",
         "Haze strength" => "Scale the amount of atmospheric haze.",
         "Full haze distance" => "Where the haze is complete: farther shows more land.",
+        "Volumetric haze day strength" => "Scale the volumetric haze's near dust and sun glow during the day.",
+        "Volumetric haze night strength" => "Scale the volumetric haze's near dust and glow at night, faded in with night lighting.",
         "Cloud height" => "How high the clouds' base sits above the ground.",
         "Altocumulus amount" => "Controls the coverage of the thicker Altocumulus clouds.",
         "Altocumulus density" => "Controls the density (thickness/visibility) of the Altocumulus clouds.",

@@ -11637,3 +11637,15 @@ msgstr "Vista previa de la lista de mods compartida"
 
 msgid "No valid mod list on the clipboard."
 msgstr "El portapapeles no contiene una lista de mods válida."
+
+msgid "Volumetric haze day strength"
+msgstr "Intensidad de la calima volumétrica diurna"
+
+msgid "Volumetric haze night strength"
+msgstr "Intensidad de la calima volumétrica nocturna"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Escala el polvo cercano y el resplandor solar de la calima volumétrica durante el día."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Escala el polvo cercano y el resplandor de la calima volumétrica por la noche, en transición con la iluminación nocturna."

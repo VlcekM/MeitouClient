@@ -11633,3 +11633,15 @@ msgstr "공유된 모드 목록 미리 보기"
 
 msgid "No valid mod list on the clipboard."
 msgstr "클립보드에 유효한 모드 목록이 없습니다."
+
+msgid "Volumetric haze day strength"
+msgstr "낮 볼류메트릭 안개 강도"
+
+msgid "Volumetric haze night strength"
+msgstr "밤 볼류메트릭 안개 강도"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "낮 동안 볼류메트릭 안개의 근거리 먼지와 태양 빛 번짐을 조절합니다."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "밤 동안 볼류메트릭 안개의 근거리 먼지와 빛 번짐을 조절하며, 야간 조명과 함께 전환됩니다."

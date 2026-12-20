@@ -682,6 +682,16 @@ public sealed unsafe class SkyRenderer : IDisposable
     public bool VolumetricHaze { get; set; } = true;
 
     /// <summary>
+    /// Strength multiplier on the volumetric haze's near dust and sun glow during the day (1 = default, 0 = none).
+    /// </summary>
+    public float VolumetricHazeDayStrength { get; set; } = Enhancements.MeitouVolumetricHazeStrength;
+
+    /// <summary>
+    /// Strength multiplier on the volumetric haze's near dust and glow at night, faded in with <see cref="NightWeight"/> (1 = default, 0 = none).
+    /// </summary>
+    public float VolumetricHazeNightStrength { get; set; } = Enhancements.MeitouVolumetricHazeStrength;
+
+    /// <summary>
     /// The viewer's haze strength (not the game's; 1 = the game's haze): scales how far the atmosphere haze is blended in (the game's ramp, or the
     /// physical haze's amount), not the weather's fog.
     /// </summary>
@@ -737,11 +747,28 @@ public sealed unsafe class SkyRenderer : IDisposable
     public float NightAmbientStrength { get; set; } = DefaultNightAmbientStrength;
 
     /// <summary>
+    /// Night transition weight for <paramref name="sunY"/>, matching <see cref="KenshiLighting.MinLuminance"/>: full (1) from the horizon down, none
+    /// (0) from <c>sunY = 0.2</c> up.
+    /// </summary>
+    static float NightWeight(float sunY) => 1f - Math.Clamp(sunY * 5f, 0f, 1f);
+
+    /// <summary>
+    /// The volumetric haze strength for this frame's sun height: <see cref="VolumetricHazeDayStrength"/> by day,
+    /// <see cref="VolumetricHazeNightStrength"/> at night, blended by <see cref="NightWeight"/>.
+    /// </summary>
+    float VolumetricHazeScale()
+    {
+        float day = MathF.Max(VolumetricHazeDayStrength, 0f);
+        float night = MathF.Max(VolumetricHazeNightStrength, 0f);
+        return day + (night - day) * NightWeight(_state.Sun.Y);
+    }
+
+    /// <summary>
     /// The ambient's multiple for a sun height: <see cref="AmbientStrength"/>, times <see cref="NightAmbientBase"/> and <see
     /// cref="NightAmbientStrength"/> by night.
     /// </summary>
     float AmbientFor(float sunY) => MathF.Max(AmbientStrength,
-        0) * (1 + (NightAmbientBase * MathF.Max(NightAmbientStrength, 0) - 1) * (1 - Math.Clamp(sunY * 5, 0, 1)));
+        0) * (1 + (NightAmbientBase * MathF.Max(NightAmbientStrength, 0) - 1) * NightWeight(sunY));
 
     /// <summary>
     /// The planet's mean colour (<see cref="SkyTextures.PlanetAlbedo"/>), read when the texture loads.
@@ -766,7 +793,7 @@ public sealed unsafe class SkyRenderer : IDisposable
 
         float sunY = _state.Sun.Y;
         float kenshi = KenshiLighting.EnvironmentFactor(KenshiLighting.LightDirection(_state.Sun));
-        float night = 1f - Math.Clamp(sunY * 5f, 0f, 1f);
+        float night = NightWeight(sunY);
         float dayAmbient = MathF.Max(AmbientStrength, 0f);
         if (!lit) return Math.Clamp(kenshi * dayAmbient * (1f + (MathF.Max(NightAmbientStrength, 0f) - 1f) * night), 0f, 2f);
 
@@ -1367,7 +1394,7 @@ public sealed unsafe class SkyRenderer : IDisposable
             new Vector4(cloud.X, cloud.Y, cloud.Z, pull),
             new Vector4(KenshiHaze ? AltitudeWeight : 1f, MathF.Max(MeitouHaze ? HazeStrength : 1, 0), AltitudeWeight, 0),
             new Vector4(_textures.Irradiance is not null ? 1f : 0f, _textures.Specular is not null ? 1f : 0f,
-                _textures.Ambient is not null ? 1f + (Planetshine ? NightAmbientFloor * (1 - Math.Clamp(s.Sun.Y * 5, 0, 1)) : 0f) : 0f,
+                _textures.Ambient is not null ? 1f + (Planetshine ? NightAmbientFloor * NightWeight(s.Sun.Y) : 0f) : 0f,
                         AmbientMap.HalfWorld),
             s.Night);
     }
@@ -1375,7 +1402,8 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// <c>uAtmoVolume</c>: the volumetric haze's switch and its glows (<see cref="AtmosphereMedium"/>).
     /// </summary>
-    Vector4 VolumeUniform() => new(VolumetricHaze && KenshiHaze ? 1f : 0f, AtmosphereMedium.NearDust, AtmosphereMedium.HazeGlow, AtmosphereMedium.NearGlow);
+    Vector4 VolumeUniform() => new(VolumetricHaze && KenshiHaze ? 1f : 0f,
+        AtmosphereMedium.NearDust * VolumetricHazeScale(), AtmosphereMedium.HazeGlow, AtmosphereMedium.NearGlow);
 
     /// <summary>
     /// <c>uAtmoVolumeRays</c>: the light rays' strength, glow and reach, and 1 / the aerosol's scale height.
@@ -1390,7 +1418,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     {
         var rgb = FogInput?.Colour ?? Weather.FogColour;
         var albedo = Vector3.Clamp(rgb, Vector3.Zero, new Vector3(AtmosphereMedium.MaxAlbedo));
-        return new Vector4(albedo, AtmosphereMedium.SunScale);
+        return new Vector4(albedo, AtmosphereMedium.SunScale * VolumetricHazeScale());
     }
 
     /// <summary>

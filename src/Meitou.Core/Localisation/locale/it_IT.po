@@ -11637,3 +11637,15 @@ msgstr "Anteprima della lista di mod condivisa"
 
 msgid "No valid mod list on the clipboard."
 msgstr "Gli appunti non contengono una lista di mod valida."
+
+msgid "Volumetric haze day strength"
+msgstr "Intensità della foschia volumetrica diurna"
+
+msgid "Volumetric haze night strength"
+msgstr "Intensità della foschia volumetrica notturna"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Regola la polvere vicina e il bagliore solare della foschia volumetrica di giorno."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Regola la polvere vicina e il bagliore della foschia volumetrica di notte, sfumato con l'illuminazione notturna."

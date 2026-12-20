@@ -357,7 +357,7 @@ sealed class LookPresets(SettingsMenu menu)
             || label == WorldFrame.GiBounceIntensitySlider || label == WorldFrame.GiBounceSaturationSlider)
             return "Light";
 
-        if (S("Haze") || S("Heat haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
+        if (S("Haze") || S("Volumetric haze") || S("Heat haze") || label == WorldFrame.HazeDistanceSlider || label == WorldFrame.CloudHeightSlider
             || label == WorldFrame.SunSizeSlider || WorldFrame.HighCloudSliders.Contains(label))
             return "Sky";
 

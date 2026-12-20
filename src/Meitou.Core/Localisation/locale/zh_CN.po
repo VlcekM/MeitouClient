@@ -12446,3 +12446,15 @@ msgstr "预览分享的模组列表"
 
 msgid "No valid mod list on the clipboard."
 msgstr "剪贴板中没有有效的模组列表。"
+
+msgid "Volumetric haze day strength"
+msgstr "日间体积雾霾强度"
+
+msgid "Volumetric haze night strength"
+msgstr "夜间体积雾霾强度"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "调整白天体积雾霾的近处薄尘与太阳光晕强度。"
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "调整夜间体积雾霾的近处薄尘与光晕强度，随夜间光照平滑过渡。"

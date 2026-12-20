@@ -11641,3 +11641,15 @@ msgstr "Просмотр полученного списка модов"
 
 msgid "No valid mod list on the clipboard."
 msgstr "В буфере обмена нет корректного списка модов."
+
+msgid "Volumetric haze day strength"
+msgstr "Сила объёмной дымки днём"
+
+msgid "Volumetric haze night strength"
+msgstr "Сила объёмной дымки ночью"
+
+msgid "Scale the volumetric haze's near dust and sun glow during the day."
+msgstr "Масштабировать ближнюю пыль и солнечное свечение объёмной дымки днём."
+
+msgid "Scale the volumetric haze's near dust and glow at night, faded in with night lighting."
+msgstr "Масштабировать ближнюю пыль и свечение объёмной дымки ночью, плавно переходя вместе с ночным освещением."
