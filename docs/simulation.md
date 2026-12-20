@@ -3445,7 +3445,7 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   A save keeps it while its shop waits (`meitou vendor gone`, option on): saved with only its dead it comes in held as a boss-respawn squad is
   (`HoldsAwaited`, `KeptForVendor`), saved with no characters it loads as a stand-in marked to be made afresh (`SaveLoader.AwaitsVendor`; else
   such a town platoon stays in the save unmade); either is made afresh once the day is up (the wait read from the save, `KeptShop`).
-- RCON `respawnvendor <town>` (`ShopVendorRespawn.Hasten`) makes each waiting shop's wait a full day old (starting it first for a squad whose
+- RCON `respawnvendor <town>|--all` (`ShopVendorRespawn.Hasten`, a town or every placed one) makes each waiting shop's wait a full day old (starting it first for a squad whose
   vendor is off duty) and runs the respawn at once where it can.
 - Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
 

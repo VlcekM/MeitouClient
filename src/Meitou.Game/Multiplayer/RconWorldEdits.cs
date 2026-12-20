@@ -48,8 +48,9 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
         ("reclaim", "reclaim <house id> | --player <player|clan> [town] [--list]",
             "reclaim town houses for their towns by eminent domain: the town pays the holder after the server's notice; --list only lists them"),
         ("ruin", "ruin <house id>", "make a town house no player holds a ruin again (reclaim it first)"),
-        ("respawnvendor", "respawnvendor <town>",
-            "town shops without their vendor get the new one now instead of after a day (vendorRespawn); a wiped shop at the town's next load"),
+        ("respawnvendor", "respawnvendor <town>|--all",
+            "town shops without their vendor get the new one now instead of after a day (vendorRespawn); a wiped shop at the town's next load; "
+            + "--all: every town"),
         ("build", "build \"<building>\" <x> <z> --player <p> [--yaw <deg>]", "place a finished building owned by a player's faction"),
         ("unbuild", "unbuild <building id>", "remove a player-built building and what is mounted in it, without refund"),
         ("restartclan", "restartclan <player>", "restart a player in a new clan; a clan they were alone in dies and is dissolved"),
@@ -486,27 +487,53 @@ sealed class RconWorldEdits(Func<(World World, PopulationData Data)?> scope, Fun
     }
 
     /// <summary>
-    /// The <c>respawnvendor</c> command (<see cref="PopulationSystem.HastenVendors"/>): one line per shop of the town that was without its vendor.
+    /// The <c>respawnvendor</c> command (<see cref="PopulationSystem.HastenVendors"/>): one line per shop of the town that was without its vendor;
+    /// with <c>--all</c> of every placed town (<see cref="RespawnAllVendors"/>).
     /// </summary>
     static string RespawnVendor(World world, PopulationData data, List<string> args)
     {
-        if (args.Count == 0) return Usage("respawnvendor");
+        bool all = RconTargets.TakeFlag(args, "--all");
+        if (args.Count == 0 && !all) return Usage("respawnvendor");
         if (!world.VendorRespawn) return "error: vendor respawn is off on this server (vendorRespawn)";
         if (world.SystemOf<PopulationSystem>() is not { } population) return "error: the world has no population";
+        if (all) return RespawnAllVendors(world, data, population);
         if (PlacedTown(world, data, args, out string error) is not { } town) return $"error: {error}";
 
+        var sb = new StringBuilder();
+        AppendRespawnedVendors(sb, world, data, population, town, townNamed: false);
+        return sb.Length == 0 ? $"no shop in {town.Town.Name} is without its vendor" : sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// <c>respawnvendor --all</c>: every placed town the <c>towns</c> list names (<see cref="TownReport.Entries"/>), each shop's line led by its
+    /// town's name.
+    /// </summary>
+    static string RespawnAllVendors(World world, PopulationData data, PopulationSystem population)
+    {
+        var sb = new StringBuilder();
+        foreach (var entry in TownReport.Entries(world, data))
+        {
+            if (entry.Placed is { } town) AppendRespawnedVendors(sb, world, data, population, town, townNamed: true);
+        }
+
+        return sb.Length == 0 ? "no shop in any town is without its vendor" : sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Cuts short the wait of each shop of <paramref name="town"/> without its vendor and adds its line: the shop squad's name and whether its
+    /// vendor came now, after the town's name when <paramref name="townNamed"/>.
+    /// </summary>
+    static void AppendRespawnedVendors(StringBuilder sb, World world, PopulationData data, PopulationSystem population, TownSite town, bool townNamed)
+    {
         List<(string TemplateId, bool Now)> shops = [];
         world.RunOperatorStep(() => shops = population.HastenVendors(world, town.Index));
-        if (shops.Count == 0) return $"no shop in {town.Town.Name} is without its vendor";
 
-        var sb = new StringBuilder();
         foreach (var (template, now) in shops)
         {
             string name = data.Db.Find(template)?.Name ?? template;
+            if (townNamed) name = $"{town.Town.Name}, {name}";
             sb.AppendLine(now ? $"{name}: new vendor now" : $"{name}: new vendor once {town.Town.Name} is loaded");
         }
-
-        return sb.ToString().TrimEnd();
     }
 
     /// <summary>
