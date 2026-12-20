@@ -208,8 +208,9 @@ static class MultiplayerLayouts
     /// </summary>
     public static MyGuiLayout Players() => MyGuiReader.ParseLayout(Window(0.84, 0.84, string.Concat(
         Widget("Widget", "PanelEmpty", PlayersWindow.Backdrop, 0, 0.08, 1, 0.92),
-        Label("lbPlayers", 0.02, 0.095, 0.47, 0.035), List("PlayersList", 0.02, 0.13, 0.47, 0.25),
-        List("PublicPlayers", 0.04, 0.1, 0.92, 0.75),
+        Label("lbPlayers", 0.02, 0.095, 0.47, 0.035),
+        Label("lbPlayerSearch", 0.02, 0.135, 0.1, 0.05), Edit(PlayersWindow.PlayerSearchBox, 0.13, 0.135, 0.36, 0.05, 64),
+        List("PlayersList", 0.02, 0.195, 0.47, 0.19), List("PublicPlayers", 0.02, 0.195, 0.96, 0.655),
         Button("KickButton", 0.02, 0.395, 0.153, 0.055), Button("MuteButton", 0.183, 0.395, 0.112, 0.055),
         Button("AllowButton", 0.303, 0.395, 0.102, 0.055),
         Label("lbReason", 0.02, 0.465, 0.105, 0.055), Edit(PlayersWindow.ReasonBox, 0.132, 0.465, 0.25, 0.055, 200),

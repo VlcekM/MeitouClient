@@ -39,7 +39,8 @@ internal sealed class MeitouPlayersWindow
         IdKick = KitMotion.Id(0x8E03u), IdMute = KitMotion.Id(0x8E04u), IdAllow = KitMotion.Id(0x8E05u), IdReason = KitMotion.Id(0x8E06u),
         IdDuration = KitMotion.Id(0x8E07u), IdBan = KitMotion.Id(0x8E08u), IdGiveFaction = KitMotion.Id(0x8E09u), IdGive = KitMotion.Id(0x8E0Au),
         IdSearch = KitMotion.Id(0x8E0Bu), IdBans = KitMotion.Id(0x8E0Cu), IdUnban = KitMotion.Id(0x8E0Du), IdMuteVoice = KitMotion.Id(0x8E0Eu),
-        IdWarn = KitMotion.Id(0x8E0Fu), IdWarnings = KitMotion.Id(0x8E30u), IdBackdrop = KitMotion.Id(0x8E31u);
+        IdWarn = KitMotion.Id(0x8E0Fu), IdWarnings = KitMotion.Id(0x8E30u), IdBackdrop = KitMotion.Id(0x8E31u),
+        IdPlayerSearch = KitMotion.Id(0x8E32u), IdPlayerSearchClear = KitMotion.Id(0x8E33u);
 
     /// <summary>
     /// The scopes of the player rows, the ban rows and the warning rows.
@@ -62,7 +63,7 @@ internal sealed class MeitouPlayersWindow
     {
         var window = player.Players;
         bool isOpen = player.UiVisible && window.IsOpen;
-        if (!isOpen && canvas.Input.EditingId is { } editing && (editing == IdReason || editing == IdSearch)) canvas.Input.CancelEdit();
+        if (!isOpen && EditingField(canvas.Input)) canvas.Input.CancelEdit();
         if (isOpen) window.Step();
 
         return _plate.Draw(canvas, player, viewportW, viewportH, isOpen, Loc.Tr("Players"), window.Status.Shown, window.Close,
@@ -75,7 +76,7 @@ internal sealed class MeitouPlayersWindow
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
-        if (input.EditingId == IdReason || input.EditingId == IdSearch)
+        if (EditingField(input))
         {
             if (key == Key.Escape) input.CancelEdit();
             else if (key == Key.Enter) input.CommitEdit();
@@ -89,6 +90,12 @@ internal sealed class MeitouPlayersWindow
         player.Players.Close();
         return true;
     }
+
+    /// <summary>
+    /// Whether a field in this window owns keyboard input.
+    /// </summary>
+    static bool EditingField(KitInput input) =>
+        input.EditingId == IdReason || input.EditingId == IdSearch || input.EditingId == IdPlayerSearch;
 
     #endregion
 
@@ -156,8 +163,19 @@ internal sealed class MeitouPlayersWindow
     /// </summary>
     static void DrawPlayers(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
     {
+        var area = MeitouServerPlate.DrawLabel(canvas, window.PlayersCaption, r, s);
+        var searchR = area with { Height = FieldHeight * s };
+        string before = window.PlayerSearch;
+        string query = MeitouDialogWidgets.DrawSearchBox(canvas, IdPlayerSearch, IdPlayerSearchClear, searchR, before, Loc.Tr("Search"), s);
+        if (query != before)
+        {
+            window.PlayerSearch = query;
+            canvas.Input.SetScroll(IdPlayers, 0f);
+        }
+
         var players = window.Players;
-        var listR = MeitouServerPlate.DrawLabel(canvas, window.PlayersCaption, r, s);
+        float offset = searchR.Height + RowGap * s;
+        var listR = area with { Y = area.Y + offset, Height = area.Height - offset };
         canvas.Well(listR, 6f);
         bool selectable = window.MayModerate || window.VoiceServerEnabled;
         var selected = selectable ? window.SelectedPlayer : null;

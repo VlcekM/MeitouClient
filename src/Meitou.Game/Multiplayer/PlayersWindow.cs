@@ -32,9 +32,9 @@ sealed class PlayersWindow(PlayerInterface player)
     static readonly int[] Durations = [60, 24 * 60, 7 * 24 * 60, 30 * 24 * 60, 0];
 
     /// <summary>
-    /// The reason box's and the search box's widget names.
+    /// Widget names for the reason, player search and ban search.
     /// </summary>
-    internal const string ReasonBox = "ReasonEdit", SearchBox = "SearchEdit";
+    internal const string ReasonBox = "ReasonEdit", PlayerSearchBox = "PlayerSearchEdit", SearchBox = "SearchEdit";
 
     /// <summary>
     /// The Faithful window's backdrop behind its widgets: a click on it leaves the player selected.
@@ -92,19 +92,43 @@ sealed class PlayersWindow(PlayerInterface player)
     public bool IsOpen => player.FaithfulScreens.IsOpen(MultiplayerLayouts.PlayersScreen);
 
     /// <summary>
-    /// The moderation list for admins, otherwise the public roster in the current snapshot; connected players first, each group in its
-    /// own order.
+    /// Players matching the name or faction search, connected first in their original order.
     /// </summary>
-    internal IReadOnlyList<HostPlayer> Players => [.. ListedPlayers().OrderBy(p => !p.Connected)];
+    internal IReadOnlyList<HostPlayer> Players
+    {
+        get
+        {
+            string query = PlayerSearch.Trim();
+            IEnumerable<HostPlayer> players = ListedPlayers();
+            if (query.Length > 0) players = players.Where(p => MatchesPlayer(p, query));
+
+            return [.. players.OrderBy(p => !p.Connected)];
+        }
+    }
 
     /// <summary>
-    /// The list's caption: how many of its players are connected, of how many.
+    /// Searches only the two fields visible to everyone.
+    /// </summary>
+    static bool MatchesPlayer(HostPlayer p, string query) =>
+        p.Name.Contains(query, StringComparison.OrdinalIgnoreCase) || p.Faction.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The roster filter shared by both interfaces, independent of the ban search.
+    /// </summary>
+    internal string PlayerSearch
+    {
+        get => player.FaithfulScreens.GetText(MultiplayerLayouts.PlayersScreen, PlayerSearchBox);
+        set => player.FaithfulScreens.SetText(MultiplayerLayouts.PlayersScreen, PlayerSearchBox, value);
+    }
+
+    /// <summary>
+    /// The online and total counts for the whole roster, independent of the search.
     /// </summary>
     internal string PlayersCaption
     {
         get
         {
-            var players = Players;
+            var players = ListedPlayers();
             int connected = players.Count(p => p.Connected);
 
             return Loc.Tr("Players ({1} online of {2})", connected, players.Count);
@@ -211,7 +235,7 @@ sealed class PlayersWindow(PlayerInterface player)
         (_player, _ban, _duration) = ("", "", 0);
         Status.Reset(Connection);
         player.FaithfulScreens.Open(MultiplayerLayouts.PlayersScreen);
-        (Reason, Search) = ("", "");
+        (Reason, PlayerSearch, Search) = ("", "", "");
         player.UpdateMenuPause();
     }
 
@@ -235,6 +259,7 @@ sealed class PlayersWindow(PlayerInterface player)
     {
         Step();
         b.Text["lbTitle"] = FrontendScreens.UpperCaption("Players");
+        b.Text["lbPlayerSearch"] = Loc.Tr("Search");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
         Enable(b, "CancelButton");
         BindMuteVoiceButton(b);

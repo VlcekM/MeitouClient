@@ -1444,6 +1444,7 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 - **Public roster** (both UIs, **Observed** in `PlayersWindow` and `ChatBox`): **Esc > Players**, `/players` or `TogglePlayers` (Meitou's own input action,
   default O, rebindable; on a server with no text box focused and no other modal window open; it closes the window too) lists the session's players by name and faction,
   connected first, disconnected marked away and greyed. It reads `WorldSnapshot.Players` without requesting moderation data. Seat zero runs the server and is omitted.
+  Public and moderator rosters filter as you type by part of a name or faction, ignoring case. Counts still cover the whole roster.
 - **Moderation** (`PlayersWindow`, the same window for admins, **Host menu > Players** for the host; the Meitou UI draws it as
   `MeitouPlayersWindow`; the original look draws the same two columns in its widgets): on the left the remote seats (name, the host marked, faction, ping or `away`
   with the row greyed, muted) from the `Query` `HostPlayers`; on the right, split in half, the bans in force from `HostBans` (name, until when in local time or "for
