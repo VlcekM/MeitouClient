@@ -290,12 +290,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
     void BindSurface(MTLComputeCommandEncoder e, MetalProgram program, GpuTexture depth, GpuTexture surface)
     {
         foreach (var (binding, texture) in (ReadOnlySpan<(int, GpuTexture)>)[(0, surface), (1, depth)])
-        {
-            var (image, sampler) = ctx.Sampled(new SampledTexture(_nearest, texture.View()));
-            e.SetTexture(image, (ulong)binding);
-            int slot = program.SamplerSlot(binding);
-            if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
-        }
+            program.BindSampled(e, binding, ctx.Sampled(new SampledTexture(_nearest, texture.View())));
     }
 
     #endregion

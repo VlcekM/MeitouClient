@@ -243,10 +243,7 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     /// </summary>
     void Bind(MTLComputeCommandEncoder e, MetalProgram program, int binding, GpuTexture texture)
     {
-        var (handle, sampler) = ctx.Sampled(new SampledTexture(_nearest, texture.View()));
-        e.SetTexture(handle, (ulong)binding);
-        int slot = program.SamplerSlot(binding);
-        if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
+        program.BindSampled(e, binding, ctx.Sampled(new SampledTexture(_nearest, texture.View())));
     }
 
     /// <summary>

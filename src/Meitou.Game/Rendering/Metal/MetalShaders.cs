@@ -150,6 +150,23 @@ internal sealed class MetalProgram : IDisposable
     public int SamplerSlot(int binding) => binding < SamplerSlots.Length ? SamplerSlots[binding] : -1;
 
     /// <summary>
+    /// Whether the compute program's set 0 is plain bindings (bound on the encoder, each at its binding's index) and not an argument buffer.
+    /// </summary>
+    public bool PlainBindings { get; init; }
+
+    /// <summary>
+    /// A plain-bindings compute program's combined sampler: <paramref name="sampled"/>'s texture at texture index <paramref name="binding"/> and
+    /// its sampler at the program's slot (none where the kernel only fetches).
+    /// </summary>
+    public void BindSampled(MTLComputeCommandEncoder e, int binding, (MTLTexture Texture, MTLSamplerState Sampler) sampled)
+    {
+        e.SetTexture(sampled.Texture, (ulong)binding);
+
+        int slot = SamplerSlot(binding);
+        if (slot >= 0) e.SetSamplerState(sampled.Sampler, (ulong)slot);
+    }
+
+    /// <summary>
     /// The compute stage's argument buffer layout.
     /// </summary>
     public MetalTableLayout ComputeTable { get; } = MetalTableLayout.Empty;
@@ -193,145 +210,6 @@ internal sealed class MetalProgram : IDisposable
 /// </summary>
 public sealed class MetalShaders : IGpuShaders
 {
-    #region Binding layout
-
-    /// <summary>
-    /// Metal's stages have one binding table per kind (<c>[[buffer(n)]]</c>, <c>[[texture(n)]]</c>), and its mapping is by
-    /// the binding decoration alone — set included, since sets are not namespaced (docs/metal-backend.md). Every resource's
-    /// binding flattens to base + set × stride + binding, both in the SPIR-V before the translation and in the runtime
-    /// binds (<see cref="MetalCommandList"/>), so the two agree. The vertex stage's base leaves the indices below it to the
-    /// vertex buffers (the pipeline's slots, Vulkan's own numbers: <see cref="MetalPipelines.VertexDescriptor"/>); its top
-    /// index belongs to the push constants (<see cref="MslTranslator.PushConstantBinding"/>).
-    /// </summary>
-    internal const uint SetStride = 8;
-    /// <summary>
-    /// The vertex stage's first buffer index for blocks; the indices below it are the vertex buffers'.
-    /// </summary>
-    internal const uint VertexBlockBase = 16;
-
-    /// <summary>
-    /// A slot's index in its stage's MSL table. The bases are per kind (Metal has one table per kind and only the
-    /// buffer tables carry the vertex buffers): a vertex module's buffers shift by <see cref="VertexBlockBase"/>, its images
-    /// and samplers — and the fragment stage's everything — flatten from 0.
-    /// </summary>
-    internal static uint Flatten(GpuSlotKind kind, GpuStage stages, uint set, uint binding) =>
-        (stages.HasFlag(GpuStage.Vertex) && kind is GpuSlotKind.UniformBuffer or GpuSlotKind.StorageBuffer ? VertexBlockBase : 0)
-        + set * SetStride + binding;
-
-    #endregion
-
-    #region Bindless table (docs/metal-backend.md, "the bindless table")
-
-    /// <summary>
-    /// The Metal table's capacities per kind (<see cref="BindlessKind"/> order). The rewrite sizes the argument
-    /// buffer's arrays with them so the ids stay in order and within the argument buffer's limits; the runtime's table
-    /// mirrors them (<see cref="MetalBindlessTable"/>). 2D textures get most of the room, as the Vulkan table's shares do.
-    /// </summary>
-    internal static readonly uint[] TableCapacity = [2048, 512, 128, 128, 128, 128, 64];
-
-    /// <summary>
-    /// The argument buffer's members' offsets, in entries (8 bytes each), by kind: the arrays follow one another in
-    /// binding order (every texture array, then every sampler array). Metal lays the members out sequentially from 0 — the
-    /// <c>[[id]]</c> decorations the MSL carries do not move them (verified with the pipeline reflection).
-    /// </summary>
-    static readonly uint[] TablePrefix = Prefix();
-
-    /// <summary>
-    /// All the texture arrays' total: where the sampler arrays begin.
-    /// </summary>
-    internal static readonly uint TableTotal = Total();
-
-    /// <summary>
-    /// The argument buffer entry of kind <paramref name="kind"/>'s first texture (an entry is 8 bytes).
-    /// </summary>
-    internal static uint TableTextureId(int kind) => TablePrefix[kind];
-
-    /// <summary>
-    /// The argument buffer's id of kind <paramref name="kind"/>'s first sampler (the sampler arrays come after all the textures).
-    /// </summary>
-    internal static uint TableSamplerId(int kind) => TableTotal + TableTextureId(kind);
-
-    /// <summary>
-    /// The MSL's <c>[[id]]</c> of a kind's first texture array and first sampler array (the set's base plus the binding).
-    /// </summary>
-    internal static uint TableTextureBinding(int kind) => (uint)(SetStride * Frame.NativeShaders.BindlessSet) + TablePrefix[kind];
-    /// <summary>
-    /// The MSL's <c>[[id]]</c> of a kind's first sampler array: its texture array's plus <see cref="TableTotal"/>.
-    /// </summary>
-    internal static uint TableSamplerBinding(int kind) => TableTextureBinding(kind) + TableTotal;
-
-    /// <summary>
-    /// Which array a member at an argument buffer id is: its kind and whether it is the sampler array (null: not the table's).
-    /// </summary>
-    internal static (int Kind, bool Sampler)? TableKindOf(uint id)
-    {
-        for (int k = 0; k < TableCapacity.Length; k++)
-        {
-            if (id == TableTextureBinding(k)) return (k, false);
-            if (id == TableSamplerBinding(k)) return (k, true);
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Whether a kind's entries have a sampler array in the MSL (every kind but the integer ones: their fetches never read one).
-    /// </summary>
-    internal static bool HasSamplers(int kind) => kind != (int)BindlessKind.UintTexture2D && kind != (int)BindlessKind.IntTexture2D;
-
-    /// <summary>
-    /// The Metal form of a native program's bindless set: every array the shared text declares unsized (<see cref="BindlessTable.Declarations"/>)
-    /// gets the table's capacity. spirv-cross has no place for runtime-sized combined arrays in an argument buffer, and GLSL has no
-    /// separate integer or depth texture type (so the float kinds could only be split at their uses, where GLSL's "a sampler constructor
-    /// stands at the point of use" rule breaks the functions that take one as a parameter). Instead the SPIR-V patch
-    /// (<see cref="SpirvPatch.BindlessFetchImages"/>) splits every combined array into a plain image array and a parallel sampler array
-    /// (the integer kinds have no sampler: their fetches never read one): the MSL gets separate arrays and per-entry samplers, and the
-    /// use sites — loads, compares, the functions that pass a sampler on — take the two members they need.
-    /// </summary>
-    static string RewriteBindless(string glsl)
-    {
-        uint[] cap = TableCapacity, prefix = TablePrefix;
-        for (int k = 0; k < cap.Length; k++)
-        {
-            string decl = $"layout(set = {Frame.NativeShaders.BindlessSet}, binding = {k}) uniform " +
-                $"{BindlessTable.GlslTypes[k]} {BindlessTable.GlslArrays[k]}[];";
-
-            // A stage that does not include the table's text (the host's test programs) has nothing to rewrite.
-            if (!glsl.Contains(decl)) continue;
-            string sized = $"layout(set = {Frame.NativeShaders.BindlessSet}, binding = {prefix[k]}) uniform " +
-                $"{BindlessTable.GlslTypes[k]} {BindlessTable.GlslArrays[k]}[{cap[k]}];";
-            glsl = glsl.Replace(decl, sized);
-        }
-        return glsl;
-    }
-
-    /// <summary>
-    /// Each kind's first entry in the argument buffer: the running sum of <see cref="TableCapacity"/>.
-    /// </summary>
-    static uint[] Prefix()
-    {
-        var prefix = new uint[TableCapacity.Length];
-        uint sum = 0;
-        for (int k = 0; k < prefix.Length; k++)
-        {
-            prefix[k] = sum;
-            sum += TableCapacity[k];
-        }
-
-        return prefix;
-    }
-
-    /// <summary>
-    /// The sum of <see cref="TableCapacity"/>.
-    /// </summary>
-    static uint Total()
-    {
-        uint total = 0;
-        foreach (uint c in TableCapacity) total += c;
-        return total;
-    }
-
-    #endregion
-
     #region Programs
 
     /// <summary>
@@ -386,9 +264,9 @@ public sealed class MetalShaders : IGpuShaders
         // The default blocks move to set 1 (vertex binding 0, fragment binding 1), as the Vulkan path's do (SpirvPatch, VkGl's step);
         // then both stages' bindings flatten onto Metal's one table per stage (the vertex stage's blocks above the vertex buffers).
         byte[] v = SpirvPatch.RemapBindings(c.Vertex.DefaultBlock is null ? c.VertexSpirv : SpirvPatch.MoveDefaultBlock(c.VertexSpirv, 0),
-            VertexBlockBase, 0, SetStride);
+            MetalShaderLayout.VertexBlockBase, 0, MetalShaderLayout.SetStride);
         byte[] f = SpirvPatch.RemapBindings(c.Fragment.DefaultBlock is null ? c.FragmentSpirv : SpirvPatch.MoveDefaultBlock(c.FragmentSpirv, 1), 0, 0,
-            SetStride);
+            MetalShaderLayout.SetStride);
 
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dir)
         {
@@ -435,7 +313,7 @@ public sealed class MetalShaders : IGpuShaders
         {
             var b = Compiler.Compile(vertexGlsl, biasFree);
             var spirv = b.Fragment.DefaultBlock is null ? b.FragmentSpirv : SpirvPatch.MoveDefaultBlock(b.FragmentSpirv, 1);
-            byte[] bf = SpirvPatch.RemapBindings(spirv, 0, 0, SetStride);
+            byte[] bf = SpirvPatch.RemapBindings(spirv, 0, 0, MetalShaderLayout.SetStride);
             program.BiasFreeFragment = BiasFreeStage(bf, fragmentMsl, null, name);
         }
         _programs.Add(program);
@@ -489,40 +367,31 @@ public sealed class MetalShaders : IGpuShaders
     public GpuProgram ComputeDiscrete(string glsl, string name) => Compute(glsl, name, 0u, [GpuSetLayout.Bindless]);
 
     /// <summary>
-    /// A compute program, its set <paramref name="discreteSet"/> (when given) as plain bindings and the others as argument buffers.
+    /// A compute program, its set <paramref name="discreteSet"/> (when given) as plain bindings and the others as argument buffers
+    /// (<see cref="TranslateCompute"/>).
     /// </summary>
     GpuProgram Compute(string glsl, string name, uint? discreteSet, GpuSetLayout[] extraSets)
     {
-        bool bindless = extraSets.Any(s => s.IsBindless);
-        var code = Compiler.CompileCompute(bindless ? RewriteBindless(glsl) : glsl);
-
-        // The table's ids are the flattened ones the graphics stages use (set x SetStride + binding: MetalTableLayout finds its arrays by them);
-        // set 0's bindings stay as they are.
-        if (bindless)
-        {
-            var remapped = SpirvPatch.RemapBindings(code, 0, 0, SetStride);
-            code = SpirvPatch.BindlessFetchImages(remapped, Frame.NativeShaders.BindlessSet, TableTotal);
-        }
-
-        var r = SpirvReflection.Parse(code);
-        uint pc = (uint)(r.Blocks.FirstOrDefault(b => b.Kind == BlockKind.PushConstant)?.Size ?? 0);
+        var t = MetalShaderLayout.TranslateCompute(Compiler, glsl, discreteSet, extraSets.Any(s => s.IsBindless));
+        uint pc = (uint)(t.Reflection.Blocks.FirstOrDefault(b => b.Kind == BlockKind.PushConstant)?.Size ?? 0);
         var info = new ProgramInfo
         {
-            Index = _programs.Count, Name = name, Model = ShaderModel.Compute, ComputeCode = code, ComputeReflection = r,
+            Index = _programs.Count, Name = name, Model = ShaderModel.Compute, ComputeCode = t.Code, ComputeReflection = t.Reflection,
             PushConstantBytes = pc, NeutralSets = [GpuSetLayout.Written([]), .. extraSets],
         };
-        var threads = LocalSize(glsl);
-        var msl = MslTranslator.Translate(code, "compute_main", ExecutionModel.GLCompute, argumentBufferSet: Frame.NativeShaders.BindlessSet,
-            discreteSet: discreteSet);
-        int[] samplerSlots = [];
-        if (discreteSet is not null) msl = MslTranslator.DenseSamplers(msl, out samplerSlots);
+
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dump)
         {
             Directory.CreateDirectory(dump);
-            File.WriteAllBytes(Path.Combine(dump, $"{name}.comp.spv"), code);
-            File.WriteAllText(Path.Combine(dump, $"{name}.comp.msl"), msl);
+            File.WriteAllBytes(Path.Combine(dump, $"{name}.comp.spv"), t.Code);
+            File.WriteAllText(Path.Combine(dump, $"{name}.comp.msl"), t.Msl);
         }
-        _programs.Add(new MetalProgram(info, Stage(msl, "compute_main", name), msl, threads) { SamplerSlots = samplerSlots });
+
+        var program = new MetalProgram(info, Stage(t.Msl, "compute_main", name), t.Msl, LocalSize(glsl))
+        {
+            SamplerSlots = t.SamplerSlots, PlainBindings = t.PlainBindings,
+        };
+        _programs.Add(program);
         return new GpuProgram(info.Index, info);
     }
 
@@ -544,15 +413,15 @@ public sealed class MetalShaders : IGpuShaders
         bool bindless = Array.Exists(setLayouts, l => ReferenceEquals(l, GpuSetLayout.Bindless));
         if (bindless)
         {
-            vs = RewriteBindless(vs);
-            fs = RewriteBindless(fs);
+            vs = MetalShaderLayout.RewriteBindless(vs);
+            fs = MetalShaderLayout.RewriteBindless(fs);
         }
 
         Compiler.PrecompileNative([(vs, "vertex"), (fs, "fragment")]);
-        var v = SpirvPatch.RemapBindings(Compiler.CompileNative(vs, fragment: false), VertexBlockBase, 0, SetStride);
-        if (bindless) v = SpirvPatch.BindlessFetchImages(v, Frame.NativeShaders.BindlessSet, TableTotal);
-        var f = SpirvPatch.RemapBindings(Compiler.CompileNative(fs, fragment: true), 0, 0, SetStride);
-        if (bindless) f = SpirvPatch.BindlessFetchImages(f, Frame.NativeShaders.BindlessSet, TableTotal);
+        var v = SpirvPatch.RemapBindings(Compiler.CompileNative(vs, fragment: false), MetalShaderLayout.VertexBlockBase, 0, MetalShaderLayout.SetStride);
+        if (bindless) v = SpirvPatch.BindlessFetchImages(v, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
+        var f = SpirvPatch.RemapBindings(Compiler.CompileNative(fs, fragment: true), 0, 0, MetalShaderLayout.SetStride);
+        if (bindless) f = SpirvPatch.BindlessFetchImages(f, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
         if (Environment.GetEnvironmentVariable("MEITOU_METAL_DUMP") is { } dir)
         {
             Directory.CreateDirectory(dir);
@@ -588,8 +457,8 @@ public sealed class MetalShaders : IGpuShaders
             fragmentMsl, bindless);
         if (BiasFreeSource(fs) is { } biasFree)
         {
-            var bf = SpirvPatch.RemapBindings(Compiler.CompileNative(biasFree, fragment: true), 0, 0, SetStride);
-            if (bindless) bf = SpirvPatch.BindlessFetchImages(bf, Frame.NativeShaders.BindlessSet, TableTotal);
+            var bf = SpirvPatch.RemapBindings(Compiler.CompileNative(biasFree, fragment: true), 0, 0, MetalShaderLayout.SetStride);
+            if (bindless) bf = SpirvPatch.BindlessFetchImages(bf, Frame.NativeShaders.BindlessSet, MetalShaderLayout.TableTotal);
             program.BiasFreeFragment = BiasFreeStage(bf, fragmentMsl, tableSet, name);
         }
         _programs.Add(program);
@@ -619,8 +488,8 @@ public sealed class MetalShaders : IGpuShaders
             var (vs, fs) = InterfaceLocations.Apply(programs[i].VertexGlsl, programs[i].FragmentGlsl);
             if (bindless)
             {
-                vs = RewriteBindless(vs);
-                fs = RewriteBindless(fs);
+                vs = MetalShaderLayout.RewriteBindless(vs);
+                fs = MetalShaderLayout.RewriteBindless(fs);
             }
 
             stages.Add((vs, "vertex"));
@@ -645,8 +514,8 @@ public sealed class MetalShaders : IGpuShaders
             var (vs, fs) = InterfaceLocations.Apply(native[i].VertexGlsl, native[i].FragmentGlsl);
             if (bindless)
             {
-                vs = RewriteBindless(vs);
-                fs = RewriteBindless(fs);
+                vs = MetalShaderLayout.RewriteBindless(vs);
+                fs = MetalShaderLayout.RewriteBindless(fs);
             }
 
             stages.Add((vs, "vertex"));

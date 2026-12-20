@@ -17,7 +17,7 @@ public static unsafe class MslTranslator
 
     /// <summary>
     /// The buffer index both stages' push-constant blocks take: above the flattened resource bindings
-    /// (<see cref="MetalShaders.SetStride"/> × the sets, the vertex stage's from <see cref="MetalShaders.VertexBlockBase"/>),
+    /// (<see cref="MetalShaderLayout.SetStride"/> × the sets, the vertex stage's from <see cref="MetalShaderLayout.VertexBlockBase"/>),
     /// under the stage's 31-entry buffer table. The runtime pushes to it (<c>SetVertexBytes</c>/<c>SetFragmentBytes</c>).
     /// </summary>
     public const uint PushConstantBinding = 30;
@@ -63,8 +63,8 @@ public static unsafe class MslTranslator
     /// <summary>
     /// The MSL for one SPIR-V module, with its entry point renamed (the MSL entry point names have to be unique per stage:
     /// spirv-cross names the stages' entry points the same). With <paramref name="discreteSet"/> that set stays plain bindings (the stage's
-    /// buffer, texture and sampler indices are the set's binding numbers) while the others are argument buffers: this spirv-cross refuses a
-    /// combined image sampler in a compute stage's argument buffer, and the ray-traced passes bind theirs one by one.
+    /// buffer, texture and sampler indices are the set's binding numbers) while the others are argument buffers: this spirv-cross fails on a
+    /// combined image sampler in an argument buffer ("nullptr"), and the ray-traced passes bind theirs one by one.
     /// </summary>
     public static string Translate(byte[] spirv, string entryPoint, ExecutionModel stage, uint mslVersion = MslVersion,
         uint? argumentBufferSet = null, uint? discreteSet = null)
@@ -154,7 +154,7 @@ public static unsafe class MslTranslator
 
         // The vertex stage's sets start above its vertex buffers; Metal's buffer table ends at 30.
         uint index = set == table ? TableBinding
-            : stage == ExecutionModel.Vertex ? MetalShaders.VertexBlockBase + set
+            : stage == ExecutionModel.Vertex ? MetalShaderLayout.VertexBlockBase + set
             : set;
         return $"constant {m.Groups[1].Value} [[buffer({index})]]";
     }

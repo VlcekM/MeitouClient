@@ -349,6 +349,20 @@ silicon tracks the hazards inside one. <code>FillBuffer</code> clears only (Meta
 byte; no caller asks for another value). Verified with an 8x8 dispatch into an RGBA8UI storage
 image through set 0's argument buffer, read back as (2, 3, 99, 255).
 
+A compute program whose set 0 has a combined image sampler keeps that set as plain bindings
+(`MetalProgram.PlainBindings`): this spirv-cross fails on a combined sampler in an argument buffer
+("could not compile the module: nullptr", in a fragment stage too), so the translation
+(`MetalShaderLayout.TranslateCompute`) picks the form from the module's reflection and `BindProgramResources` binds each texture and buffer on
+the encoder at its binding's index, a sampler at its dense slot (`MslTranslator.DenseSamplers`). A
+kernel written for Vulkan with `sampler2D` inputs therefore needs no Metal variant. Plain bindings
+live in Metal's fixed tables: a texture or buffer binding past 30, a buffer on the push constants'
+index (30) or the bindless table's (28), or more than 16 samplers throws when the program is made.
+`MetalComputeKernelTests` translates every kernel the game keeps as a static string, on every
+platform: the translation (`MslTranslator`, `MetalShaderLayout`) uses no Metal API and is compiled
+where the rest of the backend is left out. **Verified**
+with the puddle hollow kernel (two `sampler2D` heights, one R16 storage image) in forced swamp
+rain: the table is written and the puddles lie in the hollows.
+
 **Shadows (step 4's first slice).** The seam now carries the host-pass handoff and the device capabilities
 the shadow pass needs (`BeginHostPass`/`SetPassViewport`/`EndHostPass`, `DepthClamp`, `RecordsSecondaries`), so
 `ShadowPass` and `TerrainShadowMap` run on `IGpuContext`; Metal opens no secondaries and clamps depth. The Metal
@@ -661,8 +675,7 @@ Keep `RecordsSecondaries` false: Metal records inline into one list.
 2. **Fog volumes and light shafts.** The **fog volumes are now drawn on Metal** by `PostComposite` over the scene
    (`uFogVolumeData`, `uFogVolumeEye` and `uFogVolumeInfo` are published by `FogVolumes`). SSAO, FXAA, the heat haze
    and the light shafts (`LightShaftShaders` inject/integrate/scatter/apply) run there too. The shafts' integrate and
-   scatter run as the compute scan (`ScanImages`: no samplers, which spirv-cross cannot put in a compute argument buffer; the
-   sky's ambient term from a 1 x 1 fragment pass, `ScanSky`). Still to do: the fog-rate target
+   scatter run as the compute scan (`Scan`, the Vulkan chain's kernel, its set 0 as plain bindings). Still to do: the fog-rate target
    (`FogRateImage`), which the shafts and the volumetric fog read. Metal has no fragment-shading-rate
    attachment, so the FogRate path stays Vulkan-only unless a non-VRS fallback is added.
 3. **The HiZ pyramid and the GPU culls** (`HizPyramid`, `FoliageGpuCull`, `FoliageGrassGpu`): `FoliageGpuCull`

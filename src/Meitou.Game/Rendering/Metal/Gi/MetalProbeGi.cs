@@ -812,11 +812,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     /// </summary>
     void BindSampled(MTLComputeCommandEncoder e, MetalProgram program, int binding, SampledTexture sampled)
     {
-        var (texture, sampler) = _ctx.Sampled(sampled);
-        e.SetTexture(texture, (ulong)binding);
-
-        int slot = program.SamplerSlot(binding);
-        if (slot >= 0) e.SetSamplerState(sampler, (ulong)slot);
+        program.BindSampled(e, binding, _ctx.Sampled(sampled));
     }
 
     /// <summary>

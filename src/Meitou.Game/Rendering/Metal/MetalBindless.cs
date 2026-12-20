@@ -83,7 +83,7 @@ internal sealed class MetalTableLayout
         foreach (Match member in Regex.Matches(buffer.Groups["body"].Value, memberPattern))
         {
             int count = int.Parse(member.Groups["count"].Value);
-            if (MetalShaders.TableKindOf(uint.Parse(member.Groups["id"].Value)) is var (kind, sampler))
+            if (MetalShaderLayout.TableKindOf(uint.Parse(member.Groups["id"].Value)) is var (kind, sampler))
             {
                 if (sampler) layout._samplerAt[kind] = at;
                 else layout._textureAt[kind] = at;
@@ -196,7 +196,7 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     }
 
     /// <summary>
-    /// An empty table sized to <see cref="MetalShaders.TableCapacity"/>.
+    /// An empty table sized to <see cref="MetalShaderLayout.TableCapacity"/>.
     /// </summary>
     public MetalBindlessTable(MetalContext ctx)
     {
@@ -204,9 +204,9 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
         for (int k = 0; k < _free.Length; k++)
         {
             _free[k] = new Stack<uint>();
-            _textures[k] = new ulong[MetalShaders.TableCapacity[k]];
-            _samplers[k] = new ulong[MetalShaders.TableCapacity[k]];
-            _live[k] = new MTLTexture?[MetalShaders.TableCapacity[k]];
+            _textures[k] = new ulong[MetalShaderLayout.TableCapacity[k]];
+            _samplers[k] = new ulong[MetalShaderLayout.TableCapacity[k]];
+            _live[k] = new MTLTexture?[MetalShaderLayout.TableCapacity[k]];
         }
     }
 
@@ -215,7 +215,7 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
     #region Properties
 
     /// <inheritdoc/>
-    public uint[] Capacity => MetalShaders.TableCapacity;
+    public uint[] Capacity => MetalShaderLayout.TableCapacity;
 
     /// <inheritdoc/>
     public int Registered
@@ -275,14 +275,14 @@ internal sealed unsafe class MetalBindlessTable : IGpuBindlessTable
         {
             _textures[k][index] = 0;
             _live[k][index] = null;
-            if (MetalShaders.HasSamplers(k)) _samplers[k][index] = 0;
+            if (MetalShaderLayout.HasSamplers(k)) _samplers[k][index] = 0;
         }
         else
         {
             var image = _ctx.ViewTexture(texture.View);
             _textures[k][index] = image.GpuResourceID._impl;
             _live[k][index] = image;
-            if (MetalShaders.HasSamplers(k)) _samplers[k][index] = _ctx.Samplers.Backend(texture.Sampler).GpuResourceID._impl;
+            if (MetalShaderLayout.HasSamplers(k)) _samplers[k][index] = _ctx.Samplers.Backend(texture.Sampler).GpuResourceID._impl;
         }
 
         _version++;

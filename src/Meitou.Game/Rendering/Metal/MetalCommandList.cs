@@ -475,15 +475,15 @@ public sealed class MetalCommandList : IGpuCommandList
 
     /// <summary>
     /// Binds the vertex buffers of the locations from <paramref name="first"/>: the pipeline's slots, Vulkan's own numbers (the MSL's indices below
-    /// <see cref="MetalShaders.VertexBlockBase"/>, where the blocks go).
+    /// <see cref="MetalShaderLayout.VertexBlockBase"/>, where the blocks go).
     /// </summary>
     public unsafe void BindVertexBuffers(uint first, ReadOnlySpan<GpuBufferBinding> bindings)
     {
         if (_render.NativePtr == IntPtr.Zero)
             throw new InvalidOperationException("BindVertexBuffers outside a rendering");
-        if (first + (uint)bindings.Length > MetalShaders.VertexBlockBase)
+        if (first + (uint)bindings.Length > MetalShaderLayout.VertexBlockBase)
         {
-            throw new NotSupportedException($"the Metal backend keeps the vertex buffers in the slots below {MetalShaders.VertexBlockBase} " +
+            throw new NotSupportedException($"the Metal backend keeps the vertex buffers in the slots below {MetalShaderLayout.VertexBlockBase} " +
                 $"(docs/metal-backend.md), {first}..{first + bindings.Length - 1} asked");
         }
 
@@ -557,7 +557,9 @@ public sealed class MetalCommandList : IGpuCommandList
         if (program.Model == ShaderModel.Compute)
         {
             _ = ComputeEncoder();
-            BindSetArguments(_ctx.Shaders.Backend(program), set, bindings, computePass: true);
+            var compute = _ctx.Shaders.Backend(program);
+            if (compute.PlainBindings) BindPlain(compute, bindings);
+            else BindSetArguments(compute, set, bindings, computePass: true);
             Stats.DescriptorPushes++;
             return;
         }
@@ -587,12 +589,43 @@ public sealed class MetalCommandList : IGpuCommandList
     }
 
     /// <summary>
+    /// Binds a compute program's set 0 kept as plain bindings (<see cref="MetalProgram.PlainBindings"/>) on the open compute encoder: each texture
+    /// and buffer at its binding's index, a combined sampler's sampler at the program's slot. The encoder tracks what is bound this way itself.
+    /// </summary>
+    void BindPlain(MetalProgram program, ReadOnlySpan<GpuBinding> bindings)
+    {
+        foreach (var binding in bindings)
+        {
+            switch (binding.Kind)
+            {
+                case GpuBindingKind.Sampled:
+                    if (!binding.Texture.IsNull) program.BindSampled(_compute, (int)binding.Slot, _ctx.Sampled(binding.Texture));
+                    break;
+
+                case GpuBindingKind.StorageImage:
+                    if (!binding.Texture.IsNull) _compute.SetTexture(_ctx.ViewTexture(binding.Texture.View), binding.Slot);
+                    break;
+
+                case GpuBindingKind.UniformBuffer or GpuBindingKind.StorageBuffer:
+                    if (binding.Buffer.Buffer.IsNull) break;
+
+                    var (buffer, offset) = _ctx.Buffer(binding.Buffer);
+                    _compute.SetBuffer(buffer, offset, binding.Slot);
+                    break;
+
+                default:
+                    throw new NotSupportedException($"the Metal backend binds no {binding.Kind} on a compute encoder (binding {binding.Slot})");
+            }
+        }
+    }
+
+    /// <summary>
     /// Binds one slot of a program's resources onto its stage's table at the slot's flattened index.
     /// </summary>
     void BindSlot(bool isVertex, uint set, in GpuSlot slot, in GpuBinding binding)
     {
-        // Metal's one binding table per stage: the slot's flattened index (MetalShaders.Flatten, the MSL's own numbers).
-        uint index = MetalShaders.Flatten(slot.Kind, slot.Stages, set, slot.Binding);
+        // Metal's one binding table per stage: the slot's flattened index (MetalShaderLayout.Flatten, the MSL's own numbers).
+        uint index = MetalShaderLayout.Flatten(slot.Kind, slot.Stages, set, slot.Binding);
 
         switch (binding.Kind)
         {
@@ -697,11 +730,11 @@ public sealed class MetalCommandList : IGpuCommandList
 
                 var (buffer, offset) = _ctx.Buffer(binding);
 
-                // Metal's one binding table per stage: the slot's flattened index (MetalShaders.Flatten, the MSL's own numbers).
+                // Metal's one binding table per stage: the slot's flattened index (MetalShaderLayout.Flatten, the MSL's own numbers).
                 if (slot.Stages.HasFlag(GpuStage.Vertex))
-                    BindVertexBuffer(MetalShaders.Flatten(slot.Kind, GpuStage.Vertex, index, slot.Binding), buffer, offset);
+                    BindVertexBuffer(MetalShaderLayout.Flatten(slot.Kind, GpuStage.Vertex, index, slot.Binding), buffer, offset);
                 if (slot.Stages.HasFlag(GpuStage.Fragment))
-                    BindFragmentBuffer(MetalShaders.Flatten(slot.Kind, GpuStage.Fragment, index, slot.Binding), buffer, offset);
+                    BindFragmentBuffer(MetalShaderLayout.Flatten(slot.Kind, GpuStage.Fragment, index, slot.Binding), buffer, offset);
             }
         }
 
@@ -710,7 +743,7 @@ public sealed class MetalCommandList : IGpuCommandList
 
     /// <summary>
     /// A descriptor set as a Metal argument buffer (every set of a program translated with them): its members are 8-byte GPU
-    /// addresses at the flattened ids (<see cref="MetalShaders.Flatten"/>), the same buffer serving both stages at their own set
+    /// addresses at the flattened ids (<see cref="MetalShaderLayout.Flatten"/>), the same buffer serving both stages at their own set
     /// indices (set + 15 in the vertex stage, whose buffers take 0 to 14; set in the fragment stay as they are). The addresses
     /// live in the frame's constants ring (a slice of their own per bind: a later bind of the same set must not change what an
     /// earlier draw reads).
@@ -751,7 +784,7 @@ public sealed class MetalCommandList : IGpuCommandList
                 _ => throw new NotSupportedException(
                     $"the Metal backend puts no {binding.Kind} in an argument buffer set (set {set}, binding {binding.Slot})"),
             };
-            int at = Array.IndexOf(members, MetalShaders.Flatten(slotKind, stage, set, binding.Slot));
+            int at = Array.IndexOf(members, MetalShaderLayout.Flatten(slotKind, stage, set, binding.Slot));
             if (at < 0) continue;   // this stage's struct has no such member (its shader never reads it)
 
             if (binding.Kind is GpuBindingKind.UniformBuffer or GpuBindingKind.StorageBuffer)
@@ -787,7 +820,7 @@ public sealed class MetalCommandList : IGpuCommandList
         var argumentBuffer = _ctx.BufferAt(constants.Handle);
         if (computePass) _compute.SetBuffer(argumentBuffer, constants.Offset, set);
         else if (stage == GpuStage.Vertex)
-            BindVertexBuffer(MetalShaders.VertexBlockBase + set, argumentBuffer, constants.Offset);
+            BindVertexBuffer(MetalShaderLayout.VertexBlockBase + set, argumentBuffer, constants.Offset);
         else BindFragmentBuffer(set, argumentBuffer, constants.Offset);
     }
 
