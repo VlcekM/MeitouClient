@@ -116,6 +116,18 @@ tangents (`wall_light1.mesh` Spotlight and `Indoor_Gas-Lamp.mesh`, **Verified** 
 mapping stays gated on tangents. In Hub and Stack at noon no lamp building has an EMISSIVE material
 (**Observed**: the switch changes no pixel there).
 
+### Ceiling fixtures
+
+**Verified** (merged base records via `meitou-tools record`, string ID search across `gamedata.base` and the base mods):
+Ceiling Lamp uses `indoor_lamp2_part` (DEFAULT). Ceiling Fan Lamp uses `indoor_lamp3_part` and `indoor_lamp3_fan_part` (both DUAL).
+Each fixed part places `indoor_lamp_light` at (0, −6, 0). The separate Ceiling Fan (867-gamedata.base) places it on
+`fan ceiling blades` at the origin. The EMISSIVE part `Ceiling Fan Lamp_BULB` (64226-Newwworld.mod) occurs only at its definition.
+The LIGHT builder (`FUN_140815420`, decompiled) creates an Ogre light without attaching a mesh.
+
+**Observed** (KenshiHarness, 1.0.65, both fixtures side by side in a powered Small Shack at 00:08 and 05:28): both light the room.
+From below, neither the socket under the shade nor the fan hub shows a glowing bulb. Switching the Ceiling Lamp off and on
+darkens and brightens the top of the shade while its underside stays dark.
+
 ### Carried lanterns
 
 **Verified** (merged data, probe 2026-10-20; decompiled where an address is given) unless marked:
