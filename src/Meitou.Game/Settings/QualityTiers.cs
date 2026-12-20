@@ -131,6 +131,7 @@ sealed class QualityTiers(SettingsMenu menu)
         new("Optical wave caustics", false, false, true, High: true),
         new("Underwater view", false, true, true, High: true),
         new(WorldFrame.GrassCoverSwitch, false, true, true, High: true),
+        new("Interactive grass", false, true, true, High: true),
 
         // Effects whose cost shows only in their content (Radeon 8060S, 1080p, High; Observed with fresh blood, in forced rain): the blood on walls
         // and objects 2.5 ms, the water beads up to 0.6 ms close up, the rain's drops and puddles 0.6-0.7 ms. On from High, as they start.

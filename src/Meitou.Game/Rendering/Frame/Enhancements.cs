@@ -596,6 +596,10 @@ public static class Enhancements
             "the game plays animations flat regardless of ground slope, so feet sink into hillsides and float on stairs; Meitou adapts feet, "
                 + "legs, pelvis, torso and animal bodies procedurally to terrain slopes, stairs and floors for any animation (visual only; "
                 + "docs/character-renderer.md \"Full-body IK and terrain alignment\")"),
+        new("grassbend", "Interactive grass", "off", "bends under bodies",
+            () => Foliage.GrassBend.Enabled, v => Foliage.GrassBend.Enabled = v,
+            "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby "
+                + "characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"),
     ];
 
     #endregion

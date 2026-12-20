@@ -261,6 +261,10 @@ sealed partial class GameHost(
     /// The posed bodies' water wakes.
     /// </summary>
     internal WaterWakes Wakes = null!;
+    /// <summary>
+    /// Nearby characters and animals parting grass blades.
+    /// </summary>
+    internal GrassBenders GrassBenders = null!;
 
     /// <summary>
     /// The character editor's host side.
@@ -404,6 +408,7 @@ sealed partial class GameHost(
         Splashes = new(this);
         Trails = new(this);
         Wakes = new(this);
+        GrassBenders = new(this);
 
         CharacterEditor = new(this);
         FactionDyePreview = new(this);

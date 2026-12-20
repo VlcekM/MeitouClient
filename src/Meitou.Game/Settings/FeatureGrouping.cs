@@ -84,6 +84,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Far impostors", "Far impostors", ["Impostor distance (F7 Meitou)", "Large impostor distance (F7 Meitou)",
             WorldFrame.ImpostorBudgetSlider]),
         new(WorldFrame.GrassCoverSwitch, WorldFrame.GrassCoverSwitch, []),
+        new("Interactive grass", "Interactive grass", []),
         new(WorldFrame.NearTreeFadeSwitch, WorldFrame.NearTreeFadeSwitch, [WorldFrame.NearTreeFadeDistanceSlider]),
 
         // Objects

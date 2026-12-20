@@ -176,6 +176,7 @@ sealed class WorldFrameRunner(GameHost host)
         host.BloodDecals.UpdateBlood();
         host.Trails.UpdateTrails();
         host.Wakes.UpdateWakes();
+        host.GrassBenders.UpdateGrassBenders();
         host.Splashes.UpdateSplashes(aspect);
         host.Modding.UpdateModsFrame();
         StageClock.Lap(StageClock.Blood, "blood marks");

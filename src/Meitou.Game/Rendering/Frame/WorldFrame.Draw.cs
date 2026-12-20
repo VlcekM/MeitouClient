@@ -247,6 +247,7 @@ static partial class WorldFrame
     {
         // Its compute pass goes into the pre-frame commands, which Metal may record into the frame's own list: before any pass is open.
         f.Gpu.Terrain.UpdatePuddleHollow(f.Eye, f.Gpu.Surfaces is { WetWorld: true, Wetness: > 0.2f });
+        f.Gpu.Foliage?.GrassBend.Record(f.Camera.Target, f.Gpu.GameHours ?? f.Gpu.HeatHazeHours);
         DrawReflection(ref f);
         StageClock.Lap(4);
         DrawSky(ref f);

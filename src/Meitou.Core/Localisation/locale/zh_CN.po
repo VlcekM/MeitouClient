@@ -12413,3 +12413,15 @@ msgstr "战斗中保持队伍速度"
 
 msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
 msgstr "移动速度设为队伍的角色在反击或攻击移动时也会跟上队伍的步伐。关闭后，角色会以各自的速度奔跑。"
+
+msgid "Interactive grass"
+msgstr "交互草丛"
+
+msgid "bends under bodies"
+msgstr "随身体弯折"
+
+msgid "Grass parts and bends away under nearby characters and animals, then springs back."
+msgstr "草叶会在附近的角色与动物经过时分开并弯折，随后回弹直立。"
+
+msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
+msgstr "原版草叶只随风摆动并直接穿过角色；Meitou会让附近角色与动物脚下的草叶分开弯折，并在离开后回弹直立 (docs/render-foliage.md \"Interactive grass\")"

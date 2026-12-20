@@ -11604,3 +11604,15 @@ msgstr "Mantener la velocidad de grupo en combate"
 
 msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
 msgstr "Los personajes en modo Grupo mantienen el ritmo del grupo al contraatacar o avanzar al ataque. Si se desactiva, corren a su propio ritmo."
+
+msgid "Interactive grass"
+msgstr "Hierba interactiva"
+
+msgid "bends under bodies"
+msgstr "se dobla bajo los cuerpos"
+
+msgid "Grass parts and bends away under nearby characters and animals, then springs back."
+msgstr "La hierba se aparta y se dobla bajo los personajes y animales cercanos, y luego vuelve a erguirse."
+
+msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
+msgstr "la hierba del juego solo se mece con el viento y atraviesa a los personajes; Meitou aparta y dobla las briznas bajo los personajes y animales cercanos y luego las deja volver a su sitio (docs/render-foliage.md \"Interactive grass\")"

@@ -927,7 +927,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 or "Reflections" => "Water & reflections",
             "Ground parallax" or "Ground displacement (tessellation)" or "Ground trails" or "Ground normal maps" or "Ground blend" or WorldFrame.RockSmoothingSwitch
                 or WorldFrame.SimpleTerrainSwitch => "Terrain",
-            "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch => "Vegetation",
+            "Foliage ranges" or "Foliage levels" or "Far impostors" or WorldFrame.GrassCoverSwitch or WorldFrame.NearTreeFadeSwitch
+                or "Interactive grass" => "Vegetation",
             "Haze" or "Volumetric haze" or "Night air" or "Night sky" or "Clouds" or "Cloud shadows" or "Cloud shadows in fog" or "High Altitude Clouds"
                 or "Fog" or "Lit dust" or WorldFrame.WetWorldSwitch => "Sky & weather",
             "Tone map and grade" or "Adaptive exposure" or "Night grading" or "Dithering" => "Colour",

@@ -373,6 +373,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _textures = new WorldTextureCache(gpu, assets, "foliage textures") { Share = TextureShare.For(gpu), Feedback = _feedback };
         _rays = new FoliageRayScene(gpu, _textures, _zones);
         NearFade = new FoliageNearFade(gpu);
+        GrassBend = new FoliageGrassBend(gpu);
         _lodJobs = new FoliageLodJobs(assets, Messages, Decode);
 
         // Vulkan always has the GPU cull; Metal has it unless MetalGpuCull turns it off (the CPU cull is the reference path).
@@ -401,6 +402,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// The near fade of large vegetation round the middle of the gameplay view (Meitou; the world frame opens it around the main view's draw).
     /// </summary>
     public FoliageNearFade NearFade { get; }
+
+    /// <summary>
+    /// Interactive grass bending around nearby characters and animals (Meitou; docs/render-foliage.md "Interactive grass").
+    /// </summary>
+    public FoliageGrassBend GrassBend { get; }
 
     /// <summary>
     /// Foliage drawn at all (the F key).
@@ -4724,30 +4730,37 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         (_previousSwayPhase, _previousUnjittered, _havePrevious) = (time, _motionUnjittered, true);
         var eye = _motionEye;
 
-        // grass-velocity: blades whose own motion stays under the threshold are left to the camera reprojection; with no phase step nothing moves at
-        // all.
+        // grass-velocity: blades whose own motion stays under the threshold are left to the camera reprojection; with no phase step and no moving
+        // grass bend nothing moves at all.
         _motionScale = 0;
+        float bendReach = BendMotionReach(eye);
         if (GrassVelocityCull && targets.FocalPixels > 0)
         {
             float step = GrassMotionReach.PhaseStep(time, previousTime);
-            if (step == 0) return;
-            _motionScale = GrassMotionReach.Scale(step, targets.FocalPixels, GrassVelocityPixels);
+            if (step == 0 && bendReach <= 0) return;
+            _motionScale = step > 0 ? GrassMotionReach.Scale(step, targets.FocalPixels, GrassVelocityPixels) : 1e-6f;
         }
         if (GpuGrassActive)
         {
-            DrawGrassMotionGpu(targets, eye, time, previousTime, previous);
+            DrawGrassMotionGpu(targets, eye, time, previousTime, previous, bendReach);
             return;
         }
-        PrepareMotion(eye);
+        PrepareMotion(eye, bendReach);
         if (_motionDraws.Count == 0) return;
         RecordMotion(targets, eye, time, previousTime, previous);
     }
 
     /// <summary>
+    /// Minimum ground distance from <paramref name="eye"/> covering the active interactive grass bend window when blades are moving (0 when quiet).
+    /// </summary>
+    float BendMotionReach(Vector3 eye) =>
+        GrassBend.Moving ? Vector2.Distance(new Vector2(eye.X, eye.Z), GrassBend.Centre) + FoliageGrassBend.Reach * 1.415f : 0f;
+
+    /// <summary>
     /// The motion draws of the pages in the scene camera's view, in the zones' and pages' dictionary order (the CPU reference; the GPU path orders by
     /// distance, 5.6.2).
     /// </summary>
-    void PrepareMotion(Vector3 eye)
+    void PrepareMotion(Vector3 eye, float bendReach)
     {
         _motionDraws.Clear();
         foreach (var state in _zones.Values)
@@ -4762,10 +4775,13 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                 {
                     var patch = state.Patches[i];
                     var g = patch.Grass;
-                    if (!patch.Layer.Wind || g.SwayLength == 0) continue;
+                    bool sways = patch.Layer.Wind && g.SwayLength != 0;
+                    if (!sways && bendReach <= 0) continue;
+                    float sway = sways ? g.SwayLength : 0f;
                     var b = Patch(page.Buffers[i], patch);
                     float range = GrassRange(patch);
-                    if (b.Shown == 0 || d >= GrassMotionReach.Reach(range, g.SwayLength, _motionScale)) continue;
+                    float reach = _motionScale > 0 ? MathF.Min(range, MathF.Max(sway * _motionScale, bendReach)) : range;
+                    if (b.Shown == 0 || d >= reach) continue;
                     if (b.Sprite is not { Key: not 0 } sprite) continue;
                     _motionDraws.Add(new MotionDraw
                     {
@@ -4777,7 +4793,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
                             Size = new Vector4(g.QuadMinWidth, g.QuadMaxWidth, g.QuadMinHeight, g.QuadMaxHeight),
                             PageBounds = new Vector4(x0, page.MinY - GrassSunk(page, g.QuadMaxHeight), z0, page.MaxY - page.MinY),
                             PageSize = PageSize,
-                            Sway = g.SwayLength,
+                            Sway = sway,
                             Range = range,
                             Frequency = 2f,
                         },
@@ -5181,6 +5197,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _prepassSolidMesh.Dispose();
         _grassProgram.Dispose();
         _grassMotionProgram.Dispose();
+        GrassBend.Dispose();
         _grass.Dispose();
         _gpuCull?.Dispose();
         DisposeImpostors();

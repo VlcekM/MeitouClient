@@ -11600,3 +11600,15 @@ msgstr "戦闘中もグループ速度を維持"
 
 msgid "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed."
 msgstr "移動速度がグループのキャラクターは、反撃時や攻撃移動時も仲間と足並みをそろえます。オフにすると各自の速度で走ります。"
+
+msgid "Interactive grass"
+msgstr "インタラクティブ草"
+
+msgid "bends under bodies"
+msgstr "体に合わせてしなる"
+
+msgid "Grass parts and bends away under nearby characters and animals, then springs back."
+msgstr "近くのキャラクターや動物の下で草が分かれてしなり、通過後に元へ戻ります。"
+
+msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
+msgstr "原作の草は風で揺れるだけでキャラクターをすり抜けます。Meitouでは近くのキャラクターや動物の下で草を分けてしならせ、その後しなり戻します (docs/render-foliage.md \"Interactive grass\")"

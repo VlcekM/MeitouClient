@@ -553,7 +553,15 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// <paramref name="appearFade"/>: the seconds a page's blades take to rise once they are in (0: at once).
     /// </summary>
     public GrassResult Dispatch(ReadOnlySpan<Vector4> planes, Vector2 eye, float pageSize, int prefixIndex, float fraction, in GrassTables tables,
-        float motionScale, in OcclusionView occlusion, float appearFade)
+        float motionScale, in OcclusionView occlusion, float appearFade) =>
+        Dispatch(planes, eye, pageSize, prefixIndex, fraction, in tables, motionScale, in occlusion, appearFade, 0);
+
+    /// <summary>
+    /// <see cref="Dispatch(ReadOnlySpan{Vector4}, Vector2, float, int, float, in GrassTables, float, in OcclusionView, float)"/> with
+    /// <paramref name="bendMotionReach"/>: minimum motion-pass reach from the eye covering moving interactive grass blades (0: none).
+    /// </summary>
+    public GrassResult Dispatch(ReadOnlySpan<Vector4> planes, Vector2 eye, float pageSize, int prefixIndex, float fraction, in GrassTables tables,
+        float motionScale, in OcclusionView occlusion, float appearFade, float bendMotionReach)
     {
         int n = SlotHigh;
         if (n == 0 || tables.PatchCount == 0) return default;
@@ -574,7 +582,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         var counters = (Buffer: countersBuffer, Offset: countersOffset);
         var boundsBinding = new GpuBufferBinding(boundsBuffer, boundsOffset, (ulong)n * 16);
         var viewData = WriteCullView(planes, eye, n, pageSize, prefixIndex, fraction, motionScale, in occlusion);
-        *(Vector4*)(viewData.Pointer + ViewBytes - 16) = new Vector4(Clock, appearFade, 0, 0);
+        *(Vector4*)(viewData.Pointer + ViewBytes - 16) = new Vector4(Clock, appearFade, bendMotionReach, 0);
 
         Span<GpuBufferBinding> b = stackalloc GpuBufferBinding[11];
         b[0] = new GpuBufferBinding(viewData.Handle, viewData.Offset, ViewBytes);
