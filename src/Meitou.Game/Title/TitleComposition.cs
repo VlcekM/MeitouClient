@@ -32,6 +32,11 @@ sealed class TitleComposition
     internal static bool IsDefaultSpot => string.Equals(Spot, OkransPride, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Whether the active title view is staged indoors (no outdoor ridge plateau or outdoor wanderer).
+    /// </summary>
+    internal static bool IsInteriorSpot => TitleSpots.Find(Spot)?.InteriorBuilding is not null;
+
+    /// <summary>
     /// The title's lens: the game's.
     /// </summary>
     internal const float FieldOfView = Data.World.KenshiCamera.FieldOfView;
@@ -226,9 +231,10 @@ sealed class TitleComposition
     {
         var view = new WorldCamera();
         Place(view);
-        var (pieces, plateau, top) = Ridge(install, database, view, ground);
+        bool interior = IsInteriorSpot;
+        var (pieces, plateau, top) = interior ? ((IReadOnlyList<PlacedMesh>)[], (IReadOnlyList<Vector3>)[], (float?)null) : Ridge(install, database, view, ground);
         Staged = pieces;
-        Wanderer = OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
+        Wanderer = interior ? view.Target : OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
         Fights =
         [GroundUnder(view, new(0.70f, 0.85f), ground), GroundUnder(view, new(0.755f, 0.89f), ground), GroundUnder(view, new(0.81f, 0.93f), ground),];
 
@@ -422,7 +428,7 @@ sealed class TitleComposition
     /// <summary>
     /// Where the ray through <paramref name="screen"/> (16:9) first meets the ground, marching in 2-unit steps out to 20000 units.
     /// </summary>
-    static Vector3 GroundUnder(WorldCamera camera, Vector2 screen, Func<float, float, float> ground)
+    internal static Vector3 GroundUnder(WorldCamera camera, Vector2 screen, Func<float, float, float> ground)
     {
         var ray = RayThrough(camera, screen);
         var eye = camera.Eye;
@@ -483,6 +489,8 @@ sealed class TitleComposition
     /// </summary>
     public void Fill(CharacterDrawList list, float? fleeing = null)
     {
+        if (IsInteriorSpot) return;
+
         var (at, yaw, poses) = fleeing is { } seconds
             ? Flight(seconds)
             : (Wanderer, WandererYaw, [new("idle_stand_confident", 0.5f, 1)]);

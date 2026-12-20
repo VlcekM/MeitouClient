@@ -44,6 +44,41 @@ sealed class TitleScreen(GameHost host)
     internal TitleBattle? TitleBattle;
 
     /// <summary>
+    /// Extra staged actors and optional interior view for the active title spot (bar NPCs, distant Leviathans); null when none.
+    /// </summary>
+    TitleActors? _titleActors;
+
+    /// <summary>
+    /// Resolved weather definition for the active title spot when it requests a specific weather; null for the clear default title sky.
+    /// </summary>
+    WeatherDef? _spotWeatherDef;
+
+    /// <summary>
+    /// Resolved sky weather for the active title spot; null for the clear default title sky.
+    /// </summary>
+    SkyWeather? _spotSkyWeather;
+
+    /// <summary>
+    /// Resolved camera-centric particle effects for the active title spot's weather; null for the default morning dust.
+    /// </summary>
+    IReadOnlyList<WeatherEffectEntry>? _spotWeatherEffects;
+
+    /// <summary>
+    /// Strength (0..1) of the active title spot's custom weather.
+    /// </summary>
+    float _spotWeatherStrength = 1;
+
+    /// <summary>
+    /// Empty interior-view dictionary used when restoring gameplay or leaving an interior title spot.
+    /// </summary>
+    static readonly Dictionary<string, int> EmptyInteriorView = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether this title session set <see cref="Rendering.Objects.WorldObjectRenderer.InteriorView"/> for an interior title spot.
+    /// </summary>
+    bool _appliedInteriorView;
+
+    /// <summary>
     /// The looks of the title's characters.
     /// </summary>
     Data.Characters.CharacterAppearance[] _titleAppearances = [];
@@ -111,9 +146,29 @@ sealed class TitleScreen(GameHost host)
     internal bool TitleVisible => host.Player.TitleOpen && host.Player.MeitouMainMenu;
 
     /// <summary>
-    /// The title's hour: 0.75 h after sunrise.
+    /// The active <see cref="TitleSpots.Spot"/> matching <see cref="TitleComposition.Spot"/> (null for Okran's Pride or an unlisted code).
     /// </summary>
-    internal float TitleHour => host.Scene.Clock.Sunrise + 0.75f;
+    internal TitleSpots.Spot? ActiveSpot => TitleSpots.Find(TitleComposition.Spot);
+
+    /// <summary>
+    /// The default morning title hour: 0.75 h after sunrise.
+    /// </summary>
+    float DefaultMorningHour => host.Scene.Clock.Sunrise + 0.75f;
+
+    /// <summary>
+    /// The title's hour: the active spot's custom hour when set, else 0.75 h after sunrise.
+    /// </summary>
+    internal float TitleHour => ActiveSpot?.Hour ?? DefaultMorningHour;
+
+    /// <summary>
+    /// Particle density for the active title scene: full for custom weather (rain, ash), 0.3 for the default morning dust.
+    /// </summary>
+    internal float TitleParticleDensity => _spotWeatherEffects is not null ? 1f : 0.3f;
+
+    /// <summary>
+    /// Whether the active title spot uses a custom time of day or weather instead of the default hero sunrise look.
+    /// </summary>
+    internal bool HasCustomAtmosphere => ActiveSpot is { Hour: not null } or { Weather: not TitleSpots.TitleWeather.None };
 
     /// <summary>
     /// Makes the title scene once (with the game data): the composition with the saved character's look and build, the road fight, and the
@@ -147,6 +202,10 @@ sealed class TitleScreen(GameHost host)
             StageBattle(data, lengths, library);
         }
 
+        var spot = ActiveSpot;
+        _titleActors = TitleActors.Create(spot, db, host.Scene.Objects, host.PopData, host.AnimationLibrary, host.AnimationLengths, host.Scene.GroundAt);
+        ResolveSpotWeather(spot, db);
+
         if (host.ActiveCharacters is { } characters)
         {
             var list = new CharacterDrawList();
@@ -155,6 +214,45 @@ sealed class TitleScreen(GameHost host)
             foreach (var appearance in _titleAppearances) characters.Prefetch(appearance);
         }
     }
+
+    /// <summary>
+    /// Resolves <paramref name="spot"/>'s optional custom weather (<see cref="SkyWeather"/>, <see cref="WeatherDef"/> and camera-centric particle
+    /// effects).
+    /// </summary>
+    void ResolveSpotWeather(TitleSpots.Spot? spot, GameDatabase db)
+    {
+        _spotWeatherDef = null;
+        _spotSkyWeather = null;
+        _spotWeatherEffects = null;
+        _spotWeatherStrength = spot?.WeatherStrength ?? 1;
+        if (spot is null || WeatherRecordId(spot.Weather) is not { Length: > 0 } id) return;
+        if (db.Find(id) is not { Type: Data.Fcs.FcsRecordType.Weather } weatherRecord) return;
+
+        _spotSkyWeather = SkyWeather.FromRecord(weatherRecord);
+        var data = host.Gpu?.Weather?.World.Data ?? WeatherDataReader.Read(db);
+        _spotWeatherDef = data.Weathers.FirstOrDefault(w => string.Equals(w.StringId, id, StringComparison.Ordinal));
+        if (_spotWeatherDef is not { } def) return;
+
+        var effects = new List<WeatherEffectEntry>();
+        foreach (var e in def.Effects)
+        {
+            if (db.Find(e.Effect.StringId) is not { } record) continue;
+            var effect = EffectRecord.From(record, db);
+            if (effect.IsCameraCentric) effects.Add(new(effect, e.MaxCount, (int)e.RespawnMin, (int)e.RespawnMax));
+        }
+        _spotWeatherEffects = effects;
+    }
+
+    /// <summary>
+    /// Maps <paramref name="weather"/> to its Kenshi WEATHER record string id (null for <see cref="TitleSpots.TitleWeather.None"/>).
+    /// </summary>
+    static string? WeatherRecordId(TitleSpots.TitleWeather weather) => weather switch
+    {
+        TitleSpots.TitleWeather.RedRain => "48451-Newwworld.mod",
+        TitleSpots.TitleWeather.AshFlakes => "48461-Newwworld.mod",
+        TitleSpots.TitleWeather.LightRain => "47931-rebirth.mod",
+        _ => null,
+    };
 
     /// <summary>
     /// The save Continue loads, read on a worker from the boot (<see cref="PrefetchTitleSave"/>); taken by the first <see cref="TitleSaveAppearance"/>.
@@ -314,6 +412,7 @@ sealed class TitleScreen(GameHost host)
     {
         _titleComposition?.Fill(list, TitleBattle?.Ambush?.ChaseSeconds);
         TitleBattle?.Fill(list);
+        _titleActors?.Fill(list, host.RealTime.Elapsed.TotalSeconds);
         host.CustomStartPreview.AddInstances(list, host.Camera.Eye);
     }
 
@@ -345,12 +444,25 @@ sealed class TitleScreen(GameHost host)
         }
 
         if (host.ActiveFoliage is { } foliage && foliage.Shift != title.Ruins) foliage.Shift = title.Ruins;
-        if (host.ActiveObjects is { } objects && objects.Staged != title.Staged) objects.Staged = title.Staged;
+        if (host.ActiveObjects is { } objects)
+        {
+            if (objects.Staged != title.Staged) objects.Staged = title.Staged;
+            if (_titleActors?.InteriorView is { } interior)
+            {
+                objects.InteriorView = interior;
+                _appliedInteriorView = true;
+            }
+            else if (_appliedInteriorView)
+            {
+                objects.InteriorView = EmptyInteriorView;
+                _appliedInteriorView = false;
+            }
+        }
         TitleComposition.Place(host.Camera);
     }
 
     /// <summary>
-    /// Gives the gameplay its lens, character source, ruins and staged ridge back when the title closes.
+    /// Gives the gameplay its lens, character source, ruins, interior view and staged ridge back when the title closes.
     /// </summary>
     void RestoreGameplayView()
     {
@@ -368,12 +480,60 @@ sealed class TitleScreen(GameHost host)
         }
 
         if (host.ActiveFoliage is { } plants && _titleComposition is { } shown && plants.Shift == shown.Ruins) plants.Shift = null;
-        if (host.ActiveObjects is { } things && _titleComposition is { } staged && things.Staged == staged.Staged) things.Staged = null;
+        if (host.ActiveObjects is { } things)
+        {
+            if (_titleComposition is { } staged && things.Staged == staged.Staged) things.Staged = null;
+            if (_appliedInteriorView)
+            {
+                things.InteriorView = EmptyInteriorView;
+                _appliedInteriorView = false;
+            }
+        }
     }
 
     /// <summary>
-    /// Draws the title's world at <paramref name="width"/> by <paramref name="height"/> under the title's sky (clear with a few clouds, the sun to
-    /// the right, no placed fog, warm fill, its own dust), then sets the sky, clock and passes back.
+    /// Applies the active title spot's sky, sun/moon orientation, fog and character fill to <paramref name="sky"/> and
+    /// <paramref name="characters"/> (shared by the Vulkan and Metal loops).
+    /// </summary>
+    internal void ApplyTitleAtmosphere(Rendering.Sky.SkyRenderer sky, Rendering.Characters.CharacterRenderer? characters,
+        Rendering.Sky.FogVolumes? fogVolumes, float hour)
+    {
+        var clock = host.Scene.Clock;
+        bool custom = HasCustomAtmosphere;
+        float fill = custom
+            ? 0
+            : Math.Clamp(clock.SunDirection(hour).Y / MathF.Max(clock.SunDirection(DefaultMorningHour).Y, 1e-3f), 0, 1);
+        fill = fill * fill * (3 - 2 * fill);
+
+        if (_spotSkyWeather is { } spotSky)
+        {
+            float s = _spotWeatherStrength;
+            sky.Weather = spotSky;
+            sky.SkyColourMultiplierInput = Vector3.Lerp(Vector3.One, spotSky.SkyColourMultiplier, s);
+            sky.CloudDensityInput = spotSky.CloudDensity * s;
+            sky.CloudCoverage = MathF.Max(TitleClouds, spotSky.CloudDensity * s);
+            sky.FogInput = spotSky.FogEnabled ? (s, spotSky.FogColour, spotSky.FogMax) : null;
+        }
+        else
+        {
+            sky.Weather = SkyWeather.Default;
+            sky.SkyColourMultiplierInput = null;
+            sky.CloudDensityInput = null;
+            sky.FogInput = null;
+            sky.CloudCoverage = TitleClouds;
+        }
+
+        sky.CloudWind = TitleComposition.CloudWind(host.Camera);
+        sky.PlanetTurn = custom ? Quaternion.Identity : TitleComposition.MoonTurn(host.Camera);
+        sky.PlanetFill = TitlePlanetFill * fill;
+        if (fogVolumes is not null) fogVolumes.HidePlaced = true;
+        if (characters is not null) characters.Fill = TitleFill * fill;
+        if (!custom) host.Scene.Clock = clock with { SunTurn = TitleComposition.SunTurn(clock, hour, host.Camera) };
+    }
+
+    /// <summary>
+    /// Draws the title's world at <paramref name="width"/> by <paramref name="height"/> under the title's sky (clear morning light by default, or
+    /// the active spot's custom hour and weather), then sets the sky, clock, surfaces and passes back.
     /// </summary>
     internal void DrawTitleWorld(int width, int height)
     {
@@ -383,37 +543,31 @@ sealed class TitleScreen(GameHost host)
         double seconds = host.RealTime.Elapsed.TotalSeconds;
         var titleParticles = PrepareTitleParticles(seconds);
 
-        // Clear sky with a few clouds whatever the region's weather, no placed fog volumes, the sun turned into the right of the view, the moons lit
-        // full face so they read by day, and thicker morning air so the hill the sun peeks over casts rays through it.
         var sky = host.Gpu.Sky;
         var (weather, coverage, regions, clock, wind) = (sky.Weather, sky.CloudCoverage, host.Gpu.Weather, host.Scene.Clock, sky.CloudWind);
         var (skyTint, cloudDensity, fogInput) = (sky.SkyColourMultiplierInput, sky.CloudDensityInput, sky.FogInput);
         float hour = host.Transitions.PresentationHour ?? TitleHour;
-        // Fade the staged fill with the sun, reaching zero at the horizon.
-        float fill = Math.Clamp(clock.SunDirection(hour).Y / MathF.Max(clock.SunDirection(TitleHour).Y, 1e-3f), 0, 1);
-        fill = fill * fill * (3 - 2 * fill);
-        sky.Weather = SkyWeather.Default;
-        sky.SkyColourMultiplierInput = null;
-        sky.CloudDensityInput = null;
-        sky.FogInput = null;
-        sky.CloudCoverage = TitleClouds;
-        sky.CloudWind = TitleComposition.CloudWind(host.Camera);
-        sky.PlanetTurn = TitleComposition.MoonTurn(host.Camera);
-        sky.PlanetFill = TitlePlanetFill * fill;
-        if (host.Gpu.FogVolumes is { } placedFog) placedFog.HidePlaced = true;
-        if (host.Gpu.Characters is { } lit) lit.Fill = TitleFill * fill;
+        ApplyTitleAtmosphere(sky, host.Gpu.Characters, host.Gpu.FogVolumes, hour);
+
+        var surfaces = host.Gpu.Surfaces;
+        var (savedWet, savedRain) = surfaces is null ? ((float?)null, (float?)null) : (surfaces.WetnessOverride, surfaces.RainOverride);
+        if (surfaces is not null && _spotWeatherDef is { } def)
+        {
+            if (def.Wetness > 0) surfaces.WetnessOverride = def.Wetness * _spotWeatherStrength;
+            if (def.RainIntensity > 0) surfaces.RainOverride = def.RainIntensity * _spotWeatherStrength;
+        }
+
         var shafts = host.Gpu.Post?.Options;
         var (air, strength, balance) = shafts is null ? (0f, 0f, Vector3.One) : (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance);
-        if (shafts is not null) (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance) = (TitleShaftAir, 1, TitleBalance);
+        if (shafts is not null && !HasCustomAtmosphere) (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance) = (TitleShaftAir, 1, TitleBalance);
         host.Gpu.Weather = null;
-        host.Scene.Clock = clock with { SunTurn = TitleComposition.SunTurn(clock, hour, host.Camera) };
-        // A separate particle scene keeps the menu's dust out of gameplay and excludes the map's effect placers.
+        // A separate particle scene keeps the menu's weather/dust out of gameplay and excludes the map's effect placers.
         var worldParticles = host.Gpu.Particles;
         float density = host.Gpu.ParticleDensity;
         bool weatherParticles = host.Gpu.WeatherParticles;
         host.Gpu.Particles = titleParticles;
-        host.Gpu.ParticleDensity = 0.3f;
-        host.Gpu.WeatherParticles = true;
+        host.Gpu.ParticleDensity = TitleParticleDensity;
+        host.Gpu.WeatherParticles = !TitleComposition.IsInteriorSpot;
         if (host.Gpu.Foliage is { } foliage && host.WorldOptions.Screenshot is null) foliage.SwaySeconds = seconds;
         try
         {
@@ -425,6 +579,7 @@ sealed class TitleScreen(GameHost host)
             (sky.Weather, sky.CloudCoverage, host.Gpu.Weather, host.Scene.Clock, sky.PlanetFill, sky.CloudWind, sky.PlanetTurn) =
                 (weather, coverage, regions, clock, 0, wind, Quaternion.Identity);
             (sky.SkyColourMultiplierInput, sky.CloudDensityInput, sky.FogInput) = (skyTint, cloudDensity, fogInput);
+            if (surfaces is not null) (surfaces.WetnessOverride, surfaces.RainOverride) = (savedWet, savedRain);
             if (shafts is not null) (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance) = (air, strength, balance);
             if (host.Gpu.FogVolumes is { } restoreFog) restoreFog.HidePlaced = false;
             if (host.Gpu.Characters is { } unlit) unlit.Fill = default;
@@ -461,10 +616,35 @@ sealed class TitleScreen(GameHost host)
         }
 
         if (_titleParticles is not { } dust) return;
+        if (TitleComposition.IsInteriorSpot)
+        {
+            dust.SetWeather(WeatherEffectInput.None);
+            return;
+        }
+
         var left = -Vector3.Normalize(Vector3.Cross(host.Camera.Forward, Vector3.UnitY));
         float gust = 0.5f + 0.5f * MathF.Sin((float)(seconds % 120) * MathF.Tau / 24);
         var wind = new Vector2(left.X, left.Z) * (35 + 20 * gust);
         var windDirection = ParticleEnvironment.UnitDirection(wind);
+        if (_spotWeatherEffects is { } customEffects)
+        {
+            float windSpeed = _spotWeatherDef is { } def ? MathF.Max(15f, (def.WindSpeedMin + def.WindSpeedMax) * 0.5f) : 25f;
+            var weatherWind = new Vector2(left.X, left.Z) * windSpeed;
+            dust.SetWeather(new WeatherEffectInput
+            {
+                Effects = customEffects,
+                Strength = _spotWeatherStrength,
+                Wind = weatherWind,
+                WindDirection = ParticleEnvironment.UnitDirection(weatherWind),
+                WindPush = true,
+            });
+            if (dust.Groups.Count == 0) dust.Update(seconds, host.Camera);
+            foreach (var group in dust.Groups)
+                foreach (var unit in group.Units)
+                    unit.Tint = Vector3.One;
+            return;
+        }
+
         dust.SetWeather(new WeatherEffectInput { Effects = _titleDust!, Wind = wind, WindDirection = windDirection, WindPush = true });
         // Warm once before setting the tint; Draw advances subsequent frames on the menu's real-time clock.
         if (dust.Groups.Count == 0) dust.Update(seconds, host.Camera);
@@ -516,6 +696,10 @@ sealed class TitleScreen(GameHost host)
         TitleComposition.Spot = code;
         TitleBattle?.Dispose();
         TitleBattle = null;
+        _titleActors = null;
+        _spotWeatherDef = null;
+        _spotSkyWeather = null;
+        _spotWeatherEffects = null;
         _titleAppearances = [];
         _titleComposition = null;
         if (TitleVisible) ApplyTitleCamera();
@@ -530,6 +714,10 @@ sealed class TitleScreen(GameHost host)
         _titleParticles = null;
         TitleBattle?.Dispose();
         TitleBattle = null;
+        _titleActors = null;
+        _spotWeatherDef = null;
+        _spotSkyWeather = null;
+        _spotWeatherEffects = null;
         _titleAppearances = [];
         _titleComposition = null;
         _savedCharacterLoaded = false;

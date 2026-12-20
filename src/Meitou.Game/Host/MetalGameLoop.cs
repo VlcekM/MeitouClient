@@ -3455,8 +3455,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             host.Gpu.Weather = null;
             host.Gpu.Particles = host.TitleScreen.PrepareTitleParticles(host.RealTime.Elapsed.TotalSeconds);
-            host.Gpu.ParticleDensity = 0.3f;
-            host.Gpu.WeatherParticles = true;
+            host.Gpu.ParticleDensity = host.TitleScreen.TitleParticleDensity;
+            host.Gpu.WeatherParticles = !TitleComposition.IsInteriorSpot;
         }
 
         // The title's animation runs on real time; the world's (and the editor bar's) on the shown game time, still while paused, as on Vulkan.
@@ -3514,25 +3514,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
-    /// The title's poster: clear morning light, the sun right of the view and the moons full.
+    /// The title's poster: clear morning light by default, or the active title spot's custom hour and weather.
     /// </summary>
-    void StageTitleLook(float hour)
-    {
-        float fill = Math.Clamp(host.Scene.Clock.SunDirection(hour).Y
-            / MathF.Max(host.Scene.Clock.SunDirection(host.TitleScreen.TitleHour).Y, 1e-3f), 0, 1);
-        fill = fill * fill * (3 - 2 * fill);
-        _sky.Weather = Meitou.Data.World.SkyWeather.Default;
-        _sky.SkyColourMultiplierInput = null;
-        _sky.CloudDensityInput = null;
-        _sky.FogInput = null;
-        _sky.CloudCoverage = 0.38f;
-        _sky.CloudWind = TitleComposition.CloudWind(host.Camera);
-        _sky.PlanetTurn = TitleComposition.MoonTurn(host.Camera);
-        _sky.PlanetFill = 0.8f * fill;
-        host.Scene.Clock = host.Scene.Clock with { SunTurn = TitleComposition.SunTurn(host.Scene.Clock, hour, host.Camera) };
-        if (_characters is not null) _characters.Fill = new Vector3(0.064f, 0.052f, 0.04f) * fill;
-        _fogVolumes.HidePlaced = true;
-    }
+    void StageTitleLook(float hour) => host.TitleScreen.ApplyTitleAtmosphere(_sky, _characters, _fogVolumes, hour);
 
     /// <summary>
     /// The title scene's game hours and effects: the heat haze's clock, blood, trails, wakes, splashes and the mods' hits.
