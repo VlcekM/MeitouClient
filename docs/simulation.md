@@ -1379,6 +1379,10 @@ seats, whose open is refused until it closes, so its stock is in one session onl
 conversation does not open and whose talker waits at it until it ends. Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0
 is hashed as before (other seats' open conversations after it). **Verified** by `SeatSessionTests`.
 
+**Engine.** In multiplayer each seat gets 30 real seconds per trader squad in any rolling five minutes. Trader dialogue and the shop window
+share that time, even across customer switches or reopening. On expiry the server returns stock on the cursor and closes the affected windows.
+The history lives in the running world. Single-player has no limit.
+
 A character or owner of no human faction answers as the first faction, as a single player's game always did. Per human faction (`PlayerFaction`):
 research (`Research`, resolved by `PlayerRoster.ResearchOf` from a faction, a character or a building owner: a research command acts for the giving
 seat's faction, a bench researches for its owner's, buildings are unlocked by their placer's, and `World.Research` is the first faction's view), the

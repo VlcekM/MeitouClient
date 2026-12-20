@@ -30,6 +30,11 @@ sealed class TradeWindow(PlayerSeat seat)
     public bool Open { get; set; }
 
     /// <summary>
+    /// Multiplayer time shared with conversations at this shop.
+    /// </summary>
+    internal TraderTime.Account? TraderAccount { get; set; }
+
+    /// <summary>
     /// The trade stays with its customer until the player selects one of their characters after it opened (<see cref="TradeSystem"/> follows the
     /// selection): the original opens the talker's own window beside the trader's, whoever is selected (<c>FUN_1407918a0</c>, #1760).
     /// </summary>
@@ -48,8 +53,11 @@ sealed class TradeWindow(PlayerSeat seat)
     /// <summary>
     /// Ends the session: its receipts stop counting and the parties, the hold and the view go.
     /// </summary>
-    public void Close()
+    public void Close(World world)
     {
+        if (TraderAccount is { } account) world.TraderTime.Close(account);
+        TraderAccount = null;
+
         Session.Active = false;
         Session = new();
 

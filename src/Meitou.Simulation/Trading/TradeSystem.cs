@@ -427,7 +427,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 OpenAt(world, w, now.Customer, now.Trader);
                 break;
             case CloseTrade:
-                w.Close();
+                w.Close(world);
                 break;
             case SelectCommand select when w.Open:
                 if (SelectsPlayerCharacter(world, w.Seat, select)) w.HoldsCustomer = false;
@@ -495,7 +495,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!w.Open) return;
 
         FollowSelection(world, w);
-        if (!Resolve(world, w, out _, out _, out _)) w.Close();
+        if (!Resolve(world, w, out _, out _, out _)) w.Close(world);
     }
 
     /// <summary>
@@ -509,9 +509,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var seat = w.Seat;
         if (seat.Id != 0 && !seat.MayOrder(world.Characters, order.Customer)) return;
 
-        w.Close();
+        w.Close(world);
         bool trades = Accepts(world, w, order.Customer, order.Trader, out int c);
-        w.Close();
+        w.Close(world);
 
         // A world without the dialogue system has no talk order to give (StandardParts.Trade builds it).
         if (trades && world.OrderOwnerOf(TaskType.PlayerTalkTo) is { } owner)
@@ -550,11 +550,23 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         if (!MayOpenFor(world, w.Seat, customer)) return;
 
-        w.Close();
+        w.Close(world);
         if (!Accepts(world, w, customer, trader, out int c) || Busy(world, w))
         {
-            w.Close();
+            w.Close(world);
             return;
+        }
+
+        if (world.IsMultiplayer && world.Characters.TryResolveNext(trader, out int slot)
+            && world.Characters.Cold(slot) is { SquadId: >= 0 } vendor)
+        {
+            if (!world.TraderTime.TryOpen(w.Seat.Id, vendor.SquadId, out var account))
+            {
+                w.Close(world);
+                return;
+            }
+
+            w.TraderAccount = account;
         }
 
         Open(world, w, c);
@@ -733,6 +745,21 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
+    /// Put stock held on the cursor back before writing the shop view and releasing the trader.
+    /// </summary>
+    internal void ExpireTrader(World world, TraderTime.Account account)
+    {
+        int seat = account.Key.Seat;
+        if (seat >= _windows.Count || _windows[seat].TraderAccount != account) return;
+
+        var window = _windows[seat];
+        if (window.Seat.Held?.From.Holder == ItemHolder.Stock)
+            world.SystemOf<PlayerSystem>()?.ReturnHeldItem(world, window.Seat);
+
+        EndTrade(world, window);
+    }
+
+    /// <summary>
     /// Ends every seat's open trade (<see cref="World.CloseInventories()"/>); a customer walking up to a trader goes on.
     /// </summary>
     internal void EndTrade(World world)
@@ -751,7 +778,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!w.Open) return;
 
         WriteOpenView(world, w);
-        w.Close();
+        w.Close(world);
     }
 
     #endregion

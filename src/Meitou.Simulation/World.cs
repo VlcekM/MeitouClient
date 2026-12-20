@@ -1883,6 +1883,7 @@ public sealed partial class World : IDisposable
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Inputs;
+        TraderTime.Expire(this);
         var due = TakeDue();
         TakeTerrain(due);
         prof?.Lap(TickProfile.Inputs);
