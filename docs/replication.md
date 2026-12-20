@@ -988,13 +988,13 @@ no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
-**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection has an identity ("Identity"). A remote seat (1 and up; seat 0 is never given) that holds the identity
-is the client's: a reconnect, any other connection on that seat is closed, and the seat takes the name the hello gave now. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
+**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection resolves its saved member ("Identity"). A remote seat (1 and up) that holds the member
+is reused on reconnect, closing the old connection and taking the new name. A guest cannot replace a connected host. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the start the game was begun with) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
 except that the host's connection ("Host and join") on a world loaded from a save names the player faction as its clan id, so in `FreeClans` too the host plays the save's own party
 as it stands, with no creation (a binding from an earlier session still wins);
-replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s) is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
-("the server is full") when that many other players (identities seated, or joining with their seat asked for) are already in, its own identity left out: a reconnect
+replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s outside recovery) is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
+("the server is full") when that many other players (members seated, waiting for recovery or with a seat requested) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
 retry. `MaxClients` (256) caps the connections before any hello. `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds
 the only seat. A new world (a load, a new game) keeps every connection and sends each client back to joining with its join timeout restarted (`HubClient.JoiningSince`; the
@@ -1401,12 +1401,12 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 (`Hello`, `Proof`), `HubAllowlist.cs`, `src/Meitou.Game/Multiplayer/PlayerKeyFile.cs`.
 
 - **Name, identity, seat, faction.** The hello's name is shown to players only: two players may share one, and a player keeps their seat and faction under another. The
-  identity is who the player is: the seat (`PlayerSeat.PlayerId`), a kick, the allowlist and the saved bindings (docs/formats/save.md "Clans") name it. A seat's number is
+  login governs moderation and the allowlist. The seat (`PlayerSeat.PlayerId`) and saved roles use the original member id. A seat's number is
   given again on a load; the identity finds its faction again. Only the host and the admins see identities ("Moderation"): the seat views every client gets leave
   them out and a clan's id is a free `clan_<n>`, never the identity (a Steam player's is their SteamID64). A clan founded on joining is named `<player>'s Faction`,
   numbered when another faction has the name.
 - **Key.** Each game has an ECDSA P-256 key pair (`PlayerKey`), made on its first join and kept as PKCS#8 in `<data folder>/multiplayer/player.key` (mode 600 where there
-  are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new or lost file is a new player. A file that cannot be read
+  are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new file is a new direct login. A file that cannot be read
   gives the run a key of its own and is left as it is. Bots and tests give each link a key of its own.
 - **Key on Wine.** .NET's ECDSA on Windows is CNG's ncrypt only; Proton's Wine has ncrypt for RSA alone, so there it can neither make, read nor verify a
   P-256 key (0x80090029, NTE_NOT_SUPPORTED, on the first join). `PlayerKeyAlgorithm` checks once whether the system's ECDSA makes, writes, reads, signs
@@ -1417,17 +1417,22 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Proof.** The hello carries the public key (SubjectPublicKeyInfo). A hello the hub takes is answered with a `Challenge` (32 random bytes, a new one per connection);
   the client signs `Meitou join proof\0` and the challenge with SHA-256 and sends the signature in `Proof`. A signature that does not verify against the hello's key is
   rejected ("the player key's proof is wrong"), so a proof recorded on one connection is no good on another. Then the identity is `steam_<id>` when the transport
-  vouches for the peer (`IConnection.PeerIdentity`: the Steam user Steam's networking authenticated, "Steam"), else `key_` and the first 16 bytes of the key's SHA-256
+  vouches for the peer (`IConnection.PeerIdentity`: the Steam user Steam's networking authenticated, "Steam") or the local host proves the host token
+  on a Steam game’s loopback listener (server’s own Steam id). Otherwise it is `key_` and the first 16 bytes of the key's SHA-256
   in hex. A kicked or banned identity is refused ("Moderation"), then the allowlist is checked, then the client joins ("Joining"). A client not proven within `JoinTimeout` is rejected.
 - **Allowlist** (`HubAllowlist`): while `<data folder>/multiplayer/allowlist.txt` of the server's game exists, only the identities it lists join (one a line, text after
   `#` and blank lines ignored; read again when the file changed; a file that cannot be read lets nobody in); the host's connection always joins. A refused player is told
   their identity to give the host. The players window's Allow (`HostRequestKind.Allow`, a seat's identity) adds a player of the world with their name as the comment, making
   the file when there is none. A direct player's identity is their key file: a reinstall or another PC is a new identity, which the host has to allow again.
-- **Recovery** (`HostRequestKind.GiveFaction`, `SeatFactionCommand`, `FactionRecovery`): a player back with a new key (a lost file, another PC, Steam instead of
-  direct) gets a new clan, and their old one is left with the old key's seat, away. The players window's "Give a faction" (the host's; the faction picked from the human factions no
-  present seat plays, the player from the list in the original look or a picker of the connected players in the Meitou UI; asked first) gives the faction to the
-  player: their binding moves to it and their seat onto it as it stands, its first squad's leader selected and its sleepers woken; the faction is told "The host gave
-  this faction to <name>." The faction they left keeps its characters; other identities bound to the given faction keep their binding. **Verified** (2026-12-12,
+- **Host transfers** (**Observed** in `HubInbound.Proof`, `SeatJoiner` and `MemberLogins`). A Steam join proves both the account and the local key.
+  A lone direct binding in an older save keeps its member id. Otherwise Steam is the member for a new pair. Both logins then take the same seat,
+  roles and faction on this world. Distinct existing members and existing pairs stay separate. A direct join alone cannot establish a link.
+- **Recovery** (**Observed** in `PlayersWindow`, `HubHost` and `SessionCommands.Give`). In **Esc → Players**, the host can select themselves or a
+  guest, choose a faction nobody present plays, then confirm **Give**. Other bindings and the previous faction’s characters stay intact.
+  In Clans, open Players before an unrecognized guest connects. With a vacant clan, the guest appears as **Waiting** for up to 30 seconds.
+  Giving a faction now binds them before creation. Otherwise normal joining resumes three seconds after the last roster poll or at the limit.
+  Bound players and servers without a watching host join immediately.
+  **Verified** (2026-12-12,
   Windows, a `--server --no-gpu` clans game, a host client drawn `--headless` in the Meitou UI, a `--connect` player): the player's key file deleted, they rejoined as a
   new seat on a new clan; Give put that seat on their old clan with its binding; their next connection took the seat on it again.
 - **Transport.** UDP and TCP carry everything in the clear: an eavesdropper reads the game and an on-path attacker can change it or take over a connection after its

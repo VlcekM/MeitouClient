@@ -96,6 +96,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             client.Seat = null;
             client.FactionIndex = -1;
             client.FallbackView = null;
+            client.MemberId = null;
+            client.PlayersAskedAt = null;
+            client.RecoverySince = null;
             client.JoinRequested = false;
             client.JoiningSince = Stopwatch.GetTimestamp();
             client.ClearBaselines();
@@ -304,7 +307,11 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
-        string identity = client.Connection.PeerIdentity ?? JoinProof.IdentityOf(client.PublicKey);
+        client.KeyId = JoinProof.IdentityOf(client.PublicKey);
+        string identity = client.Connection.PeerIdentity ?? (client.IsHost && settings.LocalSteamId != 0
+            ? JoinProof.SteamIdentity(settings.LocalSteamId)
+            : client.KeyId);
+
         if (moderation.Refusal(client, identity) is { } refusal) replies.Reject(client, refusal);
         else if (!client.IsHost && !allowlist.Admits(identity)) replies.Reject(client, AllowlistRefusal(identity));
         else

@@ -90,6 +90,7 @@ sealed class ServerHubHost : IDisposable
             Motd = options.Motd,
             ModParity = parity,
             HostToken = ResolveHostToken(options),
+            LocalSteamId = options.StopWithHost && SteamTransports.Wanted(options) ? SteamSession.Current?.Online?.LocalSteamId ?? 0 : 0,
             AdminPassword = ResolveAdminPassword(options),
             AllowlistFile = Multiplayer.ServerFiles.Allowlist,
             ModerationFile = Multiplayer.ServerFiles.Moderation,

@@ -78,7 +78,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     /// </summary>
     HostResult Authorized(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
-        if (!HubModeration.Moderates(kind)) return client.IsHost ? Carry(world, kind, text) : HostResult.NotHost;
+        if (!HubModeration.Moderates(kind)) return client.IsHost ? Carry(world, clients, kind, text) : HostResult.NotHost;
         if (!client.IsAdmin) return HostResult.NotAdmin;
 
         var actor = new ModerationActor(client.PlayerId!, client.PlayerName ?? "");
@@ -88,14 +88,14 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     /// <summary>
     /// Carries out a request of the host (its save is answered when written, <see cref="HostSave"/>).
     /// </summary>
-    HostResult Carry(World world, HostRequestKind kind, string text) => kind switch
+    HostResult Carry(World world, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text) => kind switch
     {
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.Import => Import(text),
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.SetMutualWar => SetMutualWar(world, text),
         HostRequestKind.Allow => Allow(world, text),
-        HostRequestKind.GiveFaction => GiveFaction(world, text),
+        HostRequestKind.GiveFaction => GiveFaction(world, clients, text),
         _ => HostResult.BadText,
     };
 
@@ -140,7 +140,9 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     /// </summary>
     HostResult Allow(World world, string playerId)
     {
-        if (world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == playerId) is not { } seat) return HostResult.NoSuchPlayer;
+        string member = world.Players.Logins.MemberOf(playerId);
+        var seat = world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == member);
+        if (seat is null) return HostResult.NoSuchPlayer;
 
         return allowlist.Add(playerId, seat.Name) ? HostResult.Ok : HostResult.NoAllowlist;
     }
@@ -149,15 +151,18 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     /// Enqueues the host's <see cref="SeatFactionCommand"/> for <paramref name="text"/> (an identity of a seat, a line break, the id of a human faction no
     /// present seat plays).
     /// </summary>
-    static HostResult GiveFaction(World world, string text)
+    static HostResult GiveFaction(World world, IReadOnlyList<HubClient> clients, string text)
     {
         if (text.Split('\n') is not [var playerId, var factionId]) return HostResult.BadText;
-        if (!world.Players.Seats.Any(s => s.Id >= 1 && s.PlayerId == playerId)) return HostResult.NoSuchPlayer;
+
+        string member = world.Players.Logins.MemberOf(playerId);
+        bool waiting = clients.Any(c => c.PlayerId == playerId && c.RecoverySince > 0);
+        if (!waiting && !world.Players.IsSeated(member)) return HostResult.NoSuchPlayer;
 
         var faction = world.Snapshot.HumanFactions.FirstOrDefault(f => f.Id == factionId);
         if (faction.Id is null || world.Players.Seats.Any(s => s.Faction.Index == faction.Index && !s.Away)) return HostResult.BadText;
 
-        world.Commands.Enqueue(new SeatFactionCommand(playerId, factionId) { Tick = world.Tick });
+        world.Commands.Enqueue(new SeatFactionCommand(member, factionId) { Tick = world.Tick });
         return HostResult.Ok;
     }
 
@@ -224,6 +229,23 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Answers
 
     /// <summary>
+    /// The open host roster offers waiting guests for recovery. Zero here means no remote seat yet.
+    /// </summary>
+    List<HostPlayer> Players(World world, HubClient client, IReadOnlyList<HubClient> clients)
+    {
+        var players = moderation.Players(world, clients);
+        if (!client.IsHost) return players;
+
+        client.PlayersAskedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var guest in clients.Where(c => c.RecoverySince > 0))
+        {
+            players.Add(new HostPlayer(0, guest.PlayerId!, "", -1, false, true) { Name = guest.PlayerName! });
+        }
+
+        return players;
+    }
+
+    /// <summary>
     /// Answers a host query to <paramref name="client"/>: the players, the bans, the warnings and the map of the other clans to an admin's connection
     /// (the host's is one), the saves to the host's; nothing to another.
     /// </summary>
@@ -232,7 +254,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         switch (kind)
         {
             case QueryKind.HostPlayers when client.IsAdmin:
-                HostAnswers.WritePlayers(writer, moderation.Players(world, clients));
+                HostAnswers.WritePlayers(writer, Players(world, client, clients));
                 return true;
             case QueryKind.HostBans when client.IsAdmin:
                 HostAnswers.WriteBans(writer, moderation.Bans());

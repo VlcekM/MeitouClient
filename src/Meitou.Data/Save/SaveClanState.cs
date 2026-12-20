@@ -67,7 +67,13 @@ public sealed class SaveKeys
 /// <summary>
 /// A player id bound to the faction it plays (<c>PlayerRoster.Bindings</c>): the player is seated on that faction again when they join again.
 /// </summary>
-public readonly record struct SaveBinding(string PlayerId, string Faction);
+public readonly record struct SaveBinding(string PlayerId, string Faction)
+{
+    /// <summary>
+    /// The other verified login for this same member, when a Steam connection proved its local key.
+    /// </summary>
+    public string? Alias { get; init; }
+}
 
 /// <summary>
 /// Who runs a human faction (<c>FactionRoles</c>): the faction's id, its owner's member key (null: none) and its leaders' other than the owner.
@@ -328,6 +334,7 @@ static class ClanStateJson
             {
                 w.WriteStartObject();
                 w.WriteString("player", b.PlayerId);
+                if (b.Alias is { } alias) w.WriteString("alias", alias);
                 w.WriteString("faction", b.Faction);
                 w.WriteEndObject();
             }
@@ -686,7 +693,7 @@ static class ClanStateJson
         foreach (var item in SaveClans.Items(root, "bindings"))
         {
             if (SaveClans.Text(item, "player") is { Length: > 0 } player && SaveClans.Text(item, "faction") is { Length: > 0 } faction)
-                clans.Bindings.Add(new SaveBinding(player, faction));
+                clans.Bindings.Add(new SaveBinding(player, faction) { Alias = SaveClans.Text(item, "alias") });
         }
 
         foreach (var item in SaveClans.Items(root, "slaveOwners"))

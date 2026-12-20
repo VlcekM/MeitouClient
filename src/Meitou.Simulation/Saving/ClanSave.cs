@@ -95,7 +95,10 @@ static class ClanSave
         }
 
         foreach (var (playerId, faction) in world.Players.Bindings)
-            clans.Bindings.Add(new SaveBinding(playerId, data.FactionRecord(faction.Index).Id));
+        {
+            string id = data.FactionRecord(faction.Index).Id;
+            clans.Bindings.Add(new SaveBinding(playerId, id) { Alias = world.Players.Logins.AliasOf(playerId) });
+        }
 
         clans.Roles.AddRange(RolesOf(world, data));
         clans.HaulReaches.AddRange(HaulReachesOf(world, data));
@@ -495,10 +498,13 @@ static class ClanSave
 
             player.KnownFactions = known;
         }
+
         foreach (var (playerId, factionId) in saved.Bindings)
         {
             if (world.Players.Of(data.FactionIndex(factionId)) is { } faction) world.Players.Bind(playerId, faction);
         }
+
+        world.Players.Logins.Restore(world.Players, saved.Bindings);
 
         foreach (var roles in saved.Roles)
         {

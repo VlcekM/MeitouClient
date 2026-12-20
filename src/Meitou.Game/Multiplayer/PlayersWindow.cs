@@ -100,6 +100,7 @@ sealed class PlayersWindow(PlayerInterface player)
         {
             string query = PlayerSearch.Trim();
             IEnumerable<HostPlayer> players = ListedPlayers();
+            if (IsHost) players = players.Select(p => p.Seat == 0 ? p with { Faction = Loc.Tr("Waiting") } : p);
             if (query.Length > 0) players = players.Where(p => MatchesPlayer(p, query));
 
             return [.. players.OrderBy(p => !p.Connected)];
@@ -418,7 +419,7 @@ sealed class PlayersWindow(PlayerInterface player)
         b.Text["GiveButton"] = FrontendScreens.UpperCaption("Give");
         Enable(b, "GivePrev");
         Enable(b, "GiveNext");
-        if (SelectedPlayer is { IsHost: false }) Enable(b, "GiveButton");
+        if (SelectedPlayer is not null) Enable(b, "GiveButton");
     }
 
     /// <summary>
@@ -741,7 +742,7 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     internal void GiveSelected()
     {
-        if (SelectedPlayer is not { IsHost: false } p || Recovery.Chosen is not { } faction) return;
+        if (SelectedPlayer is not { } p || Recovery.Chosen is not { } faction) return;
 
         string text = Loc.Tr("Give {1} to {2}? They play it from now on; the faction they play now keeps its characters.", Recovery.ChosenName, p.Name);
         player.Confirm("Give", text, () => Request(HostRequestKind.GiveFaction, p.PlayerId + "\n" + faction.Id));

@@ -302,7 +302,7 @@ internal sealed class MeitouPlayersWindow
         if (delta != 0) window.Recovery.Step(delta);
 
         var giveR = new UiRect(factionR.X + factionR.Width + gap, rowR.Y, giveW, rowR.Height);
-        if (canvas.ForgedButton(IdGive, giveR, Loc.Tr("Give"), disabled: target is not { IsHost: false }, fontSize: 11f)) window.GiveSelected();
+        if (canvas.ForgedButton(IdGive, giveR, Loc.Tr("Give"), disabled: target is null, fontSize: 11f)) window.GiveSelected();
     }
 
     #endregion

@@ -33,6 +33,11 @@ public sealed class PlayerRoster
     const int ScanLimit = 8;
 
     /// <summary>
+    /// Verified alternate logins for saved faction members.
+    /// </summary>
+    internal MemberLogins Logins { get; } = new();
+
+    /// <summary>
     /// The player ids bound to a faction (<see cref="Bind"/>), in the order bound.
     /// </summary>
     readonly List<(string PlayerId, PlayerFaction Faction)> _bindings = [];

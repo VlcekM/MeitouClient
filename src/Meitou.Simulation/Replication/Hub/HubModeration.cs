@@ -317,11 +317,12 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1))
         {
             var holder = clients.FirstOrDefault(c => c.Seat == seat);
-            var player = new HostPlayer(seat.Id, seat.PlayerId ?? "", FactionName(world, seat.Faction), holder?.PingMs ?? -1, holder?.IsHost == true,
+            string login = holder?.PlayerId ?? seat.PlayerId ?? "";
+            var player = new HostPlayer(seat.Id, login, FactionName(world, seat.Faction), holder?.PingMs ?? -1, holder?.IsHost == true,
                 holder is not null)
             {
                 Name = seat.Name,
-                Muted = seat.PlayerId is { } id && _file.IsMuted(id),
+                Muted = _file.IsMuted(login),
             };
             players.Add(player);
         }

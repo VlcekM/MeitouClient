@@ -3,7 +3,7 @@ namespace Meitou.Simulation.Replication.Protocol;
 /// <summary>
 /// One player of the server as the host's and the admins' list shows it (<see cref="QueryKind.HostPlayers"/>).
 /// </summary>
-/// <param name="Seat">The seat number (1 or more).</param>
+/// <param name="Seat">The remote seat number, or zero for a guest awaiting faction recovery.</param>
 /// <param name="PlayerId">The player's identity (docs/replication.md "Identity"): what a kick, a ban or the allowlist names. Only the host and the admins
 /// see it.</param>
 /// <param name="Faction">The name of the faction the seat plays (empty when it has none yet).</param>

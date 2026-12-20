@@ -70,7 +70,7 @@ public sealed class SaveClans
     /// </summary>
     public void HideIdentities(Func<string, string> hide)
     {
-        for (int i = 0; i < Bindings.Count; i++) Bindings[i] = Bindings[i] with { PlayerId = hide(Bindings[i].PlayerId) };
+        for (int i = 0; i < Bindings.Count; i++) Bindings[i] = Bindings[i] with { PlayerId = hide(Bindings[i].PlayerId), Alias = null };
         for (int i = 0; i < Roles.Count; i++)
         {
             var roles = Roles[i];

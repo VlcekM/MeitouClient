@@ -40,9 +40,10 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         SetMode(world);
         foreach (var client in clients.Where(c => c.Phase == ClientPhase.Joining).ToList())
         {
-            if (Full(client, clients)) replies.Reject(client, FullRefusal);
-            else if (FindSeat(world, client.PlayerId!) is { } seat) Seat(world, client, seat, clients, epoch, sendRate);
-            else AskJoin(world, client);
+            if (!Admit(world.Players, client, clients)) continue;
+
+            if (FindSeat(world, client.MemberId!) is { } seat) Seat(world, client, seat, clients, epoch, sendRate);
+            else if (!WaitForRecovery(world.Players, client, clients)) AskJoin(world, client);
         }
 
         foreach (var client in clients.Where(c => c.Phase != ClientPhase.Active)) CheckTimeout(client);
@@ -63,6 +64,26 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     }
 
     /// <summary>
+    /// Resolves the member once per world, checking capacity before recording a new association.
+    /// </summary>
+    bool Admit(PlayerRoster players, HubClient client, IReadOnlyList<HubClient> clients)
+    {
+        if (client.MemberId is not null) return true;
+
+        string login = client.PlayerId!;
+        client.MemberId = players.Logins.Resolve(players, login, client.KeyId);
+        if (Full(client, clients))
+        {
+            replies.Reject(client, FullRefusal);
+            return false;
+        }
+
+        bool Pending(string alias) => clients.Any(c => c.MemberId == alias && Counted(c));
+        players.Logins.Remember(players, client.MemberId, login, client.KeyId, Pending);
+        return true;
+    }
+
+    /// <summary>
     /// Whether seating <paramref name="client"/> would go beyond <see cref="HubSettings.MaxPlayers"/>: the other players, seated or with their join
     /// asked for, its own identity left out (a reconnect while its dropped connection lingers), already fill it. Never for the host.
     /// </summary>
@@ -71,8 +92,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         if (settings.MaxPlayers <= 0 || client.IsHost) return false;
 
         int players = clients
-            .Where(c => c != client && c.PlayerId != client.PlayerId && Counted(c))
-            .Select(c => c.PlayerId)
+            .Where(c => c != client && c.MemberId != client.MemberId && Counted(c))
+            .Select(c => c.MemberId)
             .Distinct()
             .Count();
         return players >= settings.MaxPlayers;
@@ -83,12 +104,32 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// new players in one pump cannot both pass the last place).
     /// </summary>
     static bool Counted(HubClient client) =>
-        client.Phase == ClientPhase.Active && client.Seat is not null || client.Phase == ClientPhase.Joining && client.JoinRequested;
+        client.Phase == ClientPhase.Active && client.Seat is not null
+        || client.Phase == ClientPhase.Joining && (client.JoinRequested || client.RecoverySince > 0);
 
     /// <summary>
     /// The remote seat held by the identity <paramref name="playerId"/>, or null.
     /// </summary>
     static PlayerSeat? FindSeat(World world, string playerId) => world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == playerId);
+
+    /// <summary>
+    /// While the host watches Players, offer an unbound guest a vacant clan before founding one. The client waits up to 60 seconds for Welcome.
+    /// </summary>
+    static bool WaitForRecovery(PlayerRoster players, HubClient client, IReadOnlyList<HubClient> clients)
+    {
+        if (client.JoinRequested || client.IsHost || client.Announced || client.RecoverySince == 0) return false;
+        if (players.Mode != PlayerMode.FreeClans || players.FactionOfPlayer(client.MemberId) is not null) return false;
+
+        long now = Stopwatch.GetTimestamp();
+        bool watching = clients.Any(c => c.IsHost && c.PlayersAskedAt is { } asked && Stopwatch.GetElapsedTime(asked, now).TotalSeconds < 3);
+        if (!watching || !players.Factions.Skip(1).Any(f => !f.Dissolved && players.PresentSeatsOf(f) == 0)) return false;
+
+        client.RecoverySince ??= now;
+        if (Stopwatch.GetElapsedTime(client.RecoverySince.Value, now).TotalSeconds >= 30) return false;
+
+        client.JoiningSince = now;
+        return true;
+    }
 
     /// <summary>
     /// Enqueues the host's join for the player, once; the seat shows up in a later pump. A clan founded for it is named after the player
@@ -99,8 +140,9 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     {
         if (client.JoinRequested) return;
 
+        client.RecoverySince = 0;
         client.JoinRequested = true;
-        string id = client.PlayerId!;
+        string id = client.MemberId!;
         string name = client.PlayerName!;
         string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
         string? clanId = client.IsHost && world.Start.FromSave ? PlayerFactionId(world) : null;
@@ -119,6 +161,13 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
     /// </summary>
     void Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendRate)
     {
+        if (!client.IsHost && clients.Any(c => c.Seat == seat && c.IsHost && c.Connection.IsOpen))
+        {
+            replies.Reject(client, "the host is playing this seat");
+            return;
+        }
+
+        client.RecoverySince = 0;
         seat.PlayerName = client.PlayerName;
         bool held = false;
         foreach (var other in clients.Where(c => c != client && c.Seat == seat))
