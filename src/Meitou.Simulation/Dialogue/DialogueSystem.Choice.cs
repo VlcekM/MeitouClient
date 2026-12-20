@@ -204,7 +204,6 @@ public sealed partial class DialogueSystem
     bool SpeakerPasses(
         World world, Conversation c, DialogueNode node, CharacterId me, int ms, CharacterCold mc, CharacterCold? tc, CharacterId other)
     {
-        var table = world.Characters;
         if (node.PersonalityRequired != 0 || node.PersonalityForbidden != 0)
         {
             uint bit = 1u << PersonalityOf(world, me, mc);
@@ -225,7 +224,7 @@ public sealed partial class DialogueSystem
         if (node.IsRoot && IsLocked(world, mc, tc, node)) return false;
         if (node.OneAtATime && node.IsRoot && RootLive(world, c, node)) return false;
         if (node.ChanceTemporary < 99 && Rng.Float(NextRoll(world, me)) * 100 >= node.ChanceTemporary) return false;
-        if (node.InTownOf.Count > 0 && (TownFaction(world, table.Next[ms].Position) is not { } tf || !node.InTownOf.Contains(tf))) return false;
+        if (node.InTownOf.Count > 0 && !InTownOf(world, me, node.InTownOf)) return false;
         if (node.MyFaction.Count > 0 && !node.MyFaction.Contains(FactionId(mc.Faction))) return false;
         if (node.TargetFaction.Count > 0 && (tc is null || !node.TargetFaction.Contains(FactionId(tc.Faction)))) return false;
         if (node.HasPackage.Count > 0 && !node.HasPackage.Overlaps(SetOf(world, ms).Packages)) return false;
@@ -407,8 +406,14 @@ public sealed partial class DialogueSystem
     int TownAt(Vector3 at) => _data.TownAt(at);
 
     /// <summary>
-    /// The record id of the faction of the placed town at <paramref name="at"/>; null outside every town or for a town of none.
+    /// The speaker's status town must belong to a listed faction (FUN_140795050). A clan outpost also matches the player record
+    /// its faction was created from.
     /// </summary>
-    string? TownFaction(World world, Vector3 at) =>
-        _data.FactionOfSite(TownAt(at)) is >= 0 and var f ? FactionId(f) : null;
+    bool InTownOf(World world, CharacterId speaker, IReadOnlySet<string> factions)
+    {
+        int owner = StatusTownOf(world, speaker).Owner(world, _data);
+        if (owner < 0) return false;
+
+        return factions.Contains(FactionId(owner)) || _data.Relations.IsClan(owner) && factions.Contains(Data.Gameplay.FactionData.PlayerId);
+    }
 }

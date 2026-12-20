@@ -241,6 +241,10 @@ child's (`FUN_1406ad9d0`).
 
 ### Line check
 
+**Observed** in the base files: Crab raider package `63598-Dialogue.mod` lists `1532662-rebirth.mod` for events 3 and 66. Its `in town of`
+requires the player faction. Line `1532665-rebirth.mod` triggers Crab tournament 1 (`1532664-rebirth.mod`). Meitou also matches clan outposts
+against the player faction for this check.
+
 `FUN_140678f30`, all must pass, in order:
 1. Tag masks (DC 23 / 26 are folded at load into required and forbidden bitmasks by the DIALOG_ACTION's `tag`, val0 1 = required).
    PERSONALITY_TAG tests the speaker's personality (status `+0xd8`); HAS_TAG (`FUN_140674c50`) tests the speaker squad's long-term
@@ -249,7 +253,8 @@ child's (`FUN_1406ad9d0`).
 2. A squad test for flagged lines and a per-character line flag.
 3. `unique` (no current field sets it). **Verified** meaning (`FUN_1400cd0b0` is the hand's `operator!=`): a node with `unique` set and a stored speaker hand (`+0x248`, type not none) fails the line when the current speaker's hand differs from the stored one; the hand is filled from the speaker after the chance-permanent roll succeeds, for unique nodes only. So a unique line sticks to the first speaker that used it. No base DIALOGUE_LINE sets it (the field exists only on CHARACTER and ANIMAL_CHARACTER records), so there is no vanilla effect; Meitou's `DialogueNode` has no such rule.
 4. `chance temporary` below 99: a fresh 0-100 roll every check.
-5. `in town of` (the speaker's current town's faction), `my faction`, `target faction`, `has package` (any of the speaker's
+5. `in town of` (the faction of the speaker's [status town](carry-loot.md#the-status-town), including player outposts,
+   **Verified** by tracing `FUN_140678f30` to `FUN_140795050`, status +0x88 then the town's faction), `my faction`, `target faction`, `has package` (any of the speaker's
    packages), `is character` (the speaker's record), `target carrying character` (for each listed character in turn, the first
    member of the target's squad, the target or one the speaker perceives, that carries it becomes the target, [retargeting](#retargeting);
    any hit passes), `world state` (all equal their bool), `target has item type` / `target has item` (one ordered
