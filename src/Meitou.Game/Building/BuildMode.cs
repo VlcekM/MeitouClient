@@ -1734,26 +1734,11 @@ sealed class BuildMode(PlayerInterface player)
                 draws.Add(new(host.PartsAt(queued.Building.Id, queued.Position), World(queued.Position, queued.Rotation), state));
             }
 
-            _useNodeMarkers.AddQueued(host, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
+            var sites = player.Session.CurrentSnapshot.Buildings;
+            _useNodeMarkers.AddQueued(host, BuildQueue, sites, draws);
             Gizmo.AppendDragGhost(this, draws);
 
-            if (Ghost is { } g)
-            {
-                var ghostWorld = World(g.Position, g.Rotation);
-                draws.Add(new(host.PartsAt(g.Building.Id, g.Position), ghostWorld,
-                    g.Failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid));
-                UseNodeMarkers.AddHeld(host, g.Building.Id, ghostWorld, draws);
-                AddFacingArrow(g.Building, g.Position, g.Rotation);
-            }
-
-            foreach (var (piece, failure, _, _) in WallPieces)
-            {
-                var pieceWorld = World(piece.Position, piece.Rotation);
-                draws.Add(new(host.PartsAt(piece.Data.Id, piece.Position), pieceWorld,
-                    failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid));
-                UseNodeMarkers.AddHeld(host, piece.Data.Id, pieceWorld, draws);
-                AddFacingArrow(piece.Data, piece.Position, piece.Rotation);
-            }
+            DrawHeldGhosts(host, draws);
         }
         else
         {
@@ -1764,6 +1749,41 @@ sealed class BuildMode(PlayerInterface player)
         host.DrawGhosts(draws);
         _ghostsDrawn = draws.Count > 0;
         if (player.Markers is { } markers) markers.GhostArrows = _facingArrows.Count == 0 ? [] : [.. _facingArrows];
+    }
+
+    /// <summary>
+    /// The floor or snap target that will own the held building when it joins the queue.
+    /// </summary>
+    string? GhostParent => Ghost?.On?.Parent ?? _ghostSnappedOn?.Parent;
+
+    /// <summary>
+    /// The preview at the cursor and any wall pieces along the current line.
+    /// </summary>
+    void DrawHeldGhosts(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws)
+    {
+        if (Ghost is { } g)
+        {
+            var held = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, GhostParent);
+            DrawHeld(host, draws, held, g.Failure, g.On);
+        }
+
+        foreach (var (piece, failure, hull, _) in WallPieces)
+        {
+            var held = new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull);
+            DrawHeld(host, draws, held, failure, null);
+        }
+    }
+
+    /// <summary>
+    /// Draws a held preview with its available interaction spots and facing arrow.
+    /// </summary>
+    void DrawHeld(BuildServices host, List<WorldObjectRenderer.GhostDraw> draws, QueuedGhost held, PlacementFailure failure, GhostFloor? floor)
+    {
+        var state = failure == PlacementFailure.None ? WorldObjectRenderer.GhostState.Valid : WorldObjectRenderer.GhostState.Invalid;
+        draws.Add(new(host.PartsAt(held.Building.Id, held.Position), World(held.Position, held.Rotation), state));
+
+        _useNodeMarkers.AddHeld(host, held, floor, BuildQueue, player.Session.CurrentSnapshot.Buildings, draws);
+        AddFacingArrow(held.Building, held.Position, held.Rotation);
     }
 
     /// <summary>
@@ -1956,7 +1976,7 @@ sealed class BuildMode(PlayerInterface player)
     {
         if (WallClick()) return;
         if (Ghost is not { Failure: PlacementFailure.None } g) return;
-        string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
+        string? parent = GhostParent;
         bool outside = g.On is { Covered: false } || (g.On is null && _ghostSnappedOn is not null);
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
         var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };

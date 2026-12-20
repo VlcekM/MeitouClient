@@ -6,9 +6,8 @@ using Meitou.Simulation.Construction;
 namespace Meitou.Game.Building;
 
 /// <summary>
-/// The usage node markers of build mode's ghosts (docs/game/buildings-production.md "Usage node markers"): the ghost at the cursor shows every
-/// marker of its building (<c>PreviewBuilding::resetUseageNodes</c>), a queued ghost only those whose node box is clear, judged again whenever the
-/// queue changes (<c>PreviewBuilding::validateUsageNodes</c>). Every marker is drawn in the valid ghost's green (<c>greenbuilding</c>).
+/// Shows only clear usage nodes in green (docs/game/buildings-production.md "Usage node markers"). The cursor preview uses the same
+/// node boxes as the queue, where the original runs <c>PreviewBuilding::validateUsageNodes</c>.
 /// </summary>
 sealed class UseNodeMarkers
 {
@@ -25,12 +24,22 @@ sealed class UseNodeMarkers
     readonly Dictionary<QueuedGhost, IReadOnlyList<PlacedMesh>> _shown = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Adds the markers of the ghost at the cursor (or a wall piece) of <paramref name="record"/> at <paramref name="world"/>: all of them.
+    /// The renderer retains loose mesh instances while the list of visible markers stays the same.
     /// </summary>
-    internal static void AddHeld(BuildServices host, string record, Matrix4x4 world, List<WorldObjectRenderer.GhostDraw> draws)
+    IReadOnlyList<PlacedMesh> _held = [];
+
+    /// <summary>
+    /// Rechecks the moving preview against the queue and the world at its current pose.
+    /// </summary>
+    internal void AddHeld(BuildServices host, QueuedGhost ghost, GhostFloor? floor, IReadOnlyList<QueuedGhost> queue,
+        IReadOnlyList<BuildingSnapshot> sites, List<WorldObjectRenderer.GhostDraw> draws)
     {
-        var markers = host.UseNodeMarkers(record);
-        if (markers.Count > 0) draws.Add(new(markers, world, WorldObjectRenderer.GhostState.UseNode));
+        var shown = Shown(host, ghost, queue, sites, floor);
+        if (shown.Count == 0) return;
+
+        if (!_held.SequenceEqual(shown)) _held = shown;
+
+        draws.Add(new(_held, BuildMode.World(ghost.Position, ghost.Rotation), WorldObjectRenderer.GhostState.UseNode));
     }
 
     /// <summary>
@@ -53,6 +62,7 @@ sealed class UseNodeMarkers
     /// </summary>
     internal void Clear()
     {
+        _held = [];
         _judged.Clear();
         _shown.Clear();
     }
@@ -84,13 +94,17 @@ sealed class UseNodeMarkers
     /// The markers of <paramref name="ghost"/> whose node box is clear (the full list when all are).
     /// </summary>
     static IReadOnlyList<PlacedMesh> Shown(BuildServices host, QueuedGhost ghost, IReadOnlyList<QueuedGhost> queue,
-        IReadOnlyList<BuildingSnapshot> sites)
+        IReadOnlyList<BuildingSnapshot> sites, GhostFloor? floor = null)
     {
         var markers = host.UseNodeMarkers(ghost.Building.Id);
         if (markers.Count == 0) return markers;
 
+        if (floor is null && ghost.Parent is { } parent) floor = host.Placement.ParentFloor(parent, ghost.Floor);
+
         var world = BuildMode.World(ghost.Position, ghost.Rotation);
-        var shown = markers.Where(m => Clear(host, ghost, m.Transform * world, queue, sites)).ToList();
+        var shown = markers.Where(m => Clear(host, ghost, m.Transform * world, floor, queue, sites))
+            .ToList();
+
         return shown.Count == markers.Count ? markers : shown;
     }
 
@@ -120,17 +134,33 @@ sealed class UseNodeMarkers
     /// the physics shapes; Meitou against the buildings' collision footprints (sites, and outdoors the level's buildings), their own height span
     /// included (engine choice).
     /// </summary>
-    static bool Clear(BuildServices host, QueuedGhost ghost, Matrix4x4 node, IReadOnlyList<QueuedGhost> queue, IReadOnlyList<BuildingSnapshot> sites)
+    static bool Clear(BuildServices host, QueuedGhost ghost, Matrix4x4 node, GhostFloor? floor,
+        IReadOnlyList<QueuedGhost> queue, IReadOnlyList<BuildingSnapshot> sites)
     {
         var at = node.Translation;
         if (ghost.Parent is null && MathF.Abs(host.Placement.Ground(at.X, at.Z) - at.Y) > GroundReach) return false;
 
         var box = Box(node);
         float top = at.Y + BoxHeight;
+        if (floor is not null && !FitsRoom(floor, at, box, top)) return false;
         if (HitsQueued(host, ghost, box, at.Y, top, queue)) return false;
         if (HitsSite(host, ghost, box, at.Y, top, sites)) return false;
 
         return ghost.Parent is not null || !HitsLevel(host, box, at, top);
+    }
+
+    /// <summary>
+    /// A worker needs a floor under the marker and room above it. Leave the same clearance for uneven floors as the building check.
+    /// </summary>
+    static bool FitsRoom(GhostFloor floor, Vector3 at, Vector2[] box, float top)
+    {
+        if (floor.FloorY is { } height)
+        {
+            if (height(at.X, at.Z) is not { } y) return false;
+            if (MathF.Abs(y - at.Y) > Simulation.Movement.MovementSystem.FloorSlack) return false;
+        }
+
+        return !PlacementCheck.Cuts(floor.Structure, box, at.Y + PlacementCheck.StructureClearance, top);
     }
 
     /// <summary>

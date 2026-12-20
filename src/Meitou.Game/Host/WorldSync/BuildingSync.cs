@@ -705,6 +705,7 @@ sealed class BuildingSync(GameHost host)
             StaticPlacementsIn = zone => footprints.PlacementsIn(zone).Where(b => Pickable(b.BuildingId)),
             StaticAlong = (origin, direction, length) => footprints.Along(origin, direction, length).Where(b => Pickable(b.Placement.BuildingId)),
             FloorAlong = GhostFloorAlong,
+            ParentFloor = (id, floor) => host.ObjectSpace?.InteriorFor(id, ruins: true) is { } room ? PlacementFloor(room, floor) : null,
             SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building, ruins: true)?.FloorAt(at),
             Readout = Readout,
             Foreign = OtherPlayersBuilding,
@@ -734,18 +735,26 @@ sealed class BuildingSync(GameHost host)
     {
         if (host.ObjectSpace?.FloorHit(origin, direction, host.Interiors.ViewedFloorValue, length) is not { } hit) return null;
 
-        int floorIndex = hit.Floor;
-        var floor = GhostFloorOf(hit.Room, floorIndex) with
+        var floor = PlacementFloor(hit.Room, hit.Floor) with
         {
             Ceiling = hit.Room.CeilingAbove(hit.Position),
             Covered = !hit.Room.KnowsCover || hit.Room.Covered(hit.Position),
             Normal = hit.Room.FloorNormal(hit.Position, host.Interiors.ViewedFloorValue, FloorSurfaces.RayStart),
-            Structure = hit.Room.StructureCuts,
-            Roof = hit.Room.RoofCuts,
-            FloorY = (x, z) => hit.Room.HighestFloorUpTo(x, z, floorIndex),
         };
+
         return (hit.Position, floor);
     }
+
+    /// <summary>
+    /// The same collision and floor queries for previews under the cursor and in the queue.
+    /// </summary>
+    Building.GhostFloor PlacementFloor(InteriorVolume room, int floor) =>
+        GhostFloorOf(room, floor) with
+        {
+            Structure = room.StructureCuts,
+            Roof = room.RoofCuts,
+            FloorY = room.KnowsCover ? (x, z) => room.HighestFloorUpTo(x, z, floor) : null,
+        };
 
     /// <summary>
     /// Whether a level building is drawn as a ruin: a town's override, else the placement's own flag or its level state's (as the object renderer
