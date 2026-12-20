@@ -286,6 +286,12 @@ public sealed record BuildingState(bool Destroyed = false, GameRecord? TownMater
     /// placement id, which also seeds the material choice either way.
     /// </summary>
     public string? Identity { get; init; }
+
+    /// <summary>
+    /// World position whose X and Z seed <see cref="BuildingRandom"/> when laying out parts at another transform (such as a placement ghost laid out
+    /// at the origin for the world spot it stands at); null uses the layout's own <c>worldPosition</c>.
+    /// </summary>
+    public Vector3? SeedPosition { get; init; }
 }
 
 /// <summary>
@@ -727,6 +733,7 @@ public static class WorldObjectLayout
         if (building.GetBool("is node")) return null;
 
         float scale = parentScale ?? building.GetFloat("scale", 1);
+        var seedPosition = state.SeedPosition ?? position;
         var a = new Assembly(db, building, placementId, state, result, lights, effects, snapNodes)
         {
             Scale = scale > 0 ? scale : 1,
@@ -735,7 +742,7 @@ public static class WorldObjectLayout
             BaseMaterial = building.GetReferences("material") is { Count: > 0 } m
                 ? ResolveCollection(db, BaseMaterialSpec(db, m[0]), placementId + building.StringId)
                 : state.TownMaterial,
-            Random = new BuildingRandom(BuildingRandom.Seed(position.X, position.Z)),
+            Random = new BuildingRandom(BuildingRandom.Seed(seedPosition.X, seedPosition.Z)),
             DoorIndex = doorIndex,
         };
 
@@ -747,7 +754,7 @@ public static class WorldObjectLayout
         // The interior parts are chosen from the "interior" list after the generator is seeded again with the same seed (zones.md).
         if (state.WithInterior && building.GetReferences("interior").Count > 0)
         {
-            a.Random = new BuildingRandom(BuildingRandom.Seed(position.X, position.Z));
+            a.Random = new BuildingRandom(BuildingRandom.Seed(seedPosition.X, seedPosition.Z));
             a.Interior = true;
             AddParts(a, building, a.Node, 0, "interior");
         }
@@ -1177,6 +1184,55 @@ public static class WorldObjectLayout
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="building"/> (or any of its parts or doors) has a <c>parts</c> choice that varies with <see cref="BuildingRandom"/>
+    /// (a group-0 part with chance between 1 and 99, or a non-zero group with more than one candidate or a chance-0 entry).
+    /// </summary>
+    public static bool HasRandomParts(GameDatabase db, GameRecord building)
+    {
+        if (building.GetBool("is node")) return false;
+        if (HasRandomPartTree(db, building, 0)) return true;
+
+        foreach (var doorRef in building.GetReferences("doors"))
+            if (db.Find(doorRef.TargetStringId) is { Type: FcsRecordType.Building } door && HasRandomPartTree(db, door, 0))
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Recursive part of <see cref="HasRandomParts"/> over <paramref name="holder"/>'s <c>parts</c> list.
+    /// </summary>
+    static bool HasRandomPartTree(GameDatabase db, GameRecord holder, int depth)
+    {
+        if (depth > 8) return false;
+
+        var parts = holder.GetReferences("parts");
+        if (parts.Count == 0) return false;
+
+        HashSet<int>? groups = null;
+        foreach (var p in parts)
+        {
+            int group = p.Values.Value0;
+            int chance = p.Values.Value1;
+            if (group == 0)
+            {
+                if (chance != 0 && chance != 100) return true;
+            }
+            else
+            {
+                if (chance == 0) return true;
+                groups ??= [];
+                if (!groups.Add(group)) return true;
+            }
+
+            if (db.Find(p.TargetStringId) is { Type: FcsRecordType.BuildingPart } child && HasRandomPartTree(db, child, depth + 1))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

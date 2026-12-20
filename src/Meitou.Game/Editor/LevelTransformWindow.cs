@@ -541,7 +541,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     {
         if (_preview is not { } to || _shown?.BuildingId is not { } record) return;
 
-        draws.Add(new(host.Parts(record), BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
+        draws.Add(new(host.PartsAt(record, to.Position), BuildMode.World(to.Position, to.Rotation), WorldObjectRenderer.GhostState.Valid));
     }
 
     #endregion

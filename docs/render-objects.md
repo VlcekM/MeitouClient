@@ -293,8 +293,10 @@ discards above `1.2 f` unless grid alpha > 0.7, and blends the grid over the alb
 clips the same. A site takes no weather dust (the game's construction material has no DUST, [runtime materials](formats/runtime-materials.md)): the dust test skips `vScaffold > 2`. Until the texture is resident a procedural world-space grid stands in. Not done: the grid's gloss 0.4 and
 normal blend. Sites always use the fading (discard-capable) batch.
 
-**Ghost.** `WorldObjectRenderer.SetGhosts(GhostDraw[])` draws a building's parts (laid out once at the origin, exterior
-only) at a transform, from the `ObjectStreamer.Loose` pseudo-zone (never streamed out, scanned each frame like the
+**Ghost.** `WorldObjectRenderer.SetGhosts(GhostDraw[])` draws a building's parts (laid out at the origin, exterior
+only; for buildings with position-dependent random part groups such as Electrical Torch Post, seeded from the ghost's
+world X/Z via `BuildingState.SeedPosition` and deduplicated per chosen variant so the hologram matches what will be
+built there) at a transform, from the `ObjectStreamer.Loose` pseudo-zone (never streamed out, scanned each frame like the
 landmarks), with 65 % dither coverage and a tint through the push `FlatColour` (`uTint` only reaches grey-channel
 materials): green valid, red invalid, blue queued. Not drawn in shadow or landmarks-only passes. A ghost's usage node markers are ghosts of their own in the valid green
 ([usage node markers](game/buildings-production.md#usage-node-markers)).

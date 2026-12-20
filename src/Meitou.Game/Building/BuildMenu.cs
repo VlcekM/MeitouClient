@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Objects;
@@ -162,6 +163,16 @@ public sealed class BuildServices
     /// A BUILDING's parts laid out at the origin with no rotation (the same list for the same record).
     /// </summary>
     public required Func<string, IReadOnlyList<PlacedMesh>> Parts { get; init; }
+    /// <summary>
+    /// Optional lookup for a BUILDING's parts laid out at the origin using the random part pick for a world position (null: falls back to
+    /// <see cref="Parts"/>).
+    /// </summary>
+    public Func<string, Vector3, IReadOnlyList<PlacedMesh>>? PartsAtPosition { get; init; }
+    /// <summary>
+    /// A BUILDING's parts laid out at the origin with no rotation, seeded from <paramref name="position"/>'s X and Z when the building has random
+    /// part choices so a placement ghost matches what will be built there.
+    /// </summary>
+    public IReadOnlyList<PlacedMesh> PartsAt(string id, Vector3 position) => PartsAtPosition is { } at ? at(id, position) : Parts(id);
     /// <summary>
     /// A BUILDING's usage node markers laid out at the origin with no rotation (<see cref="UseNodeMarkerLayout"/>; the same list for the same
     /// record).
