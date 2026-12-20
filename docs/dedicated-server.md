@@ -181,7 +181,7 @@ Seats are not saved: after a load a player is found only once they have joined a
 - `characters <player>`: ids, names, state and positions of a player's characters
 - `heal <who> [--limbs]`, `resuscitate <who>`, `kill <who>`, `ko <who> [seconds]`, `wake <who>`, `maxstats <who>`, `setstat <who> <stat> <value>`
   (a `StatsEnumerated` name), `hunger <who> <1-300>`, `damage <who> <cut>`, `removelimb <who> [part id]`, `strip <who> [--backpack]`,
-  `bounties <who>`, `tp <who> <place>`
+  `clear-bounties <who>`, `tp <who> <place>`
 - `kill --radius <m> <place> [--animals]`: everyone living within the radius (at most 2000 m) but player characters; animals only when asked
 - `give <who> "<item>" [qty] [quality] [--equip]`: each target gets the items (quantity 1-1000, quality 0-100); `--equip` wears one and fits a
   robotic limb onto the stump of its slot (`removelimb` first; the dev console's `give --equip` does the same)

@@ -44,7 +44,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         ("tp", "tp <who> <x> <z> | <town> | @<player>", "teleport characters"),
         ("give", "give <who> \"<item>\" [qty] [quality] [--equip]", "give each character items (quality 0-100; --equip wears them and fits a "
             + "robotic limb onto its stump: removelimb first)"),
-        ("bounties", "bounties <who>", "clear characters' bounties"),
+        ("clear-bounties", "clear-bounties <who>", "clear characters' bounties"),
         ("recruit", "recruit <player> --id <c:slot.gen>", "the character joins the player's faction and squad"),
         ("money", "money <player> [delta]", "add (or with a minus take) cats; without a delta show the purse"),
         ("research", "research <player> all | reset | \"<tech>\" [--forget]", "finish or forget research for a player's faction"),
@@ -85,7 +85,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         "strip" => Strip(world, args),
         "tp" => Teleport(world, data, args),
         "give" => Give(world, data, args),
-        "bounties" => Bounties(world, args),
+        "clear-bounties" => Bounties(world, args),
         "recruit" => Recruit(world, data, args),
         "money" => Money(world, args),
         "research" => Research(world, data, args),
@@ -364,7 +364,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     static string Bounties(World world, List<string> args)
     {
         if (!RconTargets.Characters(world, args, living: null, out var seat, out var ids, out string error)) return $"error: {error}";
-        if (args.Count > 0) return Usage("bounties");
+        if (args.Count > 0) return Usage("clear-bounties");
 
         Apply(world, seat, new DebugClearBounties(ids) { Tick = world.Tick });
         return $"bounties cleared on {Who(world, ids)}";
