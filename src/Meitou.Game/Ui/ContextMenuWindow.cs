@@ -186,8 +186,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// The Unlock Shackles row with its chance column (verb 201, <c>FUN_1407f65e0</c>, docs/game/ui-input.md "Context menu verbs"): the pick chance
     /// of the worn shackles' lock for the selected character nearest the wearer, in per cent, as Pick Lock's without the building minimum.
     /// </summary>
-    internal string UnlockShacklesCaption(CharacterSnapshot wearer) =>
-        LockChance(wearer.Position, wearer.ShackleLevel) is { } chance ? WithChance("Unlock Shackles", chance * 100) : "Unlock Shackles";
+    string UnlockShacklesCaption(CharacterSnapshot wearer, int level) =>
+        LockChance(wearer.Position, level) is { } chance ? WithChance("Unlock Shackles", chance * 100) : "Unlock Shackles";
 
     /// <summary>
     /// The pick chance (0..1) the Pick Lock row shows: <see cref="LockChance"/>, 0 for a <paramref name="building"/>'s lock below the minimum pick
@@ -306,6 +306,47 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
+    /// Holding the command button over locked shackles offers their three orders. Read the item's lock again when the menu opens,
+    /// since the wearer may have been freed and the inventory may have changed during the hold.
+    /// </summary>
+    internal bool ShacklePress(Vector2 p, CharacterId id, string section)
+    {
+        return ContextPressOn(p, Build, null);
+
+        ContextMenu? Build(Vector2 at)
+        {
+            var wearer = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id);
+            if (wearer?.ItemGrid is not { } grid || wearer.Body is { Dead: true }) return null;
+
+            var item = grid.Items.FirstOrDefault(i => i.Section == section);
+            if (item?.Lock is not { LockedOn: true } padlock) return null;
+
+            var selection = player.SelectedIds();
+            if (selection.Count == 0) return null;
+
+            return Menu(item.Name, at, ShackleVerbs(wearer, padlock.Level, selection));
+        }
+    }
+
+    /// <summary>
+    /// Locked shackles (the original's verbs 201, 185, 186): pick the lock, saw them off with a tool, or break them by strength.
+    /// The selected wearer works their own shackles, otherwise the selection does (another faction's is a crime).
+    /// </summary>
+    List<(string Caption, Action Give)> ShackleVerbs(CharacterSnapshot wearer, int level, IReadOnlyList<CharacterId> selection)
+    {
+        var id = wearer.Id;
+        IReadOnlyList<CharacterId> workers = selection.Contains(id) ? [id] : selection;
+        void Give(ShackleWork work) => player.Say(new ShackleOrder(workers, id, work) { Tick = player.Session.CommandTick });
+
+        return
+        [
+            (UnlockShacklesCaption(wearer, level), () => Give(ShackleWork.Pick)),
+            ("Use Tools", () => Give(ShackleWork.Cut)),
+            ("Use Strength", () => Give(ShackleWork.Break)),
+        ];
+    }
+
+    /// <summary>
     /// The menu of a character (<c>FUN_1407a6bc0</c>, <b>Verified</b> by decompile): a caged one is replaced by its cage, whose rows
     /// (<see cref="FurnitureUse.CageMenu"/>: Lock or Unlock, Pick Lock, Use Tools, Use Strength, Set Free, its site's) make the first menu, and with
     /// the cage's <c>occupant selection</c> the prisoner's own rows (<see cref="Verbs"/>, its shackles' Use Tools and Use Strength among them) the
@@ -410,20 +451,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
             }
         }
 
-        // Locked shackles (the original's verbs 201, 185, 186): pick the lock, saw them off with a tool, or break them by strength; the wearer's own
-        // or a mate's (another faction's: a crime).
         if (target.ShacklesLocked && target.Body is not { Dead: true })
-        {
-            verbs.Add((UnlockShacklesCaption(target), () =>
-            {
-                player.Say(new ShackleOrder(Workers(), id, ShackleWork.Pick) { Tick = player.Session.CommandTick });
-            }));
-            verbs.Add(("Use Tools", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Cut) { Tick = player.Session.CommandTick })));
-            verbs.Add(("Use Strength", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Break) { Tick = player.Session.CommandTick })));
-
-            // The wearer works its own shackles when it is selected, else the selection.
-            IReadOnlyList<CharacterId> Workers() => selection.Contains(id) ? [id] : selection;
-        }
+            verbs.AddRange(ShackleVerbs(target, target.ShackleLevel, selection));
 
         // Meitou stand-in for dragging shackles onto a down or caged character's armour slot: a selected character carrying some puts them on,
         // locked.

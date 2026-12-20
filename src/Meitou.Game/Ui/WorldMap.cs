@@ -1634,6 +1634,19 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// A worn lock cannot be transferred. Start its hold before quick moves, including in a loot or pinned window.
+    /// </summary>
+    bool ShackleRightClick(Vector2 p, string screen, UiControl control)
+    {
+        if (!control.Properties.TryGetValue("InventoryItem", out var index)) return false;
+        if (player.InventoryWindows.WindowCharacter(screen) is not { ItemGrid: { } grid } wearer) return false;
+
+        int slot = int.Parse(index, CultureInfo.InvariantCulture);
+        var item = grid.Items.FirstOrDefault(i => i.Index == slot);
+        return item?.Lock is { LockedOn: true } && player.ContextMenuWindow.ShacklePress(p, wearer.Id, item.Section);
+    }
+
+    /// <summary>
     /// A right click on an item of the shown inventory (the original's release handler <c>FUN_140714a20</c>, <b>Observed</b> by decompile): while a
     /// trade is open it moves one unit to the other side, buying a stock item or selling the customer's own; with Shift all the units (the original
     /// repeats the move until one fails, here the sim's affordable and fits clamp ends it). With another window open it moves to it
@@ -1647,6 +1660,7 @@ sealed class WorldMap(PlayerInterface player)
         if (player.Frontend.PendingConfirmation is not null)
             return true;   // an open question (the fencing prompt) swallows the click, as the original's pending state does
         if (player.FaithfulScreens.HitTest(p) is not { } picked || !picked.Control.Enabled) return false;
+        if (ShackleRightClick(p, picked.Screen, picked.Control)) return true;
 
         var trade = player.Session.CurrentSnapshot.Trade;
 
