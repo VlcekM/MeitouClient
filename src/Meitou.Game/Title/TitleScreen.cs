@@ -6,6 +6,7 @@ using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Particles;
+using Meitou.Simulation;
 using Meitou.Simulation.Saving;
 using EffectType = Meitou.Data.Particles.EffectType;
 using WeatherEffectEntry = Meitou.Data.Particles.WeatherEffectEntry;
@@ -68,6 +69,11 @@ sealed class TitleScreen(GameHost host)
     /// The title's particle renderer; null until it is made.
     /// </summary>
     ParticleRenderer? _titleParticles;
+
+    /// <summary>
+    /// The parry spark's extra height, 0 or 1 as the original's random offset (docs/game/combat.md "Block sparks").
+    /// </summary>
+    readonly Random _sparkRandom = new();
 
     /// <summary>
     /// The title's dust effect; empty when the library has no <c>kenshi_weather_dust1</c>.
@@ -404,12 +410,13 @@ sealed class TitleScreen(GameHost host)
 
     /// <summary>
     /// The title's own particle scene for this frame (the menu's dust, apart from gameplay's and without the map's effect placers): its dust
-    /// prepared and the easter egg's twisters started; null without particles.
+    /// prepared, the easter egg's twisters started and the fight's parry sparks thrown; null without particles.
     /// </summary>
     internal ParticleRenderer? PrepareTitleParticles(double seconds)
     {
         PrepareTitleDust(seconds);
         StartTwisters();
+        ThrowBlockSparks();
         return _titleParticles;
     }
 
@@ -424,6 +431,7 @@ sealed class TitleScreen(GameHost host)
             _titleParticles.PrewarmSeconds = 5;
             _titleParticles.Seed = 173;
             _titleParticles.World.Density = 0.3f;
+            _titleParticles.PrepareBursts("kenshi_sparks");
             _titleDust = _titleParticles.Library.FindSystem("kenshi_weather_dust1") is null ? [] :
                 [new(new EffectRecord("Title dust", EffectType.Camera, "kenshi_weather_dust1", true, false, 1,
                     0, 0, Vector3.One, 0, false, 4000, 0, 0, 0, 0), 1, 0, 0)];
@@ -440,6 +448,22 @@ sealed class TitleScreen(GameHost host)
         foreach (var group in dust.Groups)
             foreach (var unit in group.Units)
                 unit.Tint = new Vector3(1, 0.86f, 0.68f) * ((0.4f + 0.25f * gust) * fade);
+    }
+
+    /// <summary>
+    /// Throws <c>kenshi_sparks</c> at the posed weapon of each fighter that parried since the last frame, when that fighter was drawn (the same
+    /// burst as gameplay's <c>BloodDecals</c>, scaled by <see cref="TitleBattle.SparkSize"/>; docs/game/combat.md "Block sparks").
+    /// </summary>
+    void ThrowBlockSparks()
+    {
+        if (TitleBattle is not { } battle || _titleParticles is not { } particles || host.ActiveCharacters is not { } characters) return;
+
+        while (battle.TryTakeBlockSpark(out var who))
+        {
+            if (!battle.TryDrawKey(who, out long key)) continue;
+            if (characters.BonePosition(key, "Bip01 Prop2") is not { } at) continue;
+            particles.Burst("kenshi_sparks", at + new Vector3(0, _sparkRandom.Next(2), 0), Quaternion.Identity, 0.1f, TitleBattle.SparkSize);
+        }
     }
 
     /// <summary>
