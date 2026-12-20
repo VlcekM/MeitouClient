@@ -377,27 +377,7 @@ sealed class DiplomacySection(PlayerInterface player)
         }
         else
         {
-            bool isLead = coal.LeadFaction == own;
-            lines.Add(new(coal.Name, Loc.Tr("{1} factions", coal.Members.Count), "0.831 0.651 0.353", PlayerInterface.MainColour));
-            foreach (int m in coal.Members)
-            {
-                string mName = (player.ShownFactionName(m) ?? "") + (m == coal.LeadFaction ? " (" + Loc.Tr("Lead") + ")" : "");
-                if (isLead && leads && m != own)
-                {
-                    lines.Add(new(mName, Loc.Tr("Kick"), Action: ActionPrefix + "coal-kick:" + m.ToString(CultureInfo.InvariantCulture),
-                        ButtonWidth: 0.28f));
-                }
-                else
-                {
-                    lines.Add(new("  " + mName, ""));
-                }
-            }
-
-            if (leads)
-            {
-                lines.Add(new(BlankLabel, Loc.Tr("Leave coalition"), Action: ActionPrefix + "coal-leave:0", ButtonWidth: 0.42f));
-                if (isLead) lines.Add(new(BlankLabel, Loc.Tr("Disband"), Action: ActionPrefix + "coal-disband:0", ButtonWidth: 0.42f));
-            }
+            AddRoster(lines, coal, own, leads);
         }
 
         // Incoming coalition invitations
@@ -411,9 +391,51 @@ sealed class DiplomacySection(PlayerInterface player)
             lines.Add(new(BlankLabel, Loc.Tr("Decline"), Action: ActionPrefix + "coal-decline:" + id, ButtonWidth: 0.3f));
         }
 
-        // Active wars & war proposals
+        foreach (var other in snapshot.Coalitions)
+        {
+            if (other != coal) AddRoster(lines, other, own, leads: false);
+        }
+
+        AddWars(lines, snapshot, own, leads);
+
+        return lines;
+    }
+
+    /// <summary>
+    /// Lists member factions and their lead. Only the viewer's own coalition gets management buttons.
+    /// </summary>
+    void AddRoster(List<PlayerInterface.HudLine> lines, CoalitionView coal, int own, bool leads)
+    {
+        bool isLead = coal.LeadFaction == own;
+        lines.Add(new(coal.Name, Loc.Tr("{1} factions", coal.Members.Count), "0.831 0.651 0.353", PlayerInterface.MainColour));
+        foreach (int m in coal.Members)
+        {
+            string mName = (player.ShownFactionName(m) ?? "") + (m == coal.LeadFaction ? " (" + Loc.Tr("Lead") + ")" : "");
+            if (isLead && leads && m != own)
+            {
+                lines.Add(new(mName, Loc.Tr("Kick"), Action: ActionPrefix + "coal-kick:" + m.ToString(CultureInfo.InvariantCulture),
+                    ButtonWidth: 0.28f));
+            }
+            else
+            {
+                lines.Add(new("  " + mName, ""));
+            }
+        }
+
+        if (leads)
+        {
+            lines.Add(new(BlankLabel, Loc.Tr("Leave coalition"), Action: ActionPrefix + "coal-leave:0", ButtonWidth: 0.42f));
+            if (isLead) lines.Add(new(BlankLabel, Loc.Tr("Disband"), Action: ActionPrefix + "coal-disband:0", ButtonWidth: 0.42f));
+        }
+    }
+
+    /// <summary>
+    /// Appends active wars and pending proposals to the faction panel.
+    /// </summary>
+    void AddWars(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int own, bool leads)
+    {
         bool hasWars = snapshot.ActiveWars.Count > 0 || snapshot.Viewer.WarProposals.Any(p => p.Expires > snapshot.Tick);
-        if (!hasWars) return lines;
+        if (!hasWars) return;
 
         lines.Add(new(Loc.Tr("---Active Wars---"), "", PlayerInterface.GreyColour));
         foreach (var prop in snapshot.Viewer.WarProposals)
@@ -473,8 +495,6 @@ sealed class DiplomacySection(PlayerInterface player)
                 lines.Add(new(BlankLabel, Loc.Tr("Join Side B"), Action: ActionPrefix + "warjoin-b:" + wid, ButtonWidth: 0.38f));
             }
         }
-
-        return lines;
     }
 
     /// <summary>

@@ -122,6 +122,16 @@ sealed class FactionWindow(PlayerInterface player)
     float _relationsScroll;
 
     /// <summary>
+    /// Vertical offset of the faction information and coalition rosters in pixels.
+    /// </summary>
+    float _infoScroll;
+
+    /// <summary>
+    /// Wheel target for the faction information when its rows overflow.
+    /// </summary>
+    UiRect _infoView;
+
+    /// <summary>
     /// The overview is open on its Faction tab.
     /// </summary>
     bool FactionShown => player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == FactionTab;
@@ -156,7 +166,13 @@ sealed class FactionWindow(PlayerInterface player)
         lines.Add(new(Loc.Tr("---Upcoming Events---"), "", PlayerInterface.GreyColour));
         lines.AddRange(events.Select(InfoLine));
         // A DatapanelGUI's rows start 0.03 of its height down (AddDatapanel).
-        player.AddLines(controls, "FactionInfoPanel", lines, 20 * scale, player.StandardPixels, top: 0.03f * info.Bounds.Height);
+        float row = 20 * scale;
+        float top = 0.03f * info.Bounds.Height;
+        float overflow = Math.Max(0, top + lines.Count * row - info.Bounds.Height);
+        _infoView = overflow > 0 ? info.Bounds : default;
+        _infoScroll = Math.Clamp(_infoScroll, 0, overflow);
+
+        player.AddLines(controls, "FactionInfoPanel", lines, row, player.StandardPixels, top: top - _infoScroll, view: info.Bounds);
     }
 
     /// <summary>
@@ -298,12 +314,18 @@ sealed class FactionWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The wheel over the relations list scrolls it.
+    /// Scrolls the faction information or relations list under the pointer.
     /// </summary>
     internal bool FactionWheel(Vector2 p, float steps)
     {
         if (!FactionShown) return false;
         if (player.FaithfulScreens.HitTest(p) is not { Screen: "overview" } hit) return false;
+        if (_infoView.Contains(p.X, p.Y))
+        {
+            _infoScroll -= steps * 44 * player.UiScale;
+            return true;
+        }
+
         if (hit.Control.Name != "RelationsPanel" && !hit.Control.Properties.ContainsKey("FactionLine")) return false;
 
         _relationsScroll -= steps * 44 * player.UiScale;   // clamped when the list is laid out

@@ -73,14 +73,84 @@ internal sealed class OverviewCoalitionPanel
         float w = wellR.Width - pad * 2f;
         float y = wellR.Y + pad;
 
+        float bottom = wellR.Y + wellR.Height - pad;
         if (coal is null)
         {
             y = DrawFormCoalitionBlock(canvas, player, leads, x, y, w, s);
-            DrawIncomingCoalitionInvites(canvas, player, snap, leads, x, y, w, wellR.Y + wellR.Height - pad - y, s);
-            return;
+        }
+        else
+        {
+            DrawCoalitionSummary(canvas, snap, coal, x, y, w, s);
+            y += 22f * s;
+            bottom -= 38f * s;
+            DrawCoalitionActions(canvas, player, coal.LeadFaction == own, leads, x, bottom + 8f * s, w, s);
         }
 
-        DrawActiveCoalition(canvas, player, snap, coal, own, leads, x, y, w, wellR.Y + wellR.Height - pad - y, s);
+        DrawRosters(canvas, player, snap, coal, leads, new UiRect(x, y, w, bottom - y), s);
+    }
+
+    /// <summary>
+    /// Scrolls invitations or the viewer's roster together with the other coalitions. Only the viewer's roster allows edits.
+    /// </summary>
+    static void DrawRosters(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, CoalitionView? mine, bool leads, UiRect list, float s)
+    {
+        if (list.Height <= 0) return;
+
+        CoalitionInviteView[] invites = mine is null
+            ? snap.Viewer.CoalitionInvites.Where(i => i.Expires > snap.Tick).ToArray()
+            : [];
+        float header = 22f * s;
+        float step = 34f * s;
+        float height = invites.Length == 0 ? 0 : header + invites.Length * step;
+        foreach (var group in snap.Coalitions)
+        {
+            if (group != mine) height += header;
+
+            height += group.Members.Count * step;
+        }
+
+        ulong id = KitMotion.Id(0x7440u, mine?.Id ?? -1);
+        float scroll = canvas.Input.Scroll(id, list, height, viewHeight: list.Height, barPadY: 3f * s, barHitW: 12f * s);
+        float y = list.Y - scroll;
+        float width = list.Width - 12f * s;
+        canvas.Renderer.PushClip(list);
+
+        if (mine is not null) DrawRoster(mine);
+        if (invites.Length > 0)
+        {
+            DrawIncomingCoalitionInvites(canvas, player, invites, leads, list.X, y, width, header, step, s);
+            y += header + invites.Length * step;
+        }
+
+        foreach (var group in snap.Coalitions)
+        {
+            if (group != mine) DrawRoster(group);
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(id, list, height, list.Height, insetRight: 2f, padY: 3f);
+
+        void DrawRoster(CoalitionView group)
+        {
+            int own = snap.Viewer.Faction;
+            bool manage = leads && group.LeadFaction == own;
+            if (group != mine)
+            {
+                string title = Loc.Tr("Coalition: {1}", group.Name);
+                var caption = canvas.Renderer.FitText(title, width, 12f * s);
+                canvas.Renderer.DrawText(caption, list.X, y + 2f * s, 12f * s, canvas.Tokens.BrassLight);
+                y += header;
+            }
+
+            for (int i = 0; i < group.Members.Count; i++)
+            {
+                var row = new UiRect(list.X, y, width, step - 4f * s);
+                if (row.Intersect(list).Height > 0)
+                    DrawCoalitionMemberRow(canvas, player, snap, group, group.Members[i], own, manage, i, row, s);
+
+                y += step;
+            }
+        }
     }
 
     /// <summary>
@@ -129,19 +199,16 @@ internal sealed class OverviewCoalitionPanel
     /// <summary>
     /// Draws pending incoming coalition invitations with Accept / Decline buttons.
     /// </summary>
-    static void DrawIncomingCoalitionInvites(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, bool leads, float x, float y, float w,
-        float availH, float s)
+    static void DrawIncomingCoalitionInvites(KitCanvas canvas, PlayerInterface player, CoalitionInviteView[] invites, bool leads,
+        float x, float y, float w, float header, float step, float s)
     {
-        var invites = snap.Viewer.CoalitionInvites.Where(i => i.Expires > snap.Tick).ToList();
-        if (invites.Count == 0 || availH < 24f * s) return;
-
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Coalition invitations"), new UiRect(x, y, w, 18f * s), s);
-        y += 22f * s;
+        y += header;
 
-        float rowH = 30f * s;
+        float rowH = step - 4f * s;
         float gap = 5f * s;
         float btnW = 64f * s;
-        for (int i = 0; i < invites.Count && y + rowH <= y + availH; i++)
+        for (int i = 0; i < invites.Length; i++)
         {
             var inv = invites[i];
             var rowR = new UiRect(x, y, w, rowH);
@@ -161,48 +228,27 @@ internal sealed class OverviewCoalitionPanel
                 uppercase: false))
                 player.Say(new CoalitionRespondCommand(inv.CoalitionId, Accept: false) { Tick = player.Session.CommandTick });
 
-            y += rowH + gap;
+            y += step;
         }
     }
 
     /// <summary>
-    /// Draws the active coalition's member roster, lead management controls, and leave/disband actions.
+    /// Shows the size of the viewer's coalition and where to invite more factions.
     /// </summary>
-    static void DrawActiveCoalition(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, CoalitionView coal, int own, bool leads,
-        float x, float y, float w, float availH, float s)
+    static void DrawCoalitionSummary(KitCanvas canvas, WorldSnapshot snap, CoalitionView coal, float x, float y, float w, float s)
     {
-        bool isLead = coal.LeadFaction == own;
         int totalPlayers = 0;
         for (int i = 0; i < coal.Members.Count; i++) totalPlayers += CountPlayers(snap, coal.Members[i]);
 
         string summary = Loc.Tr("{1} factions · {2} players · Invite factions from the Relations list", coal.Members.Count, totalPlayers);
         canvas.Renderer.DrawText(canvas.Renderer.FitText(summary, w, 11.5f * s), x, y, 11.5f * s, canvas.Tokens.BrassLight);
-        y += 22f * s;
+    }
 
-        float footerH = 30f * s;
-        float listH = MathF.Max(40f, availH - 22f * s - footerH - 8f * s);
-        float rowH = 30f * s;
-        float gap = 4f * s;
-        var listR = new UiRect(x, y, w, listH);
-        float contentH = coal.Members.Count * (rowH + gap);
-        ulong scrollId = KitMotion.Id(0x7440u);
-        float scroll = canvas.Input.Scroll(scrollId, listR, contentH, viewHeight: listH, barPadY: 3f * s, barHitW: 12f * s);
-
-        canvas.Renderer.PushClip(listR);
-        float ry = y - scroll;
-        for (int i = 0; i < coal.Members.Count; i++)
-        {
-            int fac = coal.Members[i];
-            var rowR = new UiRect(x, ry, w - 10f * s, rowH);
-            if (rowR.Y + rowR.Height >= listR.Y && rowR.Y <= listR.Y + listR.Height)
-                DrawCoalitionMemberRow(canvas, player, snap, coal, fac, own, isLead && leads, i, rowR, s);
-            ry += rowH + gap;
-        }
-
-        canvas.Renderer.PopClip();
-        canvas.Scrollbar(scrollId, listR, contentH, listH, insetRight: 2f, padY: 3f);
-
-        float footY = y + listH + 8f * s;
+    /// <summary>
+    /// Keeps leave and disband actions below the scrolling rosters.
+    /// </summary>
+    static void DrawCoalitionActions(KitCanvas canvas, PlayerInterface player, bool isLead, bool leads, float x, float footY, float w, float s)
+    {
         float btnW = 112f * s;
         if (canvas.ForgedButton(KitMotion.Id(0x7448u), new UiRect(x, footY, btnW, 26f * s), Loc.Tr("Leave coalition"), disabled: !leads,
             fontSize: 11f, uppercase: false))
