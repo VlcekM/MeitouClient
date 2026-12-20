@@ -11154,6 +11154,12 @@ msgstr "마을 점령 없음"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "지도자에게 무슨 일이 생겨도 마을의 주인이 바뀌거나 마을이 무너지지 않습니다."
 
+msgid "NPC faction relations change"
+msgstr "NPC 세력 간 관계 변화"
+
+msgid "Fights and dialogue change the relations between NPC factions; off, they stay as they are."
+msgstr "전투와 대화로 NPC 세력 사이의 관계가 변합니다. 끄면 현재 상태로 유지됩니다."
+
 msgid "No boss assassination"
 msgstr "보스 암살 금지"
 

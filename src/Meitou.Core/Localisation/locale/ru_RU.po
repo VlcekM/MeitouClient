@@ -11162,6 +11162,12 @@ msgstr "Без захвата городов"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "Ни один город не переходит в другие руки и не гибнет, что бы ни случилось с его правителями."
 
+msgid "NPC faction relations change"
+msgstr "Отношения фракций НИП меняются"
+
+msgid "Fights and dialogue change the relations between NPC factions; off, they stay as they are."
+msgstr "Бои и диалоги меняют отношения между фракциями НИП; если выключено, они остаются прежними."
+
 msgid "No boss assassination"
 msgstr "Без убийства боссов"
 

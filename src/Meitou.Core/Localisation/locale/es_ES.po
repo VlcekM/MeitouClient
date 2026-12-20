@@ -11158,6 +11158,12 @@ msgstr "Sin tomas de ciudades"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "Ninguna ciudad cambia de manos ni cae, pase lo que pase con sus líderes."
 
+msgid "NPC faction relations change"
+msgstr "Las relaciones entre facciones PNJ cambian"
+
+msgid "Fights and dialogue change the relations between NPC factions; off, they stay as they are."
+msgstr "Los combates y los diálogos cambian las relaciones entre facciones PNJ; desactivado, se quedan como están."
+
 msgid "No boss assassination"
 msgstr "Sin asesinato de jefes"
 

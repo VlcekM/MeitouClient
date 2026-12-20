@@ -768,6 +768,13 @@ public sealed partial class World : IDisposable
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
 
     /// <summary>
+    /// The server's fixed NPC relations (Meitou, on by default on a server, <c>--npc-relations-change</c> turns it off; docs/simulation.md "Fixed
+    /// NPC relations"): no deed, witnessed crime or dialogue line changes the relation or the war of two factions no human plays
+    /// (<see cref="Factions.PlayerRelations"/>). Never in a single player's world.
+    /// </summary>
+    public bool FixedNpcRelations => Settings.Server is { NpcRelationsChange: false };
+
+    /// <summary>
     /// Whether this character is a registered boss outside player control.
     /// </summary>
     internal bool IsNpcBoss(int target) => Characters.Cold(target) is { IsPlayer: false } && Uniques.IsBoss(Characters.IdOf(target));

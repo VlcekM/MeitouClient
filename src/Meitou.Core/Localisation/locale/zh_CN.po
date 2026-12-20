@@ -11967,6 +11967,12 @@ msgstr "城镇不易主"
 msgid "No town changes hands or falls, whatever happens to its leaders."
 msgstr "无论首领遭遇什么，城镇都不会易主或陷落。"
 
+msgid "NPC faction relations change"
+msgstr "NPC势力关系会变化"
+
+msgid "Fights and dialogue change the relations between NPC factions; off, they stay as they are."
+msgstr "战斗和对话会改变NPC势力之间的关系；关闭时保持不变。"
+
 msgid "No boss assassination"
 msgstr "禁止暗杀首领"
 

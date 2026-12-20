@@ -170,6 +170,12 @@ public sealed record ServerScaling
     public bool NoTakeovers { get; init; }
 
     /// <summary>
+    /// Deeds, witnessed crimes and dialogue change the relations between two factions no human plays, as in the original
+    /// (<c>--npc-relations-change</c>; docs/simulation.md "Fixed NPC relations"). Off by default: on a server those relations stay as they are.
+    /// </summary>
+    public bool NpcRelationsChange { get; init; }
+
+    /// <summary>
     /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>; docs/simulation.md "No boss assassination"):
     /// the chance against a unique character no player plays is 0, and the pointer says why.
     /// </summary>

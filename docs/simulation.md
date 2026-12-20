@@ -3680,6 +3680,16 @@ A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`
 a code mod's `CheckOverrides`), so no town changes version or owner through its world states. A town a save already replaced stays replaced,
 and one replaced but not repopulated yet still gets its new residents. World states themselves are answered as ever (dialogue, campaigns).
 
+### Fixed NPC relations (Meitou only)
+
+A server's rule, on by default (`--npc-relations-change`, `npcRelationsChange` in [`meitou.server.json`](dedicated-server.md#server-config),
+turns it off; `ServerScaling.NpcRelationsChange`, `World.FixedNpcRelations`). In the original a deed moves the victim's faction's relation
+towards the doer's for any two factions ([deeds](game/factions-squads-towns.md)), so two NPC factions sharing a town drift into a war that
+empties it. Engine rule (`PlayerRelations.Fixed`): while both factions are no human's (neither the player's nor a clan), nothing the game does
+changes their relation or their war flag: deeds (`Event`), a witnessed crime and dialogue's `change relations` (`Add`), DECLARE_WAR and END_WAR.
+They keep the values of the data or the save. Relations with a human faction change as ever, and the operator's own change (RCON `relation`,
+the debug menu: cause `Debug`) still applies. A single player's world has no such rule.
+
 ### No boss assassination (Meitou only)
 
 A dedicated server's rule, off by default (`--no-boss-assassination`, `noBossAssassination` in

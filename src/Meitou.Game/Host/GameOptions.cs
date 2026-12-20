@@ -166,6 +166,12 @@ sealed class GameOptions
     public bool NoTakeovers { get; set; }
 
     /// <summary>
+    /// Relations between factions no human plays change as in the original (<c>--npc-relations-change</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NpcRelationsChange"/>); without it a server keeps them as they are.
+    /// </summary>
+    public bool NpcRelationsChange { get; set; }
+
+    /// <summary>
     /// No boss is knocked out from behind or kidnapped in its sleep (<c>--no-boss-assassination</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.NoBossAssassination"/>).
     /// </summary>
@@ -710,6 +716,7 @@ sealed class GameOptions
           --reclaim-notice <hours>   with --server: the notice a reclaim by eminent domain gives a house's holder, 0-2400 game hours (default 24)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
+          --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
@@ -1159,6 +1166,9 @@ sealed class GameOptions
             case "--no-takeovers":
                 g.NoTakeovers = true;
                 break;
+            case "--npc-relations-change":
+                g.NpcRelationsChange = true;
+                break;
             case "--no-boss-assassination":
                 g.NoBossAssassination = true;
                 break;
@@ -1427,6 +1437,7 @@ sealed class GameOptions
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
+            NpcRelationsChange = NpcRelationsChange,
             NoBossAssassination = NoBossAssassination,
             BossLeash = BossLeash,
             BossGuardFactor = BossGuards,

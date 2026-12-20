@@ -171,6 +171,8 @@ static class ServerRules
         },
         Switch("--no-takeovers", ServerRuleScope.Both, Loc.Mark("No town takeovers"),
             Loc.Mark("No town changes hands or falls, whatever happens to its leaders.")),
+        Switch("--npc-relations-change", ServerRuleScope.Both, Loc.Mark("NPC faction relations change"),
+            Loc.Mark("Fights and dialogue change the relations between NPC factions; off, they stay as they are.")),
         Switch("--no-boss-assassination", ServerRuleScope.Both, Loc.Mark("No boss assassination"),
             Loc.Mark("A unique character cannot be knocked out from behind or kidnapped in its sleep.")),
         Switch("--release-normal-speed", ServerRuleScope.Both, Loc.Mark("Release idle 1x votes"),
