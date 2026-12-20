@@ -306,8 +306,12 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   `idle1`, `attack1` and `strafeleft`).
 - **Off or faded**: in beds, cages, carried, held or anchored, portraits, the Faithful editor stage (active for standing characters in the Meitou
   editor bar), under 18 px on screen (faded 18-32 px); terrain normals,
-  ankle tilt and spine balance fade in over 36-56 px; faded out by a ragdoll's weight and in water 0.45-0.65 of the body's height deep. Crawling,
-  lying and sleeping characters without a ragdoll only tilt to the slope under four points of their footprint.
+  ankle tilt and spine balance fade in over 36-56 px; faded out by a whole-body ragdoll's weight (partial-limb ragdolls such as a crippled leg while
+  crawling or a crippled arm while standing leave trunk alignment and non-ragdolled leg IK active) and in water 0.45-0.65 of the body's height deep.
+  Crawling, lying and sleeping characters without a whole-body ragdoll tilt up to 45 degrees to the 5-point least-squares ground plane fitted across
+  their posed horizontal footprint, seat vertically onto the higher of center ground and the fitted plane, preserve any partial-ragdoll limbs'
+  world-space terrain contact (shifting only by their animated socket), and gently flex propped-up crawling spines into uphill slopes (**Verified**
+  on flat ground, 17.5° and 31.8° slopes across idle, uphill, downhill and sideways crawling).
 - **Metal**: the same code (the shared world frame calls `PrepareGround`); untested on a Mac.
 
 ## Animals and portraits
