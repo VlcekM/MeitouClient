@@ -1068,7 +1068,7 @@ sealed class InventoryWindows(PlayerInterface player)
                             BagOpen.Add(spot.Window.Character);
 
                         SayHeld(place with { Tick = player.Session.CommandTick });
-                        player.InterfaceSounds.Sound(exchange ? "Sell_Item" : "Item_Drop", item: h.Record);
+                        if (!exchange) player.InterfaceSounds.Sound("Item_Drop", item: h.Record);
                         Placed = player.Session.Predicts && !player.Session.EchoedLastInventory && spot.Shows && !exchange
                             ? new PlacedItem(h, spot.Area, spot.Clip)
                             : null;

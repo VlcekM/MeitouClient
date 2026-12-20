@@ -118,6 +118,10 @@ public enum SoundKind : byte
     /// <see cref="SoundEvent.Subject"/> is the striker, <see cref="SoundEvent.Other"/> the victim.
     /// </summary>
     Victory,
+    /// <summary>
+    /// A trade window moved goods and money. The trading seat hears the interface's <c>Sell_Item</c> for <see cref="SoundEvent.Item"/>.
+    /// </summary>
+    Traded,
 }
 
 /// <summary>
@@ -254,6 +258,11 @@ public readonly record struct SoundEvent(SoundKind Kind, CharacterId Subject, Ch
     /// A code mod's event (<see cref="SoundKind.Posted"/>, <see cref="SoundKind.PostedInterface"/>); null for the game's own kinds.
     /// </summary>
     public PostedSound? Posted { get; init; }
+
+    /// <summary>
+    /// The trading seat for <see cref="SoundKind.Traded"/>, used only to address the event before replication.
+    /// </summary>
+    internal int TradingSeat { get; init; }
 
     /// <summary>
     /// A code mod's handle on its event (<see cref="SoundHandle.Bind"/>); null for the game's own kinds.

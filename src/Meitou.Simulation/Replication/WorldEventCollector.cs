@@ -238,6 +238,9 @@ public sealed class WorldEventCollector
         if (sound.Posted is { Loose: true } loose && (Assets?.IdOf(loose.Event) is null)) return null;
         if (HandleIdOf(sound) is not { } handleId) return null;
 
+        if (sound.Kind == SoundKind.Traded)
+            return new SoundWorldEvent(stamp, EventAudience.OfSeat(sound.TradingSeat), in sound, handleId);
+
         if (IsInterfaceKind(sound.Kind))
             return InterfaceAudience(world, sound) is { } audience ? new SoundWorldEvent(stamp, audience, in sound, handleId) : null;
 

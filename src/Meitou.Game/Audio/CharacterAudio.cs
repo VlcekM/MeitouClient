@@ -555,6 +555,9 @@ sealed class CharacterAudio(GameHost host)
             case SoundKind.Inspected:
                 sounds.Job(subject, "Character_Inspect");
                 break;
+            case SoundKind.Traded:
+                host.Sound.Ui.Sounds?.Play(new UiSoundEvent("Sell_Item", Item: e.Item));
+                break;
             // Posted, with the price floater, only while the interface is shown (FUN_1409a14b0 tests the GUI's shown flag first).
             case SoundKind.NpcBought:
                 if (host.Player.UiVisible) sounds.Job(subject, "Sell_Item", CharacterSounds.FootstepLimit);

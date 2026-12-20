@@ -2046,7 +2046,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         purse.Money -= paid;
         PayShop(world, squad, shop, purse, paid);
 
-        _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, back) : null;
+        _heldDeal = new HeldDeal(seat.Id, c, t, sell, item.Record, units, price, back);
         return receipt;
     }
 
@@ -2058,14 +2058,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (_heldDeal is not { } d) return;
 
         _heldDeal = null;
-        ReportDeal(world, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Back);
+        ReportDeal(world, d.Seat, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Back);
     }
 
     /// <summary>
     /// A held item's deal waiting for the item to land: the customer's and trader's slots, the direction, the item, the units, the price and its
     /// buy-back share (<see cref="BuybackPart"/>).
     /// </summary>
-    readonly record struct HeldDeal(int Customer, int Trader, bool Sell, string Record, int Units, long Price, (int Units, long Price) Back);
+    readonly record struct HeldDeal(int Seat, int Customer, int Trader, bool Sell, string Record, int Units, long Price,
+        (int Units, long Price) Back);
 
     #endregion
 
@@ -2126,7 +2127,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var purse = PurseOf(world, w, cold);
         purse.Money -= price;
         PayShop(world, squad, shop, purse, price);
-        ReportDeal(world, c, t, false, item.Record, placed, price, back);
+        ReportDeal(world, w.Seat.Id, c, t, false, item.Record, placed, price, back);
     }
 
     /// <summary>
@@ -2293,7 +2294,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         PayShop(world, squad, shop, purse, -price);
         purse.Money += price;
-        ReportDeal(world, c, t, true, item.Record, placed, price, back);
+        ReportDeal(world, w.Seat.Id, c, t, true, item.Record, placed, price, back);
         world.LootRecovery.NoteSold(item);
     }
 
@@ -2335,8 +2336,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// earlier one (<paramref name="back"/>: its buy-back units and their coins, <see cref="BuybackPart"/>) is told as two sales, the buy-back and
     /// the rest.
     /// </summary>
-    static void ReportDeal(World world, int c, int t, bool sell, string record, int units, long price, (int Units, long Price) back)
+    static void ReportDeal(World world, int seat, int c, int t, bool sell, string record, int units, long price, (int Units, long Price) back)
     {
+        world.Sounds?.Enqueue(new SoundEvent(SoundKind.Traded, world.Characters.IdOf(c), CharacterId.None, default, Item: record)
+        {
+            TradingSeat = seat,
+        });
+
         if (!world.TradeObservers.Active) return;
 
         var customer = TradeObservers.Party(world, c);

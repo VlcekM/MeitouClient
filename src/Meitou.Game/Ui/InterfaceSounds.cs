@@ -384,7 +384,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     }
 
     /// <summary>
-    /// A command the player is about to send: orders sound as the exe's order dispatcher (1407f9e20), item moves and trades as the inventory
+    /// A command the player is about to send: orders sound as the exe's order dispatcher (1407f9e20), item moves as the inventory
     /// handlers.
     /// </summary>
     internal void SoundForCommand(SimCommand command)
@@ -393,9 +393,6 @@ sealed class InterfaceSounds(PlayerInterface player)
 
         switch (command)
         {
-            case Simulation.Trading.BuyItem buy: Sound("Sell_Item", item: buy.Item.Record); return;
-            case Simulation.Trading.SellItem sell: Sound("Sell_Item", item: sell.Item.Record); return;
-
             // A right-click move (FUN_140713d20) sounds as a lift, not a drop; money turned into cats in the player's own window is silent.
             case Simulation.Items.QuickMoveItem quick:
                 if (quick.Into != CharacterId.None
