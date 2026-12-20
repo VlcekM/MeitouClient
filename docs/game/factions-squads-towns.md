@@ -916,6 +916,9 @@ their centre and radius, so the refit leaves the twin as it is (not moved, resiz
   floors over it (a ruin's storeys, a rock's top) is refused and drawn again rather than moved (engine choice), and each member is made on the ground
   surface at its own offset (`BuiltSquad.Grounded`). **Observed** headless (#731 save, `Nest of Beak Things` beside the Crater's Ancient Citadel): a
   spot under the citadel has navmesh only at 1910 and 1969 over terrain 1606.
+  **Observed** in `rebirth.mod` (read from the BIOME_GROUP record and its squad reference): Venge (`55678-rebirth.mod`)
+  lists Beak Squad Small (`4012-gamedata.base`) in `homeless spawns` at weight 10. A local spawn there does not require a patrol crossing a biome boundary.
+
   Weight of a `homeless spawns` entry: `max(0, v0 - k x n)` (times `FUN_1402dd530`, a constant 1), n = the platoons in that faction's list of that template with a squad object
   (`+0x1d8`, so loaded: an unloaded one, a nest's kept squad included, does not count) that `FUN_140793160(squad, 0)` does not pass (`FUN_1406b9d10`;
   the keep-test argument is 0, the town argument null), k = (sum of the list's v0) / (loaded zones x P x `homeless spawn amount`), the zone count being the size of the zone manager's loaded-zone map
