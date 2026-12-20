@@ -616,10 +616,10 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public CharacterBulgeArena Bulges { get; }
     /// <summary>
-    /// Number of built <see cref="CharacterAsset"/>s that carry placed look bulges (0 until a mod adds a bulged look, letting
-    /// <see cref="CharacterRenderer"/> skip bulge baking in one integer check when unused).
+    /// Whether any <see cref="CharacterAsset"/> built in this session carried placed look bulges (latched true on the first bulged build and cleared
+    /// on <see cref="Dispose"/>, letting <see cref="CharacterRenderer"/> skip bulge baking in one boolean check when no shaped look has been built).
     /// </summary>
-    public int BulgedAssetCount { get; private set; }
+    public bool AnyBulgedAssetBuilt { get; private set; }
     /// <summary>
     /// The parts' material records (binding 7), kept between frames.
     /// </summary>
@@ -668,6 +668,7 @@ internal sealed class CharacterContent : IDisposable
         _prepared.Clear();
         _fittedPrepared.Clear();
         MeshBytes = 0;
+        AnyBulgedAssetBuilt = false;
         Textures.Dispose();
         Morphs.Dispose();
         Bulges.Dispose();
@@ -2001,7 +2002,7 @@ internal sealed class CharacterContent : IDisposable
         if (body is null) return null;
 
         var placedBulges = c.Bulges.Count > 0 && MeshEdits.Place(c.Bulges, rig) is { } placed ? new BulgeSequence(placed) : null;
-        if (placedBulges is not null) BulgedAssetCount++;
+        if (placedBulges is not null) AnyBulgedAssetBuilt = true;
         var asset = new CharacterAsset
         {
             Appearance = c,

@@ -5,6 +5,7 @@ using Meitou.Data.Fcs;
 using Meitou.Data.Ogre;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Simulation;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Tests.Ogre;
 
@@ -524,6 +525,18 @@ public sealed class OgreMeshBulgeTests
         var stripped = bothDrawn.WithoutHideableBulges();
         Assert.False(stripped.HasHideableBulges);
         Assert.Equal([baseA, perm], stripped.Bulges);
+
+        // Multiplayer wire round-trip must preserve BaseBulgeCount and HideableBulges so a client editor neither doubles base bulges nor hides
+        // the built-in Shapes toggle.
+        using var writer = new WireWriter(1024);
+        WireCodecs.For<CharacterAppearance>().Write(writer, bothDrawn);
+        var reader = new WireReader();
+        reader.Reset(writer.Written.ToArray());
+        var replicated = WireCodecs.For<CharacterAppearance>().Read(reader);
+        Assert.Equal(1, replicated.BaseBulgeCount);
+        Assert.True(replicated.HasHideableBulges);
+        Assert.Equal([baseEdited, perm, temp], editedDraftLook.WithSimulationBulgesFrom(replicated, hideHideable: false).Bulges);
+        Assert.Equal([baseEdited, perm], editedDraftLook.WithSimulationBulgesFrom(replicated, hideHideable: true).Bulges);
     }
 
     /// <summary>

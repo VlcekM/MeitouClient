@@ -130,7 +130,7 @@ internal sealed class CharacterBulges
     /// Sets <paramref name="hideable"/> only when at least one contributed bulge comes from a layer with
     /// <see cref="ModLookBulges.HideableInEditor"/> set.
     /// </summary>
-    IReadOnlyList<LookBulge>? Combined(IReadOnlyList<LookBulge> baseBulges, ModSystemFaults? faults, out bool[]? hideable)
+    IReadOnlyList<LookBulge>? Combined(IReadOnlyList<LookBulge> baseBulges, ModSystemFaults? faults, out IReadOnlyList<bool>? hideable)
     {
         List<LookBulge>? list = null;
         List<bool>? hideableFlags = null;
@@ -161,7 +161,7 @@ internal sealed class CharacterBulges
             }
         }
 
-        hideable = hideableFlags?.ToArray();
+        hideable = hideableFlags is null ? null : Array.AsReadOnly(hideableFlags.ToArray());
         return list?.AsReadOnly();
     }
 

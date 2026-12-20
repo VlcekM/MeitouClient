@@ -1388,7 +1388,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     void BakeBulges()
     {
-        if (_content.BulgedAssetCount == 0 && _content.Bulges.Entries == 0) return;
+        if (!_content.AnyBulgedAssetBuilt && _content.Bulges.Entries == 0) return;
         if (_liveCount == 0 && _content.Bulges.Entries == 0) return;
 
         if (_bulgeAssets.Length < _liveCount) _bulgeAssets = new CharacterAsset[Math.Max(_liveCount, 64)];

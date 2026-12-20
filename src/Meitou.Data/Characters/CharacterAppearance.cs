@@ -478,18 +478,18 @@ public sealed class CharacterAppearance
     /// <summary>
     /// How many leading entries of <see cref="Bulges"/> came from <see cref="LookExtras.Bulges"/> (the rest came from live simulation layers).
     /// </summary>
-    internal int BaseBulgeCount { get; private set; }
+    public int BaseBulgeCount { get; private set; }
 
     /// <summary>
     /// Marks which entries of <see cref="Bulges"/> came from a simulation layer with <c>HideableInEditor</c> set; null when none did (zero
     /// allocation when unused).
     /// </summary>
-    internal bool[]? HideableBulges { get; private set; }
+    public IReadOnlyList<bool>? HideableBulges { get; private set; }
 
     /// <summary>
     /// Whether this look has at least one drawn simulation bulge layer marked hideable in the character editor preview.
     /// </summary>
-    public bool HasHideableBulges => HideableBulges is not null;
+    public bool HasHideableBulges => HideableBulges is { Count: > 0 };
 
     /// <summary>
     /// What the build could not resolve or chose to leave out, as readable lines.
@@ -1385,10 +1385,12 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// This look with combined <paramref name="bulges"/> where the first <paramref name="baseBulgeCount"/> entries are base
-    /// <see cref="LookExtras.Bulges"/> and <paramref name="hideableBulges"/> (null when none) marks simulation entries hideable in the editor.
+    /// Engine helper for stacking simulation layers onto a built look: combines <paramref name="bulges"/> where the first
+    /// <paramref name="baseBulgeCount"/> entries are base <see cref="LookExtras.Bulges"/> and <paramref name="hideableBulges"/> (null when none)
+    /// marks simulation entries hideable in the editor. Mods should register bulges via <c>AddLookExtras</c> or <c>AddLookBulges</c> instead.
     /// </summary>
-    internal CharacterAppearance WithSimulationBulges(IReadOnlyList<LookBulge> bulges, int baseBulgeCount, bool[]? hideableBulges)
+    public CharacterAppearance WithSimulationBulges(IReadOnlyList<LookBulge> bulges, int baseBulgeCount,
+        IReadOnlyList<bool>? hideableBulges = null)
     {
         if (ReferenceEquals(bulges, Bulges) && baseBulgeCount == BaseBulgeCount && ReferenceEquals(hideableBulges, HideableBulges)) return this;
 
@@ -1400,10 +1402,11 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// Appends the live simulation bulge layers from <paramref name="own"/> after this look's base <see cref="LookExtras.Bulges"/> in exact load
-    /// order, optionally leaving out entries marked hideable in the editor preview when <paramref name="hideHideable"/> is true.
+    /// Engine helper for character editor previews: appends the live simulation bulge layers from <paramref name="own"/> after this look's base
+    /// <see cref="LookExtras.Bulges"/> in exact load order, optionally omitting entries marked hideable when <paramref name="hideHideable"/> is true.
+    /// Mods should register bulges via <c>AddLookExtras</c> or <c>AddLookBulges</c> instead.
     /// </summary>
-    internal CharacterAppearance WithSimulationBulgesFrom(CharacterAppearance own, bool hideHideable = false)
+    public CharacterAppearance WithSimulationBulgesFrom(CharacterAppearance own, bool hideHideable = false)
     {
         int simStart = own.BaseBulgeCount;
         if (own.Bulges.Count <= simStart) return this;
@@ -1414,7 +1417,7 @@ public sealed class CharacterAppearance
         var ownMask = own.HideableBulges;
         for (int i = simStart; i < own.Bulges.Count; i++)
         {
-            bool isHideable = ownMask is not null && i < ownMask.Length && ownMask[i];
+            bool isHideable = ownMask is not null && i < ownMask.Count && ownMask[i];
             if (hideHideable && isHideable) continue;
 
             if (list is null)
@@ -1435,19 +1438,20 @@ public sealed class CharacterAppearance
         }
 
         if (list is null) return this;
-        return WithSimulationBulges(list.AsReadOnly(), Bulges.Count, anyHideable ? mask!.ToArray() : null);
+        return WithSimulationBulges(list.AsReadOnly(), Bulges.Count, anyHideable ? Array.AsReadOnly(mask!.ToArray()) : null);
     }
 
     /// <summary>
-    /// This look with simulation bulges marked hideable in the editor removed; this look itself when it has none.
+    /// Engine helper for character editor previews: returns this look with hideable simulation bulges removed, or this look itself when it has none.
+    /// Mods control visibility with <c>ModLookBulges.HideableInEditor</c> rather than calling this directly.
     /// </summary>
-    internal CharacterAppearance WithoutHideableBulges()
+    public CharacterAppearance WithoutHideableBulges()
     {
-        if (HideableBulges is not { } mask) return this;
+        if (HideableBulges is not { Count: > 0 } mask) return this;
 
         var kept = new List<LookBulge>(Bulges.Count);
         for (int i = 0; i < Bulges.Count; i++)
-            if (i >= mask.Length || !mask[i]) kept.Add(Bulges[i]);
+            if (i >= mask.Count || !mask[i]) kept.Add(Bulges[i]);
         return WithSimulationBulges(kept.AsReadOnly(), BaseBulgeCount, hideableBulges: null);
     }
 

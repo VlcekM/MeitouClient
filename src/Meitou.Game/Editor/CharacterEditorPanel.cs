@@ -781,9 +781,18 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// <summary>
     /// Whether the currently shown character has at least one drawn simulation bulge layer marked <see cref="ModLookBulges.HideableInEditor"/>.
     /// </summary>
-    internal bool CurrentHasHideableShapes =>
-        Editor is { } s
-        && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == s.Current)?.DrawnLook()?.HasHideableBulges == true;
+    internal bool CurrentHasHideableShapes
+    {
+        get
+        {
+            if (Editor is not { } s) return false;
+            var chars = player.Session.CurrentSnapshot.Characters;
+            var current = s.Current;
+            for (int i = 0; i < chars.Count; i++)
+                if (chars[i].Id == current) return chars[i].DrawnLook()?.HasHideableBulges == true;
+            return false;
+        }
+    }
 
     /// <summary>
     /// Adds the hidden-by-default <c>ShapesButton</c> toggle beside <c>ClothesButton</c> inside <c>NamePanel</c> of the original MyGUI editor
