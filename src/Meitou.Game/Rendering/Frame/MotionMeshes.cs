@@ -53,7 +53,7 @@ internal sealed class MotionMeshes : IDisposable
         uniform vec2 uNearPlanes;
         uniform vec2 uJitterNdc;
         out vec4 fragColour;
-        """ + DepthConvention.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
         void main()
         {
             if (uAlphaThreshold > 0.0 && texture(uDiffuse, vUv).a < uAlphaThreshold) discard;
@@ -61,8 +61,8 @@ internal sealed class MotionMeshes : IDisposable
             if (depthIsSky(stored)) discard;
             float zs = depthViewZ(stored, uNearPlanes), zf = depthViewZ(gl_FragCoord.z, uNearPlanes);
             if (abs(zs - zf) > 0.002 * zs + 0.05) discard;
-            vec2 now = vNow.xy / vNow.w - uJitterNdc, previous = vPrevious.xy / vPrevious.w;
-            fragColour = vec4((now - previous) * 0.5, 0.0, 0.0);
+            vec2 now = vNow.xy / vNow.w - uJitterNdc;
+            fragColour = vec4(motionUv(now, vPrevious, vec2(0.0)), 0.0, 0.0);
         }
         """;
 
@@ -267,4 +267,18 @@ struct MotionPush
 /// The camera of the motion pass for meshes placed relative to this frame's eye: this frame's rotation-only view-projection as drawn
 /// (jittered), and last frame's (unjittered) after the move between the eyes.
 /// </summary>
-internal readonly record struct MotionCamera(Matrix4x4 Relative, Matrix4x4 PreviousRelative, Vector3 Eye);
+internal readonly record struct MotionCamera(Matrix4x4 Relative, Matrix4x4 PreviousRelative, Vector3 Eye)
+{
+    /// <summary>
+    /// UV motion for the half-float target, including the draws that overwrite the camera pass. A point on or behind the previous eye plane has
+    /// no projection. Even a finite projection can overflow when stored as a half, feeding infinity to the upscaler.
+    /// </summary>
+    internal const string Glsl = """
+        vec2 motionUv(vec2 ndc, vec4 previousClip, vec2 drift)
+        {
+            if (!(previousClip.w > 0.0)) return vec2(0.0);
+            vec2 velocity = (ndc - previousClip.xy / previousClip.w) * 0.5 + drift;
+            return all(lessThanEqual(abs(velocity), vec2(65504.0))) ? velocity : vec2(0.0);
+        }
+        """ + "\n";
+}

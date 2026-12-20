@@ -1084,7 +1084,7 @@ static class CharacterShaders
         flat in uint vMaterial;
         in float vHidden;
         layout(location = 0) out vec4 fragColour;
-        """ + DepthConvention.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
         void main()
         {
             if (vHidden > 0.0) discard;
@@ -1099,8 +1099,8 @@ static class CharacterShaders
             if (depthIsSky(stored)) discard;
             float zs = depthViewZ(stored, view.nearPlanes), zf = depthViewZ(gl_FragCoord.z, view.nearPlanes);
             if (abs(zs - zf) > 0.002 * zs + 0.05) discard;
-            vec2 now = vNow.xy / vNow.w - view.jitterNdc, previous = vPrevious.xy / vPrevious.w;
-            fragColour = vec4((now - previous) * 0.5, 0.0, 0.0);
+            vec2 now = vNow.xy / vNow.w - view.jitterNdc;
+            fragColour = vec4(motionUv(now, vPrevious, vec2(0.0)), 0.0, 0.0);
         }
         """;
 }

@@ -23,8 +23,9 @@ DLSS off for the run and falls back to TAA. **Observed** (#2630): NGX can refuse
 `slEvaluateFeature` returns ok, only logging "[sl.dlss] NGX evaluate feature failed", and the unwritten output showed a stale picture
 under the interface; that log error counts as a failed call. TAA zeroes NaN/Inf
 in its inputs and output: GLSL `max` need not drop NaN (AMD keeps it), and one in the history spreads.
-For FSR/DLSS the merged velocity kernel zeroes them in the scene colour in place and in the motion
-(Observed: the FSR fallback on an RX 9070 XT still flickered without it).
+For FSR/DLSS the merged velocity kernel zeroes them in the scene colour in place
+(**Observed**: the FSR fallback on an RX 9070 XT still flickered without it).
+Every motion writer (camera, meshes, characters, grass and clouds) uses `MotionCamera.Glsl` to zero vectors with no valid previous projection or outside the finite half-float range before storage.
 
 Game/viewer builds and publishes copy the Streamline/DLSS DLLs and FSR's `amd_fidelityfx_vk.dll` that
 are present in `MEITOU_DLSS_PATH` (else the older `MEITOU_STREAMLINE_PATH`) or the git-ignored root `dlss-runtime/`;

@@ -31,7 +31,7 @@ static class UpscaleShaders
         uniform vec3 uRight, uUp, uBack;       // the view axes in the world
         uniform float uEyeY, uWaterY, uWaterReactive;
         uniform vec4 uSun, uSunMotion;         // the sun's direction and its inner cos; its motion, outer cos, on (PostProcess.SunMotion.cs)
-        """ + DepthConvention.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
 
         void main()
         {
@@ -49,11 +49,11 @@ static class UpscaleShaders
             float reactive = uEyeY > uWaterY && uEyeY + offset.y < uWaterY ? uWaterReactive : 0.0;
             if (uMode == 2) { fragColour = vec4(reactive, 0.0, 0.0, 1.0); return; }
             vec4 prev = uNearToPrev * vec4(ndc, d, 1.0);   // the stored depth is the clip depth (0..1 on both backends)
-            vec2 motion = ((ndc - uJitterNdc) - prev.xy / prev.w) * 0.5;
+            vec2 drift = vec2(0.0);
             // The sky round the sun moves with the sun (PostProcess.SunMotion.cs).
             if (uSunMotion.w != 0.0 && depthIsSky(d))
-                motion += uSunMotion.xy * smoothstep(uSunMotion.z, uSun.w, dot(normalize(offset), uSun.xyz));
-            fragColour = vec4(motion, depth, reactive);
+                drift = uSunMotion.xy * smoothstep(uSunMotion.z, uSun.w, dot(normalize(offset), uSun.xyz));
+            fragColour = vec4(motionUv(ndc - uJitterNdc, prev, drift), depth, reactive);
         }
         """;
 
@@ -76,7 +76,7 @@ static class UpscaleShaders
         uniform vec3 uRight, uUp, uBack;       // the view axes in the world
         uniform vec4 uSun, uSunMotion;         // as the velocity pass's: the sun's direction and inner cos; its motion, outer cos, on
         uniform vec2 uWind;                    // the clouds' shift since the last frame (world x, z): last frame's content is at point + wind
-        """ + DepthConvention.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
         vec2 project(vec3 v) { float z = -dot(v, uBack); return vec2(dot(v, uRight) / (z * uTan.x), dot(v, uUp) / (z * uTan.y)); }
         void main()
         {
@@ -104,17 +104,16 @@ static class UpscaleShaders
             vec3 ray = normalize(uRight * ndc.x * uTan.x + uUp * ndc.y * uTan.y - uBack);
             float sun = uSunMotion.w != 0.0 ? smoothstep(uSunMotion.z, uSun.w, dot(ray, uSun.xyz)) : 0.0;
             float weight = mix(smoothstep(0.0, 0.03, strongest), own, sun);   // round the sun by this pixel's opacity: the sky keeps the sun's motion
-            if (weight <= 0.0 || opacitySum <= 0.0) discard;
+            if (!(weight > 0.0 && opacitySum > 0.0)) discard;
             float distance = distanceSum / opacitySum;
             vec3 point = ray * distance;
             float z = -dot(point, uBack);
             // The point's depth in the scene's projection, reprojected as the velocity pass reprojects a surface.
             float stored = depthOf(z, uPlanes);
             vec4 prev = uToPrev * vec4(ndc, stored, 1.0);
-            vec2 motion = ((ndc - uJitterNdc) - prev.xy / prev.w) * 0.5;
             // The wind: last frame this texel's cloud was at point + wind (VolumetricCloudShaders.Resolve).
-            motion -= (project(point + vec3(uWind.x, 0.0, uWind.y)) - project(point)) * 0.5;
-            fragColour = vec4(motion, 0.0, weight);
+            vec2 drift = (project(point) - project(point + vec3(uWind.x, 0.0, uWind.y))) * 0.5;
+            fragColour = vec4(motionUv(ndc - uJitterNdc, prev, drift), 0.0, weight);
         }
         """;
 

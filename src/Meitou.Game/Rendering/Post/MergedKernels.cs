@@ -241,7 +241,7 @@ static class MergedShaders
         } p;
         layout(set = 0, binding = 5, rgba16f) uniform image2D uColour;
         layout(push_constant) uniform Push { vec2 size; } pc;
-        """ + DepthConvention.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
 
         float finite(float v) { return isnan(v) || isinf(v) ? 0.0 : v; }
 
@@ -258,11 +258,11 @@ static class MergedShaders
             vec3 offset = (p.right.xyz * ndc.x * tanXY.x + p.up.xyz * ndc.y * tanXY.y - p.back.xyz) * z;
             float reactive = p.tanEye.z > p.tanEye.w && p.tanEye.z + offset.y < p.tanEye.w ? p.right.w : 0.0;
             vec4 prev = p.toPrev * vec4(ndc, d, 1.0);
-            vec2 motion = ((ndc - p.full.zw) - prev.xy / prev.w) * 0.5;
+            vec2 drift = vec2(0.0);
             // The sky round the sun moves with the sun (PostProcess.SunMotion.cs).
             if (p.sunMotion.w != 0.0 && depthIsSky(d))
-                motion += p.sunMotion.xy * smoothstep(p.sunMotion.z, p.sun.w, dot(normalize(offset), p.sun.xyz));
-            imageStore(uMotion, px, vec4(finite(motion.x), finite(motion.y), depth, reactive));
+                drift = p.sunMotion.xy * smoothstep(p.sunMotion.z, p.sun.w, dot(normalize(offset), p.sun.xyz));
+            imageStore(uMotion, px, vec4(motionUv(ndc - p.full.zw, prev, drift), depth, reactive));
             int outputs = int(p.back.w);
             if ((outputs & 4) != 0)
             {
