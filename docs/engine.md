@@ -171,18 +171,18 @@ given as a viewer camera code (`TitleComposition.Spot`, the game's 45° lens), j
 the sun peeking over the hill right of the valley; clear weather, cloud coverage 0.38). The host's renderers stream round that camera as
 round any other; booting to the title starts the world there. Settings > Interface > Main menu scene, Where you left off (off by default; `UserConfig.MainMenuSceneFromSave`), replaces that spot at boot with one of the views in `TitleSpots`: the nearest within 10000 units to where the player's squad stood in the save Continue loads (of the player faction's live platoons in `quick.save`, the one nearest the CAMERA pivot, else the first in the squad order), else the nearest of the save's region (CAMERA `area`), else Okran's Pride; the wanderer and ridge are staged in each outdoor view (the road fight and staged watchtower are in the default Okran's Pride view only; spots may also override hour of day, weather, open an interior building with bar NPCs via `TitleActors`, or stage distant Leviathans). Pressing F10 (Ctrl+F10 on Metal) on the live Meitou main menu opens `TitleSceneMenu` (a dropdown over Okran's Pride and every `TitleSpots` view) to switch title scenes live. Everything below is presentation only, set
 while the title draws or shows and cleared when it closes; simulation and saves never see it:
-- `SkyClock.SunTurn` turns the sun path about the vertical (height unchanged) to ~26° right of the heading;
+- `SkyClock.SunTurn` turns the sun path about the vertical (height unchanged) to ~26° right of the heading in the default Okran's Pride view only;
   stars use the unturned path so their orientation stays continuous into the loading sky.
-- The sky renderer's `PlanetFill` (0.8; 0 in play) lights the moons from the viewer's side so their whole face reads,
+- In the default Okran's Pride view, the sky renderer's `PlanetFill` (0.8; 0 in play) lights the moons from the viewer's side so their whole face reads,
   and `PlanetTurn` (identity in play) moves them ~1.6° up and ~2.4° left in the view.
   Moon and character fill fade smoothly with sun height from the title's morning level to zero at the horizon.
 - The clouds drift right to left across the view at 125 units/s (`CloudWind`), faster than the game's wind.
 - Menu dust uses a separate particle renderer with the installed `kenshi_weather_dust1` system at 0.3 density,
   warm tint and 24s wind gusts; it runs while paused and fades out as the camera tilts to the stars.
-- The shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
-  visible rays through the haze; `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
-  (one stood as a dark dome where the sun is). `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
-  before the tone map, keeps the orange of a lower sun.
+- In the default Okran's Pride view, the shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
+  visible rays through the haze, and `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
+  before the tone map, keeps the orange of a lower sun. `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
+  (one stood as a dark dome where the sun is).
 - `WorldObjectRenderer.Staged` adds the foreground: a cliff top for the wanderer, the flat-topped hoodoo `FLatTop_Pillar01`
   (drawn through its FOLIAGE_MESH record `FlatTop_Hoodoo01`, terrain texturing), its top ~45 units ahead at the bottom of the
   frame and the block moved 125 units left, so its sheer right side drops to the valley just right of him; on that top, a

@@ -166,11 +166,6 @@ sealed class TitleScreen(GameHost host)
     internal float TitleParticleDensity => _spotWeatherEffects is not null ? 1f : 0.3f;
 
     /// <summary>
-    /// Whether the active title spot uses a custom time of day or weather instead of the default hero sunrise look.
-    /// </summary>
-    internal bool HasCustomAtmosphere => ActiveSpot is { Hour: not null } or { Weather: not TitleSpots.TitleWeather.None };
-
-    /// <summary>
     /// Makes the title scene once (with the game data): the composition with the saved character's look and build, the road fight, and the
     /// characters' looks prepared.
     /// </summary>
@@ -499,8 +494,8 @@ sealed class TitleScreen(GameHost host)
         Rendering.Sky.FogVolumes? fogVolumes, float hour)
     {
         var clock = host.Scene.Clock;
-        bool custom = HasCustomAtmosphere;
-        float fill = custom
+        bool heroLook = TitleComposition.IsDefaultSpot;
+        float fill = !heroLook
             ? 0
             : Math.Clamp(clock.SunDirection(hour).Y / MathF.Max(clock.SunDirection(DefaultMorningHour).Y, 1e-3f), 0, 1);
         fill = fill * fill * (3 - 2 * fill);
@@ -524,11 +519,11 @@ sealed class TitleScreen(GameHost host)
         }
 
         sky.CloudWind = TitleComposition.CloudWind(host.Camera);
-        sky.PlanetTurn = custom ? Quaternion.Identity : TitleComposition.MoonTurn(host.Camera);
+        sky.PlanetTurn = heroLook ? TitleComposition.MoonTurn(host.Camera) : Quaternion.Identity;
         sky.PlanetFill = TitlePlanetFill * fill;
         if (fogVolumes is not null) fogVolumes.HidePlaced = true;
         if (characters is not null) characters.Fill = TitleFill * fill;
-        if (!custom) host.Scene.Clock = clock with { SunTurn = TitleComposition.SunTurn(clock, hour, host.Camera) };
+        if (heroLook) host.Scene.Clock = clock with { SunTurn = TitleComposition.SunTurn(clock, hour, host.Camera) };
     }
 
     /// <summary>
@@ -559,7 +554,8 @@ sealed class TitleScreen(GameHost host)
 
         var shafts = host.Gpu.Post?.Options;
         var (air, strength, balance) = shafts is null ? (0f, 0f, Vector3.One) : (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance);
-        if (shafts is not null && !HasCustomAtmosphere) (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance) = (TitleShaftAir, 1, TitleBalance);
+        if (shafts is not null && TitleComposition.IsDefaultSpot)
+            (shafts.ShaftAir, shafts.ShaftStrength, shafts.Balance) = (TitleShaftAir, 1, TitleBalance);
         host.Gpu.Weather = null;
         // A separate particle scene keeps the menu's weather/dust out of gameplay and excludes the map's effect placers.
         var worldParticles = host.Gpu.Particles;
