@@ -66,7 +66,7 @@ public sealed class PathService : IDisposable
     /// The requests waiting for a path thread (empty for a synchronous service), guarded by <see cref="_gate"/>; replaced when the service starts
     /// as a server's.
     /// </summary>
-    PathQueue _queue = new(perOwner: false, int.MaxValue);
+    PathQueue _queue = new(perOwner: true, int.MaxValue);
     /// <summary>
     /// The lock over <see cref="_queue"/>, <see cref="_started"/> and <see cref="_closed"/>; the path threads wait on it for work.
     /// </summary>
@@ -128,6 +128,17 @@ public sealed class PathService : IDisposable
     /// The owner of a request of a character no seat plays (every NPC shares this one's turn).
     /// </summary>
     public const int NpcOwner = -1;
+
+    /// <summary>
+    /// The owner of a direct player order's request in singleplayer, kept separate from autonomous player jobs and NPCs so player clicks respond
+    /// promptly in dense worlds.
+    /// </summary>
+    internal const int PlayerOrderOwner = 1;
+
+    /// <summary>
+    /// The owner of an autonomous player character's request (jobs, followers, goals) in singleplayer, kept separate from NPCs.
+    /// </summary>
+    internal const int PlayerOwner = 2;
 
     /// <summary>
     /// The path threads that take only short requests when <paramref name="anyRequest"/> threads take any (engine choice: a quarter of them, at
@@ -347,8 +358,8 @@ public sealed class PathService : IDisposable
     }
 
     /// <summary>
-    /// The next request for a path thread (<see cref="PathQueue.TryTake"/>); it waits for one, and gives
-    /// null once the service has stopped and nothing it takes is left.
+    /// The next request for a path thread (<see cref="PathQueue.TryTake(bool, Predicate{PathRequest}, out PathRequest, out int)"/>); it drops stale
+    /// queued entries in place, waits for a live one, and gives null once the service has stopped and nothing it takes is left.
     /// </summary>
     PathRequest? Take(bool nearOnly)
     {
@@ -356,7 +367,14 @@ public sealed class PathService : IDisposable
         {
             while (true)
             {
-                if (_queue.TryTake(nearOnly, out var request)) return request;
+                bool found = _queue.TryTake(nearOnly, IsStale, out var request, out int dropped);
+                if (dropped > 0)
+                {
+                    Interlocked.Add(ref _skipped, dropped);
+                    Interlocked.Add(ref _pending, -dropped);
+                }
+
+                if (found) return request;
                 if (_closed) return null;
 
                 Monitor.Wait(_gate);

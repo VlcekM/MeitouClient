@@ -20,6 +20,11 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     public const int FarLane = 1;
 
     /// <summary>
+    /// Consecutive short requests any-request threads may take while long requests wait before serving a long one (prevents long-route starvation).
+    /// </summary>
+    const int NearBurst = 2;
+
+    /// <summary>
     /// One owner's requests: taken up (ready for a thread) and held back by the limit, per lane.
     /// </summary>
     sealed class Bucket
@@ -54,6 +59,11 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     /// The bucket each lane's next turn starts at.
     /// </summary>
     readonly int[] _cursor = new int[2];
+
+    /// <summary>
+    /// Consecutive short requests taken by any-request threads while long requests waited.
+    /// </summary>
+    int _nearStreak;
 
     /// <summary>
     /// Adds a request of <paramref name="owner"/> on <paramref name="lane"/>: taken up now, or held back when the owner has used its limit this
@@ -103,18 +113,45 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     }
 
     /// <summary>
-    /// The next request for a path thread: the next owner's short one, else (unless <paramref name="nearOnly"/>) the next owner's long one.
+    /// The next request for a path thread: short requests are preferred, but any-request threads take a long request after <see cref="NearBurst"/>
+    /// consecutive short ones while long requests wait, so sustained short traffic cannot starve long routes.
     /// </summary>
-    public bool TryTake(bool nearOnly, out PathRequest request)
+    public bool TryTake(bool nearOnly, out PathRequest request) => TryTake(nearOnly, null, out request, out _);
+
+    /// <summary>
+    /// As <see cref="TryTake(bool, out PathRequest)"/>, dropping queued requests for which <paramref name="isStale"/> holds in place without
+    /// spending the owner's turn and returning how many were dropped in <paramref name="dropped"/>.
+    /// </summary>
+    public bool TryTake(bool nearOnly, Predicate<PathRequest>? isStale, out PathRequest request, out int dropped)
     {
-        if (TryTakeFrom(NearLane, out request)) return true;
-        if (nearOnly)
+        dropped = 0;
+        if (nearOnly) return TryTakeFrom(NearLane, isStale, out request, ref dropped);
+
+        if (_nearStreak >= NearBurst && TryTakeFrom(FarLane, isStale, out request, ref dropped))
         {
-            request = default;
-            return false;
+            _nearStreak = 0;
+            return true;
         }
 
-        return TryTakeFrom(FarLane, out request);
+        if (TryTakeFrom(NearLane, isStale, out request, ref dropped))
+        {
+            _nearStreak = HasReadyIn(FarLane) ? _nearStreak + 1 : 0;
+            return true;
+        }
+
+        _nearStreak = 0;
+        return TryTakeFrom(FarLane, isStale, out request, ref dropped);
+    }
+
+    /// <summary>
+    /// Whether any bucket currently has a ready request in <paramref name="lane"/>.
+    /// </summary>
+    bool HasReadyIn(int lane)
+    {
+        foreach (var bucket in _buckets)
+            if (bucket.Ready[lane].Count > 0) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -142,18 +179,26 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     }
 
     /// <summary>
-    /// The first ready request of a lane from the owner whose turn it is, and the turn moves on past that owner.
+    /// The first non-stale ready request of a lane from the owner whose turn it is, and the turn moves on past that owner.
     /// </summary>
-    bool TryTakeFrom(int lane, out PathRequest request)
+    bool TryTakeFrom(int lane, Predicate<PathRequest>? isStale, out PathRequest request, ref int dropped)
     {
         int count = _buckets.Count;
         for (int step = 0; step < count; step++)
         {
             int at = (_cursor[lane] + step) % count;
-            if (!_buckets[at].Ready[lane].TryDequeue(out request)) continue;
+            var ready = _buckets[at].Ready[lane];
+            while (ready.TryDequeue(out request))
+            {
+                if (isStale is not null && isStale(request))
+                {
+                    dropped++;
+                    continue;
+                }
 
-            _cursor[lane] = at + 1;
-            return true;
+                _cursor[lane] = at + 1;
+                return true;
+            }
         }
 
         request = default;

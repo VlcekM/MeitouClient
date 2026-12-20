@@ -171,10 +171,12 @@ The shared zone stream reuses skipped characters. At 30 logical ticks/s the movi
 subject to the send rate. Machine production still runs on the world clock. Under sustained load, asynchronous wilderness builds start at
 most two sites per tick in site order (`StartWildBuilds`), with each population check replacing the pending list from the active zones.
 
-**Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
-per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character
-belongs to, `World.Players.SeatFor`; every NPC shares one owner) and a thread takes, in this order: the next owner's short request (straight distance
-up to 1000, so a fighter's way to its target or a follower's to its slot), else (unless it is one of the short-only threads) the next owner's long one.
+**Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): both singleplayer (2-4 any-request threads,
+unlimited per tick) and servers queue requests per owner (`MovementSystem.PathOwner`: on a server, each seat and one shared NPC bucket; in singleplayer,
+direct player orders, other player characters and NPCs) and drop stale queued requests in place without spending the owner's turn. Short-only threads
+take short requests (straight distance up to 1000, so a fighter's way to its target or a follower's to its slot); any-request threads prefer short
+requests but take a long one after `PathQueue.NearBurst` (2) consecutive short ones while long requests wait, so sustained short traffic cannot starve
+long routes.
 The owners' turns go round in the order they first asked, one request a turn, so a seat that orders 30 characters across the continent has one long
 search running per turn, not 30 in a row; within an owner and lane the order is first-in-first-out. A seat has at most `PathRequestsPerSeatPerTick`
 (default 16) requests taken up per tick: the others wait in the seat's own queue, short ones released first, in order, at the start of the next tick

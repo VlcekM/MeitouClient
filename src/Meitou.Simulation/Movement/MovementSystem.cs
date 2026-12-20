@@ -457,10 +457,16 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
     /// <summary>
     /// <see cref="RepathCommand"/>: the walkers whose way leads through a zone whose mesh changed splice in the new part or ask for the whole way
-    /// again.
+    /// again. Walkers with a request already in flight keep their queue place when specific zones go live and splice on arrival if needed.
     /// </summary>
-    static void Repath(CharacterTable table, RepathCommand repath)
+    void Repath(CharacterTable table, RepathCommand repath)
     {
+        if (repath.Zones is { } batch && Paths.Pending > 0)
+        {
+            if (_pendingRepaths.Count >= MaxPendingRepaths) _pendingRepaths.RemoveAt(0);
+            _pendingRepaths.Add((Paths.Submitted, batch));
+        }
+
         for (int s = 0; s < table.Next.Length; s++)
         {
             ref var c = ref table.Next[s];
@@ -472,9 +478,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
             // A walker whose way on does not lead through a changed zone keeps its path (a long walk loads zones ahead all the way, and each
             // would otherwise turn every walker about). A road walker whose exact head does not cross the changed zone keeps walking it so
-            // distant zone loads 4000 ahead do not burst every road walker; its continuation at PathExact plans into the new zone.
-            if (repath.Zones is { } zones && (c.Flags & (ushort)MoveFlags.Pending) == 0)
+            // distant zone loads 4000 ahead do not burst every road walker; its continuation at PathExact plans into the new zone. One with a
+            // request already queued or in flight keeps its queue position and is checked in ApplyAnswers when that answer returns.
+            if (repath.Zones is { } zones)
             {
+                if ((c.Flags & (ushort)(MoveFlags.Pending | MoveFlags.NeedPath)) != 0) continue;
+
                 if (onRoad)
                 {
                     if (c.PathCursor < cold.PathExact && !Crosses(c.Position, cold.Path, c.PathCursor, zones, cold.PathExact))
@@ -486,13 +495,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 }
             }
 
-            // One following a path splices in the part through the new meshes and walks on meanwhile (an answer it waits for may be made on
-            // the old ones). A road route continues along its committed waypoints instead of splicing across bends.
+            // One following a path for its current goal splices in the part through the new meshes and walks on meanwhile. One walking an old
+            // path while waiting for a new goal keeps asking for the whole way to the new goal instead of splicing the old path.
             if ((c.Flags & (ushort)MoveFlags.HasPath) != 0)
             {
                 c.Flags = (ushort)(c.Flags & ~(ushort)MoveFlags.Pending);
                 cold.PathRequest = 0;
-                if (onRoad)
+                if (onRoad || cold.PathGoal != c.Goal)
                 {
                     cold.SplicePath = null;
                     c.Flags |= (ushort)MoveFlags.NeedPath;
@@ -934,6 +943,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     const float ZoneProbeStep = 100;
 
     /// <summary>
+    /// Maximum number of recent zone-load repath batches kept for in-flight requests (<see cref="_pendingRepaths"/>).
+    /// </summary>
+    const int MaxPendingRepaths = 32;
+
+    /// <summary>
+    /// Recent zone-load batches (each paired with the highest path request id submitted before it) checked when in-flight requests return, so
+    /// unrelated zone loads do not cancel pending requests and send them to the back of the queue.
+    /// </summary>
+    readonly List<(long MaxRequestId, IReadOnlySet<ZoneCoordinate> Zones)> _pendingRepaths = [];
+
+    /// <summary>
     /// The system owns its path service (the host hands it over at construction), so disposing the system stops the path thread.
     /// </summary>
     public void Dispose() => Paths.Dispose();
@@ -1088,11 +1108,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whose turn a character's path request takes in a server's queue: its seat's number, or the shared NPC turn (a single player's world has
-    /// no turns, so it does not look).
+    /// Whose turn a character's path request takes in the queue: on a server its seat's number (or the shared NPC turn); in singleplayer direct
+    /// player orders, autonomous player characters (jobs, followers) and NPCs each take turns so dense crowds do not starve player orders.
     /// </summary>
-    static int PathOwner(World world, CharacterCold cold) =>
-        world.Settings.Server is null ? PathService.NpcOwner : world.Players.SeatFor(cold)?.Id ?? PathService.NpcOwner;
+    static int PathOwner(World world, CharacterCold cold)
+    {
+        if (world.Settings.Server is not null) return world.Players.SeatFor(cold)?.Id ?? PathService.NpcOwner;
+        if (!cold.IsPlayer) return PathService.NpcOwner;
+
+        bool directOrder = cold.OrderMove || cold.Running is { Source: TaskSource.Order };
+        return directOrder ? PathService.PlayerOrderOwner : PathService.PlayerOwner;
+    }
 
     /// <summary>
     /// The height a path is asked to: the surface at the goal on the floor <paramref name="nearY"/> is on. For a goal given with its floor
@@ -1131,6 +1157,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     void ApplyAnswers(World world)
     {
         var table = world.Characters;
+        bool allDone = Paths.Pending == 0;
 
         foreach (var answer in Paths.Drain())
         {
@@ -1146,18 +1173,77 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
 
             n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.Pending);
-            if (TakeSpliceAnswer(world.Walkability, ref n, cold, answer)) continue;
+            if (TakeSpliceAnswer(world.Walkability, ref n, cold, answer))
+            {
+                if (answer.Path.Found) RepathIfCrossedLoaded(ref n, cold, answer.Id);
+                continue;
+            }
 
             if (answer.Path.Found)
             {
                 cold.PathFailed = false;
                 TakePath(world.Walkability, ref n, cold, answer.Path);
+                RepathIfCrossedLoaded(ref n, cold, answer.Id);
+            }
+            else if (RetryAfterZoneLoad(in n, answer.Id))
+            {
+                n.Flags |= (ushort)MoveFlags.NeedPath;
             }
             else
             {
                 NoPathFound(world, slot, ref n, cold, answer.Path.Unreachable);
             }
         }
+
+        if (allDone && _pendingRepaths.Count > 0) _pendingRepaths.Clear();
+    }
+
+    /// <summary>
+    /// If any zone went live after <paramref name="requestId"/> was submitted and the returned path crosses it, asks for a splice or road
+    /// continuation while the walker already moves along the returned path.
+    /// </summary>
+    void RepathIfCrossedLoaded(ref CharacterHot n, CharacterCold cold, long requestId)
+    {
+        if (_pendingRepaths.Count == 0 || !Walks(n.Task) || (n.Flags & (ushort)MoveFlags.HasPath) == 0) return;
+
+        bool onRoad = HasRoadRoute(n, cold);
+        for (int k = 0; k < _pendingRepaths.Count; k++)
+        {
+            var (maxId, zones) = _pendingRepaths[k];
+            if (requestId > maxId) continue;
+
+            if (onRoad)
+            {
+                if (n.PathCursor < cold.PathExact && !Crosses(n.Position, cold.Path, n.PathCursor, zones, cold.PathExact)) continue;
+
+                cold.SplicePath = null;
+                n.Flags |= (ushort)MoveFlags.NeedPath;
+                return;
+            }
+
+            if (!Crosses(n.Position, cold.Path, n.PathCursor, zones)) continue;
+
+            AskSplice(ref n, cold, zones);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Whether a failed search submitted as <paramref name="requestId"/> may have missed a zone that went live at its start or goal while in flight.
+    /// </summary>
+    bool RetryAfterZoneLoad(in CharacterHot n, long requestId)
+    {
+        if (_pendingRepaths.Count == 0 || !Walks(n.Task)) return false;
+
+        var fromZone = WorldLayout.ZoneOf(n.Position.X, n.Position.Z);
+        var toZone = WorldLayout.ZoneOf(n.Goal.X, n.Goal.Y);
+        for (int k = 0; k < _pendingRepaths.Count; k++)
+        {
+            var (maxId, zones) = _pendingRepaths[k];
+            if (requestId <= maxId && (zones.Contains(fromZone) || zones.Contains(toZone))) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1198,6 +1284,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             ClearRoad(cold);
             cold.Path = [new Vector3(n.Goal.X, n.Position.Y, n.Goal.Y)];
             cold.PathStart = n.Position;
+            cold.PathGoal = n.Goal;
             cold.PathExact = int.MaxValue;
             n.PathCursor = 0;
             n.Flags |= (ushort)MoveFlags.HasPath;
@@ -1229,6 +1316,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         cold.Path = [.. path.Points.Skip(1)];
         cold.PathStart = path.Points[0];
+        cold.PathGoal = adoptRoad ? n.Goal : new Vector2(float.NaN, float.NaN);
         cold.PathExact = path.IsProvisional ? path.Exact - 1 : int.MaxValue;
         if (adoptRoad)
         {
