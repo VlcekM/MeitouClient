@@ -158,7 +158,7 @@ the launcher share them. The launcher still runs the game from that folder and p
 unset variable, or one that is not a fully qualified path (a Linux path under Proton), means the home folder. Versions from before the variable
 keep their saves and caches in the home folder. `--cache-root` and the `MEITOU_*_CACHE` variables still override the caches' place. The game
 gets the Kenshi folder through `KENSHI_PATH`. On macOS, **Vulkan** gets `DYLD_LIBRARY_PATH` pointing at the
-launcher's `vulkan/` folder (symlinks to `libvulkan.1.dylib` and `libMoltenVK.dylib`, with the sources found under Homebrew) plus the
+launcher's `vulkan/` folder (both names for the Vulkan loader and a link to MoltenVK when available) plus the
 MoltenVK setting ([macos-port](macos-port.md#running)); Play refuses with a `brew install` hint when no loader is found. Keeping the
 loader in its own folder avoids putting all of Homebrew's `libjpeg`/`libpng` on the game's dyld path. **Metal** gets neither and is
 started with `--renderer metal`.
