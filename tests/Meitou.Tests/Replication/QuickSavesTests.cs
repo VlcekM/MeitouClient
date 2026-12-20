@@ -9,8 +9,8 @@ namespace Meitou.Tests.Replication;
 
 /// <summary>
 /// The player quicksaves and quickloads a server may turn on with <c>--player-quicksaves</c> (<see cref="ServerScaling.PlayerQuicksaves"/>,
-/// docs/replication.md "Chat"): a seated player's empty save and load, each at most once a minute for the whole server, and their chat commands
-/// run rather than spoken.
+/// docs/replication.md "Chat"): a seated player's save and load of the players' own slot, each at most once a minute for the whole server, and
+/// their chat commands run rather than spoken.
 /// </summary>
 public sealed class QuickSavesTests
 {
