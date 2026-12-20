@@ -11624,3 +11624,12 @@ msgstr "NPC"
 
 msgid "Hide disabled mods"
 msgstr "無効なMODを隠す"
+
+msgid "Copy the current mod list"
+msgstr "現在のMODリストをコピー"
+
+msgid "Preview a shared mod list"
+msgstr "共有されたMODリストを確認"
+
+msgid "No valid mod list on the clipboard."
+msgstr "クリップボードに有効なMODリストがありません。"

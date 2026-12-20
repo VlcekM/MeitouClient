@@ -12044,3 +12044,12 @@ msgstr "NPCs"
 
 msgid "Hide disabled mods"
 msgstr "Ocultar mods desativados"
+
+msgid "Copy the current mod list"
+msgstr "Copiar lista atual de mods"
+
+msgid "Preview a shared mod list"
+msgstr "Prévia da lista de mods compartilhada"
+
+msgid "No valid mod list on the clipboard."
+msgstr "Não há uma lista de mods válida na área de transferência."

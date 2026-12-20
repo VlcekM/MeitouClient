@@ -11628,3 +11628,12 @@ msgstr "NSCs"
 
 msgid "Hide disabled mods"
 msgstr "Deaktivierte Mods ausblenden"
+
+msgid "Copy the current mod list"
+msgstr "Aktuelle Modliste kopieren"
+
+msgid "Preview a shared mod list"
+msgstr "Geteilte Modliste ansehen"
+
+msgid "No valid mod list on the clipboard."
+msgstr "Die Zwischenablage enthält keine gültige Modliste."

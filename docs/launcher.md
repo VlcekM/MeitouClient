@@ -396,6 +396,8 @@ interpolated string, which no translation could match.
   links, lists, quotes, code, rules, tables, spoilers, noparse); unknown or unmatched tags stay literal, only http(s) links open and
   `[img]` is a link, never fetched.
 - **Hide disabled mods** persists in `launcher.json`. Hidden rows stay in the load order and are skipped by selection and move controls.
+- **Copy** shares the current list as text (`Meitou mods v1`, then one `+ name` or `- name` per line). **Paste** previews the local order and missing
+  names before applying. **Undo** restores the pre-import list until the next import, mod refresh or launcher restart.
 - **Save current preset** updates the selected preset. **Save as preset** saves under a typed name. Both capture the full load order
   and enabled flags, including hidden rows.
 - A preset is a named, ordered list of names with enabled flags. Applying one reorders the list. Mods the preset doesn't name go

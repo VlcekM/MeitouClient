@@ -11628,3 +11628,12 @@ msgstr "PNJ"
 
 msgid "Hide disabled mods"
 msgstr "Masquer les mods désactivés"
+
+msgid "Copy the current mod list"
+msgstr "Copier la liste actuelle des mods"
+
+msgid "Preview a shared mod list"
+msgstr "Aperçu de la liste de mods partagée"
+
+msgid "No valid mod list on the clipboard."
+msgstr "Le presse-papiers ne contient aucune liste de mods valide."

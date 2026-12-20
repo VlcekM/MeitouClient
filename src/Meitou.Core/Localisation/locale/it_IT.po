@@ -11628,3 +11628,12 @@ msgstr "PNG"
 
 msgid "Hide disabled mods"
 msgstr "Nascondi mod disattivate"
+
+msgid "Copy the current mod list"
+msgstr "Copia la lista attuale delle mod"
+
+msgid "Preview a shared mod list"
+msgstr "Anteprima della lista di mod condivisa"
+
+msgid "No valid mod list on the clipboard."
+msgstr "Gli appunti non contengono una lista di mod valida."

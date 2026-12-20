@@ -341,6 +341,9 @@
                             <TextBlock Text="Apply" />
                           </StackPanel>
                         </Button>
+                        <Button Click="CopyMods_Click" Content="Copy" ToolTip.Tip="Copy the current mod list" />
+                        <Button Click="PasteMods_Click" Content="Paste" ToolTip.Tip="Preview a shared mod list" />
+                        <Button x:Name="UndoImport" Click="UndoImport_Click" Content="Undo" IsVisible="False" />
                         <Button x:Name="SaveCurrentPresetButton" Click="SaveCurrentPreset_Click" Content="Save current preset" IsEnabled="False" />
                         <Button Classes="danger" Click="DeletePreset_Click" ToolTip.Tip="Delete the chosen preset">
                           <StackPanel Orientation="Horizontal" Spacing="6">

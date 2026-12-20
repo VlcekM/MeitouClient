@@ -11632,3 +11632,12 @@ msgstr "НИП"
 
 msgid "Hide disabled mods"
 msgstr "Скрыть отключённые моды"
+
+msgid "Copy the current mod list"
+msgstr "Скопировать текущий список модов"
+
+msgid "Preview a shared mod list"
+msgstr "Просмотр полученного списка модов"
+
+msgid "No valid mod list on the clipboard."
+msgstr "В буфере обмена нет корректного списка модов."

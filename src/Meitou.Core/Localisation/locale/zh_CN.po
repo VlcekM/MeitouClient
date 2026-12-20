@@ -12437,3 +12437,12 @@ msgstr "NPC"
 
 msgid "Hide disabled mods"
 msgstr "隐藏已禁用的模组"
+
+msgid "Copy the current mod list"
+msgstr "复制当前模组列表"
+
+msgid "Preview a shared mod list"
+msgstr "预览分享的模组列表"
+
+msgid "No valid mod list on the clipboard."
+msgstr "剪贴板中没有有效的模组列表。"
