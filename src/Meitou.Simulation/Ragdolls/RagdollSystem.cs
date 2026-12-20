@@ -632,6 +632,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     const int SlotsPerJob = 32;
 
     /// <summary>
+    /// A server with root proxies and no articulated ragdolls looks at fewer slots than this inline (<see cref="SetUpProxiesOnly"/>); from it, the
+    /// looks fan out over the world's threads (<see cref="PrepareAll"/>) and the commits stay serial in slot order. Engine choice: below it waking
+    /// the pool costs more than the looks.
+    /// </summary>
+    const int InlineProxySlots = 512;
+
+    /// <summary>
     /// Step 1's look by slot this tick (<see cref="Prepare"/>), taken and cleared by <see cref="SetUp"/>.
     /// </summary>
     Prepared[] _prepared = [];
@@ -694,9 +701,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         // 1. Masks, building and pinning: each slot's own look in parallel, then the builds, budgets and physics bodies serially in slot order.
         int highWater = table.HighWater;
-        if (_proxies is not null && _ragdolls.Count == 0)
+        if (_proxies is not null && _ragdolls.Count == 0 && highWater < InlineProxySlots)
         {
-            SetUpProxiesOnly(world, highWater, env, dt, tick);
+            SetUpProxiesOnly(world, highWater, env, dt);
             world.Profile.Part("rag setup");
         }
         else
@@ -725,10 +732,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// Inline fast-path of Step 1 on a server using <see cref="RootProxies"/> with no articulated ragdolls: avoids waking the worker pool and
-    /// skips pin-pose work, while running the exact same proxy setup, carry attach and slide logic per slot.
+    /// Step 1 inline on a server using <see cref="RootProxies"/> with no articulated ragdolls and fewer than <see cref="InlineProxySlots"/> slots:
+    /// each slot's look (<see cref="Prepare"/>, no pins without a ragdoll) then its commit, without waking the worker pool. The same result as
+    /// <see cref="PrepareAll"/> and <see cref="SetUp"/>: a commit changes only its own slot's character and proxy, which no other slot's look reads.
     /// </summary>
-    void SetUpProxiesOnly(World world, int count, IRagdollEnvironment env, float dt, long tick)
+    void SetUpProxiesOnly(World world, int count, IRagdollEnvironment env, float dt)
     {
         var table = world.Characters;
         var next = table.Next;
@@ -736,21 +744,12 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         bool advanced = _options is { AdvancedRagdolls: true };
         for (int i = 0; i < count; i++)
         {
-            if (!next[i].Alive || table.Cold(i) is not { } cold) continue;
+            var prepared = Prepare(world, i);
+            if (!prepared.Ready || proxies.SetUp(world, i, prepared.Wanted, advanced)) continue;
 
-            var id = table.IdOf(i);
-            if (!world.Steps(i) && !proxies.IsMoving(id)) continue;
-
-            var attach = cold.CarriedBy.IsNone ? null : cold.Remote is { } remote ? remote.Carry : AttachOf(table, cold);
-            var wanted = WantedNear(world, i, cold, null);
-            if (proxies.SetUp(world, i, wanted, advanced)) continue;
-
-            cold.CarryAttach = attach;
-            if (cold.Save is not null) cold.Save.Ragdoll = null;
-            cold.Blow = null;
-            if (cold.Strike is { } strike) cold.Launch ??= strike.Hit(next[i].Position + new Vector3(0, StruckHeight, 0), Vector3.Zero, 0);
-            cold.Strike = null;
-            Slide(ref next[i], cold, env, dt);
+            var cold = table.Cold(i)!;
+            cold.CarryAttach = prepared.Attach;
+            NoRagdoll(ref next[i], cold, env, dt);
         }
     }
 
@@ -827,11 +826,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var wanted = prepared.Wanted;
         if (r is null && wanted == RagdollPart.None)
         {
-            if (cold.Save is not null) cold.Save.Ragdoll = null;
-            cold.Blow = null;
-            if (cold.Strike is { } strike) cold.Launch ??= strike.Hit(next[i].Position + new Vector3(0, StruckHeight, 0), Vector3.Zero, 0);
-            cold.Strike = null;
-            Slide(ref next[i], cold, env, dt);
+            NoRagdoll(ref next[i], cold, env, dt);
             return;
         }
 
@@ -878,6 +873,19 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// The height above the feet a character without a ragdoll is met at by a strike (world units: its hips).
     /// </summary>
     const float StruckHeight = 9;
+
+    /// <summary>
+    /// Step 1 for a character without a ragdoll this tick: its saved ragdoll and blow are dropped, a pending strike becomes its launch, and it
+    /// slides (<see cref="Slide"/>).
+    /// </summary>
+    static void NoRagdoll(ref CharacterHot hot, CharacterCold cold, IRagdollEnvironment env, float dt)
+    {
+        if (cold.Save is not null) cold.Save.Ragdoll = null;
+        cold.Blow = null;
+        if (cold.Strike is { } strike) cold.Launch ??= strike.Hit(hot.Position + new Vector3(0, StruckHeight, 0), Vector3.Zero, 0);
+        cold.Strike = null;
+        Slide(ref hot, cold, env, dt);
+    }
 
     /// <summary>
     /// The start of a new whole-body ragdoll: a strike's (<see cref="CharacterCold.Strike"/>, whatever the options) on the character's motion of the

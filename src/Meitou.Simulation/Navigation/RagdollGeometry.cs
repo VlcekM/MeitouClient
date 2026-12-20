@@ -386,7 +386,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                     continue;
                 }
 
-                VisitCells(task.Result, cx0, cx1, cz0, cz1, ref visitor);
+                task.Result.Visit(cx0, cx1, cz0, cz1, ref visitor);
             }
         }
 
@@ -468,22 +468,6 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         long now = Interlocked.Increment(ref _clock);
         var task = Synchronous ? Task.FromResult(Gather(key.Zone, key.Kind)) : Task.Run(() => Gather(key.Zone, key.Kind));
         return new ZoneEntry(task, now);
-    }
-
-    /// <summary>
-    /// Hands the visitor the triangles of the cells in the box (cell columns <paramref name="cx0"/> to <paramref name="cx1"/>, rows
-    /// <paramref name="cz0"/> to <paramref name="cz1"/>) from one gathered zone, a cell at a time.
-    /// </summary>
-    static void VisitCells<TVisitor>(ZoneCells cells, int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor)
-        where TVisitor : struct, ITriangleColumnsVisitor
-    {
-        for (int x = cx0; x <= cx1; x++)
-        {
-            for (int z = cz0; z <= cz1; z++)
-            {
-                if (cells.TryGetCell(x, z, out var run)) visitor.Visit(in run);
-            }
-        }
     }
 
     /// <summary>

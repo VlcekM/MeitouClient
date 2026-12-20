@@ -247,7 +247,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
     /// <summary>
     /// A server's look (docs/simulation.md "Look rounds").
     /// </summary>
-    readonly LookRound<ArrestLook> _round = new();
+    readonly LookRound<ArrestLook> _round = new(slotsPerJob: 2);
 
     /// <summary>
     /// The round of the turns taken: what the finders make on first use made on the tick thread, the proposals on the workers, the grants in slot

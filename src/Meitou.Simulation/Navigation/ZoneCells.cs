@@ -15,6 +15,11 @@ internal sealed class ZoneCells
     /// The coordinate columns a triangle has: the X, Y and Z of its three corners.
     /// </summary>
     const int Columns = 9;
+    /// <summary>
+    /// Most cells the occupancy bits (<see cref="_occupied"/>) cover, 512 KB of them; filed cells spread wider are looked up in the dictionary alone
+    /// (engine choice).
+    /// </summary>
+    const long MaxOccupancyCells = 1L << 22;
 
     /// <summary>
     /// A cell's run in the columns: its first entry and its triangles.
@@ -43,15 +48,42 @@ internal sealed class ZoneCells
     /// The entries a column has: every triangle once for each cell it is filed under.
     /// </summary>
     readonly int _stride;
+    /// <summary>
+    /// The lowest cell column with triangles (<see cref="int.MaxValue"/> for none).
+    /// </summary>
+    readonly int _minX;
+    /// <summary>
+    /// The highest cell column with triangles (<see cref="int.MinValue"/> for none).
+    /// </summary>
+    readonly int _maxX;
+    /// <summary>
+    /// The lowest cell row with triangles (<see cref="int.MaxValue"/> for none).
+    /// </summary>
+    readonly int _minZ;
+    /// <summary>
+    /// The highest cell row with triangles (<see cref="int.MinValue"/> for none).
+    /// </summary>
+    readonly int _maxZ;
+    /// <summary>
+    /// The rows the occupancy bits have a column (set with <see cref="_occupied"/>).
+    /// </summary>
+    readonly int _depth;
+    /// <summary>
+    /// One bit a cell within the bounds, by column then row, set for a cell with triangles: an empty cell is told without the dictionary. Null when
+    /// the bounds cover more than <see cref="MaxOccupancyCells"/>.
+    /// </summary>
+    readonly ulong[]? _occupied;
 
     /// <summary>
-    /// Takes the filed cells and their columns.
+    /// Takes the filed cells and their columns, and marks the cells with triangles.
     /// </summary>
     ZoneCells(Dictionary<(int, int), CellRange> cells, float[] coords, int stride)
     {
         _cells = cells;
         _coords = coords;
         _stride = stride;
+        (_minX, _maxX, _minZ, _maxZ) = Bounds(cells);
+        _occupied = Occupancy(cells, _minX, _maxX, _minZ, _maxZ, out _depth);
     }
 
     /// <summary>
@@ -74,19 +106,96 @@ internal sealed class ZoneCells
     public static int Cell(float v) => (int)MathF.Floor(v / RagdollSystem.TileSize);
 
     /// <summary>
-    /// The triangles filed under cell (<paramref name="x"/>, <paramref name="z"/>); false for a cell with none.
+    /// Hands the visitor the triangles of the cells in the box (cell columns <paramref name="cx0"/> to <paramref name="cx1"/>, rows
+    /// <paramref name="cz0"/> to <paramref name="cz1"/>), a cell at a time, column by column and each column's rows in order; the cells outside the
+    /// filed bounds, which have none, are skipped unasked. Each cell's columns are made in place for the call, never copied through a result.
     /// </summary>
-    public bool TryGetCell(int x, int z, out TriangleColumns run)
+    public void Visit<TVisitor>(int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
     {
-        if (!_cells.TryGetValue((x, z), out var range))
+        int x1 = Math.Min(cx1, _maxX);
+        int z0 = Math.Max(cz0, _minZ);
+        int z1 = Math.Min(cz1, _maxZ);
+        for (int x = Math.Max(cx0, _minX); x <= x1; x++)
         {
-            run = default;
+            for (int z = z0; z <= z1; z++)
+            {
+                if (!TryGetRange(x, z, out var range)) continue;
+
+                var run = new TriangleColumns(_coords, _stride, range.Start, range.Count);
+                visitor.Visit(in run);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The run of a cell within the bounds; false for a cell with none, told by its occupancy bit where there are bits.
+    /// </summary>
+    bool TryGetRange(int x, int z, out CellRange range)
+    {
+        if (_occupied is not null && !Occupied(_occupied, Bit(x, z, _minX, _minZ, _depth)))
+        {
+            range = default;
             return false;
         }
 
-        run = new TriangleColumns(_coords, _stride, range.Start, range.Count);
-        return true;
+        return _cells.TryGetValue((x, z), out range);
     }
+
+    /// <summary>
+    /// The lowest and highest cell column and row with triangles; the empty bounds (minimums above maximums) for none.
+    /// </summary>
+    static (int MinX, int MaxX, int MinZ, int MaxZ) Bounds(Dictionary<(int, int), CellRange> cells)
+    {
+        int minX = int.MaxValue;
+        int maxX = int.MinValue;
+        int minZ = int.MaxValue;
+        int maxZ = int.MinValue;
+        foreach (var (x, z) in cells.Keys)
+        {
+            minX = Math.Min(minX, x);
+            maxX = Math.Max(maxX, x);
+            minZ = Math.Min(minZ, z);
+            maxZ = Math.Max(maxZ, z);
+        }
+
+        return (minX, maxX, minZ, maxZ);
+    }
+
+    /// <summary>
+    /// The occupancy bits of the cells within the bounds (<see cref="_occupied"/>) and their rows a column; null (and no rows) for no cells or
+    /// bounds wider than <see cref="MaxOccupancyCells"/>.
+    /// </summary>
+    static ulong[]? Occupancy(Dictionary<(int, int), CellRange> cells, int minX, int maxX, int minZ, int maxZ, out int depth)
+    {
+        depth = 0;
+        if (cells.Count == 0) return null;
+
+        long rows = (long)maxZ - minZ + 1;
+        long columns = (long)maxX - minX + 1;
+        if (columns > MaxOccupancyCells / rows) return null;
+
+        long size = columns * rows;
+
+        depth = (int)rows;
+        var bits = new ulong[(size + 63) >> 6];
+        foreach (var (x, z) in cells.Keys)
+        {
+            long bit = Bit(x, z, minX, minZ, depth);
+            bits[bit >> 6] |= 1UL << (int)bit;
+        }
+
+        return bits;
+    }
+
+    /// <summary>
+    /// The occupancy bit of a cell within the bounds: by column from <paramref name="minX"/>, then by row from <paramref name="minZ"/>.
+    /// </summary>
+    static long Bit(int x, int z, int minX, int minZ, int depth) => ((long)x - minX) * depth + ((long)z - minZ);
+
+    /// <summary>
+    /// Whether occupancy bit <paramref name="bit"/> is set.
+    /// </summary>
+    static bool Occupied(ulong[] bits, long bit) => (bits[bit >> 6] & (1UL << (int)bit)) != 0;
 
     /// <summary>
     /// One pass over the triangles and the cells each covers: without <paramref name="coords"/> it counts each cell's triangles (adding the cells),

@@ -1428,36 +1428,59 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// The meals of 230 and 233 (<c>AI::findCorpse_onGround</c> <c>FUN_1408cfde0</c> / <c>AI::findDeadOrKOBody_onGround</c> <c>FUN_1408ce680</c>,
     /// docs/game/ai-tasks.md), the nearest within the eater's sight (engine reading of its sensed list): 230 a dead body of a <c>carriable</c> race
     /// lying down, for an animal eater not a robot and not of its own race; 233 a dead or downed one not of an allied faction, not a robot and not of
-    /// the eater's race. Not carried, not caged, and no other job's. -1: none.
+    /// the eater's race. Not carried, not caged, and no other job's. -1: none. <paramref name="bodies"/>: the slots to test, ascending
+    /// (every slot <see cref="LooseBody"/> passes); null: every slot. The nearer wins, and the higher slot of two as near.
     /// </summary>
-    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead)
+    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead, List<int>? bodies = null)
     {
         var table = world.Characters;
-        var next = table.Next;
-        var at = next[slot].Position;
+        var at = table.Next[slot].Position;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), best = range * range;
         bool animal = cold.Fighter is { IsAnimal: true } || cold.Appearance?.Animal is not null;
         int found = -1;
-        for (int s = 0; s < table.HighWater; s++)
+        int count = bodies?.Count ?? table.HighWater;
+        for (int k = 0; k < count; k++)
         {
-            if (s == slot || !next[s].Alive || table.Cold(s) is not { Medical: { } m, Race: { } race } body || !body.CarriedBy.IsNone
-                    || body.InSomething != HeldState.None)
-                continue;
-
-            float d2 = Vector3.DistanceSquared(at, next[s].Position);
-            if (d2 > best) continue;
-            if (dead)
-            {
-                if (!m.Dead || !race.Carriable || animal && (race.IsRobot || race.StringId == cold.Race?.StringId))
-                    continue;
-            }
-            else if (!m.Incapacitated || race.IsRobot || race.StringId == cold.Race?.StringId || Allied(cold.Faction, body.Faction))
-                continue;
-            if (IsJobCaptive(table.IdOf(s))) continue;
-            (found, best) = (s, d2);
+            int s = bodies?[k] ?? k;
+            if (s != slot && IsMeal(world, s, at, cold, dead, animal, ref best)) found = s;
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Whether the body at <paramref name="s"/> could be anyone's meal: alive in the table with a medical state and a race, dead or down, not
+    /// carried and held in nothing (the tests of <see cref="BodyToEat"/> that do not depend on the eater).
+    /// </summary>
+    internal static bool LooseBody(CharacterTable table, int s) =>
+        table.Next[s].Alive
+        && table.Cold(s) is { Medical.Incapacitated: true, Race: not null, CarriedBy.IsNone: true, InSomething: HeldState.None };
+
+    /// <summary>
+    /// Whether the body at <paramref name="s"/> is the eater's meal within <paramref name="best"/> (a squared distance from
+    /// <paramref name="at"/>), which then becomes its distance (<see cref="BodyToEat"/>).
+    /// </summary>
+    bool IsMeal(World world, int s, Vector3 at, CharacterCold cold, bool dead, bool animal, ref float best)
+    {
+        var table = world.Characters;
+        if (!LooseBody(table, s)) return false;
+
+        float d2 = Vector3.DistanceSquared(at, table.Next[s].Position);
+        if (d2 > best) return false;
+
+        var body = table.Cold(s)!;
+        var (m, race) = (body.Medical!, body.Race!);
+        if (dead)
+        {
+            if (!m.Dead || !race.Carriable || animal && (race.IsRobot || race.StringId == cold.Race?.StringId)) return false;
+        }
+        else if (race.IsRobot || race.StringId == cold.Race?.StringId || Allied(cold.Faction, body.Faction))
+            return false;
+
+        if (IsJobCaptive(table.IdOf(s))) return false;
+
+        best = d2;
+        return true;
     }
 
     /// <summary>
