@@ -43,7 +43,7 @@ sealed class HubQueries(HubReplies replies, HubHost host)
     {
         var population = world.SystemOf<PopulationSystem>();
         Func<int, string?> name = faction => FactionName(world, population?.Data, faction);
-        var contracts = world.ActiveContracts(name);
+        var contracts = world.ActiveContracts(name, seat.Faction);
         var events = population?.UpcomingEvents(world, name, seat.Faction.Index) ?? [];
         QueryAnswers.WriteFactionInfo(_writer, contracts, events);
     }

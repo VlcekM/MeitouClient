@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Population;
 
@@ -78,16 +79,25 @@ public sealed class MapSquads
     /// <summary>
     /// Whether the running contract involves the player (<c>FUN_140285ac0</c>, <b>Verified</b>: its mission employer, mission town or mission
     /// target is of a player faction): a player character hired it or is its target, or its mission town is a player town.
+    /// Pass a faction to restrict all three checks to it.
     /// </summary>
-    internal static bool InvolvesPlayer(World world, Ai.Blackboard board) =>
-        IsPlayer(world, board.MissionEmployer) || IsPlayer(world, board.MissionTarget)
-        || world.Buildings.FindTown(board.ContractTown.PlayerTown) is not null;
+    internal static bool InvolvesPlayer(World world, Ai.Blackboard board, PlayerFaction? faction = null)
+    {
+        if (IsPlayer(world, board.MissionEmployer, faction) || IsPlayer(world, board.MissionTarget, faction)) return true;
+
+        return world.Buildings.FindTown(board.ContractTown.PlayerTown) is { } town && (faction is null || town.Owner == faction.Index);
+    }
 
     /// <summary>
     /// Whether <paramref name="id"/> is a living character of the player's.
     /// </summary>
-    static bool IsPlayer(World world, CharacterId id) =>
-        world.Characters.IsAlive(id) && world.Characters.Cold(id.Slot) is { IsPlayer: true };
+    static bool IsPlayer(World world, CharacterId id, PlayerFaction? faction)
+    {
+        if (!world.Characters.IsAlive(id)) return false;
+
+        var character = world.Characters.Cold(id.Slot);
+        return faction?.Includes(character) ?? character is { IsPlayer: true };
+    }
 
     /// <summary>
     /// Where the squad's leader stands, else its first living member; null when none lives.

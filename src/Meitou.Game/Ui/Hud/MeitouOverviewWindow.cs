@@ -9,7 +9,7 @@ using Meitou.Modding;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Native Meitou UI floating Overview window (<c>1160 × 704</c> logical units, wider than the original 866px layout for readable Map, Faction,
+/// Native Meitou UI floating Overview window (<c>1160 × 854</c> logical units, wider than the original 866px layout for readable Map, Faction,
 /// node-based Research Tech Tree, Crafting, Squads, Dialogue, and AI views, and Clan in a session of several players). Features a draggable
 /// worn-parchment header, forged tab buttons synced to <c>FaithfulScreens</c>'s <c>TabsMain</c>, and smooth fade-and-glide open/close
 /// transitions on both Vulkan and Metal.
@@ -34,14 +34,14 @@ internal sealed class MeitouOverviewWindow
     const float HeadGap = 6f;
 
     /// <summary>
-    /// Logical rust body plate height.
+    /// Height used to position the header so the extra space extends downwards.
     /// </summary>
-    const float BodyHeight = 660f;
+    const float AnchorHeight = HeadHeight + HeadGap + 660f;
 
     /// <summary>
     /// Total logical window height.
     /// </summary>
-    const float LogicalHeight = HeadHeight + HeadGap + BodyHeight;
+    const float LogicalHeight = AnchorHeight + 150f;
 
     /// <summary>
     /// Opening and closing animation durations (seconds) and vertical glide distance in logical pixels.
@@ -223,7 +223,7 @@ internal sealed class MeitouOverviewWindow
         float margin = 8f * s;
 
         float defaultX = (viewportW - w) * 0.5f;
-        float defaultY = MathF.Max(margin, (viewportH - h - 220f * s) * 0.45f);
+        float defaultY = MathF.Max(margin, (viewportH - (AnchorHeight + 220f) * s) * 0.45f);
         float maxX = MathF.Max(margin, viewportW - w - margin);
         float maxY = MathF.Max(margin, viewportH - headH - margin);
 
