@@ -23,9 +23,9 @@ internal sealed record MeshEdits(ArmourClipFix.Spec? Fit, MeshBulge[]? Bulges)
     /// <summary>
     /// The look's bulges in bind space, offset from each bone's bind position along the model axes, or the bone's own with
     /// <see cref="LookBulge.AlongBone"/>. A bulge without a bone, whose bone the rig lacks, or that can move nothing (a zero push, a value out of
-    /// range) is skipped, so it never makes a mesh of its own. Null when none is left.
+    /// range) is skipped. Null when none is left.
     /// </summary>
-    static MeshBulge[]? Place(IReadOnlyList<LookBulge> bulges, SkeletonRig rig)
+    internal static MeshBulge[]? Place(IReadOnlyList<LookBulge> bulges, SkeletonRig rig)
     {
         var placed = new List<MeshBulge>(bulges.Count);
         foreach (var b in bulges)

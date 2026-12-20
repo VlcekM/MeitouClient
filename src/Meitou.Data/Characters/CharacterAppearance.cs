@@ -471,7 +471,7 @@ public sealed class CharacterAppearance
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
 
     /// <summary>
-    /// The combined radial edits code mods apply to this look (<see cref="WithBulges"/>); none for every look the game builds.
+    /// The combined radial edits code mods apply to this look (<see cref="LookExtras.Bulges"/> and <see cref="WithBulges"/>); empty when none.
     /// </summary>
     public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
 
@@ -727,7 +727,7 @@ public sealed class CharacterAppearance
 
     /// <summary>
     /// The code mods' extras for a person's look (docs/modding.md "Look extras"): their pose weights set over the body's (0 takes one off), their
-    /// tints and their body in place of the race's.
+    /// tints, their body in place of the race's and their radial bulges.
     /// </summary>
     static void AddExtras(CharacterAppearance result, AppearanceFile body, GameRecord race, bool female)
     {
@@ -741,6 +741,7 @@ public sealed class CharacterAppearance
         }
 
         result.Tints = extras.Tints;
+        if (extras.Bulges.Count > 0) result.Bulges = extras.Bulges.AsReadOnly();
 
         if (extras.Body is { } swapped) result.UseBody(swapped);
     }
@@ -1385,6 +1386,7 @@ public sealed class CharacterAppearance
         var options = new CharacterOptions { Loadout = Loadout, Shaved = Shaved, Faction = Faction?.StringId, HideHat = true };
         var bare = Build(db, installRoot, Character.StringId, options);
         bare.Shape = Shape;
+        if (Bulges.Count > 0) bare.Bulges = Bulges;
         return bare;
     }
 

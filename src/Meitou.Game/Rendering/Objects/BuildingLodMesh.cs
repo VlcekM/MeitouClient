@@ -131,6 +131,16 @@ sealed class GpuObjectPart
     public int Stride = GpuVertex.ObjectSize;
 
     /// <summary>
+    /// Unique vertices stored in <see cref="Vertices"/> (excluding the trailing slack vertex); populated for character parts.
+    /// </summary>
+    public int VertexCount;
+
+    /// <summary>
+    /// Bind-space axis-aligned bounds of this submesh's vertices; used to skip unaffected parts during GPU bulge baking.
+    /// </summary>
+    public Vector3 BindMin, BindMax;
+
+    /// <summary>
     /// The vertex attributes by location (<see cref="GpuVertex"/>; empty for a part without vertices).
     /// </summary>
     public LegacyProgram.Attribute?[] Attributes = [];

@@ -47,6 +47,8 @@ internal sealed unsafe partial class CharacterRenderer
             if (target.Poses.Deltas(weights, target.CutHorns) is { } deltas)
                 to.MorphBase = _content.Morphs.Scratch(deltas);
         }
+        to.ActiveBulges = CharacterBulgeArena.BlendBulges(from.PlacedBulges, to.PlacedBulges, t);
+        if (to.ActiveBulges is null) ClearBulgeBases(to);
         to.Blending = true;
     }
 
@@ -65,7 +67,17 @@ internal sealed unsafe partial class CharacterRenderer
             (m.SkinTone, m.HairColour, m.RecordEpoch) = (rest.Colours[i].Skin, rest.Colours[i].Hair, 0);
         }
         asset.MorphBase = rest.MorphBase;
+        asset.ActiveBulges = asset.PlacedBulges;
+        if (asset.ActiveBulges is null) ClearBulgeBases(asset);
         asset.Blending = false;
+    }
+
+    /// <summary>
+    /// Clears cached per-part GPU bulge bases when a look returns to an unbulged state.
+    /// </summary>
+    static void ClearBulgeBases(CharacterAsset asset)
+    {
+        for (int i = 0; i < asset.Parts.Count; i++) asset.Parts[i].BulgeBases = null;
     }
 
     /// <summary>

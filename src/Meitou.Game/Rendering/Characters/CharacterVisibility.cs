@@ -91,7 +91,7 @@ sealed unsafe class CharacterVisibility : IDisposable
         _gpu = gpu;
         _colourFrame = colourFrame;
         _feedback = feedback is { Enabled: true } ? feedback : null;
-        _frame = new NativeFrame(gpu, extraStorage: 6);
+        _frame = new NativeFrame(gpu, extraStorage: 7);
         LightingMode lighting = LeanLighting.ModeFor(usesWetWorld: false);
         _resolves[lighting] = MakeResolve(lighting);
         _host = new SceneHost(gpu);
@@ -211,9 +211,9 @@ sealed unsafe class CharacterVisibility : IDisposable
     ViewConstants _view;
 
     /// <summary>
-    /// The resolve's storage buffers: the colour pass's four, the instance rows and the rows' meshes.
+    /// The resolve's storage buffers: the colour pass's five, the instance rows and the rows' meshes.
     /// </summary>
-    readonly GpuBufferBinding[] _storage = new GpuBufferBinding[6];
+    readonly GpuBufferBinding[] _storage = new GpuBufferBinding[7];
 
     /// <summary>
     /// The resolve's push block.
@@ -236,8 +236,8 @@ sealed unsafe class CharacterVisibility : IDisposable
         foreach (var b in batches) count = Math.Max(count, b.Offset + b.Count);
 
         colour.CopyTo(_storage);
-        _storage[4] = new GpuBufferBinding(rows.Handle, rows.Offset, (ulong)Math.Max(count, 1) * CharInstance.Size);
-        _storage[5] = Meshes(batches, count);
+        _storage[5] = new GpuBufferBinding(rows.Handle, rows.Offset, (ulong)Math.Max(count, 1) * CharInstance.Size);
+        _storage[6] = Meshes(batches, count);
         _view = view;
         _push = new ResolvePush { Colour = push, Ids = _idIndex };
         _pending = count > 0;

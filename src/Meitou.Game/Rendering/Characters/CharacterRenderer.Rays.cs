@@ -98,6 +98,11 @@ internal sealed partial class CharacterRenderer
     internal GpuBufferBinding RayMorphs => _content.Morphs.Binding(Gpu.Frame);
 
     /// <summary>
+    /// The GPU-baked bulge deltas (the colour pass's binding 10; falls back to <see cref="RayMorphs"/> when unused).
+    /// </summary>
+    internal GpuBufferBinding RayBulgeDeltas => _content.Bulges.Binding(Gpu.Frame, _content.Morphs.Binding(Gpu.Frame));
+
+    /// <summary>
     /// The characters this update placed within <paramref name="range"/> of <paramref name="eye"/> whose shadow can be in view
     /// (<see cref="Live.OffScreen"/>), nearest first, at most <paramref name="max"/>, with their shown parts at the levels the colour pass draws.
     /// The list's entries are reused. Render thread, after <see cref="Update"/>.
@@ -178,12 +183,14 @@ internal sealed partial class CharacterRenderer
         // really does.
         int level = !GeneratedLod ? FileLevel(part, f.FileLod) : GeneratedLevel(part, f.Lod * LodBias * LensLod, depth: false);
         uint flags = HiddenFlags(part, l.Asset);
-        uint morphs = part.Morphed ? l.Asset.MorphBase : 0;
         var groups = part.Mesh.Parts;
         for (int g = 0; g < groups.Count; g++)
         {
             if (GroupLevel(groups[g], level) is int lv && groups[g].Count[lv] >= 3)
+            {
+                uint morphs = MorphBaseOf(l.Asset, part, g);
                 c.Parts.Add(new RayPart(groups[g], lv, model, flags, morphs, map, cut, channel, diffuse, head, tint));
+            }
         }
     }
 

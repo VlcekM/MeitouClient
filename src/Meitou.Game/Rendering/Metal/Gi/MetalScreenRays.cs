@@ -83,13 +83,15 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     void Gather(MetalCommandList cmd, MetalTracedCharacters people, (MTLBuffer Buffer, ulong Offset) constants, nint[] resident, bool screenContact)
     {
         var e = Scene(cmd, _gather, constants);
-        var (bones, morphs) = people.Palettes;
+        var (bones, morphs, bulgeDeltas) = people.Palettes;
         var (bonesBuffer, bonesOffset) = ctx.Buffer(bones);
         var (morphsBuffer, morphsOffset) = ctx.Buffer(morphs);
+        var (bulgesBuffer, bulgesOffset) = ctx.Buffer(bulgeDeltas);
         e.SetBuffer(bonesBuffer, bonesOffset, 19);
         e.SetBuffer(morphsBuffer, morphsOffset, 20);
         var jobs = UploadSpan(people.GatherJobs);
         e.SetBuffer(jobs.Buffer, jobs.Offset, 21);
+        e.SetBuffer(bulgesBuffer, bulgesOffset, 22);
 
         float fill = CharacterLightShaders.FillFor(probes.InteriorEnabled, probes.InteriorGain);
         var push = new CharacterLightShaders.GatherPush

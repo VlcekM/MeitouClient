@@ -542,6 +542,7 @@ static class CharacterLightShaders
         layout(set = 0, binding = 20, std430) readonly buffer Morphs { vec4 deltas[]; };
         struct Job { mat4 model; vec4 anchor; uvec2 vertices; uvec2 list; uvec2 count; uvec2 light; uvec2 members; uint bound; uint boneBase; uint morphBase; uint flags; uint first; float blend; };
         layout(set = 0, binding = 21, std430) readonly buffer Jobs { Job jobs[]; };
+        layout(set = 0, binding = 22, std430) readonly buffer BulgeDeltas { uvec4 bulgeDeltas[]; };
         layout(push_constant) uniform Push { uint jobCount; uint total; float fill; uint contact; } pc;
         layout(buffer_reference, scalar, buffer_reference_align = 4) buffer SurfelLight { uvec2 v; };
         {{TracedCharacters.SkinVertex}}
@@ -629,7 +630,7 @@ static class CharacterLightShaders
             bool hidden;
             mat3 turn;
             vec3 at = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, vertex, uv, hidden, turn);
-            vec3 normal = turn * sourceNormal(job.vertices, vertex);
+            vec3 normal = turn * sourceNormal(job.vertices, job.morphBase, vertex);
             if (hidden || !(dot(normal, normal) > 1e-12))
             {
                 if (gl_LocalInvocationID.x == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = uvec2(0u);
@@ -650,7 +651,7 @@ static class CharacterLightShaders
                 bool memberHidden;
                 mat3 memberTurn;
                 vec3 memberAt = job.anchor.xyz + skinVertex(job.vertices, model, job.boneBase, job.morphBase, job.flags, from, uv, memberHidden, memberTurn);
-                vec3 memberNormal = memberTurn * sourceNormal(job.vertices, from);
+                vec3 memberNormal = memberTurn * sourceNormal(job.vertices, job.morphBase, from);
                 if (!memberHidden && dot(memberNormal, memberNormal) > 1e-12)
                 {
                     at = memberAt;

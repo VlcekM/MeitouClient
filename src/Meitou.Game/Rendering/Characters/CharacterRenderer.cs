@@ -1154,7 +1154,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     {
         Gpu = gpu;
         _feedback = feedback is { Enabled: true } ? feedback : null;
-        _nativeFrame = new NativeFrame(gpu, extraStorage: 4);
+        _nativeFrame = new NativeFrame(gpu, extraStorage: 5);
         var colourFragment = CharacterShaders.Fragment(gpu.Shaders.DiscardNeedsLateDepth, worldOnly: true);
         _colourProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.Vertex(),
             Gi.GiResolveShaders.WithAlbedo(colourFragment, inShader: true), "characters", CharacterShaders.InstanceLocation);
@@ -1366,8 +1366,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         ApplyStageDye();
         StageClock.Part(StageClock.PartPose);
 
-        // 3. The materials of the parts in range.
+        // 3. The materials of the parts in range, then any new or gliding GPU bulge deltas.
         WriteMaterials(eye);
+        BakeBulges();
         StageClock.Part(StageClock.PartMaterials);
 
         LastUpdateMs = watch.Elapsed.TotalMilliseconds;
@@ -1375,6 +1376,23 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _updateCpu.Add(LastUpdateMs);
         _poseCpu.Add(LastPoseMs);
         _gatherCpu.Add(gatherMs);
+    }
+
+    /// <summary>
+    /// Scratch buffer of live assets passed to <see cref="CharacterBulgeArena.BakeFrame"/>, reused across frames.
+    /// </summary>
+    CharacterAsset[] _bulgeAssets = [];
+
+    /// <summary>
+    /// Runs the GPU bulge delta bake for any live character whose look carries bulges (zero GPU work when none do).
+    /// </summary>
+    void BakeBulges()
+    {
+        if (_liveCount == 0 && _content.Bulges.Entries == 0) return;
+
+        if (_bulgeAssets.Length < _liveCount) _bulgeAssets = new CharacterAsset[Math.Max(_liveCount, 64)];
+        for (int i = 0; i < _liveCount; i++) _bulgeAssets[i] = _live[i].Asset;
+        _content.Bulges.BakeFrame(_bulgeAssets.AsSpan(0, _liveCount), _content.Morphs.Binding(Gpu.Frame), _updateStamp);
     }
 
     /// <summary>

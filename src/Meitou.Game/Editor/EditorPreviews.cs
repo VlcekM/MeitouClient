@@ -89,7 +89,11 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
             return null;
 
         bool clothes = panel.Editor.Clothes;
-        if (draft.Version == 0 && clothes)
+        // An in-play editor (Plastic Surgeon) shows the editable base shape from draft.Record (LookExtras.Bulges without live simulation
+        // ModLookBulges layers) consistently from opening onward, so touching a slider never pops dynamic layers off mid-edit. Without bulges
+        // the live look is kept as is.
+        bool surgeonBase = panel.Editor.Kind != EditKind.Creation && own.Bulges.Count > 0;
+        if (draft.Version == 0 && clothes && !surgeonBase)
         {
             _previews.Remove(id);
             return null;

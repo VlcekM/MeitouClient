@@ -105,9 +105,10 @@ internal sealed class CharacterBulges
     }
 
     /// <summary>
-    /// <paramref name="look"/> with every drawn layer's bulges, each push times its layer's strength, the layers in order and each layer's own in
-    /// its order. A layer of a mod that has faulted (<paramref name="faults"/>, the world's; null: none) and a bulge that pushes nothing are left
-    /// out, and with none left the look itself is drawn. Made again only when the look, a layer or the fault count changed.
+    /// <paramref name="look"/> with its own bulges (<see cref="LookExtras.Bulges"/>) followed by every drawn simulation layer's bulges, each push
+    /// times its layer's strength, the layers in order and each layer's own in its order. A layer of a mod that has faulted
+    /// (<paramref name="faults"/>, the world's; null: none) and a bulge that pushes nothing are left out, and with no layer bulges left the look
+    /// itself is drawn. Made again only when the look, a layer or the fault count changed.
     /// </summary>
     public CharacterAppearance Draw(CharacterAppearance look, ModSystemFaults? faults, bool own = false)
     {
@@ -115,18 +116,19 @@ internal sealed class CharacterBulges
         ref var slot = ref (own ? ref _cachedOwn : ref _cached);
         if (slot is { } made && ReferenceEquals(made.From, look) && made.Faults == count) return made.Drawn;
 
-        var bulges = Combined(faults);
-        var drawn = bulges.Count == 0 ? look : look.WithBulges(bulges);
+        var bulges = Combined(look.Bulges, faults);
+        var drawn = bulges is null ? look : look.WithBulges(bulges);
         slot = (look, count, drawn);
         return drawn;
     }
 
     /// <summary>
-    /// The drawn layers' bulges in order, each push scaled by its layer's strength; those left pushing nothing are dropped.
+    /// <paramref name="baseBulges"/> followed by the drawn simulation layers' bulges in order, each push scaled by its layer's strength; those left
+    /// pushing nothing are dropped. Null when no simulation layer contributes a bulge (so <paramref name="baseBulges"/> stays on the look as is).
     /// </summary>
-    IReadOnlyList<LookBulge> Combined(ModSystemFaults? faults)
+    IReadOnlyList<LookBulge>? Combined(IReadOnlyList<LookBulge> baseBulges, ModSystemFaults? faults)
     {
-        var list = new List<LookBulge>();
+        List<LookBulge>? list = null;
         foreach (var (layer, entry) in _layers)
         {
             if (entry.Strength == 0 || Dropped(ModLookBulges.ModAt(layer), faults)) continue;
@@ -134,11 +136,19 @@ internal sealed class CharacterBulges
             foreach (var bulge in entry.Bulges)
             {
                 float push = bulge.Push * entry.Strength;
-                if (push != 0) list.Add(entry.Strength == 1 ? bulge : bulge with { Push = push });
+                if (push == 0) continue;
+
+                if (list is null)
+                {
+                    list = new List<LookBulge>(baseBulges.Count + entry.Bulges.Count);
+                    for (int i = 0; i < baseBulges.Count; i++) list.Add(baseBulges[i]);
+                }
+
+                list.Add(entry.Strength == 1 ? bulge : bulge with { Push = push });
             }
         }
 
-        return list.AsReadOnly();
+        return list?.AsReadOnly();
     }
 
     /// <summary>
