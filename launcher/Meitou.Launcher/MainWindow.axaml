@@ -8,6 +8,7 @@
         WindowStartupLocation="CenterScreen" Width="1400" Height="936" MinWidth="800" MinHeight="540">
   <!-- No system frame: a floating Meitou rust plate with sculpted title and footer bands; the margin holds its drop shadow and resize grips. -->
   <Panel>
+    <LayoutTransformControl x:Name="LauncherContent">
     <Border x:Name="Plate" Classes="plate" Margin="8" Padding="0">
       <Border x:Name="PlateTintBorder" Background="{DynamicResource PlateSurface}" CornerRadius="7" ClipToBounds="True">
         <Border Background="{StaticResource PlateTintOverlay}">
@@ -681,6 +682,17 @@
                             <Button Grid.Column="1" x:Name="LauncherUpdateButton" Classes="update" Click="LauncherUpdate_Click" IsVisible="False" />
                           </Grid>
                         </Border>
+                        <Border Classes="row">
+                          <DockPanel>
+                            <TextBlock Classes="name" Text="Interface scale" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                              <Button Click="Scale_Click" Tag="-5" Content="−" />
+                              <TextBlock x:Name="ScaleValue" VerticalAlignment="Center" />
+                              <Button Click="Scale_Click" Tag="5" Content="+" />
+                              <Button Click="Scale_Click" Tag="0" Content="Reset" ToolTip.Tip="Ctrl+0" />
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
                         <Border Classes="row last">
                           <Grid ColumnDefinitions="*,Auto">
                             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
@@ -701,6 +713,8 @@
         </Border>
       </Border>
     </Border>
+
+    </LayoutTransformControl>
 
     <!-- First start and modal questions over the dimmed plate, below the title bar so the window can still be moved and closed -->
     <Border x:Name="SetupHost" Margin="8,54,8,8" CornerRadius="0,0,8,8" Background="#BF080605" IsVisible="False" />

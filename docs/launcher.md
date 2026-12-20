@@ -63,6 +63,8 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
 - Building it locally needs the platform's native toolchain: the MSVC C++ build tools on Windows (with `vswhere.exe` on `PATH`),
   `clang` and `zlib1g-dev` on Linux, Xcode on macOS.
 
+Settings → Interface scale adjusts the launcher from 75% to 150% of the desktop scale in 5% steps. Ctrl+0 resets it to 100%.
+
 ## Self-update (Velopack)
 
 - `launcher-release.yml` packs the launcher with `vpk pack` (Velopack, MIT; `vpk` version = the `Velopack` package version) on each

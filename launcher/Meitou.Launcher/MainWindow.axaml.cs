@@ -234,6 +234,8 @@ public sealed partial class MainWindow : Window
         AutoUpdateBox.IsEnabled = _updater.IsInstalled;
 
         HideDisabledMods.IsChecked = config.HideDisabledMods;
+        SetLauncherScale(config.LauncherScale);
+        AddHandler(KeyDownEvent, ResetScale, RoutingStrategies.Tunnel);
     }
 
     /// <summary>
@@ -2972,6 +2974,40 @@ public sealed partial class MainWindow : Window
     {
         _config.LaunchAsSteamKenshi = SteamBox.IsChecked == true;
         _config.Save();
+    }
+
+    /// <summary>
+    /// Applies a launcher-only multiplier on top of the desktop DPI.
+    /// </summary>
+    void SetLauncherScale(int percent)
+    {
+        _config.LauncherScale = Math.Clamp(percent, 75, 150);
+        double factor = _config.LauncherScale / 100d;
+        LauncherContent.LayoutTransform = new Avalonia.Media.ScaleTransform(factor, factor);
+        ScaleValue.Text = _config.LauncherScale + "%";
+    }
+
+    /// <summary>
+    /// Adjusts the live preview and remembers it across launches.
+    /// </summary>
+    void Scale_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { Tag: string tag } || !int.TryParse(tag, out int step)) return;
+
+        SetLauncherScale(step == 0 ? 100 : _config.LauncherScale + step);
+        _config.Save();
+    }
+
+    /// <summary>
+    /// Restores the default even when the Settings page no longer fits.
+    /// </summary>
+    void ResetScale(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.D0 or Key.NumPad0) || e.KeyModifiers != KeyModifiers.Control) return;
+
+        SetLauncherScale(100);
+        _config.Save();
+        e.Handled = true;
     }
 
     /// <summary>
