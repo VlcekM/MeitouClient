@@ -11625,3 +11625,6 @@ msgstr "Hors de portée de la caméra."
 
 msgid "NPCs"
 msgstr "PNJ"
+
+msgid "Hide disabled mods"
+msgstr "Masquer les mods désactivés"

@@ -11625,3 +11625,6 @@ msgstr "Fuori dalla portata della telecamera."
 
 msgid "NPCs"
 msgstr "PNG"
+
+msgid "Hide disabled mods"
+msgstr "Nascondi mod disattivate"

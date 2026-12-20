@@ -232,6 +232,8 @@ public sealed partial class MainWindow : Window
         NightlyBox.IsChecked = config.IncludePrereleases;
         AutoUpdateBox.IsChecked = config.AutoUpdateLauncher;
         AutoUpdateBox.IsEnabled = _updater.IsInstalled;
+
+        HideDisabledMods.IsChecked = config.HideDisabledMods;
     }
 
     /// <summary>
@@ -1206,7 +1208,10 @@ public sealed partial class MainWindow : Window
         {
             row.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(ModRow.Enabled)) ModListChanged();
+                if (e.PropertyName != nameof(ModRow.Enabled)) return;
+                if (_config.HideDisabledMods && !_checksSuspended) ApplyModFilters();
+
+                ModListChanged();
             };
         }
 
@@ -1333,7 +1338,12 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// Updates visibility when the compatibility filter changes.
     /// </summary>
-    void ModFilter_Click(object? sender, RoutedEventArgs e) => ApplyModFilters();
+    void ModFilter_Click(object? sender, RoutedEventArgs e)
+    {
+        _config.HideDisabledMods = HideDisabledMods.IsChecked == true;
+        _config.Save();
+        ApplyModFilters();
+    }
 
     /// <summary>
     /// Shows only rows passing the search and compatibility filters, with an empty message when no rows pass.
@@ -1344,7 +1354,7 @@ public sealed partial class MainWindow : Window
         bool hidePlugins = HideIncompatiblePlugins?.IsChecked == true;
 
         foreach (var row in _mods)
-            row.IsShown = (!hidePlugins || !row.HasIncompatiblePlugin) && row.Matches(search);
+            row.IsShown = (!_config.HideDisabledMods || row.Enabled) && (!hidePlugins || !row.HasIncompatiblePlugin) && row.Matches(search);
 
         if (ModListBox?.SelectedItems is { } selected)
         {
@@ -2295,6 +2305,7 @@ public sealed partial class MainWindow : Window
             _checksSuspended = false;
         }
         ShowModSort();
+        ApplyModFilters();
         ShowDependencyProblems();
         ShowPortPairs();
         SaveMods();

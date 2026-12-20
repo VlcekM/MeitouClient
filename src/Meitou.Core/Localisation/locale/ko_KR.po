@@ -11621,3 +11621,6 @@ msgstr "카메라 범위 밖입니다."
 
 msgid "NPCs"
 msgstr "NPC"
+
+msgid "Hide disabled mods"
+msgstr "비활성화된 모드 숨기기"

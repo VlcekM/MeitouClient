@@ -321,10 +321,15 @@
 
                     <!-- Row 2: presets left; RE_Kenshi filter right -->
                     <DockPanel>
-                      <CheckBox x:Name="HideIncompatiblePlugins" DockPanel.Dock="Right" Click="ModFilter_Click"
+                      <StackPanel DockPanel.Dock="Right">
+                      <CheckBox x:Name="HideDisabledMods" Click="ModFilter_Click" Margin="10,0,0,0">
+                        <TextBlock Text="Hide disabled mods" FontSize="13" FontWeight="Medium" />
+                      </CheckBox>
+                      <CheckBox x:Name="HideIncompatiblePlugins" Click="ModFilter_Click"
                                 VerticalAlignment="Center" Margin="10,0,0,0">
                         <TextBlock Text="Hide incompatible RE_Kenshi plugins" FontSize="13" FontWeight="Medium" />
                       </CheckBox>
+                      </StackPanel>
 
                       <WrapPanel ItemSpacing="6" LineSpacing="6">
                         <ComboBox x:Name="PresetBox" MinWidth="135" MaxWidth="170" PlaceholderText="Presets"

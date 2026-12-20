@@ -11629,3 +11629,6 @@ msgstr "Вне зоны досягаемости камеры."
 
 msgid "NPCs"
 msgstr "НИП"
+
+msgid "Hide disabled mods"
+msgstr "Скрыть отключённые моды"

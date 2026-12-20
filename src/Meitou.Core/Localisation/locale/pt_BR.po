@@ -12041,3 +12041,6 @@ msgstr "Fora do alcance da câmera."
 
 msgid "NPCs"
 msgstr "NPCs"
+
+msgid "Hide disabled mods"
+msgstr "Ocultar mods desativados"

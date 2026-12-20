@@ -11625,3 +11625,6 @@ msgstr "Außerhalb der Kamerareichweite."
 
 msgid "NPCs"
 msgstr "NSCs"
+
+msgid "Hide disabled mods"
+msgstr "Deaktivierte Mods ausblenden"

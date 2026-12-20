@@ -11621,3 +11621,6 @@ msgstr "カメラの到達範囲外です。"
 
 msgid "NPCs"
 msgstr "NPC"
+
+msgid "Hide disabled mods"
+msgstr "無効なMODを隠す"

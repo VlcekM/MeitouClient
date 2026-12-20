@@ -12434,3 +12434,6 @@ msgstr "超出镜头范围。"
 
 msgid "NPCs"
 msgstr "NPC"
+
+msgid "Hide disabled mods"
+msgstr "隐藏已禁用的模组"
