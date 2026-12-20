@@ -1442,19 +1442,16 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void ConnectScreenActions()
     {
-        // The title opens unless a start, a save or a picture chose the world; --title-preview opens it for a still.
-        bool showTitle = _hud is not null && (host.GameOptions.TitlePreview || host.WorldOptions.Screenshot is null && start is null
-            && host.StartSave is null && !host.Sandbox.IsSandbox && !host.Duel.IsDuel && !host.GameOptions.NoPopulation);
-        if (_hud is not null)
+        if (_hud is null) return;
+
+        _hud.ScreenAction += e =>
         {
-            _hud.ScreenAction += e =>
-            {
-                var rest = host.Input.TakeScreenAction(e);
-                if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.Visible = true;
-                else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
-            };
-            if (showTitle) _hud.Frontend.ShowTitle();
-        }
+            var rest = host.Input.TakeScreenAction(e);
+            if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.Visible = true;
+            else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
+        };
+
+        if (host.OpensOnTitle(interactive: host.WorldOptions.Screenshot is null)) _hud.Frontend.ShowTitle();
     }
 
     /// <summary>

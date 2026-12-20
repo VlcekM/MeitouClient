@@ -800,7 +800,7 @@ sealed partial class GameHost(
     }
 
     /// <summary>
-    /// The start opens on the title (no start, save, sandbox or duel was asked for).
+    /// Both backends open the title for a preview or an interactive launch without a chosen world or server connection.
     /// </summary>
     internal bool OpensOnTitle(bool interactive)
     {
