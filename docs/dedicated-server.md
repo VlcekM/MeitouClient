@@ -12,7 +12,8 @@ and the world viewer.
 - **`/kenshi`**: the Kenshi install, mounted read-only (`KENSHI_PATH`). Its `data/mods.cfg` is the server's load order; clients need the same mods ([mod parity](replication.md#mod-parity)).
 - **`/data`**: a volume (`MEITOU_DATA_DIR`, the working directory): saves (`save/`), settings, the terrain, foliage and navmesh caches, and the logs in `logs/`
   (`log.txt`, `log_actions.txt`, `log_dialogue.txt`, linked there from next to the executable). The server runs as `ubuntu` (uid 1000): a host folder mounted
-  on `/data` must be writable by that uid. The log also goes to standard output (`docker logs`).
+  on `/data` must be writable by that uid. Each log is cut to its last 160 MiB past 200 MiB (a player's past 10 MiB; `MEITOU_LOG_CAP_MB` sets
+  another cap). The log also goes to standard output (`docker logs`).
 - **Port**: `27015/udp` inside the container; publish it as any host port.
 - **Arguments** after the image name are added to the fixed ones, e.g. `--player-mode clans`, `--transport tcp` (then publish `27015/tcp`), `--nav-prebake`,
   `--max-players 8`, `--pause-when-empty`.

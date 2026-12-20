@@ -51,11 +51,16 @@ static class ServerConfigFile
     /// </summary>
     public static string[] Prepend(string[] args)
     {
-        if (!args.Contains("--server") || args.Contains("--stop-with-host")) return args;
+        if (!IsDedicated(args)) return args;
         if (UserConfig.FindFile(FileName) is not { } file) return args;
 
         return [.. Read(file, args), .. args];
     }
+
+    /// <summary>
+    /// Whether <paramref name="args"/> start a dedicated server: <c>--server</c>, not a server the Host game window started (<c>--stop-with-host</c>).
+    /// </summary>
+    public static bool IsDedicated(string[] args) => args.Contains("--server") && !args.Contains("--stop-with-host");
 
     /// <summary>
     /// The launch options <paramref name="file"/> sets, in its order, but those <paramref name="given"/> on the command line.
