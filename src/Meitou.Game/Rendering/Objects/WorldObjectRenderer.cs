@@ -625,8 +625,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         var previous = _objects.PutRuntime(placement);
         if (previous is not null && previous.Zone != placement.Zone)
         {
-            if (previous.DestroyedOverride is not null) _streamer.Reload([previous.Zone]);
-            else _streamer.RemoveRuntime(placement.Key, previous.InstanceId, previous.Zone);
+            if (previous.DestroyedOverride is not null && _objects.IsFixed(previous.Zone, previous.Key))
+                _streamer.Reload([previous.Zone]);
+            else
+                _streamer.RemoveRuntime(placement.Key, previous.InstanceId, previous.Zone);
         }
 
         bool replace = previous is not null ? previous.Zone == placement.Zone : _objects.IsFixed(placement.Zone, placement.Key);
@@ -639,8 +641,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public void RemoveRuntime(string instanceId)
     {
         if (_objects.RemoveRuntime(instanceId) is not { } removed) return;
-        if (removed.DestroyedOverride is not null) _streamer.Reload([removed.Zone]);
-        else _streamer.RemoveRuntime(instanceId, removed.InstanceId, removed.Zone);
+        if (removed.DestroyedOverride is not null && _objects.IsFixed(removed.Zone, removed.Key))
+            _streamer.Reload([removed.Zone]);
+        else
+            _streamer.RemoveRuntime(instanceId, removed.InstanceId, removed.Zone);
     }
 
     /// <summary>

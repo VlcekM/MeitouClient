@@ -97,6 +97,7 @@ public static class SaveNavSeed
                 site.Position.Y)
             {
                 Key = site.Id,
+                DestroyedOverride = site.Destroyed ? (bool?)true : null,
                 Contained = contained,
                 OutsideWhenUncovered = contained,
                 ContainerId = site.Parent,

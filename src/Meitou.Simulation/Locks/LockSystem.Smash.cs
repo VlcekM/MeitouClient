@@ -15,10 +15,12 @@ namespace Meitou.Simulation.Locks;
 public sealed partial class LockSystem
 {
     /// <summary>
-    /// 270's wall scan (<c>FUN_1405a3f60</c>, <b>Verified</b>): the wall buildings (function BF_WALL, the non-gate sites that link together) sorted
-    /// by distance from the looker, the first whose gate code is <paramref name="code"/> (<c>FUN_1405b0eb0</c>); when <paramref name="town"/> is
-    /// positive only walls belonging to that player outpost match. A wall line's attached pieces are the line's own. Engine choice: a wall in
-    /// <paramref name="ignoreFor"/>'s unreachable-target ignore map is passed over. Null: none.
+    /// 270's wall scan (<c>FUN_1405a3f60</c>, <c>BuildingFinder_WallsToSmash</c> <c>FUN_1405b0da0</c>, <b>Verified</b>): the wall buildings
+    /// (function BF_WALL, non-gate sites that link together with <c>link type</c> 0 or 3; short pieces, connectors and wedges are rejected by
+    /// <c>FUN_140297fd0</c> and <c>FUN_140297fb0</c>) sorted by distance from the looker, the first whose gate code is <paramref name="code"/>
+    /// (<c>FUN_1405b0eb0</c>); when <paramref name="town"/> is positive only walls belonging to that player outpost match. A wall line's attached
+    /// pieces are the line's own. Engine choice: a wall in <paramref name="ignoreFor"/>'s unreachable-target ignore map or owned by an
+    /// offline-protected faction is passed over. Null: none.
     /// </summary>
     internal BuildSite? NearestWall(World world, Vector3 from, int code, int town = 0, CharacterCold? ignoreFor = null)
     {
@@ -28,8 +30,8 @@ public sealed partial class LockSystem
         float bestD = float.MaxValue;
         foreach (var site in world.Buildings.All)
         {
-            if (site.Destroyed || site.WallParent is not null || site.Progress <= 0
-                    || construction.Data(site.Record) is not { LinksTogether: true, IsWallGate: false })
+            if (site.Destroyed || site.WallParent is not null || site.Progress <= 0 || world.Offline.Frozen(site.Owner)
+                    || construction.Data(site.Record) is not { LinksTogether: true, IsWallGate: false, LinkType: 0 or 3 })
                 continue;
             if (town > 0 && TownLookup.PlayerTownOf(world, site)?.Number != town) continue;
             if (ignoreFor is not null && ignoreFor.IsIgnored(new IgnoreKey(site.Id, default), world.Tick)) continue;
@@ -85,8 +87,9 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         ref var n = ref table.Next[s];
-        if (LineOf(world, wallId) is not { Destroyed: false } line || world.Buildings.Find(wallId) is not { } wall
-                || c.Medical is { Incapacitated: true } || (!c.BashOrdered && !c.BashErrand && n.Task != (byte)CharacterTask.Attack))
+        if (LineOf(world, wallId) is not { Destroyed: false } line || world.Offline.Frozen(line.Owner)
+                || world.Buildings.Find(wallId) is not { } wall || c.Medical is { Incapacitated: true }
+                || (!c.BashOrdered && !c.BashErrand && n.Task != (byte)CharacterTask.Attack))
         {
             StopBashing(table, s, c);
             return;

@@ -405,6 +405,7 @@ sealed class BuildingSync(GameHost host)
         return new(WorldLayout.ZoneOf(site.Position.X, site.Position.Z), site.Id, site.Record, site.Position, site.Rotation, null, site.Position.Y)
         {
             Key = site.Id,
+            DestroyedOverride = site.Destroyed ? (bool?)true : null,
             Contained = contained,
             OutsideWhenUncovered = contained && !camp,
             ContainerId = site.Parent,

@@ -274,16 +274,20 @@ public sealed partial class CombatSystem
     internal static bool StrikeWall(World world, Construction.BuildSite wall, float f, int attacker)
     {
         var line = wall.WallParent is { } parent && world.Buildings.Find(parent) is { } p ? p : wall;
+        if (line.Destroyed || world.Offline.Frozen(line.Owner)) return line.Destroyed;
+
         line.Progress -= Math.Clamp(f * 0.5f, 10, 60) * 0.003f;
         if (line.Progress <= 0)
         {
             line.Progress = 0;
             line.Destroyed = true;
             world.EmitSound(SoundKind.WallBroken, attacker, line.Position);
+            world.Buildings.Changed();
+            return true;
         }
 
-        world.Buildings.Changed();
-        return line.Destroyed;
+        world.Buildings.Touch();
+        return false;
     }
 
     #endregion
