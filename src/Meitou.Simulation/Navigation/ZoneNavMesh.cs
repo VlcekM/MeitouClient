@@ -543,12 +543,19 @@ public sealed class ZoneNavMesh
                     if (x < ix.Min[p].X - maxDistance || x > ix.Max[p].X + maxDistance || z < ix.Min[p].Y - maxDistance
                             || z > ix.Max[p].Y + maxDistance)
                         continue;
+
                     float d = DistanceXz(p, x, z);
                     if (d > maxDistance) continue;
+
+                    // Height can only increase the score. A tie keeps the first polygon.
+                    float horizontal = d * 4;
+                    if (horizontal >= bestScore) continue;
+
                     float py = HeightAt(p, Math.Clamp(x, ix.Min[p].X, ix.Max[p].X), Math.Clamp(z, ix.Min[p].Y, ix.Max[p].Y));
                     if (Math.Abs(py - y) > heightSlack) continue;
+
                     // XZ distance first, then how far the surface is from the wanted height.
-                    float score = d * 4 + Math.Abs(py - y);
+                    float score = horizontal + Math.Abs(py - y);
                     if (score < bestScore)
                     {
                         bestScore = score;

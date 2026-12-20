@@ -365,7 +365,8 @@ public sealed partial class NavmeshWalkability : IWalkability
 
         // The edge's surface is the walker's as a layer's is (SurfaceNear): its plain snap could take a top beside the walker's floor (a stair's
         // parapet 18 above its steps, #1587) and lift it there. Past a floor's edge it is air.
-        if (!reachable && near && edges && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float beside)
+        // Off the mesh the loop already tested this exact edge, including the air and reach checks.
+        if (!offMesh && !reachable && near && edges && w.TryEdgeHeight(x, z, nearY, EdgeTolerance, out float beside)
             && !OverAir(w, x, z, beside, nearY))
         {
             float s = SurfaceNear(w, x, z, beside, nearY);

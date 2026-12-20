@@ -14,6 +14,7 @@ using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Towns;
+using TownArea = Meitou.Simulation.Locks.FixtureRegistry.TownArea;
 
 namespace Meitou.Simulation.Construction;
 
@@ -2505,6 +2506,22 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     readonly record struct MaterialSource(string? Site, int? Ground, string Record);
 
     /// <summary>
+    /// Material queries for one engineer pick share the builder's origin, town reach and current stock, including misses.
+    /// </summary>
+    sealed class MaterialSearch
+    {
+        /// <summary>
+        /// The first lookup registers the builder's towns and captures their reach.
+        /// </summary>
+        public TownArea? InTown;
+
+        /// <summary>
+        /// The first source found per record, or null when none has stock.
+        /// </summary>
+        public readonly Dictionary<string, MaterialSource?> Sources = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// The material finder (<b>Verified</b>, the 115 "Finding building mats" target finder <c>FUN_1405a2a60</c> -> <c>FUN_14059d000</c>;
     /// docs/game/buildings-production.md "Material delivery"): for each material still owed, in the site's order, the first that has a source wins: a
     /// loose item of it (<see cref="LooseSource.Nearest"/>), else the player storage holding it within <see cref="SourceRangeSquared"/> that
@@ -2516,13 +2533,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// builder already carries all the site owes of is passed over, and the ranges are measured from the site, so a chain of stops stays near it.
     /// </summary>
     MaterialSource? Source(World world, int slot, CharacterCold cold, BuildSite site, bool beyondCarried = false,
-        Dictionary<string, MaterialSource?>? sources = null)
+        MaterialSearch? search = null)
     {
         var at = beyondCarried ? site.Position : world.Characters.Next[slot].Position;
 
         // The buildings are those of the builder's town (FUN_1408cbea0); a world with no town data has no such limit.
         var data = world.SystemOf<PopulationSystem>()?.Data;
-        var inTown = data is not null ? world.Fixtures.TownCandidates(world, data, cold, at) : null;
+        TownArea inTown = search?.InTown ?? (data is null ? default : world.Fixtures.GatherArea(world, data, cold, at));
+        if (search is not null) search.InTown = inTown;
+
+        var sources = search?.Sources;
         foreach (var material in site.Materials)
         {
             if (material.Required <= material.Delivered) continue;
@@ -2544,7 +2564,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// The first source for one record at a fixed search origin, independent of which site needs it.
     /// </summary>
-    MaterialSource? FindMaterial(World world, PopulationData? data, CharacterCold cold, Vector3 at, string want, Func<Vector3, bool>? inTown)
+    MaterialSource? FindMaterial(World world, PopulationData? data, CharacterCold cold, Vector3 at, string want, in TownArea inTown)
     {
         if (LooseSource.Nearest(world, data, cold, at, want) is { } loose) return new MaterialSource(null, loose.Id, want);
 
@@ -2558,7 +2578,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// stack of <paramref name="want"/> that the storage filters let it take from (<see cref="Items.IStorageFilter"/>): the one of the highest take
     /// priority (<see cref="Items.IStoragePriority"/>, engine API), the nearest among equals (a tie keeps the first); null with none.
     /// </summary>
-    string? MaterialStore(World world, CharacterCold cold, Vector3 at, string want, Func<Vector3, bool>? inTown)
+    string? MaterialStore(World world, CharacterCold cold, Vector3 at, string want, in TownArea inTown)
     {
         string? store = null;
         float storeGap = float.MaxValue;
@@ -2583,7 +2603,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// The builder's faction's nearest complete machine within <see cref="SourceRangeSquared"/> of <paramref name="at"/> (and in its town) whose
     /// output holds <paramref name="want"/> (a tie keeps the first); null with none.
     /// </summary>
-    string? MaterialMachine(World world, CharacterCold cold, Vector3 at, string want, Func<Vector3, bool>? inTown)
+    string? MaterialMachine(World world, CharacterCold cold, Vector3 at, string want, in TownArea inTown)
     {
         string? machine = null;
         float machineGap = float.MaxValue;
@@ -2600,17 +2620,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The squared distance from <paramref name="at"/> to a complete building of the builder's faction, or one marked for public use
-    /// (<see cref="BuildSite.PublicUse"/>), within <see cref="SourceRangeSquared"/> and in its town (<paramref name="inTown"/>, null: no limit);
+    /// (<see cref="BuildSite.PublicUse"/>), within <see cref="SourceRangeSquared"/> and in its town (<paramref name="inTown"/>, default: no limit);
     /// null for any other.
     /// </summary>
-    static float? OwnSource(World world, CharacterCold cold, Production.Machine m, Vector3 at, Func<Vector3, bool>? inTown)
+    static float? OwnSource(World world, CharacterCold cold, Production.Machine m, Vector3 at, in TownArea inTown)
     {
         if (world.Buildings.Find(m.Site) is not { Complete: true } building
             || !world.Players.MayUseSite(WorkOwner(cold), building))
             return null;
 
         float d = Vector3.DistanceSquared(building.Position, at);
-        if (d > SourceRangeSquared || inTown is not null && !inTown(building.Position)) return null;
+        if (d > SourceRangeSquared || !inTown.Contains(building.Position)) return null;
 
         return d;
     }
@@ -3107,11 +3127,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var reg = world.Buildings;
         var cold = world.Characters.Cold(slot)!;
         int owner = WorkOwner(cold);
-        EngineerTarget? best = null;
-        float bestScore = 0;
+        var search = new EngineerSearch(world.Characters, slot);
 
-        // All sites in this pick search from the same builder position. Cache misses too, but never across picks: stock can change before StartPick.
-        Dictionary<string, MaterialSource?>? sources = null;
+        // Stock can change before StartPick, so discard this search after the pick.
+        MaterialSearch? sources = null;
 
         // By index: Source registers the builder's town on first use (FixtureRegistry.TownCandidates), which adds its properties' construction
         // sites to the registry mid-loop (a first tick after a load); they are appended and get looked at too.
@@ -3122,19 +3141,19 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             if (site.NeedsWork && EngineerCandidate(world, cold, site))
             {
-                WeighSite(world, slot, cold, site, ref sources, ref best, ref bestScore);
+                WeighSite(world, slot, cold, site, ref sources, ref search);
             }
 
-            WeighDoors(world, slot, cold, site.Id, ref best, ref bestScore);
+            WeighDoors(world, cold, site.Id, ref search);
         }
 
         // The town houses the faction owns are its buildings too; one that is a site was weighed above.
         foreach (var house in world.Fixtures.OwnedPropertyKeys(owner))
         {
-            if (reg.Find(house) is null) WeighDoors(world, slot, cold, house, ref best, ref bestScore);
+            if (reg.Find(house) is null) WeighDoors(world, cold, house, ref search);
         }
 
-        return (best, bestScore);
+        return (search.Best, search.Score);
     }
 
     /// <summary>
@@ -3148,16 +3167,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// Weighs a site that needs work; a stalled one counts only when the character carries its material or a source has it.
     /// </summary>
-    void WeighSite(World world, int slot, CharacterCold cold, BuildSite site, ref Dictionary<string, MaterialSource?>? sources,
-        ref EngineerTarget? best, ref float bestScore)
+    void WeighSite(World world, int slot, CharacterCold cold, BuildSite site, ref MaterialSearch? sources,
+        ref EngineerSearch search)
     {
         if (Stalled(world, site) && !Carries(cold, site))
         {
-            sources ??= new(StringComparer.Ordinal);
-            if (Source(world, slot, cold, site, sources: sources) is null) return;
+            sources ??= new MaterialSearch();
+            if (Source(world, slot, cold, site, search: sources) is null) return;
         }
 
-        Weigh(world, slot, new EngineerTarget(site.Id, site.Position, site), ref best, ref bestScore);
+        search.Weigh(site.Id, site.Position, site);
     }
 
     /// <summary>
@@ -3166,40 +3185,88 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// building map, which the finder walks, and the door's owner, pause and dismantle state are its own (docs/game/buildings-production.md
     /// "Builders and dismantle").
     /// </summary>
-    static void WeighDoors(World world, int slot, CharacterCold cold, string building, ref EngineerTarget? best, ref float bestScore)
+    static void WeighDoors(World world, CharacterCold cold, string building, ref EngineerSearch search)
     {
         foreach (var door in world.Fixtures.OfBuilding(building))
         {
             if (door.Kind != Locks.FixtureKind.Door || !DoorNeedsWork(door) || IsUnreachable(world, cold, door.Id)) continue;
 
             var at = world.Fixtures.DoorSpotOf(door)?.Centre ?? door.Position;
-            Weigh(world, slot, new EngineerTarget(door.Id, at, null), ref best, ref bestScore);
+            search.Weigh(door.Id, at, null);
         }
     }
 
     /// <summary>
-    /// Scores a candidate by distance and its other workers and keeps it when it beats the best so far.
+    /// One engineer's choice. Count the other builders only if there is a candidate, and only for this pick. A later order in the same tick
+    /// can already see different assignments.
     /// </summary>
-    static void Weigh(World world, int slot, EngineerTarget work, ref EngineerTarget? best, ref float bestScore)
+    struct EngineerSearch(CharacterTable table, int slot)
     {
-        var table = world.Characters;
-        float d2 = Vector3.DistanceSquared(table.Next[slot].Position, work.Position);
-        float score = MathF.Max(2 * (1 - d2 / (9000f * 9000f)), 0.0001f) / (Workers(table, work.Id, slot) + 1);
-        if (best is not null && score <= bestScore) return;
+        /// <summary>
+        /// Other workers by site or door, allocated only when another builder is working.
+        /// </summary>
+        Dictionary<string, int>? _workers;
 
-        best = work;
-        bestScore = score;
-    }
+        /// <summary>
+        /// Winning site or door id. Null until the first eligible candidate.
+        /// </summary>
+        string? _id;
 
-    /// <summary>
-    /// The characters other than <paramref name="except"/> working a site.
-    /// </summary>
-    static int Workers(CharacterTable table, string site, int except)
-    {
-        int n = 0;
-        for (int i = 0; i < table.HighWater; i++)
-            if (i != except && table.Next[i].Alive && IsWork(table.Next[i].Task) && table.Cold(i)!.BuildSite == site) n++;
-        return n;
+        /// <summary>
+        /// Work point of the current winner.
+        /// </summary>
+        Vector3 _position;
+
+        /// <summary>
+        /// Building under construction or repair, null for a door.
+        /// </summary>
+        BuildSite? _site;
+
+        /// <summary>
+        /// Materialize only the winning target after the scan.
+        /// </summary>
+        public readonly EngineerTarget? Best => _id is null ? null : new EngineerTarget(_id, _position, _site);
+
+        /// <summary>
+        /// Score of the current choice, zero before any candidate.
+        /// </summary>
+        public float Score { get; private set; }
+
+        /// <summary>
+        /// A site with no other builders has its highest possible score. Equal scores keep the earlier candidate.
+        /// </summary>
+        public void Weigh(string id, Vector3 position, BuildSite? site)
+        {
+            float d2 = Vector3.DistanceSquared(table.Next[slot].Position, position);
+            float unshared = MathF.Max(2 * (1 - d2 / (9000f * 9000f)), 0.0001f);
+            if (_id is null) CountWorkers();
+            else if (unshared <= Score) return;
+
+            int workers = _workers?.GetValueOrDefault(id) ?? 0;
+            float score = unshared / (workers + 1);
+            if (_id is not null && score <= Score) return;
+
+            _id = id;
+            _position = position;
+            _site = site;
+            Score = score;
+        }
+
+        /// <summary>
+        /// Read the live assignments in the next state, excluding the engineer making the choice.
+        /// </summary>
+        void CountWorkers()
+        {
+            var next = table.Next;
+            for (int i = 0; i < table.HighWater; i++)
+            {
+                if (i == slot || !next[i].Alive || !IsWork(next[i].Task)) continue;
+                if (table.Cold(i)!.BuildSite is not { } site) continue;
+
+                _workers ??= new(StringComparer.Ordinal);
+                _workers[site] = _workers.GetValueOrDefault(site) + 1;
+            }
+        }
     }
 
     #endregion

@@ -583,6 +583,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
 
         var points = MovePoints(world, slots, order.Target, own);
+        if (!order.Queued) PrepareFloors(world, points);
 
         if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
@@ -594,6 +595,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
             GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
         }
+    }
+
+    /// <summary>
+    /// Warm the navmesh's floor cache for a group order. An off-floor destination can need every sample of the search. Only the independent
+    /// reads run together. GoToFloor still resolves against the current mesh when the order actually starts, in the original slot order.
+    /// </summary>
+    static void PrepareFloors(World world, Vector3[] points)
+    {
+        if (points.Length < 2 || world.Settings.Threads <= 1) return;
+        if (Navigation.NavmeshWalkability.Of(world.Walkability) is not { } nav) return;
+
+        world.ParallelFor(points.Length, i =>
+        {
+            var point = points[i];
+            nav.FloorNear(point.X, point.Z, point.Y, FloorSlack);
+        });
     }
 
     /// <summary>
