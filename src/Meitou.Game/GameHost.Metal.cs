@@ -48,11 +48,6 @@ sealed partial class GameHost
     }
 
     /// <summary>
-    /// The Metal loop's CPU height grid, kept as the host's ground (<see cref="ActiveGround"/>).
-    /// </summary>
-    internal void KeepMetalGround(Func<float, float, float> ground) => _hostGround = ground;
-
-    /// <summary>
     /// The Metal loop's character renderer, kept as the host's own (<see cref="ActiveCharacters"/>).
     /// </summary>
     internal void KeepMetalCharacters(CharacterRenderer? characters) => _hostCharacters = characters;
