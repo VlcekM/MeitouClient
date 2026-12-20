@@ -55,8 +55,7 @@ internal sealed class MeitouExchangeWindow
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
     {
-        bool hidden = HudComposer.HardHidden(player) || player.Build.Active;
-        if (hidden)
+        if (HudComposer.HardHidden(player))
         {
             _dragging = false;
             _openProgress = 0f;

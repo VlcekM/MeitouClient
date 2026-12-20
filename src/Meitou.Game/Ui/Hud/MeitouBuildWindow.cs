@@ -245,11 +245,7 @@ internal sealed class MeitouBuildWindow
         _player = player;
         _gizmoVisible = false;
 
-        bool hardHidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.HideHudForSettings;
+        bool hardHidden = HudComposer.HardHidden(player);
         if (hardHidden || (!editPreview && visibility <= 0.001f))
         {
             if (_wasEditingSearch && canvas.Input.EditingId == IdSearchBox) canvas.Input.CancelEdit();
@@ -314,7 +310,8 @@ internal sealed class MeitouBuildWindow
         if (interactive)
         {
             canvas.Scale = ps;
-            bool pointerOverPlates = (selPlace.Visible && selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            bool pointerOverPlates = canvas.Input.BlockedByWindow
+                || (selPlace.Visible && selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
                 || (detPlace.Visible && activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
                 || (actPlace.Visible && actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y));
             canvas.Renderer.PushOpacity(visibility);
@@ -400,7 +397,7 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     void DrawSelectorPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
-        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-40f, -60f));
 
         float pad = 8f * s;
@@ -857,7 +854,7 @@ internal sealed class MeitouBuildWindow
     void DrawDetailsPlate(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s, bool interactive)
     {
         var t = canvas.Tokens;
-        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-210f, -60f));
 
         float pad = 9f * s;
@@ -1020,7 +1017,7 @@ internal sealed class MeitouBuildWindow
     void DrawActionsPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
         var t = canvas.Tokens;
-        if (interactive) canvas.Input.RegisterOverlayHitArea(r);
+        if (interactive) canvas.Input.RegisterHitArea(r);
         canvas.Plate(r, t.RadiusCard, tileOffset: new Vector2(-120f, -220f));
 
         float pad = 11f * s;
@@ -1519,7 +1516,7 @@ internal sealed class MeitouBuildWindow
         if (screen.X < -width || screen.X > viewportW + width || screen.Y < -height || screen.Y > viewportH + height) return false;
 
         var rect = new UiRect(screen.X - width * 0.5f, screen.Y - height * 0.5f, width, height);
-        canvas.Input.RegisterOverlayHitArea(rect);
+        canvas.Input.RegisterHitArea(rect);
 
         var t = canvas.Tokens;
         var (hov, _, clicked, _, _) = pointerOverPlates

@@ -35,11 +35,7 @@ internal sealed class MeitouInventoryWindows
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale, bool darkSlots = false, bool qualityBorders = false)
     {
-        if (!player.UiVisible || player.TitleOpen || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown || player.Build.Active || player.HideHudForSettings)
-        {
-            return false;
-        }
+        if (HudComposer.HardHidden(player)) return false;
 
         var frames = player.FaithfulScreens.LastFrame;
         if (frames.Count == 0) return false;

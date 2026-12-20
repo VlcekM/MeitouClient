@@ -39,13 +39,7 @@ internal sealed class MeitouProspectWindow
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
     {
-        bool hidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.Build.Active
-            || player.HideHudForSettings;
-        if (hidden)
+        if (HudComposer.HardHidden(player))
         {
             _dragging = false;
             _openProgress = 0f;

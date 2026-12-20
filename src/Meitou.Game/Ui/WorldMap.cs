@@ -150,7 +150,8 @@ sealed class WorldMap(PlayerInterface player)
     /// <summary>
     /// The overview is open on its Map tab (tab 0) and the interface shows.
     /// </summary>
-    bool MapTabOpen => player.UiVisible && player.FaithfulScreens.IsOpen("overview") && player.FaithfulScreens.GetTab("overview", "TabsMain") == 0;
+    bool MapTabOpen => !Hud.HudComposer.HardHidden(player) && player.FaithfulScreens.IsOpen("overview")
+        && player.FaithfulScreens.GetTab("overview", "TabsMain") == 0;
 
     /// <summary>
     /// Whether <paramref name="p"/> is over the map viewport of the open Map tab, with no modal window up.
@@ -418,6 +419,7 @@ sealed class WorldMap(PlayerInterface player)
 
         if (!shown)
         {
+            _mapViewport = default;
             MapDrag = null;
             MapRightPressed = false;
             PlacingPinCursor = false;

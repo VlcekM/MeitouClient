@@ -773,8 +773,11 @@ research-unlocked base buildings leave it empty (walls and gates II-IV, indoor f
 Generator II, Oil Silo, Rain Collector, Storm_House_07); Meitou shows its own translated text for those, and a mod that sets their `Description`
 replaces it (`BuildingDescriptions`). Meitou ends the box with a blank line and the mods line when mods define or change the record
 (`BuildingDescriptions.WithMods`, the item tooltip's last row, [ui-screens.md](ui-screens.md#tooltips)). Interface > Show mod information hides that line.
-Opening the menu pauses the game (a normal pause, the speed buttons resume) and closes the inventory windows
-(**Observed**, in-game).
+Opening the menu pauses the game (a normal pause, the speed buttons resume), hides `MainBarGUI` (`FUN_1406e1f60`) and closes all open gameplay
+windows via `ForgottenGUI::closeAllWindows` (`FUN_1406e64f0`: inventory, stats, tutorials, overview and prospecting; **Verified**, 1.0.68 decompile).
+While build mode is open, window hotkeys (`I`, `C`, `M`, `T`, `Y`, `F1`) still dispatch through `MainBarGUI::pressedKey` (`FUN_1407262b0`) and
+`MainBarGUI::update` (`FUN_140728d50`), opening those windows on MyGUI layer `Window` above `BuildModeWindow` (`Middle`), and Escape
+(`FUN_14082b010`) runs close-all (`FUN_140917120`) before cancelling build mode (`FUN_1404d4320`, **Verified**).
 
 ## Classes and functions
 

@@ -109,13 +109,7 @@ internal sealed class MeitouOverviewWindow
         SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH,
         ModHudHost? modHost = null, MeitouHudContext? modContext = null)
     {
-        bool hidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.Build.Active
-            || player.HideHudForSettings;
-        if (hidden)
+        if (HudComposer.HardHidden(player))
         {
             _dragging = false;
             _openProgress = 0f;

@@ -481,8 +481,8 @@ internal sealed class HudComposer : IDisposable
     internal static bool DocksHidden(PlayerInterface player) => HardHidden(player) || player.Build.Active;
 
     /// <summary>
-    /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks) into <paramref name="target"/>.
-    /// Called before <c>FaithfulScreens</c> floating windows so Inventory/Stats/Map/Build windows layer cleanly on top.
+    /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks, or the Build Mode plates and gizmo) into
+    /// <paramref name="target"/>. Called before <c>FaithfulScreens</c> and native floating windows so Inventory/Stats/Map windows layer cleanly on top.
     /// </summary>
     public void DrawHudLayer(PlayerInterface player, GpuTexture? target, int width, int height, bool beginFrame = true, bool flush = true)
     {
@@ -506,23 +506,35 @@ internal sealed class HudComposer : IDisposable
         {
             _squad.ForgetTiles();
             _buildTransition = player.Build.Active ? 1f : 0f;
+            _buildWindow.Draw(_canvas, player, Layout, width, height, 1f, 0f, BuildSlidePx, editPreview: false);
             return;
         }
 
-        if (EditOverlay.Active && EditOverlay.EditBuildMode)
-        {
+        bool editBuildPreview = EditOverlay.Active && EditOverlay.EditBuildMode;
+        if (editBuildPreview)
             _buildTransition = 1f;
-            return;
-        }
-
-        if (EditOverlay.Active)
+        else if (EditOverlay.Active)
             _buildTransition = 0f;
         else
             _buildTransition = _motion.Advance(_buildTransition, player.Build.Active ? BuildOpenDuration : -BuildCloseDuration);
 
-        float hudVis = EditOverlay.Active ? 1f : EaseOutCubic(Math.Clamp(1f - _buildTransition / 0.55f, 0f, 1f));
-        if (hudVis <= 0.001f) return;
+        _canvas.Tokens = ThemeTokens;
+        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
+        float hudVis = editBuildPreview ? 0f : EditOverlay.Active ? 1f : EaseOutCubic(Math.Clamp(1f - _buildTransition / 0.55f, 0f, 1f));
+        if (hudVis > 0.001f) DrawRegularDocks(player, width, height, baseScale, hudVis);
 
+        float buildVis = editBuildPreview ? 1f : EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
+        _buildWindow.Draw(_canvas, player, Layout, width, height, baseScale, buildVis, BuildSlidePx, editBuildPreview);
+
+        if (flush) _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Draws the regular bottom HUD docks (vignette, inspector, squad, command, outpost, banners, chat, and mod docks) with slide visibility
+    /// <paramref name="hudVis"/>.
+    /// </summary>
+    void DrawRegularDocks(PlayerInterface player, int width, int height, float baseScale, float hudVis)
+    {
         var cfg = Config;
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
@@ -538,8 +550,6 @@ internal sealed class HudComposer : IDisposable
         bool squadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
-        _canvas.Tokens = ThemeTokens;
-        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
 
         bool prevBlocked = _input.BlockedByWindow;
@@ -613,7 +623,6 @@ internal sealed class HudComposer : IDisposable
         }
 
         _input.BlockedByWindow = prevBlocked;
-        if (flush) _renderer.Flush(target);
     }
 
     /// <summary>
@@ -632,10 +641,8 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale,
             cmd => player.Say(cmd));
 
+        _canvas.Tokens = ThemeTokens;
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
-        bool editBuildPreview = EditOverlay.Active && EditOverlay.EditBuildMode;
-        float buildVis = editBuildPreview ? 1f : EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
-        if (buildVis > 0.001f || editBuildPreview) _canvas.Tokens = ThemeTokens;
 
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
             Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
@@ -647,7 +654,6 @@ internal sealed class HudComposer : IDisposable
         drewExchange |= _shopSignPicker.Draw(_canvas, player, width, height);
         bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
         bool drewMyGuiOverlays = _myGuiScreens.DrawOverlays(_canvas, player, controls, baseScale);
-        bool drewBuild = _buildWindow.Draw(_canvas, player, Layout, width, height, baseScale, buildVis, BuildSlidePx, editBuildPreview);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -712,7 +718,7 @@ internal sealed class HudComposer : IDisposable
         bool drewPings = player.TacticalPings.DrawMeitouMenu(_canvas, baseScale);
 
         if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewMyGuiScreens || drewMyGuiOverlays
-            || drewBuild || drewPanels || drewEdit || drewDropdown || drewPings))
+            || drewPanels || drewEdit || drewDropdown || drewPings))
             _renderer.Flush(target);
     }
 
@@ -932,9 +938,9 @@ internal sealed class HudComposer : IDisposable
     public bool Contains(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.Contains(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
-    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels, frontend dialogs, build window/gizmo, or HUD Edit Mode).
+    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating windows, mod panels, frontend dialogs, or HUD Edit Mode).
     /// </summary>
-    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.ContainsOverlay(p) || _buildWindow.PointerOverGizmo;
+    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.ContainsOverlay(p);
 
     /// <summary>
     /// Commits any active inline label edit so an outside click on another window releases keyboard focus.
@@ -947,10 +953,15 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public Simulation.CharacterId? SquadMemberAt(Vector2 p) => ContainsOverlay(p) ? null : _squad.MemberAt(p);
 
-    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD, frontend dialog, or build gizmo.</summary>
+    /// <summary>
+    /// Feeds a mouse press; returns true if consumed by the native HUD, frontend dialog, or build gizmo.
+    /// </summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
     {
-        if (button == MouseButton.Left && !EditOverlay.Active && !_frontendDialogActive && _buildWindow.TryStartGizmoDrag(p)) return true;
+        if (button == MouseButton.Left && !EditOverlay.Active && !_frontendDialogActive && !_input.Contains(p)
+            && _buildWindow.TryStartGizmoDrag(p))
+            return true;
+
         return _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active || _frontendDialogActive);
     }
 

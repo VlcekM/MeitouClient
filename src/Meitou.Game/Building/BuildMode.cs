@@ -386,7 +386,7 @@ sealed class BuildMode(PlayerInterface player)
             _buildGroup = 0;
             BuildMember = null;
             BuildDiscarded = false;
-            player.InventoryWindows.CloseInventoryWindows();
+            CloseOpenWindows();
             player.FaithfulScreens.Open("build");
 
             // The original recreates the window on entry (FUN_1404e65e0); retained list selections must not override the fresh menu bindings.
@@ -415,6 +415,19 @@ sealed class BuildMode(PlayerInterface player)
             // ... and recalculate the level of the player's town nearest the camera's focus (FUN_1404d1870).
             player.Say(new BuildModeClosed { Tick = player.Session.CommandTick });
         }
+    }
+
+    /// <summary>
+    /// Closes non-modal gameplay windows on entering build mode (<c>FUN_1404e65e0</c> -> <c>FUN_1406e64f0</c>, <c>ForgottenGUI::closeAllWindows</c>:
+    /// every inventory window, stats, tutorials, overview and prospecting, plus Meitou's exchange and shop sign picker).
+    /// </summary>
+    void CloseOpenWindows()
+    {
+        player.FaithfulScreens.Close("trader");
+        player.InventoryWindows.CloseInventoryWindows();
+        if (player.Exchange.IsOpen) player.Exchange.CloseWindow();
+        if (player.ShopSignPicker.IsOpen) player.ShopSignPicker.Close();
+        foreach (string screen in new[] { "overview", "stats", "prospect", "tutorials" }) player.FaithfulScreens.Close(screen);
     }
 
     #endregion
