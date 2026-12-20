@@ -102,11 +102,18 @@ internal sealed class TalkViews
     static void AddHighlighted(World world, Player.PlayerState viewer, System.Numerics.Vector3 centre, List<int> selected, List<TalkFact> facts)
     {
         var table = world.Characters;
-        float reach = viewer.HighlightReach * viewer.HighlightReach;
+        float radius = viewer.HighlightReach;
+        float reach = radius * radius;
+        var state = table.Previous;
 
+        // DrawnPositionOf adjusts only height. Reject distant slots before touching the NPC's cold state or sampling the water bed.
         for (int slot = 0; slot < table.HighWater; slot++)
         {
-            if (!table.Previous[slot].Alive || table.Cold(slot) is not { IsPlayer: false }) continue;
+            if (!state[slot].Alive) continue;
+
+            var at = state[slot].Position;
+            if (MathF.Abs(at.X - centre.X) > radius || MathF.Abs(at.Z - centre.Z) > radius) continue;
+            if (table.Cold(slot) is not { IsPlayer: false }) continue;
             if (System.Numerics.Vector3.DistanceSquared(world.DrawnPositionOf(slot), centre) > reach) continue;
 
             AddFact(world, viewer, table.IdOf(slot), selected, facts, needCustomer: false);

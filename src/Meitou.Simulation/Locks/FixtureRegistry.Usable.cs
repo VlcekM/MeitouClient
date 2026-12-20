@@ -106,7 +106,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// Registers both towns before a finder takes their current reach or reads the cage index.
     /// </summary>
-    TownArea GatherArea(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    internal TownArea GatherArea(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         _usableData ??= data;
         var (town, home) = CandidateTowns(world, data, carrier, at);
@@ -161,7 +161,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// A gatherer's search area, shared by the cage index and the other position tests.
     /// </summary>
-    readonly record struct TownArea((Vector2 Centre, float Radius)? Town, (Vector2 Centre, float Radius)? Home)
+    internal readonly record struct TownArea((Vector2 Centre, float Radius)? Town, (Vector2 Centre, float Radius)? Home)
     {
         /// <summary>
         /// Within <see cref="TownReach"/> times the radius of either town, or anywhere without a town.

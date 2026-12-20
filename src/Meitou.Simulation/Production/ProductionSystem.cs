@@ -2771,9 +2771,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     IEnumerable<Machine> Benches(World world, PlayerFaction faction)
     {
         List<Meitou.Data.World.ZoneCoordinate>? near = FactionFocusZones(world, faction);
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.ResearchBenches)
         {
-            if (!m.Data.IsResearch || m.Storage is null || BenchOwner(world, m) != faction) continue;
+            if (BenchOwner(world, m) != faction) continue;
 
             if (near is not null && !NearAnyZone(m.Position, near)) continue;
 

@@ -136,7 +136,7 @@ public sealed class GroundItems
     /// <summary>
     /// The last record set (<see cref="Holds"/>); null until first asked.
     /// </summary>
-    RecordSet? _records;
+    volatile RecordSet? _records;
     /// <summary>
     /// The <see cref="Revision"/> bumps that only moved items (<see cref="Move(int, Vector3, Quaternion)"/>): they leave the set of items lying on
     /// the ground unchanged.
@@ -446,33 +446,36 @@ public sealed class GroundItems
         };
 
     /// <summary>
-    /// Whether an item of <paramref name="record"/> lies on the ground: a quick test before a finder's scan. The record set is made again only when
-    /// <see cref="Revision"/> changed (an item's record never changes); a set once made is only read, so the parallel think may ask too.
+    /// Whether an item of <paramref name="record"/> lies on the ground.
     /// </summary>
-    public bool Holds(string record)
+    public bool Holds(string record) => RecordsLying().First.ContainsKey(record);
+
+    /// <summary>
+    /// Item indices by record, oldest first. Moves replace the item at its index, so only a contents change needs a rebuild. Parallel readers
+    /// can each build the same immutable index.
+    /// </summary>
+    internal RecordSet RecordsLying()
     {
         var set = _records;
         long contents = ContentsRevision;
-        if (set is null || set.Revision != contents) _records = set = new RecordSet(contents, RecordsLying());
+        if (set is not null && set.Revision == contents) return set;
 
-        return set.Records.Contains(record);
+        var first = new Dictionary<string, int>(StringComparer.Ordinal);
+        var next = new int[_items.Count];
+        for (int i = _items.Count - 1; i >= 0; i--)
+        {
+            string record = _items[i].Item.Record;
+            next[i] = first.GetValueOrDefault(record, -1);
+            first[record] = i;
+        }
+
+        return _records = new RecordSet(contents, first, next);
     }
 
     /// <summary>
-    /// The records of the items on the ground.
+    /// First index per record and the next index of the same record for each item (-1 ends the chain).
     /// </summary>
-    HashSet<string> RecordsLying()
-    {
-        var records = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var i in _items) records.Add(i.Item.Record);
-
-        return records;
-    }
-
-    /// <summary>
-    /// The records lying on the ground (<see cref="Holds"/>) as of <paramref name="Revision"/>.
-    /// </summary>
-    sealed record RecordSet(long Revision, HashSet<string> Records);
+    internal sealed record RecordSet(long Revision, Dictionary<string, int> First, int[] Next);
 
     /// <summary>
     /// The last published list.

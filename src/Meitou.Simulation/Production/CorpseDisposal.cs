@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation.Carrying;
@@ -86,19 +87,29 @@ public static class CorpseDisposal
     /// is in reach.
     /// </summary>
     public static CorpseMachine? Find(World world, PopulationData? data, IReadOnlyList<CorpseMachine> machines, int slot, Vector3 at,
-        Func<CorpseMachine, bool> skip)
+        Func<CorpseMachine, bool> skip) => Pick(world, data, machines, slot, at, skip, null);
+
+    /// <summary>
+    /// Uses the look period's ordered subset when available. Eligibility and weights still depend on this carrier and its current claims.
+    /// </summary>
+    internal static CorpseMachine? Pick(World world, PopulationData? data, IReadOnlyList<CorpseMachine> machines, int slot, Vector3 at,
+        Func<CorpseMachine, bool> skip, CorpseMachineCache? cache)
     {
         if (machines.Count == 0) return null;
 
         var carrier = world.Characters.Cold(slot)!;
-        var inReach = data is null ? static _ => true : world.Fixtures.TownCandidates(world, data, carrier, at);
+        var area = data is null ? default : world.Fixtures.GatherArea(world, data, carrier, at);
+        if (cache is not null) machines = cache.InReach(area);
+
+
         var home = FixtureRegistry.HomeOf(world, carrier);
         bool? police = null;
         CorpseMachine? best = null;
         float bestWeight = 0;
         foreach (var m in machines)
         {
-            if (!inReach(m.Position) || skip(m) || !Usable(world, carrier, m)) continue;
+            if (cache is null && !area.Contains(m.Position)) continue;
+            if (skip(m) || !Usable(world, carrier, m)) continue;
 
             float w = Weight(world, carrier, at, m, home, ref police);
             if (w > bestWeight) (best, bestWeight) = (m, w);
@@ -246,6 +257,11 @@ public sealed class CorpseMachineCache(int everyTicks)
     readonly List<CorpseMachine> _machines = [];
 
     /// <summary>
+    /// Machines in each town and home area queried this period. Parallel looks can populate different areas together.
+    /// </summary>
+    readonly ConcurrentDictionary<FixtureRegistry.TownArea, CorpseMachine[]> _byArea = new();
+
+    /// <summary>
     /// The tick <see cref="_machines"/> was gathered (-1: never).
     /// </summary>
     long _tick = -1;
@@ -257,11 +273,28 @@ public sealed class CorpseMachineCache(int everyTicks)
     {
         if (Fresh(world)) return _machines;
 
+        if (!_byArea.IsEmpty) _byArea.Clear();
         _machines.Clear();
         _machines.AddRange(CorpseDisposal.Machines(world, data));
         _tick = world.Tick;
         return _machines;
     }
+
+    /// <summary>
+    /// Machines inside either disc, preserving the original order for tied weights.
+    /// </summary>
+    internal IReadOnlyList<CorpseMachine> InReach(FixtureRegistry.TownArea area)
+    {
+        if (area.Town is null) return _machines;
+
+        return _byArea.GetOrAdd(area, static (a, machines) => [.. machines.Where(m => a.Contains(m.Position))], _machines);
+    }
+
+    /// <summary>
+    /// Finds a disposal among the machines gathered for this period.
+    /// </summary>
+    internal CorpseMachine? Find(World world, PopulationData? data, int slot, Vector3 at, Func<CorpseMachine, bool> skip) =>
+        CorpseDisposal.Pick(world, data, Get(world, data), slot, at, skip, this);
 
     /// <summary>
     /// Whether <see cref="Get"/> would hand the disposals it holds without gathering them again (a pure read).

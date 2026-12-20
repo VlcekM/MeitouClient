@@ -749,8 +749,9 @@ public sealed partial class ProductionSystem
         if (!world.Characters.TryResolveNext(self, out int me)) return null;
 
         var goals = SquadGoals.Of(world);
-        var machines = (_disposals ??= new CorpseMachineCache(ErrandEveryTicks)).Get(world, _towns);
-        return CorpseDisposal.Find(world, _towns, machines, me, from, m => Unavailable(world, goals, self, squad, m));
+        _disposals ??= new CorpseMachineCache(ErrandEveryTicks);
+
+        return _disposals.Find(world, _towns, me, from, m => Unavailable(world, goals, self, squad, m));
     }
 
     /// <summary>

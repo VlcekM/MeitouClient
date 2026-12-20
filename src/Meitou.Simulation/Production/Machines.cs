@@ -747,6 +747,12 @@ public sealed class MachineRegistry
     /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made. Made again at each change of the set.
     /// </summary>
     readonly List<Machine> _suppliers = [];
+
+    /// <summary>
+    /// Research benches with storage, in registry order.
+    /// </summary>
+    readonly List<Machine> _researchBenches = [];
+
     /// <summary>
     /// The machines by site id.
     /// </summary>
@@ -780,6 +786,12 @@ public sealed class MachineRegistry
     /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made.
     /// </summary>
     internal IReadOnlyList<Machine> Suppliers => _suppliers;
+
+    /// <summary>
+    /// Research benches with storage. Ownership and focus range are checked for each faction.
+    /// </summary>
+    internal IReadOnlyList<Machine> ResearchBenches => _researchBenches;
+
     /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
     /// </summary>
@@ -923,7 +935,7 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
-    /// Lists the seats, storages, put targets and suppliers again from the machines, in their order; serial phases only.
+    /// Rebuilds each list by kind in registry order during serial phases.
     /// </summary>
     void CollectKinds()
     {
@@ -940,6 +952,7 @@ public sealed class MachineRegistry
         _stores.Clear();
         _putTargets.Clear();
         _suppliers.Clear();
+        _researchBenches.Clear();
     }
 
     /// <summary>
@@ -951,6 +964,7 @@ public sealed class MachineRegistry
         if (m.IsStore) _stores.Add(m);
         if (m.IsPutTarget) _putTargets.Add(m);
         if (m.IsSupplier) _suppliers.Add(m);
+        if (m.Data.IsResearch && m.Storage is not null) _researchBenches.Add(m);
     }
 
     /// <summary>

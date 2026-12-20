@@ -1670,6 +1670,7 @@ public sealed partial class PopulationSystem
     {
         if (_wildSites is null) return;
 
+        ILookup<int, Platoon>? savedBySite = null;
         HashSet<int>? knownCamps = null;
         foreach (var faction in world.Players.Factions)
         {
@@ -1686,7 +1687,14 @@ public sealed partial class PopulationSystem
 
             pools ??= NestPools(world, site);
             var state = _wildStates[i];
-            var hold = HoldOf(world, i);
+            if (world.Saved is not null)
+            {
+                savedBySite ??= world.Platoons.All
+                    .Where(static p => p.Wild)
+                    .ToLookup(static p => p.Saved!.WildSite);
+            }
+
+            var hold = HoldOf(world, i, savedBySite?[i]);
             int living = hold?.Members ?? 0;
             int squads = hold?.Squads ?? 0;
             foreach (int id in state.Squads)

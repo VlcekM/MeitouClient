@@ -29,6 +29,11 @@ sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList
     Machine[] _benches = [];
 
     /// <summary>
+    /// The registry and structural revision last checked against the crafting benches. Other machines can change without altering the site map.
+    /// </summary>
+    (MachineRegistry? Registry, long Revision) _checked;
+
+    /// <summary>
     /// The unlocked crafts the option lists were made with. Research replaces the set whenever its unlocks change (<c>ResearchState.Refresh</c>: a
     /// completion, a load) and never changes a set in place, so the same set means the same unlocks.
     /// </summary>
@@ -46,11 +51,18 @@ sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList
     public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> Of(World world, ResearchState research)
     {
         Sync(research);
-        if (_published is not null && SameBenches(world)) return _published;
+        var current = (world.Machines, world.Machines.Revision);
+        if (_published is not null && (_checked == current || SameBenches(world)))
+        {
+            _checked = current;
+            return _published;
+        }
 
         _benches = [.. world.Machines.All.Where(m => m.Craft is not null)];
         var map = new Dictionary<string, IReadOnlyList<CraftOptionView>>(StringComparer.Ordinal);
         foreach (var m in _benches) map[m.Site] = ListOf(world, research, m);
+
+        _checked = current;
         return _published = map;
     }
 

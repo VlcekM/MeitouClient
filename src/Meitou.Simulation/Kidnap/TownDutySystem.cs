@@ -1915,14 +1915,11 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         var cold = world.Characters.Cold(g)!;
         var at = world.Characters.Next[g].Position;
-        return CorpseDisposal.Find(world, data, Disposals(world), g, at,
+        _disposals ??= new CorpseMachineCache(Settings.LookEveryTicks);
+
+        return _disposals.Find(world, data, g, at,
             m => cold.IsUnreachable(m.Id, world.Tick) || Operators(world, m, self) >= MaxOperators(world, m));
     }
-
-    /// <summary>
-    /// The disposals there are (<see cref="CorpseMachineCache"/>).
-    /// </summary>
-    IReadOnlyList<CorpseMachine> Disposals(World world) => (_disposals ??= new CorpseMachineCache(Settings.LookEveryTicks)).Get(world, data);
 
     /// <summary>
     /// The errands other than <paramref name="self"/> taking a body to the disposal.
