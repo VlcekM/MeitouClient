@@ -2406,6 +2406,7 @@ sealed partial class PlayerInterface
         if (_uiHost.HasOverlayNodes && _uiHost.Wheel(MyGuiPresentation.HitTest(controls, p.X, p.Y), p, steps)) return true;
         if (overPopup) return true;
         if (ScrollBars.InventoryWheel(p, steps)) return true;
+        if (Frontend.StartWheel(p, steps)) return true;
         if (WorldMap.MapWheel(p, steps)) return true;
         if (!FaithfulScreens.Contains(p) && PortraitBar.SquadBarWheel(p, steps)) return true;
         if (OrdersPanel.JobsWheel(p, steps)) return true;

@@ -29,6 +29,21 @@ sealed class FrontendScreens(PlayerInterface player)
     int _startIndex;
 
     /// <summary>
+    /// Scroll view id for Faithful UI's new-game start description panel (<see cref="AddStartLines"/>).
+    /// </summary>
+    const string StartDescriptionView = "new-game-desc";
+
+    /// <summary>
+    /// Scrollbar part prefix for Faithful UI's new-game start description panel (<see cref="AddStartLines"/>).
+    /// </summary>
+    const string StartDescriptionBar = "new-game-desc-scroll";
+
+    /// <summary>
+    /// Start index whose description scroll state is currently tracked in <see cref="ScrollBars"/> (-1 when none).
+    /// </summary>
+    int _scrolledStartIndex = -1;
+
+    /// <summary>
     /// The currently selected start index in <see cref="Starts"/>.
     /// </summary>
     internal int StartIndex { get => _startIndex; set => _startIndex = value; }
@@ -276,7 +291,9 @@ sealed class FrontendScreens(PlayerInterface player)
         player.CharacterEditor.Previews.Clear();
         PendingConfirmation = null;
         _scrolledConfirmation = null;
+        _scrolledStartIndex = -1;
         player.ScrollBars.ForgetView("message");
+        player.ScrollBars.ForgetView(StartDescriptionView);
         player.UpdateMenuPause();
     }
 
@@ -717,7 +734,12 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         if (player.AdvancedOptions.AdvancedAction(e)) return;
 
-        if (e.Widget == "CancelButton") player.FaithfulScreens.Close(e.Screen);
+        if (e.Widget == "CancelButton")
+        {
+            _scrolledStartIndex = -1;
+            player.ScrollBars.ForgetView(StartDescriptionView);
+            player.FaithfulScreens.Close(e.Screen);
+        }
         else if (e.Widget == "LeftButton" && _starts.Count > 0)
             _startIndex = (_startIndex + _starts.Count - 1) % _starts.Count;
         else if (e.Widget == "RightButton" && _starts.Count > 0) _startIndex = (_startIndex + 1) % _starts.Count;
@@ -871,6 +893,8 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         foreach (string id in new[] { "new-game", "load", "import" }) player.FaithfulScreens.Close(id);
 
+        _scrolledStartIndex = -1;
+        player.ScrollBars.ForgetView(StartDescriptionView);
         player.MultiplayerDialog.Dismiss();
         player.AdvancedOptions.AdvancedOpen = false;
         ShowCredits = false;
@@ -1245,37 +1269,55 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
+    /// Scrolls Faithful UI's new-game start description panel under the pointer (<see cref="AddStartLines"/>); false elsewhere or while it fits.
+    /// </summary>
+    internal bool StartWheel(Vector2 p, float steps) =>
+        player.FaithfulScreens.IsOpen("new-game") && player.ScrollBars.ViewWheel(StartDescriptionView, p, steps, 48f * player.UiScale);
+
+    /// <summary>
     /// The lines of a DatapanelGUI over the arranged widget <paramref name="panel"/>, in its rows (<see cref="DatapanelRows"/>;
     /// <paramref name="rows"/> a screen, 55 by default, the start window sets 40), the label from 3 % of the width and 96 % wide, a value
     /// right-aligned in 93 % from the same place. The last label of a <paramref name="lastWraps"/> panel is a wrapped paragraph down to the
-    /// panel's bottom (the start's description).
+    /// panel's bottom (the start's description), scrolling with a vertical bar when <paramref name="scrollView"/> and <paramref name="scrollBar"/>
+    /// are given and the wrapped text overflows the panel.
     /// </summary>
     internal void AddDatapanel(List<UiControl> controls, string panel, IReadOnlyList<(string Label, string Value)> lines, bool lastWraps,
-        float rows = DatapanelRows.DefaultPerScreen)
+        float rows = DatapanelRows.DefaultPerScreen, string? scrollView = null, string? scrollBar = null)
     {
         if (controls.FirstOrDefault(c => c.Name == panel) is not { } host) return;
 
         var area = host.Bounds;
-        float width = area.Width;
         var grid = DatapanelRows.For(area.Height, rows, player.Height);
         float pitch = grid.Pitch;
         var clip = area.Intersect(host.Clip ?? area);
+        string ink = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText");
+
+        float scroll = 0f;
+        float lastHeight = 0f;
+        if (scrollView is not null && scrollBar is not null && lastWraps && lines.Count > 0)
+        {
+            scroll = MeasureDatapanelScroll(controls, scrollView, scrollBar, ref area, grid, lines[^1].Label, lines.Count - 1, ink, clip,
+                out lastHeight);
+        }
+
+        float width = area.Width;
+        var textClip = clip.Intersect(area);
 
         for (int i = 0; i < lines.Count; i++)
         {
             var (label, value) = lines[i];
-            float top = area.Y + grid.Top(i);
+            float top = area.Y + grid.Top(i) - scroll;
             bool wrap = lastWraps && i == lines.Count - 1;
-            var labelBounds = new UiRect(area.X + 0.03f * width, top, (wrap ? 0.96f : value.Length > 0 ? 0.93f : 0.96f) * width,
-                wrap ? area.Y + area.Height - top : pitch);
+            float boxHeight = wrap ? MathF.Max(lastHeight, area.Height - grid.Top(i)) : pitch;
+            var labelBounds = new UiRect(area.X + 0.03f * width, top, (wrap ? 0.96f : value.Length > 0 ? 0.93f : 0.96f) * width, boxHeight);
             controls.Add(new($"{panel}-label-{i}", "TextBox", labelBounds, label, "", "Kenshi_TextboxStandardText", true,
                 new Dictionary<string, string>
                 {
                     ["TextAlign"] = "Left Top",
-                    ["TextColour"] = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText"),
+                    ["TextColour"] = ink,
                     ["WordWrap"] = wrap ? "true" : "false",
                 },
-                Vector4.Zero, Pickable: false, Clip: clip));
+                Vector4.Zero, Pickable: false, Clip: textClip));
             if (value.Length == 0) continue;
 
             controls.Add(new($"{panel}-value-{i}", "TextBox", new(area.X + 0.03f * width, top, 0.93f * width, pitch), value, "",
@@ -1283,10 +1325,56 @@ sealed class FrontendScreens(PlayerInterface player)
                 new Dictionary<string, string>
                 {
                     ["TextAlign"] = "Right Top",
-                    ["TextColour"] = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText"),
+                    ["TextColour"] = ink,
                 },
-                Vector4.Zero, Pickable: false, Clip: clip));
+                Vector4.Zero, Pickable: false, Clip: textClip));
         }
+    }
+
+    /// <summary>
+    /// Measures whether a wrapped final line of a DatapanelGUI overflows <paramref name="area"/> and, when it does, attaches its vertical scrollbar
+    /// via <see cref="ScrollBars.DatapanelView"/> (narrowing <paramref name="area"/>) and returns the scroll offset and wrapped height.
+    /// </summary>
+    float MeasureDatapanelScroll(List<UiControl> controls, string scrollView, string scrollBar, ref UiRect area, DatapanelRows grid,
+        string text, int lineIndex, string ink, UiRect clip, out float textHeight)
+    {
+        textHeight = 0f;
+        if (!player.CanMeasureUiText)
+        {
+            player.ScrollBars.ForgetView(scrollView);
+            return 0f;
+        }
+
+        float top = grid.Top(lineIndex);
+        float fullHeight = MeasureDatapanelText(text, 0.96f * area.Width, ink);
+        if (top + fullHeight <= area.Height + 0.5f)
+        {
+            player.ScrollBars.ForgetView(scrollView);
+            return 0f;
+        }
+
+        float narrowWidth = MathF.Max(0f, area.Width - player.ScrollBars.DatapanelBarWidth);
+        textHeight = MeasureDatapanelText(text, 0.96f * narrowWidth, ink);
+        float canvas = top + textHeight + 0.03f * area.Height;
+        return player.ScrollBars.DatapanelView(scrollView, scrollBar, controls, ref area, canvas, grid.Pitch, clip);
+    }
+
+    /// <summary>
+    /// Measures the wrapped pixel height of <paramref name="text"/> in a <c>Kenshi_TextboxStandardText</c> box <paramref name="width"/> wide.
+    /// </summary>
+    float MeasureDatapanelText(string text, float width, string ink)
+    {
+        if (text.Length == 0 || width <= 0f) return 0f;
+
+        var probe = new UiControl("probe", "TextBox", new(0f, 0f, width, 100f), text, "", "Kenshi_TextboxStandardText", true,
+            new Dictionary<string, string>
+            {
+                ["TextAlign"] = "Left Top",
+                ["TextColour"] = ink,
+                ["WordWrap"] = "true",
+            },
+            Vector4.Zero, Pickable: false);
+        return player.UiTextHeight(probe, player.StandardPixels);
     }
 
     /// <summary>
@@ -1421,11 +1509,23 @@ sealed class FrontendScreens(PlayerInterface player)
     static bool IsMessageText(UiControl c) => c.Name == "MessageText" || c.Properties.GetValueOrDefault("CaptionOwner") == "MessageText";
 
     /// <summary>
-    /// The start's lines (FUN_140916620): difficulty, cash, play style as the record has them (not translated), then its description.
+    /// The start's lines (FUN_140916620): difficulty, cash, play style as the record has them (not translated), then its description; scrolls with
+    /// a vertical bar when the wrapped description overflows <c>DescriptionPanel</c>.
     /// </summary>
     internal void AddStartLines(List<UiControl> controls)
     {
-        if (_starts.Count == 0) return;
+        if (_starts.Count == 0)
+        {
+            _scrolledStartIndex = -1;
+            player.ScrollBars.ForgetView(StartDescriptionView);
+            return;
+        }
+
+        if (_scrolledStartIndex != _startIndex)
+        {
+            _scrolledStartIndex = _startIndex;
+            player.ScrollBars.ForgetView(StartDescriptionView);
+        }
 
         var start = _starts[_startIndex];
         AddDatapanel(controls, "DescriptionPanel",
@@ -1434,7 +1534,7 @@ sealed class FrontendScreens(PlayerInterface player)
             (Loc.Tr("Cash:"), "c." + start.Money.ToString(CultureInfo.InvariantCulture)),
             (Loc.Tr("Play Style:"), ShownText.Record(start.Id, start.Style, "style")),
             (ShownText.Record(start.Id, start.Description, "description"), ""),
-        ], lastWraps: true, rows: 40);
+        ], lastWraps: true, rows: 40, scrollView: StartDescriptionView, scrollBar: StartDescriptionBar);
     }
 
     /// <summary>
