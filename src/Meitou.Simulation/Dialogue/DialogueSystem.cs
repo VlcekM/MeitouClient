@@ -385,6 +385,17 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// The seat whose window shows the conversation (<see cref="PlayerSeat.Id"/>); 0 for a bubble, which has no window.
         /// </summary>
         public int Seat { get; init; }
+
+        /// <summary>
+        /// The desk and talker whose bail list opens in this window after action 43 ends the conversation.
+        /// </summary>
+        public (CharacterId Npc, CharacterId Player)? BailAfter;
+
+        /// <summary>
+        /// Prisoners indexed by the choices in this seat's bail window, null for a regular conversation.
+        /// </summary>
+        public CharacterId[]? BailList { get; init; }
+
         /// <summary>
         /// The Talk menu's dry run of the pick: conditions post no messages.
         /// </summary>
@@ -997,7 +1008,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     void Choose(World world, Conversation c, int index)
     {
         if ((uint)index >= (uint)c.Choices.Count) return;
-        if (_bailList is not null)
+        if (c.BailList is not null)
         {
             ChooseBail(world, c, index);
             return;
@@ -1054,7 +1065,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// Ends the open conversation <paramref name="c"/> (<c>FUN_140674830</c>): the event counter and its time, the speaker squad's memory of the
-    /// partner; nobody's AI is reset. Opens the seat's character trading window (if queued) and seat 0's bail list.
+    /// partner; nobody's AI is reset. Opens the seat's queued character trading window or bail list.
     /// </summary>
     void End(World world, Conversation c)
     {
@@ -1065,11 +1076,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (c.Seat == 0) _view = null;
 
         // the bail list closing: the conversation was counted already
-        if (c.Seat == 0 && _bailList is not null)
-        {
-            _bailList = null;
-            return;
-        }
+        if (c.BailList is not null) return;
+
         var key = (c.Npc, c.Event);
         var (count, _) = _counters.GetValueOrDefault(key);
         _counters[key] = (count + 1, world.GameHours);
@@ -1078,7 +1086,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             && world.Characters.Cold(n) is { SquadId: >= 0 } nc)
             Memory.Remember(world, nc.SquadId, c.Player, MemoryTag.None);
 
-        if (c.Seat == 0) OpenBail(world);
+        OpenBail(world, c);
 
         _characterTrading.OpenCharacterTrade(world, c.Seat);
     }

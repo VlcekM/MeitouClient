@@ -199,9 +199,9 @@ public sealed partial class DialogueSystem
 
                 c.Ended = true;
                 return true;
-            case ChoosePrisonerBail when Arrests is not null && c.Seat == 0:
+            case ChoosePrisonerBail when Arrests is not null && IsOpen(c):
                 c.Ended = true;
-                _bailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
+                c.BailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
                 return true;
             case DialogueActions.LockThisDialog when mc is not null && c.Root is { } current:
                 Lock(mc, ClanScope(world, mc, Cold(world, target)), current.StringId, true);
