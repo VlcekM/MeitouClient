@@ -310,10 +310,10 @@ or walls (only `LockSystem` door bashing and wall smashing do, [locks](locks.md#
 Whether a swing connects is settled by these four rules, none of which the engine had before:
 
 - **No facing test to start**: the start (`FUN_1402b4570`) tests only the gap (above); it never checks the angle to the target.
-- **A swing has no steering.** The attack start and every swing tick set the movement's animation-driven flag (+0x37c = 1, `FUN_14065e240`); in the movement update (`FUN_14065ffa0`) that selects the
+- **A swing or dodge has no steering.** The attack start and every swing tick set the movement's animation-driven flag (+0x37c = 1, `FUN_14065e240`), and the animation layer manager sets it while any relocating layer (which includes every dodge) plays (`FUN_1405b5c30`); in the movement update (`FUN_14065ffa0`) that selects the
   branch that moves the body only by the last animation root-motion displacement (+0x380, written by the animation update `FUN_1405b68c0` from the relocating clips) divided by the frame time. The fight
   steering (bands, repulsion, footwork speed) does not run until a state with its own update clears the flag again (`FUN_1402ae900` and the states 5 and 6 updates do, `FUN_14060cf60`/`FUN_14060d6a0` too).
-  `AttackState` has no update; the band the older notes gave a swing is `AttackState.Enter`'s walk when no technique is in reach. So during a swing the attacker neither closes in nor drifts: it moves
+  `AttackState` has no update, and `CombatClassAI::blockState` (`FUN_14060a190`) returns immediately after `FUN_140609c70` when the current technique has `is dodge` (`+0x2d`), never calling `FUN_1402ae900`; the band the older notes gave a swing is `AttackState.Enter`'s walk when no technique is in reach. So during a swing or dodge the fighter neither closes in nor drifts: it moves
   by the clip's root motion (the technique's `Bip01` track) and the push of the bodies round it.
 - **The heading is set at once, not turned.** `FUN_140665250` (CharMovement vfunc 0x30) writes the normalised direction into +0xd0; vfunc 0x38 (`FUN_14065dc90`) points it at a position. The attack start
   calls vfunc 0x38 with the target's place when it is over 5 away (`FUN_140666400`; the constant at `0x1416ad4b0` is 25 = 5²). Each swing tick, while no blow has passed (+0x268 = 0), the swing's progress (+0x140)
@@ -328,7 +328,7 @@ Whether a swing connects is settled by these four rules, none of which the engin
 
 Out of a swing, steering sets the heading to the target every tick ([Fight steering](#fight-steering)), so a fighter that is not running always starts its swing facing the target.
 
-Meitou: `Fighting.Steer` returns false while `AttackTech >= 0` (no band, no path: the fighter stands), `CombatSystem.SwingAim` + `MovementSystem` set the heading as above, and `MovementSystem`'s steering and
+Meitou: `Fighting.Steer` returns false while `AttackTech >= 0` or `combat.IsDodge(st.ReactTech)` (no band, no path: the fighter stands and moves by root motion only), `CombatSystem.SwingAim` / `DefenceAim` + `MovementSystem` set the heading as above, and `MovementSystem`'s steering and
 path-facing branches set the heading at once (before, `Turn` at 4π rad/s, which left an attacker whose target slipped past it 100° and more off for the blow).
 
 ### Attack slots and circling
@@ -687,7 +687,7 @@ Each frame it builds a velocity from forces, not a path:
   state 5 (`FUN_1402b3180`: n = m, f = `FUN_14060cd20` (+ 12 while running when unfocused), `powerThrough` off unless focused);
   state 5 escorting (+0x178 → +0x20 set: n = `FUN_14060cd20` (+ 12 while running), f = 50); state 6 (n = N/4 + 15, f = 3N + 25, the drawn side speed); the walk
   of `AttackState.Enter` when no technique is in reach (slot 1 `1402b4af0` → `FUN_1402b4570`: n = 0.5m, f = 0.5 × `FUN_14060cd20`, `powerThrough` on; **a swing itself has no band**, see
-  [Facing and movement in a swing](#facing-and-movement-in-a-swing)); defending (slot 12: n = r + 7.5, f = r + 19, kept to the followed attacker +0x1a8 with limit 16, or to a designated
+  [Facing and movement in a swing](#facing-and-movement-in-a-swing)); defending plain block (slot 12 `FUN_14060a190`, skipped when `is dodge` is set: n = r + 7.5, f = r + 19, kept to the followed attacker +0x1a8 with limit 16, or to a designated
   target +0x2c8 with `powerThrough` and limit 18); the defaults are 10, 20, limit 200. The **circling speed +0x114 is written but never read** (no read of +0x114 or
   CharMovement +0x22c anywhere): state 6 does not orbit. Note `FUN_14060cd20` adds `+m` so subtracting `m` in `FUN_1402ae320` yields `f′ = +0x150 − L/4` (`CombatTuning.StandGap`); passing `StandGap` directly to `Band` without `+m` subtracted `m` twice and collapsed large creatures' bands to `[1, 6]`.
 - **Seek** along the facing (the unit vector to the target, or the lead point while chasing): with d = centre distance and R = own radius

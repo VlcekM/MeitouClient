@@ -1222,6 +1222,11 @@ public sealed partial class CombatSystem
     internal bool DefenceFaces(int tech) => !(_techniques[tech].IsBlock && _techniques[tech].AttackDirection1 is 7 or 8 or 9);
 
     /// <summary>
+    /// Whether technique index <paramref name="tech"/> is a dodge (false when negative).
+    /// </summary>
+    internal bool IsDodge(int tech) => (uint)tech < (uint)_techniques.Length && _techniques[tech].IsDodge;
+
+    /// <summary>
     /// Any leg part is down (flesh - stun + rig &lt; 0): the original's two leg parts at medical +0x4d8 / +0x4e0 in the kick factor
     /// (<c>FUN_140886030</c>).
     /// </summary>

@@ -165,7 +165,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
             && !CombatSystem.PathChasing(cold, t); // one behind bars or a wall is walked round to (#439)
         if (st.Down || st.AttackTech >= 0 || st.ReactTech >= 0 || world.Tick < st.StunUntil || shooting || inReach || holding)
         {
-            // In reach, mid-swing or staggered (the hit reaction carries it), or holding position: stand and fight.
+            // In reach, mid-swing, defending, or staggered (the hit reaction carries it), or holding position: stand and fight.
             if ((n.Flags & PathFlags) != 0) DropPath(ref n, cold);
 
             return;
@@ -343,10 +343,11 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         steer.Active = false;
         steer.Face = LookAt(world, in st, t, steer.Face);
 
-        // A swing has no steering: the movement is animation driven (the attack start and every swing tick set the movement's lock, FUN_14065e240;
-        // CharMovement update FUN_14065ffa0 then moves it by the clip's root motion only), so it stands in its place (MovementSystem turns it,
-        // CombatSystem.SwingAim).
-        if (st.Ranged || holding || st.Down || st.AttackTech >= 0) return false;
+        // A swing or dodge has no steering: the movement is animation driven (the attack start and every swing tick set the movement's lock,
+        // FUN_14065e240; any active relocating layer, including dodges, sets it too, FUN_1405b5c30; and CombatClassAI::blockState FUN_14060a190
+        // returns before combatMovementOffensive FUN_1402ae900 while dodging; CharMovement update FUN_14065ffa0 then moves it by the clip's root
+        // motion only), so it stands in its place (MovementSystem turns it, CombatSystem.SwingAim / DefenceAim).
+        if (st.Ranged || holding || st.Down || st.AttackTech >= 0 || combat.IsDodge(st.ReactTech)) return false;
 
         int band = BandTarget(world, in st, t);
         if (OnPathChase(world, i, cold, steer, t, band)) return false;
@@ -407,7 +408,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
     }
 
     /// <summary>
-    /// The steering band of the fighter's state round <paramref name="t"/>: swinging (AttackState), defending (CombatClassAI slot 12), engaged
+    /// The steering band of the fighter's state round <paramref name="t"/>: plain block (CombatClassAI slot 12; dodges do not steer), engaged
     /// (attack start, state 5), else waiting (state 6).
     /// </summary>
     void SetBand(World world, CharacterCold cold, SteerState steer, in CombatSlot st, int t, int band)
