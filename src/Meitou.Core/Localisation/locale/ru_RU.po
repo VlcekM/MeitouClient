@@ -3688,6 +3688,9 @@ msgstr "Включить или выключить приказ «Удержив
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "Включить или выключить приказ «Работы» для выделенных."
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "Правый клик выключает все работы, даже те, что идут при выключенном приказе."
+
 msgid "Turn the Passive order of the selection on or off."
 msgstr "Включить или выключить приказ «Пассивно» для выделенных."
 

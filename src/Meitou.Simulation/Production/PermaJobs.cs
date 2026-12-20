@@ -213,7 +213,7 @@ public static class PermaJobs
                 : companion });
         }
 
-        cold.Orders |= CharacterOrders.Jobs;
+        Orders.SetJobs(cold, true);
         DecisionSystem.Replan(cold);   // the job add replans (FUN_1405086d0)
         return true;
     }
@@ -242,7 +242,7 @@ public static class PermaJobs
         if (at >= 0) cold.Jobs[at] = job;
         else cold.Jobs.Add(job);
 
-        cold.Orders |= CharacterOrders.Jobs;
+        Orders.SetJobs(cold, true);
         DecisionSystem.Replan(cold);
         return true;
     }
@@ -286,6 +286,20 @@ public static class PermaJobs
     /// </summary>
     public static bool IgnoresSwitch(TaskType type, bool animalStayCloseFix) =>
         IgnoresSwitch(type) || (type == TaskType.Unnamed289 && animalStayCloseFix);
+
+    /// <summary>
+    /// The one way to ask whether a character's jobs switch lets a job of <paramref name="type"/> run: the switch is on, or it is off and the type
+    /// runs with it off (<see cref="IgnoresSwitch(TaskType, bool)"/>) unless every job is off (<see cref="CharacterOrders.AllJobsOff"/>). Never test
+    /// <see cref="CharacterOrders.Jobs"/> beside <see cref="IgnoresSwitch(TaskType)"/> by hand.
+    /// </summary>
+    public static bool SwitchLets(CharacterOrders orders, TaskType type, bool animalStayCloseFix) =>
+        (orders & CharacterOrders.Jobs) != 0 || (orders & CharacterOrders.AllJobsOff) == 0 && IgnoresSwitch(type, animalStayCloseFix);
+
+    /// <summary>
+    /// <see cref="SwitchLets(CharacterOrders, TaskType, bool)"/> for <paramref name="cold"/> with <paramref name="world"/>'s
+    /// <see cref="World.AnimalStayCloseFix"/>.
+    /// </summary>
+    public static bool SwitchLets(World world, CharacterCold cold, TaskType type) => SwitchLets(cold.Orders, type, world.AnimalStayCloseFix);
 
     /// <summary>
     /// The row's display text (TaskData +0x138, <c>FUN_140319a60</c>) for the jobs list; null when Meitou does not know it.

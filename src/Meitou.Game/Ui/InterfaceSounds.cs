@@ -314,7 +314,7 @@ sealed class InterfaceSounds(PlayerInterface player)
             bool sneaking = player.Selected().FirstOrDefault() is { } lead && lead.Orders.HasFlag(CharacterOrders.Sneak);
             Sound(sneaking ? "General_Click" : "Stealth");
         }
-        else if (order == CharacterOrders.Jobs) Sound("General_Click");
+        else if (order is CharacterOrders.Jobs or CharacterOrders.AllJobsOff) Sound("General_Click");
     }
 
     /// <summary>

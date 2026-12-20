@@ -582,9 +582,12 @@ internal sealed class CommandDock
             var (label, tipKey, order, action, widget) = Stances[i];
             var stanceR = new UiRect(r.X + padX, y, w, rowH);
             bool isOn = (orders & order) != 0;
-            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, disabled: !hasSelected,
-                tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action, hudWidget: widget)))
-                player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.CommandTick });
+            // JOBS also takes a right click, every job off (CharacterOrders.AllJobsOff, Meitou's), shown in a third look.
+            bool stopped = order == CharacterOrders.Jobs && (orders & CharacterOrders.AllJobsOff) != 0;
+            var (clicked, rightClicked) = canvas.StanceToggleWithStop(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, stopped,
+                disabled: !hasSelected, tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action, hudWidget: widget));
+            if (clicked) player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.CommandTick });
+            else if (rightClicked && order == CharacterOrders.Jobs) player.ExecuteUiAction(OrdersPanel.AllJobsOffAction, "");
             y += rowH + gap;
         }
 
@@ -673,7 +676,6 @@ internal sealed class CommandDock
         canvas.Well(wellR);
 
         var own = player.Selected().FirstOrDefault() ?? player.Lead();
-        bool jobsEnabled = own is not null && (own.Orders & CharacterOrders.Jobs) != 0;
         var jobs = own?.Jobs;
         var modButtons = own is not null && player.HasModJobButtons ? player.ModJobButtons(own) : [];
 
@@ -695,12 +697,12 @@ internal sealed class CommandDock
         }
         else
         {
-            float cy = DrawJobRows(canvas, player, own!, innerR, top, rowH, rowGap, s, jobsEnabled);
+            float cy = DrawJobRows(canvas, player, own!, innerR, top, rowH, rowGap, s);
             DrawModJobButtons(canvas, modButtons, innerR, cy, rowH, s);
         }
 
         canvas.Renderer.PopClip();
-        if (own is not null) DrawLiftedJob(canvas, player, own, innerR, top, rowH, s, jobsEnabled);
+        if (own is not null) DrawLiftedJob(canvas, player, own, innerR, top, rowH, s);
         canvas.Scrollbar(jobsScrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
 
         // Bottom 3 field action buttons: RESCUE, MEDIC, PROSPECT
@@ -750,8 +752,7 @@ internal sealed class CommandDock
     /// Draws <paramref name="own"/>'s job rows from <paramref name="top"/>, each gliding to its slot, the lifted one left for
     /// <see cref="DrawLiftedJob"/> and its landing slot marked; returns the height under the last row.
     /// </summary>
-    float DrawJobRows(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, UiRect innerR, float top, float rowH, float rowGap, float s,
-        bool jobsEnabled)
+    float DrawJobRows(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, UiRect innerR, float top, float rowH, float rowGap, float s)
     {
         var jobs = own.Jobs;
         float pitch = rowH + rowGap;
@@ -762,7 +763,7 @@ internal sealed class CommandDock
             if (i == _jobDrag.Lifted) continue;
 
             var rowR = new UiRect(innerR.X, _jobDrag.RowY(canvas.Motion, i, jobs[i], top, pitch), innerR.Width, rowH);
-            DrawJobRow(canvas, player, own, i, rowR, s, jobsEnabled, lifted: false);
+            DrawJobRow(canvas, player, own, i, rowR, s, lifted: false);
         }
 
         _jobDrag.End(jobs);
@@ -772,14 +773,13 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws the lifted job row under the pointer, over the well's clip: a little wider than the others and raised on a shadow.
     /// </summary>
-    void DrawLiftedJob(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, UiRect innerR, float top, float rowH, float s,
-        bool jobsEnabled)
+    void DrawLiftedJob(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, UiRect innerR, float top, float rowH, float s)
     {
         int i = _jobDrag.Lifted;
         if (i < 0 || i >= own.Jobs.Count) return;
 
         var rowR = _jobDrag.LiftedBox(canvas, own.Jobs[i], innerR, top, rowH, s);
-        DrawJobRow(canvas, player, own, i, rowR, s, jobsEnabled, lifted: true);
+        DrawJobRow(canvas, player, own, i, rowR, s, lifted: true);
     }
 
     /// <summary>
@@ -804,10 +804,10 @@ internal sealed class CommandDock
     /// a job the switch turns off muted, a stuck one (<see cref="CharacterSnapshot.JobsStuck"/>) in a muted red with a "no" sign and its cause on
     /// hover; its grip and drag handle and its raise-priority and remove buttons. A <paramref name="lifted"/> row is brighter with a brass rim.
     /// </summary>
-    void DrawJobRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, int i, UiRect rowR, float s, bool jobsEnabled, bool lifted)
+    void DrawJobRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, int i, UiRect rowR, float s, bool lifted)
     {
         var job = own.Jobs[i];
-        bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix);
+        bool muted = !PermaJobs.SwitchLets(own.Orders, job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix);
         var stuck = !muted && i < own.JobsStuck.Count ? own.JobsStuck[i] : default;
         bool showReach = SquadAiTab.ShowsHaulReach(player.Session.CurrentSnapshot) && PermaJobs.HasHaulReach(job.Type);
         float reachReserve = showReach ? 52f * s : 0f;

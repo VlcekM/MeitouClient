@@ -935,8 +935,7 @@ public sealed partial class ProductionSystem
         if (!TaskStart.Eligible(world, cold, job.Type)) return false;
         if (PermaJobs.Follows(job.Type))
         {
-            bool switchedOn = (cold.Orders & CharacterOrders.Jobs) != 0;
-            if (!switchedOn && !PermaJobs.IgnoresSwitch(world, job.Type)) return false;
+            if (!PermaJobs.SwitchLets(world, cold, job.Type)) return false;
             if (FollowedBy(world, slot, cold, k) is not null) return true;
 
             // A character only down is followed again once up, and a loaded one not found yet may still be: only one that left the world is gone.
@@ -945,7 +944,7 @@ public sealed partial class ProductionSystem
             return false;
         }
 
-        if (!PermaJobs.Runs(job.Type) || ((cold.Orders & CharacterOrders.Jobs) == 0 && !PermaJobs.IgnoresSwitch(world, job.Type))) return false;
+        if (!PermaJobs.Runs(job.Type) || !PermaJobs.SwitchLets(world, cold, job.Type)) return false;
 
         // The walk to a job needs state 27, false while the character gets up (FUN_1405a3370).
         if (CharacterFacts.GettingUp(cold, world.Tick)) return false;

@@ -1088,7 +1088,8 @@ the original keys as read; a changed one without a building handle writes `in so
 
 Job lists (`Saving/PermaJobSave`): the original's GAMESTATE_AI (`ai`) keys `jobs`, `pjob<i>`, `pjobT<i>`
 ([perma-jobs](../game/ai-tasks.md#perma-jobs)), plus Meitou's string `meitou pjob<i>` (the job's building id, which wins on load over the handle) and
-int `meitou pjobReach<i>` (per-job `HaulReach` override on production/hauling jobs, written only when set).
+int `meitou pjobReach<i>` (per-job `HaulReach` override on production/hauling jobs, written only when set), and bool `meitou jobs all off` (every job off,
+the JOBS toggle's right click, which the original's save has no place for: written only while on, with `jobs` false).
 A mod's own job type ([mod jobs](../modding.md#registration-surface)) is not in that list: int `meitou mjob<k>` (task type), int `meitou mjobAt<k>`
 (its place: how many game jobs come before it) and string `meitou mjob<k>` (its building id) keep it, and the `pjob` numbers skip it. A job on a
 character writes that character's handle once every character has one, as `pjobT<i>`, so one new to the save is named too. Every character's list

@@ -1283,6 +1283,9 @@ msgstr "Ativa ou desativa a ordem Passivo para os personagens selecionados."
 msgid "Turn the Jobs order of the selection on or off."
 msgstr "Ativa ou desativa a ordem de Trabalhos para os personagens selecionados."
 
+msgid "Right click turns off every job, even those that keep running while this is off."
+msgstr "Clique direito: desativa todos os trabalhos, até os que continuam com isto desativado."
+
 msgid "Turn the Ranged order of the selection on or off."
 msgstr "Ativa ou desativa a ordem de Combate à distância para os personagens selecionados."
 

@@ -282,9 +282,23 @@ internal sealed class KitCanvas
     /// <summary>
     /// Draws a stance toggle row (<c>.stance-btn</c>) with a glowing 6px status pip.
     /// </summary>
-    public bool StanceToggle(ulong id, UiRect r, string label, bool isOn, bool disabled = false, string? tooltip = null)
+    public bool StanceToggle(ulong id, UiRect r, string label, bool isOn, bool disabled = false, string? tooltip = null) =>
+        DrawStanceToggle(id, r, label, isOn, stopped: false, disabled, tooltip).Clicked;
+
+    /// <summary>
+    /// <see cref="StanceToggle"/> that also answers a right click, with a third look while <paramref name="stopped"/> (and off): the pip and the rim
+    /// in the bright bad tone (the JOBS toggle's every job off; Meitou's look, the original has no third state).
+    /// </summary>
+    public (bool Clicked, bool RightClicked) StanceToggleWithStop(ulong id, UiRect r, string label, bool isOn, bool stopped, bool disabled = false,
+        string? tooltip = null) =>
+        DrawStanceToggle(id, r, label, isOn, stopped && !isOn, disabled, tooltip);
+
+    /// <summary>
+    /// Draws a stance toggle (<see cref="StanceToggle"/>, <see cref="StanceToggleWithStop"/>); answers its left and right clicks.
+    /// </summary>
+    (bool Clicked, bool RightClicked) DrawStanceToggle(ulong id, UiRect r, string label, bool isOn, bool stopped, bool disabled, string? tooltip)
     {
-        var (hovered, _, clicked, _, _) = disabled
+        var (hovered, _, clicked, _, rightClicked) = disabled
             ? (false, false, false, false, false)
             : Input.Interact(id, r, tooltip, focusable: true);
 
@@ -296,7 +310,9 @@ internal sealed class KitCanvas
             : UiTokens.Rgba(14, 11, 9, 0.44f + 0.16f * hover);
         var border = isOn
             ? Tokens.PaperLight with { W = 0.30f }
-            : Tokens.Main with { W = 0.11f + 0.12f * hover };
+            : stopped
+                ? Tokens.BadBright with { W = 0.45f + 0.15f * hover }
+                : Tokens.Main with { W = 0.11f + 0.12f * hover };
         Renderer.Rect(r, fill, rad, border, 1f);
 
         float pipSize = 6f * Scale;
@@ -306,6 +322,12 @@ internal sealed class KitCanvas
             var glowR = new UiRect(pipR.X - 3f * Scale, pipR.Y - 3f * Scale, pipSize + 6f * Scale, pipSize + 6f * Scale);
             Renderer.RadialGradient(glowR, UiTokens.Rgba(244, 239, 226, 0.45f), UiTokens.Rgba(244, 239, 226, 0f), glowR.Width * 0.5f);
             Renderer.Rect(pipR, UiTokens.Hex(0xf4efe2, 1f), pipSize * 0.5f);
+        }
+        else if (stopped)
+        {
+            var glowR = new UiRect(pipR.X - 3f * Scale, pipR.Y - 3f * Scale, pipSize + 6f * Scale, pipSize + 6f * Scale);
+            Renderer.RadialGradient(glowR, Tokens.BadBright with { W = 0.45f }, Tokens.BadBright with { W = 0f }, glowR.Width * 0.5f);
+            Renderer.Rect(pipR, Tokens.BadBright, pipSize * 0.5f);
         }
         else
         {
@@ -318,7 +340,7 @@ internal sealed class KitCanvas
         var textCol = disabled ? Tokens.Greyed : (isOn || hovered ? Tokens.PaperLight : Tokens.Main);
         Renderer.DrawText(label, textX, textY, fontPx, textCol, 0.6f * Scale, uppercase: true);
         FocusRingIfFocused(id, r, rad);
-        return clicked;
+        return (clicked, rightClicked);
     }
 
     /// <summary>

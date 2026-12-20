@@ -56,6 +56,13 @@ public enum CharacterOrders : ushort
     /// Enables automatic assigned jobs; direct player orders remain available.
     /// </summary>
     Jobs = 128,
+    /// <summary>
+    /// Every job off (Meitou's: the JOBS toggle's right click; the original's right click does nothing): with <see cref="Jobs"/> off, the jobs
+    /// that run with the switch off (<see cref="Production.PermaJobs.IgnoresSwitch(Meitou.Data.Gameplay.Ai.TaskType)"/>) stop too
+    /// (<see cref="Production.PermaJobs.SwitchLets(CharacterOrders, Meitou.Data.Gameplay.Ai.TaskType, bool)"/>). Never on with <see cref="Jobs"/>
+    /// (<see cref="Orders.After"/>); saved under Meitou's own key (<see cref="Saving.PermaJobSave"/>).
+    /// </summary>
+    AllJobsOff = 256,
 }
 
 /// <summary>
@@ -171,6 +178,24 @@ public static class Orders
     public const CharacterOrders PlayerDefaults = CharacterOrders.Jobs | CharacterOrders.Ranged;
 
     /// <summary>
+    /// The one way to work out a character's orders after an order command (or a load) turns <paramref name="order"/> on or off: the jobs switch
+    /// and every job off are one three-way setting, so turning Jobs on or off clears <see cref="CharacterOrders.AllJobsOff"/>, and turning that on
+    /// or off leaves Jobs off (a right click on a selection whose first has every job off leaves them all at plain off). Never set an order's
+    /// bits by hand (the multiplayer client's echo predicts the server through this too).
+    /// </summary>
+    public static CharacterOrders After(CharacterOrders current, CharacterOrders order, bool on)
+    {
+        var next = on ? current | order : current & ~order;
+        if ((order & CharacterOrders.Jobs) != 0) return next & ~CharacterOrders.AllJobsOff;
+        return (order & CharacterOrders.AllJobsOff) != 0 ? next & ~CharacterOrders.Jobs : next;
+    }
+
+    /// <summary>
+    /// Turns <paramref name="cold"/>'s jobs switch on or off (<see cref="After"/>: either way every job off ends).
+    /// </summary>
+    public static void SetJobs(CharacterCold cold, bool on) => cold.Orders = After(cold.Orders, CharacterOrders.Jobs, on);
+
+    /// <summary>
     /// Whether <paramref name="cold"/> has <paramref name="order"/> on; false for null.
     /// </summary>
     public static bool Has(CharacterCold? cold, CharacterOrders order) => cold is not null && (cold.Orders & order) != 0;
@@ -209,9 +234,8 @@ public static class Orders
     public static void Read(FcsRecord state, CharacterCold cold)
     {
         foreach (var (order, key) in SaveKeys)
-            if (state.Bools.TryGetValue(key, out bool on)) cold.Orders = on ? cold.Orders | order : cold.Orders & ~order;
-        if (state.Bools.TryGetValue(JobsKey, out bool jobs))
-            cold.Orders = jobs ? cold.Orders | CharacterOrders.Jobs : cold.Orders & ~CharacterOrders.Jobs;
+            if (state.Bools.TryGetValue(key, out bool on)) cold.Orders = After(cold.Orders, order, on);
+        if (state.Bools.TryGetValue(JobsKey, out bool jobs)) SetJobs(cold, jobs);
         if (state.Ints.TryGetValue(SpeedModeKey, out int mode) && mode is >= 0 and <= SpeedMode.Group) cold.RunSpeed = (byte)mode;
     }
 
@@ -409,8 +433,9 @@ public static class Orders
 
                     on ??= (cold.Orders & set.Order) == 0;
                     if ((set.Order & CharacterOrders.Sneak) != 0 && on.Value) SneakOn(cold);
-                    cold.Orders = on.Value ? cold.Orders | set.Order : cold.Orders & ~set.Order;
-                    if ((set.Order & CharacterOrders.Jobs) != 0) DecisionSystem.Request(cold);   // the jobs switch: decided again
+                    cold.Orders = After(cold.Orders, set.Order, on.Value);
+                    // The jobs switch or every job off: decided again.
+                    if ((set.Order & (CharacterOrders.Jobs | CharacterOrders.AllJobsOff)) != 0) DecisionSystem.Request(cold);
                     // Sneak off stands one staying low (setStandingOrder 4).
                     if ((set.Order & CharacterOrders.Sneak) != 0 && !on.Value && cold.Medical is { } low) low.StayingLow = false;
                     // Turning Hold on holds where the character stands (setStandingOrder 12: hold point = position).
