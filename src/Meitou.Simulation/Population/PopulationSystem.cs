@@ -497,7 +497,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // changed), not at the look.
         RefreshStates(world);
         TickDiscover(world);
-        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck)) { if (_wars is not null) StepWarManager(world); return; }
+        if (!world.Beat(_settings.CheckEveryTicks, TickPhases.PopulationCheck))
+        {
+            StartWildBuilds(world);
+            if (_wars is not null) StepWarManager(world);
+
+            return;
+        }
+
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);

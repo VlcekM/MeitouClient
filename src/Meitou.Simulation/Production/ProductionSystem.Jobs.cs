@@ -458,6 +458,16 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Nearby chairs and suppliers, shared across workers until the layout changes.
+    /// </summary>
+    readonly MachineNeighborhood _chairs = new(SeatRange);
+
+    /// <summary>
+    /// Supplier buckets cover the horizontal projection of the item finder's sphere.
+    /// </summary>
+    readonly MachineNeighborhood _sourcesInReach = new(MathF.Sqrt(ConstructionSystem.SourceRangeSquared));
+
+    /// <summary>
     /// How far (X/Z) from where it idles a character sits down on a chair (engine choice: the original's sitter looks in its home town only).
     /// </summary>
     public const float SeatRange = 600;
@@ -522,7 +532,8 @@ public sealed partial class ProductionSystem
                 && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
+            var seats = _chairs.Near(world, SiteStamp(world), world.Machines.Seats, at);
+            if (NearestSite(world, cold, at, SeatRange, seats, IsSeat, (s, m) => s.Public && Free(world, slot, cold, s, m)) is { } free)
                 return (TaskType.SitAround, free);
         }
 
@@ -1474,7 +1485,7 @@ public sealed partial class ProductionSystem
         string? best = null;
         float bestGap = float.MaxValue;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        foreach (var s in world.Machines.Suppliers)
+        foreach (var s in _sourcesInReach.Near(world, SiteStamp(world), world.Machines.Suppliers, storage.Position))
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
             if (!holds || Site(world, s) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;

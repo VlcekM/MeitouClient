@@ -36,7 +36,7 @@ sealed class CadenceZones
     /// <summary>
     /// Periods in logical ticks for NPCs normally kept at full speed by players and cameras.
     /// </summary>
-    internal const int WalkingTicks = 2, VisibleTicks = 4, IdleTicks = 10;
+    internal const int WalkingTicks = 3, VisibleTicks = 6, IdleTicks = 10;
 
     /// <summary>
     /// During recovery allow a character still waiting for its first normal turn to catch up from its last slower turn.
@@ -318,6 +318,9 @@ sealed class CadenceZones
 
         ref readonly var row = ref world.Characters.Previous[slot];
         bool moving = row.Velocity != Vector3.Zero || (row.Flags & (ushort)Movement.MoveFlags.AnyPath) != 0;
+        // Recheck the bed and job every tick so leaving either immediately restores the ordinary schedule.
+        if (!moving && cold.InSomething == Locks.HeldState.Bed) return CadenceTier.Far;
+        if (!moving && row.Task == (byte)Movement.CharacterTask.Operate && _towns.Covers(at)) return CadenceTier.IdleTown;
         if (moving && _ledReach.Covers(at)) return CadenceTier.Walking;
         if (!moving && row.Task == (byte)Movement.CharacterTask.Idle && _towns.Covers(at)) return CadenceTier.IdleTown;
         if (IsNear(slot, at, cold, world)) return CadenceTier.Visible;

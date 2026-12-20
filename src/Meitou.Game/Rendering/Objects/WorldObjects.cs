@@ -244,8 +244,50 @@ sealed class WorldObjects : IDisposable
         lock (_runtimeLock)
         {
             if (!_runtime.Remove(instanceId, out var removed)) return null;
-            Reindex(removed.Zone, instanceId);
+            var zone = removed.Zone;
+            var current = _runtimeByZone[zone];
+            if (current.Length == 1) _runtimeByZone.TryRemove(zone, out _);
+            else
+            {
+                int index = Array.IndexOf(current, removed);
+                var next = new BuildingPlacement[current.Length - 1];
+                current.AsSpan(0, index).CopyTo(next);
+                current.AsSpan(index + 1).CopyTo(next.AsSpan(index));
+                _runtimeByZone[zone] = next;
+            }
+
+            Changed(instanceId);
             return removed;
+        }
+    }
+
+    /// <summary>
+    /// Apply a headless ground-item diff in order. Ground items never change floors. Publish each affected zone once.
+    /// </summary>
+    internal void UpdateGround(IReadOnlyList<(string Key, BuildingPlacement? Placement)> changes)
+    {
+        if (changes.Count == 0) return;
+
+        lock (_runtimeLock)
+        {
+            var zones = new Dictionary<ZoneCoordinate, List<BuildingPlacement>>();
+            foreach (var (key, placement) in changes)
+            {
+                if (_runtime.TryGetValue(key, out var old) && !zones.ContainsKey(old.Zone)) zones.Add(old.Zone, []);
+                if (placement is null)
+                {
+                    _runtime.Remove(key);
+                    continue;
+                }
+
+                _runtime[key] = placement;
+                if (!zones.ContainsKey(placement.Zone)) zones.Add(placement.Zone, []);
+            }
+
+            foreach (var placement in _runtime.Values)
+                if (zones.TryGetValue(placement.Zone, out var list)) list.Add(placement);
+
+            foreach (var (zone, list) in zones) PublishZone(zone, list);
         }
     }
 
@@ -282,6 +324,14 @@ sealed class WorldObjects : IDisposable
     void Reindex(ZoneCoordinate zone, string key)
     {
         RegroupZone(zone);
+        Changed(key);
+    }
+
+    /// <summary>
+    /// Invalidate building floors after publishing the updated placements.
+    /// </summary>
+    void Changed(string key)
+    {
         if (!key.StartsWith(GroundKeyPrefix, StringComparison.Ordinal)) _placementVersion++;
     }
 
@@ -294,10 +344,17 @@ sealed class WorldObjects : IDisposable
         foreach (var placement in _runtime.Values)
             if (placement.Zone == zone) _regroupScratch.Add(placement);
 
-        if (_regroupScratch.Count == 0) _runtimeByZone.TryRemove(zone, out _);
-        else _runtimeByZone[zone] = [.. _regroupScratch];
-
+        PublishZone(zone, _regroupScratch);
         _regroupScratch.Clear();
+    }
+
+    /// <summary>
+    /// Replace the immutable array visible to zone workers.
+    /// </summary>
+    void PublishZone(ZoneCoordinate zone, List<BuildingPlacement> placements)
+    {
+        if (placements.Count == 0) _runtimeByZone.TryRemove(zone, out _);
+        else _runtimeByZone[zone] = [.. placements];
     }
 
     /// <summary>

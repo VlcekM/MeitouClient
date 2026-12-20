@@ -82,7 +82,7 @@ static class TownRefit
     /// </summary>
     internal static Vector2? Snap(IWalkability walk, Vector3 centre)
     {
-        if (walk.SurfaceFaces(centre, SnapReach) is { } faces)
+        if (Navigation.NavSurfaceFaces.ForSnap(walk, centre, SnapReach) is { } faces)
             return RefitSnap.Snap(faces, centre) is { } snapped ? new Vector2(snapped.X, snapped.Z) : null;
 
         return WalkableSpots.Closest(walk, new Vector2(centre.X, centre.Z), SnapReach, out var spot) ? spot : null;

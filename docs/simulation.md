@@ -152,14 +152,18 @@ Each step covers elapsed ticks. Moving into contact or combat takes effect on th
 | Period in logical ticks | Characters |
 | ---: | --- |
 | 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
-| 2 | Moving or pathing NPC within 1,500 units of a led character |
-| 10 | Stationary NPC with the idle task and no path inside a loaded town |
-| 4 | Other NPC in camera reach or within 1,500 units of a led character |
+| 30 | Stationary NPC in bed |
+| 3 | Moving or pathing NPC within 1,500 units of a led character |
+| 10 | Stationary NPC idle or operating a machine with no path inside a loaded town |
+| 6 | Other NPC in camera reach or within 1,500 units of a led character |
 | 15 | Remaining middle tier |
 | 30 | Remaining far tier |
 
 Sleeping player squads retain their normal wake rule. Configured distant periods longer than the busy minimum survive, capped at 255.
 A period of one disables skipping for that distant tier. The [replica](replication.md#responsiveness) smooths short movement gaps.
+The shared zone stream reuses skipped characters. At 30 logical ticks/s the moving and visible tiers can change at 10 and 5 Hz respectively,
+subject to the send rate. Machine production still runs on the world clock. Under sustained load, asynchronous wilderness builds start at
+most two sites per tick in site order (`StartWildBuilds`), with each population check replacing the pending list from the active zones.
 
 **Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
 per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character

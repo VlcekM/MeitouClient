@@ -30,6 +30,10 @@ internal static class CharSetCodec
     /// </summary>
     public static byte[] WriteDelta(CharSet? previous, CharSet current, bool rebased = false)
     {
+        // CharSet.Again shares all three immutable arrays, including across a rebased send.
+        if (previous is not null && ReferenceEquals(previous.Ids, current.Ids)
+            && ReferenceEquals(previous.Data, current.Data) && ReferenceEquals(previous.Shared, current.Shared)) return [];
+
         var left = s_left ??= new WireWriter(1024);
         var records = s_records ??= new WireWriter(8192);
         left.Reset();

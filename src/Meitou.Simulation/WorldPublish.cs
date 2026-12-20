@@ -204,6 +204,7 @@ public sealed partial class World
         var table = Characters;
         var state = table.Previous;
         var viewer = Player;
+        _production?.EnsureDoorBuildings(this);
         var facts = SharedFacts();
         var buffer = Array.Find(_snapshotRing, b => b != _shownBuffer && b != _previousBuffer && b != _olderBuffer)!;
 
@@ -1127,7 +1128,7 @@ public sealed partial class World
         s.HostileToPlayer = cold is not null
             && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, s.FightsPlayer);
         s.InPlayerBuilding = IsDownedNpc(i) && cold!.Faction != faction.Index
-            && _production?.InPlayerBuilding(this, state[i].Position, faction.Index) == true;
+            && _production?.InPublishedBuilding(state[i].Position, faction.Index) == true;
 
         s.OwnAppearance = cold is { OwnAppearance: not null } && HideSlotsFor(s, faction, i)
             ? cold.DrawnOwnAppearance(ModFaults)

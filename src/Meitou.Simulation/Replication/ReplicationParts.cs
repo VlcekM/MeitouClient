@@ -643,7 +643,7 @@ public sealed class ReplicationParts
         var views = _world.SeatViewsOf(in vf, machines, _facts.Combat);
         var koAttacker = vf.KoSlot >= 0 ? _world.Characters.IdOf(vf.KoSlot) : CharacterId.None;
 
-        return new PendingSeat(seat, vf, views, [.. SingledOutBy(in vf)], [.. viewer.ShownMachines], koAttacker);
+        return new PendingSeat(seat, vf, views, SingledOutBy(in vf), [.. viewer.ShownMachines], koAttacker);
     }
 
     /// <summary>
@@ -675,6 +675,13 @@ public sealed class ReplicationParts
     void FillSlot(List<(PendingSeat Seat, int Place)> asked)
     {
         var source = asked[0].Seat.Sources[asked[0].Place];
+        if (asked.Count == 1)
+        {
+            var (seat, place) = asked[0];
+            seat.Filled[place] = _world.ForViewer(source, _facts, in seat.Facts);
+            return;
+        }
+
         var viewers = asked.Select(static a => a.Seat.Facts).ToArray();
         var filled = new CharacterSnapshot[asked.Count];
 
@@ -718,7 +725,7 @@ public sealed class ReplicationParts
     /// <summary>
     /// The public characters the viewer of <paramref name="vf"/> singles out, in slot order: whoever its seat members can differ for.
     /// </summary>
-    List<CharacterSnapshot> SingledOutBy(in World.ViewerFacts vf)
+    CharacterSnapshot[] SingledOutBy(in World.ViewerFacts vf)
     {
         var viewer = vf.Viewer;
         var ids = new List<CharacterId>(viewer.Selection) { viewer.Inspected, vf.Pointed, viewer.OpenLoot };

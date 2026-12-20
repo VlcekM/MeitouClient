@@ -185,6 +185,11 @@ sealed class HeadlessObjects : IObjectSpace
 
     #region Runtime placements
 
+    /// <summary>
+    /// Apply the ground diff without relaying zones. Loose items contribute no rooms.
+    /// </summary>
+    internal void UpdateGround(IReadOnlyList<(string Key, BuildingPlacement? Placement)> changes) => _objects.UpdateGround(changes);
+
     /// <inheritdoc/>
     public void AddRuntime(BuildingPlacement placement)
     {

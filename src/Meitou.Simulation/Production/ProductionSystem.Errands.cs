@@ -64,7 +64,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Cache key for <see cref="_doorBuildings"/> and <see cref="_doorBuildingCells"/>.
     /// </summary>
-    (World? World, long Buildings, long Fixtures, Func<string, float>? Footprint) _doorBuildingsKey;
+    (World? World, long Buildings, int Moves, long Fixtures, Func<string, float>? Footprint) _doorBuildingsKey;
 
     /// <summary>
     /// The carry system that lifts and puts down the bodies of the carrying jobs; null: they never run.
@@ -1043,24 +1043,42 @@ public sealed partial class ProductionSystem
     public void BuildingOwnersAt(World world, Vector3 at, List<int> owners)
     {
         EnsureDoorBuildings(world);
-        if (_doorBuildings.Count == 0) return;
+        QueryDoors(at, owners, default);
+    }
+
+    /// <summary>
+    /// Read-only on publish workers after the publishing thread has called <see cref="EnsureDoorBuildings"/>.
+    /// </summary>
+    internal bool InPublishedBuilding(Vector3 at, int faction) => QueryDoors(at, null, faction);
+
+    /// <summary>
+    /// Collect every matching owner, or stop on the first building belonging to the viewer when no list is requested.
+    /// </summary>
+    bool QueryDoors(Vector3 at, List<int>? owners, int viewer)
+    {
+        if (_doorBuildings.Count == 0) return false;
 
         var cell = ((int)MathF.Floor(at.X / DoorBuildingCell), (int)MathF.Floor(at.Z / DoorBuildingCell));
-        if (!_doorBuildingCells.TryGetValue(cell, out var bucket)) return;
+        if (!_doorBuildingCells.TryGetValue(cell, out var bucket)) return false;
 
         for (int i = 0; i < bucket.Count; i++)
         {
             var b = _doorBuildings[bucket[i]];
-            if (Gap(b.Position, at) <= b.Radius) owners.Add(b.Owner);
+            if (Gap(b.Position, at) > b.Radius) continue;
+            if (owners is null && b.Owner == viewer) return true;
+
+            owners?.Add(b.Owner);
         }
+
+        return false;
     }
 
     /// <summary>
     /// Rebuilds <see cref="_doorBuildings"/> and <see cref="_doorBuildingCells"/> when buildings, fixtures or footprint settings change.
     /// </summary>
-    void EnsureDoorBuildings(World world)
+    internal void EnsureDoorBuildings(World world)
     {
-        var key = (world, world.Buildings.Revision, world.Fixtures.IdsRevision, Settings.Footprint);
+        var key = (world, world.Buildings.Revision, world.Buildings.Moves, world.Fixtures.IdsRevision, Settings.Footprint);
         if (_doorBuildingsKey == key) return;
 
         _doorBuildingsKey = key;

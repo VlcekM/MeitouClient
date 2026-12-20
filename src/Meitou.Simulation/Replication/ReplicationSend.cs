@@ -400,7 +400,12 @@ public sealed class ReplicationSend
 
         foreach (var (zone, characters) in parts.ByZone)
         {
-            var visible = masks.Sneakers.Count == 0 ? characters : characters.Where(static c => !StealthMasks.IsMasked(c)).ToList();
+            var visible = characters;
+            if (masks.Sneakers.Count != 0 && characters.Exists(StealthMasks.IsMasked))
+            {
+                visible = characters.FindAll(static c => !StealthMasks.IsMasked(c));
+            }
+
             if (visible.Count > 0) lists[ZoneKeys.KeyOf(zone)] = visible;
         }
 

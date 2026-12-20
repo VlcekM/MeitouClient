@@ -509,12 +509,7 @@ public sealed partial class PopulationSystem
         foreach (var p in world.Platoons.All)
         {
             if (p.Saved is not { Wild: not null } sp || sp.WildSite != site) continue;
-            // A never-made one (SaveLoader.UnmadeWild) counts its `char count`, then, once made (or made afresh), its squad's living (LivingOf):
-            // it has no saved members that count. A nest's in the world counts its living now, as the pool counts an active platoon
-            // (FUN_140792f90): its saved members only learn of a death when it leaves.
-            int alive = sp.Members.Count == 0 || p.Stored is not null || NestSquadInWorld(world, p, sp)
-                ? LivingOf(world, p)
-                : sp.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
+            int alive = HeldMembers(world, p, sp);
             if (alive == 0) continue;
             hold ??= new WildHold(0, 0, new Dictionary<string, int>(StringComparer.Ordinal));
             squads++;
@@ -523,6 +518,19 @@ public sealed partial class PopulationSystem
         }
 
         return hold is null ? null : hold with { Squads = squads, Members = members };
+    }
+
+    /// <summary>
+    /// Members charged against a site's population by one saved platoon.
+    /// </summary>
+    int HeldMembers(World world, Platoon p, Saving.SavedPlatoon sp)
+    {
+        // A never-made one (SaveLoader.UnmadeWild) counts its `char count`, then, once made (or made afresh), its squad's living (LivingOf):
+        // it has no saved members that count. A nest's in the world counts its living now, as the pool counts an active platoon
+        // (FUN_140792f90): its saved members only learn of a death when it leaves.
+        return sp.Members.Count == 0 || p.Stored is not null || NestSquadInWorld(world, p, sp)
+            ? LivingOf(world, p)
+            : sp.Members.Count(m => !m.Dead && !m.Gone && (m.Position is not null || m.Source.Medical?.Bools.GetValueOrDefault("dead") != true));
     }
 
     /// <summary>
@@ -977,6 +985,28 @@ public sealed partial class PopulationSystem
     readonly List<BuiltWild> _readyWild = [];
 
     /// <summary>
+    /// Active sites waiting to start a background build, replaced in site order at each population check.
+    /// </summary>
+    readonly Queue<int> _wildStarts = [];
+
+    /// <summary>
+    /// Limit the serial preparation of background builds during overload. A closed gate consumes no budget.
+    /// </summary>
+    void StartWildBuilds(World world)
+    {
+        int remaining = world.ReduceBackgroundWork ? 2 : int.MaxValue;
+        while (remaining > 0 && _wildStarts.TryDequeue(out int i))
+        {
+            var site = _wildSites![i];
+            var state = _wildStates[i];
+            if (!_active.Contains(site.Zone) || state.Status != SiteStatus.Unloaded) continue;
+
+            LoadWild(world, site, state);
+            if (state.Status != SiteStatus.Unloaded) remaining--;
+        }
+    }
+
+    /// <summary>
     /// The wild step: the sites of the active zones load, the loaded ones unload once inactive past <paramref name="grace"/>.
     /// </summary>
     void StepWild(World world, long grace)
@@ -988,12 +1018,17 @@ public sealed partial class PopulationSystem
         foreach (var zone in _active)
             if (_wildByZone.TryGetValue(zone, out var list)) _wildBuffer.AddRange(list);
         _wildBuffer.Sort();
+
+        _wildStarts.Clear();
         foreach (int i in _wildBuffer)
         {
             var state = _wildStates[i];
-            if (state.Status == SiteStatus.Unloaded) LoadWild(world, _wildSites[i], state);
-            else state.UnloadAtTick = -1;
+            if (state.Status != SiteStatus.Unloaded) state.UnloadAtTick = -1;
+            else if (world.ReduceBackgroundWork && _work is not null) _wildStarts.Enqueue(i);
+            else LoadWild(world, _wildSites[i], state);
         }
+
+        StartWildBuilds(world);
 
         _wildBuffer.Clear();
         _wildBuffer.AddRange(_wildLoaded);
@@ -1158,6 +1193,17 @@ public sealed partial class PopulationSystem
     /// </summary>
     int IslandRoom(World world)
     {
+        var occupied = new Dictionary<int, int>();
+        if (world.Saved is not null)
+        {
+            foreach (var p in world.Platoons.All)
+            {
+                if (p.Saved is not { Wild: not null } sp || !_wildLoaded.Contains(sp.WildSite)) continue;
+                if (_wildSites![sp.WildSite].Kind != WildKind.Sector) continue;
+                if (HeldMembers(world, p, sp) > 0) occupied[sp.WildSite] = occupied.GetValueOrDefault(sp.WildSite) + 1;
+            }
+        }
+
         float target = 0, load = 0;
         foreach (int i in _wildLoaded)
         {
@@ -1166,7 +1212,11 @@ public sealed partial class PopulationSystem
 
             var state = _wildStates[i];
             target += MathF.Max(0, _settings.PopulationMultiplier * _data.Biomes!.Groups[sector.Group].HomelessSpawnAmount);
-            load += state.Planned + state.Squads.Count(id => world.Squads.Find(id) is not null) + (HoldOf(world, i)?.Squads ?? 0);
+            int squads = state.Planned + KeptWildOf(i).Count + occupied.GetValueOrDefault(i);
+            foreach (var id in state.Squads)
+                if (world.Squads.Find(id) is not null) squads++;
+
+            load += squads;
         }
 
         return (int)MathF.Max(0, MathF.Ceiling(target - load - 1e-4f));
@@ -1195,8 +1245,10 @@ public sealed partial class PopulationSystem
     /// </summary>
     bool DrainWild(World world)
     {
+        int waiting = _readyWild.Count;
         while (_builtWild.TryDequeue(out var queued)) _readyWild.Add(queued);
-        _readyWild.Sort(static (a, b) => a.Site.CompareTo(b.Site));
+        if (_readyWild.Count != waiting) _readyWild.Sort(static (a, b) => a.Site.CompareTo(b.Site));
+
         while (true)
         {
             if (_spawningWild is null)

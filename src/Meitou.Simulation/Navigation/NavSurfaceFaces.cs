@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Data.World;
 
 namespace Meitou.Simulation.Navigation;
@@ -9,11 +11,22 @@ namespace Meitou.Simulation.Navigation;
 static class NavSurfaceFaces
 {
     /// <summary>
+    /// Loaded meshes are immutable. Replacing a zone also replaces its faces and the triangles prepared for those faces.
+    /// </summary>
+    static readonly ConditionalWeakTable<ZoneNavMesh, ConcurrentDictionary<int, SurfaceFace>> Faces = new();
+
+    /// <summary>
+    /// Share faces only with internal read-only snap queries. Public callers of IWalkability still receive independent corner and edge arrays.
+    /// </summary>
+    internal static IReadOnlyList<SurfaceFace>? ForSnap(IWalkability walk, Vector3 centre, float reach) =>
+        walk is NavAdapter adapter ? Of(adapter.Navmesh.World, centre, reach, true) : walk.SurfaceFaces(centre, reach);
+
+    /// <summary>
     /// The kept polygons of the loaded zones whose box meets the cube of half size <paramref name="reach"/> round <paramref name="centre"/>; null
     /// when the zone under the centre has no mesh loaded yet. A polygon's edge is open when no kept polygon lies behind it, it has no link and it
     /// is not on the zone's border (the next zone continues there). Door and water polygons are filtered (the original's hit filter skips them).
     /// </summary>
-    public static IReadOnlyList<SurfaceFace>? Of(NavWorld world, Vector3 centre, float reach)
+    public static IReadOnlyList<SurfaceFace>? Of(NavWorld world, Vector3 centre, float reach, bool share = false)
     {
         if (!world.Contains(WorldLayout.ZoneOf(centre.X, centre.Z))) return null;
 
@@ -23,13 +36,38 @@ static class NavSurfaceFaces
             var mesh = world.Find(zone)!;
             if (!ZoneReaches(mesh, centre, reach)) continue;
 
-            for (int p = 0; p < mesh.PolygonCount; p++)
+            var cache = share ? Faces.GetOrCreateValue(mesh) : null;
+            foreach (int p in Candidates(mesh, centre, reach))
             {
-                if (mesh.Kept[p] && Reaches(mesh, p, centre, reach)) faces.Add(FaceOf(mesh, p));
+                if (!mesh.Kept[p] || !Reaches(mesh, p, centre, reach)) continue;
+
+                faces.Add(cache is null ? FaceOf(mesh, p) : cache.GetOrAdd(p, static (id, m) => FaceOf(m, id), mesh));
             }
         }
 
         return faces;
+    }
+
+    /// <summary>
+    /// Query the mesh's existing cells. Polygons can span several cells. Restore mesh order for equal-distance ties.
+    /// </summary>
+    static List<int> Candidates(ZoneNavMesh mesh, Vector3 centre, float reach)
+    {
+        var index = mesh.Index;
+        int left = index.Col(centre.X - reach - mesh.BoundsMin.X);
+        int right = index.Col(centre.X + reach - mesh.BoundsMin.X);
+        int low = index.Row(centre.Z - reach - mesh.BoundsMin.Y);
+        int high = index.Row(centre.Z + reach - mesh.BoundsMin.Y);
+        var found = new HashSet<int>();
+
+        for (int z = low; z <= high; z++)
+            for (int x = left; x <= right; x++)
+                found.UnionWith(index.Cells[z * index.Columns + x]);
+
+        var ordered = found.ToList();
+        ordered.Sort();
+
+        return ordered;
     }
 
     /// <summary>
