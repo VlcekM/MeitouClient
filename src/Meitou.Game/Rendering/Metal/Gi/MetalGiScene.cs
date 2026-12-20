@@ -275,6 +275,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         foreach (var grid in _terrain)
         {
             grid.Update(_builds, eye, heights);
+            if (grid.Built) _movedFrame = _frame;
             if (grid.Bottom is not { } bottom) continue;
 
             var mask = grid.Mask;
@@ -807,7 +808,8 @@ internal sealed unsafe class MetalGiScene : IDisposable
     {
         if ((_people?.Moved ?? false) || (_grass?.Moved ?? false)) _movedFrame = _frame;
         var bytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_instances));
-        bool unchanged = slot.Built is { } built && built.Length == bytes.Length && bytes.SequenceEqual(built);
+        bool unchanged = slot.Built is { } built && built.Length == bytes.Length && bytes.SequenceEqual(built)
+            && SameBottoms(slot.BuiltBottoms);
         bool same = unchanged && _frame - slot.BuiltFrame < TopRebuildEvery && slot.BuiltFrame >= _movedFrame;
         if (same) return;
 
@@ -826,7 +828,31 @@ internal sealed unsafe class MetalGiScene : IDisposable
         _builds.Top(slot.Top, descriptor, slot.Scratch);
         descriptor.Dispose();   // it holds every bottom level it lists: one never released kept the dropped ones allocated
         slot.Built = bytes.ToArray();
+        RememberBottoms(ref slot.BuiltBottoms);
         slot.BuiltFrame = _frame;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="built"/> holds the same bottom-level handles as <see cref="_bottoms"/> in the same order.
+    /// </summary>
+    bool SameBottoms(nint[]? built)
+    {
+        if (built is null || built.Length != _bottoms.Count) return false;
+
+        for (int i = 0; i < built.Length; i++)
+            if (built[i] != _bottoms[i].NativePtr) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Copies this frame's bottom-level handles into <paramref name="built"/> so later frames detect any replaced structure at the same index.
+    /// </summary>
+    void RememberBottoms(ref nint[]? built)
+    {
+        if (built is null || built.Length != _bottoms.Count) built = new nint[_bottoms.Count];
+
+        for (int i = 0; i < _bottoms.Count; i++) built[i] = _bottoms[i].NativePtr;
     }
 
     /// <summary>
@@ -894,6 +920,11 @@ internal sealed unsafe class MetalGiScene : IDisposable
         public byte[]? Built;
 
         /// <summary>
+        /// The bottom-level handles the top level was last built over, in index order.
+        /// </summary>
+        public nint[]? BuiltBottoms;
+
+        /// <summary>
         /// See <see cref="Built"/>.
         /// </summary>
         public long BuiltFrame;
@@ -956,6 +987,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
     /// </summary>
     void Drop(object key, MetalBottomLevel entry)
     {
+        _movedFrame = _frame;
         _meshes.Remove(key);
         _ctx.DeferDelete(entry.Dispose);
     }

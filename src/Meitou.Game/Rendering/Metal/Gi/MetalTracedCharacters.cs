@@ -298,6 +298,10 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     public void Release()
     {
         _shown.Clear();
+        _gatherJobs.Clear();
+        _expandJobs.Clear();
+        _lightResident.Clear();
+        (_gatherSlots, _expandCorners) = (0, 0);
         foreach (var e in _entries.Values) ctx.DeferDelete(e.Dispose);
         _entries.Clear();
     }

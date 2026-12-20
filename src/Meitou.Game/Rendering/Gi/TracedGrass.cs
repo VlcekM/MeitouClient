@@ -1146,7 +1146,7 @@ sealed unsafe class TracedGrass : IDisposable
         _yielder?.Dispose();
         _indices.Dispose();
         _map?.Dispose();
-        foreach (var upload in _mapPatches ?? []) _ctx.Device.Allocator.Free(upload);
+        foreach (var upload in _mapPatches ?? []) _ctx.Device.DeferFree(upload);
         _ctx.Shaders.Dispose(_program);
         _ctx.Shaders.Dispose(_markProgram);
         _ctx.Shaders.Dispose(_mipProgram);
