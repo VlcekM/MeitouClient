@@ -349,7 +349,7 @@ public sealed partial class CarrySystem
     /// have no chance. The one place the rule is asked: the rolls and the interface's figures read it.
     /// </summary>
     public static bool BossImmune(World world, int target) =>
-        world.NoBossAssassination && world.Characters.Cold(target) is { IsPlayer: false } && world.Uniques.IsBoss(world.Characters.IdOf(target));
+        world.NoBossAssassination && world.IsNpcBoss(target);
 
     /// <summary>
     /// <see cref="TargetSees"/> with this system's senses.

@@ -11020,11 +11020,11 @@ msgstr "PvP, Kriegserklärungen & Einwilligung"
 msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
 msgstr "Erkläre anderen Clans im Fraktion-Tab den Krieg oder schlage Frieden vor. Auf Servern mit Gegenseitigem Krieg müssen beide Seiten zustimmen, während in einer PvP-Zone offener Kampf ohne Kriegserklärung erlaubt ist. Rechtsklicke auf einen befreundeten Spieler, um ein einvernehmliches Aufheben statt feindlicher Entführung anzubieten."
 
-msgid "Boss Loot Claims"
-msgstr "Boss-Beuteansprüche"
+msgid "Bosses"
+msgstr "Bosse"
 
-msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
-msgstr "Das Besiegen eines Bosses gewährt deiner Fraktion und allen Koalitionsverbündeten einen zeitlich begrenzten exklusiven Anspruch auf Körper und Beute, sodass Außenstehende einzigartige Waffen und Meitou-Ausrüstung nicht vor Ablauf des Timers wegnehmen können."
+msgid "By default, one fighter at a time can attack a boss in melee. If either side strays more than 500 m from the boss’s home, the boss and guards break off and run home, keeping their injuries and ignoring new fights. Servers can change both limits and enable respawns. Deal over half the total damage as a faction or Coalition to get temporary exclusive rights to loot or carry the fallen boss."
+msgstr "Standardmäßig kann nur ein Kämpfer gleichzeitig einen Boss im Nahkampf angreifen. Entfernt sich eine Seite mehr als 500 m vom Zuhause des Bosses, kehren Boss und Wachen um. Sie behalten ihre Verletzungen und meiden neue Kämpfe auf dem Rückweg. Server können beide Grenzen ändern und das Wiedererscheinen aktivieren. Verursacht eure Fraktion oder Koalition mehr als die Hälfte des Gesamtschadens, dürft zunächst nur ihr den gefallenen Boss plündern oder tragen."
 
 msgid "Chat, Channels & Proximity Voice"
 msgstr "Chat, Kanäle & Sprachchat in der Nähe"
@@ -11097,6 +11097,12 @@ msgstr "Tägliches Auffüllen"
 
 msgid "A trader restocks 24 game hours after the first trade since its last restock."
 msgstr "Ein Händler füllt 24 Spielstunden nach dem ersten Handel seit dem letzten Auffüllen wieder auf."
+
+msgid "Attackers per boss"
+msgstr "Angreifer pro Boss"
+
+msgid "Maximum number of melee attackers who can attack a boss at once."
+msgstr "Wie viele Nahkämpfer einen Boss gleichzeitig angreifen können."
 
 msgid "Boss respawn"
 msgstr "Bosse kehren zurück"

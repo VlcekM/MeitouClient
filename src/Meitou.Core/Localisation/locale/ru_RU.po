@@ -11024,11 +11024,11 @@ msgstr "PvP, объявление войны и согласие"
 msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
 msgstr "Объявляйте войну или предлагайте мир другим кланам во вкладке «Фракция». На серверах с взаимной войной нужно согласие обеих сторон, а в PvP-зоне бой открыт без объявления войны. Нажмите ПКМ по союзнику, чтобы предложить поднять его по согласию вместо похищения."
 
-msgid "Boss Loot Claims"
-msgstr "Право на добычу с боссов"
+msgid "Bosses"
+msgstr "Боссы"
 
-msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
-msgstr "Победа над боссом даёт вашей фракции и союзникам по коалиции временное исключительное право на его тело и добычу, не позволяя посторонним забрать уникальное оружие и снаряжение Мэйто до истечения таймера."
+msgid "By default, one fighter at a time can attack a boss in melee. If either side strays more than 500 m from the boss’s home, the boss and guards break off and run home, keeping their injuries and ignoring new fights. Servers can change both limits and enable respawns. Deal over half the total damage as a faction or Coalition to get temporary exclusive rights to loot or carry the fallen boss."
+msgstr "По умолчанию в ближнем бою босса может атаковать только один боец за раз. Если кто-то из противников отойдёт от дома босса дальше чем на 500 м, босс и охрана побегут домой. Ранения сохраняются, а по пути они не вступают в новые бои. На сервере можно изменить оба ограничения и включить возрождение. Если ваша фракция или коалиция нанесёт больше половины всего урона, некоторое время только вы сможете обыскать или унести поверженного босса."
 
 msgid "Chat, Channels & Proximity Voice"
 msgstr "Чат, каналы и голосовой чат по близости"
@@ -11101,6 +11101,12 @@ msgstr "Ежедневное пополнение"
 
 msgid "A trader restocks 24 game hours after the first trade since its last restock."
 msgstr "Торговец пополняет товар через 24 игровых часа после первой сделки с последнего пополнения."
+
+msgid "Attackers per boss"
+msgstr "Атакующих на босса"
+
+msgid "Maximum number of melee attackers who can attack a boss at once."
+msgstr "Сколько бойцов могут одновременно атаковать одного босса в ближнем бою."
 
 msgid "Boss respawn"
 msgstr "Возрождение боссов"

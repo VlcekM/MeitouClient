@@ -96,6 +96,11 @@ sealed class GameOptions
     public bool PerPlayerVendorCats { get; set; }
 
     /// <summary>
+    /// Maximum simultaneous melee attackers per NPC boss, independent of race and ordinary attack slots.
+    /// </summary>
+    public int BossAttackSlots { get; set; } = Simulation.ServerScaling.Default.BossAttackSlots;
+
+    /// <summary>
     /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
     /// </summary>
@@ -694,6 +699,7 @@ sealed class GameOptions
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
+          --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --boss-leash <metres>     with --server: pursuit radius for bosses and guards at home, 0-500 (default 500, 0 disables)
           --boss-guards <factor>     with --server: a living unique character's guard squads at home are made this many times as large, 1-10 (default 1)
@@ -1071,6 +1077,11 @@ sealed class GameOptions
             case "--per-player-vendor-cats":
                 g.PerPlayerVendorCats = true;
                 break;
+            case "--boss-attack-slots":
+                g.BossAttackSlots = int.Parse(Next(), CultureInfo.InvariantCulture);
+                if (g.BossAttackSlots is >= 1 and <= Simulation.Combat.CombatSystem.MaxAttackSlots) break;
+
+                throw new ArgumentException("--boss-attack-slots must be from 1 to 5");
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
@@ -1407,6 +1418,7 @@ sealed class GameOptions
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
             PerPlayerVendorCats = PerPlayerVendorCats,
+            BossAttackSlots = BossAttackSlots,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,

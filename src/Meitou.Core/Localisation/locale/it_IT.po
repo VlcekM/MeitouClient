@@ -11020,11 +11020,11 @@ msgstr "PvP, dichiarazioni di guerra e consenso"
 msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
 msgstr "Dichiara guerra o proponi la pace ad altri clan dalla scheda Fazione. I server con Guerra reciproca richiedono il consenso di entrambe le parti, mentre una Zona PvP consente il combattimento aperto senza guerra. Fai clic destro su un giocatore alleato per offrire un trasporto consensuale invece di un rapimento ostile."
 
-msgid "Boss Loot Claims"
-msgstr "Riserva bottino dei boss"
+msgid "Bosses"
+msgstr "Boss"
 
-msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
-msgstr "Sconfiggere un boss garantisce alla tua fazione e agli alleati di Coalizione un diritto esclusivo temporaneo sul suo corpo e bottino, impedendo agli estranei di sottrarre armi uniche ed equipaggiamento Meitou prima della scadenza del timer."
+msgid "By default, one fighter at a time can attack a boss in melee. If either side strays more than 500 m from the boss’s home, the boss and guards break off and run home, keeping their injuries and ignoring new fights. Servers can change both limits and enable respawns. Deal over half the total damage as a faction or Coalition to get temporary exclusive rights to loot or carry the fallen boss."
+msgstr "Di norma un solo combattente alla volta può attaccare un boss in mischia. Se una delle parti si allontana più di 500 m dalla dimora del boss, il boss e le guardie tornano a casa senza curarsi né ingaggiare altri scontri. Il server può modificare entrambi i limiti e attivare la ricomparsa. Se la tua fazione o coalizione infligge più della metà dei danni totali, per un po’ solo voi potete depredare o trasportare il boss caduto."
 
 msgid "Chat, Channels & Proximity Voice"
 msgstr "Chat, canali e voce di prossimità"
@@ -11097,6 +11097,12 @@ msgstr "Rifornimento giornaliero"
 
 msgid "A trader restocks 24 game hours after the first trade since its last restock."
 msgstr "Un mercante si rifornisce 24 ore di gioco dopo il primo scambio dall'ultimo rifornimento."
+
+msgid "Attackers per boss"
+msgstr "Attaccanti per boss"
+
+msgid "Maximum number of melee attackers who can attack a boss at once."
+msgstr "Numero massimo di combattenti che possono attaccare un boss contemporaneamente in mischia."
 
 msgid "Boss respawn"
 msgstr "Ricomparsa dei boss"

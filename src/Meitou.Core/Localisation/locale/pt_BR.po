@@ -11436,11 +11436,11 @@ msgstr "PvP, declarações de guerra e consentimento"
 msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
 msgstr "Declare guerra ou proponha paz a outros clãs na aba Facção. Servidores com Guerra Mútua exigem acordo de ambos os lados, enquanto uma Zona PvP permite combate aberto sem guerra. Clique com o botão direito em um jogador aliado para oferecer carregar com consentimento em vez de sequestro hostil."
 
-msgid "Boss Loot Claims"
-msgstr "Reserva de saque de chefes"
+msgid "Bosses"
+msgstr "Chefes"
 
-msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
-msgstr "Derrotar um chefe concede à sua facção e aos aliados da Coalizão um direito exclusivo temporário sobre o corpo e o saque, impedindo que terceiros peguem armas únicas e equipamentos Meitou antes do tempo acabar."
+msgid "By default, one fighter at a time can attack a boss in melee. If either side strays more than 500 m from the boss’s home, the boss and guards break off and run home, keeping their injuries and ignoring new fights. Servers can change both limits and enable respawns. Deal over half the total damage as a faction or Coalition to get temporary exclusive rights to loot or carry the fallen boss."
+msgstr "Por padrão, só um combatente por vez pode atacar um chefe corpo a corpo. Se qualquer lado se afastar mais de 500 m da casa do chefe, ele e os guardas voltam para casa, mantendo os ferimentos e evitando novas lutas. O servidor pode mudar os dois limites e ativar o reaparecimento. Se sua facção ou coalizão causar mais da metade do dano total, por um tempo só vocês poderão saquear ou carregar o chefe caído."
 
 msgid "Chat, Channels & Proximity Voice"
 msgstr "Chat, canais e voz por proximidade"
@@ -11513,6 +11513,12 @@ msgstr "Reabastecimento diário"
 
 msgid "A trader restocks 24 game hours after the first trade since its last restock."
 msgstr "Um comerciante reabastece 24 horas de jogo após a primeira troca desde o último reabastecimento."
+
+msgid "Attackers per boss"
+msgstr "Atacantes por chefe"
+
+msgid "Maximum number of melee attackers who can attack a boss at once."
+msgstr "Número máximo de combatentes que podem atacar um chefe corpo a corpo ao mesmo tempo."
 
 msgid "Boss respawn"
 msgstr "Reaparecimento de chefes"

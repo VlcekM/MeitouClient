@@ -11829,11 +11829,11 @@ msgstr "PvP、宣战与同意背负"
 msgid "Declare war or propose peace with other clans from the Faction tab. Servers with Mutual War require both sides to agree, while a PvP Zone allows open combat without a war. Right-click a friendly player to offer a consensual pick-up instead of hostile kidnapping."
 msgstr "在阵营标签页中可向其他氏族宣战或提议和平。开启相互宣战的服务器需要双方同意，而 PvP 区域无需宣战即可自由交战。右键点击友方玩家可发起征得同意的背负，而非敌对绑架。"
 
-msgid "Boss Loot Claims"
-msgstr "首领战利品归属"
+msgid "Bosses"
+msgstr "首领"
 
-msgid "Defeating a boss grants your faction and any Coalition allies an exclusive timed claim on its body and loot, preventing bystanders from snatching unique weapons and Meitou gear before the claim timer expires."
-msgstr "击败首领后，你的阵营及联盟盟友将在限定时间内独享其尸体与战利品的拾取权，防止旁观者在计时结束前抢走独特武器和铭刀装备。"
+msgid "By default, one fighter at a time can attack a boss in melee. If either side strays more than 500 m from the boss’s home, the boss and guards break off and run home, keeping their injuries and ignoring new fights. Servers can change both limits and enable respawns. Deal over half the total damage as a faction or Coalition to get temporary exclusive rights to loot or carry the fallen boss."
+msgstr "默认情况下，一次只能有一人近战攻击首领。交战任一方离首领的住处超过500米时，首领和卫兵就会脱离战斗，跑回住处。伤势会保留，返回途中也不会再应战。服务器可调整这两项限制并启用重生。如果你的派系或联盟造成的伤害超过总伤害的一半，一段时间内就只有你们能搜刮或扛走倒下的首领。"
 
 msgid "Chat, Channels & Proximity Voice"
 msgstr "聊天、频道与近距离语音"
@@ -11906,6 +11906,12 @@ msgstr "每日补货"
 
 msgid "A trader restocks 24 game hours after the first trade since its last restock."
 msgstr "商人在上次补货后的首次交易起 24 个游戏小时后补货。"
+
+msgid "Attackers per boss"
+msgstr "每个首领的攻击人数"
+
+msgid "Maximum number of melee attackers who can attack a boss at once."
+msgstr "可同时近战攻击同一首领的最大人数。"
 
 msgid "Boss respawn"
 msgstr "首领重生"

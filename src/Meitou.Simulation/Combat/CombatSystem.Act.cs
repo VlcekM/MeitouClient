@@ -1231,6 +1231,19 @@ public sealed partial class CombatSystem
     bool InMeleeFight(int t) => _inFight[t] && !_read[t].Ranged;
 
     /// <summary>
+    /// A swing or hit reaction leaves one slot. Otherwise a server boss has its own limit in place of the usual race-adjusted count.
+    /// </summary>
+    int AvailableSlots(World world, int target, CharacterCold cold, int now)
+    {
+        if (_read[target].AttackTech >= 0 || now < _read[target].StunUntil) return 1;
+
+        if (world.Settings.Server is { } server && world.IsNpcBoss(target))
+            return Math.Clamp(server.BossAttackSlots, 1, MaxAttackSlots);
+
+        return Math.Clamp(AttackSlots + (cold.Race?.ExtraAttackSlots ?? 0), 1, MaxAttackSlots);
+    }
+
+    /// <summary>
     /// Whether <paramref name="i"/> gets one of its target's attack slots for this swing (docs/game/combat.md "Attack slots and circling",
     /// <c>FUN_140666310</c> / <c>FUN_1406661d0</c>): <see cref="AttackSlots"/> plus the target race's <c>extra attack slots</c> (1 to 5), only 1
     /// while the target swings itself or plays a hit reaction (<c>FUN_1406661d0</c>, <b>Verified</b>). A slot is held from the grant to the swing's
@@ -1243,8 +1256,7 @@ public sealed partial class CombatSystem
     /// </summary>
     bool HasSlot(World world, int i, int t, CharacterCold tc, int now)
     {
-        int slots = _read[t].AttackTech >= 0 || now < _read[t].StunUntil
-            ? 1 : Math.Clamp(AttackSlots + (tc.Race?.ExtraAttackSlots ?? 0), 1, MaxAttackSlots);
+        int slots = AvailableSlots(world, t, tc, now);
         var table = world.Characters;
         var prev = table.Previous;
 

@@ -766,6 +766,12 @@ public sealed partial class World : IDisposable
     /// stays replaced.
     /// </summary>
     public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
+
+    /// <summary>
+    /// Whether this character is a registered boss outside player control.
+    /// </summary>
+    internal bool IsNpcBoss(int target) => Characters.Cold(target) is { IsPlayer: false } && Uniques.IsBoss(Characters.IdOf(target));
+
     /// <summary>
     /// The server's no boss assassination (<c>--no-boss-assassination</c>, Meitou, off by default; docs/simulation.md "No boss assassination"):
     /// the stealth knock-out and kidnap chances against a boss are 0 (<see cref="Carrying.CarrySystem.BossImmune"/>); off, as in the game.
