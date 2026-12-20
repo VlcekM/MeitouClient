@@ -142,9 +142,10 @@ It is null in a single player's game, whose state hash and saves it leaves uncha
 
 **Sustained load** (`ServerWorkload`, dedicated listener only). After 3 unpaused seconds over the 33.3 ms budget per tick
 (smoothed loop work including capture, excluding the limiter), the 1x loop runs at most one tick before servicing the hub.
-The world retains 30 logical ticks per game second. Routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
-(`ThinkTurn`, `RoutineTurn`). Players, combatants, targets and carriers keep their usual periods. Explicit replans bypass the periodic gate.
-Three seconds below 80% of budget restores normal cadence.
+[Slowshift](dedicated-server.md#server-config) switches the simulation and published clock to 15 Hz by default. Each step covers 1/15 game second.
+Tick numbers still advance by one. Fixed tick counts and deadlines already expressed in ticks therefore cover more game time at 15 Hz.
+With Slowshift off, the world keeps 30 Hz and only routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
+(`ThinkTurn`, `RoutineTurn`). Explicit replans bypass the periodic gate. Three seconds below 80% of the original budget restores normal cadence.
 
 **Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, the first match wins.
 Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.

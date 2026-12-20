@@ -117,7 +117,7 @@ internal sealed class Sparring
             var right = table.Cold(b)!;
             if (seat.Faction.Index != left.Faction) return;
 
-            long expires = world.Tick + CarryOffers.LifeTicks(world.Settings.TickSeconds);
+            long expires = world.Tick + CarryOffers.LifeTicks(world.TickSeconds);
             var offer = new CarryOffer(from, target, left.Faction, right.Faction, left.Name, right.Name, expires) { Sparring = true };
             if (Valid(world, offer) && Free(offer)) _offers.Add(offer);
 

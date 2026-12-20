@@ -928,7 +928,7 @@ public sealed class WarRegistry
     /// <summary>
     /// Expiry tick for newly created offers.
     /// </summary>
-    static long Expiry(World world) => world.Tick + (long)(OfferLifeSeconds / world.Settings.TickSeconds);
+    static long Expiry(World world) => world.Tick + (long)(OfferLifeSeconds / world.TickSeconds);
 
     /// <summary>
     /// Display name of <paramref name="faction"/>.

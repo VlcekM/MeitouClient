@@ -76,7 +76,11 @@ gives is skipped, so the command line wins. A switch set in the file cannot be t
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
-Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`,
+**Slowshift** defaults on. Set `"slowshift": false` or pass `--slowshift off` to keep 30 simulation steps per game second under load.
+The dedicated host targets 15 after three seconds above 33.3 ms of smoothed work per tick and returns to 30 after three seconds below 26.7 ms.
+Each 15 Hz step advances 1/15 game second. Speed votes, pause and the configured network send rate are unchanged. See [server scaling](simulation.md#server-scaling).
+
+Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `releaseNormalSpeed`, `slowshift`, `sendRate`, `motd`, `freezeOffline`,
 `allowNonLatinNames`, `noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `dyeAllGear`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`,
 `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,

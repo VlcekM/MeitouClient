@@ -482,8 +482,11 @@ public sealed class ReplicaSession : ClientSession
 
             if (frame.Epoch != _fedEpoch) _timeline.Reset();
 
-            var mode = frame.Current.Clock.Mode;
-            _timeline.Arrived(frame.Tick, frame.ArrivedAt, frame.Current.Clock.IsPaused ? 0 : mode.Speed, _connection.Pings.Rtt);
+            // The timeline uses nominal 30 Hz ticks. A slowshift tick covers twice as much game time at the same voted speed.
+            var clock = frame.Current.Clock;
+            double seconds = clock.TickSeconds > 0 ? clock.TickSeconds : 1 / ReplicaTimeline.TicksPerSecond;
+            double rate = clock.IsPaused ? 0 : clock.Mode.Speed / (seconds * ReplicaTimeline.TicksPerSecond);
+            _timeline.Arrived(frame.Tick, frame.ArrivedAt, rate, _connection.Pings.Rtt);
             (_fedSequence, _fedEpoch) = (frame.Sequence, frame.Epoch);
         }
     }

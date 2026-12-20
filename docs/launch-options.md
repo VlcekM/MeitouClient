@@ -36,6 +36,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--server-name <text>` | text, up to 48 characters | `Meitou server` | With `--listen`: the name the server gives to anyone who asks on its UDP port, shown in the server browser; control and invisible characters are dropped. The Host window's *Server name* box passes it (empty: the player's name and "'s game"). |
 | `--public-port <port>` | 1-65535 | the `--listen` port | With `--public`: the UDP port players reach the server on from the internet, when it differs (a container's published port, a router's forwarded one). |
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
+| `--slowshift <on\|off>` | `on`, `off` | `on` | Dedicated server with `--listen`. Automatically switch between 30 and 15 simulation ticks per game second [under load](dedicated-server.md#server-config). |
 | `--release-normal-speed <on\|off>` | `on`, `off` | `off` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
 | `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD` (or `adminPassword` in `meitou.server.json`). |
 | `--admin-bind <address>` | IP address | `127.0.0.1` | HTTP bind address for `--admin-port`. |

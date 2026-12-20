@@ -297,14 +297,14 @@ public sealed class CoalitionRegistry
         if (world.Players.SeatOf(command) is not { Faction: { Exists: true } own } seat) return;
         if (!float.IsFinite(command.X) || !float.IsFinite(command.Y) || !float.IsFinite(command.Z)) return;
 
-        long cooldownTicks = Math.Max(1L, (long)(PingCooldownSeconds / world.Settings.TickSeconds));
+        long cooldownTicks = Math.Max(1L, (long)(PingCooldownSeconds / world.TickSeconds));
         if (_lastPingTick.TryGetValue(seat.Id, out long last) && world.Tick - last < cooldownTicks) return;
 
         _lastPingTick[seat.Id] = world.Tick;
         var kind = Enum.IsDefined(command.Kind) ? command.Kind : PingKind.Rally;
         int coalitionId = OfFaction(own.Index)?.Id ?? 0;
         string sender = !string.IsNullOrWhiteSpace(seat.PlayerName) ? seat.PlayerName! : ClanMembership.FactionLabel(data, own);
-        long expires = world.Tick + Math.Max(1L, (long)(PingLifeSeconds / world.Settings.TickSeconds));
+        long expires = world.Tick + Math.Max(1L, (long)(PingLifeSeconds / world.TickSeconds));
 
         if (_pings.Count >= MaxActivePings) _pings.RemoveAt(0);
         _pings.Add(new(_nextPingId++, kind, command.X, command.Y, command.Z, seat.Id, sender, own.Index, coalitionId, world.Tick, expires));
@@ -377,7 +377,7 @@ public sealed class CoalitionRegistry
         }
 
         _invites.RemoveAll(i => i.CoalitionId == coalition.Id && i.ToFaction == target.Index);
-        long expires = world.Tick + (long)(InviteLifeSeconds / world.Settings.TickSeconds);
+        long expires = world.Tick + (long)(InviteLifeSeconds / world.TickSeconds);
         _invites.Add(new(coalition.Id, coalition.Name, own.Index, target.Index, expires));
 
         world.Post(own, Loc.Tr("Invited {1} to coalition {2}.", Label(data, target), coalition.Name));

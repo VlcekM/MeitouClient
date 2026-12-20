@@ -85,6 +85,20 @@ public sealed class SimulationClock
     public double TickSeconds => _steps.TickSeconds;
 
     /// <summary>
+    /// The dedicated server's overload step spans two normal ticks. Keep the same stall protection in units of ticks at both rates.
+    /// </summary>
+    internal double FrameLimitSeconds => Slowshift ? MaxFrameSeconds * 2 : MaxFrameSeconds;
+
+    /// <summary>
+    /// Only the dedicated host changes the simulation cadence. The control clock and speed votes stay independent.
+    /// </summary>
+    internal bool Slowshift
+    {
+        get => _steps.TickRate < TickRate;
+        set => _steps.SetRate(value ? TickRate / 2 : TickRate);
+    }
+
+    /// <summary>
     /// Most ticks one frame may run at speed 1; the budget at speed s is this times s.
     /// </summary>
     public int MaxTicksPerFrame
@@ -266,7 +280,7 @@ public sealed class SimulationClock
         }
 
         long droppedBefore = _steps.DroppedTicks;
-        int run = _steps.Advance(Math.Min(realSeconds, MaxFrameSeconds) * _speed,
+        int run = _steps.Advance(Math.Min(realSeconds, FrameLimitSeconds) * _speed,
             (int)Math.Min(Math.Ceiling(_maxTicksPerFrame * _speed), int.MaxValue));
         long dropped = _steps.DroppedTicks - droppedBefore;
         AchievedSpeed = AchievedSpeedOver(_speed, run, dropped);

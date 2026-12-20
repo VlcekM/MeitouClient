@@ -120,6 +120,13 @@ public sealed class WorldSession : ClientSession
             throw;
         }
         var old = World;
+        // The replacement starts at its configured tick length even when the previous world was overloaded.
+        if (Simulation.Slowshift)
+        {
+            Simulation.Slowshift = false;
+            Simulation.MaxTicksPerFrame = SimulationClock.DefaultMaxTicksPerFrame;
+        }
+
         World = next;
         _epoch = SessionEpochs.Next();
         old.Terrain.PublishTo(null);
@@ -361,7 +368,7 @@ public sealed class WorldSession : ClientSession
             if (_owedSpeed > 0 && Math.Abs(Simulation.Speed - _owedSpeed) > 0.0001) _owedPerFrame *= Simulation.Speed / _owedSpeed;
             _owedSpeed = Simulation.Speed;
             double maxOwed = Math.Ceiling(Simulation.MaxTicksPerFrame * Simulation.Speed);
-            double owed = Math.Min(Math.Min(realSeconds, SimulationClock.MaxFrameSeconds) * Simulation.Speed / Simulation.TickSeconds, maxOwed);
+            double owed = Math.Min(Math.Min(realSeconds, Simulation.FrameLimitSeconds) * Simulation.Speed / Simulation.TickSeconds, maxOwed);
             _owedPerFrame += (owed - _owedPerFrame) * 0.25;
         }
         int run = n;

@@ -76,7 +76,8 @@ sealed class LoadSpeedLimit
     /// </summary>
     double Fitting(SimulationClock clock, double asked, double tickMs)
     {
-        double budget = clock.TickSeconds * 1000;
+        // A longer overload step must not look like spare capacity for a faster vote.
+        double budget = 1000 / SimulationClock.TickRate;
         double speed = asked;
 
         while (LowerStep(clock, speed) is { } lower)

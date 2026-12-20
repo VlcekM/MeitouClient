@@ -175,7 +175,7 @@ public sealed class CarryOffers
             return;
         }
 
-        long expires = world.Tick + LifeTicks(world.Settings.TickSeconds);
+        long expires = world.Tick + LifeTicks(world.TickSeconds);
         var offer = new CarryOffer(
             table.IdOf(carrierSlot),
             command.Target,

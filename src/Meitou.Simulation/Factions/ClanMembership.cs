@@ -207,7 +207,7 @@ static class ClanMembership
             return;
         }
 
-        long expires = world.Tick + (long)(ClanInvites.LifeSeconds / world.Settings.TickSeconds);
+        long expires = world.Tick + (long)(ClanInvites.LifeSeconds / world.TickSeconds);
         players.Invites.Add(new ClanInvite(seat.Id, target.Id, seat.Faction.Index, expires));
         world.Post(seat.Faction, Loc.Tr("Invited {1} to play {2}.", target.Name, FactionLabel(data, seat.Faction)));
         world.Post(target.Faction, Loc.Tr("{1} invited you to play {2}.", seat.Name, FactionLabel(data, seat.Faction)));

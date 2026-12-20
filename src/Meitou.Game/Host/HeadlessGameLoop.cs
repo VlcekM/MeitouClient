@@ -167,7 +167,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (_hub is null) return;
 
         _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
-        if (!host.GameOptions.StopWithHost) _workload = new ServerWorkload();
+        if (!host.GameOptions.StopWithHost) _workload = new ServerWorkload(host.GameOptions.Slowshift ?? true);
         _rcon = Multiplayer.RconServer.Start(host.GameOptions);
         _site = Administration.AdminSite.Start(host, _hub.Hub);
         if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
@@ -336,8 +336,21 @@ sealed class HeadlessGameLoop(GameHost host)
         _frames++;
 
         if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter) return false;
-        if (_fpsLimit > 0) GameLoop.Limit(_clock, now, 1.0 / _fpsLimit);
+        if (_fpsLimit > 0) GameLoop.Limit(_clock, now, FramePeriod());
         return true;
+    }
+
+    /// <summary>
+    /// After a long simulation frame, a control-only frame may have less than 33 ms left until the next step. Wake for that deadline
+    /// instead of adding a full limiter interval to the work. An explicit frame cap still wins.
+    /// </summary>
+    double FramePeriod()
+    {
+        double period = 1.0 / _fpsLimit;
+        var clock = host.Session.Simulation;
+        if (!clock.Slowshift || clock.IsPaused || host.GameOptions.FpsLimit is not null) return period;
+
+        return Math.Min(period, (1 - clock.Alpha) * clock.TickSeconds / clock.Speed);
     }
 
     /// <summary>

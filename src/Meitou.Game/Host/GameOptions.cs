@@ -405,6 +405,11 @@ sealed class GameOptions
     /// null: the default (off).
     /// </summary>
     public bool? ReleaseNormalSpeed;
+
+    /// <summary>
+    /// Whether a dedicated server halves the simulation rate under sustained load. Enabled unless explicitly disabled.
+    /// </summary>
+    public bool? Slowshift;
     /// <summary>
     /// <c>--rcon-port</c>: with <c>--listen</c> and <c>MEITOU_RCON_PASSWORD</c>, the TCP port the Source RCON listener accepts on; null: disabled.
     /// </summary>
@@ -723,6 +728,7 @@ sealed class GameOptions
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
+          --slowshift <on|off>       dedicated server: switch to 15 ticks per game second under sustained load (default on)
           --send-rate <n>            with --listen: sends to the clients a second, at every game speed (default 15)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
@@ -958,6 +964,9 @@ sealed class GameOptions
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
         if (g.Listen is null && (g.SendRate is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
+        if (g.Slowshift is not null && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--slowshift requires a dedicated server with --listen");
+
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
@@ -1262,6 +1271,9 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--slowshift":
+                g.Slowshift = ParseOnOff(Next(), "--slowshift");
                 break;
             case "--release-normal-speed":
                 g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");

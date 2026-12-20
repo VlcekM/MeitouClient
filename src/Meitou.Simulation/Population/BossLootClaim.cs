@@ -74,7 +74,7 @@ public sealed class BossLootClaims
         if (claimSeconds <= 0f) return;
         if (!world.Uniques.IsBoss(victim)) return;
 
-        long resetTicks = (long)(LedgerResetSeconds / world.Settings.TickSeconds);
+        long resetTicks = (long)(LedgerResetSeconds / world.TickSeconds);
         if (!_ledgers.TryGetValue(victim, out var ledger) || world.Tick - ledger.LastHitTick > resetTicks)
         {
             ledger = new DamageLedger();
@@ -116,7 +116,7 @@ public sealed class BossLootClaims
 
         if (_ledgers.Count > 0)
         {
-            long resetTicks = (long)(LedgerResetSeconds / world.Settings.TickSeconds);
+            long resetTicks = (long)(LedgerResetSeconds / world.TickSeconds);
             List<CharacterId>? stale = null;
             foreach (var (boss, ledger) in _ledgers)
             {
@@ -207,7 +207,7 @@ public sealed class BossLootClaims
 
         if (allowed.Count == 0) return;
 
-        long expires = world.Tick + Math.Max(1L, (long)(claimSeconds / world.Settings.TickSeconds));
+        long expires = world.Tick + Math.Max(1L, (long)(claimSeconds / world.TickSeconds));
         _claims[boss] = new(allowed, expires);
     }
 

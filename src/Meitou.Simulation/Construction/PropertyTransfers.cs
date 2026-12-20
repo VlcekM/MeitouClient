@@ -120,7 +120,7 @@ static class PropertyTransfers
             return;
         }
 
-        long expires = world.Tick + (long)(PropertyOffers.LifeSeconds / world.Settings.TickSeconds);
+        long expires = world.Tick + (long)(PropertyOffers.LifeSeconds / world.TickSeconds);
         var offers = world.Players.Offers;
         offers.Add(new PropertyOffer(offers.NextId(), command.Property, scope.Name, from.Index, IdOf(data, from), to.Index, IdOf(data, to), seat.Id,
             expires, scope.Preview(world), scope.Fingerprint));

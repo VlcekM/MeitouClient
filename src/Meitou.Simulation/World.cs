@@ -252,7 +252,7 @@ public sealed partial class World : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(walkability);
         Settings = settings;
-        SteeringFilter = CombatSteering.FilterWeights(settings.TickSeconds);
+        SetTickSeconds(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
         Players = new PlayerRoster(Player);
@@ -273,7 +273,6 @@ public sealed partial class World : IDisposable
         _dialogues = this._systems.OfType<Dialogue.IDialogueSource>().FirstOrDefault();
         _ragdolls = this._systems.OfType<Ragdolls.IRagdollSource>().FirstOrDefault();
         _hasGoalSources = this._systems.OfType<IGoalSource>().Any();
-        Claims.Configure(settings.TickSeconds);
         _hookHolders =
         [
             CombatHitObservers, CombatHitFilters, TradePriceFilters, TradeObservers, CombatSpeedFilters, ArmourFilters,
@@ -1643,11 +1642,23 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// The game seconds of one tick.
     /// </summary>
-    public float TickSeconds => Settings.TickSeconds;
+    public float TickSeconds { get; private set; }
     /// <summary>
-    /// The combat smoothing window and decay for this world's fixed tick length, shared by both axes and all fighters.
+    /// The combat smoothing window and decay for this world's current tick length, shared by both axes and all fighters.
     /// </summary>
-    internal (int Count, float Ratio) SteeringFilter { get; }
+    internal (int Count, float Ratio) SteeringFilter { get; private set; }
+
+    /// <summary>
+    /// Change the duration of subsequent steps between ticks. Already published clock views retain their original duration.
+    /// </summary>
+    internal void SetTickSeconds(float seconds)
+    {
+        if (TickSeconds == seconds) return;
+
+        TickSeconds = seconds;
+        SteeringFilter = CombatSteering.FilterWeights(seconds);
+        Claims.Configure(seconds);
+    }
     /// <summary>
     /// The snapshot the last tick published, and the one before it (for interpolating); <see cref="WorldSnapshot.Empty"/> before.
     /// </summary>
