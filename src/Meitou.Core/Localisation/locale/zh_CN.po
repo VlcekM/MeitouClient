@@ -1919,34 +1919,34 @@ msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
 msgid "Share your region, combat, day and squad or player count on Discord."
-msgstr "? Discord ???????????????????????????"
+msgstr "在 Discord 上显示所在地区、战斗状态、天数以及小队人数或玩家人数。"
 
 msgid "Character creation"
-msgstr "??????"
+msgstr "正在创建角色"
 
 msgid "In combat"
-msgstr "???"
+msgstr "战斗中"
 
 msgid "Singleplayer"
-msgstr "????"
+msgstr "单人游戏"
 
 msgid "Exploring {1}"
-msgstr "????{1}"
+msgstr "正在探索{1}"
 
 msgid "{1} - 1 squad member"
-msgstr "{1} - ??1?"
+msgstr "{1} - 小队1人"
 
 msgid "{1} - {2} squad members"
-msgstr "{1} - ??{2}?"
+msgstr "{1} - 小队{2}人"
 
 msgid "Hosting a multiplayer game"
-msgstr "????????"
+msgstr "正在主持多人游戏"
 
 msgid "1 player - {1}"
-msgstr "1??? - {1}"
+msgstr "1名玩家 - {1}"
 
 msgid "{1} players - {2}"
-msgstr "{1}??? - {2}"
+msgstr "{1}名玩家 - {2}"
 
 msgid "Feedback button"
 msgstr "反馈按钮"

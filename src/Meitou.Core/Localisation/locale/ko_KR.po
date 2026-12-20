@@ -1180,34 +1180,34 @@ msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
 msgid "Share your region, combat, day and squad or player count on Discord."
-msgstr "??, ?? ??, ??? ??? ? ?? ???? ?? Discord? ?????."
+msgstr "지역, 전투 상태, 날짜와 분대원 수 또는 플레이어 수를 Discord에 표시합니다."
 
 msgid "Character creation"
-msgstr "??? ?? ?"
+msgstr "캐릭터 생성 중"
 
 msgid "In combat"
-msgstr "?? ?"
+msgstr "전투 중"
 
 msgid "Singleplayer"
-msgstr "?????"
+msgstr "싱글플레이"
 
 msgid "Exploring {1}"
-msgstr "{1} ?? ?"
+msgstr "{1} 탐험 중"
 
 msgid "{1} - 1 squad member"
-msgstr "{1} - ??? 1?"
+msgstr "{1} - 분대원 1명"
 
 msgid "{1} - {2} squad members"
-msgstr "{1} - ??? {2}?"
+msgstr "{1} - 분대원 {2}명"
 
 msgid "Hosting a multiplayer game"
-msgstr "????? ?? ??? ?"
+msgstr "멀티플레이 게임 호스팅 중"
 
 msgid "1 player - {1}"
-msgstr "???? 1? - {1}"
+msgstr "플레이어 1명 - {1}"
 
 msgid "{1} players - {2}"
-msgstr "???? {1}? - {2}"
+msgstr "플레이어 {1}명 - {2}"
 
 msgid "Feedback button"
 msgstr "피드백 버튼"

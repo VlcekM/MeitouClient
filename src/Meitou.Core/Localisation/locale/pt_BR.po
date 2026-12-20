@@ -3572,10 +3572,10 @@ msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
 msgid "Share your region, combat, day and squad or player count on Discord."
-msgstr "Mostra no Discord a regi?o, os combates, o dia e o n?mero de integrantes do esquadr?o ou de jogadores."
+msgstr "Mostra no Discord a região, os combates, o dia e o número de integrantes do esquadrão ou de jogadores."
 
 msgid "Character creation"
-msgstr "Cria??o de personagem"
+msgstr "Criação de personagem"
 
 msgid "In combat"
 msgstr "Em combate"
@@ -3587,10 +3587,10 @@ msgid "Exploring {1}"
 msgstr "Explorando {1}"
 
 msgid "{1} - 1 squad member"
-msgstr "{1} - 1 integrante do esquadr?o"
+msgstr "{1} - 1 integrante do esquadrão"
 
 msgid "{1} - {2} squad members"
-msgstr "{1} - {2} integrantes do esquadr?o"
+msgstr "{1} - {2} integrantes do esquadrão"
 
 msgid "Hosting a multiplayer game"
 msgstr "Hospedando uma partida multijogador"

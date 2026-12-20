@@ -12,7 +12,7 @@ sealed class DiscordPresence : IDisposable
     /// <summary>
     /// Public application ID for the Discord desktop client.
     /// </summary>
-    readonly string? _applicationId = Environment.GetEnvironmentVariable("MEITOU_DISCORD_APP_ID");
+    readonly string _applicationId = Environment.GetEnvironmentVariable("MEITOU_DISCORD_APP_ID") ?? "1584090754047934666";
 
     /// <summary>
     /// Session time continues across loads, menu visits and reconnects.
@@ -39,7 +39,7 @@ sealed class DiscordPresence : IDisposable
     /// </summary>
     internal void Frame(GameHost host)
     {
-        if (_failed || _applicationId is null || host.WorldOptions.Headless || host.GameOptions.Server) return;
+        if (_failed || string.IsNullOrWhiteSpace(_applicationId) || host.WorldOptions.Headless || host.GameOptions.Server) return;
 
         try
         {

@@ -1180,10 +1180,10 @@ msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
 msgid "Share your region, combat, day and squad or player count on Discord."
-msgstr "Afficher sur Discord la r?gion, les combats, le jour et le nombre de membres du groupe ou de joueurs."
+msgstr "Afficher sur Discord la région, les combats, le jour et le nombre de membres du groupe ou de joueurs."
 
 msgid "Character creation"
-msgstr "Cr?ation de personnage"
+msgstr "Création de personnage"
 
 msgid "In combat"
 msgstr "En combat"
@@ -1201,7 +1201,7 @@ msgid "{1} - {2} squad members"
 msgstr "{1} - {2} membres du groupe"
 
 msgid "Hosting a multiplayer game"
-msgstr "H?berge une partie multijoueur"
+msgstr "Héberge une partie multijoueur"
 
 msgid "1 player - {1}"
 msgstr "1 joueur - {1}"

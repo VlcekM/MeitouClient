@@ -1180,7 +1180,7 @@ msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
 msgid "Share your region, combat, day and squad or player count on Discord."
-msgstr "Zeige auf Discord deine Region, K?mpfe, den Spieltag und die Anzahl der Truppmitglieder oder Spieler."
+msgstr "Zeige auf Discord deine Region, Kämpfe, den Spieltag und die Anzahl der Truppmitglieder oder Spieler."
 
 msgid "Character creation"
 msgstr "Charaktererstellung"

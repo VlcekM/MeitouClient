@@ -1180,34 +1180,34 @@ msgid "Discord Rich Presence"
 msgstr "Discord Rich Presence"
 
 msgid "Share your region, combat, day and squad or player count on Discord."
-msgstr "??????????????????????????Discord???????"
+msgstr "地域、戦闘状況、日数、部隊の人数またはプレイヤー数をDiscordに表示します。"
 
 msgid "Character creation"
-msgstr "?????????"
+msgstr "キャラクター作成中"
 
 msgid "In combat"
-msgstr "???"
+msgstr "戦闘中"
 
 msgid "Singleplayer"
-msgstr "???????"
+msgstr "シングルプレイ"
 
 msgid "Exploring {1}"
-msgstr "{1}????"
+msgstr "{1}を探索中"
 
 msgid "{1} - 1 squad member"
-msgstr "{1} - ??1?"
+msgstr "{1} - 部隊1人"
 
 msgid "{1} - {2} squad members"
-msgstr "{1} - ??{2}?"
+msgstr "{1} - 部隊{2}人"
 
 msgid "Hosting a multiplayer game"
-msgstr "???????????"
+msgstr "マルチプレイをホスト中"
 
 msgid "1 player - {1}"
-msgstr "?????1? - {1}"
+msgstr "プレイヤー1人 - {1}"
 
 msgid "{1} players - {2}"
-msgstr "?????{1}? - {2}"
+msgstr "プレイヤー{1}人 - {2}"
 
 msgid "Feedback button"
 msgstr "フィードバックボタン"
