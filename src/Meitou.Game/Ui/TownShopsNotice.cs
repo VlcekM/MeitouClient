@@ -37,6 +37,11 @@ sealed class TownShopsNotice(PlayerInterface player)
     int _town;
 
     /// <summary>
+    /// Whether the viewer closed the banner during this visit.
+    /// </summary>
+    bool _dismissed;
+
+    /// <summary>
     /// When the banner was last hovered (<see cref="Environment.TickCount64"/>).
     /// </summary>
     long _hoveredAt = Never;
@@ -61,14 +66,43 @@ sealed class TownShopsNotice(PlayerInterface player)
     public void Poll()
     {
         var snapshot = player.Session.CurrentSnapshot;
-        _town = TownOfViewer(snapshot);
+        int town = TownOfViewer(snapshot);
+        if (town != _town)
+        {
+            _town = town;
+            _dismissed = false;
+            ResetHover();
+        }
+
+        if (_dismissed) return;
+
         _shops = _town == 0 ? [] : [.. snapshot.PlayerShops.Where(s => s.Town == _town)];
     }
 
     /// <summary>
-    /// What the banner shows while the viewer's characters are in a town with player shops; null while they are not.
+    /// Hides the banner and its outlines until the next town visit.
     /// </summary>
-    public TownShopsView? Current => _shops.Count == 0 ? null : new(_shops[0].TownName, TownOwnerName(_shops[0].TownOwner), _shops);
+    public void Dismiss()
+    {
+        _dismissed = true;
+        ResetHover();
+    }
+
+    /// <summary>
+    /// Drops the expanded list and the brief hold on building outlines.
+    /// </summary>
+    void ResetHover()
+    {
+        ListOpen = false;
+        _hoveredAt = Never;
+    }
+
+    /// <summary>
+    /// The visible banner, or null outside a town with shops or after dismissal.
+    /// </summary>
+    public TownShopsView? Current => _dismissed || _shops.Count == 0
+        ? null
+        : new(_shops[0].TownName, TownOwnerName(_shops[0].TownOwner), _shops);
 
     /// <summary>
     /// Notes that the pointer is over the banner this frame: it lists the shops and outlines them.
@@ -92,7 +126,7 @@ sealed class TownShopsNotice(PlayerInterface player)
     /// <summary>
     /// The Faithful banner's widget names.
     /// </summary>
-    const string BannerRoot = "TownShopsBanner", BannerTitle = "TownShopsTitle";
+    const string BannerRoot = "TownShopsBanner", BannerTitle = "TownShopsTitle", BannerClose = "TownShopsClose";
 
     /// <summary>
     /// The Faithful banner's layout, expanded once.
@@ -108,12 +142,13 @@ sealed class TownShopsNotice(PlayerInterface player)
 
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.TownShopsBanner(), player.UiResources);
         var b = new UiBindings();
+        b.Text[BannerClose] = "x";
         b.Text[BannerTitle] = Title(view.Town, view.Shops.Count);
         b.Properties[BannerTitle] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
         b.Properties[BannerRoot] = UiTooltips.RowProperties(TooltipRows(view));
 
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = c.Name == BannerRoot }));
+        controls.AddRange(arranged.Select(c => c with { Pickable = c.Name is BannerRoot or BannerClose }));
         if (arranged.FirstOrDefault(c => c.Name == BannerRoot) is { } root && MyGuiPresentation.Under(root, player.Mouse.X, player.Mouse.Y)) Hovered();
     }
 
@@ -126,6 +161,18 @@ sealed class TownShopsNotice(PlayerInterface player)
         if (view.Owner is { } owner) rows.Add((Loc.Tr("Owner"), owner));
         rows.AddRange(view.Shops.Select(s => (s.Name, s.OwnerName)));
         return rows;
+    }
+
+    /// <summary>
+    /// Handles the Faithful banner's close button.
+    /// </summary>
+    internal bool TryClickBanner(UiControl control)
+    {
+        if (control.Name != BannerClose) return false;
+
+        player.InterfaceSounds.Sound("General_Click");
+        Dismiss();
+        return true;
     }
 
     /// <summary>

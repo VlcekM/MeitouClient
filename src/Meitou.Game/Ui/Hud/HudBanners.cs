@@ -70,6 +70,11 @@ internal sealed class HudBanners
     const float OfferBannerHeight = 46f;
 
     /// <summary>
+    /// Space for the shop card's close button and its gap from the count.
+    /// </summary>
+    const float ShopCloseSpace = 26f;
+
+    /// <summary>
     /// The button of an offer banner pressed this frame.
     /// </summary>
     enum OfferPress
@@ -283,6 +288,10 @@ internal sealed class HudBanners
 
         DrawShopsPlate(canvas, r, s);
         DrawShopsHeading(canvas, shops, r, pad, headPx, townPx, s);
+
+        var closeR = new UiRect(r.X + w - pad - 20f * s, r.Y + pad + (headH - 20f * s) * 0.5f, 20f * s, 20f * s);
+        if (ClosePressed(canvas, KitMotion.Id(0xC560u), closeR)) notice.Dismiss();
+
         if (shops.Owner is { } owner) DrawShopsOwner(canvas, owner, r, pad, closedR.Y + closedH - pad - ownerH, rowPx, s);
         if (open) DrawShopsList(canvas, shops.Shops, new UiRect(r.X + pad, closedR.Y + closedH, r.Width - pad * 2f, listH), rowPx, rowH, s);
 
@@ -294,7 +303,7 @@ internal sealed class HudBanners
     /// </summary>
     static float ShopsWidth(KitCanvas canvas, TownShopsView shops, float headPx, float townPx, float rowPx, float s)
     {
-        float widest = MathF.Max(canvas.Renderer.MeasureText(Loc.Tr("Player shops"), headPx, 1f * s, uppercase: true) + 40f * s,
+        float widest = MathF.Max(canvas.Renderer.MeasureText(Loc.Tr("Player shops"), headPx, 1f * s, uppercase: true) + (40f + ShopCloseSpace) * s,
             canvas.Renderer.MeasureText(shops.Town, townPx));
         if (shops.Owner is { } owner) widest = MathF.Max(widest, RowWidth(canvas, Loc.Tr("Owner"), owner, rowPx, s));
         foreach (var shop in shops.Shops)
@@ -331,7 +340,7 @@ internal sealed class HudBanners
 
         string count = shops.Shops.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         float countW = canvas.Renderer.MeasureText(count, headPx) + 12f * s;
-        var chipR = new UiRect(r.X + r.Width - pad - countW, y - 1f * s, countW, canvas.Renderer.LineHeight(headPx) + 2f * s);
+        var chipR = new UiRect(r.X + r.Width - pad - countW - ShopCloseSpace * s, y - 1f * s, countW, canvas.Renderer.LineHeight(headPx) + 2f * s);
         canvas.Renderer.Rect(chipR, UiTokens.Rgba(12, 10, 9, 0.75f), 3f * s, canvas.Tokens.PlateRimSoft, 1f);
         canvas.DrawCenteredText(count, chipR, headPx, canvas.Tokens.PaperLight);
 
@@ -544,6 +553,12 @@ internal sealed class HudBanners
     }
 
     /// <summary>
+    /// Draws the common banner close button and reports a click.
+    /// </summary>
+    static bool ClosePressed(KitCanvas canvas, ulong id, UiRect rect) =>
+        canvas.ForgedButton(id, rect, "x", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Close"));
+
+    /// <summary>
     /// Draws a single closeable faction invitation banner with Accept, Decline, and Close buttons.
     /// </summary>
     float DrawFactionInviteBanner(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, Simulation.Player.ClanInvite invite, int index,
@@ -712,8 +727,7 @@ internal sealed class HudBanners
         var acceptR = new UiRect(declineR.X - gap - acceptW, r.Y + (r.Height - btnH) * 0.5f, acceptW, btnH);
 
         var press = OfferPress.None;
-        if (canvas.ForgedButton(KitMotion.Id(scope, index, 0), closeR, "x", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Close")))
-            press = OfferPress.Close;
+        if (ClosePressed(canvas, KitMotion.Id(scope, index, 0), closeR)) press = OfferPress.Close;
         var declineId = KitMotion.Id(scope, index, 1);
         if (banner.Decline && canvas.ForgedButton(declineId, declineR, Loc.Tr("Decline"), danger: true, fontSize: 11f, uppercase: false))
             press = OfferPress.Decline;

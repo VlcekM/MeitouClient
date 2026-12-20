@@ -350,10 +350,11 @@ static class MultiplayerLayouts
     public static MyGuiLayout TownShopsBanner() => MyGuiReader.ParseLayout($"""
         <MyGUI type="Layout">
           <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.38 0.088 0.24 0.04" layer="Middle" name="TownShopsBanner">
-            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.04 0.1 0.92 0.8" name="TownShopsTitle">
+            <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.04 0.1 0.82 0.8" name="TownShopsTitle">
               <Property key="TextAlign" value="Center"/>
               <Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
             </Widget>
+            <Widget type="Button" skin="Kenshi_Button1" position_real="0.88 0.12 0.10 0.76" name="TownShopsClose"/>
           </Widget>
         </MyGUI>
         """);
