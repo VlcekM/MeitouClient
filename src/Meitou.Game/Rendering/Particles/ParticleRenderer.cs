@@ -969,8 +969,11 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
                 _activeUnits++;
 
                 // Distant units step at a lower rate (the time queues up until a step is due): 20 Hz beyond 4000 units, 10 Hz beyond 9000
-                // (Observed choice for the cost; a particle moves about a pixel per step at that range).
-                float due = u.DistanceToCamera > 9000 ? 0.1f : u.DistanceToCamera > 4000 ? 0.05f : 0;
+                // (Observed choice for the cost; a particle moves about a pixel per step at that range). Measured to the unit's near edge (as
+                // EffectGroups.Tick and CollectUnits do) so large storms such as The Eye still step every frame while filling the view.
+                float reach = float.IsPositiveInfinity(u.Radius) ? 0 : u.Radius;
+                float edgeDistance = MathF.Max(0, u.DistanceToCamera - reach);
+                float due = edgeDistance > 9000 ? 0.1f : edgeDistance > 4000 ? 0.05f : 0;
                 if (u.Pending > 0 && u.Pending >= due) work.Add(u);
             }
         }
