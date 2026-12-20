@@ -9863,6 +9863,9 @@ msgstr "/ignore nombre oculta los mensajes de un jugador, /unignore nombre los v
 msgid "/help shows this list."
 msgstr "/help muestra esta lista."
 
+msgid "/quicksave saves the server's quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave guarda la partida rápida del servidor, /quickload la carga, cuando el servidor lo permite."
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce texto o /say texto lo anuncia a todos los jugadores como el servidor."
 
@@ -11202,6 +11205,27 @@ msgstr "Sin partidas en los comentarios"
 
 msgid "A player's feedback report never carries this game's save."
 msgstr "El informe de comentarios de un jugador nunca incluye la partida guardada de este juego."
+
+msgid "Player quicksaves and quickloads"
+msgstr "Guardado y cargado rápido por jugadores"
+
+msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
+msgstr "Cualquier jugador puede guardar y cargar rápidamente el servidor con los comandos de chat /quicksave y /quickload, cada uno como máximo una vez por minuto."
+
+msgid "Quicksave successful."
+msgstr "Guardado rápido completado."
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "El servidor no pudo escribir su guardado rápido; el registro dice por qué."
+
+msgid "The server allows one quicksave a minute; try again in a moment."
+msgstr "El servidor permite un guardado rápido por minuto; inténtalo de nuevo en un momento."
+
+msgid "The server has no quicksave yet; type /quicksave first."
+msgstr "El servidor aún no tiene guardado rápido; escribe /quicksave primero."
+
+msgid "The server allows one quickload a minute; try again in a moment."
+msgstr "El servidor permite una carga rápida por minuto; inténtalo de nuevo en un momento."
 
 msgid "Freeze offline clans"
 msgstr "Congelar clanes desconectados"

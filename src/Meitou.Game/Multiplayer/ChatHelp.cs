@@ -23,6 +23,7 @@ static class ChatHelp
         yield return Loc.Tr("/motd shows the server's message of the day and Clans guide.");
         yield return Loc.Tr("/unstuck frees your selected characters when they are stuck.");
         yield return Loc.Tr("/ignore name hides a player's messages, /unignore name shows them again, /ignored lists whom you ignore.");
+        yield return Loc.Tr("/quicksave saves the server's quicksave, /quickload loads it, when the server allows it.");
         yield return Loc.Tr("/help shows this list.");
         if (admin) yield return Loc.Tr("/announce text or /say text announces to every player as the server.");
     }

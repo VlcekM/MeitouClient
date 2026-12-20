@@ -140,6 +140,31 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
+    /// Whether <paramref name="line"/> is a player's quicksave or quickload command: <c>/quickload</c> or <c>/quicksave</c> on its own, on any
+    /// channel; the hub routes it to <see cref="HubHost.Request"/> as an empty-text request of the kind it names, when the server allows it
+    /// (<see cref="ServerScaling.PlayerQuicksaves"/>, docs/replication.md "Chat"), and while the server refuses it the line stays chat text,
+    /// like a <c>/say</c> from one who may not announce.
+    /// </summary>
+    internal static bool IsQuickCommand(string line, out HostRequestKind kind)
+    {
+        string command = line.Trim();
+        if (command.Equals("/quickload", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = HostRequestKind.Load;
+            return true;
+        }
+
+        if (command.Equals("/quicksave", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = HostRequestKind.Save;
+            return true;
+        }
+
+        kind = default;
+        return false;
+    }
+
+    /// <summary>
     /// Why a message is refused: not a channel or no text (too long before it was cleaned), a muted sender, a Local message without a speaker, the rate
     /// spent; null when it goes out (which spends the rate).
     /// </summary>

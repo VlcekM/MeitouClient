@@ -10279,6 +10279,9 @@ msgstr "/ignore nome oculta as mensagens de um jogador, /unignore nome volta a m
 msgid "/help shows this list."
 msgstr "/help mostra esta lista."
 
+msgid "/quicksave saves the server's quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave salva o quicksave do servidor, /quickload o carrega, quando o servidor permite."
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce texto ou /say texto anuncia a todos os jogadores como o servidor."
 
@@ -11618,6 +11621,27 @@ msgstr "Sem saves no feedback"
 
 msgid "A player's feedback report never carries this game's save."
 msgstr "O relatório de feedback de um jogador nunca leva o save deste jogo."
+
+msgid "Player quicksaves and quickloads"
+msgstr "Quicksaves e quickloads dos jogadores"
+
+msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
+msgstr "Qualquer jogador pode fazer quicksave e quickload do servidor com os comandos de chat /quicksave e /quickload, cada um no máximo uma vez por minuto."
+
+msgid "Quicksave successful."
+msgstr "Quicksave realizado com sucesso."
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "O servidor não conseguiu gravar o seu quicksave; o log diz o porquê."
+
+msgid "The server allows one quicksave a minute; try again in a moment."
+msgstr "O servidor permite um quicksave por minuto; tente novamente em um momento."
+
+msgid "The server has no quicksave yet; type /quicksave first."
+msgstr "O servidor ainda não tem quicksave; escreva /quicksave primeiro."
+
+msgid "The server allows one quickload a minute; try again in a moment."
+msgstr "O servidor permite um quickload por minuto; tente novamente em um momento."
 
 msgid "Freeze offline clans"
 msgstr "Congelar clãs offline"

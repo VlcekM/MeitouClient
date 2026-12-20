@@ -7,7 +7,8 @@ namespace Meitou.Simulation.Replication.Hub;
 /// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token (which also
 /// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode, the allowlist and giving a faction; the gate of the
 /// moderation requests, which an admin's connection may make too (<see cref="HubModeration"/>); and the feedback saves any seated player may ask
-/// for (<see cref="HostRequestKind.FeedbackSave"/>). The host flag is on the connection
+/// for (<see cref="HostRequestKind.FeedbackSave"/>); and, when the server turns it on (<see cref="ServerScaling.PlayerQuicksaves"/>), a seated
+/// player's quicksave and quickload. The host flag is on the connection
 /// (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the seats again.
 /// </summary>
 sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist, HubModeration moderation)
@@ -50,9 +51,23 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Requests
 
     /// <summary>
+    /// When the quicksave and the quickload last asked for by a player were carried out (<see cref="System.Diagnostics.Stopwatch"/> timestamps,
+    /// 0: never): each kind has its own clock, so a save does not block a load; a load rewinds the world for every player and a save overwrites
+    /// what that load would return to, so neither kind may come more than once per <see cref="QuickGap"/>.
+    /// </summary>
+    long _lastQuickSave, _lastQuickLoad;
+
+    /// <summary>
+    /// The least time between two quicksaves or two quickloads carried out for players (a world rewind for everyone, and a save whose target
+    /// just changed, so they cannot come one after another).
+    /// </summary>
+    internal static readonly TimeSpan QuickGap = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// A host request: a moderation request is carried out for an admin's connection (the host's is one), a feedback save for any seated player's,
-    /// any other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, the host's save once it is written, unless
-    /// refused at once).
+    /// a quicksave or quickload of empty text for a seated player's when the server allows it (<see cref="ServerScaling.PlayerQuicksaves"/>), any
+    /// other for the host's alone; the client is told how it ended (a feedback save once it is uploaded, a save once it is written, unless refused
+    /// at once).
     /// </summary>
     public void Request(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
@@ -63,10 +78,18 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
             return;
         }
 
-        if (kind == HostRequestKind.Save && client.IsHost)
+        if (kind == HostRequestKind.Save)
         {
-            // answered when the save is written (AnswerEndedSaves), unless refused now
-            if (HostSave(client, text) is var refused and not HostResult.Ok) replies.HostAnswered(client, kind, refused);
+            // the host's own, or a seated player's quicksave when the server allows it: an Ok answer comes when the write has ended (AnswerEndedSaves)
+            HostResult result = client.IsHost ? HostSave(client, text) : QuickSave(world, client, text);
+            if (result is not HostResult.Ok) replies.HostAnswered(client, kind, result);
+            return;
+        }
+
+        if (kind == HostRequestKind.Load && !client.IsHost)
+        {
+            // a seated player's quickload when the server allows it (the host's goes through Authorized as ever)
+            replies.HostAnswered(client, kind, QuickLoad(world, client, text));
             return;
         }
 
@@ -83,6 +106,49 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
         var actor = new ModerationActor(client.PlayerId!, client.PlayerName ?? "");
         return moderation.Carry(world, clients, actor, kind, text);
+    }
+
+    /// <summary>
+    /// A seated player's quicksave from the chat command (<see cref="HubChat.IsQuickCommand"/>, docs/replication.md "Chat"): only the quicksave
+    /// (empty <paramref name="text"/>), only when the server turns the pair on (<see cref="ServerScaling.PlayerQuicksaves"/>) and its minute has
+    /// run out; the write and the answer at its end are the host's menu's own (<see cref="HostSave"/>), so a queued save is not also answered now.
+    /// </summary>
+    HostResult QuickSave(World world, HubClient client, string text)
+    {
+        if (QuickGate(world, client, text, _lastQuickSave) is { } refused) return refused;
+
+        var result = Actions?.Save("", done => _savesDone.Enqueue((client, HostRequestKind.Save, done))) ?? HostResult.Busy;
+        if (result == HostResult.Ok) _lastQuickSave = System.Diagnostics.Stopwatch.GetTimestamp();
+        return result;
+    }
+
+    /// <summary>
+    /// A seated player's quickload from the chat command (<see cref="HubChat.IsQuickCommand"/>, docs/replication.md "Chat"): only the quickload
+    /// (empty <paramref name="text"/>), only when the server turns the pair on and that kind's minute has run out; a load rewinds the world for
+    /// everyone, so its rate belongs to the server as a whole, unlike the per-player feedback save.
+    /// </summary>
+    HostResult QuickLoad(World world, HubClient client, string text)
+    {
+        if (QuickGate(world, client, text, _lastQuickLoad) is { } refused) return refused;
+
+        var result = Actions?.Load("") ?? HostResult.Busy;
+        if (result == HostResult.Ok) _lastQuickLoad = System.Diagnostics.Stopwatch.GetTimestamp();
+        return result;
+    }
+
+    /// <summary>
+    /// Why a player's quick request may not run, or null when it may: a named save or load is the host's menu's alone, the pair is off with the
+    /// server rule (<see cref="HostResult.Off"/>), a client not seated is <see cref="HostResult.NoSuchPlayer"/>, and another of the same kind
+    /// within <see cref="QuickGap"/> of <paramref name="last"/> is <see cref="HostResult.Busy"/>.
+    /// </summary>
+    static HostResult? QuickGate(World world, HubClient client, string text, long last)
+    {
+        if (text.Trim().Length != 0) return HostResult.NotHost;
+        if (world.Settings.Server?.PlayerQuicksaves != true) return HostResult.Off;
+        if (client.Seat is null) return HostResult.NoSuchPlayer;
+        if (last > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(last, System.Diagnostics.Stopwatch.GetTimestamp()) < QuickGap) return HostResult.Busy;
+
+        return null;
     }
 
     /// <summary>

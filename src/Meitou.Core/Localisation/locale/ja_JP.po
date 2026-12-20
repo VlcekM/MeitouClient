@@ -9860,6 +9860,9 @@ msgstr "/ignore 名前 でそのプレイヤーのメッセージを非表示、
 msgid "/help shows this list."
 msgstr "/help でこの一覧を表示します。"
 
+msgid "/quicksave saves the server's quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave でサーバーのクイックセーブを保存、/quickload で読み込みます（サーバーが許可した場合）。"
+
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce テキスト または /say テキスト でサーバーとして全プレイヤーに告知します。"
 
@@ -11198,6 +11201,27 @@ msgstr "フィードバックにセーブを付けない"
 
 msgid "A player's feedback report never carries this game's save."
 msgstr "プレイヤーのフィードバック報告に、このゲームのセーブデータは付きません。"
+
+msgid "Player quicksaves and quickloads"
+msgstr "プレイヤーのクイックセーブ/ロード"
+
+msgid "Any player may quicksave and quickload the server with the /quicksave and /quickload chat commands, each at most once a minute."
+msgstr "すべてのプレイヤーは /quicksave と /quickload でサーバーをクイックセーブ/ロードできます（各1分間1回まで）。"
+
+msgid "Quicksave successful."
+msgstr "クイックセーブに成功しました。"
+
+msgid "The server could not write its quicksave; the log says why."
+msgstr "サーバーはクイックセーブを保存できませんでした。ログに原因があります。"
+
+msgid "The server allows one quicksave a minute; try again in a moment."
+msgstr "サーバーのクイックセーブは1分につき1回までです。しばらくしてからもう一度お試しください。"
+
+msgid "The server has no quicksave yet; type /quicksave first."
+msgstr "サーバーにまだクイックセーブがありません。先に /quicksave を入力してください。"
+
+msgid "The server allows one quickload a minute; try again in a moment."
+msgstr "サーバーのクイックロードは1分につき1回までです。しばらくしてからもう一度お試しください。"
 
 msgid "Freeze offline clans"
 msgstr "オフラインのクランを凍結"

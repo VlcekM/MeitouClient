@@ -430,11 +430,19 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// A chat message: checked and delivered at once by the chat (a client not seated yet is ignored there).
+    /// A chat message: a quicksave or quickload command routes to the host's gate when the server allows players the quick pair
+    /// (<see cref="ServerScaling.PlayerQuicksaves"/>; while it does not, the line is chat text like any unknown command); anything else is checked
+    /// and delivered at once by the chat (a client not seated yet is ignored there).
     /// </summary>
     void Chat(World world, HubClient client)
     {
         var (channel, text) = HubProtocol.ReadChat(_reader);
+        if (world.Settings.Server?.PlayerQuicksaves == true && HubChat.IsQuickCommand(text, out var kind))
+        {
+            host.Request(world, client, _clients, kind, "");   // answered like the host's own quicksave or quickload
+            return;
+        }
+
         chat.Receive(world, client, _clients, channel, text);
     }
 

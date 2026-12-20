@@ -119,6 +119,11 @@ sealed class ChatLog(Action<string> announce)
     bool _guided;
 
     /// <summary>
+    /// The serial of the last server answer looked at by <see cref="TakeQuickAnswer"/>.
+    /// </summary>
+    int _shownAnswer;
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     public IReadOnlyList<ChatEntry> Lines => _lines;
@@ -145,7 +150,32 @@ sealed class ChatLog(Action<string> announce)
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, connection);
 
         _presence.Compare(connection, Presence);
+        TakeQuickAnswer(connection);
         GuideOnJoin();
+    }
+
+    /// <summary>
+    /// Tells the player how the server answered their quick command (docs/replication.md "Chat"): a chat command has no window to show the answer
+    /// in, so a save says what it ended as (written, failed, or the minute gating it) and a load says when it was gated or there was nothing to
+    /// load, rather than silence being taken for a lost message; a load that ran needs nothing, the world visibly rewinds. Each answer is looked
+    /// at once.
+    /// </summary>
+    void TakeQuickAnswer(ReplicaConnection? connection)
+    {
+        if (connection?.LastHostReply is not { } reply || reply.Serial == _shownAnswer) return;
+
+        _shownAnswer = reply.Serial;
+        if (reply.Kind == HostRequestKind.Save)
+        {
+            if (reply.Result == HostResult.Ok) Notice(Loc.Tr("Quicksave successful."));
+            else if (reply.Result == HostResult.Failed) Notice(Loc.Tr("The server could not write its quicksave; the log says why."));
+            else if (reply.Result == HostResult.Busy) Notice(Loc.Tr("The server allows one quicksave a minute; try again in a moment."));
+        }
+        else if (reply.Kind == HostRequestKind.Load)
+        {
+            if (reply.Result == HostResult.Busy) Notice(Loc.Tr("The server allows one quickload a minute; try again in a moment."));
+            else if (reply.Result == HostResult.NoSuchSave) Notice(Loc.Tr("The server has no quicksave yet; type /quicksave first."));
+        }
     }
 
     /// <summary>
