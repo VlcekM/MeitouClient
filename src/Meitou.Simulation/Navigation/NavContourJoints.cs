@@ -37,11 +37,14 @@ internal static class NavContourJoints
     public static void Add(RcContourSet set)
     {
         var counts = VertexCounts(set);
+        var own = new Dictionary<(int X, int Y, int Z), int>();
         foreach (var contour in set.conts)
         {
-            if (contour.nverts < 3) continue;
+            if (!HasEdge(contour, RegionMask)) continue;
 
-            var own = VertexCounts(contour);
+            own.Clear();
+            Count(contour, own);
+
             var raws = RawOutlines(set, contour);
             var added = new List<int>?[contour.nverts];
             bool any = false;
@@ -67,11 +70,14 @@ internal static class NavContourJoints
     /// </summary>
     public static void KeepBorderHeights(RcContourSet set, int maxError)
     {
+        var own = new Dictionary<(int X, int Y, int Z), int>();
         foreach (var contour in set.conts)
         {
-            if (contour.nverts < 3) continue;
+            if (!HasEdge(contour, BorderRegion)) continue;
 
-            var own = VertexCounts(contour);
+            own.Clear();
+            Count(contour, own);
+
             var raws = RawOutlines(set, contour);
             var added = new List<int>?[contour.nverts];
             bool any = false;
@@ -116,13 +122,16 @@ internal static class NavContourJoints
     }
 
     /// <summary>
-    /// How many vertices of <paramref name="contour"/> stand at each point (cells).
+    /// Skip the outline lookup and vertex map when no edge can receive an extra point in this pass.
     /// </summary>
-    static Dictionary<(int X, int Y, int Z), int> VertexCounts(RcContour contour)
+    static bool HasEdge(RcContour contour, int mask)
     {
-        var counts = new Dictionary<(int X, int Y, int Z), int>();
-        Count(contour, counts);
-        return counts;
+        if (contour.nverts < 3) return false;
+
+        for (int i = 0; i < contour.nverts; i++)
+            if ((contour.verts[i * 4 + 3] & mask) != 0) return true;
+
+        return false;
     }
 
     /// <summary>

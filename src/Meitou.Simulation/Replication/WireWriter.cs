@@ -83,7 +83,7 @@ public sealed class WireWriter : IDisposable
         _length = 0;
         _bitBuffer = 0;
         _bitCount = 0;
-        _strings.Clear();
+        _strings?.Clear();
     }
 
     /// <summary>
@@ -366,14 +366,14 @@ public sealed class WireWriter : IDisposable
     #region Strings
 
     /// <summary>
-    /// The strings written with <see cref="WriteInterned"/> since the last <see cref="Reset"/> or <see cref="ClearStrings"/>.
+    /// The strings written with <see cref="WriteInterned"/> since the last <see cref="Reset"/> or <see cref="ClearStrings"/>; made on first use.
     /// </summary>
-    readonly WireStringTable _strings = new();
+    WireStringTable? _strings;
 
     /// <summary>
     /// Empties the string table: the reader clears its own at the same place (a chunk that is read on its own starts with an empty one).
     /// </summary>
-    public void ClearStrings() => _strings.Clear();
+    public void ClearStrings() => _strings?.Clear();
 
     /// <summary>
     /// Writes a string (null too) in UTF-8: its byte count plus one (0: null), then the bytes.
@@ -404,7 +404,7 @@ public sealed class WireWriter : IDisposable
             return;
         }
 
-        if (_strings.TryGet(value, out int index))
+        if (_strings is not null && _strings.TryGet(value, out int index))
         {
             WriteVarUInt(((ulong)index << 1) | 1);
             return;
@@ -413,7 +413,7 @@ public sealed class WireWriter : IDisposable
         int bytes = Encoding.UTF8.GetByteCount(value);
         WriteVarUInt(((ulong)bytes + 1) << 1);
         WriteUtf8(value, bytes);
-        if (bytes >= WireStringTable.MinBytes) _strings.Add(value);
+        if (bytes >= WireStringTable.MinBytes) (_strings ??= new WireStringTable()).Add(value);
     }
 
     /// <summary>

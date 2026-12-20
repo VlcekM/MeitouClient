@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 
 namespace Meitou.Simulation.Replication;
@@ -68,12 +69,25 @@ public static class SegmentPacking
     {
         if (bytes.Length < minimum) return new PackedSegment(bytes, false);
 
-        var packed = new byte[VarUIntLength(bytes.Length) + BrotliEncoder.GetMaxCompressedLength(bytes.Length)];
-        int head = WriteVarUInt(packed, bytes.Length);
-        if (!BrotliEncoder.TryCompress(bytes, packed.AsSpan(head), out int written, quality, Window)) return new PackedSegment(bytes, false);
+        int maxLength = VarUIntLength(bytes.Length) + BrotliEncoder.GetMaxCompressedLength(bytes.Length);
+        var scratch = ArrayPool<byte>.Shared.Rent(maxLength);
+        try
+        {
+            int head = WriteVarUInt(scratch, bytes.Length);
+            if (!BrotliEncoder.TryCompress(bytes, scratch.AsSpan(head, maxLength - head), out int written, quality, Window))
+                return new PackedSegment(bytes, false);
 
-        int total = head + written;
-        return total * 100 < bytes.Length * WorthPercent ? new PackedSegment(packed.AsMemory(0, total), true) : new PackedSegment(bytes, false);
+            int total = head + written;
+            if (total * 100 >= bytes.Length * WorthPercent) return new PackedSegment(bytes, false);
+
+            var packed = new byte[total];
+            scratch.AsSpan(0, total).CopyTo(packed);
+            return new PackedSegment(packed, true);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(scratch);
+        }
     }
 
     /// <summary>

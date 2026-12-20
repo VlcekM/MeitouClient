@@ -106,6 +106,8 @@ internal abstract class ElementShape
         /// <inheritdoc/>
         public override IReadOnlyList<object> Split(object? collection)
         {
+            if (collection is null) return [];
+            if (!typeof(TElem).IsValueType && collection is IReadOnlyList<object> already) return already;
             if (collection is not IEnumerable<TElem> items) return [];
 
             var list = new List<object>(items.TryGetNonEnumeratedCount(out int count) ? count : 4);

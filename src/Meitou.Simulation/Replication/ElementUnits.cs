@@ -60,6 +60,12 @@ internal static class ElementUnits
     #region Writing
 
     /// <summary>
+    /// Offsets only, never the captured buffers. Comparing encoded bytes calls no other encoder on this thread.
+    /// </summary>
+    [ThreadStatic]
+    static List<(int Index, int Start, int Length)>? s_changes;
+
+    /// <summary>
     /// Writes the collection whole.
     /// </summary>
     static void WriteWhole(WireWriter w, ElementShape shape, object? collection)
@@ -84,43 +90,36 @@ internal static class ElementUnits
         w.WriteVarUInt(head);
         if (head == 0) return;
 
-        var before = Elements(previous);
-        var after = Elements(current);
-        var changed = new List<int>();
+        int prior = 0;
+        ulong priorHead = ReadVarUInt(previous, ref prior);
+        var changes = s_changes ??= [];
+        changes.Clear();
 
-        for (int i = 0; i < after.Count; i++)
+        // Both streams are in element order. Only changed ranges need to survive until the count is written.
+        for (int i = 0; (ulong)i + 1 < head; i++)
         {
-            var now = current.Slice(after[i].Start, after[i].Length);
-            if (i >= before.Count || !previous.Slice(before[i].Start, before[i].Length).SequenceEqual(now)) changed.Add(i);
-        }
-
-        w.WriteVarUInt((ulong)changed.Count);
-
-        foreach (int i in changed)
-        {
-            w.WriteVarUInt((ulong)i);
-            w.WriteVarUInt((ulong)after[i].Length);
-            w.WriteBytes(current.Slice(after[i].Start, after[i].Length));
-        }
-    }
-
-    /// <summary>
-    /// Where each element of a unit's bytes (<see cref="WriteWhole"/>'s) is: its start and length. None for a null collection.
-    /// </summary>
-    static List<(int Start, int Length)> Elements(ReadOnlySpan<byte> unit)
-    {
-        int at = 0;
-        ulong head = ReadVarUInt(unit, ref at);
-        var elements = new List<(int, int)>();
-
-        for (ulong i = 1; i < head; i++)
-        {
-            int length = (int)ReadVarUInt(unit, ref at);
-            elements.Add((at, length));
+            int length = (int)ReadVarUInt(current, ref at);
+            int start = at;
             at += length;
+
+            if ((ulong)i + 1 < priorHead)
+            {
+                int oldLength = (int)ReadVarUInt(previous, ref prior);
+                int oldStart = prior;
+                prior += oldLength;
+                if (oldLength == length && previous.Slice(oldStart, length).SequenceEqual(current.Slice(start, length))) continue;
+            }
+
+            changes.Add((i, start, length));
         }
 
-        return elements;
+        w.WriteVarUInt((ulong)changes.Count);
+        foreach (var change in changes)
+        {
+            w.WriteVarUInt((ulong)change.Index);
+            w.WriteVarUInt((ulong)change.Length);
+            w.WriteBytes(current.Slice(change.Start, change.Length));
+        }
     }
 
     /// <summary>

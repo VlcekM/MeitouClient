@@ -72,7 +72,7 @@ internal static class StreamEncoders
     public static StreamState Faction(FactionPart part, WireTables tables, IReadOnlyList<CharacterSnapshot> revealed,
         IReadOnlyList<CharacterSnapshot> details, StreamState? previous)
     {
-        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part)]);
+        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part, previous, WorldMembers.Faction.Count)]);
 
         CharSet[] sets =
         [
@@ -93,7 +93,7 @@ internal static class StreamEncoders
     /// <summary>
     /// The relation row <see cref="SnapshotDerive"/> reads: whether every faction is hostile, and for each faction place whether it is.
     /// </summary>
-    static byte[] HostileBytes(FactionPart part)
+    static byte[] HostileBytes(FactionPart part, StreamState? previous, int index)
     {
         var w = MemberEncoder.Scratch;
         w.Reset();
@@ -101,7 +101,7 @@ internal static class StreamEncoders
         w.WriteVarUInt((ulong)part.HostileRow.Count);
         foreach (bool hostile in part.HostileRow) w.WriteBit(hostile);
 
-        return w.ToArray();
+        return MemberEncoder.SameAs(w.Written, previous, index);
     }
 
     /// <summary>
@@ -130,11 +130,24 @@ internal static class StreamEncoders
     #region Seat
 
     /// <summary>
+    /// Encoded <see cref="MachineChanges"/> when no machine differs from the neutral list.
+    /// </summary>
+    static readonly byte[] EmptyMachineChanges = [0, 0];
+
+    /// <summary>
+    /// Scratch indices of replaced machines for <see cref="MachineChanges"/>, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_changedMachines;
+
+    /// <summary>
     /// A seat's stream: its members, its changes to the machines list, the knock-out member and the characters it singles out.
     /// </summary>
     public static StreamState Seat(SeatPart part, ReplicationParts parts, WireTables tables, StreamState? previous)
     {
-        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous, [MachineChanges(part, parts), KoBytes(part)]);
+        int extras = WorldMembers.Seat.Count;
+        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous,
+            [MachineChanges(part, parts, previous, extras), KoBytes(part, previous, extras + 1)]);
 
         CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, part.Characters)];
         return new StreamState(members, sets, [], null, false, previous);
@@ -144,34 +157,44 @@ internal static class StreamEncoders
     /// The seat's machines list against the neutral one: the entries that are not the neutral ones (by place) and the machines past its end, each
     /// written whole (a replica puts them in place by their sites).
     /// </summary>
-    static byte[] MachineChanges(SeatPart part, ReplicationParts parts)
+    static byte[] MachineChanges(SeatPart part, ReplicationParts parts, StreamState? previous, int index)
     {
+        var seat = part.Views.Machines;
+        var neutral = parts.PublicMachines;
+        if (ReferenceEquals(seat, neutral)) return EmptyMachineChanges;
+
+        int shared = Math.Min(seat.Count, neutral.Count);
+        var changed = s_changedMachines ??= [];
+        changed.Clear();
+        for (int i = 0; i < shared; i++)
+        {
+            if (!ReferenceEquals(seat[i], neutral[i])) changed.Add(i);
+        }
+
+        if (changed.Count == 0 && seat.Count == shared) return EmptyMachineChanges;
+
         var w = MemberEncoder.Scratch;
         w.Reset();
         var codec = WireCodecs.For<MachineSnapshot>();
-        var seat = part.Views.Machines;
-        var neutral = parts.PublicMachines;
-        int shared = Math.Min(seat.Count, neutral.Count);
-        var changed = Enumerable.Range(0, shared).Where(i => !ReferenceEquals(seat[i], neutral[i])).ToList();
 
         w.WriteVarUInt((ulong)changed.Count);
-        foreach (int i in changed) codec.Write(w, seat[i]);
+        for (int k = 0; k < changed.Count; k++) codec.Write(w, seat[changed[k]]);
 
         w.WriteVarUInt((ulong)(seat.Count - shared));
         for (int i = shared; i < seat.Count; i++) codec.Write(w, seat[i]);
 
-        return w.ToArray();
+        return MemberEncoder.SameAs(w.Written, previous, index);
     }
 
     /// <summary>
     /// The selection's knock-out member as bytes.
     /// </summary>
-    static byte[] KoBytes(SeatPart part)
+    static byte[] KoBytes(SeatPart part, StreamState? previous, int index)
     {
         var w = MemberEncoder.Scratch;
         w.Reset();
         w.WriteCharacterId(part.KoAttacker);
-        return w.ToArray();
+        return MemberEncoder.SameAs(w.Written, previous, index);
     }
 
     /// <summary>

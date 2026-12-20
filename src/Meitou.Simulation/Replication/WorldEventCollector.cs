@@ -150,7 +150,20 @@ public sealed class WorldEventCollector
         Sweep();
         SealedFrom = _sealed;
         var ticks = Log.Since(_sealed, out _sealed);
-        var events = ticks.SelectMany(t => t.Events).ToArray();
+        if (ticks.Count == 0) return new WorldEventSend(World.Tick, [], Assets);
+        if (ticks.Count == 1 && ticks[0].Events is WorldEvent[] single) return new WorldEventSend(World.Tick, single, Assets);
+
+        int total = 0;
+        for (int i = 0; i < ticks.Count; i++) total += ticks[i].Events.Count;
+
+        var events = new WorldEvent[total];
+        int offset = 0;
+        for (int i = 0; i < ticks.Count; i++)
+        {
+            var batch = ticks[i].Events;
+            for (int j = 0; j < batch.Count; j++) events[offset++] = batch[j];
+        }
+
         return new WorldEventSend(World.Tick, events, Assets);
     }
 
@@ -166,6 +179,11 @@ public sealed class WorldEventCollector
     #endregion
 
     #region Per tick
+
+    /// <summary>
+    /// Reusable buffer filled during <see cref="Collect"/> before copying non-empty batches into the log.
+    /// </summary>
+    readonly List<WorldEvent> _scratch = [];
 
     /// <summary>
     /// Serial, at the end of a tick (<see cref="World.RunTick(bool, bool)"/>, before the tick count moves on): the events of the tick, stamped
@@ -184,17 +202,20 @@ public sealed class WorldEventCollector
     /// </summary>
     void Collect(World world, long stamp)
     {
-        var events = new List<WorldEvent>();
-        DrainSounds(world, stamp, events);
-        DrainBlood(stamp, events);
-        DrainSparks(world, stamp, events);
-        DrainFloaters(stamp, events);
-        DrainHits(stamp, events);
-        DrainMessages(world, stamp, events);
-        DrainSaid(world, stamp, events);
-        DrainKnockouts(world, stamp, events);
-        DrainFaults(world, stamp, events);
-        Log.Add(stamp, events);
+        _scratch.Clear();
+        DrainSounds(world, stamp, _scratch);
+        DrainBlood(stamp, _scratch);
+        DrainSparks(world, stamp, _scratch);
+        DrainFloaters(stamp, _scratch);
+        DrainHits(stamp, _scratch);
+        DrainMessages(world, stamp, _scratch);
+        DrainSaid(world, stamp, _scratch);
+        DrainKnockouts(world, stamp, _scratch);
+        DrainFaults(world, stamp, _scratch);
+        if (_scratch.Count == 0) return;
+
+        Log.Add(stamp, _scratch.ToArray());
+        _scratch.Clear();
     }
 
     #endregion

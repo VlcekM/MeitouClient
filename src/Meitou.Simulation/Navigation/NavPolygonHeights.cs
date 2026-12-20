@@ -49,6 +49,9 @@ internal static class NavPolygonHeights
         float step = HeightSampleCells * chf.cs;
         var corner = new Vector3[nvp];
         var regions = new HashSet<int>();
+
+        // Each flood drains the queue. Reuse its capacity across the tile without sharing it with another builder.
+        var queue = new Queue<int>();
         for (int p = 0; p < m.npolys; p++)
         {
             int reg = m.regs[p];
@@ -92,7 +95,7 @@ internal static class NavPolygonHeights
             var values = new float[columns * rows];
             var own = new bool[columns * rows];
             SampleCells(chf, border, x0, z0, columns, regions, Plane, values, own);
-            FillFromNeighbours(chf, border, x0, z0, columns, values);
+            FillFromNeighbours(chf, border, x0, z0, columns, values, queue);
             grids[p] = new HeightGrid(chf.bmin.X + (x0 + border + 0.5f) * chf.cs, chf.bmin.Z + (z0 + border + 0.5f) * chf.cs, step, columns, rows,
                 values) { Own = own };
         }
@@ -263,11 +266,12 @@ internal static class NavPolygonHeights
     /// at -50695,805, docs/game/pathfinding.md "Polygon heights"). Without it the plane, ~40 over the ground, was taken there and walkers could not
     /// step onto it.
     /// </summary>
-    static void FillFromNeighbours(RcCompactHeightfield chf, int border, int x0, int z0, int columns, float[] values)
+    static void FillFromNeighbours(RcCompactHeightfield chf, int border, int x0, int z0, int columns, float[] values, Queue<int> queue)
     {
+        if (!values.AsSpan().Contains(float.NaN)) return;
+
         int rows = values.Length / columns;
         float reach = chf.walkableClimb * HeightSampleCells * chf.ch;
-        var queue = new Queue<int>();
         for (int k = 0; k < values.Length; k++)
         {
             if (!float.IsNaN(values[k])) queue.Enqueue(k);

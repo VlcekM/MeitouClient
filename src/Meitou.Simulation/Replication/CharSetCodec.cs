@@ -10,6 +10,11 @@ namespace Meitou.Simulation.Replication;
 internal static class CharSetCodec
 {
     /// <summary>
+    /// Shared empty character delta bytes (zero leaves, zero records).
+    /// </summary>
+    static readonly byte[] EmptyCharacters = [0, 0];
+
+    /// <summary>
     /// The writers the two sections of a delta are made in, one pair for each thread.
     /// </summary>
     [ThreadStatic]
@@ -20,6 +25,12 @@ internal static class CharSetCodec
     /// </summary>
     [ThreadStatic]
     static WireWriter? s_records;
+
+    /// <summary>
+    /// The writer used to assemble the combined delta payload, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static WireWriter? s_all;
 
     #region Writing
 
@@ -53,7 +64,7 @@ internal static class CharSetCodec
     /// <summary>
     /// A delta of no leaves and no records.
     /// </summary>
-    static byte[] EmptyDelta() => [0, 0];
+    static byte[] EmptyDelta() => EmptyCharacters;
 
     /// <summary>
     /// Walks the two sets (both in slot order) and writes the leaves and the records; <paramref name="trustSources"/>: a character that is the same
@@ -100,7 +111,8 @@ internal static class CharSetCodec
     /// </summary>
     static byte[] Assemble(int leftCount, WireWriter left, int recordCount, WireWriter records)
     {
-        using var all = new WireWriter(left.Length + records.Length + 16);
+        var all = s_all ??= new WireWriter(8192);
+        all.Reset();
         all.WriteVarUInt((ulong)leftCount);
         all.WriteBytes(left.Written);
         all.WriteVarUInt((ulong)recordCount);

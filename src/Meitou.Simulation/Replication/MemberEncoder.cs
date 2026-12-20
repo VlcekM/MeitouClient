@@ -40,14 +40,16 @@ internal static class MemberEncoder
     /// <paramref name="extras"/> (bytes made by the caller, each of which becomes the previous send's array when equal to it). <paramref name="previous"/>
     /// is the stream's state in the send before (null: none).
     /// </summary>
-    public static EncodedMembers Encode(IReadOnlyList<WorldMember> members, WorldSnapshot snapshot, StreamState? previous, byte[][] extras)
+    public static EncodedMembers Encode(IReadOnlyList<WorldMember> members, WorldSnapshot snapshot, StreamState? previous,
+        ReadOnlySpan<byte[]> extras)
     {
         int count = members.Count + extras.Length;
         var made = new EncodedMembers(new byte[count][], new ElementList?[count], new object?[count], new object?[count]);
 
         for (int i = 0; i < members.Count; i++) EncodeMember(made, i, members[i], snapshot, previous);
 
-        for (int k = 0; k < extras.Length; k++) made.Bytes[members.Count + k] = SameAs(extras[k], previous, members.Count + k);
+        // Extras already compared their scratch bytes with the previous send before making a copy.
+        extras.CopyTo(made.Bytes.AsSpan(members.Count));
 
         return made;
     }
@@ -68,7 +70,7 @@ internal static class MemberEncoder
             return;
         }
 
-        made.Bytes[i] = Unchanged(i, member, value, gate, previous) ? previous!.Members[i] : EncodeBytes(i, member, snapshot, previous);
+        made.Bytes[i] = Unchanged(i, member, value, gate, previous) ? previous!.Members[i] : EncodeBytes(i, member, value, previous);
     }
 
     /// <summary>
@@ -79,14 +81,22 @@ internal static class MemberEncoder
         if (previous is null || !TrustReferences) return false;
         if (member.Gate is not null && Equals(gate, previous.GateValues[index])) return true;
 
-        return value is not null && !value.GetType().IsValueType && ReferenceEquals(value, previous.Values[index]);
+        var before = previous.Values[index];
+        if (value is null) return before is null;
+
+        return !value.GetType().IsValueType && ReferenceEquals(value, before);
     }
 
     /// <summary>
-    /// Encodes a member whole and takes the previous send's array when the bytes are the same.
+    /// Encodes a member whole into the scratch writer and takes the previous send's array when the bytes are the same, without copying.
     /// </summary>
-    static byte[] EncodeBytes(int index, WorldMember member, WorldSnapshot snapshot, StreamState? previous) =>
-        SameAs(member.Encode(snapshot, Scratch), previous, index);
+    static byte[] EncodeBytes(int index, WorldMember member, object? value, StreamState? previous)
+    {
+        var w = Scratch;
+        w.Reset();
+        member.Write(w, value);
+        return SameAs(w.Written, previous, index);
+    }
 
     #endregion
 
@@ -104,10 +114,10 @@ internal static class MemberEncoder
     public static WireWriter Scratch => s_scratch ??= new WireWriter(4096);
 
     /// <summary>
-    /// <paramref name="bytes"/>, or the previous send's array for member <paramref name="index"/> when it holds the same bytes.
+    /// A copy of <paramref name="bytes"/>, or the previous send's array for member <paramref name="index"/> when it holds the same bytes.
     /// </summary>
-    public static byte[] SameAs(byte[] bytes, StreamState? previous, int index) =>
-        previous is not null && bytes.AsSpan().SequenceEqual(previous.Members[index]) ? previous.Members[index] : bytes;
+    public static byte[] SameAs(ReadOnlySpan<byte> bytes, StreamState? previous, int index) =>
+        previous is not null && bytes.SequenceEqual(previous.Members[index]) ? previous.Members[index] : bytes.ToArray();
 
     #endregion
 }

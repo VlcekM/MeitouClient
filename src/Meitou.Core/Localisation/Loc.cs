@@ -26,6 +26,12 @@ public static class Loc
     static CultureInfo s_culture = CultureInfo.InvariantCulture;
 
     /// <summary>
+    /// An idle formatting buffer per thread. A nested translation gets its own buffer while the outer formatter holds one.
+    /// </summary>
+    [ThreadStatic]
+    static StringBuilder? s_idleBuilder;
+
+    /// <summary>
     /// The active language (English until <see cref="Use(GameInstall)"/> ran).
     /// </summary>
     public static GameLanguage Language => s_language;
@@ -150,7 +156,10 @@ public static class Loc
     public static string Format(string pattern, params object?[] args)
     {
         if (args.Length == 0 || pattern.IndexOf('{') < 0) return pattern;
-        var result = new StringBuilder(pattern.Length + 16);
+
+        var result = s_idleBuilder ?? new StringBuilder(pattern.Length + 16);
+        s_idleBuilder = null;
+
         for (int i = 0; i < pattern.Length; i++)
         {
             char c = pattern[i];
@@ -171,7 +180,11 @@ public static class Loc
             result.Append(Render(args[index - 1], comma < 0 ? default : spec[(comma + 1)..]));
             i = close;
         }
-        return result.ToString();
+
+        string formatted = result.ToString();
+        if (result.Capacity <= 4096) s_idleBuilder = result.Clear();
+
+        return formatted;
     }
 
     /// <summary>
@@ -186,15 +199,17 @@ public static class Loc
             return value is IFormattable plain ? plain.ToString(null, CultureInfo.InvariantCulture) : value.ToString() ?? "";
         bool num = false, fix = false;
         int precision = -1;
-        foreach (var option in options.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+
+        foreach (var range in options.Split(','))
         {
-            if (option == "num") num = true;
-            else if (option == "num=fix" || option == "fix")
+            var option = options[range].Trim();
+            if (option is "num") num = true;
+            else if (option is "num=fix" or "fix")
             {
                 num = true;
                 fix = true;
             }
-            else if (option.StartsWith("p=", StringComparison.Ordinal) && int.TryParse(option.AsSpan(2), NumberStyles.None,
+            else if (option.StartsWith("p=", StringComparison.Ordinal) && int.TryParse(option[2..], NumberStyles.None,
                     CultureInfo.InvariantCulture, out int p)) precision = p;
         }
         if (!num || value is not IFormattable number) return value.ToString() ?? "";

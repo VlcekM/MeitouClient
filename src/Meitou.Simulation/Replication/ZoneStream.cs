@@ -30,9 +30,39 @@ internal sealed class ZoneStream : ReplicationStream
     ZoneStream(CharSet set, ElementList?[] lists, byte[] delta) => (Set, Lists, Delta) = (set, lists, delta);
 
     /// <summary>
+    /// Shared empty character delta bytes (zero leaves, zero records).
+    /// </summary>
+    static readonly byte[] EmptyCharacters = [0, 0];
+
+    /// <summary>
+    /// Shared empty spatial list array for zones without spatial elements.
+    /// </summary>
+    static readonly ElementList?[] EmptyLists = new ElementList?[SpatialMembers.All.Count];
+
+    /// <summary>
+    /// Scratch writer for assembling zone payloads, one per thread.
+    /// </summary>
+    [ThreadStatic]
+    static WireWriter? s_assemble;
+
+    /// <summary>
     /// Whether the zone holds a character or an element.
     /// </summary>
-    public bool HasContent => Set.Count > 0 || Lists.Any(static l => l is { IsEmpty: false });
+    public bool HasContent
+    {
+        get
+        {
+            if (Set.Count > 0) return true;
+            if (ReferenceEquals(Lists, EmptyLists)) return false;
+
+            for (int i = 0; i < Lists.Length; i++)
+            {
+                if (Lists[i] is { IsEmpty: false }) return true;
+            }
+
+            return false;
+        }
+    }
 
     #endregion
 
@@ -45,7 +75,7 @@ internal sealed class ZoneStream : ReplicationStream
         bool consecutive)
     {
         var set = CharSetEncoder.Encode(PublicUnits.Table, tables, characters, consecutive ? previous?.Set : null);
-        lists ??= new ElementList?[SpatialMembers.All.Count];
+        lists ??= EmptyLists;
 
         return new ZoneStream(set, lists, WriteDelta(previous?.Set, set, previous?.Lists, lists));
     }
@@ -102,8 +132,9 @@ internal sealed class ZoneStream : ReplicationStream
     /// </summary>
     static byte[] Assemble(byte[] characters, ulong mask, byte[][] bytesOf)
     {
-        using var w = new WireWriter(characters.Length + 64);
-        w.WriteBytes(characters.Length > 0 ? characters : [0, 0]);
+        var w = s_assemble ??= new WireWriter(1024);
+        w.Reset();
+        w.WriteBytes(characters.Length > 0 ? characters : EmptyCharacters);
         w.WriteVarUInt(mask);
 
         for (int k = 0; k < bytesOf.Length; k++)
