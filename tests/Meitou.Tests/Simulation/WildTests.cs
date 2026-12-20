@@ -96,4 +96,63 @@ public class WildTests
         }
         return hashes;
     }
+
+    // ---- a code mod's wild squads ----
+
+    /// <summary>
+    /// The camera at the corner of the four zones loads every sector; at <see cref="Sector3"/> only the sector of zone 32.32 (which makes no squads),
+    /// so the others unload and keep theirs; at <see cref="Sector2"/> only the sector of zone 31.32.
+    /// </summary>
+    static readonly Vector3 Sector3 = new(9000, 300, 9000), Sector2 = new(-9000, 300, 9000);
+
+    /// <summary>
+    /// Moves the camera to <paramref name="at"/> and runs long enough for the sites to load or unload.
+    /// </summary>
+    static void Look(SimWorld world, Vector3 at, int ticks = 900)
+    {
+        world.Commands.Enqueue(new FocusCommand(at) { Tick = world.Tick + 1 });
+        world.RunTicks(ticks);
+    }
+
+    /// <summary>
+    /// The first loaded sector with a squad of a faction (<paramref name="faction"/> true) or of none, and that squad.
+    /// </summary>
+    static (int Site, Squad Squad) LoadedWildSquad(SimWorld world, PopulationSystem population, bool faction = true)
+    {
+        foreach (var site in population.WildSites)
+        {
+            if (site.Kind != WildKind.Sector || population.WildStatusOf(site.Index) != SiteStatus.Loaded) continue;
+
+            foreach (int id in population.WildSquadsOf(site.Index))
+                if (world.Squads.Find(id) is { Members.Count: > 0 } squad && squad.Faction >= 0 == faction) return (site.Index, squad);
+        }
+
+        throw new InvalidOperationException("no loaded sector made such a squad");
+    }
+
+    /// <summary>
+    /// A homeless squad that walks into an unloaded sector whose kept list is full is kept there when a member has a lasting id (a code mod keeps data
+    /// on it), and dropped as before when none has. Catches the refile deleting for good the characters a mod gave an id.
+    /// </summary>
+    [Fact]
+    public void A_homeless_squad_holding_a_lasting_id_is_kept_past_a_full_sector()
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        Look(world, Sector3);
+        Look(world, Sector2);   // sector 2 loads its kept squads again; sector 1 keeps its own, a full count
+        var (from, plain) = LoadedWildSquad(world, population);
+        int to = population.WildSites.First(s => s.Kind == WildKind.Sector && s.Index != from && population.KeptWildOf(s.Index).Count > 0).Index;
+        int full = population.KeptWildOf(to).Count;
+        var marked = world.Squads.Find(population.WildSquadsOf(from).First(id => id != plain.Id))!;
+        var id = world.LastingIds.GetOrGive(marked.Leader);
+
+        population.Refile(world, plain.Id, from, to);
+        population.Refile(world, marked.Id, from, to);
+
+        Assert.Equal(full + 1, population.KeptWildOf(to).Count);
+        Assert.Contains(population.KeptWildOf(to), k => k.Stored.Members.Any(m => m.Cold.LastingId == id));
+        Assert.Null(world.Squads.Find(plain.Id));
+    }
 }

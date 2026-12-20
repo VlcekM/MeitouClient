@@ -211,9 +211,10 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A homeless squad that walked into another sector is that sector's (the original files a platoon in the sector it stands in,
     /// <c>FUN_1408f6c80</c>): a loaded one takes it as it is; an unloaded one keeps it as its kept squads (the Meitou <see cref="KeepWild"/> switch),
-    /// or, Faithful, it leaves the world as the original's off-screen homeless platoons do.
+    /// or, Faithful, it leaves the world as the original's off-screen homeless platoons do. Under <see cref="KeepWild"/> a squad holding a character
+    /// with a lasting id (<see cref="LastingIds"/>: a code mod keeps data on it) is kept past the sector's count, as an occupier always is.
     /// </summary>
-    void Refile(World world, int id, int from, int to)
+    internal void Refile(World world, int id, int from, int to)
     {
         _wildStates[from].Squads.Remove(id);
         var state = _wildStates[to];
@@ -228,10 +229,12 @@ public sealed partial class PopulationSystem
         one.Squads.Add(id);
 
         // Kept only up to the sector's own count, so sectors round where the player goes do not pile them up (engine choice); an occupier always, as
-        // the original's persistent one.
-        bool occupier = world.Squads.Find(id) is { } squad && Occupying(squad);
-        if (!occupier
-            && (!KeepWild || KeptWildOf(to).Count >= HomelessCount(_data.Biomes!.Groups[_wildSites![to].Group], _settings.PopulationMultiplier)))
+        // the original's persistent one; one a code mod keeps data on whenever kept squads are (dropped, its characters would be gone for good).
+        var squad = world.Squads.Find(id);
+        bool occupier = squad is not null && Occupying(squad);
+        bool lasting = squad is not null && HoldsLastingId(world, squad);
+        bool full = KeptWildOf(to).Count >= HomelessCount(_data.Biomes!.Groups[_wildSites![to].Group], _settings.PopulationMultiplier);
+        if (!occupier && (!KeepWild || full && !lasting))
         {
             Drop(world, one);
             RefileSlaves(world, id, from, to, keep: false, loaded: false);
@@ -240,6 +243,18 @@ public sealed partial class PopulationSystem
 
         KeepAlso(world, to, one);
         RefileSlaves(world, id, from, to, keep: true, loaded: false);
+    }
+
+    /// <summary>
+    /// Whether a member of <paramref name="squad"/>, living or dead, has a lasting id (<see cref="CharacterCold.LastingId"/>).
+    /// </summary>
+    static bool HoldsLastingId(World world, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var m in squad.Members)
+            if (table.TryResolveNext(m, out int slot) && table.Cold(slot) is { LastingId.IsNone: false }) return true;
+
+        return false;
     }
 
     /// <summary>
