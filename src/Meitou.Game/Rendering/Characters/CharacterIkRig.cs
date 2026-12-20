@@ -345,6 +345,13 @@ internal sealed class CharacterIkRig
             if (discovered.Count >= MaxLegs) break;
         }
 
+        if (discovered.Count > 2)
+        {
+            float maxLen = 0;
+            foreach (var leg in discovered) maxLen = MathF.Max(maxLen, leg.BindLength);
+            discovered.RemoveAll(leg => leg.BindLength < 0.30f * maxLen);
+        }
+
         if (discovered.Count < 2) return;
 
         pelvis = FindCommonTrunk(rig, discovered) is var common and >= 0 ? common : pelvis;
@@ -506,20 +513,50 @@ internal sealed class CharacterIkRig
     }
 
     /// <summary>
-    /// Lowest common ancestor of the discovered legs' upper joints (the trunk/pelvis).
+    /// Lowest common ancestor of all discovered legs' upper joints (the trunk/pelvis).
     /// </summary>
     static int FindCommonTrunk(SkeletonRig rig, List<IkLeg> legs)
     {
-        var ancestors = new HashSet<int>();
-        for (int cur = rig.Parent[legs[0].Chain[0]]; cur >= 0; cur = rig.Parent[cur]) ancestors.Add(cur);
+        var shared = new HashSet<int>();
+        for (int cur = rig.Parent[legs[0].Chain[0]]; cur >= 0; cur = rig.Parent[cur]) shared.Add(cur);
 
-        int best = -1;
-        for (int cur = rig.Parent[legs[1].Chain[0]]; cur >= 0; cur = rig.Parent[cur])
+        for (int i = 1; i < legs.Count && shared.Count > 0; i++)
         {
-            if (ancestors.Contains(cur))
+            var next = new HashSet<int>();
+            for (int cur = rig.Parent[legs[i].Chain[0]]; cur >= 0; cur = rig.Parent[cur])
+                if (shared.Contains(cur)) next.Add(cur);
+            shared = next;
+        }
+
+        for (int cur = rig.Parent[legs[0].Chain[0]]; cur >= 0; cur = rig.Parent[cur])
+            if (shared.Contains(cur)) return cur;
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Largest perpendicular bind-pose bend vector from the hip-to-foot chord across all intermediate joints of <paramref name="chain"/>
+    /// (on arched spider legs, the outer knee bends much further from the chord than the first joint).
+    /// </summary>
+    static Vector3 FindDominantBindBend(SkeletonRig rig, int[] chain, out float chordLenSq)
+    {
+        var a = rig.BindPosition[chain[0]];
+        var c = rig.BindPosition[chain[^1]];
+        var ac = c - a;
+        chordLenSq = ac.LengthSquared();
+        if (chordLenSq <= 1e-6f) return Vector3.Zero;
+
+        var best = Vector3.Zero;
+        float bestSq = 0;
+        for (int i = 1; i < chain.Length - 1; i++)
+        {
+            var b = rig.BindPosition[chain[i]];
+            var bend = b - (a + ac * (Vector3.Dot(b - a, ac) / chordLenSq));
+            float sq = bend.LengthSquared();
+            if (sq > bestSq)
             {
-                best = cur;
-                break;
+                bestSq = sq;
+                best = bend;
             }
         }
         return best;
@@ -530,19 +567,11 @@ internal sealed class CharacterIkRig
     /// </summary>
     static Vector3 EstimateProceduralPole(SkeletonRig rig, int[] chain)
     {
-        var a = rig.BindPosition[chain[0]];
-        var b = rig.BindPosition[chain[1]];
-        var c = rig.BindPosition[chain[^1]];
-        var ac = c - a;
-        float acLenSq = ac.LengthSquared();
-        if (acLenSq > 1e-6f)
-        {
-            var proj = a + ac * (Vector3.Dot(b - a, ac) / acLenSq);
-            var bend = b - proj;
-            if (bend.LengthSquared() > 1e-4f) return Vector3.Normalize(bend);
-        }
+        var bend = FindDominantBindBend(rig, chain, out _);
+        if (bend.LengthSquared() > 1e-4f) return Vector3.Normalize(bend);
 
         // Fallback: outward for wide spider legs, forward for upright legs.
+        var a = rig.BindPosition[chain[0]];
         var outward = new Vector3(a.X, 0, a.Z);
         return outward.LengthSquared() > 1f ? Vector3.Normalize(outward) : Vector3.UnitZ;
     }
@@ -552,19 +581,11 @@ internal sealed class CharacterIkRig
     /// </summary>
     static IkLeg CreateLeg(SkeletonRig rig, int[] chain, int toe, Vector3 fallbackModelPole, float side)
     {
-        var a = rig.BindPosition[chain[0]];
-        var b = rig.BindPosition[chain[1]];
-        var c = rig.BindPosition[chain[^1]];
         var poleModel = fallbackModelPole;
 
         // If the bind pose itself has a clear bend, use it; otherwise keep the anatomical fallback.
-        var ac = c - a;
-        float acLenSq = ac.LengthSquared();
-        if (acLenSq > 1e-6f)
-        {
-            var bend = b - (a + ac * (Vector3.Dot(b - a, ac) / acLenSq));
-            if (bend.LengthSquared() > 0.04f * acLenSq) poleModel = Vector3.Normalize(bend);
-        }
+        var bend = FindDominantBindBend(rig, chain, out float acLenSq);
+        if (acLenSq > 1e-6f && bend.LengthSquared() > 0.04f * acLenSq) poleModel = Vector3.Normalize(bend);
 
         var localPole = Vector3.Transform(poleModel, rig.BindRotationInverse[chain[0]]);
         localPole = localPole.LengthSquared() > 1e-8f ? Vector3.Normalize(localPole) : Vector3.UnitZ;
