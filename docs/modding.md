@@ -2690,7 +2690,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   it was sent, and again whenever that character leaves the world and comes back. `population.DespawnPlatoon(world, platoon)` (on the
   population system) takes a platoon out of the world for good as the game takes one it does not keep (its characters, made or not, vanish
   where they stand; its uniques are free again; a save's platoon is left out of the next save), and refuses a town's own, the player's, one
-  being made, the parallel phase and the off-screen fights (a death observer told of a fight's dead). The hold is off screen
+  being made, the parallel phase and the off-screen fights (a death observer told of a fight's dead). `population.TakeWildSquad(world,
+  lastingId, homeSite)` takes the wild squad holding the character with that lasting id (Character ids, above) out of its sector into a platoon
+  of its own, a mod's platoon as `SpawnPlatoon` makes them (kept, saved, held and sent as one) homed at `homeSite`, with the same characters: a
+  squad in the world as it stands (its platoon loaded), a squad its unloaded sector keeps (`KeepWild`) as an unloaded platoon where it stood.
+  It takes a lasting id because a kept squad's characters have no live id. It returns the platoon id (a member already in a mod's platoon:
+  that one's), or -1 and changes nothing for an unknown site, a character in no wild sector's squad, a nest's squad, an occupier, a slave
+  squad, a master whose slaves are filed with it, a squad of no faction, and the parallel phase. A Harmony patch cannot do this: the sectors' squad lists and kept
+  squads are private state in the state hash and the save. **Verified** by `WildTests` (synthetic sectors). The hold is off screen
   only (**Observed**, by reading `AiSystem.MindAndCrowd` and `PopulationRoaming.StepTrip`): loaded, a held platoon's members run their package's full minds as any platoon's, and the mod steers them with orders (Ordering
   characters, below; a member whose package follows its leader follows an ordered leader), a chooser goal in the package, or a package change
   (`ChangeAi`, `StartContract`). The `EndContract(squadId)` command ends a running contract as its hours running out would (a `StartContract` of the

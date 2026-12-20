@@ -103,7 +103,7 @@ public class WildTests
     /// The camera at the corner of the four zones loads every sector; at <see cref="Sector3"/> only the sector of zone 32.32 (which makes no squads),
     /// so the others unload and keep theirs; at <see cref="Sector2"/> only the sector of zone 31.32.
     /// </summary>
-    static readonly Vector3 Sector3 = new(9000, 300, 9000), Sector2 = new(-9000, 300, 9000);
+    static readonly Vector3 Sector3 = new(9000, 300, 9000), Sector2 = new(-9000, 300, 9000), FarAway = new(60000, 300, 60000);
 
     /// <summary>
     /// Moves the camera to <paramref name="at"/> and runs long enough for the sites to load or unload.
@@ -113,6 +113,11 @@ public class WildTests
         world.Commands.Enqueue(new FocusCommand(at) { Tick = world.Tick + 1 });
         world.RunTicks(ticks);
     }
+
+    /// <summary>
+    /// <see cref="WildData"/> with the <c>Patrol</c> template, a homeless spawn, of the Testfolk faction (a squad of no faction is never saved).
+    /// </summary>
+    static PopulationData FactionWildData() => WildData(changePatrol: t => t.References["faction"] = [new FcsReference("20-t", 0, 0, 0)]);
 
     /// <summary>
     /// The first loaded sector with a squad of a faction (<paramref name="faction"/> true) or of none, and that squad.
@@ -154,5 +159,108 @@ public class WildTests
         Assert.Equal(full + 1, population.KeptWildOf(to).Count);
         Assert.Contains(population.KeptWildOf(to), k => k.Stored.Members.Any(m => m.Cold.LastingId == id));
         Assert.Null(world.Squads.Find(plain.Id));
+    }
+
+    /// <summary>
+    /// A mod takes a wild squad in the world into a platoon of its own: loaded, the same squad and characters, out of its sector's list; asked again
+    /// it gives the same platoon. It is kept when the sector unloads (not among the sector's kept squads), and a save writes it as a mod's platoon
+    /// that loads back. Catches a taken squad left in the sector's list (filed twice), dropped or kept by the sector at unload, or lost on a save.
+    /// </summary>
+    [Fact]
+    public void A_mod_takes_a_loaded_wild_squad_into_its_own_platoon()
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (site, squad) = LoadedWildSquad(world, population);
+        var leader = squad.Leader;
+        var members = squad.Members.ToArray();
+        var id = world.LastingIds.GetOrGive(leader);
+
+        int taken = population.TakeWildSquad(world, id, 0);
+
+        var p = world.Platoons.Find(taken)!;
+        Assert.Equal((PlatoonState.Loaded, squad.Id, true, false), (p.State, p.SquadId, p.ModSpawned, p.Pinned));
+        Assert.Equal(taken, squad.PlatoonId);
+        Assert.Equal(members, squad.Members);
+        Assert.DoesNotContain(squad.Id, population.WildSquadsOf(site));
+        Assert.Equal(taken, population.TakeWildSquad(world, id, 0));
+
+        Look(world, FarAway, 1800);
+
+        Assert.Same(p, world.Platoons.Find(taken));
+        Assert.Equal(PlatoonState.Unloaded, p.State);
+        Assert.Contains(p.Stored!.Members, m => m.Cold.LastingId == id);
+        Assert.DoesNotContain(population.KeptWildOf(site), k => k.Stored.Members.Any(m => m.Cold.LastingId == id));
+
+        var game = SaveCapture.Capture(world, population.Data, new SaveClock(1, 13, 0));
+        var (w2, population2) = WildWorld(FactionWildData(), 1);
+        using var back = w2;
+        SaveLoader.Load(w2, game, population2.Data, new SaveLoadOptions { ApplyRelations = false });
+        var again = Assert.Single(w2.Platoons.All, x => x.ModSpawned);
+
+        Assert.Equal((p.TemplateId, p.Faction, p.Size, false), (again.TemplateId, again.Faction, again.Size, again.Pinned));
+    }
+
+    /// <summary>
+    /// A mod takes a squad an unloaded sector keeps: it leaves the kept list as an unloaded platoon of the same characters where they stood, and
+    /// comes back into the world as that platoon's squad when the camera returns. Catches a kept squad made twice (by its sector and its platoon),
+    /// a platoon pinned to stay put, or characters made afresh instead of the kept ones.
+    /// </summary>
+    [Fact]
+    public void A_mod_takes_a_kept_wild_squad_and_it_comes_back_as_its_platoon()
+    {
+        var (world, population) = WildWorld(FactionWildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (site, squad) = LoadedWildSquad(world, population);
+        var id = world.LastingIds.GetOrGive(squad.Leader);
+        Look(world, FarAway);
+        int kept = population.KeptWildOf(site).Count;
+        var anchor = population.KeptWildOf(site).Single(k => k.Stored.Members.Any(m => m.Cold.LastingId == id)).Stored.Anchor;
+
+        int taken = population.TakeWildSquad(world, id, 0);
+
+        var p = world.Platoons.Find(taken)!;
+        Assert.Equal((PlatoonState.Unloaded, true, false), (p.State, p.ModSpawned, p.Pinned));
+        Assert.Equal(anchor, p.Position);
+        Assert.Equal(kept - 1, population.KeptWildOf(site).Count);
+        Assert.Contains(p.Stored!.Members, m => m.Cold.LastingId == id);
+
+        Look(world, Origin, 1800);
+
+        var back = world.LastingIds.Find(id);
+        Assert.False(back.IsNone);
+        Assert.True(world.Characters.TryResolveNext(back, out int slot));
+        Assert.Equal(PlatoonState.Loaded, p.State);
+        Assert.Equal(p.SquadId, world.Characters.Cold(slot)!.SquadId);
+        Assert.DoesNotContain(p.SquadId, population.WildSquadsOf(site));
+    }
+
+    /// <summary>
+    /// A take refused changes nothing: an id no character has, a home site out of range, a nest's squad, a squad of no faction and the empty id.
+    /// Catches a refusal that still takes a platoon id or moves the squad, which would put a world out of step with the server's.
+    /// </summary>
+    [Fact]
+    public void A_refused_take_changes_nothing()
+    {
+        var (world, population) = WildWorld(WildData(), 1);
+        using var __ = world;
+        world.RunTicks(300);
+        var (_, squad) = LoadedWildSquad(world, population, faction: false);
+        var id = world.LastingIds.GetOrGive(squad.Leader);
+        int nest = population.WildSites.First(s => s.Kind == WildKind.Nest).Index;
+        var dog = world.Squads.Find(population.WildSquadsOf(nest)[0])!.Leader;
+        var nestId = world.LastingIds.GetOrGive(dog);
+        ulong before = world.StateHash();
+
+        Assert.Equal(-1, population.TakeWildSquad(world, new LastingId(0xDEAD_BEEFUL), 0));
+        Assert.Equal(-1, population.TakeWildSquad(world, id, -1));
+        Assert.Equal(-1, population.TakeWildSquad(world, id, population.Data.Sites.Count));
+        Assert.Equal(-1, population.TakeWildSquad(world, nestId, 0));
+        Assert.Equal(-1, population.TakeWildSquad(world, id, 0));
+        Assert.Equal(-1, population.TakeWildSquad(world, LastingId.None, 0));
+
+        Assert.Equal(before, world.StateHash());
     }
 }

@@ -1715,7 +1715,7 @@ public sealed partial class PopulationSystem
         int maxMembers = Math.Max(0, effective.MaxMembers);
         var template = SquadTemplate.From(record);
         int id = world.Platoons.PeekId;   // taken only once the spawn succeeds, so a refusal leaves the world as it was
-        ulong key = Rng.Mix(SeedSalts.ModPlatoon ^ (ulong)id << 8 ^ (ulong)faction << 40);
+        ulong key = ModKey(id, faction);
         var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, States).Capped(maxMembers);
         if (plan.TotalMembers == 0 || ModSpot(world, key, around, minRadius, maxRadius) is not { } spot) return -1;
 
@@ -1739,6 +1739,12 @@ public sealed partial class PopulationSystem
         });
         return id;
     }
+
+    /// <summary>
+    /// The key of a code mod's platoon <paramref name="id"/> (<see cref="SpawnPlatoon(World, int, string, int, Vector2, float, float, SpawnOptions)"/>,
+    /// <see cref="TakeWildSquad"/>): what its members are rolled from when it is made from its template.
+    /// </summary>
+    static ulong ModKey(int id, int faction) => Rng.Mix(SeedSalts.ModPlatoon ^ (ulong)id << 8 ^ (ulong)faction << 40);
 
     /// <summary>
     /// A code mod's player character (engine API, not in the original): one fresh character of the CHARACTER or ANIMAL_CHARACTER record

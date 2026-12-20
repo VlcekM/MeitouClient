@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
@@ -1361,6 +1362,180 @@ public sealed partial class PopulationSystem
     /// The radius a nest's squads wander in: its town radius, at least 100.
     /// </summary>
     static float NestRadius(TownData nest) => Math.Max(nest.SizeRadius * nest.TownRadiusMult, 100);
+
+    #endregion
+
+    #region A code mod's take (engine API)
+
+    /// <summary>
+    /// A code mod takes the wild squad holding the character with lasting id <paramref name="member"/> (<see cref="LastingIds"/>) out of its
+    /// sector into a platoon of its own (engine API, not in the original), homed at the site <paramref name="homeSite"/>: from then on it is a mod's
+    /// platoon as <see cref="SpawnPlatoon(World, int, string, int, Vector2, float, float, SpawnOptions)"/> makes them (<see cref="Platoon.ModSpawned"/>:
+    /// kept off screen whatever the keep switches say, saved, held and sent as any), with the same characters. A squad in the world keeps them as
+    /// they stand, its platoon loaded (<see cref="Platoon.SquadId"/>); a squad its unloaded sector keeps (<see cref="KeepWild"/>) becomes an
+    /// unloaded platoon of its kept characters where they stood, made again near the player as a roaming one is. The sector no longer counts it,
+    /// as a squad that walked off. Returns the platoon id (for a member already in a mod's platoon, that one's); -1, changing nothing, for an unknown
+    /// site, a character in no squad a wild sector holds, a nest's squad, an occupier, a slave squad or a master whose slaves are filed with it, a
+    /// squad of no faction, and during the parallel phase. Serial phases only.
+    /// </summary>
+    public int TakeWildSquad(World world, LastingId member, int homeSite)
+    {
+        if (world.Characters.Phase == TablePhase.Parallel || member.IsNone || _wildSites is null) return -1;
+        if (homeSite < 0 || homeSite >= _data.Sites.Count) return -1;
+
+        var id = world.LastingIds.Find(member);
+        return id.IsNone ? TakeKept(world, member, homeSite) : TakeLoaded(world, id, homeSite);
+    }
+
+    /// <summary>
+    /// <see cref="TakeWildSquad"/> for a character in the world: its squad, filed in a loaded sector, becomes a loaded platoon.
+    /// </summary>
+    int TakeLoaded(World world, CharacterId member, int homeSite)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(member, out int slot) || table.Cold(slot) is not { } cold) return -1;
+        if (world.Squads.Find(cold.SquadId) is not { } squad) return -1;
+        if (world.Platoons.Find(squad.PlatoonId) is { ModSpawned: true } taken) return taken.Id;
+
+        int site = SectorFiling(squad.Id);
+        if (site < 0 || Occupying(squad) || squad.SlaveCreated || SlaveInMasterSector(world, site, squad)) return -1;
+        if (MastersSlavesIn(world, site, squad.Id)) return -1;
+        if (TakenPlatoon(world, squad.TemplateId, squad.Faction, homeSite) is not { } p) return -1;
+
+        _wildStates[site].Squads.Remove(squad.Id);
+        _outsideSince.Remove(squad.Id);
+        _homelessHomes.Remove(squad.Id);
+        p.Size = squad.Members.Count;
+        p.Money = squad.Money;
+        p.Position = new Vector2(squad.Position.X, squad.Position.Z);
+        p.State = PlatoonState.Loaded;
+        p.SquadId = squad.Id;
+        squad.PlatoonId = p.Id;
+        world.Platoons.Add(p);
+        return p.Id;
+    }
+
+    /// <summary>
+    /// <see cref="TakeWildSquad"/> for a character an unloaded sector keeps (<see cref="KeptWildOf"/>): its kept squad becomes an unloaded platoon of
+    /// those characters, at the place they were stored from.
+    /// </summary>
+    int TakeKept(World world, LastingId member, int homeSite)
+    {
+        if (KeptHolding(member) is not var (site, index)) return -1;
+
+        var k = _keptWild[site][index];
+        if (k.SlaveCreated || Ai.AiSystem.Occupies(_data.Ai, k.Stored.Package) || KeptSlaveLinked(_keptWild[site], k)) return -1;
+        if (TakenPlatoon(world, k.TemplateId, k.Faction, homeSite) is not { } p) return -1;
+
+        _keptWild[site].RemoveAt(index);
+        if (_keptWild[site].Count == 0) _keptWild.Remove(site);
+        p.Stored = Roaming(k.Stored);
+        p.Size = k.Stored.Members.Count;
+        p.Money = k.Money;
+        p.Position = k.Stored.Anchor;
+        world.Platoons.Add(p);
+        return p.Id;
+    }
+
+    /// <summary>
+    /// The new platoon of a take, not yet added: <paramref name="homeSite"/>'s, with the package and off-screen job of its template as a mod's spawn
+    /// has (<see cref="Ai.PlatoonJobs.For"/>); null for a squad of no faction (a save writes no such platoon) or a squad template the data lacks.
+    /// </summary>
+    Platoon? TakenPlatoon(World world, string templateId, int faction, int homeSite)
+    {
+        if (faction < 0 || faction >= _data.Factions.Count) return null;
+        if (_data.Db.Find(templateId) is not { Type: FcsRecordType.SquadTemplate } record) return null;
+
+        var template = SquadTemplate.From(record);
+        var (package, job) = Ai.PlatoonJobs.For(_data.Ai, template, _data.FactionId(faction));
+        int id = world.Platoons.NextId();
+        return new Platoon
+        {
+            Id = id,
+            Origin = homeSite,
+            TemplateId = template.Id,
+            Faction = faction,
+            Key = ModKey(id, faction),
+            Package = package?.Id,
+            Job = job,
+            ModSpawned = true,
+        };
+    }
+
+    /// <summary>
+    /// The loaded wild sector that files squad <paramref name="squadId"/>; -1 for none (a nest's squads are their nest's, not a sector's).
+    /// </summary>
+    int SectorFiling(int squadId)
+    {
+        foreach (int i in _wildLoaded)
+            if (_wildSites![i].Kind == WildKind.Sector && _wildStates[i].Squads.Contains(squadId)) return i;
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Whether a squad filed in wild site <paramref name="site"/> has living slaves that obey <paramref name="masterId"/> (they leave and come back
+    /// with their master, <see cref="RefileSlaves"/>).
+    /// </summary>
+    bool MastersSlavesIn(World world, int site, int masterId)
+    {
+        foreach (int id in _wildStates[site].Squads)
+            if (id != masterId && world.Squads.Find(id) is { } other && ObeysMaster(world, other, masterId)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The unloaded wild sector, and the place in its kept list, of the kept squad with a member, living or dead, whose lasting id is
+    /// <paramref name="member"/>; null for none (a nest's kept squads are their nest's, not a sector's).
+    /// </summary>
+    (int Site, int Index)? KeptHolding(LastingId member)
+    {
+        foreach (var (site, kept) in _keptWild)
+        {
+            if (_wildSites![site].Kind != WildKind.Sector) continue;
+
+            for (int i = 0; i < kept.Count; i++)
+                if (kept[i].Stored.Members.Concat(kept[i].Stored.Dead).Any(m => m.Cold.LastingId == member)) return (site, i);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether kept squad <paramref name="k"/> holds a slave or masters one among the squads its site keeps (by the squad ids they were stored from).
+    /// </summary>
+    static bool KeptSlaveLinked(List<KeptWild> kept, KeptWild k)
+    {
+        if (k.Stored.Members.Any(m => m.Cold.SlaveState == 1)) return true;
+
+        int master = k.Stored.SquadId;
+        return master >= 0 && kept.Any(o => o != k && o.Stored.Members.Any(m => m.Cold is { SlaveState: 1 } c && c.SlaveMaster == master));
+    }
+
+    /// <summary>
+    /// A kept wild squad's characters as a roaming platoon's (<see cref="StoredSquad.Pinned"/> false: it travels and may be held), the rest as kept.
+    /// </summary>
+    static StoredSquad Roaming(StoredSquad kept)
+    {
+        var stored = new StoredSquad
+        {
+            Name = kept.Name,
+            Pinned = false,
+            SquadId = kept.SquadId,
+            Shop = kept.Shop,
+            HomeFilled = kept.HomeFilled,
+            Package = kept.Package,
+            Ai = kept.Ai,
+            Memory = kept.Memory,
+            Anchor = kept.Anchor,
+            StoredTick = kept.StoredTick,
+            StoredHours = kept.StoredHours,
+        };
+        stored.Members.AddRange(kept.Members);
+        stored.Dead.AddRange(kept.Dead);
+        return stored;
+    }
 
     #endregion
 
