@@ -214,6 +214,8 @@ internal sealed class OverviewCoalitionPanel
             var rowR = new UiRect(x, y, w, rowH);
             canvas.Renderer.Rect(rowR, UiTokens.Rgba(26, 22, 19, 0.90f), 3f * s, canvas.Tokens.PlateRim with { W = 0.45f }, 1f);
 
+            OfferCountdown.Draw(canvas, rowR, OfferCountdown.Remaining(player, inv.Expires, CoalitionRegistry.InviteLifeSeconds));
+
             string from = player.ShownFactionName(inv.FromFaction) ?? "";
             string label = Loc.Tr("{1} (from {2})", inv.CoalitionName, from);
             float textW = MathF.Max(40f, w - btnW * 2f - gap * 3f - 10f * s);
@@ -413,6 +415,7 @@ internal sealed class OverviewCoalitionPanel
         float cardH = ProposalHeight * s;
         var cardR = new UiRect(x, y, w, cardH);
         canvas.Renderer.Rect(cardR, UiTokens.Rgba(24, 19, 16, 0.94f), 4f * s, CoalitionGold with { W = 0.55f }, 1f);
+        OfferCountdown.Draw(canvas, cardR, OfferCountdown.Remaining(player, prop.Expires, WarRegistry.OfferLifeSeconds));
 
         float pad = 8f * s;
         float cy = y + pad;

@@ -132,6 +132,7 @@ sealed class OverviewClanTab
 
         if (line.Action is null)
         {
+            OfferCountdown.Draw(canvas, rowR, line.OfferRemaining);
             DrawText(canvas, line, rowR, s);
             return false;
         }
@@ -139,6 +140,8 @@ sealed class OverviewClanTab
         float buttonW = rowR.Width * line.ButtonWidth;
         var buttonR = new UiRect(rowR.X + rowR.Width - buttonW, rowR.Y + 2f * s, buttonW, rowR.Height - 4f * s);
         var labelR = new UiRect(rowR.X, rowR.Y, rowR.Width - buttonW - 8f * s, rowR.Height);
+        OfferCountdown.Draw(canvas, labelR, line.OfferRemaining);
+
         if (label is not null) label(labelR);
         else DrawText(canvas, line with { Value = "" }, labelR, s);
 

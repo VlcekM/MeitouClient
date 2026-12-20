@@ -1409,7 +1409,9 @@ Alliances are the leaders' as war is (`Diplomacy.LeadersOnly`): only they offer,
 "Only your faction's leaders can make or end an alliance.", its row and alert show the offer without buttons.
 The Meitou HUD also alerts each open peace, alliance or war offer made to the viewer's faction: a banner under the faction invites (at most
 three, a chime when one first shows) with the row's Accept (Declare war back pressed twice, leaders only), Decline, and a close button that hides it
-until a new offer replaces it (**Engine**).
+until a new offer replaces it (**Engine**). Right-clicking a character of a faction at war gives the same Offer peace, Accept peace or Withdraw
+offer action as its faction row. Meitou UI countdown strips use the offer's remaining simulation ticks on timed banners and the Clan, Relations,
+coalition and war panels (**Observed** in `DiplomacySection`, `HudBanners` and `OfferCountdown`).
 
 #### Mutual war
 
@@ -1418,7 +1420,9 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
 ([save](formats/save.md#clans)), hashed only when on, shown in `WorldRules.MutualWar`, and every human faction is told when it changes.
 - **War takes both.** `DeclareWarCommand` offers war (a `PeaceOffer` with `War`; same lifetime, one per direction): the other faction starts it by
   declaring war back, or declines; the offering side may withdraw (`DeclinePeaceCommand` and `WithdrawPeaceCommand` act on either kind). War
-  offers close at war or once the option is off. Attack Unprovoked no longer declares war. Wars already on stay; the host's `TreatyCommand` still sets any.
+  offers close at war or once the option is off. When mutual war blocks a selection's Attack Unprovoked, the leader proposes
+  war between the two factions without calling allies. A reverse proposal starts the proposed war. The attack is not queued
+  (**Observed** in `CombatSystem.OfferWarForAttack` and `WarRegistry.ProposeWar`). Wars already on stay; the host's `TreatyCommand` still sets any.
   Turning it on ends the fights between factions not at war (`CombatSystem.EndFightsBetween`).
 - **No harm without war** (`ClanShield`): between two different started, undissolved human factions not at war, `CombatEngageFilters.Allows` refuses every fight
   start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with

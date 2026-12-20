@@ -127,7 +127,7 @@ sealed class DiplomacySection(PlayerInterface player)
     /// Adds coalition status or, when the viewer leads a coalition and <paramref name="other"/> can join, an Invite to coalition button that reads
     /// Invited - withdraw invite while the coalition's invitation to it is pending.
     /// </summary>
-    static void AddCoalitionRow(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other)
+    void AddCoalitionRow(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other)
     {
         int own = snapshot.Viewer.Faction;
         var ownCoal = CoalitionOf(snapshot, own);
@@ -143,22 +143,24 @@ sealed class DiplomacySection(PlayerInterface player)
         if (CoalitionOf(snapshot, other) is not null || TreatyOf(snapshot, own, other) == FactionTreaty.War) return;
 
         string id = other.ToString(CultureInfo.InvariantCulture);
-        if (CoalitionInvited(snapshot, other))
+        long expires = snapshot.Viewer.CoalitionInvitesSent
+            .Where(i => i.ToFaction == other && i.Expires > snapshot.Tick)
+            .Select(i => i.Expires)
+            .FirstOrDefault();
+
+        if (expires > snapshot.Tick)
         {
             lines.Add(new(Loc.Tr("Coalition:"), Loc.Tr("Invited - withdraw invite"), Action: ActionPrefix + "coal-withdraw:" + id,
-                ButtonWidth: 0.55f, Tooltip: Loc.Tr("Your coalition has invited this faction. Click to withdraw the invitation.")));
+                ButtonWidth: 0.55f, Tooltip: Loc.Tr("Your coalition has invited this faction. Click to withdraw the invitation."))
+            {
+                OfferRemaining = OfferCountdown.Remaining(player, expires, CoalitionRegistry.InviteLifeSeconds),
+            });
             return;
         }
 
         lines.Add(new(Loc.Tr("Coalition:"), Loc.Tr("Invite to coalition"), Action: ActionPrefix + "coal-invite:" + id, ButtonWidth: 0.55f,
             Tooltip: Loc.Tr("Invite this faction to join your coalition.")));
     }
-
-    /// <summary>
-    /// Whether the viewer's coalition has a pending invitation to <paramref name="other"/>.
-    /// </summary>
-    static bool CoalitionInvited(WorldSnapshot snapshot, int other) =>
-        snapshot.Viewer.CoalitionInvitesSent.Any(i => i.ToFaction == other && i.Expires > snapshot.Tick);
 
     /// <summary>
     /// The server's PvP zone, when it has one (<see cref="Meitou.Simulation.Session.WorldRules.PvpZone"/>).
@@ -182,6 +184,14 @@ sealed class DiplomacySection(PlayerInterface player)
         if (treaty == FactionTreaty.War) AddAtWar(lines, snapshot, other, label, action);
         else if (treaty == FactionTreaty.Allied) AddAllied(lines, snapshot, other, label, action);
         else AddNeutral(lines, snapshot, other, label, action);
+
+        // The first treaty row holds the pending offer's action or its leadership restriction.
+        int own = snapshot.Viewer.Faction;
+        var pending = snapshot.Viewer.PeaceOffers.FirstOrDefault(o =>
+            o.Expires > snapshot.Tick && ((o.From == other && o.To == own) || (o.From == own && o.To == other)));
+        if (pending.Expires <= snapshot.Tick) return;
+
+        lines[0] = lines[0] with { OfferRemaining = OfferCountdown.Remaining(player, pending.Expires, PeaceOffers.LifeSeconds) };
     }
 
     /// <summary>
@@ -302,16 +312,37 @@ sealed class DiplomacySection(PlayerInterface player)
     /// </summary>
     static void AddAtWar(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int other, string label, string action)
     {
+        var (caption, verb, incoming) = PeaceAction(snapshot, other);
+        lines.Add(new(label, Loc.Tr(caption), Action: Verb(action, verb), ButtonWidth: 0.3f));
+
+        if (incoming) lines.Add(new(BlankLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
+    }
+
+    /// <summary>
+    /// The faction row's primary peace action for a character of an opposing clan.
+    /// </summary>
+    internal (string Caption, Action Give)? PeaceVerb(CharacterSnapshot target)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        int other = target.Faction;
+        if (!target.IsPlayer || !Shown(snapshot, other) || TreatyOf(snapshot, snapshot.Viewer.Faction, other) != FactionTreaty.War) return null;
+
+        var (caption, verb, _) = PeaceAction(snapshot, other);
+        string action = ActionPrefix + verb + ":" + other.ToString(CultureInfo.InvariantCulture);
+
+        return (caption, () => Press(action));
+    }
+
+    /// <summary>
+    /// The current peace action and whether the viewer can also decline an incoming offer.
+    /// </summary>
+    static (string Caption, string Verb, bool Incoming) PeaceAction(WorldSnapshot snapshot, int other)
+    {
         int own = snapshot.Viewer.Faction;
-        if (Offered(snapshot, other, own, war: false))
-        {
-            lines.Add(new(label, Loc.Tr("Accept peace"), Action: Verb(action, "peace"), ButtonWidth: 0.3f));
-            lines.Add(new(BlankLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
-        }
-        else if (Offered(snapshot, own, other, war: false))
-            lines.Add(new(label, Loc.Tr("Withdraw offer"), Action: Verb(action, "peace-withdraw"), ButtonWidth: 0.3f));
-        else
-            lines.Add(new(label, Loc.Tr("Offer peace"), Action: Verb(action, "peace"), ButtonWidth: 0.3f));
+        if (Offered(snapshot, other, own, war: false)) return (Loc.Mark("Accept peace"), "peace", true);
+        if (Offered(snapshot, own, other, war: false)) return (Loc.Mark("Withdraw offer"), "peace-withdraw", false);
+
+        return (Loc.Mark("Offer peace"), "peace", false);
     }
 
     /// <summary>
@@ -500,8 +531,8 @@ sealed class DiplomacySection(PlayerInterface player)
     /// <summary>
     /// HUD banner alert for coalition invitations, N-to-N war proposals, war peace offers, and mid-war reinforcement requests.
     /// </summary>
-    internal readonly record struct BlocAlert(string Key, long Expires, string Title, string Detail, string? Accept, string AcceptAction,
-        string? DeclineAction);
+    internal readonly record struct BlocAlert(string Key, long Expires, float LifeSeconds, string Title, string Detail, string? Accept,
+        string AcceptAction, string? DeclineAction);
 
     /// <summary>
     /// Incoming coalition and N-to-N war HUD alerts for <see cref="Hud.HudBanners"/>.
@@ -519,7 +550,7 @@ sealed class DiplomacySection(PlayerInterface player)
 
             string id = inv.CoalitionId.ToString(CultureInfo.InvariantCulture);
             string from = player.ShownFactionName(inv.FromFaction) ?? "";
-            yield return new("ci:" + id + ":" + inv.Expires, inv.Expires,
+            yield return new("ci:" + id + ":" + inv.Expires, inv.Expires, CoalitionRegistry.InviteLifeSeconds,
                 Loc.Tr("Coalition invite: {1}", inv.CoalitionName),
                 Loc.Tr("{1} invited your faction to join their coalition.", from),
                 leads ? Loc.Tr("Accept") : null,
@@ -533,7 +564,7 @@ sealed class DiplomacySection(PlayerInterface player)
 
             string pid = prop.Id.ToString(CultureInfo.InvariantCulture);
             string from = player.ShownFactionName(prop.ProposerFaction) ?? "";
-            yield return new("wp:" + pid + ":" + prop.Expires, prop.Expires,
+            yield return new("wp:" + pid + ":" + prop.Expires, prop.Expires, WarRegistry.OfferLifeSeconds,
                 Loc.Tr("War challenge: {1} ({2} vs {3})", from, prop.SideA.Count, prop.SideB.Count),
                 Loc.Tr("Allies on both sides join automatically when accepted."),
                 leads ? Loc.Tr("Accept war") : null,
@@ -552,7 +583,7 @@ sealed class DiplomacySection(PlayerInterface player)
 
             string pair = war.Id.ToString(CultureInfo.InvariantCulture) + ":" + po.FromFaction.ToString(CultureInfo.InvariantCulture);
             string from = player.ShownFactionName(po.FromFaction) ?? "";
-            yield return new("wpo:" + pair + ":" + po.Expires, po.Expires,
+            yield return new("wpo:" + pair + ":" + po.Expires, po.Expires, WarRegistry.OfferLifeSeconds,
                 po.Separate ? Loc.Tr("Separate peace: {1}", from) : Loc.Tr("Bloc peace: {1}", from),
                 Loc.Tr("Offer to end fighting in {1}.", war.Name),
                 Loc.Tr("Accept peace"),
@@ -572,7 +603,7 @@ sealed class DiplomacySection(PlayerInterface player)
 
             string pair = war.Id.ToString(CultureInfo.InvariantCulture) + ":" + req.Faction.ToString(CultureInfo.InvariantCulture);
             string fac = player.ShownFactionName(req.Faction) ?? "";
-            yield return new("wjr:" + pair + ":" + req.Expires, req.Expires,
+            yield return new("wjr:" + pair + ":" + req.Expires, req.Expires, WarRegistry.OfferLifeSeconds,
                 Loc.Tr("War reinforcement: {1}", fac),
                 Loc.Tr("Requests to join {1} in {2}.", req.JoinSideB ? Loc.Tr("Side B") : Loc.Tr("Side A"), war.Name),
                 leads ? Loc.Tr("Approve") : null,

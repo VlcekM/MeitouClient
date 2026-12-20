@@ -988,6 +988,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         public float? Fill { get; init; }
 
         /// <summary>
+        /// Fraction of an offer's lifetime left for the Meitou UI's countdown strip.
+        /// </summary>
+        public float OfferRemaining { get; init; }
+
+        /// <summary>
         /// The argument a button line's action gets (null: none).
         /// </summary>
         public string? Argument { get; init; }

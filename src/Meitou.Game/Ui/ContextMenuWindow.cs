@@ -348,6 +348,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
         var selection = player.SelectedIds();
         if (selection.Count == 0) return verbs;
 
+        if (player.FactionWindow.Diplomacy.PeaceVerb(target) is { } peace) verbs.Add(peace);
+
         var id = target.Id;
         bool down = target.Down;   // vfunc 0x30, FUN_1405c9e10, from the snapshot
         var carriers = player.OrderTakers().Where(c => c.Carrying == id).Select(c => c.Id).ToArray();

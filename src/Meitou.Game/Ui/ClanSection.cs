@@ -262,7 +262,10 @@ sealed class ClanSection(PlayerInterface player)
         {
             string from = invite.From.ToString(CultureInfo.InvariantCulture);
             lines.Add(new(SeatLabel(snapshot, invite.From) + " | " + FactionLabel(invite.Faction), Loc.Tr("Accept"),
-                Action: ActionPrefix + "accept:" + from, ButtonWidth: 0.3f, Tooltip: acceptTip));
+                Action: ActionPrefix + "accept:" + from, ButtonWidth: 0.3f, Tooltip: acceptTip)
+            {
+                OfferRemaining = OfferCountdown.Remaining(player, invite.Expires, ClanInvites.LifeSeconds),
+            });
             lines.Add(new(BoxLabel, Loc.Tr("Decline"), Action: ActionPrefix + "decline:" + from, ButtonWidth: 0.3f));
         }
     }
@@ -307,15 +310,17 @@ sealed class ClanSection(PlayerInterface player)
         {
             string id = offer.Id.ToString(CultureInfo.InvariantCulture);
             string preview = Building.PropertyGifts.PreviewText(offer.Preview);
+            float remaining = OfferCountdown.Remaining(player, offer.Expires, PropertyOffers.LifeSeconds);
+
             if (offer.To != viewer.Faction)
             {
                 lines.Add(new(offer.Name + " > " + FactionLabel(offer.To), Loc.Tr("Withdraw"), Action: ActionPrefix + "property-cancel:" + id,
-                    ButtonWidth: 0.3f, Tooltip: preview));
+                    ButtonWidth: 0.3f, Tooltip: preview) { OfferRemaining = remaining });
                 continue;
             }
 
             lines.Add(new(FactionLabel(offer.From) + " | " + offer.Name, Loc.Tr("Accept"), Action: ActionPrefix + "property-accept:" + id,
-                ButtonWidth: 0.3f, Tooltip: preview));
+                ButtonWidth: 0.3f, Tooltip: preview) { OfferRemaining = remaining });
             lines.Add(new(BoxLabel, Loc.Tr("Decline"), Action: ActionPrefix + "property-decline:" + id, ButtonWidth: 0.3f));
         }
     }
@@ -350,12 +355,16 @@ sealed class ClanSection(PlayerInterface player)
     /// </summary>
     void AddInviteRow(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, SeatListing other)
     {
-        bool asked = Asked(snapshot, other.Seat);
+        long expires = InviteExpiry(snapshot, other.Seat);
+        bool asked = expires > snapshot.Tick;
         string label = PlayerLabel(other) + " | " + FactionLabel(other.Faction);
         string seat = other.Seat.ToString(CultureInfo.InvariantCulture);
         string action = (asked ? "withdraw:" : "invite:") + seat;
         lines.Add(new(label, asked ? Loc.Tr("Withdraw") : Loc.Tr("Invite"), Action: ActionPrefix + action, ButtonWidth: 0.3f,
-            Tooltip: asked ? Loc.Tr("Withdraw your pending invitation.") : null));
+            Tooltip: asked ? Loc.Tr("Withdraw your pending invitation.") : null)
+        {
+            OfferRemaining = OfferCountdown.Remaining(player, expires, ClanInvites.LifeSeconds),
+        });
     }
 
     /// <summary>
@@ -406,7 +415,7 @@ sealed class ClanSection(PlayerInterface player)
     {
         string caption = alone ? "Invite to Faction" : Loc.Tr("Invite {1} to Faction", PlayerLabel(seat));
         string action = ActionPrefix + "invite:" + seat.Seat.ToString(CultureInfo.InvariantCulture);
-        return player.ContextMenuWindow.Available(caption, () => Press(action, ""), !Asked(snapshot, seat.Seat));
+        return player.ContextMenuWindow.Available(caption, () => Press(action, ""), InviteExpiry(snapshot, seat.Seat) <= snapshot.Tick);
     }
 
     /// <summary>
@@ -415,12 +424,12 @@ sealed class ClanSection(PlayerInterface player)
     static bool Invitable(SeatView viewer, SeatListing seat) => seat.Faction != viewer.Faction && seat.Seat != 0;
 
     /// <summary>
-    /// Whether the viewer has an open invitation out to seat <paramref name="seat"/>.
+    /// Expiry of the viewer's invitation to <paramref name="seat"/>, or zero.
     /// </summary>
-    static bool Asked(WorldSnapshot snapshot, int seat)
+    static long InviteExpiry(WorldSnapshot snapshot, int seat)
     {
         var viewer = snapshot.Viewer;
-        return viewer.Invites.Any(i => i.From == viewer.SeatId && i.To == seat && i.Expires > snapshot.Tick);
+        return viewer.Invites.FirstOrDefault(i => i.From == viewer.SeatId && i.To == seat && i.Expires > snapshot.Tick).Expires;
     }
 
     #endregion

@@ -58,15 +58,13 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// Fraction of a challenge left on the server clock. Pick-up offers have no countdown strip.
+    /// Fraction of a pick-up or sparring offer left on the server clock.
     /// </summary>
     internal float Remaining(WorldSnapshot snapshot, CarryOffer offer)
     {
-        if (!offer.Sparring) return 0;
-
         long ticks = CarryOffers.LifeTicks(player.Session.Simulation.TickSeconds);
 
-        return Math.Clamp((offer.Expires - snapshot.Tick) / (float)ticks, 0, 1);
+        return OfferCountdown.Fraction(offer.Expires, snapshot.Tick, ticks);
     }
 
     /// <summary>
@@ -169,7 +167,7 @@ sealed class CarryOfferBanner(PlayerInterface player)
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
         var b = Bindings(snapshot, first);
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
-        float remaining = Remaining(snapshot, first);
+        float remaining = first.Sparring ? Remaining(snapshot, first) : 0;
         foreach (var c in arranged)
         {
             controls.Add(c with { Pickable = c.Name is BannerAcceptButton or BannerDeclineButton });

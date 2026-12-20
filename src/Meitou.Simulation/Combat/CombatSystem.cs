@@ -542,6 +542,8 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     void AttackOrderInput(World world, CharacterTable table, AttackOrder order, int now)
     {
+        if (OfferWarForAttack(world, table, order)) return;
+
         // NPC relations change through blows (Deeds). Between clans, an unprovoked fight declares war when it starts. Other attacks can be an
         // assault. Whether the victim is in melee combat mode is read before the order engages anyone.
         bool victimFighting = VictimFighting(table, order.Target);
@@ -572,6 +574,34 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
             if (Engage(world, table, id, order, now)) Assaulted(world, table, id, order, victimFighting);
         }
+    }
+
+    /// <summary>
+    /// A picked unprovoked attack blocked by mutual war proposes war between the two factions once for the selection.
+    /// Leave attacks that can proceed in the PvP zone to the normal order queue.
+    /// </summary>
+    static bool OfferWarForAttack(World world, CharacterTable table, AttackOrder order)
+    {
+        if (!order.Picked || !order.Unprovoked || !world.Players.MutualWar || world.Players.Mode != PlayerMode.FreeClans) return false;
+        if (!table.TryResolveNext(order.Target, out int target) || table.Cold(target) is not { IsPlayer: true } victim) return false;
+        if (world.Players.SeatOf(order) is not { Faction: { } own } || world.SystemOf<Population.PopulationSystem>() is not { Data: var data })
+            return false;
+
+        bool blocked = false;
+        foreach (var id in world.Ordered(order, order.Attackers))
+        {
+            if (!table.TryResolveNext(id, out int slot) || world.Players.OfCharacter(table.Cold(slot)) != own) continue;
+            if (!ClanShield.Shields(world, slot, target)) return false;
+
+            blocked = true;
+        }
+
+        if (!blocked) return false;
+
+        var proposal = new WarDeclareBlocCommand(victim.Faction, IncludeAllies: false) { Seat = order.Seat, Tick = order.Tick };
+        world.Players.Wars.Apply(world, data, proposal);
+
+        return true;
     }
 
     /// <summary>
