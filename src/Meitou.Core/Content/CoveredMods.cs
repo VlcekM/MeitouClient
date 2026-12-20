@@ -395,10 +395,10 @@ public static class CoveredMods
 
     /// <summary>
     /// STuRoK's "Fixcrate - Stack Stolen Items" (workshop 3254455623, matched against its 2024-05-27 update), with SavageBulldog's
-    /// independent feature replacement "[MeitouClient] Lost Property Barrel".
+    /// independent feature replacement "[MeitouClient & Kenshi] Lost Property Barrel".
     /// </summary>
     static readonly EndorsedPort LostPropertyBarrel = new(
-        "Fixcrate", [new(3254455623, 1716782527)], "[MeitouClient] Lost Property Barrel", "MeitouLostPropertyBarrel", 3858490681, "SavageBulldog");
+        "Fixcrate", [new(3254455623, 1716782527)], "[MeitouClient & Kenshi] Lost Property Barrel", "MeitouLostPropertyBarrel", 3858490681, "SavageBulldog");
 
     /// <summary>
     /// LEOPARD's "Skill Level Up Info (QoL)" (workshop 3829848328, matched against its 2026-11-21 update), with SavageBulldog's multiplayer port.
