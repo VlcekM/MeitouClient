@@ -557,10 +557,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        if (world.IsMultiplayer && world.Characters.TryResolveNext(trader, out int slot)
+        if (world.TraderTime is { } timer && world.Characters.TryResolveNext(trader, out int slot)
             && world.Characters.Cold(slot) is { SquadId: >= 0 } vendor)
         {
-            if (!world.TraderTime.TryOpen(w.Seat.Id, vendor.SquadId, out var account))
+            if (!timer.TryOpen(w.Seat.Id, vendor.SquadId, out var account))
             {
                 w.Close(world);
                 return;

@@ -247,6 +247,7 @@ public sealed partial class World : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(walkability);
         Settings = settings;
+        if (settings.Server is { TraderTimeLimit: true } rules) TraderTime = new Trading.TraderTime(rules);
         SteeringFilter = CombatSteering.FilterWeights(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
@@ -1883,7 +1884,7 @@ public sealed partial class World : IDisposable
     void RunInputs(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Inputs;
-        TraderTime.Expire(this);
+        TraderTime?.Expire(this);
         var due = TakeDue();
         TakeTerrain(due);
         prof?.Lap(TickProfile.Inputs);

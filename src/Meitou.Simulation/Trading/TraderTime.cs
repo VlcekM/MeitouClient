@@ -4,17 +4,17 @@ namespace Meitou.Simulation.Trading;
 /// Multiplayer access to a shop. A seat spends one rolling allowance across the squad's conversation and trade windows.
 /// All changes run on the serial simulation thread. Real time keeps the allowance independent of game speed.
 /// </summary>
-internal sealed class TraderTime
+internal sealed class TraderTime(ServerScaling server)
 {
     /// <summary>
     /// Maximum occupied milliseconds in a rolling window.
     /// </summary>
-    const long Allowance = 30_000;
+    readonly long _allowance = server.TraderTimeSeconds * 1000L;
 
     /// <summary>
     /// Length of the rolling window in milliseconds.
     /// </summary>
-    const long Window = 300_000;
+    readonly long _window = server.TraderWindowSeconds * 1000L;
 
     /// <summary>
     /// Only active and recently visited shops have accounts.
@@ -85,13 +85,13 @@ internal sealed class TraderTime
         /// Find the first instant the window fills. If an earlier visit starts falling out before then, its time
         /// expires at the same rate as the new visit accrues, pushing the deadline forward by that visit's length.
         /// </summary>
-        internal long DeadlineFrom(long now)
+        internal long DeadlineFrom(long now, long allowance, long window)
         {
-            long deadline = now + Allowance - Occupied;
+            long deadline = now + allowance - Occupied;
 
             foreach (var visit in Visits)
             {
-                if (deadline < visit.Start + Window) break;
+                if (deadline < visit.Start + window) break;
 
                 deadline += visit.End - visit.Start;
             }
@@ -115,7 +115,7 @@ internal sealed class TraderTime
 
         if (account.Windows == 0)
         {
-            account.Deadline = account.DeadlineFrom(now);
+            account.Deadline = account.DeadlineFrom(now, _allowance, _window);
             if (account.Deadline <= now) return false;
 
             account.Start = now;
@@ -159,7 +159,7 @@ internal sealed class TraderTime
     /// </summary>
     void Reclaim(long now)
     {
-        while (_completed.TryPeek(out var account) && account.Visits.Peek().End <= now - Window)
+        while (_completed.TryPeek(out var account) && account.Visits.Peek().End <= now - _window)
         {
             _completed.Dequeue();
             var visit = account.Visits.Dequeue();

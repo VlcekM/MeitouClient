@@ -96,6 +96,21 @@ sealed class GameOptions
     public bool DailyRestock { get; set; }
 
     /// <summary>
+    /// Limit each player's combined conversation and shopping time per trader squad.
+    /// </summary>
+    public bool TraderTimeLimit { get; set; }
+
+    /// <summary>
+    /// Real seconds a player can occupy one shop within the rolling window.
+    /// </summary>
+    public int TraderTimeSeconds { get; set; } = Simulation.ServerScaling.Default.TraderTimeSeconds;
+
+    /// <summary>
+    /// Length of the rolling trader time window in real seconds.
+    /// </summary>
+    public int TraderWindowSeconds { get; set; } = Simulation.ServerScaling.Default.TraderWindowSeconds;
+
+    /// <summary>
     /// Each player faction trades with its own share of an NPC trader's purse (<c>--per-player-vendor-cats</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.PerPlayerVendorCats"/>).
     /// </summary>
@@ -720,6 +735,9 @@ sealed class GameOptions
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
+          --trader-time-limit        limit trader dialogue and shopping per player and shop (default off)
+          --trader-time-seconds <n>  real seconds allowed per rolling window (default 60)
+          --trader-window-seconds <n> rolling window in real seconds (default 300)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
@@ -945,6 +963,9 @@ sealed class GameOptions
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
             throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
+        if (g.TraderTimeSeconds <= 0 || g.TraderWindowSeconds <= g.TraderTimeSeconds)
+            throw new ArgumentException("--trader-time-seconds must be positive and less than --trader-window-seconds");
+
         CheckListing(g);
         CheckListeners(g);
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
@@ -1101,6 +1122,15 @@ sealed class GameOptions
                 break;
             case "--vendor-respawn":
                 g.VendorRespawn = true;
+                break;
+            case "--trader-time-limit":
+                g.TraderTimeLimit = true;
+                break;
+            case "--trader-time-seconds":
+                g.TraderTimeSeconds = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--trader-window-seconds":
+                g.TraderWindowSeconds = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
             case "--daily-restock":
                 g.DailyRestock = true;
@@ -1454,6 +1484,9 @@ sealed class GameOptions
             DyeAllGear = DyeAllGear,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,
+            TraderTimeLimit = TraderTimeLimit,
+            TraderTimeSeconds = TraderTimeSeconds,
+            TraderWindowSeconds = TraderWindowSeconds,
             DailyRestock = DailyRestock,
             PerPlayerVendorCats = PerPlayerVendorCats,
             BossAttackSlots = BossAttackSlots,

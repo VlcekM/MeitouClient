@@ -77,7 +77,7 @@ public sealed partial class World
     /// <summary>
     /// Multiplayer time spent talking to and shopping with traders.
     /// </summary>
-    internal Trading.TraderTime TraderTime { get; } = new();
+    internal Trading.TraderTime? TraderTime { get; }
 
     /// <summary>
     /// What the faction parts of one publish keep for the next (<see cref="Replication.FactionPartCache"/>).
@@ -101,7 +101,7 @@ public sealed partial class World
         bool modCommands = SystemOf<IPausedCommandHandler>() is not null;
         var due = Commands.TakeDue(Tick, c => (modCommands && c is IPausedCommand) || IsInterfaceCommand(c) || Population.SessionCommands.Is(c));
         due = Simulation.Player.OrderGiver.SkipGettingUp(this, due);
-        if (due.Count == 0 && !TraderTime.Due)
+        if (due.Count == 0 && TraderTime?.Due != true)
         {
             // The pointer moved onto another character, the Highlight key went down, up or the focus moved, the selection's grids are wanted or no longer, or a machine window opened or closed:
             // publish again, as what its menu offers with a chance (stealth KO, kidnap) is published only for the character pointed at, selected or
@@ -252,7 +252,7 @@ public sealed partial class World
     /// </summary>
     void RunPausedInputs(IReadOnlyList<SimCommand> due)
     {
-        TraderTime.Expire(this);
+        TraderTime?.Expire(this);
 
         // The population takes only the host's session commands and the debug spawns here: the rest of its inputs (towns, roamers, the wild) waits
         // for a tick.

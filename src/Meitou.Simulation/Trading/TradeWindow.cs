@@ -55,7 +55,7 @@ sealed class TradeWindow(PlayerSeat seat)
     /// </summary>
     public void Close(World world)
     {
-        if (TraderAccount is { } account) world.TraderTime.Close(account);
+        if (TraderAccount is { } account) world.TraderTime?.Close(account);
         TraderAccount = null;
 
         Session.Active = false;

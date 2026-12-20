@@ -1379,7 +1379,8 @@ seats, whose open is refused until it closes, so its stock is in one session onl
 conversation does not open and whose talker waits at it until it ends. Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0
 is hashed as before (other seats' open conversations after it). **Verified** by `SeatSessionTests`.
 
-**Engine.** In multiplayer each seat gets 30 real seconds per trader squad in any rolling five minutes. Trader dialogue and the shop window
+**Engine.** With [`traderTimeLimit`](dedicated-server.md#server-config) enabled (off by default), each seat gets a configurable allowance
+per trader squad, by default 60 real seconds in any rolling five minutes. Trader dialogue and the shop window
 share that time, even across customer switches or reopening. On expiry the server returns stock on the cursor and closes the affected windows.
 The history lives in the running world. Single-player has no limit.
 

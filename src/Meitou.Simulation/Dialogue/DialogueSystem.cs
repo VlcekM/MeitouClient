@@ -788,14 +788,14 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             return;
         }
 
-        if (world.IsMultiplayer && ev == DialogueEvents.PlayerTalkToMe && Trades(world, n))
+        if (world.TraderTime is { } timer && ev == DialogueEvents.PlayerTalkToMe && Trades(world, n))
         {
-            if (!world.TraderTime.TryOpen(owner, nc.SquadId, out var account)) return;
+            if (!timer.TryOpen(owner, nc.SquadId, out var account)) return;
 
             c.TraderAccount = account;
         }
 
-        if (OpenOf(owner)?.TraderAccount is { } previous) world.TraderTime.Close(previous);
+        if (OpenOf(owner)?.TraderAccount is { } previous) world.TraderTime?.Close(previous);
 
         if (Announcing(npc)) Deliver(world, npc);   // the talk cuts an announcement short: it counts as delivered (FUN_140684320)
         DropBubbles(npc);   // the conversation takes over the NPC's dialogue state: a chain it was saying does not go on after (#707)
@@ -1093,7 +1093,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         if (!IsOpen(c)) return;
         _opens.Remove(c.Seat);
-        if (c.TraderAccount is { } account) world.TraderTime.Close(account);
+        if (c.TraderAccount is { } account) world.TraderTime?.Close(account);
 
         _starters.Ended(c.Npc);
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");
