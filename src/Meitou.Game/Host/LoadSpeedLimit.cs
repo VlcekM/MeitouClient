@@ -5,7 +5,7 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// Keeps a loaded server off the speeds that would not run anyway (docs/replication.md "Replica session"; engine choice). A world whose tick
 /// takes T ms runs at most 1000 / T ticks a second at any speed, so a speed adds nothing over the speed button below it once that one fills the
-/// time by itself (T x the lower speed is a tick's 33.3 ms at 1x or more): the frames only get longer and the players' updates rarer. The clock
+/// time by itself (T x the lower speed reaches the current tick duration): the frames only get longer and the players' updates rarer. The clock
 /// then runs at the lower button, and so on down to 1x, and goes back up once the tick time is under <see cref="ReleaseShare"/> of that mark. A
 /// speed just asked for is stepped down at once; after that a change counts once it has held for <see cref="SettleSeconds"/>, so a save's
 /// hitch does not move the clock.
@@ -39,6 +39,11 @@ sealed class LoadSpeedLimit
     double _pending = SettleSeconds;
 
     /// <summary>
+    /// The cadence at the last vote evaluation. A change gives the existing request a new budget immediately.
+    /// </summary>
+    bool _slowshift;
+
+    /// <summary>
     /// The clock was set from outside (a vote, a pause, the operator): what it runs at now is what was asked, and is weighed at once.
     /// </summary>
     public void Forget() => (_asked, _held, _pending) = (0, 0, SettleSeconds);
@@ -56,6 +61,13 @@ sealed class LoadSpeedLimit
         if (_asked > 0 && clock.Speed != _held) Forget();
 
         double asked = _asked > 0 ? _asked : clock.Speed;
+        if (_slowshift != clock.Slowshift)
+        {
+            _slowshift = clock.Slowshift;
+            Forget();
+            clock.SetSpeed(asked);
+        }
+
         double fits = Fitting(clock, asked, tickMs);
         if (fits == clock.Speed)
         {
@@ -76,8 +88,8 @@ sealed class LoadSpeedLimit
     /// </summary>
     double Fitting(SimulationClock clock, double asked, double tickMs)
     {
-        // A longer overload step must not look like spare capacity for a faster vote.
-        double budget = 1000 / SimulationClock.TickRate;
+        // At 15 Hz a 2x vote can still gain time over 1x until a step takes 66.7 ms.
+        double budget = 1000 * clock.TickSeconds;
         double speed = asked;
 
         while (LowerStep(clock, speed) is { } lower)

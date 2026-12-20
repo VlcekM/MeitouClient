@@ -129,7 +129,11 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
         {
             for (int s = 0; s < table.HighWater; s++)
             {
-                if (world.RoutineTurn(s, every) || table.Cold(s)?.Ai is { CommitEnded: true }) LookAt(world, s);
+                var mind = table.Cold(s)?.Ai;
+                if (mind is { CommitEnded: true }) mind.CommitEnded = false;
+                else if (!world.RoutineTurn(s, every)) continue;
+
+                LookAt(world, s);
             }
         }
         finally

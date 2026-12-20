@@ -426,6 +426,11 @@ public sealed class DecisionSystem
     }
 
     /// <summary>
+    /// A pending request from an order or the character's mind needs a step before the next periodic decision.
+    /// </summary>
+    internal static bool NeedsReplan(CharacterCold cold) => cold.Replan || cold.Ai is { Replan: true };
+
+    /// <summary>
     /// <see cref="Request(CharacterCold)"/> for the character at <paramref name="slot"/>, if any.
     /// </summary>
     public static void Request(World world, int slot)
@@ -651,7 +656,7 @@ public sealed class DecisionSystem
     /// </summary>
     static bool Asked(World world, int slot, CharacterCold cold)
     {
-        if (cold.Replan || cold.OrderWins || cold.Ai is { Replan: true }) return true;
+        if (cold.OrderWins || NeedsReplan(cold)) return true;
         if (FollowDefence.Due(world, slot, cold) || InventoryPause.WaitOver(world, cold)) return true;
 
         return Ai.OrderStep.Asks(world, slot, cold, paused: false);

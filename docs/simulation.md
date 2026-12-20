@@ -145,9 +145,14 @@ It is null in a single player's game, whose state hash and saves it leaves uncha
 [Slowshift](dedicated-server.md#server-config) switches the simulation and published clock to 15 Hz by default. Each step covers 1/15 game second.
 Tick numbers still advance by one. Fixed tick counts and deadlines already expressed in ticks therefore cover more game time at 15 Hz.
 With Slowshift off, the world keeps 30 Hz and only routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
-(`ThinkTurn`, `RoutineTurn`). Explicit replans bypass the periodic gate. Three seconds below 80% of the original budget restores normal cadence.
+(`ThinkTurn`, `RoutineTurn`). In both modes a pending NPC replan gets a step at the next classification, regardless of distance.
+The captive search consumes the commitment-end signal once, even when the next decision is several ticks away.
 
-**Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, the first match wins.
+**Observed** in `ServerWorkload.Track`. Three seconds below 80% of the original budget triggers a return to full cadence.
+If overload returns before three consecutive seconds within budget, the next attempt needs three seconds below 80% of the reduced cost
+at the last attempt. A stable return or a new world resets the threshold.
+
+**Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). Only with Slowshift off and distant stepping enabled. First match wins.
 Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
 
 | Period in logical ticks | Characters |

@@ -15,6 +15,11 @@ sealed class ServerWorkload(bool slowshift = true)
     const double Budget = 1 / SimulationClock.TickRate;
 
     /// <summary>
+    /// Normal recovery threshold in seconds per step.
+    /// </summary>
+    const double Release = Budget * LoadSpeedLimit.ReleaseShare;
+
+    /// <summary>
     /// The world observed last frame and its tick after the frame.
     /// </summary>
     (long Epoch, long Tick) _last;
@@ -28,6 +33,16 @@ sealed class ServerWorkload(bool slowshift = true)
     /// Unpaused seconds over budget or below the recovery threshold.
     /// </summary>
     double _pending;
+
+    /// <summary>
+    /// After a recovery, require a further drop in reduced work if full cadence cannot hold for one settling interval.
+    /// </summary>
+    double _release = Release;
+
+    /// <summary>
+    /// Consecutive unpaused time within budget since trying full cadence again.
+    /// </summary>
+    double _stable;
 
     /// <summary>
     /// Control-only frames between steps still cost work and count toward the settling interval.
@@ -44,7 +59,8 @@ sealed class ServerWorkload(bool slowshift = true)
         if (previous.Epoch != world.Epoch || world.Tick < previous.Tick)
         {
             _between = default;
-            _seconds = _pending = 0;
+            _seconds = _pending = _stable = 0;
+            _release = Release;
             Set(world, clock, false);
             return;
         }
@@ -72,15 +88,24 @@ sealed class ServerWorkload(bool slowshift = true)
     {
         _seconds += (cost - _seconds) * 0.1;
         bool busy = world.ReduceBackgroundWork || clock.Slowshift;
-        double budget = Budget * (busy ? LoadSpeedLimit.ReleaseShare : 1);
-        if (busy ? _seconds >= budget : _seconds <= budget)
+        if (busy ? _seconds >= _release : _seconds <= Budget)
         {
+            if (!busy && _release < Release)
+            {
+                _stable += elapsed;
+                if (_stable >= LoadSpeedLimit.SettleSeconds) _release = Release;
+            }
+
             _pending = 0;
             return;
         }
 
+        _stable = 0;
         _pending += elapsed;
         if (_pending < LoadSpeedLimit.SettleSeconds) return;
+
+        // Reduced work alone can cross the release threshold even when demand is unchanged.
+        if (busy) _release = _seconds * LoadSpeedLimit.ReleaseShare;
 
         Set(world, clock, !busy);
         _pending = 0;

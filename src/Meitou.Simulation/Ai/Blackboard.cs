@@ -1240,7 +1240,7 @@ public sealed class AiMind
 
     /// <summary>
     /// Its <c>+0x21</c> commitment ended at this think (<see cref="TierRungs.Begin"/>): the serial looks that skip a committed character look at it
-    /// again before its next choice (<see cref="Kidnap.CaptiveGoals"/>). Cleared by its next think; hashed while set.
+    /// again before its next choice (<see cref="Kidnap.CaptiveGoals"/>). Consumed by that look or cleared by the next think. Hashed while set.
     /// </summary>
     public bool CommitEnded { get; set; }
 

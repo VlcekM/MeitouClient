@@ -293,6 +293,8 @@ sealed class CadenceZones
     /// </summary>
     public CadenceTier TierOf(int slot, Vector3 at, CharacterCold? cold, World world)
     {
+        if (_server is not null && cold is { IsPlayer: false } && Ai.DecisionSystem.NeedsReplan(cold)) return CadenceTier.Near;
+
         if (Busy) return BusyTier(slot, at, cold, world);
         if (IsNear(slot, at, cold, world)) return CadenceTier.Near;
 
