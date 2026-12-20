@@ -580,6 +580,8 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
         result.Add(new("Censorship", "Swaps a few strong words in the dialogue for milder ones (the game's censorship option).",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
+        result.Add(new("Discord Rich Presence", "Share your region, combat, day and squad or player count on Discord.",
+            Toggle: new("Discord Rich Presence", () => menu.Config.DiscordPresence, v => menu.Config.DiscordPresence = v, OnOff: true)));
         result.Add(new("Feedback button",
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,

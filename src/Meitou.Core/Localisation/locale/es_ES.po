@@ -1176,6 +1176,39 @@ msgstr "Velocidad máxima"
 msgid "Feedback"
 msgstr "Comentarios"
 
+msgid "Discord Rich Presence"
+msgstr "Discord Rich Presence"
+
+msgid "Share your region, combat, day and squad or player count on Discord."
+msgstr "Muestra en Discord tu regi?n, los combates, el d?a y el n?mero de miembros del escuadr?n o de jugadores."
+
+msgid "Character creation"
+msgstr "Creaci?n de personaje"
+
+msgid "In combat"
+msgstr "En combate"
+
+msgid "Singleplayer"
+msgstr "Un jugador"
+
+msgid "Exploring {1}"
+msgstr "Explorando {1}"
+
+msgid "{1} - 1 squad member"
+msgstr "{1} - 1 miembro del escuadr?n"
+
+msgid "{1} - {2} squad members"
+msgstr "{1} - {2} miembros del escuadr?n"
+
+msgid "Hosting a multiplayer game"
+msgstr "Organizando una partida multijugador"
+
+msgid "1 player - {1}"
+msgstr "1 jugador - {1}"
+
+msgid "{1} players - {2}"
+msgstr "{1} jugadores - {2}"
+
 msgid "Feedback button"
 msgstr "Botón de comentarios"
 

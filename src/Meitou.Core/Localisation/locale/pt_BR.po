@@ -3568,6 +3568,39 @@ msgstr "Censura"
 msgid "Swaps a few strong words in the dialogue for milder ones (the game's censorship option)."
 msgstr "Troca algumas palavras fortes dos diálogos por outras mais leves (a opção de censura do jogo)."
 
+msgid "Discord Rich Presence"
+msgstr "Discord Rich Presence"
+
+msgid "Share your region, combat, day and squad or player count on Discord."
+msgstr "Mostra no Discord a regi?o, os combates, o dia e o n?mero de integrantes do esquadr?o ou de jogadores."
+
+msgid "Character creation"
+msgstr "Cria??o de personagem"
+
+msgid "In combat"
+msgstr "Em combate"
+
+msgid "Singleplayer"
+msgstr "Um jogador"
+
+msgid "Exploring {1}"
+msgstr "Explorando {1}"
+
+msgid "{1} - 1 squad member"
+msgstr "{1} - 1 integrante do esquadr?o"
+
+msgid "{1} - {2} squad members"
+msgstr "{1} - {2} integrantes do esquadr?o"
+
+msgid "Hosting a multiplayer game"
+msgstr "Hospedando uma partida multijogador"
+
+msgid "1 player - {1}"
+msgstr "1 jogador - {1}"
+
+msgid "{1} players - {2}"
+msgstr "{1} jogadores - {2}"
+
 msgid "Feedback button"
 msgstr "Botão de feedback"
 

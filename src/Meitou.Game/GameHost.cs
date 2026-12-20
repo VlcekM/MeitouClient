@@ -105,6 +105,11 @@ sealed partial class GameHost(
 
     #region Features
 
+    /// <summary>
+    /// Desktop activity for this process, shared across world changes.
+    /// </summary>
+    internal readonly DiscordPresence Discord = new();
+
     // The features, each a class of its own taking the host (made first in Run).
     /// <summary>
     /// The game loop: the window, the device, the input and the frames.
@@ -776,6 +781,7 @@ sealed partial class GameHost(
         finally
         {
             Sound.DisposeAudio();
+            Discord.Dispose();
             TitleScreen.DisposeTitleScene();
             Session?.Dispose();   // a replica's says goodbye to its server
             Servers?.AwaitHostedServerAtExit();

@@ -198,10 +198,18 @@ sealed class BiomeBanner(PlayerInterface player)
     {
         camera.BiomeTextTimer = MathF.Max(_biomeCooldown, 0);
         camera.BiomeTextGroup = _biomeGroup ?? "";
+        camera.Area = CurrentArea();
+    }
+
+    /// <summary>
+    /// The region under the camera target for saves and Discord activity.
+    /// </summary>
+    internal string CurrentArea()
+    {
         var pivot = player.Session.Camera.Current.Target;
 
         // the name test only (FUN_140375360); the banner also tests the id
-        camera.Area = RegionAt?.Invoke(pivot.X, pivot.Z) is { } here && here.Name != "NONE" ? here.Name : "";
+        return RegionAt?.Invoke(pivot.X, pivot.Z) is { } here && here.Name != "NONE" ? here.Name : "";
     }
 
     /// <summary>

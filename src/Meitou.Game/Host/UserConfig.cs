@@ -538,6 +538,12 @@ sealed class UserConfig
     /// open.
     /// </summary>
     public bool FeedbackButton { get; set; } = true;
+
+    /// <summary>
+    /// Share the current activity with the local Discord desktop client.
+    /// </summary>
+    public bool DiscordPresence { get; set; } = true;
+
     /// <summary>
     /// The low video memory warning at the top left during play (Interface settings, default on); off, the memory guard still acts, unannounced.
     /// </summary>
