@@ -12386,3 +12386,15 @@ msgstr "取消固定物品栏"
 
 msgid "Keep open when selecting another character"
 msgstr "选择其他角色时保持打开"
+
+msgid "Allow non-Latin names"
+msgstr "允许非拉丁文字名称"
+
+msgid "Allow any script in faction and building names."
+msgstr "允许在派系和建筑名称中使用任何文字。"
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "派系名称至少需要3个字符，且须包含至少一个字母或数字。"
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "只能使用拉丁字母、数字、空格和标点符号。"

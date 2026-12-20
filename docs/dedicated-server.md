@@ -77,7 +77,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
 Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`, `serverName`, `publicPort`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendRate`, `motd`, `freezeOffline`,
-`noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `mutualWar`, `pvpZone`, `learnInPlace`,
+`allowNonLatinNames`, `noOfflineRaids`, `offlineCagesOpen`, `forceCameraLeash`, `noCameraLeash`, `freeBuildingMoves`, `localHiddenSlots`, `sharedHiddenSlots`, `mutualWar`, `pvpZone`, `learnInPlace`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`, `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
 `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
 `noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).

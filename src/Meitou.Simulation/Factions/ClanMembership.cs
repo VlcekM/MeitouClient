@@ -81,6 +81,12 @@ static class ClanMembership
         }
 
         string typed = Typed(name);
+        if (typed.Length > 0 && PlayerNames.FactionError(world, typed) is { } error)
+        {
+            world.Post(command, error);
+            return;
+        }
+
         if (typed.Length > 0 && NameTaken(world, data.Relations, typed))
         {
             world.Post(command, Loc.Tr("A faction named {1} exists already.", typed));
@@ -133,6 +139,9 @@ static class ClanMembership
     /// </summary>
     internal static string FreeName(World world, PopulationData data, string stem, PlayerFaction? except = null)
     {
+        // A nickname or the host's translation can contain another script. Never block a join over the generated name.
+        if (PlayerNames.FactionError(world, stem) is not null) stem = "Faction";
+
         string name = stem;
         for (int n = 2; NameTaken(world, data.Relations, name, except); n++) name = $"{stem} {n}";
 

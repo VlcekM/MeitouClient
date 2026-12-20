@@ -324,12 +324,12 @@ internal sealed class OverviewCoalitionPanel
     /// <summary>
     /// Both sides share the height of the longer roster and its heading.
     /// </summary>
-    static float RosterHeight(ActiveWarView war, float s) => (Math.Max(war.SideA.Count, war.SideB.Count) * 18f + 20f) * s;
+    static float RosterHeight(ActiveWarView war, float s) => (Math.Max(war.SideA.Count, war.SideB.Count) * 20f + 31f) * s;
 
     /// <summary>
     /// Includes the title, parity bar and actions around the roster.
     /// </summary>
-    static float WarHeight(ActiveWarView war, float s) => 88f * s + RosterHeight(war, s);
+    static float WarHeight(ActiveWarView war, float s) => 89f * s + RosterHeight(war, s);
 
     /// <summary>
     /// Draws the N-to-N War Room pane inside <paramref name="r"/>: pending proposals, active wars with Side A vs Side B cards, parity bars,
@@ -461,26 +461,38 @@ internal sealed class OverviewCoalitionPanel
     {
         float cardH = WarHeight(war, s);
         var cardR = new UiRect(x, y, w, cardH);
-        canvas.Renderer.Rect(cardR, UiTokens.Rgba(28, 18, 16, 0.94f), 4f * s, canvas.Tokens.BadBright with { W = 0.55f }, 1f);
+        canvas.Renderer.Rect(cardR, UiTokens.Rgba(24, 19, 16, 0.96f), 4f * s, canvas.Tokens.PlateRim, 1f);
 
-        float pad = 9f * s;
+        float pad = 10f * s;
+        x += pad;
+        w -= pad * 2f;
         float cy = y + pad;
-        string hdr = war.Name + "  (" + Loc.Tr("{1} vs {2}", war.SideA.Count, war.SideB.Count) + ")";
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(hdr, w - pad * 2f, 12.5f * s), x + pad, cy, 12.5f * s, canvas.Tokens.PaperLight);
-        cy += 20f * s;
+        float titleSize = 14f * s;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(war.Name, w, titleSize), x, cy, titleSize, canvas.Tokens.PaperLight);
+        cy += 24f * s;
 
-        float colGap = 10f * s;
-        float colW = (w - pad * 2f - colGap) * 0.5f;
-        DrawWarSideColumn(canvas, player, snap, war, war.SideA, war.LeaderA, Loc.Tr("Attackers"), CoalitionGold, x + pad, cy, colW, s);
-        DrawWarSideColumn(canvas, player, snap, war, war.SideB, war.LeaderB, Loc.Tr("Defenders"), canvas.Tokens.BadBright,
-            x + pad + colW + colGap, cy, colW, s);
-        cy += RosterHeight(war, s);
+        DrawForceParityBar(canvas, snap, war.SideA, war.SideB, new UiRect(x, cy, w, 5f * s));
+        cy += 13f * s;
 
-        DrawForceParityBar(canvas, snap, war.SideA, war.SideB, new UiRect(x + pad, cy, w - pad * 2f, 8f * s));
-        cy += 14f * s;
+        float gap = 8f * s;
+        float colW = (w - gap) * 0.5f;
+        var left = new UiRect(x, cy, colW, RosterHeight(war, s));
+        var right = new UiRect(x + colW + gap, cy, colW, left.Height);
+        DrawWarSideColumn(canvas, player, snap, war, war.SideA, war.LeaderA, Loc.Tr("Attackers"), CoalitionGold, left, s);
+        DrawWarSideColumn(canvas, player, snap, war, war.SideB, war.LeaderB, Loc.Tr("Defenders"),
+            canvas.Tokens.BadBright, right, s);
 
-        // Action row: peace / separate peace / reinforcements
-        float bx = x + pad;
+        DrawWarActions(canvas, player, war, own, leads, index, x, cy + left.Height + gap, MathF.Min(150f * s, colW), s);
+
+        return y + cardH;
+    }
+
+    /// <summary>
+    /// Offers peace to participants and reinforcement requests to other faction leaders.
+    /// </summary>
+    static void DrawWarActions(KitCanvas canvas, PlayerInterface player, ActiveWarView war, int own, bool leads, int index,
+        float bx, float cy, float btnW, float s)
+    {
         float btnH = 24f * s;
         bool inWar = war.SideA.Contains(own) || war.SideB.Contains(own);
         if (inWar)
@@ -488,54 +500,62 @@ internal sealed class OverviewCoalitionPanel
             bool isLeader = war.LeaderA == own || war.LeaderB == own;
             if (isLeader)
             {
-                if (canvas.ForgedButton(KitMotion.Id(0x74B0u, index), new UiRect(bx, cy, 114f * s, btnH), Loc.Tr("Offer bloc peace"),
-                    fontSize: 10.5f, uppercase: false))
+                if (canvas.ForgedButton(KitMotion.Id(0x74B0u, index), new UiRect(bx, cy, btnW, btnH), Loc.Tr("Offer bloc peace"),
+                    fontSize: 11.5f, uppercase: false))
                     player.Say(new WarOfferPeaceCommand(war.Id, Separate: false) { Tick = player.Session.CommandTick });
-                bx += 120f * s;
+                bx += btnW + 8f * s;
             }
 
             if (war.SideA.Count > 1 || war.SideB.Count > 1)
             {
-                if (canvas.ForgedButton(KitMotion.Id(0x74C0u, index), new UiRect(bx, cy, 110f * s, btnH), Loc.Tr("Separate peace"),
-                    fontSize: 10.5f, uppercase: false))
+                if (canvas.ForgedButton(KitMotion.Id(0x74C0u, index), new UiRect(bx, cy, btnW, btnH), Loc.Tr("Separate peace"),
+                    fontSize: 11.5f, uppercase: false))
                     player.Say(new WarOfferPeaceCommand(war.Id, Separate: true) { Tick = player.Session.CommandTick });
             }
         }
         else if (leads)
         {
-            if (canvas.ForgedButton(KitMotion.Id(0x74D0u, index), new UiRect(bx, cy, 98f * s, btnH), Loc.Tr("Join Side A"), fontSize: 10.5f,
+            if (canvas.ForgedButton(KitMotion.Id(0x74D0u, index), new UiRect(bx, cy, btnW, btnH), Loc.Tr("Join Side A"), fontSize: 11.5f,
                 uppercase: false))
                 player.Say(new WarRequestJoinCommand(war.Id, JoinSideB: false) { Tick = player.Session.CommandTick });
-            if (canvas.ForgedButton(KitMotion.Id(0x74E0u, index), new UiRect(bx + 104f * s, cy, 98f * s, btnH), Loc.Tr("Join Side B"),
-                fontSize: 10.5f, uppercase: false))
+            if (canvas.ForgedButton(KitMotion.Id(0x74E0u, index), new UiRect(bx + btnW + 8f * s, cy, btnW, btnH), Loc.Tr("Join Side B"),
+                fontSize: 11.5f, uppercase: false))
                 player.Say(new WarRequestJoinCommand(war.Id, JoinSideB: true) { Tick = player.Session.CommandTick });
         }
-
-        return y + cardH;
     }
 
     /// <summary>
-    /// Draws one side's faction list with casualty counts inside an active war card.
+    /// Shows the war leader and player counts even after a faction takes casualties.
     /// </summary>
     static void DrawWarSideColumn(KitCanvas canvas, PlayerInterface player, WorldSnapshot snap, ActiveWarView war, IReadOnlyList<int> side,
-        int leader, string heading, Vector4 headingCol, float x, float y, float w, float s)
+        int leader, string heading, Vector4 accent, UiRect r, float s)
     {
-        canvas.Renderer.DrawText(heading, x, y, 11f * s, headingCol);
-        y += 16f * s;
-        for (int i = 0; i < side.Count; i++)
+        float pad = 8f * s;
+        float x = r.X + pad;
+        float w = r.Width - pad * 2f;
+        float y = r.Y + 5f * s;
+        canvas.Renderer.Rect(r, UiTokens.Rgba(12, 10, 9, 0.9f), 3f * s, accent with { W = 0.35f }, 1f);
+        canvas.Renderer.Rect(new UiRect(r.X, r.Y, r.Width, 24f * s), accent with { W = 0.11f }, 3f * s);
+        string count = side.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        MeitouPanelHelpers.DrawLabelValue(canvas, heading, count, accent, accent, x, w, y, 12f * s, s);
+        y += 23f * s;
+
+        foreach (int fac in side)
         {
-            int fac = side[i];
             int kos = 0;
-            for (int c = 0; c < war.Casualties.Count; c++)
+            foreach (var loss in war.Casualties)
             {
-                if (war.Casualties[c].Faction == fac) kos = war.Casualties[c].Count;
+                if (loss.Faction == fac) kos = loss.Count;
             }
 
-            string name = (player.ShownFactionName(fac) ?? "") + (fac == leader ? " *" : "");
-            string stat = kos > 0 ? Loc.Tr("{1} KO", kos) : Loc.Tr("{1}p", CountPlayers(snap, fac));
-            MeitouPanelHelpers.DrawLabelValue(canvas, name, stat, canvas.Tokens.Main,
-                kos > 0 ? canvas.Tokens.BadBright : canvas.Tokens.GreyedBright, x, w, y, 11f * s, s);
-            y += 18f * s;
+            string name = player.ShownFactionName(fac) ?? "";
+            string stat = Loc.Tr("{1}p", CountPlayers(snap, fac));
+            if (kos > 0) stat += "  ·  " + Loc.Tr("{1} KO", kos);
+            if (fac == leader) stat = Loc.Tr("War lead") + "  ·  " + stat;
+
+            MeitouPanelHelpers.DrawLabelValue(canvas, name, stat, canvas.Tokens.PaperLight,
+                fac == leader ? accent : canvas.Tokens.Main, x, w, y, 11.5f * s, s);
+            y += 20f * s;
         }
     }
 

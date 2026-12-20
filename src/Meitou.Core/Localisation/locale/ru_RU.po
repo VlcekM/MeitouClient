@@ -11581,3 +11581,15 @@ msgstr "Открепить инвентарь"
 
 msgid "Keep open when selecting another character"
 msgstr "Оставлять открытым при выборе другого персонажа"
+
+msgid "Allow non-Latin names"
+msgstr "Разрешить имена не на латинице"
+
+msgid "Allow any script in faction and building names."
+msgstr "Разрешить любую письменность в названиях фракций и зданий."
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "В названии фракции должно быть не менее 3 символов, включая хотя бы одну букву или цифру."
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "Используйте только латинские буквы, цифры, пробелы и знаки препинания."

@@ -779,6 +779,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
             case RenameSite rename:
+                if (PlayerNames.ScriptError(world, RenameSite.Clean(rename.Name)) is { } error)
+                {
+                    world.Post(rename, error);
+                    break;
+                }
+
                 if (reg.Find(rename.Site) is { LevelPlacement: null } named && named.Owner == faction)
                 {
                     if (RenameSite.Clean(rename.Name) is var name && named.CustomName != name)

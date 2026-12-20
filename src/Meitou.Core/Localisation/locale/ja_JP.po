@@ -11573,3 +11573,15 @@ msgstr "所持品の固定を解除"
 
 msgid "Keep open when selecting another character"
 msgstr "別のキャラクターを選択しても開いたままにする"
+
+msgid "Allow non-Latin names"
+msgstr "ラテン文字以外も許可"
+
+msgid "Allow any script in faction and building names."
+msgstr "勢力名と建物名にすべての文字体系を許可します。"
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "勢力名は文字または数字を1つ以上含む3文字以上にしてください。"
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "ラテン文字、数字、空白、句読記号のみ使用できます。"

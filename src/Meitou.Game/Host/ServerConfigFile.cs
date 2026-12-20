@@ -29,6 +29,7 @@ static class ServerConfigFile
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false),
+        ("--allow-non-latin-names", false),
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--bed-heal-rate", true),
         ("--bedroll-heal-rate", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--animation-proxy", true), ("--vendor-respawn", false),

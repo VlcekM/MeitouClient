@@ -11573,3 +11573,15 @@ msgstr "소지품 창 고정 해제"
 
 msgid "Keep open when selecting another character"
 msgstr "다른 캐릭터를 선택해도 열린 상태 유지"
+
+msgid "Allow non-Latin names"
+msgstr "라틴 문자 외의 이름 허용"
+
+msgid "Allow any script in faction and building names."
+msgstr "세력과 건물 이름에 모든 문자 체계를 허용합니다."
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "세력 이름은 글자나 숫자를 하나 이상 포함하여 3자 이상이어야 합니다."
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "라틴 문자, 숫자, 공백, 문장 부호만 사용하세요."

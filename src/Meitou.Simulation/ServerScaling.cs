@@ -551,6 +551,11 @@ public sealed record ServerScaling
     public bool NoSparring { get; init; }
 
     /// <summary>
+    /// Allows new faction and building names in any script.
+    /// </summary>
+    public bool AllowNonLatinNames { get; init; }
+
+    /// <summary>
     /// The character cap of a human faction played by <paramref name="seats"/> human seats in Clans mode (<see cref="CharactersPerPlayer"/> each,
     /// at least one seat).
     /// </summary>

@@ -11577,3 +11577,15 @@ msgstr "Inventar lösen"
 
 msgid "Keep open when selecting another character"
 msgstr "Bei der Auswahl einer anderen Figur geöffnet lassen"
+
+msgid "Allow non-Latin names"
+msgstr "Nichtlateinische Namen zulassen"
+
+msgid "Allow any script in faction and building names."
+msgstr "Alle Schriften für Fraktions- und Gebäudenamen zulassen."
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "Fraktionsnamen brauchen mindestens 3 Zeichen, darunter einen Buchstaben oder eine Ziffer."
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "Nur lateinische Buchstaben, Ziffern, Leerzeichen und Satzzeichen verwenden."

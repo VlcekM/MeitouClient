@@ -11577,3 +11577,15 @@ msgstr "Desfijar inventario"
 
 msgid "Keep open when selecting another character"
 msgstr "Mantener abierto al seleccionar otro personaje"
+
+msgid "Allow non-Latin names"
+msgstr "Permitir nombres no latinos"
+
+msgid "Allow any script in faction and building names."
+msgstr "Permite cualquier escritura en los nombres de facciones y edificios."
+
+msgid "Faction names need at least 3 characters including a letter or digit."
+msgstr "Los nombres de facción necesitan al menos 3 caracteres, incluida una letra o un número."
+
+msgid "Use Latin letters, digits, spaces and punctuation only."
+msgstr "Usa solo letras latinas, números, espacios y signos de puntuación."

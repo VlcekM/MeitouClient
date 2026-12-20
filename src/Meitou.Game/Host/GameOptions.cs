@@ -427,6 +427,11 @@ sealed class GameOptions
     public bool NoSparring;
 
     /// <summary>
+    /// Allows new faction and building names in any script.
+    /// </summary>
+    public bool AllowNonLatinNames;
+
+    /// <summary>
     /// Optional dedicated administration HTTP port.
     /// </summary>
     public int? AdminPort;
@@ -1148,6 +1153,9 @@ sealed class GameOptions
             case "--boss-loot-claim-seconds":
                 g.BossLootClaimSeconds = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 3600f);
                 break;
+            case "--allow-non-latin-names":
+                g.AllowNonLatinNames = true;
+                break;
             case "--no-sparring":
                 g.NoSparring = true;
                 break;
@@ -1453,6 +1461,7 @@ sealed class GameOptions
             CoopMaxSquads = CoopMaxSquads ?? defaults.CoopMaxSquads,
             MaxCoalitionFactions = MaxCoalitionFactions,
             BossLootClaimSeconds = BossLootClaimSeconds ?? defaults.BossLootClaimSeconds,
+            AllowNonLatinNames = AllowNonLatinNames,
             NoSparring = NoSparring,
             WarOpenReinforcements = WarOpenReinforcements,
             PvpZone = PvpZone,

@@ -10,8 +10,8 @@ namespace Meitou.Simulation.Player;
 
 /// <summary>
 /// The faction tab's rename (<c>FUN_1404923d0</c>, docs/game/ui-screens.md "Faction tab"): a name no faction has yet becomes the player faction's
-/// name; a taken one is refused with "This faction name already exists" (an empty name is refused too, <b>engine choice</b>: the original's
-/// empty-name rule is <b>Unknown</b>).
+/// name; a taken one is refused with "This faction name already exists".
+/// Meitou also applies <see cref="PlayerNames"/>.
 /// </summary>
 public sealed record RenameFactionCommand(string Name) : SimCommand;
 
@@ -128,6 +128,13 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         string name = text;   // FUN_1404923d0 keeps the text as typed (no trim)
         if (name.Length > FactionNameLength) name = name[..FactionNameLength];
         if (!faction.Exists || name == PlayerFactionName(faction)) return;
+
+        if (PlayerNames.FactionError(world, name) is { } error)
+        {
+            world.Post(faction, error);
+            return;
+        }
+
         // FUN_1402e7950: any other faction already named so. (The faction's own old name is free again.)
         if (ClanMembership.NameTaken(world, data?.Relations, name, faction))
         {
