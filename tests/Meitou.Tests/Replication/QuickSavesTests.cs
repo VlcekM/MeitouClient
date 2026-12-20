@@ -47,12 +47,14 @@ public sealed class QuickSavesTests
     }
 
     /// <summary>
-    /// A server with the rule runs a seated player's <c>/quicksave</c> and <c>/quickload</c> chat commands as its quicksave and quickload, each
-    /// answered <see cref="HostResult.Soon"/> when taken up and again once carried out (the save's second answer when its write has ended; nothing
-    /// of either is delivered as chat, not even to another player); each kind keeps its own minute, spent only by what of it runs, the protocol
-    /// ask of empty text is refused as <see cref="HostResult.Failed"/> and spends nothing of it, and a save named by the same player is refused as
-    /// not the host. Catches the commands spoken to the others beside running them, the two clocks read as one, the quicksave answered before its
-    /// write ended, the minute spent by a placeholder that was never carried out, and a guest given the host's named save.
+    /// A server with the rule runs a seated player's <c>/quicksave</c> and <c>/quickload</c> chat commands as its quicksave and quickload, in the
+    /// players' own slot (<see cref="QuickSave.PlayerQuicksaveName"/>, never the host's), each answered <see cref="HostResult.Soon"/> when taken
+    /// up and again once carried out (the save's second answer when its write has ended; nothing of either is delivered as chat, not even to
+    /// another player); each kind keeps its own minute, spent only by what of it runs, the protocol ask of empty text is refused as
+    /// <see cref="HostResult.Failed"/> and spends nothing of it, and a save named by the same player is refused as not the host. Catches the
+    /// commands spoken to the others beside running them, the two clocks read as one, the quicksave answered before its write ended, the minute
+    /// spent by a placeholder that was never carried out, the players' command taken as the host's own save of the host's slot, and a guest given
+    /// the host's named save.
     /// </summary>
     [Fact]
     public void A_players_quick_commands_run_once_a_minute_each_and_never_a_named_one()
@@ -78,7 +80,7 @@ public sealed class QuickSavesTests
         Assert.Empty(benAnswers.Chats);
         Assert.Equal((HostRequestKind.Save, HostResult.Soon), annaAnswers.HostResults[0]);
         Assert.Equal((HostRequestKind.Save, HostResult.Ok), annaAnswers.HostResults[1]);   // the stand-in's write ends at once, so its answer follows
-        Assert.Equal("", Assert.Single(actions.Saved));
+        Assert.Equal(QuickSave.PlayerQuicksaveName, Assert.Single(actions.Saved));   // the players' slot, not the host's quicksave
 
         HubJoin.SendChat(anna, ChatChannel.Global, "/quickload");   // the load's own clock: the save just made does not spend it
         ModerationTests.Pump(world, hub, () =>
@@ -90,7 +92,7 @@ public sealed class QuickSavesTests
         Assert.Empty(benAnswers.Chats);
         Assert.Equal((HostRequestKind.Load, HostResult.Soon), annaAnswers.HostResults[2]);
         Assert.Equal((HostRequestKind.Load, HostResult.Ok), annaAnswers.HostResults[3]);
-        Assert.Equal("", Assert.Single(actions.Loaded));
+        Assert.Equal(QuickSave.PlayerQuicksaveName, Assert.Single(actions.Loaded));   // ... and the same slot it just wrote, never the host's
 
         // the protocol ask of empty text is the chat command's placeholder, never carried out: Failed with the rule on (the stand-in's minute is
         // unspent, a second command through the chat would run)

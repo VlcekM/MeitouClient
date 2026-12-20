@@ -1670,11 +1670,12 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   such a line itself ("Server", translated), shows it whatever the player ignores, and `/ignore` does not collect it.
 - **Player quicksaves** (`ServerScaling.PlayerQuicksaves`, `--player-quicksaves`): while the server turns it on, a line that is only
   `/quickload` or `/quicksave` (any case, any channel) is not delivered: it runs as that kind's quick command ("Host and join") for the seated
-  sender, at the tick's end. It spends the chat's rate, and a muted player's is answered `Muted` or `TooFast` as its chat would be
+  sender, at the tick's end, in the players' own slot (`QuickSave.PlayerQuicksaveName`, never the host's quicksave) and in Clans only for an
+  admin's. It spends the chat's rate, and a muted player's is answered `Muted` or `TooFast` as its chat would be
   (`HubChat.QuickCommandChecked`); the gate and the carrying out are the host's, under "Host and join". The endings worth hearing reach the
-  player as chat notices (`ChatLog.TakeQuickAnswer`, the notices' colour), since a command spoken in chat has no window to be answered in: a
-  save written, failed or found busy, a load found busy or with no quicksave to load; a load that ran says nothing, the world visibly rewinds.
-  While the server keeps it off, the line is chat text like a `/say` from one who may not announce.
+  player as chat notices (`ChatLog.TakeQuickAnswer`, the notices' colour): a save written, failed, found busy or refused in Clans, a load found
+  busy, refused in Clans or with no player quicksave to load; a load that ran says nothing, the world visibly rewinds. While the server keeps it
+  off, the line is chat text like a `/say` from one who may not announce.
 - **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
   only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/motd` reopens the server's MOTD (and Clans guide on a Clans
   server), `/unstuck` triggers [Unstuck](#unstuck) for the
@@ -1823,14 +1824,14 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   from the click until then and "Saved" after; a refusal is answered at once. A load or import is answered when queued and keeps the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
   A clans game never goes back to co-op (docs/simulation.md "Players", `PlayerModes.MayBecome`): the hub answers `ModeKept`, and the menu greys Co-op
   while the game is in clans, and Mutual war (a clans rule) while it is in co-op.
-- **Player quicksaves** (`ServerScaling.PlayerQuicksaves`, `--player-quicksaves`): a chat line that is only `/quicksave` or `/quickload` runs as
-  the host's own quicksave and quickload of empty text, for the seated sender, at the tick's end (under "Chat"). A connection that is not the
-  host's `Save` or `Load` request is never carried out this way, of empty text or named: the hub answers `Off` while the server rule is off and
-  `Failed` while it is on, the chat command being the only way in. The hub carries one command of each kind at most a minute (`HubHost.QuickGap`:
-  a load rewinds the world and numbers every seat again, a save overwrites what that load would return to), the minute belonging to the command
-  carried out; a command the hub takes up is answered `Soon` and answered again once it has ended: `Busy` for the minute or another save or load
-  at work, `NoSuchPlayer` for one not seated, a load `Ok` when the server queued it, a quicksave `Ok` or `Failed` once its write has ended (as the
-  host's own save is).
+- **Player quicksaves** (`ServerScaling.PlayerQuicksaves`, `--player-quicksaves`): a chat line that is only `/quicksave` or `/quickload` runs the
+  quicksave and quickload of the players' own slot (`QuickSave.PlayerQuicksaveName`), for the seated sender, at the tick's end (under "Chat"), in
+  Clans only for an admin's. A connection that is not the host's `Save` or `Load` request is never carried out this way, of empty text or named:
+  the hub answers `Off` while the server rule is off and `Failed` while it is on, the chat command being the only way in. The hub carries one
+  command of each kind at most a minute (`HubHost.QuickGap`: a load rewinds the world and numbers every seat again, a save overwrites what that
+  load would return to), the minute belonging to the command carried out; a command the hub takes up is answered `Soon` and answered again once
+  it has ended: `Busy` for the minute or another save or load at work, `NoSuchPlayer` for one not seated, `NotAdmin` in Clans for one who is no
+  admin's, a load `Ok` when the server queued it, a quicksave `Ok` or `Failed` once its write has ended (as the host's own save is).
 - **Feedback save** (`HostRequestKind.FeedbackSave`, [feedback](feedback.md)): any seated player's game asks it with its report's upload token; the server
   writes a feedback save with the players' identities hidden, uploads it to that report itself and answers only then (`Ok`, `Failed`, `TooLarge`); `Off`
   with `--no-feedback-saves` (`ServerScaling.NoFeedbackSaves`, sent in the world rules) or on a server with no world to save, `Busy` within a minute of

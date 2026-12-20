@@ -10279,8 +10279,8 @@ msgstr "/ignore nome oculta as mensagens de um jogador, /unignore nome volta a m
 msgid "/help shows this list."
 msgstr "/help mostra esta lista."
 
-msgid "/quicksave saves the server's quicksave, /quickload loads it, when the server allows it."
-msgstr "/quicksave salva o quicksave do servidor, /quickload o carrega, quando o servidor permite."
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave salva o salvamento rápido dos jogadores, /quickload o carrega, quando o servidor permite."
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce texto ou /say texto anuncia a todos os jogadores como o servidor."
@@ -11640,8 +11640,11 @@ msgstr "O servidor permite cada comando rápido uma vez por minuto e apenas um s
 msgid "The server is taking the request up."
 msgstr "O servidor está aceitando a solicitação."
 
-msgid "The server has no quicksave yet; type /quicksave first."
+msgid "The server has no player quicksave yet; type /quicksave first."
 msgstr "O servidor ainda não tem quicksave; escreva /quicksave primeiro."
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "Somente os administradores do servidor podem salvamento ou carregamento rápido em um servidor de clãs."
 
 msgid "Freeze offline clans"
 msgstr "Congelar clãs offline"

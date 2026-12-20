@@ -73,8 +73,8 @@ sealed class GameOptions
     public bool NoFeedbackSaves { get; set; }
 
     /// <summary>
-    /// Any seated player may quicksave and quickload the server with the <c>/quicksave</c> and <c>/quickload</c> chat commands
-    /// (<c>--player-quicksaves</c>, with <c>--listen</c>; <see cref="Simulation.ServerScaling.PlayerQuicksaves"/>).
+    /// Any seated player may quicksave and quickload the server (in Clans: only an admin's) with the <c>/quicksave</c> and <c>/quickload</c> chat
+    /// commands, in the players' own slot (<c>--player-quicksaves</c>, with <c>--listen</c>; <see cref="Simulation.ServerScaling.PlayerQuicksaves"/>).
     /// </summary>
     public bool PlayerQuicksaves { get; set; }
 
@@ -711,7 +711,8 @@ sealed class GameOptions
           --shared-hidden-slots      hide slots for everyone even in PvP
           --no-player-shops          disable multiplayer shop counters
           --no-feedback-saves        with --listen: players' feedback reports never carry the server's save
-          --player-quicksaves        with --listen: any player may quicksave and quickload the server with the /quicksave and /quickload chat commands
+          --player-quicksaves        with --listen: any player may quicksave and quickload the server's players' slot with the /quicksave and
+                                     /quickload chat commands, in Clans only an admin's; each at most once a minute
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)

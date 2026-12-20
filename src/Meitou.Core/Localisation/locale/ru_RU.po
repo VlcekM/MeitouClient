@@ -9866,8 +9866,8 @@ msgstr "/ignore имя скрывает сообщения игрока, /unigno
 msgid "/help shows this list."
 msgstr "/help показывает этот список."
 
-msgid "/quicksave saves the server's quicksave, /quickload loads it, when the server allows it."
-msgstr "/quicksave сохраняет быстрое сохранение сервера, /quickload загружает его, если сервер это разрешает."
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave сохраняет быстрое сохранение игроков, /quickload загружает его, если сервер это разрешает."
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce текст или /say текст объявляет его всем игрокам от имени сервера."
@@ -11228,8 +11228,11 @@ msgstr "Сервер позволяет выполнять каждую быст
 msgid "The server is taking the request up."
 msgstr "Сервер принимает запрос."
 
-msgid "The server has no quicksave yet; type /quicksave first."
+msgid "The server has no player quicksave yet; type /quicksave first."
 msgstr "У сервера пока нет быстрого сохранения; сначала введите /quicksave."
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "Только администраторы сервера могут быстро сохранять или загружаться на сервере в режиме кланов."
 
 msgid "Freeze offline clans"
 msgstr "Заморозить кланы не в сети"

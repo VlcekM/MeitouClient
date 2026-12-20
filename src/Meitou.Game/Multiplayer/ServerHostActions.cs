@@ -22,8 +22,11 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     {
         if (!host.Saves.SavesAvailable(out _) || Occupied) return HostResult.Busy;
 
-        string folder = QuickSave.Folder();
-        if (name.Length > 0 && !TryFolder(name, out folder)) return HostResult.BadText;
+        // empty: the host's quicksave; the players' slot's name: the chat commands' target, routed by name because the hub reaches a save only by name
+        string folder = name.Length == 0 ? QuickSave.Folder()
+            : name.Equals(QuickSave.PlayerQuicksaveName, StringComparison.OrdinalIgnoreCase) ? QuickSave.PlayerFolder()
+            : "";
+        if (folder.Length == 0 && !TryFolder(name, out folder)) return HostResult.BadText;
 
         host.Saves.HostSaveRequested = (folder, written => _ = Answer(written, done));
         return HostResult.Ok;
@@ -64,18 +67,22 @@ sealed class ServerHostActions(GameHost host) : IHubHostActions
     }
 
     /// <summary>
-    /// Checks that saves can be read now and resolves <paramref name="name"/> (empty: the quicksave) to an existing save folder.
+    /// Checks that saves can be read now and resolves <paramref name="name"/> (empty: the host's quicksave, its name: the players' slot,
+    /// <see cref="QuickSave.PlayerQuicksaveName"/>) to an existing save folder.
     /// </summary>
     bool TryResolveSave(string name, out string folder, out HostResult error)
     {
-        folder = QuickSave.Folder();
+        folder = name.Length == 0 ? QuickSave.Folder()
+            : name.Equals(QuickSave.PlayerQuicksaveName, StringComparison.OrdinalIgnoreCase) ? QuickSave.PlayerFolder()
+            : "";
+
         if (!host.Saves.SavesAvailable(out _) || Occupied)
         {
             error = HostResult.Busy;
             return false;
         }
 
-        if (name.Length > 0 && !TryFolder(name, out folder))
+        if (folder.Length == 0 && !TryFolder(name, out folder))
         {
             error = HostResult.BadText;
             return false;

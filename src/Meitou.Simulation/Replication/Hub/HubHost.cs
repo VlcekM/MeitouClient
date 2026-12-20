@@ -1,5 +1,6 @@
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Saving;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -120,7 +121,8 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     /// (<see cref="HubChat.IsQuickCommand"/>, <see cref="HubInbound.Chat"/>, docs/replication.md "Chat"): nothing is carried out and answered
     /// at once (a load that runs, and a save once its write has ended, through <see cref="AnswerEndedSaves"/>), so the request's answer of
     /// <see cref="HostResult"/> never reaches the player's chat window, which is only the one its own answer ever reaches; only the quicksave
-    /// and the quickload (never a named one), only when the server turns the pair on (<see cref="ServerScaling.PlayerQuicksaves"/>), the sender
+    /// and the quickload (never a named one), in the players' own slot (<see cref="QuickSave.PlayerQuicksaveName"/>, never the host's quicksave),
+    /// only when the server turns the pair on (<see cref="ServerScaling.PlayerQuicksaves"/>) and, in Clans, only for an admin's, the sender
     /// seated, and one of each kind at most per <see cref="QuickGap"/>.
     /// </summary>
     public void Commands(World world, HubClient client, HostRequestKind kind)
@@ -138,30 +140,33 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
 
     /// <summary>
     /// Carries out the quick commands the chat made due, on the tick thread (<see cref="AnswerEndedSaves"/>: the game's save side is only
-    /// reached there); the answers, and the write's end for a queued save, go to <see cref="_playerSaves"/>.
+    /// reached there), by name so they reach the players' slot (<see cref="QuickSave.PlayerQuicksaveName"/>); the answers, and the write's end
+    /// for a queued save, go to <see cref="_playerSaves"/>.
     /// </summary>
     void CarryDueCommands()
     {
         while (_savesDue.TryDequeue(out var saver))
         {
             // the Ok comes back from the callback when the write has ended; anything else is how it ended at once
-            if (Actions?.Save("", result => _playerSaves.Enqueue((saver, HostRequestKind.Save, result))) is not HostResult.Ok and var started)
+            if (Actions?.Save(QuickSave.PlayerQuicksaveName, result => _playerSaves.Enqueue((saver, HostRequestKind.Save, result))) is not HostResult.Ok and var started)
                 _playerSaves.Enqueue((saver, HostRequestKind.Save, started ?? HostResult.Busy));
         }
 
         while (_loadsDue.TryDequeue(out var loader))
-            _playerSaves.Enqueue((loader, HostRequestKind.Load, Actions?.Load("") ?? HostResult.Busy));
+            _playerSaves.Enqueue((loader, HostRequestKind.Load, Actions?.Load(QuickSave.PlayerQuicksaveName) ?? HostResult.Busy));
     }
 
     /// <summary>
     /// Why a player's quick <paramref name="kind"/> may not run, or null when it may: the pair is off with the server rule
-    /// (<see cref="HostResult.Off"/>), a client not seated is <see cref="HostResult.NoSuchPlayer"/>, and another of the same kind within
-    /// <see cref="QuickGap"/> of that kind's last is <see cref="HostResult.Busy"/>.
+    /// (<see cref="HostResult.Off"/>), a client not seated is <see cref="HostResult.NoSuchPlayer"/>, in Clans a client that is no admin's is
+    /// <see cref="HostResult.NotAdmin"/> (one player rewinding every clan is co-op's case, not this mode's), and another of the same kind
+    /// within <see cref="QuickGap"/> of that kind's last is <see cref="HostResult.Busy"/>.
     /// </summary>
     HostResult? QuickGate(World world, HubClient client, HostRequestKind kind)
     {
         if (world.Settings.Server?.PlayerQuicksaves != true) return HostResult.Off;
         if (client.Seat is null) return HostResult.NoSuchPlayer;
+        if (world.Players.Mode == PlayerMode.FreeClans && !client.IsAdmin) return HostResult.NotAdmin;
 
         long last = kind == HostRequestKind.Save ? _lastQuickSave : _lastQuickLoad;
         if (last > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(last, System.Diagnostics.Stopwatch.GetTimestamp()) < QuickGap) return HostResult.Busy;

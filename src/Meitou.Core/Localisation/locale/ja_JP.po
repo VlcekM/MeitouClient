@@ -9860,8 +9860,8 @@ msgstr "/ignore 名前 でそのプレイヤーのメッセージを非表示、
 msgid "/help shows this list."
 msgstr "/help でこの一覧を表示します。"
 
-msgid "/quicksave saves the server's quicksave, /quickload loads it, when the server allows it."
-msgstr "/quicksave でサーバーのクイックセーブを保存、/quickload で読み込みます（サーバーが許可した場合）。"
+msgid "/quicksave saves the players' quicksave, /quickload loads it, when the server allows it."
+msgstr "/quicksave はプレイヤーのクイックセーブを保存し、/quickload はそれを読み込みます。サーバーが許可している場合に使えます。"
 
 msgid "/announce text or /say text announces to every player as the server."
 msgstr "/announce テキスト または /say テキスト でサーバーとして全プレイヤーに告知します。"
@@ -11220,8 +11220,11 @@ msgstr "サーバーはクイックコマンドを各1分につき1回、保存�
 msgid "The server is taking the request up."
 msgstr "サーバーがリクエストを受け付けています。"
 
-msgid "The server has no quicksave yet; type /quicksave first."
+msgid "The server has no player quicksave yet; type /quicksave first."
 msgstr "サーバーにまだクイックセーブがありません。先に /quicksave を入力してください。"
+
+msgid "Only the server's admins can quicksave or quickload on a Clans server."
+msgstr "クランサーバーでは、サーバーの管理者のみがクイックセーブとクイックロードを使えます。"
 
 msgid "Freeze offline clans"
 msgstr "オフラインのクランを凍結"

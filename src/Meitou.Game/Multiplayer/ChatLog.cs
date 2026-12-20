@@ -192,6 +192,7 @@ sealed class ChatLog(Action<string> announce)
             if (reply.Result == HostResult.Ok) Notice(Loc.Tr("Quicksave successful."));
             else if (reply.Result == HostResult.Failed) Notice(Loc.Tr("The server could not write its quicksave; the log says why."));
             else if (reply.Result == HostResult.Busy) Notice(Loc.Tr(QuickBusyText));
+            else if (reply.Result == HostResult.NotAdmin) Notice(Loc.Tr(QuickAdminText));
         }
         else if (reply.Kind == HostRequestKind.Load)
         {
@@ -199,9 +200,16 @@ sealed class ChatLog(Action<string> announce)
 
             _askedLoad--;
             if (reply.Result == HostResult.Busy) Notice(Loc.Tr(QuickBusyText));
-            else if (reply.Result == HostResult.NoSuchSave) Notice(Loc.Tr("The server has no quicksave yet; type /quicksave first."));
+            else if (reply.Result == HostResult.NotAdmin) Notice(Loc.Tr(QuickAdminText));
+            else if (reply.Result == HostResult.NoSuchSave) Notice(Loc.Tr("The server has no player quicksave yet; type /quicksave first."));
         }
     }
+
+    /// <summary>
+    /// What a quick command refused in Clans says: the mode keeps one player's rewind from every clan, so the pair is an admin's there
+    /// (<see cref="HubHost.QuickGate"/>).
+    /// </summary>
+    const string QuickAdminText = "Only the server's admins can quicksave or quickload on a Clans server.";
 
     /// <summary>
     /// What a quick command told to be busy says: busy is the minute the pair keeps as much as another save or load being written, and the
