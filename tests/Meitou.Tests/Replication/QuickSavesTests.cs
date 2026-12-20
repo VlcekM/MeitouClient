@@ -47,10 +47,12 @@ public sealed class QuickSavesTests
     }
 
     /// <summary>
-    /// A server with the rule carries a seated player's <c>/quicksave</c> and <c>/quickload</c> chat commands as its quicksave and quickload, the save
-    /// answered once its write has ended (nothing of either is delivered as chat, not even to another player); each kind keeps its own minute,
-    /// which covers the direct ask too, and a save named by the same player is refused as not the host. Catches the commands spoken to the others
-    /// beside running them, the two clocks read as one, the quicksave answered before its write ended, and a guest given the host's named save.
+    /// A server with the rule runs a seated player's <c>/quicksave</c> and <c>/quickload</c> chat commands as its quicksave and quickload, each
+    /// answered <see cref="HostResult.Soon"/> when taken up and again once carried out (the save's second answer when its write has ended; nothing
+    /// of either is delivered as chat, not even to another player); each kind keeps its own minute, spent only by what of it runs, the protocol
+    /// ask of empty text is refused as <see cref="HostResult.Failed"/> and spends nothing of it, and a save named by the same player is refused as
+    /// not the host. Catches the commands spoken to the others beside running them, the two clocks read as one, the quicksave answered before its
+    /// write ended, the minute spent by a placeholder that was never carried out, and a guest given the host's named save.
     /// </summary>
     [Fact]
     public void A_players_quick_commands_run_once_a_minute_each_and_never_a_named_one()
@@ -71,10 +73,11 @@ public sealed class QuickSavesTests
         {
             HubJoin.Take(anna, annaAnswers, null);
             HubJoin.Take(ben, benAnswers, null);
-            return annaAnswers.HostResults.Count > 0;
+            return annaAnswers.HostResults.Any(r => r.Kind == HostRequestKind.Save && r.Result == HostResult.Ok);
         });
         Assert.Empty(benAnswers.Chats);
-        Assert.Equal((HostRequestKind.Save, HostResult.Ok), annaAnswers.HostResults[0]);
+        Assert.Equal((HostRequestKind.Save, HostResult.Soon), annaAnswers.HostResults[0]);
+        Assert.Equal((HostRequestKind.Save, HostResult.Ok), annaAnswers.HostResults[1]);   // the stand-in's write ends at once, so its answer follows
         Assert.Equal("", Assert.Single(actions.Saved));
 
         HubJoin.SendChat(anna, ChatChannel.Global, "/quickload");   // the load's own clock: the save just made does not spend it
@@ -82,14 +85,17 @@ public sealed class QuickSavesTests
         {
             HubJoin.Take(anna, annaAnswers, null);
             HubJoin.Take(ben, benAnswers, null);
-            return annaAnswers.HostResults.Count > 1;
+            return annaAnswers.HostResults.Any(r => r.Kind == HostRequestKind.Load && r.Result == HostResult.Ok);
         });
         Assert.Empty(benAnswers.Chats);
-        Assert.Equal((HostRequestKind.Load, HostResult.Ok), annaAnswers.HostResults[1]);
+        Assert.Equal((HostRequestKind.Load, HostResult.Soon), annaAnswers.HostResults[2]);
+        Assert.Equal((HostRequestKind.Load, HostResult.Ok), annaAnswers.HostResults[3]);
         Assert.Equal("", Assert.Single(actions.Loaded));
 
-        Assert.Equal(HostResult.Busy, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Save, ""));
-        Assert.Equal(HostResult.Busy, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Load, ""));
+        // the protocol ask of empty text is the chat command's placeholder, never carried out: Failed with the rule on (the stand-in's minute is
+        // unspent, a second command through the chat would run)
+        Assert.Equal(HostResult.Failed, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Save, ""));
+        Assert.Equal(HostResult.Failed, ModerationTests.Ask(world, hub, anna, annaAnswers, HostRequestKind.Load, ""));
         Assert.Single(actions.Saved);
         Assert.Single(actions.Loaded);
 

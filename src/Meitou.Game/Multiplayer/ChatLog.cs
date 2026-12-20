@@ -124,6 +124,22 @@ sealed class ChatLog(Action<string> announce)
     int _shownAnswer;
 
     /// <summary>
+    /// The quick commands this player's chat box sent (<see cref="AskedQuick"/>) whose answer is not looked at yet, one count per kind: the
+    /// server answers save and load kinds for the host window's own requests too, and only the commands typed are ones to speak about.
+    /// </summary>
+    int _askedSave, _askedLoad;
+
+    /// <summary>
+    /// Records that the chat box is sending this player's <c>/quicksave</c> or <c>/quickload</c>, so the server's next answer of that kind is
+    /// this command's to be told about (<see cref="TakeQuickAnswer"/>).
+    /// </summary>
+    internal void AskedQuick(HostRequestKind kind)
+    {
+        if (kind == HostRequestKind.Save) _askedSave++;
+        else _askedLoad++;
+    }
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     public IReadOnlyList<ChatEntry> Lines => _lines;
@@ -156,27 +172,42 @@ sealed class ChatLog(Action<string> announce)
 
     /// <summary>
     /// Tells the player how the server answered their quick command (docs/replication.md "Chat"): a chat command has no window to show the answer
-    /// in, so a save says what it ended as (written, failed, or the minute gating it) and a load says when it was gated or there was nothing to
-    /// load, rather than silence being taken for a lost message; a load that ran needs nothing, the world visibly rewinds. Each answer is looked
-    /// at once.
+    /// in, so a save says what it ended as (written, failed, or busy) and a load says when it was busy or there was nothing to load, rather than
+    /// silence being taken for a lost message; a load that ran needs nothing, the world visibly rewinds. Save and load answers come for the host
+    /// window's own requests too, so only the commands this player sent are told about (the counts <see cref="AskedQuick"/> keeps); the save's
+    /// first answer (<see cref="HostResult.Soon"/>) needs nothing, its end will be the one spoken of. Each answer is looked at once.
     /// </summary>
     void TakeQuickAnswer(ReplicaConnection? connection)
     {
         if (connection?.LastHostReply is not { } reply || reply.Serial == _shownAnswer) return;
 
         _shownAnswer = reply.Serial;
+        if (reply.Result == HostResult.Soon) return;     // the command was taken up; how it ended is the answer to tell about
+
         if (reply.Kind == HostRequestKind.Save)
         {
+            if (_askedSave == 0) return;
+
+            _askedSave--;
             if (reply.Result == HostResult.Ok) Notice(Loc.Tr("Quicksave successful."));
             else if (reply.Result == HostResult.Failed) Notice(Loc.Tr("The server could not write its quicksave; the log says why."));
-            else if (reply.Result == HostResult.Busy) Notice(Loc.Tr("The server allows one quicksave a minute; try again in a moment."));
+            else if (reply.Result == HostResult.Busy) Notice(Loc.Tr(QuickBusyText));
         }
         else if (reply.Kind == HostRequestKind.Load)
         {
-            if (reply.Result == HostResult.Busy) Notice(Loc.Tr("The server allows one quickload a minute; try again in a moment."));
+            if (_askedLoad == 0) return;
+
+            _askedLoad--;
+            if (reply.Result == HostResult.Busy) Notice(Loc.Tr(QuickBusyText));
             else if (reply.Result == HostResult.NoSuchSave) Notice(Loc.Tr("The server has no quicksave yet; type /quicksave first."));
         }
     }
+
+    /// <summary>
+    /// What a quick command told to be busy says: busy is the minute the pair keeps as much as another save or load being written, and the
+    /// server answers with the one <see cref="HostResult"/> both are (<see cref="HubHost"/>).
+    /// </summary>
+    const string QuickBusyText = "The server allows each quick command once a minute and one save or load at a time; try again in a moment.";
 
     /// <summary>
     /// Adds a notice of the game's own.
@@ -245,6 +276,8 @@ sealed class ChatLog(Action<string> announce)
         _ignored.Clear();
         _presence.Forget();
         _guided = false;
+        _shownAnswer = 0;
+        _askedSave = _askedLoad = 0;
     }
 
     /// <summary>

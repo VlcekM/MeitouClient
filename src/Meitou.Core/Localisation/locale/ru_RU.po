@@ -11222,14 +11222,14 @@ msgstr "Быстрое сохранение выполнено успешно."
 msgid "The server could not write its quicksave; the log says why."
 msgstr "Сервер не смог записать быстрое сохранение; причина в журнале."
 
-msgid "The server allows one quicksave a minute; try again in a moment."
-msgstr "Сервер допускает одно быстрое сохранение в минуту; повторите попытку через минуту."
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "Сервер позволяет выполнять каждую быструю команду раз в минуту и только одно сохранение или загрузку за раз; попробуйте снова через минуту."
+
+msgid "The server is taking the request up."
+msgstr "Сервер принимает запрос."
 
 msgid "The server has no quicksave yet; type /quicksave first."
 msgstr "У сервера пока нет быстрого сохранения; сначала введите /quicksave."
-
-msgid "The server allows one quickload a minute; try again in a moment."
-msgstr "Сервер допускает одну быструю загрузку в минуту; повторите попытку через минуту."
 
 msgid "Freeze offline clans"
 msgstr "Заморозить кланы не в сети"

@@ -11214,14 +11214,14 @@ msgstr "クイックセーブに成功しました。"
 msgid "The server could not write its quicksave; the log says why."
 msgstr "サーバーはクイックセーブを保存できませんでした。ログに原因があります。"
 
-msgid "The server allows one quicksave a minute; try again in a moment."
-msgstr "サーバーのクイックセーブは1分につき1回までです。しばらくしてからもう一度お試しください。"
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "サーバーはクイックコマンドを各1分につき1回、保存または読み込みは一度に1つだけ受け付けます。しばらくしてからもう一度お試しください。"
+
+msgid "The server is taking the request up."
+msgstr "サーバーがリクエストを受け付けています。"
 
 msgid "The server has no quicksave yet; type /quicksave first."
 msgstr "サーバーにまだクイックセーブがありません。先に /quicksave を入力してください。"
-
-msgid "The server allows one quickload a minute; try again in a moment."
-msgstr "サーバーのクイックロードは1分につき1回までです。しばらくしてからもう一度お試しください。"
 
 msgid "Freeze offline clans"
 msgstr "オフラインのクランを凍結"

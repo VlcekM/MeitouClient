@@ -300,6 +300,11 @@ public enum HostResult : byte
     /// The world cannot change to the asked mode: clans never go back to co-op (<see cref="Player.PlayerModes.MayBecome"/>).
     /// </summary>
     ModeKept = 13,
+
+    /// <summary>
+    /// The request will be carried out shortly and answered again when it has (a player's quicksave, once its write has ended).
+    /// </summary>
+    Soon = 14,
 }
 
 /// <summary>

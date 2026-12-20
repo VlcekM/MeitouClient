@@ -140,10 +140,34 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     }
 
     /// <summary>
+    /// Whether the quick command <paramref name="client"/> just sent may run: refused (and the client told why, as for its chat messages) when
+    /// not seated, muted, or out of the chat rate a message of theirs spends, true when it runs; a command spends the rate whether it runs or
+    /// not, so typed in place of chat it cannot be made free.
+    /// </summary>
+    internal bool QuickCommandChecked(HubClient client)
+    {
+        if (client.Seat is null || client.PlayerId is not { } identity) return false;
+        if (moderation.IsMuted(identity))
+        {
+            Refuse(client, ChatRefusal.Muted);
+            return false;
+        }
+
+        if (!TakeRate(identity))
+        {
+            Refuse(client, ChatRefusal.TooFast);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Whether <paramref name="line"/> is a player's quicksave or quickload command: <c>/quickload</c> or <c>/quicksave</c> on its own, on any
-    /// channel; the hub routes it to <see cref="HubHost.Request"/> as an empty-text request of the kind it names, when the server allows it
-    /// (<see cref="ServerScaling.PlayerQuicksaves"/>, docs/replication.md "Chat"), and while the server refuses it the line stays chat text,
-    /// like a <c>/say</c> from one who may not announce.
+    /// channel; the hub carries it as that kind's quick command (<see cref="HubHost.Commands"/>, docs/replication.md "Chat") when the server
+    /// allows it (<see cref="ServerScaling.PlayerQuicksaves"/>), and while the server refuses it the line stays chat text, like a <c>/say</c>
+    /// from one who may not announce. The game's chat box knows the same two lines through this one check
+    /// (<see cref="ChatLog.AskedQuick"/> — the assembly is privy to this one, <c>InternalsVisibleTo</c>).
     /// </summary>
     internal static bool IsQuickCommand(string line, out HostRequestKind kind)
     {

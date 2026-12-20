@@ -74,7 +74,7 @@ sealed class GameOptions
 
     /// <summary>
     /// Any seated player may quicksave and quickload the server with the <c>/quicksave</c> and <c>/quickload</c> chat commands
-    /// (<c>--player-quicksaves</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.PlayerQuicksaves"/>).
+    /// (<c>--player-quicksaves</c>, with <c>--listen</c>; <see cref="Simulation.ServerScaling.PlayerQuicksaves"/>).
     /// </summary>
     public bool PlayerQuicksaves { get; set; }
 

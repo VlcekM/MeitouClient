@@ -366,6 +366,7 @@ sealed class HostMenuWindow(PlayerInterface player)
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
         HostResult.NoSuchSave => Loc.Tr("There is no such save."),
         HostResult.Busy => Loc.Tr("The server is busy saving or loading."),
+        HostResult.Soon => Loc.Tr("The server is taking the request up."),
         HostResult.ModeKept => Loc.Tr(ClansStayText),
         _ => Loc.Tr("That name cannot be used."),
     };

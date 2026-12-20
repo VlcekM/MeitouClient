@@ -12027,14 +12027,14 @@ msgstr "快速存档成功。"
 msgid "The server could not write its quicksave; the log says why."
 msgstr "服务器无法写入快速存档，原因见日志。"
 
-msgid "The server allows one quicksave a minute; try again in a moment."
-msgstr "服务器每分钟只能执行一次快速存档，请稍后再试。"
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "服务器每分钟只允许执行一次每个快速命令，且一次只能进行一个保存或读取；请稍后再试。"
+
+msgid "The server is taking the request up."
+msgstr "服务器正在接受该请求。"
 
 msgid "The server has no quicksave yet; type /quicksave first."
 msgstr "服务器还没有快速存档，请先输入 /quicksave。"
-
-msgid "The server allows one quickload a minute; try again in a moment."
-msgstr "服务器每分钟只能执行一次快速读档，请稍后再试。"
 
 msgid "Freeze offline clans"
 msgstr "冻结离线氏族"

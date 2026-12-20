@@ -11218,14 +11218,14 @@ msgstr "Sauvegarde rapide réussie."
 msgid "The server could not write its quicksave; the log says why."
 msgstr "Le serveur n'a pas pu écrire sa sauvegarde rapide ; le journal explique pourquoi."
 
-msgid "The server allows one quicksave a minute; try again in a moment."
-msgstr "Le serveur permet une sauvegarde rapide par minute ; réessayez dans un instant."
+msgid "The server allows each quick command once a minute and one save or load at a time; try again in a moment."
+msgstr "Le serveur permet chaque commande rapide une fois par minute et un seul enregistrement ou chargement à la fois ; réessayez dans un instant."
+
+msgid "The server is taking the request up."
+msgstr "Le serveur prend la requête en charge."
 
 msgid "The server has no quicksave yet; type /quicksave first."
 msgstr "Le serveur n'a pas encore de sauvegarde rapide ; tapez /quicksave d'abord."
-
-msgid "The server allows one quickload a minute; try again in a moment."
-msgstr "Le serveur permet un chargement rapide par minute ; réessayez dans un instant."
 
 msgid "Freeze offline clans"
 msgstr "Geler les clans hors ligne"
