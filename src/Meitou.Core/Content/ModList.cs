@@ -67,7 +67,7 @@ public static class ModList
             {
                 if (IsUnsubscribed(item, unsubscribed)) continue;
 
-                var file = Directory.EnumerateFiles(item)
+                var file = FolderFiles(item)
                     .Where(f => Path.GetExtension(f) == ".mod")
                     .Order(StringComparer.Ordinal)
                     .FirstOrDefault();
@@ -84,6 +84,21 @@ public static class ModList
                     mods[name] = new ModInfo(name, file, ModSource.Local);
             }
         return [.. mods.Values.OrderBy(m => m.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Read one folder at a time so a broken link, lost access or a Workshop update cannot hide the remaining mods.
+    /// </summary>
+    static string[] FolderFiles(string folder)
+    {
+        try
+        {
+            return Directory.GetFiles(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -104,7 +119,7 @@ public static class ModList
         {
             if (File.Exists(LocalModFile(folder))) continue;
 
-            var files = Directory.EnumerateFiles(folder)
+            var files = FolderFiles(folder)
                 .Where(f => Path.GetExtension(f).Equals(".mod", StringComparison.OrdinalIgnoreCase))
                 .Select(f => Path.GetFileName(f))
                 .Order(StringComparer.Ordinal)
