@@ -61,6 +61,18 @@ enum ColdColumn
     /// <see cref="CharacterCold.PickingUpItem"/> is set: 1 or 0.
     /// </summary>
     PickingUpItem,
+    /// <summary>
+    /// <see cref="CharacterCold.Mouth"/> holds an item, 1 or 0.
+    /// </summary>
+    Mouth,
+    /// <summary>
+    /// Has a turret post or gun state to check in the NPC gunner sweep. Players have a separate pass.
+    /// </summary>
+    Turret,
+    /// <summary>
+    /// Could count as a machine operator, including posted workers and pretend-users of training dummies.
+    /// </summary>
+    Operator,
 }
 
 /// <summary>
@@ -78,7 +90,7 @@ sealed class ColdColumns
     /// <summary>
     /// The number of columns.
     /// </summary>
-    const int Count = (int)ColdColumn.PickingUpItem + 1;
+    const int Count = (int)ColdColumn.Operator + 1;
 
     /// <summary>
     /// Each column's bytes, by <see cref="ColdColumn"/> and then by slot (made by the first <see cref="Resize"/>).
@@ -142,6 +154,10 @@ sealed class ColdColumns
         ColdColumn.DoorWalk => Bit(cold.DoorWalk is not null),
         ColdColumn.Shackles => Bit(cold.Shackles is not null),
         ColdColumn.PickingUpItem => Bit(cold.PickingUpItem is not null),
+        ColdColumn.Mouth => Bit(cold.Mouth is not null),
+        ColdColumn.Turret => Bit(cold.Gunning is not null || cold.TurretHand is not null || cold.ModGun is not null
+            || cold.CarriedTurret is not null || cold.Ai is { Guard: not null } or { Behaviour: Ai.AiBehaviour.Turret }),
+        ColdColumn.Operator => Bit(cold.OperateSite is not null || cold.Ai is { WorkPost: not null } or { PretendAt: not null }),
         _ => throw new ArgumentOutOfRangeException(nameof(column)),
     };
 

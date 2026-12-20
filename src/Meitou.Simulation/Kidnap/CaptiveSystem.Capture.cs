@@ -146,15 +146,15 @@ public sealed partial class CaptiveSystem
         ConsiderSensed(ref scan);
 
         var p = world.Characters.Next[slot].Position;
-        world.Grid.Query(p.X, p.Z, AggroSystem.RangeOf(me, AggroSystem.OutdoorSight), ref scan, static (int v, ref DownScan st) =>
-        {
-            if (st.Senses?.Knows(st.World.Characters.IdOf(v)) == true || !CharacterFacts.Perceives(st.World, st.Self, v))
-                return;
+        world.Grid.Query(p.X, p.Z, AggroSystem.RangeOf(me, AggroSystem.OutdoorSight), ref scan, ConsiderNearby);
 
-            Consider(ref st, v);
-        });
         return scan.Best;
     }
+
+    /// <summary>
+    /// A grid neighbour must also be seen and missing from the sensed list. Only a nearer, eligible target needs a sight ray.
+    /// </summary>
+    static void ConsiderNearby(int slot, ref DownScan scan) => Consider(ref scan, slot, nearby: true);
 
     /// <summary>
     /// The worker's sense entries whose character is still that slot's, less those its finder's exclude mask leaves out: for a capture ally or dead
@@ -179,12 +179,15 @@ public sealed partial class CaptiveSystem
     /// <summary>
     /// Keeps character <paramref name="v"/> as the scan's best when it is eligible and nearer than the best so far.
     /// </summary>
-    static void Consider(ref DownScan st, int v)
+    static void Consider(ref DownScan st, int v, bool nearby = false)
     {
-        if (!st.System.Eligible(st.World, st.Self, st.Me, v, st.Capture)) return;
+        var table = st.World.Characters;
+        float d2 = Vector3.DistanceSquared(table.Next[st.Self].Position, table.Next[v].Position);
+        if (!(d2 < st.BestD2) || !st.System.Eligible(st.World, st.Self, st.Me, v, st.Capture)) return;
 
-        float d2 = Vector3.DistanceSquared(st.World.Characters.Next[st.Self].Position, st.World.Characters.Next[v].Position);
-        if (d2 < st.BestD2) (st.Best, st.BestD2) = (v, d2);
+        if (nearby && (st.Senses?.Knows(table.IdOf(v)) == true || !CharacterFacts.Perceives(st.World, st.Self, v))) return;
+
+        (st.Best, st.BestD2) = (v, d2);
     }
 
     /// <summary>

@@ -72,7 +72,9 @@ A send makes the parts of all its seats together (`ReplicationParts.CountFaction
 `FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
 the characters (`FactionCensus`, with the predicates `SquadManagement.PlayerSquads`, `FactionHeads` and `CappedHeads` use: the single player's publish counts
 its one faction through it too), the faction shops' keepers (`TradeSystem.FactionShopOf`) and the sleepers in each faction's buildings are grouped once per
-publish instead of tested for every faction, and a faction's hostile row is kept while the relations do not change (`FactionViewCache.HostileRowOf`).
+publish instead of tested for every faction. `FactionViewCache` refreshes hostility and standings in one pass per affected row.
+Each array stays shared until its values change. Relation edits invalidate the source and mirrored human row, treaties both sides,
+coalition changes the affected members, and a reset or faction roster change all rows.
 `PrepareFactions` makes the factions' views whose makers keep caches (`World.CachedFactionViewsOf`) one after the other as one batch
 (`FactionViewBatch`, open while they are made: the world does not change in
 it), so what they are made from alike is made once for the send and each faction's member picked out of it: the standing crafting stations
@@ -339,7 +341,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `ArrivalResult` | Seat | `DialogueSystem.ArrivalResult`: the serial of the arrival banter's last try and whether the host forgets the group | the system keeps one result for the world; neutral null (`ArrivalForget(serial)` answers as `World.ArrivalForget`) |
 | `Prospected` | Seat | `World.ProspectedOf` of the viewer's seat: the last prospecting that seat ordered | neutral null |
 | `PointedVerbs` | Seat | `World.VerbFactsOf(selection's last member by slot, pointed NPC)`, asked once in `ViewerFactsOf` | neutral null; `VerbFactsOf(target)` answers for the pointed character only |
-| `Standings` | Faction | the faction's `FactionRelations` row to every faction of the table: value, ally, hostile | neutral empty; rebuilt when `FactionRelations.Changes` moves, the same list while its values are unchanged |
+| `Standings` | Faction | the faction's `FactionRelations` row to every faction of the table: value, ally, hostile | neutral empty; checked when the row's `StandingVersion` changes |
 | `StandingsRevision` | Faction | counts the changes of the faction's row |  |
 | `FactionFormation` | Faction | `SquadAiKeys.FormationOf` of the faction | neutral 0 (RANDOM, which is also the fallback) |
 | `HaulReach` | Faction | `PlayerFaction.HaulReach`: the faction's Haul to storage | neutral Private |
@@ -1006,13 +1008,11 @@ and clears its `ViewPosition` unless another connection holds the seat. A factio
 (`OfflineSleepers`, `PlayerRoster.PresentSeatsOf`), and a reconnect clears `Away`, which wakes it at the next population check.
 
 **Send** (`HubSender`, `FanOut`). The host calls `ReplicationHub.Frame(world)` once per loop frame after the world's ticks, on the thread that ticks the world. The hub sends
-`ServerScaling.SendRate` times a real second (default 15; `--send-rate`) at every game speed: sends are 30 x speed / rate ticks apart
-(at least 1: 2 at 1x, 4 at 2x, 10 at 5x; `HubSender.TicksPerSend`), so the sends, their encodes and their bytes
-do not grow with the speed. A send is due at a tick that may be a fraction and goes with the first published tick at or past it; the next is due an interval after
-that due tick, not after the send (`NextDue`), so a send a tick late, or an interval of no whole ticks, does not lower the rate. The speed is the one asked for
-(`ClockMode.Speed`): a server that cannot keep it sends less often. **Observed** (a dedicated `--no-gpu` server on a new game, its loop at 30 frames a second, one replica on
-loopback, the speed set by the operator's `speed`): the `hub` line counted 150 sends in each 10 s at 1x, 2x and 5x, and the replica's `latency net` buffer stayed between 79 and 101 ms
-through both speed changes. For a due send the hub takes the capture of the publish on the tick thread
+at most once per new published tick, targeting `ServerScaling.SendRate` updates per real second (default 15, `--send-rate`) independently of game speed.
+`HubSender` uses monotonic deadlines, carries fractional lateness into the next interval and drops missed intervals after a stall.
+It starts the schedule up to half a tick early to tolerate scheduler jitter around a tick boundary.
+A manually stepped world without a host clock uses simulation seconds. Under [sustained load](simulation.md#server-scaling) the dedicated host
+services the hub after each 1x tick. For a due send the hub takes the capture of the publish on the tick thread
 (`ReplicationCapture.Take`, "Capture and encode" below; the seats in play only) and hands its encode and fan-out to a worker as one job; a send that falls due while the last job still runs is
 skipped (the next send is made against the last one that was). The tick thread takes the finished send over at its next frame (`HubSender.Collect`), so the hub's `Epoch` and the last send it
 resends are the last finished one's.
@@ -1343,8 +1343,11 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   A Release server and replica ran without a GPU. Timing validation then ordinary search on the same worker for each proposal with Linux thread CPU time
   gave 11.72 ms for validation plus the 11 fallbacks and 15.30 ms for 341 fresh searches. This excludes unproposed requests, networking and client work.
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 12 frames (`ReplicaConnection.Recent`) and shows the tick `Delay` behind the newest instead of always the newest pair. The timeline holds an
-  anchor (a server tick and the time the link's fastest frames put it at; a frame sooner than the anchor says moves it at once, a later one by 5 % of its lateness; a pause, a stall or a speed change over 0.5 s
-  sets it again) and reads the tick to show off it, never going back. `Delay` is the send interval (the gap between the newest two frames, or a longer gap lately fading by a tenth a frame:
+  anchor at the fastest arrivals, following earlier frames at once and later ones by 5% of their lateness. The shown tick never goes backwards or past the newest tick.
+  `ReplicaRate` fits arrival time against tick number over at least one second and four intervals. Correcting anchor drift leaves that measurement intact.
+  An interruption over 0.5 s beyond the expected gap restarts the fit. A pause, speed change or repeated tick starts over at the requested rate.
+  A rate correction over 12% discards the old clock's accumulated jitter and resets the anchor.
+  `Delay` is the send interval (the gap between the newest two frames, or a longer gap lately fading by a tenth a frame:
 a paced client's frames come every 2nd or 3rd send, by turns, [Pacing](#pacing); a new anchor starts it at one send of the welcome's `SendRate`) plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
   fifth a second), above a 20 ms dead band, up to one round trip (at most 0.3 s), rising at once and falling slowly. With no jitter it is the one send interval the picture was behind before. Each frame is taken as the
   shown one once and in order (ragdolls, ground, derived effects, clocks), including the ones the picture skips; a world's epoch change starts the timeline again; a same-tick republish (a paused world's

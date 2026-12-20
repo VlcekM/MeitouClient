@@ -1557,6 +1557,34 @@ public sealed partial class World : IDisposable
     /// when skipped. A slot the tick has not seen yet (outside a tick) steps.
     /// </summary>
     public int StepTicks(int slot) => _steps.Ticks(slot);
+
+    /// <summary>
+    /// Dedicated host input, set between frames under sustained pressure. Player actions, movement near a player and combat keep the base clock.
+    /// </summary>
+    internal bool ReduceBackgroundWork { get; set; }
+
+    /// <summary>
+    /// A non-urgent search runs on the background NPC clock. <see cref="Turn"/> covers every tick since the last distant step.
+    /// </summary>
+    internal bool RoutineTurn(int slot, int every) => RoutineDue(slot, every, Tick - slot);
+
+    /// <summary>
+    /// The chooser and the serial look that feeds it use the same turn, offset in the opposite direction to the searches.
+    /// </summary>
+    internal bool ThinkTurn(int slot, int every) => RoutineDue(slot, every, Tick + slot);
+
+    /// <summary>
+    /// A look every N ticks on the 15 Hz background clock takes 2N world ticks. Only read the character's state on an otherwise skipped turn.
+    /// </summary>
+    bool RoutineDue(int slot, int every, long phase)
+    {
+        int step = StepTicks(slot);
+        if (!Due(phase, every, step)) return false;
+        if (!ReduceBackgroundWork || Due(phase, 2L * every, step)) return true;
+
+        return _zones.Fighting(slot) || Characters.Cold(slot) is not { IsPlayer: false, InCombat: false, Carrying.IsNone: true };
+    }
+
     /// <summary>
     /// The game seconds a stepping slot's step covers this tick: the systems' <c>dt</c> for it.
     /// </summary>
@@ -1568,12 +1596,17 @@ public sealed partial class World : IDisposable
     /// (<see cref="StepTicks"/>): a near character exactly on its turn, a far one at its first step after it, a skipped one never. So a far character
     /// keeps the sweep's rate whatever the period divides (docs/simulation.md "Far cadence").
     /// </summary>
-    public bool Turn(int slot, int every)
+    public bool Turn(int slot, int every) => Due(Tick - slot, every, StepTicks(slot));
+
+    /// <summary>
+    /// A period may be twice the configured number of ticks on the background NPC clock.
+    /// </summary>
+    static bool Due(long phase, long every, int step)
     {
-        long since = (Tick - slot) % every;
+        long since = phase % every;
         if (since < 0) since += every;
 
-        return since < StepTicks(slot);
+        return since < step;
     }
 
     /// <summary>

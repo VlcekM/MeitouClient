@@ -20,7 +20,7 @@ sealed class LoadSpeedLimit
     /// <summary>
     /// The share of the mark the load must fall under before a held clock goes back up, so it does not swing round the mark.
     /// </summary>
-    const double ReleaseShare = 0.8;
+    internal const double ReleaseShare = 0.8;
 
     /// <summary>
     /// The speed the clock was asked for while it is held lower (0: not held).

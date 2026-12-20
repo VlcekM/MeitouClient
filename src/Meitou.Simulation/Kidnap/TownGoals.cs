@@ -204,7 +204,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// </summary>
     internal void Look(World world, int every)
     {
-        owner.BeginCorpseLook(world);
+        owner.BeginLook(world);
         try
         {
             bool round = _round.Applies(world);
@@ -213,7 +213,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         }
         finally
         {
-            owner.EndCorpseLook();
+            owner.EndLook();
         }
 
         PruneAll(world.Characters);
@@ -237,7 +237,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
             }
 
             bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
-            if (!choosing && !world.Turn(s, every)) continue;
+            if (!choosing && !world.RoutineTurn(s, every)) continue;
 
             if (round) _round.Take(s);
             else LookAt(world, s, cold);
@@ -442,7 +442,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         // (FUN_1408cb650).
         var foodTown = me.Squad.Ai is { Destination.IsNone: false } target ? target.Destination : me.Town;
         if (AiSystem.WeighsGoal(world, slot, TaskType.AquireFoodAtHomebase))
-            look.Food = StorePickOf(me.Id, owner.FoodPick(world, slot, cold, me.At, foodTown));
+            look.Food = StorePickOf(me.Id, owner.FoodPick(world, slot, cold, me.At, me.Town, foodTown));
 
         if (AiSystem.WeighsGoal(world, slot, TaskType.LootFoodAndStuff)) look.Loot = StorePickOf(me.Id, owner.LootPick(world, cold, me.At, foodTown));
 

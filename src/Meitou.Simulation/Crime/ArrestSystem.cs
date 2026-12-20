@@ -1516,38 +1516,18 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
 
         // His squad's own home, not the bar a bar package has it sitting in: the finder reads the ownerships' home (economy.md 11.7).
         string? home = FixtureRegistry.HomeOf(world, gc);
-        return world.Fixtures.FindCage(world, gc, table.Next[g].Position, home, CageSkip(world, g, self));
+        return world.Fixtures.FindCageAmong(world, gc, table.Next[g].Position, home, Towns, CageInUse(world, g, gc, self));
     }
 
     /// <summary>
-    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them. The town test goes first (every guard on its look's turn
-    /// asks, of every cage in the world): a cage beyond his town candidates is left out before its occupants and doors are read.
+    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them. A cage beyond his town candidates is left out before
+    /// its occupants and doors are read.
     /// </summary>
     internal bool HasGuardCage(World world, int g, Arrest? self)
     {
         var gc = world.Characters.Cold(g)!;
-        var candidate = CageCandidate(world, g, gc);
-        return world.Fixtures.AnyCageAmong(world, gc, candidate, CageInUse(world, g, gc, self));
+        return world.Fixtures.AnyCageAmong(world, gc, world.Characters.Next[g].Position, Towns, CageInUse(world, g, gc, self));
     }
-
-    /// <summary>
-    /// The cages the guard's finder leaves out (<see cref="GuardCage"/>): those beyond his town candidates (<see cref="CageCandidate"/>), reserved,
-    /// ignored or taken by a town errand (<see cref="CageInUse"/>).
-    /// </summary>
-    Func<Fixture, bool> CageSkip(World world, int g, Arrest? self)
-    {
-        var gc = world.Characters.Cold(g)!;
-        var candidate = CageCandidate(world, g, gc);
-        var inUse = CageInUse(world, g, gc, self);
-        return f => candidate?.Invoke(f) == false || inUse(f);
-    }
-
-    /// <summary>
-    /// The test of the cages of the guard's town candidates (<see cref="FixtureRegistry.CageCandidates"/>); null without town data, where every
-    /// cage is one.
-    /// </summary>
-    Func<Fixture, bool>? CageCandidate(World world, int g, CharacterCold gc) =>
-        Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, world.Characters.Next[g].Position) : null;
 
     /// <summary>
     /// The test of the cages the guard's finder leaves out among his candidates: reserved, ignored or taken by a town errand.
@@ -1556,8 +1536,14 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var guard = world.Characters.IdOf(g);
         var duties = TownDuties(world);
-        return f => Reserved(world, f, self, gc.SquadId) || gc.IsIgnored(CageKey(f), world.Tick)
-            || duties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+
+        return f =>
+        {
+            if (Reserved(world, f, self, gc.SquadId)) return true;
+            if (Towns is null && gc.IsUnreachable(f.Id, world.Tick)) return true;
+
+            return duties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
+        };
     }
 
     /// <summary>

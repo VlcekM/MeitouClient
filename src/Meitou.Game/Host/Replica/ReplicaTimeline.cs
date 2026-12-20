@@ -13,7 +13,7 @@ sealed class ReplicaTimeline
     /// <summary>
     /// How many ticks the world runs in a second at speed 1.
     /// </summary>
-    public const double TicksPerSecond = 30;
+    public const double TicksPerSecond = Simulation.Session.SimulationClock.TickRate;
 
     /// <summary>
     /// The seconds a frame may come before or after its place on the anchor without the anchor being set again (a pause or a stall moves it more).
@@ -27,9 +27,9 @@ sealed class ReplicaTimeline
     const double LateDrift = 0.05;
 
     /// <summary>
-    /// The ticks over which the anchor's progress corrects the seconds a tick takes (a server that cannot keep up with its speed).
+    /// Arrival measurements survive corrections of the picture's anchor while the world keeps running.
     /// </summary>
-    const long RateWindow = 90;
+    readonly ReplicaRate _rate = new();
 
     /// <summary>
     /// The longest margin (seconds) the jitter may ask for.
@@ -92,14 +92,9 @@ sealed class ReplicaTimeline
     double _secondsPerTick = 1.0 / TicksPerSecond;
 
     /// <summary>
-    /// The tick and clock time the rate window began at.
+    /// Time of the previous arrival, so a long interruption can be distinguished from sustained drift.
     /// </summary>
-    (long Tick, double At) _rateStart;
-
-    /// <summary>
-    /// The tick of the frame before the newest, to measure the send interval.
-    /// </summary>
-    long _lastTick;
+    double _lastArrival;
 
     /// <summary>
     /// How late the newest frame was against the anchor (seconds).
@@ -142,7 +137,7 @@ sealed class ReplicaTimeline
     /// </summary>
     public void Reset()
     {
-        (_anchored, _lastTick, _shownTick, _speed) = (false, 0, double.NegativeInfinity, 0);
+        (_anchored, _shownTick, _speed) = (false, double.NegativeInfinity, 0);
         (Jitter, Margin, _late) = (0, 0, 0);
         _secondsPerTick = 1.0 / TicksPerSecond;
     }
@@ -154,23 +149,43 @@ sealed class ReplicaTimeline
     public void Arrived(long tick, long arrivedAt, double speed, double rtt)
     {
         double at = arrivedAt / (double)Stopwatch.Frequency;
-        if (speed > 0 && Math.Abs(speed - _speed) > 1e-6)
+        double gap = at - _lastArrival;
+        _lastArrival = at;
+
+        if (!_anchored || speed <= 0 || Math.Abs(speed - _speed) > 1e-6 || tick <= _tickRef)
         {
-            (_speed, _secondsPerTick) = (speed, 1.0 / (TicksPerSecond * speed));
+            _speed = speed;
+            _secondsPerTick = 1 / (TicksPerSecond * (speed > 0 ? speed : 1));
+            Jitter = Margin = 0;
+            _rate.Start(tick, at);
             Anchor(tick, at);
             return;
         }
 
-        double early = at - (_wallRef + (tick - _tickRef) * _secondsPerTick);
-        if (!_anchored || tick <= _tickRef || Math.Abs(early) > Rebase)
+        long ticks = tick - _tickRef;
+        double expected = ticks * _secondsPerTick;
+        if (gap > Math.Max(expected, SendSeconds) + Rebase)
         {
+            _rate.Start(tick, at);
             Anchor(tick, at);
             return;
         }
 
-        Follow(tick, early);
-        TakeInterval((tick - _lastTick) * _secondsPerTick);
-        _lastTick = tick;
+        double late = at - (_wallRef + expected);
+        double rate = _rate.Add(tick, at, _secondsPerTick, 1 / (TicksPerSecond * speed));
+        bool changed = ReplicaRate.NeedsAnchor(_secondsPerTick, rate);
+        _secondsPerTick = rate;
+
+        // The old clock's systematic drift is not network jitter.
+        if (changed) Jitter = Margin = 0;
+
+        if (changed || Math.Abs(late) > Rebase)
+        {
+            Anchor(tick, at);
+        }
+        else Follow(tick, late, expected);
+
+        TakeInterval(ticks * _secondsPerTick);
         TakeMargin(rtt);
     }
 
@@ -184,7 +199,7 @@ sealed class ReplicaTimeline
 
         double at = now / (double)Stopwatch.Frequency;
         double tick = _tickRef + (at - _wallRef - Delay) / _secondsPerTick;
-        return _shownTick = Math.Max(_shownTick, tick);
+        return _shownTick = Math.Clamp(tick, _shownTick, _tickRef);
     }
 
     /// <summary>
@@ -192,26 +207,19 @@ sealed class ReplicaTimeline
     /// </summary>
     void Anchor(long tick, double at)
     {
-        (_tickRef, _wallRef, _anchored, _lastTick, _late) = (tick, at, true, tick, 0);
-        _rateStart = (tick, at);
+        (_tickRef, _wallRef, _anchored, _late) = (tick, at, true, 0);
         Interval = SendSeconds;
         _shownTick = Math.Min(_shownTick, tick);
     }
 
     /// <summary>
-    /// Moves the anchor to the frame's tick: at once when the frame came sooner than the anchor said, by <see cref="LateDrift"/> of the lateness when
-    /// later (<paramref name="early"/> above zero is the lateness <see cref="Jitter"/> follows), and corrects the tick's length over a window.
+    /// Moves to earlier arrivals at once and towards later ones by <see cref="LateDrift"/> of the lateness.
     /// </summary>
-    void Follow(long tick, double early)
+    void Follow(long tick, double late, double expected)
     {
-        _late = Math.Max(0, early);
-        _wallRef += (tick - _tickRef) * _secondsPerTick + (early < 0 ? early : early * LateDrift);
+        _late = Math.Max(0, late);
+        _wallRef += expected + (late < 0 ? late : late * LateDrift);
         _tickRef = tick;
-        if (tick - _rateStart.Tick < RateWindow) return;
-
-        double measured = (_wallRef - _rateStart.At) / (tick - _rateStart.Tick);
-        _secondsPerTick = Math.Clamp((_secondsPerTick + measured) / 2, 1.0 / (TicksPerSecond * 16), 1.0 / (TicksPerSecond * 0.1));
-        _rateStart = (tick, _wallRef);
     }
 
     /// <summary>

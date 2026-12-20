@@ -237,9 +237,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly HashSet<CharacterId> _reserved = [];
 
     /// <summary>
-    /// The bodies the corpse finder (138) chooses among, gathered for a pass of looks (<see cref="BeginCorpseLook"/>); null outside one.
+    /// The bodies the corpse finder (138) chooses among, gathered for a pass of looks (<see cref="BeginLook"/>); null outside one.
     /// </summary>
     CorpseCandidates? _corpseView;
+
+    /// <summary>
+    /// The occupied towns for the food finder (243), valid during the same pass as <see cref="_corpseView"/>.
+    /// </summary>
+    readonly HashSet<CampaignTown> _occupied = [];
 
     /// <summary>
     /// The finder of the characters the census has something to note of (<see cref="CountsInCensus"/>).
@@ -692,14 +697,23 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     }
 
     /// <summary>
-    /// Gathers the dead for a pass of corpse finder looks (<see cref="TownGoals.Look"/>): nothing a look does moves a body.
+    /// Gathers the dead and the occupied towns for <see cref="TownGoals.Look"/>. No finder moves a body or changes a squad's occupation.
     /// </summary>
-    internal void BeginCorpseLook(World world) => _corpseView = CorpseCandidates.Gather(world);
+    internal void BeginLook(World world)
+    {
+        _occupied.Clear();
+        foreach (var squad in world.Squads.All)
+        {
+            if (AiSystem.OccupationOf(squad) is { } town) _occupied.Add(town);
+        }
+
+        _corpseView = CorpseCandidates.Gather(world);
+    }
 
     /// <summary>
-    /// Ends the pass of looks: the dead are gathered again for the next one.
+    /// Ends the pass of looks. A single look outside the pass reads the current state.
     /// </summary>
-    internal void EndCorpseLook() => _corpseView = null;
+    internal void EndLook() => _corpseView = null;
 
     /// <summary>
     /// 243's pick: its desire (<see cref="NpcFoodDesire"/>), the nearest store with food of the target or current town (<see cref="FoodStore"/>),
@@ -707,9 +721,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// null when it wants no food or finds no store.
     /// </summary>
     internal (string Id, Vector2 Spot, float Want, bool Room, bool Fighting)? FoodPick(World world, int slot, CharacterCold cold, Vector3 at,
-        CampaignTown foodTown)
+        CampaignTown town, CampaignTown foodTown)
     {
-        float want = NpcFoodDesire(world, slot, cold, at);
+        float want = NpcFoodDesire(world, slot, cold, at, town);
         if (want <= 0 || FoodStore(world, cold, at, foodTown) is not var (id, spot)) return null;
 
         bool fighting = world.SystemOf<AiSystem>()?.AlliesFighting(world, slot) == true;
@@ -759,18 +773,18 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// while it senses an enemy 0.2 inside the walls whatever its hunger, 0 outside them when the town has gates; else slot 25
     /// (<see cref="FeedSystem.EatDesire"/>).
     /// </summary>
-    float NpcFoodDesire(World world, int slot, CharacterCold c, Vector3 at)
+    float NpcFoodDesire(World world, int slot, CharacterCold c, Vector3 at, CampaignTown town)
     {
         if (c is not { Medical: { Dead: false } med } || c.Race is { } race && !FeedSystem.CanEat(world, race)) return 0;
         if (!med.HasStatsObject && (SquadAiRules.For(world, c) & SquadAi.Feed) == 0) return 0;
 
-        var town = AiSystem.TownAt(data, world, at);
         if (town.IsNone) return 0;
 
         int owner = town.Owner(world, data);
         if (owner != c.Faction && !world.Players.IsPlayed(owner) && !HumanOwnsPropertyIn(world, town.Site)) return 0;
 
-        if (AiSystem.Occupied(world, town) && SensesEnemy(world, slot, c))
+        bool occupied = _corpseView is null ? AiSystem.Occupied(world, town) : _occupied.Contains(town);
+        if (occupied && SensesEnemy(world, slot, c))
         {
             if (InsideWalls(world, town, at)) return 0.2f;
             if (HasGates(world, town)) return 0;
@@ -786,7 +800,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// Readies a server's look round of the town goals (<see cref="TownGoals.Look"/>, docs/simulation.md "Look rounds") on the tick thread, so the
     /// finders its workers call write nothing: the lift finders' census of the tick, the lock system, the shoo finder's senses and the status town's
-    /// placed nests (the cage list is gathered by <see cref="BeginCorpseLook"/>).
+    /// placed nests (the cage list is gathered by <see cref="BeginLook"/>).
     /// </summary>
     internal void PrepareRound(World world)
     {
@@ -2007,9 +2021,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
 
         var id = world.Characters.IdOf(slot);
-        // The town test first: a carrier's look asks every tick, of every cage in the world.
-        var candidate = world.Fixtures.CageCandidates(world, data, carrier, at);
-        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), candidate,
+
+        // A carrier's look asks every tick. Visit only cages in reach of its towns before checking reservations.
+        return world.Fixtures.FindCageAmong(world, carrier, at, FixtureRegistry.HomeOf(world, carrier), data,
             f => CageTaken(world, f.Id, id, carrier.SquadId) || Arrests?.CageReserved(world, f.Id, carrier.SquadId) == true);
     }
 

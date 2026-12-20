@@ -430,11 +430,12 @@ public sealed partial class CombatSystem
         int kept = KeptTurretOrder(world, Towns, g, gc);
         if (kept >= 0) return kept;
 
-        var found = TurretCandidates(world, at, range);
         var facing = new Vector3(StrictMathF.Sin(yaw), 0, StrictMathF.Cos(yaw));
         int generation = prev[g].Generation;
         var look = world.SystemOf<AggroSystem>();
-        var senses = new TurretSenses(look, look?.SensesOf(g), this);
+        var block = look?.SensesOf(g);
+        var senses = new TurretSenses(look, block, this);
+        var found = TurretCandidates(world, at, range, senses.Sensing, block);
         var shootAt = ShootAt.TargetOf(gc);
         int ordered = !shootAt.IsNone && table.TryResolveNext(shootAt, out int o) && prev[o].Alive ? o : -1;
         var choice = new TurretChoice(world, Towns, _read, position, g, gc, at, range, facing, generation, found, senses, this, ordered);
@@ -484,12 +485,13 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// The characters within 1.5 x <paramref name="range"/> of the gunner at <paramref name="at"/>, in slot order: in the turret step the list
-    /// shared by the step's queries over the same cells (<see cref="TurretCandidatePass"/>), else the thread's reused list.
+    /// Characters in the cells within 1.5 x <paramref name="range"/> of the gunner at <paramref name="at"/>, in slot order. The turret step
+    /// reads the gunner's senses where possible, else shares queries over the same cells. Outside the step each thread reuses its own list.
     /// </summary>
-    List<int> TurretCandidates(World world, Vector3 at, float range)
+    List<int> TurretCandidates(World world, Vector3 at, float range, bool sensing, SenseBlock? block)
     {
         float radius = range * 1.5f;
+        if (sensing && _turretCandidatePass.Sensed(world, at, radius, block) is { } sensed) return sensed;
         if (_turretCandidatePass.Of(world.Grid, at, radius) is { } shared) return shared;
 
         var found = s_turretCandidates ??= [];
@@ -670,7 +672,7 @@ public sealed partial class CombatSystem
             seen = 1;
             if (look is null) return true;
             if (block is null || !block.TryGet(new CharacterId(o, table.Previous[o].Generation), out var e)) return false;
-            if ((e.Tags & want) == 0 || (e.Tags & SenseTag.Imprisoned) != 0) return false;
+            if (!TurretCandidatePass.Matches(e.Tags, want)) return false;
 
             if (!e.Seen) seen = Unseen;
             return true;

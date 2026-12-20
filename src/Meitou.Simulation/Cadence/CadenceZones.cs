@@ -25,16 +25,33 @@ sealed class CadenceZones
     public int LongestStep { get; private set; } = 1;
 
     /// <summary>
+    /// Middle period of the current pass, including the dedicated host's pressure adjustment.
+    /// </summary>
+    int _middlePeriod;
+
+    /// <summary>
+    /// During recovery allow a character still waiting for its first normal turn to catch up from its last slower turn.
+    /// </summary>
+    (long Until, int Limit) _recovery;
+
+    /// <summary>
     /// Whether the cadence runs, and sets <see cref="LongestPeriod"/> and <see cref="LongestStep"/>. A single player's world needs a camera and a
-    /// <see cref="WorldSettings.FarTickPeriod"/> above 1; a server's world needs neither, only a tier slower than every tick.
+    /// <see cref="WorldSettings.FarTickPeriod"/> above 1. Servers also need fight marks for the slower background decision clock.
     /// </summary>
     public bool Active(World world)
     {
         if (world.Settings.Server is { } server)
         {
-            LongestPeriod = Math.Max(MidPeriod(server), FarPeriod(server));
-            LongestStep = Math.Min(FarPeriod(server) + MidPeriod(server) - 1, byte.MaxValue);
-            return LongestPeriod > 1;
+            int previous = LongestPeriod;
+            _middlePeriod = Period(Math.Min(server.MidTicks, server.FarTicks), world.ReduceBackgroundWork);
+            LongestPeriod = Period(server.FarTicks, world.ReduceBackgroundWork);
+
+            if (previous > LongestPeriod) _recovery = (world.Tick + previous, LongestStep);
+
+            LongestStep = Math.Min(LongestPeriod + _middlePeriod - 1, byte.MaxValue);
+            if (world.Tick < _recovery.Until) LongestStep = Math.Max(LongestStep, _recovery.Limit);
+
+            return LongestPeriod > 1 || world.ReduceBackgroundWork;
         }
 
         LongestPeriod = Math.Max(world.Settings.FarTickPeriod, 1);
@@ -43,14 +60,10 @@ sealed class CadenceZones
     }
 
     /// <summary>
-    /// The middle tier's period in ticks, within the byte a step's ticks are kept in.
+    /// Distant steps slow under pressure. A period of one disables skipping and stays one.
     /// </summary>
-    static int MidPeriod(ServerScaling server) => Math.Clamp(Math.Min(server.MidTicks, server.FarTicks), 1, byte.MaxValue);
-
-    /// <summary>
-    /// The far tier's period in ticks, within the byte a step's ticks are kept in.
-    /// </summary>
-    static int FarPeriod(ServerScaling server) => Math.Clamp(server.FarTicks, 1, byte.MaxValue);
+    static int Period(int ticks, bool busy) =>
+        ticks <= 1 ? 1 : Math.Min(Math.Min(ticks, byte.MaxValue) * (busy ? 2 : 1), byte.MaxValue);
 
     #endregion
 
@@ -93,18 +106,12 @@ sealed class CadenceZones
     ServerScaling? _server;
 
     /// <summary>
-    /// The far tier's period: that of everyone beyond a view or a led character in a single player's world.
-    /// </summary>
-    int _farPeriod;
-
-    /// <summary>
     /// Reads the tick's zones from the last tick's state: the led characters, the views (the camera, and a server's seats'), the loaded towns and
     /// the fights.
     /// </summary>
     public void Gather(World world)
     {
         _server = world.Settings.Server;
-        _farPeriod = _server is { } server ? FarPeriod(server) : LongestPeriod;
 
         GatherLedCharacters(world);
         GatherViews(world);
@@ -243,8 +250,8 @@ sealed class CadenceZones
     public int PeriodOf(CadenceTier tier) => tier switch
     {
         CadenceTier.Near => 1,
-        CadenceTier.Middle when _server is { } server => MidPeriod(server),
-        _ => _farPeriod,
+        CadenceTier.Middle when _server is not null => _middlePeriod,
+        _ => LongestPeriod,
     };
 
     /// <summary>
@@ -259,8 +266,13 @@ sealed class CadenceZones
         bool gigantic = cold?.Race is { Gigantic: true };
         if ((gigantic ? _giantViewReach : _viewReach).Covers(at) || world.SeatEyes.Sees(at, gigantic)) return true;
 
-        return _server is not null && _fightingStamp[slot] == _fightStamp;
+        return Fighting(slot);
     }
+
+    /// <summary>
+    /// A server combatant or target marked this tick, excluding slots created after the cadence pass.
+    /// </summary>
+    internal bool Fighting(int slot) => _server is not null && (uint)slot < (uint)_fightingStamp.Length && _fightingStamp[slot] == _fightStamp;
 
     /// <summary>
     /// Whether a character not near is middle tier: within <see cref="ServerScaling.MidRadius"/> of a led player character or inside a loaded town.

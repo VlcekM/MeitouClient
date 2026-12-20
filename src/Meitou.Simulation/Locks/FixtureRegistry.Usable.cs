@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Ai;
@@ -58,6 +59,12 @@ public sealed partial class FixtureRegistry
     public const float TownReach = 1.1f;
 
     /// <summary>
+    /// Cage membership by the two search discs, in registry order. Workers in the same arrest round can ask for a new area at once.
+    /// Only positions are indexed. Occupants, permissions, reservations and lost walks are checked for each request.
+    /// </summary>
+    readonly ConcurrentDictionary<TownArea, Fixture[]> _cagesByArea = new();
+
+    /// <summary>
     /// Which cages the finder of goals 112/281 considers for <paramref name="carrier"/> at <paramref name="at"/> (the gatherer <c>FUN_1408cbea0</c>
     /// with <c>FUN_140a00690</c>, <b>Verified</b>): those of <see cref="TownCandidates"/>' towns (a standing nest the carrier is in among them, so a
     /// Fog Prince in its nest eats only on that nest's poles, #2642). A cage in the carrier's ignore map (a lost walk's 20 s,
@@ -66,9 +73,23 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public Func<Fixture, bool> CageCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
-        var inReach = TownCandidates(world, data, carrier, at);
+        var area = GatherArea(world, data, carrier, at);
         long tick = world.Tick;
-        return f => inReach(f.Position) && !carrier.IsIgnored(new IgnoreKey(f.Id, default), tick);
+        return f => area.Contains(f.Position) && !carrier.IsUnreachable(f.Id, tick);
+    }
+
+    /// <summary>
+    /// Cages inside the town and home discs. Index the union on demand so overlapping discs contribute a cage only once, in its original
+    /// place among equal weights. No town means the finder visits every cage.
+    /// </summary>
+    IReadOnlyList<Fixture> CagesInReach(World world, PopulationData? data, CharacterCold carrier, Vector3 at)
+    {
+        if (data is null) return Cages;
+
+        var area = GatherArea(world, data, carrier, at);
+        if (area.Town is null) return Cages;
+
+        return _cagesByArea.GetOrAdd(area, static (a, cages) => [.. cages.Where(f => a.Contains(f.Position))], Cages);
     }
 
     /// <summary>
@@ -79,13 +100,21 @@ public sealed partial class FixtureRegistry
     /// so an outpost's storages count by where they stand. Every position when it has no town at all. The towns' fixtures are registered (a town no
     /// one has loaded has its cages all the same). Used by the cage finders and the material finder (<c>FUN_14059d000</c>, mask <c>0x4002436</c>).
     /// </summary>
-    public Func<Vector3, bool> TownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
+    public Func<Vector3, bool> TownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at) =>
+        GatherArea(world, data, carrier, at).Contains;
+
+    /// <summary>
+    /// Registers both towns before a finder takes their current reach or reads the cage index.
+    /// </summary>
+    TownArea GatherArea(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         _usableData ??= data;
         var (town, home) = CandidateTowns(world, data, carrier, at);
+
         if (town.Site >= 0) RegisterSite(world, data, town.Site);
         if (home.Site >= 0) RegisterSite(world, data, home.Site);
-        return InTowns(world, data, town, home);
+
+        return AreaOf(world, data, town, home);
     }
 
     /// <summary>
@@ -94,7 +123,7 @@ public sealed partial class FixtureRegistry
     public Func<Vector3, bool> RegisteredTownCandidates(World world, PopulationData data, CharacterCold carrier, Vector3 at)
     {
         var (town, home) = CandidateTowns(world, data, carrier, at);
-        return InTowns(world, data, town, home);
+        return AreaOf(world, data, town, home).Contains;
     }
 
     /// <summary>
@@ -124,20 +153,32 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The position test of <see cref="TownCandidates"/>: within <see cref="TownReach"/> x the radius of either town; every position without one.
+    /// The discs of <see cref="TownCandidates"/> at the time of the query. A changed radius or centre gives a different area.
     /// </summary>
-    static Func<Vector3, bool> InTowns(World world, PopulationData data, CampaignTown town, CampaignTown home)
-    {
-        if (town.IsNone) return static _ => true;
+    static TownArea AreaOf(World world, PopulationData data, CampaignTown town, CampaignTown home) =>
+        town.IsNone ? default : new(Reach(world, data, town), home.IsNone ? null : Reach(world, data, home));
 
-        var (centre, reach) = Reach(world, data, town);
-        var (homeCentre, homeReach) = home.IsNone ? default : Reach(world, data, home);
-        return position =>
+    /// <summary>
+    /// A gatherer's search area, shared by the cage index and the other position tests.
+    /// </summary>
+    readonly record struct TownArea((Vector2 Centre, float Radius)? Town, (Vector2 Centre, float Radius)? Home)
+    {
+        /// <summary>
+        /// Within <see cref="TownReach"/> times the radius of either town, or anywhere without a town.
+        /// </summary>
+        public bool Contains(Vector3 position)
         {
+            if (Town is not { } town) return true;
+
             var p = new Vector2(position.X, position.Z);
-            return Vector2.DistanceSquared(p, centre) <= reach * reach || !home.IsNone
-                    && Vector2.DistanceSquared(p, homeCentre) <= homeReach * homeReach;
-        };
+            return Inside(p, town) || Home is { } home && Inside(p, home);
+        }
+
+        /// <summary>
+        /// Whether a position lies in a search disc, including its rim.
+        /// </summary>
+        static bool Inside(Vector2 p, (Vector2 Centre, float Radius) disc) =>
+            Vector2.DistanceSquared(p, disc.Centre) <= disc.Radius * disc.Radius;
     }
 
     /// <summary>

@@ -99,6 +99,11 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerClockPolicy? _clockPolicy;
 
     /// <summary>
+    /// The dedicated server's load controller, absent in a hosted game and in local headless runs.
+    /// </summary>
+    ServerWorkload? _workload;
+
+    /// <summary>
     /// The run ends after this frame (the exit button, Esc, the script's end).
     /// </summary>
     bool _quit;
@@ -162,6 +167,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (_hub is null) return;
 
         _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? false);
+        if (!host.GameOptions.StopWithHost) _workload = new ServerWorkload();
         _rcon = Multiplayer.RconServer.Start(host.GameOptions);
         _site = Administration.AdminSite.Start(host, _hub.Hub);
         if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions, _clockPolicy);
@@ -321,7 +327,12 @@ sealed class HeadlessGameLoop(GameHost host)
         UpdateWorldFeeds();
         UpdateInterface();
         RefusePictures();
-        host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(work).TotalMilliseconds, 0);
+
+        var elapsed = Stopwatch.GetElapsedTime(work);
+        if (!host.Transitions.Covered && host.LocalWorld is { } world)
+            _workload?.Observe(world, host.Session.Simulation, dt, elapsed.TotalSeconds);
+
+        host.PlayBench.PlayBenchRendered(elapsed.TotalMilliseconds, 0);
         _frames++;
 
         if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter) return false;

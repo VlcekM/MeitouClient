@@ -393,8 +393,8 @@ sealed class TurretManning
         foreach (int i in table.Slots(ColdColumn.Player))
             if (table.Cold(i) is { IsPlayer: true } cold) FindGunner(world, table, i, cold);
 
-        int high = table.HighWater;
-        for (int i = 0; i < high; i++)
+        // Include former gunners until their gun and hand have both cleared, even after they lose their AI post.
+        foreach (int i in table.Slots(ColdColumn.Turret))
             if (table.Cold(i) is { IsPlayer: false } cold) FindGunner(world, table, i, cold);
     }
 

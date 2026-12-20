@@ -204,12 +204,22 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The production's job contributor (<see cref="IJobSource"/>) of the list's job types.
     /// </summary>
-    sealed class ListJobs(ProductionSystem owner) : IJobSource
+    sealed class ListJobs(ProductionSystem owner) : IEligibleJobSource
     {
         /// <summary>
         /// Whether list job <paramref name="k"/> can run (or runs already) for the character.
         /// </summary>
-        public DecisionCheck CanRun(World world, int slot, int k)
+        public DecisionCheck CanRun(World world, int slot, int k) => Check(world, slot, k, eligible: false);
+
+        /// <summary>
+        /// The chooser has checked the switch and repertoire for this job already.
+        /// </summary>
+        public DecisionCheck CanRunEligible(World world, int slot, int k) => Check(world, slot, k, eligible: true);
+
+        /// <summary>
+        /// Whether the job can run, including a fight that belongs to a follow job.
+        /// </summary>
+        DecisionCheck Check(World world, int slot, int k, bool eligible)
         {
             var table = world.Characters;
             var cold = table.Cold(slot)!;
@@ -236,8 +246,29 @@ public sealed partial class ProductionSystem
                 && CharacterFacts.ImmediateThreat(combat, world, slot))
                 return DecisionCheck.No("a melee threat within 40 (146 needs !158)");
 
+            if (!eligible && (!TaskStart.Eligible(world, cold, type) || !PermaJobs.SwitchLets(world, cold, type)))
+                return DecisionCheck.Blocked("blocked", default);
+
+            if (PermaJobs.Follows(type)) return FollowCheck(world, slot, cold, k, runs);
             if (!owner.Runnable(world, slot, cold, k, out var stuck)) return DecisionCheck.Blocked("blocked", stuck);
-            if (PermaJobs.Follows(type) && Defends(world, slot, cold, k) is { } foe)
+
+            return runs ? DecisionCheck.Runs : DecisionCheck.Run;
+        }
+
+        /// <summary>
+        /// A follow job resolves its charge once for both the follow and its defence.
+        /// </summary>
+        static DecisionCheck FollowCheck(World world, int slot, CharacterCold cold, int k, bool runs)
+        {
+            if (FollowedBy(world, slot, cold, k) is not { } charge)
+            {
+                // A character only down is followed again once up, and a loaded one not found yet may still be: only one that left the world is gone.
+                var target = cold.Jobs[k].Character;
+                bool gone = !target.IsNone && !world.Characters.TryResolveNext(target, out _);
+                return DecisionCheck.Blocked("blocked", gone ? Stuck(JobStuckKind.NoOneToFollow) : default);
+            }
+
+            if (Defends(world, slot, cold.Jobs[k].Type, charge) is { } foe)
                 return foe.IsNone ? DecisionCheck.No("its plan's 13 has no attacker it can fight") : DecisionCheck.Run;
 
             return runs ? DecisionCheck.Runs : DecisionCheck.Run;
@@ -247,11 +278,8 @@ public sealed partial class ProductionSystem
         /// A follow job whose row's plan starts with 13 (<see cref="FollowDefence"/>: its character threatened within 40, for 45 also itself): the
         /// attacker it fights, <see cref="CharacterId.None"/> when the plan fails; null when the row plans no fight.
         /// </summary>
-        static CharacterId? Defends(World world, int slot, CharacterCold cold, int k)
+        static CharacterId? Defends(World world, int slot, TaskType type, CharacterId charge)
         {
-            if (FollowedBy(world, slot, cold, k) is not { } charge) return null;
-
-            var type = cold.Jobs[k].Type;
             if (!FollowDefence.Wanted(world, slot, type, charge)) return null;
 
             return FollowDefence.Foe(world, slot, type, charge);
@@ -270,7 +298,8 @@ public sealed partial class ProductionSystem
                 return;
 
             var type = cold.Jobs[k].Type;
-            if (!PermaJobs.Follows(type) || Defends(world, slot, cold, k) is not { IsNone: false } foe)
+            if (!PermaJobs.Follows(type) || FollowedBy(world, slot, cold, k) is not { } charge
+                || Defends(world, slot, type, charge) is not { IsNone: false } foe)
             {
                 owner.StartJob(world, slot, k);
                 return;
@@ -903,28 +932,7 @@ public sealed partial class ProductionSystem
     public const float JobRangeSq = 4.246733e7f;
 
     /// <summary>
-    /// Finds the characters that operate a machine (<see cref="OperatorsOfLook"/>) on the workers: the count walks every character's record, 250 us
-    /// at 12,000 characters.
-    /// </summary>
-    readonly SlotFinder _operating = new();
-
-    /// <summary>
-    /// <see cref="OperatorsOf"/> for the job list's check (<see cref="Blocked"/>, asked in the serial decision look and starts only: the workers
-    /// count, so it must not be asked from a parallel phase): the same count, the test read-only on each character.
-    /// </summary>
-    int OperatorsOfLook(World world, string site)
-    {
-        var dummy = DummyAt(world, site);
-        var m = world.Machines.Find(site);
-
-        return _operating.Find(world, Operating).Count;
-
-        bool Operating(CharacterTable table, int i) =>
-            table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy, m);
-    }
-
-    /// <summary>
-    /// A job of the list that may run now: Meitou runs its type, the jobs switch is on (or the type ignores it), the character is not getting up, its
+    /// An eligible production job that may run now: Meitou runs its type, the character is not getting up, its
     /// target is within <see cref="JobRangeSq"/>, and it is not blocked. When it may not, <paramref name="stuck"/> is the cause the job queue shows
     /// (<see cref="JobStuckKind.None"/>: none).
     /// </summary>
@@ -932,19 +940,7 @@ public sealed partial class ProductionSystem
     {
         stuck = default;
         var job = cold.Jobs[k];
-        if (!TaskStart.Eligible(world, cold, job.Type)) return false;
-        if (PermaJobs.Follows(job.Type))
-        {
-            if (!PermaJobs.SwitchLets(world, cold, job.Type)) return false;
-            if (FollowedBy(world, slot, cold, k) is not null) return true;
-
-            // A character only down is followed again once up, and a loaded one not found yet may still be: only one that left the world is gone.
-            var target = cold.Jobs[k].Character;
-            if (!target.IsNone && !world.Characters.TryResolveNext(target, out _)) stuck = Stuck(JobStuckKind.NoOneToFollow);
-            return false;
-        }
-
-        if (!PermaJobs.Runs(job.Type) || !PermaJobs.SwitchLets(world, cold, job.Type)) return false;
+        if (!PermaJobs.Runs(job.Type)) return false;
 
         // The walk to a job needs state 27, false while the character gets up (FUN_1405a3370).
         if (CharacterFacts.GettingUp(cold, world.Tick)) return false;
@@ -975,12 +971,6 @@ public sealed partial class ProductionSystem
             }
         }
 
-        if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq)
-        {
-            stuck = Stuck(JobStuckKind.TooFar);
-            return false;
-        }
-
         if (Blocked(world, slot, cold, job, at) is not { } cause) return true;
 
         stuck = cause;
@@ -1009,8 +999,7 @@ public sealed partial class ProductionSystem
         var target = job.Character;
         if (target.IsNone && !job.Saved.IsNull)
         {
-            for (int s = 0; s < table.HighWater && target.IsNone; s++)
-                if (table.Next[s].Alive && table.Cold(s)?.Save?.Source.Handle == job.Saved) target = table.IdOf(s);
+            target = Saving.OrderSave.FindCharacter(table, job.Saved);
             if (!target.IsNone) cold.Jobs[k] = job with { Character = target };
         }
 
@@ -1027,6 +1016,7 @@ public sealed partial class ProductionSystem
     {
         // A site not found may only lie in a town not loaded, so it has no cause to show.
         if (job.Site is not { } id || Site(world, id) is not { } site) return Nothing;
+        if (Vector3.DistanceSquared(at, site.Position) >= JobRangeSq) return Stuck(JobStuckKind.TooFar);
         if (!site.Complete) return Stuck(JobStuckKind.Unbuilt);
         if (Ensure(world, site) is not { } m) return Nothing;
 
@@ -1083,7 +1073,7 @@ public sealed partial class ProductionSystem
     /// or a registered shared furniture rule leaves no allowed node for <paramref name="slot"/>.
     /// </summary>
     bool Staffed(World world, int slot, BuildSite site, string id, Machine m, CharacterCold cold) =>
-        OperatorsOfLook(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= m.Data.MaxOperators || !HasFurnitureSpot(world, slot, site, m);
+        OperatorsOf(world, id) - (OperatesAt(cold, id, m) ? 1 : 0) >= m.Data.MaxOperators || !HasFurnitureSpot(world, slot, site, m);
 
     /// <summary>
     /// Item function 17 (severed limbs): the only item <c>FurnaceBuilding::canHaveSomeOfThese</c> (<c>FUN_14029cbc0</c>) accepts for hauling.
@@ -1108,33 +1098,42 @@ public sealed partial class ProductionSystem
     /// feeds) or a machine worked by hand that its hauler fills (<see cref="FilledByHauler"/>): its inputs (<see cref="AutoWork"/>). On a storage
     /// (or item furnace for severed limbs): the character at <paramref name="at"/> carries nothing it takes, fetches no loose item for it
     /// (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and no machine within <see cref="InFinderRange"/>
-    /// has an output it takes; stuck when an item it carries for the storage finds no room there (<see cref="Overflow"/>), else it has nothing to
+    /// has an output it takes; stuck when an item it carries for the storage finds no room there (<see cref="CarriesFor"/>), else it has nothing to
     /// do.
     /// </summary>
     JobStuck? HaulBlocked(World world, int slot, CharacterCold cold, string id, BuildSite site, Machine m, Vector3 at, HaulReach? reach = null)
     {
         if (m.Data.IsHauledAutomatic || FilledByHauler(m)) return AutoWork(world, site, m, cold, reach) ? null : Nothing;
         if (!CanHaulTo(m) || m.Closed || cold.Inventory is not { } inv) return Nothing;
-        if (inv.Searched(carriedBags: false).Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
+        if (CarriesFor(world, slot, m, inv, out var full)) return null;
         if (FetchesLoose(world, cold, id)) return null;
         if (LooseFor(world, cold, at, m) is not null || (!m.Data.IsFurnace && HaulSource(world, cold, site, m, inv, reach) is not null)) return null;
 
-        return Overflow(world, slot, m, inv) is { } full ? Stuck(JobStuckKind.StorageFull, ShownItemName(full.Record)) : Nothing;
+        return full is null ? Nothing : Stuck(JobStuckKind.StorageFull, ShownItemName(full.Record));
     }
 
     /// <summary>
-    /// A carried item a "Hauling to" job would take to <paramref name="store"/> (<see cref="Takes"/>) but for the room its storage lacks.
+    /// Whether a carried item can go to <paramref name="store"/>. Keep the first item blocked by space on the same walk, for the case where
+    /// there is nothing to fetch either.
     /// </summary>
-    static ItemInstance? Overflow(World world, int slot, Machine store, Inventory inv)
+    static bool CarriesFor(World world, int slot, Machine store, Inventory inv, out ItemInstance? full)
     {
-        if (store.Storage is not { } grid) return null;
+        full = null;
+        if (store.Storage is not { } grid) return false;
 
         foreach (var item in inv.Searched(carriedBags: false))
         {
-            if (Accepted(store, item) && !Fits(grid, item) && HaulWants(world, store, item) && !ForBuilding(world, slot, item)) return item;
+            if (!Accepted(store, item)) continue;
+
+            bool fits = Fits(grid, item);
+            if (!fits && full is not null) continue;
+            if (!HaulWants(world, store, item) || ForBuilding(world, slot, item)) continue;
+            if (fits) return true;
+
+            full = item;
         }
 
-        return null;
+        return false;
     }
 
     /// <summary>
@@ -1369,6 +1368,7 @@ public sealed partial class ProductionSystem
 
         foreach (string record in store.Data.StorageLimit)
         {
+            if (!world.GroundItems.Holds(record)) continue;
             if (_items.Create(record, 1) is not { } one || !store.Data.Accepts(record, one.Type) || !Fits(grid, one) || !Fits(inv, one)) continue;
             if (LooseSource.Nearest(world, _towns, cold, at, record, ownOnly: true) is { } loose) return loose;
         }
@@ -1474,11 +1474,10 @@ public sealed partial class ProductionSystem
         string? best = null;
         float bestGap = float.MaxValue;
         var reach = world.Players.StoreReachOf(world, by, overrideReach);
-        foreach (var s in world.Machines.All)
+        foreach (var s in world.Machines.Suppliers)
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
-            if (s.Data.IsStorage || !holds || Site(world, s) is not { Complete: true } site || !world.Players.MayPick(by, site, reach))
-                continue;
+            if (!holds || Site(world, s) is not { Complete: true } site || !world.Players.MayPick(by, site, reach)) continue;
 
             float gap = Gap(site.Position, storage.Position);
             if (gap > bestGap || (gap == bestGap && string.CompareOrdinal(s.Site, best) > 0)) continue;

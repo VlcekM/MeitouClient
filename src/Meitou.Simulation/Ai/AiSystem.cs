@@ -374,7 +374,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (mind.PlayerSide && row is not { Due: true }) continue;   // its chooser runs with its look only
 
             bool asked = mind.Replan || cold.OrderWins || row is { Due: true };
-            if ((world.Tick + i) % every >= world.StepTicks(i) && mind.Version == board.Version && !asked) continue;
+            if (!asked && mind.Version == board.Version && !world.ThinkTurn(i, every)) continue;
 
             // The original's update skips the AI while the character is carried or down (FUN_1405d00b0), so its replan request waits for the first
             // update after it.

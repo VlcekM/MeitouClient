@@ -1165,6 +1165,11 @@ public enum BedRescueNote : byte
 public sealed class AiMind
 {
     /// <summary>
+    /// Notifies the character table when this mind gains or loses a possible operator or gunner post.
+    /// </summary>
+    internal event Action<ColdColumn>? PostChanged;
+
+    /// <summary>
     /// The squad it thinks for (fixed for the mind's life: a character does not change squads), held so the think needs no lookup. Not hashed (the
     /// squad is).
     /// </summary>
@@ -1200,7 +1205,16 @@ public sealed class AiMind
     /// <summary>
     /// The behaviour the engine acts the goal out with (<see cref="TaskBehaviours.Of"/>).
     /// </summary>
-    public AiBehaviour Behaviour { get; set; }
+    public AiBehaviour Behaviour
+    {
+        get;
+        set
+        {
+            bool changed = (field == AiBehaviour.Turret) != (value == AiBehaviour.Turret);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Turret);
+        }
+    }
 
     /// <summary>
     /// The <see cref="Blackboard.Version"/> the goal was chosen under.
@@ -1469,7 +1483,16 @@ public sealed class AiMind
     /// The workstation or training dummy of its home it pretend-operates (row 221 from 3 or 275); set by the think, applied by
     /// <see cref="Production.ProductionSystem"/> (derived, not hashed).
     /// </summary>
-    public HomeSpot? PretendAt { get; set; }
+    public HomeSpot? PretendAt
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Operator);
+        }
+    }
 
     /// <summary>
     /// The town building it fills (Task_FillMachine, row 93, at the building) with the inputs it carries this tick; set by the think, applied by
@@ -1506,7 +1529,16 @@ public sealed class AiMind
     /// The workplace it holds an operator slot of while on 189 / 190 (<see cref="AiSystem"/>'s serial step claims it on the package cadence); null on
     /// another goal or when no workplace had a free slot. Not saved: a load claims again (derived, not hashed).
     /// </summary>
-    public TownBuilding? WorkPost { get; set; }
+    public TownBuilding? WorkPost
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Operator);
+        }
+    }
 
     /// <summary>
     /// The town the worker goals (189, 190) find their workplaces in: the character's own status town, as their finders read it
@@ -1736,7 +1768,16 @@ public sealed class AiMind
     /// The turret Self preservation's 146 mans, as the serial claim granted it (no squad mate holds it); cleared when the plan leaves it. Hashed
     /// while set; not saved (a plan is not).
     /// </summary>
-    public GuardTurret? Guard { get; set; }
+    public GuardTurret? Guard
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Turret);
+        }
+    }
 
     /// <summary>
     /// Where goal 148 stood at the last rescue beat (a debugging aid for the action log; written by the rescue goals' serial look,

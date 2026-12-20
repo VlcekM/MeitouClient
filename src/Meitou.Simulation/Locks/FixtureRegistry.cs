@@ -1008,7 +1008,7 @@ public sealed partial class FixtureRegistry
             _publishedDoorsKey = 0;
         }
         else if (f.Kind == FixtureKind.Bed) _bedSpots = null;
-        else if (f.Kind == FixtureKind.Cage) _publishedCages = null;
+        else if (f.Kind == FixtureKind.Cage) DropCageSpots();
         else if (f.Kind == FixtureKind.Training) _dummySpots = null;
     }
 
@@ -1451,8 +1451,17 @@ public sealed partial class FixtureRegistry
         _doorList = null;
         _gateList = null;
         _rackList = null;
-        _publishedCages = null;
+        DropCageSpots();
         _dummySpots = null;
+    }
+
+    /// <summary>
+    /// A moved, added or removed cage changes the published positions and the search areas it belongs to.
+    /// </summary>
+    void DropCageSpots()
+    {
+        _publishedCages = null;
+        if (!_cagesByArea.IsEmpty) _cagesByArea.Clear();
     }
 
     /// <summary>
@@ -2185,21 +2194,19 @@ public sealed partial class FixtureRegistry
         FindCageAmong(world, carrier, at, home, null, skip, occupied);
 
     /// <summary>
-    /// <see cref="FindCage"/> over the cages <paramref name="among"/> passes (null: every cage): a cheap read that leaves most cages out, such as
-    /// the carrier's town candidates (<see cref="CageCandidates"/>), asked before a cage's weight, occupants and doors are. The pick is
-    /// <see cref="FindCage"/>'s with <paramref name="among"/>'s failures added to <paramref name="skip"/>, as every test only reads.
+    /// <see cref="FindCage"/> over the carrier's <see cref="CageCandidates"/> when <paramref name="towns"/> is given, else over every cage.
     /// </summary>
-    internal Fixture? FindCageAmong(World world, CharacterCold carrier, Vector3 at, string? home, Func<Fixture, bool>? among,
-            Func<Fixture, bool>? skip, bool occupied = false)
+    internal Fixture? FindCageAmong(World world, CharacterCold carrier, Vector3 at, string? home, PopulationData? towns,
+        Func<Fixture, bool>? skip = null, bool occupied = false)
     {
         Fixture? best = null;
         float bestWeight = 0;
         int faction = carrier.Faction;
         bool police = false, policeKnown = false;
         var here = new Vector2(at.X, at.Z);
-        foreach (var f in Cages)
+        foreach (var f in CagesInReach(world, towns, carrier, at))
         {
-            if (among?.Invoke(f) == false) continue;
+            if (towns is not null && carrier.IsUnreachable(f.Id, world.Tick)) continue;
 
             bool own = faction >= 0 && f.Owner == faction;
             float w = CageWeight(here, f, own, home);
@@ -2225,18 +2232,17 @@ public sealed partial class FixtureRegistry
     /// Whether <see cref="FindCage"/> (a free cage, <paramref name="skip"/> as there) finds a cage: the first one that passes its tests answers, as the
     /// finder's best has a weight above 0 whatever it is.
     /// </summary>
-    public bool AnyCage(World world, CharacterCold carrier, Func<Fixture, bool>? skip = null) => AnyCageAmong(world, carrier, null, skip);
+    public bool AnyCage(World world, CharacterCold carrier, Func<Fixture, bool>? skip = null) => AnyCageAmong(world, carrier, default, null, skip);
 
     /// <summary>
-    /// <see cref="AnyCage"/> over the cages <paramref name="among"/> passes (null: every cage): a cheap read that leaves most cages out, such as
-    /// the carrier's town candidates (<see cref="CageCandidates"/>), asked before a cage's occupants and doors are. The answer is
-    /// <see cref="AnyCage"/>'s with <paramref name="among"/>'s failures added to <paramref name="skip"/>, as every test only reads.
+    /// <see cref="AnyCage"/> over the carrier's <see cref="CageCandidates"/> when <paramref name="towns"/> is given, else over every cage.
     /// </summary>
-    internal bool AnyCageAmong(World world, CharacterCold carrier, Func<Fixture, bool>? among, Func<Fixture, bool>? skip)
+    internal bool AnyCageAmong(World world, CharacterCold carrier, Vector3 at, PopulationData? towns, Func<Fixture, bool>? skip)
     {
-        foreach (var f in Cages)
+        foreach (var f in CagesInReach(world, towns, carrier, at))
         {
-            if (among?.Invoke(f) != false && Admits(world, carrier, f, occupied: false, skip)) return true;
+            if (towns is not null && carrier.IsUnreachable(f.Id, world.Tick)) continue;
+            if (Admits(world, carrier, f, occupied: false, skip)) return true;
         }
 
         return false;

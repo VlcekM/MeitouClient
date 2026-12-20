@@ -160,19 +160,26 @@ public sealed partial class CaptiveSystem
         : 0.6f;
 
     /// <summary>
-    /// <c>AI::findAllyAnimalWithFoodInMouth</c> (<c>FUN_14099ad40</c>): the first allied animal within sight, awake, with something in its mouth
-    /// (slot order). -1: none.
+    /// Whether the animal in this slot may be chased for what it carries in its mouth.
     /// </summary>
-    internal int MouthfulAlly(World world, int slot, CharacterCold cold)
+    internal static bool HasMouthful(CharacterTable table, int s) =>
+        table.Next[s].Alive && table.Cold(s) is { Mouth: not null, Medical.Incapacitated: false, Fighter.IsAnimal: true };
+
+    /// <summary>
+    /// <c>AI::findAllyAnimalWithFoodInMouth</c> (<c>FUN_14099ad40</c>): the first allied animal within sight, awake, with something in its mouth
+    /// (slot order). -1: none. <paramref name="mouthfuls"/> holds the slots passing <see cref="HasMouthful"/> during a sweep.
+    /// </summary>
+    internal int MouthfulAlly(World world, int slot, CharacterCold cold, IReadOnlyList<int>? mouthfuls)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight);
-        for (int s = 0; s < table.HighWater; s++)
+        int count = mouthfuls?.Count ?? table.HighWater;
+        for (int k = 0; k < count; k++)
         {
-            if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Mouth: not null, Medical.Incapacitated: false } c
-                    || c.Fighter is not { IsAnimal: true } || !Allied(cold.Faction, c.Faction))
-                continue;
+            int s = mouthfuls?[k] ?? k;
+            if (s == slot || mouthfuls is null && !HasMouthful(table, s)) continue;
+            if (!Allied(cold.Faction, table.Cold(s)!.Faction)) continue;
 
             if (Vector3.DistanceSquared(at, table.Next[s].Position) <= range * range) return s;
         }

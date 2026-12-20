@@ -250,34 +250,67 @@ internal sealed class FactionViewCache(World world)
     sealed class Row
     {
         /// <summary>
-        /// The relations' change count the row was made at.
+        /// The relation table the row was made from.
         /// </summary>
-        public long Changes = -1;
+        FactionRelations? _relations;
 
         /// <summary>
-        /// The factions the row covers.
+        /// The source row's version. It can change even when the published values stay the same.
         /// </summary>
-        public int Total = -1;
+        long _version;
 
         /// <summary>
         /// The standings, by faction index.
         /// </summary>
-        public IReadOnlyList<FactionStanding> Standings = [];
+        public FactionStanding[] Standings { get; private set; } = [];
 
         /// <summary>
         /// How often the standings changed.
         /// </summary>
-        public long Revision;
-
-        /// <summary>
-        /// The relations' change count and size <see cref="Hostile"/> was made at.
-        /// </summary>
-        public (long Changes, int Total) HostileAt = (-1, -1);
+        public long Revision { get; private set; }
 
         /// <summary>
         /// Whether the faction's relation to each faction of the table is hostile (<see cref="FactionRelations.IsHostile"/>).
         /// </summary>
-        public IReadOnlyList<bool> Hostile = [];
+        public bool[] Hostile { get; private set; } = [];
+
+        /// <summary>
+        /// Refreshes both views in the same pass. Each array stays shared with earlier snapshots until its own first difference.
+        /// </summary>
+        public void Refresh(int from, FactionRelations relations)
+        {
+            long version = relations.StandingVersion(from);
+            int count = relations.Total;
+            if (ReferenceEquals(_relations, relations) && _version == version && Standings.Length == count) return;
+
+            var standings = Standings.Length == count ? Standings : new FactionStanding[count];
+            var hostile = Hostile.Length == count ? Hostile : new bool[count];
+            for (int to = 0; to < count; to++)
+            {
+                var standing = new FactionStanding(relations.Get(from, to), relations.IsAlly(from, to), relations.IsHostile(from, to));
+                Update(ref standings, Standings, to, standing);
+                Update(ref hostile, Hostile, to, standing.Hostile);
+            }
+
+            if (!ReferenceEquals(Standings, standings)) Revision++;
+
+            Standings = standings;
+            Hostile = hostile;
+            _relations = relations;
+            _version = version;
+        }
+
+        /// <summary>
+        /// Copies the previously published array only if this is the first change in it.
+        /// </summary>
+        static void Update<T>(ref T[] values, T[] previous, int index, T value) where T : struct, IEquatable<T>
+        {
+            if (values[index].Equals(value)) return;
+
+            if (ReferenceEquals(values, previous)) values = (T[])previous.Clone();
+
+            values[index] = value;
+        }
     }
 
     /// <summary>
@@ -293,66 +326,28 @@ internal sealed class FactionViewCache(World world)
     {
         if (relations is null || !relations.Knows(faction.Index)) return ([], 0);
 
-        if (!_rows.TryGetValue(faction.Index, out var row)) _rows[faction.Index] = row = new Row();
-        if (row.Changes == relations.Changes && row.Total == relations.Total) return (row.Standings, row.Revision);
+        var row = RowOf(faction.Index, relations);
 
-        (row.Changes, row.Total) = (relations.Changes, relations.Total);
-        if (SameRow(row.Standings, faction.Index, relations)) return (row.Standings, row.Revision);
-
-        var fresh = StandingsRow(faction.Index, relations);
-        row.Standings = fresh;
-        return (fresh, ++row.Revision);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="kept"/> is <paramref name="from"/>'s standing to each faction of the table now (<see cref="StandingsRow"/>'s values),
-    /// compared one by one without making the row: the relations change often without changing a human faction's row.
-    /// </summary>
-    static bool SameRow(IReadOnlyList<FactionStanding> kept, int from, FactionRelations relations)
-    {
-        if (kept.Count != relations.Total) return false;
-
-        for (int to = 0; to < kept.Count; to++)
-        {
-            if (!EqualityComparer<FactionStanding>.Default.Equals(kept[to], StandingOf(from, to, relations))) return false;
-        }
-
-        return true;
+        return (row.Standings, row.Revision);
     }
 
     /// <summary>
     /// Whether <paramref name="faction"/>'s relation to each faction of the table is hostile, the row last made while the relations did not change
     /// since (a replication part asks every send; the row is as long as the table).
     /// </summary>
-    public IReadOnlyList<bool> HostileRowOf(PlayerFaction faction, FactionRelations relations)
-    {
-        if (!_rows.TryGetValue(faction.Index, out var row)) _rows[faction.Index] = row = new Row();
-        if (row.HostileAt == (relations.Changes, relations.Total)) return row.Hostile;
-
-        row.HostileAt = (relations.Changes, relations.Total);
-        return row.Hostile = [.. Enumerable.Range(0, relations.Total).Select(f => relations.IsHostile(faction.Index, f))];
-    }
+    public IReadOnlyList<bool> HostileRowOf(PlayerFaction faction, FactionRelations relations) => RowOf(faction.Index, relations).Hostile;
 
     /// <summary>
-    /// <paramref name="from"/>'s standing to each faction of the table.
+    /// The two views of <paramref name="from"/>'s standing towards each faction, shared by the world snapshot and replication.
     /// </summary>
-    static FactionStanding[] StandingsRow(int from, FactionRelations relations)
+    Row RowOf(int from, FactionRelations relations)
     {
-        var row = new FactionStanding[relations.Total];
+        if (!_rows.TryGetValue(from, out var row)) _rows[from] = row = new Row();
 
-        for (int to = 0; to < row.Length; to++)
-        {
-            row[to] = StandingOf(from, to, relations);
-        }
+        row.Refresh(from, relations);
 
         return row;
     }
-
-    /// <summary>
-    /// <paramref name="from"/>'s standing to <paramref name="to"/>.
-    /// </summary>
-    static FactionStanding StandingOf(int from, int to, FactionRelations relations) =>
-        new(relations.Get(from, to), relations.IsAlly(from, to), relations.IsHostile(from, to));
 
     #endregion
 

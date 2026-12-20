@@ -162,6 +162,18 @@ public interface IJobSource
 }
 
 /// <summary>
+/// A contributor that can reuse the chooser's switch and repertoire checks. A trip checked outside the list walk still uses
+/// <see cref="IJobSource.CanRun"/> and checks both itself.
+/// </summary>
+internal interface IEligibleJobSource : IJobSource
+{
+    /// <summary>
+    /// Checks job <paramref name="k"/> immediately after the chooser admitted its type.
+    /// </summary>
+    DecisionCheck CanRunEligible(World world, int slot, int k);
+}
+
+/// <summary>
 /// An engine job contributor whose finders a server's decision look runs as a look round (docs/simulation.md "Look rounds"): before the look, on the
 /// state at its start, for the characters whose turn it is; the contributor's <see cref="IJobSource.CanRun"/> then reads the answers in the look.
 /// </summary>
@@ -561,7 +573,7 @@ public sealed class DecisionSystem
     /// <summary>
     /// A server's look rounds (docs/simulation.md "Look rounds"; never a single player's): every job contributor that runs its finders as one
     /// (<see cref="ILookRoundSource"/>) does so for the characters a source concerns at the look's start whose think's turn falls on this tick
-    /// (<see cref="TurnTick"/>). One asked outside its turn, or concerned only once a lower slot's look ran, has its finders run in the look.
+    /// (<see cref="World.ThinkTurn"/>). One asked outside its turn, or concerned only once a lower slot's look ran, has its finders run in the look.
     /// </summary>
     void BeginRounds(World world, int every)
     {
@@ -576,7 +588,7 @@ public sealed class DecisionSystem
         _roundSlots.Clear();
         for (int i = 0; i < world.Characters.HighWater; i++)
         {
-            if (Stepping(world, i) is { } cold && Concerns(cold) && TurnTick(world, i, every)) _roundSlots.Add(i);
+            if (Stepping(world, i) is { } cold && Concerns(cold) && world.ThinkTurn(i, every)) _roundSlots.Add(i);
         }
 
         foreach (var round in _roundSources) round.BeginLook(world, _roundSlots);
@@ -607,12 +619,7 @@ public sealed class DecisionSystem
     /// Whether the character's think's turn runs the chooser this tick (the AI's period anchored at tick + slot, as the think's; engine:
     /// <see cref="TurnAsks"/>).
     /// </summary>
-    static bool Turn(World world, int slot, CharacterCold cold, int every) => TurnTick(world, slot, every) && TurnAsks(world, slot, cold);
-
-    /// <summary>
-    /// Whether the character's think's turn falls on this tick (the AI's period anchored at tick + slot, as the think's).
-    /// </summary>
-    static bool TurnTick(World world, int slot, int every) => (world.Tick + slot) % every < world.StepTicks(slot);
+    static bool Turn(World world, int slot, CharacterCold cold, int every) => world.ThinkTurn(slot, every) && TurnAsks(world, slot, cold);
 
     /// <summary>
     /// Whether the chooser is asked for the character outside its think's turn, as the original's update replans: its replan bit or its mind's, an
@@ -1229,7 +1236,9 @@ public sealed class DecisionSystem
             var last = DecisionCheck.No("cannot run");
             if (primary is not null)
             {
-                var check = primary.CanRun(world, slot, k);
+                var check = primary is IEligibleJobSource eligible
+                    ? eligible.CanRunEligible(world, slot, k)
+                    : primary.CanRun(world, slot, k);
                 if (check.Can)
                 {
                     if (!urgent || primaryUrgent)

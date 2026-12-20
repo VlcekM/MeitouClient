@@ -938,7 +938,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var dummy = DummyAt(world, site);
         var m = world.Machines.Find(site);
         int n = 0;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
             if (table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy, m)) n++;
         }
@@ -991,7 +991,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var table = world.Characters;
         var m = world.Machines.Find(site);
         int n = 0;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
             if (table.Next[i].Alive && table.Cold(i) is { } cold && OnOperateTask(in table.Next[i], cold, site, m)) n++;
         return n;
     }

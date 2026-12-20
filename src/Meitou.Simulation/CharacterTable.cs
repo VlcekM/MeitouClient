@@ -143,6 +143,8 @@ public sealed class CharacterCold
     /// </summary>
     internal void Bind(ColdColumns columns, int slot)
     {
+        if (_columns is null && _ai is not null) _ai.PostChanged += Mark;
+
         _columns = columns;
         _slot = slot;
         columns.Write(slot, this);
@@ -153,7 +155,10 @@ public sealed class CharacterCold
     /// </summary>
     internal void Unbind(ColdColumns columns)
     {
-        if (ReferenceEquals(_columns, columns)) _columns = null;
+        if (!ReferenceEquals(_columns, columns)) return;
+
+        if (_ai is not null) _ai.PostChanged -= Mark;
+        _columns = null;
     }
 
     /// <summary>
@@ -904,14 +909,32 @@ public sealed class CharacterCold
     /// The key of the turret the character mans this tick (set by the combat system's serial step, docs/simulation.md "Combat", turrets; null: none).
     /// Derived every tick; not saved, not hashed.
     /// </summary>
-    public string? Gunning { get; set; }
+    public string? Gunning
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.Turret);
+        }
+    }
 
     /// <summary>
     /// Meitou (docs/modding.md "Shots"): the key of a gun a mod has the character work (null: none; the mod's own name for it, which no
     /// turret of the game has): while it is set and the character mans no turret, <see cref="Gunning"/> is this key, so the character counts
     /// as a gunner wherever that is asked, with no turret of the game behind it. The mod sets and clears it; not saved, not hashed.
     /// </summary>
-    public string? ModGun { get; set; }
+    public string? ModGun
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.Turret);
+        }
+    }
 
     /// <summary>
     /// The key of the turret the character last manned: the original's turret hand (Character <c>+0x258</c>), written by the operator slot 150
@@ -919,7 +942,16 @@ public sealed class CharacterCold
     /// <c>FUN_1405ccd90</c>, <b>Verified</b>), so a gunner whose manning ended keeps it until it walks off. Its sight ray starts in front of it
     /// (<see cref="Perception.SightRay"/>). Not saved (null after a load), not hashed.
     /// </summary>
-    public string? TurretHand { get; set; }
+    public string? TurretHand
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.Turret);
+        }
+    }
 
     /// <summary>
     /// A fighter running at its target out of the combat stance (set by the <see cref="PursuitSystem"/>, docs/game/combat.md "Combat stance").
@@ -1219,7 +1251,16 @@ public sealed class CharacterCold
     /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
     /// </summary>
-    public Carriers.CarriedTurret? CarriedTurret { get; set; }
+    public Carriers.CarriedTurret? CarriedTurret
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.Turret);
+        }
+    }
 
     /// <summary>
     /// The mods' own state of this character by its type (null: none kept): <see cref="Mod{T}"/>.
@@ -1531,9 +1572,21 @@ public sealed class CharacterCold
         get => _ai;
         set
         {
-            if (_ai is { } old && !ReferenceEquals(old, value)) EndStandingWork(old);
+            if (ReferenceEquals(_ai, value)) return;
+
+            if (_ai is { } old)
+            {
+                if (_columns is not null) old.PostChanged -= Mark;
+                EndStandingWork(old);
+            }
+
             _ai = value;
+            if (_columns is null) return;
+
+            if (_ai is not null) _ai.PostChanged += Mark;
             Mark(ColdColumn.Mind);
+            Mark(ColdColumn.Turret);
+            Mark(ColdColumn.Operator);
         }
     }
 
@@ -2054,9 +2107,17 @@ public sealed class CharacterCold
 
     /// <summary>
     /// The limb an animal holds in its mouth (<see cref="Items.FeedSystem.HoldInMouth"/>; null: none), eaten later by <see cref="Items.FeedSystem"/>.
-    /// Hashed only while set; not saved.
+    /// Hashed only while set, not saved. Its presence is a table column (<see cref="ColdColumn.Mouth"/>).
     /// </summary>
-    public Items.ItemInstance? Mouth { get; set; }
+    public Items.ItemInstance? Mouth
+    {
+        get;
+        set
+        {
+            field = value;
+            Mark(ColdColumn.Mouth);
+        }
+    }
 
     /// <summary>
     /// The world tick at which <see cref="Mouth"/> was taken.
@@ -2107,7 +2168,16 @@ public sealed class CharacterCold
     /// The building the <see cref="CharacterTask.Operate"/> task works (<see cref="Construction.BuildSite.Id"/>; null: none). Serial phases only.
     /// Hashed only while set.
     /// </summary>
-    public string? OperateSite { get; set; }
+    public string? OperateSite
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.Operator);
+        }
+    }
 
     /// <summary>
     /// The game hours (<see cref="World.GameHours"/>) until which the implicit job it is on is committed (<see cref="Production.ProductionSystem"/>,

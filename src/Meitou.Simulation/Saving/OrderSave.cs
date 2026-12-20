@@ -266,8 +266,12 @@ public static class OrderSave
         var target = CharacterId.None;
         bool finder = TaskDataTable.Of(row)?.Is(TaskDataFlags.Finder) == true;
         if (o.Lost && !finder) return Restored.Dropped;
-        if (o is { Hand: { IsNull: false, Type: (int)FcsRecordType.Character } } && (target = Find(world.Characters, o.Hand)).IsNone && !finder)
-            return Awaited(world, o.Hand) ? Restored.Waits : Restored.Dropped;
+
+        if (o.Hand is { IsNull: false, Type: (int)FcsRecordType.Character })
+        {
+            target = FindCharacter(world.Characters, o.Hand);
+            if (target.IsNone && !finder) return Awaited(world, o.Hand) ? Restored.Waits : Restored.Dropped;
+        }
 
         string? site = null;
         if (onSite && (site = SiteOf(world, o)) is null && !finder) return SiteAwaited(world, o) ? Restored.Waits : Restored.Dropped;
@@ -357,10 +361,15 @@ public static class OrderSave
     /// <summary>
     /// The world character whose saved handle is <paramref name="hand"/>; <see cref="CharacterId.None"/> when none is.
     /// </summary>
-    static CharacterId Find(CharacterTable table, Hand hand)
+    internal static CharacterId FindCharacter(CharacterTable table, Hand hand)
     {
         for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s)?.Save?.Source.Handle == hand) return table.IdOf(s);
+        {
+            if (!table.Next[s].Alive || table.Cold(s)?.Save?.Source is not { } source) continue;
+
+            // A slot mismatch rules out the handle without reading its four other fields.
+            if (source.Slot == hand.I && source.Handle == hand) return table.IdOf(s);
+        }
 
         return CharacterId.None;
     }

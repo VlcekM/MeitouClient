@@ -1081,10 +1081,18 @@ public sealed partial class AiSystem
     public static bool Occupied(World world, CampaignTown town)
     {
         foreach (var squad in world.Squads.All)
-            if (squad.Ai is { CurrentClass: PackageClass.OccupyTown } board && board.Destination == town) return true;
+        {
+            if (OccupationOf(squad) == town) return true;
+        }
 
         return false;
     }
+
+    /// <summary>
+    /// The destination of the squad's running occupation, or null when it has none.
+    /// </summary>
+    internal static CampaignTown? OccupationOf(Squad squad) =>
+        squad.Ai is { CurrentClass: PackageClass.OccupyTown } board ? board.Destination : null;
 
     #endregion
 

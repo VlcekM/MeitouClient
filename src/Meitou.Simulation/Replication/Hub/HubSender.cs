@@ -30,9 +30,14 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     WorldSnapshot? _previousSnapshot;
 
     /// <summary>
-    /// The tick the next send is due at (<see cref="NextDue"/>); a fraction, as the ticks between two sends need not be whole.
+    /// Deadline of the next capture, in the seconds of <see cref="SendTime"/>.
     /// </summary>
-    double _dueTick;
+    double _due;
+
+    /// <summary>
+    /// Allow for floating-point rounding when an integral number of simulated ticks lands on a deadline.
+    /// </summary>
+    const double DeadlineTolerance = 1e-7;
 
     /// <summary>
     /// When the last send of a paused world's republish was made (the clock's ticks, <see cref="Stopwatch.GetTimestamp"/>).
@@ -85,7 +90,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     {
         _running.Wait();
         Collect();
-        (_previousTick, _previousSnapshot) = (null, null);
+        (_previousTick, _previousSnapshot, _due) = (null, null, 0);
     }
 
     /// <summary>
@@ -118,42 +123,34 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         }
 
         long tick = world.Snapshot.Tick;
-        double interval = TicksPerSend(world, sendRate);
-        if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick, interval);
+        double now = SendTime(world, tick);
+        double interval = 1.0 / Math.Max(1, sendRate);
+        if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick, now, interval);
         else if (tick == _previousTick) Resend(active, Stopped(world));
-        else if (IsDue(world, tick, interval)) Send(world, active, tick, interval);
+        else if (_previousTick is not { } last || tick < last || Stopped(world) || now + DeadlineTolerance >= _due)
+            Send(world, active, tick, now, interval);
     }
 
     /// <summary>
-    /// Whether a send of <paramref name="tick"/>, which is not the last send's, is due: the first one, one of a world that went back, one at or
-    /// past <see cref="_dueTick"/>, one <paramref name="interval"/> ticks past the last (the speed fell since the due tick was set), or any
-    /// while the world stands (<see cref="Stopped"/>).
+    /// A running host sends against real time, independent of how fast it actually ticks. A manually stepped world without a host clock
+    /// advances by the simulated seconds instead.
     /// </summary>
-    bool IsDue(World world, long tick, double interval) =>
-        _previousTick is not { } last || tick < last || tick >= _dueTick || tick - last >= interval || Stopped(world);
+    static double SendTime(World world, long tick) => world.ClockMode is null
+        ? tick / SimulationClock.TickRate
+        : Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     /// <summary>
-    /// The ticks between two sends at the world's speed, so the clients get <paramref name="sendRate"/> sends a real second at every speed: the
-    /// ticks a real second runs over the sends it holds, at least 1 (15 sends: 2 ticks at 1x, 4 at 2x, 10 at 5x). The speed is the one asked
-    /// for, so a server that cannot keep it sends less often. A world without a clock runs at 1x.
+    /// Keep a steady phase. At startup or after a stall put the host deadline between adjacent ticks, so scheduler noise at 30 Hz
+    /// does not turn a pair of two-tick gaps into a three and a one. A manually stepped world has exact tick times.
     /// </summary>
-    static double TicksPerSend(World world, int sendRate)
+    double NextDue(World world, double now, double interval)
     {
-        double speed = world.ClockMode?.Speed ?? 1;
+        double next = _due + interval;
+        if (_previousTick is not null && next > now + DeadlineTolerance && next <= now + interval + DeadlineTolerance) return next;
 
-        return Math.Max(1, SimulationClock.TickRate * speed / Math.Max(1, sendRate));
-    }
+        double lead = world.ClockMode is null ? 0 : Math.Min(0.5 / SimulationClock.TickRate, interval / 4);
 
-    /// <summary>
-    /// The tick the send after the one made at <paramref name="tick"/> is due: <paramref name="interval"/> past the tick this one was due, so a
-    /// send that came a tick late (a loop frame runs a whole number of ticks) or an interval that is no whole number of ticks does not lower
-    /// the rate; past <paramref name="tick"/> itself when that is not ahead of it (a stall) or further than an interval off (the speed changed).
-    /// </summary>
-    double NextDue(long tick, double interval)
-    {
-        double next = _dueTick + interval;
-
-        return next > tick && next <= tick + interval ? next : tick + interval;
+        return now + interval - lead;
     }
 
     /// <summary>
@@ -172,12 +169,12 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     /// <summary>
     /// Sends a paused world's new publish against the last send. Each client keeps its own baseline and pacing.
     /// </summary>
-    void SendPaused(World world, HubClient[] active, long tick, double interval)
+    void SendPaused(World world, HubClient[] active, long tick, double now, double interval)
     {
         if (!_running.IsCompleted) return;
 
         _pausedSendAt = Stopwatch.GetTimestamp();
-        Send(world, active, tick, interval);
+        Send(world, active, tick, now, interval);
     }
 
     /// <summary>
@@ -212,9 +209,9 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
 
     /// <summary>
     /// Takes the capture of the send of <paramref name="tick"/> and starts its encode and fan-out on a worker; none when the last send is still in
-    /// flight. The next send is due <paramref name="interval"/> ticks on (<see cref="NextDue"/>).
+    /// flight. The next send is due <paramref name="interval"/> seconds on (<see cref="NextDue"/>).
     /// </summary>
-    void Send(World world, HubClient[] active, long tick, double interval)
+    void Send(World world, HubClient[] active, long tick, double now, double interval)
     {
         if (!_running.IsCompleted)
         {
@@ -235,7 +232,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         var events = collector?.Seal();
         (WorldEventCollector, long)? sealedEvents = collector is null ? null : (collector, collector.SealedFrom);
         var before = (_previous, _previousTick, _previousSnapshot);
-        (_previousTick, _previousSnapshot, _dueTick) = (tick, world.Snapshot, NextDue(tick, interval));
+        (_previousTick, _previousSnapshot, _due) = (tick, world.Snapshot, NextDue(world, now, interval));
         _running = Task.Run(() => Finish(capture, before, active, events, sealedEvents));
     }
 

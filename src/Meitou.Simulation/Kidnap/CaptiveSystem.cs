@@ -835,9 +835,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             if (remember) mind.FateCage = null;
         }
 
-        var candidate = world.Fixtures.CageCandidates(world, data, cold, table.Next[slot].Position);
-        var best = world.Fixtures.FindCage(world, cold, table.Next[slot].Position, home,
-            f => !candidate(f) || Taken(f.Id) || OccupantSlot(world, f) is not (>= 0 and var s) || Busy(table.IdOf(s)), occupied: true);
+        var best = world.Fixtures.FindCageAmong(world, cold, table.Next[slot].Position, home, data,
+            f => Taken(f.Id) || OccupantSlot(world, f) is not (>= 0 and var s) || Busy(table.IdOf(s)), occupied: true);
         if (best is null) return null;
         if (mind is not null && remember) mind.FateCage = best.Id;
         fresh = true;
@@ -1431,7 +1430,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// the eater's race. Not carried, not caged, and no other job's. -1: none. <paramref name="bodies"/>: the slots to test, ascending
     /// (every slot <see cref="LooseBody"/> passes); null: every slot. The nearer wins, and the higher slot of two as near.
     /// </summary>
-    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead, List<int>? bodies = null)
+    internal int BodyToEat(World world, int slot, CharacterCold cold, bool dead, IReadOnlyList<int>? bodies = null)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
@@ -1442,7 +1441,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         for (int k = 0; k < count; k++)
         {
             int s = bodies?[k] ?? k;
-            if (s != slot && IsMeal(world, s, at, cold, dead, animal, ref best)) found = s;
+            if (s == slot || bodies is null && !LooseBody(table, s)) continue;
+            if (IsMeal(world, s, at, cold, dead, animal, ref best)) found = s;
         }
 
         return found;
@@ -1463,8 +1463,6 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     bool IsMeal(World world, int s, Vector3 at, CharacterCold cold, bool dead, bool animal, ref float best)
     {
         var table = world.Characters;
-        if (!LooseBody(table, s)) return false;
-
         float d2 = Vector3.DistanceSquared(at, table.Next[s].Position);
         if (d2 > best) return false;
 
