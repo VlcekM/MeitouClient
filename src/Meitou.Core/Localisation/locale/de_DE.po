@@ -11482,6 +11482,9 @@ msgstr "Ausgedünnte allgemeine Bar-Rekrutentrupps in lebenden Städten werden n
 msgid "Offer to spar"
 msgstr "Zum Sparring einladen"
 
+msgid "Spar request pending"
+msgstr "Sparring angefragt"
+
 msgid "Spar until knockout"
 msgstr "Sparring bis zum K. o."
 

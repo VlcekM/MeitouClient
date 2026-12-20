@@ -66,6 +66,11 @@ public sealed class CarryOffers
     #region Queries & mutations
 
     /// <summary>
+    /// Lifetime of a pick-up or sparring offer on the simulation clock.
+    /// </summary>
+    public static long LifeTicks(double tickSeconds) => Math.Max(1L, (long)Math.Round(LifeSeconds / tickSeconds));
+
+    /// <summary>
     /// The offers involving <paramref name="faction"/> as either carrier or target faction.
     /// </summary>
     public IReadOnlyList<CarryOffer> Involving(int faction)
@@ -170,7 +175,7 @@ public sealed class CarryOffers
             return;
         }
 
-        long expires = world.Tick + Math.Max(1L, (long)Math.Round(LifeSeconds / world.Settings.TickSeconds));
+        long expires = world.Tick + LifeTicks(world.Settings.TickSeconds);
         var offer = new CarryOffer(
             table.IdOf(carrierSlot),
             command.Target,

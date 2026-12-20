@@ -86,7 +86,7 @@ internal sealed class Sparring
     }
 
     /// <summary>
-    /// Ends any active match involving <paramref name="slot"/> so a replacement attack order can start.
+    /// Ends any active match involving <paramref name="slot"/> before a replacement order starts.
     /// </summary>
     internal void Interrupt(World world, CombatSystem combat, int slot)
     {
@@ -117,7 +117,7 @@ internal sealed class Sparring
             var right = table.Cold(b)!;
             if (seat.Faction.Index != left.Faction) return;
 
-            long expires = world.Tick + Math.Max(1L, (long)Math.Round(CarryOffers.LifeSeconds / world.Settings.TickSeconds));
+            long expires = world.Tick + CarryOffers.LifeTicks(world.Settings.TickSeconds);
             var offer = new CarryOffer(from, target, left.Faction, right.Faction, left.Name, right.Name, expires) { Sparring = true };
             if (Valid(world, offer) && Free(offer)) _offers.Add(offer);
 

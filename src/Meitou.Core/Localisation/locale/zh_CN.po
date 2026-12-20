@@ -12291,6 +12291,9 @@ msgstr "存活城镇中耗尽的普通酒馆新兵小队将在指定游戏小时
 msgid "Offer to spar"
 msgstr "邀请切磋"
 
+msgid "Spar request pending"
+msgstr "等待切磋回应"
+
 msgid "Spar until knockout"
 msgstr "切磋至一方昏迷"
 

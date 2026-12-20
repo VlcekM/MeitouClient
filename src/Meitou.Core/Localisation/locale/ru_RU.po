@@ -11486,6 +11486,9 @@ msgstr "Опустевшие обычные отряды рекрутов в б�
 msgid "Offer to spar"
 msgstr "Предложить спарринг"
 
+msgid "Spar request pending"
+msgstr "Ожидание ответа на вызов"
+
 msgid "Spar until knockout"
 msgstr "Спарринг до нокаута"
 

@@ -11478,6 +11478,9 @@ msgstr "살아 있는 마을에서 소진된 일반 술집 신병 분대가 지�
 msgid "Offer to spar"
 msgstr "대련 신청"
 
+msgid "Spar request pending"
+msgstr "대련 신청 중"
+
 msgid "Spar until knockout"
 msgstr "기절할 때까지 대련"
 

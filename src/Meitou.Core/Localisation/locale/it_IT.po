@@ -11482,6 +11482,9 @@ msgstr "Le squadre generiche di reclute da bar esaurite nelle città attive veng
 msgid "Offer to spar"
 msgstr "Proponi un duello amichevole"
 
+msgid "Spar request pending"
+msgstr "Sfida in attesa"
+
 msgid "Spar until knockout"
 msgstr "Duello fino al KO"
 

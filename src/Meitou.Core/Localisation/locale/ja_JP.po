@@ -11478,6 +11478,9 @@ msgstr "存続中の町で減った一般の酒場新兵部隊は、指定のゲ
 msgid "Offer to spar"
 msgstr "手合わせを申し込む"
 
+msgid "Spar request pending"
+msgstr "模擬戦の返答待ち"
+
 msgid "Spar until knockout"
 msgstr "気絶するまで手合わせ"
 

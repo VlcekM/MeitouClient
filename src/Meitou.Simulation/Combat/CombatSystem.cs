@@ -519,7 +519,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
                     ShootAtInput(world, table, shoot);
                     break;
                 case StopCommand stop:
-                    foreach (var id in stop.Characters) Disengage(world, id);
+                    foreach (var id in stop.Characters) LeaveFight(world, id, force: true);
                     break;
 
                 // A move or follow order replaces the fight (the original's new task drops the fight task, and a new movement goal clears the
@@ -1011,12 +1011,16 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// Takes a character out of its fight when it is in one or still has a target.
+    /// Release both sparring partners on a replacement order, even if movement has already ended the mover's attack task.
     /// </summary>
-    void LeaveFight(World world, CharacterId id)
+    void LeaveFight(World world, CharacterId id, bool force = false)
     {
         var table = world.Characters;
-        if (table.TryResolveNext(id, out int slot) && (table.Cold(slot)!.InCombat || _read[slot].TargetSlot >= 0)) Disengage(world, slot);
+        if (!table.TryResolveNext(id, out int slot)) return;
+
+        if (force || table.Cold(slot)!.InCombat || _read[slot].TargetSlot >= 0) Disengage(world, slot);
+
+        world.Players.Sparring.Interrupt(world, this, slot);
     }
 
     /// <summary>

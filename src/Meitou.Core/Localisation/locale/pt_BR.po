@@ -11898,6 +11898,9 @@ msgstr "Esquadrões genéricos de recrutas de bar esgotados em cidades vivas sã
 msgid "Offer to spar"
 msgstr "Propor duelo de treino"
 
+msgid "Spar request pending"
+msgstr "Desafio pendente"
+
 msgid "Spar until knockout"
 msgstr "Treino até o nocaute"
 

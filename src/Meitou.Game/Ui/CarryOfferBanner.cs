@@ -5,8 +5,8 @@ using Meitou.Simulation.Carrying;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// Formats incoming and outgoing player-to-player pick-up offers (<see cref="CarryOffers"/>), sends their commands, and renders the Faithful HUD
-/// notification banner for incoming offers (Meitou HUD renders them via <c>HudBanners</c>).
+/// Formats pick-up and sparring offers (<see cref="CarryOffers"/>), sends their commands, and renders the Faithful HUD
+/// notification banner for these offers (Meitou HUD renders them via <c>HudBanners</c>).
 /// </summary>
 sealed class CarryOfferBanner(PlayerInterface player)
 {
@@ -31,31 +31,42 @@ sealed class CarryOfferBanner(PlayerInterface player)
     /// </summary>
     MyGuiLayout? _bannerLayout;
 
+    /// <summary>
+    /// The invitation bound to the Faithful buttons when drawn.
+    /// </summary>
+    CarryOffer? _displayed;
+
     #endregion
 
     #region Queries & commands
 
     /// <summary>
-    /// Active incoming pick-up offers addressed to the viewer's faction, oldest first.
+    /// Incoming invitations take priority over outgoing challenges in the limited banner space.
     /// </summary>
-    internal IEnumerable<CarryOffer> Incoming(WorldSnapshot snapshot)
+    internal IEnumerable<CarryOffer> Visible(WorldSnapshot snapshot)
     {
         int own = snapshot.Viewer.Faction;
         foreach (var offer in snapshot.Viewer.CarryOffers)
         {
             if (offer.TargetFaction == own && offer.Expires > snapshot.Tick) yield return offer;
         }
+
+        foreach (var offer in snapshot.Viewer.CarryOffers)
+        {
+            if (offer.Sparring && offer.CarrierFaction == own && offer.Expires > snapshot.Tick) yield return offer;
+        }
     }
 
     /// <summary>
-    /// The oldest active incoming pick-up offer addressed to the viewer's faction, or null when none is open. Never take <c>FirstOrDefault</c> of
-    /// <see cref="Incoming"/>: an empty list gives a default offer whose characters are slot 0, a real character.
+    /// Fraction of a challenge left on the server clock. Pick-up offers have no countdown strip.
     /// </summary>
-    CarryOffer? FirstIncoming(WorldSnapshot snapshot)
+    internal float Remaining(WorldSnapshot snapshot, CarryOffer offer)
     {
-        foreach (var offer in Incoming(snapshot)) return offer;
+        if (!offer.Sparring) return 0;
 
-        return null;
+        long ticks = CarryOffers.LifeTicks(player.Session.Simulation.TickSeconds);
+
+        return Math.Clamp((offer.Expires - snapshot.Tick) / (float)ticks, 0, 1);
     }
 
     /// <summary>
@@ -73,13 +84,24 @@ sealed class CarryOfferBanner(PlayerInterface player)
     }
 
     /// <summary>
-    /// Title and detail line for an incoming <paramref name="offer"/> banner.
+    /// The requester can only withdraw. The recipient can also decline.
+    /// </summary>
+    internal static (string Action, bool CanDecline) Actions(WorldSnapshot snapshot, CarryOffer offer) =>
+        offer.CarrierFaction == snapshot.Viewer.Faction ? (Loc.Tr("Withdraw offer"), false) : (Loc.Tr("Accept"), true);
+
+    /// <summary>
+    /// Title and detail line for an <paramref name="offer"/> banner.
     /// </summary>
     internal (string Title, string Detail) Describe(WorldSnapshot snapshot, CarryOffer offer)
     {
         string carrier = CharacterName(snapshot, offer.Carrier, offer.CarrierName);
         string target = CharacterName(snapshot, offer.Target, offer.TargetName);
-        if (offer.Sparring) return (Loc.Tr("Spar until knockout"), Loc.Tr("{1} vs. {2}", carrier, target));
+        if (offer.Sparring)
+        {
+            string title = offer.CarrierFaction == snapshot.Viewer.Faction ? Loc.Tr("Spar request pending") : Loc.Tr("Spar until knockout");
+
+            return (title, Loc.Tr("{1} vs. {2}", carrier, target));
+        }
 
         string? faction = player.ShownFactionName(offer.CarrierFaction);
         string detail = string.IsNullOrEmpty(faction)
@@ -96,9 +118,18 @@ sealed class CarryOfferBanner(PlayerInterface player)
         player.Say(new OfferPickUpCommand([], target) { Tick = player.Session.CommandTick });
 
     /// <summary>
+    /// Withdraws a sent challenge or accepts an incoming offer.
+    /// </summary>
+    internal void Primary(CarryOffer offer)
+    {
+        if (offer.CarrierFaction == player.Session.CurrentSnapshot.Viewer.Faction) Decline(offer);
+        else Accept(offer);
+    }
+
+    /// <summary>
     /// Accepts the displayed challenge or pick-up offer.
     /// </summary>
-    internal void Accept(CarryOffer offer) =>
+    void Accept(CarryOffer offer) =>
         player.Say(offer.Sparring
             ? new Meitou.Simulation.Combat.SparCommand(offer.Carrier, offer.Target, true, offer.Expires) { Tick = player.Session.CommandTick }
             : new AcceptPickUpOfferCommand(offer.Carrier, offer.Target) { Tick = player.Session.CommandTick });
@@ -122,42 +153,70 @@ sealed class CarryOfferBanner(PlayerInterface player)
     #region Faithful HUD banner
 
     /// <summary>
-    /// Adds the Faithful HUD pick-up offer card when an incoming offer is pending for the viewer's faction.
+    /// Adds the Faithful HUD offer card when an invitation is pending.
     /// </summary>
     internal void AddBanner(List<UiControl> controls)
     {
         var snapshot = player.Session.CurrentSnapshot;
         if (_announced.Count > 0) _announced.RemoveWhere(k => k.Expires <= snapshot.Tick);
 
-        if (FirstIncoming(snapshot) is not { } first) return;
+        using var offers = Visible(snapshot).GetEnumerator();
+        _displayed = offers.MoveNext() ? offers.Current : null;
+        if (_displayed is not { } first) return;
 
         if (_announced.Add((first.Carrier, first.Target, first.Expires, first.Sparring))) player.InterfaceSounds.Sound("Thing_Complete");
 
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.CarryOfferBanner(), player.UiResources);
+        var b = Bindings(snapshot, first);
+        var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
+        float remaining = Remaining(snapshot, first);
+        foreach (var c in arranged)
+        {
+            controls.Add(c with { Pickable = c.Name is BannerAcceptButton or BannerDeclineButton });
+            if (c.Name != BannerRoot || remaining <= 0) continue;
+
+            var r = c.Bounds;
+            var bar = new UiRect(r.X, r.Y + r.Height - 2, r.Width * remaining, 2);
+            ProgressLine.AddStrip(controls, player.UiResources, bar, "SparCountdown");
+        }
+    }
+
+    /// <summary>
+    /// Bind the two response buttons or a single wide withdrawal button for the challenger.
+    /// </summary>
+    UiBindings Bindings(WorldSnapshot snapshot, CarryOffer first)
+    {
         var (title, detail) = Describe(snapshot, first);
         var b = new UiBindings();
         b.Text[BannerTitle] = title;
         b.Text[BannerDetail] = detail;
-        b.Text[BannerAcceptButton] = Loc.Tr("Accept");
+
+        var (action, canDecline) = Actions(snapshot, first);
+        b.Text[BannerAcceptButton] = action;
+        if (!canDecline)
+        {
+            b.Hidden.Add(BannerDeclineButton);
+            if (_bannerLayout!.Find(BannerAcceptButton) is { } button) b.RelativePositions[button] = button.Position with { Width = 0.37f };
+        }
+
         b.Text[BannerDeclineButton] = Loc.Tr("Decline");
         b.Properties[BannerTitle] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
         b.Properties[BannerDetail] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
 
-        var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
-        controls.AddRange(arranged.Select(c => c with { Pickable = c.Name is BannerAcceptButton or BannerDeclineButton }));
+        return b;
     }
 
     /// <summary>
-    /// Handles a click on the Faithful HUD pick-up offer card's Accept or Decline button; returns true when consumed.
+    /// Handles a click on the Faithful HUD offer card's action buttons; returns true when consumed.
     /// </summary>
     internal bool TryClickBanner(UiControl c)
     {
         if (c.Name is not (BannerAcceptButton or BannerDeclineButton)) return false;
 
-        if (FirstIncoming(player.Session.CurrentSnapshot) is not { } first) return false;
+        if (_displayed is not { } first) return false;
 
         player.InterfaceSounds.Sound("General_Click");
-        if (c.Name == BannerAcceptButton) Accept(first);
+        if (c.Name == BannerAcceptButton) Primary(first);
         else Decline(first);
 
         return true;

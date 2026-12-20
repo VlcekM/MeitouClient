@@ -11482,6 +11482,9 @@ msgstr "Les escouades génériques de recrues de bar vidées dans les villes act
 msgid "Offer to spar"
 msgstr "Proposer un duel amical"
 
+msgid "Spar request pending"
+msgstr "Défi en attente"
+
 msgid "Spar until knockout"
 msgstr "Duel amical jusqu’au K.-O."
 
