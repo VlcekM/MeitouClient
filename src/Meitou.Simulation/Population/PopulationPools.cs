@@ -684,7 +684,8 @@ public sealed partial class PopulationSystem
     /// The operator's early vendor respawn in town site <paramref name="site"/> (<see cref="ShopVendorRespawn.Hasten"/>): each shop that waited for
     /// a vendor, by squad template, and whether its vendor came now. Operator steps only (<see cref="World.RunOperatorStep"/>).
     /// </summary>
-    internal List<(string TemplateId, bool Now)> HastenVendors(World world, int site) => _vendors.Hasten(world, site);
+    internal List<(string TemplateId, bool Now, bool Squad)> HastenVendors(World world, int site, bool squads) =>
+        _vendors.Hasten(world, site, squads);
 
     /// <summary>
     /// One new member of the town squad <paramref name="squad"/> (the server's vendor respawn): a character of CHARACTER record
@@ -764,7 +765,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// One new pinned squad of <paramref name="template"/> in the loaded town at <paramref name="site"/>, homed in <paramref name="home"/> as a
     /// resident squad the town made is (<see cref="HouseResidents"/>: built from the template, at a spot of the building, stamped on it): the
-    /// server's boss guards, for a guard squad that is gone. Null when the template plans no one. Serial.
+    /// server's replacement guards and shop squads. Null when the template plans no one. Serial.
     /// </summary>
     internal Squad? SpawnTownSquad(World world, TownSite site, SquadTemplate template, TownBuilding home)
     {
@@ -782,6 +783,7 @@ public sealed partial class PopulationSystem
 
         _states[site.Index].Squads.Add(squad.Id);
         world.Fixtures.StampResidents(home, template.Id);
+        ResidentsMade(squad, squad.Members.Count, boost: false);
         Log($"{site.Town.Name}: {squad.Name} made again ({squad.Members.Count})");
         return squad;
     }
@@ -860,13 +862,13 @@ public sealed partial class PopulationSystem
         site.Town.Faction is { } id && _data.FactionIndex(id) is >= 0 and var index ? _data.FactionRecord(index) : null;
 
     /// <summary>
-    /// The server's boss guards made <paramref name="count"/> members into the town squad <paramref name="squad"/> (Meitou): they go into the
+    /// The server restored <paramref name="count"/> guards or shop residents to the town squad <paramref name="squad"/>. They go into the
     /// town pool its template is in, so guards beyond the template neither use up what the town's other squads are made afresh from (the
     /// regeneration pass counts the living against the current max, <see cref="CheckRegeneration"/>) nor drain it as they die
     /// (<see cref="Died"/>). <paramref name="boost"/>: members beyond the template at the first fill, which raise the desired max with them as
     /// a made resident squad's size does (<see cref="MadeTown"/>); any other gives back at most what the desired max allows.
     /// </summary>
-    internal void GuardsMade(Squad squad, int count, bool boost)
+    internal void ResidentsMade(Squad squad, int count, bool boost)
     {
         if (count <= 0 || (uint)squad.Town >= (uint)_townPools.Length || _townPools[squad.Town] is not { } pools) return;
 
@@ -997,7 +999,7 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The building an unloaded town platoon lives in: the one it was stored with, else its save's <c>homebuilding</c> in <paramref name="site"/>.
     /// </summary>
-    static TownBuilding? HomeOf(World world, Platoon p, TownSite site) =>
+    internal static TownBuilding? HomeOf(World world, Platoon p, TownSite site) =>
         p.Stored?.HomeBuilding ?? (p.Saved is { } sp ? Saving.SavedCharacters.SavedHome(world, sp, site) : null);
 
     /// <summary>

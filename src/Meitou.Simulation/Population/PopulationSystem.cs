@@ -1185,6 +1185,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Spawn(world, town);
         state.Status = SiteStatus.Loaded;
         state.UnloadAtTick = -1;
+        _vendors.RestoreQueued(world, _data.Sites[town.Site]);
         world.TownSwitchObservers.Lifecycle?.Loaded(world, town.Site);
     }
 

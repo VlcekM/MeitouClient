@@ -370,7 +370,7 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
     /// <summary>
     /// Makes up to <paramref name="budget"/> of the measured guards: the members the squads in the world are short of
     /// (<see cref="FillGap"/>), then the squads that are gone, each whole and back in its town's pool
-    /// (<see cref="PopulationSystem.GuardsMade"/>). <paramref name="first"/>: the boss's first fill. Returns how many were made.
+    /// (<see cref="PopulationSystem.ResidentsMade"/>). <paramref name="first"/>: the boss's first fill. Returns how many were made.
     /// </summary>
     int Fill(World world, Squad home, int budget, bool first)
     {
@@ -388,7 +388,6 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
             if (made >= budget) return made;
             if (population.SpawnTownSquad(world, site, template, building) is not { } squad) continue;
 
-            population.GuardsMade(squad, squad.Members.Count, boost: false);
             made += squad.Members.Count;
         }
 
@@ -399,7 +398,7 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
     /// Makes up to <paramref name="budget"/> of the members <paramref name="gap"/> names, each as a resident of its squad's home is
     /// (<see cref="PopulationSystem.SpawnResident"/>; a save's platoon first takes its squad as its own,
     /// <see cref="PopulationSystem.AdoptSaved"/>, so the new members are saved). Those within the template's most go back into the town's pool;
-    /// those beyond it enlarge the pool at the boss's first fill (<see cref="PopulationSystem.GuardsMade"/>). Returns how many were made.
+    /// those beyond it enlarge the pool at the boss's first fill (<see cref="PopulationSystem.ResidentsMade"/>). Returns how many were made.
     /// </summary>
     int FillGap(World world, GuardGap gap, int budget, bool first)
     {
@@ -408,8 +407,8 @@ internal sealed class BossGuards(PopulationSystem population, PopulationData dat
         for (int k = 0; k < count; k++) population.SpawnResident(world, gap.Squad, gap.Record, gap.Role);
 
         int restored = Math.Min(count, gap.Base);
-        population.GuardsMade(gap.Squad, restored, boost: false);
-        population.GuardsMade(gap.Squad, count - restored, boost: first);
+        population.ResidentsMade(gap.Squad, restored, boost: false);
+        population.ResidentsMade(gap.Squad, count - restored, boost: first);
         return count;
     }
 
