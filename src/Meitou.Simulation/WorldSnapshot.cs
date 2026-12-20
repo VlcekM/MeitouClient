@@ -1603,6 +1603,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Population.MapSquadSnapshot> MapSquads { get; init; } = [];
+
+    /// <summary>
+    /// Population, resident-faction and hostile-occupier figures for world map place tooltips (<see cref="Population.MapPlacePopulations"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Population.MapPlacePopulation> MapPlacePopulations { get; init; } = [];
     /// <summary>
     /// Loose items lying in the world (<see cref="Items.GroundItems"/>), oldest first.
     /// </summary>

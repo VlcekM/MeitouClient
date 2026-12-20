@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
@@ -454,6 +455,16 @@ sealed class WorldMap(PlayerInterface player)
     readonly Dictionary<string, int> _modMarkerCounts = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Cached lookup of <see cref="WorldSnapshot.MapPlacePopulations"/> by place kind and id, rebuilt only when the snapshot's list changes.
+    /// </summary>
+    readonly Dictionary<(MapPlaceKind Kind, int Id), MapPlacePopulation> _placePopulations = [];
+
+    /// <summary>
+    /// The snapshot list <see cref="_placePopulations"/> was built from.
+    /// </summary>
+    IReadOnlyList<MapPlacePopulation>? _placePopulationsSource;
+
+    /// <summary>
     /// The placed towns (the population's sites, in the order of <see cref="WorldSnapshot.Towns"/>); the host sets it.
     /// </summary>
     public Func<IReadOnlyList<TownSite>>? MapTowns { get; set; }
@@ -770,6 +781,7 @@ sealed class WorldMap(PlayerInterface player)
     /// </summary>
     void AddPlaces(ref MapFrame frame, WorldSnapshot snapshot)
     {
+        var populations = PlacePopulationsOf(snapshot);
         if (MapTowns?.Invoke() is { } towns)
         {
             for (int i = 0; i < towns.Count && i < snapshot.Towns.Count; i++)
@@ -777,8 +789,9 @@ sealed class WorldMap(PlayerInterface player)
                 if ((snapshot.Towns[i] & TownKnowledge.Discovered) != 0 && towns[i].Town.Type is not (TownType.NestMarker or TownType.Null))
                 {
                     var town = towns[i].Town;
+                    populations.TryGetValue((MapPlaceKind.Town, i), out var pop);
                     AddPlace(ref frame, "map-town-" + i, town.Type, town.ShownName(), town.ShownName(unexplored: true), town.Faction,
-                        towns[i].Position, snapshot.Towns[i], TwinLevel(snapshot, i));
+                        towns[i].Position, snapshot.Towns[i], TwinLevel(snapshot, i), pop);
                 }
             }
         }
@@ -786,7 +799,10 @@ sealed class WorldMap(PlayerInterface player)
         foreach (var camp in snapshot.Camps)
         {
             if ((camp.Known & TownKnowledge.Discovered) != 0 && camp.Position is { } at)
-                AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known, level: null);
+            {
+                populations.TryGetValue((MapPlaceKind.Camp, camp.Site), out var pop);
+                AddPlace(ref frame, "map-camp-" + camp.Site, TownType.Nest, camp.ShownName(), "", camp.FactionId, at, camp.Known, level: null, pop);
+            }
         }
 
         // The player's outposts: TOWN player_town_template (type 1), in the same town list, made discovered and explored (FUN_140934e10). A placed
@@ -795,10 +811,25 @@ sealed class WorldMap(PlayerInterface player)
         {
             if (outpost.Twin) continue;
 
+            populations.TryGetValue((MapPlaceKind.Outpost, outpost.Number), out var pop);
             AddPlace(ref frame, "map-outpost-" + outpost.Number, TownType.Outpost,
                 player.ShownName("outpost", Simulation.Construction.PlayerTown.Template, outpost.Name), "", MapFactionId?.Invoke(outpost.Owner),
-                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level);
+                outpost.Position, TownKnowledge.Discovered | TownKnowledge.Explored, outpost.Level, pop);
         }
+    }
+
+    /// <summary>
+    /// Indexed lookup of <see cref="WorldSnapshot.MapPlacePopulations"/>, refreshed only when the snapshot publishes a new list.
+    /// </summary>
+    Dictionary<(MapPlaceKind Kind, int Id), MapPlacePopulation> PlacePopulationsOf(WorldSnapshot snapshot)
+    {
+        var list = snapshot.MapPlacePopulations;
+        if (ReferenceEquals(list, _placePopulationsSource)) return _placePopulations;
+
+        _placePopulationsSource = list;
+        _placePopulations.Clear();
+        for (int i = 0; i < list.Count; i++) _placePopulations[(list[i].Kind, list[i].Id)] = list[i];
+        return _placePopulations;
     }
 
     /// <summary>
@@ -853,7 +884,7 @@ sealed class WorldMap(PlayerInterface player)
     /// the same (<c>FUN_14048fd10</c>).
     /// </summary>
     void AddPlace(ref MapFrame frame, string name, TownType type, string townName, string unexploredName, string? factionId, Vector3 position,
-        TownKnowledge known, int? level)
+        TownKnowledge known, int? level, MapPlacePopulation? population)
     {
         bool nest = type == TownType.Nest, recent = (known & TownKnowledge.Recent) != 0, explored = (known & TownKnowledge.Explored) != 0;
         if (nest && !PlayerNear(frame.Players, position)) return;
@@ -876,8 +907,8 @@ sealed class WorldMap(PlayerInterface player)
         string shownName = explored || unexploredName.Length == 0 ? townName : unexploredName;
         if (!Shown(UiMapMarkerKind.Place, name, position, group, ref colour)) return;
 
-        // An explored place's tooltip: its name, its faction and the player's relation to it.
-        string? tooltip = explored ? PlaceTooltip(shownName, faction) : null;
+        // An explored place's tooltip: its name, faction, relations, population figures and (for towns) resident factions and hostile occupiers.
+        string? tooltip = explored ? PlaceTooltip(shownName, faction, nest, population) : null;
         AddMarker(ref frame, name, group, box, colour, tooltip: tooltip);
 
         if (recent)
@@ -891,13 +922,84 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// An explored place's tooltip rows: its name, Faction and Relations ("-" when unknown); <paramref name="factionName"/> names the faction in
-    /// place of its record's.
+    /// A clan marker's tooltip rows: its name, Faction and Relations ("-" when unknown); <paramref name="factionName"/> names the faction in place
+    /// of its record's.
     /// </summary>
     static string PlaceTooltip(string shownName, MapFaction? faction, string? factionName = null)
     {
         string relation = faction is { } f ? MathF.Round(f.Relation).ToString(CultureInfo.InvariantCulture) : "-";
         return $"{shownName}\nFaction:\t{factionName ?? faction?.Name ?? "-"}\nRelations:\t{relation}";
+    }
+
+    /// <summary>
+    /// An explored town's, camp's or outpost's tooltip rows (<c>FUN_140922e60</c>, <c>FUN_1408f9c50</c>): name, Faction, Relations, the five
+    /// population rows (with <c>???</c> before <c>started</c> and <c>DEAD</c> in Bad red on <c>ded</c>), and for non-nests Residents and any
+    /// Hostile Occupiers.
+    /// </summary>
+    string PlaceTooltip(string shownName, MapFaction? faction, bool nest, MapPlacePopulation? population)
+    {
+        var sb = new StringBuilder(160);
+        string relation = faction is { } f ? MathF.Round(f.Relation).ToString(CultureInfo.InvariantCulture) : "-";
+        sb.Append("#492620").Append(shownName);
+        AppendRow(sb, "Faction:", faction?.Name ?? "-", "#492620");
+        AppendRow(sb, "Relations:", relation);
+
+        AppendPopulationRows(sb, population);
+        if (!nest) AppendTownDetailRows(sb, population);
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Appends one tab-separated tooltip row to <paramref name="sb"/>, with an optional leading colour tag on the label.
+    /// </summary>
+    static void AppendRow(StringBuilder sb, string label, string value, string tag = "") =>
+        sb.Append('\n').Append(tag).Append(label).Append('\t').Append(value);
+
+    /// <summary>
+    /// Appends the five <c>TownPopulationManager</c> tooltip rows (<c>FUN_1408f9c50</c>) to <paramref name="sb"/>.
+    /// </summary>
+    static void AppendPopulationRows(StringBuilder sb, MapPlacePopulation? population)
+    {
+        bool started = population?.Started == true;
+        bool dead = population?.Dead == true;
+        string deadText = dead ? "#59231a" + Loc.Tr("Dead").ToUpperInvariant() : "";
+
+        string residentsMax = dead ? deadText
+            : !started ? "???/???"
+            : Loc.Format("{1,num}/{2,num}", population!.ResidentsCurrent, population.ResidentsDesired);
+        string actualResidents = dead ? deadText
+            : !started ? "???"
+            : Loc.Format("{1,num}", population!.ActualResidents);
+        string roamingMax = dead ? deadText
+            : Loc.Format("{1,num}/{2,num}", population?.RoamingCurrent ?? 0, population?.RoamingDesired ?? 0);
+        string roamingPop = Loc.Format("{1,num}", population?.RoamingPopulation ?? 0);
+        string roamingSquads = Loc.Format("{1,num}", population?.RoamingSquads ?? 0);
+
+        AppendRow(sb, "Residents max:", residentsMax);
+        AppendRow(sb, "Actual Num Residents:", actualResidents);
+        AppendRow(sb, "Roaming currentMax/desiredMax:", roamingMax);
+        AppendRow(sb, "Roaming Population:", roamingPop);
+        AppendRow(sb, "Num Roaming Squads:", roamingSquads);
+    }
+
+    /// <summary>
+    /// Appends a town's <c>Residents:</c> faction list and, when non-empty, its <c>Hostile Occupiers:</c> list (<c>FUN_140922e60</c>).
+    /// </summary>
+    void AppendTownDetailRows(StringBuilder sb, MapPlacePopulation? population)
+    {
+        sb.Append('\n').Append("#492620").Append("Residents:");
+        if (population is null) return;
+
+        foreach (int faction in population.ResidentFactions)
+        {
+            if (player.ShownFactionName(faction) is { Length: > 0 } name) sb.Append("\n-").Append(name);
+        }
+
+        if (population.HostileOccupiers.Count == 0) return;
+
+        sb.Append('\n').Append("#59231a").Append("Hostile Occupiers:");
+        foreach (string occupier in population.HostileOccupiers)
+            sb.Append("\n-").Append(string.IsNullOrEmpty(occupier) ? "???" : occupier);
     }
 
     /// <summary>

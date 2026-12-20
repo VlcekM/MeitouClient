@@ -280,6 +280,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `OwnedTowns` | Faction | level towns where the faction owns a house (`OwnedTownsView`) |  |
 | `WorkSites` | Public | the sites named by every human character's jobs |  |
 | `MapSquads` | Public | platoons and contract squads involving any human faction |  |
+| `MapPlacePopulations` | Public | town, camp and outpost population, resident factions and occupiers for map tooltips |  |
 | `GroundItems` | Public | ground items |  |
 | `Containers` | Public | fixtures |  |
 | `TheftContainers` | Public | containers whose owner is no human faction's: a take by a human faction steals from them | the containers that may steal are picked again when the fixture lists, a container's owner, the roster or the faction table move; their buildings' residents are asked every publish; the same set while each building answers as before (`TheftContainerView`) |

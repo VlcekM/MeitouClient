@@ -241,7 +241,19 @@ public sealed partial class PopulationSystem
         int nest = NestSiteOf(squad, p);
         if (nest >= 0) return NestPools(world, _wildSites![nest]).Roaming;
 
-        if (p is null || p.Origin < 0 || p.Origin >= _townPools.Length || _townPools[p.Origin] is not { } pools) return null;
+        if (p is null)
+        {
+            if (squad.Town < 0 || squad.Town >= _townPools.Length || squad.Wild || squad.Town >= _states.Length
+                || !_states[squad.Town].Squads.Contains(squad.Id) || _townPools[squad.Town] is not { } townPools)
+                return null;
+
+            bool humans = _data.PlayerFactionOf(world) >= 0;
+            if (humans && _data.IsPlayerFaction(world, _data.FactionOfSite(squad.Town))) return null;
+
+            return RoamingMilitary(squad.TemplateId) ? townPools.Roaming : townPools.Residents;
+        }
+
+        if (p.Origin < 0 || p.Origin >= _townPools.Length || _townPools[p.Origin] is not { } pools) return null;
         if (InTownPool(world, p, p.Origin, residents: true)) return pools.Residents;
 
         return InTownPool(world, p, p.Origin, residents: false) ? pools.Roaming : null;
@@ -291,8 +303,8 @@ public sealed partial class PopulationSystem
         foreach (var site in _data.Sites)
         {
             if (site.InstanceId.Length > 0 && saved.TownStates.TryGetValue(site.InstanceId, out var state)
-                && (state.Bools.GetValueOrDefault("started") || state.Floats.GetValueOrDefault("popd") > 0
-                    || state.Floats.GetValueOrDefault("popd2") > 0))
+                && (state.Bools.GetValueOrDefault("started") || state.Bools.GetValueOrDefault("ded")
+                    || state.Floats.GetValueOrDefault("popd") > 0 || state.Floats.GetValueOrDefault("popd2") > 0))
                 _townPools[site.Index] = SitePools.Read(state, now);
         }
     }
@@ -1418,6 +1430,283 @@ public sealed partial class PopulationSystem
             LowerProsperity(world, squad.Faction, DamagedDespawnProsperity);
             if (_data.Db.Find(squad.TemplateId)?.GetBool("regenerates") == true) continue;
             if (site.Kind == WildKind.Nest && pools is not null && pools.Roaming.Current > 0) pools.Roaming.Current -= living;
+        }
+    }
+
+    #endregion
+
+    #region Map tooltips
+
+    /// <summary>
+    /// Fills <paramref name="into"/> with the population and occupation figures shown in world map tooltips (<c>FUN_140922e60</c>,
+    /// <c>FUN_1408f9c50</c>) for every placed town that has pools, resident factions or occupiers, every known or pooled wild camp, and every
+    /// occupied player outpost.
+    /// </summary>
+    internal void CollectMapPopulations(World world, List<MapPlacePopulation> into)
+    {
+        EnsurePools(world);
+
+        var (townOccupiers, outpostOccupiers) = CollectOccupations(world);
+        CollectTownPopulations(world, townOccupiers, into);
+        CollectCampPopulations(world, into);
+        CollectOutpostPopulations(world, outpostOccupiers, into);
+    }
+
+    /// <summary>
+    /// Gathers hostile occupier squad names (<c>Package_OccupyTown</c>, Town +0x118) per placed town site and per player outpost number, from both
+    /// loaded squads and unloaded occupying platoons.
+    /// </summary>
+    (Dictionary<int, List<string>> Towns, Dictionary<int, List<string>> Outposts) CollectOccupations(World world)
+    {
+        var towns = new Dictionary<int, List<string>>();
+        var outposts = new Dictionary<int, List<string>>();
+        HashSet<int>? loadedPlatoons = null;
+
+        foreach (var squad in world.Squads.All)
+        {
+            if (Ai.AiSystem.OccupationOf(squad) is not { IsNone: false } destination) continue;
+            if (squad.PlatoonId >= 0) (loadedPlatoons ??= []).Add(squad.PlatoonId);
+
+            AddOccupier(world, destination, squad.Name, towns, outposts);
+        }
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.Dead || p.State != PlatoonState.Unloaded) continue;
+            if (loadedPlatoons is not null && loadedPlatoons.Contains(p.Id)) continue;
+            if (!Ai.AiSystem.Occupies(_data.Ai, p.Package)) continue;
+
+            var place = Ai.AiSystem.TownAt(_data, world, new Vector3(p.Position.X, 0, p.Position.Y));
+            if (place.IsNone && p.Target >= 0) place = CampaignTown.OfSite(p.Target);
+            if (place.IsNone) continue;
+
+            string name = p.Stored?.Name ?? p.Saved?.Name ?? _data.Db.Find(p.TemplateId)?.Name ?? p.TemplateId;
+            AddOccupier(world, place, name, towns, outposts);
+        }
+
+        return (towns, outposts);
+    }
+
+    /// <summary>
+    /// Files an occupying squad's <paramref name="name"/> under its placed town site (mapping a player twin back to its placed site) or player
+    /// outpost number.
+    /// </summary>
+    void AddOccupier(World world, CampaignTown destination, string name, Dictionary<int, List<string>> towns,
+        Dictionary<int, List<string>> outposts)
+    {
+        if (destination.Site >= 0)
+        {
+            AddName(towns, destination.Site, name);
+            return;
+        }
+
+        if (destination.PlayerTown <= 0) return;
+
+        if (world.Buildings.FindTown(destination.PlayerTown) is { Twin: true } twin && TownTwins.SiteOf(_data, twin) is >= 0 and var site)
+            AddName(towns, site, name);
+        else
+            AddName(outposts, destination.PlayerTown, name);
+    }
+
+    /// <summary>
+    /// Appends <paramref name="name"/> to <paramref name="map"/>[<paramref name="key"/>].
+    /// </summary>
+    static void AddName(Dictionary<int, List<string>> map, int key, string name)
+    {
+        if (!map.TryGetValue(key, out var list)) map[key] = list = [];
+        list.Add(name);
+    }
+
+    /// <summary>
+    /// Tallies pool-1/pool-2 counts, resident factions (<c>Town + 0xe8</c>) and occupiers for every placed town site that has any non-default data.
+    /// </summary>
+    void CollectTownPopulations(World world, Dictionary<int, List<string>> occupiersBySite, List<MapPlacePopulation> into)
+    {
+        int count = _data.Sites.Count;
+        if (count == 0) return;
+
+        var actualResidents = new int[count];
+        var roamingPop = new int[count];
+        var roamingSquads = new int[count];
+        var factions = new HashSet<int>?[count];
+        bool humans = _data.PlayerFactionOf(world) >= 0;
+
+        TallyTownPlatoons(world, actualResidents, roamingPop, roamingSquads, factions);
+        TallyLoadedTownSquads(world, humans, actualResidents, roamingPop, roamingSquads, factions);
+
+        for (int s = 0; s < count; s++)
+        {
+            var pools = s < _townPools.Length ? _townPools[s] : null;
+            bool started = pools?.Started == true;
+            CollectBuildingFactions(world, _data.Sites[s], started, humans, ref factions[s]);
+            occupiersBySite.TryGetValue(s, out var occupiers);
+
+            bool hasFactions = factions[s] is { Count: > 0 };
+            bool hasOccupiers = occupiers is { Count: > 0 };
+            if (pools is null && actualResidents[s] == 0 && roamingPop[s] == 0 && roamingSquads[s] == 0 && !hasFactions && !hasOccupiers)
+                continue;
+
+            int[] sortedFactions = hasFactions ? [.. factions[s]!.Order()] : [];
+            IReadOnlyList<string> occupierList = hasOccupiers ? occupiers! : [];
+            float resCurrent = pools is null ? 0f : MathF.Round(pools.Residents.Current, 2);
+            int resDesired = pools?.Residents.Desired ?? 0;
+            int roamCurrent = pools is null ? 0 : (int)pools.Roaming.Current;
+            int roamDesired = pools?.Roaming.Desired ?? 0;
+
+            into.Add(new(MapPlaceKind.Town, s, started, pools?.Ded == true, resCurrent, resDesired, actualResidents[s], roamCurrent, roamDesired,
+                roamingPop[s], roamingSquads[s], sortedFactions, occupierList));
+        }
+    }
+
+    /// <summary>
+    /// Counts living/kept members and roaming squad counts of all non-wild, non-guest town platoons across their home towns' pools.
+    /// </summary>
+    void TallyTownPlatoons(World world, int[] actualResidents, int[] roamingPop, int[] roamingSquads, HashSet<int>?[] factions)
+    {
+        int count = actualResidents.Length;
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.Origin < 0 || p.Origin >= count) continue;
+
+            if (InTownPool(world, p, p.Origin, residents: true))
+            {
+                actualResidents[p.Origin] += PoolCount(world, p);
+                if (p.Faction >= 0) (factions[p.Origin] ??= []).Add(p.Faction);
+            }
+            else if (InTownPool(world, p, p.Origin, residents: false))
+            {
+                roamingPop[p.Origin] += PoolCount(world, p);
+                roamingSquads[p.Origin]++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Counts freshly spawned loaded town squads that have not been assigned a platoon yet (<c>PlatoonId &lt; 0</c>), avoiding double counting with
+    /// <see cref="TallyTownPlatoons"/>.
+    /// </summary>
+    void TallyLoadedTownSquads(World world, bool humans, int[] actualResidents, int[] roamingPop, int[] roamingSquads, HashSet<int>?[] factions)
+    {
+        int limit = Math.Min(_states.Length, actualResidents.Length);
+        for (int s = 0; s < limit; s++)
+        {
+            var ids = _states[s].Squads;
+            if (ids.Count == 0) continue;
+
+            bool playerTown = humans && _data.IsPlayerFaction(world, _data.FactionOfSite(s));
+            foreach (int id in ids)
+            {
+                if (world.Squads.Find(id) is not { PlatoonId: < 0, Wild: false } squad) continue;
+                if ((humans && _data.IsPlayerFaction(world, squad.Faction)) != playerTown) continue;
+
+                int living = squad.Members.Count(m => Living(world, m));
+                if (RoamingMilitary(squad.TemplateId))
+                {
+                    roamingPop[s] += living;
+                    if (living > 0) roamingSquads[s]++;
+                }
+                else
+                {
+                    actualResidents[s] += living;
+                    if (squad.Faction >= 0) (factions[s] ??= []).Add(squad.Faction);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds resident factions recorded on the buildings of <paramref name="site"/>: any player faction owning a house there (<c>FUN_14059bbd0</c>)
+    /// and, once the town has started, each building's resident template faction or the town's own (<c>FUN_14092e4b0</c>, <c>FUN_14057f820</c>).
+    /// </summary>
+    void CollectBuildingFactions(World world, TownSite site, bool started, bool humans, ref HashSet<int>? set)
+    {
+        if (site.Buildings.Count == 0) return;
+
+        int townFaction = _data.FactionOfSite(site.Index);
+        foreach (var b in site.Buildings)
+        {
+            if (humans && world.Fixtures.PropertyOwner(b.Key) is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
+            {
+                (set ??= []).Add(owner);
+                continue;
+            }
+
+            if (!started) continue;
+
+            string templateId = world.Fixtures.ResidentsTemplate(b);
+            if (templateId.Length == 0) continue;
+
+            int faction = TemplateFactionOf(templateId, townFaction);
+            if (faction >= 0) (set ??= []).Add(faction);
+        }
+    }
+
+    /// <summary>
+    /// The faction index of squad template <paramref name="templateId"/> (its first <c>faction</c> link), else <paramref name="fallback"/>.
+    /// </summary>
+    int TemplateFactionOf(string templateId, int fallback)
+    {
+        if (_data.Db.Find(templateId) is not { } record) return fallback;
+
+        var links = record.GetReferences("faction");
+        if (links.Count == 0) return fallback;
+
+        int faction = _data.FactionIndex(links[0].TargetStringId);
+        return faction >= 0 ? faction : fallback;
+    }
+
+    /// <summary>
+    /// Emits pool and living/squad counts for every wild nest that has pools or is known by any player faction.
+    /// </summary>
+    void CollectCampPopulations(World world, List<MapPlacePopulation> into)
+    {
+        if (_wildSites is null) return;
+
+        HashSet<int>? knownCamps = null;
+        foreach (var faction in world.Players.Factions)
+        {
+            foreach (var camp in faction.Camps) (knownCamps ??= []).Add(camp.Site);
+        }
+
+        for (int i = 0; i < _wildSites.Count; i++)
+        {
+            var site = _wildSites[i];
+            if (site.Kind != WildKind.Nest) continue;
+
+            bool pooled = _nestPools.TryGetValue(i, out var pools);
+            if (!pooled && (knownCamps is null || !knownCamps.Contains(i))) continue;
+
+            pools ??= NestPools(world, site);
+            var state = _wildStates[i];
+            var hold = HoldOf(world, i);
+            int living = hold?.Members ?? 0;
+            int squads = hold?.Squads ?? 0;
+            foreach (int id in state.Squads)
+            {
+                if (world.Squads.Find(id) is not { } squad) continue;
+
+                int alive = squad.Members.Count(m => Living(world, m));
+                living += alive;
+                if (alive > 0) squads++;
+            }
+
+            into.Add(new(MapPlaceKind.Camp, i, pools.Started, pools.Ded, MathF.Round(pools.Residents.Current, 2), pools.Residents.Desired, 0,
+                (int)pools.Roaming.Current, pools.Roaming.Desired, living, squads, [], []));
+        }
+    }
+
+    /// <summary>
+    /// Emits occupation entries for non-twin player outposts that currently have hostile occupiers.
+    /// </summary>
+    static void CollectOutpostPopulations(World world, Dictionary<int, List<string>> occupiersByOutpost, List<MapPlacePopulation> into)
+    {
+        if (occupiersByOutpost.Count == 0) return;
+
+        foreach (var town in world.Buildings.Towns)
+        {
+            if (town.Twin || !occupiersByOutpost.TryGetValue(town.Number, out var occupiers) || occupiers.Count == 0) continue;
+
+            into.Add(new(MapPlaceKind.Outpost, town.Number, Started: false, Dead: false, 0f, 0, 0, 0, 0, 0, 0, [], occupiers));
         }
     }
 

@@ -184,7 +184,7 @@ internal sealed class OverviewMapTab
                 if (inViewport && c.Bounds.Contains(ptr.X, ptr.Y)
                     && c.Properties.TryGetValue(UiTooltips.Data, out string? tipData) && !string.IsNullOrEmpty(tipData))
                 {
-                    canvas.Input.HoveredTooltip = FormatPlaceTooltip(tipData);
+                    canvas.Input.HoveredTooltip = tipData;
                     canvas.Input.HoveredRect = c.Bounds;
                 }
             }
@@ -796,11 +796,6 @@ internal sealed class OverviewMapTab
         x += dot + 5f * s;
         x += canvas.Renderer.DrawText(label, x, ty, px, canvas.Tokens.Main) + 14f * s;
     }
-
-    /// <summary>
-    /// Converts a tab-separated place tooltip payload (<c>Name\nFaction:\tFoo\nRelations:\t10</c>) into clean lines for the floating tooltip.
-    /// </summary>
-    static string FormatPlaceTooltip(string raw) => raw.Replace('\t', ' ');
 
     /// <summary>
     /// Parses a space-separated <c>Colour</c> property string (<c>r g b a</c>).

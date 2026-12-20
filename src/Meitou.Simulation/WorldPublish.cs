@@ -112,6 +112,11 @@ public sealed partial class World
     readonly Population.MapSquads _mapSquads = new();
 
     /// <summary>
+    /// Population and occupation figures for world map tooltips (<see cref="WorldSnapshot.MapPlacePopulations"/>).
+    /// </summary>
+    readonly Population.MapPlacePopulations _mapPlacePopulations = new();
+
+    /// <summary>
     /// The containers a take by the player's faction would steal from (<see cref="WorldSnapshot.TheftContainers"/>), kept between publishes.
     /// </summary>
     readonly Crime.TheftContainerView _theftContainers = new();
@@ -483,6 +488,7 @@ public sealed partial class World
             Outposts = _production?.OutpostView(this) ?? [],
             WorkSites = _production?.WorkSitesView(this) ?? [],
             MapSquads = _mapSquads.Published(this),
+            MapPlacePopulations = _mapPlacePopulations.Published(this),
             Smiths = _production?.SmithsView(this) ?? Snapshot.Smiths,
         };
     }

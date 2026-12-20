@@ -29,6 +29,7 @@ Acid Rain ({1} protection)
 Acid!
 Active:
 Actual Growth Time:
+Actual Num Residents:
 Add squad
 Adding materials
 Advanced
@@ -276,6 +277,7 @@ FXAA
 Faction Name
 Faction Uniform:
 Faction name
+Faction:
 Failed
 Failed to learn from blueprint: Technology requirements not met
 Failed to load the core '{1}' file.
@@ -347,6 +349,7 @@ High quality armour crafted by the renowned smith {1} of {2}.
 Hit Points:
 Hold
 Hold middle mouse button to rotate the camera
+Hostile Occupiers:
 How much you look like an escaped slave. Based on how you are dressed/undressed. Wearing shackles and rags is a big giveaway. Try to avoid hanging around too long near people who may recognise you.
 Hunger
 Hunger Rate:
@@ -515,6 +518,7 @@ Nothing Queued
 Nothing has been ordered for crafting.
 Notorious: The bounty will never expire.
 Now create your first character. Use the 'Confirm' button when finished.
+Num Roaming Squads:
 Num workers:
 Number of Plants
 Number of nests multiplier
@@ -611,6 +615,7 @@ Recovery coma
 Recovery rate: {1}x
 Relations with {1} decreased by {2}
 Relations with {1} improved by {2}
+Relations:
 Reload time:
 Reloading...
 Repair
@@ -626,12 +631,16 @@ Research speed
 Reset
 Reset Tutorials
 Reset squad positions
+Residents max:
+Residents:
 Resting/KO state:
 Resulting Accuracy Deviation:
 Resume
 Revert
 Right-Click
 Right-click to learn tech
+Roaming Population:
+Roaming currentMax/desiredMax:
 Robotics
 Robotics:
 Roll
