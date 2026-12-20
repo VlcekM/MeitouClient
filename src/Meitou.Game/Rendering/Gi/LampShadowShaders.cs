@@ -102,24 +102,13 @@ static class LampShadowShaders
         float pickSeen[LAMP_SLOTS];   // how much of the lamp the still world lets through (its tile; 1 without tiles)
         int picked = 0;
 
-        float lampAttenuation(float d, float radius);
-
         vec3 rankPlane;   // the drawn surface's plane at the pixel (lampPlane)
 
         // Ranks a lamp reaching the point by its light on the drawn plane (attenuation, cone, the plane's turn): not the shading normal, whose bumps would change which lamps a pixel traces,
         // the neighbouring pixels' slots would then hold other lamps and the filter would draw their borders along the ripples.
-        void lampRank(int lamp, vec3 l, float d, float radius)
+        void lampRank(int lamp, vec3 l, float d, vec3 colour, float shape, uint emitter)
         {
-            vec4 c = texelFetch(uLightData, ivec2(1, lamp), 0);
-            vec4 s2 = texelFetch(uLightData, ivec2(3, lamp), 0);
-            float weight = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) * lampAttenuation(d, radius) * max(dot(rankPlane, l), 0.02);
-            if (c.w > 0.5)
-            {
-                vec4 s = texelFetch(uLightData, ivec2(2, lamp), 0);
-                float cosAngle = dot(s.xyz, -l);
-                if (cosAngle <= s.w) return;
-                weight *= s2.x - s.w < 1e-5 ? 1.0 : clamp(pow(clamp((cosAngle - s.w) / (s2.x - s.w), 0.0, 1.0), s2.y), 0.0, 1.0);
-            }
+            float weight = dot(colour, vec3(0.2126, 0.7152, 0.0722)) * shape * max(dot(rankPlane, l), 0.02);
             if (weight <= 0.0) return;
             // What the still world took is already off the drawn light (the tiles, in lampLight): only what is left can be taken again, and a lamp blocked here needs no slot.
             float seen = lampTileVisibility(lamp, l * d, d, rankPlane);
@@ -141,7 +130,7 @@ static class LampShadowShaders
                 pickSeen[at] = pickSeen[at - 1];
             }
             pickLamp[at] = lamp;
-            pickEmitter[at] = uint(s2.w);
+            pickEmitter[at] = emitter;
             pickWeight[at] = weight;
             pickLight[at] = vec3(0.0);
             pickSeen[at] = seen;
@@ -153,7 +142,7 @@ static class LampShadowShaders
                 if (pickLamp[i] == lamp) pickLight[i] = light * lampTuned(pickSeen[i]);
             return 1.0;
         }
-        #define LAMP_RANK(lamp, l, d, radius) lampRank(lamp, l, d, radius)
+        #define LAMP_RANK lampRank
         #define LAMP_VISIBILITY(world, n, toLamp, indoor, emitter) lampNote(lamp, radiance * diffuseNl)
 
         """;

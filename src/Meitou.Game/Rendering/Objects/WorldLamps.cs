@@ -923,6 +923,7 @@ internal sealed class WorldLamps : IDisposable
     {
         // The lamps' rows: position and radius; radiance (the game's power, its effect now) and type; spot direction, cos of the half cones, falloff.
         float t = (float)((EffectSeconds ?? _clock.Elapsed.TotalSeconds) * 60);
+        int roomRun = 0;
         for (int k = 0; k < _near.Count; k++)
         {
             var (lamp, room) = _near[k];
@@ -944,7 +945,10 @@ internal sealed class WorldLamps : IDisposable
                     ? shadows.Place(l, TileReach)
                     : shadows.PlaceMoving(l);
             _dataValues[row + 4] = new Vector4(room is null ? 0 : room.YMin - RoomMargin, room is null ? 0 : room.YMax + RoomMargin, tile.X, tile.Y);
-            _dataValues[row + 5] = new Vector4(Gi.LampTiles.SourceRadius(l), 0, 0, 0);
+
+            // A run of lamps sharing the exact same room can reuse one footprint check per surface point.
+            if (k == 0 || !ReferenceEquals(room, _near[k - 1].Room)) roomRun = k + 1;
+            _dataValues[row + 5] = new Vector4(Gi.LampTiles.SourceRadius(l), roomRun, 0, 0);
             if (footprint is not null) FillRoomEdges(row, footprint);
         }
     }

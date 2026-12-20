@@ -5,7 +5,7 @@ namespace Meitou.Game.Rendering.Objects;
 /// of <c>uLightGrid</c> (x, z of the grid's corner, its cell size, its cells per side: 0 while there are no lamps) and the samplers
 /// <c>uLightCells</c> (RG32F per cell: first entry, count), <c>uLightIndex</c> (R32F entries: lamp numbers, <see cref="WorldLamps.IndexWidth"/>
 /// per row) and <c>uLightData</c> (RGBA32F, a row per lamp: position and radius; radiance and type; spot direction and cos of the outer half
-/// angle; cos of the inner half angle, falloff and room edge count; room heights and inward footprint planes).
+/// angle; cos of the inner half angle, falloff and room edge count; room heights and tile, source radius and room run, inward footprint planes).
 /// <c>LAMP_DIFFUSE_ONLY</c> leaves the specular out; <c>LAMP_VISIBILITY</c> supplies the trace's shadow query for interior sources; <c>LAMP_SKIN</c>
 /// (the characters) takes the diffuse term from <c>vec3 lampSkinDiffuse(vec3 n, vec3 l)</c>, which the including shader defines.
 /// </summary>
@@ -210,6 +210,20 @@ static class LampShaders
             if (lampModel.x > 0.5) glint *= lightPunctualMultiScatter(specColour, a, dot(n, v));
             return glint / 3.14159265358979 * norm;
         }
+        #ifndef LAMP_DIFFUSE_ONLY
+        bool lampContainsPoint(int lamp, int edges, vec3 world)
+        {
+            vec2 height = texelFetch(uLightData, ivec2(4, lamp), 0).xy;
+            if (world.y < height.x || world.y > height.y) return false;
+
+            for (int e = 0; e < edges; e++)
+            {
+                vec3 plane = texelFetch(uLightData, ivec2(6 + e, lamp), 0).xyz;
+                if (dot(plane.xy, world.xz) + plane.z + LAMP_ROOM_SLACK < 0.0) return false;
+            }
+            return true;
+        }
+        #endif
         // The lamps around a surface point, added like the sun (diffuse to be multiplied by the albedo, and the specular), unshadowed as in the game.
         // specColour: the surface's specular colour (F0), fresnelDiffuse the diffuse's share, as the sun's (deferred.hlsl light_fs: a metal's F0 is its
         // albedo, CalcPunctualLight's diffuse takes FresnelDiffuse of it).
@@ -220,6 +234,10 @@ static class LampShaders
             if (cell.x < 0 || cell.y < 0 || cell.x >= cells || cell.y >= cells) return;
             vec2 entry = texelFetch(uLightCells, cell, 0).rg;
             int first = int(entry.x), count = int(entry.y);
+            #ifndef LAMP_DIFFUSE_ONLY
+            int lastRoom = -1;
+            bool inside = false;
+            #endif
             for (int i = 0; i < count; i++)
             {
                 int k = first + i;
@@ -233,24 +251,31 @@ static class LampShaders
                 if (d >= p.w) continue;
                 vec4 s2 = texelFetch(uLightData, ivec2(3, lamp), 0);
                 int edges = int(s2.z);
+                vec3 l = toLamp / max(d, 1e-4);
+                vec4 c = texelFetch(uLightData, ivec2(1, lamp), 0);
+                float shape = lampAttenuation(d, p.w);
+                if (c.w > 0.5)
+                {
+                    vec4 s = texelFetch(uLightData, ivec2(2, lamp), 0);
+                    float cosAngle = dot(s.xyz, -l);
+                    if (cosAngle <= s.w) continue;
+                    shape *= s2.x - s.w < 1e-5 ? 1.0 : clamp(pow(clamp((cosAngle - s.w) / (s2.x - s.w), 0.0, 1.0), s2.y), 0.0, 1.0);
+                }
                 #ifndef LAMP_DIFFUSE_ONLY
-                // Raster lamps have no shadow rays. The trace uses actual visibility instead, including light through openings.
+                // Reject pixels outside the spotlight before walking the room walls. Traced lamps use actual visibility instead.
                 if (edges > 0)
                 {
-                    vec2 height = texelFetch(uLightData, ivec2(4, lamp), 0).xy;
-                    if (world.y < height.x || world.y > height.y) continue;
-                    bool inside = true;
-                    for (int e = 0; e < edges; e++)
+                    int room = int(texelFetch(uLightData, ivec2(5, lamp), 0).y);
+                    if (room != lastRoom)
                     {
-                        vec3 plane = texelFetch(uLightData, ivec2(6 + e, lamp), 0).xyz;
-                        if (dot(plane.xy, world.xz) + plane.z + LAMP_ROOM_SLACK < 0.0) { inside = false; break; }
+                        inside = lampContainsPoint(lamp, edges, world);
+                        lastRoom = room;
                     }
                     if (!inside) continue;
                 }
                 #endif
-                vec3 l = toLamp / max(d, 1e-4);
                 #ifdef LAMP_RANK
-                LAMP_RANK(lamp, l, d, p.w);
+                LAMP_RANK(lamp, l, d, c.rgb, shape, uint(s2.w));
                 #endif
                 float nl = dot(n, l);
                 float lampNl = abs(nl);   // the linear response's N.L (deferred.hlsl light_fs: the raw N.L)
@@ -263,15 +288,6 @@ static class LampShaders
                 if (nl <= 0.0) continue;
                 vec3 diffuseNl = vec3(nl);
                 #endif
-                vec4 c = texelFetch(uLightData, ivec2(1, lamp), 0);
-                float shape = lampAttenuation(d, p.w);
-                if (c.w > 0.5)
-                {
-                    vec4 s = texelFetch(uLightData, ivec2(2, lamp), 0);
-                    float cosAngle = dot(s.xyz, -l);
-                    if (cosAngle <= s.w) continue;
-                    shape *= s2.x - s.w < 1e-5 ? 1.0 : clamp(pow(clamp((cosAngle - s.w) / (s2.x - s.w), 0.0, 1.0), s2.y), 0.0, 1.0);
-                }
                 // Linear light (lampModel.y): the colour times the power is the encoded light the game's lamps were tuned by, as it shows on a white
                 // surface facing the lamp (CalcPunctualLight's pi), so it is decoded at pi times the colour and the pi handed back; the attenuation and
                 // the cone are fractions of that light and stay out of the decode. Their product with N.L, and the visibility, are raised to the lamps'
