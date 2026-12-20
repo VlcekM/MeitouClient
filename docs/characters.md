@@ -128,6 +128,8 @@ file whose record is type 15 (the `.body` files, `humax`, `humin`) has no type 6
 with a type 66 record (format 13: `oldman` (Crumblejon), `Default`, `Ethal`, `Jaffar28`, `Mr Logan `, `Sing`, `Steyerfast`) keep their sliders,
 beard and hair style; Crumblejon's saturation 0 and brightness 168 give white hair (#1436). Meitou: `AppearanceFile.Read` (`FcsLegacyReader`),
 hair sliders missing from a body at 50 (`CharacterAppearance.HairColourOf`).
+**Observed** in Crumblejon's `oldman.bod2` (format 13 fields, #3105): `Posture` 55.44, `Neck position` 64.05,
+`Shoulder set` 87.3, `hair style` string `2628-clothes_v2.mod`, `beard` string `2614-clothes_v2.mod`.
 
 | Kind | Fields |
 | --- | --- |
