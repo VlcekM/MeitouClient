@@ -11585,3 +11585,9 @@ msgstr "勢力名は文字または数字を1つ以上含む3文字以上にし�
 
 msgid "Use Latin letters, digits, spaces and punctuation only."
 msgstr "ラテン文字、数字、空白、句読記号のみ使用できます。"
+
+msgid "Repair beds for skeletons"
+msgstr "スケルトンには修理ベッドを優先"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "スケルトンを救助するときは、空いている修理ベッドに運びます。使える修理ベッドがなければ通常のベッドに運びます。"

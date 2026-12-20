@@ -2330,7 +2330,7 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// <see cref="FindBed(World, int, FactionRelations?, Func{Fixture, bool}?, Func{Fixture, bool}?)"/> evaluating registered bed-node eligibility
-    /// (<see cref="CanUseBed"/>) for <paramref name="sleeperSlot"/> (the carried body when a carrier searches for a bed to lay it in).
+    /// (<see cref="CanUseBed"/>) for <paramref name="sleeperSlot"/>. With the repair bed fix a carrier tries repair beds first for a robot.
     /// </summary>
     internal Fixture? FindBedFor(World world, int slot, int sleeperSlot, FactionRelations? relations, Func<Fixture, bool>? skip = null,
         Func<Fixture, bool>? refuse = null)
@@ -2338,15 +2338,34 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         if (table.Cold(slot) is not { } c) return null;
         if (c is { InSomething: HeldState.Bed, InWhat: { } inBed } && Find(inBed) is { } own) return own;
+
+        Fixture? Search(int function) => c.IsPlayer
+            ? FindPlayerBed(world, slot, sleeperSlot, c, function, relations, skip, refuse)
+            : FindBedNpc(world, slot, sleeperSlot, c, function, skip, refuse);
+
+        if (slot != sleeperSlot && world.RepairBedsFix && table.Cold(sleeperSlot)?.Race is { IsRobot: true })
+        {
+            if (Search(TownBuildings.SkeletonBedFunction) is { } repair) return repair;
+        }
+
+        return Search(TownBuildings.BedFunction);
+    }
+
+    /// <summary>
+    /// Rank usable player beds of the requested function, keeping the first bed on a tie.
+    /// </summary>
+    Fixture? FindPlayerBed(World world, int slot, int sleeperSlot, CharacterCold c, int function, FactionRelations? relations,
+        Func<Fixture, bool>? skip, Func<Fixture, bool>? refuse)
+    {
+        var table = world.Characters;
         var at = table.Next[slot].Position;
-        if (!c.IsPlayer) return FindBedNpc(world, slot, sleeperSlot, c, skip, refuse);
         Fixture? best = null;
         float bestWeight = 0, r2 = BedSearchRange * BedSearchRange;
         var regions = world.SystemOf<LockSystem>()?.Regions;
         bool filtered = world.BedFilters.Active;
         foreach (var f in _all)
         {
-            if (f.Kind != FixtureKind.Bed || f.Bed.Function != TownBuildings.BedFunction || f.Owner < 0) continue;
+            if (f.Kind != FixtureKind.Bed || f.Bed.Function != function || f.Owner < 0) continue;
             int tenant = world.Players.InnRentals.TenantOfSite(f.Building);
             float weight = tenant >= 0
                 ? (tenant == c.Faction ? 0.5f : 0)
@@ -2433,12 +2452,13 @@ public sealed partial class FixtureRegistry
     /// bed within <see cref="BedSearchRange"/> that these rules or <paramref name="refuse"/> refuse is asked too and, admitted, is a candidate as
     /// the town's beds are (the nearest wins, after the home's).
     /// </summary>
-    Fixture? FindBedNpc(World world, int slot, int sleeperSlot, CharacterCold c, Func<Fixture, bool>? skip, Func<Fixture, bool>? refuse)
+    Fixture? FindBedNpc(World world, int slot, int sleeperSlot, CharacterCold c, int function,
+        Func<Fixture, bool>? skip, Func<Fixture, bool>? refuse)
     {
         var table = world.Characters;
         var squad = world.Squads.Find(c.SquadId);
         var at = table.Next[slot].Position;
-        bool Usable(Fixture f) => f.Kind == FixtureKind.Bed && f.Bed.Function == TownBuildings.BedFunction && IsFree(table, f)
+        bool Usable(Fixture f) => f.Kind == FixtureKind.Bed && f.Bed.Function == function && IsFree(table, f)
                 && CanUseBed(world, sleeperSlot, f) && Reachable(world, f, c.Faction) && skip?.Invoke(f) != true;
         if (squad?.HomeBuilding is { } home)
         {

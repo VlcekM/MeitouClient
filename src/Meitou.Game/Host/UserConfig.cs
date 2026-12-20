@@ -987,6 +987,11 @@ sealed class UserConfig
     /// reign").
     /// </summary>
     public bool FixSleepersStay { get; set; } = true;
+
+    /// <summary>
+    /// Prefer free repair beds for rescued robots on the Fixes page.
+    /// </summary>
+    public bool FixRepairBeds { get; set; } = true;
     /// <summary>
     /// A research queue entry can be dragged while a queued research waits on one that is neither finished nor queued, or stands ahead of the one it
     /// needs (Fixes settings, <see cref="Simulation.World.ResearchOrderFix"/>; off: such a queue refuses every drop, as the game does;

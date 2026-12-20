@@ -37,6 +37,7 @@ static class HostRuledRows
         ["Builders finish free upgrades"] = r => r.CoveredUpgradeFix,
         ["Freed slaves stay free"] = r => r.FreedSlaveFix,
         ["Sleepers stay in bed"] = r => r.SleepersStayFix,
+        ["Repair beds for skeletons"] = r => r.RepairBedsFix,
         ["Reorder research freely"] = r => r.ResearchOrderFix,
         ["Animal bodyguards keep following"] = r => r.AnimalStayCloseFix,
         ["Animals get out of bed to fight"] = r => r.AnimalBedFix,

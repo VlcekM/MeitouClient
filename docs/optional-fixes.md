@@ -81,6 +81,12 @@ original's behaviour), or is to get one.
   ([no room](game/buildings-production.md#material-delivery)).
 - **Fix** (Fixes page `Builders keep what they fetch`, on by default): [hauling](game/buildings-production.md#hauling).
 
+## Repair beds for skeletons (#3060)
+
+- **Original** (**Observed**, [bed search](game/locks.md#beds)): the automatic search considers regular beds only.
+- **Fix** (on by default, host setting `FixRepairBeds`): carriers try eligible repair beds first for a robot, then regular beds. A repair bed alone
+  can enable a robot rescue. Explicit bed orders and characters choosing their own beds are unchanged.
+
 ## Leaders get up from bed to reign (#1670)
 
 - **Original** (**Verified**, decompile and the data): a package leader with a throne scores 255 Reigning at 1.0 (desire AI slot 67 and the

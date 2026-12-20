@@ -633,6 +633,11 @@ public sealed partial class World : IDisposable
     /// get up from bed to reign").
     /// </summary>
     public bool SleepersStayFix { get; set; } = true;
+
+    /// <summary>
+    /// Carriers try a repair bed first for a robot. See docs/optional-fixes.md.
+    /// </summary>
+    public bool RepairBedsFix { get; set; } = true;
     /// <summary>
     /// A research queue drop is refused only when it puts a research ahead of a queued prerequisite that stood ahead of it, so an unqueued
     /// prerequisite or a queue already out of order no longer blocks every drop (Fixes settings, Meitou, #1703, #1861;

@@ -11589,3 +11589,9 @@ msgstr "Fraktionsnamen brauchen mindestens 3 Zeichen, darunter einen Buchstaben 
 
 msgid "Use Latin letters, digits, spaces and punctuation only."
 msgstr "Nur lateinische Buchstaben, Ziffern, Leerzeichen und Satzzeichen verwenden."
+
+msgid "Repair beds for skeletons"
+msgstr "Reparaturbetten für Skelette"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "Wenn möglich, bringen Retter Skelette in ein freies Reparaturbett. Sonst nehmen sie ein normales Bett."

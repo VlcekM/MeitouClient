@@ -11585,3 +11585,9 @@ msgstr "세력 이름은 글자나 숫자를 하나 이상 포함하여 3자 이
 
 msgid "Use Latin letters, digits, spaces and punctuation only."
 msgstr "라틴 문자, 숫자, 공백, 문장 부호만 사용하세요."
+
+msgid "Repair beds for skeletons"
+msgstr "스켈레톤 구조 시 수리 침대 우선"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "구조자는 가능하면 스켈레톤을 비어 있는 수리 침대로 옮깁니다. 사용할 수 있는 수리 침대가 없으면 일반 침대를 사용합니다."

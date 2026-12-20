@@ -976,7 +976,20 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     internal void FixesRows(List<SettingsMenu.Entry> result)
     {
-        // Bugs of the game as it ships; on fixes them, off plays as the game does.
+        WorldFixes(result);
+        BedAndJobFixes(result);
+        CharacterFixes(result);
+        DisplayFixes(result);
+        result.Add(GroundRow());
+        HostRuledRows.Apply(result, menu.Player);
+        result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
+    }
+
+    /// <summary>
+    /// Fixes for the world, raids and buildings.
+    /// </summary>
+    void WorldFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Raids as written",
             "Raid and campaign data that builds on a base campaign counts the base's squads and follow-up campaigns once. "
             + "The game counts them twice, so inherited squads come up more often and follow-up raids are about twice as likely.",
@@ -1055,6 +1068,13 @@ sealed class GamePages(SettingsMenu menu)
             + "The game mirrors the bench's look point through the middle of the world map, so the sitter faces an unrelated direction.",
             Toggle: new("Bench facing", () => menu.Config.FixBenchFacing,
                 v => menu.SetWorldSwitch(WorldSwitch.BenchFacing, v), Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// Bed, inventory and job fixes.
+    /// </summary>
+    void BedAndJobFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Beds used as seats",
             "A character sleeping on furniture that works as a seat, such as Bed (job), lies along the mattress as in a real bed. "
             + "The game seats it on the furniture's middle, so it lies across the foot of the bed.",
@@ -1143,11 +1163,22 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game it still obeys, and a farm slave walks straight back into its cage, which locks behind it.",
             Toggle: new("Freed slaves stay free", () => menu.Config.FixFreedSlaves,
                 v => menu.SetWorldSwitch(WorldSwitch.FreedSlaves, v), Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// Character and squad behaviour fixes.
+    /// </summary>
+    void CharacterFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Sleepers stay in bed",
             "Someone who went to bed sleeps through the night, also after you load a game, unless danger wakes them. "
             + "In the game a town leader with a throne gets up in the middle of the night to sit on it, and right away after a load.",
             Toggle: new("Sleepers stay in bed", () => menu.Config.FixSleepersStay,
                 v => menu.SetWorldSwitch(WorldSwitch.SleepersStay, v), Remaster: true, OnOff: true)));
+        result.Add(new("Repair beds for skeletons",
+            "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed.",
+            Toggle: new("Repair beds for skeletons", () => menu.Config.FixRepairBeds,
+                v => menu.SetWorldSwitch(WorldSwitch.RepairBeds, v), Remaster: true, OnOff: true)));
         result.Add(new("Reorder research freely",
             "You can drag research in the queue to a new place even when something queued needs research you have not queued. "
             + "Research still cannot move ahead of queued research it needs. In the game such a queue cannot be reordered at all.",
@@ -1208,6 +1239,13 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",
             Toggle: new("Guards spare their own", () => menu.Config.CagesSpareOwn,
                 v => { menu.Config.CagesSpareOwn = v; menu.GameplayChanged?.Invoke(); }, Remaster: true, OnOff: true)));
+    }
+
+    /// <summary>
+    /// Rendering and interface fixes.
+    /// </summary>
+    void DisplayFixes(List<SettingsMenu.Entry> result)
+    {
         result.Add(new("Head turns back",
             "A character that turned its head toward what it was talking to or watching looks ahead again once it stops looking. "
             + "In the game the head stays turned until the next thing it looks at.",
@@ -1248,9 +1286,7 @@ sealed class GamePages(SettingsMenu menu)
             + "the camera, as damage numbers do. The game shows it at any distance, even over a base across the map.",
             Toggle: new("Floating text only nearby", () => menu.Config.FixFloaterRange,
                 v => menu.Player.FixFloaterRange = menu.Config.FixFloaterRange = v, Remaster: true, OnOff: true)));
-        result.Add(GroundRow());
-        HostRuledRows.Apply(result, menu.Player);
-        result.Insert(0, menu.PageSidesEntry(result, "All fixes", "Every bug on this page as the game ships it, or every fix.", "fix"));
+
     }
 
     /// <summary>

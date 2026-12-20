@@ -11589,3 +11589,9 @@ msgstr "Le nom de faction doit compter au moins 3 caractères, dont une lettre o
 
 msgid "Use Latin letters, digits, spaces and punctuation only."
 msgstr "Utilisez uniquement des lettres latines, des chiffres, des espaces et des signes de ponctuation."
+
+msgid "Repair beds for skeletons"
+msgstr "Lits de réparation pour les squelettes"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "Les secouristes déposent les squelettes dans un lit de réparation libre si possible. Sinon, ils utilisent un lit ordinaire."

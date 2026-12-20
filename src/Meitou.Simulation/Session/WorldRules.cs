@@ -145,6 +145,11 @@ public sealed record WorldRules
     public bool SleepersStayFix { get; init; }
 
     /// <summary>
+    /// <see cref="World.RepairBedsFix"/>.
+    /// </summary>
+    public bool RepairBedsFix { get; init; }
+
+    /// <summary>
     /// <see cref="World.ResearchOrderFix"/>.
     /// </summary>
     public bool ResearchOrderFix { get; init; }
@@ -301,6 +306,7 @@ public sealed record WorldRules
         CoveredUpgradeFix = world.CoveredUpgradeFix,
         FreedSlaveFix = world.FreedSlaveFix,
         SleepersStayFix = world.SleepersStayFix,
+        RepairBedsFix = world.RepairBedsFix,
         ResearchOrderFix = world.ResearchOrderFix,
         AnimalStayCloseFix = world.AnimalStayCloseFix,
         AnimalBedFix = world.AnimalBedFix,

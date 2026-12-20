@@ -11593,3 +11593,9 @@ msgstr "В названии фракции должно быть не менее
 
 msgid "Use Latin letters, digits, spaces and punctuation only."
 msgstr "Используйте только латинские буквы, цифры, пробелы и знаки препинания."
+
+msgid "Repair beds for skeletons"
+msgstr "Ремонтные кровати для скелетов"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "Спасатели по возможности укладывают скелетов на свободную ремонтную кровать. Если такой нет, используют обычную."

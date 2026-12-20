@@ -12398,3 +12398,9 @@ msgstr "派系名称至少需要3个字符，且须包含至少一个字母或�
 
 msgid "Use Latin letters, digits, spaces and punctuation only."
 msgstr "只能使用拉丁字母、数字、空格和标点符号。"
+
+msgid "Repair beds for skeletons"
+msgstr "优先将骨人送到修理床"
+
+msgid "Rescuers take skeletons to a free repair bed if possible. Otherwise they use a regular bed."
+msgstr "救援时，若有可用的空闲修理床，就将骨人送到修理床上。否则使用普通床。"

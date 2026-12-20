@@ -106,6 +106,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.SleepersStayFix, (w, on) => w.SleepersStayFix = on);
 
     /// <summary>
+    /// Prefer repair beds for rescued robots.
+    /// </summary>
+    internal static readonly WorldSwitch RepairBeds = new(c => c.FixRepairBeds, (c, on) => c.FixRepairBeds = on,
+        w => w.RepairBedsFix, (w, on) => w.RepairBedsFix = on);
+
+    /// <summary>
     /// "Reorder research freely" (<see cref="UserConfig.FixResearchOrder"/>, <see cref="World.ResearchOrderFix"/>).
     /// </summary>
     internal static readonly WorldSwitch ResearchOrder = new(c => c.FixResearchOrder, (c, on) => c.FixResearchOrder = on,
@@ -226,7 +232,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
+        SleepersStay, RepairBeds, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
         SlaveSale, StealthKoRetaliation, HungryRobotsEat, CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
         CarryUnstoredOutput, CopperDrills, StockBuildings,
     ];
