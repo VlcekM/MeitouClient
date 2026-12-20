@@ -91,16 +91,17 @@ sealed class RconServer : IDisposable
     public IPEndPoint Endpoint { get; }
 
     /// <summary>
-    /// Starts the RCON server when <c>--rcon-port</c> and <see cref="PasswordVariable"/> are both configured; null otherwise.
+    /// Starts the RCON server when <c>--rcon-port</c> and a password (<see cref="PasswordVariable"/> or <c>rconPassword</c> in
+    /// <c>meitou.server.json</c>) are configured; null otherwise.
     /// </summary>
     public static RconServer? Start(GameOptions options)
     {
         if (options.RconPort is not { } port) return null;
 
-        string? password = Environment.GetEnvironmentVariable(PasswordVariable);
+        string? password = ServerConfigFile.ResolveSecret(PasswordVariable, options.RconPassword);
         if (string.IsNullOrEmpty(password))
         {
-            Console.WriteLine($"rcon      not started: {PasswordVariable} is not set");
+            Console.WriteLine($"rcon      not started: {PasswordVariable} or {ServerConfigFile.RconPasswordKey} in {ServerConfigFile.FileName} is not set");
             return null;
         }
 

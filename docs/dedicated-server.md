@@ -81,9 +81,9 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`,
 `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
 `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
-`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind`, `rconPassword`, `hostToken` ([launch options](launch-options.md)).
 
-`adminPassword` (string) is file-only (no command-line flag, so it is not logged or exposed in process arguments); `MEITOU_ADMIN_PASSWORD` overrides it when set and non-empty.
+`adminPassword`, `rconPassword` and `hostToken` (strings) are file-only (no command-line flags, so they are not logged or exposed in process arguments); `MEITOU_ADMIN_PASSWORD`, `MEITOU_RCON_PASSWORD` and `MEITOU_HOST_TOKEN` override them when set and non-empty.
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }
@@ -157,7 +157,7 @@ shutdown. An exhausted queue or repeated database errors can lose events and are
 `RconTargets.cs` in the same folder.
 
 A standard Valve Source RCON TCP listener (`mcrcon`, `rcon-cli`, game-server panels) enabled on `--server --listen` when both `--rcon-port <port>`
-(or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
+(or `rconPort` in `meitou.server.json`) and `MEITOU_RCON_PASSWORD` (or `rconPassword` in `meitou.server.json`) are set. Binds to `127.0.0.1` by default (`--rcon-bind` / `rconBind` changes the
 bind IP; Source RCON sends its password in plaintext, so expose it only over loopback, SSH tunnel or VPN). Up to 8 concurrent connections, 5-minute
 idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 5 minutes, matching the F10 admin login). Commands execute on the
 frame thread. The web console runs the same commands:

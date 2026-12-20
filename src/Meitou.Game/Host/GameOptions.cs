@@ -452,6 +452,18 @@ sealed class GameOptions
     /// <see cref="ServerHubHost.AdminPasswordVariable"/> overrides it.
     /// </summary>
     public string? AdminPassword;
+
+    /// <summary>
+    /// Source RCON password from <c>meitou.server.json</c> (<c>rconPassword</c>), never from the command line; null when unset.
+    /// <see cref="Multiplayer.RconServer.PasswordVariable"/> overrides it.
+    /// </summary>
+    public string? RconPassword;
+
+    /// <summary>
+    /// Host token from <c>meitou.server.json</c> (<c>hostToken</c>), never from the command line; null when unset.
+    /// <see cref="ServerHubHost.HostTokenVariable"/> overrides it.
+    /// </summary>
+    public string? HostToken;
     /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meitou.Game.Multiplayer;
 
 namespace Meitou.Game.Host;
 
@@ -17,10 +18,10 @@ static class ServerConfigFile
     public const string FileName = "meitou.server.json";
 
     /// <summary>
-    /// File-only secret key for the server's admin password (never a command-line flag, so it is not logged or exposed in process arguments;
-    /// <see cref="ServerHubHost.AdminPasswordVariable"/> overrides it).
+    /// File-only secret keys in <c>meitou.server.json</c> (never command-line flags, so they are not logged or exposed in process arguments;
+    /// each is overridden by its matching environment variable when set and non-empty).
     /// </summary>
-    public const string AdminPasswordKey = "adminPassword";
+    public const string AdminPasswordKey = "adminPassword", RconPasswordKey = "rconPassword", HostTokenKey = "hostToken";
 
     /// <summary>
     /// The launch options the file may set, with whether each takes a value (false: a switch, set by <c>true</c>). Every server option is both a
@@ -53,20 +54,47 @@ static class ServerConfigFile
     ];
 
     /// <summary>
+    /// File-only secrets loaded from <c>meitou.server.json</c> (each null when unset or overridden by its environment variable).
+    /// </summary>
+    public readonly record struct ServerSecrets(string? AdminPassword, string? RconPassword, string? HostToken)
+    {
+        /// <summary>
+        /// Copies the loaded file secrets onto <paramref name="options"/>.
+        /// </summary>
+        public void ApplyTo(GameOptions options)
+        {
+            options.AdminPassword = AdminPassword;
+            options.RconPassword = RconPassword;
+            options.HostToken = HostToken;
+        }
+    }
+
+    /// <summary>
     /// <paramref name="args"/> with the file's options ahead of them, for a dedicated server (<c>--server</c>) when the file exists; a key whose
     /// option <paramref name="args"/> give is skipped. A server the Host game window started (<c>--stop-with-host</c>) takes its options from that
-    /// window alone. <paramref name="adminPassword"/> receives the file's <see cref="AdminPasswordKey"/> when set and not overridden by
-    /// <see cref="ServerHubHost.AdminPasswordVariable"/>. An <see cref="ArgumentException"/> for a file that is not valid JSON or holds an unknown key
-    /// or a wrong value.
+    /// window alone. <paramref name="secrets"/> receives any file-only secret keys (<see cref="AdminPasswordKey"/>, <see cref="RconPasswordKey"/>,
+    /// <see cref="HostTokenKey"/>) not overridden by their environment variables. An <see cref="ArgumentException"/> for a file that is not valid JSON
+    /// or holds an unknown key or a wrong value.
     /// </summary>
-    public static string[] Prepend(string[] args, out string? adminPassword)
+    public static string[] Prepend(string[] args, out ServerSecrets secrets)
     {
-        adminPassword = null;
+        secrets = default;
         if (!IsDedicated(args)) return args;
         if (UserConfig.FindFile(FileName) is not { } file) return args;
 
-        return [.. Read(file, args, out adminPassword), .. args];
+        return [.. Read(file, args, out secrets), .. args];
     }
+
+    /// <summary>
+    /// Resolves a server secret: <paramref name="variable"/> from the environment when set and non-empty, else <paramref name="configured"/> from
+    /// <c>meitou.server.json</c>; null when neither is set.
+    /// </summary>
+    public static string? ResolveSecret(string variable, string? configured) =>
+        Environment.GetEnvironmentVariable(variable) is { Length: > 0 } env
+            ? env
+            : configured is { Length: > 0 }
+                ? configured
+                : null;
 
     /// <summary>
     /// Whether <paramref name="args"/> start a dedicated server: <c>--server</c>, not a server the Host game window started (<c>--stop-with-host</c>).
@@ -76,30 +104,55 @@ static class ServerConfigFile
     /// <summary>
     /// The launch options <paramref name="file"/> sets, in its order, but those <paramref name="given"/> on the command line.
     /// </summary>
-    static List<string> Read(string file, string[] given, out string? adminPassword)
+    static List<string> Read(string file, string[] given, out ServerSecrets secrets)
     {
-        adminPassword = null;
+        string? adminPassword = null, rconPassword = null, hostToken = null;
         var json = Parse(file);
         var args = new List<string>();
         int overridden = 0;
         foreach (var (key, value) in json)
         {
-            if (key == AdminPasswordKey)
-            {
-                string secret = Secret(file, key, value);
-                if (Environment.GetEnvironmentVariable(ServerHubHost.AdminPasswordVariable) is { Length: > 0 }) overridden++;
-                else if (secret.Length > 0) adminPassword = secret;
-
-                continue;
-            }
+            if (TryReadSecret(file, key, value, ref adminPassword, ref rconPassword, ref hostToken, ref overridden)) continue;
 
             string[] option = Arguments(file, key, value);
             if (given.Contains(OptionOf(key))) overridden++;
             else args.AddRange(option);
         }
 
+        secrets = new ServerSecrets(adminPassword, rconPassword, hostToken);
         Console.WriteLine($"config    {file}: {json.Count} server options, {overridden} overridden");
         return args;
+    }
+
+    /// <summary>
+    /// Handles a file-only secret key (<see cref="AdminPasswordKey"/>, <see cref="RconPasswordKey"/>, <see cref="HostTokenKey"/>); returns false for
+    /// ordinary launch options.
+    /// </summary>
+    static bool TryReadSecret(string file, string key, JsonNode? value, ref string? adminPassword, ref string? rconPassword, ref string? hostToken,
+        ref int overridden)
+    {
+        string? variable = key switch
+        {
+            AdminPasswordKey => ServerHubHost.AdminPasswordVariable,
+            RconPasswordKey => RconServer.PasswordVariable,
+            HostTokenKey => ServerHubHost.HostTokenVariable,
+            _ => null,
+        };
+        if (variable is null) return false;
+
+        string secret = Secret(file, key, value);
+        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 })
+        {
+            overridden++;
+            return true;
+        }
+
+        if (secret.Length == 0) return true;
+
+        if (key == AdminPasswordKey) adminPassword = secret;
+        else if (key == RconPasswordKey) rconPassword = secret;
+        else hostToken = secret;
+        return true;
     }
 
     /// <summary>

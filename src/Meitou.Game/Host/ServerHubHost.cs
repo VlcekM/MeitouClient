@@ -89,7 +89,7 @@ sealed class ServerHubHost : IDisposable
             MutualWar = options.MutualWar,
             Motd = options.Motd,
             ModParity = parity,
-            HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
+            HostToken = ResolveHostToken(options),
             AdminPassword = ResolveAdminPassword(options),
             AllowlistFile = Multiplayer.ServerFiles.Allowlist,
             ModerationFile = Multiplayer.ServerFiles.Moderation,
@@ -159,11 +159,14 @@ sealed class ServerHubHost : IDisposable
     /// from <c>meitou.server.json</c>; null when neither is set.
     /// </summary>
     public static string? ResolveAdminPassword(GameOptions options) =>
-        Environment.GetEnvironmentVariable(AdminPasswordVariable) is { Length: > 0 } env
-            ? env
-            : options.AdminPassword is { Length: > 0 } configured
-                ? configured
-                : null;
+        ServerConfigFile.ResolveSecret(AdminPasswordVariable, options.AdminPassword);
+
+    /// <summary>
+    /// The server's host token: <see cref="HostTokenVariable"/> when set and non-empty, else <see cref="GameOptions.HostToken"/> from
+    /// <c>meitou.server.json</c>; null when neither is set.
+    /// </summary>
+    public static string? ResolveHostToken(GameOptions options) =>
+        ServerConfigFile.ResolveSecret(HostTokenVariable, options.HostToken);
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md
