@@ -12254,3 +12254,6 @@ msgstr "为所有玩家开启一个全新世界，保留所有玩家派系及选
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "将所有派系的小队移至枢纽镇附近的重置点。适用于小队卡住或模组修改了地形的情况。"
+
+msgid "New name"
+msgstr "换个名字"

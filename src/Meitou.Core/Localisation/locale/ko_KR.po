@@ -11441,3 +11441,6 @@ msgstr "모든 플레이어를 위해 새 월드를 시작하며, 모든 플레�
 
 msgid "Moves every faction's squads to the reset point near The Hub. Helpful if squads are stuck or mods changed terrain."
 msgstr "모든 세력의 부대를 허브 근처의 초기화 지점으로 이동합니다. 부대가 끼였거나 모드로 지형이 바뀐 경우 유용합니다."
+
+msgid "New name"
+msgstr "새 이름"
