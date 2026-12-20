@@ -257,7 +257,8 @@ selects it any more. A departed character (`CharacterCold.Departed`) stays in th
 (`OfflineProtection`: nothing reaches, targets or ages it, and it asks for no zones) and is in no snapshot or squad view; it still counts for its
 faction's character cap. It is back at the first check after its squad is attended again. A character that may not leave stays in the world as it
 is, its hunger alone stopped while unattended (`MedicalContext.HungerStopped`). Nothing of this is saved: after a load everyone is in the world and
-leaves again by the same rules. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).
+leaves again by the same rules. A prisoner suspended by `freezeOffline` keeps the cage occupied while untargetable. Another arrest cannot
+replace that prisoner in the same cage. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).
 
 **Offline cages** (**Engine**, a server's rule, off by default: `--offline-cages-open`, `offlineCagesOpen` in
 [`meitou.server.json`](dedicated-server.md#server-config); `ServerScaling.OfflineCagesOpen`). Only a cage's owner can unlock it, and few characters

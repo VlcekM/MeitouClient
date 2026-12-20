@@ -1650,9 +1650,13 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         if (IsFree(table, f)) return true;
 
+        // A frozen prisoner still holds the cage. A loaded claimant cannot displace it while ReleaseHeld cannot resolve it.
         var occupant = f.Occupant;
+        bool present = table.TryResolveNext(occupant, out int o);
+        if (!present && f.Kind == FixtureKind.Cage) return false;
+
         bool newer = HeldByMeitou(c);
-        bool occupantNewer = table.TryResolveNext(occupant, out int o) && table.Cold(o) is { } other && HeldByMeitou(other);
+        bool occupantNewer = present && table.Cold(o) is { } other && HeldByMeitou(other);
         if (newer == occupantNewer) return false;
 
         if (newer) ReleaseHeld(world, occupant);
@@ -2173,11 +2177,16 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Whether <paramref name="id"/> is one of the fixture's occupants and still held there (alive in the table, its held state set and naming it).
+    /// Whether the fixture and the character still name each other. Freezing an offline clan hides its prisoners from targeting,
+    /// but a second arrest must not overwrite their cage's occupant.
     /// </summary>
-    public static bool Holds(CharacterTable table, Fixture f, CharacterId id) =>
-        !id.IsNone && f.Occupants.Contains(id) && table.TryResolveNext(id, out int s) && table.Cold(s) is { } held && held.InWhat == f.Id
-                && held.InSomething != HeldState.None;
+    public static bool Holds(CharacterTable table, Fixture f, CharacterId id)
+    {
+        if (id.IsNone || !f.Occupants.Contains(id)) return false;
+
+        bool present = f.Kind == FixtureKind.Cage ? table.TryResolveKept(id, out int slot) : table.TryResolveNext(id, out slot);
+        return present && table.Cold(slot) is { InSomething: not HeldState.None } held && held.InWhat == f.Id;
+    }
 
     /// <summary>
     /// The cage <paramref name="carrier"/> at <paramref name="at"/> puts a captive in (the original's finder <c>FUN_1408d0770</c>, economy.md 11.7,
