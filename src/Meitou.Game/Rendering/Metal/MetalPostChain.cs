@@ -803,7 +803,8 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
         float tanY = MathF.Tan(_fov * 0.5f);
         var rot = _view with { M41 = 0, M42 = 0, M43 = 0 };
         return new Gi.MetalScreenRays.View(_eye, new Vector3(rot.M11, rot.M21, rot.M31), -new Vector3(rot.M12, rot.M22, rot.M32),
-            ViewWindow.BackFor(rot, _fov, _aspect), ViewWindow.Tan(tanY * _aspect, tanY), new Vector2(_nearPlane, _farPlane), width, height);
+            ViewWindow.DepthBack(rot, tanY * _aspect, tanY, JitterPixels, width, height), ViewWindow.Tan(tanY * _aspect, tanY),
+            new Vector2(_nearPlane, _farPlane), width, height);
     }
 
     /// <summary>

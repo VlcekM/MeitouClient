@@ -196,7 +196,8 @@ public sealed unsafe partial class PostProcess
         var rot = _viewRotation;
 
         return new GiProbes.ReflectionFrame(_ssrHit!.Texture, _giAlbedo!.Texture, _sceneDepth!.Texture, _eyeNow,
-            new(rot.M11, rot.M21, rot.M31), new(rot.M12, rot.M22, rot.M32), ViewWindow.BackFor(rot, _fovNow, _aspectNow),
+            new(rot.M11, rot.M21, rot.M31), new(rot.M12, rot.M22, rot.M32),
+            ViewWindow.DepthBack(rot, tanY * _aspectNow, tanY, JitterPixels, _width, _height),
             ViewWindow.Tan(tanY * _aspectNow, tanY), _planes, _width, _height, _giDivisor);
     }
 

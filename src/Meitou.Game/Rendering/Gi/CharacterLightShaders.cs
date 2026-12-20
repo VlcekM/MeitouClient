@@ -839,11 +839,14 @@ static class CharacterLightShaders
             // The pixel's point lies on the drawn triangle, the traced one is the same: the ray looks for it within a few pixels' width of the depth.
             float margin = 0.05 + 3.0 * dist * 2.0 * cam.view.y / cam.sizes.y;
             rayQueryEXT rq;
-            rayQueryInitializeEXT(rq, uScene, 0u, {{TracedSunShaders.Characters}}, cam.eye.xyz - origin.xyz, max(dist - margin, 0.0), toPoint / dist, dist + margin);
+            rayQueryInitializeEXT(rq, uScene, gl_RayFlagsNoOpaqueEXT, {{TracedSunShaders.Characters}},
+                cam.eye.xyz - origin.xyz, max(dist - margin, 0.0), toPoint / dist, dist + margin);
             while (rayQueryProceedEXT(rq))
             {
-                if (solid(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) + rayQueryGetIntersectionGeometryIndexEXT(rq, false),
-                    rayQueryGetIntersectionPrimitiveIndexEXT(rq, false), rayQueryGetIntersectionBarycentricsEXT(rq, false)))
+                // CharacterShaders excludes hair from bit 19. A card in the search interval cannot be the receiver under this pixel.
+                int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) + rayQueryGetIntersectionGeometryIndexEXT(rq, false);
+                if ((geometries[record].charTint >> 24) == 0u) continue;
+                if (solid(record, rayQueryGetIntersectionPrimitiveIndexEXT(rq, false), rayQueryGetIntersectionBarycentricsEXT(rq, false)))
                     rayQueryConfirmIntersectionEXT(rq);
             }
             vec4 light = vec4(0.0);
