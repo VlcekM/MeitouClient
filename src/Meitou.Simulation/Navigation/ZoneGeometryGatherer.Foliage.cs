@@ -127,10 +127,27 @@ internal sealed partial class ZoneGeometryGatherer
     /// </summary>
     public void FoliageTriangles(ZoneCoordinate zone, List<Vector3> output)
     {
+        TakeTerrain();
         foreach (var objects in _foliage.Of(FoliageRing(zone)))
         {
             foreach (var o in objects)
                 AddFoliageTriangles(zone, o, output);
+        }
+    }
+
+    /// <summary>
+    /// The group-14 foliage collision round <paramref name="zone"/> (<see cref="RagdollGeometry.WalkableFoliage"/>): objects with a collision file
+    /// that are <c>walkable</c> or own a resource <c>building type</c> (<c>FUN_1406d2410</c>, docs/game/ragdolls.md "Collision groups"), three points
+    /// per triangle, world space, each in one zone only. Outdoor ragdolls (group 3) collide with these shapes, while indoor ragdolls (group 4) skip
+    /// them and non-walkable group-6 foliage is left out.
+    /// </summary>
+    public void WalkableFoliageTriangles(ZoneCoordinate zone, List<Vector3> output)
+    {
+        TakeTerrain();
+        foreach (var objects in _foliage.Of(FoliageRing(zone)))
+        {
+            foreach (var o in objects)
+                if (o.Walkable || o.HasBuilding) AddFoliageTriangles(zone, o, output);
         }
     }
 
@@ -141,6 +158,7 @@ internal sealed partial class ZoneGeometryGatherer
     /// </summary>
     public void CutterPosts(ZoneCoordinate zone, List<Vector3> output)
     {
+        TakeTerrain();
         foreach (var objects in _foliage.Of(FoliageRing(zone)))
         {
             foreach (var o in objects)

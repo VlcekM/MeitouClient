@@ -37,8 +37,9 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
     public const int BuildingUnits = 4;
 
     /// <summary>
-    /// Whether a tile's building mesh also holds the foliage collision (<see cref="IRagdollEnvironment.Foliage"/>: rocks and trees), for a mod's
-    /// own bodies; the ragdolls' tiles leave it out, as the original's ragdoll bodies meet no foliage.
+    /// Whether a tile's building mesh also holds all foliage collision (<see cref="IRagdollEnvironment.Foliage"/>: non-walkable rocks, trees and
+    /// cutter posts), for a mod's own bodies; the ragdolls' tiles leave group-6 foliage out and take group-14 walkable foliage alongside map features
+    /// in <see cref="Tile.Features"/> (docs/game/ragdolls.md "Collision groups").
     /// </summary>
     public bool IncludeFoliage { get; init; }
 
@@ -258,6 +259,7 @@ public sealed class StaticTiles(BepuPhysics.Simulation simulation, BufferPool po
         var far = origin + new Vector3(TileSize, 0, TileSize);
         tile.BuildingsPending = !environment.Buildings(origin, far, _gathered);
         if (!environment.Features(origin, far, _gatheredFeatures)) tile.BuildingsPending = true;
+        if (!IncludeFoliage && !environment.WalkableFoliage(origin, far, _gatheredFeatures)) tile.BuildingsPending = true;
         if (IncludeFoliage && !environment.Foliage(origin, far, _gathered)) tile.BuildingsPending = true;
         if (tile.BuildingsPending) return false;
 

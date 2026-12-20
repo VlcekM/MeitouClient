@@ -555,12 +555,19 @@ public interface IRagdollEnvironment
     /// </summary>
     bool Roofs(Vector3 min, Vector3 max, List<Vector3> triangles) => Buildings(min, max, triangles);
     /// <summary>
-    /// Adds the triangles of the foliage collision (rocks and trees with a collision file, walkable or not) between <paramref name="min"/> and
-    /// <paramref name="max"/> (X and Z); the same meaning of the result. Ragdolls never ask: the original's ragdoll bodies collide with neither
-    /// foliage group (docs/game/ragdolls.md "Collision groups"); a mod's bodies may (<see cref="Physics.StaticTiles.IncludeFoliage"/>).
-    /// Environments without it add none.
+    /// Adds the triangles of the foliage collision (rocks and trees with a collision file, walkable or not, plus cutter posts) between
+    /// <paramref name="min"/> and <paramref name="max"/> (X and Z); the same meaning of the result. Ragdolls ask only for group-14 foliage via
+    /// <see cref="WalkableFoliage"/> (non-walkable group-6 foliage is skipped, docs/game/ragdolls.md "Collision groups"); a mod's bodies may ask for
+    /// all foliage (<see cref="Physics.StaticTiles.IncludeFoliage"/>). Environments without it add none.
     /// </summary>
     bool Foliage(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
+    /// <summary>
+    /// Adds the triangles of the group-14 foliage collision (<c>FOLIAGE_MESH</c> with <c>walkable</c> or a resource <c>building type</c>: walkable
+    /// rocks, swamp tree domes, resource nodes) between <paramref name="min"/> and <paramref name="max"/> (X and Z); the same meaning of the result.
+    /// Outdoor ragdolls (group 3) collide with them as with map features (<see cref="Features"/>), while indoor ragdolls (group 4) skip them
+    /// (docs/game/ragdolls.md "Collision groups"). Environments without them add none.
+    /// </summary>
+    bool WalkableFoliage(Vector3 min, Vector3 max, List<Vector3> triangles) => true;
     /// <summary>
     /// Adds the triangles of the map features' collision (<c>features.dat</c>, collision group 14: rocks, cliffs, statues, bridges) between
     /// <paramref name="min"/> and <paramref name="max"/> (X and Z); the same meaning of the result. Environments without them add none.
@@ -598,6 +605,18 @@ public interface IRagdollEnvironment
     /// meet (its indoor sight rays too); the same meaning of the result. Environments without it hand none.
     /// </summary>
     bool VisitFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor => true;
+    /// <summary>
+    /// Hands <paramref name="visitor"/> the triangles <see cref="WalkableFoliage"/> would add, in the same order, a run at a time.
+    /// </summary>
+    bool VisitWalkableFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor
+    {
+        var list = s_visitScratch ??= [];
+        list.Clear();
+        bool ready = WalkableFoliage(min, max, list);
+        visitor.Visit(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list));
+
+        return ready;
+    }
     /// <summary>
     /// Whether the collision of the buildings, map features and foliage placed in <paramref name="zone"/> has been read (a failed reading counts as
     /// read, with none), starting the reading when it was not asked for yet. A zone loads only once this holds. Environments that always know

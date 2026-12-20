@@ -52,12 +52,12 @@ Pairs disabled in `FUN_1407dbee0` (third argument hidden on a few calls, assumed
 | 7 | every group 0–31 |
 | 28–31 | 0, 1, 3, 4, 14, 23–26, 6 (last pair's group assumed) |
 
-So ragdolls hit each other, items, building floors/stairs/furniture/roofs (9–22, 27), but not doors,
-foliage group 6 or passable parts. Meitou separates building statics from exterior map-feature statics
-(`StaticTiles`, `ZoneGeometryGatherer.FeatureTriangles`) and sets `BodyTag.Indoors` (group 4) while a
-non-carried ragdoll's root is inside an intact room (`SightMap.PlaceAt >= 0`), so indoor ragdolls and
-`RootProxies` collide only with building statics and skip terrain and exterior map features poking
-through the interior. A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
+So ragdolls hit each other, items, building floors/stairs/furniture/roofs (9-22, 27), and (when outdoors, group 3) group 14: map features
+(`features.dat`), walkable foliage (`FOLIAGE_MESH` `walkable` true) and foliage-placed resource buildings (`building type`, **Verified** in
+`FUN_1406d2410` and `FUN_1407dbee0`), but not doors, non-walkable foliage group 6 or passable parts. Meitou separates building statics from
+exterior group-14 statics (`StaticTiles`, `ZoneGeometryGatherer.FeatureTriangles` and `ZoneGeometryGatherer.WalkableFoliageTriangles`) and sets
+`BodyTag.Indoors` (group 4) while a non-carried ragdoll's root is inside an intact room (`SightMap.PlaceAt >= 0`), so indoor ragdolls and
+`RootProxies` collide only with building statics and skip terrain and exterior group-14 shapes poking through the interior. A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
 body is left out of the movement avoidance list, so it blocks no walker
 ([pathfinding](pathfinding.md#bodies-in-the-way)).
 
@@ -428,7 +428,7 @@ Driver `FUN_1405b8180` (AnimationClass), update `FUN_1407d3c00`:
 
 ## Water state of a ragdolled body
 
-**Verified** (decompile, `FUN_1405d00b0` Character::threadedUpdatePeriodic, `FUN_1405c7fd0`): every update, a ragdolled or carried character whose movement position differs from the body position (Character `+0x48`) casts a ray straight down from the body (raised by a constant) against the physics world; a hit above 0 is stored as the stand height `+0x698` (a miss keeps the last) and the body position is pushed into the movement. `FUN_1405c7fd0` reads `+0x698` for the water state (ground + 2 at or under the water level 100: 15 x size deep, 6 x size waist) and a carried body follows its carrier. Ray mask: `0x7de04` outdoors (location type 0xb) or when the building test passes (groups 2 terrain, 9-12 floors, 14 walkable foliage, 15-18 stairs), else `0x7f9e00` (groups 9-12 and 15-22: no terrain or foliage, furniture 19-22 included); ragdoll bodies (groups 28-31) collide with neither 6 nor 14. Meitou: `RagdollSystem.StandOn` takes the ragdoll environment's ground height (terrain or the building floor near the body) as the probe, `CharacterCold.StandHeight`, and sets `WaterState` for a non-carried whole-body ragdoll; the carried body's state is its carrier's in `WeatherSystem`. **Observed**: the two masks are folded into `IRagdollEnvironment.GroundHeight`; walkable foliage is not probed.
+**Verified** (decompile, `FUN_1405d00b0` Character::threadedUpdatePeriodic, `FUN_1405c7fd0`): every update, a ragdolled or carried character whose movement position differs from the body position (Character `+0x48`) casts a ray straight down from the body (raised by a constant) against the physics world; a hit above 0 is stored as the stand height `+0x698` (a miss keeps the last) and the body position is pushed into the movement. `FUN_1405c7fd0` reads `+0x698` for the water state (ground + 2 at or under the water level 100: 15 x size deep, 6 x size waist) and a carried body follows its carrier. Ray mask: `0x7de04` outdoors (location type 0xb) or when the building test passes (groups 2 terrain, 9-12 floors, 14 walkable foliage, 15-18 stairs), else `0x7f9e00` (groups 9-12 and 15-22: no terrain or foliage, furniture 19-22 included); placed items (groups 28-31) collide with neither 6 nor 14, whereas outdoor ragdolls (group 3) collide with group 14 (`FUN_1407dbee0`). Meitou: `RagdollSystem.StandOn` takes the ragdoll environment's ground height (terrain or the building floor near the body) as the probe, `CharacterCold.StandHeight`, and sets `WaterState` for a non-carried whole-body ragdoll; the carried body's state is its carrier's in `WeatherSystem`. **Observed**: the two masks are folded into `IRagdollEnvironment.GroundHeight`; walkable foliage is not probed.
 
 ## Sleep and limits
 

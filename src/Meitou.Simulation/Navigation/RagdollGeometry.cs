@@ -19,10 +19,10 @@ namespace Meitou.Simulation.Navigation;
 public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 {
     /// <summary>
-    /// Gathers (a zone's buildings, roofs or foliage) kept at most besides the requested and loaded zones' (<see cref="HoldZones"/>); the least
-    /// recently asked for goes first (engine choice).
+    /// Gathers (a zone's buildings, roofs, features or foliage) kept at most besides the requested and loaded zones' (<see cref="HoldZones"/>); the
+    /// least recently asked for goes first (engine choice).
     /// </summary>
-    const int MaxZones = 24;
+    const int MaxZones = 32;
 
     /// <summary>
     /// How far a building's collision may reach from its placement (the navmesh gatherer's reach).
@@ -55,12 +55,17 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         /// <see cref="ZoneGeometryGatherer.FeatureTriangles"/> (collision group 14: rocks, cliffs, statues, bridges).
         /// </summary>
         Features,
+        /// <summary>
+        /// <see cref="ZoneGeometryGatherer.WalkableFoliageTriangles"/> (collision group 14: walkable foliage and resource rocks).
+        /// </summary>
+        WalkableFoliage,
     }
 
     /// <summary>
-    /// The gathers a requested zone waits for before it loads (<see cref="ZoneRead"/>): its buildings, map features and foliage.
+    /// The gathers a requested zone waits for before it loads (<see cref="ZoneRead"/>): its buildings, map features, foliage and group-14 walkable
+    /// foliage.
     /// </summary>
-    static readonly Kind[] ReadKinds = [Kind.Buildings, Kind.Features, Kind.Foliage];
+    static readonly Kind[] ReadKinds = [Kind.Buildings, Kind.Features, Kind.Foliage, Kind.WalkableFoliage];
 
     /// <summary>
     /// Gathers the zones' building, feature and foliage collision (the navmesh's foliage left out); used under <see cref="_gatherLock"/>.
@@ -173,6 +178,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         Regather((zone, Kind.Buildings));
         Regather((zone, Kind.Roofs));
         Regather((zone, Kind.Foliage));
+        Regather((zone, Kind.WalkableFoliage));
         Regather((zone, Kind.CutterPosts));
     }
 
@@ -256,6 +262,16 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     }
 
     /// <summary>
+    /// The group-14 foliage collision triangles (<see cref="ZoneGeometryGatherer.WalkableFoliageTriangles"/>), gathered and kept per zone like
+    /// <see cref="Buildings"/>.
+    /// </summary>
+    public bool WalkableFoliage(Vector3 min, Vector3 max, List<Vector3> triangles)
+    {
+        var add = new Appender(triangles);
+        return Collect(min, max, Kind.WalkableFoliage, ref add);
+    }
+
+    /// <summary>
     /// The map features' collision triangles (<see cref="ZoneGeometryGatherer.FeatureTriangles"/>, group 14), gathered and kept per zone like
     /// <see cref="Buildings"/>.
     /// </summary>
@@ -285,16 +301,25 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         VisitRuns(min, max, Kind.Foliage, ref visitor);
 
     /// <summary>
-    /// Hands the visitor the triangles of the buildings (<paramref name="roofs"/>: the roofs alone), then with <paramref name="features"/> the map
-    /// features' and with <paramref name="foliage"/> the foliage's, as the cells' own columns, uncopied (the line tests' path,
-    /// <see cref="Combat.SolidHits"/>); false while some of them are still being gathered.
+    /// Hands the visitor the gathered group-14 foliage cells' triangles a cell at a time, copied
+    /// (<see cref="IRagdollEnvironment.VisitWalkableFoliage"/>).
     /// </summary>
-    internal bool VisitColumns<TVisitor>(Vector3 min, Vector3 max, bool roofs, bool features, bool foliage, ref TVisitor visitor)
+    public bool VisitWalkableFoliage<TVisitor>(Vector3 min, Vector3 max, ref TVisitor visitor) where TVisitor : struct, ITriangleVisitor =>
+        VisitRuns(min, max, Kind.WalkableFoliage, ref visitor);
+
+    /// <summary>
+    /// Hands the visitor the triangles of the buildings (<paramref name="roofs"/>: the roofs alone), then with <paramref name="features"/> the map
+    /// features', with <paramref name="foliage"/> all foliage's, or with <paramref name="walkableFoliage"/> the group-14 foliage's, as the cells'
+    /// own columns, uncopied (the line tests' path, <see cref="Combat.SolidHits"/>); false while some of them are still being gathered.
+    /// </summary>
+    internal bool VisitColumns<TVisitor>(Vector3 min, Vector3 max, bool roofs, bool features, bool foliage, ref TVisitor visitor,
+        bool walkableFoliage = false)
         where TVisitor : struct, ITriangleColumnsVisitor
     {
         bool ready = Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
         if (features) ready &= Collect(min, max, Kind.Features, ref visitor);
         if (foliage) ready &= Collect(min, max, Kind.Foliage, ref visitor);
+        else if (walkableFoliage) ready &= Collect(min, max, Kind.WalkableFoliage, ref visitor);
 
         return ready;
     }
@@ -483,6 +508,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                 _gatherer.RoofTriangles(zone, _gathered);
             else if (kind == Kind.Foliage)
                 _gatherer.FoliageTriangles(zone, _gathered);
+            else if (kind == Kind.WalkableFoliage)
+                _gatherer.WalkableFoliageTriangles(zone, _gathered);
             else if (kind == Kind.CutterPosts)
                 _gatherer.CutterPosts(zone, _gathered);
             else if (kind == Kind.Features)

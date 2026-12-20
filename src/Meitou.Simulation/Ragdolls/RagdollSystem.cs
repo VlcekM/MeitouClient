@@ -1459,10 +1459,19 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (dynamic[j.A] || dynamic[j.B]) needed[j.A] = needed[j.B] = true;
         var kinds = Shapes(r.Definition);
 
-        // A whole body that starts in the ground (a foot on a slope: the animated pose is not clipped to the terrain) is lifted out of it as one, as
-        // the game snaps a new ragdoll up to the terrain: the ground is a one-sided mesh, and a body that starts behind it has nothing to land on.
-        // Indoor bodies (group 4) ignore terrain and land on their building's floor instead.
-        float lift = !indoors && (mask & RagdollPart.Whole) != 0 && !had.Contains(true) ? OutOfGround(_environment, animated, dynamic) : 0;
+        var startPoses = new RigidTransform[bodies.Length];
+        for (int b = 0; b < bodies.Length; b++)
+        {
+            bool keep = had[b] && dynamic[b] && (mask & RagdollPart.CarryMode) == 0;
+            startPoses[b] = keep ? r.Pose[b] : animated[b];
+        }
+
+        // A whole body that starts in the ground (a foot on a slope, a crawling or dropped character: the animated pose is not clipped to the
+        // terrain) is lifted out of it as one, as the game snaps a new ragdoll up to the terrain: the ground is a one-sided mesh, and a body that
+        // starts behind it has nothing to land on. Indoor bodies (group 4) ignore terrain and land on their building's floor instead.
+        float lift = !indoors && (mask & RagdollPart.Whole) != 0 && (mask & RagdollPart.CarryMode) == 0
+            ? OutOfGround(_environment, startPoses, dynamic)
+            : 0;
         if (lift > 0) r.Insert = r.Insert with { Position = r.Insert.Position + new Vector3(0, lift, 0) };
         r.Tag = _nextTag++;
         r.Bodies = new BodyHandle?[bodies.Length];
@@ -1472,7 +1481,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             // A simulated body carries on from where it was simulated (a body dropped from the shoulder falls from there); anything else starts from
             // the animation, and so does everything when the body is lifted onto a shoulder.
             bool keep = had[b] && dynamic[b] && (mask & RagdollPart.CarryMode) == 0;
-            var pose = keep ? r.Pose[b] : lift > 0 ? animated[b] with { Position = animated[b].Position + new Vector3(0, lift, 0) } : animated[b];
+            var pose = lift > 0 ? startPoses[b] with { Position = startPoses[b].Position + new Vector3(0, lift, 0) } : startPoses[b];
             var velocity = keep ? velocities[b] : StartVelocity(r, b, start, struck, seed);
             if (!keep && start.Strike is { } strike) velocity.Linear = strike.Hit(pose.Position, velocity.Linear, Thickness(bodies[b]));
             if (!needed[b]) { r.Pose[b] = pose; continue; }

@@ -50,13 +50,14 @@ static class SolidHits
     }
 
     /// <summary>
-    /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it first meets a building's collision, -1 for none;
-    /// <paramref name="ready"/> false while some of it is still being read.
+    /// The fraction of <paramref name="seg"/> from <paramref name="from"/> where it first meets a building's collision (and with
+    /// <paramref name="includeFeatures"/> map features and group-14 walkable foliage), -1 for none; <paramref name="ready"/> false while some of it
+    /// is still being read.
     /// </summary>
     public static float BuildingHit(IRagdollEnvironment buildings, Vector3 from, Vector3 seg, out bool ready, bool includeFeatures = true)
     {
         ready = true;
-        return Buildings(buildings, from, seg, 1, false, ref ready, features: includeFeatures);
+        return Buildings(buildings, from, seg, 1, false, ref ready, features: includeFeatures, walkableFoliage: includeFeatures);
     }
 
     /// <summary>
@@ -96,11 +97,12 @@ static class SolidHits
 
     /// <summary>
     /// The fraction of the segment where it first crosses a building's collision triangle (with <paramref name="features"/> a map feature's, with
-    /// <paramref name="foliage"/> a foliage object's) before <paramref name="limit"/>, -1 for none; <paramref name="ready"/> turns false when a piece
-    /// of it asked for collision still being read. <paramref name="roofs"/> tests the passable parts alone.
+    /// <paramref name="foliage"/> any foliage object's, or with <paramref name="walkableFoliage"/> a group-14 foliage object's) before
+    /// <paramref name="limit"/>, -1 for none; <paramref name="ready"/> turns false when a piece of it asked for collision still being read.
+    /// <paramref name="roofs"/> tests the passable parts alone.
     /// </summary>
     static float Buildings(IRagdollEnvironment env, Vector3 from, Vector3 seg, float limit, bool roofs, ref bool ready, bool features,
-        bool foliage = false)
+        bool foliage = false, bool walkableFoliage = false)
     {
         int pieces = Math.Max(1, (int)MathF.Ceiling(seg.Length() * limit / Chunk));
         for (int k = 0; k < pieces; k++)
@@ -111,7 +113,7 @@ static class SolidHits
             var lo = Vector3.Min(a, b) - Vector3.One;
             var hi = Vector3.Max(a, b) + Vector3.One;
             var scan = new PieceScan(from, seg, t0, t1);
-            ready &= Visit(env, lo, hi, roofs, !roofs && features, !roofs && foliage, ref scan);
+            ready &= Visit(env, lo, hi, roofs, !roofs && features, !roofs && foliage, !roofs && walkableFoliage, ref scan);
 
             if (scan.Best <= t1) return scan.Best;
         }
@@ -121,17 +123,19 @@ static class SolidHits
 
     /// <summary>
     /// Hands the scan the piece's triangles: the buildings' (<paramref name="roofs"/>: the roofs alone), then with <paramref name="features"/> the
-    /// map features' and with <paramref name="foliage"/> the foliage's. <see cref="RagdollGeometry"/> hands its cells' columns, tested several
-    /// triangles a step; any other environment hands points.
+    /// map features', with <paramref name="foliage"/> all foliage's, or with <paramref name="walkableFoliage"/> the group-14 foliage's.
+    /// <see cref="RagdollGeometry"/> hands its cells' columns, tested several triangles a step; any other environment hands points.
     /// </summary>
-    static bool Visit(IRagdollEnvironment env, Vector3 lo, Vector3 hi, bool roofs, bool features, bool foliage, ref PieceScan scan)
+    static bool Visit(IRagdollEnvironment env, Vector3 lo, Vector3 hi, bool roofs, bool features, bool foliage, bool walkableFoliage,
+        ref PieceScan scan)
     {
-        if (env is RagdollGeometry geometry) return geometry.VisitColumns(lo, hi, roofs, features, foliage, ref scan);
+        if (env is RagdollGeometry geometry) return geometry.VisitColumns(lo, hi, roofs, features, foliage, ref scan, walkableFoliage);
 
         // The kinds and their order of RagdollGeometry.VisitColumns, asked through the environment's interface.
         bool ready = env.VisitBuildings(lo, hi, roofs, ref scan);
         if (features) ready &= env.VisitFeatures(lo, hi, ref scan);
         if (foliage) ready &= env.VisitFoliage(lo, hi, ref scan);
+        else if (walkableFoliage) ready &= env.VisitWalkableFoliage(lo, hi, ref scan);
 
         return ready;
     }
