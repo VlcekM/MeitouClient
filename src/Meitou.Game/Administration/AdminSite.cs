@@ -30,10 +30,10 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         var options = host.GameOptions;
         if (!options.Server || options.StopWithHost || options.AdminPort is not { } port) return null;
 
-        string? password = Environment.GetEnvironmentVariable(ServerHubHost.AdminPasswordVariable);
+        string? password = ServerHubHost.ResolveAdminPassword(options);
         if (string.IsNullOrEmpty(password))
         {
-            Console.WriteLine("admin     disabled without MEITOU_ADMIN_PASSWORD");
+            Console.WriteLine("admin     disabled without MEITOU_ADMIN_PASSWORD or adminPassword in meitou.server.json");
             return null;
         }
 

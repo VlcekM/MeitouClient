@@ -37,7 +37,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--public-port <port>` | 1-65535 | the `--listen` port | With `--public`: the UDP port players reach the server on from the internet, when it differs (a container's published port, a router's forwarded one). |
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
 | `--release-normal-speed <on\|off>` | `on`, `off` | `off` | With `--listen`: withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds while its faction is not in combat ([clock](replication.md#replica-session)). |
-| `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD`. |
+| `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD` (or `adminPassword` in `meitou.server.json`). |
 | `--admin-bind <address>` | IP address | `127.0.0.1` | HTTP bind address for `--admin-port`. |
 | `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD`: opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |
 | `--rcon-bind <address>` | IP address | `127.0.0.1` | With `--rcon-port`: the IP address the Source RCON listener binds to ([RCON](dedicated-server.md#rcon)). |
@@ -459,7 +459,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
 | `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |
 | `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token, and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
-| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
+| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)), and `--admin-port` uses it for web administration. Overrides `adminPassword` in `meitou.server.json`; unset/empty with neither set: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
 | `MEITOU_RCON_PASSWORD` | `src/Meitou.Game/Multiplayer/RconServer.cs` | Source RCON password for `--rcon-port` ([RCON](dedicated-server.md#rcon)). Unset or empty: RCON does not start. Never on the command line. |
 | `MEITOU_LOG_CAP_MB` | `src/Meitou.Game/Host/GameLog.cs` | Each log's cap in MiB (a whole number from 1): past it the log is cut to its last four fifths. Unset: 200 for a dedicated server (`--server` without `--stop-with-host`), else 10. |
 | `MEITOU_LOG_NAME` | `src/Meitou.Game/Host/GameConsole.cs` | A plain file name next to the executable the run logs to instead of `log.txt` (a hosted server's `server.log`). |

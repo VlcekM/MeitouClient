@@ -81,7 +81,9 @@ Keys: `listen`, `listenBind`, `transport`, `playerMode`, `maxPlayers`, `public`,
 `interactionTime`, `bedHealRate`, `bedrollHealRate`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`, `animationProxy`, `vendorRespawn`, `dailyRestock`,
 `perPlayerVendorCats`, `bossAttackSlots`, `bossRespawn`, `bossLeash`, `bossGuards`, `bossGuardRespawn`,
 `nestRespawn`, `lootRespawn`, `uniqueRespawn`, `barRecruitRespawn`, `reclaimNotice`, `noLandlords`, `noMeitouChatHighlight`, `blueprintRecovery`, `noTakeovers`, `npcRelationsChange`, `noBossAssassination`, `noPlayerShops`,
-`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+`noFeedbackSaves`, `maxHousesPerTown`, `chatLocalRadius`, `noVoice`, `voiceRadius`, `charactersPerPlayer`, `coopFactionSize`, `coopSquadSize`, `coopMaxSquads`, `maxCoalitionFactions`, `bossLootClaimSeconds`, `noSparring`, `warOpenReinforcements`, `adminPort`, `adminBind`, `adminPassword`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+
+`adminPassword` (string) is file-only (no command-line flag, so it is not logged or exposed in process arguments); `MEITOU_ADMIN_PASSWORD` overrides it when set and non-empty.
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }
@@ -93,7 +95,7 @@ and a string for a switch ended the start with exit code 2; with `--stop-with-ho
 
 ## Web administration
 
-Set `MEITOU_ADMIN_PASSWORD` and add `--admin-port 8080` to a dedicated `--server --no-gpu --listen` run.
+Set `MEITOU_ADMIN_PASSWORD` (or `adminPassword` in `meitou.server.json`) and add `--admin-port 8080` to a dedicated `--server --no-gpu --listen` run.
 Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Basic sends credentials in clear text.
 Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
 with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.

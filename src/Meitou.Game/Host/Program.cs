@@ -75,7 +75,8 @@ static class Program
         WorldOptions? world;
         try
         {
-            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args));
+            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args, out string? adminPassword));
+            game.AdminPassword = adminPassword;
             world = WorldOptions.Parse(rest);
         }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)

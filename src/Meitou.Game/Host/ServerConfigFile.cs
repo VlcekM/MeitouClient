@@ -17,6 +17,12 @@ static class ServerConfigFile
     public const string FileName = "meitou.server.json";
 
     /// <summary>
+    /// File-only secret key for the server's admin password (never a command-line flag, so it is not logged or exposed in process arguments;
+    /// <see cref="ServerHubHost.AdminPasswordVariable"/> overrides it).
+    /// </summary>
+    public const string AdminPasswordKey = "adminPassword";
+
+    /// <summary>
     /// The launch options the file may set, with whether each takes a value (false: a switch, set by <c>true</c>). Every server option is both a
     /// launch option and a key of the file: a new one is added here (CLAUDE.md "Server options").
     /// </summary>
@@ -49,14 +55,17 @@ static class ServerConfigFile
     /// <summary>
     /// <paramref name="args"/> with the file's options ahead of them, for a dedicated server (<c>--server</c>) when the file exists; a key whose
     /// option <paramref name="args"/> give is skipped. A server the Host game window started (<c>--stop-with-host</c>) takes its options from that
-    /// window alone. An <see cref="ArgumentException"/> for a file that is not valid JSON or holds an unknown key or a wrong value.
+    /// window alone. <paramref name="adminPassword"/> receives the file's <see cref="AdminPasswordKey"/> when set and not overridden by
+    /// <see cref="ServerHubHost.AdminPasswordVariable"/>. An <see cref="ArgumentException"/> for a file that is not valid JSON or holds an unknown key
+    /// or a wrong value.
     /// </summary>
-    public static string[] Prepend(string[] args)
+    public static string[] Prepend(string[] args, out string? adminPassword)
     {
+        adminPassword = null;
         if (!IsDedicated(args)) return args;
         if (UserConfig.FindFile(FileName) is not { } file) return args;
 
-        return [.. Read(file, args), .. args];
+        return [.. Read(file, args, out adminPassword), .. args];
     }
 
     /// <summary>
@@ -67,19 +76,29 @@ static class ServerConfigFile
     /// <summary>
     /// The launch options <paramref name="file"/> sets, in its order, but those <paramref name="given"/> on the command line.
     /// </summary>
-    static List<string> Read(string file, string[] given)
+    static List<string> Read(string file, string[] given, out string? adminPassword)
     {
+        adminPassword = null;
         var json = Parse(file);
         var args = new List<string>();
         int overridden = 0;
         foreach (var (key, value) in json)
         {
+            if (key == AdminPasswordKey)
+            {
+                string secret = Secret(file, key, value);
+                if (Environment.GetEnvironmentVariable(ServerHubHost.AdminPasswordVariable) is { Length: > 0 }) overridden++;
+                else if (secret.Length > 0) adminPassword = secret;
+
+                continue;
+            }
+
             string[] option = Arguments(file, key, value);
             if (given.Contains(OptionOf(key))) overridden++;
             else args.AddRange(option);
         }
 
-        Console.WriteLine($"config    {file}: {json.Count} server options, {overridden} given on the command line instead");
+        Console.WriteLine($"config    {file}: {json.Count} server options, {overridden} overridden");
         return args;
     }
 
@@ -128,6 +147,16 @@ static class ServerConfigFile
         if (v.GetValueKind() == JsonValueKind.Number) return v.ToJsonString();
 
         throw new ArgumentException($"{file}: {key} must be a string or a number");
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> as a secret string from <paramref name="file"/> (never a number or boolean).
+    /// </summary>
+    static string Secret(string file, string key, JsonNode? value)
+    {
+        if (value is JsonValue v && v.TryGetValue(out string? text)) return text;
+
+        throw new ArgumentException($"{file}: {key} must be a string");
     }
 
     /// <summary>

@@ -446,6 +446,12 @@ sealed class GameOptions
     /// Administration listener address, loopback by default.
     /// </summary>
     public string? AdminBind;
+
+    /// <summary>
+    /// Admin password from <c>meitou.server.json</c> (<c>adminPassword</c>), never from the command line; null when unset.
+    /// <see cref="ServerHubHost.AdminPasswordVariable"/> overrides it.
+    /// </summary>
+    public string? AdminPassword;
     /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>

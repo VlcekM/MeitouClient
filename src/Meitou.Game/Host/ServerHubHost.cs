@@ -90,7 +90,7 @@ sealed class ServerHubHost : IDisposable
             Motd = options.Motd,
             ModParity = parity,
             HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
-            AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
+            AdminPassword = ResolveAdminPassword(options),
             AllowlistFile = Multiplayer.ServerFiles.Allowlist,
             ModerationFile = Multiplayer.ServerFiles.Moderation,
             MaxPlayers = options.MaxPlayers,
@@ -153,6 +153,17 @@ sealed class ServerHubHost : IDisposable
     /// The address <c>--listen-bind</c> names (checked when the options were read); null without it: every address.
     /// </summary>
     static System.Net.IPAddress? ListenBind(GameOptions options) => options.ListenBind is { } bind ? System.Net.IPAddress.Parse(bind) : null;
+
+    /// <summary>
+    /// The server's admin password: <see cref="AdminPasswordVariable"/> when set and non-empty, else <see cref="GameOptions.AdminPassword"/>
+    /// from <c>meitou.server.json</c>; null when neither is set.
+    /// </summary>
+    public static string? ResolveAdminPassword(GameOptions options) =>
+        Environment.GetEnvironmentVariable(AdminPasswordVariable) is { Length: > 0 } env
+            ? env
+            : options.AdminPassword is { Length: > 0 } configured
+                ? configured
+                : null;
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md
