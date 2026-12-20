@@ -184,8 +184,13 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     readonly WalkPrediction _walk = new();
 
+    /// <summary>
+    /// Spreads a visible NPC's less frequent steps over the intervening pictures.
+    /// </summary>
+    readonly NpcMotion _npcMotion = new();
+
     /// <inheritdoc/>
-    public override Vector3 VisualOffset(CharacterId id) => _walk.OffsetOf(id);
+    public override Vector3 VisualOffset(CharacterId id) => _walk.OffsetOf(id) + _npcMotion.Offset(id, _alpha);
 
     /// <summary>
     /// The frame the interface and the effects read: the server's with the echo.
@@ -531,6 +536,7 @@ public sealed class ReplicaSession : ClientSession
         if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
 
+        _npcMotion.Take(_frame.Previous, _frame.Current);
         TakeClock(latest.Current.Clock);
         _details.Remember(latest.Current);
         SettleVote(latest.Current);
@@ -552,6 +558,7 @@ public sealed class ReplicaSession : ClientSession
         _pinnedCharacters = [];
         _prediction = null;
         _walk.Clear();
+        _npcMotion.Clear();
         (_asked, _withdrawn) = (null, false);
         FollowNewFaction(latest.Current);
     }

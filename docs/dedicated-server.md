@@ -131,7 +131,7 @@ Live server stats, below the charts and collapsed until opened, shows the server
 `GET /api/live` every second; the server samples once a second between ticks only while asked (the first request gets `204` and starts it),
 so a closed panel costs nothing. Rates are over the last five seconds.
 - **Characters**, as the last tick counted them: simulated (alive in it and not dormant); stepped last tick (took a turn); the
-  [far cadence](simulation.md#far-cadence) tiers, as how often each steps (a dormant character counts in its tier); dormant (in a zone that is
+  [far cadence](simulation.md#far-cadence) tiers, grouped by update period, excluding dormant characters; dormant (in a zone that is
   not loaded); left out (of players who are away or still joining, which no tick takes). And everyone in the world now.
 - **World**: active zones, loaded towns, squads, the buildings players built (`BuildingRegistry`), items on the ground.
 - **Tick**: the smoothed tick time, ticks a second, game speed, worker threads, and the last `tickprof` line's window as ms a tick by phase

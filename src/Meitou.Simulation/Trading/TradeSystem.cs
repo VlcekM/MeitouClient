@@ -375,6 +375,17 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     readonly List<TradeWindow> _windows = [];
 
     /// <summary>
+    /// Keep a trader at full speed during the approach and while the window is open.
+    /// </summary>
+    internal void GatherTraders(HashSet<CharacterId> participants)
+    {
+        foreach (var window in _windows)
+        {
+            if (!window.Trader.IsNone) participants.Add(window.Trader);
+        }
+    }
+
+    /// <summary>
     /// The trade session of <paramref name="seat"/>.
     /// </summary>
     TradeWindow WindowOf(World world, PlayerSeat seat)

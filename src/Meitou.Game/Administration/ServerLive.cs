@@ -18,12 +18,12 @@ sealed class ServerLive(GameHost host, HubStats stats)
     /// <summary>
     /// The characters: alive now, and as of the last tick those it simulates (alive in it and not dormant, each stepping as often as its
     /// tier), those that took a turn in it, the dormant (in a zone that is not loaded, so not updated), those it left out
-    /// (<see cref="OfflineProtection"/>: their players are away or still joining) and the far cadence's tiers (near: every tick; a dormant one
-    /// counts in its tier) with the ticks between two steps of a middle and of a far one. Before the first tick all but the alive are zero;
+    /// (<see cref="OfflineProtection"/>: their players are away or still joining) and the far cadence's tiers (near: every tick; dormant characters
+    /// are excluded) with the ticks between two steps of a middle and of a far one. Before the first tick all but the alive are zero;
     /// while the cadence is off (neither period above 1) its tiers are.
     /// </summary>
     sealed record Characters(int Alive, int Simulated, int Stepped, int Dormant, int Held, int Near, int Middle, int Far, int MiddleTicks,
-        int FarTicks);
+        int FarTicks, Dictionary<int, int> ExtraTiers);
 
     /// <summary>
     /// The world's size: the zones the population keeps active, the towns whose residents are in the world, the squads, the buildings the
@@ -215,9 +215,16 @@ sealed class ServerLive(GameHost host, HubStats stats)
         var (stepped, simulated, dormant) = world.LastTickCounts;
         var (middleTicks, farTicks) = world.TierPeriods;
         var tiers = world.TierCounts;
+        var extra = new Dictionary<int, int>();
+        if (world.ReduceBackgroundWork)
+        {
+            extra[CadenceZones.WalkingTicks] = tiers[(int)CadenceTier.Walking];
+            extra[CadenceZones.VisibleTicks] = tiers[(int)CadenceTier.Visible];
+            extra[CadenceZones.IdleTicks] = tiers[(int)CadenceTier.IdleTown];
+        }
 
         return new Characters(world.Characters.Count, simulated, stepped, dormant, world.Offline.Suspended, tiers[(int)CadenceTier.Near],
-            tiers[(int)CadenceTier.Middle], tiers[(int)CadenceTier.Far], middleTicks, farTicks);
+            tiers[(int)CadenceTier.Middle], tiers[(int)CadenceTier.Far], middleTicks, farTicks, extra);
     }
 
     /// <summary>

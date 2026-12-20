@@ -1136,10 +1136,14 @@ function tiers(c) {
 
     const periods = new Map([[1, c.near]]);
     for (const [ticks, count] of [[c.middleTicks, c.middle], [c.farTicks, c.far]]) periods.set(ticks, (periods.get(ticks) || 0) + count);
+    for (const [period, count] of Object.entries(c.extraTiers ?? {})) {
+        const ticks = Number(period);
+        periods.set(ticks, (periods.get(ticks) || 0) + count);
+    }
     return [...periods].sort((a, b) => a[0] - b[0]).map(([ticks, count]) =>
         tile("tier " + ticks, ticks > 1 ? "Step every " + ticks + " ticks" : "Step every tick", whole(count), "",
-            ticks > 1 ? "Away from the players: a step covers " + ticks + " ticks. The dormant count here too"
-                : "Near a player, in a fight or in view"));
+            ticks > 1 ? "Active characters taking a step covering " + ticks + " ticks"
+                : "Active characters updated every tick"));
 }
 
 function drawLive(s) {

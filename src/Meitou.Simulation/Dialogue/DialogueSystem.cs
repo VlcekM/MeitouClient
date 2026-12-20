@@ -645,6 +645,18 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     Conversation? OpenOf(int seat) => _opens.GetValueOrDefault(seat);
 
     /// <summary>
+    /// Keeps the participants in open player conversations on the server's full clock even if they move apart.
+    /// </summary>
+    internal void GatherParticipants(HashSet<CharacterId> participants)
+    {
+        foreach (var talk in _opens.Values)
+        {
+            participants.Add(talk.Npc);
+            participants.Add(talk.Player);
+        }
+    }
+
+    /// <summary>
     /// The open conversation whose NPC is <paramref name="who"/>, in any seat's window, or null.
     /// </summary>
     Conversation? OpenWithNpc(CharacterId who) => _opens.Values.FirstOrDefault(o => o.Npc == who);

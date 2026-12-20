@@ -5,13 +5,14 @@ namespace Meitou.Simulation.Cadence;
 /// <summary>
 /// How many characters a cadence pass found in each tier, and how many of them it skipped.
 /// </summary>
-record struct CadenceTally(int Near, int Middle, int Far, int Skipped)
+record struct CadenceTally(int Near, int Middle, int Far, int Skipped, int Walking = 0, int Visible = 0, int IdleTown = 0)
 {
     /// <summary>
     /// The two tallies together.
     /// </summary>
     public static CadenceTally operator +(CadenceTally a, CadenceTally b) =>
-        new(a.Near + b.Near, a.Middle + b.Middle, a.Far + b.Far, a.Skipped + b.Skipped);
+        new(a.Near + b.Near, a.Middle + b.Middle, a.Far + b.Far, a.Skipped + b.Skipped,
+            a.Walking + b.Walking, a.Visible + b.Visible, a.IdleTown + b.IdleTown);
 }
 
 /// <summary>
@@ -53,6 +54,11 @@ sealed class CadenceSteps
     /// The ticks a slot's step covers this tick, 0 when skipped; a slot the cadence has not seen yet steps.
     /// </summary>
     public int Ticks(int slot) => slot < _ticks.Length ? _ticks[slot] : 1;
+
+    /// <summary>
+    /// Whether a slot is on the full clock, including players' interaction partners.
+    /// </summary>
+    public bool FullRate(int slot) => (uint)slot < (uint)_kinds.Length && _kinds[slot] == (byte)CadenceTier.Near;
 
     /// <summary>
     /// Whether a slot the cadence has seen last stepped before <paramref name="tick"/>.
@@ -164,7 +170,7 @@ sealed class CadenceSteps
     {
         int middle = zones.PeriodOf(CadenceTier.Middle), far = zones.PeriodOf(CadenceTier.Far);
         var tally = default(CadenceTally);
-        int alive = 0;
+        var dormant = _pass.World.Characters.PreviousDormant;
 
         for (int at = from; at < to; at += ColumnBits.Word)
         {
@@ -174,16 +180,41 @@ sealed class CadenceSteps
             ulong middleOnes = ColumnBits.Equal(word, (byte)CadenceTier.Middle), farOnes = ColumnBits.Equal(word, (byte)CadenceTier.Far);
             ulong steps = nearOnes | middleOnes & Turns(tick + at, middle) | farOnes & Turns(tick + at, far);
 
-            alive += count - BitOperations.PopCount(dead);
-            tally.Near += BitOperations.PopCount(nearOnes);
-            tally.Far += BitOperations.PopCount(farOnes) + BitOperations.PopCount(ColumnBits.Equal(word, (byte)CadenceTier.Far | Asleep));
+            ulong active = ColumnBits.Equal(dormant.Slice(at, count), 0);
+            tally.Near += BitOperations.PopCount(nearOnes & active);
+            tally.Middle += Count(word, CadenceTier.Middle, middleOnes, active);
+            tally.Far += Count(word, CadenceTier.Far, farOnes, active);
+            if (zones.Busy) steps |= BusySteps(word, tick + at, active, ref tally);
+
             tally.Skipped += BitOperations.PopCount(~dead & ~steps & ColumnBits.Low(count));
             Write(at, count, dead, steps, tick, zones.LongestStep);
         }
 
-        // A sleeper counts in its tier: the living that are neither near nor far are the middle tier.
-        tally.Middle = alive - tally.Near - tally.Far;
         return tally;
+    }
+
+    /// <summary>
+    /// Count a sleeping squad in its tier but omit characters in unloaded zones.
+    /// </summary>
+    static int Count(ReadOnlySpan<byte> word, CadenceTier tier, ulong awake, ulong active) =>
+        BitOperations.PopCount(active & (awake | ColumnBits.Equal(word, (byte)((int)tier | Asleep))));
+
+    /// <summary>
+    /// Extra tiers on a loaded server, spread by slot like the two distant tiers.
+    /// </summary>
+    static ulong BusySteps(ReadOnlySpan<byte> word, long first, ulong active, ref CadenceTally tally)
+    {
+        ulong walking = ColumnBits.Equal(word, (byte)CadenceTier.Walking);
+        ulong visible = ColumnBits.Equal(word, (byte)CadenceTier.Visible);
+        ulong idle = ColumnBits.Equal(word, (byte)CadenceTier.IdleTown);
+
+        tally.Walking += BitOperations.PopCount(walking & active);
+        tally.Visible += BitOperations.PopCount(visible & active);
+        tally.IdleTown += BitOperations.PopCount(idle & active);
+
+        return walking & Turns(first, CadenceZones.WalkingTicks)
+            | visible & Turns(first, CadenceZones.VisibleTicks)
+            | idle & Turns(first, CadenceZones.IdleTicks);
     }
 
     /// <summary>

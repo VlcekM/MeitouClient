@@ -191,7 +191,7 @@ public sealed partial class World : IDisposable
     /// <summary>
     /// The characters stepping each tick (near), every few ticks (middle) and every many (far) at the last <see cref="RefreshCadence"/>.
     /// </summary>
-    readonly int[] _tierCounts = new int[3];
+    readonly int[] _tierCounts = new int[Enum.GetValues<Cadence.CadenceTier>().Length];
 
     /// <summary>
     /// Per system, built once when it is added: which parallel phases it implements and the delegates that run them (no closure per tick).
@@ -1535,8 +1535,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     public const float PlayerNearRadius = 1500;
     /// <summary>
-    /// How many characters are near (step every tick), middle (every <see cref="ServerScaling.MidTicks"/> ticks) and far at the last tick's
-    /// cadence, in that order (all zero while it is off; the play bench's tier columns).
+    /// Active characters by cadence tier, starting with near, middle and far. All zero when cadence is off.
     /// </summary>
     public ReadOnlySpan<int> TierCounts => _tierCounts;
     /// <summary>
@@ -1560,7 +1559,7 @@ public sealed partial class World : IDisposable
     public int StepTicks(int slot) => _steps.Ticks(slot);
 
     /// <summary>
-    /// Dedicated host input, set between frames under sustained pressure. Player actions, movement near a player and combat keep the base clock.
+    /// Dedicated host input, set between frames under sustained pressure. Player actions, direct interactions and combat keep the base clock.
     /// </summary>
     internal bool ReduceBackgroundWork { get; set; }
 
@@ -1582,6 +1581,8 @@ public sealed partial class World : IDisposable
         int step = StepTicks(slot);
         if (!Due(phase, every, step)) return false;
         if (!ReduceBackgroundWork || Due(phase, 2L * every, step)) return true;
+
+        if (_zones.Busy && _steps.FullRate(slot)) return true;
 
         return _zones.Fighting(slot) || Characters.Cold(slot) is not { IsPlayer: false, InCombat: false, Carrying.IsNone: true };
     }
@@ -2357,6 +2358,9 @@ public sealed partial class World : IDisposable
         _tierCounts[(int)Cadence.CadenceTier.Near] = tally.Near;
         _tierCounts[(int)Cadence.CadenceTier.Middle] = tally.Middle;
         _tierCounts[(int)Cadence.CadenceTier.Far] = tally.Far;
+        _tierCounts[(int)Cadence.CadenceTier.Walking] = tally.Walking;
+        _tierCounts[(int)Cadence.CadenceTier.Visible] = tally.Visible;
+        _tierCounts[(int)Cadence.CadenceTier.IdleTown] = tally.IdleTown;
         FarSkipped = tally.Skipped;
     }
 
