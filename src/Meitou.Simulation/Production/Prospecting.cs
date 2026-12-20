@@ -22,8 +22,9 @@ public readonly record struct ProspectLine(string Name, float Value)
 }
 
 /// <summary>
-/// What a finished prospecting found (docs/game/ui-screens.md "Prospecting"): the spot, the prospector and the window's lines. Display only: the host
-/// reads <see cref="World.Prospected"/> and opens the results window when <see cref="Serial"/> is new; nothing in the simulation reads it.
+/// What a finished prospecting found (docs/game/ui-screens.md "Prospecting"): the spot, the prospector and the window's lines. Display only: the seat
+/// that ordered it reads its snapshot's <see cref="WorldSnapshot.Prospected"/> and opens the results window when <see cref="Serial"/> is new; nothing
+/// in the simulation reads it.
 /// </summary>
 /// <param name="Serial">1, 2, 3... one per finished prospecting of this world.</param>
 /// <param name="Position">Where the prospector stood.</param>
@@ -41,10 +42,14 @@ public sealed record ProspectReport(long Serial, Vector3 Position, string Prospe
     IReadOnlyList<ProspectLine> Environment, IReadOnlyList<ProspectLine> Resources, ProspectMap? Map = null, float WindSpeed = 0)
 {
     /// <summary>
-    /// The human faction the prospector plays for (<see cref="Player.PlayerRoster.OfOrFirst(CharacterCold?)"/>'s index; -1 unknown): the report is
-    /// shown to that faction's seats.
+    /// The human faction the prospector plays for (<see cref="Player.PlayerRoster.OfOrFirst(CharacterCold?)"/>'s index; -1 unknown).
     /// </summary>
     public int Faction { get; init; } = -1;
+
+    /// <summary>
+    /// The seat that ordered the prospecting (<see cref="SimCommand.Seat"/>; 0 when none did): the report is shown to that seat.
+    /// </summary>
+    public int Seat { get; init; }
 }
 
 /// <summary>

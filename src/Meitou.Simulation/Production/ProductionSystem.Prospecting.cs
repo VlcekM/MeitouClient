@@ -38,7 +38,7 @@ public sealed partial class ProductionSystem
     void ProspectBegin(World world, ProspectOrder order)
     {
         if (world.Characters.TryResolveNext(order.Character, out int slot))
-            PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Prospecting, this), order.Queued);
+            PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Prospecting, this) { Seat = order.Seat }, order.Queued);
     }
 
     /// <summary>
@@ -83,8 +83,9 @@ public sealed partial class ProductionSystem
                 continue;
             }
 
+            int seat = ProspectSeat(cold);
             TaskStart.End(world, i, TaskEnd.Done);
-            PublishProspect(world, cold, n.Position);
+            PublishProspect(world, cold, n.Position, seat);
         }
 
         _prospectors = found;
@@ -95,7 +96,7 @@ public sealed partial class ProductionSystem
     /// the ground at the prospector's feet; the wind is the spot's weather region's at this moment (<c>FUN_140785f50</c>, read once when the
     /// window fills).
     /// </summary>
-    void PublishProspect(World world, CharacterCold prospector, System.Numerics.Vector3 at)
+    void PublishProspect(World world, CharacterCold prospector, System.Numerics.Vector3 at, int seat)
     {
         float skill = prospector.Stats?[StatsEnumerated.Science] ?? 0;
         var environment = new List<ProspectLine>(3);
@@ -105,11 +106,18 @@ public sealed partial class ProductionSystem
         if (swamp > 0) environment.Add(new("Swamp", swamp));
         var found = new ProspectLine[ProspectResources.Length];
         for (int k = 0; k < found.Length; k++) found[k] = new(ProspectResources[k].Name, _resources.Yield(ProspectResources[k].Resource, at));
-        world.Prospected = new ProspectReport((world.Prospected?.Serial ?? 0) + 1, at, world.ShownName(prospector, ShownPlace.Window), (int)skill,
+        var report = new ProspectReport((world.Prospected?.Serial ?? 0) + 1, at, world.ShownName(prospector, ShownPlace.Window), (int)skill,
             _resources.ZoneName(at.X, at.Z) ?? "", (int)at.Y,
             (int)((skill * 0.01f * 6000 + 2000) * 0.2f), environment, found, SampleProspectMap(world, at, skill * 0.01f),
-            world.Weather?.At(at.X, at.Z)?.WindSpeed ?? 0) { Faction = world.Players.OfOrFirst(prospector).Index };
+            world.Weather?.At(at.X, at.Z)?.WindSpeed ?? 0) { Faction = world.Players.OfOrFirst(prospector).Index, Seat = seat };
+        world.RecordProspect(seat, report);
     }
+
+    /// <summary>
+    /// The seat that gave the prospecting order still at the front (0: none). Read before the task ends: ending it drops the order.
+    /// </summary>
+    static int ProspectSeat(CharacterCold cold) =>
+        cold.OrderQueue.Front is { Row: TaskType.Prospecting } front ? front.Seat : 0;
 
     /// <summary>
     /// The map's samples (<b>Verified</b>, <c>FUN_14049d850</c>): <c>int(s x 246 + 6)</c> cells a side over the square of half-side <c>s x 6000 +
