@@ -1379,10 +1379,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     static Vector3? LevelTownOf(World world, string instance, Vector3 near) => NearestLevelBuilding(world, instance, near)?.Town;
 
     /// <summary>
-    /// Of the level buildings with instance id <paramref name="instance"/> (unique only within a zone), the one nearest <paramref name="near"/> (X/Z)
-    /// with its town's centre; null when no town has one.
+    /// Of the level buildings with instance id or key <paramref name="instance"/> (instance ids are unique only within a zone), the one nearest
+    /// <paramref name="near"/> (X/Z) with its town's centre; null when no town has one.
     /// </summary>
-    static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near)
+    internal static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near)
     {
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return null;
 
@@ -1392,7 +1392,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         {
             foreach (var b in town.Buildings)
             {
-                if (b.InstanceId != instance) continue;
+                if (b.Key != instance && b.InstanceId != instance) continue;
 
                 float d = DistanceXz(b.Position, near);
                 if (d < best) (best, nearest) = (d, (b, town.Position));

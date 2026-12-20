@@ -748,9 +748,10 @@ public static class BuildingSave
             {
                 state.Strings[MeitouParent] = parent;
                 state.Bools["is inside building"] = true;
-                if (!states.TryGetValue(parent, out var p)) states.TryGetValue(BuildingKey.Of(site.Zone, parent), out p);
+                string host = TownLookup.ParentKeyOf(world, site) ?? parent;
+                if (!states.TryGetValue(host, out var p)) states.TryGetValue(BuildingKey.Of(site.Zone, parent), out p);
                 (p is not null && Hand.IsComplete(p, "handle") ? Hand.Read(p, "handle") : Hand.Null).Write(state, "isInsideBuilding");
-                float? parentY = reg.Find(parent)?.Position.Y ?? world.Fixtures.PropertyPosition(parent)?.Y;
+                float? parentY = reg.Find(host)?.Position.Y ?? world.Fixtures.PropertyPosition(host)?.Y;
                 if (parentY is null && p is not null && p.Floats.TryGetValue("world Y pos", out float savedY)) parentY = savedY;
                 if (parentY is { } y)
                 {

@@ -1,7 +1,6 @@
 using Meitou.Data;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Save;
-using Meitou.Data.World;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -265,12 +264,7 @@ public sealed class InnRentals
     /// <summary>
     /// The normalized building key of the host building <paramref name="site"/> stands in, or null when <paramref name="site"/> stands outdoors.
     /// </summary>
-    internal static string? HostBuildingOf(World world, BuildSite site)
-    {
-        if (site.Parent is not { Length: > 0 } parent) return null;
-
-        return parent.Contains(':') || world.Buildings.Find(parent) is not null ? parent : BuildingKey.Of(site.Zone, parent);
-    }
+    internal static string? HostBuildingOf(World world, BuildSite site) => TownLookup.ParentKeyOf(world, site);
 
     /// <summary>
     /// Whether <paramref name="site"/> is a completed, standing player-built bed (regular or skeleton repair bed).

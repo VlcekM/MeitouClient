@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
+using Meitou.Data.World;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Construction;
@@ -15,6 +16,12 @@ public static class TownLookup
     /// The key <see cref="KeyOf"/> gives a building of a town of the level data that has no player town number (a bought NPC-town house).
     /// </summary>
     public const int LevelOwned = int.MinValue;
+
+    /// <summary>
+    /// Maximum squared horizontal distance from a site to a same-zone property before <see cref="ResolveHostKey"/> falls back to searching all
+    /// towns for a cross-zone level building with the same instance id.
+    /// </summary>
+    const float SameZoneHostRadiusSq = 200f * 200f;
 
     /// <summary>
     /// The nearest town to <paramref name="at"/> by horizontal distance: a player town's number, a town of the level data <c>-(index + 1)</c> (nests
@@ -130,6 +137,42 @@ public static class TownLookup
     /// </summary>
     static int PlotTown(World world, BuildSite site, int faction) =>
         site.Owner == faction && site.Container is null && PropertyScope.PlotRefOf(world, site.Id, faction) is { } plot ? plot.Town : 0;
+
+    /// <summary>
+    /// The canonical building key of <paramref name="site"/>'s <see cref="BuildSite.Container"/> (a player site's id, or a level building's
+    /// zone-qualified <see cref="BuildingKey"/>), or null when <paramref name="site"/> has no container. Furniture placed in Meitou names a level
+    /// building by its bare instance id, whereas saves from the original and <see cref="Locks.FixtureRegistry"/> key by <see cref="BuildingKey"/>.
+    /// </summary>
+    internal static string? ContainerKeyOf(World world, BuildSite site) => ResolveHostKey(world, site, site.Container);
+
+    /// <summary>
+    /// The canonical building key of <paramref name="site"/>'s <see cref="BuildSite.Parent"/> (<see cref="ContainerKeyOf"/>), or null when
+    /// <paramref name="site"/> stands outdoors.
+    /// </summary>
+    internal static string? ParentKeyOf(World world, BuildSite site) => ResolveHostKey(world, site, site.Parent);
+
+    /// <summary>
+    /// Resolves <paramref name="container"/> (<see cref="BuildSite.Parent"/> or <see cref="BuildSite.MountedOn"/>) of <paramref name="site"/> to its
+    /// canonical building key: a full <see cref="BuildingKey"/> or player site id as-is, else a bare level instance id qualified with its building's
+    /// zone (using <paramref name="site"/>'s zone when that property stands nearby, else the nearest matching level town building, else
+    /// <see cref="BuildingKey.Of"/> with <paramref name="site"/>'s zone).
+    /// </summary>
+    static string? ResolveHostKey(World world, BuildSite site, string? container)
+    {
+        if (container is not { Length: > 0 }) return null;
+        if (container.Contains(':') || world.Buildings.Find(container) is not null) return container;
+
+        string sameZone = BuildingKey.Of(site.Zone, container);
+        if (world.Fixtures.PropertyPosition(sameZone) is { } pos && DistanceSquaredXz(pos, site.Position) <= SameZoneHostRadiusSq)
+            return sameZone;
+
+        return ConstructionSystem.NearestLevelBuilding(world, container, site.Position)?.Building.Key ?? sameZone;
+    }
+
+    /// <summary>
+    /// Squared horizontal distance between <paramref name="a"/> and <paramref name="b"/>.
+    /// </summary>
+    static float DistanceSquaredXz(Vector3 a, Vector3 b) => Vector2.DistanceSquared(new(a.X, a.Z), new(b.X, b.Z));
 
     /// <summary>
     /// The outpost whose gate <paramref name="building"/> is (by membership), when <paramref name="faction"/> holds a house in it

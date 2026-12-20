@@ -81,7 +81,7 @@ internal sealed class PropertyScope
 
         var reg = world.Buildings;
         var site = reg.Find(building);
-        string root = site is null ? building : reg.TownRoot(site) is var top && top.Container is { } house ? house : top.Id;
+        string root = RootKey(world, reg, site, building);
         if (world.Fixtures.IsGivableHouse(root, owner) || IsTownBuiltHouse(world, reg.Find(root), owner)) return PropertyRef.House(root);
         if (site is null) return null;
 
@@ -120,7 +120,7 @@ internal sealed class PropertyScope
 
         var property = PlotOf(world, building, tenant) ?? PropertyRef.House(building);
         var scope = new PropertyScope { Property = property, Owner = tenant, Name = SiteName(world, root) };
-        AddSubtree(reg, scope, building, tenant);
+        AddSubtree(world, reg, scope, building, tenant);
         return scope;
     }
 
@@ -171,7 +171,7 @@ internal sealed class PropertyScope
         if (TownLookup.MemberTown(world, root) is not { Twin: false } town || town.Number != property.Town) return null;
 
         var scope = new PropertyScope { Property = property, Owner = owner, Name = SiteName(world, root) };
-        AddSubtree(reg, scope, property.Building, owner);
+        AddSubtree(world, reg, scope, property.Building, owner);
         return scope;
     }
 
@@ -195,21 +195,55 @@ internal sealed class PropertyScope
             ?? townHouse?.CustomName
             ?? (townHouse is { Name.Length: > 0 } ? townHouse.Name : key);
         var scope = new PropertyScope { Property = property, Owner = owner, Name = name };
-        AddSubtree(reg, scope, key, owner);
+        AddSubtree(world, reg, scope, key, owner);
         return scope;
+    }
+
+    /// <summary>
+    /// The canonical key of the building <paramref name="building"/> is, or stands in or on: <paramref name="building"/> itself when it is no site,
+    /// else its <see cref="BuildingRegistry.TownRoot"/>'s resolved container key (<see cref="TownLookup.ContainerKeyOf"/>) or site id.
+    /// </summary>
+    static string RootKey(World world, BuildingRegistry reg, BuildSite? site, string building)
+    {
+        if (site is null) return building;
+
+        var top = reg.TownRoot(site);
+        return TownLookup.ContainerKeyOf(world, top) ?? top.Id;
     }
 
     /// <summary>
     /// Adds the sites of <paramref name="owner"/> standing in or on the building <paramref name="key"/> (their <see cref="BuildSite.Parent"/> chain
     /// ends at it, or its top one is mounted on it), the building's own site among them.
     /// </summary>
-    static void AddSubtree(BuildingRegistry reg, PropertyScope scope, string key, int owner)
+    static void AddSubtree(World world, BuildingRegistry reg, PropertyScope scope, string key, int owner)
     {
         foreach (var site in reg.All)
         {
-            if (site.Owner == owner && reg.TownRoot(site) is var root && (root.Id == key || root.Container == key)) scope.Sites.Add(site);
+            if (site.Owner == owner && reg.TownRoot(site) is var root && InBuilding(world, root, key)) scope.Sites.Add(site);
         }
     }
+
+    /// <summary>
+    /// Whether root site <paramref name="root"/> is, or stands in or on, building <paramref name="key"/> (directly by site id or full key, or by a
+    /// bare level instance id that resolves to <paramref name="key"/>).
+    /// </summary>
+    static bool InBuilding(World world, BuildSite root, string key)
+    {
+        if (root.Id == key) return true;
+        if (root.Container is not { Length: > 0 } container) return false;
+        if (container == key) return true;
+        if (container.Contains(':') || !HasInstanceSuffix(key, container)) return false;
+
+        return TownLookup.ContainerKeyOf(world, root) == key;
+    }
+
+    /// <summary>
+    /// Whether zone-qualified key <paramref name="key"/> (<c>x.y:id</c>) ends with <c>:</c> followed by <paramref name="instance"/>.
+    /// </summary>
+    static bool HasInstanceSuffix(string key, string instance) =>
+        key.Length > instance.Length
+        && key[key.Length - instance.Length - 1] == ':'
+        && key.EndsWith(instance, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="site"/> is an admin-placed town house (<see cref="BuildSite.TownBuilt"/>) owned by human faction

@@ -148,14 +148,12 @@ static class PlayerShops
         string key = building.Key;
         foreach (var site in world.Buildings.All)
         {
-            if (CounterOf(world, site, player) is not { } storage) continue;
-            if (site.Parent == key || site.Parent == building.InstanceId && site.Zone == building.Zone) yield return (site.Id, storage);
+            if (CounterOf(world, site, player) is { } storage && TownLookup.ParentKeyOf(world, site) == key) yield return (site.Id, storage);
         }
 
         foreach (var site in world.Buildings.All)
         {
-            if (ShopStorageOf(world, site, player) is not { } storage) continue;
-            if (site.Parent == key || site.Parent == building.InstanceId && site.Zone == building.Zone) yield return (site.Id, storage);
+            if (ShopStorageOf(world, site, player) is { } storage && TownLookup.ParentKeyOf(world, site) == key) yield return (site.Id, storage);
         }
     }
 
@@ -163,8 +161,7 @@ static class PlayerShops
     /// The key of the building shop counter <paramref name="counter"/> stands in: a building a player built by its site id, a town building by its
     /// full key (the parent is the town building's instance id, or, from the original's save, its full key).
     /// </summary>
-    internal static string BuildingOf(World world, BuildSite counter) =>
-        BuildingOf(counter.Parent!, counter.Zone, world.Buildings.Find(counter.Parent!) is not null);
+    internal static string BuildingOf(World world, BuildSite counter) => TownLookup.ParentKeyOf(world, counter) ?? counter.Parent!;
 
     /// <summary>
     /// <see cref="BuildingOf(World, BuildSite)"/> from a counter's <paramref name="parent"/> and <paramref name="zone"/>, and whether the
