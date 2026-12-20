@@ -48,6 +48,19 @@ public sealed record HostBan(string PlayerId, string Name, string Reason, string
 }
 
 /// <summary>
+/// A warning as the host's and the admins' list shows it (<see cref="QueryKind.HostWarnings"/>), and as the warned player is shown it
+/// (<see cref="ServerMessage.Warning"/>, without the identity and the name).
+/// </summary>
+/// <param name="Id">The warning's number in the server's moderation file.</param>
+/// <param name="PlayerId">The warned identity.</param>
+/// <param name="Name">The name the player was known by when warned (empty when not known).</param>
+/// <param name="Reason">Why.</param>
+/// <param name="ByName">The name of who warned them.</param>
+/// <param name="AtUtcTicks">When (UTC ticks).</param>
+/// <param name="SeenUtcTicks">When the player confirmed it (UTC ticks); 0 while they have not.</param>
+public sealed record HostWarning(long Id, string PlayerId, string Name, string Reason, string ByName, long AtUtcTicks, long SeenUtcTicks);
+
+/// <summary>
 /// One save the server can load (<see cref="QueryKind.HostSaves"/>).
 /// </summary>
 /// <param name="Name">The save's name as a request names it.</param>
@@ -185,6 +198,46 @@ public static class HostAnswers
         }
 
         return bans;
+    }
+
+    /// <summary>
+    /// Writes the warnings list.
+    /// </summary>
+    public static void WriteWarnings(WireWriter writer, IReadOnlyList<HostWarning> warnings)
+    {
+        int count = Math.Min(warnings.Count, MaxEntries);
+        writer.WriteVarUInt((ulong)count);
+        for (int i = 0; i < count; i++)
+        {
+            var warning = warnings[i];
+            writer.WriteVarUInt((ulong)warning.Id);
+            writer.WriteString(warning.PlayerId);
+            writer.WriteString(warning.Name);
+            writer.WriteString(warning.Reason);
+            writer.WriteString(warning.ByName);
+            writer.WriteVarUInt((ulong)warning.AtUtcTicks);
+            writer.WriteVarUInt((ulong)warning.SeenUtcTicks);
+        }
+    }
+
+    /// <summary>
+    /// Reads the warnings list.
+    /// </summary>
+    public static List<HostWarning> ReadWarnings(WireReader reader)
+    {
+        int count = reader.ReadCount(32);
+        var warnings = new List<HostWarning>(count);
+        for (int i = 0; i < count; i++)
+        {
+            long id = (long)reader.ReadVarUInt();
+            string playerId = reader.ReadString() ?? "";
+            string name = reader.ReadString() ?? "";
+            string reason = reader.ReadString() ?? "";
+            string by = reader.ReadString() ?? "";
+            warnings.Add(new HostWarning(id, playerId, name, reason, by, (long)reader.ReadVarUInt(), (long)reader.ReadVarUInt()));
+        }
+
+        return warnings;
     }
 
     /// <summary>

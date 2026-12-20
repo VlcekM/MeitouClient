@@ -11460,3 +11460,51 @@ msgstr "Sposta le squadre di ogni fazione al punto di ripristino vicino a The Hu
 
 msgid "New name"
 msgstr "Nuovo nome"
+
+msgid "Warn or ban"
+msgstr "Ammonisci o banna"
+
+msgid "Warn"
+msgstr "Ammonisci"
+
+msgid "No warnings."
+msgstr "Nessuna ammonizione."
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · non ancora confermata"
+
+msgid "Warnings"
+msgstr "Ammonizioni"
+
+msgid "Warnings of {1}"
+msgstr "Ammonizioni di {1}"
+
+msgid "When"
+msgstr "Quando"
+
+msgid "Warned by"
+msgstr "Ammonito da"
+
+msgid "Confirmed"
+msgstr "Confermata"
+
+msgid "not yet"
+msgstr "non ancora"
+
+msgid "The player was warned."
+msgstr "Il giocatore è stato ammonito."
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "Ammonire {1}? Una finestra gli mostra l'ammonizione finché non la conferma."
+
+msgid "I understand"
+msgstr "Ho capito"
+
+msgid "You have been warned"
+msgstr "Sei stato ammonito"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "Scrivi «{1}» per chiudere questa ammonizione."
+
+msgid "Warned by {1} on {2}"
+msgstr "Ammonito da {1} il {2}"

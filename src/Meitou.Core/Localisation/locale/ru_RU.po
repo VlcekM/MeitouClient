@@ -11464,3 +11464,51 @@ msgstr "Перемещает отряды всех фракций в точку 
 
 msgid "New name"
 msgstr "Другое имя"
+
+msgid "Warn or ban"
+msgstr "Предупредить или забанить"
+
+msgid "Warn"
+msgstr "Предупредить"
+
+msgid "No warnings."
+msgstr "Предупреждений нет."
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · ещё не подтверждено"
+
+msgid "Warnings"
+msgstr "Предупреждения"
+
+msgid "Warnings of {1}"
+msgstr "Предупреждения игрока {1}"
+
+msgid "When"
+msgstr "Когда"
+
+msgid "Warned by"
+msgstr "Кто предупредил"
+
+msgid "Confirmed"
+msgstr "Подтверждено"
+
+msgid "not yet"
+msgstr "ещё нет"
+
+msgid "The player was warned."
+msgstr "Игрок получил предупреждение."
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "Предупредить {1}? Окно будет показывать предупреждение, пока игрок его не подтвердит."
+
+msgid "I understand"
+msgstr "Я понимаю"
+
+msgid "You have been warned"
+msgstr "Вы получили предупреждение"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "Введите «{1}», чтобы закрыть это предупреждение."
+
+msgid "Warned by {1} on {2}"
+msgstr "Предупреждение от {1}, {2}"

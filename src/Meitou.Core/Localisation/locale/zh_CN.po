@@ -12269,3 +12269,51 @@ msgstr "将所有派系的小队移至枢纽镇附近的重置点。适用于小
 
 msgid "New name"
 msgstr "换个名字"
+
+msgid "Warn or ban"
+msgstr "警告或封禁"
+
+msgid "Warn"
+msgstr "警告"
+
+msgid "No warnings."
+msgstr "没有警告。"
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · 尚未确认"
+
+msgid "Warnings"
+msgstr "警告列表"
+
+msgid "Warnings of {1}"
+msgstr "{1} 的警告"
+
+msgid "When"
+msgstr "时间"
+
+msgid "Warned by"
+msgstr "警告人"
+
+msgid "Confirmed"
+msgstr "已确认"
+
+msgid "not yet"
+msgstr "尚未"
+
+msgid "The player was warned."
+msgstr "已警告该玩家。"
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "警告 {1}？窗口会一直显示该警告，直到其确认为止。"
+
+msgid "I understand"
+msgstr "我明白"
+
+msgid "You have been warned"
+msgstr "你已被警告"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "输入“{1}”以关闭此警告。"
+
+msgid "Warned by {1} on {2}"
+msgstr "由 {1} 于 {2} 警告"

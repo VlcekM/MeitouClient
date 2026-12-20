@@ -197,7 +197,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, Adm
         for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)
         {
             var reply = item.Reply;
-            commands.Execute(item.Line, reply.SetResult, log: item.Line is not ("players --json" or "bans --json"));
+            commands.Execute(item.Line, reply.SetResult, log: item.Line is not ("players --json" or "bans --json" or "warnings --json"));
         }
     }
 

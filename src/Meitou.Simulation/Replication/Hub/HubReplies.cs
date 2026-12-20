@@ -33,6 +33,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Shows <paramref name="client"/>'s player a moderator's warning.
+    /// </summary>
+    public void Warn(HubClient client, HostWarning warning)
+    {
+        _writer.Reset();
+        HubProtocol.WriteWarning(_writer, warning);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> why it is refused and closes its connection once the message is written.
     /// </summary>
     public void Reject(HubClient client, string reason)

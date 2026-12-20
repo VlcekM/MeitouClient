@@ -162,6 +162,7 @@ public sealed class ReplicaConnection : IDisposable
         _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default) { Epoch = Latest?.Epoch ?? 0 });
         _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
         _link.VoiceReceived += packet => Volatile.Read(ref _onVoice)?.Invoke(packet);
+        _link.WarningReceived += _warnings.Enqueue;
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -426,6 +427,11 @@ public sealed class ReplicaConnection : IDisposable
     public IReadOnlyList<HostBan>? HostBans { get; private set; }
 
     /// <summary>
+    /// The server's last warnings list (null before one came; only the host's and the admins' connections are answered).
+    /// </summary>
+    public IReadOnlyList<HostWarning>? HostWarnings { get; private set; }
+
+    /// <summary>
     /// The host's last saves list (null before one came).
     /// </summary>
     public IReadOnlyList<HostSave>? HostSaves { get; private set; }
@@ -454,6 +460,11 @@ public sealed class ReplicaConnection : IDisposable
     /// Asks the server's bans list; the answer lands in <see cref="HostBans"/>.
     /// </summary>
     public void AskHostBans() => _link.SendQuery(QueryKind.HostBans);
+
+    /// <summary>
+    /// Asks the server's warnings list; the answer lands in <see cref="HostWarnings"/>.
+    /// </summary>
+    public void AskHostWarnings() => _link.SendQuery(QueryKind.HostWarnings);
 
     /// <summary>
     /// Asks the host's saves list; the answer lands in <see cref="HostSaves"/>.
@@ -519,6 +530,7 @@ public sealed class ReplicaConnection : IDisposable
         else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
         else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
         else if (kind == QueryKind.HostBans) HostBans = HostAnswers.ReadBans(answer);
+        else if (kind == QueryKind.HostWarnings) HostWarnings = HostAnswers.ReadWarnings(answer);
         else if (kind == QueryKind.HostMap) HostMap = HostAnswers.ReadMap(answer);
     }
 
@@ -575,6 +587,26 @@ public sealed class ReplicaConnection : IDisposable
     /// Takes the oldest chat arrival not taken yet (game's thread); false when there is none.
     /// </summary>
     public bool TryTakeChat(out ChatArrival arrival) => _chat.TryDequeue(out arrival);
+
+    #endregion
+
+    #region Warnings
+
+    /// <summary>
+    /// The moderators' warnings the server showed this player, queued by the receive thread until the game shows them (docs/replication.md
+    /// "Moderation").
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<HostWarning> _warnings = new();
+
+    /// <summary>
+    /// Takes the oldest warning not shown yet (game's thread); false when there is none.
+    /// </summary>
+    public bool TryTakeWarning(out HostWarning? warning) => _warnings.TryDequeue(out warning);
+
+    /// <summary>
+    /// Tells the server the player confirmed the warning <paramref name="id"/>; until it hears, it shows the warning again on every join.
+    /// </summary>
+    public bool ConfirmWarning(long id) => _link.SendWarningSeen(id);
 
     #endregion
 

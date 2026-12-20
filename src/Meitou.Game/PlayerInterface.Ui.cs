@@ -283,6 +283,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.WarningScreen, Multiplayer.MultiplayerLayouts.Warning(), modal: true);
         FaithfulScreens.Register(ExchangeWindow.ScreenId, ExchangeWindow.Layout(), modal: false);
         FaithfulScreens.Register(Building.ShopSignPicker.ScreenId, Multiplayer.MultiplayerLayouts.ShopSignPicker(), modal: false);
         FeedbackPanel.ButtonLayout = MyGuiTemplates.Expand(FeedbackPanel.FeedbackButtonLayout(), UiResources);
@@ -1360,7 +1361,7 @@ sealed partial class PlayerInterface
             ? static id => id is "stats" or "build" or "overview" or "prospect" or ExchangeWindow.ScreenId or "menu" or "new-game" or "load" or "import" or "save"
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
-                or Multiplayer.MultiplayerLayouts.MotdScreen or Building.ShopSignPicker.ScreenId
+                or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen or Building.ShopSignPicker.ScreenId
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;

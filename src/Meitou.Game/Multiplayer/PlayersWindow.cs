@@ -10,10 +10,11 @@ namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The players window (docs/replication.md "Moderation") shows names, factions and connection status. The host and admins also see ping,
-/// mute status, Kick (10 minutes), Ban (with a reason, for a while or for good) and Mute for the player selected,
-/// and for the host also Allow and the faction recovery; the bans in force, searched, with Unban. Every button is a host request the server checks
-/// itself (<see cref="HostRequestKind"/>); the lists are queries asked while the window is open. The Faithful UI shows it in the original's widgets
-/// (<see cref="MultiplayerLayouts.Players"/>, a page each for the players and the bans); the Meitou UI draws the same state and actions itself
+/// mute status, Kick (10 minutes), Warn (with a reason), Ban (with a reason, for a while or for good) and Mute for the player selected,
+/// and for the host also Allow and the faction recovery; the bans in force, searched, with Unban; and the warnings, the selected player's or, with
+/// none selected, everyone's. A click anywhere but on the players and what can be done to them leaves the player selected. Every button is a host
+/// request the server checks itself (<see cref="HostRequestKind"/>); the lists are queries asked while the window is open. The Faithful UI shows it
+/// in the original's widgets (<see cref="MultiplayerLayouts.Players"/>); the Meitou UI draws the same state and actions itself
 /// (<see cref="MeitouPlayersWindow"/>).
 /// </summary>
 sealed class PlayersWindow(PlayerInterface player)
@@ -36,6 +37,11 @@ sealed class PlayersWindow(PlayerInterface player)
     internal const string ReasonBox = "ReasonEdit", SearchBox = "SearchEdit";
 
     /// <summary>
+    /// The Faithful window's backdrop behind its widgets: a click on it leaves the player selected.
+    /// </summary>
+    internal const string Backdrop = "PlayersBackdrop";
+
+    /// <summary>
     /// The clock when the lists were last asked.
     /// </summary>
     long _askedAt;
@@ -54,11 +60,6 @@ sealed class PlayersWindow(PlayerInterface player)
     /// The ban's length chosen (an index of <see cref="Durations"/>).
     /// </summary>
     int _duration;
-
-    /// <summary>
-    /// Whether the Faithful window shows the bans' page rather than the players'.
-    /// </summary>
-    bool _bansPage;
 
     /// <summary>
     /// The connection to the server this game plays on (the host menu's); null when it plays no server's world.
@@ -149,6 +150,23 @@ sealed class PlayersWindow(PlayerInterface player)
     internal HostBan? SelectedBan => Bans.FirstOrDefault(b => b.PlayerId == _ban);
 
     /// <summary>
+    /// The warnings shown, the newest first: the selected player's, or everyone's while no player is selected.
+    /// </summary>
+    internal IReadOnlyList<HostWarning> Warnings
+    {
+        get
+        {
+            var all = Connection?.HostWarnings ?? [];
+            return SelectedPlayer is { } p ? [.. all.Where(w => w.PlayerId == p.PlayerId)] : all;
+        }
+    }
+
+    /// <summary>
+    /// The warnings list's caption: whose warnings it shows.
+    /// </summary>
+    internal string WarningsCaption => SelectedPlayer is { } p ? Loc.Tr("Warnings of {1}", p.Name) : Loc.Tr("Warnings");
+
+    /// <summary>
     /// How the ban's length chosen is named.
     /// </summary>
     internal string DurationName => _duration switch
@@ -190,7 +208,7 @@ sealed class PlayersWindow(PlayerInterface player)
         if (Connection is null) return;
 
         _askedAt = 0;
-        (_player, _ban, _bansPage, _duration) = ("", "", false, 0);
+        (_player, _ban, _duration) = ("", "", 0);
         Status.Reset(Connection);
         player.FaithfulScreens.Open(MultiplayerLayouts.PlayersScreen);
         (Reason, Search) = ("", "");
@@ -211,7 +229,7 @@ sealed class PlayersWindow(PlayerInterface player)
     #region Bindings
 
     /// <summary>
-    /// The window's captions, lists and buttons for this frame: the page shown, the other hidden. Also asks the server for the lists.
+    /// The window's captions, lists and buttons for this frame: an admin's two columns, or the public list. Also asks the server for the lists.
     /// </summary>
     public void Bind(UiBindings b)
     {
@@ -227,14 +245,14 @@ sealed class PlayersWindow(PlayerInterface player)
         }
 
         b.Hidden.Add("PublicPlayers");
-        b.Text["PlayersTab"] = FrontendScreens.UpperCaption("Players");
-        b.Text["BansTab"] = FrontendScreens.UpperCaption("Bans");
-        Enable(b, "PlayersTab");
-        Enable(b, "BansTab");
-        b.Properties["PlayersTab"] = Selected(!_bansPage);
-        b.Properties["BansTab"] = Selected(_bansPage);
-        if (_bansPage) BindBansPage(b);
-        else BindPlayersPage(b);
+        b.Actions[Backdrop] = Backdrop;
+        BindPlayers(b);
+        BindPlayerButtons(b);
+        BindReason(b);
+        BindBan(b);
+        BindRecovery(b);
+        BindBans(b);
+        BindWarnings(b);
 
         var (text, error) = Status.Shown;
         b.Text["StatusText"] = text;
@@ -246,9 +264,7 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     void BindPublic(UiBindings b)
     {
-        b.Hidden.UnionWith(MultiplayerLayouts.PlayersPage);
-        b.Hidden.UnionWith(MultiplayerLayouts.BansPage);
-        b.Hidden.UnionWith(["PlayersTab", "BansTab", "StatusText"]);
+        b.Hidden.UnionWith(MultiplayerLayouts.ModerationWidgets);
         b.Text["lbTitle"] = PlayersCaption.ToUpperInvariant();
         b.Columns["PublicPlayers"] =
         [
@@ -276,7 +292,7 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     void BindMuteVoiceButton(UiBindings b)
     {
-        if (!player.Voice.ServerEnabled || _bansPage)
+        if (!player.Voice.ServerEnabled)
         {
             b.Hidden.Add("MuteVoiceButton");
             return;
@@ -286,19 +302,6 @@ sealed class PlayersWindow(PlayerInterface player)
         bool canMute = target is not null && !IsOwnSeat(target);
         b.Text["MuteVoiceButton"] = FrontendScreens.UpperCaption(target is not null && IsVoiceMuted(target) ? "Unmute voice" : "Mute voice");
         if (canMute) Enable(b, "MuteVoiceButton");
-    }
-
-    /// <summary>
-    /// The players' page: the list, Kick, Mute, Allow, the reason and length of a ban with Ban, and the faction recovery; the bans' page hidden.
-    /// </summary>
-    void BindPlayersPage(UiBindings b)
-    {
-        foreach (string name in MultiplayerLayouts.BansPage) b.Hidden.Add(name);
-
-        BindPlayers(b);
-        BindPlayerButtons(b);
-        BindBan(b);
-        BindRecovery(b);
     }
 
     /// <summary>
@@ -350,11 +353,20 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The ban's reason box, its length chosen with the arrows, and Ban for a player selected who is not the host.
+    /// The reason box, and Warn for a player selected who is not the host once a reason is typed.
+    /// </summary>
+    void BindReason(UiBindings b)
+    {
+        b.Text["lbReason"] = Loc.Tr("Reason");
+        b.Text["WarnButton"] = FrontendScreens.UpperCaption("Warn");
+        if (MayWarn) Enable(b, "WarnButton");
+    }
+
+    /// <summary>
+    /// The ban's length chosen with the arrows, and Ban for a player selected who is not the host.
     /// </summary>
     void BindBan(UiBindings b)
     {
-        b.Text["lbReason"] = Loc.Tr("Reason");
         b.Text["lbDuration"] = Loc.Tr("Ban for");
         (b.Text["DurationPrev"], b.Text["DurationName"], b.Text["DurationNext"]) = ("<", DurationName, ">");
         b.Text["BanButton"] = FrontendScreens.UpperCaption("Ban");
@@ -385,13 +397,12 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The bans' page: the search box, the bans found and Unban for the one selected; the players' page hidden.
+    /// The bans: the search box, the bans found and Unban for the one selected.
     /// </summary>
-    void BindBansPage(UiBindings b)
+    void BindBans(UiBindings b)
     {
-        foreach (string name in MultiplayerLayouts.PlayersPage) b.Hidden.Add(name);
-
         float scale = player.UiScale;
+        b.Text["lbBans"] = Loc.Tr("Bans");
         b.Text["lbSearch"] = Loc.Tr("Search");
         b.Columns["BansList"] =
         [
@@ -406,9 +417,29 @@ sealed class PlayersWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// A button's pressed look: down while <paramref name="on"/>.
+    /// The warnings shown (<see cref="Warnings"/>): who, when, why, by whom, and when the player confirmed it.
     /// </summary>
-    static Dictionary<string, string> Selected(bool on) => new() { ["StateSelected"] = on ? "true" : "false" };
+    void BindWarnings(UiBindings b)
+    {
+        float scale = player.UiScale;
+        b.Text["lbWarnings"] = WarningsCaption;
+        b.Columns["WarningsList"] =
+        [
+            new(Loc.Tr("Player"), 110 * scale, MyGuiResizingPolicy.Fill), new(Loc.Tr("When"), 120 * scale), new(Loc.Tr("Reason"), 170 * scale),
+            new(Loc.Tr("Warned by"), 90 * scale), new(Loc.Tr("Confirmed"), 120 * scale),
+        ];
+        b.Lists["WarningsList"] = [.. Warnings.Select(WarningRow)];
+    }
+
+    /// <summary>
+    /// The Faithful row of <paramref name="w"/>.
+    /// </summary>
+    static UiListItem WarningRow(HostWarning w)
+    {
+        string name = WarnedName(w);
+        string id = w.Id.ToString(CultureInfo.InvariantCulture);
+        return new(id, name, [name, LocalTime(w.AtUtcTicks), w.Reason, w.ByName, Confirmed(w)]);
+    }
 
     /// <summary>
     /// Makes button <paramref name="name"/> live.
@@ -449,9 +480,23 @@ sealed class PlayersWindow(PlayerInterface player)
     /// <summary>
     /// When a ban ends, in local time; "for good" for one that does not.
     /// </summary>
-    internal static string Until(HostBan ban) =>
-        ban.UntilUtcTicks == 0 ? Loc.Tr("for good") : new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm",
-            CultureInfo.InvariantCulture);
+    internal static string Until(HostBan ban) => ban.UntilUtcTicks == 0 ? Loc.Tr("for good") : LocalTime(ban.UntilUtcTicks);
+
+    /// <summary>
+    /// A UTC time in ticks as the lists show it: local, to the minute.
+    /// </summary>
+    internal static string LocalTime(long utcTicks) =>
+        new DateTime(utcTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// How a warning names its player: the name they were known by, else their identity.
+    /// </summary>
+    internal static string WarnedName(HostWarning w) => w.Name.Length > 0 ? w.Name : w.PlayerId;
+
+    /// <summary>
+    /// When the player confirmed a warning, in local time; "not yet" while they have not.
+    /// </summary>
+    internal static string Confirmed(HostWarning w) => w.SeenUtcTicks == 0 ? Loc.Tr("not yet") : LocalTime(w.SeenUtcTicks);
 
     /// <summary>
     /// What the server's <paramref name="reply"/> means for the one moderating.
@@ -465,6 +510,7 @@ sealed class PlayersWindow(PlayerInterface player)
             HostRequestKind.Unban => Loc.Tr("The ban was lifted."),
             HostRequestKind.Mute => Loc.Tr("The player was muted."),
             HostRequestKind.Unmute => Loc.Tr("The player can chat again."),
+            HostRequestKind.Warn => Loc.Tr("The player was warned."),
             HostRequestKind.Allow => Loc.Tr("The player is on the allowlist."),
             _ => Loc.Tr("The faction was given."),
         },
@@ -510,6 +556,7 @@ sealed class PlayersWindow(PlayerInterface player)
         _askedAt = Stopwatch.GetTimestamp();
         connection.AskHostPlayers();
         connection.AskHostBans();
+        connection.AskHostWarnings();
     }
 
     #endregion
@@ -517,19 +564,21 @@ sealed class PlayersWindow(PlayerInterface player)
     #region Actions
 
     /// <summary>
-    /// An event of the Faithful window: a page, a row picked, a button, or a box typed in.
+    /// An event of the Faithful window: a row picked, a button, a box typed in, or a click on the backdrop. One on the bans or the warnings, or on
+    /// the backdrop, leaves the player selected.
     /// </summary>
     public void Action(MyGuiEvent e)
     {
         if (!MayModerate && e.Widget is not ("CancelButton" or "PublicPlayers" or "MuteVoiceButton")) return;
-        if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
+        if (e.Action != "text" && e.Widget != Backdrop) player.InterfaceSounds.Sound("General_Click");
+        if (e.Widget is Backdrop or "BansList" or SearchBox or "UnbanButton" or "WarningsList") Deselect();
 
         switch (e.Widget)
         {
             case "CancelButton": Close(); break;
-            case "PlayersTab" or "BansTab": _bansPage = e.Widget == "BansTab"; break;
             case "PlayersList" or "PublicPlayers" when e.Action == "select": _player = e.Text; break;
             case "BansList" when e.Action == "select": _ban = e.Text; break;
+            case "WarnButton": WarnSelected(); break;
             case "MuteVoiceButton": ToggleVoiceMuteSelected(); break;
             case "KickButton": KickSelected(); break;
             case "MuteButton": ToggleMuteSelected(); break;
@@ -571,6 +620,11 @@ sealed class PlayersWindow(PlayerInterface player)
     /// Selects the player whose identity is <paramref name="playerId"/>.
     /// </summary>
     internal void SelectPlayer(string playerId) => _player = playerId;
+
+    /// <summary>
+    /// Leaves the player selected: the warnings list shows everyone's again.
+    /// </summary>
+    internal void Deselect() => _player = "";
 
     /// <summary>
     /// Selects the ban of the identity <paramref name="playerId"/>.
@@ -616,6 +670,23 @@ sealed class PlayersWindow(PlayerInterface player)
             : Loc.Tr("Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted.", p.Name, DurationName);
         string request = p.PlayerId + "\n" + minutes.ToString(CultureInfo.InvariantCulture) + "\n" + reason;
         player.Confirm("Ban", text, () => Request(HostRequestKind.Ban, request));
+    }
+
+    /// <summary>
+    /// Whether Warn can be pressed: a player selected who is not the host, and a reason typed.
+    /// </summary>
+    internal bool MayWarn => SelectedPlayer is { IsHost: false } && Reason.Trim().Length > 0;
+
+    /// <summary>
+    /// Warn, asked first, for the player selected with the reason typed: the player is shown it until they confirm it.
+    /// </summary>
+    internal void WarnSelected()
+    {
+        if (!MayWarn || SelectedPlayer is not { } p) return;
+
+        string reason = Reason.Trim();
+        string text = Loc.Tr("Warn {1}? A window shows them the warning until they confirm it.", p.Name);
+        player.Confirm("Warn", text, () => Request(HostRequestKind.Warn, p.PlayerId + "\n" + reason));
     }
 
     /// <summary>

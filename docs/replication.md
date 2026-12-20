@@ -970,6 +970,7 @@ Version 68 adds the seat flag of a boss kept from assassination (`CharacterSnaps
 Version 72 adds host save import (`HostRequestKind.Import`).
 Version 73 moves the last prospecting result (`WorldSnapshot.Prospected`) from the faction overlay to the ordering seat's, and adds `ProspectReport.Seat` and the order bit `CharacterOrders.AllJobsOff`.
 Version 74 adds the host's tick time to the clock (`ClockMode.TickMs`).
+Version 77 adds moderators' warnings (`HostRequestKind.Warn`, `QueryKind.HostWarnings`, `ServerMessage.Warning` 11, `ClientMessage.WarningSeen` 13; "Moderation").
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1433,21 +1434,24 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 ## Moderation
 
 **Engine** (not in the original). Code: `Replication/Hub/HubModeration.cs`, `ModerationFile.cs`, `HubHost.cs` (the gate), `src/Meitou.Game/Multiplayer/PlayersWindow.cs`,
-`MeitouPlayersWindow.cs`, `DevTools/Agents/AgentModeration.cs`.
+`MeitouPlayersWindow.cs`, `WarningPrompt.cs`, `MeitouWarningWindow.cs`, `DevTools/Agents/AgentModeration.cs`.
 
 - **Who.** The host's connection and an admin's (F10 login, "Host and join") may moderate; the host's alone may save, load, set the mode, Allow and give a faction.
-  The hub checks each `HostRequest`: `Kick`, `Ban`, `Unban`, `Mute` and `Unmute` need `HubClient.IsAdmin` (the host's connection is an admin's) or are answered
+  The hub checks each `HostRequest`: `Kick`, `Ban`, `Unban`, `Mute`, `Unmute` and `Warn` need `HubClient.IsAdmin` (the host's connection is an admin's) or are answered
   `NotAdmin`; any other kind needs `IsHost` or is answered `NotHost`. The target is an identity (`key_` and 32 hex digits, or `steam_` and a number; else `BadText`);
   the host's (its connection's, or one that proved the host token this run) and the one asking are `Protected`. The host's connection is never refused at join.
 - **Public roster** (both UIs, **Observed** in `PlayersWindow` and `ChatBox`): **Esc > Players**, `/players` or `TogglePlayers` (Meitou's own input action,
   default O, rebindable; on a server with no text box focused and no other modal window open; it closes the window too) lists the session's players by name and faction,
   connected first, disconnected marked away and greyed. It reads `WorldSnapshot.Players` without requesting moderation data. Seat zero runs the server and is omitted.
 - **Moderation** (`PlayersWindow`, the same window for admins, **Host menu > Players** for the host; the Meitou UI draws it as
-  `MeitouPlayersWindow`; the original look has a Players and a Bans page): the remote seats (name, the host marked, faction, ping or `away` with the row greyed, muted) from the `Query`
-  `HostPlayers`, and the bans in force from `HostBans` (name, until when in local time or "for good", reason, by whom), both answered to admins and the host and asked
-  every second while it is open; the bans are searched by name, identity, reason or banner (`HostBan.Matches`). For the player selected: Kick (10 min), Mute or Unmute,
-  Ban with a reason (one line, at most 200 characters) and a length (1 hour, 1 day, 1 week, 30 days, for good), and the host's Allow and "Give a faction" ("Identity");
-  Unban for the ban selected. Kick, Ban, Unban, Allow and Give ask first.
+  `MeitouPlayersWindow`; the original look draws the same two columns in its widgets): on the left the remote seats (name, the host marked, faction, ping or `away`
+  with the row greyed, muted) from the `Query` `HostPlayers`; on the right, split in half, the bans in force from `HostBans` (name, until when in local time or "for
+  good", reason, by whom) over the warnings from `HostWarnings` (name, when, reason, by whom, when confirmed or "not confirmed yet"), all answered to admins and the
+  host and asked every second while it is open; the bans are searched by name, identity, reason or banner (`HostBan.Matches`). The warnings are the selected player's,
+  or everyone's while none is selected; a click anywhere but on a player row or the actions on the selected player (the right column, the list's empty part, the
+  backdrop) leaves the player selected. For the player selected: Kick (10 min), Mute or Unmute, a reason (one line, at most 200 characters) with Warn (live once a
+  reason is typed) and with Ban and a length (1 hour, 1 day, 1 week, 30 days, for good), and the host's Allow and "Give a faction" ("Identity"); Unban for the ban
+  selected. Kick, Warn, Ban, Unban, Allow and Give ask first.
 - **Kick**: every connection of the identity is closed with "kicked by <name> for 10 minutes", and its joins are refused for 10 minutes ("kicked: you can rejoin in
   <n> minutes"); kicks are kept in memory only.
 - **Ban** (text: identity, minutes with 0 for good, reason; a line break between): written to the moderation file first (a write that fails is `NoModerationFile` and
@@ -1455,9 +1459,18 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   ("for good" in place of the date, "no reason given" for none). A ban of an identity replaces its earlier one; one that ended is dropped at the next write.
 - **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
   refused ([Chat](#chat)).
+- **Warn** (text: identity, reason; a line break between; an empty reason is `BadText`): written to the moderation file under the next number (one more than the
+  highest), then sent (`ServerMessage.Warning`: number, reason, who, when) to every seated connection of the identity; a seat that joins is sent each of its warnings
+  not confirmed yet, the oldest first, after the greeting. The client queues them (`ReplicaConnection.TryTakeWarning`) and shows one at a time, before the greeting,
+  once no other modal window or confirmation is open (`WarningPrompt`): "You have been warned" large in the stamp face (`MailartRubberstamp`; the Faithful window
+  uses `Kenshi_UI_Messages`, the painted font where the upper-cased title has letters other than A to Z), the reason, "Warned by <name> on <local time>", and a box
+  where the player types "I understand" (the catalog's phrase or the English one, any case, a full stop allowed); Close (or Enter) is live only then, Esc does not
+  close it. Close sends `ClientMessage.WarningSeen` with the number, and the hub marks the identity's warning seen (`seenAt`) when it is theirs and was not before; a
+  warning left unconfirmed (the player left or the window was closed by leaving) is shown again on the next join. Warnings are never dropped.
 - **Moderation file** (`ModerationFile`, `HubSettings.ModerationFile`): `<data folder>/multiplayer/moderation.json` of the server's game, apart from the saves, so
   a rename, a reconnect, a restart and a load keep it. JSON: `bans[]` (`playerId`, `name`, `reason`, `by` (the actor's identity, `server` for the operator),
-  `byName`, `at`, `until`, UTC, null for good) and `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`). Written through a new file moved over it; read again when it
+  `byName`, `at`, `until`, UTC, null for good), `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`) and `warnings[]` (`id`, `playerId`, `name`, `reason`, `by`,
+  `byName`, `at`, `seenAt`, null until confirmed). Written through a new file moved over it; read again when it
   changed, so the operator can edit it while the server runs. A file that cannot be read is never written over: every change is refused and joins other than the
   host's are refused ("the server's moderation file cannot be read: ask its host") until it can be read.
 - **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).

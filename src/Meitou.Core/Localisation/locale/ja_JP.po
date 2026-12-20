@@ -11456,3 +11456,51 @@ msgstr "全勢力の部隊をハブ付近のリセット地点へ移動します
 
 msgid "New name"
 msgstr "別の名前"
+
+msgid "Warn or ban"
+msgstr "警告またはBAN"
+
+msgid "Warn"
+msgstr "警告"
+
+msgid "No warnings."
+msgstr "警告はありません。"
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · 未確認"
+
+msgid "Warnings"
+msgstr "警告一覧"
+
+msgid "Warnings of {1}"
+msgstr "{1}への警告"
+
+msgid "When"
+msgstr "日時"
+
+msgid "Warned by"
+msgstr "警告者"
+
+msgid "Confirmed"
+msgstr "確認済み"
+
+msgid "not yet"
+msgstr "未確認"
+
+msgid "The player was warned."
+msgstr "プレイヤーに警告しました。"
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "{1}に警告しますか？確認されるまで警告ウィンドウが表示されます。"
+
+msgid "I understand"
+msgstr "理解しました"
+
+msgid "You have been warned"
+msgstr "警告を受けました"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "「{1}」と入力するとこの警告を閉じられます。"
+
+msgid "Warned by {1} on {2}"
+msgstr "{1}による警告（{2}）"

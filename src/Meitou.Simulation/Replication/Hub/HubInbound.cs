@@ -228,6 +228,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Voice:
                 Voice(world, client);
                 break;
+            case ClientMessage.WarningSeen:
+                WarningSeen(client);
+                break;
             case ClientMessage.KeepAlive:
                 break;
             default:
@@ -442,6 +445,21 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         var (sequence, payload) = HubProtocol.ReadClientVoice(_reader);
         voice.Receive(world, client, _clients, sequence, payload);
+    }
+
+    /// <summary>
+    /// The player confirmed a warning shown to them; one from a connection that does not play yet is a bad message.
+    /// </summary>
+    void WarningSeen(HubClient client)
+    {
+        long id = (long)_reader.ReadVarUInt();
+        if (client.Phase != ClientPhase.Active)
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        moderation.Seen(client, id);
     }
 
     /// <summary>

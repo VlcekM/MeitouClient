@@ -109,7 +109,7 @@ public sealed class ReplicationHub : IDisposable
         _chat = new HubChat(_settings, _moderation);
         _voice = new HubVoice(_settings, _moderation, _chat);
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat, _voice);
-        _joiner = new SeatJoiner(_settings, _replies);
+        _joiner = new SeatJoiner(_settings, _replies, _moderation);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
 
@@ -272,6 +272,11 @@ public sealed class ReplicationHub : IDisposable
     /// The bans in force, the newest first.
     /// </summary>
     public IReadOnlyList<HostBan> Bans => _moderation.Bans();
+
+    /// <summary>
+    /// Every warning, the newest first.
+    /// </summary>
+    public IReadOnlyList<HostWarning> Warnings => _moderation.Warnings();
 
     /// <summary>
     /// Whether the identity <paramref name="playerId"/> is muted in the chat.

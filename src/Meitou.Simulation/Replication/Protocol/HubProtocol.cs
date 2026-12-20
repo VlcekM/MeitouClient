@@ -76,6 +76,12 @@ public enum ClientMessage : byte
     Voice = 12,
 
     /// <summary>
+    /// The warned player confirmed a warning (<see cref="ServerMessage.Warning"/>, docs/replication.md "Moderation"): its number. The hub marks it
+    /// seen in the moderation file when it is the connection's identity's.
+    /// </summary>
+    WarningSeen = 13,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -135,9 +141,9 @@ public enum AdminAnswer : byte
 }
 
 /// <summary>
-/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>, <see cref="Ban"/>,
-/// <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>) an admin's connection may ask too (docs/replication.md "Moderation"), and
-/// <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
+/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>,
+/// <see cref="Ban"/>, <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>, <see cref="Warn"/>) an admin's connection may ask too
+/// (docs/replication.md "Moderation"), and <see cref="FeedbackSave"/> any seated player's. Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
 {
@@ -212,6 +218,12 @@ public enum HostRequestKind : byte
     /// stay and are seated again.
     /// </summary>
     Import = 13,
+
+    /// <summary>
+    /// Warns an identity: the text is the identity, a line break and the reason (not empty). The warning is written to the server's moderation file
+    /// and shown to the player at once when connected, else when they next join, until they confirm it (<see cref="ClientMessage.WarningSeen"/>).
+    /// </summary>
+    Warn = 14,
 }
 
 /// <summary>
@@ -320,6 +332,12 @@ public enum QueryKind : byte
     /// answered to the host's and the admins' connections. A server that does not know it leaves it unanswered.
     /// </summary>
     HostMap = 35,
+
+    /// <summary>
+    /// The server's warnings, the newest first (no fields; see <see cref="HostAnswers.WriteWarnings"/>); answered to the host's and the admins'
+    /// connections.
+    /// </summary>
+    HostWarnings = 36,
 }
 
 /// <summary>
@@ -378,6 +396,12 @@ public enum ServerMessage : byte
     /// A proximity voice frame relayed from a nearby player (<see cref="VoicePacket"/>, <see cref="HubProtocol.WriteServerVoice"/>).
     /// </summary>
     Voice = 10,
+
+    /// <summary>
+    /// A warning of a moderator to this player (<see cref="HubProtocol.WriteWarning"/>): sent when given to a connected player, and on every join for
+    /// each one not confirmed yet. The client shows it until the player confirms it (<see cref="ClientMessage.WarningSeen"/>).
+    /// </summary>
+    Warning = 11,
 
     /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
@@ -612,8 +636,10 @@ public static class HubProtocol
     /// the orders gain every job off (<see cref="Player.CharacterOrders.AllJobsOff"/>).
     /// Version 74 adds the host's tick time to the clock (<see cref="Meitou.Simulation.Session.ClockMode.TickMs"/>).
     /// Version 76 adds per-item dye choices to inventory views and character appearances and the SetItemDye command.
+    /// Version 77: moderators' warnings (<see cref="HostRequestKind.Warn"/>, <see cref="QueryKind.HostWarnings"/>, <see cref="ServerMessage.Warning"/>,
+    /// <see cref="ClientMessage.WarningSeen"/>).
     /// </summary>
-    public const int Version = 76;
+    public const int Version = 77;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -1000,6 +1026,38 @@ public static class HubProtocol
 
         writer.WriteByte((byte)ServerMessage.Motd);
         writer.WriteString(text[..count]);
+    }
+
+    /// <summary>
+    /// Writes a warning to the warned player: its number, reason, who gave it and when (UTC ticks).
+    /// </summary>
+    public static void WriteWarning(WireWriter writer, HostWarning warning)
+    {
+        writer.WriteByte((byte)ServerMessage.Warning);
+        writer.WriteVarUInt((ulong)warning.Id);
+        writer.WriteString(warning.Reason);
+        writer.WriteString(warning.ByName);
+        writer.WriteVarUInt((ulong)warning.AtUtcTicks);
+    }
+
+    /// <summary>
+    /// Reads a warning to this player (<see cref="WriteWarning"/>); its identity and name are left empty.
+    /// </summary>
+    public static HostWarning ReadWarning(WireReader reader)
+    {
+        long id = (long)reader.ReadVarUInt();
+        string reason = reader.ReadString() ?? "";
+        string by = reader.ReadString() ?? "";
+        return new HostWarning(id, "", "", reason, by, (long)reader.ReadVarUInt(), 0);
+    }
+
+    /// <summary>
+    /// Writes the confirmation of the warning <paramref name="id"/> (<see cref="ClientMessage.WarningSeen"/>).
+    /// </summary>
+    public static void WriteWarningSeen(WireWriter writer, long id)
+    {
+        writer.WriteByte((byte)ClientMessage.WarningSeen);
+        writer.WriteVarUInt((ulong)id);
     }
 
     /// <summary>

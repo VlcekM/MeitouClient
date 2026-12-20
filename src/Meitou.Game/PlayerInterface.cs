@@ -372,6 +372,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.MotdPrompt Motd => field ??= new(this);
 
     /// <summary>
+    /// A moderator's warning, shown until the player confirms it.
+    /// </summary>
+    internal Multiplayer.WarningPrompt Warning => field ??= new(this);
+
+    /// <summary>
     /// The offer of a new clan to a player whose faction has nobody left.
     /// </summary>
     internal Multiplayer.RestartPrompt RestartOffer => field ??= new(this);
@@ -918,6 +923,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         TownShops.Poll();
         MessageRoller.PollNotice();
         Chat.Poll();
+        Warning.Poll();
         Motd.Poll();
         RestartOffer.Poll();
         CharacterEditor.PollStarter();

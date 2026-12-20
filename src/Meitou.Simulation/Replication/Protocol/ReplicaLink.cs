@@ -200,6 +200,11 @@ public sealed class ReplicaLink : IDisposable
     public event Action<VoicePacket>? VoiceReceived;
 
     /// <summary>
+    /// Raised on the pumping thread for each moderator's warning the server shows this player (docs/replication.md "Moderation").
+    /// </summary>
+    public event Action<HostWarning>? WarningReceived;
+
+    /// <summary>
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
@@ -353,6 +358,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Voice:
                     VoiceReceived?.Invoke(HubProtocol.ReadServerVoice(_reader));
+                    return false;
+                case ServerMessage.Warning:
+                    WarningReceived?.Invoke(HubProtocol.ReadWarning(_reader));
                     return false;
                 default:
                     return false;
@@ -599,6 +607,19 @@ public sealed class ReplicaLink : IDisposable
     /// Asks the server for every stream's keyframe.
     /// </summary>
     public bool RequestResync() => SendBare(ClientMessage.Resync);
+
+    /// <summary>
+    /// Tells the server the player confirmed the warning <paramref name="id"/> (<see cref="WarningReceived"/>).
+    /// </summary>
+    public bool SendWarningSeen(long id)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteWarningSeen(_writer, id);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
 
     /// <summary>
     /// Sends a message of <paramref name="kind"/> with no fields.

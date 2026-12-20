@@ -10,7 +10,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// new one is put in by the host's own session command (<see cref="SeatJoinCommand"/>, which the world applies in its next inputs phase) and seated
 /// once the roster has it. Seat 0 is never given. A player beyond <see cref="HubSettings.MaxPlayers"/> is refused.
 /// </summary>
-sealed class SeatJoiner(HubSettings settings, HubReplies replies)
+sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration moderation)
 {
     /// <summary>
     /// The most characters of the player's name a join's clan name takes.
@@ -140,6 +140,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         client.Phase = ClientPhase.Active;
         replies.Welcome(client, new Welcome(seat.Id, epoch, world.Tick, sendRate));
         if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
+        moderation.Remind(client);
     }
 
     /// <summary>

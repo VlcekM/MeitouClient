@@ -11460,3 +11460,51 @@ msgstr "Versetzt die Trupps jeder Fraktion zum Rücksetzpunkt nahe dem Hub. Hilf
 
 msgid "New name"
 msgstr "Neuer Name"
+
+msgid "Warn or ban"
+msgstr "Verwarnen oder bannen"
+
+msgid "Warn"
+msgstr "Verwarnen"
+
+msgid "No warnings."
+msgstr "Keine Verwarnungen."
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · noch nicht bestätigt"
+
+msgid "Warnings"
+msgstr "Verwarnungen"
+
+msgid "Warnings of {1}"
+msgstr "Verwarnungen von {1}"
+
+msgid "When"
+msgstr "Wann"
+
+msgid "Warned by"
+msgstr "Verwarnt von"
+
+msgid "Confirmed"
+msgstr "Bestätigt"
+
+msgid "not yet"
+msgstr "noch nicht"
+
+msgid "The player was warned."
+msgstr "Der Spieler wurde verwarnt."
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "{1} verwarnen? Ein Fenster zeigt die Verwarnung, bis sie bestätigt wird."
+
+msgid "I understand"
+msgstr "Ich verstehe"
+
+msgid "You have been warned"
+msgstr "Du wurdest verwarnt"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "Tippe „{1}“, um diese Verwarnung zu schließen."
+
+msgid "Warned by {1} on {2}"
+msgstr "Verwarnt von {1} am {2}"

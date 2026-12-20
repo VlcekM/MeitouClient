@@ -119,6 +119,15 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
 #live .bar b{display:block;height:100%;min-width:2px;border-radius:3px;background:#3987e5}
 #live .bar span:last-child{text-align:right;color:#f3f1ee;font-variant-numeric:tabular-nums}
 #live details>small{display:block;margin-top:14px}
+#players article{cursor:pointer;padding-left:8px;padding-right:8px;border-radius:4px}
+#players article:hover{background:#211b18}
+#players article.selected{background:#332a23;box-shadow:inset 0 0 0 1px #6e6559}
+#players article.selected strong{color:#f3f1ee}
+#moderation{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:16px}
+#moderation>div{min-height:0;display:flex;flex-direction:column}
+#moderation>div+div{border-top:1px solid #493e32;padding-top:16px}
+#bans,#warnings{flex:1;overflow:auto;max-height:340px}
+#warnings .unseen{color:#ed8873}
 </style>
 <main>
 <header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
@@ -172,7 +181,10 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <div class="feed" id="chat"></div>
 </section>
     <section><h2>Players</h2><div id="players"></div></section>
-    <section><h2>Bans</h2><div id="bans"></div></section>
+    <section id="moderation">
+        <div><h2>Bans</h2><div id="bans"></div></div>
+        <div><h2 id="warningsTitle">Warnings</h2><div id="warnings"></div></div>
+    </section>
 </div>
 <div id="tip"></div>
 <section id="saves">
@@ -224,8 +236,8 @@ select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px soli
     <form id="moderate">
         <div id="duration">
             <label>Minutes (0 permanent)<input id="minutes" type="number" min="0" value="60" required></label>
-            <input id="reason" placeholder="Reason" aria-label="Reason">
         </div>
+        <input id="reason" placeholder="Reason" aria-label="Reason" maxlength="200">
         <button type="submit">Confirm</button>
         <button type="button" id="cancel">Cancel</button>
     </form>
@@ -411,15 +423,24 @@ for (const button of document.querySelectorAll("nav:not(.zoom) button")) {
     button.onclick = () => run(button.textContent);
 }
 
-function moderate(player, ban) {
+// The titles and commands of the moderation dialog: a kick asks nothing more, a ban its length and a reason, a warning its reason (required).
+const moderations = {
+    kick: {title: "Kick for 10 minutes · ", command: player => "kick " + player.identity},
+    ban: {title: "Ban ", command: player => "ban " + player.identity + " " + find("#minutes").value + " " + find("#reason").value},
+    warn: {title: "Warn ", command: player => "warn " + player.identity + " " + find("#reason").value}
+};
+
+function moderate(player, kind) {
     const form = find("#moderate");
+    const moderation = moderations[kind];
     form.reset();
-    find("#title").textContent = (ban ? "Ban " : "Kick for 10 minutes · ") + player.name + "?";
-    find("#duration").hidden = !ban;
+    find("#title").textContent = moderation.title + player.name + "?";
+    find("#duration").hidden = kind !== "ban";
+    find("#reason").hidden = kind === "kick";
+    find("#reason").required = kind === "warn";
     form.onsubmit = event => {
         event.preventDefault();
-        const args = player.identity + " " + find("#minutes").value + " " + find("#reason").value;
-        run(ban ? "ban " + args : "kick " + player.identity);
+        run(moderation.command(player));
         dialog.close();
     };
     dialog.showModal();
@@ -450,13 +471,58 @@ function action(label, handler) {
 function playerRow(player) {
     const state = player.connected ? player.ping + " ms" : "Away";
     const article = row(player, player.faction + " · " + state);
+    article.dataset.identity = player.identity;
+    article.classList.toggle("selected", player.identity === selected?.identity);
+    article.onclick = () => select(player);
     const mute = player.muted ? "Unmute" : "Mute";
     article.append(action(mute, () => run(mute.toLowerCase() + " " + player.identity)));
-    if (player.connected) article.append(action("Kick", () => moderate(player, false)));
-    const ban = action("Ban", () => moderate(player, true));
+    if (player.connected) article.append(action("Kick", () => moderate(player, "kick")));
+    article.append(action("Warn", () => moderate(player, "warn")));
+    const ban = action("Ban", () => moderate(player, "ban"));
     ban.className = "danger";
     article.append(ban);
     return article;
+}
+
+// The player whose warnings the Warnings half shows (null: everyone's); a click on their row picks them, a click anywhere else but in a dialog
+// or on a text being selected lets them go.
+let selected = null;
+let warnings = [];
+
+function select(player) {
+    selected = player;
+    showSelection();
+}
+
+function showSelection() {
+    for (const article of document.querySelectorAll("#players article")) {
+        article.classList.toggle("selected", article.dataset.identity === selected?.identity);
+    }
+    renderWarnings();
+}
+
+document.addEventListener("click", event => {
+    if (!selected || event.target.closest("#players article, dialog") || String(getSelection()).length) return;
+
+    selected = null;
+    showSelection();
+});
+
+function warningRow(warning) {
+    const when = new Date(warning.at).toLocaleString();
+    const article = row({name: warning.name || warning.identity, identity: warning.identity},
+        [when, "by " + warning.by, warning.reason].join(" · "));
+    const seen = warning.seen ? "Confirmed " + new Date(warning.seen).toLocaleString() : "Not confirmed yet";
+    const status = element("small", seen);
+    if (!warning.seen) status.className = "unseen";
+    article.firstChild.append(document.createElement("br"), status);
+    return article;
+}
+
+function renderWarnings() {
+    const shown = selected ? warnings.filter(warning => warning.identity === selected.identity) : warnings;
+    find("#warningsTitle").textContent = selected ? "Warnings · " + selected.name : "Warnings";
+    render("#warnings", shown, warningRow, selected ? "No warnings for this player" : "No warnings");
 }
 
 function banRow(ban) {
@@ -774,11 +840,13 @@ setInterval(() => {
 
 async function refresh() {
     try {
-        const responses = await Promise.all([rcon("players --json"), rcon("bans --json"), request("/api/chat")]);
-        const [players, bans, chat] = responses.map(text => JSON.parse(text));
+        const responses = await Promise.all([rcon("players --json"), rcon("bans --json"), rcon("warnings --json"), request("/api/chat")]);
+        const [players, bans, warned, chat] = responses.map(text => JSON.parse(text));
         find("#online").textContent = players.filter(p => p.connected).length + " online";
         render("#players", players, playerRow, "No players have joined");
         render("#bans", bans, banRow, "No active bans");
+        warnings = warned;
+        renderWarnings();
         render("#chat", chat, message, "No messages yet");
     } catch {
         find("#online").textContent = "Disconnected · retrying";

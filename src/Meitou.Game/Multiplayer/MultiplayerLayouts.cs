@@ -34,6 +34,11 @@ static class MultiplayerLayouts
     public const string MotdScreen = "motd";
 
     /// <summary>
+    /// The moderator's warning screen id (<see cref="WarningPrompt"/>).
+    /// </summary>
+    public const string WarningScreen = "warning";
+
+    /// <summary>
     /// The widgets of the host menu's main page, hidden while its import options page is open.
     /// </summary>
     public static readonly string[] HostMainPage =
@@ -52,18 +57,15 @@ static class MultiplayerLayouts
     ];
 
     /// <summary>
-    /// The widgets of the players window's players page, hidden on its bans page.
+    /// The widgets of the players window an admin sees, hidden for any other player: the players with what can be done to them on the left, the bans
+    /// and the warnings on the right.
     /// </summary>
-    public static readonly string[] PlayersPage =
+    public static readonly string[] ModerationWidgets =
     [
-        "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AllowButton", "lbReason", PlayersWindow.ReasonBox, "lbDuration", "DurationPrev",
-        "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext", "GiveButton",
+        PlayersWindow.Backdrop, "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AllowButton", "lbReason", PlayersWindow.ReasonBox,
+        "WarnButton", "lbDuration", "DurationPrev", "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext",
+        "GiveButton", "lbBans", "lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton", "lbWarnings", "WarningsList", "StatusText",
     ];
-
-    /// <summary>
-    /// The widgets of the players window's bans page, hidden on its players page.
-    /// </summary>
-    public static readonly string[] BansPage = ["lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton"];
 
     /// <summary>
     /// The title's button that opens the Multiplayer window.
@@ -200,23 +202,44 @@ static class MultiplayerLayouts
         Label("StatusText", 0.04, 0.775, 0.92, 0.14))));
 
     /// <summary>
-    /// The players window: two pages of one panel, their widgets hidden by the page (<see cref="PlayersPage"/>, <see cref="BansPage"/>). The players
-    /// with Kick, Mute and Allow, a ban's reason and length with Ban, and the faction recovery; the bans searched, with Unban.
+    /// The players window: for an admin (<see cref="ModerationWidgets"/>) the players with Kick, Mute and Allow, a reason with Warn, a ban's length
+    /// with Ban and the faction recovery on the left, and on the right the bans searched, with Unban, over the warnings; for any other player the
+    /// public list alone. A click on the backdrop behind them (<see cref="PlayersWindow.Backdrop"/>) leaves the player selected.
     /// </summary>
-    public static MyGuiLayout Players() => MyGuiReader.ParseLayout(Window(0.46, 0.84, string.Concat(
-        Button("PlayersTab", 0.04, 0.085, 0.44, 0.06), Button("BansTab", 0.52, 0.085, 0.44, 0.06),
-        Label("lbPlayers", 0.04, 0.16, 0.92, 0.035), List("PlayersList", 0.04, 0.195, 0.92, 0.25),
+    public static MyGuiLayout Players() => MyGuiReader.ParseLayout(Window(0.84, 0.84, string.Concat(
+        Widget("Widget", "PanelEmpty", PlayersWindow.Backdrop, 0, 0.08, 1, 0.92),
+        Label("lbPlayers", 0.02, 0.095, 0.47, 0.035), List("PlayersList", 0.02, 0.13, 0.47, 0.25),
         List("PublicPlayers", 0.04, 0.1, 0.92, 0.75),
-        Button("KickButton", 0.04, 0.46, 0.3, 0.055), Button("MuteButton", 0.36, 0.46, 0.22, 0.055), Button("AllowButton", 0.6, 0.46, 0.2, 0.055),
-        Label("lbReason", 0.04, 0.53, 0.2, 0.055), Edit(PlayersWindow.ReasonBox, 0.26, 0.53, 0.7, 0.055, 200),
-        Label("lbDuration", 0.04, 0.6, 0.2, 0.055), Button("DurationPrev", 0.26, 0.6, 0.06, 0.055), Label("DurationName", 0.33, 0.6, 0.3, 0.055, "Center"),
-        Button("DurationNext", 0.64, 0.6, 0.06, 0.055), Button("BanButton", 0.76, 0.6, 0.2, 0.055),
-        Label("lbGive", 0.04, 0.67, 0.2, 0.055), Button("GivePrev", 0.26, 0.67, 0.06, 0.055), Label("GiveName", 0.33, 0.67, 0.3, 0.055, "Center"),
-        Button("GiveNext", 0.64, 0.67, 0.06, 0.055), Button("GiveButton", 0.76, 0.67, 0.2, 0.055),
-        Label("lbSearch", 0.04, 0.16, 0.2, 0.055), Edit(PlayersWindow.SearchBox, 0.26, 0.16, 0.7, 0.055, 64),
-        List("BansList", 0.04, 0.23, 0.92, 0.43), Button("UnbanButton", 0.04, 0.68, 0.22, 0.055),
-        Label("StatusText", 0.04, 0.75, 0.92, 0.1), Button("MuteVoiceButton", 0.04, 0.875, 0.28, 0.08),
-        Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
+        Button("KickButton", 0.02, 0.395, 0.153, 0.055), Button("MuteButton", 0.183, 0.395, 0.112, 0.055),
+        Button("AllowButton", 0.303, 0.395, 0.102, 0.055),
+        Label("lbReason", 0.02, 0.465, 0.105, 0.055), Edit(PlayersWindow.ReasonBox, 0.132, 0.465, 0.25, 0.055, 200),
+        Button("WarnButton", 0.388, 0.465, 0.102, 0.055),
+        Label("lbDuration", 0.02, 0.535, 0.105, 0.055), Button("DurationPrev", 0.132, 0.535, 0.031, 0.055),
+        Label("DurationName", 0.168, 0.535, 0.153, 0.055, "Center"), Button("DurationNext", 0.327, 0.535, 0.031, 0.055),
+        Button("BanButton", 0.388, 0.535, 0.102, 0.055),
+        Label("lbGive", 0.02, 0.605, 0.105, 0.055), Button("GivePrev", 0.132, 0.605, 0.031, 0.055),
+        Label("GiveName", 0.168, 0.605, 0.153, 0.055, "Center"), Button("GiveNext", 0.327, 0.605, 0.031, 0.055),
+        Button("GiveButton", 0.388, 0.605, 0.102, 0.055),
+        Label("lbBans", 0.52, 0.095, 0.46, 0.035),
+        Label("lbSearch", 0.52, 0.135, 0.1, 0.05), Edit(PlayersWindow.SearchBox, 0.63, 0.135, 0.35, 0.05, 64),
+        List("BansList", 0.52, 0.195, 0.46, 0.19), Button("UnbanButton", 0.52, 0.395, 0.12, 0.05),
+        Label("lbWarnings", 0.52, 0.465, 0.46, 0.035), List("WarningsList", 0.52, 0.5, 0.46, 0.235),
+        Label("StatusText", 0.02, 0.75, 0.96, 0.1), Button("MuteVoiceButton", 0.02, 0.875, 0.15, 0.08),
+        Button("CancelButton", 0.86, 0.875, 0.12, 0.08))));
+
+    /// <summary>
+    /// The moderator's warning (<see cref="WarningPrompt"/>): the title large in the stamp face, the reason, who warned and when, the box the phrase is
+    /// typed in and Close.
+    /// </summary>
+    public static MyGuiLayout Warning() => MyGuiReader.ParseLayout(Window(0.8, 0.6, string.Concat(
+        Widget("TextBox", "Kenshi_TextboxStandardText", "WarningTitle", 0.03, 0.08, 0.94, 0.22,
+            "TextAlign", "Center", "FontName", "Kenshi_UI_Messages", "TextColour", MyGuiColours.PanelInk),
+        Widget("TextBox", "Kenshi_TextboxStandardText", "WarningReason", 0.06, 0.33, 0.88, 0.26,
+            "TextAlign", "Center", "WordWrap", "true", "FontName", "Kenshi_StandardFont_Large", "TextColour", MyGuiColours.PanelInk),
+        Label("WarningBy", 0.06, 0.6, 0.88, 0.05, "Center"),
+        Label("lbUnderstood", 0.06, 0.68, 0.88, 0.05, "Center"),
+        Edit(WarningPrompt.TypedBox, 0.3, 0.75, 0.4, 0.08, 40),
+        Button("CloseButton", 0.38, 0.87, 0.24, 0.08))));
 
     /// <summary>
     /// The unified Clans MOTD &amp; onboarding guide window: MOTD on the left, screenshot slide carousel on the right, Continue at the bottom.

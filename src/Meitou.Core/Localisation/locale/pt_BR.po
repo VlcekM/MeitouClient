@@ -11876,3 +11876,51 @@ msgstr "Move os esquadrões de todas as facções para o ponto de reinício pert
 
 msgid "New name"
 msgstr "Novo nome"
+
+msgid "Warn or ban"
+msgstr "Advertir ou banir"
+
+msgid "Warn"
+msgstr "Advertir"
+
+msgid "No warnings."
+msgstr "Nenhuma advertência."
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · ainda não confirmada"
+
+msgid "Warnings"
+msgstr "Advertências"
+
+msgid "Warnings of {1}"
+msgstr "Advertências de {1}"
+
+msgid "When"
+msgstr "Quando"
+
+msgid "Warned by"
+msgstr "Advertido por"
+
+msgid "Confirmed"
+msgstr "Confirmada"
+
+msgid "not yet"
+msgstr "ainda não"
+
+msgid "The player was warned."
+msgstr "O jogador foi advertido."
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "Advertir {1}? Uma janela mostra a advertência até que ele a confirme."
+
+msgid "I understand"
+msgstr "Eu entendo"
+
+msgid "You have been warned"
+msgstr "Você foi advertido"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "Digite \"{1}\" para fechar esta advertência."
+
+msgid "Warned by {1} on {2}"
+msgstr "Advertido por {1} em {2}"

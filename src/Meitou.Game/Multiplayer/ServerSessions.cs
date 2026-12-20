@@ -372,6 +372,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         host.Replica = null;
         host.Player.HostMenu.Connection = null;
         host.Player.Motd.Forget();
+        host.Player.Warning.Forget();
         (_leaving, _joined, _played) = (false, false, null);
         SteamSession.Current?.Unshare();
         Swap(session);

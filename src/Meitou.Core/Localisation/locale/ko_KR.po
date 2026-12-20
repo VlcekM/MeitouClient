@@ -11456,3 +11456,51 @@ msgstr "모든 세력의 부대를 허브 근처의 초기화 지점으로 이�
 
 msgid "New name"
 msgstr "새 이름"
+
+msgid "Warn or ban"
+msgstr "경고 또는 차단"
+
+msgid "Warn"
+msgstr "경고"
+
+msgid "No warnings."
+msgstr "경고가 없습니다."
+
+msgid "{1} · not confirmed yet"
+msgstr "{1} · 아직 확인 안 함"
+
+msgid "Warnings"
+msgstr "경고 목록"
+
+msgid "Warnings of {1}"
+msgstr "{1}의 경고"
+
+msgid "When"
+msgstr "일시"
+
+msgid "Warned by"
+msgstr "경고한 사람"
+
+msgid "Confirmed"
+msgstr "확인함"
+
+msgid "not yet"
+msgstr "아직 안 함"
+
+msgid "The player was warned."
+msgstr "플레이어에게 경고했습니다."
+
+msgid "Warn {1}? A window shows them the warning until they confirm it."
+msgstr "{1}에게 경고할까요? 확인할 때까지 창에 경고가 표시됩니다."
+
+msgid "I understand"
+msgstr "이해했습니다"
+
+msgid "You have been warned"
+msgstr "경고를 받았습니다"
+
+msgid "Type \"{1}\" to close this warning."
+msgstr "이 경고를 닫으려면 \"{1}\"을(를) 입력하세요."
+
+msgid "Warned by {1} on {2}"
+msgstr "{1}의 경고, {2}"

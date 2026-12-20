@@ -23,9 +23,9 @@ public sealed record ModerationActor(string Identity, string Name)
 }
 
 /// <summary>
-/// The moderation of the server (docs/replication.md "Moderation"), on the tick thread: kicks (for <see cref="KickFor"/>, in memory), bans and mutes (in
-/// the <see cref="ModerationFile"/>), the refusal of a joining identity, and the players and bans lists the host and the admins are shown. The host and
-/// the one asking are never a target; the host is never refused.
+/// The moderation of the server (docs/replication.md "Moderation"), on the tick thread: kicks (for <see cref="KickFor"/>, in memory), bans, mutes and
+/// warnings (in the <see cref="ModerationFile"/>), the refusal of a joining identity, the warnings shown to their players, and the players, bans and
+/// warnings lists the host and the admins are shown. The host and the one asking are never a target; the host is never refused.
 /// </summary>
 sealed class HubModeration(HubSettings settings, HubReplies replies)
 {
@@ -37,7 +37,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     public static readonly TimeSpan KickFor = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// The bans and mutes.
+    /// The bans, mutes and warnings.
     /// </summary>
     readonly ModerationFile _file = new(settings.ModerationFile);
 
@@ -115,7 +115,8 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     /// Whether <paramref name="kind"/> is a moderation request, which an admin may make as well as the host.
     /// </summary>
     public static bool Moderates(HostRequestKind kind) =>
-        kind is HostRequestKind.Kick or HostRequestKind.Ban or HostRequestKind.Unban or HostRequestKind.Mute or HostRequestKind.Unmute;
+        kind is HostRequestKind.Kick or HostRequestKind.Ban or HostRequestKind.Unban or HostRequestKind.Mute or HostRequestKind.Unmute
+            or HostRequestKind.Warn;
 
     /// <summary>
     /// Carries out the moderation request <paramref name="kind"/> of <paramref name="actor"/> (authorized by the caller) with <paramref name="text"/>.
@@ -127,6 +128,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         HostRequestKind.Unban => Unban(actor, text),
         HostRequestKind.Mute => Mute(world, clients, actor, text),
         HostRequestKind.Unmute => Unmute(actor, text),
+        HostRequestKind.Warn => Warn(world, clients, actor, text),
         _ => HostResult.BadText,
     };
 
@@ -207,6 +209,26 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
+    /// Warns the identity <paramref name="text"/> names (identity, reason; a line break between): the warning is written, then shown to every
+    /// connection of the identity that plays.
+    /// </summary>
+    HostResult Warn(World world, IReadOnlyList<HubClient> clients, ModerationActor actor, string text)
+    {
+        if (text.Split('\n', 2) is not [var playerId, var reasonText]) return HostResult.BadText;
+        if (Protects(clients, actor, playerId) is { } refused) return refused;
+
+        string reason = OneLine(reasonText, MaxReason);
+        if (reason.Length == 0) return HostResult.BadText;
+
+        var draft = new WarningRecord(0, playerId, NameOf(world, clients, playerId), reason, actor.Identity, actor.Name, DateTime.UtcNow, null);
+        if (_file.Warn(draft) is not { } warning) return HostResult.NoModerationFile;
+
+        foreach (var client in Playing(clients, playerId)) replies.Warn(client, Shown(warning));
+        Console.WriteLine($"hub       {actor.Name} warned {warning.Name} ({JoinProof.Short(playerId)}): {warning.Reason}");
+        return HostResult.Ok;
+    }
+
+    /// <summary>
     /// Why <paramref name="playerId"/> may not be a target of <paramref name="actor"/>: not an identity, the actor's own, or the host's (its connection's,
     /// or one that proved the host token this run); null when it may.
     /// </summary>
@@ -248,6 +270,42 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
 
     #endregion
 
+    #region Warnings shown
+
+    /// <summary>
+    /// Shows <paramref name="client"/>, just seated, each warning of its identity it has not confirmed, the oldest first.
+    /// </summary>
+    public void Remind(HubClient client)
+    {
+        if (client.PlayerId is not { } playerId) return;
+
+        foreach (var warning in _file.Unseen(playerId)) replies.Warn(client, Shown(warning));
+    }
+
+    /// <summary>
+    /// <paramref name="client"/>'s player confirmed the warning <paramref name="id"/>: it is marked seen when it is theirs and was not before.
+    /// </summary>
+    public void Seen(HubClient client, long id)
+    {
+        if (client.PlayerId is not { } playerId || !_file.MarkSeen(playerId, id, DateTime.UtcNow)) return;
+
+        Console.WriteLine($"hub       {client.PlayerName} ({JoinProof.Short(playerId)}) confirmed warning {id}");
+    }
+
+    /// <summary>
+    /// The connections of <paramref name="playerId"/> that play (seated): those a warning is shown to.
+    /// </summary>
+    static IEnumerable<HubClient> Playing(IReadOnlyList<HubClient> clients, string playerId) =>
+        clients.Where(c => c.PlayerId == playerId && c.Phase == ClientPhase.Active && c.Connection.IsOpen);
+
+    /// <summary>
+    /// <paramref name="warning"/> as the lists and the warned player are shown it.
+    /// </summary>
+    static HostWarning Shown(WarningRecord warning) =>
+        new(warning.Id, warning.PlayerId, warning.Name, warning.Reason, warning.ByName, warning.At.Ticks, warning.SeenAt?.Ticks ?? 0);
+
+    #endregion
+
     #region Lists
 
     /// <summary>
@@ -279,6 +337,11 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         var bans = _file.Bans(DateTime.UtcNow);
         return [.. bans.Select(b => new HostBan(b.PlayerId, b.Name, b.Reason, b.ByName, b.At.Ticks, b.Until?.Ticks ?? 0))];
     }
+
+    /// <summary>
+    /// Every warning, the newest first, as the host and the admins are shown them.
+    /// </summary>
+    public List<HostWarning> Warnings() => [.. _file.Warnings().Select(Shown)];
 
     /// <summary>
     /// The name of <paramref name="faction"/> the players' list and the host's map show: its players' name for it, else its record's from the last publish.
