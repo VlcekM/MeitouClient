@@ -240,7 +240,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         ReadSwitches();
         CreatePostChain();
         host.Loader.LoadingFrame();
-        _bench = new MetalPlayBench(host, ctx, BenchDescription);
+        _bench = new MetalPlayBench(host, ctx, BenchDescription, RequestGpuCapture);
         if (LoadWorld() is { } exit) return exit;
 
         // The audio device is up before the first frame; the title theme starts here when the menu is open.
@@ -262,8 +262,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         Shutdown();
 
-        // A benchmark whose script did not finish (the window closed) wrote no result.json.
-        if (host.GameOptions.Benchmark is not null && !host.PlayBench.Completed) return 1;
+        // A benchmark whose script did not finish (the window closed) wrote no result.json; a sweep that did not (or could not start) is cut short.
+        if ((host.GameOptions.Benchmark is not null || host.GameOptions.Sweep is not null) && !host.PlayBench.Completed) return 1;
         return host.AgentChannel.ControlExitCode;
     }
 
@@ -1939,6 +1939,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool _gpuCaptureRequested;
 
     /// <summary>
+    /// Where the requested capture goes; null: the default folder (<see cref="MetalGpuCapture.DefaultPath"/>).
+    /// </summary>
+    string? _gpuCapturePath;
+
+    /// <summary>
     /// The pointer's last position in window points.
     /// </summary>
     Vector2? _lastMouse;
@@ -3286,6 +3291,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     }
 
     /// <summary>
+    /// A play bench sweep asks for a capture of the next frame into <paramref name="path"/>, as Ctrl+/ does.
+    /// </summary>
+    void RequestGpuCapture(string path) => (_gpuCaptureRequested, _gpuCapturePath) = (true, path);
+
+    /// <summary>
     /// Ctrl+/: starts a capture of this frame once the world has drawn one.
     /// </summary>
     MetalGpuCapture? StartGpuCapture()
@@ -3302,7 +3312,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             }
             else
             {
-                gpuCapture = MetalGpuCapture.TryStart(_ctx.Queue, out string? captureError);
+                gpuCapture = MetalGpuCapture.TryStart(_ctx.Queue, _gpuCapturePath ?? MetalGpuCapture.DefaultPath(), out string? captureError);
+                _gpuCapturePath = null;
                 Console.WriteLine(gpuCapture is not null
                     ? $"metal     gpu capture: {gpuCapture.OutputPath}"
                     : $"metal     gpu capture unavailable: {captureError}");

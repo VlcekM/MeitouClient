@@ -632,6 +632,11 @@ sealed class GameOptions
     /// </summary>
     public string? PlayBench;
     /// <summary>
+    /// <c>--play-sweep &lt;file&gt;</c>: the play bench runs this sweep file's tiers, views and switches instead of its script (PlaySweep); read and
+    /// checked while the options are parsed.
+    /// </summary>
+    internal DevTools.SweepFile? Sweep;
+    /// <summary>
     /// <c>--benchmark &lt;tier&gt;</c>: the launcher benchmark at this QualityTiers preset (docs/bench.md "Launcher benchmark"); null: not one.
     /// </summary>
     public int? Benchmark;
@@ -800,7 +805,9 @@ sealed class GameOptions
                                      a container, doors, a pick-up, path requests, a walk, a fight, loot, the panels, a horizon view, the overview), every frame measured
                                      (frame, update, world tick steps and systems, render stages, GPU stages, collections); writes frames.csv and summary.md there and
                                      quits; frame limit and vsync off (a later --vsync turns vsync on); MEITOU_BENCH_ONLY=a,b keeps those segments;
-                                     works with --renderer metal too (GPU time per frame, no GPU stages)
+                                     works with --renderer metal too (GPU time per frame, no GPU stages); the saved settings are read, not written
+          --play-sweep <file>        with --play-bench: instead of the script, the sweep file's tiers at its views, each settled then measured, and its
+                                     switches flipped from the tier's value and back; writes sweep.csv and attribution.csv too
           --metal-gpu-budget <MB>    Metal: the memory guard's GPU allocation ceiling for this run (over MEITOU_METAL_GPU_BUDGET_MB, the launcher's setting;
                                      default a third of the Mac's memory, 5120 to 10240)
           --benchmark <tier> --benchmark-out <dir> [--benchmark-scenario <id>] [--load <save>]
@@ -871,6 +878,8 @@ sealed class GameOptions
             g.MeitouMainMenu = false;
         }
         CheckBenchmark(g);
+        if (g.Sweep is not null && (g.PlayBench is null || g.Benchmark is not null))
+            throw new ArgumentException("--play-sweep needs --play-bench <dir> and no --benchmark");
         CheckNetwork(g);
         return (g, rest.ToArray());
     }
@@ -1651,6 +1660,9 @@ sealed class GameOptions
                 }
             case "--play-bench":
                 (g.PlayBench, g.FpsLimit, g.VSync) = (Next(), 0, false);
+                break;
+            case "--play-sweep":
+                g.Sweep = DevTools.SweepFile.Load(Next());
                 break;
             case "--benchmark":
                 {
