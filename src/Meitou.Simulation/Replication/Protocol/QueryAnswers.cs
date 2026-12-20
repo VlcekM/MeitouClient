@@ -17,7 +17,7 @@ public static class QueryAnswers
         WriteFactionInfo(writer, contracts, events, thievesGuildMember: false);
 
     /// <summary>
-    /// Writes the Faction tab's two lists, then whether the player is in the Thieves Guild (<see cref="Population.PopulationData.ThievesGuildMember"/>).
+    /// Writes the Faction tab's two lists, then whether the player is in the Thieves Guild (<see cref="Population.PopulationData.ThievesGuildMember(int)"/>).
     /// </summary>
     public static void WriteFactionInfo(WireWriter writer, IReadOnlyList<FactionInfoLine> contracts, IReadOnlyList<FactionInfoLine> events,
         bool thievesGuildMember)

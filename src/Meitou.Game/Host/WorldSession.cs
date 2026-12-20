@@ -233,7 +233,8 @@ public sealed class WorldSession : ClientSession
     }
 
     /// <inheritdoc/>
-    public override bool ThievesGuildMember => World.SystemOf<Simulation.Population.PopulationSystem>()?.Data.ThievesGuildMember ?? false;
+    public override bool ThievesGuildMember => World.SystemOf<Simulation.Population.PopulationSystem>()?.Data is { } data
+        && data.ThievesGuildMember(data.PlayerFactionOf(World));
 
     /// <inheritdoc/>
     public override bool Luckyren

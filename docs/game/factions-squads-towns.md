@@ -296,8 +296,10 @@ On the faction's FactionRelations object itself: +0x10 int rank, +0x18 float **g
   are not strings in the exe: never read.
 - The Shinobi Thieves are FACTION `14491-rebirth.mod` (**Verified**, `meitou-tools record "Shinobi Thieves"`: defined by gamedata.base, ranks `rank0` Nobody,
   `rank1` Genin, `rank2` Chunin, `rank3` Jonin).
-- Meitou: `FactionRelations.Rank` / `RaiseRank`, loaded from and written to `rank`. The Meitou Faction tab's Information shows "Thieves Guild: Member"
-  while that faction's rank is above 0 (`PopulationData.ThievesGuildMember`; a replica gets it with the `FactionInfo` answer).
+- Meitou: `FactionRelations.Rank` / `RaiseRank`, loaded from and written to `rank`. In a world of clans each clan has its own rank (`RankOf` /
+  `RaiseRankOf`, saved with the clan): DC_FACTION_RANK and DA_INCREASE_FACTION_RANK use the conversation's human faction's (`PlayerSide`; **Engine**).
+  The Meitou Faction tab's Information shows "Thieves Guild: Member" while the viewer's faction's rank there is above 0
+  (`PopulationData.ThievesGuildMember`; a replica gets it with the `FactionInfo` answer).
 
 ### 3.3 Thresholds (**Verified**: -30 and 50 appear in the predicate functions, in the threshold-message function `FUN_1406b28f0` and in the declare-war gate `FUN_1406b3000`; re-read independently)
 

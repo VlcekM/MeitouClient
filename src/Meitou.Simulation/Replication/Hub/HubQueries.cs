@@ -45,7 +45,7 @@ sealed class HubQueries(HubReplies replies, HubHost host)
         Func<int, string?> name = faction => FactionName(world, population?.Data, faction);
         var contracts = world.ActiveContracts(name, seat.Faction);
         var events = population?.UpcomingEvents(world, name, seat.Faction.Index) ?? [];
-        bool thievesGuild = population?.Data.ThievesGuildMember ?? false;
+        bool thievesGuild = population?.Data.ThievesGuildMember(seat.Faction.Index) ?? false;
         QueryAnswers.WriteFactionInfo(_writer, contracts, events, thievesGuild);
     }
 

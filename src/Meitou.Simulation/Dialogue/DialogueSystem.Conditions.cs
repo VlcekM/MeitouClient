@@ -50,7 +50,8 @@ public sealed partial class DialogueSystem
         // the research manager's tech level (*(*(game + 0x38) + 8), FUN_140676950), whatever the subject: that of the conversation's player's faction
         if (dc.Condition == 12) return Num3(dc, world.Players.ResearchOf(Cold(world, c.Player)).TechLevel);
         if (s is null) return FactionLevelCondition(world, c, dc, mc);
-        if (dc.Condition == 10) return Num3(dc, _data.Relations.Rank(mc.Faction));   // the speaker's faction's rank, whatever `who` says
+        // the speaker's faction's rank, whatever `who` says, of the conversation's human faction
+        if (dc.Condition == 10) return Num3(dc, _data.Relations.RankOf(PlayerSide(world, c).Index, mc.Faction));
         int meF = mc.Faction, sF = s.Faction;
         return dc.Condition switch
         {
