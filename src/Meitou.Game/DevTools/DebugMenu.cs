@@ -358,8 +358,9 @@ sealed class DebugMenu(GameHost host)
     readonly Dictionary<(bool Character, string Text), (string Id, string Name)?> _debugMatches = [];
 
     /// <summary>
-    /// The menu is open; opening it shows the categories again. It only opens and shows with a game loaded to the world
-    /// (<see cref="DebugMenuAvailable"/>); a load between scenes closes it (<see cref="SceneTransitions.StartSceneLoad"/>), so it does not come back after one.
+    /// The menu is open; opening it shows the categories again (or the title scene switcher on the Meitou main menu). It only opens and shows with
+    /// a game loaded to the world or on the live title screen (<see cref="DebugMenuAvailable"/>); a load between scenes closes it
+    /// (<see cref="SceneTransitions.StartSceneLoad"/>), so it does not come back after one.
     /// </summary>
     internal bool DebugMenuOpen
     {
@@ -367,17 +368,37 @@ sealed class DebugMenu(GameHost host)
         set
         {
             _debugMenuOpen = value && DebugMenuAvailable;
-            if (!_debugMenuOpen) return;
+            if (!_debugMenuOpen)
+            {
+                _titleScenes.Reset();
+                return;
+            }
+            if (OnTitle)
+            {
+                _titleScenes.Open();
+                return;
+            }
             _category = -1;
             DebugParts = null;
         }
     }
 
     /// <summary>
-    /// The menu can be shown: a game is loaded to the world (not the title, not a loading screen). On a server's client it shows the admin login
-    /// (<see cref="DebugAdminLogin"/>) until the server makes the connection an admin's, then the cheats that run on the server.
+    /// The menu can be shown: a game is loaded to the world, or the Meitou main menu's live title screen is visible (not a loading screen). On a
+    /// server's client it shows the admin login (<see cref="DebugAdminLogin"/>) until the server makes the connection an admin's, then the cheats
+    /// that run on the server.
     /// </summary>
-    internal bool DebugMenuAvailable => !host.Player.TitleOpen && !host.Transitions.Covered;
+    internal bool DebugMenuAvailable => !host.Transitions.Covered && (!host.Player.TitleOpen || host.TitleScreen.TitleVisible);
+
+    /// <summary>
+    /// Whether the F10 menu is currently showing the main menu's title scene switcher.
+    /// </summary>
+    bool OnTitle => host.Player.TitleOpen && host.TitleScreen.TitleVisible;
+
+    /// <summary>
+    /// Closes an expanded popup inside the menu (such as the title scene dropdown) on an outside click; true when one was closed.
+    /// </summary>
+    internal bool ClosePopup() => OnTitle && _titleScenes.CloseDropdown();
 
     /// <summary>
     /// The debug menu key (F10, rebindable to a key or a mouse button): opens the menu, or closes it.
@@ -403,6 +424,11 @@ sealed class DebugMenu(GameHost host)
     /// The admin login shown instead of the menu on a server's client that is not an admin.
     /// </summary>
     readonly DebugAdminLogin _login = new(host);
+
+    /// <summary>
+    /// The main menu's F10 title scene switcher.
+    /// </summary>
+    readonly TitleSceneMenu _titleScenes = new(host);
 
     /// <summary>
     /// The open flag behind <see cref="DebugMenuOpen"/>.
@@ -451,6 +477,7 @@ sealed class DebugMenu(GameHost host)
     {
         get
         {
+            if (OnTitle) return _titleScenes.CurrentLabel;
             var categories = DebugCategories();
             if (categories.Length == 0) return "";
             int at = _category >= 0 && _category < categories.Length ? _category : Math.Clamp(_categoryCursor, 0, categories.Length - 1);
@@ -461,7 +488,7 @@ sealed class DebugMenu(GameHost host)
     /// <summary>
     /// The status line (the photo and agent tools read it).
     /// </summary>
-    internal string DebugStatus => _login.Shown ? _login.Status : _debugStatus;
+    internal string DebugStatus => OnTitle ? _titleScenes.Status : _login.Shown ? _login.Status : _debugStatus;
 
     /// <summary>
     /// Whether the menu shows the admin login (a server's client that is not an admin) instead of the cheats.
@@ -922,6 +949,12 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void Scroll(float wheel)
     {
+        if (OnTitle)
+        {
+            _titleScenes.Scroll(wheel);
+            return;
+        }
+
         int lines = -(int)MathF.Round(wheel) * ScrollLines;
         if (lines == 0 || _login.Shown) return;
 
@@ -949,6 +982,7 @@ sealed class DebugMenu(GameHost host)
     {
         get
         {
+            if (OnTitle) return false;
             if (_login.Shown) return true;
             return !DebugAtCategories && DebugHasField(_debugRow);
         }
@@ -967,6 +1001,12 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void DebugMenuKey(EngineKey key, bool reverse = false)
     {
+        if (OnTitle)
+        {
+            _titleScenes.Key(key, () => DebugMenuOpen = false);
+            return;
+        }
+
         host.Modding.EnsureDebugFields();
         if (_login.Shown)
         {
@@ -1932,6 +1972,12 @@ sealed class DebugMenu(GameHost host)
     internal void DrawDebugMenu(DebugOverlay o, int width, int height, float top, string close = "F10", bool atRight = false, float scale = 1,
         DebugOverlay.OverlayPass? pass = null)
     {
+        if (OnTitle)
+        {
+            _titleScenes.Draw(o, width, height, top, close, atRight, scale, pass);
+            return;
+        }
+
         if (_login.Shown)
         {
             _login.Draw(o, width, height, top, close, atRight, scale, pass);
@@ -2016,6 +2062,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal bool DebugMenuContains(Vector2 at)
     {
+        if (OnTitle) return _titleScenes.Contains(at);
         if (_login.Shown) return _login.Contains(at);
         return _panelRect is { } rect && Inside(rect, at);
     }
@@ -2027,6 +2074,12 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void DebugMenuClick(Vector2 at)
     {
+        if (OnTitle)
+        {
+            _titleScenes.Click(at);
+            return;
+        }
+
         host.Modding.EnsureDebugFields();
         if (_login.Shown) return;   // the login has nothing to click
 

@@ -1441,12 +1441,20 @@ sealed class GameLoop(GameHost host)
         }
         if (PanelLive() && _panel?.Contains(at) == true) return;
         if (physical is { } bound && HostButton(bound)) return;
-        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
-        if (select && PanelLive() && _overlay is not null && host.DebugMenu.DebugMenuOpen && host.DebugMenu.DebugMenuContains(at))
+        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere closes an open dropdown, else is the interface's and the world's.
+        if (select && PanelLive() && _overlay is not null && host.DebugMenu.DebugMenuOpen)
         {
-            host.DebugMenu.DebugMenuClick(at);
-            _debugMenuClick = true;
-            return;
+            if (host.DebugMenu.DebugMenuContains(at))
+            {
+                host.DebugMenu.DebugMenuClick(at);
+                _debugMenuClick = true;
+                return;
+            }
+            if (host.DebugMenu.ClosePopup())
+            {
+                _debugMenuClick = true;
+                return;
+            }
         }
         if (select && PanelLive() && !host.Config.SandboxPanelCollapsed && host.Sandbox.SandboxPicker?.MouseDown(at) == true) return;
         if (select && PanelLive() && host.Sandbox.SandboxToggleClick(at)) return;

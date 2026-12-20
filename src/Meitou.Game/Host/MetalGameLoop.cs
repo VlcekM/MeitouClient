@@ -2341,13 +2341,20 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return;
         }
 
-        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere is the interface's and the world's.
-        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == EngineButton.Left
-            && host.DebugMenu.DebugMenuContains(at))
+        // The debug menu takes the left clicks on its panel while it is open; a click elsewhere closes an open dropdown, else is the interface's and the world's.
+        if (_hud is not null && host.DebugMenu.DebugMenuOpen && host.Input.PlayerButton(mapped) == EngineButton.Left)
         {
-            host.DebugMenu.DebugMenuClick(at);
-            _debugMenuClick = true;
-            return;
+            if (host.DebugMenu.DebugMenuContains(at))
+            {
+                host.DebugMenu.DebugMenuClick(at);
+                _debugMenuClick = true;
+                return;
+            }
+            if (host.DebugMenu.ClosePopup())
+            {
+                _debugMenuClick = true;
+                return;
+            }
         }
 
         bool select = host.Input.PlayerButton(mapped) == EngineButton.Left;

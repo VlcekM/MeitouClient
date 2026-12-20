@@ -49,6 +49,21 @@ sealed class TitleScreen(GameHost host)
     Data.Characters.CharacterAppearance[] _titleAppearances = [];
 
     /// <summary>
+    /// Whether the Continue save's protagonist look has been read for this title session.
+    /// </summary>
+    bool _savedCharacterLoaded;
+
+    /// <summary>
+    /// The Continue save's protagonist look (null when none was found or read).
+    /// </summary>
+    Data.Characters.CharacterAppearance? _savedAppearance;
+
+    /// <summary>
+    /// The Continue save's protagonist body build (null for robots or without saved stats).
+    /// </summary>
+    Data.Characters.BodyBuild? _savedBuild;
+
+    /// <summary>
     /// The title's characters' looks are prepared (true without a character renderer).
     /// </summary>
     internal bool TitleCharactersReady => host.ActiveCharacters is not { } characters ||
@@ -107,16 +122,21 @@ sealed class TitleScreen(GameHost host)
     void EnsureTitleScene()
     {
         if (_titleComposition is not null || host.Scene.Database is not { } db) return;
-        var saved = TitleSaveAppearance(db, out var stats, out float hunger);
-
-        // Its body from its saved stats and hunger, as the world publishes it (CharacterSnapshot.Build; FUN_140531820 skips robots).
-        bool bodyFromStats = saved is { Race: var race } && stats is not null && race.GetBool("is robot") != true;
-        var build = bodyFromStats
-            ? Data.Characters.CharacterShape.BuildFromStats(saved!.Female, stats!, static (stats, s) => stats.Stored(s), hunger)
-            : (Data.Characters.BodyBuild?)null;
-        _titleComposition = new(host.Install, db, host.Scene.GroundAt, host.Sandbox.SandboxRecord(db), saved)
+        if (!_savedCharacterLoaded)
         {
-            SavedBuild = build,
+            _savedCharacterLoaded = true;
+            _savedAppearance = TitleSaveAppearance(db, out var stats, out float hunger);
+
+            // Its body from its saved stats and hunger, as the world publishes it (CharacterSnapshot.Build; FUN_140531820 skips robots).
+            bool bodyFromStats = _savedAppearance is { Race: var race } && stats is not null && race.GetBool("is robot") != true;
+            _savedBuild = bodyFromStats
+                ? Data.Characters.CharacterShape.BuildFromStats(_savedAppearance!.Female, stats!, static (stats, s) => stats.Stored(s), hunger)
+                : null;
+        }
+
+        _titleComposition = new(host.Install, db, host.Scene.GroundAt, host.Sandbox.SandboxRecord(db), _savedAppearance)
+        {
+            SavedBuild = _savedBuild,
             FlightClips = host.AnimationLibrary is { } clips && host.AnimationLengths is { } clipLengths
                 ? WandererClips(clips, clipLengths)
                 : FlightClips.None,
@@ -482,6 +502,23 @@ sealed class TitleScreen(GameHost host)
     }
 
     /// <summary>
+    /// Switches the live title scene to the camera code <paramref name="code"/>: drops the current staging and road fight and rebuilds them at the
+    /// new spot so terrain, objects and foliage stream round it immediately.
+    /// </summary>
+    internal void SwitchSpot(string code)
+    {
+        if (string.Equals(TitleComposition.Spot, code, StringComparison.Ordinal) && _titleComposition is not null) return;
+        if (WorldCameraCode.Decode(code) is null) return;
+
+        TitleComposition.Spot = code;
+        TitleBattle?.Dispose();
+        TitleBattle = null;
+        _titleAppearances = [];
+        _titleComposition = null;
+        if (TitleVisible) ApplyTitleCamera();
+    }
+
+    /// <summary>
     /// Disposes the title's dust and fight and drops the composition and looks.
     /// </summary>
     internal void DisposeTitleScene()
@@ -492,5 +529,8 @@ sealed class TitleScreen(GameHost host)
         TitleBattle = null;
         _titleAppearances = [];
         _titleComposition = null;
+        _savedCharacterLoaded = false;
+        _savedAppearance = null;
+        _savedBuild = null;
     }
 }
