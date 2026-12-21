@@ -11722,3 +11722,22 @@ msgstr "Редактор уровней"
 
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "Редактор уровней теперь находится в {1} -> Инструменты -> Редактор уровней.\n\nДля построек игрока сначала попробуйте интерфейс Meitou с 3D-гизмо перемещения/поворота в режиме Постройки или нажмите на любое здание при открытой панели редактора, чтобы открыть окно Transform.\n\nНажмите Enter, чтобы закрыть."
+
+
+msgid "Can't build too close to a road."
+msgstr "Нельзя строить слишком близко к дороге."
+
+msgid "No road building"
+msgstr "Запрет стройки у дорог"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "Запрещает размещать внешние постройки в пределах 250 м от дороги."
+
+msgid "Road building"
+msgstr "Стройка у дорог"
+
+msgid "Roads"
+msgstr "Дороги"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Переключить слои карты и категории меток (свои, коалиция, союзники, другие игроки, пользовательские метки, пинги, дороги)."

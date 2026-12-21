@@ -1,11 +1,14 @@
 using System.Numerics;
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Game.Rendering.Overlays;
 
 namespace Meitou.Game.Building;
 
 /// <summary>
 /// Meitou only (docs/game/buildings-production.md "Town range ring"): while build mode holds a building, each of the player's outposts draws its
-/// current radius as a red band on the ground. Drawn by <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>);
-/// the band is rebuilt only when the player's outposts change.
+/// current radius as a red band on the ground, and when the server sets <c>--no-road-building</c> nearby roads and their clearance strips are drawn
+/// too. Drawn by <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>); rebuilt only when the player's outposts
+/// or coarse camera cell change.
 /// </summary>
 sealed class TownRangeRing(GameHost host)
 {
@@ -15,6 +18,11 @@ sealed class TownRangeRing(GameHost host)
     /// The band's width inward from the radius, and how far above the terrain it is drawn so the ground does not swallow it.
     /// </summary>
     const float BandWidth = 10, Lift = 3;
+
+    /// <summary>
+    /// Coarse camera-cell size and view half-extent (X/Z) used when drawing nearby road no-build corridors in build mode.
+    /// </summary>
+    const float RoadCell = 500, RoadViewExtent = 5000;
 
     /// <summary>
     /// The longest segment of the circle.
@@ -37,32 +45,53 @@ sealed class TownRangeRing(GameHost host)
     (int Number, Vector3 Position, float Radius)[]? _shown;
 
     /// <summary>
-    /// Once a frame: shows the rings while a building is held in build mode, rebuilding them when the player's outposts changed, else hides them.
+    /// The coarse road-corridor view state (enabled, cell X, cell Z) the mesh was last built for.
+    /// </summary>
+    (bool Active, int CellX, int CellZ) _shownRoads;
+
+    /// <summary>
+    /// Once a frame: shows the rings (and nearby road no-build strips when <c>--no-road-building</c> is active) while a building is held in build
+    /// mode, rebuilding them when outposts or coarse camera cell changed, else hides them.
     /// </summary>
     internal void Update()
     {
         if (host.Gpu?.TownRangeOverlay is not { } overlay) return;
 
-        var towns = Placing() ? PlayerTowns() : null;
-        if (towns is null or [] || host.Nav is null)
+        var current = host.Player.Build.BuildModeOn ? host.Player.Build.CurrentBuilding() : null;
+        if (current is null || host.Nav is null)
         {
             overlay.Visible = false;
             _shown = null;
+            _shownRoads = default;
             return;
         }
 
+        var towns = PlayerTowns();
+        var roads = host.PopData?.Roads ?? host.Nav.Walkability.Roads;
+        bool showRoads = host.Session.CurrentSnapshot.Rules.NoRoadBuilding
+            && PlacementRules.BlocksRoad(current, inOwnedBuilding: false)
+            && roads is not null;
+        if (towns.Length == 0 && !showRoads)
+        {
+            overlay.Visible = false;
+            _shown = null;
+            _shownRoads = default;
+            return;
+        }
+
+        var target = host.Session.Camera.Current.Target;
+        var roadKey = showRoads
+            ? (true, (int)MathF.Floor(target.X / RoadCell), (int)MathF.Floor(target.Z / RoadCell))
+            : default;
+
         overlay.Visible = true;
-        if (_shown is not null && _shown.AsSpan().SequenceEqual(towns)) return;
+        if (_shown is not null && _shown.AsSpan().SequenceEqual(towns) && _shownRoads == roadKey) return;
 
         _shown = towns;
-        var (origin, fill, edges) = Geometry(towns);
+        _shownRoads = roadKey;
+        var (origin, fill, edges) = Geometry(towns, showRoads ? roads : null, target);
         overlay.SetMesh(origin, fill, edges);
     }
-
-    /// <summary>
-    /// Build mode holds a building (the ghost follows the cursor).
-    /// </summary>
-    bool Placing() => host.Player.Build.BuildModeOn && host.Player.Build.CurrentBuilding() is not null;
 
     /// <summary>
     /// The player faction's outposts in the latest snapshot.
@@ -79,15 +108,28 @@ sealed class TownRangeRing(GameHost host)
     }
 
     /// <summary>
-    /// Every ring's band (triangles) and its inner and outer edges (lines), relative to the first outpost's centre.
+    /// Every ring's band (triangles) and its inner and outer edges (lines), plus nearby road no-build corridors when <paramref name="roads"/> is set.
     /// </summary>
-    (Vector3 Origin, float[] Fill, float[] Edges) Geometry((int Number, Vector3 Position, float Radius)[] towns)
+    (Vector3 Origin, float[] Fill, float[] Edges) Geometry(
+        (int Number, Vector3 Position, float Radius)[] towns, Simulation.Towns.RoadNetwork? roads, Vector3 cameraTarget)
     {
-        var origin = towns[0].Position;
+        Vector3? origin = towns.Length > 0 ? towns[0].Position : null;
         var fill = new List<float>();
         var edges = new List<float>();
-        foreach (var town in towns) AddRing(town.Position, town.Radius, origin, fill, edges);
-        return (origin, [.. fill], [.. edges]);
+        if (origin is { } o)
+        {
+            foreach (var town in towns) AddRing(town.Position, town.Radius, o, fill, edges);
+        }
+
+        if (roads is not null)
+        {
+            RoadOverlayGeometry.Append(roads, host.Nav!.Walkability.TerrainHeight,
+                cameraTarget.X - RoadViewExtent, cameraTarget.Z - RoadViewExtent,
+                cameraTarget.X + RoadViewExtent, cameraTarget.Z + RoadViewExtent,
+                Lift, PlacementRules.RoadBlockMargin, ref origin, fill, edges);
+        }
+
+        return (origin ?? Vector3.Zero, [.. fill], [.. edges]);
     }
 
     /// <summary>

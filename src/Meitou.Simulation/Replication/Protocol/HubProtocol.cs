@@ -662,8 +662,9 @@ public static class HubProtocol
     /// Version 88 adds base bulge count and hideable bulge mask to character appearances
     /// (<see cref="Meitou.Data.Characters.CharacterAppearance.BaseBulgeCount"/>,
     /// <see cref="Meitou.Data.Characters.CharacterAppearance.HideableBulges"/>).
+    /// Version 89 adds the server's no-road-building rule (<see cref="Meitou.Simulation.Session.WorldRules.NoRoadBuilding"/>).
     /// </summary>
-    public const int Version = 88;
+    public const int Version = 89;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

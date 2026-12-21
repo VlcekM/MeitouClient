@@ -254,6 +254,12 @@ public sealed record ServerScaling
     public bool NoLandlords { get; init; }
 
     /// <summary>
+    /// Blocks placing or moving exterior buildings within <see cref="Data.Gameplay.Construction.PlacementRules.RoadBlockMargin"/> beyond any road's
+    /// half-width (<c>--no-road-building</c>; docs/replication.md "Server rules"). Off by default.
+    /// </summary>
+    public bool NoRoadBuilding { get; init; }
+
+    /// <summary>
     /// The most houses one human faction may own or rent in one town (<c>--max-houses-per-town</c>; docs/simulation.md "House cap"); 0, the
     /// default: no cap. From 0 to <see cref="MaxHouseCap"/>.
     /// </summary>

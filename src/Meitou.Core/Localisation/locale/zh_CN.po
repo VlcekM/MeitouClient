@@ -12527,3 +12527,22 @@ msgstr "关卡编辑器"
 
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "关卡编辑器现在位于 {1} -> 工具 -> 关卡编辑器。\n\n对于玩家建造的建筑，建议先尝试 Meitou 界面中建筑模式的 3D 移动/旋转操作杆，或在打开编辑器栏时点击任意建筑以打开 Transform 窗口。\n\n按 Enter 键关闭。"
+
+
+msgid "Can't build too close to a road."
+msgstr "不能在离道路太近的地方建造。"
+
+msgid "No road building"
+msgstr "禁止在道路附近建造"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "禁止在距离道路 250 米以内放置外部建筑。"
+
+msgid "Road building"
+msgstr "道路附近建造"
+
+msgid "Roads"
+msgstr "道路"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "切换地图图层和标记类别（己方、联盟、盟友、其他玩家、自定义标记、战术信号、道路）。"

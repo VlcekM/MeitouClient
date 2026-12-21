@@ -50,7 +50,7 @@ static class ServerConfigFile
         ("--boss-attack-slots", true), ("--boss-respawn", true), ("--boss-leash", true), ("--boss-guards", true),
         ("--boss-guard-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
         ("--unique-respawn", true), ("--bar-recruit-respawn", true), ("--npc-redress", true),
-        ("--reclaim-notice", true), ("--no-landlords", false), ("--no-meitou-chat-highlight", false),
+        ("--reclaim-notice", true), ("--no-landlords", false), ("--no-road-building", false), ("--no-meitou-chat-highlight", false),
         ("--blueprint-recovery", true), ("--no-takeovers", false), ("--npc-relations-change", false), ("--no-boss-assassination", false),
         ("--no-player-shops", false), ("--no-feedback-saves", false), ("--player-quicksaves", false), ("--max-houses-per-town", true),
         ("--chat-local-radius", true),

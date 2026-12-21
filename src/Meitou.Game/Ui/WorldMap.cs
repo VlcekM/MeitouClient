@@ -3,15 +3,18 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Multiplayer;
+using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
+using Meitou.Simulation.Towns;
 using Meitou.Simulation.Trading;
 
 namespace Meitou.Game.Ui;
@@ -103,11 +106,15 @@ sealed class WorldMap(PlayerInterface player)
     const float MapPickSlop = 4;
 
     /// <summary>
-    /// <see cref="MapExtent"/>: half the world's width in units. <see cref="MapCanvas"/>: the map canvas's size in pixels.
-    /// <see cref="MovementMarkerSeconds"/>: how long the movement marker shows. <see cref="NestShowRange"/>: how near a player character must be
-    /// for a nest to show (units).
+    /// Half the world's width in units (<see cref="MapPoint"/>).
     /// </summary>
-    const float MapExtent = 147456, MapCanvas = 4096, MovementMarkerSeconds = 3, NestShowRange = 3258;
+    internal const float MapExtent = 147456;
+
+    /// <summary>
+    /// <see cref="MapCanvas"/>: the map canvas's size in pixels. <see cref="MovementMarkerSeconds"/>: how long the movement marker shows.
+    /// <see cref="NestShowRange"/>: how near a player character must be for a nest to show (units).
+    /// </summary>
+    const float MapCanvas = 4096, MovementMarkerSeconds = 3, NestShowRange = 3258;
 
     /// <summary>
     /// Debug (the F10 tool "Teleport on map"): while set, a left click on the map (a press and release within <see cref="MapPickSlop"/> pixels,
@@ -386,6 +393,7 @@ sealed class WorldMap(PlayerInterface player)
         else if (widget == "MapFilterOther") ShowOtherPlayerPins = !ShowOtherPlayerPins;
         else if (widget == "MapFilterCustom") ShowCustomPins = !ShowCustomPins;
         else if (widget == "MapFilterPings") ShowPings = !ShowPings;
+        else if (widget == "MapFilterRoads") ShowRoads = !ShowRoads;
     }
 
     /// <summary>
@@ -417,6 +425,18 @@ sealed class WorldMap(PlayerInterface player)
     /// Whether active tactical pings show on the map.
     /// </summary>
     internal bool ShowPings { get; set; } = true;
+
+    /// <summary>
+    /// Whether the world road network shows on the map (and no-build corridors when <c>--no-road-building</c> is active).
+    /// </summary>
+    internal bool ShowRoads { get; set; }
+
+    /// <summary>
+    /// Road polyline and no-build corridor colours used on the world map.
+    /// </summary>
+    internal static readonly Vector4 RoadColour = new(0.95f, 0.78f, 0.36f, 0.85f),
+        RoadOutlineColour = new(0.14f, 0.1f, 0.06f, 0.55f),
+        RoadMarginColour = new(0.95f, 0.25f, 0.18f, 0.2f);
 
     /// <summary>
     /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
@@ -499,6 +519,11 @@ sealed class WorldMap(PlayerInterface player)
     /// The placed towns (the population's sites, in the order of <see cref="WorldSnapshot.Towns"/>); the host sets it.
     /// </summary>
     public Func<IReadOnlyList<TownSite>>? MapTowns { get; set; }
+
+    /// <summary>
+    /// The road network for the optional Roads map overlay; the host sets it.
+    /// </summary>
+    public Func<RoadNetwork?>? MapRoads { get; set; }
 
     /// <summary>
     /// A faction (by string id) as the map shows it, null when unknown; the host sets it.
@@ -706,6 +731,7 @@ sealed class WorldMap(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         var players = snapshot.Characters.Where(c => c.IsPlayer).ToList();
         var frame = new MapFrame { Controls = controls, At = imageIndex, Bounds = bounds, Ui = ui, Level = level, Players = players };
+        if (ShowRoads) AddFaithfulRoads(ref frame, snapshot);
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
         if (ShowCustomPins)
@@ -1210,26 +1236,27 @@ sealed class WorldMap(PlayerInterface player)
     bool FaithfulPinsEnabled(bool multiplayer) => !player.NativeMeitouHud && (multiplayer || SingleplayerMapPins);
 
     /// <summary>
-    /// Adds Faithful UI map pin filter checkboxes in the top-right corner of the map viewport.
+    /// Adds Faithful UI map filter checkboxes in the top-right corner of the map viewport.
     /// </summary>
     void AddFaithfulFilterCheckboxes(List<UiControl> controls, WorldSnapshot snapshot, float ui)
     {
         bool mp = IsMultiplayer(snapshot);
-        if (!FaithfulPinsEnabled(mp)) return;
+        var items = new List<(string Name, string Label, bool Checked)>();
+        if (FaithfulPinsEnabled(mp))
+        {
+            items.Add(("MapFilterOwn", Loc.Tr("Own pins"), ShowOwnPins));
+            if (mp)
+            {
+                items.Add(("MapFilterCoalition", Loc.Tr("Coalition"), ShowCoalitionPins));
+                items.Add(("MapFilterAlly", Loc.Tr("Allies"), ShowAllyPins));
+                items.Add(("MapFilterOther", Loc.Tr("Other players"), ShowOtherPlayerPins));
+            }
 
-        var items = new List<(string Name, string Label, bool Checked)>
-        {
-            ("MapFilterOwn", Loc.Tr("Own pins"), ShowOwnPins),
-        };
-        if (mp)
-        {
-            items.Add(("MapFilterCoalition", Loc.Tr("Coalition"), ShowCoalitionPins));
-            items.Add(("MapFilterAlly", Loc.Tr("Allies"), ShowAllyPins));
-            items.Add(("MapFilterOther", Loc.Tr("Other players"), ShowOtherPlayerPins));
+            items.Add(("MapFilterCustom", Loc.Tr("Custom pins"), ShowCustomPins));
+            items.Add(("MapFilterPings", Loc.Tr("Pings"), ShowPings));
         }
 
-        items.Add(("MapFilterCustom", Loc.Tr("Custom pins"), ShowCustomPins));
-        items.Add(("MapFilterPings", Loc.Tr("Pings"), ShowPings));
+        items.Add(("MapFilterRoads", Loc.Tr("Roads"), ShowRoads));
 
         float rowH = 22f * ui;
         float pad = 6f * ui;
@@ -1253,6 +1280,84 @@ sealed class WorldMap(PlayerInterface player)
                 props, Vector4.Zero, Pickable: true, Clip: _mapViewport));
         }
     }
+
+    /// <summary>
+    /// Adds road polylines (and translucent no-build corridors when <c>--no-road-building</c> is active) as <see cref="UiPainter.LineType"/> controls
+    /// directly over the Faithful map image.
+    /// </summary>
+    void AddFaithfulRoads(ref MapFrame frame, WorldSnapshot snapshot)
+    {
+        var roads = MapRoads?.Invoke();
+        if (roads is null || roads.Count == 0) return;
+
+        bool showMargin = snapshot.Rules.NoRoadBuilding;
+        float pxPerUnit = frame.Bounds.Width / (2f * MapExtent);
+        float roadThickness = Math.Clamp(frame.Bounds.Width / 2200f, 1.4f, 3.2f) * frame.Ui;
+        float minSegSq = 9f;
+        int lineId = 0;
+
+        if (showMargin)
+        {
+            for (int r = 0; r < roads.Count; r++)
+            {
+                float widthPx = MathF.Max(3f * frame.Ui, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
+                AddRoadPolyline(ref frame, roads.PointsOf(r), widthPx, RoadMarginColour, minSegSq, ref lineId);
+            }
+        }
+
+        for (int r = 0; r < roads.Count; r++)
+            AddRoadPolyline(ref frame, roads.PointsOf(r), roadThickness, RoadColour, minSegSq, ref lineId);
+    }
+
+    /// <summary>
+    /// Emits clipped, simplified <see cref="UiPainter.LineType"/> segments for one road polyline into <paramref name="frame"/>.
+    /// </summary>
+    void AddRoadPolyline(ref MapFrame frame, ReadOnlySpan<Vector2> points, float thickness, Vector4 colour, float minSegSq, ref int lineId)
+    {
+        if (points.Length < 2) return;
+
+        float pad = thickness * 0.5f + 2f;
+        var prev = MapScreen2D(frame.Bounds, points[0]);
+        for (int i = 1; i < points.Length; i++)
+        {
+            var cur = MapScreen2D(frame.Bounds, points[i]);
+            bool last = i == points.Length - 1;
+            if (!last && Vector2.DistanceSquared(prev, cur) < minSegSq) continue;
+
+            if (SegmentTouchesViewport(prev, cur, _mapViewport, pad))
+            {
+                float x0 = MathF.Min(prev.X, cur.X) - pad, y0 = MathF.Min(prev.Y, cur.Y) - pad;
+                float w = MathF.Abs(cur.X - prev.X) + pad * 2f, h = MathF.Abs(cur.Y - prev.Y) + pad * 2f;
+                var props = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [UiPainter.LineFrom] = string.Format(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##}", prev.X, prev.Y),
+                    [UiPainter.LineTo] = string.Format(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##}", cur.X, cur.Y),
+                    [UiPainter.LineWidth] = thickness.ToString("0.##", CultureInfo.InvariantCulture),
+                };
+                frame.Controls.Insert(++frame.At, new($"map-road-{lineId++}", UiPainter.LineType, new(x0, y0, w, h), "", "", "", true,
+                    props, colour, Pickable: false, Clip: _mapViewport));
+            }
+
+            prev = cur;
+        }
+    }
+
+    /// <summary>
+    /// Converts a world X/Z coordinate to screen pixels within <paramref name="bounds"/>.
+    /// </summary>
+    internal static Vector2 MapScreen2D(UiRect bounds, Vector2 worldXz) => new(
+        bounds.X + (worldXz.X + MapExtent) / (2f * MapExtent) * bounds.Width,
+        bounds.Y + (worldXz.Y + MapExtent) / (2f * MapExtent) * bounds.Height);
+
+    /// <summary>
+    /// Whether the bounding box of segment <paramref name="a"/>..<paramref name="b"/> expanded by <paramref name="pad"/> overlaps
+    /// <paramref name="viewport"/>.
+    /// </summary>
+    internal static bool SegmentTouchesViewport(Vector2 a, Vector2 b, UiRect viewport, float pad) =>
+        MathF.Max(a.X, b.X) + pad >= viewport.X
+        && MathF.Min(a.X, b.X) - pad <= viewport.X + viewport.Width
+        && MathF.Max(a.Y, b.Y) + pad >= viewport.Y
+        && MathF.Min(a.Y, b.Y) - pad <= viewport.Y + viewport.Height;
 
     /// <summary>
     /// The colour of one of the viewer's faction's characters: selected, another player's of the faction (<see cref="MemberColour"/>), or the

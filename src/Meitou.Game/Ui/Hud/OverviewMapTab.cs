@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
@@ -133,6 +134,7 @@ internal sealed class OverviewMapTab
 
         canvas.Renderer.PushClip(viewport);
         DrawMapSurface(canvas, player, imageBounds);
+        if (map.ShowRoads) DrawMapRoads(canvas, map, snapshot, imageBounds, viewport, s);
         canvas.Renderer.Rect(imageBounds, Vector4.Zero, 0f, canvas.Tokens.PlateRim with { W = 0.35f }, 1f);
         DrawMarkers(canvas, player, markers, viewport, drawerR, editorR, filtersR, s);
         if (map.ShowPings) DrawMapPingPulses(canvas, map, snapshot, imageBounds, s);
@@ -159,6 +161,58 @@ internal sealed class OverviewMapTab
         }
 
         canvas.Renderer.Rect(imageBounds, UiTokens.Hex(0x28211b, 1f));
+    }
+
+    /// <summary>
+    /// Draws the road network (and translucent no-build corridors when <c>--no-road-building</c> is active) over the map surface.
+    /// </summary>
+    static void DrawMapRoads(KitCanvas canvas, WorldMap map, WorldSnapshot snapshot, UiRect imageBounds, UiRect viewport, float s)
+    {
+        var roads = map.MapRoads?.Invoke();
+        if (roads is null || roads.Count == 0) return;
+
+        float pxPerUnit = imageBounds.Width / (2f * WorldMap.MapExtent);
+        float roadThickness = Math.Clamp(imageBounds.Width / 2200f, 1.4f, 3.2f) * s;
+        float outlineThickness = roadThickness + 1.5f * s;
+        const float minSegSq = 2.25f;
+
+        if (snapshot.Rules.NoRoadBuilding)
+        {
+            for (int r = 0; r < roads.Count; r++)
+            {
+                float widthPx = MathF.Max(3f * s, (roads.WidthOf(r) + 2f * PlacementRules.RoadBlockMargin) * pxPerUnit);
+                DrawRoadPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, widthPx, WorldMap.RoadMarginColour, minSegSq);
+            }
+        }
+
+        for (int r = 0; r < roads.Count; r++)
+            DrawRoadPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, outlineThickness, WorldMap.RoadOutlineColour, minSegSq);
+
+        for (int r = 0; r < roads.Count; r++)
+            DrawRoadPolyline(canvas, roads.PointsOf(r), imageBounds, viewport, roadThickness, WorldMap.RoadColour, minSegSq);
+    }
+
+    /// <summary>
+    /// Draws one road polyline clipped to <paramref name="viewport"/> on <paramref name="canvas"/>.
+    /// </summary>
+    static void DrawRoadPolyline(
+        KitCanvas canvas, ReadOnlySpan<Vector2> points, UiRect imageBounds, UiRect viewport, float thickness, Vector4 colour, float minSegSq)
+    {
+        if (points.Length < 2) return;
+
+        float pad = thickness * 0.5f + 2f;
+        var prev = WorldMap.MapScreen2D(imageBounds, points[0]);
+        for (int i = 1; i < points.Length; i++)
+        {
+            var cur = WorldMap.MapScreen2D(imageBounds, points[i]);
+            bool last = i == points.Length - 1;
+            if (!last && Vector2.DistanceSquared(prev, cur) < minSegSq) continue;
+
+            if (WorldMap.SegmentTouchesViewport(prev, cur, viewport, pad))
+                canvas.Renderer.Line(prev, cur, thickness, colour);
+
+            prev = cur;
+        }
     }
 
     /// <summary>
@@ -744,7 +798,7 @@ internal sealed class OverviewMapTab
         float filtersW = 72f * s;
         var filtersR = new UiRect(pinsR.X + pinsR.Width + gap, barR.Y, filtersW, barR.Height);
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 5), filtersR, Loc.Tr("Filters"), selected: _filtersOpen, fontSize: 11f, uppercase: false,
-            tooltip: Loc.Tr("Toggle map pin categories (own, coalition, allies, other players, custom pins, pings).")))
+            tooltip: Loc.Tr("Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads).")))
             _filtersOpen = !_filtersOpen;
 
         var zoomInR = new UiRect(barR.X + barR.Width - zoomW, barR.Y, zoomW, barR.Height);
@@ -817,7 +871,7 @@ internal sealed class OverviewMapTab
     /// </summary>
     static UiRect ResolveFiltersRect(UiRect viewport, bool multiplayer, float s)
     {
-        int rows = multiplayer ? 6 : 3;
+        int rows = multiplayer ? 7 : 4;
         float w = 186f * s;
         float h = 34f * s + rows * 25f * s + 10f * s;
         return new(viewport.X + 10f * s, viewport.Y + 10f * s, w, h);
@@ -857,6 +911,7 @@ internal sealed class OverviewMapTab
 
         map.ShowCustomPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.MarketPinColour, Loc.Tr("Custom pins"), map.ShowCustomPins, s);
         map.ShowPings = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.EnemyColour, Loc.Tr("Tactical pings"), map.ShowPings, s);
+        map.ShowRoads = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.RoadColour, Loc.Tr("Roads"), map.ShowRoads, s);
     }
 
     /// <summary>

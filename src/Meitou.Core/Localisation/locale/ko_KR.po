@@ -11714,3 +11714,22 @@ msgstr "레벨 에디터"
 
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "레벨 에디터는 이제 {1} -> Tools -> Level editor에 있습니다.\n\n플레이어가 지은 건물은 먼저 Meitou UI의 건물 모드에서 3D 이동/회전 기즈모를 사용해 보거나, 에디터 바가 열린 상태에서 아무 건물이나 클릭해 Transform 창을 여세요.\n\nEnter 키를 눌러 닫습니다."
+
+
+msgid "Can't build too close to a road."
+msgstr "도로에 너무 가까운 곳에는 건설할 수 없습니다."
+
+msgid "No road building"
+msgstr "도로 건설 금지"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "도로에서 250 m 이내에 외부 건물을 배치할 수 없게 합니다."
+
+msgid "Road building"
+msgstr "도로 주변 건설"
+
+msgid "Roads"
+msgstr "도로"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 연합, 동맹, 다른 플레이어, 사용자 핀, 핑, 도로)."

@@ -11718,3 +11718,22 @@ msgstr "Editor de niveles"
 
 msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
 msgstr "El editor de niveles ahora está en {1} -> Herramientas -> Editor de niveles.\n\nPara edificios construidos por el jugador, prueba primero la interfaz Meitou para usar el gizmo 3D de mover/rotar en el modo Edificios, o haz clic en cualquier edificio con la barra del editor abierta para abrir la ventana Transform.\n\nPulsa Intro para cerrar."
+
+
+msgid "Can't build too close to a road."
+msgstr "No se puede construir demasiado cerca de un camino."
+
+msgid "No road building"
+msgstr "Sin construcción en caminos"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "Impide colocar edificios exteriores a menos de 250 m de un camino."
+
+msgid "Road building"
+msgstr "Construcción en caminos"
+
+msgid "Roads"
+msgstr "Caminos"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Alternar capas del mapa y categorías de marcadores (propios, coalición, aliados, otros jugadores, marcadores personalizados, pings, caminos)."
