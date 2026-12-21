@@ -737,10 +737,8 @@ public sealed class ParticleSimulation
         {
             if (a.Type != PuAffectorType.TextureRotator || !a.Enabled || a.ExcludedEmitters.Contains(e.Name)) continue;
 
-            // Degrees and degrees per second (Observed: the scripts use 0..360 for the start and small numbers for the speed).
-            if (a.Rotation is not null) t.Rotation[i] = a.Rotation.Evaluate(0, _random) * (MathF.PI / 180);
-            if (a.RotationSpeed is not null)
-                t.RotationSpeed[i] = a.RotationSpeed.Evaluate(0, _random) * (MathF.PI / 180);
+            t.Rotation[i] = a.Rotation?.Evaluate(Time, _random) ?? 0;
+            t.RotationSpeed[i] = TextureRotationSpeed(a, 0);
             break;
         }
     }
@@ -826,7 +824,7 @@ public sealed class ParticleSimulation
                     AffectScale(t, a, excluded, n, dt);
                     break;
                 case PuAffectorType.TextureRotator:
-                    AffectTextureRotator(t, excluded, n, dt);
+                    AffectTextureRotator(t, a, excluded, n, dt);
                     break;
                 case PuAffectorType.LinearForce:
                     AffectLinearForce(t, a, t.Forces[k], excluded, n, dt);
@@ -898,15 +896,24 @@ public sealed class ParticleSimulation
     }
 
     /// <summary>
-    /// The texture rotator: turns the particle's texture by its own rotation speed.
+    /// The plugin samples angular velocity in radians per second at the particle's life fraction.
     /// </summary>
-    static void AffectTextureRotator(TechniqueState t, bool[]? excluded, int n, float dt)
+    float TextureRotationSpeed(PuAffectorDef a, float fraction) => a.RotationSpeed?.Evaluate(fraction, _random) ?? 10;
+
+    /// <summary>
+    /// Only use_own_rotation keeps the speed sampled on emission. Sample in particle order for the simulation's seeded random stream.
+    /// </summary>
+    void AffectTextureRotator(TechniqueState t, PuAffectorDef a, bool[]? excluded, int n, float dt)
     {
-        ForRange(n, (lo, hi) =>
+        for (int i = 0; i < n; i++)
         {
-            for (int i = lo; i < hi; i++)
-                if (excluded?[t.Emitter[i]] != true) t.Rotation[i] += t.RotationSpeed[i] * dt;
-        });
+            if (excluded?[t.Emitter[i]] == true) continue;
+
+            if (!a.UseOwnRotation) t.RotationSpeed[i] = TextureRotationSpeed(a, t.Age[i] / t.Life[i]);
+
+            t.Rotation[i] += t.RotationSpeed[i] * dt;
+            if (t.Rotation[i] > MathF.Tau) t.Rotation[i] -= MathF.Tau;
+        }
     }
 
     /// <summary>

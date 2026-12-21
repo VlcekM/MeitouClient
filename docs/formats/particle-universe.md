@@ -128,6 +128,9 @@ system <name>                      // top level; <name> is one word
 - **Direction and scale velocity.** A particle's `direction` holds the emitted velocity unscaled. The motion step moves it by `scale_velocity x direction x dt` (`_processMotion`); the affectors below add to the direction. Meitou stores the moved velocity (emission already x `scale_velocity`), so a direction change takes the factor too.
 - **Gravity**: with `d` the vector from the particle to the affector's place (position x system scale), the direction gains `d x (scale_velocity x gravity x particle mass x mass_affector / |d|^2) x dt`, nothing at `d` = 0. The particle mass is the emitter's `mass` (default 1), `mass_affector` defaults to 1. The pull as a velocity is `scale_velocity^2 x gravity x mass x mass_affector / |d|` a second: bounded orbits (the fly system's flies stay within a few units: median 6, 90th percentile 17 of a corpse, probe of `Fly-particle` over 10 s).
 - **Randomiser**: an update with the time since the last kick above `time_step` (every update at 0) adds, per particle, a uniform value of up to `max_deviation` per axis to the DIRECTION (`random_direction`, default true; no script sets it), not scaled by anything but the scale velocity. With `random_direction` false the position moves by it x the system scale instead. One kick per update, so the walk depends on the update rate; Meitou keeps the variance of a 60 Hz run (engine choice: x sqrt(dt x 60)).
+- **TextureRotator** - **Verified** against the constructor, `_initParticleForEmission` and `_affect` in `Plugin_ParticleUniverse_x64.dll`.
+  Rotation starts in radians at system age (default 0) and wraps at Ogre's `TWO_PI`. Speed is radians per second (default 10),
+  sampled at particle life fraction on emission and again each update unless `use_own_rotation` keeps the initial sample.
 - **Vortex**: once per update the angle is `rotation_speed` (radians a second, read at the system's age, a `dyn_random` drawn anew each update) x dt about `rotation_axis`; every particle's place about the affector's position, and its velocity, turn by it. **Verified** (`Plugin_ParticleUniverse_x64.dll` `VortexAffector::setRotationVector` / `_preProcessParticles` + `OgreMain_x64.dll` `Quaternion::FromAngleAxis` / `operator*(Vector3)`): neither stores nor normalises `rotation_axis`, so `q.xyz = sin(angle/2) * axis` and `q * v` rotates at an effective angular rate scaled by `|axis|` (`Permanent-dust-storm` and `DesertCloudStorm` set `rotation_axis 0 0.004 0` with `rotation_speed` up to `2.99`, giving ~`0.012 rad/s` instead of `2.99 rad/s`). `ParticleSimulation.AffectVortex` multiplies `omega` by `|axis|` on the unit axis so the rate matches while keeping rigid norm-preserving steps across catch-up intervals.
 
 ## Expression reference
@@ -151,5 +154,4 @@ Evidence scopes below apply only to their named sources/checks.
 
 ## Unknown
 
-- The plugin's defaults other than the Verified quota500 (assumed: size100, box100, velocity100, rate10, life3); Circle (ring or disc), the SineForce rules, the unit
-  of the rotation values; `oriented_shape`; mass.
+- The plugin's defaults other than the Verified quota500 (assumed: size100, box100, velocity100, rate10, life3); Circle (ring or disc), the SineForce rules; `oriented_shape`; mass.
