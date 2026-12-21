@@ -1363,6 +1363,7 @@ sealed partial class PlayerInterface
                 or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
                 or Multiplayer.MultiplayerLayouts.HostScreen or Multiplayer.MultiplayerLayouts.PlayersScreen
                 or Multiplayer.MultiplayerLayouts.MotdScreen or Multiplayer.MultiplayerLayouts.WarningScreen or Building.ShopSignPicker.ScreenId
+                or DevTools.DebugRelationsLayout.Screen
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
@@ -1509,7 +1510,7 @@ sealed partial class PlayerInterface
     /// The base shows something that moves on real time or with the camera: it is arranged every frame.
     /// </summary>
     bool UiAnimating => TitleOpen || CharacterEditor.EditorOpen || Frontend.ShowCredits || BiomeBanner.BiomeShown || WorldMap.MapShown
-        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || RelationsEditor.Shown
+        || CharactersWindow.Shown || ItemsWindow.Shown || SpawnWindow.Shown || ResearchWindow.Shown || (!NativeMeitouHud && RelationsEditor.Shown)
         || PortraitBar.PortraitFlashes.Count > 0
         || TutorialWindow.TutorialFlashes.Count > 0 || SquadTabAlerts.Animating || FaithfulScreens.CapturesPointer || _uiHost.Animating;
 

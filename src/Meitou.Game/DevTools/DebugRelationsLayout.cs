@@ -157,15 +157,20 @@ static class DebugRelationsLayout
 
     /// <summary>
     /// Builds <paramref name="rowCount"/> target faction rows, each with name, -100..100 slider, number box and standing/direction label.
+    /// Positions are baked into <c>position_real</c> so per-frame binding never has to walk the widget tree.
     /// </summary>
     static string TargetRows(int rowCount)
     {
+        if (rowCount <= 0) return "";
+
         var xml = new StringBuilder(rowCount * 420);
+        string h = (1f / rowCount).ToString("G9", CultureInfo.InvariantCulture);
         for (int n = 0; n < rowCount; n++)
         {
             string i = n.ToString(CultureInfo.InvariantCulture);
+            string y = ((float)n / rowCount).ToString("G9", CultureInfo.InvariantCulture);
             xml.AppendLine($"""
-                <Widget type="Widget" skin="PanelEmpty" position_real="0 0 1 0.1" name="{RowPanelName}{i}">
+                <Widget type="Widget" skin="PanelEmpty" position_real="0 {y} 1 {h}" name="{RowPanelName}{i}">
                   <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.015 0.08 0.340 0.84" name="{RowNamePrefix}{i}">
                     <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{MyGuiColours.PanelInk}"/>
                   </Widget>

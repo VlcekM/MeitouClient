@@ -96,6 +96,11 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouExchangeWindow _exchangeWindow = new();
 
     /// <summary>
+    /// Native Meitou floating Faction Relations debug editor (<c>debug-relations</c>) with virtualized scrolling.
+    /// </summary>
+    readonly DevTools.MeitouRelationsWindow _relationsWindow = new();
+
+    /// <summary>
     /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
     /// </summary>
     readonly MeitouBuildWindow _buildWindow = new();
@@ -632,6 +637,7 @@ internal sealed class HudComposer : IDisposable
     public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
         bool flush = true)
     {
+        _lastPlayer = player;
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         var ctx = new MeitouHudContext(
@@ -652,6 +658,7 @@ internal sealed class HudComposer : IDisposable
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewExchange = _exchangeWindow.Draw(_canvas, player, width, height, baseScale);
         drewExchange |= _shopSignPicker.Draw(_canvas, player, width, height);
+        bool drewRelations = _relationsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
         bool drewMyGuiOverlays = _myGuiScreens.DrawOverlays(_canvas, player, controls, baseScale);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
@@ -717,8 +724,8 @@ internal sealed class HudComposer : IDisposable
         bool drewDropdown = _canvas.Dropdowns.FlushPopup(_canvas, width, height);
         bool drewPings = player.TacticalPings.DrawMeitouMenu(_canvas, baseScale);
 
-        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewMyGuiScreens || drewMyGuiOverlays
-            || drewPanels || drewEdit || drewDropdown || drewPings))
+        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewRelations || drewMyGuiScreens
+            || drewMyGuiOverlays || drewPanels || drewEdit || drewDropdown || drewPings))
             _renderer.Flush(target);
     }
 
@@ -1040,6 +1047,12 @@ internal sealed class HudComposer : IDisposable
 
         if (key == Key.Escape && _buildWindow.TryCancelGizmoDrag()) return true;
         if (key == Key.Escape && ModHost.CloseTopPanelOnEscape()) return true;
+        if (key == Key.Escape && !_input.CapturesKeyboard && _lastPlayer is { } escPlayer
+            && escPlayer.FaithfulScreens.OpenIds is [.., DevTools.DebugRelationsLayout.Screen])
+        {
+            escPlayer.RelationsEditor.Close();
+            return true;
+        }
         return _input.OnKey(key, ctrl, shift);
     }
 
