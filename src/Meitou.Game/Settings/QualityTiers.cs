@@ -444,6 +444,7 @@ sealed class QualityTiers(SettingsMenu menu)
         }
 
         LastTier = CurrentPreset();
+        if (LastTier == LowPreset && !menu.LookPresets.FaithfulLook) SeedLowOffOutsideLook();
         ApplyReflectionScale(LastTier);
     }
 
@@ -562,7 +563,11 @@ sealed class QualityTiers(SettingsMenu menu)
         bool leftLow = LastTier == LowPreset;
         LastTier = now;
         ApplyReflectionScale(now);
-        if (leftLow && !menu.LookPresets.FaithfulLook) menu.LookPresets.ApplyLowCut();
+        if (leftLow && !menu.LookPresets.FaithfulLook)
+        {
+            menu.LookPresets.ApplyLowCut();
+            ApplyLowOffOutsideLook(now);
+        }
     }
 
     /// <summary>
@@ -679,6 +684,20 @@ sealed class QualityTiers(SettingsMenu menu)
             }
             else if (preset != LowPreset && !menu.LookPresets.FaithfulLook && _lowTurnedOff.Remove(toggle.Label) && !toggle.Get())
                 toggle.Set(true);
+        }
+    }
+
+    /// <summary>
+    /// Seeds <see cref="_lowTurnedOff"/> when the game starts saved at Low, so leaving Low later restores the switches outside the look whose
+    /// start default is on.
+    /// </summary>
+    void SeedLowOffOutsideLook()
+    {
+        for (int i = 0; i < menu.Values.Toggles.Count; i++)
+        {
+            var toggle = menu.Values.Toggles[i];
+            if (!toggle.Remaster || !LowOffSwitches.Contains(toggle.Label) || LookPresets.IsLook(toggle.Label, true)) continue;
+            if (menu.ToggleDefaults[i] && !toggle.Get()) _lowTurnedOff.Add(toggle.Label);
         }
     }
 

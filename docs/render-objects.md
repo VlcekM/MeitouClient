@@ -427,8 +427,14 @@ The foliage meshes and impostors, **Observed** (2026-12-19, Iris Xe, viewer `--l
 A world built without probe GI (`WorldGpuBuilder.ProbesWanted`: GI off or no ray queries, fixed for the world's life) defines `LIGHTING_NO_PROBES` in every
 lit program (`LeanLighting.NoProbes`, `GiResolveShaders.WithAlbedo`): the traced-sun share and the probe reads are compiled out as under `LIGHTING_LEAN`,
 the sun shadows stay, and `uGiParams.z` is read through `GI_BITS`, which keeps the two bits published without probes (2 the reflections' surface target,
-32 the mods' normals). **Observed** (M6, Metal, the `shark-flyby` benchmark at High in full screen, 2 runs each way in turn): 55.6 -> 56.1 fps; the
-picture's difference in five paused views within what two runs of one build differ by. Vulkan with ray queries keeps its probes and its programs.
+32 the mods' normals). On probe-capable worlds, `LightingMode` (`[Flags]`) specializes the same five renderers (plus `CharacterVisibility`) strictly on
+settings-time axes (never flipping on live gameplay state so pipeline creation never stalls gameplay): `LIGHTING_NO_PROBES` (probes/traced paths off),
+`SHADOW_MEITOU` / `SHADOW_FAITHFUL` (active shadow receiver only), and `NO_WET_WORLD` (objects and foliage when the wet-world switch is off). World object
+and foliage programs also define `OBJ_WORLD_ONLY`, leaving `studioShadow`/`studioSky`/`stageLight` in `BuildingLodShaders.StageFragmentNative` alone, and
+`atmoSkyReflection` compiles its puddle sky-dome/cloud/fog-volume reflection only under `ATMO_PUDDLE_FOG` (wet terrain and SSR). **Observed** (M6, Metal,
+the `shark-flyby` benchmark at High in full screen, 2 runs each way in turn, `LIGHTING_NO_PROBES`): 55.6 -> 56.1 fps; the picture's difference in five
+paused views within what two runs of one build differ by. **Verified** (SPIR-V instruction/texture-op checks in `ShaderComplexityTests`): all
+specializations strictly shrink reachable SPIR-V. Metal shares the same shaders (compiled with `-p:MeitouMetal=true`, untested on a Mac).
 
 ## Terrain-object blend
 

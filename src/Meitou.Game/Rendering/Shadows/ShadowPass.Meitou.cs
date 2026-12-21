@@ -786,6 +786,17 @@ public sealed unsafe partial class ShadowPass
     readonly FrameBlock _meitouBlock;
 
     /// <summary>
+    /// Reflection-pass shadow blocks (<see cref="TryGetReflectionTerrainBlocks"/>): keeps only the 1-tap whole-world terrain shadow map
+    /// (<c>msTerrain</c>) active with its depth fade bypassed when <see cref="Frame.ReflectionPass.NoShadows"/> skips cascades.
+    /// </summary>
+    FrameBlock? _reflectionReceiver, _reflectionMeitou;
+
+    /// <summary>
+    /// Whether <see cref="_reflectionMeitou"/> holds a valid terrain shadow map for this frame.
+    /// </summary>
+    bool _reflectionTerrainValid;
+
+    /// <summary>
     /// The blocker map of the contact-hardening search.
     /// </summary>
     readonly ShadowBlockerMap _blockers;
@@ -862,6 +873,8 @@ public sealed unsafe partial class ShadowPass
             Put(ms, p + 8, new Vector4(map.Size, 20, 6, sunTan / cosElevation));
         }
 
+        UpdateReflectionTerrainBlocks(terrain, ms);
+
         Put(ms, p + 12, new Vector4(blockers ? 1 : 0, range * 0.9f, FullFilterCascades, 0));
         if (_landmarks.Box is { } box)
         {
@@ -876,11 +889,57 @@ public sealed unsafe partial class ShadowPass
     }
 
     /// <summary>
+    /// Returns the reflection-pass receiver blocks that evaluate only the 1-tap whole-world terrain shadow map (<c>msTerrain</c>) with no cascades,
+    /// landmarks or traced sun; false when shadows are disabled, Faithful, or the terrain shadow map is not yet ready.
+    /// </summary>
+    internal bool TryGetReflectionTerrainBlocks(out Func<GpuBufferBinding> receiver, out Func<GpuBufferBinding> meitou)
+    {
+        if (Enabled && Meitou && _reflectionTerrainValid && _reflectionReceiver is not null && _reflectionMeitou is not null)
+        {
+            receiver = _reflectionReceiver.Binding;
+            meitou = _reflectionMeitou.Binding;
+            return true;
+        }
+
+        receiver = null!;
+        meitou = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Updates the reflection-pass terrain-only shadow blocks from <paramref name="ms"/>'s terrain map parameters so canyon walls and mountain
+    /// valleys stay shadowed in water reflections without paying for reflection shadow cascades.
+    /// </summary>
+    void UpdateReflectionTerrainBlocks(bool terrain, float[] ms)
+    {
+        _reflectionTerrainValid = terrain;
+        if (!terrain) return;
+
+        if (_reflectionReceiver is null)
+        {
+            _reflectionReceiver = new FrameBlock(Gpu, ReceiverBytes);
+            var r = new float[ReceiverBytes / 4];
+            r[OriginAt + 3] = 1;
+            r[AtlasAt + 3] = 1;
+            _reflectionReceiver.Set(r);
+        }
+
+        _reflectionMeitou ??= new FrameBlock(Gpu, MeitouShadowShaders.BlockBytes);
+        const int p = MeitouShadowShaders.ParamsOffset;
+        var rm = new float[MeitouShadowShaders.BlockBytes / 4];
+        Put(rm, p, new Vector4(0, -1, -2, -2));       // uMsParams: y=-1 skips cascades, w=-2 terrain fade start
+        Array.Copy(ms, p + 4, rm, p + 4, 8);          // uMsTerrain + uMsTerrain2 verbatim from main shadow pass
+        Put(rm, p + 12, new Vector4(0, -1, 0, 0));    // uMsFlags: y=-1 -> smoothstep(-2, -1, 0) = 1; w=0 no traced cascades
+        _reflectionMeitou.Set(rm);
+    }
+
+    /// <summary>
     /// Frees the terrain, blocker and landmark maps.
     /// </summary>
     void DisposeMeitou()
     {
         FreeVolume();
+        (_reflectionReceiver, _reflectionMeitou, _reflectionTerrainValid) = (null, null, false);
         _terrainMap?.Dispose();
         _boundTerrain = null;
         _blockers.Dispose();

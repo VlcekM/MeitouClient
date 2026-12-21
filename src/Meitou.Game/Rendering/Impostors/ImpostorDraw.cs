@@ -59,18 +59,18 @@ internal sealed class ImpostorDraw : IDisposable
     /// </summary>
     readonly ReflectedProgram _plain, _caster, _rock, _prepass, _afterPrepass;
     /// <summary>
-    /// The colour programs' variants, compiled on first use: with the duty-cycled GPU texture feedback, lit lean (<see cref="LeanLighting"/>), or
-    /// both.
+    /// The colour programs' variants, compiled on first use: with the duty-cycled GPU texture feedback, reduced lighting (<see cref="LightingMode"/>),
+    /// or both.
     /// </summary>
-    readonly Dictionary<(ImpostorProgram Which, bool Feedback, bool Lean), ReflectedProgram> _variants = [];
+    readonly Dictionary<(ImpostorProgram Which, bool Feedback, LightingMode Lighting), ReflectedProgram> _variants = [];
     /// <summary>
     /// The shared six-entry index buffer (<see cref="Quad"/>).
     /// </summary>
     readonly DeviceBuffer _quad;
     /// <summary>
-    /// The pipelines made so far, by program, feedback toggle, lean lighting, the fixed-function part of the state and the target formats.
+    /// The pipelines made so far, by program, feedback toggle, lighting mode, the fixed-function part of the state and the target formats.
     /// </summary>
-    readonly Dictionary<(ImpostorProgram, bool, bool, DrawStateKey, AttachmentFormats), GpuPipeline> _pipelines = [];
+    readonly Dictionary<(ImpostorProgram, bool, LightingMode, DrawStateKey, AttachmentFormats), GpuPipeline> _pipelines = [];
 
     /// <summary>
     /// What of a <see cref="DrawState"/> is in a pipeline (the dynamic parts are not).
@@ -118,12 +118,12 @@ internal sealed class ImpostorDraw : IDisposable
     {
         bool colour = which is ImpostorProgram.Plain or ImpostorProgram.Rock or ImpostorProgram.AfterPrepass;
         bool useFb = feedback && _feedback is { Enabled: true } && colour;
-        bool lean = colour && LeanLighting.Active;
+        LightingMode lighting = colour ? LeanLighting.ModeFor(usesWetWorld: false) : LightingMode.Full;
         var fixedState = new DrawStateKey(state.Blend, state.ColourMask, state.Polygon, state.AlphaToCoverage, state.DepthClamp);
-        var key = (which, useFb, lean, fixedState, formats);
+        var key = (which, useFb, lighting, fixedState, formats);
         if (_pipelines.TryGetValue(key, out var p)) return p;
 
-        var program = useFb || lean ? VariantOf(which, useFb, lean) : ProgramOf(which);
+        var program = useFb || lighting != LightingMode.Full ? VariantOf(which, useFb, lighting) : ProgramOf(which);
         Span<LegacyProgram.Attribute?> rows = new LegacyProgram.Attribute?[FoliageShaders.InstanceLocation + 4];
         for (int a = 0; a < 4; a++)
             rows[FoliageShaders.InstanceLocation + a] = new LegacyProgram.Attribute(default, InternalFormat.Rgba32F, 64, true);
@@ -146,26 +146,26 @@ internal sealed class ImpostorDraw : IDisposable
     };
 
     /// <summary>
-    /// The variant of colour program <paramref name="which"/> with the GPU texture feedback (<paramref name="feedback"/>), lit lean
-    /// (<paramref name="lean"/>) or both, compiled on first use.
+    /// The variant of colour program <paramref name="which"/> with the GPU texture feedback (<paramref name="feedback"/>) and
+    /// <paramref name="lighting"/>, compiled on first use.
     /// </summary>
-    ReflectedProgram VariantOf(ImpostorProgram which, bool feedback, bool lean)
+    ReflectedProgram VariantOf(ImpostorProgram which, bool feedback, LightingMode lighting)
     {
-        if (_variants.TryGetValue((which, feedback, lean), out var made)) return made;
+        if (_variants.TryGetValue((which, feedback, lighting), out var made)) return made;
 
         bool rock = which == ImpostorProgram.Rock, afterPrepass = which == ImpostorProgram.AfterPrepass;
         string vertex = rock ? ImpostorShaders.RockVertexNative() : ImpostorShaders.VertexNative();
-        string fragment = rock ? ImpostorShaders.RockFragmentNative(lean)
-            : afterPrepass ? ImpostorShaders.FragmentAfterPrepassNative(lean)
-            : ImpostorShaders.FragmentNative(lean);
+        string fragment = rock ? ImpostorShaders.RockFragmentNative(lighting)
+            : afterPrepass ? ImpostorShaders.FragmentAfterPrepassNative(lighting)
+            : ImpostorShaders.FragmentNative(lighting);
         if (feedback) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: afterPrepass);
 
         string name = (rock ? "impostors of rocks" : afterPrepass ? "impostors after prepass" : "impostors")
-            + (lean ? " lean" : "")
+            + LeanLighting.Suffix(lighting)
             + (feedback ? " feedback" : "");
         GpuSetLayout[] own = feedback ? [_feedback!.SetLayout] : [];
         made = new ReflectedProgram(_gpu, _frame, vertex, fragment, name, FoliageShaders.InstanceLocation, own);
-        _variants[(which, feedback, lean)] = made;
+        _variants[(which, feedback, lighting)] = made;
         return made;
     }
 

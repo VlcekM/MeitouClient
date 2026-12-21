@@ -40,14 +40,14 @@ sealed unsafe class CharacterVisibility : IDisposable
     ReflectedProgram? _ids, _ratedIds;
 
     /// <summary>
-    /// The resolve's program.
+    /// The resolve's programs by lighting mode (<see cref="LightingMode"/>), compiled on first use.
     /// </summary>
-    readonly GpuProgram _resolve;
+    readonly Dictionary<LightingMode, GpuProgram> _resolves = [];
 
     /// <summary>
-    /// The resolve's pipelines by the scene's attachment formats.
+    /// The resolve's pipelines by lighting mode and the scene's attachment formats.
     /// </summary>
-    readonly Dictionary<AttachmentFormats, GpuPipeline> _pipelines = [];
+    readonly Dictionary<(LightingMode, AttachmentFormats), GpuPipeline> _pipelines = [];
 
     /// <summary>
     /// The id pass's own rendering, over the id targets and the scene's depth.
@@ -92,12 +92,22 @@ sealed unsafe class CharacterVisibility : IDisposable
         _colourFrame = colourFrame;
         _feedback = feedback is { Enabled: true } ? feedback : null;
         _frame = new NativeFrame(gpu, extraStorage: 6);
-        string fragment = Gi.GiResolveShaders.WithAlbedo(CharacterVisibilityShaders.ResolveFragment(), inShader: true);
-        if (_feedback is not null) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
-        _resolve = _feedback is not null
-            ? _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, "characters resolve", _feedback.SetLayout)
-            : _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, "characters resolve");
+        LightingMode lighting = LeanLighting.ModeFor(usesWetWorld: false);
+        _resolves[lighting] = MakeResolve(lighting);
         _host = new SceneHost(gpu);
+    }
+
+    /// <summary>
+    /// Compiles the resolve program for <paramref name="lighting"/>.
+    /// </summary>
+    GpuProgram MakeResolve(LightingMode lighting)
+    {
+        string fragment = Gi.GiResolveShaders.WithAlbedo(CharacterVisibilityShaders.ResolveFragment(lighting), inShader: true);
+        if (_feedback is not null) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
+        string name = "characters resolve" + LeanLighting.Suffix(lighting);
+        return _feedback is not null
+            ? _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, name, _feedback.SetLayout)
+            : _frame.Program(CharacterVisibilityShaders.ResolveVertex(), fragment, name);
     }
 
     /// <summary>
@@ -170,7 +180,7 @@ sealed unsafe class CharacterVisibility : IDisposable
         FreeTargets();
         _ids?.Dispose();
         _ratedIds?.Dispose();
-        _gpu.Shaders.Dispose(_resolve);
+        foreach (var resolve in _resolves.Values) _gpu.Shaders.Dispose(resolve);
         _frame.Dispose();
     }
 
@@ -265,12 +275,15 @@ sealed unsafe class CharacterVisibility : IDisposable
         if (!_pending) return;
 
         _pending = false;
+        LightingMode lighting = LeanLighting.ModeFor(usesWetWorld: false);
+        if (!_resolves.TryGetValue(lighting, out var resolve)) _resolves[lighting] = resolve = MakeResolve(lighting);
+
         var targets = scene with { Depth = default, Formats = scene.Formats with { Depth = InternalFormat.None } };
         var state = DrawState.SceneDepth(targets.Formats, DrawState.Rgba) with { DepthTest = false, DepthWrite = false, Cull = CullMode.None };
-        if (!_pipelines.TryGetValue(targets.Formats, out var pipeline))
+        if (!_pipelines.TryGetValue((lighting, targets.Formats), out var pipeline))
         {
-            var desc = state.Pipeline(_resolve, new VertexLayout(), PrimitiveType.Triangles, targets.Formats, "characters resolve");
-            _pipelines[targets.Formats] = pipeline = _gpu.Pipelines.Get(desc);
+            var desc = state.Pipeline(resolve, new VertexLayout(), PrimitiveType.Triangles, targets.Formats, resolve.Name);
+            _pipelines[(lighting, targets.Formats)] = pipeline = _gpu.Pipelines.Get(desc);
         }
 
         var binding = _frame.Prepare(in _view, _storage);
@@ -279,10 +292,10 @@ sealed unsafe class CharacterVisibility : IDisposable
         cmd.BeginRendering(targets.Rendering);
         state.Record(cmd, targets);
         cmd.BindPipeline(pipeline);
-        NativeFrame.Record(cmd, _resolve, in binding);
-        if (_feedback is not null) cmd.BindSets(_resolve, 2, [_feedback.Set], []);
+        NativeFrame.Record(cmd, resolve, in binding);
+        if (_feedback is not null) cmd.BindSets(resolve, 2, [_feedback.Set], []);
         var push = _push;
-        cmd.PushConstants(_resolve, GpuStage.Vertex | GpuStage.Fragment, in push);
+        cmd.PushConstants(resolve, GpuStage.Vertex | GpuStage.Fragment, in push);
         cmd.SetViewport(new PixelViewport(0, 0, targets.Width, targets.Height));
         cmd.SetScissor(new PixelRect(0, 0, (uint)targets.Width, (uint)targets.Height));
         cmd.Draw(3, 1);

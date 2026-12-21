@@ -75,6 +75,12 @@ public sealed class ReflectionPass : IDisposable
     public bool FaithfulShadows { get; set; }
 
     /// <summary>
+    /// The scene's shadow pass (set by the frame loop): under <see cref="NoShadows"/> with Meitou shadows, supplies the 1-tap whole-world terrain
+    /// shadow map blocks so canyon walls and mountain valleys stay shadowed in reflections without running cascades.
+    /// </summary>
+    internal ShadowPass? Shadow { get; set; }
+
+    /// <summary>
     /// The shadows-off receiver block swapped in while the pass records under <see cref="NoShadows"/>; made on first use.
     /// </summary>
     FrameBlock? _unshadowed;
@@ -642,8 +648,20 @@ public sealed class ReflectionPass : IDisposable
         var cmd = Gpu.BeginNative("reflection");
         bool unlit = NoShadows && !FaithfulShadows;
 
-        // zeros: shadows off
-        if (unlit) Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, (_unshadowed ??= new FrameBlock(Gpu, ShadowPass.ReceiverBytes)).Binding);
+        // Skip cascades in Meitou reflections, keeping the 1-tap whole-world terrain shadow map (msTerrain) when available so shadowed canyon walls
+        // and mountain valleys do not glow brightly in the reflection; fall back to zeros when shadows or the terrain shadow map are absent.
+        if (unlit)
+        {
+            if (Shadow is { } shadow && shadow.TryGetReflectionTerrainBlocks(out var reflReceiver, out var reflMeitou))
+            {
+                Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, reflReceiver);
+                Gpu.Globals.OverrideBlock(MeitouShadowShaders.Block, reflMeitou);
+            }
+            else
+            {
+                Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, (_unshadowed ??= new FrameBlock(Gpu, ShadowPass.ReceiverBytes)).Binding);
+            }
+        }
         var target = _msColour is not null ? PassTargets.Of(_msColour, _msDepth) : PassTargets.Of(_colour, _depth);
 
         // Wave 4 (docs/renderer-native.md 6): the guests' segments are secondaries, recorded on the job threads when the pass ends.
@@ -686,7 +704,11 @@ public sealed class ReflectionPass : IDisposable
         // texels of the half-resolution image per unit of (size / distance)
         _texelScale = 0.5f * _height / (MathF.Tan(camera.FieldOfView / 2) * Margin);
         var drawn = DrawMirrored(camera, aspect, view, clip, rect, mirroredEye, terrain, light, drawObjects);
-        if (unlit) Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, null);
+        if (unlit)
+        {
+            Gpu.Globals.OverrideBlock(ShadowShaders.ReceiverBlock, null);
+            Gpu.Globals.OverrideBlock(MeitouShadowShaders.Block, null);
+        }
         (DrawnChunks, DrawnTriangles) = (terrain.DrawnChunks, terrain.DrawnTriangles);
         var (mapped, nearest) = drawn ?? default;
         ViewProjection = mapped;   // x and y do not depend on the near plane

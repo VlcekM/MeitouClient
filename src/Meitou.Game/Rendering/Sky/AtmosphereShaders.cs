@@ -510,12 +510,18 @@ static class AtmosphereShaders
         // The game's fog pass runs over the sky too (post/fog.hlsl atmosphere_fog_fs): a pixel with no geometry has distance = farClip, its atmosphere term is
         // dropped and the weather's term alone remains, alpha = ease-in-out(saturate(farClip / fog distance)) x fogColour.a, colour = fog colour x sunColour.w
         // (uAtmoFogColour). So a weather whose fog completes before the far clip (dust storms 25000, Ashlands 35000, farClip 50000) replaces the whole sky with a flat fog colour.
-        vec3 atmoSkyFog(vec3 colour)
+        // Fraction of the sky visible through the weather fog (1 clear, 0 when a dust storm or Ashlands fog replaces the sky with uAtmoFogColour).
+        float atmoSkyFogVis()
         {
-            if (uAtmoFog.z <= 0.0 || uAtmoHaze.w <= 0.0) return colour;
+            if (uAtmoFog.z <= 0.0 || uAtmoHaze.w <= 0.0) return 1.0;
             float amount = clamp(uAtmoFog.w * uAtmoHaze.w, 0.0, 1.0);
             float curve = (amount < 0.5 ? 2.0 * amount * amount : 1.0 - 2.0 * (amount - 1.0) * (amount - 1.0)) * uAtmoFog.z;
-            return mix(colour, uAtmoFogColour, curve);
+            return max(1.0 - curve, 0.0);
+        }
+        vec3 atmoSkyFog(vec3 colour)
+        {
+            float vis = atmoSkyFogVis();
+            return vis < 1.0 ? mix(uAtmoFogColour, colour, vis) : colour;
         }
         vec3 hazeTarget(vec3 offset);
         vec3 atmoSkyVolume(vec3 colour, vec3 dir);
@@ -603,12 +609,17 @@ static class AtmosphereShaders
         // alone at 0.9, so the outline has no edge. The SSR shade's sky reads the same by its gloss.
         vec3 atmoSkyReflection(vec3 dominant, float gloss, vec3 ambient, float env, bool puddle, vec3 from)
         {
+            #ifdef ATMO_PUDDLE_FOG
             float dome = puddle ? smoothstep(0.6, 0.9, gloss) : 0.0;
             vec3 seen = dome > 0.0 ? atmoSkyFogVolumes(atmoSkySeen(dominant, from), dominant, from) : vec3(0.0);
             if (dome >= 1.0) return seen;
 
             vec4 r = textureLod(uAtmoSpecular, dominant, (1.0 - gloss) * 7.0);
             return mix(r.rgb * r.a * 10.0 * ambient * env, seen, dome);
+            #else
+            vec4 r = textureLod(uAtmoSpecular, dominant, (1.0 - gloss) * 7.0);
+            return r.rgb * r.a * 10.0 * ambient * env;
+            #endif
         }
         float kenshiEnvBrdf(float gloss, float nv)
         {
@@ -754,13 +765,8 @@ static class AtmosphereShaders
             vec3 l = uAtmoLight.xyz;
             vec3 sunBase = uAtmoSunLight * am.a * 2.0 * atmoCloudShadow(world);
             vec3 shadowPoint = world + vec3(0.0, atmoShadowLift, 0.0);
-            // LIGHTING_LEAN (LeanLighting): no sun shadows, probes or traced sun this frame, so the term is 0 and the lookups below are dead code
-            // the compiler drops; their registers were the program's whether they ran or not.
-            #ifdef LIGHTING_NO_PROBES
-            float tracedShare = 0.0;
-            #else
-            float tracedShare = atmoTracedShare(world);
-            #endif
+            // LIGHTING_NO_PROBES (LeanLighting.NoProbes / LightingMode.NoProbes): no probe GI, traced sun, contact sun or traced lamps this frame.
+            // LIGHTING_LEAN is that without the sun shadows too. Using preprocessor guards strips the dead blocks from unoptimized SPIR-V and MSL.
             vec3 ns = atmoSunNormal(n);
             float nl = clamp(dot(ns, l), 0.0, 1.0);
             // The sun's term multiplies the diffuse N.L (diffuseNl) and the glint (nl) alone: where both are 0 (a surface turned from the sun with no
@@ -772,12 +778,15 @@ static class AtmosphereShaders
             #endif
             bool sunFaced = max(max(nl, max(diffuseNl.x, max(diffuseNl.y, diffuseNl.z))), 0.0) > 0.0;
             bool sunReaches = sunFaced && max(sunBase.x, max(sunBase.y, sunBase.z)) > 0.0 && atmoSelfShadow > 0.0;
-            // The sun shadow term (deferred.hlsl: lightColor * shadow); what the traced sun takes over leaves the colour, shadowed by the characters' layers alone.
             #ifdef LIGHTING_LEAN
-            bool sunShadowed = false;   // the shadow pass is off: its receivers' term is 1
+            vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);
+            #elif defined(LIGHTING_NO_PROBES)
+            float sunShadow = sunReaches ? kenshiShadow(shadowPoint, n) : 1.0;
+            vec3 sun = sunReaches ? sunBase * sunShadow * atmoSelfShadow : vec3(0.0);
             #else
+            float tracedShare = atmoTracedShare(world);
+            // The sun shadow term (deferred.hlsl: lightColor * shadow); what the traced sun takes over leaves the colour, shadowed by the characters' layers alone.
             bool sunShadowed = tracedShare < 1.0 && sunReaches;
-            #endif
             bool tracedShadowed = tracedShare > 0.0 && sunReaches;
             // Both lookups through one call of kenshiShadow, a pass each: two call sites made the NVIDIA driver compile the Meitou receiver
             // twice (docs/renderer-native.md "Pipeline creation time").
@@ -793,12 +802,9 @@ static class AtmosphereShaders
             }
             msCascadesOnly = false;
             msTraced = false;
-            #ifdef LIGHTING_LEAN
-            vec3 sun = sunReaches ? sunBase * atmoSelfShadow : vec3(0.0);
-            #else
             vec3 sun = sunShadowed ? sunBase * sunShadow * atmoSelfShadow * (1.0 - tracedShare) : vec3(0.0);
-            #endif
             vec3 tracedSun = tracedShadowed ? sunBase * tracedShadow * atmoSelfShadow * tracedShare : vec3(0.0);
+            #endif
             msPlaneSet = false;
             gloss = clamp(gloss, 0.0, 1.0);
             float roughness = 1.0 - gloss * 0.99, a = roughness * roughness, a2 = a * a;
@@ -806,36 +812,40 @@ static class AtmosphereShaders
             vec3 sunGlint = vec3(0.0);
             if (nl > 0.0 && sunReaches)
             {
+                // Under planetshine at night (uAtmoSun.y below Planetshine.NoneAbove), uAtmoSunLight is boosted 60x for diffuse visibility:
+                // keep surface sharpness (only a tiny roughness floor for mirror-smooth puddles) and ease pbrspec's 7.75x point-sun boost back to 1.0,
+                // attenuating by sky fog transmittance so dust storms do not leave bright highlights under an occluded sky.
+                float planetNight = smoothstep(-0.095, -0.17, uAtmoSun.y);
+                float specA = mix(a, max(a, 0.04), planetNight), specA2 = specA * specA;
                 vec3 h = normalize(v + l);
                 float nh = clamp(dot(ns, h), 0.0, 1.0), lh = clamp(dot(l, h), 0.0, 1.0);
-                float denom = max(nh * nh * (a2 - 1.0) + 1.0, 1e-6);
-                float D = a2 / (ATMO_PI * denom * denom);
+                float denom = max(nh * nh * (specA2 - 1.0) + 1.0, 1e-6);
+                float D = specA2 / (ATMO_PI * denom * denom);
                 float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
-                float k = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
+                float k = specA * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
                 sunGlint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
                 // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation)
                 // plus Kulla-Conty punctual multi-scatter for rough surfaces (lightPunctualMultiScatter).
-                if (uLightModel.x > 0.5) sunGlint *= LIGHT_SPECULAR_NORM * lightPunctualMultiScatter(specColour, a, dot(ns, v));
+                if (uLightModel.x > 0.5)
+                    sunGlint *= mix(LIGHT_SPECULAR_NORM, 1.0, planetNight) * lightPunctualMultiScatter(specColour, specA, dot(ns, v));
+                sunGlint *= atmoSkyFogVis();
             }
             vec3 sunSpecular = sun * sunGlint / ATMO_PI;
+            #ifndef LIGHTING_NO_PROBES
             if (tracedShare > 0.0)
             {
                 tracedSunOut = albedo * (ATMO_PI * diffuseNl * tracedSun * fresnelDiffuse) + tracedSun * sunGlint / ATMO_PI;
                 giAlbedoOut.xy = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
                 giAlbedoOut.w = (giInterior ? 512u : 0u) | 65536u | (uint(atmoReceiver) << 17) | (atmoFillet && atmoReceiver != 3 ? 2147483648u : 0u);
             }
+            #endif
             float env = uAtmoLight.w;
             vec3 nInd = dot(atmoIndirectNormal, atmoIndirectNormal) > 0.5 ? atmoIndirectNormal : n;
             vec3 envDiffuse = atmoIrradiance(nInd) * fresnelDiffuse * am.rgb * env;
             // Meitou probe GI: the probes' irradiance (sky seen past the geometry, light bounced off it) in place of the sky's, and the sky's
             // reflection dimmed as much as the probes dim the sky (an occluded corner reflects no sky).
             float specularOcclusion = 1.0;
-            #ifdef LIGHTING_NO_PROBES
-            const bool useGi = false;
-            #else
-            bool useGi = uGiParams.x > 0.5 && (!giInterior || uGiParams.w > 0.5);
-            #endif
-            #ifdef GI_IN_SHADER
+            #if defined(GI_IN_SHADER) && !defined(LIGHTING_NO_PROBES)
             // The traced lamp shadows' receivers among the fragments that read the probes themselves: while the lamps are traced (uGiParams.z bit 16) a character writes
             // its normal and albedo with bit 19, which the lamp pass alone reads (docs/render-lights.md "Traced lamp shadows").
             if (atmoReceiver == 3 && (GI_BITS & 16) != 0)
@@ -857,6 +867,30 @@ static class AtmosphereShaders
             if (giInterior) giAlbedoOut.w |= 512u;
             if (atmoStreet) giAlbedoOut.w |= 1073741824u;
             if (atmoFillet && atmoReceiver != 3) giAlbedoOut.w |= 2147483648u;
+            #ifdef LIGHTING_NO_PROBES
+            #ifndef GI_IN_SHADER
+            if ((GI_BITS & 2) != 0)
+            {
+                uvec2 o = uvec2((giOct(nInd) * 0.5 + 0.5) * 65535.0 + 0.5);
+                uvec3 c = uvec3(sqrt(clamp(albedo, 0.0, 1.0)) * 255.0 + 0.5);
+                uint stored = c.b | (giInterior ? 512u : 0u) | ((uint(gloss * 62.0 + 0.5) + 1u) << 10);
+                uint specular = 0u;
+                if (atmoFillet && atmoReceiver != 3)
+                    specular = (uint(clamp(atmoFilletDrop, 0.0, 7.96) * 32.0) << 16) | (uint(clamp(atmoFilletShare, 0.0, 1.0) * 255.0 + 0.5) << 24);
+                else if (atmoMetalness > 0.0)
+                {
+                    uvec3 s = uvec3(sqrt(clamp(specColour, 0.0, 1.0)) * 255.0 + 0.5);
+                    specular = (s.r << 16) | (s.g << 24);
+                    stored |= (s.b << 20) | 268435456u;
+                }
+                if (atmoPuddle) stored |= 536870912u;
+                if (atmoStreet) stored |= 1073741824u;
+                if (atmoFillet && atmoReceiver != 3) stored |= 2147483648u;
+                giAlbedoOut = uvec4(o, c.r | (c.g << 8) | specular, stored);
+            }
+            #endif
+            #else
+            bool useGi = uGiParams.x > 0.5 && (!giInterior || uGiParams.w > 0.5);
             #ifndef GI_IN_SHADER
             // The GI resolve (uGiParams.z, docs/render-gi.md "Resolve"): the sky's ambient here, the albedo out for the post pass that swaps in the probes.
             // z is bits: 1 the resolve, 2 the reflections, which want every lit surface and its gloss too (docs/render-gi.md "Reflections"), 4 the traced sun.
@@ -906,6 +940,7 @@ static class AtmosphereShaders
                 specularOcclusion = mix(1.0, clamp(dot(gi.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(sky, 1e-4), 0.0, 1.0), gi.a);
                 envDiffuse = mix(envDiffuse, gi.rgb, gi.a);
             }
+            #endif
             // A code mod's post pass reads the surfaces' normals (uGiParams.z bit 32, docs/modding.md "Post passes"): a fragment that stored none
             // above (no resolve, no reflections, or one that reads the probes itself) stores its own, and nothing else.
             if ((GI_BITS & 32) != 0 && giAlbedoOut.xy == uvec2(0u)) giAlbedoOut.xy = uvec2((giOct(n) * 0.5 + 0.5) * 65535.0 + 0.5);
@@ -917,7 +952,7 @@ static class AtmosphereShaders
                 envSpecular = kenshiEnvBrdf(gloss, nv, specColour) * atmoSkyReflection(dominant, gloss, am.rgb, env, atmoPuddle, world) * specularOcclusion;
             }
             float glossTaken = dot(envSpecular, vec3(0.2126, 0.7152, 0.0722));
-            #ifdef GI_IN_SHADER
+            #if defined(GI_IN_SHADER) && !defined(LIGHTING_NO_PROBES)
             // A character whose light is gathered (bit 19 above): its reflection of the sky takes the hue of its ambient light, which the gather then turns into
             // what its rays found (CharacterOcclusionPass.Apply). The sky's own colour on a face indoors was a blue veil over a room lit warm. A metal's
             // reflection stays the sky's, as without the gather: the rays' share is the light over the whole hemisphere, and on a metal, whose look is its

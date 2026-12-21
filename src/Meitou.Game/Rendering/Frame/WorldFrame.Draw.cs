@@ -246,7 +246,8 @@ static partial class WorldFrame
     static void DrawPicture(ref FrameState f)
     {
         // Its compute pass goes into the pre-frame commands, which Metal may record into the frame's own list: before any pass is open.
-        f.Gpu.Terrain.UpdatePuddleHollow(f.Eye, f.Gpu.Surfaces is { WetWorld: true, Wetness: > 0.2f });
+        bool wetWorld = f.Gpu.Surfaces is { WetWorld: true };
+        f.Gpu.Terrain.UpdatePuddleHollow(f.Eye, wetWorld && f.Gpu.Surfaces!.Wetness > 0.2f, wetWorld);
         f.Gpu.Foliage?.GrassBend.Record(f.Camera.Target, f.Gpu.GameHours ?? f.Gpu.HeatHazeHours);
         DrawReflection(ref f);
         StageClock.Lap(4);
@@ -410,11 +411,14 @@ static partial class WorldFrame
             (post.TracedSun, post.TracedDebug) = (gpu.Traced, gpu.DebugShadows == 4);
         }
 
-        // Without the probes the GI's parameters stay the published zeros (no GI, traced or contact sun); with the shadow pass off its term is 1.
-        // Metal's probes, made wherever the GPU traces, publish the same while they neither light nor resolve nor trace (MetalProbeGi.Params: x 0,
-        // of z only the reflections' bit).
-        bool metalProbesIdle = gpu.ProbeGi is null || (!giResolve && !ProbesLight(gpu) && !TracedWithoutProbes(gpu, post));
-        LeanLighting.Active = LeanLighting.Enabled && gpu.Probes is null && metalProbesIdle && gpu.Shadow is not { Enabled: true };
+        // Without the probes (or while neither GI resolve, probe shading nor traced sun/lamps run), uGiParams stays x 0 and of z only reflections
+        // (bit 2) and mod normals (bit 32), so LIGHTING_NO_PROBES (or LIGHTING_LEAN when sun shadows are also off) produces identical results with
+        // lower register pressure.
+        bool probesIdle = !giResolve && !ProbesLight(gpu) && !TracedWithoutProbes(gpu, post);
+        LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
+        LeanLighting.Active = LeanLighting.Enabled && probesIdle && gpu.Shadow is not { Enabled: true };
+        LeanLighting.ShadowMeitou = LeanLighting.Enabled && gpu.Shadow is { Enabled: true } s ? s.Meitou : null;
+        LeanLighting.NoWetWorld = LeanLighting.Enabled && gpu.Surfaces is not { WetWorld: true };
         System.Diagnostics.Debug.Assert(!LeanLighting.NoProbes || (gpu.Probes is null && gpu.ProbeGi is null), "probes in a world built without them");
     }
 
@@ -965,6 +969,7 @@ static partial class WorldFrame
         if (gpu.Reflection is { } setup)
         {
             setup.FaithfulShadows = gpu.Shadow is { Meitou: false };
+            setup.Shadow = gpu.Shadow;
             setup.MaxDistance = gpu.Sky.HazeDistance * setup.Range;
             setup.HideDistance = gpu.FogVolumes?.AtmosphereDistance;
             setup.WaterDistance = gpu.Sky.HazeCompleteDistance;

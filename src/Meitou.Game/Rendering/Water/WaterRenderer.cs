@@ -196,7 +196,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// </summary>
         [FieldOffset(112)] public Vector4 GlintDir;
         /// <summary>
-        /// The glint's colour (faded by the clouds' shade on the Meitou water).
+        /// The glint's colour (faded by the clouds' shade on the Meitou water), and the daytime sun share (1 by day, 0 under planetshine at night)
+        /// in w.
         /// </summary>
         [FieldOffset(128)] public Vector4 GlintColour;
         /// <summary>
@@ -447,6 +448,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         uniform vec3 uSunColour;
         uniform vec3 uGlintDir;         // the specular glint's light: the sun's direction and colour, or by night the planet's own radiance (WorldLighting.Glint)
         uniform vec3 uGlintColour;
+        uniform float uGlintSun;        // 1 by day (point-source sun), 0 at night under planetshine (extended ~18-degree planet disc)
         uniform vec3 uFogColour;
         uniform float uFogDistance;
         uniform sampler2D uColourMap;   // watercolourmap.png: the biomes' water colour, whole world
@@ -855,6 +857,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         }
         #endif
 
+        #ifndef WATER_NO_OPT_CAUSTICS
         // Optical wave focusing at floorP under depth floorDepth (KN water-rewrite): 1 / max(det(I + d (1 - 1/n) H), 0.28) - 1, where H is the
         // centred-difference 2x2 height Hessian of wind-wave gradient cascades 2 and 3 (uOceanSurface.xy = -grad h, tiles ~366 and ~70 units,
         // blurred to the sun's depth footprint). Kept active at reduced weight in sheltered ponds/lakes so caustics always drift smoothly with
@@ -889,6 +892,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             float detJ = (1.0 + k * hxx) * (1.0 + k * hzz) - (k * hxz) * (k * hxz);
             return clamp(1.0 / max(detJ, 0.28) - 1.0, -0.15, 2.2);
         }
+        #endif
         """;
 
     /// <summary>
@@ -970,6 +974,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         uniform vec3 uSunColour;
         uniform vec3 uGlintDir;         // the specular glint's light: the sun's direction and colour, or by night the planet's own radiance (WorldLighting.Glint)
         uniform vec3 uGlintColour;
+        uniform float uGlintSun;        // 1 by day (point-source sun), 0 at night under planetshine (extended ~18-degree planet disc)
         uniform sampler2D uColourMap;
         uniform sampler2D uFlowMap;
         uniform sampler2D uFoamMap;     // WaterFoam: the caustics' lace in R, patches in G, bubbles in B, the froth in A
@@ -1111,7 +1116,7 @@ public sealed unsafe class WaterRenderer : IDisposable
 
         // The foam lit as the land is lit (kenshiLight's diffuse terms, the sun by the biome's ambient map and the sun shadow, and the irradiance cube
         // by the ambient map's colour and the environment factor; no specular), with the ambient map read at level 0 as the shader runs in a branch.
-        vec3 foamLight(vec3 albedo, vec3 n, vec3 world, float shadow)
+        HALF vec3 foamLight(HALF vec3 albedo, HALF vec3 n, vec3 world, HALF float shadow)
         {
             HALF vec4 am = uAtmoMaps.z < 0.5 ? vec4(1.0, 1.0, 1.0, 0.5) : atmoAmbientFloor(textureLod(uAtmoAmbientMap, (world.xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w), 0.0), uAtmoMaps);
             HALF vec3 sun = uAtmoSunLight * am.a * 2.0 * atmoCloudShadow(world) * shadow;
@@ -1153,6 +1158,13 @@ public sealed unsafe class WaterRenderer : IDisposable
 
         void main()
         {
+            #if defined(WATER_LEAN)
+            const bool waterLean = true;
+            #elif defined(WATER_NO_LEAN)
+            const bool waterLean = false;
+            #else
+            bool waterLean = uLean > 0.5;
+            #endif
             vec2 p = vBase;
             vec2 dpx = dFdx(p), dpy = dFdy(p);
             vec2 map = (p + uHalfWorld) / (2.0 * uHalfWorld);
@@ -1226,7 +1238,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             // tiles away; the fold is the sum of 1 - J, halved from one cascade to the next.
             vec2 oceanGradient = vec2(0.0);
             float oceanFoam = 0.0, oceanFold = 0.0, swellFold = 0.0;   // the gradient and the fold scaled per band; swellFold the long waves' fold unscaled
-            if (uOcean.w > 0.0 && (uLean < 0.5 || open > 0.0))
+            if (uOcean.w > 0.0 && (!waterLean || open > 0.0))
             {
                 float tile = uOcean.x, energyFar = 0.7 / sqrt(uOcean.y), weight = 1.0;
                 oceanFoam = 100.0;
@@ -1367,7 +1379,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec2 q = vec2(0.0), b1 = vec2(0.5), b2 = vec2(0.5);
             HALF float fine = 0.5;
             // Sheltered ponds have no surf; keep river, open-water and waterline foam independent below.
-            if (uLean < 0.5 || surfZone > 0.0 || swash)
+            if (!waterLean || surfZone > 0.0 || swash)
             {
                 HALF float travel = clamp((s.breakAt - (s.dist - s.len * (s.g - 0.5))) / max(s.breakAt + 10.0, 40.0), 0.0, 1.0);
                 ageS = clamp(0.6 * travel + 0.5 * smoothstep(0.5, 0.95, s.g), 0.0, 1.0);
@@ -1503,7 +1515,39 @@ public sealed unsafe class WaterRenderer : IDisposable
 
             HALF float gloss = clamp(pb.x, 0.0, 1.0);
             uint wf = uint(uDepthPlanes.w + 0.5);
-            bool fShadows = (wf & 1u) != 0u, fPbr = (wf & 2u) != 0u, fClouds = (wf & 4u) != 0u, fOptCaustics = (wf & 8u) != 0u, fScum = (wf & 16u) != 0u;
+            #ifdef WATER_NO_SUN_SHADOW
+            const bool fShadows = false;
+            #else
+            bool fShadows = (wf & 1u) != 0u;
+            #endif
+            #if defined(WATER_PBR)
+            const bool fPbr = true;
+            #elif defined(WATER_NO_PBR)
+            const bool fPbr = false;
+            #else
+            bool fPbr = (wf & 2u) != 0u;
+            #endif
+            #if defined(WATER_CLOUDS)
+            const bool fClouds = true;
+            #elif defined(WATER_NO_CLOUDS)
+            const bool fClouds = false;
+            #else
+            bool fClouds = (wf & 4u) != 0u;
+            #endif
+            #if defined(WATER_OPT_CAUSTICS)
+            const bool fOptCaustics = true;
+            #elif defined(WATER_NO_OPT_CAUSTICS)
+            const bool fOptCaustics = false;
+            #else
+            bool fOptCaustics = (wf & 8u) != 0u;
+            #endif
+            #if defined(WATER_SCUM)
+            const bool fScum = true;
+            #elif defined(WATER_NO_SCUM)
+            const bool fScum = false;
+            #else
+            bool fScum = (wf & 16u) != 0u;
+            #endif
             vec3 l = normalize(uSunDir);
             vec3 glintL = normalize(uGlintDir);
             vec3 h = normalize(glintL + toEyeDir);
@@ -1522,9 +1566,11 @@ public sealed unsafe class WaterRenderer : IDisposable
             HALF float schlick = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
             HALF float far = smoothstep(800.0, 4000.0, dist);
             float spec;
-            if (fPbr)
+            #if defined(WATER_PBR)
             {
                 // GGX sun glint (F0 = 0.02 for water n = 1.333) widened by the normal's screen variance (Tokuyoshi & Kaplanyan) for stable far glints.
+                // At night (uGlintSun -> 0), scale down the 10x point-sun boost without hard-flattening the lobe so individual wave crests stay crisp
+                // and sparkling against dark troughs instead of clipping into a flat grey or solid-white band.
                 float r0 = max(1.0 - gloss, 0.035);
                 vec3 dndx = dFdx(n), dndy = dFdy(n);
                 float nVar = 0.25 * (dot(dndx, dndx) + dot(dndy, dndy));
@@ -1535,7 +1581,35 @@ public sealed unsafe class WaterRenderer : IDisposable
                 float D = a2 / (ATMO_PI * max(denom * denom, 1e-6));
                 float vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
                 float fg = 0.02 + 0.98 * pow(1.0 - lh, 5.0);
-                spec = nl > 0.0 ? min(nl * D * vis * fg * ATMO_PI * 10.0, 12.0) : 0.0;
+                float glintBoost = mix(0.25, 10.0, uGlintSun);
+                float rawSpec = nl > 0.0 ? nl * D * vis * fg * ATMO_PI * glintBoost : 0.0;
+                spec = mix(rawSpec / (1.0 + rawSpec / 6.0), min(rawSpec, 12.0), uGlintSun);
+            }
+            #elif defined(WATER_NO_PBR)
+            {
+                float power = max(exp2(gloss * 11.0 + 1.0) / (1.0 + dist / 6000.0), 12.0);
+                float nh = max(dot(n, h), 0.0);
+                spec = pow(nh, power) * (power + 8.0) / 25.0 * gloss;
+                spec += pow(nh, power * 0.12) * (power * 0.12 + 8.0) / 25.0 * gloss * 0.15 * far * 2.5;
+                float lh = clamp(dot(glintL, h), 0.0, 1.0);
+                spec *= mix(1.0, 0.04 + 0.96 * exp2((-5.55473 * lh - 6.98316) * lh), uAtmoAltitude.z);
+            }
+            #else
+            if (fPbr)
+            {
+                float r0 = max(1.0 - gloss, 0.035);
+                vec3 dndx = dFdx(n), dndy = dFdy(n);
+                float nVar = 0.25 * (dot(dndx, dndx) + dot(dndy, dndy));
+                float a2 = clamp(r0 * r0 * r0 * r0 + min(2.0 * nVar, 0.16), 0.0003, 1.0);
+                float nl = max(dot(n, glintL), 0.0), nv = max(cosv, 1e-3);
+                float nh = clamp(dot(n, h), 0.0, 1.0), lh = clamp(dot(glintL, h), 0.0, 1.0);
+                float denom = nh * nh * (a2 - 1.0) + 1.0;
+                float D = a2 / (ATMO_PI * max(denom * denom, 1e-6));
+                float vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+                float fg = 0.02 + 0.98 * pow(1.0 - lh, 5.0);
+                float glintBoost = mix(0.25, 10.0, uGlintSun);
+                float rawSpec = nl > 0.0 ? nl * D * vis * fg * ATMO_PI * glintBoost : 0.0;
+                spec = mix(rawSpec / (1.0 + rawSpec / 6.0), min(rawSpec, 12.0), uGlintSun);
             }
             else
             {
@@ -1546,11 +1620,16 @@ public sealed unsafe class WaterRenderer : IDisposable
                 float lh = clamp(dot(glintL, h), 0.0, 1.0);
                 spec *= mix(1.0, 0.04 + 0.96 * exp2((-5.55473 * lh - 6.98316) * lh), uAtmoAltitude.z);
             }
+            #endif
             // Reflected sky: clamp below-horizon rays to the horizon (avoids SkyX cyan blowup) and read volumetric clouds via atmoSkySeen when on.
             vec3 reflDir = reflect(-toEyeDir, n);
             if (reflDir.y < 0.002) reflDir = normalize(vec3(reflDir.x, 0.002, reflDir.z));
+            #ifdef WATER_NO_CLOUDS
+            HALF vec3 reflected = uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false);
+            #else
             HALF vec3 reflected = fClouds && uAtmoParams.x > 0.5 ? atmoSkySeen(reflDir, vWorld)
                 : (uAtmoParams.x > 0.5 ? atmoSkyFog(skyColour(reflDir, false)) : skyColour(reflDir, false));
+            #endif
             if (uReflect > 0.5)
             {
                 vec4 rc = uReflectionViewProjection * vec4(vWorld, 1.0);
@@ -1591,7 +1670,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             // without one, the slant path down to the terrain's height. The swash: its own thin sheet (the surface is raised over the whole beach
             // and cut back to the run-up here, so its height over the sand is not the water's). The slant path grows to 20 times the depth at
             // grazing angles, so far water reads opaque; the far clarity (uClarity.y) shortens it towards the plain depth.
-            float floorDepth = max(0.0, vWorld.y - (uLean > 0.5 && outside <= 0.0 ? uWaterHeight - s.depth : terrainHeight(p)));
+            float floorDepth = max(0.0, vWorld.y - (waterLean && outside <= 0.0 ? uWaterHeight - s.depth : terrainHeight(p)));
             float hVert = thick >= 0.0 && !swash ? thick * max(toEyeDir.y, 0.05) : (swash ? max(sheet, 0.0) : floorDepth);
             float muV = sqrt(max(1.0 - (1.0 - toEyeDir.y * toEyeDir.y) * 0.5628, 0.437));
             float muL = sqrt(max(1.0 - (1.0 - max(l.y, 0.0) * max(l.y, 0.0)) * 0.5628, 0.437));
@@ -1599,26 +1678,46 @@ public sealed unsafe class WaterRenderer : IDisposable
                 : (thick >= 0.0 && !swash ? thick * pow(max(toEyeDir.y, 0.05), uClarity.y)
                     : (swash ? max(sheet, 0.0) : floorDepth) / pow(max(toEyeDir.y, 0.05), 1.0 - uClarity.y));
             if (outside > 0.0) depth = 1e4;
+            #if defined(WATER_REFRACT)
+            const bool refract = true;
+            #elif defined(WATER_NO_REFRACT)
+            const bool refract = false;
+            #else
             bool refract = uRefract > 0.5;
+            #endif
             HALF vec3 under = vec3(0.0);
             HALF vec3 colour;
+            #ifndef WATER_NO_REFRACT
+            #ifndef WATER_REFRACT
             if (refract)
+            #endif
             {
                 // Absorption: in clear water red goes first, then green, so the shallows over sand are turquoise and the deep water dark; a
                 // strongly coloured biome water (a swamp's olive, a red lake) filters towards its own colour instead.
                 HALF vec3 sigma = mix(1.0 + 3.0 * (1.0 - hue), vec3(4.5, 1.6, 1.1), (1.0 - smoothstep(0.15, 0.5, saturation)) * smoothstep(0.06, 0.3, wLuma));
                 HALF vec3 kExt = max(pa.w, 0.002) * uClarity.x * sigma;
                 HALF float clearFade = 1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist);
-                HALF vec3 transmit = exp(-depth * kExt) * clearFade;
+                #if defined(WATER_PBR)
                 // Calibrate Snell-path extinction (~1.45x compensates the shorter refracted slant path so breaking/shallow waves keep volume and
                 // colour instead of turning glass-clear) and add slight foam-aeration turbidity in breaking waves.
                 HALF float waveTurb = 1.0 + 0.6 * clamp(breaker / max(uShore.w, 0.2), 0.0, 1.0);
                 HALF vec3 kPbr = kExt * 1.45 * waveTurb;
                 HALF vec3 transmitPbr = exp(-depth * kPbr) * clearFade;
+                HALF vec3 tDown = exp(-(hVert / muL) * kPbr * 0.65);
+                HALF vec3 underWeight = transmitPbr * tDown;
+                #elif defined(WATER_NO_PBR)
+                HALF vec3 transmit = exp(-depth * kExt) * clearFade;
+                HALF vec3 underWeight = transmit;
+                #else
+                HALF vec3 transmit = exp(-depth * kExt) * clearFade;
+                HALF float waveTurb = 1.0 + 0.6 * clamp(breaker / max(uShore.w, 0.2), 0.0, 1.0);
+                HALF vec3 kPbr = kExt * 1.45 * waveTurb;
+                HALF vec3 transmitPbr = exp(-depth * kPbr) * clearFade;
                 HALF vec3 tDown = fPbr ? exp(-(hVert / muL) * kPbr * 0.65) : vec3(1.0);
                 HALF vec3 underWeight = fPbr ? transmitPbr * tDown : transmit;
+                #endif
                 // Water that lets under a thousandth of the floor's light through shows none of it: its lookups are skipped.
-                if (uLean < 0.5 || max(underWeight.r, max(underWeight.g, underWeight.b)) > 0.001)
+                if (!waterLean || max(underWeight.r, max(underWeight.g, underWeight.b)) > 0.001)
                 {
                     // What lies under the water, seen through the waves: the scene copied before the water, its lookup bent by the surface's slope
                     // (less in thin water and far away).
@@ -1632,10 +1731,24 @@ public sealed unsafe class WaterRenderer : IDisposable
                     }
                     under = sceneUnder(gl_FragCoord.xy * uScreen + bend, zHere);
                     // Caustics: optical wave focusing from the wave slopes' Hessian (OpticalCaustics) or dual scrolling cellular textures.
-                    if (uLean < 0.5 || (dist < 2500.0 && floorDepth > (fOptCaustics ? 0.8 : 1.5) && l.y > 0.0))
+                    if (!waterLean || (dist < 2500.0 && floorDepth > (fOptCaustics ? 0.8 : 1.5) && l.y > 0.0))
                     {
                         vec2 floorP = p - toEyeDir.xz / max(toEyeDir.y, 0.05) * floorDepth * 0.75;
                         HALF float caustic;
+                        #if defined(WATER_OPT_CAUSTICS)
+                        {
+                            float focus = opticalCaustic(floorP, floorDepth, l, open);
+                            caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, floorDepth) * exp(-floorDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis;
+                        }
+                        #elif defined(WATER_NO_OPT_CAUSTICS)
+                        {
+                            float tc = uTime * 30.0;
+                            float blur = 1.0 + clamp(floorDepth * 0.15, 0.0, 3.0);
+                            float c1 = textureLod(uFoamMap, floorP * 0.011 + vec2(tc * 0.011, tc * 0.006), blur).r;
+                            float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
+                            caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis;
+                        }
+                        #else
                         if (fOptCaustics)
                         {
                             float focus = opticalCaustic(floorP, floorDepth, l, open);
@@ -1649,9 +1762,20 @@ public sealed unsafe class WaterRenderer : IDisposable
                             float c2 = textureLod(uFoamMap, mat2(0.8, 0.6, -0.6, 0.8) * floorP * 0.0147 - vec2(tc * 0.008, -tc * 0.01), blur).r;
                             caustic = (c1 * c2 * 0.8 + (c1 + c2) * 0.04) * 0.5 * max(l.y, 0.0) * smoothstep(1.5, 7.0, floorDepth) * exp(-floorDepth / 18.0) * (1.0 - smoothstep(500.0, 2500.0, dist)) * overcast * waterSunVis;
                         }
+                        #endif
                         under *= max(1.0 + caustic * uSunColour, vec3(0.25));
                     }
                 }
+                #if defined(WATER_PBR)
+                {
+                    float kSun = 1.0 + muV / muL;
+                    HALF vec3 inSun = waterColour * sunBodyLight * (1.0 - exp(-depth * kPbr * kSun)) / (0.5 * kSun + 0.5);
+                    HALF vec3 inSky = waterColour * skyBodyLight * (1.0 - transmitPbr);
+                    colour = mix(under * transmitPbr * tDown + inSun + inSky + crestGlow * (1.0 - transmitPbr), reflected, schlick);
+                }
+                #elif defined(WATER_NO_PBR)
+                colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
+                #else
                 if (fPbr)
                 {
                     float kSun = 1.0 + muV / muL;
@@ -1660,10 +1784,18 @@ public sealed unsafe class WaterRenderer : IDisposable
                     colour = mix(under * transmitPbr * tDown + inSun + inSky + crestGlow * (1.0 - transmitPbr), reflected, schlick);
                 }
                 else colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
+                #endif
             }
+            #ifndef WATER_REFRACT
             else colour = mix(body, reflected, fPbr ? schlick : schlick * gloss);
+            #endif
+            #else
+            colour = mix(body, reflected, fPbr ? schlick : schlick * gloss);
+            #endif
+            HALF float skyFogVis = uAtmoParams.x > 0.5 ? atmoSkyFogVis() : 1.0;
             HALF float glintWeight = fPbr ? 0.30 : 0.25;
-            colour += min(spec, fPbr ? 12.0 : 4.0) * uGlintColour * glintWeight * waterSunVis * (swash ? 0.25 : 1.0) + pb.y * waterColour;
+            colour += min(spec, fPbr ? 12.0 : 4.0) * uGlintColour * glintWeight * waterSunVis * skyFogVis * (swash ? 0.25 : 1.0) + pb.y * waterColour;
+            #ifndef WATER_NO_SCUM
             vec2 nDx = dFdx(n.xz), nDy = dFdy(n.xz);
             // Biome floating algae and scum (flowmap.b * scumNormal.a, scumAlbedo.a = gloss, per-biome texture array layer in uScumIndex.r).
             // Footprints from the plane's own derivatives: inside these branches implicit ones are undefined along a patch's edge.
@@ -1694,6 +1826,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                     }
                 }
             }
+            #endif
 
             HALF vec3 lipColour = (waterColour * 1.8 + vec3(0.01, 0.04, 0.035) * clean) * (uSunColour * 0.7 * overcast + uSkyZenith * 0.6);
             colour = mix(colour, max(colour, lipColour), lip * 0.35 * near);   // it only brightens: dark water has no light to show through its lip
@@ -1717,7 +1850,10 @@ public sealed unsafe class WaterRenderer : IDisposable
 
             HALF vec3 wetGloss = reflected * schlick * gloss + min(spec, 4.0) * uGlintColour * 0.15 * waterSunVis;
             HALF float a;
+            #ifndef WATER_NO_REFRACT
+            #ifndef WATER_REFRACT
             if (refract)
+            #endif
             {
                 // Composited here (the scene behind was copied at half size), over the scene itself where the edge fades.
                 a = 1.0;
@@ -1738,6 +1874,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 }
                 else a *= edge;
             }
+            #ifndef WATER_REFRACT
             else
             {
                 // Alpha as the game's water from its depth (the swash: its own thin sheet), then the foam over it.
@@ -1759,6 +1896,25 @@ public sealed unsafe class WaterRenderer : IDisposable
                 if (swash) a *= edge;
                 a = mix(1.0, a, 1.0 - smoothstep(uClarity.z * 0.9, uClarity.z * 1.25, dist));
             }
+            #endif
+            #else
+            {
+                float fresnel = 1.0 - pow(1.0 - cosv, 2.0);
+                a = clamp(1.0 - (dist - uClarity.z) / (uClarity.z * 0.25), 0.0, 1.0);
+                a *= mix(1.0, clamp(depth * pa.w * uClarity.x, 0.0, 1.0), fresnel);
+                a *= clamp(depth / 2.0, 0.0, 1.0);
+                a = max(a, lip * 0.6 * near);
+                if (swash) a = max(a, 0.3 * smoothstep(0.0, 0.8, sheet));
+                a = max(a, foam);
+                if (swash && sheet <= 0.0)
+                {
+                    colour = wetGloss;
+                    a = wet * 0.45;
+                }
+                if (swash) a *= edge;
+                a = mix(1.0, a, 1.0 - smoothstep(uClarity.z * 0.9, uClarity.z * 1.25, dist));
+            }
+            #endif
 
             fragColour = vec4(atmoApplyHaze(colour, uEye, vWorld, true, hazeMul, hazeAdd), a * atmoWaterWeight(dist, uWaterFar));
         }
@@ -2077,11 +2233,6 @@ public sealed unsafe class WaterRenderer : IDisposable
         + MeitouMotion + MeitouBody;
 
     /// <summary>
-    /// The Meitou water with the <c>contactfoam</c> switch's foam (<see cref="WaterContact"/>); the plain program has none of its code.
-    /// </summary>
-    static string MeitouContactNative() => NativeFragment(WithContact(MeitouFragment));
-
-    /// <summary>
     /// The Meitou water's vertex stage with the <c>contactfoam</c> switch's waves.
     /// </summary>
     static string MeitouContactVertex() => NativeVertex(WithContact(MeitouVertex));
@@ -2118,6 +2269,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         ["uSeaCalm"] = "water.glintDir.w",
         ["uGlintDir"] = "water.glintDir.xyz",
         ["uGlintColour"] = "water.glintColour.xyz",
+        ["uGlintSun"] = "water.glintColour.w",
         ["uOcean"] = "water.ocean",
         ["uShoreRect"] = "water.shoreRect",
         ["uShore"] = "water.shore",
@@ -2306,23 +2458,25 @@ public sealed unsafe class WaterRenderer : IDisposable
     readonly WaterProgram _faithful;
 
     /// <summary>
-    /// The Meitou water program (the grid; null without the Meitou waves).
+    /// Compile-time specialization key for Meitou water programs (<see cref="_meitouVariants"/>): every global water switch is folded into
+    /// <c>#define</c> constants so unused paths (shadows, legacy vs PBR, volumetric reflection clouds, optical vs cellular caustics, scum,
+    /// non-refraction fallback, non-lean path) are compiled out rather than costing registers across the whole fragment shader.
     /// </summary>
-    readonly WaterProgram? _meitou;
+    readonly record struct MeitouKey(bool Contact, bool Shadows, bool Pbr, bool Clouds, bool OptCaustics, bool Scum, bool Refract, bool Lean);
 
     /// <summary>
-    /// The Meitou water with the contact foam (<see cref="WaterContact"/>), made at its first use.
+    /// Whether this renderer was built with the Meitou waves enabled.
     /// </summary>
-    WaterProgram? _meitouContact;
+    readonly bool _meitouReady;
 
     /// <summary>
-    /// <see cref="_meitou"/> and <see cref="_meitouContact"/> without the sun shadow's lookup (<c>WATER_NO_SUN_SHADOW</c>), for the surface
-    /// shadows switched off; made at their first use.
+    /// Compiled Meitou water programs keyed by <see cref="MeitouKey"/>; the active startup variant is compiled at load and any later live switch
+    /// compiles on first use.
     /// </summary>
-    WaterProgram? _meitouUnshadowed, _meitouContactUnshadowed;
+    readonly Dictionary<MeitouKey, WaterProgram> _meitouVariants = [];
 
     /// <summary>
-    /// The fullscreen underwater view program (<see cref="WaterFeatures.Underwater"/>), compiled at startup with <see cref="_meitou"/>.
+    /// The fullscreen underwater view program (<see cref="WaterFeatures.Underwater"/>), compiled at startup with the initial Meitou program.
     /// </summary>
     WaterProgram? _underwater;
 
@@ -2332,7 +2486,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     bool _underwaterWarmed;
 
     /// <summary>
-    /// The grid's inputs, for <see cref="_meitouContact"/>.
+    /// The grid's inputs, for <see cref="_meitouVariants"/>.
     /// </summary>
     LegacyProgram.Attribute?[] _gridInputs = [];
 
@@ -2420,7 +2574,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// The <c>contactfoam</c> switch's interactive waves, made the first time they are asked for (Meitou water); null otherwise.
     /// </summary>
     public WaterRipples? Ripples =>
-        WaterContact.Enabled && Meitou && _meitou is not null
+        WaterContact.Enabled && Meitou && _meitouReady
             ? _ripples ??= new WaterRipples(Gpu) { Walls = _walls }
             : null;
 
@@ -2441,43 +2595,50 @@ public sealed unsafe class WaterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The Meitou program to draw with: with the contact foam (it reads the scene depth, <see cref="CaptureScene"/>), made the first time it is
-    /// asked for.
+    /// The Meitou program for the current water switches, compiled on first use (the initial startup switches are precompiled in the constructor).
     /// </summary>
     WaterProgram MeitouProgram()
     {
-        if (!WaterFeatures.SurfaceShadows)
-        {
-            return !WaterContact.Enabled
-                ? _meitouUnshadowed ??= MeitouVariantProgram(false, "water meitou unshadowed")
-                : _meitouContactUnshadowed ??= MeitouVariantProgram(true, "water meitou contact unshadowed");
-        }
+        var key = CurrentMeitouKey();
+        if (!_meitouVariants.TryGetValue(key, out var program)) _meitouVariants[key] = program = CreateMeitouProgram(Gpu, key);
 
-        return !WaterContact.Enabled
-            ? _meitou!
-            : _meitouContact ??= MeitouContactProgram();
+        return program;
     }
 
     /// <summary>
-    /// Makes a Meitou program without the sun shadow's lookup, with or without the contact foam, on the grid's inputs.
+    /// Current specialization key matching the live water feature toggles.
     /// </summary>
-    WaterProgram MeitouVariantProgram(bool contact, string name)
+    MeitouKey CurrentMeitouKey() => new(WaterContact.Enabled, WaterFeatures.SurfaceShadows, WaterFeatures.PhysicalShading,
+        WaterFeatures.CloudReflections, WaterFeatures.OpticalCaustics, WaterFeatures.Scum, Refraction, Lean);
+
+    /// <summary>
+    /// Native vertex and fragment GLSL for the given Meitou water feature combination (shared by program creation, precompile and tests).
+    /// </summary>
+    internal static (string Vertex, string Fragment) MeitouSources(bool contact, bool shadows, bool pbr, bool clouds, bool optCaustics, bool scum,
+        bool refract, bool lean)
     {
         string vertex = contact ? MeitouContactVertex() : NativeVertex(MeitouVertex);
-        string fragment = WithDefine(contact ? WithContact(MeitouFragment) : MeitouFragment, "WATER_NO_SUN_SHADOW");
+        string fragment = contact ? WithContact(MeitouFragment) : MeitouFragment;
+        if (!shadows) fragment = WithDefine(fragment, "WATER_NO_SUN_SHADOW");
+        fragment = WithDefine(fragment, pbr ? "WATER_PBR" : "WATER_NO_PBR");
+        fragment = WithDefine(fragment, clouds ? "WATER_CLOUDS" : "WATER_NO_CLOUDS");
+        fragment = WithDefine(fragment, optCaustics ? "WATER_OPT_CAUSTICS" : "WATER_NO_OPT_CAUSTICS");
+        fragment = WithDefine(fragment, scum ? "WATER_SCUM" : "WATER_NO_SCUM");
+        fragment = WithDefine(fragment, refract ? "WATER_REFRACT" : "WATER_NO_REFRACT");
+        fragment = WithDefine(fragment, lean ? "WATER_LEAN" : "WATER_NO_LEAN");
 
-        return new WaterProgram(Gpu, _frame, vertex, NativeFragment(fragment), name, PrimitiveType.Triangles, _gridInputs, _constantsLayout);
+        return (vertex, NativeFragment(fragment));
     }
 
     /// <summary>
-    /// Makes the Meitou program with the contact foam, on the grid's inputs.
+    /// Compiles a specialized Meitou water program for <paramref name="key"/>.
     /// </summary>
-    WaterProgram MeitouContactProgram()
+    WaterProgram CreateMeitouProgram(IGpuContext gpu, MeitouKey key)
     {
-        var vertex = MeitouContactVertex();
-        var fragment = MeitouContactNative();
+        var (vertex, fragment) = MeitouSources(key.Contact, key.Shadows, key.Pbr, key.Clouds, key.OptCaustics, key.Scum, key.Refract, key.Lean);
+        string name = "water meitou" + (key.Contact ? " contact" : "") + (key.Shadows ? "" : " unshadowed");
 
-        return new WaterProgram(Gpu, _frame, vertex, fragment, "water meitou contact", PrimitiveType.Triangles, _gridInputs, _constantsLayout);
+        return new WaterProgram(gpu, _frame, vertex, fragment, name, PrimitiveType.Triangles, _gridInputs, _constantsLayout);
     }
 
     /// <summary>
@@ -2683,10 +2844,12 @@ public sealed unsafe class WaterRenderer : IDisposable
         (_quad, _faithful) = FaithfulWater(gpu);
         if (meitouWaves)
         {
-            // Compile the Meitou program against _quad's identical Float2 vertex layout; the 44 MB polar grid buffers allocate lazily when near water.
+            // Compile the active Meitou variant against _quad's identical Float2 vertex layout; the 44 MB polar grid buffers allocate lazily when
+            // near water.
+            _meitouReady = true;
             _gridInputs = [QuadAttribute(_quad)];
-            _meitou = new WaterProgram(gpu, _frame, NativeVertex(MeitouVertex), NativeFragment(MeitouFragment), "water meitou",
-                PrimitiveType.Triangles, _gridInputs, _constantsLayout);
+            var key = CurrentMeitouKey();
+            _meitouVariants[key] = CreateMeitouProgram(gpu, key);
             _underwater = CreateUnderwaterProgram(gpu);
             (_gridSegments, _gridRadii) = (gridSegments, PolarRadii(gridSegments));
         }
@@ -2756,7 +2919,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     void EnsureGrid()
     {
-        if (!Meitou || _meitou is null || _grid is not null) return;
+        if (!Meitou || !_meitouReady || _grid is not null) return;
 
         bool farOnly = !_eyeUnderwater && float.IsFinite(NearestWater) && NearestWater > WaveFadeEnd;
         if (farOnly)
@@ -2881,10 +3044,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 $"{field.UniformFields} uniform (one texel)"));
         }
         _faithful.Dispose();
-        _meitou?.Dispose();
-        _meitouContact?.Dispose();
-        _meitouUnshadowed?.Dispose();
-        _meitouContactUnshadowed?.Dispose();
+        foreach (var variant in _meitouVariants.Values) variant.Dispose();
         _underwater?.Dispose();
         _frame.Dispose();
         _quad.Dispose();
@@ -3624,7 +3784,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal bool LayFoam(Vector3 focus, Vector3 a, Vector3 b, float radius, float strength)
     {
-        if (!Meitou || _meitou is null) return false;
+        if (!Meitou || !_meitouReady) return false;
 
         return (_wakes ??= new WakeField(Gpu)).Add(focus, a, b, radius, strength);
     }
@@ -4147,7 +4307,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eyeY"/> (flat sea-level check).
     /// </summary>
-    internal bool IsUnderwater(float eyeY) => Meitou && _meitou is not null && WaterFeatures.Underwater && eyeY < WorldWater.Height;
+    internal bool IsUnderwater(float eyeY) => Meitou && _meitouReady && WaterFeatures.Underwater && eyeY < WorldWater.Height;
 
     /// <summary>
     /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eye"/>, checking against the actual wavy surface height
@@ -4155,7 +4315,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal bool IsUnderwater(Vector3 eye)
     {
-        if (!Meitou || _meitou is null || !WaterFeatures.Underwater) return false;
+        if (!Meitou || !_meitouReady || !WaterFeatures.Underwater) return false;
         if (eye.Y > WorldWater.Height + UnderwaterWaveBand) return false;
         if (eye.Y < WorldWater.Height - UnderwaterWaveBand) return true;
 
@@ -4261,7 +4421,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         }
 
         var targets = Gpu.CurrentTargets();
-        bool meitouWater = Meitou && _meitou is not null;
+        bool meitouWater = Meitou && _meitouReady;
         bool useGrid = meitouWater && _grid is not null && _gridIndices is not null;
         bool warmMeitou = meitouWater && !useGrid && ReflectionWarm;
         bool useMeitou = useGrid || warmMeitou;
@@ -4399,7 +4559,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             SunDir = new Vector4(light.SunDirection, meitouWater ? GridHeight(eye) : 0f),
             SunColour = new Vector4(light.SunColour, 0f),
             GlintDir = new Vector4(glintDirection, SeaCalm),
-            GlintColour = new Vector4(glintColour, 0f),
+            GlintColour = new Vector4(glintColour, 1f - Planetshine.Weight(colours.Sun.Y)),
             Ocean = OceanUniform(),
             SwellHeights = SwellHeightsUniform(),
             ShoreRect = _shore is { Ready: true } s ? s.Rect : Vector4.Zero,

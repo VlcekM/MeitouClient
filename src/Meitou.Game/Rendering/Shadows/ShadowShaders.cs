@@ -137,7 +137,13 @@ static class ShadowShaders
         // The receiver the lighting calls: the game's CSM, or the Meitou shadows (uShadowAtlas.w = 1; the shadows enhancement).
         float kenshiShadow(vec3 world, vec3 n)
         {
+            #ifdef SHADOW_MEITOU
+            return kenshiShadowMeitou(world, n);
+            #elif defined(SHADOW_FAITHFUL)
+            return kenshiShadowFaithful(world, n);
+            #else
             return uShadowAtlas.w > 0.5 ? kenshiShadowMeitou(world, n) : kenshiShadowFaithful(world, n);
+            #endif
         }
 
         // The debug views' cascade colours (the game's own debug colours: red, orange, yellow, green; then cyan, blue, violet, pink for the Meitou cascades beyond four).

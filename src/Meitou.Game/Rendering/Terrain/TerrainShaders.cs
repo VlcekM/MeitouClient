@@ -1357,8 +1357,8 @@ static partial class TerrainShaders
     /// under <c>TERRAIN_TRAILS</c>).
     /// </summary>
     public static readonly string Fragment = "#version 330 core\n#extension GL_ARB_derivative_control : require\n" + VariantDefaults + HeightFunctions + PuddleHollowFunctions
-        + ReliefDepth + "\n#ifdef TERRAIN_TRAILS\n" + TrailFunctions + "\n#endif\n#define ATMO_PUDDLE_FOG\n" + AtmosphereShaders.Functions
-        + FogVolumeShaders.Functions + Frame.GroundBandShaders.Functions + """
+        + ReliefDepth + "\n#ifdef TERRAIN_TRAILS\n" + TrailFunctions + "\n#endif\n#ifndef TERRAIN_NO_PUDDLES\n#define ATMO_PUDDLE_FOG\n#endif\n"
+        + AtmosphereShaders.Functions + "\n#ifdef ATMO_PUDDLE_FOG\n" + FogVolumeShaders.Functions + "\n#endif\n" + Frame.GroundBandShaders.Functions + """
 
         in vec3 vWorld;
         in vec3 vNormal;
@@ -2012,7 +2012,11 @@ static partial class TerrainShaders
                 res.ground = o;
                 // The wet world's puddles: the trough the pixel shows, in world units (the relief's depth, the displacement's where it is on).
                 // Near the water line too: the game's wet edge there follows the same height.
+                #ifdef TERRAIN_NO_PUDDLES
+                if (vWorld.y < uWaterHeight + 6.0)
+                #else
                 if ((uWetWorld > 0.5 && uWeatherWet.x > 0.2) || vWorld.y < uWaterHeight + 6.0)
+                #endif
                 {
                     // Where the mesh is displaced the height is read at the fragment's own place, the march's move left out as far as the mesh
                     // carries the relief: that move is taken from the mesh's flat triangles, creased along their edges, and the water's edge
@@ -2407,7 +2411,11 @@ static partial class TerrainShaders
             // (pixelRelief), which runs where no page holds the pixel, beyond uBakeReach, where the puddles' trough is read (pixelRelief finds it) and
             // on steep faces (n.y under BakeMinUp): an xz texel there spans 1 / n.y of the face.
             const float BakeMinUp = 0.5;
+            #ifdef TERRAIN_NO_PUDDLES
+            bool troughRead = vWorld.y < uWaterHeight + 6.0;
+            #else
             bool troughRead = (uWetWorld > 0.5 && uWeatherWet.x > 0.2) || vWorld.y < uWaterHeight + 6.0;
+            #endif
             if (uBakeLevels > 0 && !uFeature && uTextured && nearWeight > 0.0 && distance < uBakeReach && n.y > BakeMinUp && !troughRead
                 && uParallax > 0.0 && distance < uParallaxEnd)
             {
@@ -2836,11 +2844,13 @@ static partial class TerrainShaders
             #endif
             // The wet world's puddles (Meitou, the "Rain drops and puddles" row), above the water line only.
             // The hollow's thirteen heights are read only where wetGround goes on to use them.
-            float puddlesShown = 1.0 - smoothstep(1200.0, 3000.0, distance);
             float puddleWater = 0.0;
+            #ifndef TERRAIN_NO_PUDDLES
+            float puddlesShown = 1.0 - smoothstep(1200.0, 3000.0, distance);
             if (uWetWorld > 0.5 && wetAmount > 0.2 && shoreY > uWaterHeight + 2.0 && wetGroundShows(n, wetAmount, puddlesShown))
                 puddleWater = wetGround(vWorld, n, absorbance, wetAmount, uWeatherWet.y, max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))),
                     puddleHollow(vWorld.xz) + clamp(wetUnder / 1.5, -0.3, 0.3), puddlesShown, shadingNormal, albedo);
+            #endif
 
             #if !defined(RELIEF_PASS) && !defined(MATERIAL_BAKE)
             if (!uFeature && uCliffDisplace.x > 0.0 && cliffWeight > 0.0 && distance < uCliffDisplace.y)
@@ -3328,9 +3338,16 @@ static partial class TerrainShaders
     /// the uniforms); <paramref name="trails"/> adds the ground trails (<see cref="FragmentTrails"/>).
     /// </summary>
     public static string FragmentNative(bool interiorCut = false, bool march = true, bool? normalMaps = null, int? reliefQuality = null,
-        bool trails = false, bool simple = false, bool lean = false)
+        bool trails = false, bool simple = false, bool lean = false) =>
+        FragmentNative(interiorCut, march, normalMaps, reliefQuality, trails, simple, lean ? Frame.LightingMode.Lean : Frame.LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="FragmentNative(bool, bool, bool?, int?, bool, bool, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
+    /// </summary>
+    internal static string FragmentNative(bool interiorCut, bool march, bool? normalMaps, int? reliefQuality,
+        bool trails, bool simple, Frame.LightingMode lighting)
     {
-        string shaded = Leaned(Simplified(Marched(Fragment, march), simple), lean);
+        string shaded = Leaned(Simplified(Marched(Fragment, march), simple), lighting);
         string marched = interiorCut ? InteriorMaskRenderer.WithCut(shaded) : shaded;
         return Gi.GiResolveShaders.WithAlbedo(Variant(OfFeature(Native(Trailed(Baked(marched), trails)), false), normalMaps, reliefQuality));
     }
@@ -3340,6 +3357,12 @@ static partial class TerrainShaders
     /// </summary>
     public static string FragmentTrails(bool interiorCut, bool march, bool normalMaps, int reliefQuality, bool simple = false, bool lean = false) =>
         FragmentNative(interiorCut, march, normalMaps, reliefQuality, trails: true, simple, lean);
+
+    /// <summary>
+    /// <see cref="FragmentTrails(bool, bool, bool, int, bool, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
+    /// </summary>
+    internal static string FragmentTrails(bool interiorCut, bool march, bool normalMaps, int reliefQuality, bool simple, Frame.LightingMode lighting) =>
+        FragmentNative(interiorCut, march, normalMaps, reliefQuality, trails: true, simple, lighting);
 
     /// <summary>
     /// <paramref name="fragment"/> with <c>TERRAIN_BAKED</c> defined (the material cache's reads).
@@ -3487,15 +3510,25 @@ static partial class TerrainShaders
     /// <see cref="IGpuContext.RenderTargetsBottomUp"/> false), so a pixel's clip y is turned round.
     /// </summary>
     internal static string ResolveFragmentNative(bool march, bool? normalMaps, int? reliefQuality, bool trails, ResolvePart part, bool simple,
-        bool lean, bool reliefRead, bool rowsDown, bool feedback = false)
+        bool lean, bool reliefRead, bool rowsDown, bool feedback = false) =>
+        ResolveFragmentNative(march, normalMaps, reliefQuality, trails, part, simple,
+            lean ? Frame.LightingMode.Lean : Frame.LightingMode.Full, reliefRead, rowsDown, feedback);
+
+    /// <summary>
+    /// <see cref="ResolveFragmentNative(bool, bool?, int?, bool, ResolvePart, bool, bool, bool, bool, bool)"/> with an explicit
+    /// <see cref="Frame.LightingMode"/>.
+    /// </summary>
+    internal static string ResolveFragmentNative(bool march, bool? normalMaps, int? reliefQuality, bool trails, ResolvePart part, bool simple,
+        Frame.LightingMode lighting, bool reliefRead, bool rowsDown, bool feedback = false, bool puddles = true)
     {
         bool far = part == ResolvePart.Far;
-        string f = ResolvedFragment(simple, lean);
+        string f = ResolvedFragment(simple, lighting);
         if (part != ResolvePart.Whole) f = ResolvePatch(f, "// RESOLVE_PART", ResolvePartTest(far));
         string native = Variant(OfFeature(Native(Trailed(Baked(Marched(f, march && !far)), trails)), false), normalMaps, reliefQuality);
         if (reliefRead && march && !far) native = Defined(native, "RELIEF_READ");
         if (rowsDown) native = Defined(native, "RESOLVE_ROWS_DOWN");
         if (feedback) native = Defined(native, "TERRAIN_FEEDBACK");
+        if (!puddles) native = Defined(native, "TERRAIN_NO_PUDDLES");
 
         return Gi.GiResolveShaders.WithAlbedo(native);
     }
@@ -3505,9 +3538,15 @@ static partial class TerrainShaders
     /// shade, the puddles' trough) into two targets and stops; a pixel the march does not reach is discarded. The resolve built with <c>reliefRead</c>
     /// takes the result from there. Without normal maps: the march does not read them. <paramref name="rowsDown"/> as the resolve's.
     /// </summary>
-    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, bool lean, bool rowsDown)
+    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, bool lean, bool rowsDown) =>
+        ReliefFragmentNative(reliefQuality, trails, simple, lean ? Frame.LightingMode.Lean : Frame.LightingMode.Full, rowsDown);
+
+    /// <summary>
+    /// <see cref="ReliefFragmentNative(int, bool, bool, bool, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
+    /// </summary>
+    internal static string ReliefFragmentNative(int reliefQuality, bool trails, bool simple, Frame.LightingMode lighting, bool rowsDown)
     {
-        string f = ResolvedFragment(simple, lean);
+        string f = ResolvedFragment(simple, lighting);
         f = ResolvePatch(f, "out vec4 fragColour;", "layout(location = 0) out vec4 fragColour;\n        layout(location = 1) out vec4 reliefSecond;");
         f = ResolvePatch(f, "// RESOLVE_PART", ReliefReachTest);
         string feature = OfFeature(Native(Trailed(Baked(Marched(f, true)), trails)), false);
@@ -3525,7 +3564,8 @@ static partial class TerrainShaders
     /// <summary>
     /// <see cref="Fragment"/> with its point rebuilt per pixel (<see cref="ResolveFragmentNative(bool, bool?, int?, bool, ResolvePart, bool, bool)"/>).
     /// </summary>
-    static string ResolvedFragment(bool simple, bool lean) => ResolvedLookupPatches(ResolvedPointPatches(Leaned(Simplified(Fragment, simple), lean)));
+    static string ResolvedFragment(bool simple, Frame.LightingMode lighting) =>
+        ResolvedLookupPatches(ResolvedPointPatches(Leaned(Simplified(Fragment, simple), lighting)));
 
     /// <summary>
     /// <paramref name="native"/> with <paramref name="name"/> defined after its version line.
@@ -3799,10 +3839,9 @@ static partial class TerrainShaders
     static string Marched(string fragment, bool march) => march ? fragment : fragment.Insert(fragment.IndexOf('\n') + 1, "#define NO_MARCH\n");
 
     /// <summary>
-    /// <paramref name="fragment"/> with <c>LIGHTING_LEAN</c> defined when <paramref name="lean"/> (<see cref="Frame.LeanLighting"/>): lit without
-    /// the sun shadows and probe GI.
+    /// <paramref name="fragment"/> with <see cref="Frame.LeanLighting"/>'s macro for <paramref name="lighting"/> defined.
     /// </summary>
-    static string Leaned(string fragment, bool lean) => lean ? Frame.LeanLighting.Define(fragment) : fragment;
+    static string Leaned(string fragment, Frame.LightingMode lighting) => Frame.LeanLighting.Define(fragment, lighting);
 
     /// <summary>
     /// <paramref name="fragment"/> with <c>TERRAIN_SIMPLE</c> defined when <paramref name="simple"/> (<see cref="TerrainSimpleShading"/>): the
@@ -3831,9 +3870,15 @@ static partial class TerrainShaders
     /// The TERRAIN-mode meshes' colour program, with the interior cut (on per draw: <see cref="TerrainConstants.InteriorCut"/>; the cross-fade
     /// already discards).
     /// </summary>
-    public static string MeshFragmentNative(bool march = true, bool? normalMaps = null, int? reliefQuality = null, bool lean = false)
+    public static string MeshFragmentNative(bool march = true, bool? normalMaps = null, int? reliefQuality = null, bool lean = false) =>
+        MeshFragmentNative(march, normalMaps, reliefQuality, lean ? Frame.LightingMode.Lean : Frame.LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="MeshFragmentNative(bool, bool?, int?, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
+    /// </summary>
+    internal static string MeshFragmentNative(bool march, bool? normalMaps, int? reliefQuality, Frame.LightingMode lighting)
     {
-        string cut = InteriorMaskRenderer.WithCut(Leaned(Marched(MeshFragment, march), lean));
+        string cut = InteriorMaskRenderer.WithCut(Leaned(Marched(MeshFragment, march), lighting));
         return Gi.GiResolveShaders.WithAlbedo(Variant(OfFeature(Native(cut), true), normalMaps, reliefQuality));
     }
 
@@ -3841,7 +3886,14 @@ static partial class TerrainShaders
     /// <see cref="MeshFragmentSolid"/>, native: the placements not mid-fade (no <c>discard</c>, no interior cut).
     /// </summary>
     public static string MeshFragmentSolidNative(bool march = true, bool? normalMaps = null, int? reliefQuality = null, bool lean = false) =>
-        Gi.GiResolveShaders.WithAlbedo(Variant(OfFeature(Native(Leaned(Marched(MeshFragmentSolid, march), lean)), true), normalMaps, reliefQuality));
+        MeshFragmentSolidNative(march, normalMaps, reliefQuality, lean ? Frame.LightingMode.Lean : Frame.LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="MeshFragmentSolidNative(bool, bool?, int?, bool)"/> with an explicit <see cref="Frame.LightingMode"/>.
+    /// </summary>
+    internal static string MeshFragmentSolidNative(bool march, bool? normalMaps, int? reliefQuality, Frame.LightingMode lighting) =>
+        Gi.GiResolveShaders.WithAlbedo(Variant(OfFeature(Native(Leaned(Marched(MeshFragmentSolid, march), lighting)), true), normalMaps,
+            reliefQuality));
 
     /// <summary>
     /// The TERRAIN-mode meshes' instanced caster vertex stage, native.

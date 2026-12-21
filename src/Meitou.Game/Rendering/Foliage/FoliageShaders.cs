@@ -132,6 +132,7 @@ static class FoliageShaders
             #version 330 core
             // Foliage reads the probes without the visibility test (docs/render-gi.md "Cheaper reads"): half the fetches, over its overdraw.
             #define GI_NO_VISIBILITY
+            #define OBJ_WORLD_ONLY
             in float vFade;
             in vec3 vWetPos;
             uniform bool uCoverage;      // alpha to coverage (multisampled target): the cut-out edge becomes the coverage
@@ -156,8 +157,10 @@ static class FoliageShaders
         // The wet world (Meitou): the drops' glints on the leaves, over the game's wetness as it is.
         f = Replace(f, @"glossLit\s*=\s*wetSurface\.a\s*;", """
             glossLit = wetSurface.a;
+            #ifndef NO_WET_WORLD
             if (uWetWorld > 0.5 && uFogDistance > 0.0)
                 wetFoliage(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), n, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), n, albedo, glossLit);
+            #endif
             """, required: true);
         // The cut-out: a hard test, or with alpha to coverage a one-pixel ramp around the threshold. (The solid variant has none: its materials have
         // no cut-out.)
@@ -358,12 +361,14 @@ static class FoliageShaders
                 grassGloss = wetSurface.a * 0.6;
             }
             // The wet world (Meitou, the "Rain drops and puddles" row): the drops' glints on the blades, over the game's wetness as it is.
+            #ifndef NO_WET_WORLD
             if (uWetWorld > 0.5 && uFogDistance > 0.0)
             {
                 vec3 face = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
                 if (dot(face, uEye - vWorld) < 0.0) face = -face;
                 wetFoliage(vWetPos, max(length(dFdx(vWetPos)), length(dFdy(vWetPos))), face, uWeatherWet.x, uWeatherWet.y, normalize(uLightDir), grassNormal, albedo, grassGloss);
             }
+            #endif
             // Lit as the shared mesh shader lights a surface facing straight up (foliage.hlsl writes the normal (0, 1, 0)).
             vec3 l = normalize(uLightDir);
             float diff = max(l.y, 0.0);
@@ -485,10 +490,16 @@ static class FoliageShaders
     /// ground material sampling for leaf/cut-out materials and water reflections. <paramref name="lean"/>: lit without the sun shadows and probe
     /// GI (<see cref="LeanLighting"/>).
     /// </summary>
-    public static string MeshFragmentNative(bool solid = false, bool feedback = false, bool groundBlend = true, bool lean = false)
+    public static string MeshFragmentNative(bool solid = false, bool feedback = false, bool groundBlend = true, bool lean = false) =>
+        MeshFragmentNative(solid, feedback, groundBlend, lean ? LightingMode.Lean : LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="MeshFragmentNative(bool, bool, bool, bool)"/> with an explicit <see cref="LightingMode"/>.
+    /// </summary>
+    internal static string MeshFragmentNative(bool solid, bool feedback, bool groundBlend, LightingMode lighting)
     {
         string f = solid ? MeshFragment(true) : InteriorMaskRenderer.WithCut(MeshFragment());
-        f = LeanLighting.Define(f, lean);
+        f = LeanLighting.Define(f, lighting);
         if (!groundBlend) f = f.Insert(f.IndexOf('\n') + 1, "#define NO_GROUND_BLEND\n");
         string native = Gi.GiResolveShaders.WithAlbedo(NativeShaders.Port(f), inShader: true);
         return feedback ? TextureFeedback.EnableShader(native, earlyDepth: solid) : native;

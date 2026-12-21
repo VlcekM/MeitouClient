@@ -24,6 +24,12 @@ public sealed unsafe partial class WorldObjectRenderer
     ObjectStreamer.Instance? _stageInstance;
 
     /// <summary>
+    /// The stage platform's colour/studio program (<see cref="BuildingLodShaders.StageFragmentNative"/>), compiled on first use so world object
+    /// programs do not carry the studio lighting functions.
+    /// </summary>
+    ReflectedProgram? _stageProg;
+
+    /// <summary>
     /// The stage's prop is not ready to draw yet: its mesh or materials are loading, or its textures are not all resident (a still waits for it).
     /// </summary>
     public bool StagePropPending => _stageInstance is { } inst && inst.Mesh.Status != ObjectMesh.State.Failed
@@ -162,7 +168,9 @@ public sealed unsafe partial class WorldObjectRenderer
     {
         PrepareDraws(IconOptions, wire: false);
         for (int d = 0; d < _drawCount; d++) _draws[d].Push.Spare = MeshSurface.NoWeather;
-        RecordDraws(ColourProg(), wire: false, in constants, default);
+        _stageProg ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(), BuildingLodShaders.StageFragmentNative(),
+            "objects stage", RowLocation);
+        RecordDraws(_stageProg, wire: false, in constants, default);
     }
 
     /// <summary>
