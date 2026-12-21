@@ -1911,12 +1911,6 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// Whether the instance stands in a loaded building's interior (<see cref="InteriorAt(Vector3, float)"/>), kept on it until the interiors or its
-    /// place change: every view (the camera's, each shadow cascade's, the reflection's) asks it of each piece of furniture.
-    /// </summary>
-    bool InInterior(ObjectStreamer.Instance inst) => InteriorOf(inst).Inside;
-
-    /// <summary>
     /// Whether a ray's hit on the instance is lit as an interior (<see cref="IndoorFurniture"/>), for the traced scene's records.
     /// </summary>
     internal bool RayInterior(ObjectStreamer.Instance inst) => IndoorFurniture(inst);
@@ -1947,8 +1941,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// Whether the instance takes the indoor GI (docs/render-gi.md): a building's interior part, its layout furniture inside a hull, or a building of
-    /// its own (furniture or a station the player placed) standing in another building's hull; a building in its own hull is its outside.
+    /// Whether the instance takes the indoor GI (docs/render-gi.md): a building's interior part, its covered layout furniture, or a building of
+    /// its own (furniture or a station the player placed) under another building's cover. A walkable roof lies inside its hull but takes outdoor light.
     /// </summary>
     bool IndoorFurniture(ObjectStreamer.Instance inst)
     {
@@ -1967,12 +1961,13 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             return true;
         }
 
-        if (p.ParentPlacementId is not null) return InInterior(inst);
+        if (p.ParentPlacementId is not null) return InteriorOf(inst) is { Inside: true, Covered: true };
 
         // A loose item on a shelf or a floor indoors is lit as the room is: the hybrid GI's cache gave it nothing and, without the indoor floor, it
         // read pitch black.
-        return (p.Kind == PlacedKind.BuildingPart || p.Kind == PlacedKind.Item) && InteriorOf(inst) is { Inside: true, Building: { } holder }
-            && holder != p.PlacementId;
+        if (p.Kind is not (PlacedKind.BuildingPart or PlacedKind.Item)) return false;
+
+        return InteriorOf(inst) is { Inside: true, Covered: true, Building: { } holder } && holder != p.PlacementId;
     }
 
     /// <summary>
@@ -1985,7 +1980,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         var at = inst.Placed.DoorIndex >= 0 ? inst.Placed.Transform.Translation : inst.Transform.Translation;
         if (inst.Interior is { } known && known.Version == _streamer.InteriorVersion && known.At == at) return known;
 
-        return inst.Interior = InteriorAnswerAt(at, inst.Placed.ContainerId, inst.Placed.OutsideWhenUncovered);
+        var part = inst.Placed;
+        bool checkCover = part.OutsideWhenUncovered || part.ParentPlacementId is not null || part.Kind is PlacedKind.BuildingPart or PlacedKind.Item;
+
+        return inst.Interior = InteriorAnswerAt(at, part.ContainerId, checkCover);
     }
 
     /// <summary>
@@ -2007,9 +2005,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
     /// <summary>
     /// Where a point stands among the interiors: inside a hull or not, the building holding it (<paramref name="containerId"/>'s where it reaches
-    /// the point) and its floor there, and whether that one covers it (asked only when <paramref name="outsideWhenUncovered"/>).
+    /// the point) and its floor there, and whether that one covers it (asked only when <paramref name="checkCover"/>).
     /// </summary>
-    ObjectStreamer.InteriorAnswer InteriorAnswerAt(Vector3 at, string? containerId, bool outsideWhenUncovered)
+    ObjectStreamer.InteriorAnswer InteriorAnswerAt(Vector3 at, string? containerId, bool checkCover)
     {
         bool inside = InteriorAt(at) is not null;
 
@@ -2017,7 +2015,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         // placed inside another takes that one's hull where it reaches it (a neighbour's within the margin is not its holder).
         var holder = InteriorAt(at, 2, containerId);
         // Where the holder's floor collision is not known, what it holds stays inside, as before.
-        bool covered = outsideWhenUncovered && holder is not null && (!holder.KnowsCover || holder.Covered(at));
+        bool covered = checkCover && holder is not null && (!holder.KnowsCover || holder.Covered(at));
         return new(_streamer.InteriorVersion, at, inside, holder?.PlacementId, holder?.FloorAt(at) ?? 0, covered);
     }
 
