@@ -854,9 +854,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Starts a pick-up of <paramref name="body"/> by the character in <paramref name="carrier"/> (serial phases; the arrest and kidnap systems'
-    /// lift), going back to <paramref name="resume"/> afterwards: false when it cannot carry or the body cannot be lifted. With
-    /// <paramref name="kidnap"/> a sleeper may be taken too (<see cref="CanBeKidnapped"/>): the lift is then a kidnap, which rolls on arrival. A
-    /// job's lift (<paramref name="source"/> <see cref="TaskSource.Job"/>, a carrying errand) names its <paramref name="job"/> and
+    /// lift), going back to <paramref name="resume"/> afterwards: false when it cannot carry or the body cannot be lifted. A corpse in a cage the
+    /// carrier may lift out of (<see cref="InOpenCage(World, CharacterCold, CharacterCold?)"/>) is taken too, so corpse disposal can empty a cage
+    /// or peeler. With <paramref name="kidnap"/> a sleeper may be taken too (<see cref="CanBeKidnapped"/>): the lift is then a kidnap, which rolls
+    /// on arrival. A job's lift (<paramref name="source"/> <see cref="TaskSource.Job"/>, a carrying errand) names its <paramref name="job"/> and
     /// <paramref name="row"/>.
     /// </summary>
     public bool BeginPickUp(World world, int carrier, CharacterId body, CharacterTask resume = CharacterTask.Idle, bool kidnap = false,
@@ -864,11 +865,17 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var table = world.Characters;
         var lift = kidnap ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder;
-        if (!table.TryResolveNext(body, out int b) || b == carrier || table.Cold(carrier) is not { } c || !CanCarry(world, c, lift)) return false;
-        bool snatch = SnatchRow(row), asleep = !CanBeLifted(table.Cold(b)!) && !(snatch && Snatchable(table.Cold(b)!));
-        if (asleep && !(kidnap && CanBeKidnapped(table, b))) return false;
+        if (!table.TryResolveNext(body, out int b) || b == carrier || table.Cold(carrier) is not { } c || table.Cold(b) is not { } bodyCold
+            || !CanCarry(world, c, lift))
+            return false;
+
+        bool snatch = SnatchRow(row);
+        bool downOrSnatch = CanBeLifted(bodyCold) || snatch && Snatchable(bodyCold);
+        bool fromCage = bodyCold.Medical is { Dead: true } && InOpenCage(world, bodyCold, c) is not null;
+        if (!downOrSnatch && !fromCage && !(kidnap && CanBeKidnapped(table, b))) return false;
         if (!Start(world, carrier, CharacterTask.PickUp, row ?? lift, source, body, resume, job)) return false;
-        c.Kidnapping = asleep;
+
+        c.Kidnapping = !downOrSnatch && !fromCage;
         c.Snatching = snatch;
         return true;
     }

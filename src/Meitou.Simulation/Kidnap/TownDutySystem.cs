@@ -910,13 +910,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// 273, 223 and 138's act-out (and 137's while it carries no corpse): the lift of the plan's body as a goal's task on the goal's row; false when
-    /// the body is carried or caged already, another member's lift has reached it, or the lift does not start (<see cref="CarrySystem.BeginPickUp"/>).
+    /// the body is carried, another member's lift has reached it, or the lift does not start (<see cref="CarrySystem.BeginPickUp"/>). 138's finder
+    /// gives a corpse in a cage of the member's faction, which the lift takes out (<see cref="CarrySystem.InOpenCage(World, CharacterCold, CharacterCold?)"/>).
     /// </summary>
     internal bool StartLift(World world, in DutyAsk ask, IReadOnlyList<PlanStep> plan, TownDutyKind kind)
     {
         var table = world.Characters;
         if (PlanTargetOf(plan) is not { Character: { } body } target || !table.TryResolveNext(body, out int b)) return false;
-        if (table.Cold(b) is not { CarriedBy.IsNone: true, IsImprisoned: false } || LiftStarted(table, body)) return false;
+        if (table.Cold(b) is not { CarriedBy.IsNone: true } || LiftStarted(table, body)) return false;
 
         var cold = table.Cold(ask.Slot)!;
         if (!CarrySystem.CanCarry(world, cold, TaskType.PickupIntruders)) return false;
