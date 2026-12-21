@@ -267,81 +267,83 @@ sealed class TownPlaceIndex(PopulationData data)
     }
 
     /// <summary>
-    /// The workplaces of each outpost a squad has as its town (<see cref="OutpostWorkplaces"/>), their sites noted in <paramref name="seen"/>.
+    /// Per-outpost lists gathered in a single pass over <see cref="Construction.BuildingRegistry.All"/> (<see cref="AddOutposts"/>).
+    /// </summary>
+    sealed class OutpostBuckets
+    {
+        /// <summary>
+        /// Workplaces in the outpost.
+        /// </summary>
+        public readonly List<TownBuilding> Work = [];
+
+        /// <summary>
+        /// Public interior buildings to wander in the outpost.
+        /// </summary>
+        public readonly List<TownBuilding> Wander = [];
+
+        /// <summary>
+        /// Wall gates in the outpost.
+        /// </summary>
+        public readonly List<TownBuilding> Gates = [];
+    }
+
+    /// <summary>
+    /// The workplaces (<see cref="OutpostWorkplaces"/>), wander/seat places (<see cref="Of(CampaignTown)"/>) and wall gates (<see cref="OutpostGates"/>)
+    /// of each outpost a squad has as its town, gathered in a single pass over <see cref="Construction.BuildingRegistry.All"/>, with their sites noted
+    /// in <paramref name="seen"/>.
     /// </summary>
     void AddOutposts(World world, AiSystem ai, HashSet<string> seen)
     {
+        Dictionary<int, OutpostBuckets>? buckets = null;
         foreach (var squad in world.Squads.All)
         {
             if (squad.Ai is not { Outpost: > 0 and var number } || _outposts.ContainsKey(number)) continue;
 
-            var all = new List<TownBuilding>();
-            foreach (var site in world.Buildings.All)
-            {
-                if (!site.Complete || site.Destroyed || ai.FunctionOf(site.Record) is not (>= 0 and var fn)) continue;
-                if ((WorkFunctions >> fn & 1) == 0 || !NeedsWork(world, site, fn)) continue;
-                if (Construction.TownLookup.PlayerTownOf(world, site)?.Number != number) continue;
+            buckets ??= [];
+            buckets.TryAdd(number, new OutpostBuckets());
+        }
 
-                all.Add(StandIn(site, fn));
+        if (buckets is null) return;
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (!site.Complete || site.Destroyed) continue;
+            if (Construction.TownLookup.PlayerTownOf(world, site) is not { } town || !buckets.TryGetValue(town.Number, out var bucket)) continue;
+
+            int fn = ai.FunctionOf(site.Record);
+            if (fn >= 0 && (WorkFunctions >> fn & 1) != 0 && NeedsWork(world, site, fn))
+            {
+                bucket.Work.Add(StandIn(site, fn));
                 seen.Add(site.Id);
             }
 
+            if (site.Owner != town.Owner) continue;
+
+            var record = data.Db.Find(site.Record);
+            if (site.Public && site.Parent is null && !world.Fixtures.AllDoorsLocked(site.Id)
+                && record is not null && record.GetReferences("interior").Count > 0 && !IsWallOrGate(record))
+            {
+                bucket.Wander.Add(StandIn(site, fn));
+                seen.Add(site.Id);
+            }
+
+            if (record?.GetBool("is wall gate") == true)
+            {
+                bucket.Gates.Add(StandIn(site, fn));
+                seen.Add(site.Id);
+            }
+        }
+
+        foreach (var (number, bucket) in buckets)
+        {
+            var all = bucket.Work;
             _outposts[number] = (all, [.. all.Where(b => AiSystem.RealWork(world, b))]);
-            AddOutpostPlaces(world, ai, number, seen);
-            AddOutpostGates(world, ai, number, seen);
+
+            var byZone = bucket.Wander.GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
+            var (seats, owners) = _outpostSeats.Of(world, number, seen);
+            _outpostPlaces[number] = None with { Wander = byZone, Seats = seats, SeatOwners = owners };
+            _outpostGates[number] = bucket.Gates;
         }
-    }
-
-    /// <summary>
-    /// The places of outpost <paramref name="number"/>, their sites noted in <paramref name="seen"/>: where its squads sit (its seat pieces,
-    /// <see cref="OutpostSeats"/>) and where they wander (37 Wandering town, <see cref="WanderIn"/>): its complete, standing, public buildings
-    /// of the outpost's owner (<see cref="InOutpost"/>) whose doors are not all locked (the AI-run squad keeps to the player's locks,
-    /// <see cref="SquadAutonomy.KeepsPlayerLocks"/>), that stand on their own (no furniture or machine placed in another) and have an interior,
-    /// no wall or gate, by zone in the
-    /// order of the player's buildings, each a stand-in known by its site id (<see cref="TownBuilding.RuntimeKey"/>). <b>Engine choice</b> (Meitou
-    /// only: the original plans no goals for the player's squads): a placed town's wanderer goes to a general node of a public building, and a
-    /// player-built building has no nodes, so the building itself is the target (<see cref="AiSystem"/>'s <c>TargetFor</c>), as an outpost's
-    /// shop is.
-    /// </summary>
-    void AddOutpostPlaces(World world, AiSystem ai, int number, HashSet<string> seen)
-    {
-        var wander = new List<TownBuilding>();
-        foreach (var site in world.Buildings.All)
-        {
-            bool standing = site.Complete && !site.Destroyed && site.Public && site.Parent is null;
-            if (!standing || !InOutpost(world, site, number)) continue;
-            if (world.Fixtures.AllDoorsLocked(site.Id) || data.Db.Find(site.Record) is not { } record) continue;
-            if (record.GetReferences("interior").Count == 0 || IsWallOrGate(record)) continue;
-
-            wander.Add(StandIn(site, ai.FunctionOf(site.Record)));
-            seen.Add(site.Id);
-        }
-
-        var byZone = wander.GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-        var (seats, owners) = _outpostSeats.Of(world, number, seen);
-        _outpostPlaces[number] = None with { Wander = byZone, Seats = seats, SeatOwners = owners };
-    }
-
-    /// <summary>
-    /// The wall gates of outpost <paramref name="number"/> (<see cref="OutpostGates"/>), their sites noted in <paramref name="seen"/>: its
-    /// complete, standing buildings of the outpost's owner (<see cref="InOutpost"/>) with <c>is wall gate</c> (the flag a placed town's gate is
-    /// known by, <see cref="TownBuilding.IsGate"/>), in the order of the player's buildings, each a stand-in known by its site id, whose doors the
-    /// player's door fixtures name (<see cref="Locks.FixtureRegistry.RegisterPlayerBuilding"/>). Their guards stand on the outpost's side
-    /// (<see cref="GatePost.Inside"/>).
-    /// </summary>
-    void AddOutpostGates(World world, AiSystem ai, int number, HashSet<string> seen)
-    {
-        var gates = new List<TownBuilding>();
-        foreach (var site in world.Buildings.All)
-        {
-            if (!site.Complete || site.Destroyed || !InOutpost(world, site, number)) continue;
-            if (data.Db.Find(site.Record)?.GetBool("is wall gate") != true) continue;
-
-            gates.Add(StandIn(site, ai.FunctionOf(site.Record)));
-            seen.Add(site.Id);
-        }
-
-        _outpostGates[number] = gates;
     }
 
     /// <summary>

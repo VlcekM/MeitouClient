@@ -177,6 +177,12 @@ public sealed class ReplicationParts
     static Dictionary<int, bool>? s_friendlyOwners;
 
     /// <summary>
+    /// Reusable tutorial scratch lists per worker thread for <see cref="FinishFaction"/> so faction captures do not allocate per faction.
+    /// </summary>
+    [ThreadStatic]
+    static World.TutorialScratch? s_tutorialScratch;
+
+    /// <summary>
     /// The faction parts made so far, by <see cref="PlayerFaction.Index"/>.
     /// </summary>
     readonly Dictionary<int, FactionPart> _factions = [];
@@ -336,7 +342,7 @@ public sealed class ReplicationParts
     /// </summary>
     void FinishFaction(PendingFaction pending, ProductionSystem? production)
     {
-        var scan = _world.ScanFaction(pending.Faction, pending.Census, new World.TutorialScratch());
+        var scan = _world.ScanFaction(pending.Faction, pending.Census, s_tutorialScratch ??= new World.TutorialScratch());
         pending.Views = World.WithScan(pending.Views, in scan);
         pending.Characters = SingledOutByFaction(pending.Faction);
         pending.Machines = FriendlyMachines(pending.Faction, production);

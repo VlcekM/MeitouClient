@@ -81,7 +81,20 @@ internal sealed class BoardRequests
     /// <summary>
     /// Drops the requests whose life ran out (serial, each tick; the blackboard update <c>FUN_14026a320</c>).
     /// </summary>
-    public void Lapse(long tick) => _entries.RemoveAll(e => e.Until <= tick);
+    public void Lapse(long tick)
+    {
+        int kept = 0;
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            var e = _entries[i];
+            if (e.Until <= tick) continue;
+
+            if (kept != i) _entries[kept] = e;
+            kept++;
+        }
+
+        if (kept < _entries.Count) _entries.RemoveRange(kept, _entries.Count - kept);
+    }
 
     /// <summary>
     /// The goals the requests of <paramref name="tier"/> ask of <paramref name="who"/> (subject none or itself), in filing order, added to

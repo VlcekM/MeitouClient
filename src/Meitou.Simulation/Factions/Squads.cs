@@ -507,11 +507,40 @@ public sealed class SquadRegistry
     {
         foreach (var squad in _squads.Values)
         {
-            squad.Members.RemoveAll(m => !table.TryResolveKept(m, out _));
+            PruneRemoved(squad.Members, table);
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
-                || squad.Faction != playerFaction && IsDead(table, slot) && squad.Members.Exists(m => !IsDead(table, m.Slot)))
+                || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))
                 squad.Leader = Successor(squad.Members, table);
         }
+    }
+
+    /// <summary>
+    /// Compacts <paramref name="members"/> in place, dropping any character no longer kept in <paramref name="table"/> without allocating a closure.
+    /// </summary>
+    static void PruneRemoved(List<CharacterId> members, CharacterTable table)
+    {
+        int kept = 0;
+        for (int i = 0; i < members.Count; i++)
+        {
+            var id = members[i];
+            if (!table.TryResolveKept(id, out _)) continue;
+
+            if (kept != i) members[kept] = id;
+            kept++;
+        }
+
+        if (kept < members.Count) members.RemoveRange(kept, members.Count - kept);
+    }
+
+    /// <summary>
+    /// Whether any member in <paramref name="members"/> is not marked dead in <paramref name="table"/>.
+    /// </summary>
+    static bool HasLivingMember(List<CharacterId> members, CharacterTable table)
+    {
+        for (int i = 0; i < members.Count; i++)
+            if (!IsDead(table, members[i].Slot)) return true;
+
+        return false;
     }
 
     /// <summary>
