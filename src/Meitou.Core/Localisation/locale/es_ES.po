@@ -2106,8 +2106,8 @@ msgstr "Estilo del menú principal"
 msgid "Main menu scene"
 msgstr "Escena del menú principal"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "La escena del mundo tras el menú principal de Meitou: la escena predeterminada, o donde estaba tu escuadrón en la partida que carga Continuar (la escena de la pantalla de título más cercana, si no una de su región, si no la predeterminada). Se aplica en el próximo inicio."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "Muestra el Orgullo de Okran o la regi?n donde jugaste por ?ltima vez en solitario o en multijugador. Esto no cambia la partida que se carga al continuar."
 
 msgid "Where you left off"
 msgstr "Donde lo dejaste"

@@ -6,9 +6,7 @@ using Meitou.Game.Rendering.Frame;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// The Meitou main menu's scene from the save Continue loads ("Main menu scene: Where you left off", on by default): the title view is the
-/// nearest of <see cref="Spots"/> to where the player's squad stood in that save, else one of its region, else Okran's Pride
-/// (<see cref="TitleComposition.OkransPride"/>). The save's <c>quick.save</c> alone is read, before the world loads round the view.
+/// The Meitou main menu's "Where you left off" scene. Prefer the last played region, falling back to Continue's quick.save on first use.
 /// </summary>
 static class TitleSpots
 {
@@ -145,13 +143,26 @@ static class TitleSpots
     #region Choosing the view
 
     /// <summary>
-    /// When booting to the Meitou main menu with "Where you left off" and the command line names no place: the title view from the save
-    /// Continue loads, and the world placed round it. A save that does not read, or no view that fits, keeps Okran's Pride.
+    /// The scene for a remembered region. Okran's Pride has its own staging and also covers regions with no view.
     /// </summary>
-    internal static void UseLastSave(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
+    internal static string RegionCode(string region) =>
+        Spots.FirstOrDefault(s => string.Equals(s.Region, region, StringComparison.OrdinalIgnoreCase))?.Code ?? TitleComposition.OkransPride;
+
+    /// <summary>
+    /// Place the world around the last played view unless the command line already names a place.
+    /// </summary>
+    internal static void UseLastPlace(GameOptions game, WorldOptions world, Content.GameInstall install, UserConfig config)
     {
         if (!game.BootsToTitle || !config.MeitouMainMenu || !config.MainMenuSceneFromSave) return;
         if ((world.X, world.Z) != TitleComposition.Focus || world.Town is not null || world.Zone is not null) return;
+        if (config.LastTitleRegion is { } region)
+        {
+            TitleComposition.Spot = RegionCode(region);
+            Console.WriteLine($"title     main menu scene: {region} {TitleComposition.Spot} (last played)");
+            (world.X, world.Z) = TitleComposition.Focus;
+            return;
+        }
+
         if (config.ContinueFolder(install) is not { Length: > 0 } folder) return;
 
         try
@@ -189,18 +200,47 @@ static class TitleSpots
     {
         string player = game.PlayerFaction?.Id ?? "";
         var squads = game.Platoons
-            .Where(p => player.Length > 0 && p.FactionId == player && IsLiveAndPlaced(p))
-            .ToList();
+            .Where(p => player.Length > 0 && p.FactionId == player && !p.IsDead && p.CharCount > 0)
+            .OrderBy(p => p.Record.Ints.GetValueOrDefault("squad index", int.MaxValue))
+            .Select(p => p.Position);
         Vector3? camera = game.Camera.Record.Vector3S.TryGetValue("pos", out var pos) && Finite(pos) && pos != Vector3.Zero ? pos : null;
-        if (squads.Count == 0) return camera;
 
-        if (camera is { } c)
+        return ClosestPlace(squads, camera) ?? camera;
+    }
+
+    /// <summary>
+    /// The viewer's living characters only, including on a server where other clans also have player characters.
+    /// </summary>
+    internal static Vector3? LastPlace(PlayerInterface player)
+    {
+        var places = player.Session.CurrentSnapshot.Characters
+            .Where(c => player.IsViewers(c) && c.Body is not { Dead: true })
+            .Select(c => c.Position);
+
+        return ClosestPlace(places, player.Session.Camera.Current.Target);
+    }
+
+    /// <summary>
+    /// The place nearest the camera within viewing reach, otherwise the first valid place in the supplied order.
+    /// </summary>
+    static Vector3? ClosestPlace(IEnumerable<Vector3> places, Vector3? camera)
+    {
+        Vector3? first = null, nearest = null;
+        float reach = LookedAtReach;
+        foreach (var place in places)
         {
-            var near = squads.MinBy(p => Flat(p.Position, c))!;
-            if (Flat(near.Position, c) <= LookedAtReach) return near.Position;
+            if (!Finite(place) || place == Vector3.Zero) continue;
+            first ??= place;
+            if (camera is not { } target) continue;
+
+            float distance = Flat(place, target);
+            if (distance > reach || nearest.HasValue && distance == reach) continue;
+
+            nearest = place;
+            reach = distance;
         }
 
-        return squads.OrderBy(p => p.Record.Ints.GetValueOrDefault("squad index", int.MaxValue)).First().Position;
+        return nearest ?? first;
     }
 
     /// <summary>
@@ -223,11 +263,6 @@ static class TitleSpots
 
         return near ?? regional;
     }
-
-    /// <summary>
-    /// Whether a squad of the save is alive, has members and stands somewhere real (finite, off the origin).
-    /// </summary>
-    static bool IsLiveAndPlaced(SavePlatoon p) => !p.IsDead && p.CharCount > 0 && Finite(p.Position) && p.Position != Vector3.Zero;
 
     /// <summary>
     /// The ground distance (x, z) between two points.

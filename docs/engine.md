@@ -177,9 +177,11 @@ first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride a
 Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
 the usual screen point, with the patrons behind and no outdoor ridge.
 
-Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) picks
-the nearest spot within 10000 units of the squad in Continue's `quick.save`, else the spot for CAMERA `area`, else Okran's
-Pride. Of the player's live platoons it uses the one within 30000 units nearest the camera pivot, else the first.
+Settings > Interface > Main menu scene > Where you left off (on by default, `UserConfig.MainMenuSceneFromSave`) uses
+`LastTitleRegion` on return to the menu and at startup. Leaving singleplayer or multiplayer records the region of the
+viewer's nearest living character within 30000 units of the camera pivot, else the first living character. Continue is independent.
+Until a region is recorded, Continue's `quick.save` supplies the nearest live platoon within that reach or the first in squad order.
+Its nearest view within 10000 units wins, then CAMERA `area`, then Okran's Pride.
 Config layout 12 enables this once for older files, which stored the old default even when untouched. Later choices persist.
 
 Everything below is presentation only, set

@@ -2106,8 +2106,8 @@ msgstr "Hauptmenüstil"
 msgid "Main menu scene"
 msgstr "Hauptmenü-Szene"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "Die Weltszene hinter dem Meitou-Hauptmenü: die Standardansicht oder der Ort, an dem dein Trupp in dem Spielstand war, den Weiter lädt (die nächstgelegene Ansicht des Titelbildschirms, sonst eine in seiner Region, sonst die Standardansicht). Wirkt ab dem nächsten Start."
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "Zeige Okrans Stolz oder die Region, in der du zuletzt im Einzel- oder Mehrspielermodus gespielt hast. Das hat keinen Einfluss darauf, welchen Spielstand du mit Weiter l?dst."
 
 msgid "Where you left off"
 msgstr "Wo du aufgehört hast"

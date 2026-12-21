@@ -680,6 +680,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // Let the queue finish before the renderers release views, buffers and bindless entries; a quit during a
         // streaming upload otherwise freed resources the GPU was still reading and could fault on the way out.
+        host.TitleScreen.RememberPlace();
         SaveSettings();
         host.Loader.Screen?.Dispose();
         host.Loader.Screen = null;

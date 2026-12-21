@@ -23,7 +23,7 @@ sealed class TitleComposition
     internal const string OkransPride = "01D8183CC7662DD3442850C8C60D2BA740BE448EBDEE49D345";
 
     /// <summary>
-    /// The view the title shows: <see cref="OkransPride"/>, or the one "Main menu scene: Where you left off" chose at boot (<see cref="TitleSpots"/>).
+    /// The view the title shows: <see cref="OkransPride"/>, or the one "Main menu scene: Where you left off" chose (<see cref="TitleSpots"/>).
     /// </summary>
     internal static string Spot { get; set; } = OkransPride;
 

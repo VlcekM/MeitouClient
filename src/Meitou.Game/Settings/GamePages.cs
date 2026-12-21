@@ -526,8 +526,8 @@ sealed class GamePages(SettingsMenu menu)
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
         if (menu.Player.MeitouMainMenu)
         {
-            result.Add(new("Main menu scene", "The world scene behind the Meitou main menu: the default view, or where your squad was in the "
-                + "save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start.",
+            result.Add(new("Main menu scene", "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. "
+                + "This does not change what Continue loads.",
                 Choice: new(() => ["Default", "Where you left off"], () => menu.Config.MainMenuSceneFromSave ? 1 : 0,
                     i => menu.Config.MainMenuSceneFromSave = i == 1)));
         }

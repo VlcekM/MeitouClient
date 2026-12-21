@@ -4371,8 +4371,8 @@ msgstr "主菜单样式"
 msgid "Main menu scene"
 msgstr "主菜单场景"
 
-msgid "The world scene behind the Meitou main menu: the default view, or where your squad was in the save Continue loads (the nearest of the title's views, else one in its region, else the default). Takes effect at the next start."
-msgstr "Meitou 主菜单背后的世界场景：默认景色，或“继续”所载入存档中你的小队所在的位置（最近的标题画面景色，否则该地区的一处景色，否则默认）。下次启动时生效。"
+msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
+msgstr "????????????????????????????????????????????"
 
 msgid "Where you left off"
 msgstr "上次离开的地方"

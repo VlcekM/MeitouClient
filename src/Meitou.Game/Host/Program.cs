@@ -119,7 +119,7 @@ static class Program
         Loc.Use(install);   // the language of settings.cfg: texts from locale/<code>/LC_MESSAGES/main.mo (docs/formats/localisation.md)
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
-        Title.TitleSpots.UseLastSave(game, world, install, config);
+        Title.TitleSpots.UseLastPlace(game, world, install, config);
         return RunGame(install, game, rest, world, config, splash);
     }
 

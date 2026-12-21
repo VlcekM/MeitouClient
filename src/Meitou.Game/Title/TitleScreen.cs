@@ -137,6 +137,35 @@ sealed class TitleScreen(GameHost host)
     internal TitleSpots.Spot? ActiveSpot => TitleSpots.Find(TitleComposition.Spot);
 
     /// <summary>
+    /// Select the new scene before the transition reads its hour. The title staging is rebuilt after the world changes.
+    /// </summary>
+    internal void PrepareReturn()
+    {
+        RememberPlace(saveNow: true);
+
+        TitleComposition.Spot = host.Config.MainMenuSceneFromSave && host.Config.LastTitleRegion is { } region
+            ? TitleSpots.RegionCode(region)
+            : TitleComposition.OkransPride;
+    }
+
+    /// <summary>
+    /// Remember the viewer's region before the session is replaced or its settings are saved on exit.
+    /// </summary>
+    internal void RememberPlace(bool saveNow = false)
+    {
+        if (host.GameOptions.Server || host.Player.TitleOpen || host.Player.CharacterEditor.EditorOpen) return;
+        if (host.Transitions.ActiveSceneLoad is not null || !host.Player.Viewer.Exists) return;
+        if (TitleSpots.LastPlace(host.Player) is not { } at) return;
+
+        var region = host.Player.BiomeBanner.RegionAt?.Invoke(at.X, at.Z);
+        string name = region?.Name ?? TitleSpots.Choose(new(at.X, at.Z), "", TitleSpots.Spots)?.Region ?? "";
+        if (host.Config.LastTitleRegion == name) return;
+
+        host.Config.LastTitleRegion = name;
+        if (saveNow) host.Config.Save();
+    }
+
+    /// <summary>
     /// The default morning title hour: 0.75 h after sunrise.
     /// </summary>
     float DefaultMorningHour => host.Scene.Clock.Sunrise + 0.75f;

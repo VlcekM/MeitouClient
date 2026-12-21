@@ -2761,6 +2761,7 @@ sealed class GameLoop(GameHost host)
         catch (AggregateException)
         {
         }
+        host.TitleScreen.RememberPlace();
         SaveSettings();
         // Collect the last frames' GPU timestamps and print the --log-spikes run summary: the game's own one-shot runs
         // otherwise dispose the profiler before the frame ring has delivered them.

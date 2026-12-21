@@ -607,7 +607,7 @@ sealed class UserConfig
     /// </summary>
     public bool MeitouMainMenu { get; set; } = true;
     /// <summary>
-    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad was in the save Continue loads
+    /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad last played
     /// (<see cref="Title.TitleSpots"/>). Read at boot. On by default.
     /// </summary>
     public bool MainMenuSceneFromSave { get; set; } = true;
@@ -1436,6 +1436,13 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public string? ContinueSave { get; set; }
+
+    /// <summary>
+    /// The local player's last title region across singleplayer and multiplayer. Null until the first session ends.
+    /// </summary>
+    [BenchmarkNeutral]
+    public string? LastTitleRegion { get; set; }
+
     /// <summary>
     /// The code mods' settings the player changed (docs/modding.md "Settings"): mod id to setting key to the value as text; a default is not kept.
     /// </summary>

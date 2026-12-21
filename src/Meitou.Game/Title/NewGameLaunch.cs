@@ -62,6 +62,8 @@ sealed class NewGameLaunch(GameHost host)
     /// </summary>
     internal void LoadTitleWorld(Action<StandardSystemSet> installWorld, string? notice, Func<Task?> then)
     {
+        host.TitleScreen.PrepareReturn();
+
         host.Transitions.StartSceneLoad(mainMenuTransition: true, host.TitleScreen.TitleHour, SceneTransitions.Stage("build", () =>
         {
             var built = host.Saves.BuildSystems(interactive: true);
