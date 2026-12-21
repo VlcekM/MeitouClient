@@ -99,6 +99,21 @@ public sealed partial class ProductionSystem
     /// </summary>
     (PopulationData Data, Dictionary<string, (int Town, TownBuilding Building)> ByKey)? _levelBuildings;
     /// <summary>
+    /// Cached delegate for parallel <see cref="PowerStateBlock"/> execution.
+    /// </summary>
+    Action<int>? _powerStateJob;
+
+    /// <summary>
+    /// World read by <see cref="PowerStateBlock"/> during the current <see cref="PowerTick"/>.
+    /// </summary>
+    World? _powerStateWorld;
+
+    /// <summary>
+    /// Machines per parallel block in <see cref="PowerStatePass"/>.
+    /// </summary>
+    const int PowerStateBlockSize = 64;
+
+    /// <summary>
     /// The level towns' buildings and layout objects that can draw or generate power, which their frames walk (<see cref="NpcDraws"/>,
     /// <see cref="NpcOutput"/>).
     /// </summary>
@@ -331,7 +346,50 @@ public sealed partial class ProductionSystem
 
         ShareOneTown(world, dt);
         BurnGenerators(world, dt);
-        foreach (var entry in _powerPass) PowerState(world, entry);
+        PowerStatePass(world);
+    }
+
+    /// <summary>
+    /// Runs <see cref="PowerState"/> for every machine in <see cref="_powerPass"/>, in parallel when large and no item-use observers can mutate
+    /// sites and no incomplete battery needs to populate <see cref="_powerTowns"/>.
+    /// </summary>
+    void PowerStatePass(World world)
+    {
+        bool hooks = world.ItemUseObservers.Active;
+        if (hooks || _powerPass.Count < PowerStateBlockSize * 2)
+        {
+            for (int i = 0; i < _powerPass.Count; i++) PowerState(world, _powerPass[i], recheckSite: hooks);
+            return;
+        }
+
+        // Pre-populate _powerTowns serially for the rare incomplete/town-work battery so parallel PowerState only reads dictionaries.
+        for (int i = 0; i < _powerPass.Count; i++)
+        {
+            var e = _powerPass[i];
+            if (e.Machine.Data.IsBattery && e.Site is not null && (!e.Site.Complete || IsTownWork(e.Machine.Site)))
+                PowerTown(world, e.Site);
+        }
+
+        _powerStateWorld = world;
+        try
+        {
+            world.ParallelFor((_powerPass.Count + PowerStateBlockSize - 1) / PowerStateBlockSize, World.ParallelFromJobs,
+                _powerStateJob ??= PowerStateBlock);
+        }
+        finally
+        {
+            _powerStateWorld = null;
+        }
+    }
+
+    /// <summary>
+    /// Runs <see cref="PowerState"/> for one disjoint block of <see cref="_powerPass"/>.
+    /// </summary>
+    void PowerStateBlock(int job)
+    {
+        var world = _powerStateWorld!;
+        int end = Math.Min((job + 1) * PowerStateBlockSize, _powerPass.Count);
+        for (int i = job * PowerStateBlockSize; i < end; i++) PowerState(world, _powerPass[i], recheckSite: false);
     }
 
     /// <summary>
@@ -425,13 +483,13 @@ public sealed partial class ProductionSystem
     /// efficiency, power and rotation, and a battery's grid flows. Its site and research upgrade are looked up once for its own reads (nothing here
     /// changes either); the power town is the first pass's while the site resolves to the same one.
     /// </summary>
-    void PowerState(World world, PowerEntry entry)
+    void PowerState(World world, PowerEntry entry, bool recheckSite = true)
     {
         var m = entry.Machine;
-        var site = Site(world, m);
+        var site = recheckSite ? Site(world, m) : entry.Site;
         bool built = site is { Complete: true };
         bool townWork = IsTownWork(m.Site);
-        int powerTown = ReferenceEquals(site, entry.Site) ? entry.Town : PowerTownOf(world, m, site);
+        int powerTown = !recheckSite || ReferenceEquals(site, entry.Site) ? entry.Town : PowerTownOf(world, m, site);
         var upgrade = UpgradeOf(world, m, site);
         float rated = Rated(m, upgrade);
         m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;

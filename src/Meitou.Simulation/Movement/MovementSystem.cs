@@ -89,6 +89,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     readonly Dictionary<CharacterId, byte[]> _incomingOrderRoutes = [];
 
     /// <summary>
+    /// Cached per-faction formation options for one <see cref="Inputs"/> pass on a server, avoiding O(seats) scans per squad.
+    /// </summary>
+    readonly Dictionary<int, (bool Drag, bool Formations)> _factionFormations = [];
+
+    /// <summary>
     /// Takes and removes the incoming client route for <paramref name="id"/>, if one arrived with an order this tick.
     /// </summary>
     internal byte[]? TakeIncomingRoute(CharacterId id) => _incomingOrderRoutes.Remove(id, out var route) ? route : null;
@@ -115,8 +120,34 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
 
         var owned = OwnedSlaves(world);
+        var factionOptions = GatherFormationOptions(world);
         foreach (var squad in world.Squads.All)
-            RefreshFormation(world, squad, owned?.GetValueOrDefault(squad.Id));
+            RefreshFormation(world, squad, owned?.GetValueOrDefault(squad.Id), factionOptions);
+    }
+
+    /// <summary>
+    /// Precomputes per-faction <see cref="World.FormationDragFor"/> and <see cref="World.SquadFormationsFor"/> in one pass over seats on a server
+    /// (null in singleplayer where host switches apply directly).
+    /// </summary>
+    Dictionary<int, (bool Drag, bool Formations)>? GatherFormationOptions(World world)
+    {
+        if (world.Settings.Server is null) return null;
+
+        _factionFormations.Clear();
+        bool hostDrag = world.FormationDrag;
+        bool hostFormations = world.SquadFormations;
+        foreach (var seat in world.Players.Seats)
+        {
+            bool drag = seat.Id == 0 ? hostDrag : !seat.Away && seat.FormationDrag;
+            bool formations = seat.Id == 0 ? hostFormations : !seat.Away && seat.SquadFormations;
+            if (!drag && !formations) continue;
+
+            int faction = seat.Faction.Index;
+            _factionFormations.TryGetValue(faction, out var cur);
+            _factionFormations[faction] = (cur.Drag || drag, cur.Formations || formations);
+        }
+
+        return _factionFormations;
     }
 
     /// <summary>
@@ -715,16 +746,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// leader, or the squad mate the leader follows (the original's task-31 head). The slaves are its slave members and <paramref name="owned"/>, the
     /// slaves of other squads that obey it. The draws are keyed by the squad and the key, so a rebuild of the same squad gives the same slots.
     /// </summary>
-    static void RefreshFormation(World world, Squad squad, List<CharacterId>? owned)
+    static void RefreshFormation(World world, Squad squad, List<CharacterId>? owned,
+        Dictionary<int, (bool Drag, bool Formations)>? factionOptions)
     {
         var table = world.Characters;
-        squad.ForceSpeed = world.ForcedSpeeds is { } forced && forced.TryGetValue(squad.TemplateId, out byte force) ? force : Squad.NoForceSpeed;
+        squad.ForceSpeed = world.ForcedSpeeds is { Count: > 0 } forced && forced.TryGetValue(squad.TemplateId, out byte force)
+            ? force : Squad.NoForceSpeed;
         var head = FormationHead(table, squad);
         int type = SquadAiKeys.FormationOf(world, squad.Faction, null);
         ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
-        var follow = ShapeFollow(world, squad);
+        var follow = ShapeFollow(world, squad, factionOptions);
         if (follow is { } shaped) key = Rng.Mix(key ^ ShapeKey(table, squad, shaped));
         if (key == squad.FormationKey) return;
 
@@ -768,11 +801,28 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// Formation drag on, a squad a drag spaced follows at that gap, and with Advanced squad formations also one whose shape is not a line or
     /// whose leader walks ahead.
     /// </summary>
-    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
+    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad,
+        Dictionary<int, (bool Drag, bool Formations)>? factionOptions)
     {
-        if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction) || !world.FormationDragFor(squad.Faction)) return null;
+        if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction)) return null;
 
-        bool advanced = world.SquadFormationsFor(squad.Faction);
+        bool drag;
+        bool advanced;
+        if (factionOptions is not null)
+        {
+            if (!factionOptions.TryGetValue(squad.Faction, out var opts) || !opts.Drag) return null;
+
+            drag = opts.Drag;
+            advanced = opts.Formations;
+        }
+        else
+        {
+            drag = world.FormationDrag;
+            if (!drag) return null;
+
+            advanced = world.SquadFormations;
+        }
+
         bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
         if (!own && squad.FormationGap < 0) return null;
 
@@ -3117,13 +3167,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         float dt = s.Dt;
         if (s.FollowStepLimit > 0 && s.Speed * dt > s.FollowStepLimit) dt = s.FollowStepLimit / s.Speed;
 
+        // A sitter is not moved at all; skip the grid query when seated since push is discarded completely.
+        bool seated = Seated(n, cold);
+
         // Separation from the neighbours of the last tick, visited in the grid's fixed order.
         // Those within its radius + 40, as the original's avoidance list (FUN_14085a070): a smaller body finds a larger one round it and gives way.
         var push = new SeparationState { Table = world.Characters, Self = i, Own = Footprint(cold), Dt = dt };
-        world.Grid.Query(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
+        if (!seated) world.Grid.Query(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
 
-        // A sitter is not moved at all; one closing on its spot is not held off by the separation of a fighter.
-        bool seated = Seated(n, cold);
+        // One closing on its spot is not held off by the separation of a fighter.
         bool fights = s.Steering || cold.InCombat;
         if (s.Closing || seated || !fights) push.Sum = Vector2.Zero;
 

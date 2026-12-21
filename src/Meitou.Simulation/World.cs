@@ -1935,13 +1935,22 @@ public sealed partial class World : IDisposable
         Grid.Build(table);
         SeatEyes.Gather(this);
 
-        // The tier tally and the partitions must see the same loaded zones.
-        MarkDormant();
-        RefreshCadence();
-        prof?.Lap(TickProfile.Grid);
-        Sight.Update(this);
-        prof?.Lap(TickProfile.Sight);
-        MakePartitions();
+        // The tier tally and the partitions must see the same loaded zones. Keep workers warm across these back-to-back parallel passes.
+        _pool.BeginBurst();
+        try
+        {
+            MarkDormant();
+            RefreshCadence();
+            prof?.Lap(TickProfile.Grid);
+            Sight.Update(this);
+            prof?.Lap(TickProfile.Sight);
+            MakePartitions();
+        }
+        finally
+        {
+            _pool.EndBurst();
+        }
+
         prof?.Lap(TickProfile.Schedule);
 
         for (int k = 0; k < _systems.Count; k++)
@@ -2108,6 +2117,8 @@ public sealed partial class World : IDisposable
     {
         var table = Characters;
         var loaded = LoadedZones;
+        var loadedHash = loaded as HashSet<Data.World.ZoneCoordinate>;
+        var loadedSet = loadedHash is null ? loaded as IReadOnlySet<Data.World.ZoneCoordinate> : null;
         ReadOnlySpan<byte> alive = table.PreviousAlive, dormant = table.PreviousDormant;
         ReadOnlySpan<float> x = table.PreviousX, z = table.PreviousZ;
 
@@ -2125,7 +2136,9 @@ public sealed partial class World : IDisposable
             var zone = Data.World.WorldLayout.ZoneOf(x[i], z[i]);
             if (!zone.IsInsideGrid) continue;
 
-            bool active = loaded.Contains(zone);
+            bool active = loadedHash is not null ? loadedHash.Contains(zone)
+                : loadedSet is not null ? loadedSet.Contains(zone)
+                : loaded.Contains(zone);
             if (dormant[i] != 0 == active) table.SetDormant(i, !active);
         }
     }

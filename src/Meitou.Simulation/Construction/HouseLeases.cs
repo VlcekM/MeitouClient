@@ -55,6 +55,11 @@ public sealed class HouseLeases
     readonly Dictionary<string, Lease> _leases = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Scratch buffer reused by <see cref="Step(World, PopulationData)"/> so iterating while mutating allocates nothing.
+    /// </summary>
+    readonly List<KeyValuePair<string, Lease>> _stepScratch = [];
+
+    /// <summary>
     /// One lease: the house's name, the landlord and the tenant (index and id), the rent per day, the game hour the next rent is due, whether the
     /// tenant was told it is overdue, the game hour the landlord's notice runs out (below 0: none), and whether the house is a site (a level town
     /// house is not, and may be unknown while its town is not loaded).
@@ -147,7 +152,15 @@ public sealed class HouseLeases
     {
         if (_leases.Count == 0) return;
 
-        foreach (var (building, lease) in _leases.ToList()) Step(world, data, building, lease);
+        _stepScratch.Clear();
+        _stepScratch.AddRange(_leases);
+        for (int i = 0; i < _stepScratch.Count; i++)
+        {
+            var entry = _stepScratch[i];
+            Step(world, data, entry.Key, entry.Value);
+        }
+
+        _stepScratch.Clear();
     }
 
     /// <summary>

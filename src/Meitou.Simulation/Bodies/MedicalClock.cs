@@ -41,6 +41,13 @@ public static class MedicalClock
         CameraSees(world, at, cold.Race is { Gigantic: true }) == true || Immune(world, slot, cold);
 
     /// <summary>
+    /// <see cref="InView(World, int, CharacterCold, Vector3)"/> using pre-resolved combat system and active campaign-leader slots so parallel
+    /// classification avoids per-character squad and platoon lookups.
+    /// </summary>
+    internal static bool InView(World world, int slot, CharacterCold cold, Vector3 at, CombatSystem? combat, HashSet<int> campaignLeaders) =>
+        CameraSees(world, at, cold.Race is { Gigantic: true }) == true || Immune(world, slot, cold, combat, campaignLeaders);
+
+    /// <summary>
     /// The camera part of the view test: on screen by <see cref="OnScreen"/> against the host's camera (<see cref="World.View"/>), else within
     /// <see cref="MedicalTimeBudget.NpcRange"/> of <see cref="World.ViewPosition"/>; null in a world told neither. The one copy of it: the in-view
     /// flag adds the immunity (<see cref="InView"/>); the arrival banter's "on screen" test (#430) takes it alone, as its candidates are all
@@ -66,8 +73,16 @@ public static class MedicalClock
     /// </summary>
     internal static bool Immune(World world, int slot, CharacterCold cold) =>
         world.Players.Includes(cold)
-        || EngagedWithPlayer(world, slot, cold)
+        || EngagedWithPlayer(world, world.SystemOf<CombatSystem>(), slot, cold)
         || MissionFormation.LeadsCampaign(world, slot) && InLoadedZone(world, slot);
+
+    /// <summary>
+    /// <see cref="Immune(World, int, CharacterCold)"/> using pre-resolved combat system and active campaign-leader slots.
+    /// </summary>
+    static bool Immune(World world, int slot, CharacterCold cold, CombatSystem? combat, HashSet<int> campaignLeaders) =>
+        world.Players.Includes(cold)
+        || EngagedWithPlayer(world, combat, slot, cold)
+        || campaignLeaders.Count > 0 && campaignLeaders.Contains(slot) && InLoadedZone(world, slot);
 
     /// <summary>
     /// The immunity's zone test (<c>ZoneMap::isLoadedMT</c> and the zone's bounds less its unloaded edges): its zone is active
@@ -88,9 +103,9 @@ public static class MedicalClock
     /// (<c>FUN_1405ccd90</c>) and set again by the combat AI's update (<c>FUN_14060d6a0</c>) while the fight's current target is of the player's
     /// faction; being attacked by one does not set it. Meitou reads the fight's target as of the last tick (<see cref="CombatSystem.TargetOf"/>).
     /// </summary>
-    static bool EngagedWithPlayer(World world, int slot, CharacterCold cold)
+    static bool EngagedWithPlayer(World world, CombatSystem? combat, int slot, CharacterCold cold)
     {
-        if (!cold.InCombat || world.SystemOf<CombatSystem>() is not { } combat) return false;
+        if (!cold.InCombat || combat is null) return false;
 
         var table = world.Characters;
         var (t, generation) = combat.TargetOf(slot, table.Previous[slot].Generation);

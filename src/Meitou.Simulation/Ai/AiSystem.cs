@@ -1014,6 +1014,56 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
+    /// Evaluates <see cref="WeighsGoal"/> for every type in <paramref name="types"/> (up to 32) in a single pass over the character's role and race
+    /// lists, returning a bitmask with bit <c>i</c> set when <paramref name="types"/>[i] is weighed in the current hour.
+    /// </summary>
+    internal static uint WeighsMask(World world, int slot, ReadOnlySpan<TaskType> types)
+    {
+        int hour = world.Hour;
+        if (world.Characters.Cold(slot) is { Ai: { PlayerSide: true } side } player)
+        {
+            uint mask = MarkTypes(ObeyedRoles(world, side.Squad, player), types, hour);
+            mask |= MarkTypes(PlayerSideRoles(world, side.Squad, world.Characters.IdOf(slot), player), types, hour);
+            if (side.RaceGoals.Count > 0 && world.SystemOf<AiSystem>() is { } ai)
+            {
+                uint race = MarkTypes(side.RaceGoals, types, hour);
+                for (int b = 0; race != 0 && b < types.Length; b++)
+                {
+                    uint bit = 1u << b;
+                    if ((race & bit) != 0 && ai.OnRungs(types[b])) mask |= bit;
+                }
+            }
+
+            return mask;
+        }
+
+        if (world.Characters.Cold(slot) is not { Ai: { Squad: var squad, Player: false } mind } cold || squad.Ai is not { } board)
+            return 0;
+
+        var roles = ObeyedRoles(world, squad, cold) ?? PackageRoles(world, squad, board, world.Characters.IdOf(slot), cold);
+        return MarkTypes(roles, types, hour) | MarkTypes(mind.RaceGoals, types, hour);
+    }
+
+    /// <summary>
+    /// Sets bit <c>i</c> for every <paramref name="types"/>[i] present in <paramref name="goals"/> during <paramref name="hour"/>.
+    /// </summary>
+    static uint MarkTypes(IReadOnlyList<AiGoal>? goals, ReadOnlySpan<TaskType> types, int hour)
+    {
+        if (goals is null || goals.Count == 0) return 0;
+
+        uint mask = 0;
+        for (int k = 0; k < goals.Count; k++)
+        {
+            var g = goals[k];
+            var type = g.Task.Type;
+            int index = types.IndexOf(type);
+            if (index >= 0 && (mask & (1u << index)) == 0 && g.InWindow(hour)) mask |= 1u << index;
+        }
+
+        return mask;
+    }
+
+    /// <summary>
     /// Whether <paramref name="goals"/> hold <paramref name="type"/> in <paramref name="hour"/>'s window.
     /// </summary>
     static bool Lists(IReadOnlyList<AiGoal>? goals, TaskType type, int hour)

@@ -1284,17 +1284,19 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         }
 
         var circle = town.IsNone ? null : AiSystem.TownCircle(data, world, town);
-        foreach (var f in world.Fixtures.Containers)
+        var state = new FoodContainerScan(this, world, town, at, here, looter, owner, animal, race, asker, circle, best, bestD, bestRank,
+            best is not null ? -1 : int.MaxValue);
+        if (circle is { } area)
+            world.Fixtures.ForEachContainerInRange(area.Centre.X, area.Centre.Y, area.Radius, ref state, VisitFoodContainer);
+        else if (town.IsNone)
+            world.Fixtures.ForEachContainerNearZone(at.X, at.Z, ref state, VisitFoodContainer);
+        else
         {
-            if (looter >= 0 && f.Owner == looter || owner >= 0 && f.Owner != owner) continue;
-            if (circle is { } area && Vector2.DistanceSquared(area.Centre, Flat(f.Position)) > area.Radius * area.Radius) continue;
-            if (f.Lock is { EffectivelyLocked: true } || !HasFood(f.Contents!, animal, race)) continue;
-            if (!InScope(world, town, at, f.Position)) continue;
-
-            Consider(f.Id, f.Position);
+            var containers = world.Fixtures.Containers;
+            for (int i = 0; i < containers.Count; i++) VisitFoodContainer(containers[i], i, ref state);
         }
 
-        return best;
+        return state.Best;
 
         void Consider(string id, Vector3 position)
         {
@@ -1305,6 +1307,112 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             if (Outranks(FoodRank(world, asker, id, d, bestD, bestRank), d, bestD, bestRank) is { } rank)
                 (best, bestD, bestRank) = ((id, spot), d, rank);
         }
+    }
+
+    /// <summary>
+    /// State for scanning spatially indexed containers in <see cref="Store"/> without closure allocations.
+    /// </summary>
+    struct FoodContainerScan(TownDutySystem self, World world, CampaignTown town, Vector3 at, Vector2 here, int looter, int owner, bool animal,
+        RaceData? race, CharacterCold? asker, (Vector2 Centre, float Radius)? circle, (string, Vector2)? best, float bestD,
+        StoragePriority bestRank, int bestOrder)
+    {
+        /// <summary>
+        /// Owning duty system.
+        /// </summary>
+        public readonly TownDutySystem Self = self;
+
+        /// <summary>
+        /// Simulation world.
+        /// </summary>
+        public readonly World World = world;
+
+        /// <summary>
+        /// Target town filter.
+        /// </summary>
+        public readonly CampaignTown Town = town;
+
+        /// <summary>
+        /// Searcher world position.
+        /// </summary>
+        public readonly Vector3 At = at;
+
+        /// <summary>
+        /// Searcher 2D position.
+        /// </summary>
+        public readonly Vector2 Here = here;
+
+        /// <summary>
+        /// Looter faction excluded from own containers (-1: none).
+        /// </summary>
+        public readonly int Looter = looter;
+
+        /// <summary>
+        /// Required container owner (-1: any).
+        /// </summary>
+        public readonly int Owner = owner;
+
+        /// <summary>
+        /// Whether searcher is an animal.
+        /// </summary>
+        public readonly bool Animal = animal;
+
+        /// <summary>
+        /// Searcher race for special food.
+        /// </summary>
+        public readonly RaceData? Race = race;
+
+        /// <summary>
+        /// Asking character for storage filters and unreachable checks.
+        /// </summary>
+        public readonly CharacterCold? Asker = asker;
+
+        /// <summary>
+        /// Town bounding circle when searching a specific town.
+        /// </summary>
+        public readonly (Vector2 Centre, float Radius)? Circle = circle;
+
+        /// <summary>
+        /// Best store found so far.
+        /// </summary>
+        public (string, Vector2)? Best = best;
+
+        /// <summary>
+        /// Best squared 2D distance found so far.
+        /// </summary>
+        public float BestD = bestD;
+
+        /// <summary>
+        /// Best storage priority rank found so far.
+        /// </summary>
+        public StoragePriority BestRank = bestRank;
+
+        /// <summary>
+        /// Registration order of <see cref="Best"/> (-1 for machines, container index otherwise) for exact tie-breaking.
+        /// </summary>
+        public int BestOrder = bestOrder;
+    }
+
+    /// <summary>
+    /// Evaluates one spatially indexed container for <see cref="Store"/>, preserving exact registration-order tie-breaking.
+    /// </summary>
+    static void VisitFoodContainer(Fixture f, int order, ref FoodContainerScan s)
+    {
+        if (s.Looter >= 0 && f.Owner == s.Looter || s.Owner >= 0 && f.Owner != s.Owner) return;
+        if (s.Circle is { } area && Vector2.DistanceSquared(area.Centre, Flat(f.Position)) > area.Radius * area.Radius) return;
+        if (f.Lock is { EffectivelyLocked: true } || !HasFood(f.Contents!, s.Animal, s.Race)) return;
+        if (!s.Self.InScope(s.World, s.Town, s.At, f.Position)) return;
+        if (s.Asker?.IsUnreachable(f.Id, s.World.Tick) == true) return;
+
+        var spot = Flat(f.Position);
+        float d = Vector2.DistanceSquared(s.Here, spot);
+        bool beatsDist = d < s.BestD || d == s.BestD && order < s.BestOrder;
+        if (!beatsDist && !s.World.StorageMayOutrank(s.BestRank)) return;
+
+        var rank = s.Asker is null ? StoragePriority.Normal : s.World.StorageRank(s.Asker, f.Id, StorageUse.Take, null);
+        if (rank == StoragePriority.Forbidden) return;
+
+        if (rank > s.BestRank || rank == s.BestRank && beatsDist)
+            (s.Best, s.BestD, s.BestRank, s.BestOrder) = ((f.Id, spot), d, rank, order);
     }
 
     /// <summary>
@@ -1510,18 +1618,120 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             }
         }
 
-        foreach (var f in world.Fixtures.Containers)
-        {
-            if (!Usable(f.Owner)) continue;
-            float d = Vector3.DistanceSquared(at, f.Position);
-            if (d > Production.ProductionSystem.JobRangeSq || d >= bestD && !world.StorageMayOutrank(bestRank)) continue;
-            if (AiSystem.TownAt(data, world, f.Position) != search || !carried.Any(i => loot ? TakesLoot(f, i) : Takes(f, i))) continue;
+        var scan = new StashContainerScan(this, world, cold, at, search, carried, listed, townOwner, loot, record, best, bestD, bestRank,
+            best is not null ? -1 : int.MaxValue);
+        world.Fixtures.ForEachContainerInRange(at.X, at.Z, MathF.Sqrt(Production.ProductionSystem.JobRangeSq), ref scan, VisitStashContainer);
+        return scan.Best;
+    }
 
-            var rank = world.StorageRank(cold, f.Id, StorageUse.Put, record);
-            if (Outranks(rank, d, bestD, bestRank) is { } better) (best, bestD, bestRank) = ((f.Id, Flat(f.Position)), d, better);
+    /// <summary>
+    /// State for scanning spatially indexed containers in <see cref="StoreFor"/> without closure allocations.
+    /// </summary>
+    struct StashContainerScan(TownDutySystem self, World world, CharacterCold cold, Vector3 at, CampaignTown search, List<ItemInstance> carried,
+        bool listed, int townOwner, bool loot, string? record, (string, Vector2)? best, float bestD, StoragePriority bestRank, int bestOrder)
+    {
+        /// <summary>
+        /// Owning duty system.
+        /// </summary>
+        public readonly TownDutySystem Self = self;
+
+        /// <summary>
+        /// Simulation world.
+        /// </summary>
+        public readonly World World = world;
+
+        /// <summary>
+        /// Storing character.
+        /// </summary>
+        public readonly CharacterCold Cold = cold;
+
+        /// <summary>
+        /// Storing character world position.
+        /// </summary>
+        public readonly Vector3 At = at;
+
+        /// <summary>
+        /// Town being searched.
+        /// </summary>
+        public readonly CampaignTown Search = search;
+
+        /// <summary>
+        /// Items to store.
+        /// </summary>
+        public readonly List<ItemInstance> Carried = carried;
+
+        /// <summary>
+        /// Whether any owner is usable (home town lookup).
+        /// </summary>
+        public readonly bool Listed = listed;
+
+        /// <summary>
+        /// Town owner faction index.
+        /// </summary>
+        public readonly int TownOwner = townOwner;
+
+        /// <summary>
+        /// Whether using 184 loot acceptance rules.
+        /// </summary>
+        public readonly bool Loot = loot;
+
+        /// <summary>
+        /// Single item record for storage hooks, if any.
+        /// </summary>
+        public readonly string? Record = record;
+
+        /// <summary>
+        /// Best store found so far.
+        /// </summary>
+        public (string, Vector2)? Best = best;
+
+        /// <summary>
+        /// Best squared 3D distance found so far.
+        /// </summary>
+        public float BestD = bestD;
+
+        /// <summary>
+        /// Best storage priority rank found so far.
+        /// </summary>
+        public StoragePriority BestRank = bestRank;
+
+        /// <summary>
+        /// Registration order of <see cref="Best"/> (-1 for machines, container index otherwise) for exact tie-breaking.
+        /// </summary>
+        public int BestOrder = bestOrder;
+    }
+
+    /// <summary>
+    /// Evaluates one spatially indexed container for <see cref="StoreFor"/>, preserving exact registration-order tie-breaking.
+    /// </summary>
+    static void VisitStashContainer(Fixture f, int order, ref StashContainerScan s)
+    {
+        if (!s.Listed && f.Owner != s.Cold.Faction && s.TownOwner >= 0 && f.Owner != s.TownOwner) return;
+
+        float d = Vector3.DistanceSquared(s.At, f.Position);
+        if (d > Production.ProductionSystem.JobRangeSq) return;
+
+        bool beatsDist = d < s.BestD || d == s.BestD && order < s.BestOrder;
+        if (!beatsDist && !s.World.StorageMayOutrank(s.BestRank)) return;
+        if (AiSystem.TownAt(s.Self.PopulationData, s.World, f.Position) != s.Search) return;
+
+        bool accepts = false;
+        for (int i = 0; i < s.Carried.Count; i++)
+        {
+            if (s.Loot ? s.Self.TakesLoot(f, s.Carried[i]) : s.Self.Takes(f, s.Carried[i]))
+            {
+                accepts = true;
+                break;
+            }
         }
 
-        return best;
+        if (!accepts) return;
+
+        var rank = s.World.StorageRank(s.Cold, f.Id, StorageUse.Put, s.Record);
+        if (rank == StoragePriority.Forbidden) return;
+
+        if (rank > s.BestRank || rank == s.BestRank && beatsDist)
+            (s.Best, s.BestD, s.BestRank, s.BestOrder) = ((f.Id, Flat(f.Position)), d, rank, order);
     }
 
     /// <summary>

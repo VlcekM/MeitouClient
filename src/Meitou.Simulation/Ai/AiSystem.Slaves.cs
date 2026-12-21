@@ -34,12 +34,20 @@ public sealed partial class AiSystem
         WorkAllowed(world, self.Slot, town) && (HoldsWork(world, mind, town, type) || PickWork(world, self, town, mind.WorkEpoch, type) is not null);
 
     /// <summary>
-    /// Stamps member <paramref name="k"/>'s work town (<see cref="WorkTownAt"/>) when it has a player-faction mind. Serial.
+    /// Stamps member <paramref name="k"/>'s work town (<see cref="WorkTownAt"/>) when it has a player-faction mind that may evaluate AI worker goals
+    /// (obeying slave, autonomous squad, fallback package, or active work post). Serial.
     /// </summary>
     void StampWorkTown(World world, Squad squad, int k)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(squad.Members[k], out int s) || table.Cold(s) is not { Ai: { PlayerSide: true } mind } cold) return;
+
+        if (cold.SlaveState != 1 && !squad.Autonomous && squad.FallbackAi is null
+            && mind.WorkPost is null && mind.Behaviour != AiBehaviour.Work)
+        {
+            mind.WorkTown = CampaignTown.None;
+            return;
+        }
 
         mind.WorkTown = WorkTownAt(world, s, cold);
     }
