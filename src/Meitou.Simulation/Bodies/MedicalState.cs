@@ -504,6 +504,7 @@ public sealed partial class MedicalState
         _parts = next;
         _changes = PartChanges.Track(next);
         CarryLimbs(previous, this);
+        _pristineKnown = false;   // the new anatomy's tracker counts from 0 again, so its version may match the old cache's
 
         lock (_summaryLock)
         {

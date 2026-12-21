@@ -539,8 +539,9 @@ round's picks are the serial look's. *Assault goal* (`AssaultGoals.Look`): goal 
 finder reads is a concurrent memo) and is kept by slot in the grant; no finder reads a kept pick. *Rescue goals* (`RescueGoals.Look`): the bodies being
 lifted and the unconscious bodies are listed and the bed search prepared before the round, as the serial look lists them once; skipped while a bed filter or
 shared furniture is registered. *Carry and put-in jobs in the decision look* (`CarrySystem.CarryJobs`, `BedSystem.PutInJob`, through `ILookRoundSource`, as
-the medic jobs): the rescue, forage and bed finders run before the look on its start's state; a start of one of those jobs in the look drops the answers, so a
-later character's check finds again on the live state, as the serial look's does (the body or bed it took is left out); skipped while a bed filter, storage
+the medic jobs): the rescue, forage and bed finders run before the look on its start's state; a lift, loot or bed trip started or given up in the look, by any
+source (`CarrySystem.ClaimChanges`, `BedSystem.TripChanges`), drops the answers, so a later character's check finds again on the live state, as the serial
+look's does; skipped while a bed filter, storage
 hook or shared furniture is registered. *Sight* (`SightSystem.SeeOthers`): the cursor's entry and the read-only gates run on the workers; the grant moves the
 cursor, lets go of a quiet pair no longer sensed and runs a passing entry's whole reaction again on the tick thread, so a reaction sees the writes of lower
 slots' reactions; an entry whose gates failed on the start's state is not asked again. *Arrest goals* (`ArrestGoals.Look`): the town duties,

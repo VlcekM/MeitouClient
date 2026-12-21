@@ -1016,9 +1016,16 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         tasks.Register(CharacterTask.StealthKo, this);
     }
 
+    /// <summary>
+    /// Counts the starts and ends of pick-ups, put-downs, loots and knock-outs, which change the bodies being lifted or looted (<see cref="Lifting"/>):
+    /// a server's decision look keeps its round answers only while it stands (<see cref="CarryJobs"/>, <see cref="Locks.BedSystem"/>'s put-in job).
+    /// </summary>
+    internal int ClaimChanges { get; private set; }
+
     /// <inheritdoc/>
     void ITaskHandler.Start(World world, int slot, in TaskRequest request)
     {
+        ClaimChanges++;
         if (request.Task == CharacterTask.PutDown) PutDownStart(world.Characters, slot);
         else Approach(world, slot, request.Target, request.Task);
     }
@@ -1030,6 +1037,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     void ITaskHandler.End(World world, int slot, CharacterTask task, TaskEnd reason)
     {
+        ClaimChanges++;
         var cold = world.Characters.Cold(slot)!;
         // the put-down's end handler always releases the body (FUN_1403509f0)
         if (task == CharacterTask.PutDown && world.Characters.TryResolveNext(cold.Carrying, out int body))
@@ -2169,6 +2177,11 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         readonly Dictionary<int, Proposal> _answers = [];
 
         /// <summary>
+        /// <see cref="ClaimChanges"/> and the bed trips (<see cref="Locks.BedSystem.TripChanges"/>) when <see cref="_answers"/> were made.
+        /// </summary>
+        (int Claims, int Trips) _answersAt;
+
+        /// <summary>
         /// Reused set of bodies currently being lifted during a look round.
         /// </summary>
         readonly HashSet<int> _taken = [];
@@ -2226,7 +2239,13 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             }
 
             _round.Run(world, this);
+            _answersAt = Stamp();
         }
+
+        /// <summary>
+        /// What the round's answers depend on beyond their character: the lifts and loots, and the bed trips.
+        /// </summary>
+        (int Claims, int Trips) Stamp() => (owner.ClaimChanges, owner._beds?.TripChanges ?? 0);
 
         /// <summary>
         /// Drops cached round answers when the decision look ends.
@@ -2294,6 +2313,10 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 return DecisionCheck.Runs;
             }
             if (cold.Fleeing || !CanCarry(world, cold, type)) return DecisionCheck.No("cannot carry");
+
+            // A lift, loot or bed trip started or given up in this look changes what the finders find: then they look again, as the serial look does.
+            if (_answers.Count > 0 && _answersAt != Stamp()) _answers.Clear();
+
             int body;
             if (type == TaskType.LootAnimalsJob)
             {
@@ -2333,9 +2356,6 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var row = forage ? CharacterTask.Loot : CharacterTask.PickUp;
             if (CarrySystem.Start(world, slot, row, type, TaskSource.Job, table.IdOf(_found.Body), CharacterTask.Idle, k) && forage)
                 cold.Foraging = true;
-
-            // The body is taken from here on: a later character's check in this look finds again, as the serial look's does.
-            _answers.Clear();
         }
     }
 

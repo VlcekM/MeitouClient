@@ -121,6 +121,12 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     readonly List<BedTrip> _trips = [];
 
     /// <summary>
+    /// Counts the starts and give-ups of bed trips, which change what the bed search finds (<see cref="Reserved(CharacterTable, Fixture, CharacterId)"/>):
+    /// a server's decision look keeps its round answers only while it stands (<see cref="PutInJob"/>, <see cref="Carrying.CarrySystem"/>'s rescue job).
+    /// </summary>
+    internal int TripChanges { get; private set; }
+
+    /// <summary>
     /// (Bed id, payer faction) -&gt; the game hour that faction last paid its rent (the original's global map is keyed by a name string of the
     /// argument and is never saved, Verified by references; Meitou saves it as `meitou rent` keys on the CAMERA, engine choice).
     /// </summary>
@@ -312,7 +318,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         if (reason == TaskEnd.Done) return;
         var id = world.Characters.IdOf(slot);
-        _trips.RemoveAll(t => t.Character == id);
+        if (_trips.RemoveAll(t => t.Character == id) > 0) TripChanges++;
     }
 
     /// <summary>
@@ -364,6 +370,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var table = world.Characters;
         var id = table.IdOf(slot);
         var c = table.Cold(slot)!;
+        TripChanges++;
         _trips.RemoveAll(t => t.Character == id);
         if (c.InSomething == HeldState.Bed && c.InWhat != bed.Id) world.Fixtures.LeaveBed(world, id);
         if (c.InSomething == HeldState.Bed)
@@ -387,6 +394,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var table = world.Characters;
         var id = table.IdOf(slot);
         var c = table.Cold(slot)!;
+        TripChanges++;
         _trips.RemoveAll(t => t.Character == id);
         var trip = new BedTrip { Character = id, Bed = bed.Id, Body = c.Carrying, Fixed = fixedBed };
         _trips.Add(trip);
@@ -759,6 +767,11 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         readonly Dictionary<int, Fixture?> _answers = [];
 
         /// <summary>
+        /// <see cref="TripChanges"/> and the carry claims (<see cref="Carrying.CarrySystem.ClaimChanges"/>) when <see cref="_answers"/> were made.
+        /// </summary>
+        (int Trips, int Claims) _answersAt;
+
+        /// <summary>
         /// Runs <see cref="BedFor"/> in parallel for carrying characters with a put-in-bed job when no bed or furniture hooks are active.
         /// </summary>
         public void BeginLook(World world, IReadOnlyList<int> slots)
@@ -783,6 +796,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
             world.Fixtures.PrepareBedSearches();
             _round.Run(world, this);
+            _answersAt = (owner.TripChanges, owner.Carry?.ClaimChanges ?? 0);
         }
 
         /// <summary>
@@ -824,6 +838,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                 return DecisionCheck.Runs;
             }
 
+            // A bed trip or a lift started or given up in this look changes what the search finds: then it searches again, as the serial look does.
+            if (_answers.Count > 0 && _answersAt != (owner.TripChanges, owner.Carry?.ClaimChanges ?? 0)) _answers.Clear();
+
             var bed = _answers.TryGetValue(slot, out var cached) ? cached : owner.BedFor(world, slot);
             return bed is null ? DecisionCheck.No("no body to put in a bed, or no bed") : DecisionCheck.Run;
         }
@@ -837,9 +854,6 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             {
                 TaskStart.Start(world, slot,
                         new TaskRequest(CharacterTask.GoTo, TaskType.FindBedAndPutIn, TaskSource.Job) { Job = k, Site = bed.Id });
-
-                // The bed is reserved from here on: a later carrier's check in this look searches again, as the serial look's does.
-                _answers.Clear();
             }
         }
     }

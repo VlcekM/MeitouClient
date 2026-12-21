@@ -270,9 +270,10 @@ public sealed class NavSurfaces
 
                 for (; i < end; i++)
                 {
+                    // The vector lanes' tests, complemented: every triangle passes or fails the box alike on any CPU and at any index.
                     float reachY = MathF.Max(best, bestEdge);
-                    if (x < _cellX0[i] - EdgeReach || x > _cellX1[i] + EdgeReach || z < _cellZ0[i] - EdgeReach || z > _cellZ1[i] + EdgeReach
-                        || _cellY0[i] - y > reachY || y - _cellY1[i] > reachY)
+                    if (xPlus < _cellX0[i] || xMinus > _cellX1[i] || zPlus < _cellZ0[i] || zMinus > _cellZ1[i]
+                        || _cellY0[i] > y + reachY || _cellY1[i] < y - reachY)
                         continue;
 
                     TestNearTriangle(i, x, z, y, ref best, ref height, ref found, ref bestEdge, ref edgeHeight, ref foundEdge);
@@ -377,7 +378,7 @@ public sealed class NavSurfaces
 
         for (; i < end; i++)
         {
-            if (x < _cellX0[i] || x > _cellX1[i] || z < _cellZ0[i] || z > _cellZ1[i] || _cellY0[i] - y > range || y - _cellY1[i] > range) continue;
+            if (x < _cellX0[i] || x > _cellX1[i] || z < _cellZ0[i] || z > _cellZ1[i] || _cellY0[i] > y + range || _cellY1[i] < y - range) continue;
             if (CoversTriangle(_cellTris[i], x, z, y, range)) return true;
         }
 
