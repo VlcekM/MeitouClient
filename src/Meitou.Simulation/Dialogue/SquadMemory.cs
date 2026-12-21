@@ -381,6 +381,26 @@ public sealed class SquadMemory
     public bool AnyTempEnemy(int squad) => squad >= 0 && _tempEnemySquads.Contains(squad);
 
     /// <summary>
+    /// Whether <paramref name="squad"/> holds the short-term <see cref="MemoryTag.TempEnemy"/> tag on any living member of
+    /// <paramref name="faction"/> (<c>FUN_14079cbe0</c> checks short-term tag 4 via <c>FUN_140678960</c> on the active squad's leader; Meitou checks
+    /// any member of <paramref name="faction"/> outside <see cref="Squad.Dead"/>). Fast path: false without scanning squads when the squad holds no
+    /// <see cref="MemoryTag.TempEnemy"/> tag.
+    /// </summary>
+    public bool HasTempEnemyOfFaction(World world, int squad, int faction)
+    {
+        if (squad < 0 || faction < 0 || !_tempEnemySquads.Contains(squad)) return false;
+
+        foreach (var q in world.Squads.Values)
+        {
+            if (q.Faction != faction || q.Dead) continue;
+            foreach (var member in q.Members)
+                if (_index.TryGetValue((squad, member), out var e) && (e.Short >> MemoryTag.TempEnemy & 1) != 0) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// A squad's memory as plain data (null when it has none): what a platoon keeps while its squad is out of the world and what a save writes
     /// (<see cref="Saving.MemorySave"/>).
     /// </summary>
