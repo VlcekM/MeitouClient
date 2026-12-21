@@ -5,15 +5,50 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
-## Unreleased
+## v0.43.0
+
+### Multiplayer
+
+- Protocol 87 requires players and servers to update together.
+- Leaving a clan selects the characters you brought in, even across squads. Only you can take, trade or dismiss them (#3193).
+- Carried NPCs stay with you while offline and on return. Carry links survive clan saves and reloads (#3166).
+- Returning characters pause for up to two minutes while you load, unless already in combat or otherwise ineligible (#3167).
+- Join errors now identify mismatched ground repair menu settings (#3213).
+- Servers using `--daily-restock` now refill NPC shops at midnight each game day.
+- Reduced server pauses during autosaves and improved performance in busy worlds (#3214).
+- Dedicated and menu-hosted servers enable dynamic PGO by default. Hosts can override it with .NET runtime settings.
 
 ### Gameplay and controls
 
-- Controls opens on an interactive keyboard and mouse overview of game and mod bindings; Key bindings remains the second tab.
+- Controls opens on an interactive keyboard and mouse overview of game and mod bindings. Key bindings remains the second tab (#3177).
 - Edit a binding or assign a key directly from Overview, preserving an action's other bindings.
 - Auto, ANSI, ISO and JIS keyboard previews use active layout labels and show unsupported keys disabled.
 - Search the overview by action, key or mod, and filter game controls, mod controls or conflicts.
 - Long settings drop-downs have draggable scrollbars matching the settings list.
+- Choose from five colours when creating or editing map pins in the Faithful interface.
+- Idle portraits now show their highlight in the frameless Meitou interface (#3176).
+- Selecting a squadmate already shown in a trade window no longer opens a duplicate inventory (#3184).
+- Reopening a shop or fence refills item charges and clears stolen marks on displayed goods (#3162).
+- Shop counters explain when only the faction owner can manage stock (#3201).
+- Fixed characters getting stuck on Attack after defending themselves (#3181).
+- Temporary enemies now count as hostile when choosing the mouse action (#3198).
+- Stealth experience now accounts for nearby observers and whether the character is moving (#3165).
+- Wandering NPCs and patrols retry blocked routes instead of standing still indefinitely (#3214).
+- Animals no longer lose limbs from being eaten, stretched on a rack or suffering worsening injuries (#3202).
+- Indoor power checks now use the correct town (#3207).
+- With the lockpick label fix enabled, the pointer and menu show 0% at or below the minimum chance (#3208).
+- Engineering Research and similar items now appear under Items in the debug catalogue (#3191).
+
+### Graphics and audio
+
+- Fixed a shader crash when using lighting hooks with `--low-end` (#3204).
+- Distant rocks and cliffs no longer glow too brightly at dusk and night (#3203).
+- Fixed red patches in lamp shadows on metallic characters (#3227).
+- Furniture and loose items on uncovered rooftops now receive outdoor lighting (#3210).
+- Mounted turrets hide with their building floor, including mounts beyond the walls (#3164).
+- Corrected the starting angle and spin speed of flying debris (#3161).
+- The Machine volume slider now controls ovens and other machines whose sound changes with efficiency (#3173).
+- Leftover temporary graphics pipeline cache files are cleaned up on startup and after failed saves (#3206).
 
 ## v0.42.0
 
