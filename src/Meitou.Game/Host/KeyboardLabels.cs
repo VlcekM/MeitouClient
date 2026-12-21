@@ -68,10 +68,14 @@ static class KeyboardLabels
     }
 
     /// <summary>
-    /// The window library's printable label, or null when the current platform/layout has none for the token.
+    /// The window library's printable label, or null when the current platform/layout has none for the token. A token without a
+    /// scancode on this platform (World1 on Windows; which tokens lack one differs by platform) is skipped: GLFW raises "Invalid
+    /// scancode -1" for its name, which Silk throws.
     /// </summary>
     static string? ReadName(Glfw api, SilkKey key)
     {
+        if (api.GetKeyScancode((int)key) < 0) return null;
+
         string? name = api.GetKeyName((int)key, 0);
         return string.IsNullOrWhiteSpace(name) ? null : name.ToUpperInvariant();
     }
