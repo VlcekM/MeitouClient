@@ -323,13 +323,14 @@ sealed class TitleComposition
     /// </summary>
     static void AddWatchtower(List<PlacedMesh> placed, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
     {
-        var tower = database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.BaseName == "Watchtower");
+        const string name = "Watchtower";
+        var tower = database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.BaseName == name);
         if (tower is null) return;
 
         var foot = Ahead(view, new(0.88f, 0.5f), 2600);
         foot.Y = ground(foot.X, foot.Z);
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + 145 * MathF.PI / 180);
-        placed.AddRange(WorldObjectLayout.Building(database, tower, $"meitou title {tower.BaseName}", foot, turn));
+        placed.AddRange(WorldObjectLayout.Building(database, tower, $"meitou title {name}", foot, turn));
     }
 
     /// <summary>

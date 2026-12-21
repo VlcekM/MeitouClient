@@ -2272,6 +2272,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         TimeSpeedsChanged?.Invoke();
         Player.SetUiMode(UiMode.Meitou);
         Player.MeitouMainMenu = Config.MeitouMainMenu = true;
+        Config.MainMenuSceneFromSave = true;
         Player.SpeedUnit = Config.SpeedUnit = SpeedUnit.Mph;
         Config.RunSpeedLabels = RunSpeedLabelMode.IconAndText;
         Config.HudEffectiveStats = true;

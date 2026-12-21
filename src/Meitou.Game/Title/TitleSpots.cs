@@ -6,7 +6,7 @@ using Meitou.Game.Rendering.Frame;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// The Meitou main menu's scene from the save Continue loads ("Main menu scene: Where you left off", off by default): the title view is the
+/// The Meitou main menu's scene from the save Continue loads ("Main menu scene: Where you left off", on by default): the title view is the
 /// nearest of <see cref="Spots"/> to where the player's squad stood in that save, else one of its region, else Okran's Pride
 /// (<see cref="TitleComposition.OkransPride"/>). The save's <c>quick.save</c> alone is read, before the world loads round the view.
 /// </summary>

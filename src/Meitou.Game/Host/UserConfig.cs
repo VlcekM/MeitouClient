@@ -142,7 +142,7 @@ sealed class UserConfig
     /// retyped or read with a new meaning, and convert older files in <see cref="Migrate"/>. A Tab panel slider whose numbering changes
     /// takes a new label instead (<c>WorldFrame.UpscalerSliders</c>), so its old value is not misread.
     /// </summary>
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
     /// <summary>
     /// The default of <see cref="CharacterFlightSeconds"/>, and the distance from the view a squad member must be past for a double click to
     /// fly there.
@@ -608,9 +608,9 @@ sealed class UserConfig
     public bool MeitouMainMenu { get; set; } = true;
     /// <summary>
     /// The Meitou main menu's scene (Interface settings): off, Okran's Pride; on, where the player's squad was in the save Continue loads
-    /// (<see cref="Title.TitleSpots"/>). Read at boot. Off by default.
+    /// (<see cref="Title.TitleSpots"/>). Read at boot. On by default.
     /// </summary>
-    public bool MainMenuSceneFromSave { get; set; }
+    public bool MainMenuSceneFromSave { get; set; } = true;
     /// <summary>
     /// The sky arrival's flight over a load during play (Meitou UI only), on by default.
     /// </summary>
@@ -1858,6 +1858,9 @@ sealed class UserConfig
         if (from < 9) MigrateDyeAllGear(json);
         if (from < 10) MigrateEffectiveStats(json);
         if (from < 11) MigrateHeadTurnBack(json);
+
+        // Every old file wrote the scene choice, even when untouched. Take the new default once.
+        if (from < 12) json.Remove("mainMenuSceneFromSave");
     }
 
     /// <summary>
