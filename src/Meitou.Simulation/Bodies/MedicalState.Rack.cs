@@ -38,7 +38,7 @@ public sealed partial class MedicalState
             if (p.Template.Side == BodySide.None) continue;
             if (RackLevel(p) <= -p.MaxHp)
             {
-                if (limbLoss && p.Limb is LimbState.Original or LimbState.Crushed) Sever(i, LimbCause.Rack, ctx, events);
+                if (limbLoss && HasStatsObject && p.Limb is LimbState.Original or LimbState.Crushed) Sever(i, LimbCause.Rack, ctx, events);
             }
             else Stretch(i, p, dt, ctx, events);
             anyFlesh |= p.Flesh > 0;

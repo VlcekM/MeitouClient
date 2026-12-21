@@ -187,7 +187,7 @@ public static class ScriptCommandRules
     /// </summary>
     static void Amputate(CharacterCold cold, int limb)
     {
-        if (cold.Medical is not { } medical) return;
+        if (cold.Medical is not { HasStatsObject: true } medical) return;
         if (limb < 0 || limb >= Limbs.Length) return;
 
         foreach (HealthPart part in medical.Parts)
