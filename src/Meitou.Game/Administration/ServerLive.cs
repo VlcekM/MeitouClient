@@ -213,14 +213,15 @@ sealed class ServerLive(GameHost host, HubStats stats)
     static Characters CharactersOf(World world)
     {
         var (stepped, simulated, dormant) = world.LastTickCounts;
-        var (middleTicks, farTicks) = world.TierPeriods;
+        int middleTicks = world.TierPeriod(CadenceTier.Middle);
+        int farTicks = world.TierPeriod(CadenceTier.Far);
         var tiers = world.TierCounts;
         var extra = new Dictionary<int, int>();
-        if (world.ReduceBackgroundWork)
+
+        for (var tier = CadenceTier.Walking; tier <= CadenceTier.IdleTown; tier++)
         {
-            extra[CadenceZones.WalkingTicks] = tiers[(int)CadenceTier.Walking];
-            extra[CadenceZones.VisibleTicks] = tiers[(int)CadenceTier.Visible];
-            extra[CadenceZones.IdleTicks] = tiers[(int)CadenceTier.IdleTown];
+            int count = tiers[(int)tier];
+            if (count > 0) extra[world.TierPeriod(tier)] = count;
         }
 
         return new Characters(world.Characters.Count, simulated, stepped, dormant, world.Offline.Suspended, tiers[(int)CadenceTier.Near],

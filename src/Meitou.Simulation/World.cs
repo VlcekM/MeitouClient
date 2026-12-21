@@ -1547,9 +1547,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public ReadOnlySpan<int> TierCounts => _tierCounts;
     /// <summary>
-    /// The ticks between two steps of a middle and of a far character at the last tick's cadence (a near one steps every tick).
+    /// Period used to classify this tier at the last tick, including any Slowshift adjustment.
     /// </summary>
-    internal (int Middle, int Far) TierPeriods => (_zones.PeriodOf(Cadence.CadenceTier.Middle), _zones.PeriodOf(Cadence.CadenceTier.Far));
+    internal int TierPeriod(Cadence.CadenceTier tier) => _zones.PeriodOf(tier);
+
     /// <summary>
     /// The characters skipped this tick by the far cadence (the play bench's <c>far</c> column).
     /// </summary>
@@ -1926,16 +1927,18 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
-    /// Phase 2: the grid of the last tick's positions, the cadence, the dormant marks, the sight and the partitions, then the systems.
+    /// Phase 2: the grid of the last tick's positions, the dormant marks, the cadence, the sight and the partitions, then the systems.
     /// </summary>
     void RunSchedule(CharacterTable table, TickProfile? prof)
     {
         table.Phase = TablePhase.Schedule;
         Grid.Build(table);
         SeatEyes.Gather(this);
+
+        // The tier tally and the partitions must see the same loaded zones.
+        MarkDormant();
         RefreshCadence();
         prof?.Lap(TickProfile.Grid);
-        MarkDormant();
         Sight.Update(this);
         prof?.Lap(TickProfile.Sight);
         MakePartitions();

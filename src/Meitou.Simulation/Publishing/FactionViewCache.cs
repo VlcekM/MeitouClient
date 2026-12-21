@@ -363,10 +363,9 @@ internal sealed class FactionViewCache(World world)
     /// (<see cref="Factions.ClanDissolution"/>), which leave the faction tab's list: a restart's new clan takes its old one's name. The same set while
     /// neither changes (a clan never comes back from dissolving, so their count tells).
     /// </summary>
-    public IReadOnlySet<int> KnownOf(PlayerFaction faction)
+    public IReadOnlySet<int> KnownOf(PlayerFaction faction, int dissolved)
     {
         var met = faction.KnownFactions;
-        int dissolved = DissolvedCount();
         if (_known.TryGetValue(faction.Index, out var made) && ReferenceEquals(made.Met, met) && made.Dissolved == dissolved)
             return made.Known;
 
@@ -374,20 +373,6 @@ internal sealed class FactionViewCache(World world)
         IReadOnlySet<int> known = dissolved == 0 ? met : new HashSet<int>(met.Where(f => players.Of(f) is not { Dissolved: true }));
         _known[faction.Index] = (met, dissolved, known);
         return known;
-    }
-
-    /// <summary>
-    /// How many of the roster's factions are dissolved clans.
-    /// </summary>
-    int DissolvedCount()
-    {
-        int count = 0;
-        foreach (var faction in world.Players.Factions)
-        {
-            if (faction.Dissolved) count++;
-        }
-
-        return count;
     }
 
     #endregion

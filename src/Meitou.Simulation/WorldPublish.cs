@@ -525,7 +525,7 @@ public sealed partial class World
         {
             Towns = faction.Towns,
             Camps = faction.Camps,
-            KnownFactions = FactionViews.KnownOf(faction),
+            KnownFactions = FactionViews.KnownOf(faction, census.Dissolved),
             SquadAi = faction.SquadAi,
             FactionColour = faction.FactionColour,
             FactionHeads = census.Heads,

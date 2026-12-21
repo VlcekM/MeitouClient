@@ -1388,15 +1388,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         (TownBuilding, Vector3)? nearest = null;
         float best = float.MaxValue;
-        foreach (var town in data.Sites)
+        foreach (var (building, town) in data.BuildingsNamed(instance))
         {
-            foreach (var b in town.Buildings)
-            {
-                if (b.Key != instance && b.InstanceId != instance) continue;
-
-                float d = DistanceXz(b.Position, near);
-                if (d < best) (best, nearest) = (d, (b, town.Position));
-            }
+            float d = DistanceXz(building.Position, near);
+            if (d < best) (best, nearest) = (d, (building, town));
         }
 
         return nearest;

@@ -152,23 +152,24 @@ The captive search consumes the commitment-end signal once, even when the next d
 If overload returns before three consecutive seconds within budget, the next attempt needs three seconds below 80% of the reduced cost
 at the last attempt. A stable return or a new world resets the threshold.
 
-**Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). Only with Slowshift off and distant stepping enabled. First match wins.
-Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
+**Busy server tiers** (**Observed** in `CadenceZones.BusyTier`, `CadenceSteps`). With distant stepping enabled, both overload modes use these tiers.
+First match wins. Each step covers elapsed ticks. Moving into contact or combat takes effect on the next classification.
+The admin counts use the same dormant marks and periods as the tick schedule.
 
-| Period in logical ticks | Characters |
-| ---: | --- |
-| 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
-| 30 | Stationary NPC in bed |
-| 3 | Moving or pathing NPC within 1,500 units of a led character |
-| 10 | Stationary NPC idle or operating a machine with no path inside a loaded town |
-| 6 | Other NPC in camera reach or within 1,500 units of a led character |
-| 15 | Remaining middle tier |
-| 30 | Remaining far tier |
+| 30 Hz ticks | Slowshift ticks (15 Hz) | Characters |
+| ---: | ---: | --- |
+| 1 | 1 | Active players, fighters and targets, carriers and passengers, direct interaction partners and anyone within 150 units of a led character |
+| 30 | 15 | Stationary NPC in bed |
+| 3 | 2 | Moving or pathing NPC within 1,500 units of a led character |
+| 10 | 5 | Stationary NPC idle or operating a machine with no path inside a loaded town |
+| 6 | 3 | Other NPC in camera reach or within 1,500 units of a led character |
+| 15 | 8 | Remaining middle tier |
+| 30 | 15 | Remaining far tier |
 
 Sleeping player squads retain their normal wake rule. Configured distant periods longer than the busy minimum survive, capped at 255.
 A period of one disables skipping for that distant tier. The [replica](replication.md#responsiveness) smooths short movement gaps.
 The shared zone stream reuses skipped characters. At 30 logical ticks/s the moving and visible tiers can change at 10 and 5 Hz respectively,
-subject to the send rate. Machine production still runs on the world clock. Under sustained load, asynchronous wilderness builds start at
+subject to the send rate. Machine production still runs on the world clock. With Slowshift off under sustained load, asynchronous wilderness builds start at
 most two sites per tick in site order (`StartWildBuilds`), with each population check replacing the pending list from the active zones.
 
 **Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): both singleplayer (2-4 any-request threads,

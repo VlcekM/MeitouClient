@@ -184,7 +184,7 @@ sealed class CadenceSteps
             tally.Near += BitOperations.PopCount(nearOnes & active);
             tally.Middle += Count(word, CadenceTier.Middle, middleOnes, active);
             tally.Far += Count(word, CadenceTier.Far, farOnes, active);
-            if (zones.Busy) steps |= BusySteps(word, tick + at, active, ref tally);
+            if (zones.Busy) steps |= BusySteps(zones, word, tick + at, active, ref tally);
 
             tally.Skipped += BitOperations.PopCount(~dead & ~steps & ColumnBits.Low(count));
             Write(at, count, dead, steps, tick, zones.LongestStep);
@@ -202,7 +202,7 @@ sealed class CadenceSteps
     /// <summary>
     /// Extra tiers on a loaded server, spread by slot like the two distant tiers.
     /// </summary>
-    static ulong BusySteps(ReadOnlySpan<byte> word, long first, ulong active, ref CadenceTally tally)
+    static ulong BusySteps(CadenceZones zones, ReadOnlySpan<byte> word, long first, ulong active, ref CadenceTally tally)
     {
         ulong walking = ColumnBits.Equal(word, (byte)CadenceTier.Walking);
         ulong visible = ColumnBits.Equal(word, (byte)CadenceTier.Visible);
@@ -212,9 +212,9 @@ sealed class CadenceSteps
         tally.Visible += BitOperations.PopCount(visible & active);
         tally.IdleTown += BitOperations.PopCount(idle & active);
 
-        return walking & Turns(first, CadenceZones.WalkingTicks)
-            | visible & Turns(first, CadenceZones.VisibleTicks)
-            | idle & Turns(first, CadenceZones.IdleTicks);
+        return walking & Turns(first, zones.PeriodOf(CadenceTier.Walking))
+            | visible & Turns(first, zones.PeriodOf(CadenceTier.Visible))
+            | idle & Turns(first, zones.PeriodOf(CadenceTier.IdleTown));
     }
 
     /// <summary>

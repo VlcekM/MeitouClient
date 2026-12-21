@@ -452,6 +452,47 @@ public sealed class PopulationData
     public int BuildingsRevision => Volatile.Read(ref _buildingsRevision);
 
     /// <summary>
+    /// Index of the level buildings by instance id and full key, in site and building order. A bare id can occur in several zones.
+    /// </summary>
+    sealed record BuildingIndex(int Revision, ILookup<string, (TownBuilding Building, Vector3 Town)> Entries);
+
+    /// <summary>
+    /// Last complete index, shared by readers until the building lists change.
+    /// </summary>
+    volatile BuildingIndex? _buildingIndex;
+
+    /// <summary>
+    /// Candidates for a level host lookup. Preserve the scan order so equal distances still pick the first building.
+    /// </summary>
+    internal IEnumerable<(TownBuilding Building, Vector3 Town)> BuildingsNamed(string instance)
+    {
+        int revision = BuildingsRevision;
+        var index = _buildingIndex;
+        if (index is null || index.Revision != revision)
+        {
+            var entries = BuildingNames().ToLookup(static e => e.Name, static e => (e.Building, e.Town), StringComparer.Ordinal);
+            _buildingIndex = index = new BuildingIndex(revision, entries);
+        }
+
+        return index.Entries[instance];
+    }
+
+    /// <summary>
+    /// Both names accepted by a host lookup, once each.
+    /// </summary>
+    IEnumerable<(string Name, TownBuilding Building, Vector3 Town)> BuildingNames()
+    {
+        foreach (var town in Sites)
+        {
+            foreach (var building in town.Buildings)
+            {
+                yield return (building.InstanceId, building, town.Position);
+                if (building.Key != building.InstanceId) yield return (building.Key, building, town.Position);
+            }
+        }
+    }
+
+    /// <summary>
     /// Puts <paramref name="building"/> into the list of the town with placement id <paramref name="town"/>, replacing one of its key; the town's
     /// index, -1 when there is no such town.
     /// </summary>
@@ -767,6 +808,7 @@ public sealed class PopulationData
     void ClearRelays()
     {
         foreach (var s in Sites) s.ClearRelays();
+        _buildingIndex = null;
         lock (_turrets) _turrets.Clear();
     }
 
