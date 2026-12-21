@@ -125,7 +125,8 @@ public sealed class FactionRoles
 
     /// <summary>
     /// Lets the player <paramref name="key"/> control squad <paramref name="squad"/> or not. An open squad's list starts as every member of
-    /// <paramref name="members"/>; a list holding every member again opens the squad. False when nothing changed.
+    /// <paramref name="members"/>; a list holding every member again opens the squad when two or more non-owner members share it (a single-member
+    /// list stays recorded so exclusive delegation works in a two-player faction). False when nothing changed.
     /// </summary>
     internal bool SetControl(int squad, string key, bool allowed, IReadOnlyList<string> members)
     {
@@ -136,9 +137,14 @@ public sealed class FactionRoles
         if (allowed) list.Add(key);
         else list.Remove(key);
 
-        if (members.All(m => m == Owner || list.Contains(m))) _squads.Remove(squad);
+        if (list.Count > 1 && members.All(m => m == Owner || list.Contains(m))) _squads.Remove(squad);
         return true;
     }
+
+    /// <summary>
+    /// Exclusively delegates <paramref name="squad"/> to <paramref name="key"/> (alongside the faction's owner, who always controls every squad).
+    /// </summary>
+    internal void DelegateTo(int squad, string key) => _squads[squad] = [key];
 
     /// <summary>
     /// Puts back a squad's list a save held (none for an empty one: an open squad).

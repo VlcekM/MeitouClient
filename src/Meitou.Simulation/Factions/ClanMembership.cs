@@ -246,12 +246,12 @@ static class ClanMembership
         string shown = FreeName(world, data, DefaultName(other.Name));
         if (Clans.Add(world, data, FreeId(data), shown) is not { } clan) return;
 
-        var movers = KickMovers(world, data, other);
+        var movers = KickMovers(world, other);
         clan.InheritKnowledge(data, from);
 
-        var squad = movers.Count > 0 ? Clans.Join(world, data, clan, movers) : null;
+        var (brought, squad) = JoinIntoTarget(world, data, clan, movers);
         Release(world, other);
-        Move(world, other, clan, movers, squad);
+        Move(world, other, clan, brought, squad);
         SquadManagement.KeepActive(world);
         world.Post(from, Loc.Tr("{1} was kicked from {2}.", other.Name, FactionLabel(data, from)));
         world.Post(clan, Loc.Tr("You were kicked from {1}.", FactionLabel(data, from)));
@@ -261,20 +261,18 @@ static class ClanMembership
     /// Living characters in squads exclusively delegated to <paramref name="member"/>, excluding any held by another present player, leaving at least
     /// one character behind in the faction.
     /// </summary>
-    static List<CharacterId> KickMovers(World world, PopulationData data, PlayerSeat member)
+    static List<CharacterId> KickMovers(World world, PlayerSeat member)
     {
         var roles = member.Faction.Roles;
         var table = world.Characters;
         var held = HeldByOthers(world, member);
         var movers = new List<CharacterId>();
-        int limit = SquadManagement.SquadSizeCap(world, data.Bodies.MaxSquadSize);
         foreach (var squad in SquadManagement.PlayerSquads(world, member.Faction))
         {
             if (roles.ControllersOf(squad.Id) is not { Count: 1 } controllers || controllers[0] != member.MemberKey) continue;
 
             foreach (var id in squad.Members)
             {
-                if (movers.Count >= limit) break;
                 if (!held.Contains(id) && Clans.Movable(table, member, id)) movers.Add(id);
             }
         }
@@ -330,7 +328,8 @@ static class ClanMembership
         BringMoney(world, seat, from, target);
         if (wasSolo) MergeSoloAssets(world, data, seat, from, target);
 
-        var (brought, firstSquad) = JoinIntoTarget(world, data, target, movers);
+        string? delegateTo = seat.MemberKey != target.Roles.Owner ? seat.MemberKey : null;
+        var (brought, firstSquad) = JoinIntoTarget(world, data, target, movers, delegateTo);
         if (brought.Count < movers.Count) world.Post(target, Loc.Tr("Not every character could join {1}.", FactionLabel(data, target)));
 
         // A solo merge brings even distant workers. Only the player's selection should receive the next order.
@@ -377,10 +376,11 @@ static class ClanMembership
 
     /// <summary>
     /// Moves as many of <paramref name="movers"/> as fit under <paramref name="target"/>'s character and squad limits, splitting across multiple new
-    /// squads when needed. Returns the moved characters and the first squad created (null when none moved).
+    /// squads when needed, and exclusively delegating each created squad to <paramref name="delegateTo"/> when given. Returns the moved characters
+    /// and the first squad created (null when none moved).
     /// </summary>
     static (List<CharacterId> Brought, Squad? FirstSquad) JoinIntoTarget(World world, PopulationData data, PlayerFaction target,
-        List<CharacterId> movers)
+        List<CharacterId> movers, string? delegateTo = null)
     {
         var brought = new List<CharacterId>();
         Squad? first = null;
@@ -395,6 +395,7 @@ static class ClanMembership
 
             var chunk = movers.GetRange(offset, take);
             var squad = Clans.Join(world, data, target, chunk);
+            if (delegateTo is not null) target.Roles.DelegateTo(squad.Id, delegateTo);
             first ??= squad;
             brought.AddRange(chunk);
             offset += take;
