@@ -475,10 +475,15 @@ public sealed record ServerScaling
     public const int DefaultSendRate = 15;
 
     /// <summary>
-    /// How often the replication hub sends the clients the world's state: this many times a real second at every game speed, so a send spans more
-    /// ticks the faster the world runs (2 ticks at 1x, 10 at 5x; docs/replication.md "Transport and fan-out"). At least 1.
+    /// The replication target per real second before <see cref="AdaptiveSendRate"/>. Faster game speeds pack more ticks into a send
+    /// (docs/replication.md "Transport and fan-out"). At least 1.
     /// </summary>
     public int SendRate { get; init; } = DefaultSendRate;
+
+    /// <summary>
+    /// Below 15 actual ticks per second, allow two replication sends per three simulation ticks.
+    /// </summary>
+    public bool AdaptiveSendRate { get; init; } = true;
 
     #endregion
 

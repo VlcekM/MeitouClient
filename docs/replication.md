@@ -1024,6 +1024,9 @@ and clears its `ViewPosition` unless another connection holds the seat. A factio
 at most once per new published tick, targeting `ServerScaling.SendRate` updates per real second (default 15, `--send-rate`) independently of game speed.
 `HubSender` uses monotonic deadlines, carries fractional lateness into the next interval and drops missed intervals after a stall.
 It starts the schedule up to half a tick early to tolerate scheduler jitter around a tick boundary.
+With [adaptive sending](dedicated-server.md#server-config), `SendCadence` measures tick progress over intervals of at least one real second.
+Below 15 TPS, if two sends per three ticks would reduce the configured rate, it skips every third tick when the preceding tick was sent.
+A frame covering multiple ticks needs no extra skip. Pauses, loading holds, an empty hub and world changes reset the measurement.
 A manually stepped world without a host clock uses simulation seconds. Under [sustained load](simulation.md#server-scaling) the dedicated host
 services the hub after each 1x tick. For a due send the hub takes the capture of the publish on the tick thread
 (`ReplicationCapture.Take`, "Capture and encode" below; the seats in play only) and hands its encode and fan-out to a worker as one job; a send that falls due while the last job still runs is

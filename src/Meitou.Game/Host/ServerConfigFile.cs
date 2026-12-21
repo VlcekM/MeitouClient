@@ -37,7 +37,7 @@ static class ServerConfigFile
         (WorldSettingOption, true), ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
         ("--public", false), ("--server-name", true), ("--public-port", true),
         ("--pause-when-empty", false), ("--admin-pause-key", true),
-        ("--release-normal-speed", true), ("--slowshift", true),
+        ("--release-normal-speed", true), ("--slowshift", true), ("--adaptive-send-rate", true),
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
         ("--local-hidden-slots", false), ("--shared-hidden-slots", false), ("--dye-all-gear", true),
@@ -248,7 +248,8 @@ static class ServerConfigFile
     {
         string option = entry.Option;
 
-        if ((option is "--slowshift" or "--admin-pause-key") && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
+        bool onOff = option is "--slowshift" or "--adaptive-send-rate" or "--admin-pause-key";
+        if (onOff && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];
 
         if (entry.TakesValue) return [option, Text(file, key, value)];

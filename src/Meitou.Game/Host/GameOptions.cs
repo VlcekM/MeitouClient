@@ -375,6 +375,11 @@ sealed class GameOptions
     /// <c>--send-rate</c>: with <c>--listen</c>, the hub's sends a second (<see cref="Simulation.ServerScaling.SendRate"/>); null: the default.
     /// </summary>
     public int? SendRate;
+
+    /// <summary>
+    /// <c>--adaptive-send-rate</c> controls the dedicated server's two sends per three ticks below 15 ticks per second.
+    /// </summary>
+    public bool? AdaptiveSendRate;
     /// <summary>
     /// <c>--player-mode</c>: with <c>--listen</c>, the mode the roster is put in before the first remote seat joins; null: as it is.
     /// </summary>
@@ -751,7 +756,8 @@ sealed class GameOptions
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
           --slowshift <on|off>       dedicated server: switch to 15 ticks per game second under sustained load (default on)
-          --send-rate <n>            with --listen: sends to the clients a second, at every game speed (default 15)
+          --send-rate <n>            with --listen: target sends to clients per second (default 15)
+          --adaptive-send-rate <on|off>  dedicated server: send twice per three ticks below 15 ticks per second (default on)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
           --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
@@ -997,6 +1003,8 @@ sealed class GameOptions
             throw new ArgumentException("--send-rate and --player-mode need --listen <port>");
         if (g.Slowshift is not null && (g.Listen is null || g.StopWithHost))
             throw new ArgumentException("--slowshift requires a dedicated server with --listen");
+        if (g.AdaptiveSendRate is not null && (g.Listen is null || g.StopWithHost))
+            throw new ArgumentException("--adaptive-send-rate requires a dedicated server with --listen");
 
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
@@ -1283,6 +1291,9 @@ sealed class GameOptions
             case "--listen-bind":
                 g.ListenBind = Next();
                 break;
+            case "--adaptive-send-rate":
+                g.AdaptiveSendRate = ParseOnOff(Next(), "--adaptive-send-rate");
+                break;
             case "--send-rate":
                 g.SendRate = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
                 break;
@@ -1563,6 +1574,7 @@ sealed class GameOptions
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             NavZoneBudget = StopWithHost ? Simulation.ServerScaling.NoNavZoneBudget : defaults.NavZoneBudget,
             SendRate = SendRate ?? defaults.SendRate,
+            AdaptiveSendRate = !StopWithHost && (AdaptiveSendRate ?? defaults.AdaptiveSendRate),
             RootProxy = RagdollProxy ?? defaults.RootProxy,
             AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
         };
