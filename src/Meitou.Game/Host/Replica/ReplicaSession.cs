@@ -486,7 +486,7 @@ public sealed class ReplicaSession : ClientSession
             var clock = frame.Current.Clock;
             double seconds = clock.TickSeconds > 0 ? clock.TickSeconds : 1 / ReplicaTimeline.TicksPerSecond;
             double rate = clock.IsPaused ? 0 : clock.Mode.Speed / (seconds * ReplicaTimeline.TicksPerSecond);
-            _timeline.Arrived(frame.Tick, frame.ArrivedAt, rate, _connection.Pings.Rtt);
+            _timeline.Arrived(frame.Tick, frame.ArrivedAt, rate);
             (_fedSequence, _fedEpoch) = (frame.Sequence, frame.Epoch);
         }
     }

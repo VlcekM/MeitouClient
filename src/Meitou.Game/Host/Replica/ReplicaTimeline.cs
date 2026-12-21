@@ -37,9 +37,9 @@ sealed class ReplicaTimeline
     const double MaxMargin = 0.3;
 
     /// <summary>
-    /// The margin never exceeds the round trip, but may always be this long (seconds).
+    /// The longest frame gap (seconds) folded into <see cref="Interval"/> so a single stall does not pin the send interval.
     /// </summary>
-    const double MinCap = 0.05;
+    const double MaxInterval = 0.25;
 
     /// <summary>
     /// The lateness the margin ignores (seconds): a frame this late is a frame of the picture's time at most, and the server's own loop and the
@@ -64,6 +64,17 @@ sealed class ReplicaTimeline
     /// longer.
     /// </summary>
     const double IntervalFalls = 0.1;
+
+    /// <summary>
+    /// Proportional pull (per real second) slewing <see cref="_shownTick"/> towards the target timeline position, and the largest fractional slow-down
+    /// and speed-up allowed so buffer adjustments glide instead of freezing or jumping.
+    /// </summary>
+    const double SlewRate = 3, MaxSlowShare = 0.2, MaxFastShare = 0.25;
+
+    /// <summary>
+    /// Longest wall-clock step (seconds) taken by one <see cref="TickAt"/> call.
+    /// </summary>
+    const double MaxStepSeconds = 0.1;
 
     /// <summary>
     /// The server tick the anchor is at.
@@ -107,6 +118,11 @@ sealed class ReplicaTimeline
     double _shownTick = double.NegativeInfinity;
 
     /// <summary>
+    /// Clock time (seconds) of the previous <see cref="TickAt"/> call (<see cref="double.NaN"/> before the first or after <see cref="Reset"/>).
+    /// </summary>
+    double _lastTickAt = double.NaN;
+
+    /// <summary>
     /// How late frames come (seconds): the worst lateness lately, fading by <see cref="PeakKept"/> a frame.
     /// </summary>
     public double Jitter { get; private set; }
@@ -137,28 +153,38 @@ sealed class ReplicaTimeline
     /// </summary>
     public void Reset()
     {
-        (_anchored, _shownTick, _speed) = (false, double.NegativeInfinity, 0);
+        (_anchored, _shownTick, _speed, _lastTickAt) = (false, double.NegativeInfinity, 0, double.NaN);
         (Jitter, Margin, _late) = (0, 0, 0);
         _secondsPerTick = 1.0 / TicksPerSecond;
+        Interval = SendSeconds;
     }
 
     /// <summary>
     /// A frame of server tick <paramref name="tick"/> came at <paramref name="arrivedAt"/> (<see cref="Stopwatch.GetTimestamp"/>); <paramref name="speed"/>
-    /// is the world's speed it says (0 paused), <paramref name="rtt"/> the link's round trip in seconds (0 before it is known).
+    /// is the world's speed it says (0 paused).
     /// </summary>
-    public void Arrived(long tick, long arrivedAt, double speed, double rtt)
+    public void Arrived(long tick, long arrivedAt, double speed)
     {
         double at = arrivedAt / (double)Stopwatch.Frequency;
         double gap = at - _lastArrival;
         _lastArrival = at;
 
-        if (!_anchored || speed <= 0 || Math.Abs(speed - _speed) > 1e-6 || tick <= _tickRef)
+        if (!_anchored || speed <= 0 || tick <= _tickRef)
         {
             _speed = speed;
             _secondsPerTick = 1 / (TicksPerSecond * (speed > 0 ? speed : 1));
             Jitter = Margin = 0;
             _rate.Start(tick, at);
-            Anchor(tick, at);
+            Anchor(tick, at, resetInterval: true);
+            return;
+        }
+
+        if (Math.Abs(speed - _speed) > 1e-6)
+        {
+            _speed = speed;
+            _secondsPerTick = 1 / (TicksPerSecond * speed);
+            _rate.Start(tick, at);
+            Anchor(tick, at, resetInterval: false);
             return;
         }
 
@@ -167,7 +193,7 @@ sealed class ReplicaTimeline
         if (gap > Math.Max(expected, SendSeconds) + Rebase)
         {
             _rate.Start(tick, at);
-            Anchor(tick, at);
+            Anchor(tick, at, resetInterval: false);
             return;
         }
 
@@ -176,39 +202,50 @@ sealed class ReplicaTimeline
         bool changed = ReplicaRate.NeedsAnchor(_secondsPerTick, rate);
         _secondsPerTick = rate;
 
-        // The old clock's systematic drift is not network jitter.
-        if (changed) Jitter = Margin = 0;
-
-        if (changed || Math.Abs(late) > Rebase)
-        {
-            Anchor(tick, at);
-        }
+        if (changed || Math.Abs(late) > Rebase) Anchor(tick, at, resetInterval: false);
         else Follow(tick, late, expected);
 
-        TakeInterval(ticks * _secondsPerTick);
-        TakeMargin(rtt);
+        TakeInterval(Math.Min(Math.Max(gap, ticks * _secondsPerTick), MaxInterval));
+        TakeMargin();
     }
 
     /// <summary>
     /// The server tick (a fraction) to show at clock time <paramref name="now"/> (<see cref="Stopwatch.GetTimestamp"/>); infinite before the first
-    /// frame, so the newest is shown.
+    /// frame, so the newest is shown. Slews playback rate gently towards the target buffer depth so jitter adjustments glide instead of freezing or
+    /// jumping.
     /// </summary>
     public double TickAt(long now)
     {
         if (!_anchored) return double.PositiveInfinity;
 
         double at = now / (double)Stopwatch.Frequency;
-        double tick = _tickRef + (at - _wallRef - Delay) / _secondsPerTick;
-        return _shownTick = Math.Clamp(tick, _shownTick, _tickRef);
+        double target = _tickRef + (at - _wallRef - Delay) / _secondsPerTick;
+        if (double.IsNaN(_lastTickAt) || double.IsNegativeInfinity(_shownTick))
+        {
+            _lastTickAt = at;
+            return _shownTick = Math.Clamp(target, _shownTick, _tickRef);
+        }
+
+        double dt = Math.Clamp(at - _lastTickAt, 0, MaxStepSeconds);
+        _lastTickAt = at;
+
+        double baseTicks = dt / _secondsPerTick;
+        double predicted = _shownTick + baseTicks;
+        double errorTicks = target - predicted;
+        if (Math.Abs(errorTicks * _secondsPerTick) > Rebase)
+            return _shownTick = Math.Clamp(target, _shownTick, _tickRef);
+
+        double correction = Math.Clamp(errorTicks * SlewRate * dt, -baseTicks * MaxSlowShare, baseTicks * MaxFastShare);
+        return _shownTick = Math.Clamp(predicted + correction, _shownTick, _tickRef);
     }
 
     /// <summary>
-    /// Puts the anchor at the frame itself.
+    /// Puts the anchor at the frame itself; resets <see cref="Interval"/> only on a fresh start or pause.
     /// </summary>
-    void Anchor(long tick, double at)
+    void Anchor(long tick, double at, bool resetInterval)
     {
         (_tickRef, _wallRef, _anchored, _late) = (tick, at, true, 0);
-        Interval = SendSeconds;
+        if (resetInterval) Interval = SendSeconds;
         _shownTick = Math.Min(_shownTick, tick);
     }
 
@@ -229,13 +266,12 @@ sealed class ReplicaTimeline
 
     /// <summary>
     /// Folds the newest frame's lateness into <see cref="Jitter"/> and moves <see cref="Margin"/> towards what it asks (the jitter above the
-    /// <see cref="Deadband"/>), but not past a round trip.
+    /// <see cref="Deadband"/>), capped at <see cref="MaxMargin"/> so low-ping clients still ride out server-side jitter.
     /// </summary>
-    void TakeMargin(double rtt)
+    void TakeMargin()
     {
         Jitter = Math.Max(_late, Jitter * PeakKept);
-        double cap = Math.Clamp(rtt, MinCap, MaxMargin);
-        double wanted = Math.Min(Math.Max(0, Jitter - Deadband) * MarginOverPeak, cap);
+        double wanted = Math.Min(Math.Max(0, Jitter - Deadband) * MarginOverPeak, MaxMargin);
         Margin += (wanted - Margin) * (wanted > Margin ? MarginRises : MarginFalls);
     }
 }
