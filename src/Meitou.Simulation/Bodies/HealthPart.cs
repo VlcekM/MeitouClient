@@ -134,7 +134,25 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// Counts the changes to the values the health figures read (flesh, stun, bandage, rig, wear, the maximum's terms, the limb):
     /// <see cref="MedicalState"/> keeps its part summaries until it moves. Only grows.
     /// </summary>
-    internal int Version { get; private set; }
+    internal int Version
+    {
+        get;
+        private set
+        {
+            field = value;
+            if (_changes is { } changes) changes.Version++;
+        }
+    }
+
+    /// <summary>
+    /// Shared by the parts of one body. The simulation writes a character on one worker at a time.
+    /// </summary>
+    PartChanges? _changes;
+
+    /// <summary>
+    /// Attach once so constructing another medical state with the same parts cannot steal the first body's notifications.
+    /// </summary>
+    internal bool Attach(PartChanges changes) => Interlocked.CompareExchange(ref _changes, changes, null) is null;
 
     /// <summary>
     /// The part's own state flag for edge detection of <see cref="MedicalEventKind.PartDown"/> events.
@@ -207,4 +225,27 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// Parts of robots, and parts with a prosthetic, heal by repair, wear and do not degenerate (unless vital).
     /// </summary>
     public bool IsRobotic(RaceData race) => race.IsRobot || Limb == LimbState.Replaced;
+}
+
+/// <summary>
+/// A body's change counter. Retaining a detached part need not keep its former body alive.
+/// </summary>
+internal sealed class PartChanges
+{
+    /// <summary>
+    /// Advances whenever a part changes a value used by a cached health figure.
+    /// </summary>
+    internal int Version;
+
+    /// <summary>
+    /// An independent body gets constant-time version reads. A second body sharing parts still checks their individual versions.
+    /// </summary>
+    internal static PartChanges? Track(ReadOnlySpan<HealthPart> parts)
+    {
+        var changes = new PartChanges();
+        foreach (var part in parts)
+            if (!part.Attach(changes)) return null;
+
+        return changes;
+    }
 }

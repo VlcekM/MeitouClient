@@ -40,6 +40,16 @@ sealed class TownPlaceIndex(PopulationData data)
     readonly Dictionary<int, TownPlaces> _places = [];
 
     /// <summary>
+    /// First workplace in refresh order per key, shared by job reservations and parallel AI lookups.
+    /// </summary>
+    readonly Dictionary<string, TownBuilding> _workplaces = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A layout changed or a town left the current pass.
+    /// </summary>
+    bool _workplacesChanged;
+
+    /// <summary>
     /// Structural inputs to the last classification, in placement order. Replaced building records invalidate even when their ids match.
     /// </summary>
     readonly Dictionary<int, PlaceState[]> _layouts = [];
@@ -149,21 +159,23 @@ sealed class TownPlaceIndex(PopulationData data)
     /// The workplace known by <paramref name="key"/> (<see cref="TownBuilding.Key"/>: a town building's <c>x.y:instance</c>, an outpost stand-in's
     /// site id) among the towns and outposts the last refresh looked at; null when none is.
     /// </summary>
-    public TownBuilding? FindWorkplace(string key)
+    public TownBuilding? FindWorkplace(string key) => key is null ? null : _workplaces.GetValueOrDefault(key);
+
+    /// <summary>
+    /// Publish once after a serial refresh. Preserve the first match, including town priority over outposts.
+    /// </summary>
+    void IndexWorkplaces()
     {
+        if (!_workplacesChanged) return;
+
+        _workplaces.Clear();
         foreach (var places in _places.Values)
-        {
-            foreach (var b in places.Workplaces)
-                if (b.Key == key) return b;
-        }
+            foreach (var building in places.Workplaces) _workplaces.TryAdd(building.Key, building);
 
         foreach (var work in _outposts.Values)
-        {
-            foreach (var b in work.All)
-                if (b.Key == key) return b;
-        }
+            foreach (var building in work.All) _workplaces.TryAdd(building.Key, building);
 
-        return null;
+        _workplacesChanged = false;
     }
 
     /// <summary>
@@ -200,6 +212,7 @@ sealed class TownPlaceIndex(PopulationData data)
 
         refresh.AddTowns();
         AddOutpostsAndStandIns(world, ai, refresh.Shops);
+        IndexWorkplaces();
     }
 
     /// <summary>
@@ -213,6 +226,7 @@ sealed class TownPlaceIndex(PopulationData data)
         if (slice == 0 || _pass is null) StartPass(world, ai);
 
         _pass!.AddTowns(slice, slices);
+        IndexWorkplaces();
     }
 
     /// <summary>
@@ -224,6 +238,7 @@ sealed class TownPlaceIndex(PopulationData data)
         if (_pass is null) StartPass(world, ai);
 
         _pass!.AddPlaces(site);
+        IndexWorkplaces();
     }
 
     /// <summary>
@@ -241,6 +256,7 @@ sealed class TownPlaceIndex(PopulationData data)
     /// </summary>
     Refresher Begin(World world, AiSystem ai)
     {
+        _workplacesChanged = true;
         _outposts.Clear();
         _outpostShops.Clear();
         _outpostPlaces.Clear();
@@ -534,6 +550,7 @@ sealed class TownPlaceIndex(PopulationData data)
 
             foreach (int site in _gone)
             {
+                index._workplacesChanged = true;
                 index._places.Remove(site);
                 index._layouts.Remove(site);
                 index._realWork.Remove(site);
@@ -617,6 +634,7 @@ sealed class TownPlaceIndex(PopulationData data)
 
             if (!changed && index._places.TryGetValue(site, out var previous)) return previous;
 
+            index._workplacesChanged = true;
             return Classify(states!);
         }
 

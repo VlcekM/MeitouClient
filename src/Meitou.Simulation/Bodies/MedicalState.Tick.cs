@@ -140,7 +140,7 @@ public sealed partial class MedicalState
     /// </summary>
     (float Organic, float Robot) PartAidBase(RaceData race)
     {
-        int version = PartVersionSum();
+        int version = PartVersion();
         lock (_summaryLock)
         {
             if (_aidBaseKnown && _aidBaseCache.Version == version && ReferenceEquals(_aidBaseCache.Race, race))

@@ -35,7 +35,11 @@ public sealed partial class MedicalState
     /// A medical state of <paramref name="parts"/>, all whole, put in the part order (<see cref="BodyPartTemplate.PartOrder"/>; parts it does not
     /// tell apart keep the order given); the rest starts at its defaults.
     /// </summary>
-    public MedicalState(IEnumerable<HealthPart> parts) => this._parts = [.. parts.OrderBy(p => p.Template, BodyPartTemplate.PartOrder)];
+    public MedicalState(IEnumerable<HealthPart> parts)
+    {
+        _parts = [.. parts.OrderBy(p => p.Template, BodyPartTemplate.PartOrder)];
+        _changes = PartChanges.Track(_parts);
+    }
 
     /// <summary>
     /// The body parts in the part order (<see cref="BodyPartTemplate.PartOrder"/>).
@@ -45,6 +49,11 @@ public sealed partial class MedicalState
     /// The body parts behind <see cref="Parts"/> and <see cref="PartSpan"/>.
     /// </summary>
     HealthPart[] _parts;
+
+    /// <summary>
+    /// Changes to the current anatomy, or null for a body constructed from already tracked parts.
+    /// </summary>
+    PartChanges? _changes;
 
     /// <summary>
     /// <see cref="Parts"/> for the every-tick loops (no enumerator to allocate).
@@ -178,7 +187,7 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// Cached <see cref="LegsDown"/> result, valid while <see cref="_legsDownKnown"/> and the part version sum and KO point match.
+    /// Cached <see cref="LegsDown"/> result, valid while <see cref="_legsDownKnown"/> and the part version and KO point match.
     /// </summary>
     (int Version, float KoPoint, bool Down) _legsDownCache;
     /// <summary>
@@ -187,7 +196,7 @@ public sealed partial class MedicalState
     bool _legsDownKnown;
 
     /// <summary>
-    /// Cached part-only base aid need of <see cref="FirstAidNeeds"/>, valid while <see cref="_aidBaseKnown"/> and the part version sum and race match.
+    /// Cached part-only base aid need of <see cref="FirstAidNeeds"/>, valid while <see cref="_aidBaseKnown"/> and the part version and race match.
     /// </summary>
     (int Version, RaceData? Race, float Organic, float Robot) _aidBaseCache;
     /// <summary>
@@ -196,12 +205,15 @@ public sealed partial class MedicalState
     bool _aidBaseKnown;
 
     /// <summary>
-    /// Sum of <see cref="HealthPart.Version"/> across all parts (monotonic per change).
+    /// Cache stamp for the current anatomy, including changes made directly through <see cref="Parts"/>.
     /// </summary>
-    int PartVersionSum()
+    int PartVersion()
     {
+        if (_changes is { } changes) return changes.Version;
+
         int version = 0;
         foreach (var p in _parts) version += p.Version;
+
         return version;
     }
 
@@ -215,7 +227,7 @@ public sealed partial class MedicalState
         {
             if (!HasStatsObject || !_legKoKnown) return false;
 
-            int version = PartVersionSum();
+            int version = PartVersion();
             float ko = LegKoPoint;
             lock (_summaryLock)
             {
@@ -433,6 +445,7 @@ public sealed partial class MedicalState
         }).OrderBy(p => p.Template, BodyPartTemplate.PartOrder).ToArray();
 
         _parts = next;
+        _changes = PartChanges.Track(next);
         CarryLimbs(previous, this);
 
         lock (_summaryLock)
@@ -591,12 +604,12 @@ public sealed partial class MedicalState
     public ulong ShownBlood => Summary.Blood;
 
     /// <summary>
-    /// The part figures, kept while no part changed (HealthPart.Version only grows, so the sum moves with every change). A value under a lock: the
+    /// The part figures, kept while no part changed. A value under a lock: the
     /// publish reads it from several threads, and a new record on every change (a bleeding or healing character's every tick) was garbage.
     /// </summary>
     readonly record struct PartSummary(int Version, BodyAggregates Aggregates, float Worst, ulong Blood);
     /// <summary>
-    /// The part figures last computed; valid while <see cref="_summaryKnown"/> and the part versions sum to its version.
+    /// The part figures last computed; valid while <see cref="_summaryKnown"/> and its version matches <see cref="PartVersion"/>.
     /// </summary>
     PartSummary _summary;
     /// <summary>
@@ -615,7 +628,7 @@ public sealed partial class MedicalState
     {
         get
         {
-            int version = PartVersionSum();
+            int version = PartVersion();
             lock (_summaryLock)
             {
                 if (_summaryKnown && _summary.Version == version) return _summary;
