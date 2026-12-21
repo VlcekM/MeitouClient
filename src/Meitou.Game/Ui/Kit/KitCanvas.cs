@@ -1073,7 +1073,7 @@ internal sealed class KitCanvas
             }
             else if (isIdle)
             {
-                Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 168, 56, 0.22f), UiTokens.Rgba(232, 168, 56, 0f), rad);
+                Renderer.RadialGradient(frameR, UiTokens.Rgba(245, 178, 48, 0.36f), UiTokens.Rgba(245, 178, 48, 0f), rad);
             }
         }
         else if (alert || clampedFlash > 0.01f)
@@ -1089,13 +1089,18 @@ internal sealed class KitCanvas
                 : UiTokens.Rgba(239, 68, 46, alpha);
             Renderer.RadialGradient(glowR, glowCol, glowCol with { W = 0f });
         }
+        else if (isIdle)
+        {
+            // Expand the amber halo beyond frameR (as the alert halo does) so idle portraits stand out cleanly in frameless mode
+            float padX = frameR.Width * 0.18f;
+            float padY = frameR.Height * 0.16f;
+            var glowR = new UiRect(frameR.X - padX, frameR.Y - padY, frameR.Width + padX * 2f, frameR.Height + padY * 2f);
+            var glowCol = UiTokens.Rgba(245, 178, 48, selected ? 0.58f : 0.72f);
+            Renderer.RadialGradient(glowR, glowCol, glowCol with { W = 0f });
+        }
         else if (selected)
         {
             Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 213, 168, 0.30f), UiTokens.Rgba(232, 213, 168, 0f));
-        }
-        else if (isIdle)
-        {
-            Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 168, 56, 0.34f), UiTokens.Rgba(232, 168, 56, 0f));
         }
 
         if (portraitTex is { } tex)
@@ -1147,14 +1152,15 @@ internal sealed class KitCanvas
         // Compact floating status icons in the top-right corner of the portrait (zzz, red cross)
         DrawPortraitStatusIcons(frameR, isUnconscious, needsHealing);
 
-        // Clear selection indicator bar beneath portrait
-        if (selected)
+        // Clear selection or frameless idle indicator bar beneath portrait
+        if (selected || (isIdle && !solidDock && !alert && clampedFlash <= 0.01f))
         {
             float barW = solidDock ? frameR.Width - 6f * Scale : frameR.Width * 0.68f;
             float barH = 2.5f * Scale;
             float barX = frameR.X + (frameR.Width - barW) * 0.5f;
             float barY = frameR.Y + frameR.Height - (solidDock ? barH : 1f * Scale);
-            Renderer.Rect(new UiRect(barX, barY, barW, barH), UiTokens.Hex(0xe8d5a8, 0.94f), 1.25f * Scale);
+            var barCol = selected ? UiTokens.Hex(0xe8d5a8, 0.94f) : UiTokens.Hex(0xf2b035, 0.95f);
+            Renderer.Rect(new UiRect(barX, barY, barW, barH), barCol, 1.25f * Scale);
         }
 
         // Caption below portrait; pulses with warm red when under attack or freshly hit
@@ -1164,7 +1170,7 @@ internal sealed class KitCanvas
         float textW = Renderer.MeasureText(fitted, fontPx);
         float startX = tileR.X + (tileR.Width - textW) * 0.5f;
 
-        var baseNameCol = selected ? UiTokens.Hex(0xfff5e0) : UiTokens.Hex(0xf2cf85);
+        var baseNameCol = selected ? UiTokens.Hex(0xfff5e0) : isIdle && !solidDock ? UiTokens.Hex(0xffc95c) : UiTokens.Hex(0xf2cf85);
         Vector4 nameCol;
         if (alert || clampedFlash > 0.01f)
         {

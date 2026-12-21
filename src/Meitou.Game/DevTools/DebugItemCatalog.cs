@@ -53,9 +53,17 @@ sealed class DebugItemCatalog(Func<Modding.ModObjects?> mods)
     static readonly HashSet<FcsRecordType> GroupTypes = [.. Groups.Select(g => g.Type)];
 
     /// <summary>
-    /// The <c>item function</c> of blank blueprint look-template ITEMs (<c>BLUEPRINT_ITEM</c>, etc.), excluded because they carry no research.
+    /// The <c>item function</c> of blueprint ITEMs (<c>BLUEPRINT_ITEM</c> look-templates, plus standalone research items such as Engineering
+    /// Research).
     /// </summary>
     const int BlueprintItemFunction = 11;
+
+    /// <summary>
+    /// Blank blueprint look-template ITEMs used by <see cref="Simulation.Items.ItemFactory.Blueprint"/> and
+    /// <see cref="GameDatabase.AddGearBlueprints"/>; every <see cref="FcsRecordType.Research"/> record's <c>blueprint item</c> target is added to
+    /// this set in <see cref="BlueprintTemplates"/>.
+    /// </summary>
+    static readonly string[] BaseBlueprintTemplates = ["BLUEPRINT_ITEM", "BLUEPRINT_ITEM_ARMOUR", "BLUEPRINT_ITEM_GEAR"];
 
     /// <summary>
     /// The template RESEARCH record copied by <see cref="GameDatabase.AddGearBlueprints"/>, excluded from the blueprint list.
@@ -131,14 +139,32 @@ sealed class DebugItemCatalog(Func<Modding.ModObjects?> mods)
     static string ResearchCategoryName(string category) => category.Trim() is { Length: > 0 } name ? name : "Other";
 
     /// <summary>
-    /// Whether <paramref name="r"/> is offered by the picker: one of <see cref="GroupTypes"/> with a name, leaving out
-    /// <see cref="ResearchTemplateId"/> and blank blueprint look-template ITEMs (<see cref="BlueprintItemFunction"/>).
+    /// The string ids of blank blueprint look-template ITEMs in <paramref name="db"/>: <see cref="BaseBlueprintTemplates"/> plus every
+    /// <c>blueprint item</c> target referenced by a <see cref="FcsRecordType.Research"/> record, so standalone items that share
+    /// <see cref="BlueprintItemFunction"/> (such as Engineering Research) remain offered.
     /// </summary>
-    static bool Include(GameRecord r)
+    static HashSet<string> BlueprintTemplates(GameDatabase db)
+    {
+        var templates = new HashSet<string>(BaseBlueprintTemplates, StringComparer.Ordinal);
+        foreach (var research in db.OfType(FcsRecordType.Research))
+            foreach (var r in research.GetReferences("blueprint item"))
+                templates.Add(r.TargetStringId);
+        return templates;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="r"/> is offered by the picker: one of <see cref="GroupTypes"/> with a name, leaving out
+    /// <see cref="ResearchTemplateId"/> and blank blueprint look-template ITEMs (<paramref name="blueprintTemplates"/>).
+    /// </summary>
+    static bool Include(GameRecord r, HashSet<string> blueprintTemplates)
     {
         if (r.Name.Length == 0 || !GroupTypes.Contains(r.Type)) return false;
         if (r.Type == FcsRecordType.Research) return r.StringId != ResearchTemplateId;
-        if (r.Type == FcsRecordType.Item && r.GetInt("item function") == BlueprintItemFunction) return false;
+        if (r.Type == FcsRecordType.Item && r.GetInt("item function") == BlueprintItemFunction
+            && blueprintTemplates.Contains(r.StringId))
+        {
+            return false;
+        }
 
         return true;
     }
@@ -176,9 +202,10 @@ sealed class DebugItemCatalog(Func<Modding.ModObjects?> mods)
 
         _database = db;
         var given = mods()?.ItemCategories();
+        var blueprintTemplates = BlueprintTemplates(db);
         _groupNames = [.. Groups.Select(g => g.Group).Concat(mods()?.ItemCategoryNames() ?? []).Distinct(StringComparer.Ordinal)];
         _entries = [.. db.Records.Values
-            .Where(Include)
+            .Where(r => Include(r, blueprintTemplates))
             .Select(r => EntryOf(r, given))
             .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(e => e.Id, StringComparer.Ordinal)];

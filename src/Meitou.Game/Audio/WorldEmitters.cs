@@ -244,12 +244,13 @@ public sealed class WorldEmitters(WwisePlayer player)
     }
 
     /// <summary>
-    /// The one rule for which emitters take <see cref="MachineGain"/>: those that need power, which only a building's machine has (the effects',
-    /// map features' and foliage's are forced off). Their object is the emitter's own, so nothing else sets its gain.
+    /// The one rule for which emitters take <see cref="MachineGain"/>: those that need power or scale with machine efficiency (such as ovens),
+    /// which only a building's machine has (the effects', map features' and foliage's have both forced off). Their object is the emitter's own, so
+    /// nothing else sets its gain.
     /// </summary>
     void ApplyMachineGain(Emitter e)
     {
-        if (e.Sound.NeedsPower) player.SetObjectGain(e.Object, _machineGain);
+        if (e.Sound.NeedsPower || e.Sound.EfficiencyMultiplier > 0) player.SetObjectGain(e.Object, _machineGain);
     }
 
     /// <summary>
