@@ -3794,7 +3794,7 @@ contract a mod relies on, the money rule included: [modding](modding.md#registra
 
 ## Dialogue
 
-`DialogueSystem` (game facts: [dialogue](game/dialogue.md)). The context menu's Talk To (only when a dry run of the line pick, dice and memo put back, finds something to say) sends `TalkOrder`: the
+`DialogueSystem` (game facts: [dialogue](game/dialogue.md)). The context menu's Talk To (only when a dry run of the line pick, every chance above 0 held and dice and memo put back, finds something to say) sends `TalkOrder`: the
 talker walks up (60 units, engine choice; 60 s to arrive), the NPC going on with what it does, then it is turned once to face the talker, event 1 fires and the NPC's dialogue set (record, squad
 template, leader role; `DialogueDatabase`) is chosen from by score, line checks and a seeded pick. The NPC line is said (text, tokens and
 word swaps, effects at once); passing replies become choices, an NPC-side child a single `[...]`. The host opens `Kenshi_ConversationPanel`

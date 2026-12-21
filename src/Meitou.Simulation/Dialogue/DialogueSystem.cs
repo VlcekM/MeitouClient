@@ -401,6 +401,11 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// </summary>
         public bool DryRun { get; init; }
         /// <summary>
+        /// A line's chances (<c>chance temporary</c>, a <c>chance permanent</c> not rolled yet) pass when they are above 0: the pick answers whether
+        /// a talk can open, the same each time it is asked (<see cref="CanTalk"/>).
+        /// </summary>
+        public bool HoldChances { get; init; }
+        /// <summary>
         /// Opened by a player character's talk order (<see cref="ConversationView.PlayerStarted"/>).
         /// </summary>
         public bool PlayerStarted { get; init; }
@@ -882,23 +887,35 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var roots = SetOf(world, slot).For(DialogueEvents.PlayerTalkToMe);
         if (roots.Count == 0) return false;
         if (talker is not { } player) return true;
-        // A dry run of Start's pick (it rolls dice and memoizes permanent chances: both put back), so the menu never offers a Talk that ends in "has
-        // nothing to say".
-        return TrialPick(world, npc, player, roots) is not null;
+        // A dry run of Start's pick with every chance held, so the menu offers no Talk that can only end in "has nothing to say", and the answer
+        // does not change with the world's dice (a server rolls them all the time: the pointer flickered at the send rate).
+        return TrialPick(world, npc, player, roots, holdChances: true) is not null;
     }
 
     /// <summary>
     /// The line a talk of <paramref name="player"/>'s to <paramref name="npc"/> would open with: <see cref="Start"/>'s pick with the dice it rolled
     /// and the permanent chances it memoized put back (those it added are noted in <see cref="_trialRolls"/>, so the cost does not grow with the
-    /// rolls the save holds).
+    /// rolls the save holds). <paramref name="holdChances"/>: whether any line can open it instead, whatever the dice
+    /// (<see cref="Conversation.HoldChances"/>), the remaining draws (an interjector) from fixed dice.
     /// </summary>
-    Picked? TrialPick(World world, CharacterId npc, CharacterId player, IReadOnlyList<DialogueNode> roots)
+    Picked? TrialPick(World world, CharacterId npc, CharacterId player, IReadOnlyList<DialogueNode> roots, bool holdChances = false)
     {
         ulong savedRolls = _rolls;
         var added = _trialRolls = [];
+        if (holdChances) _rolls = 0;
+
+        var trial = new Conversation
+        {
+            Npc = npc,
+            Player = player,
+            Event = DialogueEvents.PlayerTalkToMe,
+            DryRun = true,
+            HoldChances = holdChances,
+        };
+
         try
         {
-            return Pick(world, new Conversation { Npc = npc, Player = player, Event = DialogueEvents.PlayerTalkToMe, DryRun = true }, roots);
+            return Pick(world, trial, roots);
         }
         finally
         {

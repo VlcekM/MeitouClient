@@ -223,7 +223,7 @@ public sealed partial class DialogueSystem
         }
         if (node.IsRoot && IsLocked(world, mc, tc, node)) return false;
         if (node.OneAtATime && node.IsRoot && RootLive(world, c, node)) return false;
-        if (node.ChanceTemporary < 99 && Rng.Float(NextRoll(world, me)) * 100 >= node.ChanceTemporary) return false;
+        if (node.ChanceTemporary < 99 && !ChanceHolds(world, c, me, node.ChanceTemporary)) return false;
         if (node.InTownOf.Count > 0 && !InTownOf(world, me, node.InTownOf)) return false;
         if (node.MyFaction.Count > 0 && !node.MyFaction.Contains(FactionId(mc.Faction))) return false;
         if (node.TargetFaction.Count > 0 && (tc is null || !node.TargetFaction.Contains(FactionId(tc.Faction)))) return false;
@@ -314,6 +314,13 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
+    /// Whether a line's chance of <paramref name="percent"/> holds for its speaker <paramref name="me"/>: a dialogue roll, or any chance above 0
+    /// under <see cref="Conversation.HoldChances"/>.
+    /// </summary>
+    bool ChanceHolds(World world, Conversation c, CharacterId me, float percent) =>
+        c.HoldChances ? percent > 0 : Rng.Float(NextRoll(world, me)) * 100 < percent;
+
+    /// <summary>
     /// The line check's last tests, in order: the speaker's race and subrace, the cooldown, <c>target is type</c>, <c>chance permanent</c>, then
     /// the conditions.
     /// </summary>
@@ -336,7 +343,7 @@ public sealed partial class DialogueSystem
             var key = (me, node.StringId);
             if (!_permanent.TryGetValue(key, out bool passed))
             {
-                _permanent[key] = passed = Rng.Float(NextRoll(world, me)) * 100 < node.ChancePermanent;
+                _permanent[key] = passed = ChanceHolds(world, c, me, node.ChancePermanent);
                 _trialRolls?.Add(key);
             }
 
