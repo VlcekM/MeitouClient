@@ -83,8 +83,8 @@ public sealed partial class MedicalState
                     _reassessed = true;
                     return Dead && Cause == DeathCause.Eaten;
                 }
-                // nothing left to bite: the limb slot is cut off (FUN_14064edc0), whatever the part's severance flag
-                if (limbLoss && limb) Sever(i, LimbCause.Eaten, ctx, events);
+                // nothing left to bite: the limb slot is cut off (FUN_14064edc0), whatever the part's severance flag, except on animals (vfunc 0x248)
+                if (limbLoss && limb && HasStatsObject) Sever(i, LimbCause.Eaten, ctx, events);
             }
         }
         if (EatenPasses > EatenPassesToDeath)

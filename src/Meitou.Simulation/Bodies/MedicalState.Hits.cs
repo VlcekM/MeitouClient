@@ -226,7 +226,9 @@ public sealed partial class MedicalState
             if (inHitPath && ctx.Options.Decapitation && blowSevers && p.Template.Type == BodyPartType.Head) Decapitate(events);
             return;
         }
-        bool severs = inHitPath ? blowSevers : setting >= Dismemberment.Frequent && p.Limb == LimbState.Original && p.Template.Severance;
+        bool severs = inHitPath
+            ? blowSevers
+            : setting >= Dismemberment.Frequent && HasStatsObject && p.Limb == LimbState.Original && p.Template.Severance;
         if (severs) Sever(index, cause, ctx, events);
     }
 
@@ -268,6 +270,7 @@ public sealed partial class MedicalState
     /// </summary>
     internal void Sever(int part, LimbCause cause, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
+        if (!HasStatsObject) return;   // FUN_14064edc0 returns at once when Character vfunc 0x248 (asAnimal) is non-null (Verified)
         Sever(part, cause, CharacterId.None, SeveredBlood(ctx), ctx.Constants.BleedRate * SeveredWound, events);
     }
 
@@ -281,6 +284,7 @@ public sealed partial class MedicalState
     /// </summary>
     void Sever(int part, LimbCause cause, CharacterId by, float blood, float wound, List<MedicalEvent>? events)
     {
+        if (!HasStatsObject) return;
         var p = Parts[part];
         p.LossCause = cause;
         p.LossBy = by;
@@ -297,6 +301,7 @@ public sealed partial class MedicalState
     /// </summary>
     internal void Amputate(int part, LimbAmputation how, in MedicalContext ctx, List<MedicalEvent>? events = null)
     {
+        if (!HasStatsObject) return;
         float blood = how.BloodLoss is { } given
             ? (given > 0 ? given : 0)
             : SeveredBlood(ctx);

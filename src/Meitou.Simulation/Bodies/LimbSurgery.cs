@@ -74,7 +74,7 @@ public static class LimbSurgery
         if (!table.TryResolveNext(patient, out int slot) || table.Cold(slot) is not { } cold) return false;
 
         int part = PartOf(medical, limbSlot);
-        if (part < 0 || medical.Parts[part].Limb is not (LimbState.Original or LimbState.Crushed)) return false;
+        if (!medical.HasStatsObject || part < 0 || medical.Parts[part].Limb is not (LimbState.Original or LimbState.Crushed)) return false;
 
         how ??= LimbAmputation.Default;
         var events = new List<MedicalEvent>();
