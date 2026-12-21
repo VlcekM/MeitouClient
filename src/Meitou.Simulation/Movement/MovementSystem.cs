@@ -341,6 +341,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         cold.ArriveWithin = 0;
         cold.BlockedRepaths = 0;
         cold.BlockedRetryTick = 0;
+        cold.StalledTicks = 0;
         cold.WalkEnd = WalkEnd.None;
         n.Goal = target;
         n.Mode = mode;
@@ -2524,11 +2525,40 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         Dodge(p, ref n, cold, ref s);
         StepBody(world, i, p, ref n, cold, ref s);
+        if (n.Task == (byte)CharacterTask.GoTo && !cold.IsPlayer && !cold.OrderMove && !cold.InCombat)
+            CheckWalkProgress(world, i, p.Position, ref n, cold, ref s);
+
         if (s.Steering && cold.Steer is { LeadSeconds: > 0 }) FacePursuitStep(in p, ref n);
 
         n.Velocity = new Vector3(s.Dir.X * s.Speed, 0, s.Dir.Y * s.Speed);
         n.Animation = (ushort)(s.Speed < 1 ? 0 : s.Speed <= n.WalkSpeed + 1 ? 1 : 2);
         n.AnimationTime = n.Animation == p.Animation ? p.AnimationTime + dt : 0;
+    }
+
+    /// <summary>
+    /// Body contact can cancel a step and sliding can leave a walker in the same spot without a refused step. Count that as a block after
+    /// five seconds of trying, using the same retries as a wall. Count simulation time even when off-screen movement is sped up.
+    /// </summary>
+    static void CheckWalkProgress(World world, int slot, Vector3 from, ref CharacterHot n, CharacterCold cold, ref StepState step)
+    {
+        // A provisional path can refresh every two seconds. Pause the count while waiting so refreshes cannot keep a stuck walk alive.
+        if (((MoveFlags)n.Flags & MoveFlags.AnyPath) != MoveFlags.HasPath || n.PathCursor >= cold.Path.Length) return;
+        if (step.Desired * BlockedRetrySeconds <= FinalArrive) return;
+
+        if (cold.StalledTicks == 0) cold.WalkAnchor = from;
+
+        if (Vector3.DistanceSquared(cold.WalkAnchor, n.Position) >= FinalArrive * FinalArrive)
+        {
+            cold.StalledTicks = 0;
+            return;
+        }
+
+        cold.StalledTicks += world.StepTicks(slot);
+        if (cold.StalledTicks * world.TickSeconds < BlockedRetrySeconds) return;
+
+        cold.StalledTicks = 0;
+        var target = cold.Path[n.PathCursor];
+        Hold(world, slot, ref n, cold, ref step, target.X, target.Z);
     }
 
     /// <summary>
