@@ -2133,6 +2133,83 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// Cached slow-world systems participating in the server's unified parallel collect pass (<see cref="CollectSlowWorld"/>).
+    /// </summary>
+    Weather.WeatherSystem? _slowWeather;
+    /// <summary>
+    /// Cached crime system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Crime.CrimeSystem? _slowCrime;
+    /// <summary>
+    /// Cached feed system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Items.FeedSystem? _slowFeed;
+    /// <summary>
+    /// Cached body system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Bodies.BodySystem? _slowBody;
+    /// <summary>
+    /// Cached ragdoll system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Ragdolls.RagdollSystem? _slowRagdoll;
+    /// <summary>
+    /// Whether the slow-world collect system references have been resolved.
+    /// </summary>
+    bool _slowCollectorsResolved;
+
+    /// <summary>
+    /// Slots per worker chunk in <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    const int SlowWorldChunkSlots = 128;
+
+    /// <summary>
+    /// Runs one unified parallel pass over all character slots on servers to collect work for weather, crime, feeding, body decay/collapse and
+    /// ragdoll preparation before each system's serial <see cref="ITickSystem.SlowWorld"/> grants the collected work in ascending slot order.
+    /// </summary>
+    void CollectSlowWorld(TickProfile? prof)
+    {
+        int highWater = Characters.HighWater;
+        int chunks = (highWater + SlowWorldChunkSlots - 1) / SlowWorldChunkSlots;
+        if (chunks < 2) return;
+
+        if (!_slowCollectorsResolved)
+        {
+            _slowWeather = SystemOf<Weather.WeatherSystem>();
+            _slowCrime = SystemOf<Crime.CrimeSystem>();
+            _slowFeed = SystemOf<Items.FeedSystem>();
+            _slowBody = SystemOf<Bodies.BodySystem>();
+            _slowRagdoll = SystemOf<Ragdolls.RagdollSystem>();
+            _slowCollectorsResolved = true;
+        }
+
+        bool runWeather = _slowWeather?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runCrime = _slowCrime?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runFeed = _slowFeed?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runBody = _slowBody?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runRagdoll = _slowRagdoll?.BeginSlowWorldCollect(this, highWater) == true;
+        if (!runWeather && !runCrime && !runFeed && !runBody && !runRagdoll) return;
+
+        var weather = runWeather ? _slowWeather : null;
+        var crime = runCrime ? _slowCrime : null;
+        var feed = runFeed ? _slowFeed : null;
+        var body = runBody ? _slowBody : null;
+        var ragdoll = runRagdoll ? _slowRagdoll : null;
+
+        _pool.ForEach(chunks, chunk =>
+        {
+            int from = chunk * SlowWorldChunkSlots;
+            int to = Math.Min(highWater, from + SlowWorldChunkSlots);
+            weather?.CollectSlowWorldChunk(this, chunk, from, to);
+            crime?.CollectSlowWorldChunk(this, chunk, from, to);
+            feed?.CollectSlowWorldChunk(this, chunk, from, to);
+            body?.CollectSlowWorldChunk(this, chunk, from, to);
+            ragdoll?.CollectSlowWorldChunk(this, from, to);
+        });
+
+        prof?.Part("slow collect");
+    }
+
+    /// <summary>
     /// Phase 7: each system's slow world (the decisions after their system), the task starts and the squads' goals.
     /// </summary>
     void RunSlowWorld(TickProfile? prof)
@@ -2141,6 +2218,7 @@ public sealed partial class World : IDisposable
         if (burst) _pool.BeginBurst();
         try
         {
+            if (burst) CollectSlowWorld(prof);
             if (Settings.Server is not null && _slowTurns.Prepare(this)) prof?.Lap(TickProfile.SlowWorld);
 
             for (int k = 0; k < _systems.Count; k++)

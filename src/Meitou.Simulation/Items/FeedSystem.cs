@@ -80,11 +80,88 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     public ItemFactory Items { get; } = items;
 
     /// <summary>
+    /// Per-chunk hungry or mouth-holding slots collected during the unified parallel slow-world pass.
+    /// </summary>
+    List<int>[] _feedChunks = [];
+
+    /// <summary>
+    /// Tick for which <see cref="_feedChunks"/> was populated (-1: none).
+    /// </summary>
+    long _feedCollectedTick = -1;
+
+    /// <summary>
+    /// Number of chunks populated in <see cref="_feedChunks"/>.
+    /// </summary>
+    int _feedCollectedChunks;
+
+    /// <summary>
+    /// Prepares per-chunk buckets for the unified parallel slow-world collect pass when the feed beat falls on this tick.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int chunks)
+    {
+        if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return false;
+
+        _feedCollectedChunks = chunks;
+        _feedCollectedTick = world.Tick;
+        if (_feedChunks.Length < chunks)
+        {
+            int old = _feedChunks.Length;
+            Array.Resize(ref _feedChunks, chunks);
+            for (int c = old; c < chunks; c++) _feedChunks[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _feedChunks[c].Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Scans slots in <c>[from, to)</c> and collects living characters with an item in their mouth or hungry enough to bite.
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int chunk, int from, int to)
+    {
+        var table = world.Characters;
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var mouth = table.ColumnOf(ColdColumn.Mouth);
+        var bucket = _feedChunks[chunk];
+        const byte mask = (byte)(PostureBits.HasMedical | PostureBits.Dead);
+        const byte living = (byte)PostureBits.HasMedical;
+
+        for (int i = from; i < to; i++)
+        {
+            if (nextTask[i] == HotColumns.DeadTask || (posture[i] & mask) != living) continue;
+            if (mouth[i] != 0)
+            {
+                bucket.Add(i);
+                continue;
+            }
+
+            if (table.Cold(i) is { Medical: { Dead: false, Fed: <= 0, Hunger: < HungryBelow }, Race: { } race, Inventory: not null }
+                && CanEat(world, race))
+            {
+                bucket.Add(i);
+            }
+        }
+    }
+
+    /// <summary>
     /// Every <see cref="FeedSettings.CheckEveryTicks"/>: each living character with medical state, a race and an inventory eats from its mouth or
     /// eats a hungry bite from its own items, its backpack or a mate's.
     /// </summary>
     public void SlowWorld(World world)
     {
+        if (_feedCollectedTick == world.Tick)
+        {
+            _feedCollectedTick = -1;
+            for (int c = 0; c < _feedCollectedChunks; c++)
+            {
+                var bucket = _feedChunks[c];
+                for (int k = 0; k < bucket.Count; k++) Look(world, bucket[k], mouth: true);
+            }
+
+            return;
+        }
+
         if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return;
         var table = world.Characters;
         var nextTask = table.NextTaskColumn;

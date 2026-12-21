@@ -31,6 +31,11 @@ public sealed partial class AiSystem
     /// Set by a think that asked for a fight (AiMind.FightTarget).
     /// </summary>
     /// <summary>
+    /// Per-partition mailbox for slots asking to leave a fight or foreign task during parallel think.
+    /// </summary>
+    readonly SlotMailbox _leaveMailbox = new();
+
+    /// <summary>
     /// Per-partition mailbox for slots asking to start a fight during parallel think.
     /// </summary>
     readonly SlotMailbox _fightMailbox = new();
@@ -904,10 +909,13 @@ public sealed partial class AiSystem
     /// </summary>
     void LeaveFights(World world)
     {
+        if (!_leaveMailbox.Drain(_requestSlots)) return;
+
         var table = world.Characters;
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        for (int k = 0; k < _requestSlots.Count; k++)
         {
-            if (table.Cold(s) is not { Ai: { LeaveFight: true } mind } cold) continue;
+            int s = _requestSlots[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { LeaveFight: true } mind } cold) continue;
             mind.LeaveFight = false;
             if (table.Next[s].Alive && Leaves(table.Next[s], cold, mind))
                 TaskStart.Become(world, s, CharacterTask.Idle, TaskType.Idle, TaskSource.Goal);

@@ -97,11 +97,90 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     const int SlotsPerChunk = 128;
 
     /// <summary>
+    /// Tick for which <see cref="CollectSlowWorldChunk"/> already processed weather updates in the unified parallel pass (-1: none).
+    /// </summary>
+    long _collectedTick = -1;
+
+    /// <summary>
+    /// Number of chunks populated during the current unified parallel collect pass.
+    /// </summary>
+    int _collectedChunks;
+
+    /// <summary>
+    /// Weather source cached for the active unified collect pass.
+    /// </summary>
+    IWeatherSource? _collectSource;
+
+    /// <summary>
+    /// Active weather zones cached for the active unified collect pass.
+    /// </summary>
+    IReadOnlyList<WeatherAffectZone>? _collectZones;
+
+    /// <summary>
+    /// Prepares per-chunk event buckets for the unified parallel slow-world collect pass; returns true if weather work is due.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int chunks)
+    {
+        if (world.Weather is not { } source) return false;
+
+        _collectSource = source;
+        _collectZones = source.Zones;
+        _collectedChunks = chunks;
+        _collectedTick = world.Tick;
+        if (_chunkEvents.Length < chunks)
+        {
+            int old = _chunkEvents.Length;
+            Array.Resize(ref _chunkEvents, chunks);
+            for (int c = old; c < chunks; c++) _chunkEvents[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _chunkEvents[c].Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Processes weather updates for slots in <c>[from, to)</c> whose turn falls on this tick, recording any hurt dialogue events in
+    /// <see cref="_chunkEvents"/>[<paramref name="chunk"/>].
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int chunk, int from, int to)
+    {
+        int phase = (int)(world.Tick % EveryTicks);
+        int first = from + (phase - from % EveryTicks + EveryTicks) % EveryTicks;
+        if (first >= to) return;
+
+        float dt = world.TickSeconds * EveryTicks;
+        var source = _collectSource!;
+        var zones = _collectZones!;
+        var bucket = _chunkEvents[chunk];
+        for (int i = first; i < to; i += EveryTicks)
+        {
+            Bodies.HealthObservers.Before(world, i);
+            Update(world, source, zones, i, dt, bucket);
+            Bodies.HealthObservers.After(world, i, Bodies.HealthChangeKind.Environment);
+        }
+    }
+
+    /// <summary>
     /// Updates every living character whose turn it is (<see cref="EveryTicks"/>) with that many ticks of the weather, running per-character work
-    /// across the world's worker pool and firing any resulting dialogue events serially in ascending slot order.
+    /// across the world's worker pool (or draining the unified parallel slow-world collect pass) and firing any resulting dialogue events serially in
+    /// ascending slot order.
     /// </summary>
     public void SlowWorld(World world)
     {
+        if (_collectedTick == world.Tick)
+        {
+            _collectedTick = -1;
+            _collectSource = null;
+            _collectZones = null;
+            for (int c = 0; c < _collectedChunks; c++)
+            {
+                var bucket = _chunkEvents[c];
+                for (int k = 0; k < bucket.Count; k++) FireHurtEvent(world, bucket[k].Slot, bucket[k].Event);
+            }
+
+            return;
+        }
+
         if (world.Weather is not { } source) return;
 
         var table = world.Characters;
