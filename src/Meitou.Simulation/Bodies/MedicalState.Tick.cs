@@ -307,6 +307,26 @@ public sealed partial class MedicalState
         float medicalTime = dt + MathF.Max(0, ctx.BudgetSeconds);
         LegKoPoint = KoPoint(c, ctx.Toughness);
 
+        if (ctx.RepairRate <= 0 && _wounds.Count == 0 && !Unconscious && !BloodKo && !Coma && !reassessed && PartsPristineAbove(LegKoPoint))
+        {
+            TickBloodPristine(medicalTime * ctx.BodyTimeScale, ctx);
+            TickHunger(hours, ctx);
+            CheckBlood(ctx, events);
+            if (Dead) return;
+
+            if (Hunger < 0 && EatenCountdown <= 0)
+            {
+                Die(DeathCause.Starvation, events);
+                return;
+            }
+
+            StarvationKo(hours, ctx, events);
+            if (Unconscious) TickUnconscious(medicalTime, vitalDown: false, freshStump: false, reassessed: false, ctx, events);
+            _legsWereDown = 0;
+            _posture = Standing ? PostureState.Normal : PostureState.Other;
+            return;
+        }
+
         var rates = PartTickRates(ctx, medicalTime);
         for (int i = 0; i < Parts.Count && !Dead; i++) TickPart(i, rates, ctx, events);
         if (Dead) return;
@@ -566,6 +586,20 @@ public sealed partial class MedicalState
             KnockoutOver = false;
             KoTimer = 0;
         }
+    }
+
+    /// <summary>
+    /// Fast path of <see cref="TickBlood"/> when the character has no wounds and no stumps: skips wound and part loops while keeping blood cap and
+    /// recovery bit-identical.
+    /// </summary>
+    void TickBloodPristine(float dt, in MedicalContext ctx)
+    {
+        Bleeding = 0;
+        float cap = Capacity(ctx);
+        Blood = MathF.Min(Blood, cap);
+        if (Blood >= cap) return;
+
+        Blood = MathF.Min(cap, Blood + ctx.Constants.BloodRecoveryRate * dt * HealRate(ctx) * (ctx.Resting ? ctx.Constants.RestingHealRateMult : 1));
     }
 
     /// <summary>

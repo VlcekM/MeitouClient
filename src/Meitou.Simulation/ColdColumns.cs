@@ -70,9 +70,25 @@ enum ColdColumn
     /// </summary>
     Turret,
     /// <summary>
-    /// Could count as a machine operator, including posted workers and pretend-users of training dummies.
+    /// Could count as a machine operator, including posted workers, haulers, town collectors/fillers, and pretend-users of training dummies.
     /// </summary>
     Operator,
+    /// <summary>
+    /// Carrying someone: <see cref="CharacterCold.Carrying"/> names someone, 1 or 0.
+    /// </summary>
+    Carrying,
+    /// <summary>
+    /// Pending non-lying <see cref="CharacterCold.BodyEvents"/>: 1 or 0.
+    /// </summary>
+    BodyEvent,
+    /// <summary>
+    /// Carries at least one light on <see cref="CharacterCold.Appearance"/>: 1 or 0.
+    /// </summary>
+    CarriedLight,
+    /// <summary>
+    /// Has an active <see cref="CharacterCold.BuildSite"/>: 1 or 0.
+    /// </summary>
+    BuildSite,
 }
 
 /// <summary>
@@ -90,7 +106,7 @@ sealed class ColdColumns
     /// <summary>
     /// The number of columns.
     /// </summary>
-    const int Count = (int)ColdColumn.Operator + 1;
+    const int Count = (int)ColdColumn.BuildSite + 1;
 
     /// <summary>
     /// Each column's bytes, by <see cref="ColdColumn"/> and then by slot (made by the first <see cref="Resize"/>).
@@ -157,8 +173,13 @@ sealed class ColdColumns
         ColdColumn.Mouth => Bit(cold.Mouth is not null),
         ColdColumn.Turret => Bit(cold.Gunning is not null || cold.TurretHand is not null || cold.ModGun is not null
             || cold.CarriedTurret is not null || cold.Ai is { Guard: not null } or { Behaviour: Ai.AiBehaviour.Turret }),
-        ColdColumn.Operator => Bit(cold.OperateSite is not null
-            || cold.Ai is { WorkPost: not null } or { WorkOperate: not null } or { PretendAt: not null }),
+        ColdColumn.Operator => Bit(cold.OperateSite is not null || cold.HaulSite is not null
+            || cold.Ai is { WorkPost: not null } or { WorkOperate: not null } or { CollectFrom: not null } or { FillTo: not null }
+                or { PretendAt: not null }),
+        ColdColumn.Carrying => Bit(!cold.Carrying.IsNone),
+        ColdColumn.BodyEvent => Bit((cold.BodyEvents & ~Combat.BodyEvents.Lying) != 0),
+        ColdColumn.CarriedLight => Bit(cold.Appearance is { Lights.Count: > 0 }),
+        ColdColumn.BuildSite => Bit(cold.BuildSite is not null),
         _ => throw new ArgumentOutOfRangeException(nameof(column)),
     };
 

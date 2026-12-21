@@ -411,7 +411,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                     continue;
                 }
 
-                task.Result.Visit(cx0, cx1, cz0, cz1, ref visitor);
+                task.Result.Visit(cx0, cx1, cz0, cz1, min.Y, max.Y, ref visitor);
             }
         }
 

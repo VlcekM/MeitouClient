@@ -1915,7 +1915,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var next = table.Next;
         float dt = world.TickSeconds;
         bool doorWork = false;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.BuildSite))
         {
             ref var n = ref next[i];
             if (!n.Alive) continue;

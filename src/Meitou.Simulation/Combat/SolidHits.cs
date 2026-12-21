@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Ragdolls;
 
@@ -260,15 +262,15 @@ static class SolidHits
     /// </summary>
     static Vector<int> CrossingLanes(in TriangleColumns run, int i, Vector3 from, Vector3 seg, out Vector<float> t)
     {
-        var ax = new Vector<float>(run.Ax[i..]);
-        var ay = new Vector<float>(run.Ay[i..]);
-        var az = new Vector<float>(run.Az[i..]);
-        var e1x = new Vector<float>(run.Bx[i..]) - ax;
-        var e1y = new Vector<float>(run.By[i..]) - ay;
-        var e1z = new Vector<float>(run.Bz[i..]) - az;
-        var e2x = new Vector<float>(run.Cx[i..]) - ax;
-        var e2y = new Vector<float>(run.Cy[i..]) - ay;
-        var e2z = new Vector<float>(run.Cz[i..]) - az;
+        var ax = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Ax), (nuint)i);
+        var ay = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Ay), (nuint)i);
+        var az = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Az), (nuint)i);
+        var e1x = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Bx), (nuint)i) - ax;
+        var e1y = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.By), (nuint)i) - ay;
+        var e1z = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Bz), (nuint)i) - az;
+        var e2x = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Cx), (nuint)i) - ax;
+        var e2y = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Cy), (nuint)i) - ay;
+        var e2z = Vector.LoadUnsafe(ref MemoryMarshal.GetReference(run.Cz), (nuint)i) - az;
 
         var dx = new Vector<float>(seg.X);
         var dy = new Vector<float>(seg.Y);

@@ -174,7 +174,17 @@ public sealed class CharacterCold
     /// <summary>
     /// What the renderer needs to draw the character; a character without one is simulated but not published in snapshots.
     /// </summary>
-    public CharacterAppearance? Appearance { get; set; }
+    public CharacterAppearance? Appearance
+    {
+        get;
+        set
+        {
+            bool had = field is { Lights.Count: > 0 };
+            bool has = value is { Lights.Count: > 0 };
+            field = value;
+            if (had != has) Mark(ColdColumn.CarriedLight);
+        }
+    }
 
     /// <summary>
     /// The character's look with <see cref="HiddenSlots"/> omitted (null when no slots are hidden): used as a faction override or the public look.
@@ -1201,7 +1211,21 @@ public sealed class CharacterCold
     /// The character this one carries on its left shoulder (none: not carrying); the original's <c>isCarrying</c> with the partner handle. Set and
     /// cleared by <see cref="Carrying.CarrySystem"/> in serial phases only, together with <see cref="CarriedBy"/> of the other.
     /// </summary>
-    public CharacterId Carrying { get; set; } = CharacterId.None;
+    public CharacterId Carrying
+    {
+        get => _carrying;
+        set
+        {
+            bool changed = _carrying.IsNone != value.IsNone;
+            _carrying = value;
+            if (changed) Mark(ColdColumn.Carrying);
+        }
+    }
+
+    /// <summary>
+    /// The backing store of <see cref="Carrying"/>.
+    /// </summary>
+    CharacterId _carrying = CharacterId.None;
 
     /// <summary>
     /// The backing store of <see cref="CarriedBy"/>.
@@ -1554,7 +1578,17 @@ public sealed class CharacterCold
     /// original's WHOLE ragdoll does. Not saved (a load re-requests WHOLE only for a body out cold or dead, so the original loses it too); the owed
     /// wake is hashed while set (<see cref="Combat.BodyEvents.Lying"/> follows the hashed medical state).
     /// </summary>
-    internal Combat.BodyEvents BodyEvents { get; set; }
+    internal Combat.BodyEvents BodyEvents
+    {
+        get;
+        set
+        {
+            bool had = (field & ~Combat.BodyEvents.Lying) != 0;
+            bool has = (value & ~Combat.BodyEvents.Lying) != 0;
+            field = value;
+            if (had != has) Mark(ColdColumn.BodyEvent);
+        }
+    }
 
     /// <summary>
     /// The tick its get-up after a knockout ends (its get-up clip's time from waking, <see cref="Combat.CombatSystem.GetUpClipSeconds"/> or an
@@ -2180,7 +2214,16 @@ public sealed class CharacterCold
     /// The building site the <see cref="CharacterTask.Build"/>, <see cref="CharacterTask.Dismantle"/> or <see cref="CharacterTask.DeliverMaterials"/>
     /// task works (<see cref="Construction.BuildSite.Id"/>; null: none). Serial phases only. Hashed only while set.
     /// </summary>
-    public string? BuildSite { get; set; }
+    public string? BuildSite
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.BuildSite);
+        }
+    }
 
     /// <summary>
     /// The material delivery bar (0 to 1, filling at 0.2 per second, <see cref="CharacterTask.DeliverMaterials"/>). Hashed with
@@ -2268,7 +2311,16 @@ public sealed class CharacterCold
     /// The storage an operator walks to, to store its machine's output or fetch an input (<see cref="Production.ProductionSystem"/> "Hauling"; null:
     /// at its machine). Not saved. Hashed only while set.
     /// </summary>
-    public string? HaulSite { get; set; }
+    public string? HaulSite
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) Mark(ColdColumn.Operator);
+        }
+    }
 
     /// <summary>
     /// The ITEM a hauling operator fetches from <see cref="HaulSite"/>; null: it stores what it carries.

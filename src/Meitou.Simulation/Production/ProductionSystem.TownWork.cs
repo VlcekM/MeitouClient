@@ -611,7 +611,7 @@ public sealed partial class ProductionSystem
         var table = world.Characters;
         ClearResearchWork(world);
         StampOperateCounts(world);
-        foreach (int i in table.Slots(ColdColumn.Mind))
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
             if (!table.Next[i].Alive
                 || table.Cold(i) is not { Ai: { WorkOperate: not null } or { CollectFrom: not null } or { FillTo: not null } } cold)

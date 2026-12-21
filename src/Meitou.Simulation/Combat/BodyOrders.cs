@@ -77,7 +77,7 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
 
         var table = world.Characters;
         bool anyOwed = false;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.BodyEvent))
         {
             if (table.Cold(i) is not { } cold || (cold.BodyEvents & ~BodyEvents.Lying) == 0) continue;
             if (!table.Next[i].Alive)

@@ -29,6 +29,14 @@ public sealed class SpatialGrid
     /// </summary>
     int[] _slots = [];
     /// <summary>
+    /// Scratch buffer for stable LSD radix sort keys in <see cref="SortByCellAndSlot"/>.
+    /// </summary>
+    long[] _cellsTmp = [];
+    /// <summary>
+    /// Scratch buffer for stable LSD radix sort slots in <see cref="SortByCellAndSlot"/>.
+    /// </summary>
+    int[] _slotsTmp = [];
+    /// <summary>
     /// Each entry's X in the last tick.
     /// </summary>
     float[] _x = [];
@@ -65,7 +73,7 @@ public sealed class SpatialGrid
         var alive = table.PreviousAlive;
         Reserve(alive.Length);
         Collect(alive, table.PreviousX, table.PreviousZ);
-        SortByCellAndSlot();
+        SortByCellAndSlot(slotsAscending: true);
         FillPositions(table.PreviousX, table.PreviousZ);
     }
 
@@ -77,15 +85,19 @@ public sealed class SpatialGrid
         Reserve(slots.Count);
         _count = slots.Count;
         var next = table.Next;
+        bool ascending = true;
+        int prevSlot = -1;
         for (int k = 0; k < _count; k++)
         {
             int slot = slots[k];
+            if (slot <= prevSlot) ascending = false;
+            prevSlot = slot;
             var at = next[slot].Position;
             _cells[k] = CellOf(at.X, at.Z);
             _slots[k] = slot;
         }
 
-        SortByCellAndSlot();
+        SortByCellAndSlot(ascending);
         for (int k = 0; k < _count; k++)
         {
             var at = next[_slots[k]].Position;
@@ -126,6 +138,8 @@ public sealed class SpatialGrid
         int size = Math.Max(slots, _cells.Length * 2);
         _cells = new long[size];
         _slots = new int[size];
+        _cellsTmp = new long[size];
+        _slotsTmp = new int[size];
         _x = new float[size];
         _z = new float[size];
     }
@@ -152,12 +166,19 @@ public sealed class SpatialGrid
     }
 
     /// <summary>
-    /// Sorts <see cref="_cells"/> and <see cref="_slots"/> by cell ascending, then slot ascending within each equal-cell run, using primitive array
-    /// sorting to avoid <see cref="ValueTuple{T1, T2}"/> comparison overhead while keeping a total deterministic order.
+    /// Sorts <see cref="_cells"/> and <see cref="_slots"/> by cell ascending, then slot ascending within each equal-cell run. Uses a branchless O(N)
+    /// stable LSD radix sort over varying key bytes when <paramref name="slotsAscending"/> holds (preserving ascending slot order inside equal cells
+    /// without a second sort pass), and falls back to Introsort for tiny or unsorted inputs.
     /// </summary>
-    void SortByCellAndSlot()
+    void SortByCellAndSlot(bool slotsAscending)
     {
         if (_count <= 1) return;
+
+        if (slotsAscending && _count >= 64)
+        {
+            RadixSortByCell();
+            return;
+        }
 
         Array.Sort(_cells, _slots, 0, _count);
 
@@ -171,6 +192,65 @@ public sealed class SpatialGrid
 
             if (end - start > 1) Array.Sort(_slots, start, end - start);
             start = end;
+        }
+    }
+
+    /// <summary>
+    /// Stable LSD 8-bit radix sort on signed <see cref="_cells"/> keys, skipping bytes that do not vary across the current entries.
+    /// </summary>
+    void RadixSortByCell()
+    {
+        int n = _count;
+        var srcCells = _cells;
+        var srcSlots = _slots;
+        var dstCells = _cellsTmp;
+        var dstSlots = _slotsTmp;
+
+        ulong first = (ulong)srcCells[0] ^ 0x8000_0000_0000_0000UL;
+        ulong diff = 0;
+        for (int i = 1; i < n; i++) diff |= ((ulong)srcCells[i] ^ 0x8000_0000_0000_0000UL) ^ first;
+        if (diff == 0) return;
+
+        Span<int> counts = stackalloc int[256];
+        for (int shift = 0; shift < 64; shift += 8)
+        {
+            if (((diff >> shift) & 0xFF) == 0) continue;
+
+            counts.Clear();
+            bool topByte = shift == 56;
+            for (int i = 0; i < n; i++)
+            {
+                int b = (int)((ulong)srcCells[i] >> shift) & 0xFF;
+                if (topByte) b ^= 0x80;
+                counts[b]++;
+            }
+
+            int sum = 0;
+            for (int b = 0; b < 256; b++)
+            {
+                int c = counts[b];
+                counts[b] = sum;
+                sum += c;
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                long cell = srcCells[i];
+                int b = (int)((ulong)cell >> shift) & 0xFF;
+                if (topByte) b ^= 0x80;
+                int at = counts[b]++;
+                dstCells[at] = cell;
+                dstSlots[at] = srcSlots[i];
+            }
+
+            (srcCells, dstCells) = (dstCells, srcCells);
+            (srcSlots, dstSlots) = (dstSlots, srcSlots);
+        }
+
+        if (!ReferenceEquals(srcCells, _cells))
+        {
+            (_cells, _cellsTmp) = (srcCells, dstCells);
+            (_slots, _slotsTmp) = (srcSlots, dstSlots);
         }
     }
 

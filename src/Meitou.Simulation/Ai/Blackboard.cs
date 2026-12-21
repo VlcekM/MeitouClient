@@ -1487,7 +1487,16 @@ public sealed class AiMind
     /// <summary>
     /// The town building it empties the output of this tick (row 92; see <see cref="WorkOperate"/>; derived, not hashed).
     /// </summary>
-    public TownBuilding? CollectFrom { get; set; }
+    public TownBuilding? CollectFrom
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Operator);
+        }
+    }
     /// <summary>
     /// The workstation or training dummy of its home it pretend-operates (row 221 from 3 or 275); set by the think, applied by
     /// <see cref="Production.ProductionSystem"/> (derived, not hashed).
@@ -1507,7 +1516,16 @@ public sealed class AiMind
     /// The town building it fills (Task_FillMachine, row 93, at the building) with the inputs it carries this tick; set by the think, applied by
     /// <see cref="Production.ProductionSystem"/> (derived, not hashed).
     /// </summary>
-    public TownBuilding? FillTo { get; set; }
+    public TownBuilding? FillTo
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Operator);
+        }
+    }
 
     /// <summary>
     /// The plan's step 93 Filling machine into the ditch target (rows 113, 114, 242) is due: the think sets it, <see cref="Kidnap.TownDutySystem"/>
