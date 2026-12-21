@@ -796,7 +796,7 @@ there), so the portraits and windows stay free to drop on; the title bar moves i
   as the trader window's) and a help line. Categories are the item groups (Weapons, Crossbows, Armour, Items, Containers, Limb replacements, Blueprints, Maps),
   capitalised, each with the record's own categories indented under it where it has them ([item categories](../formats/fcs-mod.md#item-categories)); Blueprints lists
   every `RESEARCH` record (including gear blueprints from `GameDatabase.AddGearBlueprints`, excluding `RESEARCH_TEMPLATE`) grouped by its `category`, while blank blueprint
-  look-template `ITEM` records (`item function` 11) are excluded. An empty list says "Pick a category" or "No items".
+  look-template `ITEM` records (`item function` 11, those referenced as a research `blueprint item` or the base templates) are excluded and standalone items sharing function 11 (such as Engineering Research) stay under Items. An empty list says "Pick a category" or "No items".
 - The items list starts with "--- ALL ITEMS ---", picked with the category: the whole category fills the scrollable stock. Picking an item shows it at
   every quality it has, worst first (armour, crossbows, limbs: the six grades; a weapon: every model any WEAPON_MANUFACTURER lists, once each, by level,
   Rebirth's Meitou included); an item without a quality is one cell. Cells are packed as a trader's stock (each footprint in the first free spot, row by row),
