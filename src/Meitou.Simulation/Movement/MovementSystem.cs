@@ -218,7 +218,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     void IOrderOwner.Start(World world, int slot, OrderEntry order)
     {
         var table = world.Characters;
-        if (table.Cold(slot)!.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
+        if (Locks.BedSystem.CanLeave(world, table.Cold(slot)!)) world.Fixtures.LeaveBed(world, table.IdOf(slot));
 
         var result = TaskStart.Start(world, slot, order.IsMove
             ? new TaskRequest(CharacterTask.GoTo, TaskType.MoveCusOrdered, TaskSource.Order) { Point = order.Point }
@@ -420,7 +420,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             return;
         }
 
-        if (cold.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
+        if (Locks.BedSystem.CanLeave(world, cold)) world.Fixtures.LeaveBed(world, table.IdOf(slot));
 
         TaskStart.Start(world, slot, new TaskRequest(CharacterTask.Follow, row, source) { Job = job, Target = target });
     }

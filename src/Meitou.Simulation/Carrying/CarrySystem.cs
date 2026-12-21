@@ -234,10 +234,19 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (c.ConsentedLift && ConsentLiftable(world, b, c)) return true;
 
         bool liftable = c.IsPlayer
-            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body)
+            ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b)
             : CanBeLifted(b) || InOpenCage(world, b, c) is not null;
         return liftable || c.Snatching && Snatchable(b) && b.CarriedBy != table.IdOf(carrier);
     }
+
+    /// <summary>
+    /// A conscious NPC lying in a bed that a player carrier may lift with order 225 (<c>Pick Up</c>, ui-input.md "Context menu verbs"):
+    /// <c>carriable</c> race, free, not carried (an animal or robot spider placed in a player bed, or a bandit / <c>not real</c> sleeper where the
+    /// menu offers Pick Up rather than Kidnap). Other human factions' players still go through kidnap or consented pick-up.
+    /// </summary>
+    static bool NpcInBed(CharacterCold cold) =>
+        cold is { IsPlayer: false, InSomething: Locks.HeldState.Bed, Medical.Incapacitated: false, Race.Carriable: true, IsImprisoned: false }
+            && cold.CarriedBy.IsNone;
 
     /// <summary>
     /// A player character of <paramref name="carrier"/>'s own human faction, awake, of a <c>carriable</c> race, free, carrying no one and not
@@ -724,7 +733,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         bool kidnap = lift.Row == TaskType.KidnapOrder;
         if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
 
-        return !kidnap && (Snatchable(bc) || world.Characters.Cold(carrier) is { IsPlayer: true } && AwakeFriend(world, carrier, body));
+        return !kidnap && (Snatchable(bc) || world.Characters.Cold(carrier) is { IsPlayer: true }
+            && (AwakeFriend(world, carrier, body) || NpcInBed(bc)));
     }
 
     /// <summary>

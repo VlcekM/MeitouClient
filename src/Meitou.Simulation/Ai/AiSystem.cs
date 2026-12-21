@@ -2439,21 +2439,23 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         behaviour = Install(world, slot, mind, goal, board, type, behaviour);
 
+        var self = table.Cold(slot)!;
+
+        // An animal in a bed has no row that gets it out (116, 208, 257 are not registered for its repertoire): every goal that moves or fights fails
+        // to plan, so it lies on with no goal (docs/game/ai-tasks.md "Animals in beds", Verified). Checked before the foreign-task path so a player
+        // animal lying in a bed on a Sleep task never drops it to Idle via ActOverTask.
+        if (behaviour != AiBehaviour.Sleep && Repertoire.StuckInBed(world, self))
+        {
+            LieOnWithNoGoal(mind, board);
+            return;
+        }
+
         // A player-faction character on a task that is not the AI's (a job's, the engine's), an NPC on its job's: the think starts nothing over it
         // on its own slot.
-        var self = table.Cold(slot)!;
         bool foreign = mind.PlayerSide || OnJobTask(table.Next[slot], self);
         if (foreign && !PlayerSideHold.OwnsTask(table.Next[slot], self, mind))
         {
             ActOverTask(world, slot, mind, type, behaviour, goal.Task.Target);
-            return;
-        }
-
-        // An animal in a bed has no row that gets it out (116, 208, 257 are not registered for its repertoire): every goal that moves or fights fails
-        // to plan, so it lies on with no goal (docs/game/ai-tasks.md "Animals in beds", Verified).
-        if (behaviour != AiBehaviour.Sleep && Repertoire.StuckInBed(world, table.Cold(slot)!))
-        {
-            LieOnWithNoGoal(mind, board);
             return;
         }
 
