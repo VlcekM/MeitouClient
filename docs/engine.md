@@ -193,15 +193,16 @@ while the title draws or shows and cleared when it closes; simulation and saves 
   Moon and character fill fade smoothly with sun height from the title's morning level to zero at the horizon.
 - **Verified** in menu captures on Vulkan. Outdoor spots use a separate day-zero `WorldWeather` at the camera target
   and scene hour, including regional fog, surfaces and particles. Switching views cuts directly to the new weather.
-  Arach forces red rain and Floodlands light rain. The indoor bar has no weather particles.
+  Regional outdoor spots draw the placed fog volumes from `fogfeatures.dat`. The indoor bar omits them and weather particles.
+  Arach and Ashlands show noon. Arach forces red rain and Floodlands light rain.
 - Okran's Pride keeps its clear sky, clouds drifting left at 125 units/s and `kenshi_weather_dust1` at 0.3 density
   with a warm tint and 24s gusts. Dust runs while paused and fades as the camera tilts to the stars.
 - In the default Okran's Pride view, the shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
   visible rays through the haze, and `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
   before the tone map, keeps the orange of a lower sun. `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
   (one stood as a dark dome where the sun is).
-- **Verified** against `FLatTop_Pillar01.mesh` by intersecting the render triangles. The crown at local X/Z (-30, -42)
-  is almost level. `TitleComposition` puts that point under the wanderer 44 units ahead, with the rock at 0.35 scale.
+- **Verified** against `FLatTop_Pillar01.mesh` by intersecting the render triangles. The usual footing is on the crown at local X/Z (-30, -42).
+  The Swamp uses (-30, 155) near the edge overlooking Shark. `TitleComposition` puts the footing under the wanderer 44 units ahead, at 0.35 scale.
   Scree, stones and shrubs sit where their screen rays hit that same mesh. A miss skips the prop.
   `WorldObjectRenderer.Staged` draws the rock through its `FlatTop_Hoodoo01` FOLIAGE_MESH record. Okran's Pride also places the
   buildable `Watchtower` building on the valley floor ~2600 units ahead at the far right, yaw 145° from the view, laid out as a placed

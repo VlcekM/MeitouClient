@@ -258,7 +258,8 @@ sealed class TitleComposition
         if (rock is null) return (placed, GroundUnder(view, WandererOnScreen, ground));
 
         var (path, look, shape) = rock.Value;
-        var above = new Vector3(Footing.X, shape.Max.Y + 1, Footing.Y);
+        var footing = TitleSpots.Find(Spot)?.RidgeFooting ?? Footing;
+        var above = new Vector3(footing.X, shape.Max.Y + 1, footing.Y);
         if (shape.Hit(above, -Vector3.UnitY) is not { } drop)
             return (placed, GroundUnder(view, WandererOnScreen, ground));
 

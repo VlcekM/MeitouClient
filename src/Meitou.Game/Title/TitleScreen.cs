@@ -505,7 +505,7 @@ sealed class TitleScreen(GameHost host)
         sky.CloudWind = TitleComposition.CloudWind(host.Camera);
         sky.PlanetTurn = heroLook ? TitleComposition.MoonTurn(host.Camera) : Quaternion.Identity;
         sky.PlanetFill = TitlePlanetFill * fill;
-        if (fogVolumes is not null) fogVolumes.HidePlaced = true;
+        if (fogVolumes is not null) fogVolumes.HidePlaced = heroLook || TitleComposition.IsInteriorSpot;
         if (characters is not null) characters.Fill = TitleFill * fill;
         if (heroLook) host.Scene.Clock = clock with { SunTurn = TitleComposition.SunTurn(clock, hour, host.Camera) };
     }

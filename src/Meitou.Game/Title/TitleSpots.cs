@@ -35,7 +35,7 @@ static class TitleSpots
 
     /// <summary>
     /// A title view: the BIOME_GROUP name of its region (as the save's region banner names it, CAMERA <c>area</c>), its camera code, and optional
-    /// presentation overrides (hour of day, forced weather and strength, interior building key to open with bar NPCs, or distant Leviathans).
+    /// presentation overrides (hour, weather, interior, Leviathans and the wanderer's footing in ridge-local X/Z).
     /// </summary>
     internal sealed record Spot(
         string Region,
@@ -44,7 +44,8 @@ static class TitleSpots
         TitleWeather Weather = TitleWeather.Regional,
         float WeatherStrength = 1,
         string? InteriorBuilding = null,
-        bool Leviathans = false);
+        bool Leviathans = false,
+        Vector2? RidgeFooting = null);
 
     /// <summary>
     /// One view per named base-game region except the default, <see cref="TitleComposition.OkransPride"/>.
@@ -52,12 +53,12 @@ static class TitleSpots
     /// </summary>
     internal static readonly Spot[] Spots =
     [
-        new("Arach", "0106A5DEC740D01B436F306A47BBD12B40510C1C3D00802244", Weather: TitleWeather.RedRain),
+        new("Arach", "0106A5DEC740D01B436F306A47BBD12B40510C1C3D00802244", Hour: 12f, Weather: TitleWeather.RedRain),
         new("Arm of Okran", "01C0DCC6C64AB0AA459958A7C7DF55ECBE9941793D0000E144", Hour: 6f),
-        new("Ashlands", "01116CC4475B22994503B7F3473F47D1BF131B793E297E6343"),
+        new("Ashlands", "01008BD247000082448062DC479A9999BF713D0A3E00E01245", Hour: 12f),
         new("Bast", "019BC1B545CBC007443E94C0C7E3D6C13FBDE2803D0000FA44"),
         new("Berserker Country", "0141B4C3C7D229164433DBA0C7EFBD10C09E2DF83D0000E144", Hour: 21.9f),
-        new("Bonefields", "01138309C611C21A4464639E478A1F49C0CE2AF9BD10E48343", Hour: 20.5f),
+        new("Bonefields", "01138309C611C21A4464639E478A1F49C0709953BD10E48343", Hour: 20.5f),
         new("Border Zone", "015FEE47C76AE1C444460842457E3E2040EEF8523E6614BB44"),
         new("Burning Forest", "01036E72C624028544D51249479D988C3F3F793A3E0040A644", Hour: 7f),
         new("Cannibal Plains", "014E4174C7743A3B4402F3D8C7E852C5BFB876DB3D00809D44", Hour: 20.5f),
@@ -114,7 +115,7 @@ static class TitleSpots
         new("The Pits", "01D640D1471F89C343A8E39A470E434CC0CBCC723D00005244", Hour: 5.3f),
         new("The Pits East", "01C5A70A48A51067440B8354474009CA3F340EAC3E00809D44", Hour: 7f),
         new("The Shrieking Forest", "01999198C73E939544A6FB99C762EBF13FD0F8523E0000FA44", Hour: 21.7f),
-        new("The Swamp", "0136D839C7A82DB943D7F93A47E852C5BF6890013E00809D44", Hour: 16f),
+        new("The Swamp", "0100C137C70000C84200DE3C47C3F500C01F85EB3E0040E744", Hour: 16f, RidgeFooting: new(-30, 155)),
         new("The Unwanted Zone", "01BB4CA44796FD254449A1A646939B33BF5052113E0000E144", Hour: 6.3f),
         new("Vain", "01E3EF00C86C72AD4369B1AAC62DC827C0905C00BE00008C44", Hour: 18f),
         new("Venge", "01C673B546F41AB1442CD88B4645E287BF7113033E00809D44", Hour: 21.5f),
