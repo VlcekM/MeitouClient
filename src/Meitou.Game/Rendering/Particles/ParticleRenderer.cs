@@ -498,6 +498,17 @@ public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
     /// thread (<see cref="WeatherGroups.Background"/>).
     /// </summary>
     public bool BackgroundWeather { get => _groups.Weather.Background; set => _groups.Weather.Background = value; }
+
+    /// <summary>
+    /// Cut between independent views without the region dwell or the previous view’s fading weather.
+    /// </summary>
+    internal void UseWeatherCuts()
+    {
+        RegionDwell = 0;
+        _groups.Weather.FadeSeconds = 0;
+        BackgroundWeather = false;
+    }
+
     /// <summary>
     /// Particles drawn in the last frame, for the statistics.
     /// </summary>

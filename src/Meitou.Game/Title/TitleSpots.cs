@@ -20,19 +20,14 @@ static class TitleSpots
     internal enum TitleWeather
     {
         /// <summary>
-        /// Clear default title sky with morning dust.
+        /// The region’s scheduled weather at the title hour.
         /// </summary>
-        None,
+        Regional,
 
         /// <summary>
         /// Red rain (<c>Kenshi_red_rain</c>).
         /// </summary>
         RedRain,
-
-        /// <summary>
-        /// Ashlands falling ash (<c>Kenshi_Ash-Flakes</c>).
-        /// </summary>
-        AshFlakes,
 
         /// <summary>
         /// Light rain (<c>light rain</c>).
@@ -48,7 +43,7 @@ static class TitleSpots
         string Region,
         string Code,
         float? Hour = null,
-        TitleWeather Weather = TitleWeather.None,
+        TitleWeather Weather = TitleWeather.Regional,
         float WeatherStrength = 1,
         string? InteriorBuilding = null,
         bool Leviathans = false);
@@ -61,7 +56,7 @@ static class TitleSpots
     [
         new("Arach", "0106A5DEC740D01B436F306A47BBD12B40510C1C3D00802244", Weather: TitleWeather.RedRain),
         new("Arm of Okran", "01C0DCC6C64AB0AA459958A7C7DF55ECBE9941793D0000E144", Hour: 6f),
-        new("Ashlands", "01116CC4475B22994503B7F3473F47D1BF131B793E297E6343", Weather: TitleWeather.AshFlakes),
+        new("Ashlands", "01116CC4475B22994503B7F3473F47D1BF131B793E297E6343"),
         new("Bast", "019BC1B545CBC007443E94C0C7E3D6C13FBDE2803D0000FA44"),
         new("Berserker Country", "0141B4C3C7D229164433DBA0C7EFBD10C09E2DF83D0000E144", Hour: 21.9f),
         new("Bonefields", "01138309C611C21A4464639E478A1F49C0CE2AF9BD10E48343", Hour: 20.5f),

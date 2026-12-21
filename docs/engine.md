@@ -173,8 +173,9 @@ round any other. Booting to the title starts the world there.
 
 **Verified** against the base game's `areasmap.tga` and BIOME_GROUP records via `BiomeMap`: each of the 69 named regions
 (excluding `NONE`) contains one title camera target. F10 (Ctrl+F10 on Metal) opens `TitleSceneMenu` with Okran's Pride
-first and the other regions in `TitleSpots` alphabetically. Outdoor views stage a wanderer and ridge. Only Okran's Pride
-adds a road fight and watchtower. Spots can set time and weather, open a bar with NPCs or stage Leviathans.
+first and the other regions in `TitleSpots` alphabetically. Only Okran's Pride adds a road fight and watchtower.
+Leviathan Coast stages two Leviathans. In the Deadlands bar the same wanderer stands on the layout's ground floor at
+the usual screen point, with the patrons behind and no outdoor ridge.
 
 Settings > Interface > Main menu scene > Where you left off (off by default, `UserConfig.MainMenuSceneFromSave`) picks
 the nearest spot within 10000 units of the squad in Continue's `quick.save`, else the spot for CAMERA `area`, else Okran's
@@ -187,9 +188,11 @@ while the title draws or shows and cleared when it closes; simulation and saves 
 - In the default Okran's Pride view, the sky renderer's `PlanetFill` (0.8; 0 in play) lights the moons from the viewer's side so their whole face reads,
   and `PlanetTurn` (identity in play) moves them ~1.6° up and ~2.4° left in the view.
   Moon and character fill fade smoothly with sun height from the title's morning level to zero at the horizon.
-- The clouds drift right to left across the view at 125 units/s (`CloudWind`), faster than the game's wind.
-- Menu dust uses a separate particle renderer with the installed `kenshi_weather_dust1` system at 0.3 density,
-  warm tint and 24s wind gusts; it runs while paused and fades out as the camera tilts to the stars.
+- **Verified** in menu captures on Vulkan. Outdoor spots use a separate day-zero `WorldWeather` at the camera target
+  and scene hour, including regional fog, surfaces and particles. Switching views cuts directly to the new weather.
+  Arach forces red rain and Floodlands light rain. The indoor bar has no weather particles.
+- Okran's Pride keeps its clear sky, clouds drifting left at 125 units/s and `kenshi_weather_dust1` at 0.3 density
+  with a warm tint and 24s gusts. Dust runs while paused and fades as the camera tilts to the stars.
 - In the default Okran's Pride view, the shafts' air layer is raised to 2x and their strength to 1, so the hill the sun peeks over casts
   visible rays through the haze, and `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
   before the tone map, keeps the orange of a lower sun. `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes

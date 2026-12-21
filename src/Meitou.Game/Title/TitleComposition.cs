@@ -32,7 +32,7 @@ sealed class TitleComposition
     internal static bool IsDefaultSpot => string.Equals(Spot, OkransPride, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Whether the active title view is staged indoors (no outdoor ridge plateau or outdoor wanderer).
+    /// Whether the active title view is staged indoors (no outdoor ridge plateau).
     /// </summary>
     internal static bool IsInteriorSpot => TitleSpots.Find(Spot)?.InteriorBuilding is not null;
 
@@ -169,7 +169,7 @@ sealed class TitleComposition
     internal static (float X, float Z) Focus => (Pose.Target.X, Pose.Target.Z);
 
     /// <summary>
-    /// The wanderer's position on the plateau (else the ground under his screen point).
+    /// The wanderer on the bar floor, the plateau or the ground under his screen point.
     /// </summary>
     public Vector3 Wanderer { get; }
 
@@ -227,14 +227,26 @@ sealed class TitleComposition
     /// Stages the title: the ridge, the wanderer and his look, the fight centres and the moved ruin.
     /// </summary>
     public TitleComposition(
-        GameInstall install, GameDatabase database, Func<float, float, float> ground, string character, CharacterAppearance? savedCharacter = null)
+        GameInstall install, GameDatabase database, Func<float, float, float> ground, string character,
+        CharacterAppearance? savedCharacter = null)
+        : this(install, database, ground, character, savedCharacter, null)
+    {
+    }
+
+    /// <summary>
+    /// Stage the scene with the world's visual floor surfaces available for the bar.
+    /// </summary>
+    internal TitleComposition(GameInstall install, GameDatabase database, Func<float, float, float> ground, string character,
+        CharacterAppearance? savedCharacter, WorldObjects? objects)
     {
         var view = new WorldCamera();
         Place(view);
         bool interior = IsInteriorSpot;
         var (pieces, plateau, top) = interior ? ((IReadOnlyList<PlacedMesh>)[], (IReadOnlyList<Vector3>)[], (float?)null) : Ridge(install, database, view, ground);
         Staged = pieces;
-        Wanderer = interior ? view.Target : OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
+        Wanderer = interior
+            ? BarPosition(view, objects)
+            : OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
         Fights =
         [GroundUnder(view, new(0.70f, 0.85f), ground), GroundUnder(view, new(0.755f, 0.89f), ground), GroundUnder(view, new(0.81f, 0.93f), ground),];
 
@@ -395,6 +407,20 @@ sealed class TitleComposition
     }
 
     /// <summary>
+    /// Put the wanderer's boots on the drawn floorboards. The layout nodes and collision slab can sit below or above them.
+    /// </summary>
+    static Vector3 BarPosition(WorldCamera view, WorldObjects? objects)
+    {
+        var zone = WorldLayout.ZoneOf(view.Target.X, view.Target.Z);
+        string? key = TitleSpots.Find(Spot)?.InteriorBuilding;
+        var building = objects?.FloorsOf(zone).FirstOrDefault(f => f.Key == key);
+        var floors = building?.MakeVisual?.Invoke();
+        var ray = RayThrough(view, WandererOnScreen);
+
+        return floors?.MoveHit(view.Eye, ray, FloorSurfaces.AllFloors, view.Distance)?.Position ?? view.Target;
+    }
+
+    /// <summary>
     /// Where the ray through <paramref name="screen"/> meets the level <paramref name="height"/> (below the eye).
     /// </summary>
     static Vector3 PlaneHit(WorldCamera view, float height, Vector2 screen)
@@ -489,8 +515,6 @@ sealed class TitleComposition
     /// </summary>
     public void Fill(CharacterDrawList list, float? fleeing = null)
     {
-        if (IsInteriorSpot) return;
-
         var (at, yaw, poses) = fleeing is { } seconds
             ? Flight(seconds)
             : (Wanderer, WandererYaw, [new("idle_stand_confident", 0.5f, 1)]);

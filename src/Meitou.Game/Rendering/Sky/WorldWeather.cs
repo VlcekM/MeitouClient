@@ -93,6 +93,11 @@ public sealed class WorldWeather
     string? _forcedWeather;
 
     /// <summary>
+    /// A fixed location to sample instead of the eye when the camera boom crosses a region boundary.
+    /// </summary>
+    internal Vector3? SamplePosition { get; init; }
+
+    /// <summary>
     /// The zone the camera of the last update is in (as <c>--zone</c> names it), null before the first.
     /// </summary>
     public ZoneCoordinate? CameraZone => _worldState.Eye is { } e ? WorldLayout.ZoneOf(e.X, e.Z) : null;
@@ -203,6 +208,7 @@ public sealed class WorldWeather
     public WeatherState Update(Vector3 eye, double hour, float sunHeight, bool held)
     {
         var worldState = _worldState;
+        eye = SamplePosition ?? eye;
         worldState.Eye = eye;
         if (World.UseAreas(TerrainEditLayer.Shared.Maps.Area)) worldState.RegionAreas.Clear();
 

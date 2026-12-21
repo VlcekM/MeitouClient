@@ -3433,7 +3433,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The title stages the world as the poster: clear morning light, the sun right of the view, the moons full and the ruin
         // beside the logo. Save the gameplay values and put them back after the world pass.
         var savedClock = host.Scene.Clock;
-        var savedWeather = host.Gpu.Weather;
         var savedSkyWeather = _sky.Weather;
         var savedSkyTint = _sky.SkyColourMultiplierInput;
         float? savedCloudDensity = _sky.CloudDensityInput;
@@ -3449,15 +3448,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // effects, the particles and the post chain, then the overlays over the finished picture. The Metal chain fills the
         // seam's Vulkan-only gaps (no reflection, GI, low-resolution particles or fog-rate target).
         PrepareSharedDraw(titleLook);
-        var (savedParticles, savedDensity, savedWeatherParticles) = (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles);
-        // the staged title sky and its own particles (its dust and the fight's twisters), not the world's weather: as the title's world pass
-        if (titleLook)
-        {
-            host.Gpu.Weather = null;
-            host.Gpu.Particles = host.TitleScreen.PrepareTitleParticles(host.RealTime.Elapsed.TotalSeconds);
-            host.Gpu.ParticleDensity = host.TitleScreen.TitleParticleDensity;
-            host.Gpu.WeatherParticles = !TitleComposition.IsInteriorSpot;
-        }
+        using TitleScreen.WeatherPass? titleWeather = titleLook ? host.TitleScreen.UseTitleWeather(host.RealTime.Elapsed.TotalSeconds) : null;
 
         // The title's animation runs on real time; the world's (and the editor bar's) on the shown game time, still while paused, as on Vulkan.
         float time = titleLook ? (float)now / 600f : host.FrameRunner.ShownGameTime();
@@ -3472,8 +3463,6 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         finally
         {
             if (host.FrameRunner.TickAhead) host.FrameRunner.JoinTickAhead();
-            host.Gpu.Weather = savedWeather;
-            (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles) = (savedParticles, savedDensity, savedWeatherParticles);
             if (titleLook)
             {
                 host.Scene.Clock = savedClock;
