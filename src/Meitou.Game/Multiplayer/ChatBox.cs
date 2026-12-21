@@ -146,11 +146,14 @@ sealed class ChatBox(PlayerInterface player)
     bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
 
     /// <summary>
-    /// Once a frame: the lines the server delivered, ringing a ping among them; typing ends when it no longer can (a window opened, the link went).
-    /// Off a server no tab stays unread.
+    /// Once a frame: drops an unavailable active channel or view back to Global / All, takes the lines the server delivered, ringing a ping among
+    /// them; typing ends when it no longer can (a window opened, the link went). Off a server no tab stays unread.
     /// </summary>
     public void Poll()
     {
+        if (!IsChannelAvailable(Channel)) Channel = ChatChannel.Global;
+        if (ViewChannel is { } view && !IsChannelAvailable(view)) SetViewChannel(null);
+
         int before = Log.Received;
         Log.Poll(Connection);
         int arrived = Log.Received - before;
@@ -165,10 +168,34 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel.
+    /// Whether <paramref name="channel"/> is offered to this player now: Global and Local always, Faction only when another human belongs to the
+    /// viewer's faction, and Coalition only while the viewer's faction is in an active coalition.
+    /// </summary>
+    public bool IsChannelAvailable(ChatChannel channel)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        int faction = snapshot.Viewer.Faction;
+        return channel switch
+        {
+            ChatChannel.Faction => faction >= 0 && Ui.SquadPanel.HumanMembersOf(snapshot, faction) > 1,
+            ChatChannel.Coalition => faction >= 0 && Ui.DiplomacySection.CoalitionOf(snapshot, faction) is not null,
+            _ => true,
+        };
+    }
+
+    /// <summary>
+    /// Whether the channel filter tab <paramref name="tab"/> (null: All) is shown now.
+    /// </summary>
+    public bool IsTabVisible(ChatChannel? tab) => tab is null || IsChannelAvailable(tab.Value);
+
+    /// <summary>
+    /// Switches the chat window's visible channel (null: All), its pings read. Picking a specific channel also sets it as the active sending channel;
+    /// an unavailable channel falls back to All.
     /// </summary>
     public void SetViewChannel(ChatChannel? channel)
     {
+        if (channel is { } requested && !IsChannelAvailable(requested)) channel = null;
+
         ViewChannel = channel;
         if (channel is { } ch) Channel = ch;
 
@@ -301,12 +328,21 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// The next channel (the one before with <paramref name="backwards"/>): Global, Local, Faction, Coalition.
+    /// The next available channel (the one before with <paramref name="backwards"/>), skipping Faction while alone and Coalition outside a coalition.
     /// </summary>
     void Cycle(bool backwards)
     {
         const int channels = 4;
-        Channel = (ChatChannel)(((int)Channel + (backwards ? channels - 1 : 1)) % channels);
+        int step = backwards ? channels - 1 : 1;
+        int start = (int)Channel;
+        for (int i = 1; i <= channels; i++)
+        {
+            var next = (ChatChannel)((start + step * i) % channels);
+            if (!IsChannelAvailable(next)) continue;
+
+            Channel = next;
+            return;
+        }
     }
 
     /// <summary>
@@ -350,6 +386,7 @@ sealed class ChatBox(PlayerInterface player)
         string text = Draft.Trim();
         Close();
         if (text.Length == 0 || Command(text)) return;
+        if (!IsChannelAvailable(Channel)) Channel = ChatChannel.Global;
 
         if (Connection is not null && HubChat.IsQuickCommand(text, out var asked)) Log.AskedQuick(asked);
         Connection?.SendChat(Channel, ChatLocation.Fill(text, player.Session.Camera.Current.Target));

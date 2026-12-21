@@ -30,15 +30,21 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     const float DropX = 0.015f, DropY = 0.292f, DropWidth = 0.14f, DropFrame = 0.02f, DropLine = 0.016f, DropInset = 0.06f;
 
     /// <summary>
-    /// The channel tab buttons in display order.
+    /// The chat panel's root dimensions as fractions of the screen (<see cref="MultiplayerLayouts.Chat"/>), and the tab strip's inset, top, height
+    /// and gap as fractions of the panel.
     /// </summary>
-    static readonly (string Name, ChatChannel? Channel)[] Tabs =
+    const float PanelWidth = 0.30f, PanelHeight = 0.28f, TabLeft = 0.02f, TabTop = 0.03f, TabHeight = 0.11f, TabGap = 0.01f;
+
+    /// <summary>
+    /// The channel tab buttons in display order, with each button's width as a fraction of the panel.
+    /// </summary>
+    static readonly (string Name, ChatChannel? Channel, float Width)[] Tabs =
     [
-        (TabAll, null),
-        (TabGlobal, ChatChannel.Global),
-        (TabLocal, ChatChannel.Local),
-        (TabFaction, ChatChannel.Faction),
-        (TabCoalition, ChatChannel.Coalition),
+        (TabAll, null, 0.11f),
+        (TabGlobal, ChatChannel.Global, 0.14f),
+        (TabLocal, ChatChannel.Local, 0.13f),
+        (TabFaction, ChatChannel.Faction, 0.15f),
+        (TabCoalition, ChatChannel.Coalition, 0.17f),
     ];
 
     /// <summary>
@@ -72,7 +78,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
             return true;
         }
 
-        foreach (var (name, channel) in Tabs)
+        foreach (var (name, channel, _) in Tabs)
         {
             if (c.Name != name) continue;
 
@@ -100,8 +106,18 @@ sealed class FaithfulChatPanel(PlayerInterface player)
 
         BindSuggestions(b, chat.Suggestions, player.Width, player.Height);
 
-        foreach (var (name, channel) in Tabs)
+        float panelW = PanelWidth * player.Width, panelH = PanelHeight * player.Height;
+        float x = TabLeft;
+        foreach (var (name, channel, width) in Tabs)
         {
+            if (!chat.IsTabVisible(channel))
+            {
+                b.Hidden.Add(name);
+                continue;
+            }
+
+            b.LocalPositions[name] = new UiRect(x * panelW, TabTop * panelH, width * panelW, TabHeight * panelH);
+            x += width + TabGap;
             b.Text[name] = TabCaption(channel, chat.Pings.Unread(channel));
             b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = chat.ViewChannel == channel ? "true" : "false" };
         }
