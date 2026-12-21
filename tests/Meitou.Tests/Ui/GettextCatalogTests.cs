@@ -18,4 +18,31 @@ public class GettextCatalogTests
         catalog.Add(GettextCatalog.ReadPo("msgid \"Weapon I\"\nmsgstr \"武器1\"\n"));
         Assert.Equal("武器1", catalog.FindIgnoringCase("WEAPON I"));
     }
+
+    [Fact]
+    public void BuiltIn_locale_catalogs_have_no_encoding_corrupted_question_marks()
+    {
+        var assembly = typeof(GettextCatalog).Assembly;
+        var resources = assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith("Meitou.locale.", StringComparison.Ordinal) && n.EndsWith(".po", StringComparison.Ordinal))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(resources);
+
+        var corrupted = new List<string>();
+        foreach (string resource in resources)
+        {
+            using var stream = assembly.GetManifestResourceStream(resource)!;
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            var catalog = GettextCatalog.ReadPo(reader.ReadToEnd());
+            foreach (var (key, value) in catalog.Messages)
+            {
+                if (value.Contains('\uFFFD') || (value.Contains('?') && !key.Contains('?')))
+                    corrupted.Add($"{resource}: {key} -> {value}");
+            }
+        }
+
+        Assert.Empty(corrupted);
+    }
 }
