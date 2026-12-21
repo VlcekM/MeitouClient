@@ -49,7 +49,7 @@ public sealed partial class ProductionSystem
         var table = world.Characters;
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Prospect;
+        table.SetTask(slot, CharacterTask.Prospect);
         n.TaskTime = 0;
         table.Cold(slot)!.Prospecting = 0;
         _prospectors++;

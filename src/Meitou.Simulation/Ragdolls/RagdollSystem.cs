@@ -741,9 +741,22 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var table = world.Characters;
         var next = table.Next;
         var proxies = _proxies!;
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var carried = table.ColumnOf(ColdColumn.Carried);
+        var ragdollInput = table.ColumnOf(ColdColumn.RagdollInput);
+        bool hasProxies = proxies.Count > 0;
         bool advanced = _options is { AdvancedRagdolls: true };
         for (int i = 0; i < count; i++)
         {
+            if (nextTask[i] == HotColumns.DeadTask) continue;
+            if ((posture[i] & (byte)(PostureBits.Incapacitated | PostureBits.LimbDown)) == 0
+                && carried[i] == 0 && ragdollInput[i] == 0
+                && (!hasProxies || !proxies.IsWhole(table.IdOf(i))))
+            {
+                continue;
+            }
+
             var prepared = Prepare(world, i);
             if (!prepared.Ready || proxies.SetUp(world, i, prepared.Wanted, advanced)) continue;
 
@@ -761,9 +774,34 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     void PrepareAll(World world, int count)
     {
         if (_prepared.Length < count) _prepared = new Prepared[count];
+        var table = world.Characters;
+        bool hasRagdolls = _ragdolls.Count > 0;
+        bool hasProxies = _proxies is { Count: > 0 };
         world.ParallelFor((count + SlotsPerJob - 1) / SlotsPerJob, job =>
         {
-            for (int i = job * SlotsPerJob, end = Math.Min(count, i + SlotsPerJob); i < end; i++) _prepared[i] = Prepare(world, i);
+            var nextTask = table.NextTaskColumn;
+            var posture = table.ColumnOf(ColdColumn.Posture);
+            var carried = table.ColumnOf(ColdColumn.Carried);
+            var ragdollInput = table.ColumnOf(ColdColumn.RagdollInput);
+            for (int i = job * SlotsPerJob, end = Math.Min(count, i + SlotsPerJob); i < end; i++)
+            {
+                if (nextTask[i] == HotColumns.DeadTask)
+                {
+                    _prepared[i] = default;
+                    continue;
+                }
+
+                if ((posture[i] & (byte)(PostureBits.Incapacitated | PostureBits.LimbDown)) == 0
+                    && carried[i] == 0 && ragdollInput[i] == 0
+                    && (!hasRagdolls || !_ragdolls.ContainsKey(table.IdOf(i)))
+                    && (!hasProxies || !_proxies!.IsWhole(table.IdOf(i))))
+                {
+                    _prepared[i] = default;
+                    continue;
+                }
+
+                _prepared[i] = Prepare(world, i);
+            }
         });
     }
 

@@ -1304,7 +1304,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (cold.OperateSite is { } prevSite && prevSite != site.Id) world.Furniture.Release(prevSite, table.IdOf(slot));
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Operate;
+        table.SetTask(slot, CharacterTask.Operate);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.OperateSite = site.Id;

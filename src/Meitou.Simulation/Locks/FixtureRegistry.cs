@@ -1859,7 +1859,7 @@ public sealed partial class FixtureRegistry
         var table = world.Characters;
         var next = table.Next;
         List<(int Slot, Fixture Bed)>? boundBeds = null;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.AnyBitSlots(ColdColumn.Held, 0xFF))
         {
             if (!next[s].Alive || table.Cold(s) is not { InSomething: not HeldState.None, InWhat: { } what } c)
                 continue;

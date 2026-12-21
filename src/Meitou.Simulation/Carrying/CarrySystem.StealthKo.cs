@@ -205,7 +205,7 @@ public sealed partial class CarrySystem
         var table = world.Characters;
         var next = table.Next;
         float dt = world.TickSeconds;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.TaskSlots(CharacterTask.StealthKo))
         {
             ref var n = ref next[i];
             if (!n.Alive || n.Task != (byte)CharacterTask.StealthKo) continue;

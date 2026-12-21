@@ -122,6 +122,30 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     bool[] _hasPicks = [];
 
     /// <summary>
+    /// Per-partition mailbox of slots whose <see cref="Ai.AiMind.CommitEnded"/> was set during this tick's parallel think.
+    /// </summary>
+    readonly SlotMailbox _commitEndedMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_commitEndedMailbox"/> in ascending slot order.
+    /// </summary>
+    readonly List<int> _commitEndedSlots = [];
+
+    /// <summary>
+    /// Ensures <see cref="_commitEndedMailbox"/> has buckets for <paramref name="partitions"/> partitions.
+    /// </summary>
+    internal void PrepareCommitEndedMailbox(int partitions) => _commitEndedMailbox.Prepare(partitions);
+
+    /// <summary>
+    /// Posts <paramref name="slot"/> from <paramref name="partitionIndex"/> when its commitment ended during think.
+    /// </summary>
+    internal void NoteCommitEnded(int partitionIndex, int slot)
+    {
+        if (partitionIndex >= 0) _commitEndedMailbox.Post(partitionIndex, slot);
+        else _commitEndedMailbox.PostSerial(slot);
+    }
+
+    /// <summary>
     /// The finders' look (serial, the captive step), for each character on its slot's turn every <paramref name="every"/> ticks, and for one whose
     /// <c>+0x21</c> commitment ended at this tick's think (<see cref="AiMind.CommitEnded"/>): the look skipped its goals while it was committed
     /// (<see cref="MarkListed"/>), and the original's chooser asks their finders at its next choice.
@@ -129,14 +153,34 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     internal void Look(World world, int every)
     {
         var table = world.Characters;
+        bool hasCommitEnded = _commitEndedMailbox.Drain(_commitEndedSlots);
+        int ci = 0;
+        int highWater = table.HighWater;
+        int period = Math.Max(1, every);
+        int firstTurn = (int)(world.Tick % period);
         _looking = true;
         try
         {
-            for (int s = 0; s < table.HighWater; s++)
+            int nextTurn = firstTurn;
+            while (nextTurn < highWater || hasCommitEnded && ci < _commitEndedSlots.Count)
             {
-                var mind = table.Cold(s)?.Ai;
-                if (mind is { CommitEnded: true }) mind.CommitEnded = false;
-                else if (!world.RoutineTurn(s, every)) continue;
+                int commitSlot = hasCommitEnded && ci < _commitEndedSlots.Count ? _commitEndedSlots[ci] : int.MaxValue;
+                int s;
+                if (commitSlot < nextTurn)
+                {
+                    s = commitSlot;
+                    ci++;
+                    if (s >= highWater) continue;
+                    if (table.Cold(s)?.Ai is not { CommitEnded: true } mind) continue;
+                    mind.CommitEnded = false;
+                }
+                else
+                {
+                    s = nextTurn;
+                    nextTurn += period;
+                    if (commitSlot == s) ci++;
+                    if (table.Cold(s)?.Ai is { CommitEnded: true } mind) mind.CommitEnded = false;
+                }
 
                 LookAt(world, s);
             }

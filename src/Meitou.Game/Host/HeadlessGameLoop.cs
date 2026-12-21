@@ -370,13 +370,25 @@ sealed class HeadlessGameLoop(GameHost host)
     }
 
     /// <summary>
+    /// Whether this loop is currently running as a headless dedicated server with no local viewer (<see cref="AnyoneLooks"/> false).
+    /// </summary>
+    bool IsUnwatchedServer => _hub is not null && host.GameOptions.Server && !AnyoneLooks();
+
+    /// <summary>
     /// The world's ticks for the frame, then what follows them between ticks: news, saves, loads, the navmesh and the buildings.
     /// </summary>
     void AdvanceWorld(double dt)
     {
         long started = Stopwatch.GetTimestamp();
+        bool headlessServer = IsUnwatchedServer;
         host.Session.Camera.Strategy.EdgePointer = null;   // no window edge to scroll at
-        host.CameraSync.UpdateCameraLeash(false);
+        if (headlessServer)
+        {
+            var leash = host.Session.Camera.Leash;
+            leash.Restricted = false;
+            leash.Enabled = false;
+        }
+        else host.CameraSync.UpdateCameraLeash(false);
 
         // A server's hub logs the tick profile after its line (ServerHubHost.LogTickProfile); measuring costs a few clock reads per system,
         // phase and parallel job a tick.
@@ -387,7 +399,6 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt, host.Session.TickMs);
 
-        bool headlessServer = _hub is not null && host.GameOptions.Server && !AnyoneLooks();
         bool hasMods = host.Modding.Mods is not null || host.Modding.Lua is { HasRunningMods: true };
         if (host.Session is WorldSession local)
         {
@@ -412,7 +423,7 @@ sealed class HeadlessGameLoop(GameHost host)
         {
             syncWorld.EnsurePublished();
         }
-        host.BuildingSync.UpdateBuildings();
+        host.BuildingSync.UpdateBuildings(visual: !headlessServer);
         host.PlayBench.BenchLap(2);
     }
 
@@ -422,6 +433,12 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     void MoveCamera()
     {
+        if (IsUnwatchedServer)
+        {
+            host.PlayBench.BenchLap(3);
+            return;
+        }
+
         host.AgentWorld.ControlCameraMoveTick();
         host.CameraSync.ApplyCamera(host.Session.CameraAt());
         host.Session.ViewEye = null;
@@ -452,8 +469,13 @@ sealed class HeadlessGameLoop(GameHost host)
     {
         if (host.TitleScreen.TitleVisible || host.Player.CharacterEditor.EditorOpen) return;
 
-        StepObjects();
-        host.Interiors.UpdateInteriorView(AnyoneLooks());
+        bool unwatched = IsUnwatchedServer;
+        if (!unwatched)
+        {
+            StepObjects();
+            host.Interiors.UpdateInteriorView(AnyoneLooks());
+        }
+
         host.FrameRunner.FeedFrameClocks();
         host.Modding.UpdateModsFrame();
         host.WeatherFeed.UpdateWeatherSource();
@@ -506,6 +528,12 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     void UpdateInterface()
     {
+        if (IsUnwatchedServer)
+        {
+            host.PlayBench.BenchLap(5);
+            return;
+        }
+
         bool covered = host.Transitions.Covered;
         host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !covered && !host.GameOptions.NoPopulation;
         if (!host.GameOptions.NoPopulation && !covered) host.Player.Steer();

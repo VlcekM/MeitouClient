@@ -192,14 +192,19 @@ sealed class OfflineDepartures
     /// </summary>
     void FindThreatened(World world, PopulationData data)
     {
+        _threatened.Clear();
+        if (_waiting.Count == 0) return;
+
         var table = world.Characters;
         var prev = table.Previous;
+        var prevAlive = table.PreviousAlive;
+        var posture = table.ColumnOf(ColdColumn.Posture);
         var combat = world.SystemOf<CombatSystem>();
         var memory = world.SystemOf<DialogueSystem>()?.Memory;
-        _threatened.Clear();
         for (int x = 0; x < prev.Length; x++)
         {
-            if (!prev[x].Alive || table.Cold(x) is not { Medical: not { Incapacitated: true } } other) continue;
+            if (prevAlive[x] == 0 || (posture[x] & (byte)PostureBits.Incapacitated) != 0) continue;
+            if (table.Cold(x) is not { Medical: not { Incapacitated: true } } other) continue;
 
             int fights = combat?.TargetOf(x, prev[x].Generation).Slot ?? -1;
             int aims = other.Running is { Target.IsNone: false } running ? running.Target.Slot : -1;

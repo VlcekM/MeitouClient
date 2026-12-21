@@ -87,8 +87,13 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     {
         if (!world.Beat(Settings.CheckEveryTicks, TickPhases.Feed)) return;
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
-            Look(world, i, mouth: true);
+        var nextTask = table.NextTaskColumn;
+        const byte mask = (byte)(PostureBits.HasMedical | PostureBits.Dead);
+        const byte living = (byte)PostureBits.HasMedical;
+        foreach (int i in table.MaskSlots(ColdColumn.Posture, mask, living))
+        {
+            if (nextTask[i] != HotColumns.DeadTask) Look(world, i, mouth: true);
+        }
     }
 
     /// <summary>

@@ -61,9 +61,94 @@ public sealed partial class MedicalState
     internal ReadOnlySpan<HealthPart> PartSpan => _parts;
 
     /// <summary>
+    /// The table columns this medical state updates while its owner is bound in a <see cref="CharacterTable"/>; null when unbound.
+    /// </summary>
+    ColdColumns? _columns;
+
+    /// <summary>
+    /// The owner's slot in <see cref="_columns"/>.
+    /// </summary>
+    int _slot;
+
+    /// <summary>
+    /// Binds this medical state to <paramref name="columns"/> at <paramref name="slot"/> so posture and dirty columns stay current.
+    /// </summary>
+    internal void BindColumns(ColdColumns columns, int slot)
+    {
+        _columns = columns;
+        _slot = slot;
+        if (_changes is not null) _changes.BoundOwner = this;
+        WritePosture();
+    }
+
+    /// <summary>
+    /// Unbinds this medical state from <paramref name="columns"/>.
+    /// </summary>
+    internal void UnbindColumns(ColdColumns columns)
+    {
+        if (!ReferenceEquals(_columns, columns)) return;
+
+        if (_changes is not null && ReferenceEquals(_changes.BoundOwner, this)) _changes.BoundOwner = null;
+        _columns = null;
+    }
+
+    /// <summary>
+    /// Whether this body tracks per-part changes through <see cref="_changes"/> (true for every body with independent parts).
+    /// </summary>
+    internal bool HasPartTracker => _changes is not null;
+
+    /// <summary>
+    /// Whether any collapsible body part is currently down (leg-down, stump/crushed, or arm <see cref="HealthPart.IsDown"/>), for the
+    /// <see cref="PostureBits.LimbDown"/> column bit.
+    /// </summary>
+    internal bool HasAnyLimbDown
+    {
+        get
+        {
+            foreach (var p in _parts)
+            {
+                if (!p.Template.Collapses) continue;
+                if (p.IsLeg ? p.LegDown(_legKoPoint) : p.IsDown) return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Refreshes the <see cref="ColdColumn.Posture"/> byte for this slot.
+    /// </summary>
+    void WritePosture() => _columns?.SetByte(ColdColumn.Posture, _slot, ColdColumns.PostureOf(this));
+
+    /// <summary>
+    /// Marks <see cref="ColdColumn.HealthDirty"/> and refreshes <see cref="ColdColumn.Posture"/> when a collapsible part changed.
+    /// </summary>
+    internal void NotifyPartChanged(bool collapses)
+    {
+        if (_columns is not { } cols) return;
+
+        cols.SetByte(ColdColumn.HealthDirty, _slot, 1);
+        if (collapses) cols.SetByte(ColdColumn.Posture, _slot, ColdColumns.PostureOf(this));
+    }
+
+    /// <summary>
+    /// Marks <see cref="ColdColumn.StateDirty"/> when a limb's state changed.
+    /// </summary>
+    internal void NotifyLimbChanged() => _columns?.SetByte(ColdColumn.StateDirty, _slot, 1);
+
+    /// <summary>
     /// Save key <c>blood</c>. Current blood; a character has capacity <see cref="BloodCapacity(RaceData, float, bool, float, float)"/>.
     /// </summary>
-    public float Blood { get; set; }
+    public float Blood
+    {
+        get;
+        set
+        {
+            if (field.Equals(value)) return;
+            field = value;
+            _columns?.SetByte(ColdColumn.HealthDirty, _slot, 1);
+        }
+    }
 
     /// <summary>
     /// Save key <c>bleeding</c>: the current bleed rate (blood per second of character time), recomputed each tick.
@@ -101,12 +186,35 @@ public sealed partial class MedicalState
     /// <summary>
     /// Save key <c>unconcious</c> (sic): knocked out.
     /// </summary>
-    public bool Unconscious { get; private set; }
+    public bool Unconscious
+    {
+        get;
+        private set
+        {
+            if (field == value) return;
+            field = value;
+            if (_columns is { } cols)
+            {
+                cols.SetByte(ColdColumn.Posture, _slot, ColdColumns.PostureOf(this));
+                cols.SetByte(ColdColumn.StateDirty, _slot, 1);
+            }
+        }
+    }
 
     /// <summary>
     /// Save key <c>dead</c>.
     /// </summary>
-    public bool Dead { get; private set; }
+    public bool Dead
+    {
+        get;
+        private set
+        {
+            if (field == value) return;
+            field = value;
+            WritePosture();
+            if (value) _columns?.NoteDeath();
+        }
+    }
 
     /// <summary>
     /// What killed the character (<see cref="DeathCause.None"/> while alive).
@@ -117,7 +225,16 @@ public sealed partial class MedicalState
     /// Set when the character dies and cleared when its death is reported to the code mods' death observers (<see cref="DeathObservers"/>); never
     /// saved or hashed, so a body loaded dead is never reported.
     /// </summary>
-    internal bool DeathUnreported { get; set; }
+    internal bool DeathUnreported
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            WritePosture();
+        }
+    }
 
     /// <summary>
     /// Set when blood reached 0 or while a limb is freshly cut off (<c>+0x163 bloodlossTrauma</c>, <see cref="HasFreshStump"/>); clears only on a
@@ -142,7 +259,17 @@ public sealed partial class MedicalState
     /// The KO point (<see cref="KoPoint"/>) the legs' collapse test uses, from the owner's toughness at the last <see cref="Tick"/> (0 before the
     /// first). Derived, not saved: the first tick after a load sets it again.
     /// </summary>
-    public float LegKoPoint { get => _legKoPoint; private set { _legKoPoint = value; _legKoKnown = true; } }
+    public float LegKoPoint
+    {
+        get => _legKoPoint;
+        private set
+        {
+            bool changed = !_legKoKnown || _legKoPoint != value;
+            _legKoPoint = value;
+            _legKoKnown = true;
+            if (changed) WritePosture();
+        }
+    }
     /// <summary>
     /// The value behind <see cref="LegKoPoint"/>.
     /// </summary>
@@ -347,7 +474,16 @@ public sealed partial class MedicalState
     /// order, sneak off, Stand Up or a melee attack. Kept on the medical state beside <see cref="Crawling"/> so <see cref="Prone"/> reads both; not
     /// saved (the original's save key, if any, is <b>Unknown</b>).
     /// </summary>
-    public bool StayingLow { get; set; }
+    public bool StayingLow
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            WritePosture();
+        }
+    }
 
     /// <summary>
     /// Playing dead (posture 3 <c>PS_PLAYING_DEAD</c>, docs/game/ragdolls.md "Playing dead"): the knockout is over but the character lies on, still
@@ -502,8 +638,16 @@ public sealed partial class MedicalState
         }).OrderBy(p => p.Template, BodyPartTemplate.PartOrder).ToArray();
 
         _parts = next;
+        if (_changes is not null && ReferenceEquals(_changes.BoundOwner, this)) _changes.BoundOwner = null;
         _changes = PartChanges.Track(next);
+        if (_columns is not null && _changes is not null) _changes.BoundOwner = this;
         CarryLimbs(previous, this);
+        if (_columns is { } cols)
+        {
+            cols.SetByte(ColdColumn.HealthDirty, _slot, 1);
+            cols.SetByte(ColdColumn.StateDirty, _slot, 1);
+            WritePosture();
+        }
         _pristineKnown = false;   // the new anatomy's tracker counts from 0 again, so its version may match the old cache's
 
         lock (_summaryLock)

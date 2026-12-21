@@ -407,6 +407,16 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     internal CaptiveGoals Goals => _goalsOfChooser ??= new CaptiveGoals(this, data);
 
     /// <summary>
+    /// Prepares the captive goals' commitment-ended mailbox for <paramref name="partitions"/> partitions before parallel think.
+    /// </summary>
+    internal void PrepareCommitEndedMailbox(int partitions) => _goalsOfChooser?.PrepareCommitEndedMailbox(partitions);
+
+    /// <summary>
+    /// Records that <paramref name="slot"/>'s goal commitment ended during parallel think.
+    /// </summary>
+    internal void NoteCommitEnded(int partitionIndex, int slot) => _goalsOfChooser?.NoteCommitEnded(partitionIndex, slot);
+
+    /// <summary>
     /// The engine goals of the world (the AI's), resolved at the first step that needs them.
     /// </summary>
     DutyGoals? _duties;

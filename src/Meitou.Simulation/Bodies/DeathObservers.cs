@@ -56,7 +56,7 @@ sealed class DeathObservers : IHookHolder
         if (!_hooks.Active) return;
 
         var table = world.Characters;
-        for (int slot = 0; slot < table.HighWater; slot++)
+        foreach (int slot in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.DeathUnreported))
         {
             if (table.Cold(slot) is { Medical.DeathUnreported: true })
                 Report(world, slot, CharacterId.None, DeathSite.Other);

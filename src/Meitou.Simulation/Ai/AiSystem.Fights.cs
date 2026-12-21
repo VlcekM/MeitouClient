@@ -30,6 +30,19 @@ public sealed partial class AiSystem
     /// <summary>
     /// Set by a think that asked for a fight (AiMind.FightTarget).
     /// </summary>
+    /// <summary>
+    /// Per-partition mailbox for slots asking to start a fight during parallel think.
+    /// </summary>
+    readonly SlotMailbox _fightMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_fightMailbox"/> in ascending slot order.
+    /// </summary>
+    readonly List<int> _fightRequests = [];
+
+    /// <summary>
+    /// Set by <see cref="AskFight"/> when a fight request is posted.
+    /// </summary>
     int _fighting;
 
     /// <summary>
@@ -337,7 +350,11 @@ public sealed partial class AiSystem
         mind.FightTarget = FightPick(world, slot, type, mind.Squad, BoardOf(mind, mind.Squad), targeting).Target;
         mind.FightGoal = type;
         mind.FightTargeting = targeting;
-        if (!mind.FightTarget.IsNone) Interlocked.Exchange(ref _fighting, 1);
+        if (!mind.FightTarget.IsNone)
+        {
+            PostSlot(_fightMailbox, slot);
+            Interlocked.Exchange(ref _fighting, 1);
+        }
     }
 
     /// <summary>
@@ -643,12 +660,15 @@ public sealed partial class AiSystem
         var prev = table.Previous;
         int best = -1;
         float value = 0, first = 0;
-        for (int s = 0; s < table.HighWater; s++)
+        var entries = senses.Entries;
+        for (int k = 0; k < entries.Count; k++)
         {
-            if (s == slot || !prev[s].Alive) continue;
+            var e = entries[k];
+            if (!e.Now) continue;
+            int s = e.Target;
+            if (s == slot || (uint)s >= (uint)prev.Length || !prev[s].Alive || prev[s].Generation != e.Generation) continue;
             if (table.Cold(s) is not { SlaveState: < 2, SlaveMaster: >= 0 } owned || owned.SlaveMaster != squad.Id) continue;
-            var id = new CharacterId(s, prev[s].Generation);
-            if (!senses.Knows(id, now: true) || CharacterFacts.Down(owned) || TargetsAnAlly(world, slot, s)) continue;
+            if (CharacterFacts.Down(owned) || TargetsAnAlly(world, slot, s)) continue;
             float v = fights.FightThreat(world, s, look.SensesOf(s)) * OwnedFactor;
             if (v > value) (best, value) = (s, v);
             if (first == 0 && v > 0) first = v;
@@ -668,11 +688,14 @@ public sealed partial class AiSystem
         var prev = table.Previous;
         int best = -1;
         float value = 0, first = 0;
-        for (int s = 0; s < table.HighWater; s++)
+        var entries = senses.Entries;
+        for (int k = 0; k < entries.Count; k++)
         {
-            if (s == slot || !prev[s].Alive) continue;
+            var e = entries[k];
+            if (!e.Now) continue;
+            int s = e.Target;
+            if (s == slot || (uint)s >= (uint)prev.Length || !prev[s].Alive || prev[s].Generation != e.Generation) continue;
             if (table.Cold(s) is not { SlaveMaster: >= 0 } owned || owned.SlaveMaster != squad.Id) continue;
-            if (!senses.Knows(new CharacterId(s, prev[s].Generation), now: true)) continue;
             float v = fights.FightThreat(world, s, look.SensesOf(s)) * OwnedFactor;
             if (v > value) (best, value) = (s, v);
             if (first == 0 && v > 0) first = v;
@@ -820,11 +843,14 @@ public sealed partial class AiSystem
     /// </summary>
     void SendFights(World world)
     {
+        if (!_fightMailbox.Drain(_fightRequests)) return;
+
         var table = world.Characters;
         _pendingFights.Clear();
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        for (int k = 0; k < _fightRequests.Count; k++)
         {
-            if (table.Cold(s) is not { Ai: { } mind } cold || mind.FightTarget.IsNone) continue;
+            int s = _fightRequests[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { } mind } cold || mind.FightTarget.IsNone) continue;
             var foe = mind.FightTarget;
             var goal = mind.FightGoal;
             bool over = mind.FightOver;

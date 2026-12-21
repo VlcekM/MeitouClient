@@ -296,6 +296,7 @@ public sealed partial class World : IDisposable
         WatchCharacters();
         Platoons.SetNoting(PlatoonObservers.Active);
         Grid = new SpatialGrid(settings.GridCellSize);
+        _nextGrid = new SpatialGrid(settings.GridCellSize);
         _pool = new WorkerPool(settings.Threads);
         _buffers = new EffectBuffer[Math.Max(1, settings.Threads * settings.PartitionsPerThread)];
         for (int i = 0; i < _buffers.Length; i++) _buffers[i] = new EffectBuffer();
@@ -505,6 +506,32 @@ public sealed partial class World : IDisposable
     /// The neighbour grid of the last tick's positions (valid from the Schedule step of a tick on).
     /// </summary>
     public SpatialGrid Grid { get; }
+
+    /// <summary>
+    /// Lazy post-movement neighbour grid over <see cref="CharacterTable.Next"/> for slow-world scans.
+    /// </summary>
+    readonly SpatialGrid _nextGrid;
+
+    /// <summary>
+    /// The table tick, lifecycle version and place version for which <see cref="_nextGrid"/> was built.
+    /// </summary>
+    (long Tick, long Lifecycle, long Place) _nextGridStamp = (-1, -1, -1);
+
+    /// <summary>
+    /// Returns a neighbour grid indexed over <see cref="CharacterTable.Next"/> positions, rebuilding it lazily at most once per tick (or after a
+    /// spawn, removal, suspension, resume or <see cref="CharacterTable.Place"/>).
+    /// </summary>
+    internal SpatialGrid NextGrid()
+    {
+        var stamp = (Characters.Ticks, Characters.LifecycleVersion, Characters.PlaceVersion);
+        if (_nextGridStamp != stamp)
+        {
+            _nextGrid.BuildNext(Characters);
+            _nextGridStamp = stamp;
+        }
+
+        return _nextGrid;
+    }
     /// <summary>
     /// Player and test commands, applied at the tick they are stamped with.
     /// </summary>
@@ -2473,6 +2500,16 @@ public sealed partial class World : IDisposable
     /// partition. Holds from the tick's schedule to its commit.
     /// </summary>
     internal ReadOnlySpan<int> Awake(Partition partition) => _phaseSlots.Awake(partition);
+
+    /// <summary>
+    /// All slots alive at tick start that step this tick (dormant included), ascending.
+    /// </summary>
+    internal ReadOnlySpan<int> AllStepping => _phaseSlots.AllStepping;
+
+    /// <summary>
+    /// Current number of simulation partitions for sizing per-partition <see cref="SlotMailbox"/> instances.
+    /// </summary>
+    internal int PartitionCount => Math.Max(1, _phaseSlots.Count);
 
     /// <summary>
     /// A host's figures of the last tick's schedule: how many characters took a turn in it (<see cref="Awake"/> over every partition), how

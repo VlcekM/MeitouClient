@@ -156,13 +156,41 @@ public sealed class Squad
     internal float MalnourishedFloor = float.NaN;
 
     /// <summary>
+    /// Cached answer for <see cref="Ai.AiSystem"/>'s player-squad check, valid while <see cref="IsPlayersStamp"/> matches.
+    /// </summary>
+    internal bool IsPlayersCache;
+
+    /// <summary>
+    /// Stamp <c>(TableSquadVersion, PlayersVersion, SquadFaction, MemberCount)</c> for <see cref="IsPlayersCache"/>.
+    /// </summary>
+    internal (long SquadVersion, int PlayersVersion, int Faction, int Members) IsPlayersStamp = (-1, -1, -1, -1);
+
+    /// <summary>
+    /// Cached roster key for <see cref="Ai.AiSystem.Schedule"/> so mind attachment skips unchanged squads.
+    /// </summary>
+    internal (long SquadVersion, int MemberCount, bool HasBoard, bool IsPlayers) MindAttachStamp = (-1, -1, false, false);
+
+    /// <summary>
     /// The members.
     /// </summary>
     public List<CharacterId> Members { get; } = [];
     /// <summary>
     /// The member the others follow (the role-2 leader, else the first member); <see cref="CharacterId.None"/> when none is alive.
     /// </summary>
-    public CharacterId Leader { get; set; } = CharacterId.None;
+    public CharacterId Leader
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value.IsNone) LeaderCleared = true;
+        }
+    } = CharacterId.None;
+
+    /// <summary>
+    /// Set when <see cref="Leader"/> is explicitly cleared to <see cref="CharacterId.None"/> so <see cref="SquadRegistry.Refresh"/> knows to re-elect.
+    /// </summary>
+    internal bool LeaderCleared;
     /// <summary>
     /// The cached backup leader (the original's <c>backupLeader</c> <c>+0xa8</c>, found by <see cref="PopulationSystem"/>'s effective-leader rule
     /// when the leader is down or held); the platoon's place follows the effective leader. Not saved; hashed while set.
@@ -520,11 +548,23 @@ public sealed class SquadRegistry
     public int NextId() => _nextId++;
 
     /// <summary>
+    /// Monotonic version bumped whenever a squad is added or removed, invalidating <see cref="Refresh"/>'s quiet-tick skip.
+    /// </summary>
+    long _structureVersion;
+
+    /// <summary>
+    /// Last table/registry state stamped by <see cref="Refresh"/>: when none of these moved and no leader was cleared, the roster cannot have
+    /// changed.
+    /// </summary>
+    (long Removals, long Deaths, long SquadVersion, long Structure, int PlayerFaction) _refreshStamp = (-1, -1, -1, -1, int.MinValue);
+
+    /// <summary>
     /// Adds a squad, replacing one of the same id.
     /// </summary>
     public void Add(Squad squad)
     {
         _squads[squad.Id] = _byId[squad.Id] = squad;
+        _structureVersion++;
         Volatile.Write(ref _dense, null);
     }
 
@@ -534,7 +574,12 @@ public sealed class SquadRegistry
     public bool Remove(int id)
     {
         bool removed = _byId.Remove(id) & _squads.Remove(id);
-        if (removed) Volatile.Write(ref _dense, null);
+        if (removed)
+        {
+            _structureVersion++;
+            Volatile.Write(ref _dense, null);
+        }
+
         return removed;
     }
 
@@ -545,11 +590,28 @@ public sealed class SquadRegistry
     /// </summary>
     public void Refresh(CharacterTable table, int playerFaction)
     {
+        var stamp = (table.Removals, table.Deaths, table.SquadVersion, Structure: _structureVersion, PlayerFaction: playerFaction);
         var all = Dense();
+        if (stamp == _refreshStamp)
+        {
+            for (int i = 0; i < all.Length; i++)
+            {
+                var squad = all[i];
+                if (!squad.LeaderCleared) continue;
+                squad.LeaderCleared = false;
+                if (squad.Leader.IsNone) squad.Leader = Successor(squad.Members, table);
+            }
+
+            return;
+        }
+
+        bool prune = stamp.Removals != _refreshStamp.Removals || stamp.Structure != _refreshStamp.Structure;
+        _refreshStamp = stamp;
         for (int i = 0; i < all.Length; i++)
         {
             var squad = all[i];
-            PruneRemoved(squad.Members, table);
+            squad.LeaderCleared = false;
+            if (prune) PruneRemoved(squad.Members, table);
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
                 || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))
                 squad.Leader = Successor(squad.Members, table);

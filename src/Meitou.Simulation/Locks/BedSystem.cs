@@ -439,7 +439,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     void GetUp(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Held, (byte)HeldState.Bed))
         {
             if (GetsUp(world, table, i)) world.Fixtures.GetOutOfBed(world, table.IdOf(i));
         }

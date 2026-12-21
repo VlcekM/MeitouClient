@@ -243,8 +243,9 @@ public sealed partial class PopulationSystem
         if (from < 0) return;
 
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Cold(s) is { } c && c.SlaveMaster == from) c.SlaveMaster = to;
+        var slaves = table.SlavesOf(from);
+        for (int k = slaves.Count - 1; k >= 0; k--)
+            if (table.Cold(slaves[k]) is { } c && c.SlaveMaster == from) c.SlaveMaster = to;
 
         foreach (var stored in StoredSquads(world)) RepointStored(stored, from, to);
 

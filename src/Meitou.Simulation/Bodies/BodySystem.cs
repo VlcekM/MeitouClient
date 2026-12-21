@@ -221,18 +221,27 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var table = world.Characters;
         if (_playDead.Length < table.HighWater) Array.Resize(ref _playDead, table.HighWater);
         if (_unasked.Length < table.HighWater) Array.Resize(ref _unasked, table.HighWater);
+        Array.Clear(_unasked, 0, table.HighWater);
         var combat = world.SystemOf<Combat.CombatSystem>();
+        var prevAlive = table.PreviousAlive;
+        var held = table.ColumnOf(ColdColumn.Held);
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        const byte mask = (byte)PostureBits.Incapacitated;
+        const byte wanted = (byte)PostureBits.Unconscious;
+
+        // Clear _playDead for slots no longer unconscious, then evaluate only unconscious non-held living slots.
         for (int i = 0; i < table.HighWater; i++)
         {
+            if (_playDead[i] && ((posture[i] & mask) != wanted || prevAlive[i] == 0 || held[i] != 0)) _playDead[i] = false;
+        }
+
+        foreach (int i in table.MaskSlots(ColdColumn.Posture, mask, wanted))
+        {
             bool was = _playDead[i];
-            _playDead[i] = _unasked[i] = false;
-            if (!table.Previous[i].Alive
+            _playDead[i] = false;
+            if (prevAlive[i] == 0 || held[i] != 0
                 || table.Cold(i) is not { Animal: null, Medical: { Unconscious: true, Dead: false, HasStatsObject: true } medical } cold)
                 continue;
-
-            // The posture is chosen only in a whole-body ragdoll, which a bed or a cage refuses: one held there wakes, and one playing dead
-            // when put in gets up (docs/game/ragdolls.md "Playing dead").
-            if (cold.InSomething != Locks.HeldState.None) continue;
 
             // One playing dead looks again whether it is safe on its periodic turns, whose posture block chooses it (FUN_1405d00b0, Verified).
             if (medical.PlayingDead && was && !cold.PeriodicDue)
