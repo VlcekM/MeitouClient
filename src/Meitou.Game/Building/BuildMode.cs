@@ -2704,10 +2704,11 @@ sealed class BuildMode(PlayerInterface player)
         var verbs = new List<(string, Action)>();
         var selection = player.SelectedIds();
         if (selection.Count == 0) return verbs;
-        // Build is offered on any standing unfinished building, whoever owns it (FUN_1407a6bc0, ui-input.md); Repair and the other verbs are
-        // the owner's.
+        // Build is offered on any standing unfinished building, whoever owns it (FUN_1407a6bc0, ui-input.md); Repair is offered to the owner and
+        // tactical allies (permanent allies or coalition mates); the other verbs are the owner's.
         bool own = site.Owner == player.Viewer.Faction;
-        if (own && (site.Destroyed || site.Complete && site.NeedsWork)) verbs.Add(("Repair", () => OrderConstruction(site, selection)));
+        bool canRepair = own || Ui.DiplomacySection.CanRepair(player.Session.CurrentSnapshot, site.Owner);
+        if (canRepair && (site.Destroyed || site.Complete && site.NeedsWork)) verbs.Add(("Repair", () => OrderConstruction(site, selection)));
         else if (!site.Complete && !site.Destroyed) verbs.Add(("Build", () => OrderConstruction(site, selection)));
         player.Production.AddMachineVerb(verbs, site, selection);
         if (site.Complete && player.Production.Machine(site.Id) is { } machine) AddMachineVerbs(verbs, site, selection, machine, own);
