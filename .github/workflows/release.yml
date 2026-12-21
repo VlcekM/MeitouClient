@@ -17,6 +17,10 @@ on:
         description: "Upload packages as workflow artifacts without tagging or publishing a release"
         type: boolean
         default: false
+      skip_tests:
+        description: "Skip Linux quick tests and Windows and macOS replay checks"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -73,11 +77,15 @@ jobs:
   # The quick tests on Linux and the replay hashes on Windows and macOS (tests.yml); nothing is built if they fail.
   tests:
     needs: version
+    if: ${{ !inputs.skip_tests }}
     uses: ./.github/workflows/tests.yml
 
   # One zip per runtime. Unix zips are made on Unix so the execute bits survive; macOS ones on a Mac, which signs the binaries.
   package:
     needs: [version, tests]
+    if: >-
+      !cancelled() && needs.version.result == 'success' &&
+      (needs.tests.result == 'success' || (inputs.skip_tests && needs.tests.result == 'skipped'))
     strategy:
       matrix:
         include:

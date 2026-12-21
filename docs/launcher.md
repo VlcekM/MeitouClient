@@ -20,6 +20,8 @@ flipped above the pointer near the screen's bottom covered the cursor and took t
 - Both manual release workflows accept `build_only`: packages go to workflow artifacts, with no tag, release or announcement;
   the supplied version needs no changelog section. Mac matrices include standard .NET 11 and separate .NET 10
   [legacy compatibility](macos-port.md#running) builds for both architectures.
+- The manual game release runs Linux quick tests and Windows and macOS replay checks by default. `skip_tests` skips those checks
+  for that run only. Version and changelog checks still apply.
 - Both tag the commit the run started on with `GITHUB_TOKEN`. **Verified** (throwaway test workflow, 2026-10-22): GitHub refuses that
   token a tag or release (HTTP 403 "Resource not accessible by integration") on a commit whose `.github/workflows/` files differ from
   the current master, as it lacks the `workflows` permission. So pushing a workflow edit while a release runs fails its release step;
