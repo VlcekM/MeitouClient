@@ -27,6 +27,30 @@ static class LampShadowShaders
     public const int MaxCells = 16384;
 
     /// <summary>
+    /// Unpacks a non-skin character's gloss and metal specular colour from the surface target (<see cref="Characters.CharacterShaders"/>): bits
+    /// 28-31 of <c>w</c> are 0 on non-skin characters (skin keeps <c>w[20..31]</c>), gloss is 5 bits (<c>z[28..31]</c> + <c>w[27]</c>, 1..31 -> 0..1;
+    /// 0 none), and metal specular colour is 6 bits per channel (<c>z[16..21]</c>, <c>z[22..27]</c>, <c>w[21..26]</c>, sqrt-encoded; 0 dielectric).
+    /// </summary>
+    const string BodySurface = """
+        float lampBodyGloss(uvec4 surface)
+        {
+            if ((surface.w & 524288u) == 0u || (surface.w >> 28) != 0u) return -1.0;
+            uint g = (surface.z >> 28) | (((surface.w >> 27) & 1u) << 4);
+            return g == 0u ? -1.0 : float(g - 1u) / 30.0;
+        }
+        vec3 lampBodySpecular(uvec4 surface)
+        {
+            if ((surface.w & 524288u) == 0u || (surface.w >> 28) != 0u) return vec3(0.04);
+            uvec3 s = uvec3((surface.z >> 16) & 63u, (surface.z >> 22) & 63u, (surface.w >> 21) & 63u);
+            if ((s.r | s.g | s.b) == 0u) return vec3(0.04);
+            vec3 c = vec3(s) / 63.0;
+            return c * c;
+        }
+        vec3 lampSpecularOf(uvec4 surface) { return (surface.w & 524288u) != 0u ? lampBodySpecular(surface) : storedSpecular(surface); }
+
+        """;
+
+    /// <summary>
     /// World units: what a ray leaves out before the lamp, for its fixture (KenshiNative's near-skip), (the penumbra's radius is the lamp's own,
     /// LampTiles.SourceRadius).
     /// </summary>
@@ -48,9 +72,10 @@ static class LampShadowShaders
         // The roughness squared a highlight is made with (kenshiLight), of a stored gloss.
         float lampRoughness(float gloss) { float roughness = 1.0 - gloss * 0.99; return roughness * roughness; }
         float storedGloss(uvec4 surface);
-        float lampGlossOf(uvec4 surface) { return lampPlantOf(surface) ? float((surface.w >> 23) & 31u) / 31.0 : storedGloss(surface); }
+        float lampBodyGloss(uvec4 surface);
+        float lampGlossOf(uvec4 surface) { return (surface.w & 524288u) != 0u ? lampBodyGloss(surface) : lampPlantOf(surface) ? float((surface.w >> 23) & 31u) / 31.0 : storedGloss(surface); }
 
-        """ + GiResolveShaders.StoredGloss;
+        """ + GiResolveShaders.StoredGloss + BodySurface;
 
     /// <summary>
     /// A character's skin takes a lamp as the colour pass gave it (<c>CharacterShaders.lampSkinDiffuse</c>, <c>LAMP_SKIN</c>): N.L and the band the
@@ -258,14 +283,14 @@ static class LampShadowShaders
     /// penumbra's radius their blockers leave.
     /// </summary>
     static readonly string Rays = BlockerRays + $$"""
-        // The luminance of a lamp's highlight on a world surface over that of its diffuse light per unit of albedo, both the lamp's light times N.L (0 on a
-        // character or hair, whose highlights this trace leaves).
+        // The luminance of a lamp's highlight on a surface over that of its diffuse light per unit of albedo, both the lamp's light times N.L (0 on
+        // skin or hair, which store no gloss).
         float glintShare(uvec4 surface, int lamp, vec3 world, vec3 n, vec3 v)
         {
             float gloss = lampGlossOf(surface), a = lampRoughness(gloss);
-            if (lampBody || lampHair || gloss < 0.0) return 0.0;
+            if (lampHair || gloss < 0.0) return 0.0;
             vec3 l = normalize(texelFetch(uLightData, ivec2(0, lamp), 0).xyz - world);
-            float glint = dot(lampGlint(n, v, l, a, a * a, storedSpecular(surface)), vec3(0.2126, 0.7152, 0.0722));
+            float glint = dot(lampGlint(n, v, l, a, a * a, lampSpecularOf(surface)), vec3(0.2126, 0.7152, 0.0722));
             return min(glint / (3.14159265358979 * LAMP_DIFFUSE), 6e4);   // the target is a half float
         }
         // Per traced lamp, in the lamps' index order so a slot means one lamp across the neighbouring pixels: whether occluders block it (r, g; the filter softens these) and its light per
@@ -907,11 +932,12 @@ static class LampShadowShaders
                         world = positionAt(px, z);
                         n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
                         rankPlane = kind == 3u ? n : lampPlane(px, world, n);
-                        // The lamp's specular as the fragment took it; a character stores no gloss: a middling one, its lamps' shares alone are read.
+                        // The lamp's specular as the fragment took it; skin stores no gloss (a middling one, its lamps' shares alone are read), while non-skin
+                        // characters pack their gloss and metal specular colour so metallic highlights are rebuilt in their own hue.
                         float gloss = lampGlossOf(surface);
                         a = lampRoughness(gloss < 0.0 ? 0.5 : gloss);
                         glossy = gloss >= 0.0 && !lampBody && !lampHair;
-                        if (glossy) specColour = storedSpecular(surface);
+                        if (glossy || lampBody) specColour = lampSpecularOf(surface);
                     }
                 }
                 if (z <= 0.0) break;
@@ -975,8 +1001,7 @@ static class LampShadowShaders
                 """ : "")}}
                 vec3 plain = specular * lampTuned(oneReach);
                 lostSum += vec4(lampLostShare(flag) * total, lampBody ? dot(total, vec3(0.2126, 0.7152, 0.0722)) : 0.0);
-                if (lampBody) plainSum += vec4(flag * plain, dot(plain, vec3(0.2126, 0.7152, 0.0722)));
-                else if (glossy && flag > 0.0)
+                if (lampBody || (glossy && flag > 0.0))
                 {
                     float level = dot(plain, vec3(0.2126, 0.7152, 0.0722)), held = min(1.0, 8e3 / max(level, 1.0));   // the sums are half floats
                     plainSum += held * vec4(lampLostShare(flag) * plain, level);
@@ -1247,7 +1272,7 @@ static class LampShadowShaders
         uniform sampler2D uTotal1;
         vec3 lostGlint(uvec4 surface, vec3 lost0, vec3 lost1, vec4 total0, vec4 total1, vec2 blocked, out float all)
         {
-            vec3 colour = storedSpecular(surface);
+            vec3 colour = lampSpecularOf(surface);
             colour /= max(dot(colour, LUM), 1e-4);
             all = (blocked.r > 0.0 ? dot(total0.rgb * colour, LUM) * total0.a : 0.0) + (blocked.g > 0.0 ? dot(total1.rgb * colour, LUM) * total1.a : 0.0);
             return (lost0 * total0.a + lost1 * total1.a) * colour;
@@ -1284,7 +1309,7 @@ static class LampShadowShaders
     /// of a character's lamps', on the rest of the blocked lamps' alone.
     /// </summary>
     static string ApplyOf(string lost) => "#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct + GiResolveShaders.TermLuminances
-        + GiResolveShaders.StoredGloss + $$"""
+        + GiResolveShaders.StoredGloss + BodySurface + $$"""
         in vec2 vUv;
         out vec4 fragColour;
         uniform usampler2D uAlbedo;
@@ -1309,7 +1334,9 @@ static class LampShadowShaders
             // The diffuse's level is the channels' mean: matched by luminance, a rebuilt hue short of green took three times as much red for it.
             float rebuilt = dot(taken, vec3(1.0 / 3.0));
             vec3 diffuse = rebuilt > 1e-7 ? taken * (own.x * share / rebuilt) : vec3(own.x * share);
-            return diffuse + (plain.a > 1e-7 ? plain.rgb * (own.y / plain.a) : sum.rgb * (own.y * share / max(lostLevel, 1e-7)));
+            // giPackTerm saturates specular at 15.996; when a sharp metallic highlight hits that cap, keep plain.rgb unclamped so the excess does not glow in shadow.
+            float specTarget = own.y >= 15.9 ? max(own.y, plain.a) : own.y;
+            return diffuse + (plain.a > 1e-7 ? plain.rgb * (specTarget / plain.a) : sum.rgb * (own.y * share / max(lostLevel, 1e-7)));
         }
 
         void main()
@@ -1323,13 +1350,15 @@ static class LampShadowShaders
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             vec3 taken = (uLampLinear > 0.0 ? lightDecode(albedo * albedo) : albedo * albedo) * sum.rgb;
             vec3 own = giTermLuminances(texelFetch(uSpecular, px, 0).a);
-            if ((surface.w & 524288u) != 0u)
+            if ((surface.w & 524288u) != 0u && uSpecularOn > 0.5 && sum.a > 0.0)
+                taken = takenOfBody(taken, sum, plain, own);
+            // World surfaces and full-screen-traced non-skin characters: blocked highlights rebuilt from the stored normal, gloss and specular colour,
+            // capped at what the fragment took of all its lamps' unless the 8-bit specular level saturated.
+            else
             {
-                if (uSpecularOn > 0.5 && sum.a > 0.0) taken = takenOfBody(taken, sum, plain, own);
+                float specCap = own.y >= 15.9 ? max(own.y, plain.a) : own.y;
+                taken += plain.rgb * (uSpecularOn > 0.5 ? min(1.0, specCap / max(plain.a, 1e-7)) : 1.0);
             }
-            // The world: the blocked lamps' highlights as rebuilt from the stored normal and gloss, never more than the fragment took of all its lamps' (the gloss is
-            // stored in 63 steps, which move a sharp highlight's level).
-            else taken += plain.rgb * (uSpecularOn > 0.5 ? min(1.0, own.y / max(plain.a, 1e-7)) : 1.0);
             fragColour = vec4(taken * transmittance, 0.0);
         }
         """;

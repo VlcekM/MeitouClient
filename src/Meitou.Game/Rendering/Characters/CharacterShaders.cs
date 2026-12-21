@@ -957,12 +957,26 @@ static class CharacterShaders
                 // Hair is no character receiver (kenshiLight's bit 19): its cards shadow each other into black, and its own shading has no single surface.
                 // It says it is hair instead (bit 21), which the lamps' rays alone read: they leave past its own cards (LampShadowShaders lampLift), so a
                 // hat, the head and the room still take a lamp from it. Unshadowed, a beard glowed in a face a hat kept dark.
-                if (m.shading == 2u) giAlbedoOut.w = (giAlbedoOut.w & ~524288u) | 2097152u;
                 // Skin tells the lamp pass its share and its row of the scattering table (bits 28-31 and 20-27), for the band to be taken back with a blocked lamp's light.
-                // What is worn says so (bit 20; skin has its table row there), for the characters' traced occlusion (CharacterOcclusionPass).
-                else if ((giAlbedoOut.w & 524288u) != 0u && skin <= 0.0) giAlbedoOut.w |= flag(f, 16384u) ? 1048576u : 0u;
+                // Non-skin pixels (bits 28-31 == 0) pack worn in bit 20 (CharacterOcclusionPass, TracedSunShaders, LampShadowShaders), gloss in 5 bits
+                // (z[28..31] + w[27], 1..31 -> 0..1), and metal specular colour in 6 bits per channel (z[16..21], z[22..27], w[21..26], sqrt-encoded; 0 dielectric)
+                // so LampShadowShaders rebuilds metallic highlights in their own hue instead of subtracting achromatic luminance and leaving red in shadows.
+                uint skinBits = uint(clamp(skin, 0.0, 1.0) * 15.0 + 0.5);
+                if (m.shading == 2u) giAlbedoOut.w = (giAlbedoOut.w & ~524288u) | 2097152u;
+                else if ((giAlbedoOut.w & 524288u) != 0u && skinBits == 0u)
+                {
+                    uint g = uint(clamp(gloss, 0.0, 1.0) * 30.0 + 0.5) + 1u;
+                    giAlbedoOut.z |= (g & 15u) << 28;
+                    giAlbedoOut.w |= (flag(f, 16384u) ? 1048576u : 0u) | ((g >> 4) << 27);
+                    if (metal > 0.0)
+                    {
+                        uvec3 s = max(uvec3(sqrt(clamp(mix(vec3(0.04), albedo, metal), 0.0, 1.0)) * 63.0 + 0.5), uvec3(1u));
+                        giAlbedoOut.z |= (s.r << 16) | (s.g << 22);
+                        giAlbedoOut.w |= s.b << 21;
+                    }
+                }
                 else if ((giAlbedoOut.w & 524288u) != 0u)
-                    giAlbedoOut.w |= (uint(sqrt(clamp(min(curvature, 2.0) * {{F(SkinCurvatureScale)}}, 0.0, 1.0)) * 255.0 + 0.5) << 20) | (uint(clamp(skin, 0.0, 1.0) * 15.0 + 0.5) << 28);
+                    giAlbedoOut.w |= (uint(sqrt(clamp(min(curvature, 2.0) * {{F(SkinCurvatureScale)}}, 0.0, 1.0)) * 255.0 + 0.5) << 20) | (skinBits << 28);
             }
             #ifndef CHAR_WORLD_ONLY
             // The studio (Meitou, the previewsun switch; the editor's stage and the portraits, a fog distance of -4): a fixed warm sun and a sky over a sunlit
