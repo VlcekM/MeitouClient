@@ -1588,7 +1588,8 @@ sealed class WorldMap(PlayerInterface player)
             string qty = o.IsBuyOrder
                 ? "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " x " + o.Count.ToString(CultureInfo.InvariantCulture)
                 : "c." + o.Price.ToString(CultureInfo.InvariantCulture) + " (x" + o.Count.ToString(CultureInfo.InvariantCulture) + ")";
-            lines.Add(kind + " " + o.ItemName + "\t" + qty);
+            string label = o.QualityTag.Length > 0 ? o.ItemName + " [" + o.QualityTag + "]" : o.ItemName;
+            lines.Add(kind + " " + label + "\t" + qty);
         }
 
         if (listing.Orders.Count > maxShown)
