@@ -50,9 +50,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
         CoopSquadSizeBox = "CoopSquadSizeEdit", CoopMaxSquadsBox = "CoopMaxSquadsEdit", ServerNameBox = "ServerNameEdit";
 
     /// <summary>
-    /// The Host page's switch that lists the server publicly.
+    /// The Host page's switch that lists the server publicly, and the button that toggles per-world advanced options for a new game.
     /// </summary>
-    internal const string PublicButton = "PublicButton";
+    internal const string PublicButton = "PublicButton", AdvancedOptionsButton = "AdvancedOptionsButton";
 
     /// <summary>
     /// The widgets only the Host page shows.
@@ -62,7 +62,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         "lbSaves", "HostSaves", "lbStart", "StartPrev", "StartName", "StartNext", "lbPort", PortBox, "lbMode", "ModeCoop", "ModeClans",
         "lbCharsPerPlayer", CharsPerPlayerBox, "lbCoopFactionSize", CoopFactionSizeBox, "lbCoopSquadSize", CoopSquadSizeBox,
         "lbCoopMaxSquads", CoopMaxSquadsBox, "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox, "lbMaxPlayers", MaxPlayersBox,
-        PublicButton, "lbServerName", ServerNameBox,
+        PublicButton, "lbServerName", ServerNameBox, AdvancedOptionsButton,
     ];
 
     /// <summary>
@@ -76,7 +76,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// <summary>
     /// The widgets of the start choice, shown while the Host page has the new game row selected.
     /// </summary>
-    static readonly string[] StartWidgets = ["lbStart", "StartPrev", "StartName", "StartNext"];
+    static readonly string[] StartWidgets = ["lbStart", "StartPrev", "StartName", "StartNext", AdvancedOptionsButton];
 
     /// <summary>
     /// The tab buttons, by their page.
@@ -220,6 +220,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     void OpenWindow()
     {
         player.Frontend.RefreshSaveSlots();
+        player.AdvancedOptions.AdvancedOpen = false;
         _selection = Settings.Save.Length > 0 && player.Frontend.Slots.Any(s => s.Folder == Settings.Save) ? Settings.Save : NewGameRow;
         SetStatus("", false);
         var screens = player.FaithfulScreens;
@@ -317,6 +318,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         _launcher.Cancel();
         Joins?.Cancel();
         Browser.Scan.Stop();
+        player.AdvancedOptions.AdvancedOpen = false;
         player.FaithfulScreens.Close(MultiplayerLayouts.DialogScreen);
         player.UpdateMenuPause();
     }
@@ -336,14 +338,27 @@ sealed class MultiplayerDialog(PlayerInterface player)
         BindPages(b);
         if (_page == MultiplayerPage.Host)
         {
-            BindHostPage(b);
-            Rules.Bind(b);
+            if (_selection != NewGameRow) player.AdvancedOptions.AdvancedOpen = false;
+            if (player.AdvancedOptions.AdvancedOpen)
+            {
+                Hide(b, HostWidgets);
+                Hide(b, ServerRulesPage.Widgets);
+                b.Hidden.Remove(AdvancedOptionsButton);
+                BindAdvancedOptionsButton(b);
+            }
+            else
+            {
+                BindHostPage(b);
+                Rules.Bind(b);
+            }
         }
         else
         {
+            player.AdvancedOptions.AdvancedOpen = false;
             Browser.Bind(b);
         }
 
+        player.AdvancedOptions.BindMultiplayerAdvancedPanel(b);
         BindStatus(b);
         BindButtons(b);
     }
@@ -483,6 +498,17 @@ sealed class MultiplayerDialog(PlayerInterface player)
         b.Text["StartPrev"] = "<";
         b.Text["StartNext"] = ">";
         Enable(b, "StartPrev", "StartNext");
+        BindAdvancedOptionsButton(b);
+    }
+
+    /// <summary>
+    /// The Host page's Advanced Options toggle button, down while the shared panel is open.
+    /// </summary>
+    void BindAdvancedOptionsButton(UiBindings b)
+    {
+        b.Text[AdvancedOptionsButton] = FrontendScreens.UpperCaption("Advanced Options");
+        Selected(b, AdvancedOptionsButton, player.AdvancedOptions.AdvancedOpen);
+        Enable(b, AdvancedOptionsButton);
     }
 
     /// <summary>
@@ -576,6 +602,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     public void Action(MyGuiEvent e)
     {
         if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
+        if (_page == MultiplayerPage.Host && player.AdvancedOptions.AdvancedOpen && player.AdvancedOptions.AdvancedAction(e)) return;
         if (_page == MultiplayerPage.Host && Rules.Action(e)) return;
         if (_page == MultiplayerPage.Join && Browser.Action(e)) return;
 
@@ -590,6 +617,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
             case "ModeCoop" or "ModeClans": Settings.Mode = e.Widget == "ModeClans" ? "clans" : "coop"; break;
             case "TransportButton": NextTransport(); break;
             case PublicButton: ToggleListing(); break;
+            case AdvancedOptionsButton when _selection == NewGameRow:
+                player.AdvancedOptions.AdvancedOpen = !player.AdvancedOptions.AdvancedOpen;
+                break;
             case "ActionButton": Go(); break;
         }
     }
@@ -599,7 +629,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     internal void Select(string id)
     {
-        if (id.Length > 0) _selection = id;
+        if (id.Length == 0) return;
+
+        _selection = id;
+        if (_selection != NewGameRow) player.AdvancedOptions.AdvancedOpen = false;
     }
 
     /// <summary>
@@ -610,6 +643,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         if (_launcher.State == HostLaunchState.Starting) return;
 
         _page = page;
+        player.AdvancedOptions.AdvancedOpen = false;
         SetStatus("", false);
         if (page == MultiplayerPage.Join) Browser.Shown();
     }
@@ -688,6 +722,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
             CoopSquadSize = Settings.CoopSquadSize,
             CoopMaxSquads = Settings.CoopMaxSquads,
             RuleArguments = ServerRules.Arguments(Settings, HostedMode),
+            WorldSettingArguments = saveFolder is null ? player.AdvancedOptions.NewGameOptions.ToArguments() : [],
             Public = CanListPublicly && Settings.ListPublicly,
             ServerName = Settings.ServerName.Length > 0 ? Settings.ServerName : Loc.Tr("{1}'s game", name),
         };

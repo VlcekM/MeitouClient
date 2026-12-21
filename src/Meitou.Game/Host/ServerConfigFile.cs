@@ -24,6 +24,11 @@ static class ServerConfigFile
     public const string AdminPasswordKey = "adminPassword", RconPasswordKey = "rconPassword", HostTokenKey = "hostToken";
 
     /// <summary>
+    /// Config-file key holding per-world difficulty settings (<see cref="Title.NewGameSettings"/>) as a JSON object of <c>key: value</c> pairs.
+    /// </summary>
+    public const string WorldSettingsKey = "worldSettings";
+
+    /// <summary>
     /// The launch options the file may set, with whether each takes a value (false: a switch, set by <c>true</c>). Every server option is both a
     /// launch option and a key of the file: a new one is added here (CLAUDE.md "Server options").
     /// </summary>
@@ -83,8 +88,14 @@ static class ServerConfigFile
         if (!IsDedicated(args)) return args;
         if (UserConfig.FindFile(FileName) is not { } file) return args;
 
-        return [.. Read(file, args, out secrets), .. args];
+        return PrependFromFile(file, args, out secrets);
     }
+
+    /// <summary>
+    /// Reads <paramref name="file"/> and prepends its server options ahead of <paramref name="args"/>.
+    /// </summary>
+    internal static string[] PrependFromFile(string file, string[] args, out ServerSecrets secrets) =>
+        [.. Read(file, args, out secrets), .. args];
 
     /// <summary>
     /// Resolves a server secret: <paramref name="variable"/> from the environment when set and non-empty, else <paramref name="configured"/> from
@@ -119,6 +130,11 @@ static class ServerConfigFile
         foreach (var (key, value) in json)
         {
             if (TryReadSecret(file, key, value, ref adminPassword, ref rconPassword, ref hostToken, ref overridden)) continue;
+            if (key == WorldSettingsKey)
+            {
+                ReadWorldSettings(file, value, given, args, ref overridden);
+                continue;
+            }
 
             string[] option = Arguments(file, key, value);
             if (given.Contains(OptionOf(key))) overridden++;
@@ -159,6 +175,46 @@ static class ServerConfigFile
         else if (key == RconPasswordKey) rconPassword = secret;
         else hostToken = secret;
         return true;
+    }
+
+    /// <summary>
+    /// Reads <see cref="WorldSettingsKey"/> (a JSON object of <c>key: number|bool</c> pairs) into repeatable <c>--world-setting</c> arguments when
+    /// <paramref name="given"/> starts a new game (<c>--new-game</c>), skipping keys already given on the command line. Always validates the JSON
+    /// shape and value types so typos fail early even on <c>--load</c> or <c>--continue</c> restarts.
+    /// </summary>
+    static void ReadWorldSettings(string file, JsonNode? value, string[] given, List<string> args, ref int overridden)
+    {
+        if (value is not JsonObject obj) throw new ArgumentException($"{file}: {WorldSettingsKey} must be a JSON object");
+
+        var cliKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i + 1 < given.Length; i++)
+        {
+            if (given[i] != "--world-setting") continue;
+
+            int eq = given[i + 1].IndexOf('=');
+            if (eq > 0) cliKeys.Add(given[i + 1][..eq].Trim());
+        }
+
+        bool isNewGame = given.Contains("--new-game");
+        bool anyEmitted = false;
+        foreach (var (k, v) in obj)
+        {
+            if (v is not JsonValue jv) throw new ArgumentException($"{file}: {WorldSettingsKey}.{k} must be a number or boolean");
+
+            string text = jv.GetValueKind() switch
+            {
+                JsonValueKind.Number => jv.ToJsonString(),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                _ => throw new ArgumentException($"{file}: {WorldSettingsKey}.{k} must be a number or boolean"),
+            };
+            if (!isNewGame || cliKeys.Contains(k)) continue;
+
+            args.AddRange(["--world-setting", $"{k}={text}"]);
+            anyEmitted = true;
+        }
+
+        if (obj.Count > 0 && isNewGame && !anyEmitted) overridden++;
     }
 
     /// <summary>

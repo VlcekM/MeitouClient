@@ -47,7 +47,12 @@ internal sealed class MeitouMultiplayerWindow
         IdRuleValue = KitMotion.Id(0x8C34u), IdPublic = KitMotion.Id(0x8C35u), IdServerName = KitMotion.Id(0x8C36u),
         IdServers = KitMotion.Id(0x8C37u), IdServerSearch = KitMotion.Id(0x8C38u), IdServerSearchClear = KitMotion.Id(0x8C39u),
         IdHideFull = KitMotion.Id(0x8C3Au), IdHideBuilds = KitMotion.Id(0x8C3Bu), IdRefresh = KitMotion.Id(0x8C3Cu),
-        IdFavoritesOnly = KitMotion.Id(0x8C3Du);
+        IdFavoritesOnly = KitMotion.Id(0x8C3Du), IdHostSubPage = KitMotion.Id(0x8C3Eu);
+
+    /// <summary>
+    /// Base widget id prefix for the host page's world settings panel.
+    /// </summary>
+    const ulong IdDifficultyPrefix = 0x8C9000UL;
 
     /// <summary>
     /// The row and button scopes of the lists.
@@ -87,6 +92,21 @@ internal sealed class MeitouMultiplayerWindow
     /// </summary>
     float _slideFrom = -1f;
 
+    /// <summary>
+    /// Shared world / advanced difficulty settings panel shown on the Host page when hosting a new game.
+    /// </summary>
+    readonly MeitouDifficultyPanel _difficultyPanel = new(IdDifficultyPrefix);
+
+    /// <summary>
+    /// Right-column Host sub-page while New game is selected: 0 server settings, 1 world settings.
+    /// </summary>
+    int _hostSubPage;
+
+    /// <summary>
+    /// Whether the window was open on the previous frame (resets transient sub-page and profile-naming state).
+    /// </summary>
+    bool _wasOpen;
+
     #endregion
 
     #region Entry points
@@ -98,6 +118,15 @@ internal sealed class MeitouMultiplayerWindow
     {
         var dialog = player.MultiplayerDialog;
         bool isOpen = player.UiVisible && dialog.IsOpen;
+        if (isOpen && !_wasOpen)
+        {
+            _hostSubPage = 0;
+            _difficultyPanel.Reset();
+        }
+
+        if (!isOpen && _wasOpen) _difficultyPanel.Reset(canvas.Input);
+        _wasOpen = isOpen;
+
         if (!isOpen && Boxes.Any(b => b.Id == canvas.Input.EditingId)) canvas.Input.CancelEdit();
         if (isOpen) dialog.Step();
 
@@ -123,6 +152,14 @@ internal sealed class MeitouMultiplayerWindow
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
+        if (player.MultiplayerDialog.Page == MultiplayerPage.Host
+            && player.MultiplayerDialog.Selection == MultiplayerDialog.NewGameRow
+            && _hostSubPage == 1)
+        {
+            if (_difficultyPanel.HandleKey(player, input, key)) return true;
+            if (_difficultyPanel.OwnsEdit(input)) return false;
+        }
+
         if (Boxes.Any(b => b.Id == input.EditingId))
         {
             if (key == Key.Escape) input.CancelEdit();
@@ -201,7 +238,12 @@ internal sealed class MeitouMultiplayerWindow
     /// </summary>
     void DrawPage(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect bodyR, float s)
     {
-        if (dialog.Page != _shownPage) (_slideFrom, _shownPage, _pageProgress) = (dialog.Page < _shownPage ? -1f : 1f, dialog.Page, 0f);
+        if (dialog.Page != _shownPage)
+        {
+            (_slideFrom, _shownPage, _pageProgress) = (dialog.Page < _shownPage ? -1f : 1f, dialog.Page, 0f);
+            _hostSubPage = 0;
+            _difficultyPanel.Reset(canvas.Input);
+        }
         _pageProgress = canvas.Motion.Advance(_pageProgress, PageDuration);
 
         float ease = 1f - MathF.Pow(1f - _pageProgress, 3f);
@@ -219,14 +261,37 @@ internal sealed class MeitouMultiplayerWindow
     #region Host page
 
     /// <summary>
-    /// The Host page: the games to host and server rules stacked on the left, the server's settings on the right.
+    /// The Host page: the games to host and server rules stacked on the left, the server's settings (or world settings for a new game) on the right.
     /// </summary>
-    static void DrawHostPage(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect r, float s)
+    void DrawHostPage(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect r, float s)
     {
         float leftW = LeftWidth * s, gap = ColumnGap * s, gamesH = 200f * s, stackGap = 12f * s;
         DrawGames(canvas, player, dialog, new UiRect(r.X, r.Y, leftW, gamesH), s);
         DrawRulesSection(canvas, dialog.Rules, new UiRect(r.X, r.Y + gamesH + stackGap, leftW, r.Height - gamesH - stackGap), s);
-        DrawHostSettings(canvas, player, dialog, new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height), s);
+        var rightR = new UiRect(r.X + leftW + gap, r.Y, r.Width - leftW - gap, r.Height);
+        if (dialog.Selection != MultiplayerDialog.NewGameRow)
+        {
+            if (_hostSubPage != 0)
+            {
+                _hostSubPage = 0;
+                _difficultyPanel.Reset(canvas.Input);
+            }
+            DrawHostSettings(canvas, player, dialog, rightR, s);
+            return;
+        }
+
+        float switchH = 28f * s, switchGap = 8f * s;
+        var switchR = new UiRect(rightR.X, rightR.Y, rightR.Width, switchH);
+        int chosen = canvas.SegmentedSwitch(IdHostSubPage, switchR, [Loc.Tr("Server"), Loc.Tr("World settings")], _hostSubPage);
+        if (chosen != _hostSubPage)
+        {
+            _hostSubPage = chosen;
+            _difficultyPanel.Reset(canvas.Input);
+        }
+
+        var subR = new UiRect(rightR.X, rightR.Y + switchH + switchGap, rightR.Width, rightR.Height - switchH - switchGap);
+        if (_hostSubPage == 1) _difficultyPanel.Draw(canvas, player, subR, twoColumnSliders: false, s);
+        else DrawHostSettings(canvas, player, dialog, subR, s);
     }
 
     /// <summary>

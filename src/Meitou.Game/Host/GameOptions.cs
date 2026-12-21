@@ -532,6 +532,10 @@ sealed class GameOptions
     /// </summary>
     public double BotOrderSeconds = 6;
     /// <summary>
+    /// <c>--world-setting key=value</c>: with <c>--new-game</c>, per-world advanced difficulty settings (<see cref="Title.NewGameSettings"/>).
+    /// </summary>
+    public List<string> WorldSettings { get; } = [];
+    /// <summary>
     /// <c>--ui-showcase</c>: with <c>--screenshot</c>, pictures of the HUD, inventory, stats, map, menus, a trade and a conversation.
     /// </summary>
     public bool UiShowcase;
@@ -825,6 +829,7 @@ sealed class GameOptions
           --title-preview            with --screenshot: capture the staged Meitou title scene
           --no-population            no town residents or movement (an empty world)
           --new-game [start]         a new game as the NEW_GAME_STARTOFF start (default Wanderer): the player squad at its town, camera on it
+          --world-setting <k>=<v>    with --new-game: set a world difficulty option by its key (ht, cod, gdm, ps, rs, bs, nnm, bl, ep); repeatable
           --list-starts              print the available starts and exit
           --data-check               print every game data and level file problem of the load order (missing mod, changed record type...) and exit: 0 none, 1 some
           --facts-only               with --wiki-export: drop all description text from the game data (names, ids, numbers, positions, conditions, relations only)
@@ -932,6 +937,11 @@ sealed class GameOptions
         CheckBenchmark(g);
         if (g.Sweep is not null && (g.PlayBench is null || g.Benchmark is not null))
             throw new ArgumentException("--play-sweep needs --play-bench <dir> and no --benchmark");
+        if (g.WorldSettings.Count > 0)
+        {
+            if (!g.NewGame) throw new ArgumentException("--world-setting needs --new-game");
+            Title.NewGameSettings.FromArguments(g.WorldSettings);
+        }
         CheckNetwork(g);
         return (g, rest.ToArray());
     }
@@ -1653,6 +1663,9 @@ sealed class GameOptions
             case "--new-game":
                 g.NewGame = true;
                 if (i + 1 < args.Length && !args[i + 1].StartsWith('-')) g.NewGameName = args[++i];
+                break;
+            case "--world-setting":
+                g.WorldSettings.Add(Next());
                 break;
             case "--list-starts":
                 g.ListStarts = true;
