@@ -53,11 +53,16 @@ public sealed class FoliageGround
     /// <summary>
     /// The zone's grid from the heightmap (reads 129 rows of the file).
     /// </summary>
-    public static FoliageGround Read(TerrainHeightmap map, ZoneCoordinate zone)
+    public static FoliageGround Read(TerrainHeightmap map, ZoneCoordinate zone) => Read(map, zone, null);
+
+    /// <summary>
+    /// The zone's grid from the heightmap, reusing <paramref name="scratchHeights"/> (<see cref="Size"/>² floats) when provided.
+    /// </summary>
+    internal static FoliageGround Read(TerrainHeightmap map, ZoneCoordinate zone, float[]? scratchHeights)
     {
         var (x0, z0) = WorldLayout.ZoneOrigin(zone);
         var window = map.ReadWindow(zone.X * WorldLayout.SamplesPerZone, zone.Y * WorldLayout.SamplesPerZone, Size, Size, 2);
-        var h = new float[Size * Size];
+        var h = scratchHeights ?? new float[Size * Size];
         for (int i = 0; i < h.Length; i++) h[i] = WorldLayout.RawToHeight(window.Raw[i]);
         return new FoliageGround((float)x0, (float)z0, h);
     }
@@ -152,6 +157,15 @@ public sealed class FoliageOverlay
     /// <param name="tileRgba">The zone's overlay tile, RGBA rows of <see cref="TilePixels"/>, row = +Z.</param>
     /// <param name="paint">The ground paint patches over the tile (docs/game/map-patches.md), or null for none.</param>
     public FoliageOverlay(ZoneCoordinate zone, byte[] tileRgba, MapPatches? paint)
+        : this(zone, tileRgba, paint, null)
+    {
+    }
+
+    /// <param name="zone">The zone the window is round.</param>
+    /// <param name="tileRgba">The zone's overlay tile, RGBA rows of <see cref="TilePixels"/>, row = +Z.</param>
+    /// <param name="paint">The ground paint patches over the tile (docs/game/map-patches.md), or null for none.</param>
+    /// <param name="scratchRgba">Reusable RGBA window buffer (<see cref="Window"/>² × 4 bytes), or null to allocate a fresh one.</param>
+    internal FoliageOverlay(ZoneCoordinate zone, byte[] tileRgba, MapPatches? paint, byte[]? scratchRgba)
     {
         if (tileRgba.Length != TilePixels * TilePixels * 4) throw new ArgumentException("Not a 1024² RGBA overlay tile.", nameof(tileRgba));
         Zone = zone;
@@ -162,7 +176,7 @@ public sealed class FoliageOverlay
         TileZ0 = TileZ * TilePixels * PixelSize - WorldLayout.HalfWorldSize;
         ZonePixelX = zone.X % zonesPerTile * ZonePixels;
         ZonePixelZ = zone.Y % zonesPerTile * ZonePixels;
-        _rgba = new byte[Window * Window * 4];
+        _rgba = scratchRgba ?? new byte[Window * Window * 4];
         for (int j = 0; j < Window; j++)
             for (int i = 0; i < Window; i++)
             {

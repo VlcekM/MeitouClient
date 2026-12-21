@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
 namespace Meitou.Data.World;
@@ -31,6 +32,23 @@ public sealed record FoliageGrassPatch(FoliageLayer Layer, FoliageGrass Grass, i
 /// </summary>
 public sealed class FoliageZone
 {
+    /// <summary>
+    /// Creates an empty zone container.
+    /// </summary>
+    public FoliageZone()
+    {
+    }
+
+    /// <summary>
+    /// Creates a zone container backed by a caller-owned reusable <paramref name="instances"/> list.
+    /// </summary>
+    [SetsRequiredMembers]
+    internal FoliageZone(ZoneCoordinate zone, List<FoliageInstance> instances)
+    {
+        Zone = zone;
+        Instances = instances;
+    }
+
     /// <summary>
     /// The zone.
     /// </summary>
@@ -150,9 +168,27 @@ public static class FoliageLayout
     /// Places a zone's foliage. With <paramref name="farOnly"/> only the far layers (<see cref="IsFarLayer"/>) are placed: exactly the far
     /// instances of the full layout, as every mesh layer <see cref="StandsAlone"/>. <see cref="FoliageZone.Complete"/> says which it was.
     /// </summary>
-    public static FoliageZone Place(FoliageZoneInput input, FoliageCatalog catalog, bool farOnly = false)
+    public static FoliageZone Place(FoliageZoneInput input, FoliageCatalog catalog, bool farOnly = false) =>
+        Place(input, catalog, farOnly, skipGrass: false, reuseInstances: null);
+
+    /// <summary>
+    /// Places a zone's foliage, optionally skipping grass density maps (<paramref name="skipGrass"/>) and writing instances into
+    /// <paramref name="reuseInstances"/> to avoid per-zone LOH allocations on navigation placement.
+    /// </summary>
+    internal static FoliageZone Place(FoliageZoneInput input, FoliageCatalog catalog, bool farOnly, bool skipGrass,
+        List<FoliageInstance>? reuseInstances)
     {
-        var zone = new FoliageZone { Zone = input.Zone };
+        FoliageZone zone;
+        if (reuseInstances is not null)
+        {
+            reuseInstances.Clear();
+            zone = new FoliageZone(input.Zone, reuseInstances);
+        }
+        else
+        {
+            zone = new FoliageZone { Zone = input.Zone };
+        }
+
         float x0 = input.Ground.X0, z0 = input.Ground.Z0, x1 = x0 + WorldLayout.ZoneSize, z1 = z0 + WorldLayout.ZoneSize;
         bool several = input.Biomes.Count >= 2;
 
@@ -160,8 +196,9 @@ public static class FoliageLayout
         var work = new List<(uint Biome, FoliageLayer Layer)>();
         foreach (uint biome in input.Biomes)
             foreach (var layer in catalog.LayersOf(biome)) work.Add((biome, layer));
-        zone.Complete = !farOnly;
+        zone.Complete = !farOnly && !skipGrass;
         if (farOnly) work = [.. work.Where(w => IsFarLayer(w.Layer))];
+        else if (skipGrass) work = [.. work.Where(w => !w.Layer.IsGrass)];
         work = [.. work.Where(w => w.Layer.IsGrass), .. work.Where(w => !w.Layer.IsGrass)];
 
         var rng = new FoliageRandom(0);

@@ -109,6 +109,11 @@ sealed class HeadlessGameLoop(GameHost host)
     Platform.LinuxHugePages? _hugePages;
 
     /// <summary>
+    /// Dedicated-server background GC safety net (null outside dedicated servers).
+    /// </summary>
+    ServerGcMonitor? _gcMonitor;
+
+    /// <summary>
     /// The run ends after this frame (the exit button, Esc, the script's end).
     /// </summary>
     bool _quit;
@@ -136,6 +141,7 @@ sealed class HeadlessGameLoop(GameHost host)
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         if (host.Nav is not null) host.Nav.Covered = false;
         WorldFrame.FinishLoadingGc(sustainedLowLatency: !host.GameOptions.Server);
+        if (dedicated) _gcMonitor = new ServerGcMonitor();
         if (dedicated && serverOptions is { HugePages: true }) _hugePages = Platform.LinuxHugePages.Start();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
@@ -348,6 +354,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!host.Transitions.Covered && host.LocalWorld is { } world)
             _workload?.Observe(world, host.Session.Simulation, dt, elapsed.TotalSeconds);
 
+        _gcMonitor?.Observe();
         host.PlayBench.PlayBenchRendered(elapsed.TotalMilliseconds, 0);
         _frames++;
 

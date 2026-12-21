@@ -177,29 +177,38 @@ internal static class NavDelaunayMesh
         var verts = tris.verts;
         // A triangle occupies six entries (three vertices then three neighbours). Adjacency is rebuilt below, so its
         // slots can hold extra vertices. Retain the general path for wider or narrower output polygons.
-        var polyVerts = nvp == 6 ? tris.polys : new int[n * nvp];
-        var polyCounts = new int[n];
-        for (int p = 0; p < n; p++)
+        bool rentedVerts = nvp != 6;
+        var polyVerts = rentedVerts ? NavTilePool.Ints.Rent(n * nvp) : tris.polys;
+        var polyCounts = NavTilePool.Ints.Rent(n);
+        try
         {
-            if (nvp != 6) tris.polys.AsSpan(p * 6, 3).CopyTo(polyVerts.AsSpan(p * nvp));
-            polyVerts.AsSpan(p * nvp + 3, nvp - 3).Fill(NullIndex);
-            polyCounts[p] = 3;
-        }
+            for (int p = 0; p < n; p++)
+            {
+                if (rentedVerts) tris.polys.AsSpan(p * 6, 3).CopyTo(polyVerts.AsSpan(p * nvp));
+                polyVerts.AsSpan(p * nvp + 3, nvp - 3).Fill(NullIndex);
+                polyCounts[p] = 3;
+            }
 
-        // Group polygon indices by (region, area) so each merge pass only tests polygons within one region (as Recast does per contour).
-        var byRegion = new Dictionary<(int Reg, int Area), List<int>>();
-        for (int p = 0; p < n; p++)
+            // Group polygon indices by (region, area) so each merge pass only tests polygons within one region (as Recast does per contour).
+            var byRegion = new Dictionary<(int Reg, int Area), List<int>>();
+            for (int p = 0; p < n; p++)
+            {
+                var key = (tris.regs[p], tris.areas[p]);
+                if (!byRegion.TryGetValue(key, out var list)) byRegion[key] = list = [];
+                list.Add(p);
+            }
+
+            var merged = new int[nvp];
+            foreach (var group in byRegion.Values)
+                MergeGroup(group, verts, polyVerts, polyCounts, nvp, merged);
+
+            return PackMesh(tris, polyVerts, polyCounts, n, nvp);
+        }
+        finally
         {
-            var key = (tris.regs[p], tris.areas[p]);
-            if (!byRegion.TryGetValue(key, out var list)) byRegion[key] = list = [];
-            list.Add(p);
+            if (rentedVerts) NavTilePool.Ints.Return(polyVerts);
+            NavTilePool.Ints.Return(polyCounts);
         }
-
-        var merged = new int[nvp];
-        foreach (var group in byRegion.Values)
-            MergeGroup(group, verts, polyVerts, polyCounts, nvp, merged);
-
-        return PackMesh(tris, polyVerts, polyCounts, nvp);
     }
 
     /// <summary>
@@ -294,10 +303,10 @@ internal static class NavDelaunayMesh
     /// <summary>
     /// Packs the surviving merged polygons into a fresh <see cref="RcPolyMesh"/> with full half-edge adjacency.
     /// </summary>
-    static RcPolyMesh PackMesh(RcPolyMesh source, int[] polyVerts, int[] polyCounts, int nvp)
+    static RcPolyMesh PackMesh(RcPolyMesh source, int[] polyVerts, int[] polyCounts, int polyCount, int nvp)
     {
         int outCount = 0;
-        for (int p = 0; p < polyCounts.Length; p++)
+        for (int p = 0; p < polyCount; p++)
             if (polyCounts[p] > 0) outCount++;
 
         var polys = new int[outCount * nvp * 2];
@@ -308,7 +317,7 @@ internal static class NavDelaunayMesh
 
         var edges = new Dictionary<(int A, int B), (int Poly, int Edge)>(outCount * 4);
         int idx = 0;
-        for (int p = 0; p < polyCounts.Length; p++)
+        for (int p = 0; p < polyCount; p++)
         {
             int count = polyCounts[p];
             if (count == 0) continue;

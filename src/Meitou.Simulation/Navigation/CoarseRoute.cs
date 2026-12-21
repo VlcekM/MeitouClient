@@ -526,20 +526,18 @@ public sealed class CoarseRoute
         // By wet state 1..3, never below dry ground.
         Span<float> waterCost = [1, MathF.Max(1, water[1]), MathF.Max(1, water[2]), MathF.Max(1, water[3])];
         var buffer = Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= ShortSearch ? Acquire(_shortSearch) : AcquireLong();
-        List<int>? cellsOnRoute;
         try
         {
-            cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes);
+            var cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes);
+            if (cellsOnRoute is null) return [];
+
+            cellsOnRoute.Reverse();
+            return Turns(from, to, cellsOnRoute, map, crossing, slopes);
         }
         finally
         {
             Monitor.Exit(buffer);
         }
-
-        if (cellsOnRoute is null) return [];
-
-        cellsOnRoute.Reverse();
-        return Turns(from, to, cellsOnRoute, map, crossing, slopes);
     }
 
     /// <summary>
@@ -570,7 +568,7 @@ public sealed class CoarseRoute
         bool slopes)
     {
         int generation = b.Begin();
-        var open = new PriorityQueue<int, float>();
+        var open = b.Open;
         b.G[start] = 0;
         b.Parent[start] = -1;
         b.Stamp[start] = generation;
@@ -612,7 +610,8 @@ public sealed class CoarseRoute
 
         if (!found) return null;
 
-        var cellsOnRoute = new List<int>();
+        var cellsOnRoute = b.Route;
+        cellsOnRoute.Clear();
         for (int c = goal; c >= 0; c = b.Parent[c]) cellsOnRoute.Add(c);
         return cellsOnRoute;
     }
@@ -716,17 +715,27 @@ public sealed class CoarseRoute
         /// </summary>
         public int[] Stamp { get; private set; } = [];
         /// <summary>
+        /// The open queue reused between searches on this buffer.
+        /// </summary>
+        public PriorityQueue<int, float> Open { get; } = new();
+        /// <summary>
+        /// The traced route cell list reused between searches on this buffer.
+        /// </summary>
+        public List<int> Route { get; } = [];
+        /// <summary>
         /// The current search's generation in <see cref="Stamp"/>; at <see cref="int.MaxValue"/> the stamps are cleared and it starts again at 1.
         /// </summary>
         int _generation;
 
         /// <summary>
-        /// Starts a search: allocates the arrays on first use and returns the new generation.
+        /// Starts a search: allocates the arrays on first use, clears the open queue and route scratch, and returns the new generation.
         /// </summary>
         public int Begin()
         {
             if (G.Length == 0) (G, Parent, Stamp) = (new float[Side * Side], new int[Side * Side], new int[Side * Side]);
 
+            Open.Clear();
+            Route.Clear();
             if (++_generation == int.MaxValue)
             {
                 Array.Clear(Stamp);

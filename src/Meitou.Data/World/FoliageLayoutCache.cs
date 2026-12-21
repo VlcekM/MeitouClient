@@ -232,9 +232,9 @@ public sealed class FoliageLayoutCache
     #region Reading
 
     /// <summary>
-    /// Two buffers per size up to 1 MiB, under 4 MiB retained in total. The shared pool retained gigabytes across workers on long tours.
+    /// Two buffers per size up to 4 MiB, bounded in total. The shared pool retained gigabytes across workers on long tours.
     /// </summary>
-    static readonly ArrayPool<byte> FileBuffers = ArrayPool<byte>.Create(1 << 20, 2);
+    static readonly ArrayPool<byte> FileBuffers = ArrayPool<byte>.Create(4 << 20, 2);
 
     /// <summary>
     /// The cached zone, or null (a miss: absent, or unusable, which is also counted in <see cref="FoliageLayoutCacheStats.Rejected"/>).
@@ -245,7 +245,7 @@ public sealed class FoliageLayoutCache
     /// <see cref="TryLoad(ZoneCoordinate, bool)"/> for the towns <paramref name="owned"/> marks the player's (the placement's snapshot).
     /// </summary>
     public (FoliageZone Zone, FoliageGround Ground)? TryLoad(ZoneCoordinate zone, bool farOnly, IReadOnlySet<(int X, int Z)> owned) =>
-        Fetch(StateFor(owned), zone, farOnly, grouped: false) is { } f ? (f.Zone, f.Ground) : null;
+        Fetch(StateFor(owned), zone, farOnly, grouped: false) is { } f ? (f.Zone, f.Ground!) : null;
 
     /// <summary>
     /// Like <see cref="TryLoad"/>, with the instances already grouped for the renderer (<see cref="GroupedFoliageZone"/>; its zone's instance list is
@@ -261,20 +261,28 @@ public sealed class FoliageLayoutCache
         Fetch(StateFor(owned), zone, farOnly, grouped: true)?.Grouped;
 
     /// <summary>
+    /// Reads only the mesh instances of <paramref name="zone"/> into <paramref name="reuseInstances"/>, skipping the height grid and grass density
+    /// maps so navigation collision gathering avoids per-zone LOH allocations.
+    /// </summary>
+    internal FoliageZone? TryLoadMeshes(ZoneCoordinate zone, IReadOnlySet<(int X, int Z)> owned, List<FoliageInstance> reuseInstances) =>
+        Fetch(StateFor(owned), zone, farOnly: false, grouped: false, meshesOnly: true, reuseInstances)?.Zone;
+
+    /// <summary>
     /// Parses and verifies one file's bytes; null when it is not a valid entry for this key, zone and kind.
     /// </summary>
     public (FoliageZone Zone, FoliageGround Ground, float ComputeMs)? Decode(byte[] bytes, ZoneCoordinate zone, bool farOnly) =>
-        Decode(Current, bytes, bytes.Length, zone, farOnly, grouped: false) is { } d ? (d.Zone, d.Ground, d.ComputeMs) : null;
+        Decode(Current, bytes, bytes.Length, zone, farOnly, grouped: false) is { } d ? (d.Zone, d.Ground!, d.ComputeMs) : null;
 
     /// <summary>
-    /// A decoded file: the zone, its ground, the time its layout took, and the instances grouped when asked for.
+    /// A decoded file: the zone, its ground (null when decoded meshes-only), the time its layout took, and the instances grouped when asked for.
     /// </summary>
-    readonly record struct Decoded(FoliageZone Zone, FoliageGround Ground, float ComputeMs, GroupedFoliageZone? Grouped);
+    readonly record struct Decoded(FoliageZone Zone, FoliageGround? Ground, float ComputeMs, GroupedFoliageZone? Grouped);
 
     /// <summary>
     /// Reads and decodes a zone's file, counting the hit or miss.
     /// </summary>
-    Decoded? Fetch(KeyState state, ZoneCoordinate zone, bool farOnly, bool grouped)
+    Decoded? Fetch(KeyState state, ZoneCoordinate zone, bool farOnly, bool grouped, bool meshesOnly = false,
+        List<FoliageInstance>? reuseInstances = null)
     {
         if (LoadCaches.Disabled) return null;
         var path = PathFor(state, zone, farOnly);
@@ -285,7 +293,7 @@ public sealed class FoliageLayoutCache
         int length;
         try
         {
-            result = ReadFile(path, state, zone, farOnly, grouped, out length);
+            result = ReadFile(path, state, zone, farOnly, grouped, meshesOnly, reuseInstances, out length);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException
             or InvalidDataException or KeyNotFoundException or OverflowException)
@@ -326,7 +334,8 @@ public sealed class FoliageLayoutCache
     /// <summary>
     /// Reads and decodes a layout while holding a bounded scratch buffer. Decode copies all data that survives this call.
     /// </summary>
-    Decoded? ReadFile(string path, KeyState state, ZoneCoordinate zone, bool farOnly, bool grouped, out int read)
+    Decoded? ReadFile(string path, KeyState state, ZoneCoordinate zone, bool farOnly, bool grouped, bool meshesOnly,
+        List<FoliageInstance>? reuseInstances, out int read)
     {
         using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.SequentialScan);
         int size = checked((int)RandomAccess.GetLength(file));
@@ -343,7 +352,7 @@ public sealed class FoliageLayoutCache
             }
 
             // A file that shrank meanwhile fails its checksum.
-            return Decode(state, buffer, read, zone, farOnly, grouped);
+            return Decode(state, buffer, read, zone, farOnly, grouped, meshesOnly, reuseInstances);
         }
         finally
         {
@@ -355,7 +364,8 @@ public sealed class FoliageLayoutCache
     /// Parses and verifies the first <paramref name="fileLength"/> bytes; null when they are not a valid entry for this key, zone and kind. A short
     /// read throws (<see cref="InvalidDataException"/>), as does an id the catalog lacks.
     /// </summary>
-    Decoded? Decode(KeyState state, byte[] bytes, int fileLength, ZoneCoordinate zone, bool farOnly, bool grouped)
+    Decoded? Decode(KeyState state, byte[] bytes, int fileLength, ZoneCoordinate zone, bool farOnly, bool grouped, bool meshesOnly = false,
+        List<FoliageInstance>? reuseInstances = null)
     {
         const int header = 4 + 4 + 32 + 4 + 4 + 1 + 1 + 4 + 4;
         if (fileLength < header + 8) return null;
@@ -369,17 +379,39 @@ public sealed class FoliageLayoutCache
         int resources = file.ReadI32();
         float computeMs = BitConverter.Int32BitsToSingle(file.ReadI32());
         var (meshes, layers) = ReadCatalogEntries(ref file);
-        var ground = ReadGround(ref file);
+        FoliageGround? ground;
+        FoliageZone result;
+        if (meshesOnly)
+        {
+            file.Take(8 + FoliageGround.Size * FoliageGround.Size * 4);
+            int densityCount = file.ReadCount(), patchCount = file.ReadCount();
+            for (int i = 0; i < densityCount; i++) file.Take(file.ReadCount());
+            file.Take(checked(patchCount * 28));
+            ground = null;
+            if (reuseInstances is not null)
+            {
+                reuseInstances.Clear();
+                result = new FoliageZone(zone, reuseInstances) { Resources = resources, Complete = complete };
+            }
+            else
+            {
+                result = new FoliageZone { Zone = zone, Resources = resources, Complete = complete };
+            }
+        }
+        else
+        {
+            ground = ReadGround(ref file);
 
-        // The grass patches and the density maps they share.
-        int densityCount = file.ReadCount(), patchCount = file.ReadCount();
-        var densities = ReadDensities(ref file, densityCount);
-        var result = new FoliageZone { Zone = zone, Resources = resources, Complete = complete };
-        ReadPatches(ref file, result, layers, densities, patchCount);
+            // The grass patches and the density maps they share.
+            int densityCount = file.ReadCount(), patchCount = file.ReadCount();
+            var densities = ReadDensities(ref file, densityCount);
+            result = new FoliageZone { Zone = zone, Resources = resources, Complete = complete };
+            ReadPatches(ref file, result, layers, densities, patchCount);
+        }
 
         var disk = ReadInstances(ref file);
         if (file.At != end) return null;
-        if (grouped) return new Decoded(result, ground, computeMs, GroupDisk(result, ground, disk, meshes, layers));
+        if (grouped) return new Decoded(result, ground, computeMs, GroupDisk(result, ground!, disk, meshes, layers));
         AddInstances(result, disk, meshes, layers);
         return new Decoded(result, ground, computeMs, null);
     }
