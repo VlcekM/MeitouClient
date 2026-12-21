@@ -1526,7 +1526,7 @@ All are opt-in. The server checks presence at tick start. A faction is offline w
 Seat 0 belongs to the server and never counts. One connected teammate keeps a shared faction active.
 Whatever the rules, the characters of players who are not there leave the world (docs/simulation.md "Logging off").
 
-- `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
+- `freezeOffline` suspends characters except for [knockout timers](simulation.md#server-scaling), restoring them before publication. Construction,
   door damage, machine work, farm growth and power consumption pause even with another player nearby. Natural deposits outside a player town remain
   mineable when the last miner's faction goes offline.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.

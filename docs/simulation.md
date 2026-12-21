@@ -283,7 +283,9 @@ fights, so logged-off clans do not hold each other), and its squad has been unat
 inside a placed town's radius or an outpost of its own faction). Leaving, it lets go of a body it carries and gets out of its bed, and no seat
 selects it any more. A departed character (`CharacterCold.Departed`) stays in the table and its squad, is suspended every tick as a held clan's
 (`OfflineProtection`: nothing reaches, targets or ages it, and it asks for no zones) and is in no snapshot or squad view; it still counts for its
-faction's character cap. It is back at the first check after its squad is attended again. A character that may not leave stays in the world as it
+faction's character cap. For departed characters and those suspended by `freezeOffline`, the knockout timer alone counts down in simulation seconds.
+The usual medical checks decide whether they can wake when simulation resumes for them.
+A departed character is back at the first check after its squad is attended again. A character that may not leave stays in the world as it
 is, its hunger alone stopped while unattended (`MedicalContext.HungerStopped`). Nothing of this is saved: after a load everyone is in the world and
 leaves again by the same rules. A prisoner suspended by `freezeOffline` keeps the cage occupied while untargetable. Another arrest cannot
 replace that prisoner in the same cage. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).

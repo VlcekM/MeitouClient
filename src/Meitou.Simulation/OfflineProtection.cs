@@ -109,7 +109,8 @@ sealed class OfflineProtection
         FindHeld(world);
         if (_freeze || _noRaids || _cagesOpen) FindOffline(world);
 
-        if (_held.Count > 0 || _heldCharacters.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
+        if (_held.Count > 0 || _heldCharacters.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any)
+            Suspend(world.Characters, world.TickSeconds);
 
         Suspended = _slots.Count;
     }
@@ -156,14 +157,19 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// Suspends the living characters of frozen and held factions, and the departed ones.
+    /// Suspends frozen, held and departed characters. Only the knockout clock runs offline. Creation holds stop it too.
     /// </summary>
-    void Suspend(CharacterTable table)
+    void Suspend(CharacterTable table, float seconds)
     {
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
-            if (!cold.Departed && !Frozen(cold.Faction) && !_held.Contains(cold.Faction) && !_heldCharacters.Contains(table.IdOf(i))) continue;
+
+            bool held = _held.Contains(cold.Faction) || _heldCharacters.Contains(table.IdOf(i));
+            if (!held && !cold.Departed && !Frozen(cold.Faction)) continue;
+
+            if (!held && cold.Medical is { Dead: false, KnockedOut: true, KoTimer: > 0 } medical)
+                medical.AdvanceKnockoutTimer(seconds);
 
             _slots.Add(i);
             table.Suspend(i);
