@@ -35,9 +35,23 @@ internal sealed class StreamState : ReplicationStream
     public ElementList?[] Collections { get; }
 
     /// <summary>
+    /// The value each member had (cleared once a newer send supersedes this one so slow clients holding this baseline do not pin old snapshots).
+    /// </summary>
+    object?[]? _values;
+
+    /// <summary>
     /// The value each member had (the object, for the next send to see it is the same one).
     /// </summary>
-    public object?[] Values { get; }
+    public object?[] Values => _values ?? [];
+
+    /// <summary>
+    /// Releases retained snapshot object references once this stream is no longer the immediate previous send.
+    /// </summary>
+    internal void DetachSources()
+    {
+        _values = null;
+        for (int i = 0; i < Sets.Length; i++) Sets[i].DetachSources();
+    }
 
     /// <summary>
     /// The value of each member's gate (a revision) when the bytes were made.
@@ -74,7 +88,7 @@ internal sealed class StreamState : ReplicationStream
         Lists = lists;
         Members = members.Bytes;
         Collections = members.Collections;
-        Values = members.Values;
+        _values = members.Values;
         GateValues = members.Gates;
         Sets = sets;
         Preamble = preamble;

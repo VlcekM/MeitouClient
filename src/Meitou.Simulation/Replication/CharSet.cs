@@ -39,10 +39,22 @@ internal sealed class CharSet
     public byte[]?[]? Shared { get; }
 
     /// <summary>
+    /// The snapshot objects the characters were encoded from; cleared once a newer send supersedes this one so paced clients do not pin old
+    /// snapshots in gen2.
+    /// </summary>
+    CharacterSnapshot[]? _sources;
+
+    /// <summary>
     /// The snapshot objects the characters were encoded from. Never read: only compared, to tell that a snapshot the publish gave again (a far
     /// character the cadence skipped, <c>WorldPublish.Fresh</c>) is the one encoded before, and so has the same bytes.
     /// </summary>
-    public CharacterSnapshot[] Sources { get; }
+    public CharacterSnapshot[] Sources => _sources ?? [];
+
+    /// <summary>
+    /// Drops the reference to <see cref="_sources"/> once this set is no longer the immediate previous send (a shared <see cref="Again"/> copy keeps
+    /// its own field reference intact).
+    /// </summary>
+    internal void DetachSources() => _sources = null;
 
     /// <summary>
     /// Whether the set was made from the set of the publish just before, so a snapshot object in both is the same character unchanged
@@ -56,7 +68,7 @@ internal sealed class CharSet
     public CharSet(UnitTable table, CharacterId[] ids, int[] starts, byte[] data, byte[]?[]? shared, CharacterSnapshot[] sources, bool continues = false)
     {
         Continues = continues;
-        Sources = sources;
+        _sources = sources;
         Table = table;
         Ids = ids;
         _starts = starts;
@@ -75,7 +87,7 @@ internal sealed class CharSet
     /// </summary>
     public bool Holds(IReadOnlyList<CharacterSnapshot> characters)
     {
-        if (characters.Count != Count) return false;
+        if (characters.Count != Count || Sources.Length < Count) return false;
 
         for (int i = 0; i < Count; i++)
         {

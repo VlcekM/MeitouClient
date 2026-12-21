@@ -102,13 +102,13 @@ public sealed partial class World
             // publish again, as what its menu offers with a chance (stealth KO, kidnap) is published only for the character pointed at, selected or
             // inspected (#878), and a storage's items only for a shown machine.
             StateObservers.Loaded?.TellPending(this);
-            bool shownChanged = !ReferenceEquals(Player.ShownMachines, _publishedShownMachines);
-            bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
             bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
-            bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
             bool focusChanged = _production?.FocusZone(this) != _publishedFocusZone;
-            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged || focusChanged
-                || _seatInterestChanged)
+            bool seat0Changed = !PublicOnlyPublish && (Player.Pointed != _publishedPointed
+                || Player.HighlightCentre != _publishedHighlight
+                || Player.AllSelectedGrids != _publishedAllGrids
+                || !ReferenceEquals(Player.ShownMachines, _publishedShownMachines));
+            if (seat0Changed || clockChanged || focusChanged || _seatInterestChanged)
             {
                 PublishPaused();
             }
@@ -267,6 +267,18 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Refreshes the shared neutral <see cref="_publicMachines"/> cache on a server (O(1) when <see cref="Production.MachineRegistry.Version"/> is
+    /// unchanged), so <see cref="PublicOnlyPublish"/> keeps <see cref="NeutralMachines"/> current even without building seat 0's viewer snapshot.
+    /// </summary>
+    void RefreshPublicMachines()
+    {
+        if (_production is null || Settings.Server is null) return;
+
+        var holders = _storageHolders ??= new(this);
+        _publicMachines = Machines.Published(this, _production.Items, [], holders);
+    }
+
+    /// <summary>
     /// The machines' views for <paramref name="viewer"/>'s publish: the shown machines' storages with their items
     /// (<see cref="PlayerState.ShownMachines"/>, remembered for the first player's paused publish), their items stolen marked for the storage's owner.
     /// A server's world keeps the machines' view cache for the neutral views (<see cref="NeutralMachines"/>) and puts each viewer's shown storages
@@ -308,7 +320,7 @@ public sealed partial class World
 
         var all = Machines.All;
         var holders = _storageHolders ??= new(this);
-        Production.MachineSnapshot[]? views = null;
+        List<(int Index, Production.MachineSnapshot View)>? replaced = null;
 
         for (int s = 0; s < shown.Count; s++)
         {
@@ -316,11 +328,26 @@ public sealed partial class World
             int i = m.ListIndex;
             if ((uint)i >= (uint)all.Count || (uint)i >= (uint)neutral.Count) continue;
 
-            views ??= [.. neutral];
-            views[i] = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
+            var view = m.ShownView.ViewOf(this, m, _production.Items, true, holders);
+            replaced ??= new List<(int, Production.MachineSnapshot)>(shown.Count);
+            bool updated = false;
+            for (int k = 0; k < replaced.Count; k++)
+            {
+                if (replaced[k].Index != i) continue;
+
+                replaced[k] = (i, view);
+                updated = true;
+                break;
+            }
+
+            if (!updated) replaced.Add((i, view));
         }
 
-        return views ?? neutral;
+        if (replaced is null) return neutral;
+
+        if (replaced.Count > 1) replaced.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+
+        return new Production.ShownMachineList(neutral, [.. replaced], null);
     }
 
     /// <summary>

@@ -162,6 +162,44 @@ public sealed class GroundItems
     World? _world;
 
     /// <summary>
+    /// Per-zone mutation counters so replication skips re-boxing and re-encoding unchanged ground-item zones.
+    /// </summary>
+    readonly Dictionary<int, long> _zoneRevisions = [];
+
+    /// <summary>
+    /// Frozen snapshot of <see cref="_zoneRevisions"/> as of <see cref="_publishedZonesAt"/>.
+    /// </summary>
+    Dictionary<int, long>? _publishedZoneRevisions;
+
+    /// <summary>
+    /// The <see cref="Revision"/> <see cref="_publishedZoneRevisions"/> was copied at.
+    /// </summary>
+    long _publishedZonesAt = -1;
+
+    /// <summary>
+    /// Marks the zone containing <paramref name="position"/> dirty for incremental spatial replication.
+    /// </summary>
+    void TouchZone(Vector3 position)
+    {
+        int key = Replication.ZoneKeys.KeyAt(position.X, position.Z);
+        _zoneRevisions[key] = _zoneRevisions.GetValueOrDefault(key) + 1;
+    }
+
+    /// <summary>
+    /// Frozen per-zone revisions for replication capture; rebuilt only when <see cref="Revision"/> moved.
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions()
+    {
+        if (_publishedZonesAt != Revision || _publishedZoneRevisions is null)
+        {
+            _publishedZoneRevisions = new Dictionary<int, long>(_zoneRevisions);
+            _publishedZonesAt = Revision;
+        }
+
+        return _publishedZoneRevisions;
+    }
+
+    /// <summary>
     /// Connects this collection to its owning <paramref name="world"/> for serial-phase checks and move observers.
     /// </summary>
     internal void Bind(World world) => _world = world;
@@ -195,6 +233,7 @@ public sealed class GroundItems
         var entry = new GroundItem(_nextId++, item, position, rotation) { Dropped = true, Fall = fall, OwnedBy = item.Mark.Faction };
         _items.Add(entry);
         if (Capped(entry)) _cappedCount++;
+        TouchZone(position);
 
         while (_cappedCount > _limit)
         {
@@ -226,6 +265,7 @@ public sealed class GroundItems
     {
         var victim = _items[index];
         if (Capped(victim)) _cappedCount--;
+        TouchZone(victim.Position);
         if (_world is { } world) Trading.ItemsGone.Note(world, victim.Item);
         _items.RemoveAt(index);
     }
@@ -251,6 +291,7 @@ public sealed class GroundItems
         };
         _items.Add(entry);
         if (Capped(entry)) _cappedCount++;
+        TouchZone(position);
 
         Revision++;
         return _nextId++;
@@ -268,6 +309,7 @@ public sealed class GroundItems
         if (Capped(g)) _cappedCount--;
 
         _items[k] = g with { Slot = slot, OwnedBy = owner, Dropped = g.Dropped || YawOnly(g.Rotation) };
+        TouchZone(g.Position);
         Revision++;
     }
 
@@ -283,6 +325,7 @@ public sealed class GroundItems
         if (Capped(g)) _cappedCount--;
 
         _items[k] = g with { Camp = camp };
+        TouchZone(g.Position);
         Revision++;
     }
 
@@ -296,6 +339,7 @@ public sealed class GroundItems
         var entry = new GroundItem(_nextId++, item, position, rotation) { OwnedBy = ownedBy, Dropped = NeverPlaced(item.Type, rotation) };
         _items.Add(entry);
         if (Capped(entry)) _cappedCount++;
+        TouchZone(position);
 
         Revision++;
     }
@@ -351,6 +395,9 @@ public sealed class GroundItems
         if (was.Position == position && was.Rotation == unit) return true;
 
         _items[k] = was with { Position = position, Rotation = unit };
+        TouchZone(was.Position);
+        if (Replication.ZoneKeys.KeyAt(was.Position.X, was.Position.Z) != Replication.ZoneKeys.KeyAt(position.X, position.Z))
+            TouchZone(position);
         Revision++;
         _moves++;
         if (_world is { GroundItemMoveObservers.Active: true } w)
@@ -384,6 +431,9 @@ public sealed class GroundItems
             if (was.Position == m.Position && was.Rotation == unit) continue;
 
             _items[k] = was with { Position = m.Position, Rotation = unit };
+            TouchZone(was.Position);
+            if (Replication.ZoneKeys.KeyAt(was.Position.X, was.Position.Z) != Replication.ZoneKeys.KeyAt(m.Position.X, m.Position.Z))
+                TouchZone(m.Position);
             moved++;
             events?.Add(new GroundItemMoved(m.Id, was.Item.Record, was.Position, was.Rotation, m.Position, unit));
         }
@@ -451,6 +501,7 @@ public sealed class GroundItems
 
         var taken = _items[k];
         if (Capped(taken)) _cappedCount--;
+        TouchZone(taken.Position);
 
         _items.RemoveAt(k);
         Revision++;
@@ -471,6 +522,7 @@ public sealed class GroundItems
             if (match(g))
             {
                 if (Capped(g)) _cappedCount--;
+                TouchZone(g.Position);
                 if (world is not null) Trading.ItemsGone.Note(world, g.Item);
                 continue;
             }

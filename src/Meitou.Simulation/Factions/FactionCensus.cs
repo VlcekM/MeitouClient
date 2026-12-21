@@ -74,9 +74,7 @@ internal sealed class FactionCensus
     /// </summary>
     static void CountHeads(World world, Dictionary<PlayerFaction, FactionCensus> counted)
     {
-        int length = world.Characters.Next.Length;
-
-        for (int i = 0; i < length; i++)
+        foreach (int i in world.Characters.Slots(ColdColumn.Player))
         {
             if (SquadManagement.HeadOf(world, i, out var cold) is not { } faction || !counted.TryGetValue(faction, out var census)) continue;
 

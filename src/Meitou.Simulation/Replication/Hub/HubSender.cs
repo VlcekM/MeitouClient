@@ -100,7 +100,11 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     {
         if (!_running.IsCompleted || Interlocked.Exchange(ref _finished, null) is not { } done) return;
 
-        if (done.Send is { } send) _previous = send;
+        if (done.Send is { } send)
+        {
+            _previous?.DetachSources();
+            _previous = send;
+        }
         else (_previousTick, _previousSnapshot) = (done.Tick, done.Snapshot);
 
         if (done.Events is { } events) events.Collector.Reopen(events.From);
@@ -117,12 +121,15 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         CollectWanted(world, active);
         if (active.Length == 0)
         {
+            // Keep world.Snapshot fresh while an empty server ticks unpaused (navmesh runtime overlay, building sync, first-join fallback).
+            if (world.Tick != world.Snapshot.Tick) world.EnsurePublished();
+
             // With nobody to send to, what the collector holds is not kept for the first client that joins.
             world.EventCollector?.Seal();
             return;
         }
 
-        long tick = world.Snapshot.Tick;
+        long tick = world.Tick;
         double now = SendTime(world, tick);
         double interval = 1.0 / Math.Max(1, sendRate);
         if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick, now, interval);
@@ -222,6 +229,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         // Without a send to take deltas against, no client's baseline can be continued.
         if (_previous is null) Array.ForEach(active, c => c.NeedsResync = true);
 
+        world.EnsurePublished();
         long start = Stopwatch.GetTimestamp();
         if (Capture(world, active) is not { } capture) return;
 

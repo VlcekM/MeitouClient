@@ -46,6 +46,11 @@ internal sealed class ZoneStream : ReplicationStream
     static WireWriter? s_assemble;
 
     /// <summary>
+    /// Releases retained snapshot references on <see cref="Set"/> once a newer send supersedes this one.
+    /// </summary>
+    internal void DetachSources() => Set.DetachSources();
+
+    /// <summary>
     /// Whether the zone holds a character or an element.
     /// </summary>
     public bool HasContent
@@ -91,7 +96,9 @@ internal sealed class ZoneStream : ReplicationStream
     /// </summary>
     static byte[] WriteDelta(CharSet? previousSet, CharSet set, ElementList?[]? previousLists, ElementList?[] lists, bool rebased = false)
     {
-        var characters = CharSetCodec.WriteDelta(previousSet, set, rebased);
+        var w = s_assemble ??= new WireWriter(1024);
+        w.Reset();
+        bool charsChanged = CharSetCodec.WriteDeltaInto(previousSet, set, w, rebased);
         byte[][]? bytesOf = null;   // made at the first list that changed: most zones' lists do not
         ulong mask = 0;
 
@@ -105,7 +112,19 @@ internal sealed class ZoneStream : ReplicationStream
             bytesOf[k] = bytes;
         }
 
-        return characters.Length == 0 && mask == 0 ? [] : Assemble(characters, mask, bytesOf ?? []);
+        if (!charsChanged && mask == 0) return [];
+        if (!charsChanged) w.WriteBytes(EmptyCharacters);
+
+        w.WriteVarUInt(mask);
+        if (bytesOf is not null)
+        {
+            for (int k = 0; k < bytesOf.Length; k++)
+            {
+                if ((mask & (1UL << k)) != 0) w.WriteBytes(bytesOf[k]);
+            }
+        }
+
+        return w.ToArray();
     }
 
     /// <summary>
@@ -113,6 +132,9 @@ internal sealed class ZoneStream : ReplicationStream
     /// </summary>
     protected override byte[] BuildKeyframe()
     {
+        var w = s_assemble ??= new WireWriter(1024);
+        w.Reset();
+        CharSetCodec.WriteKeyframeInto(Set, w);
         ulong mask = 0;
         var bytesOf = new byte[Lists.Length][];
 
@@ -124,19 +146,7 @@ internal sealed class ZoneStream : ReplicationStream
             bytesOf[k] = list.WriteKeyframe();
         }
 
-        return Assemble(CharSetCodec.WriteKeyframe(Set), mask, bytesOf);
-    }
-
-    /// <summary>
-    /// Joins the characters' section, the mask and the lists' bytes (<paramref name="bytesOf"/> may be empty while the mask is 0).
-    /// </summary>
-    static byte[] Assemble(byte[] characters, ulong mask, byte[][] bytesOf)
-    {
-        var w = s_assemble ??= new WireWriter(1024);
-        w.Reset();
-        w.WriteBytes(characters.Length > 0 ? characters : EmptyCharacters);
         w.WriteVarUInt(mask);
-
         for (int k = 0; k < bytesOf.Length; k++)
         {
             if ((mask & (1UL << k)) != 0) w.WriteBytes(bytesOf[k]);

@@ -122,7 +122,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         if (host.Nav is not null) host.Nav.Covered = false;
-        WorldFrame.FinishLoadingGc();
+        WorldFrame.FinishLoadingGc(sustainedLowLatency: !host.GameOptions.Server);
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
 
@@ -387,7 +387,14 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt, host.Session.TickMs);
 
-        if (host.Session is WorldSession local) local.PublishPrevious = false;
+        bool headlessServer = _hub is not null && host.GameOptions.Server && !AnyoneLooks();
+        bool hasMods = host.Modding.Mods is not null || host.Modding.Lua is { HasRunningMods: true };
+        if (host.Session is WorldSession local)
+        {
+            local.PublishPrevious = false;
+            local.DeferPublish = headlessServer && !hasMods;
+        }
+        if (host.LocalWorld is { } pubWorld) pubWorld.PublicOnlyPublish = headlessServer;
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
@@ -400,6 +407,11 @@ sealed class HeadlessGameLoop(GameHost host)
         host.PlayBench.PlayBenchUpdated(ms);
         host.PlayBench.BenchLap(1);
         host.FrameRunner.StepBetweenTicks(dt);
+        if (host.LocalWorld is { } syncWorld && syncWorld.Tick != syncWorld.Snapshot.Tick
+            && syncWorld.Buildings.Revision != syncWorld.Snapshot.BuildingsRevision)
+        {
+            syncWorld.EnsurePublished();
+        }
         host.BuildingSync.UpdateBuildings();
         host.PlayBench.BenchLap(2);
     }

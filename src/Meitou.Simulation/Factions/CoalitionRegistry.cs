@@ -150,6 +150,12 @@ public sealed class CoalitionRegistry
     }
 
     /// <summary>
+    /// Active tactical pings visible to <paramref name="viewerFaction"/> at <paramref name="tick"/>, returning a shared empty array when none exist.
+    /// </summary>
+    internal IReadOnlyList<TacticalPingView> PingsVisibleToReadOnly(int viewerFaction, FactionRelations? relations, long tick) =>
+        _pings.Count == 0 ? [] : PingsVisibleTo(viewerFaction, relations, tick);
+
+    /// <summary>
     /// Active tactical pings visible to <paramref name="viewerFaction"/> at <paramref name="tick"/>: pings from the viewer's own faction, its
     /// coalition mates, or its permanent allies. Runs on a worker in a send's capture (<see cref="World.ScanFaction"/>): reads only, no cache.
     /// </summary>

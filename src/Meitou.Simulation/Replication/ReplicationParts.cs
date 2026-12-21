@@ -52,6 +52,11 @@ public sealed class ReplicationParts
     Dictionary<string, int>? _machineZones;
 
     /// <summary>
+    /// Frozen per-zone ground item revisions captured before background encode, so spatial encoding only re-boxes dirty zones.
+    /// </summary>
+    IReadOnlyDictionary<int, long>? _groundZoneRevisions;
+
+    /// <summary>
     /// The snapshot of the publish. Read only its <see cref="SnapshotBucket.Public"/> members and its characters' public ones: the others hold the
     /// first player's values (<see cref="World.Player"/>), which <see cref="FactionOf"/> and <see cref="SeatOf"/> give for any viewer.
     /// </summary>
@@ -66,11 +71,18 @@ public sealed class ReplicationParts
         Snapshot = snapshot;
         _facts = facts;
         PublishSerial = world.PublishSerial;
-        _bySlot = new CharacterSnapshot?[world.Characters.Previous.Length];
-
-        foreach (var c in snapshot.Characters)
+        var shownSlots = world.ShownSlots;
+        if (shownSlots.Length >= world.Characters.Previous.Length)
         {
-            if ((uint)c.Id.Slot < (uint)_bySlot.Length) _bySlot[c.Id.Slot] = c;
+            _bySlot = shownSlots;
+        }
+        else
+        {
+            _bySlot = new CharacterSnapshot?[world.Characters.Previous.Length];
+            foreach (var c in snapshot.Characters)
+            {
+                if ((uint)c.Id.Slot < (uint)_bySlot.Length) _bySlot[c.Id.Slot] = c;
+            }
         }
     }
 
@@ -137,6 +149,11 @@ public sealed class ReplicationParts
     Dictionary<string, int> MachineZones() => _machineZones ??= _world.FactionParts.MachineZones(_world);
 
     /// <summary>
+    /// Frozen per-zone ground item revisions for <see cref="SpatialLists"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> GroundZoneRevisions => _groundZoneRevisions ??= _world.GroundItems.PublishedZoneRevisions();
+
+    /// <summary>
     /// Makes every part that is made on first use and reads the live world (the machines, their sites and zones), so
     /// that what reads the parts after this does not touch the world: the capture of a send does it on the world's thread
     /// (<see cref="ReplicationCapture"/>).
@@ -145,6 +162,7 @@ public sealed class ReplicationParts
     {
         _ = MachineSites;
         _ = MachineZones();
+        _ = GroundZoneRevisions;
     }
 
     /// <summary>
@@ -316,6 +334,12 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
+    /// Living player character slots grouped by faction index, built once per capture in <see cref="MakeShared"/> so faction scans do not rescan
+    /// all player characters per faction.
+    /// </summary>
+    Dictionary<int, List<int>>? _playerSlotsByFaction;
+
+    /// <summary>
     /// Makes every part made on first use that <see cref="FinishFaction"/> reads (the public machines, their owners and public-use marks, the
     /// shopkeepers and the sleepers by faction), so that the workers only read them; returns the production system (null: the world has none).
     /// A part <see cref="FinishFaction"/> comes to read that is made on first use is made here first.
@@ -325,12 +349,38 @@ public sealed class ReplicationParts
         var production = _world.SystemOf<ProductionSystem>();
 
         FindMachineOwners(production);
+        _ = PlayerSlotsByFaction();
         _ = ShopKeepers();
         _ = SleepersIn();
         _ = Fighters();
         _ = OwnLooks();
 
         return production;
+    }
+
+    /// <summary>
+    /// Groups living player character slots by faction index in a single pass over <see cref="ColdColumn.Player"/>.
+    /// </summary>
+    Dictionary<int, List<int>> PlayerSlotsByFaction()
+    {
+        if (_playerSlotsByFaction is not null) return _playerSlotsByFaction;
+
+        var byFaction = new Dictionary<int, List<int>>();
+        var table = _world.Characters;
+        var prev = table.Previous;
+        var next = table.Next;
+        var roster = _world.Players;
+        int fallbackFaction = roster.Factions[0].Index;
+        foreach (int slot in table.Slots(ColdColumn.Player))
+        {
+            if ((!prev[slot].Alive && !next[slot].Alive) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
+
+            int faction = roster.Of(cold.Faction)?.Index ?? fallbackFaction;
+            if (!byFaction.TryGetValue(faction, out var list)) byFaction[faction] = list = [];
+            list.Add(slot);
+        }
+
+        return _playerSlotsByFaction = byFaction;
     }
 
     /// <summary>
@@ -342,7 +392,7 @@ public sealed class ReplicationParts
     /// </summary>
     void FinishFaction(PendingFaction pending, ProductionSystem? production)
     {
-        var scan = _world.ScanFaction(pending.Faction, pending.Census, s_tutorialScratch ??= new World.TutorialScratch());
+        var scan = _world.ScanFaction(pending.Faction, pending.Census, s_tutorialScratch ??= new World.TutorialScratch(), _playerSlotsByFaction);
         pending.Views = World.WithScan(pending.Views, in scan);
         pending.Characters = SingledOutByFaction(pending.Faction);
         pending.Machines = FriendlyMachines(pending.Faction, production);
@@ -560,9 +610,20 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// The human characters of the publish.
+    /// The human characters of the publish, collected via <see cref="ColdColumn.Player"/> instead of scanning all NPCs.
     /// </summary>
-    List<CharacterSnapshot> Humans() => _humans ??= [.. Characters.Where(static c => c.IsPlayer)];
+    List<CharacterSnapshot> Humans()
+    {
+        if (_humans is not null) return _humans;
+
+        var humans = new List<CharacterSnapshot>();
+        foreach (int slot in _world.Characters.Slots(ColdColumn.Player))
+        {
+            if (Character(slot) is { IsPlayer: true } c) humans.Add(c);
+        }
+
+        return _humans = humans;
+    }
 
     /// <summary>
     /// The unconscious and sleeping NPCs, each with the owners of the complete buildings with doors round it (found in one pass over the buildings
@@ -573,13 +634,14 @@ public sealed class ReplicationParts
         if (_downed is not null) return _downed;
 
         var downed = new List<(CharacterSnapshot, List<int>)>();
+        var scratch = new List<int>();
         foreach (var c in Characters)
         {
             if (!_world.IsDownedNpc(c.Id.Slot)) continue;
 
-            var owners = new List<int>();
-            _world.BuildingOwnersAt(c.Position, owners);
-            if (owners.Count > 0) downed.Add((c, owners));
+            scratch.Clear();
+            _world.BuildingOwnersAt(c.Position, scratch);
+            if (scratch.Count > 0) downed.Add((c, [.. scratch]));
         }
 
         return _downed = downed;

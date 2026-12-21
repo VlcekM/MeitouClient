@@ -72,7 +72,10 @@ internal static class StreamEncoders
     public static StreamState Faction(FactionPart part, WireTables tables, IReadOnlyList<CharacterSnapshot> revealed,
         IReadOnlyList<CharacterSnapshot> details, StreamState? previous)
     {
-        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part, previous, WorldMembers.Faction.Count)]);
+        int hostileIndex = WorldMembers.Faction.Count;
+        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part, previous, hostileIndex)]);
+        members.Values[hostileIndex] = part.HostileRow;
+        members.Gates[hostileIndex] = part.HostileToAll;
 
         CharSet[] sets =
         [
@@ -95,6 +98,13 @@ internal static class StreamEncoders
     /// </summary>
     static byte[] HostileBytes(FactionPart part, StreamState? previous, int index)
     {
+        if (previous is not null && MemberEncoder.TrustReferences && index < previous.Values.Length
+            && ReferenceEquals(part.HostileRow, previous.Values[index])
+            && index < previous.GateValues.Length && previous.GateValues[index] is bool prevAll && prevAll == part.HostileToAll)
+        {
+            return previous.Members[index];
+        }
+
         var w = MemberEncoder.Scratch;
         w.Reset();
         w.WriteBit(part.HostileToAll);
@@ -148,6 +158,7 @@ internal static class StreamEncoders
         int extras = WorldMembers.Seat.Count;
         var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous,
             [MachineChanges(part, parts, previous, extras), KoBytes(part, previous, extras + 1)]);
+        members.Values[extras + 1] = part.KoAttacker;
 
         CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, part.Characters)];
         return new StreamState(members, sets, [], null, false, previous);
@@ -162,6 +173,23 @@ internal static class StreamEncoders
         var seat = part.Views.Machines;
         var neutral = parts.PublicMachines;
         if (ReferenceEquals(seat, neutral)) return EmptyMachineChanges;
+
+        if (seat is Production.ShownMachineList overlay && ReferenceEquals(overlay.Neutral, neutral))
+        {
+            if (overlay.Replaced.Length == 0 && overlay.Extra is null) return EmptyMachineChanges;
+
+            var ow = MemberEncoder.Scratch;
+            ow.Reset();
+            var ocodec = WireCodecs.For<MachineSnapshot>();
+
+            ow.WriteVarUInt((ulong)overlay.Replaced.Length);
+            for (int k = 0; k < overlay.Replaced.Length; k++) ocodec.Write(ow, overlay.Replaced[k].View);
+
+            ow.WriteVarUInt(overlay.Extra is null ? 0UL : 1UL);
+            if (overlay.Extra is not null) ocodec.Write(ow, overlay.Extra);
+
+            return MemberEncoder.SameAs(ow.Written, previous, index);
+        }
 
         int shared = Math.Min(seat.Count, neutral.Count);
         var changed = s_changedMachines ??= [];
@@ -191,6 +219,10 @@ internal static class StreamEncoders
     /// </summary>
     static byte[] KoBytes(SeatPart part, StreamState? previous, int index)
     {
+        if (previous is not null && MemberEncoder.TrustReferences && index < previous.Values.Length
+            && previous.Values[index] is CharacterId prev && prev == part.KoAttacker)
+            return previous.Members[index];
+
         var w = MemberEncoder.Scratch;
         w.Reset();
         w.WriteCharacterId(part.KoAttacker);
