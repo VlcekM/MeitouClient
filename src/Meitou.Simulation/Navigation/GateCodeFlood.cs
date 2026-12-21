@@ -121,7 +121,7 @@ internal sealed class GateCodeFlood
     /// <summary>
     /// <c>NavMesh::getGateCode</c> at <paramref name="at"/> over <paramref name="codes"/>.
     /// </summary>
-    public int CodeAt(Vector3 at, Dictionary<long, int> codes) => GateFaces.CodeAt(_world, codes, at);
+    public int CodeAt(Vector3 at, int[]?[] codes) => GateFaces.CodeAt(_world, codes, at);
 
     #endregion
 
@@ -171,14 +171,20 @@ internal sealed class GateCodeFlood
     /// <c>FUN_1402ed460</c> for one code: floods from the face at <paramref name="seed"/> under the gate filter, within <see cref="FloodRadius"/>,
     /// and writes <paramref name="code"/> into every face reached, unless the start face has a code already or the flood fails.
     /// </summary>
-    public Outcome Flood(int code, Vector3 seed, Dictionary<long, int> codes)
+    public Outcome Flood(int code, Vector3 seed, int[]?[] codes)
     {
         if (!GateFaces.TryFaceAbove(_world, seed, out var start)) return Outcome.NoStart;
-        if (codes.ContainsKey(start.Key)) return Outcome.Labelled;
+        if (codes[start.Zone] is { } startZone && startZone[start.Polygon] > 0) return Outcome.Labelled;
         if (Reach(start, new Vector2(seed.X, seed.Z)) is not { } reached) return Outcome.Failed;
 
         foreach (var r in reached)
-            if (!GateFaces.IsDoor(_world.Mesh(r.Zone), r.Polygon)) codes[r.Key] = code;
+        {
+            var mesh = _world.Mesh(r.Zone);
+            if (GateFaces.IsDoor(mesh, r.Polygon)) continue;
+
+            var zone = codes[r.Zone] ??= new int[mesh.PolygonCount];
+            zone[r.Polygon] = code;
+        }
 
         return Outcome.Written;
     }

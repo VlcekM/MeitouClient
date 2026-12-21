@@ -35,9 +35,13 @@ public sealed class NavSurfaces
     /// </summary>
     readonly int _columns, _rows;
     /// <summary>
-    /// The triangle indices whose box meets each grid cell (row-major: z x columns + x).
+    /// First entry in <see cref="_cellTris"/> for each grid cell (row-major: z x columns + x), plus a trailing sentinel; empty when no triangles.
     /// </summary>
-    readonly int[][] _cells;
+    readonly int[] _cellOffsets;
+    /// <summary>
+    /// Flat triangle indices whose box meets each grid cell, sliced by <see cref="_cellOffsets"/>.
+    /// </summary>
+    readonly int[] _cellTris;
 
     /// <summary>
     /// Each triangle's box, so most of a cell's triangles are passed over without the exact tests.
@@ -55,9 +59,11 @@ public sealed class NavSurfaces
     public NavSurfaces(Vector3[] corners)
     {
         Corners = corners;
-        if (corners.Length == 0)
+        int triCount = corners.Length / 3;
+        if (triCount == 0)
         {
-            _cells = [];
+            _cellOffsets = [];
+            _cellTris = [];
             _boxes = [];
             return;
         }
@@ -73,47 +79,56 @@ public sealed class NavSurfaces
         _min = lo;
         _columns = (int)((hi.X - lo.X) / Cell) + 1;
         _rows = (int)((hi.Y - lo.Y) / Cell) + 1;
-        var lists = new List<int>?[_columns * _rows];
-        _boxes = new Box[corners.Length / 3];
-        for (int t = 0; t < corners.Length / 3; t++)
+        int cellCount = _columns * _rows;
+        var counts = new int[cellCount];
+        _boxes = new Box[triCount];
+        for (int t = 0; t < triCount; t++)
         {
             var a = corners[t * 3];
             var b = corners[t * 3 + 1];
             var c = corners[t * 3 + 2];
-            _boxes[t] = new Box(
+            var box = new Box(
                 MathF.Min(a.X, MathF.Min(b.X, c.X)), MathF.Max(a.X, MathF.Max(b.X, c.X)),
                 MathF.Min(a.Y, MathF.Min(b.Y, c.Y)), MathF.Max(a.Y, MathF.Max(b.Y, c.Y)),
                 MathF.Min(a.Z, MathF.Min(b.Z, c.Z)), MathF.Max(a.Z, MathF.Max(b.Z, c.Z)));
-            var (x0, x1, z0, z1) = Range(t);
+            _boxes[t] = box;
+            int x0 = Col(box.X0), x1 = Col(box.X1);
+            int z0 = Row(box.Z0), z1 = Row(box.Z1);
             for (int z = z0; z <= z1; z++)
             {
-                for (int x = x0; x <= x1; x++)
-                    (lists[z * _columns + x] ??= []).Add(t);
+                int row = z * _columns;
+                for (int x = x0; x <= x1; x++) counts[row + x]++;
             }
         }
 
-        _cells = [.. lists.Select(l => l is null ? [] : l.ToArray())];
+        _cellOffsets = new int[cellCount + 1];
+        int total = 0;
+        for (int i = 0; i < cellCount; i++)
+        {
+            _cellOffsets[i] = total;
+            total += counts[i];
+            counts[i] = _cellOffsets[i];
+        }
+
+        _cellOffsets[cellCount] = total;
+        _cellTris = new int[total];
+        for (int t = 0; t < triCount; t++)
+        {
+            ref readonly var box = ref _boxes[t];
+            int x0 = Col(box.X0), x1 = Col(box.X1);
+            int z0 = Row(box.Z0), z1 = Row(box.Z1);
+            for (int z = z0; z <= z1; z++)
+            {
+                int row = z * _columns;
+                for (int x = x0; x <= x1; x++) _cellTris[counts[row + x]++] = t;
+            }
+        }
     }
 
     /// <summary>
     /// The number of triangles.
     /// </summary>
     public int TriangleCount => Corners.Length / 3;
-
-    /// <summary>
-    /// The grid columns and rows triangle <paramref name="t"/>'s plan bounds cover.
-    /// </summary>
-    (int X0, int X1, int Z0, int Z1) Range(int t)
-    {
-        var a = Corners[t * 3];
-        var b = Corners[t * 3 + 1];
-        var c = Corners[t * 3 + 2];
-        return (
-            Col(MathF.Min(a.X, MathF.Min(b.X, c.X))),
-            Col(MathF.Max(a.X, MathF.Max(b.X, c.X))),
-            Row(MathF.Min(a.Z, MathF.Min(b.Z, c.Z))),
-            Row(MathF.Max(a.Z, MathF.Max(b.Z, c.Z))));
-    }
 
     /// <summary>
     /// The grid column of world X <paramref name="x"/>, clamped into the grid.
@@ -138,7 +153,7 @@ public sealed class NavSurfaces
     {
         height = y;
         beside = false;
-        if (_cells.Length == 0) return false;
+        if (_cellTris.Length == 0) return false;
 
         float best = range;
         float bestEdge = range;
@@ -153,8 +168,11 @@ public sealed class NavSurfaces
         {
             for (int cx = x0; cx <= x1; cx++)
             {
-                foreach (int t in _cells[cz * _columns + cx])
+                int cell = cz * _columns + cx;
+                int end = _cellOffsets[cell + 1];
+                for (int i = _cellOffsets[cell]; i < end; i++)
                 {
+                    int t = _cellTris[i];
                     // Neither over the triangle nor within EdgeReach of it, or its heights all farther from y than what would still count.
                     ref readonly var box = ref _boxes[t];
                     float reachY = MathF.Max(best, bestEdge);
@@ -196,10 +214,13 @@ public sealed class NavSurfaces
     /// </summary>
     internal bool Covers(float x, float z, float y, float range)
     {
-        if (_cells.Length == 0) return false;
+        if (_cellTris.Length == 0) return false;
 
-        foreach (int t in _cells[Row(z) * _columns + Col(x)])
+        int cell = Row(z) * _columns + Col(x);
+        int end = _cellOffsets[cell + 1];
+        for (int i = _cellOffsets[cell]; i < end; i++)
         {
+            int t = _cellTris[i];
             ref readonly var box = ref _boxes[t];
             if (x < box.X0 || x > box.X1 || z < box.Z0 || z > box.Z1 || box.Y0 - y > range || y - box.Y1 > range) continue;
 

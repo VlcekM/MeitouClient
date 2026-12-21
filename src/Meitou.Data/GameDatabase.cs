@@ -390,17 +390,13 @@ public sealed class GameDatabase
     /// </summary>
     internal static void CopyFields(GameRecord from, GameRecord to)
     {
-        to.BoolTable.EnsureCapacity(to.BoolTable.Count + from.BoolTable.Count);
-        to.FloatTable.EnsureCapacity(to.FloatTable.Count + from.FloatTable.Count);
-        to.IntTable.EnsureCapacity(to.IntTable.Count + from.IntTable.Count);
-        to.StringTable.EnsureCapacity(to.StringTable.Count + from.StringTable.Count);
-        foreach (var (k, v) in from.BoolTable) to.BoolTable[k] = v;
-        foreach (var (k, v) in from.FloatTable) to.FloatTable[k] = v;
-        foreach (var (k, v) in from.IntTable) to.IntTable[k] = v;
-        foreach (var (k, v) in from.Vector3Table) to.Vector3Table[k] = v;
-        foreach (var (k, v) in from.Vector4Table) to.Vector4Table[k] = v;
-        foreach (var (k, v) in from.StringTable) to.StringTable[k] = v;
-        foreach (var (k, v) in from.FilenameTable) to.FilenameTable[k] = v;
+        if (from.BoolTableOrNull is { Count: > 0 } bools) CopyTable(bools, to.BoolTable);
+        if (from.FloatTableOrNull is { Count: > 0 } floats) CopyTable(floats, to.FloatTable);
+        if (from.IntTableOrNull is { Count: > 0 } ints) CopyTable(ints, to.IntTable);
+        if (from.Vector3TableOrNull is { Count: > 0 } v3s) CopyTable(v3s, to.Vector3Table);
+        if (from.Vector4TableOrNull is { Count: > 0 } v4s) CopyTable(v4s, to.Vector4Table);
+        if (from.StringTableOrNull is { Count: > 0 } strings) CopyTable(strings, to.StringTable);
+        if (from.FilenameTableOrNull is { Count: > 0 } filenames) CopyTable(filenames, to.FilenameTable);
         foreach (var list in from.ReferenceLists)
             foreach (var r in from.GetReferences(list)) to.ReferenceList(list)[r.TargetStringId] = r.Values;
     }
@@ -411,15 +407,33 @@ public sealed class GameDatabase
     /// </summary>
     internal static void CopyMissingFields(GameRecord from, GameRecord to)
     {
-        foreach (var (k, v) in from.BoolTable) to.BoolTable.TryAdd(k, v);
-        foreach (var (k, v) in from.FloatTable) to.FloatTable.TryAdd(k, v);
-        foreach (var (k, v) in from.IntTable) to.IntTable.TryAdd(k, v);
-        foreach (var (k, v) in from.Vector3Table) to.Vector3Table.TryAdd(k, v);
-        foreach (var (k, v) in from.Vector4Table) to.Vector4Table.TryAdd(k, v);
-        foreach (var (k, v) in from.StringTable) to.StringTable.TryAdd(k, v);
-        foreach (var (k, v) in from.FilenameTable) to.FilenameTable.TryAdd(k, v);
+        if (from.BoolTableOrNull is { Count: > 0 } bools) CopyMissingTable(bools, to.BoolTable);
+        if (from.FloatTableOrNull is { Count: > 0 } floats) CopyMissingTable(floats, to.FloatTable);
+        if (from.IntTableOrNull is { Count: > 0 } ints) CopyMissingTable(ints, to.IntTable);
+        if (from.Vector3TableOrNull is { Count: > 0 } v3s) CopyMissingTable(v3s, to.Vector3Table);
+        if (from.Vector4TableOrNull is { Count: > 0 } v4s) CopyMissingTable(v4s, to.Vector4Table);
+        if (from.StringTableOrNull is { Count: > 0 } strings) CopyMissingTable(strings, to.StringTable);
+        if (from.FilenameTableOrNull is { Count: > 0 } filenames) CopyMissingTable(filenames, to.FilenameTable);
         foreach (var list in from.ReferenceLists.Where(l => to.ReferenceCount(l) == 0))
             foreach (var r in from.GetReferences(list)) to.ReferenceList(list)[r.TargetStringId] = r.Values;
+    }
+
+    /// <summary>
+    /// Copies every entry of <paramref name="from"/> into <paramref name="to"/>, replacing existing keys.
+    /// </summary>
+    static void CopyTable<T>(Dictionary<string, T> from, Dictionary<string, T> to)
+    {
+        to.EnsureCapacity(to.Count + from.Count);
+        foreach (var (k, v) in from) to[k] = v;
+    }
+
+    /// <summary>
+    /// Copies every entry of <paramref name="from"/> whose key <paramref name="to"/> lacks.
+    /// </summary>
+    static void CopyMissingTable<T>(Dictionary<string, T> from, Dictionary<string, T> to)
+    {
+        to.EnsureCapacity(to.Count + from.Count);
+        foreach (var (k, v) in from) to.TryAdd(k, v);
     }
 
     /// <summary>
@@ -499,13 +513,13 @@ public sealed class GameDatabase
     /// </summary>
     internal static void CopyFields(FcsRecord source, GameRecord record)
     {
-        Merge(record.BoolTable, source.Bools);
-        Merge(record.FloatTable, source.Floats);
-        Merge(record.IntTable, source.Ints);
-        Merge(record.Vector3Table, source.Vector3S);
-        Merge(record.Vector4Table, source.Vector4S);
-        Merge(record.StringTable, source.Strings);
-        Merge(record.FilenameTable, source.Filenames);
+        if (source.BoolsOrNull is { Count: > 0 } bools) Merge(record.BoolTable, bools);
+        if (source.FloatsOrNull is { Count: > 0 } floats) Merge(record.FloatTable, floats);
+        if (source.IntsOrNull is { Count: > 0 } ints) Merge(record.IntTable, ints);
+        if (source.Vector3SOrNull is { Count: > 0 } v3s) Merge(record.Vector3Table, v3s);
+        if (source.Vector4SOrNull is { Count: > 0 } v4s) Merge(record.Vector4Table, v4s);
+        if (source.StringsOrNull is { Count: > 0 } strings) Merge(record.StringTable, strings);
+        if (source.FilenamesOrNull is { Count: > 0 } filenames) Merge(record.FilenameTable, filenames);
         MergeReferences(record, source);
         MergeInstances(record, source);
     }
@@ -516,7 +530,9 @@ public sealed class GameDatabase
     /// </summary>
     static void MergeReferences(GameRecord record, FcsRecord source)
     {
-        foreach (var (list, refs) in source.References)
+        if (source.ReferencesOrNull is not { Count: > 0 } references) return;
+
+        foreach (var (list, refs) in references)
         {
             var target = record.ReferenceList(list);
             target.EnsureCapacity(target.Count + refs.Count);   // grown once (fewer needed when some repeat or go)
@@ -534,9 +550,11 @@ public sealed class GameDatabase
     /// </summary>
     static void MergeInstances(GameRecord record, FcsRecord source)
     {
-        foreach (var si in source.Instances)
+        if (source.InstancesOrNull is not { Count: > 0 } sourceInstances) return;
+
+        var instances = record.MutableInstances;
+        foreach (var si in sourceInstances)
         {
-            var instances = record.MutableInstances;
             if (si.IsRemoved)
             {
                 // The game clears the instance but keeps its entry.

@@ -29,6 +29,17 @@ internal sealed class SpatialLists
     /// </summary>
     IReadOnlyDictionary<int, long>? _groundZoneRevisions;
 
+    /// <summary>
+    /// Releases retained snapshot object references and per-zone revision maps once a newer send has encoded against this one.
+    /// </summary>
+    internal void DetachSources()
+    {
+        Array.Clear(_values);
+        Array.Clear(_gates);
+        _groundZoneRevisions = null;
+        ByZone.Clear();
+    }
+
     #endregion
 
     #region Making the lists

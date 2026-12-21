@@ -130,6 +130,7 @@ public sealed class ReplicationSend
     internal void DetachSources()
     {
         _global.DetachSources();
+        _spatial.DetachSources();
         foreach (var zone in _zones.Values) zone.DetachSources();
         foreach (var faction in _factions.Values) faction.DetachSources();
         foreach (var seat in _seats.Values) seat.DetachSources();

@@ -6,13 +6,14 @@ namespace Meitou.Simulation.Navigation;
 
 /// <summary>
 /// One zone's gathered collision triangles of one kind (<see cref="RagdollGeometry"/>), filed under every 32-unit cell their plan bounds cover, each
-/// cell's in gathering order, as nine coordinate columns (<see cref="TriangleColumns"/>) in one array of their exact size. Never changed once filed,
-/// so read lock-free; a gather again or an eviction drops the whole object.
+/// cell's in gathering order. Unique triangles are stored once and indexed per cell, then gathered on demand into a thread-local
+/// <see cref="TriangleColumns"/> buffer during visits. Never changed once filed, so read lock-free; a gather again or an eviction drops the whole
+/// object.
 /// </summary>
 internal sealed class ZoneCells
 {
     /// <summary>
-    /// The coordinate columns a triangle has: the X, Y and Z of its three corners.
+    /// The coordinate floats a triangle has: the X, Y and Z of its three corners.
     /// </summary>
     const int Columns = 9;
     /// <summary>
@@ -22,12 +23,18 @@ internal sealed class ZoneCells
     const long MaxOccupancyCells = 1L << 22;
 
     /// <summary>
-    /// A cell's run in the columns: its first entry and its triangles.
+    /// Thread-local gather scratch buffer holding one cell's nine contiguous coordinate columns during <see cref="Visit"/>.
+    /// </summary>
+    [ThreadStatic]
+    static float[]? s_visitBuffer;
+
+    /// <summary>
+    /// A cell's run in <see cref="_cellTris"/>: its first entry and its triangles.
     /// </summary>
     struct CellRange
     {
         /// <summary>
-        /// The run's first entry in every column.
+        /// The run's first entry in <see cref="_cellTris"/>.
         /// </summary>
         public int Start;
         /// <summary>
@@ -41,13 +48,13 @@ internal sealed class ZoneCells
     /// </summary>
     readonly Dictionary<(int, int), CellRange> _cells;
     /// <summary>
-    /// The nine columns one after another, each <see cref="_stride"/> long.
+    /// Each unique triangle's nine corner coordinates packed contiguously (Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz).
     /// </summary>
-    readonly float[] _coords;
+    readonly float[] _triCoords;
     /// <summary>
-    /// The entries a column has: every triangle once for each cell it is filed under.
+    /// Triangle indices per cell run, ordered by gathering order within each cell.
     /// </summary>
-    readonly int _stride;
+    readonly int[] _cellTris;
     /// <summary>
     /// The lowest cell column with triangles (<see cref="int.MaxValue"/> for none).
     /// </summary>
@@ -75,13 +82,13 @@ internal sealed class ZoneCells
     readonly ulong[]? _occupied;
 
     /// <summary>
-    /// Takes the filed cells and their columns, and marks the cells with triangles.
+    /// Takes the filed cells, unique triangle coordinates and per-cell triangle indices, and marks the cells with triangles.
     /// </summary>
-    ZoneCells(Dictionary<(int, int), CellRange> cells, float[] coords, int stride)
+    ZoneCells(Dictionary<(int, int), CellRange> cells, float[] triCoords, int[] cellTris)
     {
         _cells = cells;
-        _coords = coords;
-        _stride = stride;
+        _triCoords = triCoords;
+        _cellTris = cellTris;
         (_minX, _maxX, _minZ, _maxZ) = Bounds(cells);
         _occupied = Occupancy(cells, _minX, _maxX, _minZ, _maxZ, out _depth);
     }
@@ -91,13 +98,17 @@ internal sealed class ZoneCells
     /// </summary>
     public static ZoneCells File(List<Vector3> triangles)
     {
+        int triCount = triangles.Count / 3;
+        if (triCount == 0) return new ZoneCells([], [], []);
+
+        var triCoords = PackTriangles(triangles, triCount);
         var cells = new Dictionary<(int, int), CellRange>();
-        int stride = Pass(triangles, cells, null, 0);
+        int entries = Pass(triangles, triCount, cells, null);
         Place(cells);
 
-        var coords = new float[stride * Columns];
-        Pass(triangles, cells, coords, stride);
-        return new ZoneCells(cells, coords, stride);
+        var cellTris = new int[entries];
+        Pass(triangles, triCount, cells, cellTris);
+        return new ZoneCells(cells, triCoords, cellTris);
     }
 
     /// <summary>
@@ -108,7 +119,7 @@ internal sealed class ZoneCells
     /// <summary>
     /// Hands the visitor the triangles of the cells in the box (cell columns <paramref name="cx0"/> to <paramref name="cx1"/>, rows
     /// <paramref name="cz0"/> to <paramref name="cz1"/>), a cell at a time, column by column and each column's rows in order; the cells outside the
-    /// filed bounds, which have none, are skipped unasked. Each cell's columns are made in place for the call, never copied through a result.
+    /// filed bounds, which have none, are skipped unasked.
     /// </summary>
     public void Visit<TVisitor>(int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
     {
@@ -121,10 +132,71 @@ internal sealed class ZoneCells
             {
                 if (!TryGetRange(x, z, out var range)) continue;
 
-                var run = new TriangleColumns(_coords, _stride, range.Start, range.Count);
+                var buf = GatherColumns(range);
+                var run = new TriangleColumns(buf, range.Count, 0, range.Count);
                 visitor.Visit(in run);
             }
         }
+    }
+
+    /// <summary>
+    /// Gathers the triangles of <paramref name="range"/> into the thread-local column buffer as nine contiguous columns of length
+    /// <see cref="CellRange.Count"/>.
+    /// </summary>
+    float[] GatherColumns(CellRange range)
+    {
+        int count = range.Count;
+        int needed = count * Columns;
+        var buf = s_visitBuffer;
+        if (buf is null || buf.Length < needed)
+            s_visitBuffer = buf = new float[Math.Max(needed, 2 * (buf?.Length ?? 0))];
+
+        var triCoords = _triCoords;
+        var cellTris = _cellTris;
+        int start = range.Start;
+        int o1 = count, o2 = 2 * count, o3 = 3 * count, o4 = 4 * count;
+        int o5 = 5 * count, o6 = 6 * count, o7 = 7 * count, o8 = 8 * count;
+        for (int i = 0; i < count; i++)
+        {
+            int src = cellTris[start + i] * Columns;
+            buf[i] = triCoords[src];
+            buf[o1 + i] = triCoords[src + 1];
+            buf[o2 + i] = triCoords[src + 2];
+            buf[o3 + i] = triCoords[src + 3];
+            buf[o4 + i] = triCoords[src + 4];
+            buf[o5 + i] = triCoords[src + 5];
+            buf[o6 + i] = triCoords[src + 6];
+            buf[o7 + i] = triCoords[src + 7];
+            buf[o8 + i] = triCoords[src + 8];
+        }
+
+        return buf;
+    }
+
+    /// <summary>
+    /// Packs <paramref name="triCount"/> unique triangles contiguously into nine floats per triangle.
+    /// </summary>
+    static float[] PackTriangles(List<Vector3> triangles, int triCount)
+    {
+        var coords = new float[triCount * Columns];
+        for (int t = 0; t < triCount; t++)
+        {
+            Vector3 a = triangles[t * 3];
+            Vector3 b = triangles[t * 3 + 1];
+            Vector3 c = triangles[t * 3 + 2];
+            int dst = t * Columns;
+            coords[dst] = a.X;
+            coords[dst + 1] = a.Y;
+            coords[dst + 2] = a.Z;
+            coords[dst + 3] = b.X;
+            coords[dst + 4] = b.Y;
+            coords[dst + 5] = b.Z;
+            coords[dst + 6] = c.X;
+            coords[dst + 7] = c.Y;
+            coords[dst + 8] = c.Z;
+        }
+
+        return coords;
     }
 
     /// <summary>
@@ -198,17 +270,17 @@ internal sealed class ZoneCells
     static bool Occupied(ulong[] bits, long bit) => (bits[bit >> 6] & (1UL << (int)bit)) != 0;
 
     /// <summary>
-    /// One pass over the triangles and the cells each covers: without <paramref name="coords"/> it counts each cell's triangles (adding the cells),
-    /// with them it writes each triangle at its cell's next entry. Returns the entries (a triangle once a cell).
+    /// One pass over the triangles and the cells each covers: without <paramref name="cellTris"/> it counts each cell's triangles (adding the
+    /// cells), with it writes each triangle's index at its cell's next entry. Returns the total entries (a triangle once per overlapped cell).
     /// </summary>
-    static int Pass(List<Vector3> triangles, Dictionary<(int, int), CellRange> cells, float[]? coords, int stride)
+    static int Pass(List<Vector3> triangles, int triCount, Dictionary<(int, int), CellRange> cells, int[]? cellTris)
     {
         int entries = 0;
-        for (int t = 0; t + 2 < triangles.Count; t += 3)
+        for (int t = 0; t < triCount; t++)
         {
-            Vector3 a = triangles[t];
-            Vector3 b = triangles[t + 1];
-            Vector3 c = triangles[t + 2];
+            Vector3 a = triangles[t * 3];
+            Vector3 b = triangles[t * 3 + 1];
+            Vector3 c = triangles[t * 3 + 2];
             var lo = Vector3.Min(a, Vector3.Min(b, c));
             var hi = Vector3.Max(a, Vector3.Max(b, c));
             for (int x = Cell(lo.X); x <= Cell(hi.X); x++)
@@ -217,7 +289,7 @@ internal sealed class ZoneCells
                 {
                     ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(cells, (x, z), out _);
                     int at = range.Start + range.Count++;
-                    if (coords is not null) Put(coords, stride, at, a, b, c);
+                    if (cellTris is not null) cellTris[at] = t;
 
                     entries++;
                 }
@@ -240,21 +312,5 @@ internal sealed class ZoneCells
             next += range.Count;
             range.Count = 0;
         }
-    }
-
-    /// <summary>
-    /// Writes one triangle's corners at entry <paramref name="at"/> of the columns.
-    /// </summary>
-    static void Put(float[] coords, int stride, int at, Vector3 a, Vector3 b, Vector3 c)
-    {
-        coords[at] = a.X;
-        coords[stride + at] = a.Y;
-        coords[2 * stride + at] = a.Z;
-        coords[3 * stride + at] = b.X;
-        coords[4 * stride + at] = b.Y;
-        coords[5 * stride + at] = b.Z;
-        coords[6 * stride + at] = c.X;
-        coords[7 * stride + at] = c.Y;
-        coords[8 * stride + at] = c.Z;
     }
 }

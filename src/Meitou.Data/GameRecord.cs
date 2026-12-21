@@ -10,14 +10,89 @@ namespace Meitou.Data;
 public sealed class GameRecord
 {
     /// <summary>
-    /// The reference lists by name, each mapping a target string id to its values, in the order first set.
+    /// Shared empty read-only bool table returned when a record has no bool fields.
     /// </summary>
-    readonly OrderedDictionary<string, OrderedDictionary<string, ReferenceValues>> _references = new(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, bool> EmptyBools = new Dictionary<string, bool>(StringComparer.Ordinal);
 
     /// <summary>
-    /// The placed instances by id, in the order first set.
+    /// Shared empty read-only float table returned when a record has no float fields.
     /// </summary>
-    readonly OrderedDictionary<string, GameInstance> _instances = new(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, float> EmptyFloats = new Dictionary<string, float>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Shared empty read-only int table returned when a record has no int fields.
+    /// </summary>
+    static readonly IReadOnlyDictionary<string, int> EmptyInts = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Shared empty read-only vector3 table returned when a record has no vector3 fields.
+    /// </summary>
+    static readonly IReadOnlyDictionary<string, Vector3> EmptyVector3S = new Dictionary<string, Vector3>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Shared empty read-only vector4 table returned when a record has no vector4 fields.
+    /// </summary>
+    static readonly IReadOnlyDictionary<string, Vector4> EmptyVector4S = new Dictionary<string, Vector4>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Shared empty read-only string table returned when a record has no string or filename fields.
+    /// </summary>
+    static readonly IReadOnlyDictionary<string, string> EmptyStrings = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Shared empty read-only instances table returned when a record has no placed instances.
+    /// </summary>
+    static readonly IReadOnlyDictionary<string, GameInstance> EmptyInstances = new Dictionary<string, GameInstance>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The reference lists by name, each mapping a target string id to its values, in the order first set; null until first set.
+    /// </summary>
+    OrderedDictionary<string, OrderedDictionary<string, ReferenceValues>>? _references;
+
+    /// <summary>
+    /// The placed instances by id, in the order first set; null until first set.
+    /// </summary>
+    OrderedDictionary<string, GameInstance>? _instances;
+
+    /// <summary>
+    /// Backing field for <see cref="ModifiedBy"/>; null until first accessed.
+    /// </summary>
+    List<string>? _modifiedBy;
+
+    /// <summary>
+    /// Backing field for <see cref="BoolTable"/>; null until first written.
+    /// </summary>
+    Dictionary<string, bool>? _bools;
+
+    /// <summary>
+    /// Backing field for <see cref="FloatTable"/>; null until first written.
+    /// </summary>
+    Dictionary<string, float>? _floats;
+
+    /// <summary>
+    /// Backing field for <see cref="IntTable"/>; null until first written.
+    /// </summary>
+    Dictionary<string, int>? _ints;
+
+    /// <summary>
+    /// Backing field for <see cref="Vector3Table"/>; null until first written.
+    /// </summary>
+    Dictionary<string, Vector3>? _vector3S;
+
+    /// <summary>
+    /// Backing field for <see cref="Vector4Table"/>; null until first written.
+    /// </summary>
+    Dictionary<string, Vector4>? _vector4S;
+
+    /// <summary>
+    /// Backing field for <see cref="StringTable"/>; null until first written.
+    /// </summary>
+    Dictionary<string, string>? _strings;
+
+    /// <summary>
+    /// Backing field for <see cref="FilenameTable"/>; null until first written.
+    /// </summary>
+    Dictionary<string, string>? _filenames;
 
     /// <summary>
     /// The data files' name once a translation renamed the record; null while it has not.
@@ -60,18 +135,29 @@ public sealed class GameRecord
     public FcsRecord ToFcsRecord()
     {
         var fields = new FcsRecord { RecordType = Type, Name = BaseName, StringId = StringId };
-        foreach (var (key, value) in BoolTable) fields.Bools[key] = value;
-        foreach (var (key, value) in FloatTable) fields.Floats[key] = value;
-        foreach (var (key, value) in IntTable) fields.Ints[key] = value;
-        foreach (var (key, value) in Vector3Table) fields.Vector3S[key] = value;
-        foreach (var (key, value) in Vector4Table) fields.Vector4S[key] = value;
-        foreach (var (key, value) in StringTable) fields.Strings[key] = value;
-        foreach (var (key, value) in FilenameTable) fields.Filenames[key] = value;
+        if (_bools is { Count: > 0 })
+            foreach (var (key, value) in _bools) fields.Bools[key] = value;
+        if (_floats is { Count: > 0 })
+            foreach (var (key, value) in _floats) fields.Floats[key] = value;
+        if (_ints is { Count: > 0 })
+            foreach (var (key, value) in _ints) fields.Ints[key] = value;
+        if (_vector3S is { Count: > 0 })
+            foreach (var (key, value) in _vector3S) fields.Vector3S[key] = value;
+        if (_vector4S is { Count: > 0 })
+            foreach (var (key, value) in _vector4S) fields.Vector4S[key] = value;
+        if (_strings is { Count: > 0 })
+            foreach (var (key, value) in _strings) fields.Strings[key] = value;
+        if (_filenames is { Count: > 0 })
+            foreach (var (key, value) in _filenames) fields.Filenames[key] = value;
 
-        foreach (var (list, targets) in _references)
-            fields.References[list] = [.. targets.Select(t => new FcsReference(t.Key, t.Value.Value0, t.Value.Value1, t.Value.Value2))];
+        if (_references is { Count: > 0 })
+        {
+            foreach (var (list, targets) in _references)
+                fields.References[list] = [.. targets.Select(t => new FcsReference(t.Key, t.Value.Value0, t.Value.Value1, t.Value.Value2))];
+        }
 
-        foreach (var instance in _instances.Values) fields.Instances.Add(InstanceFields(instance));
+        if (_instances is { Count: > 0 })
+            foreach (var instance in _instances.Values) fields.Instances.Add(InstanceFields(instance));
 
         return fields;
     }
@@ -146,120 +232,155 @@ public sealed class GameRecord
     /// <summary>
     /// Files that changed the record after <see cref="DefinedBy"/>, in load order.
     /// </summary>
-    public List<string> ModifiedBy { get; } = [];
+    public List<string> ModifiedBy => _modifiedBy ??= [];
 
     // One table per value kind, as in the game: a value only replaces the same key of the same kind, so a
     // record can hold e.g. a string and a filename under one key.
     /// <summary>
+    /// The bool values by key, created on first write.
+    /// </summary>
+    internal Dictionary<string, bool> BoolTable => _bools ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The float values by key, created on first write.
+    /// </summary>
+    internal Dictionary<string, float> FloatTable => _floats ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The int values by key, created on first write.
+    /// </summary>
+    internal Dictionary<string, int> IntTable => _ints ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The vector values by key, created on first write.
+    /// </summary>
+    internal Dictionary<string, Vector3> Vector3Table => _vector3S ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The quaternion values by key, stored x, y, z, w, created on first write.
+    /// </summary>
+    internal Dictionary<string, Vector4> Vector4Table => _vector4S ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The string values by key, created on first write.
+    /// </summary>
+    internal Dictionary<string, string> StringTable => _strings ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The file path values by key, created on first write.
+    /// </summary>
+    internal Dictionary<string, string> FilenameTable => _filenames ??= new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The bool values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, bool>? BoolTableOrNull => _bools;
+
+    /// <summary>
+    /// The float values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, float>? FloatTableOrNull => _floats;
+
+    /// <summary>
+    /// The int values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, int>? IntTableOrNull => _ints;
+
+    /// <summary>
+    /// The vector3 values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, Vector3>? Vector3TableOrNull => _vector3S;
+
+    /// <summary>
+    /// The vector4 values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, Vector4>? Vector4TableOrNull => _vector4S;
+
+    /// <summary>
+    /// The string values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, string>? StringTableOrNull => _strings;
+
+    /// <summary>
+    /// The filename values by key without allocating when absent.
+    /// </summary>
+    internal Dictionary<string, string>? FilenameTableOrNull => _filenames;
+
+    /// <summary>
     /// The bool values by key.
     /// </summary>
-    internal Dictionary<string, bool> BoolTable { get; } = new(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, bool> Bools => _bools ?? EmptyBools;
 
     /// <summary>
     /// The float values by key.
     /// </summary>
-    internal Dictionary<string, float> FloatTable { get; } = new(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, float> Floats => _floats ?? EmptyFloats;
 
     /// <summary>
     /// The int values by key.
     /// </summary>
-    internal Dictionary<string, int> IntTable { get; } = new(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, int> Ints => _ints ?? EmptyInts;
 
     /// <summary>
     /// The vector values by key.
     /// </summary>
-    internal Dictionary<string, Vector3> Vector3Table { get; } = new(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, Vector3> Vector3S => _vector3S ?? EmptyVector3S;
 
     /// <summary>
     /// The quaternion values by key, stored x, y, z, w.
     /// </summary>
-    internal Dictionary<string, Vector4> Vector4Table { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The string values by key.
-    /// </summary>
-    internal Dictionary<string, string> StringTable { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The file path values by key.
-    /// </summary>
-    internal Dictionary<string, string> FilenameTable { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The bool values by key.
-    /// </summary>
-    public IReadOnlyDictionary<string, bool> Bools => BoolTable;
-
-    /// <summary>
-    /// The float values by key.
-    /// </summary>
-    public IReadOnlyDictionary<string, float> Floats => FloatTable;
-
-    /// <summary>
-    /// The int values by key.
-    /// </summary>
-    public IReadOnlyDictionary<string, int> Ints => IntTable;
-
-    /// <summary>
-    /// The vector values by key.
-    /// </summary>
-    public IReadOnlyDictionary<string, Vector3> Vector3S => Vector3Table;
-
-    /// <summary>
-    /// The quaternion values by key, stored x, y, z, w.
-    /// </summary>
-    public IReadOnlyDictionary<string, Vector4> Vector4S => Vector4Table;
+    public IReadOnlyDictionary<string, Vector4> Vector4S => _vector4S ?? EmptyVector4S;
 
     /// <summary>
     /// The string values by key (file paths are in <see cref="Filenames"/>).
     /// </summary>
-    public IReadOnlyDictionary<string, string> Strings => StringTable;
+    public IReadOnlyDictionary<string, string> Strings => _strings ?? EmptyStrings;
 
     /// <summary>
     /// File path fields (a separate table from <see cref="Strings"/>).
     /// </summary>
-    public IReadOnlyDictionary<string, string> Filenames => FilenameTable;
+    public IReadOnlyDictionary<string, string> Filenames => _filenames ?? EmptyStrings;
 
     /// <summary>
     /// The names of the record's reference lists (a list stays named when a mod removes all its entries).
     /// </summary>
-    public IEnumerable<string> ReferenceLists => _references.Keys;
+    public IEnumerable<string> ReferenceLists => _references is not null ? _references.Keys : [];
 
     /// <summary>
     /// The entries of reference list <paramref name="list"/> in the order first set; empty when there is no such list. Builds a new list each call.
     /// </summary>
     public IReadOnlyList<GameReference> GetReferences(string list) =>
-        _references.TryGetValue(list, out var refs) ? refs.Select(kv => new GameReference(kv.Key, kv.Value)).ToList() : [];
+        _references is not null && _references.TryGetValue(list, out var refs) ? refs.Select(kv => new GameReference(kv.Key, kv.Value)).ToList() : [];
 
     /// <summary>
     /// The number of entries of reference list <paramref name="list"/> (<see cref="GetReferences"/>' count, without building the list).
     /// </summary>
-    public int ReferenceCount(string list) => _references.TryGetValue(list, out var refs) ? refs.Count : 0;
+    public int ReferenceCount(string list) => _references is not null && _references.TryGetValue(list, out var refs) ? refs.Count : 0;
 
     /// <summary>
     /// The placed instances by id, in the order first set; a cleared one has an empty target.
     /// </summary>
-    public IReadOnlyDictionary<string, GameInstance> Instances => _instances;
+    public IReadOnlyDictionary<string, GameInstance> Instances => _instances ?? EmptyInstances;
 
     /// <summary>
     /// The bool <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.
     /// </summary>
-    public bool GetBool(string key, bool fallback = false) => BoolTable.GetValueOrDefault(key, fallback);
+    public bool GetBool(string key, bool fallback = false) => _bools is not null ? _bools.GetValueOrDefault(key, fallback) : fallback;
 
     /// <summary>
     /// The float <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.
     /// </summary>
-    public float GetFloat(string key, float fallback = 0) => FloatTable.GetValueOrDefault(key, fallback);
+    public float GetFloat(string key, float fallback = 0) => _floats is not null ? _floats.GetValueOrDefault(key, fallback) : fallback;
 
     /// <summary>
     /// The int <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.
     /// </summary>
-    public int GetInt(string key, int fallback = 0) => IntTable.GetValueOrDefault(key, fallback);
+    public int GetInt(string key, int fallback = 0) => _ints is not null ? _ints.GetValueOrDefault(key, fallback) : fallback;
 
     /// <summary>
     /// The string <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.
     /// </summary>
-    public string GetString(string key, string fallback = "") => StringTable.GetValueOrDefault(key, fallback);
+    public string GetString(string key, string fallback = "") => _strings is not null ? _strings.GetValueOrDefault(key, fallback) : fallback;
 
     /// <summary>
     /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>), for one item tagged
@@ -276,23 +397,24 @@ public sealed class GameRecord
     /// <summary>
     /// The file path <paramref name="key"/>, or <paramref name="fallback"/> when the record has none.
     /// </summary>
-    public string GetPath(string key, string fallback = "") => FilenameTable.GetValueOrDefault(key, fallback);
+    public string GetPath(string key, string fallback = "") => _filenames is not null ? _filenames.GetValueOrDefault(key, fallback) : fallback;
 
     /// <summary>
     /// The reference list <paramref name="list"/> to change, created empty when the record has none.
     /// </summary>
     internal OrderedDictionary<string, ReferenceValues> ReferenceList(string list)
     {
-        if (!_references.TryGetValue(list, out var refs))
-            _references[list] = refs = new(StringComparer.Ordinal);
+        var references = _references ??= new(StringComparer.Ordinal);
+        if (!references.TryGetValue(list, out var refs))
+            references[list] = refs = new(StringComparer.Ordinal);
 
         return refs;
     }
 
     /// <summary>
-    /// The instances for <see cref="GameDatabase"/> to merge into.
+    /// The instances for <see cref="GameDatabase"/> to merge into, created on first write.
     /// </summary>
-    internal OrderedDictionary<string, GameInstance> MutableInstances => _instances;
+    internal OrderedDictionary<string, GameInstance> MutableInstances => _instances ??= new(StringComparer.Ordinal);
 
     public override string ToString() => $"{StringId} {Name} ({Type})";
 }

@@ -20,13 +20,14 @@ public sealed class NavGateRegions : IGateRegions
     /// </summary>
     readonly NavWorld _world;
     /// <summary>
-    /// The code written into each labelled face, by polygon key; a face not in it has none.
+    /// The code written into each labelled face, per loaded zone slot (null when a zone has no labelled faces; 0 for an unlabelled face).
     /// </summary>
-    readonly Dictionary<long, int> _codes;
+    readonly int[]?[] _codes;
     /// <summary>
-    /// The interior polygons' codes, their buildings' (<see cref="GateInteriorCodes"/>).
+    /// The interior polygons' codes, their buildings' (<see cref="GateInteriorCodes"/>), per loaded zone slot starting at
+    /// <see cref="ZoneNavMesh.InteriorStart"/> and encoded as <c>code + 2</c> (0: unmapped).
     /// </summary>
-    readonly Dictionary<long, int> _inside;
+    readonly int[]?[] _inside;
     /// <summary>
     /// The gates' side points, by building.
     /// </summary>
@@ -35,7 +36,7 @@ public sealed class NavGateRegions : IGateRegions
     /// <summary>
     /// Wraps a pass's result.
     /// </summary>
-    NavGateRegions(NavWorld world, Dictionary<long, int> codes, Dictionary<long, int> inside, IReadOnlyList<GateSide> sides,
+    NavGateRegions(NavWorld world, int[]?[] codes, int[]?[] inside, IReadOnlyList<GateSide> sides,
             IReadOnlyList<GateLink> gates, IReadOnlyList<string> log)
     {
         _world = world;
@@ -65,7 +66,13 @@ public sealed class NavGateRegions : IGateRegions
     {
         if (!GateFaces.TryFace(_world, at, out var face)) return -1;
 
-        return _inside.TryGetValue(face.Key, out int code) ? code : GateFaces.CodeOf(_world, _codes, face);
+        if ((uint)face.Zone < (uint)_inside.Length && _inside[face.Zone] is { } insideZone)
+        {
+            int idx = face.Polygon - _world.Mesh(face.Zone).InteriorStart;
+            if ((uint)idx < (uint)insideZone.Length && insideZone[idx] is > 0 and var encoded) return encoded - 2;
+        }
+
+        return GateFaces.CodeOf(_world, _codes, face);
     }
 
     /// <summary>

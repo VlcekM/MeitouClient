@@ -61,6 +61,12 @@ sealed class GameSaves(GameHost host)
     internal (string Folder, ImportOptions Options)? ImportRequested;
 
     /// <summary>
+    /// How many seconds before a scheduled autosave a dedicated server begins preparing <see cref="PreparedBase"/> on a worker rather than holding a
+    /// duplicate save tree in Gen2 between saves.
+    /// </summary>
+    const double ServerPrepareLeadSeconds = 15;
+
+    /// <summary>
     /// Once per frame, between ticks: the notices of the write worker, the requests of the keys, the autosave, a finished read. <paramref
     /// name="realDt"/>: the frame's real seconds. The feedback form's send is stepped by the loops themselves, a replica's too.
     /// </summary>
@@ -70,7 +76,7 @@ sealed class GameSaves(GameHost host)
         PrintSavedLog();
         PlayTime.Advance(realDt);
         Autosave(realDt);
-        if (QuickSaveRequested)
+        if (QuickSaveRequested && !WaitForServerBase())
         {
             QuickSaveRequested = false;
             QuickSaveNow();
@@ -80,17 +86,17 @@ sealed class GameSaves(GameHost host)
             QuickLoadRequested = false;
             BeginQuickLoad();
         }
-        if (SaveRequestedFolder is { } to)
+        if (SaveRequestedFolder is { } to && !WaitForServerBase())
         {
             SaveRequestedFolder = null;
             QuickSaveNow(to);
         }
-        if (FeedbackSaveRequested is { } feedback)
+        if (FeedbackSaveRequested is { } feedback && !WaitForServerBase())
         {
             FeedbackSaveRequested = null;
             feedback.Written(QuickSaveNow(feedback.Folder, feedback: true));
         }
-        if (HostSaveRequested is { } hosted)
+        if (HostSaveRequested is { } hosted && !WaitForServerBase())
         {
             HostSaveRequested = null;
             hosted.Written(QuickSaveNow(hosted.Folder));
@@ -108,12 +114,47 @@ sealed class GameSaves(GameHost host)
 
         // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen). Not
         // while a save is written either (no save starts then): the copy and the write would hold their memory and the cores at once.
-        if (PreparedBase is null && !Busy() && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _)
-            && host.LocalSession.World.Player.Exists)
-        {
-            var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
-            (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
-        }
+        if (PreparedBase is null && ShouldPrepareBase())
+            StartPreparedBase();
+    }
+
+    /// <summary>
+    /// On dedicated servers, ensures <see cref="PreparedBase"/> is built asynchronously on a worker before running a save capture on the tick thread;
+    /// returns true while the request should stay queued waiting for the worker to finish.
+    /// </summary>
+    bool WaitForServerBase()
+    {
+        if (!host.GameOptions.Server || Busy() || !SavesAvailable(out _) || !host.LocalSession.World.Player.Exists) return false;
+
+        if (PreparedBase is not null && !ReferenceEquals(_preparedFor, LoadedSave)) PreparedBase = null;
+        if (PreparedBase is null) StartPreparedBase();
+
+        return !PreparedBase!.IsCompleted;
+    }
+
+    /// <summary>
+    /// Whether <see cref="PreparedBase"/> should be started ahead of time now. Dedicated servers only pre-clone shortly before a scheduled autosave
+    /// (or on demand when a save is requested) so a second full save tree is not retained in Gen2 continuously.
+    /// </summary>
+    bool ShouldPrepareBase()
+    {
+        if (Busy() || host.Transitions.Warming || host.Transitions.ActiveSceneLoad is not null || !SavesAvailable(out _)
+            || !host.LocalSession.World.Player.Exists)
+            return false;
+
+        if (!host.GameOptions.Server) return true;
+
+        return Gameplay.AutoSave && !host.Session.Simulation.IsPaused
+            && _autosaveSeconds >= Math.Max(0, Gameplay.AutoSaveMinutes * 60 - ServerPrepareLeadSeconds);
+    }
+
+    /// <summary>
+    /// Starts cloning the loaded save on a background worker into <see cref="PreparedBase"/>.
+    /// </summary>
+    void StartPreparedBase()
+    {
+        var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
+        (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
     }
 
     /// <summary>
@@ -127,6 +168,8 @@ sealed class GameSaves(GameHost host)
 
         if (_autosaveDue)
         {
+            if (WaitForServerBase()) return;
+
             _autosaveDue = false;
             host.Config.AutosaveIndex = (host.Config.AutosaveIndex + 1) % QuickSave.AutosaveSlots;
             host.Config.Save();
