@@ -436,12 +436,13 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// Steps the list row under <paramref name="p"/> one choice: back for the wheel up, on for the wheel down (as a bar moves); false off a list row.
+    /// Steps the list row under <paramref name="p"/> one choice: back for the wheel up, on for the wheel down (as a bar moves); false off a list
+    /// row or on a disabled one.
     /// </summary>
     bool PickerWheel(EditorSession s, Vector2 p, float steps)
     {
         if (steps == 0 || Draft(s.Current) is not { } draft || EditorRowAt(p) is not { } row) return false;
-        if (draft.Controls(s.Tab).ElementAtOrDefault(row) is not { IsPicker: true } control) return false;
+        if (draft.Controls(s.Tab).ElementAtOrDefault(row) is not { IsPicker: true, Enabled: true } control) return false;
 
         draft.Step(control, steps > 0 ? -1 : 1);
         return true;
@@ -1100,6 +1101,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 b.Text[owner + ".ElementText"] = c.Kind switch { EditorControlKind.Head => "Face", EditorControlKind.Beard => "Beard", _ => "Hair" };
                 b.Text[owner + ".ElementValueText"] = draft.ShownOptionName(c.Kind);
                 b.Text[owner + ".NumberText"] = $"{draft.OptionIndex(c.Kind) + 1}/{options.Count}";
+                if (!c.Enabled) b.Disabled.Add(owner);   // the whole ListScrollBar disabled, arrows included (FUN_1405ebd50)
                 continue;
             }
             int value = draft.Value(c);

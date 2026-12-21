@@ -136,6 +136,11 @@ public sealed record EditorControl(string Label, EditorControlKind Kind, int Min
     public string? Mod { get; init; }
 
     /// <summary>
+    /// Whether the control can be changed; false for the head list with a single head, shown greyed with its arrows inactive.
+    /// </summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>
     /// Whether the control is a picker (head, hair style, beard or a mod's choices) rather than a slider.
     /// </summary>
     public bool IsPicker => Kind is EditorControlKind.Head or EditorControlKind.HairStyle or EditorControlKind.Beard or EditorControlKind.ModChoice
@@ -366,8 +371,10 @@ public sealed class CharacterDraft
     List<EditorControl> GameControls(EditorTab tab)
     {
         var list = new List<EditorControl>();
-        if (tab == EditorTab.Face && Options(EditorControlKind.Head).Count > 1)
-            list.Add(new("Head", EditorControlKind.Head, 0, 0, 0));
+        // The Face list shows with any head and is enabled only with more than one (FUN_1405ebd50: setEnabled(count > 1)).
+        int heads = tab == EditorTab.Face ? Options(EditorControlKind.Head).Count : 0;
+        if (heads > 0)
+            list.Add(new("Head", EditorControlKind.Head, 0, 0, 0) { Enabled = heads > 1 });
         if (tab == EditorTab.Body && IdleStances.Count > 0)
             list.Add(new("Idle stance", EditorControlKind.IdleStance, 1, IdleStances.Count, 1));
         if (tab == EditorTab.Hair)
@@ -622,12 +629,23 @@ public sealed class CharacterDraft
     #region Pickers
 
     /// <summary>
-    /// A picker's choices: the race's heads of the gender (with a texture map), its hairs of the slot; hair and beard start with "none".
+    /// A picker's choices: the race's <c>playable</c> heads of the gender (<c>FUN_140079bb0</c>) with a texture map, its hairs of the slot; hair and
+    /// beard start with "none". A head worn that is not <c>playable</c> is listed while it is worn (engine choice: <see cref="Sanitize"/> keeps it,
+    /// so the row names it and can leave it).
     /// </summary>
-    public IReadOnlyList<GameRecord?> Options(EditorControlKind kind) => OptionsFor(_db, Race, Female, kind);
+    public IReadOnlyList<GameRecord?> Options(EditorControlKind kind)
+    {
+        var all = OptionsFor(_db, Race, Female, kind);
+        if (kind != EditorControlKind.Head) return all;
+
+        // The worn one last, so the others keep their places when it is left.
+        string worn = Record.Strings.GetValueOrDefault("head") ?? "";
+        return [.. all.Where(h => h!.GetBool("playable")), .. all.Where(h => !h!.GetBool("playable") && h.StringId == worn)];
+    }
 
     /// <summary>
-    /// The picker choices of <paramref name="kind"/> for <paramref name="race"/> and the gender (see <see cref="Options"/>).
+    /// What a look of <paramref name="race"/> and the gender may have for a picker of <paramref name="kind"/>: its choices and the heads that are not
+    /// <c>playable</c>, which a character may already wear (<see cref="Sanitize"/> keeps them).
     /// </summary>
     static IReadOnlyList<GameRecord?> OptionsFor(GameDatabase db, GameRecord race, bool female, EditorControlKind kind)
     {
