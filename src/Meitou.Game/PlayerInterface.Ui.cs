@@ -1219,12 +1219,13 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, <c>save</c>, <c>dialogue</c>,
-    /// <c>message</c>, the Multiplayer window or the host menu) is open.
+    /// <c>message</c>, the Multiplayer window, the host menu, the players list, MOTD, or a warning prompt) is open.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen);
+            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen || HostMenu.IsOpen || Players.IsOpen || Motd.IsOpen
+            || Warning.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.

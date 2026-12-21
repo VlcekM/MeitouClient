@@ -107,7 +107,11 @@ internal sealed class MeitouWarningWindow
         float winH = MathF.Round(LogicalHeight * s);
         float winY = MathF.Round((viewportH - winH) * 0.5f + (1f - ease) * OpenSlidePx * s);
         var winR = new UiRect(MathF.Round((viewportW - winW) * 0.5f), winY, winW, winH);
-        if (isOpen) canvas.Input.Cover(new UiRect(0f, 0f, viewportW, viewportH), PointerSurface.Window);
+        if (isOpen)
+        {
+            canvas.Input.Cover(new UiRect(0f, 0f, viewportW, viewportH), PointerSurface.Window);
+            canvas.Input.RegisterOverlayHitArea(winR);
+        }
 
         canvas.Renderer.PushOpacity(ease);
         canvas.Plate(winR, canvas.Tokens.RadiusCard, dropShadow: true);
