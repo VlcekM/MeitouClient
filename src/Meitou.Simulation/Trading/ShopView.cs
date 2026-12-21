@@ -15,8 +15,7 @@ namespace Meitou.Simulation.Trading;
 /// (<c>FUN_140952a70</c>), units put in go to the first container that takes them (<c>FUN_1409529e0</c>), and what none takes is destroyed
 /// (<c>FUN_140799af0</c>) while its copy stays in the grid. <b>Engine choices</b>: the write-back compares the grid with what it last mirrored
 /// (<see cref="Write"/>) where the original reacts to each change; the units that left are taken from the containers' items alike to them
-/// (<see cref="Alike"/>), as the original takes them; partial item charges are preserved on reopen rather than refilled by
-/// <c>Item::resetAfterCopy</c>.
+/// (<see cref="Alike"/>), as the original takes them.
 /// </summary>
 sealed class ShopView
 {
@@ -48,7 +47,10 @@ sealed class ShopView
             {
                 if (item.ItemFunction == PlayerSystem.MoneyFunction) continue;
 
+                // The original adds the source quantity separately after resetAfterCopy refills one unit. Copy already carries that count.
                 var copy = item.Copy();
+                if (copy.MaxCharges > 0) copy.Charges = copy.MaxCharges;
+
                 ClearOwnerMark(copy);
                 Put(shop.Window, copy);
             }
