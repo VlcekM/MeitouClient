@@ -11699,3 +11699,6 @@ msgstr "新しくサブスクライブまたは追加したMODは無効の状態
 
 msgid "New mods left disabled (tick to load them): {1}."
 msgstr "新しいMODを無効のままにしました（読み込むにはチェックを入れてください）：{1}。"
+
+msgid "Shapes"
+msgstr "体型"

@@ -130,6 +130,11 @@ internal sealed class AssetPart
     /// </summary>
     public bool Morphed;
     /// <summary>
+    /// Per-submesh GPU bulge delta bases (<see cref="CharacterShaders.BulgeDeltaBit"/> set for touched submeshes, or the face morph base when
+    /// untouched); null when this part has no active bulges.
+    /// </summary>
+    public uint[]? BulgeBases;
+    /// <summary>
     /// The body mesh, whose limb vertices the appearance's hidden limbs hide (<see cref="CharacterAppearance.HiddenLimbs"/>).
     /// </summary>
     public bool IsBody;
@@ -497,6 +502,11 @@ internal sealed class CharacterAsset
     /// </summary>
     public MorphSource? Morph;
     /// <summary>
+    /// Largest Euclidean vertex offset in this asset's active morph deltas (0 when unmorphed), used to pad <see cref="CharacterBulgeArena"/>'s
+    /// bind-space bulge intersection test without guessing a fixed margin.
+    /// </summary>
+    public float MorphMaxDelta;
+    /// <summary>
     /// What a blend between looks changes, as it was built (null until the asset is first blended); <see cref="Blending"/> while the fields hold a
     /// mix.
     /// </summary>
@@ -505,6 +515,19 @@ internal sealed class CharacterAsset
     /// Whether the blendable fields hold a mix of two looks (<see cref="Rest"/> holds the asset's own values).
     /// </summary>
     public bool Blending;
+    /// <summary>
+    /// Bind-space bulges placed on <see cref="Rig"/> as this asset was built (null when none).
+    /// </summary>
+    public BulgeSequence? PlacedBulges;
+    /// <summary>
+    /// Bind-space bulges drawn this frame: <see cref="PlacedBulges"/> at rest, or the interpolated blend while <see cref="Blending"/>.
+    /// </summary>
+    public BulgeSequence? ActiveBulges;
+    /// <summary>
+    /// Steady-state cache binding for <see cref="CharacterBulgeArena"/> so unchanged bulged characters touch their resident entries in O(parts)
+    /// without re-testing bulge bounds or hashing <see cref="BulgeSequence"/> every frame.
+    /// </summary>
+    internal BulgeBinding? BulgeBound;
 }
 
 /// <summary>
@@ -537,6 +560,10 @@ internal sealed class AssetRest
     /// The morph offsets' start in the arena as built (<see cref="CharacterAsset.MorphBase"/>).
     /// </summary>
     public uint MorphBase;
+    /// <summary>
+    /// Largest Euclidean vertex offset in the morph deltas as built (<see cref="CharacterAsset.MorphMaxDelta"/>).
+    /// </summary>
+    public float MorphMaxDelta;
 }
 
 /// <summary>
@@ -585,6 +612,15 @@ internal sealed class CharacterContent : IDisposable
     /// </summary>
     public MorphArena Morphs { get; }
     /// <summary>
+    /// GPU-baked per-vertex bulge deltas for shaped looks (lazy-allocated; zero memory when unused).
+    /// </summary>
+    public CharacterBulgeArena Bulges { get; }
+    /// <summary>
+    /// Whether any <see cref="CharacterAsset"/> built in this session carried placed look bulges (latched true on the first bulged build and cleared
+    /// on <see cref="Dispose"/>, letting <see cref="CharacterRenderer"/> skip bulge baking in one boolean check when no shaped look has been built).
+    /// </summary>
+    public bool AnyBulgedAssetBuilt { get; private set; }
+    /// <summary>
     /// The parts' material records (binding 7), kept between frames.
     /// </summary>
     public CharacterMaterialTable Materials { get; }
@@ -610,6 +646,7 @@ internal sealed class CharacterContent : IDisposable
             Feedback = feedback,
         };
         Morphs = new MorphArena(gpu);
+        Bulges = new CharacterBulgeArena(gpu);
         Materials = new CharacterMaterialTable(gpu);
         Rigs = rigs ?? CreateRigs(db, assets);
     }
@@ -631,8 +668,10 @@ internal sealed class CharacterContent : IDisposable
         _prepared.Clear();
         _fittedPrepared.Clear();
         MeshBytes = 0;
+        AnyBulgedAssetBuilt = false;
         Textures.Dispose();
         Morphs.Dispose();
+        Bulges.Dispose();
         Materials.Dispose();
     }
 
@@ -857,8 +896,6 @@ internal sealed class CharacterContent : IDisposable
         {
             var mesh = OgreMeshReader.ReadFile(path);
             if (fit?.Fit is { } armourFit) ArmourClipFix.Apply(mesh, armourFit);
-            if (fit?.Bulges is { } bulges)
-                foreach (var bulge in bulges) OgreMeshBulge.Apply(mesh, bulge);
             if (MeshWeld.Enabled) OgreMeshWeld.Apply(mesh);
             var model = Model.Build(mesh, boneCount, gameBinormals: !icon, tangentSign: icon);
             var morphs = MeshMorphs.From(mesh, model, messages, Path.GetFileName(path));
@@ -943,11 +980,17 @@ internal sealed class CharacterContent : IDisposable
             var rays = _gpu.HasRayQuery ? BufferUse.RayInput : 0;
 
             // One vertex of slack: each attribute is bound at its own offset, and AMD reads the last vertex of an exactly sized buffer as zeros, a
-            // spike from its bind pose (VlcekM/MeitouClient#168).
-            var vertices = DeviceBuffer.Create(_gpu, (ulong)(vertexBytes + Vertex.Size), BufferUse.Vertex | rays, AllocationName);
+            // spike from its bind pose (VlcekM/MeitouClient#168). Storage usage lets the GPU bulge kernel read source vertices on Vulkan and Metal.
+            var vertices = DeviceBuffer.Create(_gpu, (ulong)(vertexBytes + Vertex.Size), BufferUse.Vertex | BufferUse.Storage | rays, AllocationName);
             var indices = DeviceBuffer.Create(_gpu, (ulong)indexBytes, BufferUse.Index | rays, AllocationName);
             uploads.Write(vertices, 0, packed);
             uploads.Write(indices, 0, MemoryMarshal.AsBytes(made.All.AsSpan()));
+            Vector3 bindMin = new(float.MaxValue), bindMax = new(float.MinValue);
+            foreach (ref readonly var v in part.Vertices.AsSpan())
+            {
+                bindMin = Vector3.Min(bindMin, v.Position);
+                bindMax = Vector3.Max(bindMax, v.Position);
+            }
             var gp = new GpuObjectPart
             {
                 SubMeshIndex = part.SubMeshIndex,
@@ -961,6 +1004,9 @@ internal sealed class CharacterContent : IDisposable
                 UvScale = made.UvScale,
                 Attributes = GpuVertex.CharacterAttributes(vertices),
                 Stride = GpuVertex.CharacterSize,
+                VertexCount = part.Vertices.Length,
+                BindMin = bindMin,
+                BindMax = bindMax,
             };
             gpuMesh.Parts.Add(gp);
             gpuMesh.Bytes += vertexBytes + indexBytes;
@@ -1200,18 +1246,11 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already. A look with bulges has its meshes keyed by the
-    /// bulges placed on its rig, so it is asked only once a mesh of its body was prepared, when <see cref="Start"/> has read the rig already: a
-    /// look that only changed clothes or limbs is built at once instead of waiting on a worker.
+    /// Whether <paramref name="c"/>'s body and part meshes are all prepared (or uploaded) already. Bulges are evaluated on the GPU over the shared
+    /// base meshes, so changing bulges never waits on mesh preparation.
     /// </summary>
-    bool AllPrepared(CharacterAppearance c, bool close)
-    {
-        if (FindMesh(c.BodyMesh) is not { } body) return false;
-        if (c.Bulges.Count == 0) return IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
-        if (!AnyPrepared(body, close) || BodySkeletonName(body) is not { } name || Rig(name) is not { } rig) return false;
-
-        return IsBulgedBodyPrepared(c, body, close, rig) && c.Parts.All(p => IsBulgedPartPrepared(c, p, close, rig));
-    }
+    bool AllPrepared(CharacterAppearance c, bool close) =>
+        FindMesh(c.BodyMesh) is { } body && IsPrepared(body, close) && c.Parts.All(p => IsPartPrepared(c, p, close));
 
     /// <summary>
     /// Whether part <paramref name="p"/>'s mesh is prepared (or uploaded) already, fitted when <see cref="ArmourClipFix"/> fits it; true without
@@ -1220,54 +1259,8 @@ internal sealed class CharacterContent : IDisposable
     bool IsPartPrepared(CharacterAppearance c, CharacterPart p, bool close) =>
         FindMesh(p.Mesh) is not { } path
         || (ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones) is { } fit
-            ? IsFittedPrepared(path, close, new MeshEdits(fit, null))
+            ? IsFittedPrepared(path, close, new MeshEdits(fit))
             : IsPrepared(path, close));
-
-    /// <summary>
-    /// Whether a bulged look's body is prepared with the edits <see cref="Start"/> gives it, found by its whole cache key (no scan, however
-    /// many edited copies there are); its plain mesh when none of the bulges reaches the rig.
-    /// </summary>
-    bool IsBulgedBodyPrepared(CharacterAppearance c, string body, bool close, SkeletonRig rig)
-    {
-        if (MeshEdits.Of(null, c, rig) is not { } edits) return IsPrepared(body, close);
-
-        var key = (body.ToLowerInvariant(), rig.BoneCount, close, PartMapPath(c)?.ToLowerInvariant(), (GearSway.Bake?)null, edits);
-        return IsReady(key);
-    }
-
-    /// <summary>
-    /// Whether part <paramref name="p"/> of a bulged look is prepared with the edits <see cref="Start"/> gives it (its armour fit, and on the
-    /// shared skeleton the bulges placed on <paramref name="rig"/>), found by its whole cache key; true without a mesh.
-    /// </summary>
-    bool IsBulgedPartPrepared(CharacterAppearance c, CharacterPart p, bool close, SkeletonRig rig)
-    {
-        if (FindMesh(p.Mesh) is not { } path) return true;
-
-        bool shared = p.Mode == AttachMode.SharedSkeleton;
-        var fit = ArmourClipFix.ForPart(c, p, FindMesh, PartMapPath(c), ArmBones);
-        if (MeshEdits.Of(fit, shared ? c : null, rig) is not { } edits) return IsPrepared(path, close);
-
-        var sway = PackSways(c, p) ? PackBake(rig) : null;
-        return IsReady((path.ToLowerInvariant(), shared ? rig.BoneCount : -1, close, null, sway, edits));
-    }
-
-    /// <summary>
-    /// Whether the edited mesh of <paramref name="key"/> has been prepared or uploaded.
-    /// </summary>
-    bool IsReady((string Path, int Bones, bool Close, string? PartMap, GearSway.Bake? Sway, MeshEdits Fit) key) =>
-        _fittedPrepared.TryGetValue(key, out var lazy) && lazy.IsValueCreated;
-
-    /// <summary>
-    /// Whether a mesh file has been prepared plain or with any edits, as a close-up or with its levels.
-    /// </summary>
-    bool AnyPrepared(string path, bool close)
-    {
-        if (IsPrepared(path, close)) return true;
-
-        string key = path.ToLowerInvariant();
-        foreach (var (k, lazy) in _fittedPrepared) if (k.Path == key && k.Close == close && lazy.IsValueCreated) return true;
-        return false;
-    }
 
     /// <summary>
     /// Whether a mesh file has been prepared (for any skeleton), as a close-up or with its levels.
@@ -1307,14 +1300,11 @@ internal sealed class CharacterContent : IDisposable
             {
                 if (BodySkeletonName(bodyPath) is not { } name || Rig(name) is not { } rig) return true;
                 var limbs = LimbHideOf(c, rig);
-                var bodyEdits = MeshEdits.Of(null, c, rig);
-                _ = (bodyEdits is not null
-                    ? PrepareFitted(bodyPath, rig.BoneCount, 1, pixels, limbs, close, false, null, bodyEdits, true, partMap)
-                    : Prepare(bodyPath, rig.BoneCount, 1, true, pixels, limbs, close, partMap: partMap)).Value;
+                _ = Prepare(bodyPath, rig.BoneCount, 1, true, pixels, limbs, close, partMap: partMap).Value;
                 foreach (var (path, shared, scale, pack, armourFit) in parts)
                 {
                     var sway = pack ? PackBake(rig) : null;
-                    var fit = MeshEdits.Of(armourFit, shared ? c : null, rig);
+                    var fit = armourFit is not null ? new MeshEdits(armourFit) : null;
                     _ = (fit is not null
                         ? PrepareFitted(path!, shared ? rig.BoneCount : null, scale, pixels, shared ? limbs : null, close, shared, sway, fit)
                         : Prepare(path!, shared ? rig.BoneCount : null, scale, false, pixels, shared ? limbs : null, close, worn: shared,
@@ -2008,12 +1998,19 @@ internal sealed class CharacterContent : IDisposable
         }
 
         if (BodyRig(c, bodyPath) is not { } rig) return null;
-        var body = MeshEdits.Of(null, c, rig) is { } bodyEdits
-            ? FittedMesh(bodyPath, rig.BoneCount, 1, LimbHideOf(c, rig), close, false, null, bodyEdits, shadowLevels: true, partMap: PartMapPath(c))
-            : Mesh(bodyPath, rig.BoneCount, shadowLevels: true, limbs: LimbHideOf(c, rig), close: close, partMap: PartMapPath(c));
+        var body = Mesh(bodyPath, rig.BoneCount, shadowLevels: true, limbs: LimbHideOf(c, rig), close: close, partMap: PartMapPath(c));
         if (body is null) return null;
 
-        var asset = new CharacterAsset { Appearance = c, Rig = rig, Animal = c.Animal is not null };
+        var placedBulges = c.Bulges.Count > 0 && MeshEdits.Place(c.Bulges, rig) is { } placed ? new BulgeSequence(placed) : null;
+        if (placedBulges is not null) AnyBulgedAssetBuilt = true;
+        var asset = new CharacterAsset
+        {
+            Appearance = c,
+            Rig = rig,
+            Animal = c.Animal is not null,
+            PlacedBulges = placedBulges,
+            ActiveBulges = placedBulges,
+        };
         if (asset.Animal)
         {
             // An animal's sphere from its body's bounds (a leviathan is 190 units tall): centred above the feet, grown by the bounds' offset across
@@ -2031,6 +2028,7 @@ internal sealed class CharacterContent : IDisposable
         AddBody(asset, c, body, bodyPath);
         AddNeckCap(asset, c, body, bodyPath, rig);
         AddItemParts(asset, c, rig, close);
+        if (placedBulges is not null) ExpandBulgedBounds(asset, placedBulges);
         HangSways(asset, rig);
         AddSwayColliders(asset, rig);
         AddLights(asset, c, rig);
@@ -2083,6 +2081,23 @@ internal sealed class CharacterContent : IDisposable
             .Select(p => FormattableString.Invariant($"{p.Key}={p.Value}"));
         var key = string.Join(';', weights) + "@" + bodyPath + c.Shaved;
         asset.MorphBase = Morphs.Add(key, deltas);
+        asset.MorphMaxDelta = MaxDeltaLength(deltas);
+    }
+
+    /// <summary>
+    /// Largest Euclidean vertex offset in <paramref name="deltas"/> (0 when all zero).
+    /// </summary>
+    internal static float MaxDeltaLength(ReadOnlySpan<Vector4> deltas)
+    {
+        float maxSq = 0f;
+        for (int i = 0; i < deltas.Length; i++)
+        {
+            var d = deltas[i];
+            float sq = d.X * d.X + d.Y * d.Y + d.Z * d.Z;
+            if (sq > maxSq) maxSq = sq;
+        }
+
+        return maxSq > 0f ? MathF.Sqrt(maxSq) : 0f;
     }
 
     /// <summary>
@@ -2143,7 +2158,8 @@ internal sealed class CharacterContent : IDisposable
             // An animal's fur is a shell over the whole body (5.5k triangles on the bonedog, more than its body), not a few hair cards: it takes the
             // rule's own distances.
             var sway = PackSways(c, part) ? PackBake(rig) : null;
-            var fit = MeshEdits.Of(ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones), shared ? c : null, rig);
+            var armourFit = ArmourClipFix.ForPart(c, part, FindMesh, PartMapPath(c), ArmBones);
+            var fit = armourFit is not null ? new MeshEdits(armourFit) : null;
             var loaded = fit is not null
                 ? FittedMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, sway, fit)
                 : Mesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs: limbs, close: close, worn: shared, sway: sway);
@@ -2171,6 +2187,41 @@ internal sealed class CharacterContent : IDisposable
             else if (loaded.Sway is { } mass) AddPackSway(asset, ap, mass);
             asset.Parts.Add(ap);
         }
+    }
+
+    /// <summary>
+    /// Approximates expanded bind-space pick boxes and bounding radii of <paramref name="asset"/>'s shared-skeleton parts under
+    /// <paramref name="bulges"/>, keeping mouse picking, IK foot height, gear sway colliders and water capsules tracking the GPU-deformed mesh.
+    /// </summary>
+    static void ExpandBulgedBounds(CharacterAsset asset, BulgeSequence bulges)
+    {
+        float maxGrowth = 0f;
+        foreach (var part in asset.Parts)
+        {
+            if (!part.Shared) continue;
+
+            float partGrowth = 0f;
+            if (part.PickBoxes.Length > 0)
+            {
+                var expanded = CharacterBulgeArena.ExpandPickBoxes(part.PickBoxes, bulges);
+                for (int i = 0; i < expanded.Length; i++)
+                {
+                    var growLo = Vector3.Max(Vector3.Zero, part.PickBoxes[i].Min - expanded[i].Min);
+                    var growHi = Vector3.Max(Vector3.Zero, expanded[i].Max - part.PickBoxes[i].Max);
+                    partGrowth = MathF.Max(partGrowth, MathF.Max(growLo.Length(), growHi.Length()));
+                }
+
+                part.PickBoxes = expanded;
+            }
+
+            if (partGrowth > 0f)
+            {
+                part.BoundsRadius += partGrowth;
+                maxGrowth = MathF.Max(maxGrowth, partGrowth);
+            }
+        }
+
+        if (maxGrowth > 0f) asset.Radius += maxGrowth;
     }
 
     /// <summary>

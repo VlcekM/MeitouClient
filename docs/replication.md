@@ -951,7 +951,7 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 87
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 88
 (version 4's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
@@ -986,6 +986,7 @@ Version 86 adds the [admin pause shortcut](dedicated-server.md#server-config) se
 Version 87 adds `SquadView.JoinedWithSeats` for the [clan leave picker](simulation.md#players). Only seat numbers travel, zero for
 unclaimed characters and -1 for a member without a seat. The list is null for a squad without claims. `SeatView.DepartedJoined` counts the viewer's
 departed characters that will also return.
+Version 88 adds `BaseBulgeCount` and `HideableBulges` to character appearances so the editor can hide selected simulation layers.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

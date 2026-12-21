@@ -12512,3 +12512,6 @@ msgstr "新订阅或添加的模组默认处于禁用状态，勾选后才会加
 
 msgid "New mods left disabled (tick to load them): {1}."
 msgstr "新模组保持禁用（勾选后才会加载）：{1}。"
+
+msgid "Shapes"
+msgstr "体型"

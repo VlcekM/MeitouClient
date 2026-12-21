@@ -255,10 +255,10 @@ internal sealed unsafe partial class CharacterRenderer
     ViewConstants _blendedView;
 
     /// <summary>
-    /// The main colour pass's instance rows and storage bindings (bones, materials, morphs, previous bones), kept for the blended pass: the
-    /// frame's own allocations, alive until its jobs have run.
+    /// The main colour pass's instance rows and storage bindings (bones, materials, morphs, previous bones, bulge deltas), kept for the blended pass:
+    /// the frame's own allocations, alive until its jobs have run.
     /// </summary>
-    readonly GpuBufferBinding[] _blendedRows = new GpuBufferBinding[9], _blendedStorage = new GpuBufferBinding[4];
+    readonly GpuBufferBinding[] _blendedRows = new GpuBufferBinding[9], _blendedStorage = new GpuBufferBinding[5];
 
     /// <summary>
     /// The main colour pass's push block and how many instance rows it bound.
@@ -610,8 +610,9 @@ internal sealed unsafe partial class CharacterRenderer
         // writes all four channels of its targets.
         if (!_depthPass && !_motionPass) state = state with { ColourMask = DrawState.Rgba };
 
+        var morphs = _content.Morphs.Binding(Gpu.Frame);
         ReadOnlySpan<GpuBufferBinding> storage =
-            [_bones.Binding, _content.Materials.Binding(Gpu.Frame), _content.Morphs.Binding(Gpu.Frame), _previousBones.Binding];
+            [_bones.Binding, _content.Materials.Binding(Gpu.Frame), morphs, _previousBones.Binding, _content.Bulges.Binding(Gpu.Frame, morphs)];
         var frame = _nativeFrame.Prepare(in view, storage);
         var push = new CharacterPush { DepthIndex = _motionPass ? _motionDepth : 0, Fill = new(Fill, Chars2 ? SurfaceParts : 0),
             SkinLut = SkinShading ? _skinScattering.Index : 0, SeeThrough = _seeThroughMode };
@@ -862,6 +863,7 @@ internal sealed unsafe partial class CharacterRenderer
             for (int g = 0; g < gps.Count; g++)
             {
                 if (GroupLevel(gps[g], level) is not int lv) continue;
+                instance.MorphBase = MorphBaseOf(l.Asset, part, g);
                 int id = BatchId(part, g, gps[g], lv, part.Material.DoubleSided);
                 if (part.Material.SeeThrough || part.Material.Overlay) NoteSeeThrough(id);
                 var batch = vb.Get(id, this);
@@ -1181,12 +1183,20 @@ internal sealed unsafe partial class CharacterRenderer
             {
                 if (GroupLevel(gps[g], level) is not int lv) continue;
 
+                instance.MorphBase = MorphBaseOf(l.Asset, part, g);
                 int id = BatchId(part, g, gps[g], lv, twoSided);
                 if (part.Material.SeeThrough || part.Material.Overlay) NoteSeeThrough(id);
                 chunk.Add(id, in instance);
             }
         }
     }
+
+    /// <summary>
+    /// The shader <c>MorphBase</c> for submesh <paramref name="group"/> of <paramref name="part"/> on <paramref name="asset"/>: its GPU bulge delta
+    /// base (bit 31 set) when bulged, otherwise the asset's face morph base when morphed, else 0.
+    /// </summary>
+    static uint MorphBaseOf(CharacterAsset asset, AssetPart part, int group) =>
+        part.BulgeBases is { } bulges && (uint)group < (uint)bulges.Length ? bulges[group] : part.Morphed ? asset.MorphBase : 0u;
 
     /// <summary>
     /// The draw's name in <see cref="StaleMaterialCheck"/>'s log line.

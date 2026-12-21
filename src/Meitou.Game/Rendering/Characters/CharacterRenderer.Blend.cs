@@ -45,8 +45,13 @@ internal sealed unsafe partial class CharacterRenderer
             foreach (var name in weights.Keys.ToArray())
                 weights[name] = (source.Weights.TryGetValue(name, out float was) ? was : 0) * (1 - t) + weights[name] * t;
             if (target.Poses.Deltas(weights, target.CutHorns) is { } deltas)
+            {
                 to.MorphBase = _content.Morphs.Scratch(deltas);
+                to.MorphMaxDelta = CharacterContent.MaxDeltaLength(deltas);
+            }
         }
+        to.ActiveBulges = CharacterBulgeArena.BlendBulges(from.PlacedBulges, to.PlacedBulges, t);
+        if (to.ActiveBulges is null) ClearBulgeBases(to);
         to.Blending = true;
     }
 
@@ -65,7 +70,18 @@ internal sealed unsafe partial class CharacterRenderer
             (m.SkinTone, m.HairColour, m.RecordEpoch) = (rest.Colours[i].Skin, rest.Colours[i].Hair, 0);
         }
         asset.MorphBase = rest.MorphBase;
+        asset.MorphMaxDelta = rest.MorphMaxDelta;
+        asset.ActiveBulges = asset.PlacedBulges;
+        if (asset.ActiveBulges is null) ClearBulgeBases(asset);
         asset.Blending = false;
+    }
+
+    /// <summary>
+    /// Clears cached per-part GPU bulge bases when a look returns to an unbulged state.
+    /// </summary>
+    static void ClearBulgeBases(CharacterAsset asset)
+    {
+        for (int i = 0; i < asset.Parts.Count; i++) asset.Parts[i].BulgeBases = null;
     }
 
     /// <summary>
@@ -77,6 +93,7 @@ internal sealed unsafe partial class CharacterRenderer
         GroundOffset = asset.GroundOffset,
         Fixed = [.. asset.Fixed],
         MorphBase = asset.MorphBase,
+        MorphMaxDelta = asset.MorphMaxDelta,
         Colours = [.. asset.Parts.Select(p => (p.Material.SkinTone, p.Material.HairColour))],
     };
 

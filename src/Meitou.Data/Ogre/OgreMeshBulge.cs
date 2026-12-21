@@ -42,10 +42,53 @@ public static class OgreMeshBulge
     const float DerivativeStep = 0.001f;
 
     /// <summary>
-    /// A checked edit: the unit side (zero: all round), the turn into the stretch's axes, one over the reach per axis, the capped strength and
-    /// the derivative's step.
+    /// A checked, pre-unpacked bulge ready for repeated evaluation: unit forward (zero: all round), inverse rotation into the stretch's axes,
+    /// reciprocal reach per axis, push clamped to <see cref="MaxPushShare"/> of the shortest reach, and the numeric derivative step.
     /// </summary>
-    readonly record struct Edit(Vector3 Centre, Vector3 Forward, Quaternion IntoAxes, Vector3 InverseReach, float Push, float Step);
+    public readonly record struct PreparedBulge(
+        Vector3 Centre,
+        Vector3 Forward,
+        Quaternion IntoAxes,
+        Vector3 InverseReach,
+        float Push,
+        float Step)
+    {
+        /// <summary>
+        /// Whether this bulge affects only the hemisphere facing <see cref="Forward"/> (false: all round).
+        /// </summary>
+        public bool Directional => Forward != Vector3.Zero;
+
+        /// <summary>
+        /// Largest outward radial shift this bulge can add (0 for inward pulls).
+        /// </summary>
+        public float OutwardGrow => Push > 0f ? Push : 0f;
+
+        /// <summary>
+        /// Where <paramref name="p"/> goes under this checked bulge.
+        /// </summary>
+        public Vector3 Displace(Vector3 p)
+        {
+            var from = p - Centre;
+            float r = from.Length();
+            float t = Reach(from);
+            if (!(r > 0 && t < 1)) return p;
+
+            var d = from / r;
+            float facing = Forward == Vector3.Zero ? 1 : Vector3.Dot(d, Forward);
+            if (facing <= 0) return p;
+
+            float fall = 1 - t;
+            float shift = Push * facing * fall * fall;
+            if (shift < 0) shift *= 2 * t;
+
+            return p + d * shift;
+        }
+
+        /// <summary>
+        /// The share of the reach <paramref name="from"/> (from <see cref="Centre"/>) is at: 1 on the ellipsoid's surface.
+        /// </summary>
+        internal float Reach(Vector3 from) => (Vector3.Transform(from, IntoAxes) * InverseReach).Length();
+    }
 
     /// <summary>
     /// Applies <paramref name="bulge"/> to every vertex block of <paramref name="mesh"/> in place: positions, and normals where the block has
@@ -53,7 +96,7 @@ public static class OgreMeshBulge
     /// </summary>
     public static int Apply(OgreMesh mesh, MeshBulge bulge)
     {
-        if (Prepared(bulge) is not { } edit) return 0;
+        if (Prepare(bulge) is not { } edit) return 0;
 
         int moved = 0;
         if (mesh.SharedVertexData is { } shared) moved += Apply(shared, edit);
@@ -66,18 +109,18 @@ public static class OgreMeshBulge
     /// <summary>
     /// Whether <paramref name="bulge"/> can move anything: valid (<see cref="Problem"/>) with a nonzero push.
     /// </summary>
-    public static bool Moves(MeshBulge bulge) => Prepared(bulge) is not null;
+    public static bool Moves(MeshBulge bulge) => Prepare(bulge) is not null;
 
     /// <summary>
     /// Where <paramref name="p"/> goes under <paramref name="bulge"/>.
     /// </summary>
-    public static Vector3 Move(Vector3 p, MeshBulge bulge) => Prepared(bulge) is { } edit ? Displace(p, edit) : p;
+    public static Vector3 Move(Vector3 p, MeshBulge bulge) => Prepare(bulge) is { } edit ? edit.Displace(p) : p;
 
     /// <summary>
     /// The normal at <paramref name="p"/> after the move: <paramref name="n"/> by the inverse transpose of the move's derivative there.
     /// </summary>
     public static Vector3 MoveNormal(Vector3 p, Vector3 n, MeshBulge bulge) =>
-        Prepared(bulge) is { } edit ? NormalAt(p, n, edit) : n;
+        Prepare(bulge) is { } edit ? NormalAt(p, n, edit) : n;
 
     /// <summary>
     /// Why a bulge with these values can move nothing however it is pushed, null when it is valid: the radius, push, side, stretch and axes must
@@ -95,42 +138,16 @@ public static class OgreMeshBulge
     }
 
     /// <summary>
-    /// Where <paramref name="p"/> goes under a checked edit.
-    /// </summary>
-    static Vector3 Displace(Vector3 p, Edit edit)
-    {
-        var from = p - edit.Centre;
-        float r = from.Length();
-        float t = Reach(from, edit);
-        if (!(r > 0 && t < 1)) return p;
-
-        var d = from / r;
-        float facing = edit.Forward == Vector3.Zero ? 1 : Vector3.Dot(d, edit.Forward);
-        if (facing <= 0) return p;
-
-        float fall = 1 - t;
-        float shift = edit.Push * facing * fall * fall;
-        if (shift < 0) shift *= 2 * t;
-
-        return p + d * shift;
-    }
-
-    /// <summary>
-    /// The share of the reach <paramref name="from"/> (from the centre) is at: 1 on the ellipsoid's surface.
-    /// </summary>
-    static float Reach(Vector3 from, Edit edit) => (Vector3.Transform(from, edit.IntoAxes) * edit.InverseReach).Length();
-
-    /// <summary>
     /// The normal at <paramref name="p"/> under a checked edit, by central differences of the move.
     /// </summary>
-    static Vector3 NormalAt(Vector3 p, Vector3 n, Edit edit)
+    static Vector3 NormalAt(Vector3 p, Vector3 n, PreparedBulge edit)
     {
-        if (Reach(p - edit.Centre, edit) >= 1) return n;
+        if (edit.Reach(p - edit.Centre) >= 1) return n;
 
         float h = edit.Step;
-        var dx = (Displace(p + Vector3.UnitX * h, edit) - Displace(p - Vector3.UnitX * h, edit)) / (2 * h);
-        var dy = (Displace(p + Vector3.UnitY * h, edit) - Displace(p - Vector3.UnitY * h, edit)) / (2 * h);
-        var dz = (Displace(p + Vector3.UnitZ * h, edit) - Displace(p - Vector3.UnitZ * h, edit)) / (2 * h);
+        var dx = (edit.Displace(p + Vector3.UnitX * h) - edit.Displace(p - Vector3.UnitX * h)) / (2 * h);
+        var dy = (edit.Displace(p + Vector3.UnitY * h) - edit.Displace(p - Vector3.UnitY * h)) / (2 * h);
+        var dz = (edit.Displace(p + Vector3.UnitZ * h) - edit.Displace(p - Vector3.UnitZ * h)) / (2 * h);
 
         // Columns of the derivative are dx, dy, dz; a normal moves by its inverse transpose, the cofactor matrix up to scale.
         var moved = Vector3.Cross(dy, dz) * n.X + Vector3.Cross(dz, dx) * n.Y + Vector3.Cross(dx, dy) * n.Z;
@@ -138,10 +155,10 @@ public static class OgreMeshBulge
     }
 
     /// <summary>
-    /// <paramref name="b"/> checked once per mesh (<see cref="Problem"/>, a finite centre, a nonzero push): its side made unit (exactly zero stays
-    /// all round) and its push capped either way at <see cref="MaxPushShare"/> of its shortest reach. Null when it can move nothing.
+    /// <paramref name="b"/> checked once (<see cref="Problem"/>, a finite centre, a nonzero push): its side made unit (exactly zero stays all
+    /// round) and its push capped either way at <see cref="MaxPushShare"/> of its shortest reach. Null when it can move nothing.
     /// </summary>
-    static Edit? Prepared(MeshBulge b)
+    public static PreparedBulge? Prepare(MeshBulge b)
     {
         if (b.Push == 0 || !Finite(b.Centre) || Problem(b.Radius, b.Push, b.Forward, b.Stretch, b.Axes) is not null) return null;
 
@@ -150,7 +167,7 @@ public static class OgreMeshBulge
         float shortest = MathF.Min(reach.X, MathF.Min(reach.Y, reach.Z));
         float limit = MaxPushShare * shortest;
         var into = Quaternion.Inverse(Quaternion.Normalize(b.Axes));
-        return new Edit(b.Centre, forward, into, Vector3.One / reach, Math.Clamp(b.Push, -limit, limit), shortest * DerivativeStep);
+        return new PreparedBulge(b.Centre, forward, into, Vector3.One / reach, Math.Clamp(b.Push, -limit, limit), shortest * DerivativeStep);
     }
 
     /// <summary>
@@ -166,7 +183,7 @@ public static class OgreMeshBulge
     /// <summary>
     /// Moves one vertex block's float positions and normals.
     /// </summary>
-    static int Apply(OgreVertexData data, Edit edit)
+    static int Apply(OgreVertexData data, PreparedBulge edit)
     {
         if (data.Find(OgreVertexSemantic.Position) is not { Type: OgreVertexElementType.Float3 } position) return 0;
         if (!data.Buffers.TryGetValue(position.Source, out var positions)) return 0;
@@ -178,7 +195,7 @@ public static class OgreMeshBulge
         for (int v = 0; v < data.VertexCount; v++)
         {
             var p = Read(positions, position, v);
-            var q = Displace(p, edit);
+            var q = edit.Displace(p);
             if (q == p) continue;
 
             if (normal is not null)

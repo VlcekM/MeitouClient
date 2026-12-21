@@ -471,9 +471,25 @@ public sealed class CharacterAppearance
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
 
     /// <summary>
-    /// The combined radial edits code mods apply to this look (<see cref="WithBulges"/>); none for every look the game builds.
+    /// The combined radial edits code mods apply to this look (<see cref="LookExtras.Bulges"/> and <see cref="WithBulges"/>); empty when none.
     /// </summary>
     public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
+
+    /// <summary>
+    /// How many leading entries of <see cref="Bulges"/> came from <see cref="LookExtras.Bulges"/> (the rest came from live simulation layers).
+    /// </summary>
+    public int BaseBulgeCount { get; private set; }
+
+    /// <summary>
+    /// Marks which entries of <see cref="Bulges"/> came from a simulation layer with <c>HideableInEditor</c> set; null when none did (zero
+    /// allocation when unused).
+    /// </summary>
+    public IReadOnlyList<bool>? HideableBulges { get; private set; }
+
+    /// <summary>
+    /// Whether this look has at least one drawn simulation bulge layer marked hideable in the character editor preview.
+    /// </summary>
+    public bool HasHideableBulges => HideableBulges is { Count: > 0 };
 
     /// <summary>
     /// What the build could not resolve or chose to leave out, as readable lines.
@@ -727,7 +743,7 @@ public sealed class CharacterAppearance
 
     /// <summary>
     /// The code mods' extras for a person's look (docs/modding.md "Look extras"): their pose weights set over the body's (0 takes one off), their
-    /// tints and their body in place of the race's.
+    /// tints, their body in place of the race's and their radial bulges.
     /// </summary>
     static void AddExtras(CharacterAppearance result, AppearanceFile body, GameRecord race, bool female)
     {
@@ -741,6 +757,11 @@ public sealed class CharacterAppearance
         }
 
         result.Tints = extras.Tints;
+        if (extras.Bulges.Count > 0)
+        {
+            result.Bulges = extras.Bulges.AsReadOnly();
+            result.BaseBulgeCount = result.Bulges.Count;
+        }
 
         if (extras.Body is { } swapped) result.UseBody(swapped);
     }
@@ -1342,15 +1363,9 @@ public sealed class CharacterAppearance
     {
         if (item.GetPath("mesh") is not { Length: > 0 } mesh) return this;
 
-        var copy = CopyLook();
-        copy.HiddenLimbs = HiddenLimbs;
-        copy.HiddenParts = HiddenParts;
-        copy.HiddenHands = HiddenHands;
-        copy.Headless = Headless;
+        var copy = CopyFull();
         copy.Parts.Add(new CharacterPart { Record = item, Mesh = mesh, Field = "mesh", Mode = AttachMode.Bone, Slot = AttachSlot.Weapon,
                 Point = "hands" });
-        copy.Lights.AddRange(Lights);
-        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
         return copy;
     }
 
@@ -1362,15 +1377,82 @@ public sealed class CharacterAppearance
     {
         if (ReferenceEquals(bulges, Bulges) || bulges.SequenceEqual(Bulges)) return this;
 
-        var copy = CopyLook();
+        var copy = CopyFull();
         copy.Bulges = bulges;
-        copy.HiddenLimbs = HiddenLimbs;
-        copy.HiddenParts = HiddenParts;
-        copy.HiddenHands = HiddenHands;
-        copy.Headless = Headless;
-        copy.Lights.AddRange(Lights);
-        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        copy.BaseBulgeCount = bulges.Count;
+        copy.HideableBulges = null;
         return copy;
+    }
+
+    /// <summary>
+    /// Engine helper for stacking simulation layers onto a built look: combines <paramref name="bulges"/> where the first
+    /// <paramref name="baseBulgeCount"/> entries are base <see cref="LookExtras.Bulges"/> and <paramref name="hideableBulges"/> (null when none)
+    /// marks simulation entries hideable in the editor. Mods should register bulges via <c>AddLookExtras</c> or <c>AddLookBulges</c> instead.
+    /// </summary>
+    public CharacterAppearance WithSimulationBulges(IReadOnlyList<LookBulge> bulges, int baseBulgeCount,
+        IReadOnlyList<bool>? hideableBulges = null)
+    {
+        if (ReferenceEquals(bulges, Bulges) && baseBulgeCount == BaseBulgeCount && ReferenceEquals(hideableBulges, HideableBulges)) return this;
+
+        var copy = CopyFull();
+        copy.Bulges = bulges;
+        copy.BaseBulgeCount = baseBulgeCount;
+        copy.HideableBulges = hideableBulges;
+        return copy;
+    }
+
+    /// <summary>
+    /// Engine helper for character editor previews: appends the live simulation bulge layers from <paramref name="own"/> after this look's base
+    /// <see cref="LookExtras.Bulges"/> in exact load order, optionally omitting entries marked hideable when <paramref name="hideHideable"/> is true.
+    /// Mods should register bulges via <c>AddLookExtras</c> or <c>AddLookBulges</c> instead.
+    /// </summary>
+    public CharacterAppearance WithSimulationBulgesFrom(CharacterAppearance own, bool hideHideable = false)
+    {
+        int simStart = own.BaseBulgeCount;
+        if (own.Bulges.Count <= simStart) return this;
+
+        List<LookBulge>? list = null;
+        List<bool>? mask = null;
+        bool anyHideable = false;
+        var ownMask = own.HideableBulges;
+        for (int i = simStart; i < own.Bulges.Count; i++)
+        {
+            bool isHideable = ownMask is not null && i < ownMask.Count && ownMask[i];
+            if (hideHideable && isHideable) continue;
+
+            if (list is null)
+            {
+                list = new List<LookBulge>(Bulges.Count + own.Bulges.Count - simStart);
+                for (int b = 0; b < Bulges.Count; b++) list.Add(Bulges[b]);
+            }
+
+            if (isHideable && mask is null)
+            {
+                mask = new List<bool>(list.Capacity);
+                for (int m = 0; m < list.Count; m++) mask.Add(false);
+            }
+
+            list.Add(own.Bulges[i]);
+            mask?.Add(isHideable);
+            anyHideable |= isHideable;
+        }
+
+        if (list is null) return this;
+        return WithSimulationBulges(list.AsReadOnly(), Bulges.Count, anyHideable ? Array.AsReadOnly(mask!.ToArray()) : null);
+    }
+
+    /// <summary>
+    /// Engine helper for character editor previews: returns this look with hideable simulation bulges removed, or this look itself when it has none.
+    /// Mods control visibility with <c>ModLookBulges.HideableInEditor</c> rather than calling this directly.
+    /// </summary>
+    public CharacterAppearance WithoutHideableBulges()
+    {
+        if (HideableBulges is not { Count: > 0 } mask) return this;
+
+        var kept = new List<LookBulge>(Bulges.Count);
+        for (int i = 0; i < Bulges.Count; i++)
+            if (i >= mask.Count || !mask[i]) kept.Add(Bulges[i]);
+        return WithSimulationBulges(kept.AsReadOnly(), BaseBulgeCount, hideableBulges: null);
     }
 
     /// <summary>
@@ -1385,7 +1467,28 @@ public sealed class CharacterAppearance
         var options = new CharacterOptions { Loadout = Loadout, Shaved = Shaved, Faction = Faction?.StringId, HideHat = true };
         var bare = Build(db, installRoot, Character.StringId, options);
         bare.Shape = Shape;
+        if (Bulges.Count > 0)
+        {
+            bare.Bulges = Bulges;
+            bare.BaseBulgeCount = BaseBulgeCount;
+            bare.HideableBulges = HideableBulges;
+        }
         return bare;
+    }
+
+    /// <summary>
+    /// <see cref="CopyLook"/> plus the hidden masks, lights and attachment points kept by whole-character derived looks.
+    /// </summary>
+    CharacterAppearance CopyFull()
+    {
+        var copy = CopyLook();
+        copy.HiddenLimbs = HiddenLimbs;
+        copy.HiddenParts = HiddenParts;
+        copy.HiddenHands = HiddenHands;
+        copy.Headless = Headless;
+        copy.Lights.AddRange(Lights);
+        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        return copy;
     }
 
     /// <summary>
@@ -1419,6 +1522,8 @@ public sealed class CharacterAppearance
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
             Bulges = Bulges,
+            BaseBulgeCount = BaseBulgeCount,
+            HideableBulges = HideableBulges,
             HairColour = HairColour,
         };
         copy.Parts.AddRange(Parts);

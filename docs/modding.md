@@ -1144,7 +1144,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Look extras:** `AddLookExtras(context => extras)` (`ModLooks`, `src/Meitou.Data/Characters`) adds to how people are drawn. The source is
   asked each time a person's look is built (`CharacterAppearance.Build`: in the world, the editor's previews, a loaded save; not animals), with
   `LookExtrasContext`: the `Look` record (read only, so a value from the mod's editor rows is at hand), `Race`, `Female` and the `Head` drawn. It
-  answers null, or `LookExtras` with `PoseWeights` (shape keys by pose name, set over the look's own; 0 takes one off), `Tints` and `Body`.
+  answers null, or `LookExtras` with `PoseWeights` (shape keys by pose name, set over the look's own; 0 takes one off), `Tints`, `Body` and
+  `Bulges` (bind-space `LookBulge` lists drawn live in the world, portraits and character editor previews).
   A `LookBody(Mesh) { Texture, Normal, Mask, PartMap }` is drawn in place of the race's body (FCS paths found as a race's own; null: none; the
   race's strong and skinny normal maps are left out, being made for its mesh), so an editor row can offer body types within one race; the last
   mod that names one wins. A `LookTint` lays a colour over a disk of the skin: on `LookArea.Body` or `LookArea.Head` (the HEAD's
@@ -1152,11 +1153,13 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   brightness (its largest channel) and takes the `Colour`'s hue and
   saturation by `Strength`, fading over the outer `Softness` of the radius and above `MaxLightness`; `Side` (`Both`, `Left`, `Right`: the
   character's own, by the side of the mesh) limits it to one half, as both eyes share one patch of the head texture. Every mod's extras are merged
-  in registration order (pose weights set over one another), at most `ModLooks.MaxTints` (4) tints a look. The renderer reads them when it builds
-  the look, so they cost nothing per frame: the body's material gets a companion record in the material table with the tints
-  (`CharacterLookTints`), and the shaders get the tints' code only when a source is registered, so without one they are as before. A look is
-  built again whenever it changes (an editor change, equipment, a load), so a source answers from the look alone. It may run on any thread: quick,
-  no world state, the same answer for the same arguments; a throw, a pose weight that is not a number, a body without a mesh or a tint out of
+  in registration order (pose weights set over one another, `Bulges` concatenated in registration order with zero-push entries skipped), at most
+  `ModLooks.MaxTints` (4) tints a look. The renderer reads them when it builds the look (on load, equipment change or an editor step, throttled to
+  at most every 0.12 s while a slider is dragged), so they cost nothing per frame once settled: the body's material gets a companion record in the
+  material table with the tints (`CharacterLookTints`), the shaders get the tints' code only when a source is registered, and `Bulges` are baked
+  once on the GPU (`CharacterBulgeArena`) with editor slider glides reusing a scratch ring. A look is built again whenever it changes (an editor
+  change, equipment, a load), so a source answers from the look alone. It may run on any thread: quick, no world state, the same answer for the
+  same arguments; a throw, a pose weight that is not a number, a body without a mesh, an invalid bulge (`LookBulge.Problem()`) or a tint out of
   its ranges adds nothing to that look and is logged once. Engine API, not in the original.
 - <a id="look-bulges"></a>**Look bulges:** in `Initialize`, `context.AddLookBulges()` returns the mod's own layer (`ModLookBulges`,
   `src/Meitou.Simulation`; only from there); a mod may add several (muscle, weight). In a serial phase its systems call `layer.Set(cold, bulges)`
@@ -1168,6 +1171,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   - `layer.SetStrength(cold, s)` multiplies each push of the layer by `s` (default 1; 0 draws none; negative turns the pushes around), read back
     by `StrengthOf`; set the shapes once and grow them by strength. `layer.Steps = n` rounds strengths to 1/n, so a growing strength rebuilds
     the look only at each step.
+  - `layer.HideableInEditor = true` (default `false`; set in `Initialize` after `AddLookBulges`) marks a simulation layer as hideable in the
+    character editor preview. By default the editor preview keeps every live simulation layer on top of the draft's editable base shape
+    (`LookExtras.Bulges`) from opening onward and while sliders move, in creation and in-play edits alike. When at least one drawn layer on the
+    shown character has `HideableInEditor = true`, both editor interfaces (Faithful MyGUI and native Meitou UI) show one built-in `SHAPES`
+    toggle beside `CLOTHES`; turning it off hides only the hideable layers in the preview (leaving base `LookExtras.Bulges` and non-hideable
+    simulation layers intact in load order). Preview only: never saved with the character and never changes the world. When no layer on the shown
+    character sets it, the toggle stays hidden and the editor renders and costs the same as without it. Checked once per drawn snapshot publish
+    when a layer changes (`CharacterBulges.Draw`, zero extra allocation when unused) and via a null check per editor frame (`HasHideableBulges`).
   - Each bulge is centred `Offset` from `Bone`'s bind position and reaches `Radius`, scaled by `Stretch` per axis (default (1, 1, 1), a ball; a
     longer axis makes an ellipsoid). Its axes are the model's (+Y up, +Z forward), or with `AlongBone` the bone's own as it lies in the bind
     pose, so one ellipsoid follows an arm bone on any race's skeleton. `Direction` (default +Z) picks the side it moves: a vertex moves along
@@ -1179,12 +1190,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     order point by point, and clip far less than moving them apart would. It is not a guarantee between meshes: a triangle is flat between
     its vertices, so a dense body can still poke through a coarse garment whose vertices lie outside the reach. Parts on a bone (weapons,
     hats on the head bone) keep their shape. Normals follow the surface.
-  - The snapshot publishes the combined `CharacterAppearance.Bulges`; a changed layer or look is built again on a worker, keyed by the bulges
-    (one that pushes nothing makes no mesh), so change them in steps, not every tick. Once a mod's tick system faults in a world, its layers
-    are no longer drawn there. `cold.LookBulgeLayers` lists each layer on a character (mod, bulges, strength, drawn) for diagnostics. Display
-    only: not hashed or saved; set them again after a load. Engine API, not in the original.
-  - **Verified** by `OgreMeshBulgeTests` (order kept out and in, all round, stretched and along a bone, normals, falloff, layers in load order
-    with strengths and steps, faulted mods, the mesh cache key).
+  - The snapshot publishes the combined `CharacterAppearance.Bulges`, prepending the base look's `LookExtras.Bulges` ahead of every simulation
+    layer in load order (`CharacterBulges.Draw`), and `CharacterAppearance.WithoutHat` keeps them so Hide Hats never drops body shapes. In the
+    character editor (creation and Plastic Surgeon alike), the preview keeps live simulation layers on top of the draft's editable
+    `LookExtras.Bulges` by default, with the optional built-in `SHAPES` toggle hiding only `HideableInEditor` layers in the preview. Frequency:
+    `AddLookExtras` runs only when a look builds (load, equipment change, or editor step), while `AddLookBulges` layers are read on snapshot
+    publish when a layer changes; the GPU bakes deltas once per unique bulge set (`CharacterBulgeArena`, bounded and LRU-evicted, zero allocation
+    when unused) instead of rebuilding meshes on the processor, though changing simulation layers in steps rather than every tick still avoids
+    unnecessary cache churn. Once a mod's tick system faults in a world, its simulation layers are no longer drawn there (base
+    `LookExtras.Bulges` remain). `cold.LookBulgeLayers` lists each simulation layer on a character (mod, bulges, strength, drawn) for
+    diagnostics. Display only: not hashed or saved; set simulation layers again after a load (editor slider keys live on the look record). Engine
+    API, not in the original.
+  - **Verified** by `OgreMeshBulgeTests` and `CharacterBulgeGpuTests` (order kept out and in, all round, stretched and along a bone, normals,
+    falloff, `LookExtras.Bulges` merge and validation, prepending ahead of simulation layers, `HideableInEditor` preview filtering, `WithoutHat`
+    preservation, faulted mods, GPU position/normal parity against `OgreMeshBulge` on real Kenshi meshes including folded face morphs, Metal MSL
+    translation, bounded arena eviction and zero-growth editor scratch ring).
 - **Medical meters:** `AddMedicalMeter(label)` returns a `ModMeter` (`ModMeters`, `src/Meitou.Simulation/Bodies`): a bar on the medical panel after
   Hunger, in registration order. The mod's system sets a character's `MeterReading(Green, Value) { Yellow, Red, Arrows, Tooltip }` in the tick with
   `meter.Set(cold, reading)` (the character's own partition in a parallel phase) and hides it with `Clear`; layers are width fractions clamped to

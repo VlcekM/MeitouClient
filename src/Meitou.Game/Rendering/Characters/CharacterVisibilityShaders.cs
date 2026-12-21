@@ -15,10 +15,10 @@ static partial class CharacterVisibilityShaders
     #region Layout
 
     /// <summary>
-    /// The resolve's storage buffers after the colour pass's four (palettes, materials, morphs, last frame's palettes): the instance rows
-    /// (<see cref="CharInstance"/>, 9 uvec4 a row) and each row's mesh (uvec4: the vertices' and the level's first index's device addresses).
+    /// The resolve's storage buffers after the colour pass's five (palettes, materials, morphs, last frame's palettes, bulge deltas): the instance
+    /// rows (<see cref="CharInstance"/>, 9 uvec4 a row) and each row's mesh (uvec4: the vertices' and the level's first index's device addresses).
     /// </summary>
-    public const uint RowsBinding = 10, MeshesBinding = 11;
+    public const uint RowsBinding = 11, MeshesBinding = 12;
 
     /// <summary>
     /// The id target's second word: the primitive below bit <see cref="RateShift"/>, the shading rate (<c>gl_ShadingRateEXT</c>) from it, front
@@ -140,7 +140,7 @@ static partial class CharacterVisibilityShaders
     /// </summary>
     static string VertexCode(List<Varying> varyings)
     {
-        string body = CharacterShaders.VertexBody(false, false);
+        string body = CharacterShaders.VertexBody(false, false, "vbVertexIndex");
         foreach (Match m in OutRegex().Matches(body))
             varyings.Add(new Varying(m.Groups[1].Success, m.Groups[2].Value, m.Groups[3].Value));
         if (varyings.Count == 0) throw new InvalidOperationException("CharacterVisibilityShaders: the vertex program has no outputs");
@@ -148,7 +148,7 @@ static partial class CharacterVisibilityShaders
         body = OutRegex().Replace(body, "");
         body = LocationRegex().Replace(body, "");
         body = Require(body, "void main()", "void vbVertex()");
-        return "vec4 vbPosition;\n" + body.Replace("gl_Position", "vbPosition", StringComparison.Ordinal) + "\n";
+        return "vec4 vbPosition;\nuint vbVertexIndex = 0u;\n" + body.Replace("gl_Position", "vbPosition", StringComparison.Ordinal) + "\n";
     }
 
     /// <summary>
@@ -350,6 +350,7 @@ static partial class CharacterVisibilityShaders
         {
             uvec4 mesh = visibleMeshes.meshes[row];
             uint index = VisWord(vbOffset(mesh.zw, (prim * 3u + corner) * 4u)).v;
+            vbVertexIndex = index;
             uvec2 at = vbOffset(mesh.xy, index * {{GpuVertex.CharacterSize}}u);
             aPosition = VisFloat3(at).v;
             uvec2 normal = VisWords(vbOffset(at, 12u)).v;

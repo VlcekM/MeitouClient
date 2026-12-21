@@ -264,7 +264,11 @@ sealed partial class PlayerInterface
             if (id == "load") layout = FrontendScreens.WithSaveFilter(layout);
             if (id == "title") layout = Multiplayer.MultiplayerLayouts.WithTitleButton(layout);
             if (id == "menu") layout = Multiplayer.MultiplayerLayouts.WithMenuButton(layout);
-            if (id == "editor") (CharacterEditor.EditorLayout, CharacterEditor.EditorRowsShape) = (layout, "");
+            if (id == "editor")
+            {
+                layout = Editor.CharacterEditorPanel.WithShapesButton(layout);
+                (CharacterEditor.EditorLayout, CharacterEditor.EditorRowsShape) = (layout, "");
+            }
             if (id == "inventory") TradeWindows.CharacterInventoryLayout = layout;
             if (id == "bag") InventoryWindows.BagLayout = layout;
             if (id == "leveleditor") layout = LevelEditorPanel.LevelEditorBar(layout);

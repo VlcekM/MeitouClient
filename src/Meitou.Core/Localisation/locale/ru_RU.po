@@ -11707,3 +11707,6 @@ msgstr "Новые подписки и добавленные моды появ�
 
 msgid "New mods left disabled (tick to load them): {1}."
 msgstr "Новые моды оставлены отключёнными (отметьте, чтобы загрузить): {1}."
+
+msgid "Shapes"
+msgstr "Формы"

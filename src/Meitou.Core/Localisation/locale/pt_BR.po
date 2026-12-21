@@ -12119,3 +12119,6 @@ msgstr "Mods recém-assinados ou adicionados começam desativados e só carregam
 
 msgid "New mods left disabled (tick to load them): {1}."
 msgstr "Mods novos deixados desativados (marque-os para carregar): {1}."
+
+msgid "Shapes"
+msgstr "Formas"

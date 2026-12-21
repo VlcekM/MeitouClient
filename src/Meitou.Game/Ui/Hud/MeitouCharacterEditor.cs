@@ -236,9 +236,11 @@ internal sealed class MeitouCharacterEditor
         y += nameCardH + 8f * s;
 
         // Reserve bottom space for Tools + Confirm.
+        bool showShapesToggle = panel.CurrentHasHideableShapes;
         float confirmH = 38f * s;
         float toolsH = 28f * s;
-        float bottomReserved = confirmH + 8f * s + toolsH + 10f * s + pad;
+        float gap = 6f * s;
+        float bottomReserved = confirmH + 8f * s + toolsH + (showShapesToggle && !isAnimal ? toolsH + gap : 0f) + 10f * s + pad;
         float bottomY = winR.Y + winR.Height - bottomReserved;
 
         if (!isAnimal && draft is not null && panel.EditorData is { } data)
@@ -256,27 +258,66 @@ internal sealed class MeitouCharacterEditor
             if (!RacePickerOpen) DrawRaceInfoCards(canvas, player, panel, session, draft.Race, infoR, s);
         }
 
-        // Bottom Tools row (Clothes, Import, Export) + Confirm.
+        // Bottom Tools row (Clothes, optional Shapes beside it, Import, Export) + Confirm.
         float toolsY = winR.Y + winR.Height - pad - confirmH - 8f * s - toolsH;
-        float gap = 6f * s;
+        string clothesCaption = CharacterEditorPanel.EditorCaption("ClothesButton");
+        string shapesCaption = CharacterEditorPanel.ShapesCaption();
+        string importCaption = CharacterEditorPanel.EditorCaption("ImportButton");
+        string exportCaption = CharacterEditorPanel.EditorCaption("ExportButton");
         if (isAnimal)
         {
-            var clothesR = new UiRect(x, toolsY, innerW, toolsH);
-            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), clothesR, CharacterEditorPanel.EditorCaption("ClothesButton"), selected: session.Clothes, fontSize: 12f))
-                session.Clothes = !session.Clothes;
+            if (showShapesToggle)
+            {
+                float bw = (innerW - gap) * 0.5f;
+                if (canvas.ForgedButton(KitMotion.Id(0x7E10u), new UiRect(x, toolsY, bw, toolsH), clothesCaption,
+                    selected: session.Clothes, fontSize: 12f))
+                    session.Clothes = !session.Clothes;
+                if (canvas.ForgedButton(KitMotion.Id(0x7E14u), new UiRect(x + bw + gap, toolsY, bw, toolsH), shapesCaption,
+                    selected: session.ShowModShapes, fontSize: 12f))
+                    session.ShowModShapes = !session.ShowModShapes;
+            }
+            else
+            {
+                var clothesR = new UiRect(x, toolsY, innerW, toolsH);
+                if (canvas.ForgedButton(KitMotion.Id(0x7E10u), clothesR, clothesCaption, selected: session.Clothes, fontSize: 12f))
+                    session.Clothes = !session.Clothes;
+            }
         }
-        else
+        else if (showShapesToggle)
         {
-            float bw = (innerW - gap * 2f) / 3f;
-            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), new UiRect(x, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ClothesButton"), selected: session.Clothes, fontSize: 12f))
+            float bw = (innerW - gap) * 0.5f;
+            float togglesY = toolsY - toolsH - gap;
+            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), new UiRect(x, togglesY, bw, toolsH), clothesCaption,
+                selected: session.Clothes, fontSize: 12f))
                 session.Clothes = !session.Clothes;
-            if (canvas.ForgedButton(KitMotion.Id(0x7E11u), new UiRect(x + bw + gap, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ImportButton"), fontSize: 12f)
+            if (canvas.ForgedButton(KitMotion.Id(0x7E14u), new UiRect(x + bw + gap, togglesY, bw, toolsH), shapesCaption,
+                selected: session.ShowModShapes, fontSize: 12f))
+                session.ShowModShapes = !session.ShowModShapes;
+            if (canvas.ForgedButton(KitMotion.Id(0x7E11u), new UiRect(x, toolsY, bw, toolsH), importCaption, fontSize: 12f)
                 && panel.EditorData is { } ed)
             {
                 panel.Files.ShowExportFolder(ed.InstallRoot);
                 player.FaithfulScreens.Open("file");
             }
-            if (canvas.ForgedButton(KitMotion.Id(0x7E12u), new UiRect(x + (bw + gap) * 2f, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ExportButton"), fontSize: 12f)
+            if (canvas.ForgedButton(KitMotion.Id(0x7E12u), new UiRect(x + bw + gap, toolsY, bw, toolsH), exportCaption, fontSize: 12f)
+                && draft is not null && panel.EditorData is { } ed2)
+            {
+                panel.Files.ExportLook(draft, ed2.InstallRoot);
+            }
+        }
+        else
+        {
+            float bw = (innerW - gap * 2f) / 3f;
+            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), new UiRect(x, toolsY, bw, toolsH), clothesCaption,
+                selected: session.Clothes, fontSize: 12f))
+                session.Clothes = !session.Clothes;
+            if (canvas.ForgedButton(KitMotion.Id(0x7E11u), new UiRect(x + bw + gap, toolsY, bw, toolsH), importCaption, fontSize: 12f)
+                && panel.EditorData is { } ed)
+            {
+                panel.Files.ShowExportFolder(ed.InstallRoot);
+                player.FaithfulScreens.Open("file");
+            }
+            if (canvas.ForgedButton(KitMotion.Id(0x7E12u), new UiRect(x + (bw + gap) * 2f, toolsY, bw, toolsH), exportCaption, fontSize: 12f)
                 && draft is not null && panel.EditorData is { } ed2)
             {
                 panel.Files.ExportLook(draft, ed2.InstallRoot);

@@ -30,14 +30,14 @@ internal sealed class CharacterBulges
     readonly SortedList<int, Entry> _layers = [];
 
     /// <summary>
-    /// The most recent drawn look, the base appearance and the fault count it was made with. Cleared when a layer changes.
+    /// The most recent drawn look, the base appearance, fault count and hideable revision it was made with. Cleared when a layer changes.
     /// </summary>
-    (CharacterAppearance From, int Faults, CharacterAppearance Drawn)? _cached;
+    (CharacterAppearance From, int Faults, int HideableVersion, CharacterAppearance Drawn)? _cached;
 
     /// <summary>
     /// Separate cache slot for <see cref="CharacterCold.OwnAppearance"/> so publishing both looks in one tick does not thrash <see cref="_cached"/>.
     /// </summary>
-    (CharacterAppearance From, int Faults, CharacterAppearance Drawn)? _cachedOwn;
+    (CharacterAppearance From, int Faults, int HideableVersion, CharacterAppearance Drawn)? _cachedOwn;
 
     /// <summary>
     /// One layer's bulges, without the others'.
@@ -105,40 +105,64 @@ internal sealed class CharacterBulges
     }
 
     /// <summary>
-    /// <paramref name="look"/> with every drawn layer's bulges, each push times its layer's strength, the layers in order and each layer's own in
-    /// its order. A layer of a mod that has faulted (<paramref name="faults"/>, the world's; null: none) and a bulge that pushes nothing are left
-    /// out, and with none left the look itself is drawn. Made again only when the look, a layer or the fault count changed.
+    /// <paramref name="look"/> with its own bulges (<see cref="LookExtras.Bulges"/>) followed by every drawn simulation layer's bulges, each push
+    /// times its layer's strength, the layers in order and each layer's own in its order. A layer of a mod that has faulted
+    /// (<paramref name="faults"/>, the world's; null: none) and a bulge that pushes nothing are left out, and with no layer bulges left the look
+    /// itself is drawn. Made again only when the look, a layer or the fault count changed.
     /// </summary>
     public CharacterAppearance Draw(CharacterAppearance look, ModSystemFaults? faults, bool own = false)
     {
         int count = faults?.Count ?? 0;
+        int hideableVersion = ModLookBulges.HideableVersion;
         ref var slot = ref (own ? ref _cachedOwn : ref _cached);
-        if (slot is { } made && ReferenceEquals(made.From, look) && made.Faults == count) return made.Drawn;
+        if (slot is { } made && ReferenceEquals(made.From, look) && made.Faults == count && made.HideableVersion == hideableVersion)
+            return made.Drawn;
 
-        var bulges = Combined(faults);
-        var drawn = bulges.Count == 0 ? look : look.WithBulges(bulges);
-        slot = (look, count, drawn);
+        var bulges = Combined(look.Bulges, faults, out var hideable);
+        var drawn = bulges is null ? look : look.WithSimulationBulges(bulges, look.Bulges.Count, hideable);
+        slot = (look, count, hideableVersion, drawn);
         return drawn;
     }
 
     /// <summary>
-    /// The drawn layers' bulges in order, each push scaled by its layer's strength; those left pushing nothing are dropped.
+    /// <paramref name="baseBulges"/> followed by the drawn simulation layers' bulges in order, each push scaled by its layer's strength; those left
+    /// pushing nothing are dropped. Null when no simulation layer contributes a bulge (so <paramref name="baseBulges"/> stays on the look as is).
+    /// Sets <paramref name="hideable"/> only when at least one contributed bulge comes from a layer with
+    /// <see cref="ModLookBulges.HideableInEditor"/> set.
     /// </summary>
-    IReadOnlyList<LookBulge> Combined(ModSystemFaults? faults)
+    IReadOnlyList<LookBulge>? Combined(IReadOnlyList<LookBulge> baseBulges, ModSystemFaults? faults, out IReadOnlyList<bool>? hideable)
     {
-        var list = new List<LookBulge>();
+        List<LookBulge>? list = null;
+        List<bool>? hideableFlags = null;
         foreach (var (layer, entry) in _layers)
         {
             if (entry.Strength == 0 || Dropped(ModLookBulges.ModAt(layer), faults)) continue;
 
+            bool layerHideable = ModLookBulges.IsHideableAt(layer);
             foreach (var bulge in entry.Bulges)
             {
                 float push = bulge.Push * entry.Strength;
-                if (push != 0) list.Add(entry.Strength == 1 ? bulge : bulge with { Push = push });
+                if (push == 0) continue;
+
+                if (list is null)
+                {
+                    list = new List<LookBulge>(baseBulges.Count + entry.Bulges.Count);
+                    for (int i = 0; i < baseBulges.Count; i++) list.Add(baseBulges[i]);
+                }
+
+                if (layerHideable && hideableFlags is null)
+                {
+                    hideableFlags = new List<bool>(list.Capacity);
+                    for (int m = 0; m < list.Count; m++) hideableFlags.Add(false);
+                }
+
+                list.Add(entry.Strength == 1 ? bulge : bulge with { Push = push });
+                hideableFlags?.Add(layerHideable);
             }
         }
 
-        return list.AsReadOnly();
+        hideable = hideableFlags is null ? null : Array.AsReadOnly(hideableFlags.ToArray());
+        return list?.AsReadOnly();
     }
 
     /// <summary>

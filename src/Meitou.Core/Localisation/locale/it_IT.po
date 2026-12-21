@@ -11703,3 +11703,6 @@ msgstr "Le mod appena iscritte o aggiunte partono disattivate e si caricano solo
 
 msgid "New mods left disabled (tick to load them): {1}."
 msgstr "Nuove mod lasciate disattivate (spuntale per caricarle): {1}."
+
+msgid "Shapes"
+msgstr "Forme"

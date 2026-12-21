@@ -60,6 +60,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// </summary>
         public bool Clothes = true;
         /// <summary>
+        /// Whether simulation bulge layers marked <see cref="ModLookBulges.HideableInEditor"/> are shown in the editor preview.
+        /// </summary>
+        public bool ShowModShapes = true;
+        /// <summary>
         /// The drafts made so far, by character.
         /// </summary>
         public Dictionary<CharacterId, CharacterDraft> Drafts { get; } = [];
@@ -506,6 +510,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             case "ClothesButton":
                 s.Clothes = !s.Clothes;
                 return;
+            case "ShapesButton":
+                s.ShowModShapes = !s.ShowModShapes;
+                return;
             case "CharLeftArrow" or "CharRightArrow":
                 ChangeEditorCharacter(s, e.Widget);
                 return;
@@ -564,6 +571,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 return;
             case "ClothesButton":
                 s.Clothes = !s.Clothes;
+                return;
+            case "ShapesButton":
+                s.ShowModShapes = !s.ShowModShapes;
                 return;
             case "CharLeftArrow" or "CharRightArrow":
                 ChangeEditorCharacter(s, e.Widget);
@@ -764,6 +774,73 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// Returns the localised upper-case caption for the preview shapes toggle button.
+    /// </summary>
+    internal static string ShapesCaption() => Loc.Tr("Shapes").ToUpperInvariant();
+
+    /// <summary>
+    /// Whether the currently shown character has at least one drawn simulation bulge layer marked <see cref="ModLookBulges.HideableInEditor"/>.
+    /// </summary>
+    internal bool CurrentHasHideableShapes
+    {
+        get
+        {
+            if (Editor is not { } s) return false;
+            var chars = player.Session.CurrentSnapshot.Characters;
+            var current = s.Current;
+            for (int i = 0; i < chars.Count; i++)
+                if (chars[i].Id == current) return chars[i].DrawnLook()?.HasHideableBulges == true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Adds the hidden-by-default <c>ShapesButton</c> toggle beside <c>ClothesButton</c> inside <c>NamePanel</c> of the original MyGUI editor
+    /// layout, so both interfaces offer the same preview-only hide switch whenever a mod marks a shown layer hideable.
+    /// </summary>
+    internal static MyGuiLayout WithShapesButton(MyGuiLayout layout)
+    {
+        static MyGuiWidget Add(MyGuiWidget w)
+        {
+            if (w.Name == "NamePanel" && w.Children.FirstOrDefault(c => c.Name == "ClothesButton") is { } clothes
+                && !w.Children.Any(c => c.Name == "ShapesButton"))
+            {
+                var shapes = new MyGuiWidget("Button", "ShapesButton", "Kenshi_TickButton1", "", "",
+                    new(0.51f, clothes.Position.Y, 0.44f, clothes.Position.Height), true,
+                    new Dictionary<string, string> { ["Caption"] = "SHAPES", ["StateSelected"] = "true", ["TextAlign"] = "Center" },
+                    new Dictionary<string, string>(), []);
+                return w with { Children = [.. w.Children, shapes] };
+            }
+            return w with { Children = [.. w.Children.Select(Add)] };
+        }
+        return layout with { Roots = [.. layout.Roots.Select(Add)] };
+    }
+
+    /// <summary>
+    /// Binds <c>ClothesButton</c> and the optional <c>ShapesButton</c> beside it: when the shown character has no hideable simulation shape layers,
+    /// <c>ShapesButton</c> stays hidden and <c>ClothesButton</c> keeps its original centred layout slot.
+    /// </summary>
+    void BindPreviewToggles(UiBindings b, EditorSession s)
+    {
+        string clothes = s.Clothes ? "true" : "false";
+        b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = clothes, ["StateSelected"] = clothes };
+
+        if (!CurrentHasHideableShapes)
+        {
+            b.Hidden.Add("ShapesButton");
+            return;
+        }
+
+        b.Disabled.Remove("ShapesButton");
+        b.Actions["ShapesButton"] = "ShapesButton";
+        b.Text["ShapesButton"] = ShapesCaption();
+        string shapes = s.ShowModShapes ? "true" : "false";
+        b.Properties["ShapesButton"] = new Dictionary<string, string> { ["Checked"] = shapes, ["StateSelected"] = shapes };
+        if (player.FaithfulScreens.Layout("editor").Find("ClothesButton") is { } clothesWidget)
+            b.RelativePositions[clothesWidget] = new(0.05f, clothesWidget.Position.Y, 0.44f, clothesWidget.Position.Height);
+    }
+
+    /// <summary>
     /// Fills the editor window's bindings for the current character and tab (an animal's own for one).
     /// </summary>
     internal void BindEditor(UiBindings b)
@@ -819,8 +896,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         foreach (var (name, key) in EditorCaptions) b.Text[name] = Loc.Tr(key).ToUpperInvariant();
         string tabButton = s.Tab switch { EditorTab.Face => "FaceTabButton", EditorTab.Hair => "HairTabButton", _ => "BodyTabButton" };
         b.Properties[tabButton] = new Dictionary<string, string> { ["Checked"] = "true" };
-        b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = s.Clothes ? "true" : "false",
-            ["StateSelected"] = s.Clothes ? "true" : "false" };
+        BindPreviewToggles(b, s);
         b.Text["RaceText"] = RaceCaption(groups, g, data.Db, draft.Race);
         b.Text["SubRaceText"] = draft.Race.ShownName();
         // "-" without a choice of gender (FUN_1405ee0c0: the race's gender list has fewer than two entries).
@@ -859,8 +935,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         else b.Disabled.Add("CharIndexText");
         foreach (var (name, key) in EditorCaptions) b.Text[name] = Loc.Tr(key).ToUpperInvariant();
 
-        string clothes = s.Clothes ? "true" : "false";
-        b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = clothes, ["StateSelected"] = clothes };
+        BindPreviewToggles(b, s);
         b.Text["RaceText"] = look.Race.ShownName();
         b.Text["SubRaceText"] = look.Race.ShownName();
         b.Text["GenderText"] = "-";

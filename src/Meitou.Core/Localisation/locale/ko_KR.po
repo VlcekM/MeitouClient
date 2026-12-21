@@ -11699,3 +11699,6 @@ msgstr "새로 구독하거나 추가한 모드는 비활성화된 상태로 시
 
 msgid "New mods left disabled (tick to load them): {1}."
 msgstr "새 모드를 비활성화 상태로 두었습니다(불러오려면 체크하세요): {1}."
+
+msgid "Shapes"
+msgstr "체형"
