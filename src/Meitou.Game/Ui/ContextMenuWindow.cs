@@ -184,19 +184,23 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
     /// <summary>
     /// The Unlock Shackles row with its chance column (verb 201, <c>FUN_1407f65e0</c>, docs/game/ui-input.md "Context menu verbs"): the pick chance
-    /// of the worn shackles' lock for the selected character nearest the wearer, in per cent, as Pick Lock's without the building minimum.
+    /// of the worn shackles' lock for the selected character nearest the wearer, in per cent (0 at or below the minimum pick chance when
+    /// <see cref="PlayerInterface.FixLockpickLabel"/> is on, else bare as in the original).
     /// </summary>
     string UnlockShacklesCaption(CharacterSnapshot wearer, int level) =>
-        LockChance(wearer.Position, level) is { } chance ? WithChance("Unlock Shackles", chance * 100) : "Unlock Shackles";
+        ShownLockChance(wearer.Position, level, building: false) is { } chance ? WithChance("Unlock Shackles", chance * 100) : "Unlock Shackles";
 
     /// <summary>
-    /// The pick chance (0..1) the Pick Lock row shows: <see cref="LockChance"/>, 0 for a <paramref name="building"/>'s lock below the minimum pick
-    /// chance; null with nobody selected.
+    /// The pick chance (0..1) the Pick Lock row shows: <see cref="LockChance"/>, 0 at or below the minimum pick chance
+    /// (<see cref="Meitou.Simulation.Locks.Lockpicking.Allowed"/> uses strict <c>&gt;</c>) for a <paramref name="building"/>'s lock, and for
+    /// occupied cages and shackles too when <see cref="PlayerInterface.FixLockpickLabel"/> is on; null with nobody selected.
     /// </summary>
     internal float? ShownLockChance(Vector3 at, int level, bool building)
     {
         if (LockChance(at, level) is not { } chance) return null;
-        if (building && chance < (player.SquadWindows.SquadLimits?.Invoke()?.Constants.MinimumLockpickChance ?? 0.05f)) return 0;
+        if ((building || player.FixLockpickLabel)
+            && chance <= (player.SquadWindows.SquadLimits?.Invoke()?.Constants.MinimumLockpickChance ?? 0.05f))
+            return 0;
 
         return chance;
     }

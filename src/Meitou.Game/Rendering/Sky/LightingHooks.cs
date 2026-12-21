@@ -235,6 +235,7 @@ static class LightingHooks
             vec3 mhLight = meitouHookLight(mhDirect, mhSun, mhAmbient, n, v);
             vec3 mhBefore = mhAlbedo * mhLight + mhRest;
             vec3 mhAfter = meitouHookLit(mhBefore, mhAlbedo, n, v, world);
+            #ifndef LIGHTING_NO_PROBES
             if (tracedShare > 0.0)
             {
                 vec3 mhTraced = ATMO_PI * diffuseNl * tracedSun * fresnelDiffuse;
@@ -242,6 +243,7 @@ static class LightingHooks
                 vec3 mhWith = mhAlbedo * meitouHookLight(mhDirect + mhTraced, mhSunWith, mhAmbient, n, v) + mhRest + tracedSunOut - albedo * mhTraced;
                 tracedSunOut = meitouHookLit(mhWith, mhAlbedo, n, v, world) - mhAfter;
             }
+            #endif
             vec3 mhGain = meitouHookRatio(mhAfter, mhBefore);
             vec3 mhEffective = mhAlbedo * meitouHookRatio(mhLight, mhDirect) * mhGain;
             if ((giAlbedoOut.z & 65535u) != 0u || (giAlbedoOut.w & 255u) != 0u)
