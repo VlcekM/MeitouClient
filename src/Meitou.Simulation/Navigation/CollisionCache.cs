@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Meitou.Content;
+using Meitou.Data.Ogre;
 using Meitou.Data.Physics;
 
 namespace Meitou.Simulation.Navigation;
@@ -52,6 +54,28 @@ internal sealed class PreparedCollision(PreparedShape[] shapes, Meitou.Data.Worl
 /// </summary>
 internal sealed class CollisionCache(GameInstall install)
 {
+    /// <summary>
+    /// Shared cache per <see cref="OgreScriptResources"/> index (<see cref="GameResources.For"/> creates a new index whenever <c>mods.cfg</c> or the
+    /// active load order changes), so navmesh building, ragdoll geometry and building footprints share one collision cache without serving stale mod
+    /// assets across load-order changes.
+    /// </summary>
+    static readonly ConditionalWeakTable<OgreScriptResources, CollisionCache> ByResources = [];
+
+    /// <summary>
+    /// Fallback shared cache per <see cref="GameInstall"/> for test installs without <c>resources.cfg</c>.
+    /// </summary>
+    static readonly ConditionalWeakTable<GameInstall, CollisionCache> ByInstall = [];
+
+    /// <summary>
+    /// Shared thread-safe collision cache for <paramref name="install"/> and its current resource load order.
+    /// </summary>
+    public static CollisionCache For(GameInstall install)
+    {
+        if (File.Exists(Path.Combine(install.Root, "resources.cfg")))
+            return ByResources.GetValue(GameResources.For(install), _ => new CollisionCache(install));
+
+        return ByInstall.GetValue(install, static i => new CollisionCache(i));
+    }
     /// <summary>
     /// The prepared files by record path (case-insensitive); null for a path with no readable file.
     /// </summary>

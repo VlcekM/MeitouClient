@@ -176,7 +176,7 @@ public sealed partial class NavmeshWalkability
                 {
                     for (int cx = x0; cx <= x1; cx++)
                     {
-                        foreach (int p in ix.Cells[cz * ix.Columns + cx])
+                        foreach (int p in ix.CellAt(cz * ix.Columns + cx))
                         {
                             if (!m.Kept[p] || ClosedDoor(m, p, doors)) continue;
                             if (seen is not null)

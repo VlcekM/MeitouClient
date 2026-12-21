@@ -175,7 +175,7 @@ internal sealed class NavMeshService : IDisposable
         Settings = settings ?? new NavBuildSettings();
         Cache = cache ?? new NavMeshCache();
         _solver = new ZoneKeptSolver(Settings);
-        _collisions = new CollisionCache(install);
+        _collisions = CollisionCache.For(install);
         _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.Normal };
         _worker.Start();
     }
