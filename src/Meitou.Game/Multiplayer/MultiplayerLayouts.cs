@@ -176,6 +176,7 @@ static class MultiplayerLayouts
         Edit(MultiplayerDialog.ServerNameBox, 0.79, 0.48, 0.18, 0.052, Online.ServerText.MaxNameLength),
         Label("lbAdminPassword", 0.50, 0.548, 0.18, 0.05), Edit(MultiplayerDialog.AdminPasswordBox, 0.69, 0.546, 0.28, 0.052, 128, "Password", "true"),
         Label("lbName", 0.03, 0.795, 0.12, 0.05), Edit(MultiplayerDialog.NameBox, 0.16, 0.793, 0.32, 0.052, 64),
+        Button(MultiplayerDialog.AdvancedOptionsButton, 0.50, 0.793, 0.24, 0.055),
         Label("StatusText", 0.03, 0.855, 0.94, 0.05),
         Button(ServerBrowserPage.JoinIpButton, 0.34, 0.915, 0.18, 0.06),
         Button("ActionButton", 0.54, 0.915, 0.21, 0.06), Button("CancelButton", 0.77, 0.915, 0.20, 0.06))));

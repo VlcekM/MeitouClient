@@ -1812,8 +1812,10 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   new run can open it on Windows, reopening it if starting fails).
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). Every join connects in this process.
-- **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
-  for TCP or `--transport steam` for Steam, `--load <save>` or `--new-game`, `--public` and `--server-name` from the Host page, the Server rules page's flags, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
+- **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`,
+  `--transport tcp` for TCP or `--transport steam` for Steam, `--load <save>` or `--new-game` with any non-default `--world-setting <key>=<value>`
+  entries from the shared advanced options panel, `--public` and `--server-name` from the Host page, the Server rules page's flags, and this run's
+  `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
   `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
   executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a server that exits first fails with its exit code), then
   hands the server over (`HandOver`): this game joins `127.0.0.1:<port>` (`tcp://` for TCP and Steam) with the name and the same token, and the server is this game's ("Same

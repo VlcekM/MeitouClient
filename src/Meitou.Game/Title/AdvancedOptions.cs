@@ -93,6 +93,30 @@ sealed class AdvancedOptions(PlayerInterface player)
         b.Positions["advanced-TooltipPanel"] = new(x + 12 * scale, y + mainHeight + extra - 74 * scale, width - 24 * scale, 62 * scale);
     }
 
+    /// <summary>
+    /// Places the shared advanced options panel inside the Faithful Multiplayer dialog's Host body area while open; hides it otherwise.
+    /// </summary>
+    internal void BindMultiplayerAdvancedPanel(UiBindings b)
+    {
+        if (!AdvancedOpen)
+        {
+            b.Hidden.Add("advanced-Root");
+            return;
+        }
+
+        var root = player.FaithfulScreens.Layout(Multiplayer.MultiplayerLayouts.DialogScreen).Roots[0];
+        var dialog = root.Position.RelativeTo(new(0, 0, player.Width, player.Height), root.RealPosition);
+        float scale = player.UiScale;
+        float x = dialog.X + dialog.Width * 0.03f;
+        float y = dialog.Y + dialog.Height * 0.15f;
+        float width = dialog.Width * 0.94f;
+        float height = dialog.Height * 0.63f;
+
+        b.Positions["advanced-Root"] = new(x, y, width, height);
+        b.Positions["advanced-Datapanel"] = new(x + 12 * scale, y + 42 * scale, width - 24 * scale, height - 42 * scale - 80 * scale);
+        b.Positions["advanced-TooltipPanel"] = new(x + 12 * scale, y + height - 74 * scale, width - 24 * scale, 62 * scale);
+    }
+
     #endregion
 
     #region Input

@@ -605,7 +605,14 @@ public sealed class PlayerRoster
     /// </summary>
     internal PlayerFaction AddFaction(int faction)
     {
-        var added = new PlayerFaction { Index = faction, Roster = this, Ordinal = _factions.Count };
+        var added = new PlayerFaction
+        {
+            Index = faction,
+            Roster = this,
+            Ordinal = _factions.Count,
+            BanditsLoot = _factions[0].BanditsLoot,
+        };
+
         _factions.Add(added);
         Reindex();
         return added;

@@ -388,7 +388,7 @@ internal sealed class MeitouDifficultyPanel
         float rowH = 27f * s;
         float rowGap = 3f * s;
         float colGap = 12f * s;
-        int leftRows = twoColumnSliders ? 4 : sliderCount;
+        int leftRows = twoColumnSliders ? (sliderCount + 1) / 2 : sliderCount;
         float colW = twoColumnSliders ? (width - colGap) * 0.5f : width;
 
         for (int i = 0; i < sliderCount; i++)

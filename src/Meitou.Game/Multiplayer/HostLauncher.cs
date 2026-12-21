@@ -94,6 +94,11 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     /// More server options, as the command line takes them: the Server rules list's (<see cref="ServerRules.Arguments"/>).
     /// </summary>
     public IReadOnlyList<string> RuleArguments { get; init; } = [];
+
+    /// <summary>
+    /// Per-world advanced difficulty arguments (<see cref="Title.NewGameSettings.ToArguments"/>), passed only when hosting a new game.
+    /// </summary>
+    public IReadOnlyList<string> WorldSettingArguments { get; init; } = [];
 }
 
 /// <summary>
@@ -256,7 +261,7 @@ sealed class HostLauncher
     /// <summary>
     /// The server's command line for <paramref name="request"/>.
     /// </summary>
-    static List<string> ServerArguments(HostGameRequest request)
+    internal static List<string> ServerArguments(HostGameRequest request)
     {
         List<string> args = ["--server", "--no-gpu", "--listen", request.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--player-mode", request.Mode, "--stop-with-host", .. HostTransports.ServerArguments(request.Transport)];
@@ -282,7 +287,11 @@ sealed class HostLauncher
         args.AddRange(request.RuleArguments);
 
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);
-        else args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);
+        else
+        {
+            args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);
+            args.AddRange(request.WorldSettingArguments);
+        }
 
         if (GameRelaunch.ValueOf("--control-dir") is { } control) args.AddRange(["--control-dir", control + "-server"]);
         return args;

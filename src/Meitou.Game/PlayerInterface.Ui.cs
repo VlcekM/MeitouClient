@@ -255,13 +255,12 @@ sealed partial class PlayerInterface
             CaretAtBox = (p, within, preferFocused) =>
                 (NativeMeitouHud ? HudComposer!.EditCaretAt(p, within, preferFocused) : null) ?? UiPainter?.EditCaretAt(p, within, preferFocused),
         };
+        var advancedLayout = MyGuiReader.ReadLayout(resolve("Kenshi_AdvancedOptionsWindow.layout")
+            ?? throw new FileNotFoundException("Kenshi_AdvancedOptionsWindow.layout"));
         foreach (var (id, file, modal) in FaithfulScreenFiles)
         {
             var layout = MyGuiReader.ReadLayout(resolve(file + ".layout") ?? throw new FileNotFoundException(file));
-            if (id is "new-game" or "import")
-                layout = AdvancedOptions.WithAdvancedPanel(layout,
-                    MyGuiReader.ReadLayout(resolve("Kenshi_AdvancedOptionsWindow.layout")
-                    ?? throw new FileNotFoundException("Kenshi_AdvancedOptionsWindow.layout")));
+            if (id is "new-game" or "import") layout = AdvancedOptions.WithAdvancedPanel(layout, advancedLayout);
             if (id == "load") layout = FrontendScreens.WithSaveFilter(layout);
             if (id == "title") layout = Multiplayer.MultiplayerLayouts.WithTitleButton(layout);
             if (id == "menu") layout = Multiplayer.MultiplayerLayouts.WithMenuButton(layout);
@@ -280,7 +279,8 @@ sealed partial class PlayerInterface
         FaithfulScreens.PassThrough = id => id is "new-game" or "load" or "import" && FaithfulScreens.IsOpen("title");
         FaithfulScreens.RegisterPanel(TownPanel.TownScreen, TownPanel.TownPanelLayout(mainPanel));
         FaithfulScreens.Register(FeedbackPanel.FeedbackScreen, FeedbackPanel.FeedbackLayout(), modal: true);
-        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen, Multiplayer.MultiplayerLayouts.Dialog(), modal: true);
+        FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.DialogScreen,
+            AdvancedOptions.WithAdvancedPanel(Multiplayer.MultiplayerLayouts.Dialog(), advancedLayout), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.HostScreen, Multiplayer.MultiplayerLayouts.HostMenu(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.PlayersScreen, Multiplayer.MultiplayerLayouts.Players(), modal: true);
         FaithfulScreens.Register(Multiplayer.MultiplayerLayouts.MotdScreen, Multiplayer.MultiplayerLayouts.Motd(), modal: true);
@@ -2205,7 +2205,7 @@ sealed partial class PlayerInterface
             return true;
         }
 
-        if (AdvancedOptions.AdvancedOpen && FaithfulScreens.OpenScreens.LastOrDefault() == "new-game")
+        if (AdvancedOptions.AdvancedOpen && FaithfulScreens.OpenScreens.LastOrDefault() is "new-game" or Multiplayer.MultiplayerLayouts.DialogScreen)
         {
             AdvancedOptions.AdvancedOpen = false;
             return true;

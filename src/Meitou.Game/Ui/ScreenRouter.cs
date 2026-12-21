@@ -487,6 +487,12 @@ sealed class ScreenRouter(PlayerInterface player)
             return true;
         }
 
+        if (id == Multiplayer.MultiplayerLayouts.DialogScreen)
+        {
+            player.AdvancedOptions.AddAdvancedContent(controls, id);
+            return true;
+        }
+
         return false;
     }
 

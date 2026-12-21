@@ -935,6 +935,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             try
             {
+                host.LocalSession.World.Player.BanditsLoot = host.Saves.Difficulty.BanditsLoot;
                 host.PlayerSquad = host.Population.StartPlayer(host.LocalSession.World, start);
                 host.LocalSession.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));
                 var lead = host.LocalSession.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
@@ -1312,6 +1313,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         _hud.Chat.Pings.Enabled = host.Config.ChatPings;
         _hud.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;
         host.Player = _hud;
+        _hud.AdvancedOptions.NewGameOptions = host.Saves.Difficulty;
         _hud.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         _hud.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         _hud.CreateUiPainter(overlay, host.Assets.Find);
