@@ -1084,10 +1084,12 @@ sealed class InventoryWindows(PlayerInterface player)
 
                         SayHeld(place with { Tick = player.Session.CommandTick });
                         if (!exchange) player.InterfaceSounds.Sound("Item_Drop", item: h.Record);
+                        var swapped = player.Session.EchoedHeldItem;
                         Placed = player.Session.Predicts && !player.Session.EchoedLastInventory && spot.Shows && !exchange
                             ? new PlacedItem(h, spot.Area, spot.Clip)
                             : null;
-                        Held = null;
+                        Held = swapped;
+                        if (Held is { } nextHeld) _heldGrab = ClampGrab(_heldGrab, nextHeld);
                     }
 
                     if (sale && player.Session.CurrentSnapshot.Trade?.Held is { FenceOdds: { } odds })

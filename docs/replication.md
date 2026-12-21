@@ -1339,14 +1339,26 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   the grid, closed sections and kit lines), and the
   panels show those (as they were when it was last selected) until the server's come, instead of drawing blank. One not yet selected in this world reads as an unselected one. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
   `seats` and the `latency` command judge the server by.
-- **Held item and inventory echo** (`InventoryEcho`): drag lifts/placements/returns/drops/gives, right-click quick moves, machine/storage transfers,
-  looting, and in-place rotation update the affected character or storage `InventoryView` on the next frame as absolute grid overrides per owner
-  (settling on `HeldSerial`, ping tick + 3, or timeout). Non-echoed placements (swaps, machine slots) fall back to `InventoryWindows.Placed`
+- **Held item, inventory and trade echo** (`InventoryEcho`, `InventoryGridHelper`): drag lifts/placements/swaps/stack combines/returns/drops/gives,
+  right-click quick moves and auto-equip (weapons, armour, crossbows, bags, prosthetics), machine input/output/craft-output/storage transfers,
+  looting, in-place rotation, arrange buttons (`ArrangeInventory`, `ArrangeMachine`, `ArrangeStock`), shop buys/sells (skipping fence-roll and
+  blocked illegal items), trade and container closes, item dye toggles, and blueprint/map reads update the shown snapshot on the next frame as
+  absolute overrides per owner (settling on `HeldSerial`, fast-tracked ping tick + 3, or timeout). Swaps and stack-limit remainders update
+  `InventoryWindows.Held` immediately via `ClientSession.EchoedHeldItem`; non-echoed placements fall back to `InventoryWindows.Placed`
   (`placed-item`). `ReplicaSession` sends `ShownMachines`/`AllSelectedGrids` interest changes immediately, fast-tracks arrived inventory and window
   state (`ItemGrid`, `Machines`, `OpenLoot`, `OpenContainer`, `Trade`, `Held`, `HeldSerial`) past `ReplicaTimeline`, and fills cached pinned grids
   and non-empty storage grids from `SeatDetailMemory` while the server's fresh copy is in flight. `HeldItems.Find` falls back from token index to
   cell/record identity so back-to-back moves do not drop on index shift. The wait for a held-item answer is `ClientSession.HeldWaitSeconds`: 1 s for
   a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica.
+- **Production and management echo** (`ProductionEcho`, `ManagementEcho`): research (`QueueResearch`, `CancelResearch`, `MoveResearch`, updating
+  the queue, available list and tech tree nodes so chained clicks work immediately), crafting (`QueueCraft`, `CancelCraft`, `MoveCraft` with
+  `QueueRevision` tracking, `RepeatCrafts`, `IncinerateFurnace`), character perma-jobs (`AddJob`, `AddOrderJob`, `RemoveJob`, `MoveJob`,
+  `SetJobHaulReach`), squads (`NewSquadCommand` with a guarded synthetic negative id until confirmed, `RenameSquadCommand`, `SquadShapeCommand`,
+  `RemoveSquadCommand`, `MoveToSquadCommand`, `ReorderSquadCommand`, `DismissCommand`), faction rename (`RenameFactionCommand`), building and
+  outpost controls (`PauseSite`, `RenameSite`, `SetBuildingPublic`, `SetSitePublicUse`, `SetSiteAccessTier`, `RenameTown`, `SetTownPublic`,
+  `SetTownTradeVisibility`), and map pins (`AddMapPinCommand` with a guarded synthetic negative id, `RemoveMapPinCommand`, `UpdateMapPinCommand`)
+  apply as absolute overrides on the next frame, preserving live server progress on active front research and crafting entries. Machine overrides
+  settle against the fast-tracked newest tick; the rest settle against the interpolated shown tick.
 - **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move
   or formation. The client previews the path immediately and interpolates positions between server samples. Server displacement, acknowledgement, timeout,
   a replacement order, stop or world change ends the preview. The server snapshot stays untouched.

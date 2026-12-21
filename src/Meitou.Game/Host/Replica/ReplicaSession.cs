@@ -149,9 +149,19 @@ public sealed class ReplicaSession : ClientSession
     readonly SeatEcho _echo = new();
 
     /// <summary>
-    /// Local echo of inventory item moves on this replica (<see cref="InventoryEcho"/>).
+    /// Local echo of inventory, machine-slot, container, dye, and trade actions on this replica (<see cref="InventoryEcho"/>).
     /// </summary>
     readonly InventoryEcho _inventoryEcho = new();
+
+    /// <summary>
+    /// Local echo of research queue, crafting queue, furnace, and character perma-job actions on this replica (<see cref="ProductionEcho"/>).
+    /// </summary>
+    readonly ProductionEcho _productionEcho = new();
+
+    /// <summary>
+    /// Local echo of squad management, faction rename, building/outpost settings, and map pin edits on this replica (<see cref="ManagementEcho"/>).
+    /// </summary>
+    readonly ManagementEcho _managementEcho = new();
 
     /// <summary>
     /// The panels the seat's own characters last came with, which the echo shows on one it selects ahead of the server (<see cref="SeatDetailMemory"/>).
@@ -206,7 +216,14 @@ public sealed class ReplicaSession : ClientSession
         var cached = FillCachedInventories(frame.Current);
         if (!ReferenceEquals(cached, frame.Current)) frame = frame with { Current = cached };
 
+        var managed = _managementEcho.Apply(frame.Current);
+        if (!ReferenceEquals(managed, frame.Current)) frame = frame with { Current = managed };
+
         frame = _echo.Apply(frame, _details);
+
+        var produced = _productionEcho.Apply(frame.Current);
+        if (!ReferenceEquals(produced, frame.Current)) frame = frame with { Current = produced };
+
         var inv = _inventoryEcho.Apply(frame.Current);
         if (!ReferenceEquals(inv, frame.Current)) frame = frame with { Current = inv };
 
@@ -456,10 +473,13 @@ public sealed class ReplicaSession : ClientSession
             _shown = null;
         }
 
+        if (_managementEcho.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
 
         var newest = _connection.Latest is { } cur && cur.Epoch == _frame.Epoch ? cur : _frame;
-        if (_inventoryEcho.Settle(Math.Max(newest.Tick, _frame.Tick), newest.Current.HeldSerial, _connection.Pings, WaitSeconds)) _shown = null;
+        long fastTick = Math.Max(newest.Tick, _frame.Tick);
+        if (_productionEcho.Settle(_frame.Tick, fastTick, _connection.Pings, WaitSeconds)) _shown = null;
+        if (_inventoryEcho.Settle(fastTick, newest.Current.HeldSerial, _connection.Pings, WaitSeconds)) _shown = null;
         _walk.Advance(realSeconds, Simulation.IsPaused ? 0 : Simulation.Speed, _frame.Previous, _frame.Current, _alpha);
         _visualClock.Advance(realSeconds, _frame.Epoch, Simulation.IsPaused, Simulation.Speed, _frame.Previous, _frame.Current, _alpha,
             Clock.GameSeconds);
@@ -556,6 +576,8 @@ public sealed class ReplicaSession : ClientSession
         _cameraEpoch = latest.Epoch;
         _cameraFaction = -1;
         _echo.Clear();
+        _managementEcho.Clear();
+        _productionEcho.Clear();
         _inventoryEcho.Clear();
         _details.Clear();
         _pinnedCharacters = [];
@@ -729,6 +751,8 @@ public sealed class ReplicaSession : ClientSession
             return;
         }
 
+        if (ManagementEcho.ReferencesSyntheticId(command)) return;
+
         try
         {
             MovePrediction? prediction = null;
@@ -747,6 +771,8 @@ public sealed class ReplicaSession : ClientSession
             }
 
             if (SeatEcho.Echoes(command)) Echo(command);
+            if (ManagementEcho.Echoes(command)) EchoManagement(command);
+            if (ProductionEcho.Echoes(command)) EchoProduction(command);
             if (InventoryEcho.Echoes(command)) EchoInventory(command);
             if (command is StopCommand stop)
             {
@@ -785,6 +811,9 @@ public sealed class ReplicaSession : ClientSession
     /// <inheritdoc/>
     internal override bool EchoedLastInventory => _echoedLastInventory;
 
+    /// <inheritdoc/>
+    internal override Simulation.Items.HeldItemView? EchoedHeldItem => _inventoryEcho.PredictedHeld;
+
     /// <summary>
     /// Shows the effect of <paramref name="command"/> at once: the server is pinged right after it, whose answer says which snapshot can show it.
     /// </summary>
@@ -795,7 +824,25 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
-    /// Shows the effect of an inventory move <paramref name="command"/> on the next render frame until the server's snapshot catches up.
+    /// Shows the effect of a squad, faction, building, outpost, or map pin <paramref name="command"/> on the next render frame until the server's
+    /// snapshot catches up.
+    /// </summary>
+    void EchoManagement(SimCommand command)
+    {
+        if (_managementEcho.Add(command, _connection.SendPing(), CurrentSnapshot)) _shown = null;
+    }
+
+    /// <summary>
+    /// Shows the effect of a research, crafting, furnace, or job <paramref name="command"/> on the next render frame until the server's snapshot
+    /// catches up.
+    /// </summary>
+    void EchoProduction(SimCommand command)
+    {
+        if (_productionEcho.Add(command, _connection.SendPing(), CurrentSnapshot)) _shown = null;
+    }
+
+    /// <summary>
+    /// Shows the effect of an inventory or trade <paramref name="command"/> on the next render frame until the server's snapshot catches up.
     /// </summary>
     void EchoInventory(SimCommand command)
     {
