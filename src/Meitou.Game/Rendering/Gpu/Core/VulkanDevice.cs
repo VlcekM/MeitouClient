@@ -2185,6 +2185,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     void CreatePipelineCache()
     {
         _pipelineCachePath = _options.PipelineCachePath;
+        CleanStalePipelineCacheTemps(_pipelineCachePath);
         byte[]? data = ReadPipelineCache(_pipelineCachePath);
 
         if (data != null && TryCreateCache(data)) return;
@@ -2261,6 +2262,8 @@ public sealed unsafe class VulkanDevice : IDisposable
     {
         if (_pipelineCachePath == null || PipelineCache.Handle == 0) return;
 
+        string? tmp = null;
+
         try
         {
             nuint size = 0;
@@ -2292,13 +2295,78 @@ public sealed unsafe class VulkanDevice : IDisposable
                 Directory.CreateDirectory(dir);
             }
 
-            var tmp = $"{_pipelineCachePath}.{Environment.ProcessId}.tmp";   // processes saving at once each write their own, the last move wins
+            tmp = $"{_pipelineCachePath}.{Environment.ProcessId}.tmp";   // processes saving at once each write their own, the last move wins
             File.WriteAllBytes(tmp, bytes.AsSpan(0, (int)size));
             File.Move(tmp, _pipelineCachePath, true);
+            tmp = null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // A cache that cannot be saved only costs the next start some compile time.
+            // A cache that cannot be saved only costs the next start some compile time; drop any partial temporary file left behind.
+            if (tmp is not null) TryDeleteFile(tmp);
+        }
+    }
+
+    /// <summary>
+    /// Deletes leftover <c>&lt;cache&gt;.&lt;pid&gt;.tmp</c> files whose writing process is no longer running (a crash or a failed move during
+    /// <see cref="SavePipelineCache"/> leaves them behind and they can grow to hundreds of megabytes each).
+    /// </summary>
+    internal static void CleanStalePipelineCacheTemps(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            string full = Path.GetFullPath(path);
+            string? dir = Path.GetDirectoryName(full);
+            string file = Path.GetFileName(full);
+            if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(file) || !Directory.Exists(dir)) return;
+
+            string prefix = file + ".";
+            foreach (string candidate in Directory.EnumerateFiles(dir, prefix + "*.tmp"))
+            {
+                string name = Path.GetFileName(candidate);
+                if (!name.StartsWith(prefix, StringComparison.Ordinal) || !name.EndsWith(".tmp", StringComparison.Ordinal)) continue;
+
+                string pidText = name[prefix.Length..^4];
+                if (!int.TryParse(pidText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pid)
+                    || IsProcessAlive(pid))
+                {
+                    continue;
+                }
+
+                TryDeleteFile(candidate);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Whether a process with id <paramref name="pid"/> is currently running (conservative on access errors, returning true so a live writer's
+    /// temporary file is not removed).
+    /// </summary>
+    static bool IsProcessAlive(int pid)
+    {
+        if (pid <= 0) return false;
+
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetProcessById(pid);
+            return !proc.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return true;
         }
     }
 
