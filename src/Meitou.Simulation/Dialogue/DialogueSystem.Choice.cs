@@ -341,10 +341,15 @@ public sealed partial class DialogueSystem
         if (node.ChancePermanent < 99)
         {
             var key = (me, node.StringId);
-            if (!_permanent.TryGetValue(key, out bool passed))
+            bool passed;
+            if (s_trial is { } trial)
+            {
+                if (!_permanent.TryGetValue(key, out passed) && !trial.Permanent.TryGetValue(key, out passed))
+                    trial.Permanent[key] = passed = ChanceHolds(world, c, me, node.ChancePermanent);
+            }
+            else if (!_permanent.TryGetValue(key, out passed))
             {
                 _permanent[key] = passed = ChanceHolds(world, c, me, node.ChancePermanent);
-                _trialRolls?.Add(key);
             }
 
             if (!passed) return false;

@@ -330,11 +330,9 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// The parts of the factions of <paramref name="factions"/> that have none yet, up to their views whose makers keep caches and their relation
-    /// rows, in the order given (<see cref="World.CachedFactionViewsOf"/>). These are made on the calling thread, one
-    /// faction after the other: their makers keep caches of their own and ask the mods' text sources. They are made as one batch
-    /// (<see cref="Publishing.FactionViewBatch"/>), so what the factions' views are made from alike (the standing crafting stations, the market's
-    /// settlements) is made once for them all.
+    /// The parts of the factions of <paramref name="factions"/> that have none yet, up to their views and relation rows
+    /// (<see cref="World.CachedFactionViewsOf"/>). Shared batch inputs (standing crafting stations, market settlements, research benches, plot
+    /// outposts) are prepared once on the tick thread, then each faction's views run in parallel on the world's workers.
     /// </summary>
     PendingFaction[] StartFactions(IReadOnlyCollection<PlayerFaction> factions)
     {
@@ -345,7 +343,8 @@ public sealed class ReplicationParts
         _world.ViewBatch.Open();
         try
         {
-            for (int i = 0; i < wanted.Length; i++) pending[i] = StartFaction(wanted[i]);
+            _world.PrepareFactionViewBatch(wanted);
+            _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartFaction(wanted[i]));
         }
         finally
         {
@@ -768,13 +767,18 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// Makes the parts of <paramref name="seats"/> that are not made yet: each seat's facts and views one after the other (the dialogue's talk
-    /// facts change its dice and put them back), then the fills of every character any of them singles out together on the world's workers, each
-    /// character's by one worker (a fill reads the tick's state only, as the publish's own do).
+    /// Makes the parts of <paramref name="seats"/> that are not made yet: each seat's facts and views run in parallel on the world's workers
+    /// (dialogue dry-run dice and seat view caches are thread-safe), then the fills of every character any of them singles out run together on the
+    /// workers.
     /// </summary>
     public void PrepareSeats(IReadOnlyCollection<PlayerSeat> seats)
     {
-        var pending = seats.Where(s => !_seats.ContainsKey(s.Id)).DistinctBy(static s => s.Id).Select(StartSeat).ToArray();
+        var wanted = seats.Where(s => !_seats.ContainsKey(s.Id)).DistinctBy(static s => s.Id).ToArray();
+        if (wanted.Length == 0) return;
+
+        _world.PrepareSeatViewBatch();
+        var pending = new PendingSeat[wanted.Length];
+        _world.ParallelFor(wanted.Length, World.ParallelFromJobs, i => pending[i] = StartSeat(wanted[i]));
 
         FillSingled(pending);
 

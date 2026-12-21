@@ -231,10 +231,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     ulong _rolls;
     /// <summary>
-    /// The permanent chances memoized during a <see cref="TrialPick"/>, for it to take out again; null outside one.
-    /// </summary>
-    List<(CharacterId, string)>? _trialRolls;
-    /// <summary>
     /// The last request number given (<see cref="DialogueRequest.Id"/>).
     /// </summary>
     long _requestId;
@@ -917,16 +913,46 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// The line a talk of <paramref name="player"/>'s to <paramref name="npc"/> would open with: <see cref="Start"/>'s pick with the dice it rolled
-    /// and the permanent chances it memoized put back (those it added are noted in <see cref="_trialRolls"/>, so the cost does not grow with the
-    /// rolls the save holds). <paramref name="holdChances"/>: whether any line can open it instead, whatever the dice
-    /// (<see cref="Conversation.HoldChances"/>), the remaining draws (an interjector) from fixed dice.
+    /// Per-thread dry-run state for <see cref="TrialPick"/> so parallel seat captures can evaluate talkability without mutating shared dice or
+    /// permanent chance memoization.
+    /// </summary>
+    sealed class TrialState
+    {
+        /// <summary>
+        /// Dry-run roll counter isolated to the current thread.
+        /// </summary>
+        public ulong Rolls;
+
+        /// <summary>
+        /// Dry-run permanent chance outcomes isolated to the current thread.
+        /// </summary>
+        public readonly Dictionary<(CharacterId, string), bool> Permanent = [];
+    }
+
+    /// <summary>
+    /// Active dry-run state on the calling thread, or null during live dialogue.
+    /// </summary>
+    [ThreadStatic]
+    static TrialState? s_trial;
+
+    /// <summary>
+    /// Reused per-thread dry-run scratch container to avoid per-call allocations.
+    /// </summary>
+    [ThreadStatic]
+    static TrialState? s_trialScratch;
+
+    /// <summary>
+    /// The line a talk of <paramref name="player"/>'s to <paramref name="npc"/> would open with: <see cref="Start"/>'s pick using per-thread dry-run
+    /// dice and memoization so parallel seat captures never mutate shared state. <paramref name="holdChances"/>: whether any line can open it
+    /// instead, whatever the dice (<see cref="Conversation.HoldChances"/>), the remaining draws (an interjector) from fixed dice.
     /// </summary>
     Picked? TrialPick(World world, CharacterId npc, CharacterId player, IReadOnlyList<DialogueNode> roots, bool holdChances = false)
     {
-        ulong savedRolls = _rolls;
-        var added = _trialRolls = [];
-        if (holdChances) _rolls = 0;
+        var previous = s_trial;
+        var state = previous is null ? (s_trialScratch ??= new TrialState()) : new TrialState();
+        state.Rolls = holdChances ? 0 : _rolls;
+        state.Permanent.Clear();
+        s_trial = state;
 
         var trial = new Conversation
         {
@@ -943,9 +969,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         }
         finally
         {
-            _trialRolls = null;
-            _rolls = savedRolls;
-            foreach (var key in added) _permanent.Remove(key);
+            s_trial = previous;
+            state.Permanent.Clear();
         }
     }
 
@@ -1215,9 +1240,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// The next dialogue roll of <paramref name="who"/>'s (counted by <see cref="_rolls"/>).
+    /// The next dialogue roll of <paramref name="who"/>'s (using per-thread dry-run dice during <see cref="TrialPick"/>, else <see cref="_rolls"/>).
     /// </summary>
-    ulong NextRoll(World world, CharacterId who) => Rng.Hash(world.Seed, Rng.Key(who), RngPurpose.Dialogue, _rolls++);
+    ulong NextRoll(World world, CharacterId who)
+    {
+        ulong roll = s_trial is { } trial ? trial.Rolls++ : _rolls++;
+        return Rng.Hash(world.Seed, Rng.Key(who), RngPurpose.Dialogue, roll);
+    }
 
     /// <summary>
     /// One of the line's texts: none, its only one, or a roll's pick.

@@ -1355,6 +1355,16 @@ public sealed partial class World : IDisposable
     public long Tick { get; private set; }
 
     /// <summary>
+    /// Begins a short burst on the worker pool so helpers stay warm across closely spaced parallel stages (such as send capture).
+    /// </summary>
+    internal void BeginWorkerBurst() => _pool.BeginBurst();
+
+    /// <summary>
+    /// Ends a worker pool burst started by <see cref="BeginWorkerBurst"/>.
+    /// </summary>
+    internal void EndWorkerBurst() => _pool.EndBurst();
+
+    /// <summary>
     /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the worker pool and waits, in a serial phase (a slow-world pass over
     /// independent items: each call may change only its own item). The result must not depend on the order the items run in.
     /// </summary>

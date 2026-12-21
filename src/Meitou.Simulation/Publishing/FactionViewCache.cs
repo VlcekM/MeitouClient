@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -331,9 +332,9 @@ internal sealed class FactionViewCache(World world)
     }
 
     /// <summary>
-    /// The rows made so far, by human faction index.
+    /// The rows made so far, by human faction index (thread-safe across distinct factions during parallel send capture).
     /// </summary>
-    readonly Dictionary<int, Row> _rows = [];
+    readonly ConcurrentDictionary<int, Row> _rows = [];
 
     /// <summary>
     /// The standings of <paramref name="faction"/> to every faction of the table now and how often they changed; the row last published while the
@@ -359,7 +360,7 @@ internal sealed class FactionViewCache(World world)
     /// </summary>
     Row RowOf(int from, FactionRelations relations)
     {
-        if (!_rows.TryGetValue(from, out var row)) _rows[from] = row = new Row();
+        var row = _rows.GetOrAdd(from, static _ => new Row());
 
         row.Refresh(from, relations);
 
@@ -373,7 +374,7 @@ internal sealed class FactionViewCache(World world)
     /// <summary>
     /// Each human faction's published known factions, by its index: the met set and the count of dissolved clans they were made from.
     /// </summary>
-    readonly Dictionary<int, (IReadOnlySet<int> Met, int Dissolved, IReadOnlySet<int> Known)> _known = [];
+    readonly ConcurrentDictionary<int, (IReadOnlySet<int> Met, int Dissolved, IReadOnlySet<int> Known)> _known = [];
 
     /// <summary>
     /// The factions <paramref name="faction"/> has met (<see cref="PlayerFaction.KnownFactions"/>) but the dissolved clans

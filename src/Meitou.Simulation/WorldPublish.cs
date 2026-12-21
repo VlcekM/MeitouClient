@@ -778,6 +778,28 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Pre-warms shared per-tick caches before parallel <see cref="SeatViewsOf"/> calls run across distinct seats.
+    /// </summary>
+    internal void PrepareSeatViewBatch() => _ = ArrivalResultOf();
+
+    /// <summary>
+    /// Pre-warms shared batch caches and per-faction ordinal slots before parallel <see cref="CachedFactionViewsOf"/> calls run across distinct
+    /// factions.
+    /// </summary>
+    internal void PrepareFactionViewBatch(IReadOnlyList<PlayerFaction> factions)
+    {
+        int maxOrdinal = -1;
+        for (int i = 0; i < factions.Count; i++)
+            if (factions[i].Ordinal > maxOrdinal) maxOrdinal = factions[i].Ordinal;
+
+        if (maxOrdinal < 0) return;
+
+        var population = SystemOf<PopulationSystem>()?.Data;
+        _production?.PrepareFactionViewBatch(this, maxOrdinal);
+        MarketViews.PrepareBatch(this, population);
+    }
+
+    /// <summary>
     /// The arrival banter's last result (null without a dialogue system), cached so seats and sends reuse the same reference while unchanged.
     /// </summary>
     Dialogue.ArrivalResultView? ArrivalResultOf()

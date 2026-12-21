@@ -2865,6 +2865,37 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             : _focus;
 
     /// <summary>
+    /// Pre-warms shared batch caches and pre-sizes per-faction view caches up to <paramref name="maxOrdinal"/> on the tick thread so parallel
+    /// <see cref="World.CachedFactionViewsOf"/> workers touch only their own faction ordinal slot.
+    /// </summary>
+    internal void PrepareFactionViewBatch(World world, int maxOrdinal)
+    {
+        EnsureResearchBatch(world);
+        CraftStations.PrepareBatch(world, maxOrdinal);
+        while (_researchViews.Count <= maxOrdinal) _researchViews.Add(new ResearchViewState());
+        while (_craftOptions.Count <= maxOrdinal) _craftOptions.Add(new CraftOptionsCache(BuildCraftOptions));
+        while (_heldOutposts.Count <= maxOrdinal) _heldOutposts.Add(new HeldOutpostViews());
+        while (_ownedTowns.Count <= maxOrdinal) _ownedTowns.Add(new OwnedTownViews());
+
+        bool anyNeedsOutposts = false;
+        for (int i = 0; i <= maxOrdinal; i++)
+        {
+            if (_heldOutposts[i].NeedsLook(world))
+            {
+                anyNeedsOutposts = true;
+                break;
+            }
+        }
+
+        if (anyNeedsOutposts && !world.ViewBatch.Holds(_plotOutpostsBatch))
+        {
+            _plotOutpostsBatch = world.ViewBatch.Current;
+            TownLookup.CollectPlotOutposts(world, _plotOutposts);
+            _ = OutpostView(world);
+        }
+    }
+
+    /// <summary>
     /// Populates <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> once per open <see cref="World.ViewBatch"/> so
     /// <see cref="ResearchView(World, PlayerFaction)"/> does not rescan all seats and research benches for every faction.
     /// </summary>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
@@ -5,14 +6,14 @@ namespace Meitou.Simulation.Publishing;
 
 /// <summary>
 /// The seat views of a world as its publish shows them (<see cref="WorldSnapshot.Viewer"/>): one for each seat, made again each publish and kept
-/// as the same object while nothing in it changes.
+/// as the same object while nothing in it changes. Thread-safe across distinct seats during parallel send capture.
 /// </summary>
 internal sealed class SeatViewCache(World world)
 {
     /// <summary>
     /// The views as last published, by <see cref="PlayerSeat.Id"/>.
     /// </summary>
-    readonly Dictionary<int, SeatView> _views = [];
+    readonly ConcurrentDictionary<int, SeatView> _views = [];
 
     /// <summary>
     /// The view of <paramref name="viewer"/>'s seat now; the one last published while it is the same.

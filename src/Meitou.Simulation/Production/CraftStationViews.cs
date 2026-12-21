@@ -31,9 +31,10 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
     readonly List<CraftStationView?> _views = [];
 
     /// <summary>
-    /// The stations of the faction being asked for. A scratch list.
+    /// Per-thread scratch list of stations picked for the faction being asked for, safe across parallel faction captures.
     /// </summary>
-    readonly List<CraftStationView> _picked = [];
+    [ThreadStatic]
+    static List<CraftStationView>? s_picked;
 
     /// <summary>
     /// The list last handed to each human faction, by <see cref="PlayerFaction.Ordinal"/>.
@@ -41,23 +42,35 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
     readonly List<IReadOnlyList<CraftStationView>> _lists = [];
 
     /// <summary>
+    /// Prepares shared batch data (<see cref="_stations"/>, <see cref="_views"/>, and <see cref="_lists"/> capacity) on the tick thread before
+    /// parallel <see cref="Of"/> calls run across distinct factions.
+    /// </summary>
+    public void PrepareBatch(World world, int maxOrdinal)
+    {
+        Find(world);
+        for (int i = 0; i < _stations.Count; i++) _ = ViewOf(i);
+        while (_lists.Count <= maxOrdinal) _lists.Add([]);
+    }
+
+    /// <summary>
     /// The stations <paramref name="faction"/> lists: its own, its allies' and those marked for public use (<see cref="BuildSite.PublicUse"/>).
     /// </summary>
     public IReadOnlyList<CraftStationView> Of(World world, PlayerFaction faction)
     {
         Find(world);
-        _picked.Clear();
+        var picked = s_picked ??= [];
+        picked.Clear();
 
         for (int i = 0; i < _stations.Count; i++)
         {
             var site = _stations[i].Site;
-            if (world.Players.MayUseSite(faction.Index, site) || friendly(world, faction, site.Owner)) _picked.Add(ViewOf(i));
+            if (world.Players.MayUseSite(faction.Index, site) || friendly(world, faction, site.Owner)) picked.Add(ViewOf(i));
         }
 
         while (_lists.Count <= faction.Ordinal) _lists.Add([]);
-        if (_picked.SequenceEqual(_lists[faction.Ordinal])) return _lists[faction.Ordinal];
+        if (picked.SequenceEqual(_lists[faction.Ordinal])) return _lists[faction.Ordinal];
 
-        return _lists[faction.Ordinal] = _picked.ToArray();
+        return _lists[faction.Ordinal] = picked.ToArray();
     }
 
     /// <summary>
