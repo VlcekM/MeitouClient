@@ -2779,7 +2779,7 @@ public sealed partial class FixtureRegistry
         var at = table.Next[slot].Position;
         bool Usable(Fixture f) => f.Kind == FixtureKind.Bed && f.Bed.Function == function && IsFree(table, f)
                 && CanUseBed(world, sleeperSlot, f) && Reachable(world, f, c.Faction) && skip?.Invoke(f) != true;
-        if (squad?.HomeBuilding is { } home)
+        if (squad?.HomeBuilding is { } home && WorldLayout.WithinOneZone(at.X, at.Z, home.Position.X, home.Position.Z))
         {
             foreach (var f in OfBuilding(home.Key))
                 if (Usable(f) && world.BedFilters.Pass(world, slot, f, refuse?.Invoke(f) != true)) return f;

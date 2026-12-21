@@ -424,5 +424,26 @@ public class SharedBedTests
         world.Characters.Next[merc.Slot].Position = nestPos;
         mercCold.StatusTown = CampaignTown.OfNest(7);
         Assert.Equal(nestBed.Id, world.Fixtures.FindBed(world, merc.Slot, data.Relations)?.Id);
+
+        // 7. HomeBedClaims skips AssignHome's bar fallback on a contract squad with no real HomeBuilding (even within 1 zone) and skips any
+        //    HomeBuilding outside the 3x3 zones around the character (#3251).
+        mercCold.StatusTown = CampaignTown.None;
+        var contractPkg = new Meitou.Data.Gameplay.Ai.AiPackage
+        {
+            Id = "guard-pkg", Name = "Guard", Signal = 15, Roles = [[], [], [], []],
+        };
+        var board = new Meitou.Simulation.Ai.Blackboard([]) { OwnHome = hiringBarBed, Home = hiringBarBed };
+        board.StartContract(contractPkg, 0, 48);
+        var mind = new Meitou.Simulation.Ai.AiMind { Squad = squad };
+        world.Characters.Next[merc.Slot].Position = nearOutpostPos + new Vector3(10, 0, 0);
+        Assert.False(Meitou.Simulation.Ai.HomeBedClaims.HasBeds(world, board, mind, merc.Slot));
+        Assert.Null(Meitou.Simulation.Ai.HomeBedClaims.Of(world, board, mind, merc.Slot));
+
+        // Even with a real HomeBuilding, being >1 zone away excludes home beds from both HomeBedClaims and FindBedNpc step 1.
+        squad.HomeBuilding = hiringBarBed;
+        world.Characters.Next[merc.Slot].Position = farOutpostPos + new Vector3(20, 0, 0);
+        Assert.False(Meitou.Simulation.Ai.HomeBedClaims.HasBeds(world, board, mind, merc.Slot));
+        Assert.Null(Meitou.Simulation.Ai.HomeBedClaims.Of(world, board, mind, merc.Slot));
+        Assert.Null(world.Fixtures.FindBed(world, merc.Slot, data.Relations));
     }
 }
