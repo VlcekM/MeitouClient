@@ -3,9 +3,10 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
-## Unreleased
+## v1.30.0
 
 - Enable **Leave new mods disabled** to review new subscriptions and local mods before adding them to your load order (#3269).
+- New mods stay visible under **Hide disabled mods** until you save the list. Ports you request through the launcher start enabled (#3269).
 
 ## v1.29.0
 
