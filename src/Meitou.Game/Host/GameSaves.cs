@@ -76,7 +76,7 @@ sealed class GameSaves(GameHost host)
         PrintSavedLog();
         PlayTime.Advance(realDt);
         Autosave(realDt);
-        if (QuickSaveRequested && !WaitForServerBase())
+        if (!Busy() && QuickSaveRequested && !WaitForServerBase())
         {
             QuickSaveRequested = false;
             QuickSaveNow();
@@ -86,17 +86,17 @@ sealed class GameSaves(GameHost host)
             QuickLoadRequested = false;
             BeginQuickLoad();
         }
-        if (SaveRequestedFolder is { } to && !WaitForServerBase())
+        if (!Busy() && SaveRequestedFolder is { } to && !WaitForServerBase())
         {
             SaveRequestedFolder = null;
             QuickSaveNow(to);
         }
-        if (FeedbackSaveRequested is { } feedback && !WaitForServerBase())
+        if (!Busy() && FeedbackSaveRequested is { } feedback && !WaitForServerBase())
         {
             FeedbackSaveRequested = null;
             feedback.Written(QuickSaveNow(feedback.Folder, feedback: true));
         }
-        if (HostSaveRequested is { } hosted && !WaitForServerBase())
+        if (!Busy() && HostSaveRequested is { } hosted && !WaitForServerBase())
         {
             HostSaveRequested = null;
             hosted.Written(QuickSaveNow(hosted.Folder));
@@ -168,7 +168,7 @@ sealed class GameSaves(GameHost host)
 
         if (_autosaveDue)
         {
-            if (WaitForServerBase()) return;
+            if (Busy() || WaitForServerBase()) return;
 
             _autosaveDue = false;
             host.Config.AutosaveIndex = (host.Config.AutosaveIndex + 1) % QuickSave.AutosaveSlots;
@@ -179,7 +179,7 @@ sealed class GameSaves(GameHost host)
         if (!Gameplay.AutoSave || host.Transitions.Covered || host.Session.Simulation.IsPaused || !SavesAvailable(out _) || !host.LocalSession.World.Player.Exists)
             return;
         _autosaveSeconds += realDt;
-        if (_autosaveSeconds < Gameplay.AutoSaveMinutes * 60 || Busy()) return;
+        if (_autosaveSeconds < Gameplay.AutoSaveMinutes * 60 || Busy() || RequestPending) return;
         _autosaveSeconds = 0;
         _autosaveDue = true;
         host.Player.Notice("Autosaving...");
@@ -570,6 +570,7 @@ sealed class GameSaves(GameHost host)
         LoadedSave = null;
         LoadedFolder = null;
         PreparedBase = null;
+        _autosaveDue = false;
         SaveInUse = null;
         WorldEpoch++;
     }
@@ -860,6 +861,7 @@ sealed class GameSaves(GameHost host)
         LoadedSave = loaded;
         LoadedFolder = ReadingFolder;
         PreparedBase = null;
+        _autosaveDue = false;
         WorldEpoch++;
         host.Modding.NoticeModChanges(read.Result);
         if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);

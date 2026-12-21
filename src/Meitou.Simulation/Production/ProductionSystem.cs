@@ -2888,7 +2888,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         foreach (var m in world.Machines.ResearchBenches)
         {
-            if (BenchOwner(world, m) is not { } owner) continue;
+            if (m.Storage is null || BenchOwner(world, m) is not { } owner) continue;
 
             if (!_batchBenches.TryGetValue(owner.Ordinal, out var list)) _batchBenches[owner.Ordinal] = list = [];
             list.Add(m);
@@ -2923,7 +2923,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         foreach (var m in world.Machines.ResearchBenches)
         {
-            if (BenchOwner(world, m) != faction) continue;
+            if (m.Storage is null || BenchOwner(world, m) != faction) continue;
 
             if (near is not null && !NearAnyZone(m.Position, near)) continue;
 

@@ -32,24 +32,19 @@ static class HudTips
     ];
 
     /// <summary>
-    /// Sorted weapon models for <see cref="WeaponModel"/>, cached per <see cref="Data.GameDatabase"/> version.
+    /// Immutable snapshot of sorted weapon models for <see cref="WeaponModel"/>, published atomically per <see cref="Data.GameDatabase"/> version.
+    /// </summary>
+    sealed record WeaponModelTable(long Version, (Data.GameRecord Record, int Level)[] Models, Data.GameRecord? Fallback);
+
+    /// <summary>
+    /// Holder for the latest published <see cref="WeaponModelTable"/> in <see cref="WeaponModels"/>.
     /// </summary>
     sealed class WeaponModelCache
     {
         /// <summary>
-        /// Database version this cache was built for.
+        /// Published immutable table; read and written via <see cref="Volatile"/> for weak-memory-model safety.
         /// </summary>
-        public long Version = -1;
-
-        /// <summary>
-        /// Weapon model records sorted by descending required level.
-        /// </summary>
-        public (Data.GameRecord Record, int Level)[] Models = [];
-
-        /// <summary>
-        /// Fallback weapon model record (<c>913-gamedata.base</c>).
-        /// </summary>
-        public Data.GameRecord? Fallback;
+        public WeaponModelTable? Table;
     }
 
     /// <summary>
@@ -700,31 +695,26 @@ static class HudTips
     {
         var cache = WeaponModels.GetOrCreateValue(db);
         long version = db.Version;
-        if (Volatile.Read(ref cache.Version) != version)
+        var table = Volatile.Read(ref cache.Table);
+        if (table is null || table.Version != version)
         {
-            var list = new List<(Data.GameRecord Record, int Level)>();
-            if (db.Find(Data.Gameplay.Construction.CraftBench.PlayerWeapons) is { } playerWeapons)
-            {
-                foreach (var r in playerWeapons.GetReferences("weapon models"))
-                {
-                    if (r.Values.Value0 > 0 && db.Find(r.TargetStringId) is { } record)
-                        list.Add((record, r.Values.Value0));
-                }
-            }
-
-            list.Sort(static (a, b) => b.Level.CompareTo(a.Level));
-            cache.Models = [.. list];
-            cache.Fallback = db.Find("913-gamedata.base");
-            Volatile.Write(ref cache.Version, version);
+            var models = (db.Find(Data.Gameplay.Construction.CraftBench.PlayerWeapons)?.GetReferences("weapon models") ?? [])
+                .Select(r => (Record: db.Find(r.TargetStringId), Level: r.Values.Value0))
+                .Where(m => m.Record is not null && m.Level > 0)
+                .OrderByDescending(m => m.Level)
+                .Select(m => (m.Record!, m.Level))
+                .ToArray();
+            table = new WeaponModelTable(version, models, db.Find("913-gamedata.base"));
+            Volatile.Write(ref cache.Table, table);
         }
 
-        var models = cache.Models;
-        for (int i = 0; i < models.Length; i++)
+        var entries = table.Models;
+        for (int i = 0; i < entries.Length; i++)
         {
-            if (models[i].Level <= level) return models[i].Record.ShownName();
+            if (entries[i].Level <= level) return entries[i].Record.ShownName();
         }
 
-        return cache.Fallback?.ShownName();
+        return table.Fallback?.ShownName();
     }
 
     /// <summary>

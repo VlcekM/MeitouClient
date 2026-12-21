@@ -575,7 +575,7 @@ public sealed partial class LockSystem
     void OpenForWalkers(World world)
     {
         var fixtures = world.Fixtures;
-        var doorsByCell = fixtures.DoorsByCell();
+        var doorsByCell = fixtures.DoorsByCell(world.Grid.CellSize);
         if (doorsByCell.Count == 0) return;
 
         var table = world.Characters;
@@ -805,7 +805,7 @@ public sealed partial class LockSystem
     void HoldAtLeaves(World world)
     {
         var fixtures = world.Fixtures;
-        var doorsByCell = fixtures.DoorsByCell();
+        var doorsByCell = fixtures.DoorsByCell(world.Grid.CellSize);
         if (doorsByCell.Count == 0) return;
 
         var table = world.Characters;

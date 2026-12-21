@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// its faction's and seat's overlays. Runs on worker threads, one client on one thread at a time; it reads only the send's immutable segments, the
 /// client's baselines and the seat's atomically read view.
 /// </summary>
-sealed class FanOut(HubSettings settings, HubStats stats)
+sealed class FanOut(HubSettings settings, HubStats stats) : IDisposable
 {
     #region Run
 
@@ -81,6 +81,23 @@ sealed class FanOut(HubSettings settings, HubStats stats)
             EventZones.Clear();
             Admitted.Clear();
         }
+
+        /// <summary>
+        /// Returns rented writer buffers when the hub shuts down.
+        /// </summary>
+        public void Dispose()
+        {
+            Frame.Dispose();
+            _eventWriter?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Returns every pooled worker's rented buffers on hub shutdown.
+    /// </summary>
+    public void Dispose()
+    {
+        while (_workers.TryTake(out var worker)) worker.Dispose();
     }
 
     /// <summary>

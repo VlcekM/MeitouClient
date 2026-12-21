@@ -31,17 +31,30 @@ public sealed partial class ProductionSystem
     readonly Dictionary<int, (bool Generators, bool Batteries)> _townSupply = [];
 
     /// <summary>
-    /// Guards cache-miss population of <see cref="_npcOutputValues"/>/<see cref="_npcOutputTicks"/> during parallel think passes.
+    /// Immutable pair of per-site tick and value arrays for <see cref="NpcOutputNow"/>, published atomically via <see cref="Volatile"/> so weak
+    /// memory models never observe mismatched array lengths.
+    /// </summary>
+    sealed class NpcOutputTable(long[] ticks, float[] values)
+    {
+        /// <summary>
+        /// Tick each entry of <see cref="Values"/> was populated on (<c>long.MinValue</c> when unset).
+        /// </summary>
+        public readonly long[] Ticks = ticks;
+
+        /// <summary>
+        /// Cached NPC generator output for each site index.
+        /// </summary>
+        public readonly float[] Values = values;
+    }
+
+    /// <summary>
+    /// Guards cache-miss population and growth of <see cref="_npcOutputTable"/> during parallel think passes.
     /// </summary>
     readonly Lock _npcOutputsGate = new();
     /// <summary>
     /// Per-site cached NPC generator output for lock-free reads during parallel think passes (<see cref="NpcOutputNow"/>).
     /// </summary>
-    float[] _npcOutputValues = [];
-    /// <summary>
-    /// Tick each entry of <see cref="_npcOutputValues"/> was populated on (<c>long.MinValue</c> when unset).
-    /// </summary>
-    long[] _npcOutputTicks = [];
+    NpcOutputTable _npcOutputTable = new([], []);
     /// <summary>
     /// Per town, the grid's totals after the last tick (the town panel's power and battery bars, <see cref="TownPower"/>). Not saved.
     /// </summary>
@@ -59,13 +72,14 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly List<HeldOutpostViews> _heldOutposts = [];
     /// <summary>
-    /// Shared per-faction plot outposts built once every 30 ticks for <see cref="OwnedTownsView(World, PlayerFaction)"/>.
+    /// Shared per-faction plot outposts built once per <see cref="World.ViewBatch"/> (or on demand outside a batch) when any faction's
+    /// <see cref="HeldOutpostViews"/> is due to look.
     /// </summary>
     readonly Dictionary<int, HashSet<int>> _plotOutposts = [];
     /// <summary>
-    /// Tick when <see cref="_plotOutposts"/> was last collected.
+    /// Batch number <see cref="_plotOutposts"/> was collected for (0 outside a batch).
     /// </summary>
-    long _plotOutpostsTick = long.MinValue / 2;
+    long _plotOutpostsBatch;
     /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
@@ -209,14 +223,19 @@ public sealed partial class ProductionSystem
     {
         while (_heldOutposts.Count <= faction.Ordinal) _heldOutposts.Add(new HeldOutpostViews());
 
-        if (world.Tick - _plotOutpostsTick >= 30 || world.Tick < _plotOutpostsTick)
+        var held = _heldOutposts[faction.Ordinal];
+        HashSet<int>? plotTowns = null;
+        if (held.NeedsLook(world))
         {
-            _plotOutpostsTick = world.Tick;
-            TownLookup.CollectPlotOutposts(world, _plotOutposts);
+            if (!world.ViewBatch.Holds(_plotOutpostsBatch))
+            {
+                _plotOutpostsBatch = world.ViewBatch.Current;
+                TownLookup.CollectPlotOutposts(world, _plotOutposts);
+            }
+
+            _plotOutposts.TryGetValue(faction.Index, out plotTowns);
         }
 
-        _plotOutposts.TryGetValue(faction.Index, out var plotTowns);
-        var held = _heldOutposts[faction.Ordinal];
         IReadOnlyList<OutpostSnapshot> outposts = held.Any(world, faction.Index, plotTowns) ? OutpostView(world) : [];
         return held.Of(OwnedLevelTowns(world, faction), outposts);
     }
@@ -1302,43 +1321,43 @@ public sealed partial class ProductionSystem
     float RatedOfSite(World world, Machine m) => Rated(world, m, Site(world, m));
 
     /// <summary>
-    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTicks"/>). Reads lock-free once
+    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTable"/>). Reads lock-free once
     /// populated for the tick.
     /// </summary>
     float NpcOutputNow(World world, int index)
     {
-        var ticks = _npcOutputTicks;
+        var table = Volatile.Read(ref _npcOutputTable);
         long tick = world.Tick;
-        if ((uint)index < (uint)ticks.Length && Volatile.Read(ref ticks[index]) == tick)
-            return Volatile.Read(ref _npcOutputValues[index]);
+        if ((uint)index < (uint)table.Ticks.Length && Volatile.Read(ref table.Ticks[index]) == tick)
+            return Volatile.Read(ref table.Values[index]);
 
         lock (_npcOutputsGate)
         {
-            ticks = _npcOutputTicks;
-            if ((uint)index >= (uint)ticks.Length)
+            table = _npcOutputTable;
+            if ((uint)index >= (uint)table.Ticks.Length)
             {
                 int needed = Math.Max(index + 1, world.SystemOf<PopulationSystem>()?.Data.Sites.Count ?? 0);
-                int prevLen = ticks.Length;
-                var nextValues = new float[needed];
+                int prevLen = table.Ticks.Length;
                 var nextTicks = new long[needed];
+                var nextValues = new float[needed];
                 Array.Fill(nextTicks, long.MinValue, prevLen, needed - prevLen);
                 if (prevLen > 0)
                 {
-                    Array.Copy(_npcOutputValues, nextValues, prevLen);
-                    Array.Copy(ticks, nextTicks, prevLen);
+                    Array.Copy(table.Ticks, nextTicks, prevLen);
+                    Array.Copy(table.Values, nextValues, prevLen);
                 }
 
-                _npcOutputValues = nextValues;
-                Volatile.Write(ref _npcOutputTicks, ticks = nextTicks);
+                table = new NpcOutputTable(nextTicks, nextValues);
+                Volatile.Write(ref _npcOutputTable, table);
             }
-            else if (ticks[index] == tick)
+            else if (table.Ticks[index] == tick)
             {
-                return _npcOutputValues[index];
+                return table.Values[index];
             }
 
             float output = NpcOutput(world, index);
-            Volatile.Write(ref _npcOutputValues[index], output);
-            Volatile.Write(ref ticks[index], tick);
+            Volatile.Write(ref table.Values[index], output);
+            Volatile.Write(ref table.Ticks[index], tick);
             return output;
         }
     }

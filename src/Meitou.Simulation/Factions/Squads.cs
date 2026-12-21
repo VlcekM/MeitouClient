@@ -463,16 +463,17 @@ public sealed class SquadRegistry
     public int Count => _squads.Count;
 
     /// <summary>
-    /// Dense array of all squads in id order.
+    /// Dense array of all squads in id order, published with release semantics for safe parallel reads.
     /// </summary>
     Squad[] Dense()
     {
-        if (_dense is { } ready) return ready;
+        if (Volatile.Read(ref _dense) is { } ready) return ready;
 
         var built = new Squad[_squads.Count];
         int i = 0;
         foreach (var s in _squads.Values) built[i++] = s;
-        return _dense = built;
+        Volatile.Write(ref _dense, built);
+        return built;
     }
 
     /// <summary>
@@ -524,7 +525,7 @@ public sealed class SquadRegistry
     public void Add(Squad squad)
     {
         _squads[squad.Id] = _byId[squad.Id] = squad;
-        _dense = null;
+        Volatile.Write(ref _dense, null);
     }
 
     /// <summary>
@@ -533,7 +534,7 @@ public sealed class SquadRegistry
     public bool Remove(int id)
     {
         bool removed = _byId.Remove(id) & _squads.Remove(id);
-        if (removed) _dense = null;
+        if (removed) Volatile.Write(ref _dense, null);
         return removed;
     }
 

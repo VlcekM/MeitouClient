@@ -572,9 +572,9 @@ sealed class TownPlaceClaims(PopulationData data)
         var table = world.Characters;
         var prev = table.Previous;
         bool sharedSeats = world.Furniture.SharedSeatReach > 0;
-        foreach (int i in table.Slots(ColdColumn.Operator))
+        for (int i = 0; i < prev.Length; i++)
         {
-            if ((uint)i >= (uint)prev.Length || !prev[i].Alive || prev[i].Task != (byte)CharacterTask.Operate) continue;
+            if (!prev[i].Alive || prev[i].Task != (byte)CharacterTask.Operate) continue;
 
             AddOperatorCell(prev[i].Position);
             if (sharedSeats && table.Cold(i) is { Operating: true, OperateClipStart: not null, OperateSite: { } siteId })

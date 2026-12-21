@@ -61,7 +61,7 @@ public sealed partial class World
     TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population, TutorialScratch scratch,
         IReadOnlyList<int>? factionSlots = null)
     {
-        if (Settings.Server is not null && Tick >= faction.TutorialFactsTick
+        if (Settings.Server is not null && Tick > faction.TutorialFactsTick
             && Tick - faction.TutorialFactsTick < Every(ServerTutorialIntervalTicks))
         {
             return faction.CachedTutorialFacts;

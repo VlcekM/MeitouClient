@@ -12,37 +12,38 @@ public sealed class GameRecord
     /// <summary>
     /// Shared empty read-only bool table returned when a record has no bool fields.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, bool> EmptyBools = new Dictionary<string, bool>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, bool> EmptyBools = System.Collections.ObjectModel.ReadOnlyDictionary<string, bool>.Empty;
 
     /// <summary>
     /// Shared empty read-only float table returned when a record has no float fields.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, float> EmptyFloats = new Dictionary<string, float>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, float> EmptyFloats = System.Collections.ObjectModel.ReadOnlyDictionary<string, float>.Empty;
 
     /// <summary>
     /// Shared empty read-only int table returned when a record has no int fields.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, int> EmptyInts = new Dictionary<string, int>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, int> EmptyInts = System.Collections.ObjectModel.ReadOnlyDictionary<string, int>.Empty;
 
     /// <summary>
     /// Shared empty read-only vector3 table returned when a record has no vector3 fields.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, Vector3> EmptyVector3S = new Dictionary<string, Vector3>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, Vector3> EmptyVector3S = System.Collections.ObjectModel.ReadOnlyDictionary<string, Vector3>.Empty;
 
     /// <summary>
     /// Shared empty read-only vector4 table returned when a record has no vector4 fields.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, Vector4> EmptyVector4S = new Dictionary<string, Vector4>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, Vector4> EmptyVector4S = System.Collections.ObjectModel.ReadOnlyDictionary<string, Vector4>.Empty;
 
     /// <summary>
     /// Shared empty read-only string table returned when a record has no string or filename fields.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, string> EmptyStrings = new Dictionary<string, string>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, string> EmptyStrings = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
 
     /// <summary>
     /// Shared empty read-only instances table returned when a record has no placed instances.
     /// </summary>
-    static readonly IReadOnlyDictionary<string, GameInstance> EmptyInstances = new Dictionary<string, GameInstance>(StringComparer.Ordinal);
+    static readonly IReadOnlyDictionary<string, GameInstance> EmptyInstances =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, GameInstance>.Empty;
 
     /// <summary>
     /// The reference lists by name, each mapping a target string id to its values, in the order first set; null until first set.

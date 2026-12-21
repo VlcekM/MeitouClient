@@ -189,6 +189,7 @@ public sealed partial class FixtureRegistry
         {
             _doors = value;
             _doorPicks = null;
+            _doorsByCell = null;
             _doorsByBuilding = null;
             foreach (var b in _buildings) SyncDoors(b);
         }
@@ -277,10 +278,15 @@ public sealed partial class FixtureRegistry
     Dictionary<int, List<Fixture>>? _bedsByTown;
 
     /// <summary>
+    /// Immutable spatial door cell index paired with the grid margin it was built for, published atomically via <see cref="_doorsByCell"/>.
+    /// </summary>
+    sealed record DoorCellIndex(Dictionary<long, List<(Fixture Door, int Order)>> Cells, float GridMargin);
+
+    /// <summary>
     /// Lazy spatial index over <see cref="DoorFixtures"/> with resolved <see cref="DoorSpot"/>, keyed by 64-unit cell. Each door is entered into
     /// every cell overlapped by its leaf plus maximum walker/leaf query reach and grid margin; cleared on fixture set or spot changes.
     /// </summary>
-    Dictionary<long, List<(Fixture Door, int Order)>>? _doorsByCell;
+    DoorCellIndex? _doorsByCell;
 
     /// <summary>
     /// Containers indexed by zone-sized grid cell (<see cref="WorldLayout.ZoneSize"/>) with their index in <see cref="Containers"/> for exact
@@ -415,16 +421,17 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Returns (building lazily) the 64-unit cell index over <see cref="DoorFixtures"/> whose <see cref="DoorSpotOf"/> is known. Each door is
-    /// inserted into every cell overlapped by <c>OpenReach + HalfWidth + 32</c> (covering both walker and leaf grid queries plus spatial-grid cell
-    /// padding).
+    /// inserted into every cell overlapped by <c>OpenReach + HalfWidth + gridCellSize</c> (covering both walker and leaf grid queries plus
+    /// spatial-grid cell padding).
     /// </summary>
-    internal Dictionary<long, List<(Fixture Door, int Order)>> DoorsByCell()
+    internal Dictionary<long, List<(Fixture Door, int Order)>> DoorsByCell(float gridCellSize)
     {
-        if (Volatile.Read(ref _doorsByCell) is { } ready) return ready;
+        float margin = MathF.Max(gridCellSize, 32f);
+        if (Volatile.Read(ref _doorsByCell) is { } ready && ready.GridMargin >= margin) return ready.Cells;
 
         var doors = DoorFixtures;
         var built = new Dictionary<long, List<(Fixture, int)>>();
-        const float pad = LockSystem.OpenReach + 32f + 1e-3f;
+        float pad = LockSystem.OpenReach + margin + 1e-3f;
         for (int i = 0; i < doors.Count; i++)
         {
             var f = doors[i];
@@ -446,7 +453,7 @@ public sealed partial class FixtureRegistry
             }
         }
 
-        Volatile.Write(ref _doorsByCell, built);
+        Volatile.Write(ref _doorsByCell, new DoorCellIndex(built, margin));
         return built;
     }
 

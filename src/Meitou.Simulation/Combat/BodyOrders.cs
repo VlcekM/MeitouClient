@@ -79,7 +79,13 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
         bool anyOwed = false;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { } cold || (cold.BodyEvents & ~BodyEvents.Lying) == 0) continue;
+            if (table.Cold(i) is not { } cold || (cold.BodyEvents & ~BodyEvents.Lying) == 0) continue;
+            if (!table.Next[i].Alive)
+            {
+                // Keep _pendingEvents armed while a suspended character carries an owed wake event.
+                if (table.IsKept(i)) anyOwed = true;
+                continue;
+            }
 
             var events = cold.BodyEvents;
             if ((events & BodyEvents.Downed) != 0) PlayerOrders.Wipe(cold);

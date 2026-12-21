@@ -41,6 +41,11 @@ sealed class HeldOutpostViews
     (IReadOnlyList<OutpostSnapshot> Levels, IReadOnlyList<OutpostSnapshot> Outposts, IReadOnlyList<OutpostSnapshot> List)? _published;
 
     /// <summary>
+    /// Whether this faction's look is due on <paramref name="world"/>'s current tick.
+    /// </summary>
+    internal bool NeedsLook(World world) => world.Tick - _lookedAt >= LookTicks || world.Tick < _lookedAt;
+
+    /// <summary>
     /// Whether <paramref name="faction"/> holds a house in another faction's outpost, looked for again once <see cref="LookTicks"/> have passed;
     /// <paramref name="plotTowns"/> supplies the faction's pre-indexed plot outposts when available.
     /// </summary>
@@ -69,7 +74,7 @@ sealed class HeldOutpostViews
     /// </summary>
     void Look(World world, int faction, HashSet<int>? plotTowns)
     {
-        if (world.Tick - _lookedAt < LookTicks) return;
+        if (!NeedsLook(world)) return;
 
         _lookedAt = world.Tick;
         _next.Clear();

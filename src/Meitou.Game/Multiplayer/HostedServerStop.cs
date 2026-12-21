@@ -59,7 +59,7 @@ sealed class HostedServerStop(GameHost host)
             return false;
         }
 
-        if (host.Saves.Busy()) return true;
+        if (host.Saves.Busy() || host.Saves.RequestPending) return true;
 
         string folder = Folder();
         host.Saves.SaveRequestedFolder = folder;

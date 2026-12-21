@@ -905,6 +905,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         ref var s = ref (between ? ref _write[a] : ref _read[a]);
         StartSlot(world, cold, ref s, t, target.Generation, picked, now);
         if (between) _read[a] = s;
+        _indexedTick = -1;
 
         // The fight's first path is asked for at once: the wait an idle or wandering character was in (3 to 10 s) is not the pursuit's repath timer
         // (PursuitSystem), and left in it the fighter stood there until it ran out.
@@ -1024,6 +1025,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
             Drop(ref _read[slot], dead);
             Drop(ref _write[slot], dead);
+            _indexedTick = -1;
         }
 
         EndFight(table, slot);
@@ -1267,9 +1269,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     void RepeatAssaults(World world)
     {
-        if (Crimes is null || _index.AttackerCount == 0) return;
-
         var table = world.Characters;
+        if (Crimes is null || (_indexedTick == world.Tick && _index.AttackerCount == 0 && _indexedSize == table.HighWater)) return;
+
         int limit = Math.Min(table.HighWater, _read.Length);
         for (int s = 0; s < limit; s++)
         {

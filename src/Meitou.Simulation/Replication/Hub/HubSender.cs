@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// whose capture the snapshot ring overwrote before the encode ended (<see cref="ReplicationCapture.IsIntact"/>). A send keeps nothing of the world
 /// (<see cref="ReplicationSend"/>), and its keyframes can still be asked for later (<see cref="Resend"/>).
 /// </summary>
-sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
+sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : IDisposable
 {
     /// <summary>
     /// The last send encoded: the base the next one's deltas are made against.
@@ -101,6 +101,17 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         _running.Wait();
         Collect();
         (_previousTick, _previousSnapshot, _due) = (null, null, 0);
+    }
+
+    /// <summary>
+    /// Releases pooled fan-out buffers and scratch client references once settled.
+    /// </summary>
+    public void Dispose()
+    {
+        Settle();
+        _active.Clear();
+        _waiting.Clear();
+        fanOut.Dispose();
     }
 
     /// <summary>
@@ -228,6 +239,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         if (_waiting.Count == 0) return;
 
         var batch = _waiting.ToArray();
+        _waiting.Clear();
         _running = Task.Run(() => FanOutSafely(send, batch, catchUp: true, events: null));
     }
 
@@ -250,6 +262,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         }
 
         var targets = active.ToArray();
+        active.Clear();
 
         // Without a send to take deltas against, no client's baseline can be continued.
         if (_previous is null)
