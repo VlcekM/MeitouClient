@@ -44,21 +44,24 @@ sealed class InventoryLayout(PlayerInterface player)
         if (InventoryWindows.ScreenKind(id) is "inventory" or "loot"
             && player.InventoryWindows.WindowCharacter(id) is { ItemGrid: { } grid } character)
         {
-            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character));
+            BindCharacterGeometry(id, b, grid, TradeWindows.IsAnimal(character), character.ClosedSlots.Contains("main"));
         }
 
         if (id == "trader") player.TradeWindows.BindTraderGeometry(b);
     }
 
     /// <summary>
-    /// Keeps room for the height-scaled equipment cells when a narrow viewport compresses the layout's horizontal fractions.
+    /// Keeps room for the height-scaled equipment cells when a narrow viewport compresses the layout's horizontal fractions, and grows animal
+    /// windows whose open <c>main</c> grid exceeds the stock slot (e.g. Cleanser Unit's 18 x 18 grid).
     /// </summary>
-    void BindCharacterGeometry(string id, UiBindings bindings, InventoryView grid, bool animal)
+    void BindCharacterGeometry(string id, UiBindings bindings, InventoryView grid, bool animal, bool mainClosed)
     {
         // The stock human and animal layouts expect different widths for their equipment columns at the same cell size.
         int layoutWidth = WidthAtReferenceAspect(animal ? 1920 : 2048);
         var geometry = new InventoryGeometry(player.FaithfulScreens.Layout(id), layoutWidth, player.Height, player.InterfaceScale, player.UiScale);
-        if (!animal) geometry.FitCharacter(new(grid.Width * player.InventoryCell, grid.Height * player.InventoryCellHeight));
+        var mainSize = new System.Numerics.Vector2(grid.Width * player.InventoryCell, grid.Height * player.InventoryCellHeight);
+        if (!animal) geometry.FitCharacter(mainSize);
+        else if (!mainClosed) geometry.FitAnimal(mainSize);
 
         geometry.Bind(bindings);
     }

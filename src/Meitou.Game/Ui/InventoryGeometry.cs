@@ -151,6 +151,23 @@ sealed class InventoryGeometry
     }
 
     /// <summary>
+    /// Fits an animal inventory window to an open <c>main</c> grid: resizes <c>main</c> to <paramref name="size"/>, grows the frame by any positive
+    /// overhang beyond the layout's initial <c>main</c> slot (preserving the minimum stock size for smaller grids), and widens <c>MainSectionName</c>
+    /// so its caption centres over a wider grid.
+    /// </summary>
+    internal void FitAnimal(Vector2 size)
+    {
+        if (!_named.TryGetValue("main", out var main)) return;
+
+        float dx = Math.Max(0, size.X - main.Bounds.Width);
+        float dy = Math.Max(0, size.Y - main.Bounds.Height);
+        main.Resize(size.X, size.Y);
+        if (dx > 0 || dy > 0) Root.Resize(Root.Bounds.Width + dx, Root.Bounds.Height + dy);
+        if (_named.TryGetValue("MainSectionName", out var title) && size.X > title.Bounds.Width)
+            title.Resize(size.X, title.Bounds.Height);
+    }
+
+    /// <summary>
     /// Writes each child position, including anonymous panels and template pieces, relative to its final parent.
     /// </summary>
     static void BindChildren(Node parent, UiBindings bindings)
