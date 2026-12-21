@@ -1132,7 +1132,9 @@ Character main-grid alignment (**Verified**, `FUN_14014eee0`): after setting sec
 top and `InventoryMainTitle` together. The character frame keeps its layout size. Meitou applies this before drawing the cells, including pinned
 and looted character windows; resizing the grid downwards alone can otherwise overlap ARRANGE.
 Meitou resolves the horizontal layout fractions on a canvas at least 2048 px wide per 1080 lines for humanoids and 1920 px for animals, keeping
-the equipment columns wide enough for their height-scaled cells at narrow aspect ratios.
+the equipment columns wide enough for their height-scaled cells at narrow aspect ratios. When an animal's `main` grid is open and larger than
+the stock `Kenshi_InventoryAnimalWindow` slot (such as a Cleanser Unit's 18 × 18 grid), `InventoryGeometry.FitAnimal` grows the frame by the
+positive overhang and widens `MainSectionName` to centre over it.
 
 `Kenshi_InventoryResearchWindow` (**Verified**, layout read): `ResearchButton` "SHOW RESEARCH" over `backpack_content`, `ArrangeButton` "ARRANGE" under it
 (HCenter Bottom). Meitou: ARRANGE arranges the bench's grid as an inventory's (`ArrangeMachine`, `InventoryCommands.Arrange`; #639).
