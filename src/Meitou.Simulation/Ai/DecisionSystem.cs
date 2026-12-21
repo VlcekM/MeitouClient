@@ -598,13 +598,18 @@ public sealed class DecisionSystem
             if (source is ILookRoundSource round && !_roundSources.Contains(round)) _roundSources.Add(round);
         }
 
+        for (int k = 0; k < _sources.Count; k++)
+        {
+            if (_sources[k] is ILookRoundSource round && !_roundSources.Contains(round)) _roundSources.Add(round);
+        }
+
         if (_roundSources.Count == 0) return;
 
         _roundSlots.Clear();
         if (_roundEligible.Length < awake.Length) Array.Resize(ref _roundEligible, Math.Max(awake.Length, _roundEligible.Length * 2));
 
-        const int block = 256;
-        world.ParallelFor((awake.Length + block - 1) / block, World.ParallelFromJobs, job =>
+        const int block = 64;
+        world.ParallelFor((awake.Length + block - 1) / block, parallelFrom: 2, job =>
         {
             var slots = awake.Span;
             int end = Math.Min((job + 1) * block, slots.Length);

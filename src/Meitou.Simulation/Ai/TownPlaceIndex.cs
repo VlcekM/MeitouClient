@@ -146,6 +146,38 @@ sealed class TownPlaceIndex(PopulationData data)
     Refresher? _pass;
 
     /// <summary>
+    /// First machine at each (X, Z) coordinate in <see cref="Production.MachineRegistry.All"/>, rebuilt once per tick on demand for
+    /// <see cref="AiSystem.RealWork(World, TownBuilding, Dictionary{ValueTuple{float, float}, Production.Machine}?)"/>.
+    /// </summary>
+    readonly Dictionary<(float X, float Z), Production.Machine> _machinesByPos = [];
+
+    /// <summary>
+    /// Tick and machine registry revision that <see cref="_machinesByPos"/> was built for.
+    /// </summary>
+    (long Tick, long Revision, int Count) _machinesByPosKey = (-1, -1, -1);
+
+    /// <summary>
+    /// Returns <see cref="_machinesByPos"/> up to date for <paramref name="world"/>'s current tick and machine list.
+    /// </summary>
+    Dictionary<(float X, float Z), Production.Machine> MachinesByPosition(World world)
+    {
+        var machines = world.Machines;
+        var key = (world.Tick, machines.Revision, machines.Count);
+        if (_machinesByPosKey == key) return _machinesByPos;
+
+        _machinesByPos.Clear();
+        var all = machines.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var m = all[i];
+            _machinesByPos.TryAdd((m.Position.X, m.Position.Z), m);
+        }
+
+        _machinesByPosKey = key;
+        return _machinesByPos;
+    }
+
+    /// <summary>
     /// The places of town <paramref name="site"/> (<see cref="None"/> when it was not looked at).
     /// </summary>
     public TownPlaces Of(int site) => site >= 0 && _places.TryGetValue(site, out var p) ? p : None;
@@ -392,10 +424,11 @@ sealed class TownPlaceIndex(PopulationData data)
             }
         }
 
+        var machinesByPos = MachinesByPosition(world);
         foreach (var (number, bucket) in buckets)
         {
             var all = bucket.Work;
-            _outposts[number] = (all, [.. all.Where(b => AiSystem.RealWork(world, b))]);
+            _outposts[number] = (all, [.. all.Where(b => AiSystem.RealWork(world, b, machinesByPos))]);
 
             var byZone = bucket.Wander.GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
             var (seats, owners) = _outpostSeats.Of(world, number, seen);
@@ -666,7 +699,8 @@ sealed class TownPlaceIndex(PopulationData data)
             }
 
             index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = posts };
-            index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b))];
+            var machinesByPos = index.MachinesByPosition(world);
+            index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b, machinesByPos))];
         }
 
         /// <summary>

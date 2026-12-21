@@ -735,8 +735,82 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// <summary>
     /// The put-in-bed job's contributor (<see cref="IJobSource"/>).
     /// </summary>
-    sealed class PutInJob(BedSystem owner) : IJobSource
+    sealed class PutInJob(BedSystem owner) : IJobSource, ILookRoundSource, IRoundLook<PutInJob.Proposal>
     {
+        /// <summary>
+        /// Precomputed bed search answer for one carrier in a server decision look round.
+        /// </summary>
+        internal struct Proposal
+        {
+            /// <summary>
+            /// Bed found by <see cref="BedFor"/>, or null when none.
+            /// </summary>
+            public Fixture? Bed;
+        }
+
+        /// <summary>
+        /// Server-only parallel look round for put-in-bed searches.
+        /// </summary>
+        readonly LookRound<Proposal> _round = new(slotsPerJob: 2);
+
+        /// <summary>
+        /// Precomputed <see cref="BedFor"/> results by slot during an open server decision look.
+        /// </summary>
+        readonly Dictionary<int, Fixture?> _answers = [];
+
+        /// <summary>
+        /// Runs <see cref="BedFor"/> in parallel for carrying characters with a put-in-bed job when no bed or furniture hooks are active.
+        /// </summary>
+        public void BeginLook(World world, IReadOnlyList<int> slots)
+        {
+            _answers.Clear();
+            if (world.BedFilters.Active || world.Furniture.HasRegistered) return;
+
+            _round.Begin();
+            bool any = false;
+            var table = world.Characters;
+            for (int k = 0; k < slots.Count; k++)
+            {
+                int s = slots[k];
+                var cold = table.Cold(s)!;
+                if (cold.Carrying.IsNone || !HasPutInJob(cold)) continue;
+
+                _round.Take(s);
+                any = true;
+            }
+
+            if (!any) return;
+
+            world.Fixtures.PrepareBedSearches();
+            _round.Run(world, this);
+        }
+
+        /// <summary>
+        /// Clears cached round answers when the decision look ends.
+        /// </summary>
+        public void EndLook() => _answers.Clear();
+
+        /// <summary>
+        /// Whether <paramref name="cold"/>'s job list contains <see cref="TaskType.FindBedAndPutIn"/>.
+        /// </summary>
+        static bool HasPutInJob(CharacterCold cold)
+        {
+            for (int i = 0; i < cold.Jobs.Count; i++)
+                if (cold.Jobs[i].Type == TaskType.FindBedAndPutIn) return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Computes <see cref="BedFor"/> on a worker thread.
+        /// </summary>
+        void IRoundLook<Proposal>.Propose(World world, int slot, ref Proposal proposal) => proposal.Bed = owner.BedFor(world, slot);
+
+        /// <summary>
+        /// Stores one character's bed search result on the tick thread.
+        /// </summary>
+        void IRoundLook<Proposal>.Grant(World world, int slot, ref Proposal proposal) => _answers[slot] = proposal.Bed;
+
         /// <summary>
         /// Whether the put-in job can run (or runs already) for the character.
         /// </summary>
@@ -750,7 +824,8 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                 return DecisionCheck.Runs;
             }
 
-            return owner.BedFor(world, slot) is null ? DecisionCheck.No("no body to put in a bed, or no bed") : DecisionCheck.Run;
+            var bed = _answers.TryGetValue(slot, out var cached) ? cached : owner.BedFor(world, slot);
+            return bed is null ? DecisionCheck.No("no body to put in a bed, or no bed") : DecisionCheck.Run;
         }
 
         /// <summary>

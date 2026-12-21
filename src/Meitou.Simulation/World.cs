@@ -1966,8 +1966,18 @@ public sealed partial class World : IDisposable
         // Check current seat privacy and explicit reservations only after every system's serial schedule.
         SystemOf<Ai.AiSystem>()?.RevalidateSeats(this);
 
-        // The chooser's serial look, after the systems' (the minds they give), before the think reads it.
-        Decisions.Look(this, _phaseSlots.AllAwake);
+        // The chooser's serial look, after the systems' (the minds they give), before the think reads it. Keep workers warm across server rounds.
+        bool decisionBurst = Settings.Server is not null && _pool.ThreadCount > 1;
+        if (decisionBurst) _pool.BeginBurst();
+        try
+        {
+            Decisions.Look(this, _phaseSlots.AllAwake);
+        }
+        finally
+        {
+            if (decisionBurst) _pool.EndBurst();
+        }
+
         prof?.Part("decision look");
         prof?.Lap(TickProfile.Schedule);
     }
