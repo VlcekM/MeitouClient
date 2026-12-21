@@ -510,7 +510,7 @@ public sealed class NavWorld
                 if (!_slots.TryGetValue(new ZoneCoordinate(zone.X + dx, zone.Y + dz), out int slot)) continue;
 
                 var m = _meshes[slot];
-                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, skip is null ? null : q => skip(new NavRef(slot, q)), heightSlack);
+                int poly = m.Nearest(p.X, p.Y, p.Z, maxDistance, out float d, null, heightSlack, slot, skip);
                 if (poly < 0) continue;
 
                 float y = m.HeightAt(poly, Math.Clamp(p.X, m.BoundsMin.X, m.BoundsMax.X), Math.Clamp(p.Z, m.BoundsMin.Y, m.BoundsMax.Y));

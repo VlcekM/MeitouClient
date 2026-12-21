@@ -503,6 +503,11 @@ public sealed class CharacterSnapshot
     static readonly CharacterSnapshot NeutralValues = new();
 
     /// <summary>
+    /// The public trader flag excludes human traders whose shop belongs to a particular faction.
+    /// </summary>
+    internal bool NeutralTrader => IsTrader && !IsPlayer;
+
+    /// <summary>
     /// A snapshot to be filled by the publish (<see cref="World"/> reuses each one, docs/simulation.md "Snapshots").
     /// </summary>
     internal CharacterSnapshot() { }
@@ -534,7 +539,7 @@ public sealed class CharacterSnapshot
         // A human character's activity line is the same for every viewer, a faction shop's trader flag is its faction's, so neutral keeps the first
         // and drops the second.
         c.Activity = IsPlayer ? Activity : null;
-        c.IsTrader = IsTrader && !IsPlayer;
+        c.IsTrader = NeutralTrader;
         return c;
     }
 

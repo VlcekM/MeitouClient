@@ -813,8 +813,17 @@ public sealed class SightMap
         bool inside = Inside(slot);
         int floor = 0;
         if (inside && (floor = _floorOf[slot]) == UnsetFloor) floor = _floorOf[slot] = _rooms[_place[slot]].Volume.FloorAt(at);
-        foreach (int k in lamped ? list! : []) sum += Gain(_lamps[k], slot, at, inside, floor);
-        foreach (int k in sited ? siteList! : []) sum += Gain(_siteLamps[k], slot, at, inside, floor);
+
+        if (list is not null)
+        {
+            foreach (int k in list) sum += Gain(_lamps[k], slot, at, inside, floor);
+        }
+
+        if (siteList is not null)
+        {
+            foreach (int k in siteList) sum += Gain(_siteLamps[k], slot, at, inside, floor);
+        }
+
         foreach (var (owner, l, p) in _carried)
         {
             // Counted with the same indoor and floor rules as a building's light: the owner's place and floor stand in for the light's.

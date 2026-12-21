@@ -54,7 +54,9 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
   (its Public members);
 - `FactionOf(faction)` a `FactionPart`, once per human faction: `Views` (a snapshot carrying the Faction world members), `Characters` (only those
   whose Faction members differ from neutral: a faction shop's human trader, an NPC asleep or unconscious in the faction's building, an NPC
-  fighting one of the faction's characters) and `HostileRow`, the faction's relation row that `HostileToPlayer` derives from;
+  fighting one of the faction's characters, or a wearer with a viewer-dependent look) and `HostileRow`, the faction's relation row that
+  `HostileToPlayer` derives from. Within one publish factions can share a read-only copy of the same source when all faction values match,
+  including hostility and the visible look;
 - `SeatOf(seat)` a `SeatPart`, per seat: `Views` (the Seat world members), `Characters` (only the characters its selection, inspected, pointed,
   open loot, pinned windows and trade customer single out, each filled for the seat), `ShownMachines` and `KoAttacker`, the member
   `CanStealthKo` derives from;
@@ -834,8 +836,9 @@ most of a keyframe, which is why keyframes are packed. A zone's delta is the cha
 left (slot gap and generation), then the records: slot gap with an enter bit, generation, the mask of the units that follow and their bytes. An entering character's mask lists the
 units that differ from a default `CharacterSnapshot`, a changed character's the units whose bytes differ from the send before, so a quiet crowd is empty and a moving character
 costs its changed units. A character that changes zone leaves the old zone's chunk and enters the new one's. A keyframe is the zone with every character entering.
-A character that is the same snapshot object as in the zone's set of the publish just before (one the far cadence skipped) has that set's bytes copied, not encoded; a zone
-whose characters are all of them, in order, shares that set's arrays (`CharSet.Again`), and every empty zone shares one empty set per table. A collection unit is written from the
+A set keeps immutable blocks of four characters and shares byte-identical blocks with the previous send. Only consecutive zone publishes
+can skip encoding on snapshot identity (the far cadence skipped the character). A whole zone unchanged this way shares its arrays
+(`CharSet.Again`), and every empty zone shares one empty set per table. A collection unit is written from the
 collection itself (`ElementShape.WriteWhole`), without boxing its elements.
 
 **Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send

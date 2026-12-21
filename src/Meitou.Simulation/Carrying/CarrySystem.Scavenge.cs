@@ -395,7 +395,8 @@ public sealed partial class CarrySystem
     /// <summary>
     /// <c>AI::hasWeapon</c> (engine reading): an animal (its natural weapon), or any weapon in the inventory or backpack.
     /// </summary>
-    internal static bool HasWeapon(CharacterCold c) => c.Fighter is { IsAnimal: true } || c.Inventory?.All().Any(x => x.Type == FcsRecordType.Weapon) == true;
+    internal static bool HasWeapon(CharacterCold c) =>
+        c.Fighter is { IsAnimal: true } || c.Inventory?.ContainsType(FcsRecordType.Weapon) == true;
 
     /// <summary>
     /// <c>Inventory::hasWeaponEquipped</c>: a weapon in a worn section (hip or back).

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Characters;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation.Aggro;
@@ -1241,33 +1242,64 @@ public sealed partial class World
     /// human character's faction shop, a sleeper in the faction's building, an NPC fighting one of the faction's characters and the hostility to
     /// the faction.
     /// </summary>
-    void FillFaction(CharacterSnapshot s, int i, in PublishedCharacter v, in PublishFacts f, PlayerFaction faction)
+    void FillFaction(CharacterSnapshot s, int i, in PublishedCharacter v, in PublishFacts f, PlayerFaction faction) =>
+        FactionValuesOf(s, s.IsTrader, i, in v, in f, faction).Apply(s);
+
+    /// <summary>
+    /// Every faction-dependent value of a neutral character, including derived hostility. Equal views can share one copy within a publish.
+    /// </summary>
+    internal readonly record struct FactionValues(bool Trader, bool Fighting, bool Hostile, bool Inside, CharacterAppearance? Look)
+    {
+        /// <summary>
+        /// Writes all faction members together, including defaults on a reused snapshot.
+        /// </summary>
+        internal void Apply(CharacterSnapshot target)
+        {
+            target.IsTrader = Trader;
+            target.FightsPlayer = Fighting;
+            target.HostileToPlayer = Hostile;
+            target.InPlayerBuilding = Inside;
+            target.OwnAppearance = Look;
+        }
+
+        /// <summary>
+        /// Creates a faction view without carrying over the original viewer's seat.
+        /// </summary>
+        internal CharacterSnapshot Of(CharacterSnapshot source)
+        {
+            var copy = source.CloneNeutral();
+            Apply(copy);
+            return copy;
+        }
+    }
+
+    /// <summary>
+    /// Computes the faction members before allocating a copy, using the public trader flag as the starting value.
+    /// </summary>
+    FactionValues FactionValuesOf(CharacterSnapshot source, bool trader, int i, in PublishedCharacter v, in PublishFacts f, PlayerFaction faction)
     {
         var cold = v.Cold;
-        var state = Characters.Previous;
-
-        s.IsTrader = s.IsTrader || cold is { IsPlayer: true } && Trading.TradeSystem.KeepsFactionShop(this, i, faction);
-        s.FightsPlayer = v.Fought == faction;
-
-        var relations = f.Population?.Relations;
-        s.HostileToPlayer = cold is not null
-            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, s.FightsPlayer);
-        s.InPlayerBuilding = IsDownedNpc(i) && cold!.Faction != faction.Index
-            && _production?.InPublishedBuilding(state[i].Position, faction.Index) == true;
-
-        s.OwnAppearance = cold is { OwnAppearance: not null } && HideSlotsFor(s, faction, i)
+        trader = trader || cold is { IsPlayer: true } && Trading.TradeSystem.KeepsFactionShop(this, i, faction);
+        bool fighting = v.Fought == faction;
+        bool hostile = cold is not null
+            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, f.Population?.Relations, f.Aggro?.SensesOf(i), i, cold, fighting);
+        bool inside = IsDownedNpc(i) && cold!.Faction != faction.Index
+            && _production?.InPublishedBuilding(Characters.Previous[i].Position, faction.Index) == true;
+        var look = cold is { OwnAppearance: not null } && HideSlotsFor(source.Faction, faction, i, hostile)
             ? cold.DrawnOwnAppearance(ModFaults)
             : null;
+
+        return new(trader, fighting, hostile, inside, look);
     }
 
     /// <summary>
     /// The owning faction always keeps its cosmetic view. Other factions see the wearer's equipment in PvP.
     /// </summary>
-    bool HideSlotsFor(CharacterSnapshot wearer, PlayerFaction viewer, int slot)
+    bool HideSlotsFor(int wearerFaction, PlayerFaction viewer, int slot, bool hostile)
     {
-        if (wearer.Faction == viewer.Index) return LocalHiddenSlots || PvpHiddenSlots;
+        if (wearerFaction == viewer.Index) return LocalHiddenSlots || PvpHiddenSlots;
 
-        return PvpHiddenSlots && !wearer.HostileToPlayer && !Factions.PvpZone.Holds(this, slot);
+        return PvpHiddenSlots && !hostile && !Factions.PvpZone.Holds(this, slot);
     }
 
     /// <summary>
@@ -1640,16 +1672,13 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// A copy of the public snapshot <paramref name="source"/> with <paramref name="faction"/>'s members filled (<see cref="FillFaction"/>) and the
-    /// seat's neutral.
+    /// The faction members for a copy of the public snapshot with its seat and faction reset.
     /// </summary>
-    internal CharacterSnapshot ForFaction(CharacterSnapshot source, in PublishFacts f, PlayerFaction faction)
+    internal FactionValues ForFaction(CharacterSnapshot source, in PublishFacts f, PlayerFaction faction)
     {
         int i = source.Id.Slot;
         var v = Viewed(i, f);
-        var s = source.CloneNeutral();
-        FillFaction(s, i, in v, in f, faction);
-        return s;
+        return FactionValuesOf(source, source.NeutralTrader, i, in v, in f, faction);
     }
 
     /// <summary>

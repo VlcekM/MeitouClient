@@ -79,7 +79,7 @@ internal sealed class ZoneStream : ReplicationStream
     public static ZoneStream Encode(IReadOnlyList<CharacterSnapshot> characters, ElementList?[]? lists, ZoneStream? previous, WireTables tables,
         bool consecutive)
     {
-        var set = CharSetEncoder.Encode(PublicUnits.Table, tables, characters, consecutive ? previous?.Set : null);
+        var set = CharSetEncoder.Encode(PublicUnits.Table, tables, characters, previous?.Set, consecutive);
         lists ??= EmptyLists;
 
         return new ZoneStream(set, lists, WriteDelta(previous?.Set, set, previous?.Lists, lists));

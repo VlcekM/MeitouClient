@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Meitou.Data.World;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -219,6 +220,11 @@ public sealed class ReplicationParts
     readonly Dictionary<int, FactionPart> _factions = [];
 
     /// <summary>
+    /// When every faction sees cosmetic overrides, share identical read-only views of each source within this publish only.
+    /// </summary>
+    ConcurrentDictionary<(CharacterSnapshot Source, World.FactionValues Values), CharacterSnapshot>? _sharedLooks;
+
+    /// <summary>
     /// The human characters (<see cref="CharacterSnapshot.IsPlayer"/>) of the publish, in slot order, made on first use.
     /// </summary>
     List<CharacterSnapshot>? _humans;
@@ -314,6 +320,7 @@ public sealed class ReplicationParts
         if (pending.Length == 0) return;
 
         var production = MakeShared();
+        if (pending.Length > 1 && _world.PvpHiddenSlots && OwnLooks().Count > 0) _sharedLooks ??= new(2, 64);
 
         _world.ParallelFor(pending.Length, World.ParallelFromJobs, i => FinishFaction(pending[i], production));
 
@@ -494,7 +501,12 @@ public sealed class ReplicationParts
         else AddSources(sources, looks, faction);
 
         var singled = new List<CharacterSnapshot>(sources.Count);
-        foreach (var c in sources.Values) singled.Add(_world.ForFaction(c, _facts, faction));
+        foreach (var source in sources.Values)
+        {
+            var values = _world.ForFaction(source, _facts, faction);
+            var view = _sharedLooks?.GetOrAdd((source, values), static key => key.Values.Of(key.Source)) ?? values.Of(source);
+            singled.Add(view);
+        }
 
         return singled;
     }
@@ -919,7 +931,7 @@ public sealed class ReplicationParts
         {
             var rebuilt = bySeat.TryGetValue(c.Id.Slot, out var own)
                 ? Composed(c, own, details)
-                : byFaction.GetValueOrDefault(c.Id.Slot) ?? c.CloneNeutral();
+                : byFaction.GetValueOrDefault(c.Id.Slot)?.Copy() ?? c.CloneNeutral();
             SnapshotDerive.Apply(rebuilt, faction, part);
             characters.Add(rebuilt);
         }

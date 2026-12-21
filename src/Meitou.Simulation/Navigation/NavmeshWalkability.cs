@@ -25,6 +25,27 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// </summary>
     volatile NavWorld _world = NavWorld.Empty;
 
+    /// <summary>
+    /// Filter bound to one immutable mesh set. Concurrent searches can finish on the old set while the next one is installed.
+    /// </summary>
+    sealed class InteriorFilter(NavWorld world, NavmeshWalkability owner)
+    {
+        /// <summary>
+        /// The meshes whose zone slots the filter accepts.
+        /// </summary>
+        internal NavWorld World { get; } = world;
+
+        /// <summary>
+        /// One delegate for all searches on these meshes. Door state is read at the time of each query.
+        /// </summary>
+        internal Func<NavRef, bool> Skip { get; } = face => owner.Filtered(world, face);
+    }
+
+    /// <summary>
+    /// The last mesh set queried for an interior.
+    /// </summary>
+    volatile InteriorFilter? _interiorFilter;
+
     /// <param name="routeTerrain">Makes the finer height function the long-range grid is built from (<see cref="CoarseRoute"/>); null:
     /// <paramref name="terrainHeight"/>.</param>
     /// <param name="routeObstacles">Makes the building footprints the long-range grid avoids; null: none.</param>
@@ -66,6 +87,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         if (ReferenceEquals(_world, value)) return;
 
         _world = value;
+        _interiorFilter = null;
 
         // An entry is only ever read for the world it was found on (Remembered), and it holds that world: left in, each kept every mesh of its
         // world alive, a dropped zone's too, until the table's own limits cleared it.
@@ -260,7 +282,10 @@ public sealed partial class NavmeshWalkability : IWalkability
     public string? InteriorNear(Vector3 at, float reach)
     {
         var w = _world;
-        if (!w.TryFindPolygon(at, reach, out var face, out _, f => Filtered(w, f))) return null;
+        var filter = _interiorFilter;
+        if (filter?.World != w) _interiorFilter = filter = new InteriorFilter(w, this);
+
+        if (!w.TryFindPolygon(at, reach, out var face, out _, filter.Skip)) return null;
 
         var m = w.Mesh(face.Zone);
         return m.BuildingOf is { } of && of[face.Polygon] is var b and >= 0 ? m.BuildingIds![b] : null;

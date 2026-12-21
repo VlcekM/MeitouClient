@@ -550,7 +550,14 @@ public sealed class ZoneNavMesh
     /// none.
     /// </summary>
     public int Nearest(float x, float y, float z, float maxDistance, out float distance, Func<int, bool>? skip = null,
-        float heightSlack = float.PositiveInfinity)
+        float heightSlack = float.PositiveInfinity) =>
+        Nearest(x, y, z, maxDistance, out distance, skip, heightSlack, 0, null);
+
+    /// <summary>
+    /// Applies a local or world polygon filter directly so a world search needs no delegate per neighbouring zone.
+    /// </summary>
+    internal int Nearest(float x, float y, float z, float maxDistance, out float distance, Func<int, bool>? skip,
+        float heightSlack, int zone, Func<NavRef, bool>? skipWorld)
     {
         var ix = _index.Value;
         int best = -1;
@@ -562,7 +569,7 @@ public sealed class ZoneNavMesh
             for (int cx = x0; cx <= x1; cx++)
                 foreach (int p in ix.CellAt(cz * ix.Columns + cx))
                 {
-                    if (!Kept[p] || skip?.Invoke(p) == true) continue;
+                    if (!Kept[p] || skip?.Invoke(p) == true || skipWorld?.Invoke(new NavRef(zone, p)) == true) continue;
                     if (x < ix.Min[p].X - maxDistance || x > ix.Max[p].X + maxDistance || z < ix.Min[p].Y - maxDistance
                             || z > ix.Max[p].Y + maxDistance)
                         continue;

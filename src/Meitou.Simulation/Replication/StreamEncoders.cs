@@ -79,9 +79,9 @@ internal static class StreamEncoders
 
         CharSet[] sets =
         [
-            CharSetEncoder.Encode(OverlayUnits.Faction, tables, part.Characters),
-            CharSetEncoder.Encode(PublicUnits.Table, tables, revealed),
-            CharSetEncoder.Encode(OverlayUnits.Details, tables, details),
+            CharSetEncoder.Encode(OverlayUnits.Faction, tables, part.Characters, previous?.Sets[0]),
+            CharSetEncoder.Encode(PublicUnits.Table, tables, revealed, previous?.Sets[1]),
+            CharSetEncoder.Encode(OverlayUnits.Details, tables, details, previous?.Sets[2]),
         ];
 
         var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0]);
@@ -160,7 +160,7 @@ internal static class StreamEncoders
             [MachineChanges(part, parts, previous, extras), KoBytes(part, previous, extras + 1)]);
         members.Values[extras + 1] = part.KoAttacker;
 
-        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, part.Characters)];
+        CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, part.Characters, previous?.Sets[0])];
         return new StreamState(members, sets, [], null, false, previous);
     }
 
