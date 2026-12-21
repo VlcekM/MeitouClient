@@ -5,6 +5,39 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.42.0
+
+### Multiplayer
+
+- Protocol 85 compresses world updates with Zstandard. Players and servers must update together.
+- Choose a multiplayer name before joining. The game no longer uses your system username. Headless clients can supply `--player-id`.
+- Movement stays smoother at low frame or server send rates, and repeated move orders no longer pull characters back (#3194).
+- Knockout timers keep counting down for characters whose players have left, even when offline characters are frozen.
+- Captive NPCs keep their town squad membership across unloads, saves and reconnects.
+- NPCs stay active at 15 TPS. Busy servers spend less time on world updates, town duties, ownership checks and sending updates (#3194).
+- Dedicated servers disable the admin pause key by default. Use the HUD or re-enable the key with `--admin-pause-key on` or `"adminPauseKey": true`.
+- Find NPCs by partial name with `npcs <name>` in RCON or the web console, including dormant NPCs, prisoners and bodies.
+
+### Controls and interface
+
+- On the Faithful map, Shift-click to place a private pin or click a pin to edit it. Enable Map pins in settings for singleplayer.
+- The tactical ping wheel now appears only in multiplayer.
+- F10 → Relations gets a draggable Meitou window with instant search and smoother scrolling through long faction lists.
+
+### Trading and animation
+
+- Hover over goods to see contraband warnings. Traders now react correctly when refusing illegal or stolen goods.
+- Feet tilt to match slopes only when planted, and three-segment legs no longer snap at the knee (#3196).
+
+### Main menu and graphics
+
+- The Meitou title screen now defaults to Where you left off, remembering your last region in singleplayer and multiplayer.
+- All 69 base-game regions have title scenes with local weather. Only Okran's Pride uses the warm lighting and sun shafts.
+- Title characters and props sit on the visible ground, including the wanderer inside the Deadlands bar.
+- Volumetric haze is optional under Haze expander and defaults to off, including for existing settings.
+- Reduced shader cost, corrected terrain shadows in reflections and fixed excessive glints at night (#3189).
+- Vulkan now checks buffer and image access bounds to help prevent GPU memory faults.
+
 ## v0.41.0
 
 ### Multiplayer
