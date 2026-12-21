@@ -1267,12 +1267,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     void RepeatAssaults(World world)
     {
-        if (Crimes is null) return;
+        if (Crimes is null || _index.AttackerCount == 0) return;
 
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        int limit = Math.Min(table.HighWater, _read.Length);
+        for (int s = 0; s < limit; s++)
         {
-            if (!table.Next[s].Alive || table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
+            if (_read[s].TargetSlot < 0 || !table.Next[s].Alive) continue;
+            if (table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
                 continue;
 
             var fight = StateOf(table.IdOf(s));

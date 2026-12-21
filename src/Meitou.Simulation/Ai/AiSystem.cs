@@ -4443,7 +4443,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         SendRequests(world);
         world.Profile.Part("ai requests");
         var cadence = new PackageCadence(world, Settings.PackageEveryTicks);
-        if (cadence.Reserves || cadence.Spread) RevalidateSeats(world);
+        if (cadence.Reserves) RevalidateSeats(world);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
         if (cadence.Reserves) ReserveClaims(world, cadence);

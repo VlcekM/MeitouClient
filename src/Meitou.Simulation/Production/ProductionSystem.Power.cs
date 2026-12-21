@@ -31,20 +31,17 @@ public sealed partial class ProductionSystem
     readonly Dictionary<int, (bool Generators, bool Batteries)> _townSupply = [];
 
     /// <summary>
-    /// The level towns' generator output this tick for the towns with no frame of their own (<see cref="NpcOutputNow"/>; derived, not saved).
-    /// </summary>
-    readonly Dictionary<int, float> _npcOutputs = [];
-
-    /// <summary>
-    /// The tick <see cref="_npcOutputs"/> was read for.
-    /// </summary>
-    long _npcOutputTick = -1;
-
-    /// <summary>
-    /// Held while <see cref="_npcOutputs"/> is read or filled: the think phase asks it from every worker (a town's seats, <c>TownPlaceClaims</c>;
-    /// the planning's power checks), and two workers filling the dictionary at once corrupted it (a crash at the next tick's read).
+    /// Guards cache-miss population of <see cref="_npcOutputValues"/>/<see cref="_npcOutputTicks"/> during parallel think passes.
     /// </summary>
     readonly Lock _npcOutputsGate = new();
+    /// <summary>
+    /// Per-site cached NPC generator output for lock-free reads during parallel think passes (<see cref="NpcOutputNow"/>).
+    /// </summary>
+    float[] _npcOutputValues = [];
+    /// <summary>
+    /// Tick each entry of <see cref="_npcOutputValues"/> was populated on (<c>long.MinValue</c> when unset).
+    /// </summary>
+    long[] _npcOutputTicks = [];
     /// <summary>
     /// Per town, the grid's totals after the last tick (the town panel's power and battery bars, <see cref="TownPower"/>). Not saved.
     /// </summary>
@@ -441,10 +438,9 @@ public sealed partial class ProductionSystem
     /// </summary>
     void BurnGenerators(World world, float dt)
     {
-        foreach (var entry in _powerPass)
+        foreach (var m in world.Machines.Generators)
         {
-            var m = entry.Machine;
-            if (!m.Data.IsGenerator) continue;
+            if (world.Offline.FrozenSite(world, m.Site)) continue;
 
             m.Status = (byte)(m.Demand > 0 ? 2 : 0);
             if (m.Inputs.Length > 0 && m.PowerOn && Live(world, m)) BurnFuel(world, m, dt);
@@ -1306,19 +1302,43 @@ public sealed partial class ProductionSystem
     float RatedOfSite(World world, Machine m) => Rated(world, m, Site(world, m));
 
     /// <summary>
-    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTick"/>).
+    /// <see cref="NpcOutput"/> of a town with no player machine in its frame, once a tick (<see cref="_npcOutputTicks"/>). Reads lock-free once
+    /// populated for the tick.
     /// </summary>
     float NpcOutputNow(World world, int index)
     {
+        var ticks = _npcOutputTicks;
+        long tick = world.Tick;
+        if ((uint)index < (uint)ticks.Length && Volatile.Read(ref ticks[index]) == tick)
+            return Volatile.Read(ref _npcOutputValues[index]);
+
         lock (_npcOutputsGate)
         {
-            if (_npcOutputTick != world.Tick)
+            ticks = _npcOutputTicks;
+            if ((uint)index >= (uint)ticks.Length)
             {
-                _npcOutputTick = world.Tick;
-                _npcOutputs.Clear();
+                int needed = Math.Max(index + 1, world.SystemOf<PopulationSystem>()?.Data.Sites.Count ?? 0);
+                int prevLen = ticks.Length;
+                var nextValues = new float[needed];
+                var nextTicks = new long[needed];
+                Array.Fill(nextTicks, long.MinValue, prevLen, needed - prevLen);
+                if (prevLen > 0)
+                {
+                    Array.Copy(_npcOutputValues, nextValues, prevLen);
+                    Array.Copy(ticks, nextTicks, prevLen);
+                }
+
+                _npcOutputValues = nextValues;
+                Volatile.Write(ref _npcOutputTicks, ticks = nextTicks);
+            }
+            else if (ticks[index] == tick)
+            {
+                return _npcOutputValues[index];
             }
 
-            if (!_npcOutputs.TryGetValue(index, out float output)) _npcOutputs[index] = output = NpcOutput(world, index);
+            float output = NpcOutput(world, index);
+            Volatile.Write(ref _npcOutputValues[index], output);
+            Volatile.Write(ref ticks[index], tick);
             return output;
         }
     }
@@ -1375,7 +1395,7 @@ public sealed partial class ProductionSystem
         var npc = _npcDraws.GetValueOrDefault(town) ?? [];
         var order = ConsumerOrder(consumers, npc);
         int @short = ShareOut(order, ref supply);
-        demandTotal += npc.Sum(d => d.Demand);
+        for (int i = 0; i < npc.Count; i++) demandTotal += npc[i].Demand;
 
         float batteryLeft = batteries;
         if (mode && @short > 0) TopUpFromBatteries(order, ref batteryLeft, @short);

@@ -235,6 +235,16 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     readonly LookRound<TownLook> _round = new();
 
     /// <summary>
+    /// Scratch list of slots due to look this tick so <see cref="TownDutySystem.BeginLook"/> is skipped completely on ticks with no due slots.
+    /// </summary>
+    readonly List<int> _dueSlots = [];
+
+    /// <summary>
+    /// Character table removal count at the last <see cref="PruneAll"/> pass (-1: never pruned).
+    /// </summary>
+    long _prunedRemovals = -1;
+
+    /// <summary>
     /// Notes that the slot's look runs, so its picks are dropped when it is forgotten.
     /// </summary>
     void MarkLooked(int slot)
@@ -254,43 +264,62 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// </summary>
     internal void Look(World world, int every)
     {
-        owner.BeginLook(world);
-        try
+        CollectDue(world, every);
+        if (_dueSlots.Count > 0)
         {
-            bool round = _round.Applies(world);
-            Sweep(world, every, round);
-            if (round) RunRound(world);
-        }
-        finally
-        {
-            owner.EndLook();
+            owner.BeginLook(world);
+            try
+            {
+                bool round = _round.Applies(world);
+                if (round)
+                {
+                    _round.Begin();
+                    for (int i = 0; i < _dueSlots.Count; i++) _round.Take(_dueSlots[i]);
+                    RunRound(world);
+                }
+                else
+                {
+                    for (int i = 0; i < _dueSlots.Count; i++)
+                    {
+                        int s = _dueSlots[i];
+                        LookAt(world, s, world.Characters.Cold(s)!);
+                    }
+                }
+            }
+            finally
+            {
+                owner.EndLook();
+            }
         }
 
-        PruneAll(world.Characters);
+        var table = world.Characters;
+        if (table.Removals != _prunedRemovals)
+        {
+            _prunedRemovals = table.Removals;
+            PruneAll(table);
+        }
     }
 
     /// <summary>
-    /// Every slot: the picks of one the look does not serve are forgotten; one on its turn looks now, or, in a <paramref name="round"/>, takes a turn
-    /// in it.
+    /// Forgets slots the look no longer serves and collects the minded slots due this tick into <see cref="_dueSlots"/> in slot order.
     /// </summary>
-    void Sweep(World world, int every, bool round)
+    void CollectDue(World world, int every)
     {
-        if (round) _round.Begin();
+        _dueSlots.Clear();
+        var table = world.Characters;
+        int forgetLimit = Math.Min(_looked.Length, table.HighWater);
+        for (int s = 0; s < forgetLimit; s++)
+        {
+            if (_looked[s] && Minded(world, s) is null) Forget(s);
+        }
 
-        for (int s = 0; s < world.Characters.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.Mind))
         {
             var cold = Minded(world, s);
-            if (cold is null)
-            {
-                Forget(s);
-                continue;
-            }
+            if (cold is null) continue;
 
             bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
-            if (!choosing && !world.RoutineTurn(s, every)) continue;
-
-            if (round) _round.Take(s);
-            else LookAt(world, s, cold);
+            if (choosing || world.RoutineTurn(s, every)) _dueSlots.Add(s);
         }
     }
 

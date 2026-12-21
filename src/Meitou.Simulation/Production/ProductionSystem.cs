@@ -1621,7 +1621,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             m.LastOperators = m.Operators;
             m.Operators = 0;
             m.FarmerSkillTotal = 0;
-            if (m.Data.IsResearch && BenchOwner(world, m) is { } owner)
+        }
+
+        foreach (var m in world.Machines.ResearchBenches)
+        {
+            if (BenchOwner(world, m) is { } owner)
                 _benchLevels[owner.Ordinal] = Math.Max(_benchLevels[owner.Ordinal], m.Data.TechLevel);
         }
     }
@@ -1655,11 +1659,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// Steps farms, clears blocked status on attended producers, and advances unattended producers and furnaces in a single pass over
-    /// <see cref="MachineRegistry.All"/>, resolving each machine's site and live check at most once.
+    /// <see cref="MachineRegistry.Steppable"/>, resolving each machine's site and live check at most once.
     /// </summary>
     void StepMachines(World world, float dt)
     {
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.Steppable)
         {
             bool hasFarm = m.Farm is not null;
             bool clearBlocked = m.Data.IsProducer && !m.Data.Unattended && m.Output is not null;

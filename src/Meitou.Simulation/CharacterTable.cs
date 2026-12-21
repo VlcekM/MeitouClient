@@ -2536,6 +2536,11 @@ public sealed class CharacterTable
     public long Spawns { get; private set; }
 
     /// <summary>
+    /// The characters ever removed: a pass pruning stale character references runs again only when this has changed.
+    /// </summary>
+    public long Removals { get; private set; }
+
+    /// <summary>
     /// The last tick's state of the slots 0..HighWater-1.
     /// </summary>
     public ReadOnlySpan<CharacterHot> Previous => _previous.AsSpan(0, _highWater);
@@ -2819,6 +2824,7 @@ public sealed class CharacterTable
         _coldColumns.Clear(slot);
         _cold[slot] = null;
         _free.Push(slot);
+        Removals++;
         return true;
     }
 

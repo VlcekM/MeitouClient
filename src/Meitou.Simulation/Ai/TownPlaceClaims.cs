@@ -185,6 +185,16 @@ sealed class TownPlaceClaims(PopulationData data)
     readonly HashSet<Vector3> _usedDummies = [];
 
     /// <summary>
+    /// Spatial cell map (4-unit cells) of active operator positions and shared-seat origins collected once per <see cref="ReserveSeats"/> pass.
+    /// </summary>
+    readonly Dictionary<(int, int), List<Vector3>> _operatorCells = [];
+
+    /// <summary>
+    /// Buildings already checked for operated seats and used dummies in the current <see cref="ReserveSeats"/> pass.
+    /// </summary>
+    readonly HashSet<TownBuilding> _checkedBuildings = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
     /// The seats the members held before this pass (<see cref="ClaimSeats"/>), by slot; scratch.
     /// </summary>
     readonly Dictionary<int, HomeSpot> _kept = [];
@@ -536,17 +546,82 @@ sealed class TownPlaceClaims(PopulationData data)
 
     /// <summary>
     /// Marks taken the chairs and thrones of <paramref name="home"/> a character sits on by an order (the player's Use,
-    /// <see cref="CharacterTask.Operate"/>), so no member claims them.
+    /// <see cref="CharacterTask.Operate"/>), so no member claims them. Uses <see cref="_operatorCells"/> collected once per
+    /// <see cref="ReserveSeats"/> pass.
     /// </summary>
-    static void TakeOperatedSeats(World world, TownBuilding home, HashSet<int> taken)
+    void TakeOperatedSeats(World world, TownBuilding home, HashSet<int> taken)
     {
+        if (_operatorCells.Count == 0) return;
+
         for (int i = 0; i < home.Spots.Count; i++)
         {
             var spot = home.Spots[i];
             if (spot.Kind is HomeSpotKind.Chair or HomeSpotKind.ThroneSeat && !taken.Contains(i)
-                && !IsSharedTownSeat(world, home, spot) && Operated(world, spot.Position))
+                && !IsSharedTownSeat(world, home, spot) && HasOperatorAt(spot.Position))
                 taken.Add(i);
         }
+    }
+
+    /// <summary>
+    /// Collects the positions (and shared-seat origins) of every character currently executing <see cref="CharacterTask.Operate"/> into
+    /// <see cref="_operatorCells"/> once per <see cref="ReserveSeats"/> pass, avoiding per-chair grid queries.
+    /// </summary>
+    void CollectOperators(World world)
+    {
+        _operatorCells.Clear();
+        var table = world.Characters;
+        var prev = table.Previous;
+        bool sharedSeats = world.Furniture.SharedSeatReach > 0;
+        foreach (int i in table.Slots(ColdColumn.Operator))
+        {
+            if ((uint)i >= (uint)prev.Length || !prev[i].Alive || prev[i].Task != (byte)CharacterTask.Operate) continue;
+
+            AddOperatorCell(prev[i].Position);
+            if (sharedSeats && table.Cold(i) is { Operating: true, OperateClipStart: not null, OperateSite: { } siteId })
+            {
+                if (world.Fixtures.FindSeat(siteId) is { } seat) AddOperatorCell(seat.Position);
+                else if (world.Buildings.Find(siteId) is { } built) AddOperatorCell(built.Position);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Inserts an operator position into <see cref="_operatorCells"/>.
+    /// </summary>
+    void AddOperatorCell(Vector3 pos)
+    {
+        var cell = ((int)MathF.Floor(pos.X * 0.25f), (int)MathF.Floor(pos.Z * 0.25f));
+        if (!_operatorCells.TryGetValue(cell, out var list)) _operatorCells[cell] = list = [];
+        list.Add(pos);
+    }
+
+    /// <summary>
+    /// Whether any operator position in <see cref="_operatorCells"/> lies within 1 unit horizontally and <see cref="AiSystem.FloorSlack"/>
+    /// vertically of <paramref name="at"/>.
+    /// </summary>
+    bool HasOperatorAt(Vector3 at)
+    {
+        int x0 = (int)MathF.Floor((at.X - 1f) * 0.25f);
+        int x1 = (int)MathF.Floor((at.X + 1f) * 0.25f);
+        int z0 = (int)MathF.Floor((at.Z - 1f) * 0.25f);
+        int z1 = (int)MathF.Floor((at.Z + 1f) * 0.25f);
+        var flatAt = Flat(at);
+        for (int cx = x0; cx <= x1; cx++)
+        {
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                if (!_operatorCells.TryGetValue((cx, cz), out var list)) continue;
+
+                for (int k = 0; k < list.Count; k++)
+                {
+                    var p = list[k];
+                    if (Vector2.DistanceSquared(Flat(p), flatAt) < 1 && MathF.Abs(p.Y - at.Y) <= AiSystem.FloorSlack)
+                        return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -593,7 +668,7 @@ sealed class TownPlaceClaims(PopulationData data)
     {
         _usedDummies.Clear();
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
             if (!table.Next[i].Alive || table.Next[i].Task != (byte)CharacterTask.Operate || table.Cold(i)?.OperateSite is not { } site) continue;
             if (world.Fixtures.Find(site) is { Kind: Locks.FixtureKind.Training } dummy) _usedDummies.Add(dummy.Position);
@@ -1342,13 +1417,18 @@ sealed class TownPlaceClaims(PopulationData data)
     void ReserveSeats(World world)
     {
         CollectUsedDummies(world);
+        CollectOperators(world);
+        _checkedBuildings.Clear();
         foreach (var squad in world.Squads.All)
         {
             if (squad.Ai is not { } board) continue;
             foreach (var building in Buildings(board))
             {
-                TakeOperatedSeats(world, building, TakenOf(building));
-                TakeUsedDummies(world, building, TakenOf(building));
+                if (!_checkedBuildings.Add(building)) continue;
+
+                var taken = TakenOf(building);
+                TakeOperatedSeats(world, building, taken);
+                TakeUsedDummies(world, building, taken);
             }
 
             foreach (var spot in board.SeatClaims.Values) Reserve(world, board, spot);

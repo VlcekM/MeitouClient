@@ -322,7 +322,11 @@ public sealed partial class CombatSystem
         bool crawling = cold.Medical.Crawling;
         bool atTreatment = FirstAid.FirstAidSystem.AtTreatment(cold, (CharacterTask)next[i].Task);
         bool stood = s.Crawl && !crawling && !atTreatment && !s.Down && !cold.Medical.Incapacitated && !cold.Medical.Prone && cold.CarriedBy.IsNone;
-        if (stood) cold.BodyEvents |= BodyEvents.StoodUp;
+        if (stood)
+        {
+            cold.BodyEvents |= BodyEvents.StoodUp;
+            BodyOrders.NoteEvent();
+        }
         float standClip = stood ? GetUpSeconds(world, i, cold, now) : 0;
         if (standClip > 0)
         {
@@ -332,7 +336,7 @@ public sealed partial class CombatSystem
         }
         s.Crawl = crawling || cold.Medical.StayingLow;   // any posture above 0: the setter queues task 65 whenever it returns to 0 (FUN_1405c7e20)
 
-        Lie(cold);
+        Lie(cold, BodyOrders);
         s.Down = cold.Medical.Incapacitated;
         if (s.Down)
         {
@@ -359,11 +363,15 @@ public sealed partial class CombatSystem
     /// Going down (knocked out or dead, whichever phase did it) turns the whole-body ragdoll on, whose setter wipes the orders (<c>FUN_1405d0db0</c>):
     /// the serial <see cref="BodyOrders"/> pass does it. <see cref="BodyEvents.Lying"/> remembers the body step's last look.
     /// </summary>
-    static void Lie(CharacterCold cold)
+    static void Lie(CharacterCold cold, BodyOrders bodyOrders)
     {
         bool down = cold.Medical!.Incapacitated;
         bool lay = (cold.BodyEvents & BodyEvents.Lying) != 0;
-        if (down && !lay) cold.BodyEvents = BodyEvents.Downed | BodyEvents.Lying;
+        if (down && !lay)
+        {
+            cold.BodyEvents = BodyEvents.Downed | BodyEvents.Lying;
+            bodyOrders.NoteEvent();
+        }
         else if (!down && lay) cold.BodyEvents &= ~BodyEvents.Lying;
     }
 
@@ -400,6 +408,7 @@ public sealed partial class CombatSystem
             cold.Medical.StayingLow = cold.Medical.WokenLow ?? Orders.Has(cold, CharacterOrders.Sneak);
             cold.Medical.WokenLow = null;
             cold.BodyEvents |= BodyEvents.Woke;
+            BodyOrders.NoteEvent();
         }
 
         // A leg down replaces it with the forced crawl (posture 2), which ends standing.

@@ -414,6 +414,16 @@ public sealed class Fixture
     public IReadOnlyList<Meitou.Data.Save.SaveItem>? LoadedContents { get; set; }
 
     /// <summary>
+    /// Doors: last tick this door was added to the candidate list in <see cref="LockSystem"/>'s walker or leaf pass (derived, not hashed).
+    /// </summary>
+    internal long WalkCandidateStamp;
+
+    /// <summary>
+    /// Doors: last tick this door was added to the candidate list in <see cref="LockSystem"/>'s leaf pass (derived, not hashed).
+    /// </summary>
+    internal long LeafCandidateStamp;
+
+    /// <summary>
     /// Doors: the index in the building's <c>doors</c> list (the save's suffix), the motion state, the open amount 0..1, the door's own broken flag,
     /// <c>gatecode</c> and <c>wants lock</c>.
     /// </summary>

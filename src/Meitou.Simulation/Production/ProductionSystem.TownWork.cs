@@ -688,7 +688,7 @@ public sealed partial class ProductionSystem
     void HomePretenders(World world, float dt)
     {
         var table = world.Characters;
-        foreach (int i in table.Slots(ColdColumn.Mind))
+        foreach (int i in table.Slots(ColdColumn.Operator))
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Ai: { PretendAt: { Record: { } record } spot } mind } cold) continue;
 

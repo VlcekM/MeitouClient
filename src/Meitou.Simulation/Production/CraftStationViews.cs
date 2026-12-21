@@ -71,9 +71,9 @@ sealed class CraftStationViews(Func<World, Machine, BuildSite?> standing, Func<W
         _stations.Clear();
         _views.Clear();
 
-        foreach (var m in world.Machines.All)
+        foreach (var m in world.Machines.CraftStations)
         {
-            if (m.Craft is null || standing(world, m) is not { } site) continue;
+            if (standing(world, m) is not { } site) continue;
 
             _stations.Add((m, site));
             _views.Add(null);
