@@ -1358,8 +1358,11 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   anchor at the fastest arrivals, following earlier frames at once and later ones by 5% of their lateness. The shown tick never goes backwards or past the newest tick.
   `ReplicaRate` fits arrival time against tick number over at least one second and four intervals. Correcting anchor drift leaves that measurement intact.
   An interruption over 0.5 s beyond the expected gap restarts the fit and re-anchors without wiping the buffer. A pause or repeated tick starts over at the requested rate; a nonzero speed change or rate correction over 12% re-anchors while preserving the accumulated jitter margin and interval.
-  `Delay` is the send interval (the larger of the real wall gap and tick-rate gap, capped at 0.25 s, rising at once and fading by a tenth a frame:
-a paced client's frames come every 2nd or 3rd send, by turns, [Pacing](#pacing); a fresh start sets it to one send of the welcome's `SendRate`) plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
+  Playback advances by the full elapsed time even below 10 FPS. The correction never overshoots the target.
+  `Delay` is the send interval plus the margin. The interval starts at one send of the welcome's `SendRate` and never falls below it.
+  It tracks the larger of the wall and tick-rate gaps, capped at 0.25 s or one send if longer. It rises at once and falls by a tenth of the difference
+  per frame to cover alternating gaps of two and three sends ([Pacing](#pacing)).
+  The margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
   fifth a second), above a 20 ms dead band, up to 0.3 s (independent of round trip so low-ping clients still buffer server-side jitter), rising at once and falling slowly. With no jitter it is the one send interval the picture was behind before. Each frame is taken as the
   shown one once and in order (ragdolls, ground, derived effects, clocks), including the ones the picture skips; a world's epoch change starts the timeline again; a same-tick republish (a paused world's
   interface change) is shown at once. `ReplicaSession.Take` makes a frame the shown one only when the picture moves to it: **Observed** before this change, with the replica's ragdolls on, `AdvanceSimulation` took

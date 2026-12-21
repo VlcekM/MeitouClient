@@ -37,7 +37,7 @@ sealed class ReplicaTimeline
     const double MaxMargin = 0.3;
 
     /// <summary>
-    /// The longest frame gap (seconds) folded into <see cref="Interval"/> so a single stall does not pin the send interval.
+    /// Cap on observed gaps (seconds), raised to one configured send interval when sends are less frequent.
     /// </summary>
     const double MaxInterval = 0.25;
 
@@ -70,11 +70,6 @@ sealed class ReplicaTimeline
     /// and speed-up allowed so buffer adjustments glide instead of freezing or jumping.
     /// </summary>
     const double SlewRate = 3, MaxSlowShare = 0.2, MaxFastShare = 0.25;
-
-    /// <summary>
-    /// Longest wall-clock step (seconds) taken by one <see cref="TickAt"/> call.
-    /// </summary>
-    const double MaxStepSeconds = 0.1;
 
     /// <summary>
     /// The server tick the anchor is at.
@@ -205,7 +200,7 @@ sealed class ReplicaTimeline
         if (changed || Math.Abs(late) > Rebase) Anchor(tick, at, resetInterval: false);
         else Follow(tick, late, expected);
 
-        TakeInterval(Math.Min(Math.Max(gap, ticks * _secondsPerTick), MaxInterval));
+        TakeInterval(Math.Max(gap, ticks * _secondsPerTick));
         TakeMargin();
     }
 
@@ -226,7 +221,7 @@ sealed class ReplicaTimeline
             return _shownTick = Math.Clamp(target, _shownTick, _tickRef);
         }
 
-        double dt = Math.Clamp(at - _lastTickAt, 0, MaxStepSeconds);
+        double dt = Math.Max(0, at - _lastTickAt);
         _lastTickAt = at;
 
         double baseTicks = dt / _secondsPerTick;
@@ -235,7 +230,7 @@ sealed class ReplicaTimeline
         if (Math.Abs(errorTicks * _secondsPerTick) > Rebase)
             return _shownTick = Math.Clamp(target, _shownTick, _tickRef);
 
-        double correction = Math.Clamp(errorTicks * SlewRate * dt, -baseTicks * MaxSlowShare, baseTicks * MaxFastShare);
+        double correction = Math.Clamp(errorTicks * Math.Min(1, SlewRate * dt), -baseTicks * MaxSlowShare, baseTicks * MaxFastShare);
         return _shownTick = Math.Clamp(predicted + correction, _shownTick, _tickRef);
     }
 
@@ -262,7 +257,11 @@ sealed class ReplicaTimeline
     /// <summary>
     /// Moves <see cref="Interval"/> to the newest gap between frames: up at once, down by <see cref="IntervalFalls"/>.
     /// </summary>
-    void TakeInterval(double gap) => Interval = gap >= Interval ? gap : Interval + (gap - Interval) * IntervalFalls;
+    void TakeInterval(double gap)
+    {
+        double interval = Math.Clamp(gap, SendSeconds, Math.Max(SendSeconds, MaxInterval));
+        Interval = interval >= Interval ? interval : Interval + (interval - Interval) * IntervalFalls;
+    }
 
     /// <summary>
     /// Folds the newest frame's lateness into <see cref="Jitter"/> and moves <see cref="Margin"/> towards what it asks (the jitter above the
