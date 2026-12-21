@@ -695,10 +695,16 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
-    /// Hovering an unequipped item shows the matching worn item and the difference on shared number rows
+    /// Hovering an unequipped item shows the matching worn item
     /// (<see cref="UserConfig.ItemComparison"/>).
     /// </summary>
     public bool ItemComparison { get; set; }
+
+    /// <summary>
+    /// With <see cref="ItemComparison"/>, the hovered tooltip also shows the signed difference on shared number rows
+    /// (<see cref="UserConfig.ItemComparisonDeltas"/>).
+    /// </summary>
+    public bool ItemComparisonDeltas { get; set; } = true;
 
     /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer

@@ -3201,8 +3201,14 @@ msgstr "Die Mods, von denen ein Gegenstand oder Gebäude stammt, unten im Gegens
 msgid "Item comparison"
 msgstr "Gegenstandsvergleich"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it and the difference on the shared number rows."
-msgstr "Beim Überfahren eines nicht angelegten Gegenstands den passenden angelegten Gegenstand daneben und den Unterschied in den gemeinsamen Zahlenzeilen zeigen."
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "Beim Überfahren eines nicht angelegten Gegenstands den passenden angelegten Gegenstand daneben zeigen."
+
+msgid "Comparison deltas"
+msgstr "Vergleichsunterschiede"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "Im Hinweis des überfahrenen Gegenstands den vorzeichenbehafteten Unterschied in jeder gemeinsamen Zahlenzeile zeigen."
 
 msgid "Show names"
 msgstr "Namen anzeigen"

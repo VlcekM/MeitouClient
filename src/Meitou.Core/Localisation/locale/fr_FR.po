@@ -3201,8 +3201,14 @@ msgstr "Les mods dont provient un objet ou un bâtiment, en bas de l'infobulle d
 msgid "Item comparison"
 msgstr "Comparaison d'objets"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it and the difference on the shared number rows."
-msgstr "Au survol d'un objet non équipé, afficher à côté l'objet équipé correspondant et l'écart sur les lignes chiffrées communes."
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "Au survol d'un objet non équipé, afficher à côté l'objet équipé correspondant."
+
+msgid "Comparison deltas"
+msgstr "Écarts de comparaison"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "Dans l'infobulle de l'objet survolé, afficher l'écart signé sur chaque ligne chiffrée commune."
 
 msgid "Show names"
 msgstr "Afficher les noms"

@@ -2393,6 +2393,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ShowNames = Config.ShowNames = true;
         Player.ShowModInformation = Config.ShowModInformation = true;
         Player.ItemComparison = Config.ItemComparison = false;
+        Player.ItemComparisonDeltas = Config.ItemComparisonDeltas = true;
         Player.WorldMap.SingleplayerMapPins = Config.SingleplayerMapPins = false;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;

@@ -3550,8 +3550,14 @@ msgstr "Os mods de que um item ou edifício provém, no fim da dica do item e da
 msgid "Item comparison"
 msgstr "Comparação de itens"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it and the difference on the shared number rows."
-msgstr "Ao pairar sobre um item não equipado, mostra ao lado o item equipado correspondente e a diferença nas linhas numéricas em comum."
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "Ao pairar sobre um item não equipado, mostra ao lado o item equipado correspondente."
+
+msgid "Comparison deltas"
+msgstr "Diferenças da comparação"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "Na dica do item sob o cursor, mostra a diferença com sinal em cada linha numérica em comum."
 
 msgid "Show names"
 msgstr "Mostrar nomes"

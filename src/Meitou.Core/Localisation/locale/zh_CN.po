@@ -4407,8 +4407,14 @@ msgstr "物品或建筑来自哪些模组，显示在物品提示和建筑说明
 msgid "Item comparison"
 msgstr "物品比较"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it and the difference on the shared number rows."
-msgstr "悬停未装备的物品时，在旁边显示对应的已装备物品，并在共有的数值行上显示差值。"
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "悬停未装备的物品时，在旁边显示对应的已装备物品。"
+
+msgid "Comparison deltas"
+msgstr "比较差值"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "在悬停物品的提示中，于共有的数值行上显示带符号的差值。"
 
 msgid "Show names"
 msgstr "显示名字"

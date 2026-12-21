@@ -75,21 +75,36 @@ static class ItemComparison
     }
 
     /// <summary>
-    /// The hip weapon when the hovered weapon fits the hip and the hip holds one, else the back weapon.
+    /// The back weapon when the hovered weapon fits the back upright and the back holds one, else the hip weapon when it fits the hip.
+    /// Equip tries those slots in that order (<see cref="InventoryCommands.TryEquip"/>).
     /// </summary>
     static InventoryItemView? WornWeapon(TooltipRuntime.ItemTip tip, CharacterSnapshot wearer, InventoryView grid)
     {
-        if (FitsHip(tip) && !wearer.ClosedSlots.Contains("hip") && FirstIn(grid, "hip") is { } hip) return hip;
-        if (wearer.ClosedSlots.Contains("back")) return null;
+        if (WornIn(tip, wearer, grid, "back") is { } back) return back;
 
-        return FirstIn(grid, "back");
+        return WornIn(tip, wearer, grid, "hip");
     }
 
     /// <summary>
-    /// Whether the weapon's footprint fits the hip slot (7 x 1, either way round).
+    /// The first worn weapon in <paramref name="section"/> when the hovered weapon fits that slot upright and the slot is open.
     /// </summary>
-    static bool FitsHip(TooltipRuntime.ItemTip tip) =>
-        tip.Width > 0 && tip.Height > 0 && ((tip.Width <= 7 && tip.Height <= 1) || (tip.Width <= 1 && tip.Height <= 7));
+    static InventoryItemView? WornIn(TooltipRuntime.ItemTip tip, CharacterSnapshot wearer, InventoryView grid, string section)
+    {
+        if (!Fits(tip, section) || wearer.ClosedSlots.Contains(section)) return null;
+
+        return FirstIn(grid, section);
+    }
+
+    /// <summary>
+    /// Whether the weapon's upright footprint fits <paramref name="section"/> (<see cref="InventoryCommands.SectionSize"/>). A worn item lies
+    /// upright (<see cref="InventoryCommands.TryEquip"/>).
+    /// </summary>
+    static bool Fits(TooltipRuntime.ItemTip tip, string section)
+    {
+        int width = tip.Rotated ? tip.Height : tip.Width, height = tip.Rotated ? tip.Width : tip.Height;
+        var size = InventoryCommands.SectionSize(section);
+        return width > 0 && height > 0 && width <= size.Width && height <= size.Height;
+    }
 
     /// <summary>
     /// The equipment section of an armour piece, bag, lantern or prosthetic; null for an item no slot takes.
@@ -116,8 +131,10 @@ static class ItemComparison
 
     /// <summary>
     /// <paramref name="hovered"/> with a signed difference on each number row that <paramref name="equipped"/> also has.
+    /// <paramref name="pricesComparable"/>: both tips use the same price basis (plain, or both marked up).
     /// </summary>
-    internal static IReadOnlyList<TooltipLine> WithDeltas(IReadOnlyList<TooltipLine> hovered, IReadOnlyList<TooltipLine> equipped)
+    internal static IReadOnlyList<TooltipLine> WithDeltas(IReadOnlyList<TooltipLine> hovered, IReadOnlyList<TooltipLine> equipped,
+        bool pricesComparable)
     {
         var worn = new Dictionary<string, TooltipLine>(StringComparer.Ordinal);
         foreach (var line in equipped)
@@ -131,7 +148,8 @@ static class ItemComparison
         {
             string key = RowKey(line.Key);
             if (key.Length == 0 || line.Value.Length == 0 || !worn.TryGetValue(key, out var other)
-                || DeltaOf(key, line.Value, other.Value) is not { } delta)
+                || (!pricesComparable && Uncoloured.Contains(key))
+                || DeltaOf(key, line, other) is not { } delta)
             {
                 lines.Add(line);
                 continue;
@@ -151,42 +169,53 @@ static class ItemComparison
         [new(Loc.Tr("Equipped"), "", TooltipTone.Title), .. worn];
 
     /// <summary>
-    /// A row's label without the leading hyphen of a price or stat row.
+    /// A row's label without the leading hyphen of a price or stat row. Indoors bonus and penalty share one key, so a bonus compares with a
+    /// penalty.
     /// </summary>
-    static string RowKey(string key) => key.TrimStart('-');
+    static string RowKey(string key)
+    {
+        string label = key.TrimStart('-');
+        return label is "Indoors bonus" or "Indoors penalty" ? "Indoors" : label;
+    }
 
     /// <summary>
-    /// The parenthetical difference of two row values, and its colour; null when either value is not a comparable number or the difference is 0.
+    /// The parenthetical difference of two rows, and its colour; null when either row has no comparable amount or the difference is 0.
     /// </summary>
-    static (string Text, TooltipTone Tone)? DeltaOf(string key, string hovered, string equipped)
+    static (string Text, TooltipTone Tone)? DeltaOf(string key, TooltipLine hovered, TooltipLine equipped)
     {
-        if (!TryNumbers(hovered, out var a) || !TryNumbers(equipped, out var b) || a.Suffix != b.Suffix || a.Parts.Length != b.Parts.Length)
+        if (hovered.Amount is not { } a || equipped.Amount is not { } b || a.Suffix != b.Suffix || a.Count != b.Count || a.Money != b.Money)
             return null;
 
-        var diffs = new float[a.Parts.Length];
+        Span<float> diffs = stackalloc float[2];
         bool any = false;
-        for (int i = 0; i < diffs.Length; i++)
+        diffs[0] = a.A - b.A;
+        if (MathF.Abs(diffs[0]) >= a.Epsilon) any = true;
+        if (a.Count > 1)
         {
-            diffs[i] = a.Parts[i] - b.Parts[i];
-            if (MathF.Abs(diffs[i]) >= a.Epsilon) any = true;
+            diffs[1] = a.B - b.B;
+            if (MathF.Abs(diffs[1]) >= a.Epsilon) any = true;
         }
 
         if (!any) return null;
 
-        return ("(" + string.Join(" / ", diffs.Select(d => Signed(d, a))) + ")", ToneOf(key, diffs, a.Epsilon));
+        string text = a.Count > 1
+            ? "(" + Signed(diffs[0], a) + " / " + Signed(diffs[1], a) + ")"
+            : "(" + Signed(diffs[0], a) + ")";
+        return (text, ToneOf(key, diffs, a.Count, a.Epsilon));
     }
 
     /// <summary>
     /// Green when every changed part is better, red when every changed part is worse, otherwise the ink of a mixed or uncoloured row.
     /// </summary>
-    static TooltipTone ToneOf(string key, float[] diffs, float epsilon)
+    static TooltipTone ToneOf(string key, ReadOnlySpan<float> diffs, int count, float epsilon)
     {
         if (Uncoloured.Contains(key)) return TooltipTone.Ink;
 
         bool lower = LowerBetter.Contains(key);
         bool better = false, worse = false;
-        foreach (float d in diffs)
+        for (int i = 0; i < count; i++)
         {
+            float d = diffs[i];
             if (MathF.Abs(d) < epsilon) continue;
             bool gain = lower ? d < 0 : d > 0;
             if (gain) better = true;
@@ -202,97 +231,16 @@ static class ItemComparison
     /// <summary>
     /// One signed difference, with the value's suffix and decimal places.
     /// </summary>
-    static string Signed(float delta, Numbers sample)
+    static string Signed(float delta, TooltipAmount sample)
     {
         string unit = sample.Suffix.Length > 0 && char.IsLetter(sample.Suffix[0]) ? " " + sample.Suffix : sample.Suffix;
         string body = sample.Money ? "c." + TradeWindows.Money((int)MathF.Round(MathF.Abs(delta)))
-            : MathF.Abs(delta).ToString(sample.Format, CultureInfo.InvariantCulture) + unit;
+            : MathF.Abs(delta).ToString(FormatOf(sample.Decimals), CultureInfo.InvariantCulture) + unit;
         return (delta > 0 ? "+" : "-") + body;
     }
 
     /// <summary>
-    /// The numbers a tooltip value holds: one amount, or the two ends of a range, with the unit suffix.
+    /// The invariant format of <paramref name="decimals"/> printed places.
     /// </summary>
-    static bool TryNumbers(string value, out Numbers numbers)
-    {
-        numbers = default;
-        string text = value.Trim();
-        if (text.Length == 0) return false;
-
-        bool money = text.StartsWith("c.", StringComparison.Ordinal);
-        if (money) text = text[2..].Replace(",", "", StringComparison.Ordinal);
-
-        int slash = text.IndexOf('/');
-        if (slash > 0) text = text[..slash];
-
-        string suffix = "";
-        int cut = text.Length;
-        while (cut > 0 && !char.IsDigit(text[cut - 1]) && text[cut - 1] != '.')
-        {
-            cut--;
-        }
-
-        if (cut < text.Length)
-        {
-            suffix = text[cut..].Trim();
-            text = text[..cut].Trim();
-        }
-
-        if (!TryRange(text, out var amounts, out int decimals)) return false;
-
-        numbers = new(amounts, suffix, money, decimals);
-        return true;
-    }
-
-    /// <summary>
-    /// One signed number, or a range of two unsigned ends (<c>10-20</c>, <c>0.50-1.20</c>).
-    /// </summary>
-    static bool TryRange(string text, out float[] amounts, out int decimals)
-    {
-        amounts = [];
-        decimals = 0;
-        if (text.Length == 0) return false;
-
-        int split = RangeSplit(text);
-        string[] parts = split < 0 ? [text] : [text[..split], text[(split + 1)..]];
-        amounts = new float[parts.Length];
-        for (int i = 0; i < parts.Length; i++)
-        {
-            string part = parts[i].Trim().TrimStart('+');
-            if (!float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out amounts[i])) return false;
-            int dot = part.IndexOf('.');
-            if (dot >= 0) decimals = Math.Max(decimals, part.Length - dot - 1);
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// The hyphen that separates a range's two ends; -1 when the value is a single signed number.
-    /// </summary>
-    static int RangeSplit(string text)
-    {
-        for (int i = 1; i < text.Length; i++)
-        {
-            if (text[i] == '-' && char.IsDigit(text[i - 1])) return i;
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// The parsed numbers of one tooltip value.
-    /// </summary>
-    readonly record struct Numbers(float[] Parts, string Suffix, bool Money, int Decimals)
-    {
-        /// <summary>
-        /// The smallest difference that still shows, half a unit of the last printed place.
-        /// </summary>
-        public float Epsilon => Decimals <= 0 ? 0.5f : 0.5f * MathF.Pow(10, -Decimals);
-
-        /// <summary>
-        /// The invariant format of the printed places.
-        /// </summary>
-        public string Format => Decimals <= 0 ? "0" : "0." + new string('0', Decimals);
-    }
+    static string FormatOf(int decimals) => decimals <= 0 ? "0" : "0." + new string('0', decimals);
 }

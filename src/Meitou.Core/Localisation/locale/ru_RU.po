@@ -3201,8 +3201,14 @@ msgstr "Моды, из которых происходит предмет или
 msgid "Item comparison"
 msgstr "Сравнение предметов"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it and the difference on the shared number rows."
-msgstr "При наведении на ненадетый предмет показывать рядом соответствующий надетый предмет и разницу в общих числовых строках."
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "При наведении на ненадетый предмет показывать рядом соответствующий надетый предмет."
+
+msgid "Comparison deltas"
+msgstr "Разница сравнения"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "В подсказке предмета под курсором показывать разницу со знаком в каждой общей числовой строке."
 
 msgid "Show names"
 msgstr "Показывать имена"

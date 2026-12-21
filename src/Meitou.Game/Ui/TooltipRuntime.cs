@@ -5,6 +5,7 @@ using Meitou.Data;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Data.Ui;
+using Meitou.Game.Host;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Kit;
 using Meitou.Simulation;
@@ -94,10 +95,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         // The HUD edit mode shows no tooltips.
         if (player.InventoryWindows.Held is not null || player.OrdersPanel.JobDrag is not null || player.Dragging
             || !player.CanMeasureUiText || player.NativeMeitouHud && player.HudComposer is { EditOverlay.Active: true })
-        {
-            ClearModRows();
             return;
-        }
 
         var top = player.NativeMeitouHud && player.HudComposer is { } hud ? hud.TopSurface : PointerSurface.None;
         if (top is not (PointerSurface.Dock or PointerSurface.Window) && TooltipTarget(controls) is { } hit)
@@ -107,7 +105,6 @@ sealed class TooltipRuntime(PlayerInterface player)
         }
 
         if (top != PointerSurface.Faithful) AddNativeTooltip(controls, top);
-        else ClearModRows();
     }
 
     /// <summary>
@@ -122,19 +119,13 @@ sealed class TooltipRuntime(PlayerInterface player)
         UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
         if (hud.HoveredItem is { } item)
         {
-            var tipOf = ItemTip.Of(item);
-            if (player.InventoryWindows.InventoryOwner() is { } owner
-                && owner.ItemGrid?.Items.Any(i => i.Index == item.Index && i.Record == item.Record) == true)
-                tipOf = tipOf with { Owner = Simulation.Items.ItemOwner.Of(owner.Id), Index = item.Index };
-
-            ShowItemTooltip(controls, tipOf, TooltipKind.Floating, hovered, NativeObstacles(controls, hud, top, hovered));
+            ShowItemTooltip(controls, ItemTip.Of(item), TooltipKind.Floating, hovered, NativeObstacles(controls, hud, top, hovered));
             return;
         }
 
         var lines = NativeLines(tip);
         if (lines.Count == 0) return;
 
-        ClearModRows();
         PlaceTooltip(controls, lines, TooltipKind.Floating, hovered, avoidRects: NativeObstacles(controls, hud, top, hovered));
     }
 
@@ -188,7 +179,6 @@ sealed class TooltipRuntime(PlayerInterface player)
             panel = owner.Bounds;
         }
 
-        ClearModRows();
         PlaceTooltip(controls, lines, kind, panel);
     }
 
@@ -197,21 +187,22 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     void ShowItemTooltip(List<UiControl> controls, ItemTip item, TooltipKind kind, UiRect? panel, IReadOnlyList<UiRect>? avoidRects)
     {
-        ItemTip? wornTip = ItemComparison.Match(player, this, item) is { } match
-            ? ItemTip.Of(match.Worn) with { Owner = Simulation.Items.ItemOwner.Of(match.Wearer.Id), Index = match.Worn.Index }
-            : null;
+        ItemTip? wornTip = ItemComparison.Match(player, this, item) is { } match ? ItemTip.Of(match.Worn) : null;
         var lines = ItemLines(item);
         if (wornTip is not null)
         {
-            var wornLines = ItemLines(wornTip);
-            lines = ItemComparison.WithDeltas(lines, wornLines);
-            RememberModRows(item, wornTip);
+            // The worn panel is a comparison, not a hover of that item: mods are not asked, so a source that rolls on First does not tag it.
+            var wornLines = ItemLines(wornTip, mods: false);
+            if (player.ItemComparisonDeltas)
+            {
+                bool prices = (item.Trade is null) == (wornTip.Trade is null);
+                lines = ItemComparison.WithDeltas(lines, wornLines, prices);
+            }
             var first = PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
             PlaceTooltip(controls, ItemComparison.EquippedLines(wornLines), TooltipKind.Inventory, first, "tooltip-compare");
             return;
         }
 
-        RememberModRows(item, null);
         PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
     }
 
@@ -299,15 +290,12 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// The rows of a control's tooltip and its class: from its item, else from its user strings by <c>tooltip_type</c> (0 text, 1 rows, 2 data
-    /// record, 4 map place).
+    /// The rows of a control's tooltip and its class, from its user strings by <c>tooltip_type</c> (0 text, 1 rows, 2 data record, 4 map place).
+    /// An item cell is shown by <see cref="AddControlTooltip"/> before this is reached.
     /// </summary>
     (IReadOnlyList<TooltipLine>, TooltipKind)? ResolveTooltip(UiControl hit)
     {
         var p = hit.Properties;
-        if (p.TryGetValue(ItemTipKey, out string? key) && ItemTips.TryGetValue(key, out var item))
-            return (ItemLines(item), TooltipKind.Inventory);
-
         var kind = p.GetValueOrDefault(UiTooltips.Class) switch
         {
             "fixed" => TooltipKind.Fixed,
@@ -1118,14 +1106,20 @@ sealed class TooltipRuntime(PlayerInterface player)
         public Simulation.Items.ItemLockView? Lock { get; init; }
 
         /// <summary>
-        /// The item's footprint width in inventory cells, for whether a weapon fits the hip slot.
+        /// The item's footprint width in inventory cells as it lies (<see cref="InventoryItemView.Width"/>).
         /// </summary>
         public int Width { get; init; }
 
         /// <summary>
-        /// The item's footprint height in inventory cells, for whether a weapon fits the hip slot.
+        /// The item's footprint height in inventory cells as it lies (<see cref="InventoryItemView.Height"/>).
         /// </summary>
         public int Height { get; init; }
+
+        /// <summary>
+        /// The item lies turned a quarter (<see cref="InventoryItemView.Rotated"/>): <see cref="Width"/> and <see cref="Height"/> are the turned
+        /// footprint's. Comparison turns a weapon upright, as equip does.
+        /// </summary>
+        public bool Rotated { get; init; }
 
         /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
@@ -1153,6 +1147,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Lock = v.Lock,
                 Width = v.Width,
                 Height = v.Height,
+                Rotated = v.Rotated,
             };
 
         /// <summary>
@@ -1169,8 +1164,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Lock = v.Lock,
                 Width = v.Width,
                 Height = v.Height,
-                Owner = Simulation.Items.ItemOwner.Stock,
-                Index = v.Index,
+                Rotated = v.Rotated,
             };
     }
 
@@ -1203,7 +1197,8 @@ sealed class TooltipRuntime(PlayerInterface player)
         int grade = ArmourTooltip.GradeOf(level);
         yield return new(Loc.Tr("{1} Grade", Loc.Tr(ArmourTooltip.GradeNames[grade])), "", GradeTone(grade));
         float t = Math.Clamp(level * 0.01f, 0, 1);
-        yield return new("-Max HP", Number(MathF.Floor(limb.Hp(t))), TooltipTone.Title, TooltipTone.Ink);
+        float hp = MathF.Floor(limb.Hp(t));
+        yield return new TooltipLine("-Max HP", Number(hp), TooltipTone.Title, TooltipTone.Ink) { Amount = TooltipAmount.One(hp, 0) };
         yield return new("-----STATS-----", "", TooltipTone.Grey);
 
         foreach (var stat in Enum.GetValues<StatsEnumerated>())
@@ -1212,14 +1207,21 @@ sealed class TooltipRuntime(PlayerInterface player)
             if (m == 1) continue;
 
             int percent = (int)((m - 1) * 100);
-            yield return new("-" + StatsWindow.StatLabel(stat), (percent >= 1 ? "+" : "") + percent.ToString(CultureInfo.InvariantCulture) + "%",
-                TooltipTone.Title, m < 1 ? TooltipTone.Bad : TooltipTone.Good);
+            yield return new TooltipLine("-" + StatsWindow.StatLabel(stat),
+                (percent >= 1 ? "+" : "") + percent.ToString(CultureInfo.InvariantCulture) + "%",
+                TooltipTone.Title, m < 1 ? TooltipTone.Bad : TooltipTone.Good)
+            {
+                Amount = TooltipAmount.One(percent, 0, "%"),
+            };
         }
 
         if (limb.UnarmedDamageBonus(t) is not 0 and var unarmed)
         {
-            yield return new("-Unarmed damage bonus", unarmed.ToString(CultureInfo.InvariantCulture), TooltipTone.Title,
-                unarmed < 0 ? TooltipTone.Bad : TooltipTone.Good);
+            yield return new TooltipLine("-Unarmed damage bonus", unarmed.ToString(CultureInfo.InvariantCulture), TooltipTone.Title,
+                unarmed < 0 ? TooltipTone.Bad : TooltipTone.Good)
+            {
+                Amount = TooltipAmount.One(unarmed, 0),
+            };
         }
 
         yield return new("----------------", "", TooltipTone.Grey);
@@ -1236,14 +1238,21 @@ sealed class TooltipRuntime(PlayerInterface player)
         yield return new("------------");
         float encumbrance = MathF.Max(pack.GetFloat("encumbrance effect", 1), 0);
         int reduction = (int)((1 - encumbrance) * 100);
-        yield return new("-Encumbrance reduction", reduction.ToString(CultureInfo.InvariantCulture) + "%", TooltipTone.Good, TooltipTone.Title);
+        yield return new TooltipLine("-Encumbrance reduction", reduction.ToString(CultureInfo.InvariantCulture) + "%", TooltipTone.Good,
+            TooltipTone.Title)
+        {
+            Amount = TooltipAmount.One(reduction, 0, "%"),
+        };
 
         int bonus = pack.GetInt("combat skill bonus", 0);
 
         if (bonus != 0)
         {
             string text = (bonus > 0 ? "+" : "") + bonus.ToString(CultureInfo.InvariantCulture);
-            yield return new("-Combat skills bonus", text, TooltipTone.Ink, bonus > 0 ? TooltipTone.Good : TooltipTone.Bad);
+            yield return new TooltipLine("-Combat skills bonus", text, TooltipTone.Ink, bonus > 0 ? TooltipTone.Good : TooltipTone.Bad)
+            {
+                Amount = TooltipAmount.One(bonus, 0),
+            };
         }
 
         // A negative stealth mult reads as 1 (FUN_140763810); zero stays.
@@ -1258,7 +1267,10 @@ sealed class TooltipRuntime(PlayerInterface player)
         static TooltipLine Effect(string label, float factor)
         {
             var tone = factor < 1 ? TooltipTone.Bad : factor > 1 ? TooltipTone.Good : TooltipTone.Main;
-            return new(label, factor.ToString("0.00", CultureInfo.InvariantCulture) + "x", TooltipTone.Main, tone);
+            return new TooltipLine(label, factor.ToString("0.00", CultureInfo.InvariantCulture) + "x", TooltipTone.Main, tone)
+            {
+                Amount = TooltipAmount.One(factor, 2, "x"),
+            };
         }
     }
 
@@ -1324,9 +1336,9 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// The rows of an item's tooltip, in the order the item classes write them (<b>Observed</b>, decompile of <c>FUN_1407ae130</c>, the weapon and
     /// armour functions): the name (with the stack count), kind markers, the stolen mark, the class's own rows, the weight, then the prices while
     /// trading, the charges and the quality. A row's label carries a leading hyphen as the original's do (docs/game/ui-screens.md "Tooltips"). What
-    /// Meitou has no data for is left out (listed there).
+    /// Meitou has no data for is left out (listed there). <paramref name="mods"/> false leaves the code mods' lines off (the worn comparison panel).
     /// </summary>
-    internal IReadOnlyList<TooltipLine> ItemLines(ItemTip t)
+    internal IReadOnlyList<TooltipLine> ItemLines(ItemTip t, bool mods = true)
     {
         var record = ItemRecordOf?.Invoke(t.Record);
         var type = record?.Type;
@@ -1397,7 +1409,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         else if (armour is not null) AddArmourTail(lines, t, record, armour);
         AddChargeRows(lines, t, type, function);
         if (t.MapNote is not null || type == Data.Fcs.FcsRecordType.MapItem) AddMapNoteRows(lines, t);
-        AddModRows(lines, t);
+        if (mods) AddModRows(lines, t);
 
         // The record's description closes every other item's tooltip, with no blank row before it (the second tooltip function, FUN_14079f4d0 and its
         // overrides).
@@ -1427,8 +1439,8 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     void AddModRows(List<TooltipLine> lines, ItemTip t)
     {
-        bool first = !Equals(t, _modRowsShownFor) && !Equals(t, _modRowsAlso);
-        if (_modRowsAlso is null) _modRowsShownFor = t;
+        bool first = !Equals(t, _modRowsShownFor);
+        _modRowsShownFor = t;
         int game = lines.Count;
         var placed = new List<(int At, TooltipLine Line)>();
         foreach (var line in player.ModItemTooltipLines(t, first))
@@ -1458,29 +1470,6 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// (<see cref="UiItemTooltipContext.First"/>); another item's tooltip, or the item changed, is.
     /// </summary>
     ItemTip? _modRowsShownFor;
-
-    /// <summary>
-    /// The worn item's tooltip while Item comparison shows it beside the hovered item; null otherwise.
-    /// </summary>
-    ItemTip? _modRowsAlso;
-
-    /// <summary>
-    /// Remembers the item tooltips shown this frame so the next frame's mod lines are not a first showing.
-    /// </summary>
-    void RememberModRows(ItemTip shown, ItemTip? also)
-    {
-        _modRowsShownFor = shown;
-        _modRowsAlso = also;
-    }
-
-    /// <summary>
-    /// Forgets the shown item tooltips, so the next item hover is a first showing of its mod lines.
-    /// </summary>
-    void ClearModRows()
-    {
-        _modRowsShownFor = null;
-        _modRowsAlso = null;
-    }
 
     /// <summary>
     /// The <c>Faction Uniform:</c> row of a faction's uniform piece, right under the name (<c>FUN_1407a1650</c>, <b>Verified</b> in the decompile):
@@ -1548,7 +1537,11 @@ sealed class TooltipRuntime(PlayerInterface player)
                     lines.Add(new("-" + Loc.Tr("Only for:"), eaters, TooltipTone.Title, TooltipTone.Title));
             }
 
-            lines.Add(new("Nutrition", ((int)t.Charges).ToString(CultureInfo.InvariantCulture) + " nu", TooltipTone.Ink, TooltipTone.Ink));
+            int nutrition = (int)t.Charges;
+            lines.Add(new TooltipLine("Nutrition", nutrition.ToString(CultureInfo.InvariantCulture) + " nu", TooltipTone.Ink, TooltipTone.Ink)
+            {
+                Amount = TooltipAmount.One(nutrition, 0, "nu"),
+            });
             var ingredients = string.Join(", ", record!.GetReferences("ingredients")
                 .Select(r => player.RecordName?.Invoke(r.TargetStringId))
                 .Where(n => n is { Length: > 0 }));
@@ -1563,7 +1556,13 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         // An item its window's opener would steal: the roll's chance (FUN_140712920 "Stealing chance:", Observed), shown as the fencing row.
         if (t.StealChance is { } steal)
-            lines.Add(new("STEALING CHANCE:", $"{(int)(Math.Min(steal, 1) * 100)}%", TooltipTone.Bad, TooltipTone.Bad));
+        {
+            int stealPercent = (int)(Math.Min(steal, 1) * 100);
+            lines.Add(new TooltipLine("STEALING CHANCE:", stealPercent.ToString(CultureInfo.InvariantCulture) + "%", TooltipTone.Bad, TooltipTone.Bad)
+            {
+                Amount = TooltipAmount.One(stealPercent, 0, "%"),
+            });
+        }
 
         if (t.Goods && t.Trade is { Illegal: true } && player.Session.CurrentSnapshot.Trade is { } trade)
             lines.Add(TradeWindows.IllegalGoodsPrompt(trade));
@@ -1571,7 +1570,13 @@ sealed class TooltipRuntime(PlayerInterface player)
         // A stolen good the open shop would roll on: its fencing chance above the owner, as the sale prompt shows it (Observed, the original's trade
         // tooltip; #330).
         if (t.Goods && t.Trade is { FenceChance: { } fence })
-            lines.Add(new("FENCING CHANCE:", $"{(int)(fence * 100)}%", TooltipTone.Bad, TooltipTone.Bad));
+        {
+            int fencePercent = (int)(fence * 100);
+            lines.Add(new TooltipLine("FENCING CHANCE:", fencePercent.ToString(CultureInfo.InvariantCulture) + "%", TooltipTone.Bad, TooltipTone.Bad)
+            {
+                Amount = TooltipAmount.One(fencePercent, 0, "%"),
+            });
+        }
 
         // The robbed person by name ("Stolen from: Barman", Observed); a mark naming no character (the original's non-character owner) names the
         // faction; an owner gone from the world, "Stolen" (FUN_1407a0ea0).
@@ -1599,8 +1604,16 @@ sealed class TooltipRuntime(PlayerInterface player)
         {
             // Ammunition (FUN_1407ae130, Verified by disassembly): Damage = the item's quality x 0.01 then "x"; Shots = the charges left / the full
             // charge, each truncated.
-            lines.Add(new("Damage:", (t.Quality * 0.01f).ToString("G6", CultureInfo.InvariantCulture) + "x", TooltipTone.Main, TooltipTone.Main));
-            lines.Add(new("-Shots", $"{(int)t.Charges}/{(int)t.MaxCharges}", TooltipTone.Main, TooltipTone.Main));
+            float ammo = t.Quality * 0.01f;
+            lines.Add(new TooltipLine("Damage:", ammo.ToString("G6", CultureInfo.InvariantCulture) + "x", TooltipTone.Main, TooltipTone.Main)
+            {
+                Amount = TooltipAmount.One(ammo, 2, "x"),
+            });
+            int shots = (int)t.Charges;
+            lines.Add(new TooltipLine("-Shots", $"{shots}/{(int)t.MaxCharges}", TooltipTone.Main, TooltipTone.Main)
+            {
+                Amount = TooltipAmount.One(shots, 0),
+            });
         }
     }
 
@@ -1618,16 +1631,14 @@ sealed class TooltipRuntime(PlayerInterface player)
             string suffix = trade.PriceFactor == 1 ? "" : $" ({(trade.PriceFactor > 1 ? "+" : "-")}{percent}%)";
 
             // A buyback price is the exact refund, not marked up.
-            lines.Add(new("-Value", "c." + TradeWindows.Money(trade.Value), TooltipTone.Ink, TooltipTone.Ink, trade.Buyback && !t.Goods ? "" : suffix,
-                TooltipTone.Bad));
-            lines.Add(new("-Sell value", "c." + TradeWindows.Money(trade.SellValue), TooltipTone.Ink, TooltipTone.Ink,
-                trade.Buyback && t.Goods ? "" : suffix, TooltipTone.Bad));
+            lines.Add(PriceRow("-Value", trade.Value, trade.Buyback && !t.Goods ? "" : suffix));
+            lines.Add(PriceRow("-Sell value", trade.SellValue, trade.Buyback && t.Goods ? "" : suffix));
         }
         else if (player.PricesOf?.Invoke(t) is { } prices)
         {
             // Outside a trade: the plain prices, no trader (the inventory tooltip prints them all the time).
-            lines.Add(new("-Value", "c." + TradeWindows.Money(prices.Value), TooltipTone.Ink, TooltipTone.Ink));
-            lines.Add(new("-Sell value", "c." + TradeWindows.Money(prices.Sell), TooltipTone.Ink, TooltipTone.Ink));
+            lines.Add(PriceRow("-Value", prices.Value, ""));
+            lines.Add(PriceRow("-Sell value", prices.Sell, ""));
         }
     }
 
@@ -1640,13 +1651,17 @@ sealed class TooltipRuntime(PlayerInterface player)
         // above 1 and Good below (FUN_1407ae130).
         if (type == Data.Fcs.FcsRecordType.Item && player.PricesOf?.Invoke(t) is { Average: { } average })
         {
-            lines.Add(new("-Avg. Price", "c." + TradeWindows.Money(average), TooltipTone.Ink, TooltipTone.Ink));
+            lines.Add(PriceRow("-Avg. Price", average, ""));
 
             if (t.Trade is { } quote)
             {
                 float markup = quote.MarketFactor * quote.PriceFactor;
-                lines.Add(new("-Price mark-up", ((int)(markup * 100)).ToString(CultureInfo.InvariantCulture) + "%", TooltipTone.Ink,
-                    markup < 1 ? TooltipTone.Good : TooltipTone.Bad));
+                int percent = (int)(markup * 100);
+                lines.Add(new TooltipLine("-Price mark-up", percent.ToString(CultureInfo.InvariantCulture) + "%", TooltipTone.Ink,
+                    markup < 1 ? TooltipTone.Good : TooltipTone.Bad)
+                {
+                    Amount = TooltipAmount.One(percent, 0, "%"),
+                });
             }
         }
     }
@@ -1735,10 +1750,22 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         if (type == Data.Fcs.FcsRecordType.Item && function is not (3 or 16))
         {
-            if (t.MaxCharges > 1) lines.Add(Row("Charges", $"{Number(t.Charges)}/{Number(t.MaxCharges)}"));
+            if (t.MaxCharges > 1)
+            {
+                lines.Add(Row("Charges", $"{Number(t.Charges)}/{Number(t.MaxCharges)}") with
+                {
+                    Amount = TooltipAmount.One(t.Charges, DecimalsOf(t.Charges)),
+                });
+            }
 
             // FUN_1407ae130: shown whenever the quality is not 1 (an ITEM carries its record's quality, 1 unless the data sets it).
-            if (t.Quality != 1) lines.Add(Row("Quality", $"{Number(t.Quality)}/100"));
+            if (t.Quality != 1)
+            {
+                lines.Add(Row("Quality", $"{Number(t.Quality)}/100") with
+                {
+                    Amount = TooltipAmount.One(t.Quality, DecimalsOf(t.Quality)),
+                });
+            }
         }
     }
 
@@ -1763,9 +1790,29 @@ sealed class TooltipRuntime(PlayerInterface player)
     static TooltipLine Row(string label, string value, TooltipTone valueTone = TooltipTone.Ink) => new("-" + label, value, TooltipTone.Ink, valueTone);
 
     /// <summary>
+    /// An item row that also carries <paramref name="amount"/> for comparison.
+    /// </summary>
+    static TooltipLine NumberRow(string label, string value, TooltipAmount amount, TooltipTone valueTone = TooltipTone.Ink) =>
+        Row(label, value, valueTone) with { Amount = amount };
+
+    /// <summary>
+    /// A price row: the cats, and the mark-up suffix while trading.
+    /// </summary>
+    static TooltipLine PriceRow(string key, long cats, string suffix) =>
+        new(key, "c." + TradeWindows.Money(cats), TooltipTone.Ink, TooltipTone.Ink, suffix, TooltipTone.Bad)
+        {
+            Amount = TooltipAmount.One(cats, 0, money: true),
+        };
+
+    /// <summary>
     /// A number with two decimals.
     /// </summary>
     static string Fixed2(float v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Decimal places <see cref="Number"/> prints for <paramref name="v"/>.
+    /// </summary>
+    static int DecimalsOf(float v) => v == MathF.Truncate(v) ? 0 : 1;
 
     /// <summary>
     /// Signed percent rows (FUN_14079f650): (int) of the value truncated, none at 0, +N% Good or N% Bad.
@@ -1774,7 +1821,8 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         int n = (int)value;
         if (n != 0)
-            lines.Add(Row(label, (n > 0 ? "+" : "") + n.ToString(CultureInfo.InvariantCulture) + "%", n > 0 ? TooltipTone.Good : TooltipTone.Bad));
+            lines.Add(NumberRow(label, (n > 0 ? "+" : "") + n.ToString(CultureInfo.InvariantCulture) + "%",
+                TooltipAmount.One(n, 0, "%"), n > 0 ? TooltipTone.Good : TooltipTone.Bad));
     }
 
     /// <summary>
@@ -1791,21 +1839,28 @@ sealed class TooltipRuntime(PlayerInterface player)
         var unit = player.SpeedUnit;
 
         lines.Add(new("Crossbow class", "", TooltipTone.Main));
-        lines.Add(Row("Damage:", I(gun.PierceMin) + "-" + I(gun.PierceMax), TooltipTone.Main));
-        lines.Add(Row("Accuracy deviation:", Fixed2(gun.AccuracyDeviation) + " degrees", TooltipTone.Main));
-        lines.Add(Row("Reload time:", Fixed2(gun.ReloadMin) + "-" + Fixed2(gun.ReloadMax) + "s", TooltipTone.Main));
-        lines.Add(Row("Range:", WeaponUnits.Compact((int)WeaponUnits.Of(gun.Range, unit), unit), TooltipTone.Main));
-        lines.Add(Row("Velocity:", WeaponUnits.VelocityText((int)WeaponUnits.Velocity(gun.ShotSpeed * 0.23f, unit), unit), TooltipTone.Main));
-        lines.Add(Row("Blood loss:", Fixed2(bow.BleedMult) + "x", TooltipTone.Main));
-        lines.Add(Row("Required skill:", bow.AccuracyPerfectSkill.ToString(CultureInfo.InvariantCulture), TooltipTone.Main));
+        int pierceMin = (int)gun.PierceMin, pierceMax = (int)gun.PierceMax;
+        lines.Add(NumberRow("Damage:", I(gun.PierceMin) + "-" + I(gun.PierceMax), TooltipAmount.Pair(pierceMin, pierceMax, 0), TooltipTone.Main));
+        lines.Add(NumberRow("Accuracy deviation:", Fixed2(gun.AccuracyDeviation) + " degrees",
+            TooltipAmount.One(gun.AccuracyDeviation, 2, "degrees"), TooltipTone.Main));
+        lines.Add(NumberRow("Reload time:", Fixed2(gun.ReloadMin) + "-" + Fixed2(gun.ReloadMax) + "s",
+            TooltipAmount.Pair(gun.ReloadMin, gun.ReloadMax, 2, "s"), TooltipTone.Main));
+        int range = (int)WeaponUnits.Of(gun.Range, unit), velocity = (int)WeaponUnits.Velocity(gun.ShotSpeed * 0.23f, unit);
+        lines.Add(NumberRow("Range:", WeaponUnits.Compact(range, unit),
+            TooltipAmount.One(range, 0, unit == SpeedUnit.Kmh ? "m" : "yd"), TooltipTone.Main));
+        lines.Add(NumberRow("Velocity:", WeaponUnits.VelocityText(velocity, unit),
+            TooltipAmount.One(velocity, 0, unit == SpeedUnit.Kmh ? "m/s" : "ft/s"), TooltipTone.Main));
+        lines.Add(NumberRow("Blood loss:", Fixed2(bow.BleedMult) + "x", TooltipAmount.One(bow.BleedMult, 2, "x"), TooltipTone.Main));
+        lines.Add(NumberRow("Required skill:", bow.AccuracyPerfectSkill.ToString(CultureInfo.InvariantCulture),
+            TooltipAmount.One(bow.AccuracyPerfectSkill, 0), TooltipTone.Main));
         lines.Add(new("---------------", "", TooltipTone.Grey));
         lines.Add(Row("Ammunition type:", AmmoNames(bow), TooltipTone.Main));
         Signed(lines, "Damage vs robots", (bow.RobotDamageMult - 1) * 100);
         Signed(lines, "Damage vs humans", (bow.HumanDamageMult - 1) * 100);
         Signed(lines, "Damage vs animals", (bow.AnimalDamageMult - 1) * 100);
         lines.Add(new("----------------", "", TooltipTone.Grey));
-        string weightText = I(unitWeight) + " kg";
-        lines.Add(Row("Weight", weightText));
+        int crossbowKg = (int)unitWeight;
+        lines.Add(NumberRow("Weight", crossbowKg.ToString(CultureInfo.InvariantCulture) + " kg", TooltipAmount.One(crossbowKg, 0, "kg")));
     }
 
     /// <summary>
@@ -1850,9 +1905,9 @@ sealed class TooltipRuntime(PlayerInterface player)
         };
         if (className is not null) lines.Add(new(className, "", TooltipTone.Main));
 
-        lines.Add(Row("Cutting damage", Fixed2(stats.CutMultiplier), TooltipTone.Main));
-        lines.Add(Row("Blunt damage", Fixed2(stats.BluntMultiplier), TooltipTone.Main));
-        lines.Add(Row("Blood loss", Fixed2(weapon.BleedMult), TooltipTone.Main));
+        lines.Add(NumberRow("Cutting damage", Fixed2(stats.CutMultiplier), TooltipAmount.One(stats.CutMultiplier, 2), TooltipTone.Main));
+        lines.Add(NumberRow("Blunt damage", Fixed2(stats.BluntMultiplier), TooltipAmount.One(stats.BluntMultiplier, 2), TooltipTone.Main));
+        lines.Add(NumberRow("Blood loss", Fixed2(weapon.BleedMult), TooltipAmount.One(weapon.BleedMult, 2), TooltipTone.Main));
         Signed(lines, "Armour penetration", weapon.ArmourPenetration * 100);
         Signed(lines, "Damage vs robots", (weapon.RobotDamageMult - 1) * 100);
         Signed(lines, "Damage vs humans", (weapon.HumanDamageMult - 1) * 100);
@@ -1866,25 +1921,26 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         if (stats.AttackMod != 0)
         {
-            lines.Add(Row("Attack bonus", stats.AttackMod.ToString(CultureInfo.InvariantCulture),
-                stats.AttackMod < 0 ? TooltipTone.Bad : TooltipTone.Good));
+            lines.Add(NumberRow("Attack bonus", stats.AttackMod.ToString(CultureInfo.InvariantCulture),
+                TooltipAmount.One(stats.AttackMod, 0), stats.AttackMod < 0 ? TooltipTone.Bad : TooltipTone.Good));
         }
 
         if (stats.DefenceMod != 0)
         {
-            lines.Add(Row("Defence bonus", stats.DefenceMod.ToString(CultureInfo.InvariantCulture),
-                stats.DefenceMod < 0 ? TooltipTone.Bad : TooltipTone.Good));
+            lines.Add(NumberRow("Defence bonus", stats.DefenceMod.ToString(CultureInfo.InvariantCulture),
+                TooltipAmount.One(stats.DefenceMod, 0), stats.DefenceMod < 0 ? TooltipTone.Bad : TooltipTone.Good));
         }
 
         if (stats.IndoorsMod != 0)
         {
-            lines.Add(Row(stats.IndoorsMod < 0 ? "Indoors penalty" : "Indoors bonus", stats.IndoorsMod.ToString(CultureInfo.InvariantCulture),
+            lines.Add(NumberRow(stats.IndoorsMod < 0 ? "Indoors penalty" : "Indoors bonus",
+                stats.IndoorsMod.ToString(CultureInfo.InvariantCulture), TooltipAmount.One(stats.IndoorsMod, 0),
                 stats.IndoorsMod < 0 ? TooltipTone.Bad : TooltipTone.Good));
         }
 
         lines.Add(new("----------------", "", TooltipTone.Grey));
-        string weightText = ((int)stats.Weight).ToString(CultureInfo.InvariantCulture) + " kg";
-        lines.Add(Row("Weight", weightText));
+        int weaponKg = (int)stats.Weight;
+        lines.Add(NumberRow("Weight", weaponKg.ToString(CultureInfo.InvariantCulture) + " kg", TooltipAmount.One(weaponKg, 0, "kg")));
     }
 
     /// <summary>
@@ -1902,16 +1958,24 @@ sealed class TooltipRuntime(PlayerInterface player)
         bool wholeKg = armour is not null || type == Data.Fcs.FcsRecordType.Container;
         string weightText = wholeKg ? ((int)unitWeight).ToString(CultureInfo.InvariantCulture) + " kg"
             : (t.Quantity > 1 ? $"{t.Quantity} x " : "") + Number(unitWeight) + " kg" + (t.Quantity > 1 ? $" ({Number(t.Weight)} kg)" : "");
-        lines.Add(Row("Weight", weightText));
+        float weightAmount = wholeKg ? (int)unitWeight : unitWeight;
+        int weightDecimals = wholeKg ? 0 : DecimalsOf(unitWeight);
+        lines.Add(NumberRow("Weight", weightText, TooltipAmount.One(weightAmount, weightDecimals, "kg")));
 
         // "[Weather Protections]" (Main), then per weather kind of the piece's set, in kind order, "-{kind}" and its weather protection amount as
         // a whole percent, both Good (FUN_1407a1650).
         if (armour is { WeatherProtection.Count: > 0 })
         {
             lines.Add(new("[" + Loc.Tr("Weather Protections") + "]", "", TooltipTone.Main));
-            string amount = Loc.Tr("{1,num}%", (int)(armour.WeatherProtectionAmount * 100));
+            int weather = (int)(armour.WeatherProtectionAmount * 100);
+            string amount = Loc.Tr("{1,num}%", weather);
             foreach (var kind in armour.WeatherProtection.Distinct().Order())
-                lines.Add(new("-" + Loc.Tr(WeatherKindName(kind)), amount, TooltipTone.Good, TooltipTone.Good));
+            {
+                lines.Add(new TooltipLine("-" + Loc.Tr(WeatherKindName(kind)), amount, TooltipTone.Good, TooltipTone.Good)
+                {
+                    Amount = TooltipAmount.One(weather, 0, "%"),
+                });
+            }
         }
     }
 
@@ -2252,13 +2316,19 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// An armour line (<see cref="ArmourTooltip"/>, docs/game/ui-screens.md "Item tooltip") as a tooltip row: a statistic's or effect's label in the
     /// title colour, a grade in its grade's colour, an effect's value in the bad colour below neutral and the good colour above.
     /// </summary>
-    internal static TooltipLine ArmourRow(ArmourTooltip.Line line) => line.Kind switch
+    internal static TooltipLine ArmourRow(ArmourTooltip.Line line)
     {
-        ArmourTooltip.LineKind.Grade => new(line.Label, "", GradeTone(line.Grade)),
-        ArmourTooltip.LineKind.Stat => new(line.Label, line.Value, TooltipTone.Title, TooltipTone.Ink),
-        ArmourTooltip.LineKind.Effect => new(line.Label, line.Value, TooltipTone.Title, line.Grade < 0 ? TooltipTone.Bad : TooltipTone.Good),
-        _ => new(line.Label, line.Value, TooltipTone.Main, TooltipTone.Main),
-    };
+        TooltipLine row = line.Kind switch
+        {
+            ArmourTooltip.LineKind.Grade => new(line.Label, "", GradeTone(line.Grade)),
+            ArmourTooltip.LineKind.Stat => new(line.Label, line.Value, TooltipTone.Title, TooltipTone.Ink),
+            ArmourTooltip.LineKind.Effect => new(line.Label, line.Value, TooltipTone.Title, line.Grade < 0 ? TooltipTone.Bad : TooltipTone.Good),
+            _ => new(line.Label, line.Value, TooltipTone.Main, TooltipTone.Main),
+        };
+        if (line.Amount is not { } amount) return row;
+
+        return row with { Amount = TooltipAmount.One(amount, line.AmountDecimals, line.AmountSuffix) };
+    }
 
     #endregion
 }

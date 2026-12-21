@@ -3201,8 +3201,14 @@ msgstr "아이템이나 건물이 어떤 모드에서 왔는지, 아이템 툴�
 msgid "Item comparison"
 msgstr "아이템 비교"
 
-msgid "When hovering an unequipped item, show the matching equipped item beside it and the difference on the shared number rows."
-msgstr "장착하지 않은 아이템에 마우스를 올리면 해당하는 장착 아이템을 옆에 표시하고, 공통 수치 행에 차이를 표시합니다."
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "장착하지 않은 아이템에 마우스를 올리면 해당하는 장착 아이템을 옆에 표시합니다."
+
+msgid "Comparison deltas"
+msgstr "비교 차이"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "마우스를 올린 아이템 설명에 공통 수치 행의 부호 있는 차이를 표시합니다."
 
 msgid "Show names"
 msgstr "이름 표시"

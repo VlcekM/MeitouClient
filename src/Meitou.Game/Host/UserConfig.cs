@@ -518,9 +518,15 @@ sealed class UserConfig
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
-    /// Hovering an unequipped item shows the matching worn item and the difference on shared number rows (Interface settings, off by default).
+    /// Hovering an unequipped item shows the matching worn item (Interface settings, off by default).
     /// </summary>
     public bool ItemComparison { get; set; }
+
+    /// <summary>
+    /// With <see cref="ItemComparison"/>, the hovered tooltip also shows the signed difference on shared number rows (Interface settings, on by
+    /// default).
+    /// </summary>
+    public bool ItemComparisonDeltas { get; set; } = true;
 
     /// <summary>
     /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
