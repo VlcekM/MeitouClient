@@ -16,15 +16,20 @@ sealed class TitleSceneMenu(GameHost host)
     #region State
 
     /// <summary>
-    /// One entry of the title scene picker: its display label, biome region name and camera code.
+    /// One entry of the title scene picker: its display label and camera code.
     /// </summary>
-    readonly record struct SceneEntry(string Label, string Region, string Code);
+    readonly record struct SceneEntry(string Label, string Code);
 
     /// <summary>
-    /// Every title scene in picker order: Okran's Pride (the default) first, then <see cref="TitleSpots.Spots"/> sorted by region name, with
-    /// multi-spot regions numbered (<c>#1</c>, <c>#2</c>).
+    /// Every title scene in picker order: Okran's Pride (the default) first, then <see cref="TitleSpots.Spots"/> sorted by region name.
     /// </summary>
-    static readonly SceneEntry[] AllScenes = BuildAllScenes();
+    static readonly SceneEntry[] AllScenes =
+    [
+        new("Okran's Pride (Default)", TitleComposition.OkransPride),
+        .. TitleSpots.Spots
+            .OrderBy(s => s.Region, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new SceneEntry(s.Region, s.Code)),
+    ];
 
     /// <summary>
     /// Rows scrolled per wheel notch in the open dropdown.
@@ -155,31 +160,6 @@ sealed class TitleSceneMenu(GameHost host)
     /// The active scene's label (for the agent channel).
     /// </summary>
     internal string CurrentLabel => AllScenes[CurrentIndex()].Label;
-
-    /// <summary>
-    /// Builds <see cref="AllScenes"/> from <see cref="TitleComposition.OkransPride"/> and <see cref="TitleSpots.Spots"/>.
-    /// </summary>
-    static SceneEntry[] BuildAllScenes()
-    {
-        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var spot in TitleSpots.Spots)
-            counts[spot.Region] = counts.GetValueOrDefault(spot.Region) + 1;
-
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var entries = new List<SceneEntry>(TitleSpots.Spots.Length + 1)
-        {
-            new("Okran's Pride (Default)", "Okran's Pride", TitleComposition.OkransPride),
-        };
-        foreach (var spot in TitleSpots.Spots.OrderBy(s => s.Region, StringComparer.OrdinalIgnoreCase))
-        {
-            string label = counts[spot.Region] > 1
-                ? $"{spot.Region} #{seen[spot.Region] = seen.GetValueOrDefault(spot.Region) + 1}"
-                : spot.Region;
-            entries.Add(new(label, spot.Region, spot.Code));
-        }
-
-        return [.. entries];
-    }
 
     #endregion
 

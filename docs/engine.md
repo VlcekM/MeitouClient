@@ -169,7 +169,18 @@ loading; warm-up renders the destination before descent. Errors drop the flight 
 `TitleComposition` shows the real world at a fixed spot near Okran's Shield (Okran's Pride),
 given as a viewer camera code (`TitleComposition.Spot`, the game's 45° lens), just after sunrise (`Sunrise + 0.75` h,
 the sun peeking over the hill right of the valley; clear weather, cloud coverage 0.38). The host's renderers stream round that camera as
-round any other; booting to the title starts the world there. Settings > Interface > Main menu scene, Where you left off (off by default; `UserConfig.MainMenuSceneFromSave`), replaces that spot at boot with one of the views in `TitleSpots`: the nearest within 10000 units to where the player's squad stood in the save Continue loads (of the player faction's live platoons in `quick.save`, the one nearest the CAMERA pivot, else the first in the squad order), else the nearest of the save's region (CAMERA `area`), else Okran's Pride; the wanderer and ridge are staged in each outdoor view (the road fight and staged watchtower are in the default Okran's Pride view only; spots may also override hour of day, weather, open an interior building with bar NPCs via `TitleActors`, or stage distant Leviathans). Pressing F10 (Ctrl+F10 on Metal) on the live Meitou main menu opens `TitleSceneMenu` (a dropdown over Okran's Pride and every `TitleSpots` view) to switch title scenes live. Everything below is presentation only, set
+round any other. Booting to the title starts the world there.
+
+**Verified** against the base game's `areasmap.tga` and BIOME_GROUP records via `BiomeMap`: each of the 69 named regions
+(excluding `NONE`) contains one title camera target. F10 (Ctrl+F10 on Metal) opens `TitleSceneMenu` with Okran's Pride
+first and the other regions in `TitleSpots` alphabetically. Outdoor views stage a wanderer and ridge. Only Okran's Pride
+adds a road fight and watchtower. Spots can set time and weather, open a bar with NPCs or stage Leviathans.
+
+Settings > Interface > Main menu scene > Where you left off (off by default, `UserConfig.MainMenuSceneFromSave`) picks
+the nearest spot within 10000 units of the squad in Continue's `quick.save`, else the spot for CAMERA `area`, else Okran's
+Pride. Of the player's live platoons it uses the one within 30000 units nearest the camera pivot, else the first.
+
+Everything below is presentation only, set
 while the title draws or shows and cleared when it closes; simulation and saves never see it:
 - `SkyClock.SunTurn` turns the sun path about the vertical (height unchanged) to ~26° right of the heading in the default Okran's Pride view only;
   stars use the unturned path so their orientation stays continuous into the loading sky.
