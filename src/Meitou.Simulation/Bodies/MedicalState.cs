@@ -320,9 +320,9 @@ public sealed partial class MedicalState
 
     /// <summary>
     /// Knocked out with nothing but the KO timer keeping it down (vital parts and blood allow waking): whether it may wake within
-    /// <paramref name="dt"/> seconds.
+    /// <paramref name="dt"/> seconds. Read-only: never mutates <see cref="Coma"/>.
     /// </summary>
-    public bool WakesWithin(float dt) => Unconscious && !Dead && KoTimer <= dt && !VitalPartsKeepDown(LegKoPoint) && Blood >= WakeBloodFloor;
+    public bool WakesWithin(float dt) => Unconscious && !Dead && KoTimer <= dt && !VitalPartsWouldKeepDown() && Blood >= WakeBloodFloor;
 
     /// <summary>
     /// An arm or leg stump whose h - s is still under -M (M of the stump's base HP 5), as right after the cut (<c>hasFreshlySeveredALimb</c>
@@ -746,6 +746,22 @@ public sealed partial class MedicalState
                 f *= r.Multiplier(stat, p.ReplacementQuality);
         }
         return f;
+    }
+
+    /// <summary>
+    /// Read-only check matching <see cref="VitalPartsKeepDown"/> without mutating <see cref="Coma"/>: when <see cref="_legKoKnown"/> is false
+    /// (before the first <see cref="Tick"/> after a load), only an already-set <see cref="Coma"/> with a vital part under 0 counts, rather than
+    /// treating the uninitialized 0 <see cref="LegKoPoint"/> as a 0 HP coma threshold.
+    /// </summary>
+    bool VitalPartsWouldKeepDown()
+    {
+        foreach (var p in _parts)
+        {
+            if (!p.IsVital) continue;
+            float v = p.Flesh - p.Stun + p.Rig;
+            if (_legKoKnown && v < _legKoPoint || Coma && v < 0) return true;
+        }
+        return false;
     }
 
     /// <summary>
