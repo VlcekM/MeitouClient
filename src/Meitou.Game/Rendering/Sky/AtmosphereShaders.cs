@@ -936,9 +936,11 @@ static class AtmosphereShaders
                 vec4 gi = giIrradiance(world, nInd, v, giInterior);
                 gi.rgb = giSurfaceIrradiance(gi.rgb, envDiffuse, giInterior);
                 gi.a = giWeight(gi.a, giInterior);
+                vec3 fallback = giInterior ? envDiffuse : envDiffuse * mix(1.0, giFarHemisphere(nInd.y, uAtmoSun.y), uGiParams.y);
                 float sky = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));
-                specularOcclusion = mix(1.0, clamp(dot(gi.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(sky, 1e-4), 0.0, 1.0), gi.a);
-                envDiffuse = mix(envDiffuse, gi.rgb, gi.a);
+                vec3 resolved = mix(fallback, gi.rgb, gi.a);
+                specularOcclusion = clamp(dot(resolved, vec3(0.2126, 0.7152, 0.0722)) / max(sky, 1e-4), 0.0, 1.0);
+                envDiffuse = resolved;
             }
             #endif
             // A code mod's post pass reads the surfaces' normals (uGiParams.z bit 32, docs/modding.md "Post passes"): a fragment that stored none

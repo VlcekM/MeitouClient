@@ -2834,12 +2834,13 @@ static partial class TerrainShaders
             }
 
             // The game's wetness (common/wet.hlsl, terrainfp4.hlsl): the rain's wetness plus the water line (a 2-unit edge) on an absorbance of 1 - gloss plus
-            // the layers'. A rock bake (uWaterHeight far below the world) is without weather, so its impostor does not keep a rain.
+            // the layers'. A rock bake (ROCK_BAKE) skips makeWet entirely: makeWet brightens dry matte albedo by 1 + 0.2143 * absorbance even at wet = 0,
+            // and ImpostorShaders.RockFragmentNative applies makeWet at draw time.
             float wetAmount = uWaterHeight > -1.0e5 ? uWeatherWet.x : 0.0;
             // The ground's height for the water line: the relief's own at the pixel where it was read (reliefUnder), not the displaced mesh's, whose
             // triangles drew the wet edge along the shore in straight steps.
             float shoreY = wetKnown ? terrainHeightExact(vWorld.xz) - wetUnder : vWorld.y;
-            #if !defined(MATERIAL_BAKE)
+            #if !defined(MATERIAL_BAKE) && !defined(ROCK_BAKE)
             makeWet(albedo, wetAmount, 1.0 - albedo.a + absorbance, uWaterHeight - shoreY, 2.0);
             #endif
             // The wet world's puddles (Meitou, the "Rain drops and puddles" row), above the water line only.
@@ -3290,6 +3291,7 @@ static partial class TerrainShaders
             return text.Remove(at, from.Length).Insert(at, to);
         }
         string f = MeshFragment;
+        f = f.Insert(f.IndexOf('\n') + 1, "#define ROCK_BAKE\n");
         f = Patch(f, "float distance = length(vWorld - uEye);", "float distance = pc.bakeDir.w;");
         f = Patch(f, "nearWeight *= 1.0 - smoothstep(uFarStart, uFarEnd, distance);", "nearWeight = 1.0;");
         f = Patch(f, "vec3 l = normalize(uLightDir);", """

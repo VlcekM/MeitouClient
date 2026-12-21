@@ -101,13 +101,19 @@ static class LightShaftShaders
             if (uShadowOrigin.w < 0.5) return 1.0;
             bool meitou = uShadowAtlas.w > 0.5;
             float depth = dot(world - uShadowOrigin.xyz, uShadowForward.xyz);
+            float mapDepth = depth;
             float lit = 1.0;
             int count = int(uShadowForward.w);
             if (!meitou || depth < uMsParams.y)
             {
                 // The traced sun's map where it serves (no cascades, or nearer than they start), else the cascades.
                 bool sunMap = meitou && msVolumeOn();
-                if (sunMap) lit = msVolumeAt(world);
+                if (sunMap)
+                {
+                    float v = msVolumeLookup(world);
+                    if (v >= 0.0) lit = v;
+                    else mapDepth = max(depth, uMsFlags.y);
+                }
                 for (int c = 0; c < {{ShadowSettings.MaxCascades}}; c++)
                 {
                     if (sunMap || c >= count) break;
@@ -120,7 +126,7 @@ static class LightShaftShaders
             }
             if (!meitou) return lit;
             lit = mix(lit, 1.0, smoothstep(uMsParams.z, uMsParams.y, depth));
-            return min(lit, min(msTerrain(world, depth), msLandmark(world, vec3(0.0), depth, noise)));
+            return min(lit, min(msTerrain(world, mapDepth), msLandmark(world, vec3(0.0), mapDepth, noise)));
         }
         """;
 

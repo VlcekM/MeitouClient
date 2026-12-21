@@ -88,7 +88,7 @@ public sealed class ImpostorSource
     /// <summary>
     /// Changes with the rock bake (its shader, frame rule or placement); in the cache key of rock atlases only, so the tree atlases stay valid.
     /// </summary>
-    public const int RockBakerVersion = 1;
+    public const int RockBakerVersion = 2;
 
     /// <summary>
     /// Why a FOLIAGE_MESH gets no impostor, or null when it can have one: TERRAIN-mode meshes are textured by the biome under each instance (one

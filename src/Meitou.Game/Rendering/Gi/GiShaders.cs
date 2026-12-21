@@ -227,6 +227,15 @@ static class GiShaders
         // (none valid at all indoors: no light but the indoor floor's, giSurfaceIrradiance; the sky's ambient there lit the top of a tall room.)
         float giWeight(float probes, bool interior) { return (interior ? 1.0 : probes) * uGiParams.y; }
 
+        // Analytical outdoor hemisphere occlusion past the probe cascades: approximates the lower-hemisphere ground darkening probes produce
+        // inside their reach so distant vertical rocks, cliffs and landmarks do not jump brighter when falling back to flat sky ambient
+        // (1 on level ground, ~0.59 on vertical faces at dusk/night, ~0.68 by day).
+        float giFarHemisphere(float ny, float sunY)
+        {
+            float ground = mix(0.18, 0.36, clamp(sunY * 5.0, 0.0, 1.0));
+            return mix(ground, 1.0, clamp(0.5 + 0.5 * ny, 0.0, 1.0));
+        }
+
         // Presentation only: never feed this back into the probe solver.
         // Indoors the light is at least a share of the game's ambient luminance (uGiParams.w - 1, GiProbes.InteriorGain; capped at
         // InteriorFloorCap), more where the GI is brighter: a net under what the probes leave black (a slab under hidden floors), not the
