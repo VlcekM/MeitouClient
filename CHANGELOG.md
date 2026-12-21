@@ -5,6 +5,25 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.43.2
+
+### Multiplayer
+
+- Hosts can adjust world difficulty before starting a new game in either interface. Existing saves keep their settings (#3276).
+- Set server difficulty with `--world-setting` or `worldSetting` in `meitou.server.json`. New clans inherit the bandit looting setting (#3276).
+- Busy servers spend less time on NPC updates, visibility checks and preparing updates for players (#3286).
+- Clients and servers must both update for multiplayer protocol 88, which carries modded body shapes into the editor (#3188).
+
+### Gameplay and controls
+
+- Corpse Disposal workers can empty their faction's cages and peelers. A body inside no longer blocks cleanup elsewhere (#3262).
+
+### Graphics and modding
+
+- Modded body shapes update as you move sliders in character creation and at plastic surgeons. The GPU now handles the deformation (#3188).
+- Mods can use `LookExtras.Bulges` for editor shapes that combine with simulation effects instead of replacing them (#3188).
+- The Shapes toggle hides effects marked `HideableInEditor` in the preview without changing your character or save (#3188).
+
 ## v0.43.1
 
 ### Multiplayer

@@ -3,6 +3,10 @@
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section,
 grouping `- ` bullets under `### Category` subheadings (omit subheadings only for tiny single-topic releases).
 
+## Unreleased
+
+- Enable **Leave new mods disabled** to review new subscriptions and local mods before adding them to your load order (#3269).
+
 ## v1.29.0
 
 ### Mods
