@@ -386,10 +386,12 @@ shows the first failing message in this order (**Verified** unless marked):
   in the original's saved Wind Generator II `1099-zone28.30-INGAME`). NO_TOWN contributes to no outpost radius or
   power frame.
   Meitou: `ConstructionSystem` keeps any proposed player town (allowing bases to extend without requiring a save
-  and reload of a fresh zone); only a placement with no proposed town compares all registered towns and non-nest
-  `PopulationData.Sites` by distance within their radii. Level towns keep `Town = 0`, `ForeignTown = null`,
-  `InNoTown = false`, using the existing nearest-town power fallback. Only no containing town records `Hand.NoTown`
-  with `InNoTown`; furniture inherits its placed parent's town state.
+  and reload of a fresh zone); only a placement with no proposed town compares the placing faction's own outposts
+  and non-nest `PopulationData.Sites` by distance within their radii (never joining another human faction's outpost).
+  Level towns keep `Town = 0`, `ForeignTown = null`, `InNoTown = false`, using the existing nearest-town power
+  fallback. Only no containing town records `Hand.NoTown` with `InNoTown`; furniture inherits its placed parent's
+  town state. On refit (`TownRefit`), explicit town members (sold plots included) and same-owner dangling-handle
+  sites count toward the outpost; another faction's townless site never expands it.
   Meitou saves (CAMERA `meitou seed`) from before the #1522 fix carry NO_TOWN for buildings placed beyond their outpost's radius of the time,
   so those walls and gates were in no gate set or radius and raids aimed inside them (#1589). Loading a Meitou save gives each player
   NO_TOWN building the town its placement proposes today (the existing-outpost steps above; a wall also the nearest town within 16000 when

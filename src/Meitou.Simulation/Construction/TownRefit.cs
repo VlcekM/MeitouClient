@@ -49,6 +49,33 @@ static class TownRefit
         world.Buildings.Towns.Where(t => world.Players.IsPlayed(t.Owner) && !t.Twin);
 
     /// <summary>
+    /// Shrinks any refittable outpost whose saved <see cref="PlayerTown.Override"/> exceeds the radius of its current members (without moving its
+    /// centre, so no navmesh is needed at load time): repairs clan saves whose outposts were inflated by dropped <c>NO_TOWN</c> handles or foreign
+    /// outdoor camps (#3234).
+    /// </summary>
+    public static void ClampInflatedOutposts(World world, ConstructionSystem? kinds)
+    {
+        foreach (var town in Refittable(world))
+        {
+            if (town.Override <= 0) continue;
+
+            var members = world.Buildings.All.Where(s => IsMember(world, s, town)).ToList();
+            var (_, weight) = Weigh(members, kinds);
+            if (weight == 0) continue;
+
+            float expected = Math.Clamp(RadiusOf(town, members, kinds), ConstructionSystem.TownRadiusMin, ConstructionSystem.TownRadiusMax);
+            if (town.Override > expected) town.Override = expected;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> counts toward <paramref name="town"/>'s centre and radius: its explicit members (sold plots included), plus
+    /// dangling-handle sites of the same owner that resolve to it (<see cref="TownLookup.KeyOf"/>); never another faction's townless site.
+    /// </summary>
+    static bool IsMember(World world, BuildSite site, PlayerTown town) =>
+        site.Town == town.Number || site.Owner == town.Owner && TownLookup.KeyOf(world, site) == town.Number;
+
+    /// <summary>
     /// Moves the town's centre to its buildings and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
     /// top-level refinery-function buildings (weight 1), put on the navmesh by the two-step 3D snap (<see cref="RefitSnap"/>, box <see cref="SnapReach"/>) at the terrain height (slot 32
     /// <c>FUN_140933b90</c>; the town keeps its old position when there is none); the radius is <see cref="ConstructionSystem.TownRadiusMargin"/> beyond the farthest building that is not a wall
@@ -58,7 +85,7 @@ static class TownRefit
     /// </summary>
     static bool Refit(World world, PlayerTown town, ConstructionSystem? kinds)
     {
-        var members = world.Buildings.All.Where(s => TownLookup.KeyOf(world, s) == town.Number).ToList();
+        var members = world.Buildings.All.Where(s => IsMember(world, s, town)).ToList();
         var (sum, weight) = Weigh(members, kinds);
         if (weight == 0)
         {

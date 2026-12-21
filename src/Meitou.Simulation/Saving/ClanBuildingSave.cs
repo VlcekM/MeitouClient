@@ -1,5 +1,7 @@
+using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Combat;
@@ -128,11 +130,17 @@ static class ClanBuildingSave
             : new FcsRecord();
 
     /// <summary>
-    /// Writes a site's keys, doors, containers, parent and outpost into its state.
+    /// Writes a site's keys, doors, containers, parent and outpost into its state, preserving <see cref="BuildSite.ForeignTown"/> (such as
+    /// <see cref="Hand.NoTown"/>) in the <c>town</c> handle when the site is in no player outpost.
     /// </summary>
     static void WriteSiteState(World world, PopulationData data, BuildSite site, string clanId, FcsRecord state)
     {
-        BuildingSave.WriteSiteKeys(state, site, clanId, Hand.Null, Hand.Null);
+        var townHand = site.TownBuilt
+            ? Hand.NoTown
+            : site.Town == 0 && site.ForeignTown is { } kept
+                ? kept
+                : Hand.Null;
+        BuildingSave.WriteSiteKeys(state, site, clanId, Hand.Null, townHand);
         BuildingSave.WriteDoors(state, site, world.Fixtures, data.Db);
 
         if (site.Parent is { } parent) state.Strings[BuildingSave.MeitouParent] = parent;
@@ -250,6 +258,7 @@ static class ClanBuildingSave
         }
 
         BuildingSave.AttachWalls(world, data.Db);
+        TownRefit.ClampInflatedOutposts(world, world.SystemOf<ConstructionSystem>());
         world.Machines.RecountPriorities();
         world.Machines.Touch();
     }
@@ -286,7 +295,9 @@ static class ClanBuildingSave
     }
 
     /// <summary>
-    /// The clan's buildings, in its outposts, with their machines.
+    /// The clan's buildings, in its outposts, with their machines. Preserves <see cref="BuildSite.ForeignTown"/> / <see cref="BuildSite.InNoTown"/>
+    /// from the <c>town</c> handle, recovers wilderness <c>NO_TOWN</c> sites from legacy clan saves that dropped it, and detaches foreign outdoor camp
+    /// items erroneously joined to another clan's outpost (#3234).
     /// </summary>
     static void RestoreSites(World world, PopulationData data, SaveClan clan, int index, Dictionary<string, int> townOf)
     {
@@ -297,12 +308,41 @@ static class ClanBuildingSave
 
             var state = saved.State.ToRecord(FcsRecordType.GamestateBuilding, saved.Id);
             string? parent = state.Strings.GetValueOrDefault(BuildingSave.MeitouParent) is { Length: > 0 } own ? own : null;
-            int town = state.Strings.TryGetValue(TownKey, out var instance) ? townOf.GetValueOrDefault(instance) : 0;
-            var links = new BuildingSave.SiteLinks(parent, null, town, null, false);
+            var links = RestoreLinks(world, data, record, saved.Position, state, parent, index, townOf);
             var site = BuildingSave.SiteFrom(saved.Id, record, saved.Position, saved.Rotation, state, index, links);
             world.Buildings.Add(site);
             if (production is not null) RestoreMachine(world, production, data, site, state, saved.Items);
         }
+    }
+
+    /// <summary>
+    /// Resolves a restored clan site's parent, outpost and foreign-town links.
+    /// </summary>
+    static BuildingSave.SiteLinks RestoreLinks(World world, PopulationData data, GameRecord record, Vector3 position, FcsRecord state,
+        string? parent, int owner, Dictionary<string, int> townOf)
+    {
+        bool hasTownKey = state.Strings.TryGetValue(TownKey, out var instance);
+        int town = hasTownKey ? townOf.GetValueOrDefault(instance!) : 0;
+        bool detachedCamp = town != 0 && parent is null
+            && world.Buildings.FindTown(town) is { } hostTown && hostTown.Owner != owner
+            && BuildingBuildData.From(record) is var build && !build.CreatesPlayerTown && !PlacementRules.IsHouse(build);
+        if (detachedCamp) town = 0;
+
+        if (town != 0) return new BuildingSave.SiteLinks(parent, null, town, null, false);
+
+        var townHand = Hand.Read(state, "town");
+        if (!townHand.IsNull)
+        {
+            bool isNoTown = townHand.C == Hand.NoTown.C && townHand.Cs == Hand.NoTown.Cs;
+            return new BuildingSave.SiteLinks(parent, null, 0, townHand, isNoTown);
+        }
+
+        // Legacy clan saves wrote Hand.Null for NO_TOWN sites (and earlier placements could attach outdoor camp items to another clan's outpost).
+        // Restore outdoor sites outside every level town as NO_TOWN so they never inflate the nearest outpost on refit.
+        if ((!hasTownKey || detachedCamp) && parent is null && TownLookup.ClosestContainingLevelSite(data, position, out _) < 0)
+            return new BuildingSave.SiteLinks(parent, null, 0, Hand.NoTown, true);
+
+        return new BuildingSave.SiteLinks(parent, null, 0, null, false);
     }
 
     /// <summary>
