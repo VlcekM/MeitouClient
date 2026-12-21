@@ -284,10 +284,13 @@ public sealed partial class ProductionSystem
         if (site.Carried is not null) return NoPowerTown;   // Meitou: a carried building is on no town's frame (docs/modding.md "Carriers")
         if (site.Town != 0) return site.Town;
 
+        var root = world.Buildings.TownRoot(site);
+        if (root.Town != 0) return root.Town;
+
         // An editor-placed town building's handle is the town it expands (BuildingFactory::createBuilding takes the containing town), whose frame
         // it joins, though Meitou keeps it out of the player outposts as NO_TOWN.
-        if (world.Buildings.TownRoot(site) is { TownBuilt: true, TownSiteIndex: >= 0 } expanded) return -(expanded.TownSiteIndex + 1);
-        if (site.InNoTown) return NoPowerTown;
+        if (root is { TownBuilt: true, TownSiteIndex: >= 0 }) return -(root.TownSiteIndex + 1);
+        if (site.InNoTown || root.InNoTown) return NoPowerTown;
         if (_powerTowns.TryGetValue(site.Id, out var known) && known.Layout == _townLayout) return known.Town;
 
         int found = TownLookup.NearestKey(world, site.Position);

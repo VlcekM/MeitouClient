@@ -403,7 +403,7 @@ sealed class PointerView(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
         var caged = PointedCharacter(target);
         if (caged is { IsPlayer: false, Prison: { LockLevel: >= 0 } prison })
-            return player.ContextMenuWindow.LockChance(caged.Position, prison.LockLevel);
+            return BuildingLockChance(caged.Position, prison.LockLevel);
 
         if (player.Furniture.PickContainer(player.Mouse) is { } container)
             return BuildingLockChance(container.Position, container.Level);

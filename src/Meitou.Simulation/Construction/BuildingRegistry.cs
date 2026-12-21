@@ -831,13 +831,14 @@ public sealed partial class BuildingRegistry
     internal string? TownNameOf(BuildSite root) => root.LevelTown?.Name ?? FindTown(root.Town)?.Name;
 
     /// <summary>
-    /// The site whose town <paramref name="site"/> belongs to: the root of its <see cref="BuildSite.Parent"/> chain among the sites (the building
-    /// furniture stands in), else itself (<c>FUN_1400f6c20</c>, <b>Verified</b>: the town of the root object), so furniture loaded without a town of
-    /// its own (a battery bank in a shack of the outpost) reads the shack's.
+    /// The site whose town <paramref name="site"/> belongs to: the root of its <see cref="BuildSite.Container"/> (<see cref="BuildSite.Parent"/>
+    /// or <see cref="BuildSite.MountedOn"/>) chain among the sites, else itself (<c>FUN_1400f6c20</c>, <b>Verified</b>: the town of the root
+    /// object), so interior furniture and mounted turrets loaded without a town of their own (a battery bank or lamp in a shack, a turret on a wall)
+    /// read the host building's.
     /// </summary>
     internal BuildSite TownRoot(BuildSite site)
     {
-        for (int guard = 0; guard < 64 && site.Parent is { } up && Find(up) is { } parent; guard++) site = parent;
+        for (int guard = 0; guard < 64 && site.Container is { } up && Find(up) is { } parent; guard++) site = parent;
         return site;
     }
 
