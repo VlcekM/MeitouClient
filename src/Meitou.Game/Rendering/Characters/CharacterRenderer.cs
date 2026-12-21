@@ -71,9 +71,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     ReflectedProgram? _portraitProg;
 
     /// <summary>
-    /// The depth prepass's program (made when first used).
+    /// The depth prepass's program and the hover silhouette mask program (made when first used).
     /// </summary>
-    ReflectedProgram? _prepassProg;
+    ReflectedProgram? _prepassProg, _hoverMaskProg;
     /// <summary>
     /// Shared GPU texture mip feedback buffer (null when disabled or not wired).
     /// </summary>
@@ -2450,6 +2450,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         foreach (var variant in _worldColourVariants.Values) variant.Dispose();
         _portraitProg?.Dispose();
         _prepassProg?.Dispose();
+        _hoverMaskProg?.Dispose();
         _depthProg.Dispose();
         _motionProg.Dispose();
         _nativeFrame.Dispose();

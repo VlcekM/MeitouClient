@@ -171,14 +171,15 @@ masks) draws forward. Needs Vulkan with ray query (meshes read by device address
   inventory-icon (`rtticons`) lighting paths; `_portraitProg` compiles without `CHAR_WORLD_ONLY` on first portrait/icon/editor draw. Both paths
   also select `LightingMode` (`Full` / `NoProbes` / `Lean`).
 
-### Depth prepass (Meitou, Metal)
+### Depth prepass (Meitou, forward draws)
 
-`CharacterPrepass` (`MEITOU_CHARACTER_PREPASS=0` draws without it), `CharacterRenderer.PrepassWanted`. Where the backend writes the colour
-program's depth itself (`IGpuServices.DiscardNeedsLateDepth`: Metal, [metal-backend](metal-backend.md)), no fragment is rejected before it is shaded, so
-every overlapping layer (a body under its armour, the squad behind) was shaded in full. The main view's colour pass (not the depth, motion and id passes or
-a portrait) draws first the characters' depth (`CharacterShaders.PrepassFragment`: the colour program's discards mirrored, no shading, the rasterizer's
-depth), then the colour program without the late depth, its depth test kept (less or equal) and no depth written: only what lies at the prepass's depth is
-shaded. The two pipelines' depths must be the same: the vertex program's position is `invariant` (MSL `[[position, invariant]]`, its library compiled with
+`CharacterPrepass` (`MEITOU_CHARACTER_PREPASS=0` draws without it), `CharacterRenderer.PrepassWanted`. Because `CharacterShaders.Fragment` contains
+`discard` (and on Metal writes depth itself via `IGpuServices.DiscardNeedsLateDepth`, [metal-backend](metal-backend.md)), hardware Early-Z cannot reject
+occluded character layers during forward rendering, so every overlapping layer (a body under its armour, a tight squad behind the front character) was shaded
+in full whenever the visibility buffer was off. The main view's forward colour pass (not the depth, motion, id, hover or portrait passes) draws first the
+characters' depth (`CharacterShaders.PrepassFragment`: the colour program's discards mirrored, no shading, the rasterizer's depth), then the colour program
+without the late depth, no depth written, and on Vulkan `layout(early_fragment_tests) in;` with depth `Equal` (`SceneCompare` on Metal): only what lies at
+the prepass's depth is shaded. The two pipelines' depths must be the same: the vertex program's position is `invariant` (MSL `[[position, invariant]]`, its library compiled with
 `preserveInvariance`). **Observed** (M6, Metal, 1080p High, paused): a depth bias of 4 units with slope 4 instead let heads through their helmets;
 without invariance a near-clipped plate dithered away, and with the prepass's depth written by its fragment program (`gl_FragCoord.z`) a skin-and-chain
 pair did. With both in place, prepass on against off in one launch (20 characters in open desert at (36282, -50663), 10:18, 7 views from zoom 15 to 689): at most 64 of 8.3 M pixels differ.
