@@ -113,12 +113,27 @@ public sealed class ReplicationSend
         (Tick, Epoch, _baseSequence, _world, _tables) = (tick, epoch, baseSequence, world, tables);
         (_zones, _global, _counts, _factions, _seats) = (zones, global, counts, factions, seats);
         (_spatial, _publishSerial, _ownZones) = (spatial, publishSerial, ownZones);
-        Zones = [.. zones.Where(static z => z.Value.HasContent || z.Value.Delta.Length > 0).Select(static z => z.Key)];
+        var zoneSet = new HashSet<int>(zones.Count);
+        foreach (var (key, stream) in zones)
+            if (stream.HasContent || stream.Delta.Length > 0) zoneSet.Add(key);
+        Zones = zoneSet;
     }
 
     #endregion
 
     #region Reading a send
+
+    /// <summary>
+    /// Releases retained snapshot object references once a newer send has already encoded against this one, so slow clients keeping this send as
+    /// their rebase baseline only retain encoded wire bytes.
+    /// </summary>
+    internal void DetachSources()
+    {
+        _global.DetachSources();
+        foreach (var zone in _zones.Values) zone.DetachSources();
+        foreach (var faction in _factions.Values) faction.DetachSources();
+        foreach (var seat in _seats.Values) seat.DetachSources();
+    }
 
     /// <summary>
     /// The keys of the zones with public characters in this send, and of those that had some in the send before and none now (their delta says the
@@ -334,7 +349,7 @@ public sealed class ReplicationSend
         var before = continues ? previous : null;
         var tables = before?._tables ?? new WireTables();
 
-        var spatial = SpatialLists.Encode(parts, before?._spatial);
+        var spatial = SpatialLists.Encode(parts, before?._spatial, parallelFor);
         var zones = EncodeZones(capture, spatial, tables, before, parallelFor);
         var (factions, seatStates, ownZones) = EncodeOverlays(capture, tables, before, parallelFor);
 

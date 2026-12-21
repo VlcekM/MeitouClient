@@ -1,3 +1,5 @@
+using Meitou.Simulation.Factions;
+
 namespace Meitou.Simulation.Player;
 
 /// <summary>
@@ -144,13 +146,18 @@ public sealed class FactionRoles
     internal void RestoreControl(int squad, IEnumerable<string> keys) => _squads[squad] = [.. keys.Distinct()];
 
     /// <summary>
-    /// Drops the lists of the squads <paramref name="exists"/> no longer finds.
+    /// Drops the lists of the squads <paramref name="squads"/> no longer finds.
     /// </summary>
-    internal void PruneSquads(Func<int, bool> exists)
+    internal void PruneSquads(SquadRegistry squads)
     {
         if (_squads.Count == 0) return;
 
-        foreach (int squad in _squads.Keys.Where(s => !exists(s)).ToList()) _squads.Remove(squad);
+        List<int>? gone = null;
+        foreach (int squad in _squads.Keys)
+            if (squads.Find(squad) is null) (gone ??= []).Add(squad);
+        if (gone is null) return;
+
+        foreach (int squad in gone) _squads.Remove(squad);
     }
 
     #endregion

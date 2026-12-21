@@ -400,7 +400,7 @@ public sealed record ServerScaling
     /// (<see cref="Navigation.NavSystem.TileReuseZones"/>; 0: every rebuild builds every tile). A kept zone costs about 12 MB
     /// (a zone of 7,600 polygons; its own mesh 6 to 8), so only the zones that change are kept, the most recent ones.
     /// </summary>
-    public int NavTileReuseZones { get; init; } = 64;
+    public int NavTileReuseZones { get; init; } = 16;
 
     #endregion
 

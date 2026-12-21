@@ -55,6 +55,47 @@ sealed class TownPlaceIndex(PopulationData data)
     readonly Dictionary<int, PlaceState[]> _layouts = [];
 
     /// <summary>
+    /// Walkability and terrain snapshot references under which each town's <see cref="TownPlaces.Posts"/> were last grounded, so unchanged towns
+    /// reuse their cached posts without re-running door rays.
+    /// </summary>
+    readonly Dictionary<int, PostCacheKey> _postKeys = [];
+
+    /// <summary>
+    /// Reference-compared inputs that determine a town's grounded <see cref="TownPlaces.Posts"/> once its building layout is unchanged.
+    /// </summary>
+    readonly struct PostCacheKey(IWalkability walkability, object? navWorld, object? doorGeometry, object? terrainPatches)
+    {
+        /// <summary>
+        /// The world's walkability instance.
+        /// </summary>
+        public readonly IWalkability Walkability = walkability;
+
+        /// <summary>
+        /// The immutable navmesh world snapshot, when backed by <see cref="Navigation.NavmeshWalkability"/>.
+        /// </summary>
+        public readonly object? NavWorld = navWorld;
+
+        /// <summary>
+        /// The door geometry reference, when backed by <see cref="Navigation.NavmeshWalkability"/>.
+        /// </summary>
+        public readonly object? DoorGeometry = doorGeometry;
+
+        /// <summary>
+        /// The immutable terrain patches list reference.
+        /// </summary>
+        public readonly object? TerrainPatches = terrainPatches;
+
+        /// <summary>
+        /// Whether every cached reference still matches <paramref name="other"/>.
+        /// </summary>
+        public bool Matches(in PostCacheKey other) =>
+            ReferenceEquals(Walkability, other.Walkability)
+            && ReferenceEquals(NavWorld, other.NavWorld)
+            && ReferenceEquals(DoorGeometry, other.DoorGeometry)
+            && ReferenceEquals(TerrainPatches, other.TerrainPatches);
+    }
+
+    /// <summary>
     /// Per-building inputs that can change without replacing the placement.
     /// </summary>
     readonly record struct PlaceState(TownBuilding Building, bool Open, bool Shop, bool Bar, bool Standing, bool Furnished, bool Outdoor);
@@ -207,6 +248,7 @@ sealed class TownPlaceIndex(PopulationData data)
     {
         _places.Clear();
         _layouts.Clear();
+        _postKeys.Clear();
         _realWork.Clear();
         var refresh = Begin(world, ai);
 
@@ -553,6 +595,7 @@ sealed class TownPlaceIndex(PopulationData data)
                 index._workplacesChanged = true;
                 index._places.Remove(site);
                 index._layouts.Remove(site);
+                index._postKeys.Remove(site);
                 index._realWork.Remove(site);
             }
         }
@@ -596,7 +639,7 @@ sealed class TownPlaceIndex(PopulationData data)
             foreach (var b in buildings)
                 if (b.ResidentsTemplate.Length > 0) Note(b, ai.TemplateOf(b.ResidentsTemplate).Template);
 
-            var layout = Layout(site, buildings);
+            var (layout, layoutChanged) = Layout(site, buildings);
             var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
             foreach (var b in layout.Shops) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
 
@@ -609,14 +652,27 @@ sealed class TownPlaceIndex(PopulationData data)
                 if (!owners.ContainsKey(b)) owners[b] = ai.BuildingOwner(world, b, townFaction);
             }
 
-            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = TownPosts(buildings) };
+            var nav = Navigation.NavmeshWalkability.Of(world.Walkability);
+            var postKey = new PostCacheKey(world.Walkability, nav?.World, nav?.DoorGeometry, world.Terrain.Patches);
+            IReadOnlyList<SeatClaim> posts;
+            if (!layoutChanged && index._postKeys.TryGetValue(site, out var prevKey) && prevKey.Matches(in postKey))
+            {
+                posts = layout.Posts;
+            }
+            else
+            {
+                posts = TownPosts(buildings);
+                index._postKeys[site] = postKey;
+            }
+
+            index._places[site] = layout with { Stock = stock, SeatOwners = owners, Posts = posts };
             index._realWork[site] = [.. layout.Workplaces.Where(b => AiSystem.RealWork(world, b))];
         }
 
         /// <summary>
         /// Keep the public zone groups, seat indices and building lists while their ordered inputs match exactly.
         /// </summary>
-        TownPlaces Layout(int site, IReadOnlyList<TownBuilding> buildings)
+        (TownPlaces Places, bool Changed) Layout(int site, IReadOnlyList<TownBuilding> buildings)
         {
             bool changed = !index._layouts.TryGetValue(site, out var states) || states.Length != buildings.Count;
             if (changed) index._layouts[site] = states = new PlaceState[buildings.Count];
@@ -632,10 +688,10 @@ sealed class TownPlaceIndex(PopulationData data)
                 states![i] = state;
             }
 
-            if (!changed && index._places.TryGetValue(site, out var previous)) return previous;
+            if (!changed && index._places.TryGetValue(site, out var previous)) return (previous, false);
 
             index._workplacesChanged = true;
-            return Classify(states!);
+            return (Classify(states!), true);
         }
 
         /// <summary>

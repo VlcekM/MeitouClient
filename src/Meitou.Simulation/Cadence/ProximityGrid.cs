@@ -179,11 +179,15 @@ sealed class ProximityGrid
         if (_count <= ScanLimit) return ScanCovers(at);
 
         int column = CellOf(at.X), row = CellOf(at.Z);
-        if (!_reach.Contains(Key(column, row))) return false;
+        long center = Key(column, row);
+        if (!_reach.Contains(center)) return false;
+
+        // Test the point's own cell first: covered points almost always match a disc in their own cell without checking neighbours.
+        if (_first.TryGetValue(center, out int own) && AnyCovers(own, at)) return true;
 
         for (int x = column - 1; x <= column + 1; x++)
         for (int z = row - 1; z <= row + 1; z++)
-            if (_first.TryGetValue(Key(x, z), out int disc) && AnyCovers(disc, at)) return true;
+            if ((x != column || z != row) && _first.TryGetValue(Key(x, z), out int disc) && AnyCovers(disc, at)) return true;
 
         return false;
     }

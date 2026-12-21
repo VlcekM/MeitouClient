@@ -210,18 +210,33 @@ public sealed class WarRegistry
     internal void Step(World world, PopulationData data)
     {
         long tick = world.Tick;
-        _proposals.RemoveAll(p => p.Expires <= tick || !world.Players.MutualWar
-            || !IsActiveFaction(world, p.ProposerFaction) || !IsActiveFaction(world, p.TargetFaction));
-        _peaceOffers.RemoveAll(o => o.Expires <= tick || Find(o.WarId) is not { } w || !w.Involves(o.FromFaction));
-        _joinRequests.RemoveAll(r => r.Expires <= tick || Find(r.WarId) is null || !IsActiveFaction(world, r.Faction));
+        bool mutual = world.Players.MutualWar;
+        for (int i = _proposals.Count - 1; i >= 0; i--)
+        {
+            var p = _proposals[i];
+            if (p.Expires <= tick || !mutual || !IsActiveFaction(world, p.ProposerFaction) || !IsActiveFaction(world, p.TargetFaction))
+                _proposals.RemoveAt(i);
+        }
+
+        for (int i = _peaceOffers.Count - 1; i >= 0; i--)
+        {
+            var o = _peaceOffers[i];
+            if (o.Expires <= tick || Find(o.WarId) is not { } w || !w.Involves(o.FromFaction)) _peaceOffers.RemoveAt(i);
+        }
+
+        for (int i = _joinRequests.Count - 1; i >= 0; i--)
+        {
+            var r = _joinRequests[i];
+            if (r.Expires <= tick || Find(r.WarId) is null || !IsActiveFaction(world, r.Faction)) _joinRequests.RemoveAt(i);
+        }
 
         bool changed = false;
         for (int i = _wars.Count - 1; i >= 0; i--)
         {
             var w = _wars[i];
-            int removedA = w.SideA.RemoveAll(f => !IsActiveFaction(world, f));
-            int removedB = w.SideB.RemoveAll(f => !IsActiveFaction(world, f));
-            if (removedA > 0 || removedB > 0) changed = true;
+            bool removedA = RemoveInactive(world, w.SideA);
+            bool removedB = RemoveInactive(world, w.SideB);
+            if (removedA || removedB) changed = true;
 
             if (w.SideA.Count == 0 || w.SideB.Count == 0)
             {
@@ -235,6 +250,23 @@ public sealed class WarRegistry
         }
 
         if (changed) CommitAndSync(world, data);
+    }
+
+    /// <summary>
+    /// Removes dissolved or inactive factions from <paramref name="side"/> without allocating a predicate closure.
+    /// </summary>
+    static bool RemoveInactive(World world, List<int> side)
+    {
+        bool removed = false;
+        for (int i = side.Count - 1; i >= 0; i--)
+        {
+            if (IsActiveFaction(world, side[i])) continue;
+
+            side.RemoveAt(i);
+            removed = true;
+        }
+
+        return removed;
     }
 
     /// <summary>

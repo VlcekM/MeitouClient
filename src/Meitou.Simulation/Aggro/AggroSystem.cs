@@ -197,6 +197,23 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool ClanKin(World world) => world.Settings.Server is { ClanKinLooks: true };
 
     /// <summary>
+    /// Brings the slots up to the table (a new or gone character's slot starts again) without rebuilding <see cref="_census"/>.
+    /// </summary>
+    void SyncSlots(CharacterTable table)
+    {
+        int n = table.HighWater;
+        GrowSlots(n);
+        _size = Math.Max(_size, n);
+        var next = table.Next;
+        for (int i = 0; i < n; i++)
+        {
+            int generation = next[i].Alive ? next[i].Generation : -1;
+            if (_slots[i].Generation != generation)
+                _slots[i] = new Slot { Generation = generation, Task = NoTask, ChaseStart = -1 };
+        }
+    }
+
+    /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
     /// </summary>
     void Sync(World world)
@@ -1252,11 +1269,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // The grid passes over those beyond the query's radius from the eye on the ground plane, whom Visit turns away before it changes
         // anything: the near pass keeps only those within GatherNear, the far pass those within the range or NoiseFar, and the range is
         // never negative (LookScan's outdoor sight is at least 0), so the larger of the two squared is the far query's radius squared.
-        s.World.Grid.QueryWithin(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
+        s.World.Grid.QueryWithinWhile(s.Eye.X, s.Eye.Z, GatherNear, ref s, Visit);
         if (!s.Far || s.Gathered >= GatherCap) return;
 
         s.FarPass = true;
-        s.World.Grid.QueryWithin(s.Eye.X, s.Eye.Z, MathF.Max(s.Range, NoiseFar), ref s, Visit);
+        s.World.Grid.QueryWithinWhile(s.Eye.X, s.Eye.Z, MathF.Max(s.Range, NoiseFar), ref s, Visit);
     }
 
     /// <summary>
@@ -1539,31 +1556,35 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// The gather (<c>FUN_14085a8d0</c>): a character within the look's reach that has no entry yet (those with one were sensed or decayed before) is
     /// sensed, and kept as a new entry when seen or heard; the near pass and the far pass of <see cref="Look"/> take up to the engine cap
-    /// (<see cref="GatherCap"/>; the original has none).
+    /// (<see cref="GatherCap"/>; the original has none), returning false once the cap is reached so the grid stops scanning remaining cells.
     /// </summary>
-    static void Visit(int slot, ref Scan s)
+    static bool Visit(int slot, ref Scan s)
     {
-        if (slot == s.Self) return;
+        int cap = s.FarPass ? GatherCap : GatherCap + GatherExtra;
+        if (s.Gathered >= cap) return false;
+        if (slot == s.Self) return true;
 
         ref readonly var other = ref s.Table.Previous[slot];
 
         // The range is on the ground plane (X/Z), as the original's gather over the grid (<c>FUN_1409ff210</c>, Verified).
         float d2 = Vector2.DistanceSquared(new Vector2(other.Position.X, other.Position.Z), new Vector2(s.Eye.X, s.Eye.Z));
-        if (s.FarPass ? d2 <= GatherNear * GatherNear || s.Gathered >= GatherCap || d2 > s.Range * s.Range && d2 > NoiseFar * NoiseFar
-            : d2 > GatherNear * GatherNear || s.Gathered >= GatherCap + GatherExtra) return;
+        if (s.FarPass ? d2 <= GatherNear * GatherNear || d2 > s.Range * s.Range && d2 > NoiseFar * NoiseFar
+            : d2 > GatherNear * GatherNear)
+            return true;
 
         var list = s.Block.EntryList;
         int at = s.Block.LowerBound(slot);
-        if (at < list.Count && list[at].Target == slot) return;
+        if (at < list.Count && list[at].Target == slot) return true;
 
         s.Gathered++;
-        if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return;
+        if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return s.Gathered < cap;
 
         var e = new SenseEntry { Target = slot, Generation = other.Generation };
         Refresh(ref s, ref e, slot, c, seen, heard);
         Count(ref s, e, c);
         Insert(s.Block, at, e, (long)s.Tick, s.Eye);
         if (s.NewEnemy < 0 && IsEnemy(e)) s.NewEnemy = slot;
+        return s.Gathered < cap;
     }
 
     /// <summary>
@@ -3169,7 +3190,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public void SlowWorld(World world)
     {
         var table = world.Characters;
-        Sync(world);   // characters spawned this tick
+        SyncSlots(table);   // characters spawned this tick (nothing reads _census after Act)
         if (!Settings.AttackOnSight) return;
 
         var next = table.Next;

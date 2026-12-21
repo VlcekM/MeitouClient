@@ -78,6 +78,8 @@ public static class SaveLimbs
             if (kept.TryGetValue(id, out var replacement)) file.Records[i] = replacement;
             else file.Records.RemoveAt(i);
         }
+
+        if (old.Count > 0) file.InvalidateRecordNumberCache();
         if (list.Count > 0) medical.References[Key] = list;
         else medical.References.Remove(Key);
     }

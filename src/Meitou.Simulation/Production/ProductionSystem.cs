@@ -497,7 +497,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        return _workSites.Of(WorkSiteViews.JobSiteIds(world), id => WorkSiteOf(world, id));
+        return _workSites.Of(_workSites.GatherJobSiteIds(world), id => WorkSiteOf(world, id));
     }
 
     /// <summary>
@@ -2847,9 +2847,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <c>FUN_14082e810</c>, <c>FUN_14082e900</c>, <c>FUN_1409fc450</c>): in singleplayer, benches in the 3 x 3 zones round the camera focus; on a
     /// multiplayer server, benches in the 3 x 3 zones round any present seat of <paramref name="faction"/> (#2475); without a focus, every bench.
     /// </summary>
-    IEnumerable<Machine> Benches(World world, PlayerFaction faction)
+    IEnumerable<Machine> Benches(World world, PlayerFaction faction) => Benches(world, faction, FactionFocusZones(world, faction));
+
+    /// <summary>
+    /// <see cref="Benches(World, PlayerFaction)"/> reusing a precomputed <paramref name="near"/> focus zone list.
+    /// </summary>
+    IEnumerable<Machine> Benches(World world, PlayerFaction faction, List<Meitou.Data.World.ZoneCoordinate>? near)
     {
-        List<Meitou.Data.World.ZoneCoordinate>? near = FactionFocusZones(world, faction);
         foreach (var m in world.Machines.ResearchBenches)
         {
             if (BenchOwner(world, m) != faction) continue;
@@ -3067,10 +3071,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         var state = ResearchViewOf(faction);
         var research = faction.Research;
-        int focusKey = FocusKeyOf(FactionFocusZones(world, faction));
+        var focusZones = FactionFocusZones(world, faction);
+        int focusKey = FocusKeyOf(focusZones);
 
         RecordResearchInputs(research, state);
-        int stock = BenchStockKey(world, faction, state);
+        int stock = BenchStockKey(world, faction, state, focusZones);
         var machines = (world.Machines.Version, world.Machines.Worked);
         var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
         if (CurrentResearchView(world, state, research, (focusKey, stock), machines, lists) is { } current) return current;
@@ -3094,10 +3099,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The same pass adds the benches and their stock, value by value, to <paramref name="state"/>'s record of the view's inputs
     /// (<see cref="RecordResearchInputs"/>): the view reads nothing else of the machines (<see cref="StockOf"/>).
     /// </summary>
-    int BenchStockKey(World world, PlayerFaction faction, ResearchViewState state)
+    int BenchStockKey(World world, PlayerFaction faction, ResearchViewState state, List<Meitou.Data.World.ZoneCoordinate>? focusZones)
     {
         var hash = new HashCode();
-        foreach (var m in Benches(world, faction))
+        foreach (var m in Benches(world, faction, focusZones))
         {
             var items = m.Storage!.Items;
             hash.Add(m.Site);

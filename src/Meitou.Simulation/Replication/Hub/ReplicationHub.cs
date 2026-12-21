@@ -184,6 +184,17 @@ public sealed class ReplicationHub : IDisposable
         _host.AnswerEndedSaves();
         int sendRate = Math.Max(1, server.SendRate);
         _joiner.Step(world, _clients, _sender.Epoch, sendRate);
+        if (world.Tick != world.Snapshot.Tick)
+        {
+            for (int i = 0; i < _clients.Count; i++)
+            {
+                if (_clients[i].Phase == ClientPhase.Active && _clients[i].FallbackView is null)
+                {
+                    world.EnsurePublished();
+                    break;
+                }
+            }
+        }
         _inbound.Refresh(world, _clients);
         _inbound.Cull(world, _clients);
         foreach (string line in world.TakeAnnouncements()) _chat.AnnounceWorld(_clients, line);

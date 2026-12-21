@@ -333,12 +333,24 @@ sealed class CadenceZones
         bool moving = row.Velocity != Vector3.Zero || (row.Flags & (ushort)Movement.MoveFlags.AnyPath) != 0;
         // Recheck the bed and job every tick so leaving either immediately restores the ordinary schedule.
         if (!moving && cold.InSomething == Locks.HeldState.Bed) return CadenceTier.Far;
-        if (!moving && row.Task == (byte)Movement.CharacterTask.Operate && _towns.Covers(at)) return CadenceTier.IdleTown;
-        if (moving && _ledReach.Covers(at)) return CadenceTier.Walking;
-        if (!moving && row.Task == (byte)Movement.CharacterTask.Idle && _towns.Covers(at)) return CadenceTier.IdleTown;
-        if (IsNear(slot, at, cold, world)) return CadenceTier.Visible;
 
-        return IsMiddle(at) ? CadenceTier.Middle : CadenceTier.Far;
+        bool? inTown = null;
+        if (!moving && (row.Task == (byte)Movement.CharacterTask.Operate || row.Task == (byte)Movement.CharacterTask.Idle))
+        {
+            inTown = _towns.Covers(at);
+            if (inTown.Value) return CadenceTier.IdleTown;
+        }
+
+        bool? ledReach = null;
+        if (moving)
+        {
+            ledReach = _ledReach.Covers(at);
+            if (ledReach.Value) return CadenceTier.Walking;
+        }
+
+        if (IsNear(slot, at, cold, world, ledReach)) return CadenceTier.Visible;
+
+        return _midReach.Covers(at) || (inTown ?? _towns.Covers(at)) ? CadenceTier.Middle : CadenceTier.Far;
     }
 
     /// <summary>
@@ -358,10 +370,10 @@ sealed class CadenceZones
     /// Whether the character steps every tick: a led player character, anyone within <see cref="World.PlayerNearRadius"/> of one or within reach of
     /// a view, and in a server's world anyone in a fight or fought.
     /// </summary>
-    bool IsNear(int slot, Vector3 at, CharacterCold? cold, World world)
+    bool IsNear(int slot, Vector3 at, CharacterCold? cold, World world, bool? ledReach = null)
     {
         if (cold is { IsPlayer: true } && world.Led(cold)) return true;
-        if (_ledReach.Covers(at)) return true;
+        if (ledReach ?? _ledReach.Covers(at)) return true;
 
         bool gigantic = cold?.Race is { Gigantic: true };
         if ((gigantic ? _giantViewReach : _viewReach).Covers(at) || world.SeatEyes.Sees(at, gigantic)) return true;

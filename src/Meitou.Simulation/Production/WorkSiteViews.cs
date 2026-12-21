@@ -73,13 +73,42 @@ sealed class WorkSiteViews
     }
 
     /// <summary>
+    /// Scratch site-id list and dedup set for <see cref="JobSiteIds(World)"/> so publishes do not allocate per tick.
+    /// </summary>
+    readonly List<string> _idScratch = [];
+
+    /// <summary>
+    /// Scratch dedup set paired with <see cref="_idScratch"/>.
+    /// </summary>
+    readonly HashSet<string> _seenScratch = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Collects the site ids the living player characters' jobs name into <see cref="_idScratch"/>, once each, in slot and job order.
+    /// </summary>
+    public List<string> GatherJobSiteIds(World world)
+    {
+        _idScratch.Clear();
+        _seenScratch.Clear();
+        CollectJobSiteIds(world, _idScratch, _seenScratch);
+        return _idScratch;
+    }
+
+    /// <summary>
     /// The site ids the living player characters' jobs name, once each, in slot and job order.
     /// </summary>
     public static List<string> JobSiteIds(World world)
     {
-        var table = world.Characters;
         var ids = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        CollectJobSiteIds(world, ids, new HashSet<string>(StringComparer.Ordinal));
+        return ids;
+    }
+
+    /// <summary>
+    /// Populates <paramref name="ids"/> with unique job site ids from living player characters.
+    /// </summary>
+    static void CollectJobSiteIds(World world, List<string> ids, HashSet<string> seen)
+    {
+        var table = world.Characters;
         foreach (int slot in table.Slots(ColdColumn.Player))
         {
             if (!table.Previous[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Jobs.Count: > 0 } cold)
@@ -88,8 +117,6 @@ sealed class WorkSiteViews
             foreach (var job in cold.Jobs)
                 if (job.Site is { } id && seen.Add(id)) ids.Add(id);
         }
-
-        return ids;
     }
 
     /// <summary>

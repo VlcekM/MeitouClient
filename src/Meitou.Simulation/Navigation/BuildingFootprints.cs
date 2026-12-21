@@ -153,7 +153,7 @@ public sealed class BuildingFootprints
         _assets = new(() => new Data.Ogre.AssetLocator(install));
         this._db = db;
         this._levels = levels;
-        _collision = new CollisionCache(install);
+        _collision = CollisionCache.For(install);
     }
 
     /// <summary>

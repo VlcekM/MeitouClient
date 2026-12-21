@@ -773,7 +773,7 @@ public sealed class PlayerRoster
 
         foreach (var faction in _factions)
         {
-            faction.Roles.PruneSquads(id => squads.Find(id) is not null);
+            faction.Roles.PruneSquads(squads);
         }
     }
 

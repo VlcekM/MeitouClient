@@ -78,6 +78,12 @@ public sealed class WorldSession : ClientSession
     /// Whether multi-tick frames also publish the second-to-last tick for renderer interpolation; headless loops set this false.
     /// </summary>
     internal bool PublishPrevious { get; set; } = true;
+
+    /// <summary>
+    /// When true (dedicated servers), simulation ticks skip <see cref="World.Publish"/> and <c>HubSender</c> publishes lazily only when a send is
+    /// actually due.
+    /// </summary>
+    internal bool DeferPublish { get; set; }
     /// <summary>
     /// The world tick the shown snapshot is of (<see cref="World.Tick"/> less the ticks run ahead).
     /// </summary>
@@ -384,8 +390,8 @@ public sealed class WorldSession : ClientSession
         }
         // Only a frame's last two ticks publish: the host draws between those two snapshots, and the ones before would go unseen. Of the two only
         // the last is shown whole; the host reads the one before for its motion alone. Without a renderer (PublishPrevious = false) only the last
-        // tick publishes.
-        int publishFrom = PublishPrevious ? run - 2 : run - 1;
+        // tick publishes; on a dedicated server (DeferPublish = true) HubSender publishes right before a send captures.
+        int publishFrom = DeferPublish ? run : PublishPrevious ? run - 2 : run - 1;
         for (int i = 0; i < run; i++) SimulationTick(publish: i >= publishFrom, views: i == run - 1);
         if (Simulation.IsPaused) World.ApplyPausedInterfaceCommands();
         return n;

@@ -228,7 +228,7 @@ internal static class SeedPruner
         {
             for (int x = cx0; x <= cx1; x++)
             {
-                foreach (int p in ix.Cells[z * ix.Columns + x])
+                foreach (int p in ix.CellAt(z * ix.Columns + x))
                 {
                     if (keep[p])
                     {

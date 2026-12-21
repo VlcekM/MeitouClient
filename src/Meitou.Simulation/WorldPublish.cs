@@ -192,6 +192,27 @@ public sealed partial class World
         Trading.TradeView? Trade, bool AllSelectedGrids, Vector3? Highlight, TalkViews Talk);
 
     /// <summary>
+    /// True on a headless dedicated server with no local player on seat 0: <see cref="Publish"/> fills only <see cref="SnapshotBucket.Public"/>
+    /// members and skips seat 0's faction/seat views that replication discards.
+    /// </summary>
+    internal bool PublicOnlyPublish { get; set; }
+
+    /// <summary>
+    /// The slot-indexed character snapshots of the latest publish (<see cref="_shownBuffer"/>), shared by <see cref="Replication.ReplicationParts"/>
+    /// to avoid allocating a per-send LOH array.
+    /// </summary>
+    internal CharacterSnapshot?[] ShownSlots => _shownBuffer?.Slots ?? [];
+
+    /// <summary>
+    /// Ensures <see cref="Snapshot"/> reflects the current <see cref="Tick"/> when publishing was deferred on a dedicated server.
+    /// </summary>
+    internal void EnsurePublished(TickProfile? prof = null)
+    {
+        if (_lastPublishedTick != Tick || ReferenceEquals(Snapshot, WorldSnapshot.Empty))
+            Publish(prof, farShared: true, views: true);
+    }
+
+    /// <summary>
     /// Builds the <see cref="WorldSnapshot"/> of the tick that just ended from the state it left in <see cref="CharacterTable.Previous"/>, as the
     /// first player (<see cref="Player"/>) sees it.
     /// </summary>
@@ -218,11 +239,23 @@ public sealed partial class World
         var slots = buffer.Slots;
         _publishedJobs.Reserve(state.Length);
         _publishedBolts.Reserve(state.Length);
-        var trade = views ? _trades?.PublishTrade(this, viewer.Seat) : Snapshot.Trade;
-        var viewerFacts = ViewerFactsOf(viewer, trade);
-        _publishedPointed = viewerFacts.Pointed;
-        _publishedAllGrids = viewerFacts.AllSelectedGrids;
-        _publishedHighlight = viewerFacts.Highlight;
+        bool publicOnly = PublicOnlyPublish;
+        ViewerFacts viewerFacts = default;
+        if (!publicOnly)
+        {
+            var trade = views ? _trades?.PublishTrade(this, viewer.Seat) : Snapshot.Trade;
+            viewerFacts = ViewerFactsOf(viewer, trade);
+            _publishedPointed = viewerFacts.Pointed;
+            _publishedAllGrids = viewerFacts.AllSelectedGrids;
+            _publishedHighlight = viewerFacts.Highlight;
+        }
+        else
+        {
+            _publishedPointed = CharacterId.None;
+            _publishedAllGrids = false;
+            _publishedHighlight = null;
+        }
+
         _publishedClockMode = ClockMode;
         _publishedFocusZone = _production?.FocusZone(this);
         Movement.LookTargets.Gather(this, _looks);
@@ -237,7 +270,11 @@ public sealed partial class World
 
             for (int i = chunk * PublishChunk, end = Math.Min(state.Length, i + PublishChunk); i < end; i++)
             {
-                if (!Shown(state, i)) continue;
+                if (!Shown(state, i))
+                {
+                    slots[i] = null;
+                    continue;
+                }
 
                 if (kept is not null && !Steps(i) && lastPublished >= 0 && _steps.SteppedBefore(i, lastPublished)
                     && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
@@ -246,7 +283,8 @@ public sealed partial class World
                     continue;
                 }
 
-                Fill(slots[i] = Fresh(buffer, i), i, in facts, in viewerFacts);
+                if (publicOnly) FillPublicOnly(slots[i] = Fresh(buffer, i), i, in facts);
+                else Fill(slots[i] = Fresh(buffer, i), i, in facts, in viewerFacts);
             }
         });
 
@@ -259,7 +297,7 @@ public sealed partial class World
 
         (_olderBuffer, _previousBuffer, _shownBuffer) = (_previousBuffer, _shownBuffer, buffer);
         PreviousSnapshot = Snapshot;
-        Snapshot = views ? SnapshotOf(list, in facts, in viewerFacts) : MotionOf(list);
+        Snapshot = !views ? MotionOf(list) : publicOnly ? PublicViewsOf(list, facts.Population) : SnapshotOf(list, in facts, in viewerFacts);
         (_publishedFacts, _publishedParts) = (facts, null);
         _lastPublishedTick = Tick;
         Volatile.Write(ref _publishSerial, _publishSerial + 1);
@@ -416,8 +454,10 @@ public sealed partial class World
     /// The views every viewer gets alike (<see cref="SnapshotBucket.Public"/>): the characters, the projectiles and the world's buildings, fixtures,
     /// ground items and the machines' version. The members of the other buckets hold their neutral values.
     /// </summary>
-    WorldSnapshot PublicViewsOf(List<CharacterSnapshot> list, PopulationData? population) =>
-        WorldViewsOf(list, population) with
+    WorldSnapshot PublicViewsOf(List<CharacterSnapshot> list, PopulationData? population)
+    {
+        RefreshPublicMachines();
+        return WorldViewsOf(list, population) with
         {
             Epoch = Epoch,
             Clock = RuleViews.Clock(),
@@ -451,6 +491,7 @@ public sealed partial class World
             NavShapes = GroundViews.NavShapes,
             NavShapesRevision = GroundViews.NavShapesRevision,
         };
+    }
 
     /// <summary>
     /// The public views of the world's own things: the characters, the projectiles, the buildings, fixtures and ground items.
@@ -563,13 +604,17 @@ public sealed partial class World
     /// out for it and <paramref name="scratch"/> for the tutorial walk's lists: any thread, while the world does not change, with a scratch of its
     /// own. It reads the squads, the seats, the characters' rows, the towns, the fixtures, the relations and the pings, and calls no mod.
     /// </summary>
-    internal FactionScan ScanFaction(PlayerFaction faction, FactionCensus census, TutorialScratch scratch)
+    internal FactionScan ScanFaction(PlayerFaction faction, FactionCensus census, TutorialScratch scratch,
+        IReadOnlyDictionary<int, List<int>>? playerSlotsByFaction = null)
     {
         var population = SystemOf<PopulationSystem>()?.Data;
+        IReadOnlyList<int>? ownSlots = null;
+        if (playerSlotsByFaction is not null) ownSlots = playerSlotsByFaction.TryGetValue(faction.Index, out var found) ? found : [];
 
         return new FactionScan(PublishSquads(census.LedSquads, faction), PublishIndependentSquads(census.IndependentSquads),
-            PublishTutorialFacts(faction, population, scratch), SeatSelectionsOf(faction), AllyMapPipsOf(faction, population),
-            Players.Coalitions.PingsVisibleTo(faction.Index, population?.Relations, Tick));
+            PublishTutorialFacts(faction, population, scratch, ownSlots), SeatSelectionsOf(faction),
+            AllyMapPipsOf(faction, population, playerSlotsByFaction),
+            Players.Coalitions.PingsVisibleToReadOnly(faction.Index, population?.Relations, Tick));
     }
 
     /// <summary>
@@ -591,13 +636,41 @@ public sealed partial class World
     /// Runs on a worker in a send's capture (<see cref="ScanFaction"/>): reads only, no cache, no mod, no
     /// <see cref="ParallelFor(int, Action{int})"/>.
     /// </summary>
-    IReadOnlyList<Factions.AllyMapPip> AllyMapPipsOf(PlayerFaction faction, PopulationData? population)
+    IReadOnlyList<Factions.AllyMapPip> AllyMapPipsOf(PlayerFaction faction, PopulationData? population,
+        IReadOnlyDictionary<int, List<int>>? playerSlotsByFaction = null)
     {
         if (Players.Factions.Count < 2 || population?.Relations is not { } relations) return [];
 
         List<Factions.AllyMapPip>? pips = null;
         var table = Characters;
         var current = table.Previous;
+
+        if (playerSlotsByFaction is not null)
+        {
+            foreach (var (otherFaction, slots) in playerSlotsByFaction)
+            {
+                if (otherFaction == faction.Index) continue;
+
+                bool isCoal = relations.IsCoalitionMate(faction.Index, otherFaction);
+                bool isAlly = isCoal || relations.Treaty(faction.Index, otherFaction) == Meitou.Data.Gameplay.FactionTreaty.Allied;
+                if (!isAlly) continue;
+
+                for (int k = 0; k < slots.Count; k++)
+                {
+                    int s = slots[k];
+                    if (!current[s].Alive || table.Cold(s) is not { IsPlayer: true } cold) continue;
+
+                    pips ??= [];
+                    var pos = current[s].Position;
+                    bool downed = cold.Medical is { Incapacitated: true };
+                    pips.Add(new(cold.Faction, table.IdOf(s), cold.Name, pos.X, pos.Z, downed, isCoal));
+                }
+            }
+
+            if (pips is null) return [];
+            if (pips.Count > 1) pips.Sort(static (a, b) => a.Character.Slot.CompareTo(b.Character.Slot));
+            return pips;
+        }
 
         foreach (int s in table.Slots(ColdColumn.Player))
         {
@@ -685,7 +758,7 @@ public sealed partial class World
             InspectedTownMachine = _production?.TownMachineOf(this, viewer.InspectedBuilding),
             InspectedOwnMachine = _production?.OwnTownMachineOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedTurret = combat?.TurretPanelOf(this, viewer.InspectedBuilding),
-            Machines = OpenContainerView(viewer) is { } container ? [.. machines, container] : machines,
+            Machines = OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
             ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
             Viewer = SeatViews.Of(viewer, SystemOf<PopulationSystem>()?.Data),
             Prospected = ProspectedOf(seat.Id),
@@ -833,6 +906,15 @@ public sealed partial class World
     /// <param name="Shown">Detailed or under the pointer: the context menu's figures are filled.</param>
     /// <param name="Windowed">An inventory window shows the character (<see cref="GridShown"/>): its closed sections and grid are filled.</param>
     readonly record struct ViewedCharacter(bool Selected, bool Inspected, bool Detailed, bool Shown, bool Windowed);
+
+    /// <summary>
+    /// Fills only the public members of a character's snapshot for a dedicated server publish with no local viewer.
+    /// </summary>
+    void FillPublicOnly(CharacterSnapshot s, int i, in PublishFacts f)
+    {
+        var v = Viewed(i, f);
+        FillPublic(s, i, in v, in f);
+    }
 
     /// <summary>
     /// Fills a character's snapshot as the viewer of <paramref name="vf"/> sees it: the public members (<see cref="FillPublic"/>), then the

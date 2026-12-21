@@ -19,11 +19,14 @@ RUN apt-get update \
 COPY --from=package /opt/meitou /opt/meitou
 # The data volume belongs to the user the server runs as (ubuntu, uid 1000); a host folder mounted there must be writable by that uid.
 RUN mkdir -p /data /kenshi && chown ubuntu:ubuntu /data
-# The shared client disables tiering to avoid frame stalls. Let long-running servers specialize hot simulation code.
+# The shared client disables tiering and limits Server GC to 4 heaps to avoid desktop frame stalls.
+# Let long-running multi-core servers specialize hot code and spread GC work across 8 unpinned heaps.
 ENV KENSHI_PATH=/kenshi \
     MEITOU_DATA_DIR=/data \
     DOTNET_TieredCompilation=1 \
-    DOTNET_TieredPGO=1
+    DOTNET_TieredPGO=1 \
+    DOTNET_GCHeapCount=8 \
+    DOTNET_GCNoAffinitize=1
 VOLUME /data
 WORKDIR /data
 USER ubuntu

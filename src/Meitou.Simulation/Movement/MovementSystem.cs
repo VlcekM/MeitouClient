@@ -89,6 +89,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     readonly Dictionary<CharacterId, byte[]> _incomingOrderRoutes = [];
 
     /// <summary>
+    /// Cached per-faction formation options for one <see cref="Inputs"/> pass on a server, avoiding O(seats) scans per squad.
+    /// </summary>
+    readonly Dictionary<int, (bool Drag, bool Formations)> _factionFormations = [];
+
+    /// <summary>
     /// Takes and removes the incoming client route for <paramref name="id"/>, if one arrived with an order this tick.
     /// </summary>
     internal byte[]? TakeIncomingRoute(CharacterId id) => _incomingOrderRoutes.Remove(id, out var route) ? route : null;
@@ -115,8 +120,34 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
 
         var owned = OwnedSlaves(world);
+        var factionOptions = GatherFormationOptions(world);
         foreach (var squad in world.Squads.All)
-            RefreshFormation(world, squad, owned?.GetValueOrDefault(squad.Id));
+            RefreshFormation(world, squad, owned?.GetValueOrDefault(squad.Id), factionOptions);
+    }
+
+    /// <summary>
+    /// Precomputes per-faction <see cref="World.FormationDragFor"/> and <see cref="World.SquadFormationsFor"/> in one pass over seats on a server
+    /// (null in singleplayer where host switches apply directly).
+    /// </summary>
+    Dictionary<int, (bool Drag, bool Formations)>? GatherFormationOptions(World world)
+    {
+        if (world.Settings.Server is null) return null;
+
+        _factionFormations.Clear();
+        bool hostDrag = world.FormationDrag;
+        bool hostFormations = world.SquadFormations;
+        foreach (var seat in world.Players.Seats)
+        {
+            bool drag = seat.Id == 0 ? hostDrag : !seat.Away && seat.FormationDrag;
+            bool formations = seat.Id == 0 ? hostFormations : !seat.Away && seat.SquadFormations;
+            if (!drag && !formations) continue;
+
+            int faction = seat.Faction.Index;
+            _factionFormations.TryGetValue(faction, out var cur);
+            _factionFormations[faction] = (cur.Drag || drag, cur.Formations || formations);
+        }
+
+        return _factionFormations;
     }
 
     /// <summary>
@@ -715,16 +746,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// leader, or the squad mate the leader follows (the original's task-31 head). The slaves are its slave members and <paramref name="owned"/>, the
     /// slaves of other squads that obey it. The draws are keyed by the squad and the key, so a rebuild of the same squad gives the same slots.
     /// </summary>
-    static void RefreshFormation(World world, Squad squad, List<CharacterId>? owned)
+    static void RefreshFormation(World world, Squad squad, List<CharacterId>? owned,
+        Dictionary<int, (bool Drag, bool Formations)>? factionOptions)
     {
         var table = world.Characters;
-        squad.ForceSpeed = world.ForcedSpeeds is { } forced && forced.TryGetValue(squad.TemplateId, out byte force) ? force : Squad.NoForceSpeed;
+        squad.ForceSpeed = world.ForcedSpeeds is { Count: > 0 } forced && forced.TryGetValue(squad.TemplateId, out byte force)
+            ? force : Squad.NoForceSpeed;
         var head = FormationHead(table, squad);
         int type = SquadAiKeys.FormationOf(world, squad.Faction, null);
         ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
-        var follow = ShapeFollow(world, squad);
+        var follow = ShapeFollow(world, squad, factionOptions);
         if (follow is { } shaped) key = Rng.Mix(key ^ ShapeKey(table, squad, shaped));
         if (key == squad.FormationKey) return;
 
@@ -768,11 +801,28 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// Formation drag on, a squad a drag spaced follows at that gap, and with Advanced squad formations also one whose shape is not a line or
     /// whose leader walks ahead.
     /// </summary>
-    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
+    static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad,
+        Dictionary<int, (bool Drag, bool Formations)>? factionOptions)
     {
-        if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction) || !world.FormationDragFor(squad.Faction)) return null;
+        if (squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction)) return null;
 
-        bool advanced = world.SquadFormationsFor(squad.Faction);
+        bool drag;
+        bool advanced;
+        if (factionOptions is not null)
+        {
+            if (!factionOptions.TryGetValue(squad.Faction, out var opts) || !opts.Drag) return null;
+
+            drag = opts.Drag;
+            advanced = opts.Formations;
+        }
+        else
+        {
+            drag = world.FormationDrag;
+            if (!drag) return null;
+
+            advanced = world.SquadFormations;
+        }
+
         bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
         if (!own && squad.FormationGap < 0) return null;
 
@@ -924,6 +974,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float RepathSeconds = 0.5f, FailedPathWait = 2;
 
     /// <summary>
+    /// Number of negative owner buckets NPCs stripe across on a server so thousands of NPCs are neither capped to one seat's per-tick path limit nor
+    /// starved 1-vs-N against active player seats, and newly spawned high-slot squads are not trapped behind low-slot residents.
+    /// </summary>
+    const int ServerNpcPathBuckets = 8;
+
+    /// <summary>
     /// Seconds between the requests of a walker on the provisional part of a long route (<see cref="PathResult.Exact"/>), which ask for the path
     /// again as zones load ahead of it, and how many times running it may be stopped there by ground the route did not know before it gives up
     /// (engine choices).
@@ -1036,7 +1092,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var route = splice is null && roadWaypoints is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
-        cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,
+        cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, slot, cold), next.Position, to,
             CombatSteering.Radius(cold), WaterCost.Of(cold), cold.EffectiveRoadPreference, route, roadWaypoints, roadStartIndex,
             roadWaypoints is not null ? cold.RoadExitChecked : default);
 
@@ -1132,12 +1188,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// Whose turn a character's path request takes in the queue: on a server its seat's number (or the shared NPC turn); in singleplayer direct
-    /// player orders, autonomous player characters (jobs, followers) and NPCs each take turns so dense crowds do not starve player orders.
+    /// Whose turn a character's path request takes in the queue: on a server its seat's number (or one of <see cref="ServerNpcPathBuckets"/> shared
+    /// NPC buckets striped by slot); in singleplayer direct player orders, autonomous player characters (jobs, followers) and NPCs each take turns so
+    /// dense crowds do not starve player orders.
     /// </summary>
-    static int PathOwner(World world, CharacterCold cold)
+    static int PathOwner(World world, int slot, CharacterCold cold)
     {
-        if (world.Settings.Server is not null) return world.Players.SeatFor(cold)?.Id ?? PathService.NpcOwner;
+        if (world.Settings.Server is not null)
+            return world.Players.SeatFor(cold)?.Id ?? (PathService.NpcOwner - (slot & (ServerNpcPathBuckets - 1)));
         if (!cold.IsPlayer) return PathService.NpcOwner;
 
         bool directOrder = cold.OrderMove || cold.Running is { Source: TaskSource.Order };
@@ -2078,6 +2136,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float Acceleration = 15;
 
     /// <summary>
+    /// Maximum horizontal sub-hop length for <see cref="TryStandAlong"/> on multi-tick cadence steps: at the 40-degree max walkable slope, 12 units
+    /// rises at most 10.1 units, staying within <see cref="Navigation.NavmeshWalkability.StandRise"/> and <c>StandDrop</c>.
+    /// </summary>
+    const float MaxStandStep = 12f;
+
+    /// <summary>
     /// R of the separation steering between two humans (radius 4 each); a pair's R is its two radii, footprint x size (<see cref="AddSeparation"/>).
     /// </summary>
     public const float SeparationRadius = 8;
@@ -2773,7 +2837,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             else if (!cold.InCombat)
             {
                 if (CornerTested(p, to, dist, cold.Path[n.PathCursor + 1]) is { } tested)
+                {
                     (s.Dir, s.Desired) = CornerBrake(p.Velocity, tested, s.Dir, s.Desired, PathAcceleration(cold));
+
+                    // A multi-tick far/middle cadence step would otherwise overshoot past a turning waypoint into a wall or oscillate around it.
+                    if (world.StepTicks(i) > 1 && s.Dt > 0 && s.Desired * s.Dt > dist) s.Desired = dist / s.Dt;
+                }
             }
 
             if (!cold.InCombat)
@@ -3117,13 +3186,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         float dt = s.Dt;
         if (s.FollowStepLimit > 0 && s.Speed * dt > s.FollowStepLimit) dt = s.FollowStepLimit / s.Speed;
 
+        // A sitter is not moved at all; skip the grid query when seated since push is discarded completely.
+        bool seated = Seated(n, cold);
+
         // Separation from the neighbours of the last tick, visited in the grid's fixed order.
         // Those within its radius + 40, as the original's avoidance list (FUN_14085a070): a smaller body finds a larger one round it and gives way.
         var push = new SeparationState { Table = world.Characters, Self = i, Own = Footprint(cold), Dt = dt };
-        world.Grid.Query(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
+        if (!seated) world.Grid.Query(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
 
-        // A sitter is not moved at all; one closing on its spot is not held off by the separation of a fighter.
-        bool seated = Seated(n, cold);
+        // One closing on its spot is not held off by the separation of a fighter.
         bool fights = s.Steering || cold.InCombat;
         if (s.Closing || seated || !fights) push.Sum = Vector2.Zero;
 
@@ -3377,8 +3448,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var walk = world.Walkability;
 
         // One already off every surface near its height (a stale height) is not held there: it steps down onto what is below, unless it walks out
-        // of a hole along its path (below).
+        // of a hole along its path (below). On multi-tick far/middle cadence steps, a single step up or down a gentle walkable hill can exceed
+        // StandRise/StandDrop; step height along the segment in <= MaxStandStep hops before treating the step as blocked.
         if (!stands) stands = walk.TryStand(x, z, p.Position.Y, out y);
+        if (!stands && world.StepTicks(i) > 1) stands = TryStandAlong(walk, p.Position, x, z, out y);
 
         // On its navmesh path, a drop or climb beyond the stand limits that the corridor itself takes (a stair top short of a floor's edge)
         // is stepped: the layer is looked for at the path's height there (docs/game/pathfinding.md "Heights").
@@ -3417,6 +3490,37 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         {
             Hold(world, i, ref n, cold, ref s, x, z);
         }
+    }
+
+    /// <summary>
+    /// Steps <see cref="IWalkability.TryStand"/> along the horizontal segment from <paramref name="from"/> to (<paramref name="x"/>,
+    /// <paramref name="z"/>) in sub-hops of at most <see cref="MaxStandStep"/> units so large multi-tick cadence steps follow walkable slopes without
+    /// exceeding per-step rise/drop bounds.
+    /// </summary>
+    static bool TryStandAlong(IWalkability walk, Vector3 from, float x, float z, out float y)
+    {
+        float dx = x - from.X, dz = z - from.Z;
+        float dist2 = dx * dx + dz * dz;
+        if (dist2 <= MaxStandStep * MaxStandStep)
+        {
+            y = 0;
+            return false;
+        }
+
+        int hops = (int)MathF.Ceiling(MathF.Sqrt(dist2) / MaxStandStep);
+        float curY = from.Y;
+        for (int h = 1; h <= hops; h++)
+        {
+            float t = (float)h / hops;
+            if (!walk.TryStand(from.X + dx * t, from.Z + dz * t, curY, out curY))
+            {
+                y = 0;
+                return false;
+            }
+        }
+
+        y = curY;
+        return true;
     }
 
     /// <summary>

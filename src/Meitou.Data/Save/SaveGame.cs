@@ -449,15 +449,16 @@ public sealed class SaveGame
     }
 
     /// <summary>
-    /// A deep copy made by writing every file to memory and reading it back: nothing is shared with the original.
+    /// A deep copy made directly in memory: nothing mutable is shared with the original.
     /// </summary>
     public SaveGame Clone()
     {
         var copy = new SaveGame(Quick.Copy());
+        var platoonsById = new Dictionary<string, SavePlatoon>(copy.Platoons.Count, StringComparer.Ordinal);
+        foreach (var q in copy.Platoons) platoonsById[q.Record.StringId] = q;
         foreach (var p in Platoons)
         {
-            var q = copy.Platoons.First(x => x.Record.StringId == p.Record.StringId);
-            if (p.File is not null) q.File = p.File.Copy();
+            if (p.File is not null && platoonsById.TryGetValue(p.Record.StringId, out var q)) q.File = p.File.Copy();
         }
         foreach (var z in Zones.Values) copy.Zones[z.Coordinate] = new SaveZone(z.Coordinate, z.File.Copy());
         copy.Portraits = Portraits?.ToArray();
@@ -596,13 +597,15 @@ public sealed class SaveGame
     /// </summary>
     static void AddTownContainers(FcsRecord record, SortedSet<int> containers)
     {
-        foreach (var (key, type) in record.Ints)
+        if (record.IntsOrNull is not { Count: > 0 } ints) return;
+
+        foreach (var (key, type) in ints)
         {
             if (type is not ((int)FcsRecordType.Town or (int)FcsRecordType.Nest) || !key.EndsWith("TYPE", StringComparison.Ordinal)) continue;
 
             var prefix = key.AsSpan(0, key.Length - 4);
-            if (record.Ints.ContainsKey(string.Concat(prefix, "I")))
-                containers.Add(record.Ints.GetValueOrDefault(string.Concat(prefix, "C")));
+            if (ints.ContainsKey(string.Concat(prefix, "I")))
+                containers.Add(ints.GetValueOrDefault(string.Concat(prefix, "C")));
         }
     }
 
@@ -643,13 +646,13 @@ public sealed class SaveGame
     /// </summary>
     public static uint ChildCountSize(FcsRecord r, string fileName)
     {
-        if (r.Instances.Count == 0) return 0;
+        if (r.InstancesOrNull is not { Count: > 0 } instances) return 0;
         switch (r.RecordType)
         {
             case FcsRecordType.InventoryState or FcsRecordType.InventoryItemState or FcsRecordType.ItemPlacementGroup:
-                return (uint)r.Instances.Count;
+                return (uint)instances.Count;
             case FcsRecordType.InstanceCollection:
-                return fileName == SaveFolder.QuickSaveName || r.StringId.EndsWith("-itemlist", StringComparison.Ordinal) ? (uint)r.Instances.Count : 0;
+                return fileName == SaveFolder.QuickSaveName || r.StringId.EndsWith("-itemlist", StringComparison.Ordinal) ? (uint)instances.Count : 0;
             default:
                 return 0;
         }

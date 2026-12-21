@@ -156,7 +156,7 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         NavRuntimeBuildings? runtime = null, bool synchronous = false)
     {
         Synchronous = synchronous;
-        _gatherer = new ZoneGeometryGatherer(install, db, levels, new CollisionCache(install), runtime) { IncludeFoliage = false };
+        _gatherer = new ZoneGeometryGatherer(install, db, levels, CollisionCache.For(install), runtime) { IncludeFoliage = false };
         this._runtime = runtime;
         if (runtime is not null) runtime.Changed += Changed;
 

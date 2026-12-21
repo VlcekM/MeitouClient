@@ -62,7 +62,7 @@ static class NavSurfaceFaces
 
         for (int z = low; z <= high; z++)
             for (int x = left; x <= right; x++)
-                found.UnionWith(index.Cells[z * index.Columns + x]);
+                foreach (int p in index.CellAt(z * index.Columns + x)) found.Add(p);
 
         var ordered = found.ToList();
         ordered.Sort();

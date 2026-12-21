@@ -251,28 +251,33 @@ public sealed class ZoneNavMesh
         var map = new int[PolygonCount];
         int count = 0;
         for (int p = 0; p < PolygonCount; p++) map[p] = Kept[p] ? count++ : -1;
+        if (count == PolygonCount) return this;
 
         var vertexMap = new int[Vertices.Length];
         Array.Fill(vertexMap, -1);
         var vertices = new List<Vector3>();
-        var heights = new List<HeightGrid?>(count);
+        var heights = Heights is null ? null : new List<HeightGrid?>(count);
         var polygons = new int[count][];
         var neighbours = new int[count][];
         var areas = new byte[count];
         var doorOf = DoorOf is null ? null : new int[count];
         var buildingOf = BuildingOf is null ? null : new int[count];
-        var links = new int[]?[count];
+        int[]?[]? links = null;
         for (int p = 0; p < PolygonCount; p++)
         {
             if (!Kept[p]) continue;
             int n = map[p];
-            heights.Add(Heights?[p]);
+            heights?.Add(Heights![p]);
             polygons[n] = KeptVertices(Polygons[p], vertexMap, vertices);
             neighbours[n] = Renumbered(Neighbours[p], map);
             areas[n] = Areas[p];
             if (doorOf is not null) doorOf[n] = DoorOf![p];
             if (buildingOf is not null) buildingOf[n] = BuildingOf![p];
-            links[n] = KeptLinks(LinksOf(p), map);
+            if (Links is not null && KeptLinks(LinksOf(p), map) is { } keptLinks)
+            {
+                links ??= new int[]?[count];
+                links[n] = keptLinks;
+            }
         }
 
         var kept = new bool[count];
@@ -295,10 +300,10 @@ public sealed class ZoneNavMesh
             BuildingIds = BuildingIds,
             BuildingOf = buildingOf,
             CodePoints = CodePoints,
-        PortalWidths = PortalWidths,
+            PortalWidths = PortalWidths,
             Surfaces = Surfaces,
             Terrain = Terrain,
-            Heights = HeightsOf(heights),
+            Heights = heights is null ? null : HeightsOf(heights),
             InteriorStart = KeptInteriorStart(map),
         };
     }
@@ -394,16 +399,20 @@ public sealed class ZoneNavMesh
         /// </summary>
         public readonly int Columns, Rows;
         /// <summary>
-        /// The polygons of each cell, row-major (z x <see cref="Columns"/> + x).
+        /// CSR cell start offsets (<c>Columns * Rows + 1</c>) into <see cref="CellPolys"/>.
         /// </summary>
-        public readonly int[][] Cells;
+        public readonly int[] CellOffsets;
+        /// <summary>
+        /// Flat polygon indices grouped by cell, row-major (z x <see cref="Columns"/> + x), ascending within each cell.
+        /// </summary>
+        public readonly int[] CellPolys;
         /// <summary>
         /// Each polygon's box on X/Z: smallest and largest corner.
         /// </summary>
         public readonly Vector2[] Min, Max;
 
         /// <summary>
-        /// Indexes the polygons of <paramref name="m"/>: their boxes, then each cell's polygons in two passes (count, then fill).
+        /// Indexes the polygons of <paramref name="m"/>: their boxes, then each cell's polygons in two passes (count, then fill) into a flat CSR buffer.
         /// </summary>
         public PointIndex(ZoneNavMesh m)
         {
@@ -424,17 +433,26 @@ public sealed class ZoneNavMesh
                 Min[p] = lo;
                 Max[p] = hi;
             }
-            // Two passes over the boxes: count the polygons per cell, then fill exact arrays (ascending polygon order in every cell).
-            var counts = new int[Columns * Rows];
+            // Two passes over the boxes: count the polygons per cell, then fill one flat CSR buffer (ascending polygon order in every cell).
+            int cellCount = Columns * Rows;
+            CellOffsets = new int[cellCount + 1];
             for (int p = 0; p < m.PolygonCount; p++)
             {
                 var (x0, x1, z0, z1) = CellRange(m, p);
                 for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++) counts[z * Columns + x]++;
+                    for (int x = x0; x <= x1; x++) CellOffsets[z * Columns + x + 1]++;
             }
-            Cells = new int[counts.Length][];
-            for (int c = 0; c < counts.Length; c++) Cells[c] = counts[c] == 0 ? [] : new int[counts[c]];
-            Array.Clear(counts);
+
+            int total = 0;
+            for (int c = 0; c < cellCount; c++)
+            {
+                total += CellOffsets[c + 1];
+                CellOffsets[c + 1] = total;
+            }
+
+            CellPolys = total == 0 ? [] : new int[total];
+            var write = new int[cellCount];
+            Array.Copy(CellOffsets, write, cellCount);
             for (int p = 0; p < m.PolygonCount; p++)
             {
                 var (x0, x1, z0, z1) = CellRange(m, p);
@@ -442,10 +460,15 @@ public sealed class ZoneNavMesh
                     for (int x = x0; x <= x1; x++)
                     {
                         int c = z * Columns + x;
-                        Cells[c][counts[c]++] = p;
+                        CellPolys[write[c]++] = p;
                     }
             }
         }
+
+        /// <summary>
+        /// The polygons of cell <paramref name="cell"/>.
+        /// </summary>
+        public ReadOnlySpan<int> CellAt(int cell) => CellPolys.AsSpan(CellOffsets[cell], CellOffsets[cell + 1] - CellOffsets[cell]);
 
         /// <summary>
         /// The cells polygon <paramref name="p"/>'s box covers.
@@ -505,12 +528,12 @@ public sealed class ZoneNavMesh
     /// The point index and the cell of (<paramref name="x"/>, <paramref name="z"/>); false (an empty cell) for a point more than 1 unit outside the
     /// mesh's box.
     /// </summary>
-    bool TryCell(float x, float z, out PointIndex ix, out int[] cell)
+    bool TryCell(float x, float z, out PointIndex ix, out ReadOnlySpan<int> cell)
     {
         ix = _index.Value;
         cell = [];
         if (x < BoundsMin.X - 1 || x > BoundsMax.X + 1 || z < BoundsMin.Y - 1 || z > BoundsMax.Y + 1) return false;
-        cell = ix.Cells[ix.Row(z - BoundsMin.Y) * ix.Columns + ix.Col(x - BoundsMin.X)];
+        cell = ix.CellAt(ix.Row(z - BoundsMin.Y) * ix.Columns + ix.Col(x - BoundsMin.X));
         return true;
     }
 
@@ -537,7 +560,7 @@ public sealed class ZoneNavMesh
         int z0 = ix.Row(z - maxDistance - BoundsMin.Y), z1 = ix.Row(z + maxDistance - BoundsMin.Y);
         for (int cz = z0; cz <= z1; cz++)
             for (int cx = x0; cx <= x1; cx++)
-                foreach (int p in ix.Cells[cz * ix.Columns + cx])
+                foreach (int p in ix.CellAt(cz * ix.Columns + cx))
                 {
                     if (!Kept[p] || skip?.Invoke(p) == true) continue;
                     if (x < ix.Min[p].X - maxDistance || x > ix.Max[p].X + maxDistance || z < ix.Min[p].Y - maxDistance

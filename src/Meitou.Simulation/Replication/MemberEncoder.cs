@@ -79,12 +79,14 @@ internal static class MemberEncoder
     static bool Unchanged(int index, WorldMember member, object? value, object? gate, StreamState? previous)
     {
         if (previous is null || !TrustReferences) return false;
-        if (member.Gate is not null && Equals(gate, previous.GateValues[index])) return true;
+        if (member.Gate is not null && index < previous.GateValues.Length && Equals(gate, previous.GateValues[index])) return true;
+        if (index >= previous.Values.Length) return false;
 
         var before = previous.Values[index];
         if (value is null) return before is null;
+        if (value.GetType().IsValueType) return value.Equals(before);
 
-        return !value.GetType().IsValueType && ReferenceEquals(value, before);
+        return ReferenceEquals(value, before);
     }
 
     /// <summary>

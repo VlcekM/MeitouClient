@@ -53,11 +53,12 @@ public sealed partial class World
     /// ends once every one is found. Fills <paramref name="scratch"/> and writes nothing else: runs on a worker in a send's capture
     /// (<see cref="ScanFaction"/>), with the methods below, so no cache, no mod and no <see cref="ParallelFor(int, Action{int})"/> here.
     /// </summary>
-    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population, TutorialScratch scratch)
+    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population, TutorialScratch scratch,
+        IReadOnlyList<int>? factionSlots = null)
     {
         var facts = new TutorialFacts();
         var table = Characters;
-        GatherTutorialCharacters(faction, population, scratch);
+        GatherTutorialCharacters(faction, population, scratch, factionSlots);
         if (scratch.Slots.Count == 0) return facts;
 
         for (int k = 0; k < scratch.Slots.Count && !AllFound(facts); k++)
@@ -86,7 +87,8 @@ public sealed partial class World
     /// <paramref name="population"/> is present and at least one character exists, fills its towns with the towns whose radius reaches their
     /// bounding box.
     /// </summary>
-    void GatherTutorialCharacters(PlayerFaction faction, PopulationData? population, TutorialScratch scratch)
+    void GatherTutorialCharacters(PlayerFaction faction, PopulationData? population, TutorialScratch scratch,
+        IReadOnlyList<int>? factionSlots = null)
     {
         var slots = scratch.Slots;
         var towns = scratch.Towns;
@@ -95,17 +97,35 @@ public sealed partial class World
         var table = Characters;
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
 
-        // Compared, not Math.Min: a position that is not a number leaves the box as it is.
-        foreach (int i in table.Slots(ColdColumn.Player))
+        if (factionSlots is not null)
         {
-            if (TutorialCharacter(i, faction) is null) continue;
+            for (int k = 0; k < factionSlots.Count; k++)
+            {
+                int i = factionSlots[k];
+                if (TutorialCharacter(i, faction) is null) continue;
 
-            slots.Add(i);
-            var p = table.Next[i].Position;
-            if (p.X < minX) minX = p.X;
-            if (p.X > maxX) maxX = p.X;
-            if (p.Z < minZ) minZ = p.Z;
-            if (p.Z > maxZ) maxZ = p.Z;
+                slots.Add(i);
+                var p = table.Next[i].Position;
+                if (p.X < minX) minX = p.X;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Z < minZ) minZ = p.Z;
+                if (p.Z > maxZ) maxZ = p.Z;
+            }
+        }
+        else
+        {
+            // Compared, not Math.Min: a position that is not a number leaves the box as it is.
+            foreach (int i in table.Slots(ColdColumn.Player))
+            {
+                if (TutorialCharacter(i, faction) is null) continue;
+
+                slots.Add(i);
+                var p = table.Next[i].Position;
+                if (p.X < minX) minX = p.X;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Z < minZ) minZ = p.Z;
+                if (p.Z > maxZ) maxZ = p.Z;
+            }
         }
 
         if (population is null || slots.Count == 0) return;
