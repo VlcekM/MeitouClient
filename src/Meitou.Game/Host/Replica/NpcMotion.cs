@@ -1,15 +1,19 @@
 using System.Numerics;
 using Meitou.Simulation;
-using Meitou.Simulation.Cadence;
 
 namespace Meitou.Game.Host.Replica;
 
 /// <summary>
 /// A busy server can repeat an NPC position before advancing it by several ticks at once. Interpolate that distance over the observed
-/// step duration, up to the visible tier's period. Only the drawn position changes. Never predict past the last server position.
+/// step duration, up to <see cref="MaxSmoothTicks"/>. Only the drawn position changes. Never predict past the last server position.
 /// </summary>
 sealed class NpcMotion
 {
+    /// <summary>
+    /// Longest logical-tick step smoothed across repeated positions (covers visible, idle-town and middle busy tiers, plus single dropped frames).
+    /// </summary>
+    const int MaxSmoothTicks = 15;
+
     /// <summary>
     /// Last authoritative destination, when it changed, and the segment the picture is following.
     /// </summary>
@@ -31,11 +35,11 @@ sealed class NpcMotion
     public void Clear() => _tracks.Clear();
 
     /// <summary>
-    /// Take one pair of snapshots in display order. A break in the sequence discards the old motion.
+    /// Take one pair of snapshots in display order. Only a backwards jump or pause discards the old motion; forward gaps keep active tracks.
     /// </summary>
     public void Take(WorldSnapshot previous, WorldSnapshot current)
     {
-        if (previous.Tick != _to || current.Tick <= previous.Tick || current.Clock.IsPaused) _tracks.Clear();
+        if (previous.Tick < _to || current.Tick <= previous.Tick || current.Clock.IsPaused) _tracks.Clear();
 
         (_from, _to) = (previous.Tick, current.Tick);
         _spare.Clear();
@@ -60,7 +64,7 @@ sealed class NpcMotion
 
         long ticks = _to - old.Changed;
         var delta = c.Position - old.Position;
-        if (ticks <= _to - _from || ticks > CadenceZones.VisibleTicks || delta.LengthSquared() > 100 * 100)
+        if (ticks <= _to - _from || ticks > MaxSmoothTicks || delta.LengthSquared() > 100 * 100)
             return new(c.Position, _to, default, _from, 0);
 
         return new(c.Position, _to, delta, _from, (int)ticks);

@@ -333,11 +333,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     public void Schedule(World world)
     {
-        BoardRequests.LapseAll(world);
+        foreach (var squad in world.Squads.All)
+        {
+            if (squad.Requests is { Count: > 0 } requests) requests.Lapse(world.Tick);
+            RelaxWithLeader.Stamp(world, squad);
+        }
+
         _followMe.Stamp(world);
-        RelaxWithLeader.StampAll(world);
-        PlayerSideMinds(world);
-        NewMinds(world);
+
+        foreach (var squad in world.Squads.All)
+        {
+            if (IsPlayers(world, squad)) PlayerSideMinds(world, squad);
+            NewMinds(world, squad);
+        }
     }
 
     /// <summary>
@@ -2744,6 +2752,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 if (Kidnap.TownDutySystem.Ditches(table.Next[slot], table.Cold(slot)!)) return false;
 
                 mind.DitchRequest = true;
+                Interlocked.Exchange(ref _ditchOrFetch, 1);
                 Become(world, slot, CharacterTask.Idle);
                 return false;
             case TaskType.MoveOnFreeWill or TaskType.MoveOnFreeWillFast or TaskType.CollectOutputResource when IsFetchStep(mind.Plan[0]):
@@ -2752,6 +2761,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 if (Kidnap.TownDutySystem.Fetches(table.Next[slot], table.Cold(slot)!)) return false;
 
                 mind.FetchRequest = true;
+                Interlocked.Exchange(ref _ditchOrFetch, 1);
                 Become(world, slot, CharacterTask.Idle);
                 return false;
             case TaskType.UnlockDoor or TaskType.UnlockDoorHere or TaskType.BashDoor or TaskType.BashDoorHere or TaskType.PickLock
@@ -4143,6 +4153,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     int _puttingDown;
 
     /// <summary>
+    /// Set by a think that filed a <see cref="AiMind.DitchRequest"/> or <see cref="AiMind.FetchRequest"/> for <see cref="Kidnap.TownDutySystem"/>.
+    /// </summary>
+    int _ditchOrFetch;
+
+    /// <summary>
+    /// Returns whether any think filed a ditch or fetch request since the last call, clearing the flag.
+    /// </summary>
+    internal bool TakeDitchOrFetchRequests() => Interlocked.Exchange(ref _ditchOrFetch, 0) != 0;
+
+    /// <summary>
     /// How far (X/Z) from where it stands a sleeper takes another free bed of its home when its own is taken (units; engine choice).
     /// </summary>
     const float BedReach = 30;
@@ -4599,20 +4619,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// hit from its first update. Serial, in the schedule step before the look and the think, squads and members in order; its goal counts in the
     /// crowd from the next cadence.
     /// </summary>
-    void NewMinds(World world)
+    void NewMinds(World world, Squad squad)
     {
+        if (squad.Ai is not { } board || squad.Autonomous) return;   // an autonomous squad's members keep player-faction minds (PlayerSideMinds)
+
         var table = world.Characters;
-        foreach (var squad in world.Squads.All)
+        for (int k = 0; k < squad.Members.Count; k++)
         {
-            if (squad.Ai is not { } board) continue;
+            if (!table.TryResolveNext(squad.Members[k], out int s) || !table.Next[s].Alive || table.Cold(s) is not { Ai: null }) continue;
 
-            for (int k = 0; k < squad.Members.Count; k++)
-            {
-                if (squad.Autonomous) break;   // its members' minds are the player-faction ones (PlayerSideMinds)
-                if (!table.TryResolveNext(squad.Members[k], out int s) || !table.Next[s].Alive || table.Cold(s) is not { Ai: null }) continue;
-
-                GiveMind(world, squad, board, k, s);
-            }
+            GiveMind(world, squad, board, k, s);
         }
     }
 
@@ -4642,18 +4658,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// (<see cref="StampWorkTown"/>); the squad's fallback board is made and stepped (<see cref="StepFallbackBoard"/>). Serial, before the look and
     /// the think, so every player-faction character with a squad runs the chooser.
     /// </summary>
-    void PlayerSideMinds(World world)
+    void PlayerSideMinds(World world, Squad squad)
     {
-        foreach (var squad in world.Squads.All)
+        StepFallbackBoard(squad);
+        for (int k = 0; k < squad.Members.Count; k++)
         {
-            if (!IsPlayers(world, squad)) continue;
-
-            StepFallbackBoard(squad);
-            for (int k = 0; k < squad.Members.Count; k++)
-            {
-                GivePlayerSideMind(world, squad, k);
-                StampWorkTown(world, squad, k);
-            }
+            GivePlayerSideMind(world, squad, k);
+            StampWorkTown(world, squad, k);
         }
     }
 

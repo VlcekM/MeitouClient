@@ -1594,9 +1594,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         float dt = world.TickSeconds;
         FrontUnheld(world);
-        FarmsStep(world, dt);
-        ClearBlocked(world);
-        UnattendedStep(world, dt);
+        StepMachines(world, dt);
         OperatorsStep(world, dt);
         PowerTick(world, dt);
         TouchWorkedResearch(world);
@@ -1656,71 +1654,43 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// Each live farm of a complete building grows; one back in a loaded zone after over an hour first catches up.
+    /// Steps farms, clears blocked status on attended producers, and advances unattended producers and furnaces in a single pass over
+    /// <see cref="MachineRegistry.All"/>, resolving each machine's site and live check at most once.
     /// </summary>
-    void FarmsStep(World world, float dt)
+    void StepMachines(World world, float dt)
     {
         foreach (var m in world.Machines.All)
         {
-            if (m.Farm is { } paused && world.Offline.FrozenSite(world, m.Site))
+            bool hasFarm = m.Farm is not null;
+            bool clearBlocked = m.Data.IsProducer && !m.Data.Unattended && m.Output is not null;
+            bool unattended = m.Data.Unattended && m.Data.IsProducer;
+            bool furnace = !unattended && m.Data.IsFurnace && m.Storage is not null;
+            if (!hasFarm && !clearBlocked && !unattended && !furnace) continue;
+
+            BuildSite? site = null;
+            bool live = false, checkedLive = false;
+
+            if (hasFarm) StepFarm(world, m, dt, ref site, ref live, ref checkedLive);
+            // A machine that takes operators clears its blocked status by itself (Verified, ProductionBuilding::vfunc_28 FUN_14029ad90, when +0x3a9
+            // is set): output full (1) -> 2 once room opens, empty input (0) -> 2 once filled; an operator's step sets it again if still blocked.
+            if (clearBlocked && IsLiveComplete(world, m, ref site, ref live, ref checkedLive))
             {
-                // Keep the catch-up clock current so a reconnect cannot grow a crop for the offline hours.
-                paused.LiveHours = world.GameHours;
-                continue;
+                var held = m.Output!;
+                if (m.Status == 1 && !held.Full) m.Status = 2;
+                if (m.Status == 0 && !m.HasEmptyInputs) m.Status = 2;
             }
 
-            if (m.Farm is not { } farm || Site(world, m) is not { Complete: true } site || !Live(world, m)) continue;
-
-            // A farm back in a loaded zone after over an hour catches up (Verified, FarmBuilding::loadFromSerialise FUN_1400e3de0).
-            if (!UnloadedProduction && world.GameHours - farm.LiveHours > 1)
-                TimeSkip(world, m, (float)(world.GameHours - farm.LiveHours), !world.Players.IsPlayed(site.Owner));
-
-            farm.LiveHours = world.GameHours;
-            FarmTick(world, m, dt, WateredFarAway(world, m, site));
-        }
-    }
-
-    /// <summary>
-    /// Whether a farm grows as if watered: with <see cref="UnloadedProduction"/>, an NPC farm outside the active zones, as the original's catch-up
-    /// treats one there (<c>timeSkip</c> with ignoreWater for a farm the player does not own), so a dry town farm grows while the player is away.
-    /// </summary>
-    bool WateredFarAway(World world, Machine m, BuildSite site) =>
-        UnloadedProduction && !world.Players.IsPlayed(site.Owner) && !InActiveZone(world, m);
-
-    /// <summary>
-    /// A machine that takes operators clears its blocked status by itself (Verified, ProductionBuilding::vfunc_28 FUN_14029ad90, when +0x3a9 is
-    /// set): output full (1) goes back to 2 once the output has room, nothing to work with (0) once no input is empty. An operator's step below
-    /// sets it again the same tick if it is still blocked.
-    /// </summary>
-    void ClearBlocked(World world)
-    {
-        foreach (var m in world.Machines.All)
-        {
-            if (!m.Data.IsProducer || m.Data.Unattended || m.Output is not { } held || Site(world, m) is not { Complete: true } || !Live(world, m))
-                continue;
-
-            if (m.Status == 1 && !held.Full) m.Status = 2;
-            if (m.Status == 0 && !m.HasEmptyInputs) m.Status = 2;
-        }
-    }
-
-    /// <summary>
-    /// An unattended machine (max operators 0, or both records negative) works with nobody at it, at skill factor 1 (Verified,
-    /// ProductionBuilding::vfunc_28 calls slot 150 with no operator when +0x3a9 is clear); a furnace burns and its metal is kept current.
-    /// </summary>
-    void UnattendedStep(World world, float dt)
-    {
-        foreach (var m in world.Machines.All)
-        {
-            if (m.Data.Unattended && m.Data.IsProducer && Site(world, m) is { Complete: true } && Live(world, m))
+            // An unattended machine works with nobody at it at skill factor 1 (Verified, ProductionBuilding::vfunc_28 calls slot 150 when +0x3a9 is
+            // clear); a furnace burns and its metal is kept current.
+            if (unattended)
             {
-                ProduceStep(world, m, 1, dt);
+                if (IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) ProduceStep(world, m, 1, dt);
             }
-            else if (m.Data.IsFurnace && m.Storage is { } grid)
+            else if (furnace)
             {
-                if (m.Burning && Site(world, m) is { Complete: true } && Live(world, m)) FurnaceStep(world, m, dt);
+                if (m.Burning && IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) FurnaceStep(world, m, dt);
 
-                float metal = FurnaceMetal(grid);
+                float metal = FurnaceMetal(m.Storage!);
                 if (metal != m.Metal)
                 {
                     m.Metal = metal;
@@ -1729,6 +1699,51 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             }
         }
     }
+
+    /// <summary>
+    /// Resolves <paramref name="m"/>'s <see cref="BuildSite"/> and checks whether it is complete and live at most once per machine step.
+    /// </summary>
+    bool IsLiveComplete(World world, Machine m, ref BuildSite? site, ref bool live, ref bool checkedLive)
+    {
+        if (!checkedLive)
+        {
+            checkedLive = true;
+            site = Site(world, m);
+            live = site is { Complete: true } && Live(world, m);
+        }
+
+        return live;
+    }
+
+    /// <summary>
+    /// One live farm's growth step; one back in a loaded zone after over an hour first catches up.
+    /// </summary>
+    void StepFarm(World world, Machine m, float dt, ref BuildSite? site, ref bool live, ref bool checkedLive)
+    {
+        var farm = m.Farm!;
+        if (world.Offline.FrozenSite(world, m.Site))
+        {
+            // Keep the catch-up clock current so a reconnect cannot grow a crop for the offline hours.
+            farm.LiveHours = world.GameHours;
+            return;
+        }
+
+        if (!IsLiveComplete(world, m, ref site, ref live, ref checkedLive)) return;
+
+        // A farm back in a loaded zone after over an hour catches up (Verified, FarmBuilding::loadFromSerialise FUN_1400e3de0).
+        if (!UnloadedProduction && world.GameHours - farm.LiveHours > 1)
+            TimeSkip(world, m, (float)(world.GameHours - farm.LiveHours), !world.Players.IsPlayed(site!.Owner));
+
+        farm.LiveHours = world.GameHours;
+        FarmTick(world, m, dt, WateredFarAway(world, m, site!));
+    }
+
+    /// <summary>
+    /// Whether a farm grows as if watered: with <see cref="UnloadedProduction"/>, an NPC farm outside the active zones, as the original's catch-up
+    /// treats one there (<c>timeSkip</c> with ignoreWater for a farm the player does not own), so a dry town farm grows while the player is away.
+    /// </summary>
+    bool WateredFarAway(World world, Machine m, BuildSite site) =>
+        UnloadedProduction && !world.Players.IsPlayed(site.Owner) && !InActiveZone(world, m);
 
     /// <summary>
     /// Every hauler's and operator's step, in slot order; the research contributions made add to <see cref="_researchWork"/>.

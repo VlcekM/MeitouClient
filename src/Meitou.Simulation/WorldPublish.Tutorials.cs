@@ -96,7 +96,7 @@ public sealed partial class World
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
 
         // Compared, not Math.Min: a position that is not a number leaves the box as it is.
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player))
         {
             if (TutorialCharacter(i, faction) is null) continue;
 

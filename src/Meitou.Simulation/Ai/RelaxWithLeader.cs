@@ -62,12 +62,17 @@ public sealed class RelaxWithLeader
     /// </summary>
     public static void StampAll(World world)
     {
-        foreach (var squad in world.Squads.All)
-        {
-            if (squad.Ai?.RelaxWithLeader is not { _any: true } rule) continue;
+        foreach (var squad in world.Squads.All) Stamp(world, squad);
+    }
 
-            rule._leaderRelaxes = world.RelaxWithLeaderFix && LeaderRelaxes(world, squad);
-        }
+    /// <summary>
+    /// Stamps whether <paramref name="squad"/>'s acting leader is on goal 214 when its package widens a list.
+    /// </summary>
+    public static void Stamp(World world, Squad squad)
+    {
+        if (squad.Ai?.RelaxWithLeader is not { _any: true } rule) return;
+
+        rule._leaderRelaxes = world.RelaxWithLeaderFix && LeaderRelaxes(world, squad);
     }
 
     /// <summary>

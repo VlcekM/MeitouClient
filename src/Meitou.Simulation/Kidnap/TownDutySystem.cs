@@ -332,7 +332,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     public void SlowWorld(World world)
     {
-        _goalDuties ??= world.SystemOf<AiSystem>()?.Duties;
+        var ai = world.SystemOf<AiSystem>();
+        _goalDuties ??= ai?.Duties;
         for (int k = 0; k < _duties.Count;)
         {
             var d = _duties[k];
@@ -348,6 +349,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         // "Spread sweeps").
         int every = world.Every(Settings.LookEveryTicks);
         Goals.Look(world, every);
+        if (ai is not null && !ai.TakeDitchOrFetchRequests()) return;
+
         var requests = _requests.Find(world, ColdColumn.Mind, static (t, s) =>
         {
             return t.Next[s].Alive && t.Cold(s)?.Ai is { DitchRequest: true } or { FetchRequest: true };

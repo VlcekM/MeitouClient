@@ -294,7 +294,7 @@ public sealed class ReplicaConnection : IDisposable
     /// <summary>
     /// How many of the newest frames <see cref="Recent"/> holds.
     /// </summary>
-    const int RecentFrames = 12;
+    const int RecentFrames = 16;
 
     /// <summary>
     /// The newest frames of the current world, the oldest first, replaced whole by the receive thread: what the picture is chosen from
