@@ -94,7 +94,10 @@ sealed class TooltipRuntime(PlayerInterface player)
         // The HUD edit mode shows no tooltips.
         if (player.InventoryWindows.Held is not null || player.OrdersPanel.JobDrag is not null || player.Dragging
             || !player.CanMeasureUiText || player.NativeMeitouHud && player.HudComposer is { EditOverlay.Active: true })
+        {
+            ClearModRows();
             return;
+        }
 
         var top = player.NativeMeitouHud && player.HudComposer is { } hud ? hud.TopSurface : PointerSurface.None;
         if (top is not (PointerSurface.Dock or PointerSurface.Window) && TooltipTarget(controls) is { } hit)
@@ -104,6 +107,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         }
 
         if (top != PointerSurface.Faithful) AddNativeTooltip(controls, top);
+        else ClearModRows();
     }
 
     /// <summary>
@@ -115,10 +119,22 @@ sealed class TooltipRuntime(PlayerInterface player)
     {
         if (!player.NativeMeitouHud || player.HudComposer is not { HoveredTooltip: { Length: > 0 } tip, HoldsMouse: false } hud) return;
 
-        var lines = hud.HoveredItem is { } item ? ItemLines(ItemTip.Of(item)) : NativeLines(tip);
+        UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
+        if (hud.HoveredItem is { } item)
+        {
+            var tipOf = ItemTip.Of(item);
+            if (player.InventoryWindows.InventoryOwner() is { } owner
+                && owner.ItemGrid?.Items.Any(i => i.Index == item.Index && i.Record == item.Record) == true)
+                tipOf = tipOf with { Owner = Simulation.Items.ItemOwner.Of(owner.Id), Index = item.Index };
+
+            ShowItemTooltip(controls, tipOf, TooltipKind.Floating, hovered, NativeObstacles(controls, hud, top, hovered));
+            return;
+        }
+
+        var lines = NativeLines(tip);
         if (lines.Count == 0) return;
 
-        UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
+        ClearModRows();
         PlaceTooltip(controls, lines, TooltipKind.Floating, hovered, avoidRects: NativeObstacles(controls, hud, top, hovered));
     }
 
@@ -152,6 +168,12 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     void AddControlTooltip(List<UiControl> controls, UiControl hit)
     {
+        if (hit.Properties.TryGetValue(ItemTipKey, out string? key) && ItemTips.TryGetValue(key, out var item))
+        {
+            ShowItemTooltip(controls, item, TooltipKind.Inventory, ItemWindow(controls, hit), null);
+            return;
+        }
+
         if (ResolveTooltip(hit) is not var (lines, kind) || lines.Count == 0) return;
 
         // A static tooltip is shown in a widget of its own (the class names it: "static:AIToolTip"); an item's sits beside the window holding the
@@ -166,7 +188,31 @@ sealed class TooltipRuntime(PlayerInterface player)
             panel = owner.Bounds;
         }
 
+        ClearModRows();
         PlaceTooltip(controls, lines, kind, panel);
+    }
+
+    /// <summary>
+    /// The hovered item's tooltip, and with Item comparison the matching worn item beside it and the number-row differences.
+    /// </summary>
+    void ShowItemTooltip(List<UiControl> controls, ItemTip item, TooltipKind kind, UiRect? panel, IReadOnlyList<UiRect>? avoidRects)
+    {
+        ItemTip? wornTip = ItemComparison.Match(player, this, item) is { } match
+            ? ItemTip.Of(match.Worn) with { Owner = Simulation.Items.ItemOwner.Of(match.Wearer.Id), Index = match.Worn.Index }
+            : null;
+        var lines = ItemLines(item);
+        if (wornTip is not null)
+        {
+            var wornLines = ItemLines(wornTip);
+            lines = ItemComparison.WithDeltas(lines, wornLines);
+            RememberModRows(item, wornTip);
+            var first = PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
+            PlaceTooltip(controls, ItemComparison.EquippedLines(wornLines), TooltipKind.Inventory, first, "tooltip-compare");
+            return;
+        }
+
+        RememberModRows(item, null);
+        PlaceTooltip(controls, lines, kind, panel, avoidRects: avoidRects);
     }
 
     /// <summary>
@@ -345,10 +391,10 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Lays the tooltip out with the painter's measuring and adds its panel and text to <paramref name="controls"/>.
     /// </summary>
-    internal void PlaceTooltip(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
+    internal UiRect PlaceTooltip(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
         string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null)
     {
-        if (!player.CanMeasureUiText) return;
+        if (!player.CanMeasureUiText) return default;
 
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
 
@@ -373,6 +419,7 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
         AddTooltipRows(controls, lines, layout, prefix, meitou, minimum, valueColours);
+        return panel;
     }
 
     /// <summary>
@@ -1071,6 +1118,16 @@ sealed class TooltipRuntime(PlayerInterface player)
         public Simulation.Items.ItemLockView? Lock { get; init; }
 
         /// <summary>
+        /// The item's footprint width in inventory cells, for whether a weapon fits the hip slot.
+        /// </summary>
+        public int Width { get; init; }
+
+        /// <summary>
+        /// The item's footprint height in inventory cells, for whether a weapon fits the hip slot.
+        /// </summary>
+        public int Height { get; init; }
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -1094,6 +1151,8 @@ sealed class TooltipRuntime(PlayerInterface player)
                 Uniform = v.Uniform,
                 Tags = v.Tags,
                 Lock = v.Lock,
+                Width = v.Width,
+                Height = v.Height,
             };
 
         /// <summary>
@@ -1108,6 +1167,10 @@ sealed class TooltipRuntime(PlayerInterface player)
                 StolenOwner = v.StolenOwner,
                 Uniform = v.Uniform,
                 Lock = v.Lock,
+                Width = v.Width,
+                Height = v.Height,
+                Owner = Simulation.Items.ItemOwner.Stock,
+                Index = v.Index,
             };
     }
 
@@ -1364,8 +1427,8 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// </summary>
     void AddModRows(List<TooltipLine> lines, ItemTip t)
     {
-        bool first = !Equals(t, _modRowsShownFor);
-        _modRowsShownFor = t;
+        bool first = !Equals(t, _modRowsShownFor) && !Equals(t, _modRowsAlso);
+        if (_modRowsAlso is null) _modRowsShownFor = t;
         int game = lines.Count;
         var placed = new List<(int At, TooltipLine Line)>();
         foreach (var line in player.ModItemTooltipLines(t, first))
@@ -1395,6 +1458,29 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// (<see cref="UiItemTooltipContext.First"/>); another item's tooltip, or the item changed, is.
     /// </summary>
     ItemTip? _modRowsShownFor;
+
+    /// <summary>
+    /// The worn item's tooltip while Item comparison shows it beside the hovered item; null otherwise.
+    /// </summary>
+    ItemTip? _modRowsAlso;
+
+    /// <summary>
+    /// Remembers the item tooltips shown this frame so the next frame's mod lines are not a first showing.
+    /// </summary>
+    void RememberModRows(ItemTip shown, ItemTip? also)
+    {
+        _modRowsShownFor = shown;
+        _modRowsAlso = also;
+    }
+
+    /// <summary>
+    /// Forgets the shown item tooltips, so the next item hover is a first showing of its mod lines.
+    /// </summary>
+    void ClearModRows()
+    {
+        _modRowsShownFor = null;
+        _modRowsAlso = null;
+    }
 
     /// <summary>
     /// The <c>Faction Uniform:</c> row of a faction's uniform piece, right under the name (<c>FUN_1407a1650</c>, <b>Verified</b> in the decompile):

@@ -465,6 +465,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.SpeedUnit = host.Config.SpeedUnit;
         host.Player.ShowNames = host.Config.ShowNames;
         host.Player.ShowModInformation = host.Config.ShowModInformation;
+        host.Player.ItemComparison = host.Config.ItemComparison;
         host.Player.WorldMap.SingleplayerMapPins = host.Config.SingleplayerMapPins;
         host.Player.PlayerTagRange = host.Config.PlayerTagRange;
         host.Player.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;
