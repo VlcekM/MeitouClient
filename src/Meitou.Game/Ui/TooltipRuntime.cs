@@ -528,7 +528,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// A tone's colour on the original's parchment.
     /// </summary>
-    static string ParchmentColour(TooltipTone tone) => tone switch
+    internal static string ParchmentColour(TooltipTone tone) => tone switch
     {
         TooltipTone.Main => PlayerInterface.MainColour,
         TooltipTone.Ink => MyGuiColours.InkText,
@@ -1471,13 +1471,16 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// The stealing chance of an item of another faction's open window, a stolen good's fencing chance and its owner.
+    /// The stealing chance, trader's answer for contraband, fencing chance and owner.
     /// </summary>
     void AddStolenRows(List<TooltipLine> lines, ItemTip t)
     {
         // An item its window's opener would steal: the roll's chance (FUN_140712920 "Stealing chance:", Observed), shown as the fencing row.
         if (t.StealChance is { } steal)
             lines.Add(new("STEALING CHANCE:", $"{(int)(Math.Min(steal, 1) * 100)}%", TooltipTone.Bad, TooltipTone.Bad));
+
+        if (t.Goods && t.Trade is { Illegal: true } && player.Session.CurrentSnapshot.Trade is { } trade)
+            lines.Add(TradeWindows.IllegalGoodsPrompt(trade));
 
         // A stolen good the open shop would roll on: its fencing chance above the owner, as the sale prompt shows it (Observed, the original's trade
         // tooltip; #330).

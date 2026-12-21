@@ -2097,7 +2097,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!item.IsStolenFor(world.Characters.Cold(c)!.Faction, _data) || !Fences(item, squad, shop!.Terms)
             || !Caught(world, c, t, item, squad, shop.Terms))
         {
-            return Smuggling(world, w, c, item, shop!.Terms);
+            return Smuggling(world, w, c, item, squad, shop!.Terms);
         }
 
         world.Post(w.Seat.Faction, "Got caught selling stolen item.");
@@ -2124,15 +2124,16 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// The smuggling check of a sale (<c>FUN_140794e80</c>, <b>Observed</b>, run after the fence check): an item the culture of the trader's town's
     /// faction lists as illegal is refused by a trader that does not buy illegal goods, "Attempted smuggling!" (code 0xf), and the trader says
-    /// THIEF_CAUGHT_STEALING_FROM_ME (8) at the seller unless it buys stolen goods. True when refused.
+    /// THIEF_CAUGHT_STEALING_FROM_ME (8) at the seller when the squad would check the item for fencing. True when refused.
     /// </summary>
-    bool Smuggling(World world, TradeWindow w, int seller, ItemInstance item, Trader terms)
+    bool Smuggling(World world, TradeWindow w, int seller, ItemInstance item, Squad squad, Trader terms)
     {
         if (terms.BuysIllegal || !IsIllegal(world, Market(world), terms, item.Record)) return false;
 
         world.Post(w.Seat.Faction, "Attempted smuggling!");
         world.CloseInventories(w.Seat);   // result 0xf closes every inventory window (FUN_140713d20, FUN_140715560)
-        if (!terms.BuysStolen)
+
+        if (Fences(item, squad, terms))
             world.Defer(new Dialogue.DialogueEvent(w.Trader, world.Characters.IdOf(seller), 8) { Tick = world.Tick + 1 });
 
         return true;
@@ -2396,7 +2397,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        if (Smuggling(world, w, c, item, shop.Terms)) return;
+        if (Smuggling(world, w, c, item, squad, shop.Terms)) return;
 
         var back = BuybackPart(w, item, units, true);
         var receipt = Receipt(world, w, m, item, units, true, shop.Terms, cold.Faction);

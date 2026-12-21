@@ -891,9 +891,10 @@ Roll convention: a `rand()` draw in [0, 1) against the chance p; the thief gets 
   effective leader; **Verified** decompile), so the leader witnessing it takes the thief as its threat and its squad mates say event 8; no roll, thievery XP 20 (generic entry with amount 20) once the item is in the bag. Meitou: the steal roll (`CrimeSystem.Steal`) and `StolePickUp`; a building of no owner faction books nothing
   (the original sets the crime with a null faction, which no witness cares about). Meitou fix "Pick-up thefts from the owner" (on by default,
   `World.PickUpTheftFix`): the Theft is against the item's owner faction with its owner character (the stolen mark's) as the victim; off, as above.
-- **Smuggling check** (`FUN_140794e80(trader, out, item)`, **Observed**; Meitou builds the refusal and event 8, `TradeSystem.Smuggling`, and the held item's prompt in `PlayerInterface.AddFencePrompt`, not the smuggler's answer): for a trader of a non-player faction with a town, the item is illegal when the culture of the **town's faction**
-  (`Faction+0x90`, not the town's own culture) lists it (Meitou: `TradeSystem.IsIllegal`, so never at a code mod's faction shop). A trader that does not buy illegal goods (`+0xed` clear) refuses an illegal item: result 0, shown as "Attempted smuggling!" (code 0xf), with event 8 unless the item is the trader's own
-  stolen property; a legal item passes (1). A smuggler (`+0xed` set) answers 2 for a legal item and 1 for an illegal one (the answer 2 is read by no caller seen; "Smugglers only buy illegal goods." is code 0xe).
+- **Smuggling check** (`FUN_140794e80(trader, out, item)`, **Observed**; Meitou builds the refusal and event 8, `TradeSystem.Smuggling`, and the held item's prompt in `TradeWindows.AddFencePrompt`, not the smuggler's answer): for a trader of a non-player faction with a town, the item is illegal when the culture of the **town's faction**
+  (`Faction+0x90`, not the town's own culture) lists it (Meitou: `TradeSystem.IsIllegal`, so never at a code mod's faction shop). A trader that does not buy illegal goods (`+0xed` clear) refuses an illegal item: result 0, shown as "Attempted smuggling!" (code 0xf), with event 8 when the squad
+  does not buy stolen goods or the owner belongs to that squad (`FUN_140792830`). Neither sale path sets a pending crime on this refusal
+  (**Observed**, 1.0.68 `FUN_140713d20`, `FUN_140715560` and `FUN_140794e80`). A legal item passes (1). A smuggler (`+0xed` set) answers 2 for a legal item and 1 for an illegal one (the answer 2 is read by no caller seen; "Smugglers only buy illegal goods." is code 0xe).
   "What is that a uniform? I don't want that!" (code 0x10) is posted by a function not found.
 
 ## Buyback during an open trade
