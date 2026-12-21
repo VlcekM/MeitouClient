@@ -54,15 +54,22 @@ public sealed partial class FixtureRegistry
         _usableData ?? world.SystemOf<PopulationSystem>()?.Data ?? world.SystemOf<AiSystem>()?.Data;
 
     /// <summary>
-    /// The town a fixture's building stands in (<c>FUN_1400f6c20</c>): its site, else the town whose radius holds it.
+    /// The town a fixture's building stands in (<c>FUN_1400f6c20</c>): its site, its nest, its player outpost when registered as one, else the town
+    /// whose radius holds it.
     /// </summary>
     internal CampaignTown TownOfFixture(World world, Fixture f) => TownOfFixture(world, f, UsableData(world));
 
     /// <summary>
     /// <see cref="TownOfFixture(World, Fixture)"/> with pre-resolved <paramref name="data"/>.
     /// </summary>
-    static CampaignTown TownOfFixture(World world, Fixture f, PopulationData? data) =>
-        f.Site >= 0 ? CampaignTown.OfSite(f.Site) : data is not null ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
+    static CampaignTown TownOfFixture(World world, Fixture f, PopulationData? data)
+    {
+        if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
+        if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
+        if (world.Buildings.Find(f.Building) is { Town: > 0 } site && world.Buildings.FindTown(site.Town) is not null)
+            return CampaignTown.OfPlayer(site.Town);
+        return data is not null ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
+    }
 
     /// <summary>
     /// The cage finder gathers the buildings within the town radius times this of its centre (<c>DAT_1416b1640</c>, <b>Verified</b>).

@@ -38,7 +38,9 @@ public class GettextCatalogTests
             var catalog = GettextCatalog.ReadPo(reader.ReadToEnd());
             foreach (var (key, value) in catalog.Messages)
             {
-                if (value.Contains('\uFFFD') || (value.Contains('?') && !key.Contains('?')))
+                if (value.Contains('\uFFFD')
+                    || (value.Contains('?') && !key.Contains('?'))
+                    || (value.Contains("??") && !key.Contains("??")))
                     corrupted.Add($"{resource}: {key} -> {value}");
             }
         }

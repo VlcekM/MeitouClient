@@ -483,7 +483,7 @@ sealed class FurnitureUse(PlayerInterface player)
     /// <summary>
     /// The door whose leaf's collision the ray meets nearest, where the leaf has slid to, if any and not hidden behind another wall; locked or not
     /// (the original's pick hits a door's collision, group 5, docs/game/ui-input.md "Building picking and selection"). One without collision cannot
-    /// be picked. A broken door counts only when it is the player's (it takes the repair order).
+    /// be picked. A broken door counts when the viewer's faction may repair it (its own, or a permanent ally's or coalition mate's in multiplayer).
     /// </summary>
     internal (DoorPick Door, bool Locked)? PickDoor(Vector2 pixel) => PickDoorAt(pixel)?.Pick;
 
@@ -503,7 +503,7 @@ sealed class FurnitureUse(PlayerInterface player)
             // A door missing from the published table is closed and unlocked. The leaf is where it has slid to (linear in the open amount: exact at
             // closed and open).
             var state = snapshot.Doors.GetValueOrDefault((door.Building, door.Door));
-            if (state.Broken && door.Owner != player.Viewer.Faction) continue;
+            if (state.Broken && !DiplomacySection.CanRepair(snapshot, door.Owner)) continue;
 
             var mesh = shapeOf(door.HostRecord, door.Door);
             if (mesh.Count == 0) continue;
@@ -564,7 +564,7 @@ sealed class FurnitureUse(PlayerInterface player)
     {
         if (player.SelectedIds().Count == 0 || PickDoor(p) is not { } pick) return false;
 
-        if (!player.InventoryWindows.PressShift && pick.Locked && pick.Door.Owner != player.Viewer.Faction
+        if (!player.InventoryWindows.PressShift && pick.Locked && !DoorBroken(pick.Door) && pick.Door.Owner != player.Viewer.Faction
             && player.ContextMenuWindow.Menu(Loc.Tr("Door"), p, player.ContextMenuWindow.DoorVerbs(pick)) is { } now)
         {
             player.ContextMenuWindow.OpenMenu = now;

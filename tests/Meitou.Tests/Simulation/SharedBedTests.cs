@@ -415,5 +415,14 @@ public class SharedBedTests
         // 5. Normal homeless resident standing inside site 0 still finds site 0's bed.
         world.Characters.Next[merc.Slot].Position = hiringCentre + new Vector3(10, 0, 0);
         Assert.Equal(hiringBed.Id, world.Fixtures.FindBed(world, merc.Slot, data.Relations)?.Id);
+
+        // 6. Wild camp / nest bedroll registered with wild >= 0 is usable by an NPC standing in that nest (#3251 review).
+        var nestPos = new Vector3(44000, 150, 22000);
+        var campPiece = new NestPiece("camp-bed", "63-m", nestPos + new Vector3(15, 0, 0), Quaternion.Identity);
+        world.Fixtures.RegisterNestBuilding(world, data, campPiece, mercIdx, wild: 7);
+        var nestBed = world.Fixtures.OfBuilding(campPiece.Id).Single();
+        world.Characters.Next[merc.Slot].Position = nestPos;
+        mercCold.StatusTown = CampaignTown.OfNest(7);
+        Assert.Equal(nestBed.Id, world.Fixtures.FindBed(world, merc.Slot, data.Relations)?.Id);
     }
 }

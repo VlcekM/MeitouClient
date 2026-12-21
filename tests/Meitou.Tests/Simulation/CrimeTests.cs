@@ -1,5 +1,6 @@
 using System.Numerics;
 using CoreMathSharp;
+using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
@@ -321,6 +322,88 @@ public class CrimeTests
         Assert.Equal(City, CrimeSystem.ResidentMark(t.World, occupied.Key).Faction);
         Assert.Equal(resident, CrimeSystem.ResidentMark(t.World, occupied.Key).Owner);
         Assert.Equal(StolenMark.None, CrimeSystem.ResidentMark(t.World, empty.Key));
+    }
+
+    [Fact]
+    public void Item_slots_keep_unoccupied_items_ownerless_wait_for_activating_residents_and_claim_human_transfers()
+    {
+        var itemRec = SyntheticTown.Rec("jug-3272", FcsRecordType.Item, "Water Jug");
+        var groupRec = SyntheticTown.Rec("grp-3272", FcsRecordType.ItemPlacementGroup, "Shelf Group");
+        groupRec.Ints["min respawn time"] = 1;
+        groupRec.Ints["max respawn time"] = 1;
+        groupRec.References["items"] = [SyntheticTown.Ref("jug-3272", 1, 100)];
+        var factionRec = SyntheticTown.Rec("fac-3272", FcsRecordType.Faction, "Town Faction");
+        var namelessRec = SyntheticTown.Rec("204-gamedata.base", FcsRecordType.Faction, "Nameless");
+        var townRec = SyntheticTown.Rec("town-3272", FcsRecordType.Town, "Test Town");
+        townRec.Ints["type"] = 2;
+        townRec.Floats["size radius"] = 500;
+        townRec.References["faction"] = [SyntheticTown.Ref("fac-3272")];
+
+        var file = new FcsFile();
+        file.Records.AddRange([itemRec, groupRec, factionRec, namelessRec, townRec]);
+        var db = new GameDatabase();
+        db.Apply(file, "test.mod");
+
+        var pos = new Vector3(2000, 150, 2000);
+        var zone = Meitou.Data.World.WorldLayout.ZoneOf(pos.X, pos.Z);
+        var unoccupied = new Meitou.Data.World.TownBuilding("empty-b", "b", "Empty", pos, 0, false, false, [])
+        {
+            Zone = zone,
+            ItemSlots = [new Meitou.Data.World.TownItemSlot($"{zone.X}.{zone.Y}:empty-b/item0", "grp-3272", pos + new Vector3(5, 0, 0), Quaternion.Identity, 0)],
+        };
+        var occupied = new Meitou.Data.World.TownBuilding("bar-b", "b", "Bar", pos + new Vector3(40, 0, 0), 0, false, true, [])
+        {
+            Zone = zone,
+            ResidentsTemplate = "bar_res",
+            ItemSlots = [new Meitou.Data.World.TownItemSlot($"{zone.X}.{zone.Y}:bar-b/item0", "grp-3272", pos + new Vector3(45, 0, 0), Quaternion.Identity, 0)],
+        };
+        var buildings = new Dictionary<string, List<Meitou.Data.World.TownBuilding>> { ["t0"] = [unoccupied, occupied] };
+        var data = PopulationData.Create(db, [new Meitou.Data.World.TownPlacement("t0", "town-3272", pos, null)], buildings: buildings);
+        int cityFaction = data.FactionIndex("fac-3272");
+        int playerFaction = data.PlayerFaction;
+
+        using var world = new SimWorld(new WorldSettings { Seed = 11, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 150), []);
+        world.Player.Faction = playerFaction;
+        world.ActiveZones = new HashSet<Meitou.Data.World.ZoneCoordinate> { zone };
+
+        // Simulate a loaded save with loose ownerless items in both buildings and an activating resident platoon for the bar.
+        int emptyItem = world.GroundItems.Place(
+            new ItemInstance { Record = "jug-3272", Name = "Water Jug", Type = FcsRecordType.Item, Saved = new FcsRecord() },
+            unoccupied.ItemSlots[0].Position, 0, null, -1);
+        int barItem = world.GroundItems.Place(
+            new ItemInstance { Record = "jug-3272", Name = "Water Jug", Type = FcsRecordType.Item, Saved = new FcsRecord() },
+            occupied.ItemSlots[0].Position, 0, null, -1);
+        var pendingPlatoon = new Platoon
+        {
+            Id = 1, Key = 1UL, TemplateId = "bar_res", Faction = cityFaction, Origin = 0,
+            State = PlatoonState.Activating, Stored = new StoredSquad { Name = "bar", HomeBuilding = occupied },
+        };
+        world.Platoons.Add(pendingPlatoon);
+
+        world.ItemSlots.RegisterSite(world, data, 0);
+        Assert.Equal(2, world.ItemSlots.Filled);
+        // Step while resident platoon is still activating: OwnerPending must stay true, unoccupied stays ownerless.
+        world.ItemSlots.Step(world, data);
+        Assert.Equal(-1, world.GroundItems.Find(emptyItem)!.OwnedBy);
+        Assert.Equal(-1, world.GroundItems.Find(barItem)!.OwnedBy);
+
+        // Resident platoon finishes activating -> bar item claims resident faction on next Step; empty building stays ownerless.
+        pendingPlatoon.State = PlatoonState.Loaded;
+        var barSquad = new Meitou.Simulation.Factions.Squad { Id = 10, TemplateId = "bar_res", Faction = cityFaction, Town = 0, HomeBuilding = occupied };
+        var barman = world.Characters.Spawn(new CharacterHot { Position = occupied.Position, Health = 100 },
+            new CharacterCold { Name = "Barman", Faction = cityFaction, SquadId = barSquad.Id }, 0);
+        barSquad.Leader = barman;
+        barSquad.Members.Add(barman);
+        world.Squads.Add(barSquad);
+        world.RunTick();
+
+        world.ItemSlots.Step(world, data);
+        Assert.Equal(-1, world.GroundItems.Find(emptyItem)!.OwnedBy);
+        Assert.Equal(cityFaction, world.GroundItems.Find(barItem)!.OwnedBy);
+
+        // Transferring to a human faction (TakeOverBuilding / GiveHouse) claims loose items for that human faction.
+        world.ItemSlots.TransferBuilding(world, occupied, playerFaction);
+        Assert.Equal(playerFaction, world.GroundItems.Find(barItem)!.OwnedBy);
     }
 
     // ------------------------------------------------------------------ determinism
