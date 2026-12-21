@@ -177,12 +177,17 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies, HubModeration 
         }
 
         if (!held && !client.Announced) SeatAnnouncer.Joined(world, seat);
+        bool joining = !client.Announced;
         client.Announced = true;
 
         seat.Away = false;
         world.SystemOf<Population.PopulationSystem>()?.WakeSleepers(world, seat.Faction);
         world.ReturnDeparted();
         Population.SessionCommands.EnsureCoopCreator(world);
+
+        // A server-side load re-seats existing clients without a new client loading screen.
+        if (joining && !OfflineProtection.Held(world, seat)) seat.LoadingView ??= new JoinHold(world, seat);
+
         client.Seat = seat;
         client.FactionIndex = seat.Faction.Index;
         client.NeedsResync = true;

@@ -79,6 +79,11 @@ public sealed class PlayerSeat
     public bool ControlNpcs { get; set; }
 
     /// <summary>
+    /// Temporary simulation hold while a returning client prepares the world view. Server tick thread only, never saved.
+    /// </summary>
+    internal JoinHold? LoadingView { get; set; }
+
+    /// <summary>
     /// Whether nobody holds the seat: on a server the replication hub sets it while no connection plays the seat (a client left; it is cleared when
     /// one takes the seat again), and a faction whose seats are all away sleeps as one with no seat does (<see cref="PlayerRoster.PresentSeatsOf"/>,
     /// docs/simulation.md "Server scaling"). Set by the network layer, any thread; not hashed and not saved. A seat starts present.

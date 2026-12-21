@@ -1053,8 +1053,10 @@ public sealed class ReplicaSession : ClientSession
         var message = InterestNow();
         if (!urgent && message.Says(_sent) && !_interestDue) return;
 
+        // Retry a full send queue. The first update also tells the server that the view is ready.
+        if (!_connection.Send(message)) return;
+
         (_sent, _sentAt, _interestDue) = (message, Stopwatch.GetTimestamp(), false);
-        _connection.Send(message);
     }
 
     /// <summary>

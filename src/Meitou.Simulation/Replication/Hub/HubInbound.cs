@@ -78,6 +78,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (client.Seat is not { } seat || rest.Any(c => c.Seat == seat)) return;
 
         seat.ViewPosition = null;
+        seat.LoadingView = null;
         seat.Away = true;
         Population.SessionCommands.EnsureCoopCreator(world);
         if (client.Announced) SeatAnnouncer.Left(world, seat);
@@ -386,7 +387,11 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         if (command is Player.OrderCommand order && MoveRoutes.Read(_reader) is { } routes) command = order with { Routes = routes };
 
         bool taken = _gate.Admit(world, command!, client.IsAdmin, out var admitted) == CommandVerdict.Accepted;
-        if (taken) world.Commands.Enqueue(admitted);
+        if (taken)
+        {
+            seat.LoadingView = null;
+            world.Commands.Enqueue(admitted);
+        }
 
         stats.CountCommand(taken);
     }
@@ -399,8 +404,14 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         var view = _reader.ReadVector3();
         if (client.Seat is not { } seat) return;
 
-        if (IsInWorld(view)) seat.ViewPosition = view;
-        else client.BadMessages++;
+        if (!IsInWorld(view))
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        seat.LoadingView = null;
+        seat.ViewPosition = view;
     }
 
     /// <summary>
@@ -412,6 +423,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         var message = SeatInterestMessage.Read(_reader);
         if (client.Seat is not { } seat) return;
 
+        // The game first sends seat interest when the loading screen releases the session clock.
+        seat.LoadingView = null;
         if (message.View is { } view && IsInWorld(view)) seat.ViewPosition = view;
 
         var highlight = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : (Vector3?)null;

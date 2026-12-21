@@ -1878,6 +1878,11 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   relation as its tooltip; hidden at the least zoom, as squads are. No identities. A server without the kind leaves it unanswered and the map shows none.
 - **Ping**: the player's ping in the players list is the smoothed round trip its client reports in each `Ping` ("Responsiveness"; every 0.5 s), as the client measured it; `-` until the first.
   A client that sends no pings (the bots) shows `-`.
+- **Login protection** (#3167, engine rule). From seating until the first view update or accepted simulation command, the server suspends
+  returning characters for up to 120 real seconds. The client sends its first seat interest after loading and retries a busy send queue.
+  Keepalives, pings and queries do not release the hold. A disconnect clears it. Re-seating after a server load does not start it.
+  Characters already fighting, targeted in combat, carried, carrying another player, imprisoned or controlled by a ready teammate stay active. The loading player
+  still receives the suspended characters in snapshots. A starter uses the existing creation hold.
 - **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held writes a `players` joined line to the server's log;
   when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, it writes a `players` left line.
   A load re-seats the clients without logging them again; a connection that replaces another on its seat logs neither. No top-center HUD notice banner is

@@ -26,8 +26,7 @@ sealed class OfflineProtection
     readonly HashSet<int> _held = [];
 
     /// <summary>
-    /// Individual characters held while a joining cooperative player is customizing their own spawned squad(s), without freezing the rest of the
-    /// shared faction.
+    /// Individual characters held during cooperative creation or login, without freezing the rest of the shared faction.
     /// </summary>
     readonly HashSet<CharacterId> _heldCharacters = [];
 
@@ -117,7 +116,7 @@ sealed class OfflineProtection
 
     /// <summary>
     /// The clans of the seats <see cref="Held"/> now, plus the shared player faction while a new cooperative server waits for initial creation, and
-    /// the individual characters of any joining cooperative player's own unconfirmed squad(s).
+    /// unconfirmed cooperative characters and characters waiting for a returning player's view.
     /// </summary>
     void FindHeld(World world)
     {
@@ -127,6 +126,8 @@ sealed class OfflineProtection
             _held.Add(world.Players.Factions[0].Index);
         foreach (var seat in world.Players.Seats)
         {
+            seat.LoadingView?.Hold(world, seat, _heldCharacters);
+
             if (seat.CreationMembers is { Length: > 0 } members && !seat.OwnsFactionCreation)
             {
                 foreach (var id in members) _heldCharacters.Add(id);
