@@ -2307,6 +2307,11 @@ sealed partial class PlayerInterface
         if (key == Key.Tab && (FaithfulScreens.HasModal || !GameHotkeys.WindowKey(key)) && FaithfulScreens.FocusNext(shift))
             return true;
         if (key == Key.Enter && FaithfulScreens.Submit()) return true;
+        if (key == Key.Enter && FaithfulScreens.IsOpen("message") && !FaithfulScreens.HasKeyboardFocus)
+        {
+            Frontend.HandleFrontendAction(new("message", "ButtonA", "ButtonA"));
+            return true;
+        }
         if (key == Key.Space && FaithfulScreens.ActivateFocused()) return true;
 
         // The list or combo box last clicked takes the MyGUI ListBox keys (docs/formats/mygui.md "Widget runtime").

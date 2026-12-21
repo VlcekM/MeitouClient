@@ -12515,3 +12515,9 @@ msgstr "新模组保持禁用（勾选后才会加载）：{1}。"
 
 msgid "Shapes"
 msgstr "体型"
+
+msgid "Level editor"
+msgstr "关卡编辑器"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "关卡编辑器现在位于 {1} -> 工具 -> 关卡编辑器。\n\n对于玩家建造的建筑，建议先尝试 Meitou 界面中建筑模式的 3D 移动/旋转操作杆，或在打开编辑器栏时点击任意建筑以打开 Transform 窗口。\n\n按 Enter 键关闭。"

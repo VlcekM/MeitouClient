@@ -11706,3 +11706,9 @@ msgstr "Nuove mod lasciate disattivate (spuntale per caricarle): {1}."
 
 msgid "Shapes"
 msgstr "Forme"
+
+msgid "Level editor"
+msgstr "Editor di livelli"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "L'editor di livelli si trova ora in {1} -> Strumenti -> Editor di livelli.\n\nPer gli edifici costruiti dal giocatore, prova prima l'interfaccia Meitou per il gizmo 3D di spostamento/rotazione in modalità Edifici, oppure clicca su qualsiasi edificio con la barra dell'editor aperta per la finestra Transform.\n\nPremi Invio per chiudere."

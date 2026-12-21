@@ -11702,3 +11702,9 @@ msgstr "새 모드를 비활성화 상태로 두었습니다(불러오려면 체
 
 msgid "Shapes"
 msgstr "체형"
+
+msgid "Level editor"
+msgstr "레벨 에디터"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "레벨 에디터는 이제 {1} -> Tools -> Level editor에 있습니다.\n\n플레이어가 지은 건물은 먼저 Meitou UI의 건물 모드에서 3D 이동/회전 기즈모를 사용해 보거나, 에디터 바가 열린 상태에서 아무 건물이나 클릭해 Transform 창을 여세요.\n\nEnter 키를 눌러 닫습니다."

@@ -466,6 +466,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public Ui.Hud.HudLayoutConfig? HudLayout { get; set; }
+
+    /// <summary>
+    /// Whether the one-time Shift+F12 notice explaining where to find the level editor has been shown.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool LevelEditorShortcutHintSeen { get; set; }
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
     /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
