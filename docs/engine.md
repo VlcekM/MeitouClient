@@ -75,7 +75,7 @@ Only the custom start's character preview is drawn then, alone on its stage (`Wo
 The Meitou title waits for terrain, scenery, character assets and used textures (including deferred loads), then
 one full second of <40ms frames (max5s of ready content for frame pacing, so slow GPUs reach the menu). Its menu artwork/fonts/pipelines warm under the opaque cover too;
 streaming uploads retire and a compacting GC completes before that final smooth run.
-**GC:** the stock runtime (server GC, four heaps, gen0 budget at most 16 MB: `System.GC.Gen0MaxBudget`, GC threads not pinned: `System.GC.NoAffinitize`) in builds and release zips alike; the startup `gc` line names the collector (`GcName`).
+**GC:** the stock runtime (server GC, four heaps, gen0 budget at most 16 MB: `System.GC.Gen0MaxBudget`, GC threads not pinned: `System.GC.NoAffinitize`) in builds and release zips alike; the startup `gc` line names the collector (`GcName`). Dedicated servers (`--server`) finish loading in `GCLatencyMode.Interactive` rather than `SustainedLowLatency` so background Gen2 collections run before heap pressure forces blocking Gen2 stalls, and `server/Dockerfile` sets `DOTNET_GCHeapCount=8` and `DOTNET_GCNoAffinitize=1`.
 **Observed** (2026-10-24, play benchmark, 5 min, ~160 MB/s allocated, RTX 4090): the default budget let ~1 GB build up between collections, 27 gen0/gen1 collections paused
 20-190 ms (median ~26); at 16 MB, 330 collections paused 2.5 ms median and 31 ms at most, total pause about the same. 64 MB: max 122 ms; workstation concurrent GC: max 25 ms
 but 3.6 s of pauses in all; DATAS (`DynamicAdaptationMode=1`): max 66 ms. `System.GC.Gen0MaxBudget` is read from runtimeconfig (**Verified**: collection counts with

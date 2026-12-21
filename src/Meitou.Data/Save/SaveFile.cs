@@ -33,6 +33,42 @@ public sealed class SaveFile
     public List<FcsRecord> Records => Data.Records;
 
     /// <summary>
+    /// Cached highest record number across the prefix of <see cref="Records"/> up to <see cref="HighestRecordCount"/>, for O(1)
+    /// <see cref="SaveBuilder.NextNumber"/>.
+    /// </summary>
+    internal int HighestRecordNumber;
+
+    /// <summary>
+    /// Record count when <see cref="HighestRecordNumber"/> was last updated (0: uninitialized).
+    /// </summary>
+    internal int HighestRecordCount;
+
+    /// <summary>
+    /// Record at index 0 when cached, so remove-at-front-then-append invalidates the cache.
+    /// </summary>
+    internal FcsRecord? HighestRecordHead;
+
+    /// <summary>
+    /// Record at index <see cref="HighestRecordCount"/> - 1 when cached, so remove-then-add of equal length invalidates the cache.
+    /// </summary>
+    internal FcsRecord? HighestRecordTail;
+
+    /// <summary>
+    /// <see cref="FcsRecord.IdMutationVersion"/> when <see cref="HighestRecordNumber"/> was cached, so in-place id renames invalidate it.
+    /// </summary>
+    internal long HighestRecordVersion;
+
+    /// <summary>
+    /// Drops the cached <see cref="HighestRecordNumber"/> after an in-place replacement or interior insert/remove on <see cref="Records"/>.
+    /// </summary>
+    internal void InvalidateRecordNumberCache()
+    {
+        HighestRecordCount = 0;
+        HighestRecordHead = null;
+        HighestRecordTail = null;
+    }
+
+    /// <summary>
     /// Reads the file at <paramref name="path"/>.
     /// </summary>
     public static SaveFile ReadFile(string path) => Read(File.ReadAllBytes(path));
@@ -93,14 +129,38 @@ public sealed class SaveFile
     }
 
     /// <summary>
-    /// A deep copy, written to memory and read back (nothing is shared with this one): the bytes are read where they were written, not copied out
-    /// first as <see cref="ToBytes"/> does.
+    /// A deep copy made directly in memory (no serialize/deserialize round-trip or LOH buffer): shares immutable strings and copies only non-empty
+    /// record tables.
     /// </summary>
     internal SaveFile Copy()
     {
-        using var buffer = new MemoryStream();
-        Write(buffer);
-        return ReadPrefix(buffer.GetBuffer(), checked((int)buffer.Length));
+        var src = Data;
+        var data = new FcsFile
+        {
+            FileType = src.FileType,
+            Version = src.Version,
+            Author = src.Author,
+            Description = src.Description,
+            Merge = src.Merge is { } m ? new FcsMergeInfo(m.SaveCounter, m.LastMergeResolve, [.. m.Merged]) : null,
+            DeleteRequests = src.DeleteRequests is { } d
+                ? d.ConvertAll(static r => new FcsDeleteRequest(r.File, r.Version, [.. r.Items]))
+                : null,
+            HeaderTail = src.HeaderTail.Length > 0 ? [.. src.HeaderTail] : [],
+            NextId = src.NextId,
+        };
+        if (src.Dependencies.Count > 0) data.Dependencies.AddRange(src.Dependencies);
+        if (src.References.Count > 0) data.References.AddRange(src.References);
+        data.Records.EnsureCapacity(src.Records.Count);
+        foreach (var record in src.Records) data.Records.Add(record.Clone());
+
+        var copy = new SaveFile { Data = data };
+        if (SlotLists.Count > 0)
+        {
+            copy.SlotLists.EnsureCapacity(SlotLists.Count);
+            foreach (var list in SlotLists) copy.SlotLists.Add(list.Length > 0 ? [.. list] : []);
+        }
+
+        return copy;
     }
 
     /// <summary>

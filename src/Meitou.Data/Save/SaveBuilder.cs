@@ -88,17 +88,47 @@ public sealed class SaveBuilder
     #region Ids
 
     /// <summary>
-    /// The next number of a file: one more than the highest numeric id in it.
+    /// The next number of a file: one more than the highest numeric id in it, cached across incremental appends.
     /// </summary>
     public static int NextNumber(SaveFile file)
     {
         var records = CollectionsMarshal.AsSpan(file.Records);
-        if (records.Length == 0) return Math.Max(file.Data.NextId, 0) + 1;
+        if (records.Length == 0)
+        {
+            file.InvalidateRecordNumberCache();
+            file.HighestRecordNumber = 0;
+            return Math.Max(file.Data.NextId, 0) + 1;
+        }
 
-        int highest = file.Data.NextId;
-        foreach (var record in records) highest = Math.Max(highest, Math.Max(record.Id, SaveGame.NumberOf(record)));
+        long version = FcsRecord.IdMutationVersion;
+        int start;
+        int highest;
+        if (file.HighestRecordCount > 0 && records.Length >= file.HighestRecordCount
+            && file.HighestRecordVersion == version
+            && ReferenceEquals(records[0], file.HighestRecordHead)
+            && ReferenceEquals(records[file.HighestRecordCount - 1], file.HighestRecordTail))
+        {
+            start = file.HighestRecordCount;
+            highest = file.HighestRecordNumber;
+        }
+        else
+        {
+            start = 0;
+            highest = int.MinValue;
+        }
 
-        return highest + 1;
+        for (int i = start; i < records.Length; i++)
+        {
+            var record = records[i];
+            highest = Math.Max(highest, Math.Max(record.Id, SaveGame.NumberOf(record)));
+        }
+
+        file.HighestRecordNumber = highest;
+        file.HighestRecordCount = records.Length;
+        file.HighestRecordHead = records[0];
+        file.HighestRecordTail = records[^1];
+        file.HighestRecordVersion = version;
+        return Math.Max(file.Data.NextId, highest) + 1;
     }
 
     /// <summary>

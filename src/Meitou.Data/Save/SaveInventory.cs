@@ -585,5 +585,7 @@ public static class SaveInventory
             if (reused.TryGetValue(id, out var replacement)) file.Records[i] = replacement;
             else file.Records.RemoveAt(i);
         }
+
+        file.InvalidateRecordNumberCache();
     }
 }

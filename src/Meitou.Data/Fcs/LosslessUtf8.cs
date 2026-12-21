@@ -39,28 +39,26 @@ public static class LosslessUtf8
     }
 
     /// <summary>
-    /// Encodes <paramref name="s"/>: a lone U+DC80..U+DCFF back to its byte, a surrogate pair as its UTF-8 sequence, everything else as UTF-8; any
-    /// other lone surrogate throws.
+    /// Number of bytes <see cref="GetBytes(ReadOnlySpan{char}, Span{byte})"/> writes for <paramref name="s"/>.
     /// </summary>
-    public static byte[] GetBytes(string s)
+    public static int GetByteCount(ReadOnlySpan<char> s)
     {
-        if (s.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return Encoding.UTF8.GetBytes(s);
+        if (s.IsEmpty) return 0;
+        if (s.IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return Encoding.UTF8.GetByteCount(s);
 
-        var bytes = new List<byte>(s.Length);
-        Span<byte> buffer = stackalloc byte[4];
+        int count = 0;
         for (int i = 0; i < s.Length; i++)
         {
             char c = s[i];
             if (c is >= (char)0xDC80 and <= (char)0xDCFF && (i == 0 || !char.IsHighSurrogate(s[i - 1])))
             {
-                bytes.Add((byte)(c - 0xDC00));
+                count++;
                 continue;
             }
 
             if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
             {
-                int n = new Rune(c, s[i + 1]).EncodeToUtf8(buffer);
-                for (int k = 0; k < n; k++) bytes.Add(buffer[k]);
+                count += new Rune(c, s[i + 1]).Utf8SequenceLength;
                 i++;
                 continue;
             }
@@ -68,10 +66,57 @@ public static class LosslessUtf8
             if (char.IsSurrogate(c))
                 throw new ArgumentException("A lone surrogate other than an escaped byte cannot be written.", nameof(s));
 
-            int len = new Rune(c).EncodeToUtf8(buffer);
-            for (int k = 0; k < len; k++) bytes.Add(buffer[k]);
+            count += new Rune(c).Utf8SequenceLength;
         }
 
-        return [.. bytes];
+        return count;
+    }
+
+    /// <summary>
+    /// Encodes <paramref name="s"/> into <paramref name="destination"/> without allocating and returns the bytes written.
+    /// </summary>
+    public static int GetBytes(ReadOnlySpan<char> s, Span<byte> destination)
+    {
+        if (s.IsEmpty) return 0;
+        if (s.IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return Encoding.UTF8.GetBytes(s, destination);
+
+        int written = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c is >= (char)0xDC80 and <= (char)0xDCFF && (i == 0 || !char.IsHighSurrogate(s[i - 1])))
+            {
+                destination[written++] = (byte)(c - 0xDC00);
+                continue;
+            }
+
+            if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+            {
+                written += new Rune(c, s[i + 1]).EncodeToUtf8(destination[written..]);
+                i++;
+                continue;
+            }
+
+            if (char.IsSurrogate(c))
+                throw new ArgumentException("A lone surrogate other than an escaped byte cannot be written.", nameof(s));
+
+            written += new Rune(c).EncodeToUtf8(destination[written..]);
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Encodes <paramref name="s"/>: a lone U+DC80..U+DCFF back to its byte, a surrogate pair as its UTF-8 sequence, everything else as UTF-8; any
+    /// other lone surrogate throws.
+    /// </summary>
+    public static byte[] GetBytes(string s)
+    {
+        if (s.Length == 0) return [];
+        if (s.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') < 0) return Encoding.UTF8.GetBytes(s);
+
+        var bytes = new byte[GetByteCount(s)];
+        GetBytes(s.AsSpan(), bytes);
+        return bytes;
     }
 }
