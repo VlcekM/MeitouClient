@@ -207,7 +207,7 @@ and keeps those leg ragdoll bits on; the character tick `FUN_1405d00b0` sets pos
 - The posture is not saved: neither the character writer (`FUN_1406280a0`) nor the medical writer (`FUN_14064ea50`) has a
   key for it; the health panel (`MedicalSystem::getMedicalGUIData`) shows "Staying low" for 1 and "Playing dead..." for 3.
 - Meitou: `MedicalState.StayingLow` (not saved), `MedicalState.Prone` (posture ≠ 0) read wherever posture ≠ 0 is; set on
-  waking in `CombatSystem.Act`, cleared by a leg down, a speed order, sneak off, Stand Up (`StandUpCommand`, `CharacterCold.StandingUp`: `squat T` backwards, see below), the melee alert (`Fighting`, `AI::underMeleeAttack`) and a caught thief's watcher (`CrimeSystem.Steal`).
+  waking in `CombatSystem.Act`, cleared by a leg down, a speed order, sneak off, Stand Up (`StandUpCommand`, `CharacterCold.StandingUp`: `squat T` backwards, see below), an immediate melee threat within 40 (`CombatSystem.StandFromThreat` over `ImmediateThreat`, matching `FUN_1405d00b0` reading `+0x2b0`; **Verified**: `AI::underMeleeAttack` `FUN_140999f00` calls `Character::setStealthMode(false)` `FUN_1405ca9a0`, which leaves posture 1 alone) and a caught thief's watcher (`CrimeSystem.Steal`).
 
 ### Playing dead
 

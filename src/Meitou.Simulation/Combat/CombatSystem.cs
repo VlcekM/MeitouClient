@@ -854,6 +854,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
 
         medical.KnockOut(KnockDownSeconds);
         tc.GettingUpUntil = 0;
+        tc.StaggeredUntil = 0;
     }
 
     /// <summary>
@@ -1135,6 +1136,27 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             _index.Build(_read, world.Characters, world.Grid);
             _indexedTick = world.Tick;
             _indexedSize = n;
+        }
+
+        StandFromThreat(world);
+    }
+
+    /// <summary>
+    /// Standing up from staying low under an immediate melee threat within 40 (<c>Character::threadedUpdatePeriodic</c> <c>FUN_1405d00b0</c>
+    /// reading <c>+0x2b0</c>, <c>FUN_1404378f0</c>, <b>Verified</b>): clears <see cref="MedicalState.StayingLow"/> so <see cref="BeforeAct"/> runs
+    /// the posture 1 to 0 get-up (<see cref="BodyEvents.StoodUp"/>). Serial, before <see cref="BeforeAct"/>.
+    /// </summary>
+    void StandFromThreat(World world)
+    {
+        var table = world.Characters;
+        var next = table.Next;
+        for (int i = 0; i < table.HighWater; i++)
+        {
+            if (!next[i].Alive || table.Cold(i) is not { Medical: { StayingLow: true, Incapacitated: false, Crawling: false } medical } cold)
+                continue;
+            if (!cold.CarriedBy.IsNone || cold.InSomething != global::Meitou.Simulation.Locks.HeldState.None) continue;
+
+            if (ImmediateThreat(world, i)) medical.StayingLow = false;
         }
     }
 

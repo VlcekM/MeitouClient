@@ -673,7 +673,11 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             if (_alerted[a]) continue;
 
             var st = combat.StateOf(new CharacterId(a, table.Next[a].Generation));
-            if (!AlertsNow(world, a, t, st)) continue;
+            bool alerts = AlertsNow(world, a, t, st);
+            // A melee target setter calls AI::underMeleeAttack once on target change (FUN_140665580 / FUN_140665650): a failed building/floor/LOS
+            // test does not retry on later ticks. Shooters wait until a shot is fired.
+            if (!st.Ranged) _alerted[a] = true;
+            if (!alerts) continue;
 
             _alerted[a] = true;
             _fresh.Add(a);
@@ -777,8 +781,9 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
 
     /// <summary>
     /// The target's side of an alert (<c>AI::underMeleeAttack</c> for a melee attacker, the shot handler <c>FUN_140999d50</c> for a shooter): it
-    /// senses the attacker (seen), stops sneaking, its squad tags the attacker TEMP_ENEMY, and with its fight off it replans and its conversation breaks
-    /// off. Only a melee attacker makes one staying low stand and rolls the knock-down of one getting up.
+    /// senses the attacker (seen), stops sneaking (<c>Character::setStealthMode</c>, which leaves <see cref="Bodies.MedicalState.StayingLow"/>
+    /// alone), its squad tags the attacker TEMP_ENEMY, and with its fight off it replans and its conversation breaks off. Only a melee attacker rolls
+    /// the knock-down of one getting up.
     /// </summary>
     void Alert(World world, int a, int t, bool melee)
     {
@@ -798,9 +803,6 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             // The attacker goes on the target's engaged list (FUN_140666e20), where its row 13 and its fight's target choice find it. The shot
             // handler pushes the shooter too and takes it off when it aims elsewhere (FUN_1404371f0), which the fighters whose target it is stand for.
             combat.PushAlerted(world, t, a);
-
-            // Under melee attack (Character +0x2b0) one staying low stands.
-            if (tc.Medical is { } medical) medical.StayingLow = false;
             combat.UnderAttackGettingUp(world, t, tc, (ulong)(uint)a);
         }
 
