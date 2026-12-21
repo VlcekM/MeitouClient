@@ -946,8 +946,9 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// The bounty panel's tooltip rows for the selected character (status or slave rows, then each faction's bounty rows), shared by the classic HUD's
-    /// <c>BountyPanel</c> widgets and the Meitou inspector's badge; null when the panel does not show (<see cref="ShowsBountyPanel"/>).
+    /// The bounty panel's tooltip rows for the selected character (status or slave rows, each faction's bounty rows, then the code mods' values
+    /// beside the status, <see cref="CharacterPanelHooks.ValueRows"/>), shared by the classic HUD's <c>BountyPanel</c> widgets and the Meitou
+    /// inspector's badge; null when the panel does not show (<see cref="ShowsBountyPanel"/>).
     /// </summary>
     internal List<(string Key, string Value)>? BountyPanelRows(CharacterSnapshot wanted)
     {
@@ -960,6 +961,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (wanted.Bounties.Count > 0 && !bare)
             rows.AddRange(BountyRows(wanted.Bounties, wanted.Prison, player.UiMode == UiMode.Meitou));
 
+        rows.AddRange(CharacterPanelHooks.ValueRows(player.ModStatusValues(wanted)));
         return rows;
     }
 

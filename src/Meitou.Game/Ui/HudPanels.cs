@@ -684,13 +684,13 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
-    /// The bounty panel's line: the status, with the code mods' value beside one that has none of its own (docs/modding.md "Character panel
+    /// The bounty panel's line: the status, with the code mods' values beside one that has none of its own (docs/modding.md "Character panel
     /// status"), else the bounty.
     /// </summary>
     PlayerInterface.HudLine BountyPanelLine(CharacterSnapshot lead)
     {
         if (TooltipRuntime.StatusLine(lead) is not { } status) return TooltipRuntime.BountyLine(lead.Bounties);
-        if (status.Value.Length > 0 || player.ModCharacterStatus(lead) is not { } value) return status;
+        if (CharacterPanelHooks.ValueText(player.ModStatusValues(lead)) is not { } value) return status;
 
         return status with { Value = value, ValueColour = PlayerInterface.MainColour };
     }

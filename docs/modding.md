@@ -2168,15 +2168,18 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Character panel status:** `registration.AddCharacterStatus(context => status)` gives the character panel's status box (the bounty panel's
   `BountyText`) a `UiCharacterStatus` of two kinds. A labelled one, `new UiCharacterStatus(label, value, tooltip)`, is a status of the mod's own for a
   character the game shows no status, slave state, kidnapping or bounty for: the bounty panel shows, the label in the Title colour, the value (null or
-  blank: none) in Main, the tooltip (null: none) the panel's; a game status always wins. A value only, `UiCharacterStatus.Beside(value)` (an empty
-  label), goes beside a game status that has no value of its own ("Slave", "Leader", "Kidnapped" and the like; the crime timer and the bounty amount
-  keep theirs), in its value column in the Main colour; its tooltip is not used. `registration.AddCharacterStatusValue(context => value)` gives
+  blank: none) in Main, the tooltip (null: none) the panel's; a game status always wins. A value only, `UiCharacterStatus.Beside(value, tooltip)` (an
+  empty label), goes beside a game status that has no value of its own ("Slave", "Leader", "Kidnapped" and the like; the crime timer and the bounty amount
+  keep theirs), in its value column in the Main colour. Every mod's value shows, in registration order (at most 8): the first, then the next ones
+  while they share 24 characters, so keep a value short ("VOL 35"). Under the game status's tooltip come the values with a tooltip or without room on
+  the row: the value as a heading, then its tooltip, a row per line, a tab between a row's label and its value, either with an optional leading
+  `#rrggbb` tag. `registration.AddCharacterStatusValue(context => value)` gives
   `Beside(value)` and is asked only for a game status without a value; an `AddCharacterStatus` source is asked for any character the panel shows. Null
   is none, a value-only status with a null or blank value is none, and a label of blanks is logged once and dropped. All sources are one list in
-  registration order: of each kind, the first source that gives one is shown and a later one is left out and logged once; a source of the other kind
+  registration order: the first source that gives a labelled status is shown and a later one is left out and logged once; a source of the other kind
   is passed over. The source gets `UiCharacterContext` as a panel line's does. Label and value cut to 64 characters on one line; a source that throws
   is logged once and dropped. It runs whenever the HUD is arranged, so it must be cheap and must not touch the world. **Verified** by
-  `CharacterPanelLinesTests` (first status and first value win, blank skipped or dropped, cut, fault dropped; with the installed HUD layout: label and
+  `CharacterPanelLinesTests` (first status wins, blank skipped or dropped, cut, fault dropped; with the installed HUD layout: label and
   value in `BountyText` for a character with no game status, and a value beside "Slave"). Engine API, not in the original.
 - **Line style:** item tooltip lines, character panel lines and town panel lines take `Style = new UiLineStyle(Label, Value, Icon)` (an init
   property): `Label` and `Value` are text colours (RGB 0 to 1, alpha not used; not finite: none; clamped) over the panel's own (a button's
