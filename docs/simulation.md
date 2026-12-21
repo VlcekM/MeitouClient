@@ -3736,6 +3736,23 @@ a multi-clan server bars empty out permanently. Engine rules (`Population/BarRec
   when the recruit is hired and open no hire dialogue (**Verified**: the templates in the base data; **Observed**: every Talk with a drifter in a
   live server's dialogue log opened a hire dialogue or the surgeon's, none with a patron).
 
+### NPC redress (Meitou only)
+
+A dedicated server's rule, 24 game hours by default, 0 to disable (`--npc-redress <hours>`, `npcRedress` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.NpcRedressHours`). In the original an NPC stripped by the player stays so, and on a shared server towns fill with naked, unarmed
+people. Engine rules (`Population/NpcRedress`, on the roam check, serial):
+
+- A player's character taking worn clothing, armour or a weapon off an NPC (a right-click take or a drag, down or standing) notes the emptied section and
+  the hour in `CharacterCold.Stripped`; each later take from it or gift to it by a player starts the hours again. Backpacks, prosthetics and
+  carried goods are not noted, nor what NPCs take.
+- Once the hours are up, the noted sections that are still empty get gear rolled from its CHARACTER record as a new one's is
+  (`CharacterAssembly.WearNewGear`, up to `MaxRolls` rolls, as one can leave a section empty), and bolts with a crossbow when it has none.
+  Sections it never wore anything in stay empty.
+- It waits while the NPC is dead, down, carried, imprisoned, enslaved or fighting, and while a player's character is within 300 units (`NearRange`).
+  The hours run on while the NPC is out of the world.
+- Uniques are left out: [boss respawn](#boss-respawn-meitou-only) makes those again.
+- Saved as `meitou stripped` and `meitou stripped since` ([save keys](formats/save.md)).
+
 ### No takeovers (Meitou only)
 
 A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`meitou.server.json`](dedicated-server.md#server-config);

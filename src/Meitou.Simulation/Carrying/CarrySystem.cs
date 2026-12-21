@@ -1820,7 +1820,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
         if (TakeLootMoney(world, seat, i, t, owner, item, mark, death)) return;
 
-        string record = item.Record;
+        string record = item.Record, section = item.Section;
         int moved = InventoryCommands.MoveInto(owner, item, units, cold.Inventory!, bagFirst, out bool wear, cold);
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stays keeps its mark
         if (moved == 0)
@@ -1832,6 +1832,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (fitted >= 0) victim.Medical!.RemoveReplacement(fitted);
 
         Butcher(world, i, t, death);
+        Population.NpcRedress.Taken(world, looter, victim, section);
         if (worn) Assembly?.RefreshEquipment(victim);
         if (wear) Assembly?.RefreshEquipment(cold);
         Seen(world, seat, i, t, owner.Items.Contains(item) ? 1 : 0);
@@ -2023,6 +2024,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             || InventoryCommands.MoveInto(owner, item, InventoryCommands.ClickCount(item, put.Count), body.Inventory!, put.BagFirst,
                 out bool wear, body) == 0)
             return;
+        Population.NpcRedress.Given(world, body);
         if (worn) Assembly?.RefreshEquipment(looter);
         if (wear) Assembly?.RefreshEquipment(body);
     }

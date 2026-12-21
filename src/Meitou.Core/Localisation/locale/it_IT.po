@@ -11515,6 +11515,12 @@ msgstr "Scegli quali personaggi portare in questa fazione."
 msgid "Withdraw your pending invitation."
 msgstr "Ritira l'invito in sospeso."
 
+msgid "NPC gear respawn"
+msgstr "Ripristino equipaggiamento PNG"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "Un PNG a cui un giocatore ha tolto l'equipaggiamento indossato riceve di nuovo vestiti, armatura e armi dopo queste ore di gioco (0: mai)."
+
 msgid "Bar recruit respawn"
 msgstr "Ripopolamento reclute da bar"
 

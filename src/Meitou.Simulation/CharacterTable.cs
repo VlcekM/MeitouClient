@@ -1797,6 +1797,12 @@ public sealed class CharacterCold
     public bool FormerUnique { get; set; }
 
     /// <summary>
+    /// The worn gear players took from this NPC and when, while the server's NPC redress waits to replace it (<see cref="Population.NpcRedress"/>);
+    /// null: none. Meitou's own state, saved by <see cref="Saving.StrippedGearSave"/>. Hashed only while set.
+    /// </summary>
+    public Population.StrippedGear? Stripped { get; set; }
+
+    /// <summary>
     /// The backing store of <see cref="KidnapVictim"/>.
     /// </summary>
     bool _kidnapVictim;
@@ -3322,6 +3328,7 @@ public sealed class CharacterTable
         if (k.Kidnapped) hasher.Add(0x4B64706E);
         if (k.FormerVendor) hasher.Add(0x46566E64);
         if (k.FormerUnique) hasher.Add(0x46556E71);
+        k.Stripped?.AddTo(ref hasher);
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
         if (k.Ordered) hasher.Add(0x4F72646E);

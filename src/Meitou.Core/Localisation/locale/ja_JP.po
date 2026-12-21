@@ -11511,6 +11511,12 @@ msgstr "この勢力へ連れて行くキャラクターを選びます。"
 msgid "Withdraw your pending invitation."
 msgstr "送信済みの招待を取り下げます。"
 
+msgid "NPC gear respawn"
+msgstr "NPCの装備補充"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "プレイヤーに装備を奪われたNPCは、指定のゲーム内時間後に服・防具・武器を再び身に着けます（0：なし）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒場の新兵補充"
 

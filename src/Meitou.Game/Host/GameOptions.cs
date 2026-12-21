@@ -161,6 +161,12 @@ sealed class GameOptions
     public float BarRecruitRespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitRespawnHours;
 
     /// <summary>
+    /// An NPC whose worn gear a player took gets new gear in the emptied slots after this many game hours
+    /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); 0: never.
+    /// </summary>
+    public float NpcRedress { get; set; } = Simulation.ServerScaling.Default.NpcRedressHours;
+
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.ReclaimNoticeHours"/>); null: the default.
     /// </summary>
@@ -1210,6 +1216,9 @@ sealed class GameOptions
             case "--bar-recruit-respawn":
                 g.BarRecruitRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--npc-redress":
+                g.NpcRedress = ParseRespawnHours(Next(), a);
+                break;
             case "--reclaim-notice":
                 g.ReclaimNotice = ParseRespawnHours(Next(), a);
                 break;
@@ -1543,6 +1552,7 @@ sealed class GameOptions
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,
+            NpcRedressHours = NpcRedress,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,

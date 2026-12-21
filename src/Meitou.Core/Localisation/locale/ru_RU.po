@@ -11519,6 +11519,12 @@ msgstr "Выберите персонажей, которых заберёте �
 msgid "Withdraw your pending invitation."
 msgstr "Отозвать отправленное приглашение."
 
+msgid "NPC gear respawn"
+msgstr "Восстановление снаряжения NPC"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "NPC, с которого игрок снял снаряжение, снова получает одежду, броню и оружие через указанное число игровых часов (0: никогда)."
+
 msgid "Bar recruit respawn"
 msgstr "Пополнение рекрутов в барах"
 

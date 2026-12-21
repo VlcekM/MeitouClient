@@ -12324,6 +12324,12 @@ msgstr "选择要带入该派系的角色。"
 msgid "Withdraw your pending invitation."
 msgstr "撤回你发出的邀请。"
 
+msgid "NPC gear respawn"
+msgstr "NPC装备补充"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "被玩家取走穿戴装备的NPC将在指定游戏小时后重新获得衣物、护甲和武器（0：从不）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒馆新兵补充"
 

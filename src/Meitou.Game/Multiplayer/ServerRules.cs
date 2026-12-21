@@ -174,6 +174,9 @@ static class ServerRules
         Hours("--bar-recruit-respawn", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
             ServerScaling.Default.BarRecruitRespawnHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("Bar recruit respawn"),
             Loc.Mark("Depleted generic bar recruit squads in living towns are replenished after this many game hours (0: never).")),
+        Hours("--npc-redress", ServerRuleScope.Both, ServerScaling.MaxRespawnHours,
+            ServerScaling.Default.NpcRedressHours.ToString(CultureInfo.InvariantCulture), Loc.Mark("NPC gear respawn"),
+            Loc.Mark("An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never).")),
         Number("--blueprint-recovery", ServerRuleScope.Both, 0, LootRecovery.MaxDelayDays, "0", Loc.Mark("Blueprint recovery"),
             Loc.Mark("A one-time blueprint whose last copy was destroyed comes back after this many game days, 1 to 60 (0: never).")) with
         {

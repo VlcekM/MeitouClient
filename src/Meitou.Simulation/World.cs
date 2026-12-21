@@ -760,6 +760,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
     /// <summary>
+    /// The server's NPC redress (<c>--npc-redress</c>, Meitou; docs/simulation.md "NPC redress"): an NPC whose worn gear a player took gets new
+    /// gear of its record in the emptied slots this many game hours after a player last took from it or gave to it
+    /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
+    /// </summary>
+    public float NpcRedressHours => Settings.Server?.NpcRedressHours ?? 0;
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
     /// </summary>

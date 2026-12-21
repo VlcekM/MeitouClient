@@ -883,6 +883,7 @@ sealed class HeldItems(PopulationData? data)
     /// </summary>
     void Touched(World world, HeldItem held, Target target)
     {
+        if (target.Owner is { } given) Population.NpcRedress.Given(world, given);
         if (target.Owner is { } owner && (InventoryCommands.IsEquipmentSection(target.Section) || InventoryCommands.IsLimbSection(target.Section)))
             _assembly?.RefreshEquipment(owner);
         if (target.Container is not null || target.Machine is not null || held.From.Holder == ItemHolder.Site)

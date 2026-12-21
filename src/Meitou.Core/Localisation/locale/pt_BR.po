@@ -11931,6 +11931,12 @@ msgstr "Escolha quais personagens trazer para esta facção."
 msgid "Withdraw your pending invitation."
 msgstr "Retirar seu convite pendente."
 
+msgid "NPC gear respawn"
+msgstr "Reposição de equipamento dos NPCs"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "Um NPC de quem um jogador tirou o equipamento vestido volta a ter roupas, armadura e armas após tantas horas de jogo (0: nunca)."
+
 msgid "Bar recruit respawn"
 msgstr "Reposição de recrutas de bar"
 

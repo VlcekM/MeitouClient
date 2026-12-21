@@ -1210,6 +1210,7 @@ public static partial class SaveCapture
         CrimeSave.Write(g, cold);
         FormerVendorSave.Write(g, cold);
         FormerUniqueSave.Write(g, cold);
+        StrippedGearSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         SavedKit.WriteHiddenSlots(g, cold);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));

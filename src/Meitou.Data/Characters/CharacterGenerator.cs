@@ -475,6 +475,26 @@ public static class CharacterGenerator
     public static int QualityOfGrade(int grade) => grade switch { 0 => 5, 2 => 40, 3 => 60, 4 => 80, 5 => 95, _ => 20 };
 
     /// <summary>
+    /// Rolls only the equipment of CHARACTER <paramref name="character"/>, for a character that already has the race, gender and look of
+    /// <paramref name="body"/>: the same rolls a new one gets, with <paramref name="seed"/>.
+    /// </summary>
+    public static Loadout RollGear(GameDatabase db, GameRecord character, Loadout body, GameRecord? faction, int seed, int crossbowLevels)
+    {
+        var loadout = new Loadout
+        {
+            Seed = seed,
+            Character = character,
+            Faction = faction,
+            Race = body.Race,
+            Female = body.Female,
+            Appearance = body.Appearance,
+        };
+
+        RollEquipment(db, character, body.Race, MsvcRandom.FromSeed(seed ^ Fnv1A(character.StringId)), loadout, crossbowLevels);
+        return loadout;
+    }
+
+    /// <summary>
     /// Rolls the backpack, robot limbs, clothing, crossbow and weapons in that order, then puts a hip weapon before a back one.
     /// </summary>
     static void RollEquipment(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout, int crossbowLevels)

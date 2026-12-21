@@ -172,6 +172,12 @@ public sealed record ServerScaling
     public float BarRecruitRespawnHours { get; init; } = 24;
 
     /// <summary>
+    /// An NPC whose worn gear a player took gets its record's clothes, armour and weapons again in the emptied slots after this many game hours
+    /// (<c>--npc-redress</c>; docs/simulation.md "NPC redress"). Set to 0 to disable. From 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float NpcRedressHours { get; init; } = 24;
+
+    /// <summary>
     /// The notice a reclaim by eminent domain gives the house's holder, in game hours (<c>--reclaim-notice</c>; docs/simulation.md "Eminent
     /// domain"); <see cref="Construction.HouseReclaims.DefaultNoticeHours"/> by default. From 0 (at once) to <see cref="MaxRespawnHours"/>.
     /// </summary>
