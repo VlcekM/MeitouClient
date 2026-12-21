@@ -64,7 +64,7 @@ public sealed partial class LockSystem
     bool FindWallBasher(World world, int s, int t, CharacterCold c, int code)
     {
         var wall = NearestWall(world, world.Characters.Next[s].Position, code, ignoreFor: c);
-        if (wall is null || !_gatePlan.PlansSmash(world, Combat, this, s, t, wall)) return false;
+        if (wall is null || !ThreadGatePlan().PlansSmash(world, Combat, this, s, t, wall)) return false;
 
         c.Bashing = wall.Id;
         c.BashWall = true;

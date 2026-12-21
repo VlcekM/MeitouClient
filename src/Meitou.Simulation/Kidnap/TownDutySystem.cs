@@ -851,6 +851,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         EnsureCounted(world);
         Locks(world);
         _watch.Aggro(world);
+        _ = (_disposals ??= new CorpseMachineCache(Settings.LookEveryTicks)).Get(world, data);
         _ = world.SystemOf<PopulationSystem>()?.PlacedNests;
     }
 

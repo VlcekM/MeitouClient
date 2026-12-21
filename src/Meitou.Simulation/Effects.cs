@@ -55,19 +55,30 @@ public struct Effect
 public sealed class EffectBuffer
 {
     /// <summary>
+    /// Struct comparer for <see cref="Order"/> so span sorting avoids delegate wrapper allocation and indirect calls.
+    /// </summary>
+    internal readonly struct OrderComparer : IComparer<Effect>
+    {
+        /// <summary>
+        /// Compares two effects by target, source, system, then sequence.
+        /// </summary>
+        public int Compare(Effect a, Effect b)
+        {
+            int c = a.Target.CompareTo(b.Target);
+            if (c != 0) return c;
+
+            c = a.Source.CompareTo(b.Source);
+            if (c != 0) return c;
+
+            c = a.System.CompareTo(b.System);
+            return c != 0 ? c : a.Sequence.CompareTo(b.Sequence);
+        }
+    }
+
+    /// <summary>
     /// The commit's order of the effects: target, then source, then system, then sequence.
     /// </summary>
-    internal static readonly Comparison<Effect> Order = static (a, b) =>
-    {
-        int c = a.Target.CompareTo(b.Target);
-        if (c != 0) return c;
-
-        c = a.Source.CompareTo(b.Source);
-        if (c != 0) return c;
-
-        c = a.System.CompareTo(b.System);
-        return c != 0 ? c : a.Sequence.CompareTo(b.Sequence);
-    };
+    internal static readonly Comparison<Effect> Order = static (a, b) => default(OrderComparer).Compare(a, b);
 
     /// <summary>
     /// The effects emitted.

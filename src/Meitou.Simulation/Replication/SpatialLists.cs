@@ -30,6 +30,11 @@ internal sealed class SpatialLists
     IReadOnlyDictionary<int, long>? _groundZoneRevisions;
 
     /// <summary>
+    /// Frozen per-zone machine revisions when this send's spatial lists were built.
+    /// </summary>
+    IReadOnlyDictionary<int, long>? _machineZoneRevisions;
+
+    /// <summary>
     /// Releases retained snapshot object references and per-zone revision maps once a newer send has encoded against this one.
     /// </summary>
     internal void DetachSources()
@@ -37,6 +42,7 @@ internal sealed class SpatialLists
         Array.Clear(_values);
         Array.Clear(_gates);
         _groundZoneRevisions = null;
+        _machineZoneRevisions = null;
         ByZone.Clear();
     }
 
@@ -49,7 +55,11 @@ internal sealed class SpatialLists
     /// </summary>
     public static SpatialLists Encode(ReplicationParts parts, SpatialLists? previous, Action<int, Action<int>>? parallelFor = null)
     {
-        var made = new SpatialLists { _groundZoneRevisions = parts.GroundZoneRevisions };
+        var made = new SpatialLists
+        {
+            _groundZoneRevisions = parts.GroundZoneRevisions,
+            _machineZoneRevisions = parts.MachineZoneRevisions,
+        };
 
         foreach (var spatial in SpatialMembers.All)
         {
@@ -63,11 +73,45 @@ internal sealed class SpatialLists
                 && previous._groundZoneRevisions is { } prevRevs && made._groundZoneRevisions is { } curRevs
                 && value is IReadOnlyList<Items.GroundItemSnapshot> groundItems)
                 made.SplitGroundItems(previous, spatial, groundItems, prevRevs, curRevs, parallelFor);
+            else if (member.Name == nameof(WorldSnapshot.Machines) && previous is not null && MemberEncoder.TrustReferences
+                && previous._machineZoneRevisions is { } prevMachRevs && made._machineZoneRevisions is { } curMachRevs
+                && value is IReadOnlyList<Production.MachineSnapshot> machines)
+                made.SplitMachines(parts, previous, spatial, machines, prevMachRevs, curMachRevs, parallelFor);
             else
                 made.Split(parts, previous, spatial, value, parallelFor);
         }
 
         return made;
+    }
+
+    /// <summary>
+    /// Incremental spatial split for <see cref="WorldSnapshot.Machines"/>: carries unchanged machine zones by reference and re-encodes only zones
+    /// whose published machine revision moved.
+    /// </summary>
+    void SplitMachines(ReplicationParts parts, SpatialLists previous, SpatialMember spatial, IReadOnlyList<Production.MachineSnapshot> machines,
+        IReadOnlyDictionary<int, long> prevRevs, IReadOnlyDictionary<int, long> curRevs, Action<int, Action<int>>? parallelFor)
+    {
+        int ordinal = spatial.Ordinal;
+        var dirty = new HashSet<int>();
+        foreach (var (zone, rev) in curRevs)
+            if (!prevRevs.TryGetValue(zone, out long was) || was != rev) dirty.Add(zone);
+        foreach (var (zone, lists) in previous.ByZone)
+            if (lists[ordinal] is { IsEmpty: false } list && !dirty.Contains(zone)) Lists(zone)[ordinal] = list;
+
+        if (dirty.Count == 0) return;
+
+        var groups = new Dictionary<int, List<object>>(dirty.Count);
+        for (int i = 0; i < machines.Count; i++)
+        {
+            var machine = machines[i];
+            int zone = parts.MachineZone(machine.Site);
+            if (!dirty.Contains(zone)) continue;
+
+            if (!groups.TryGetValue(zone, out var group)) groups[zone] = group = [];
+            group.Add(machine);
+        }
+
+        EncodeZones(previous, spatial, [.. dirty], groups, parallelFor);
     }
 
     /// <summary>

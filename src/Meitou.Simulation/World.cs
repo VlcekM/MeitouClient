@@ -1966,8 +1966,18 @@ public sealed partial class World : IDisposable
         // Check current seat privacy and explicit reservations only after every system's serial schedule.
         SystemOf<Ai.AiSystem>()?.RevalidateSeats(this);
 
-        // The chooser's serial look, after the systems' (the minds they give), before the think reads it.
-        Decisions.Look(this, _phaseSlots.AllAwake);
+        // The chooser's serial look, after the systems' (the minds they give), before the think reads it. Keep workers warm across server rounds.
+        bool decisionBurst = Settings.Server is not null && _pool.ThreadCount > 1;
+        if (decisionBurst) _pool.BeginBurst();
+        try
+        {
+            Decisions.Look(this, _phaseSlots.AllAwake);
+        }
+        finally
+        {
+            if (decisionBurst) _pool.EndBurst();
+        }
+
         prof?.Part("decision look");
         prof?.Lap(TickProfile.Schedule);
     }
@@ -2044,7 +2054,7 @@ public sealed partial class World : IDisposable
         _effects.Clear();
         for (int i = 0; i < _phaseSlots.Count; i++) _effects.AddRange(_buffers[i].Items);
 
-        _effects.Sort(EffectBuffer.Order);
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_effects).Sort(default(EffectBuffer.OrderComparer));
         prof?.Lap(TickProfile.Commit);
 
         foreach (var e in _effects)
@@ -2068,27 +2078,35 @@ public sealed partial class World : IDisposable
     /// </summary>
     void RunSlowWorld(TickProfile? prof)
     {
-        if (Settings.Server is not null && _slowTurns.Prepare(this)) prof?.Lap(TickProfile.SlowWorld);
-
-
-        for (int k = 0; k < _systems.Count; k++)
+        bool burst = Settings.Server is not null && _pool.ThreadCount > 1;
+        if (burst) _pool.BeginBurst();
+        try
         {
-            if (GuardSerial(k))
-                ModFaults.Run(k, "slow world", _systems[k], this, 0, static (s, w, _) => s.SlowWorld(w));
-            else
-                _systems[k].SlowWorld(this);
+            if (Settings.Server is not null && _slowTurns.Prepare(this)) prof?.Lap(TickProfile.SlowWorld);
 
-            prof?.Lap(TickProfile.SlowWorld, k);
-            if (k == _decideAfter) RunDecisions(prof);
+            for (int k = 0; k < _systems.Count; k++)
+            {
+                if (GuardSerial(k))
+                    ModFaults.Run(k, "slow world", _systems[k], this, 0, static (s, w, _) => s.SlowWorld(w));
+                else
+                    _systems[k].SlowWorld(this);
+
+                prof?.Lap(TickProfile.SlowWorld, k);
+                if (k == _decideAfter) RunDecisions(prof);
+            }
+
+            if (_decideAfter < 0) RunDecisions(prof);
+
+            TaskStart.CheckStarts(this);
+            prof?.Part("task starts");
+            Claims.Now = Tick;
+            if (_hasGoalSources)
+                SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go
         }
-
-        if (_decideAfter < 0) RunDecisions(prof);
-
-        TaskStart.CheckStarts(this);
-        prof?.Part("task starts");
-        Claims.Now = Tick;
-        if (_hasGoalSources)
-            SquadGoals.Of(this);   // the duties running now refresh their entries; the ones past their 3 s go
+        finally
+        {
+            if (burst) _pool.EndBurst();
+        }
     }
 
     /// <summary>

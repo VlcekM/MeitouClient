@@ -118,6 +118,20 @@ public sealed class CoalitionRegistry
     }
 
     /// <summary>
+    /// Pending invitations addressed to <paramref name="faction"/> that have not expired at <paramref name="tick"/>, returning a shared empty array
+    /// when no invitations exist.
+    /// </summary>
+    internal IReadOnlyList<CoalitionInviteView> InvitesForReadOnly(int faction, long tick) =>
+        _invites.Count == 0 ? [] : InvitesFor(faction, tick);
+
+    /// <summary>
+    /// Pending invitations sent by <paramref name="faction"/>'s coalition that have not expired at <paramref name="tick"/>, returning a shared empty
+    /// array when no invitations exist.
+    /// </summary>
+    internal IReadOnlyList<CoalitionInviteView> InvitesSentByReadOnly(int faction, long tick) =>
+        _invites.Count == 0 ? [] : InvitesSentBy(faction, tick);
+
+    /// <summary>
     /// Pending invitations addressed to <paramref name="faction"/> that have not expired at <paramref name="tick"/>.
     /// </summary>
     public List<CoalitionInviteView> InvitesFor(int faction, long tick) => InviteViews(i => i.ToFaction == faction, tick);

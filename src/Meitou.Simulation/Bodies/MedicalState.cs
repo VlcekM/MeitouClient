@@ -196,6 +196,17 @@ public sealed partial class MedicalState
     bool _legsDownKnown;
 
     /// <summary>
+    /// Cached <see cref="PartVersion"/> when every part was verified pristine (full flesh, zero stun/bandage/rig/wear, original limb),
+    /// paired with the minimum flesh across all parts so <see cref="Tick"/> can skip per-part loops and <see cref="LegsDown"/> locking.
+    /// </summary>
+    (int Version, bool Pristine, float MinFlesh) _pristineCache;
+
+    /// <summary>
+    /// Whether <see cref="_pristineCache"/> has been populated for the current anatomy.
+    /// </summary>
+    bool _pristineKnown;
+
+    /// <summary>
     /// Cached part-only base aid need of <see cref="FirstAidNeeds"/>, valid while <see cref="_aidBaseKnown"/> and the part version and race match.
     /// </summary>
     (int Version, RaceData? Race, float Organic, float Robot) _aidBaseCache;
@@ -203,6 +214,52 @@ public sealed partial class MedicalState
     /// Whether <see cref="_aidBaseCache"/> holds a valid entry.
     /// </summary>
     bool _aidBaseKnown;
+
+    /// <summary>
+    /// Whether every part is currently pristine (at or above full HP, zero stun/bandage/rig/wear, normal hit focus, original limb, never down) and
+    /// strictly above <paramref name="koPoint"/>, cached against <see cref="PartVersion"/>.
+    /// </summary>
+    bool PartsPristineAbove(float koPoint)
+    {
+        int version = PartVersion();
+        if (!_pristineKnown || _pristineCache.Version != version)
+        {
+            bool pristine = true;
+            float minFlesh = float.PositiveInfinity;
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                var p = _parts[i];
+                float m = MathF.Max(p.MaxHp, 0.01f);
+                if (p.Flesh < m || p.Stun > 0 || p.Bandage > 0 || p.Rig > 0 || p.Wear > 0 || p.Limb != LimbState.Original)
+                {
+                    pristine = false;
+                    minFlesh = 0;
+                    break;
+                }
+
+                if (p.Flesh < minFlesh) minFlesh = p.Flesh;
+            }
+
+            _pristineCache = (version, pristine, minFlesh);
+            _pristineKnown = true;
+        }
+
+        return _pristineCache.Pristine && koPoint < _pristineCache.MinFlesh && !AnyPartFocusedOrDown();
+    }
+
+    /// <summary>
+    /// Whether a part's hit focus is raised or it went down: both are set without bumping <see cref="HealthPart.Version"/>, so they are read live
+    /// rather than cached in <see cref="_pristineCache"/>.
+    /// </summary>
+    bool AnyPartFocusedOrDown()
+    {
+        foreach (var p in _parts)
+        {
+            if (p.HitMult > 1 || p.WasDown) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Cache stamp for the current anatomy, including changes made directly through <see cref="Parts"/>.
@@ -447,6 +504,7 @@ public sealed partial class MedicalState
         _parts = next;
         _changes = PartChanges.Track(next);
         CarryLimbs(previous, this);
+        _pristineKnown = false;   // the new anatomy's tracker counts from 0 again, so its version may match the old cache's
 
         lock (_summaryLock)
         {

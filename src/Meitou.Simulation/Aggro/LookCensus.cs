@@ -106,13 +106,12 @@ sealed class LookCensus
     /// </summary>
     public void Add(CharacterTable table, int i, FactionRelations relations)
     {
-        if (table.Cold(i) is { } pc)
-        {
-            if (pc.IsPlayer) AddPlayer(i, pc.Faction);
-            if (pc.InCombat) FighterSlots.Add(i);
-        }
+        if (table.Cold(i) is not { } c) return;
 
-        if (table.Cold(i) is { Medical: not null } c && relations.Knows(c.Faction))
+        if (c.IsPlayer) AddPlayer(i, c.Faction);
+        if (c.InCombat) FighterSlots.Add(i);
+
+        if (c.Medical is not null && relations.Knows(c.Faction))
         {
             _present[c.Faction] = true;
             if ((c.Orders & CharacterOrders.Sneak) != 0 && !c.Medical.Incapacitated)

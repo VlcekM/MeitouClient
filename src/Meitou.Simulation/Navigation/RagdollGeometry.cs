@@ -316,10 +316,10 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
         bool walkableFoliage = false)
         where TVisitor : struct, ITriangleColumnsVisitor
     {
-        bool ready = Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor);
-        if (features) ready &= Collect(min, max, Kind.Features, ref visitor);
-        if (foliage) ready &= Collect(min, max, Kind.Foliage, ref visitor);
-        else if (walkableFoliage) ready &= Collect(min, max, Kind.WalkableFoliage, ref visitor);
+        bool ready = Collect(min, max, roofs ? Kind.Roofs : Kind.Buildings, ref visitor, cullHeight: true);
+        if (features) ready &= Collect(min, max, Kind.Features, ref visitor, cullHeight: true);
+        if (foliage) ready &= Collect(min, max, Kind.Foliage, ref visitor, cullHeight: true);
+        else if (walkableFoliage) ready &= Collect(min, max, Kind.WalkableFoliage, ref visitor, cullHeight: true);
 
         return ready;
     }
@@ -387,9 +387,12 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 
     /// <summary>
     /// Hands the visitor the gathered triangles of the cells between the corners, from every zone within <see cref="Reach"/> of them, starting a
-    /// gather for a zone not asked for yet; false while one of those zones is still being gathered.
+    /// gather for a zone not asked for yet; false while one of those zones is still being gathered. With <paramref name="cullHeight"/> a cell
+    /// whose triangles lie wholly above or below the corners is skipped: only for a real 3D box, since other callers (the static physics
+    /// tiles) ask with a flat one.
     /// </summary>
-    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
+    bool Collect<TVisitor>(Vector3 min, Vector3 max, Kind kind, ref TVisitor visitor, bool cullHeight = false)
+        where TVisitor : struct, ITriangleColumnsVisitor
     {
         bool ready = true;
         int cx0 = ZoneCells.Cell(min.X);
@@ -411,7 +414,8 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                     continue;
                 }
 
-                task.Result.Visit(cx0, cx1, cz0, cz1, ref visitor);
+                if (cullHeight) task.Result.Visit(cx0, cx1, cz0, cz1, min.Y, max.Y, ref visitor);
+                else task.Result.Visit(cx0, cx1, cz0, cz1, ref visitor);
             }
         }
 

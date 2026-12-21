@@ -1399,6 +1399,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         {
             ref var n = ref table.Next[i];
             if (!n.Alive) continue;
+            if (n.Task == (byte)CharacterTask.Sleep) continue;   // the bed of the "Sleep when injured" option, in OperateSite (BedSystem walks it)
+            if (n.Task != (byte)CharacterTask.Haul && n.Task != (byte)CharacterTask.Operate && !table.Has(ColdColumn.Operator, i))
+                continue;
+
             var cold = table.Cold(i)!;
             if (n.Task == (byte)CharacterTask.Haul)
             {
@@ -1406,7 +1410,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 continue;
             }
 
-            if (n.Task == (byte)CharacterTask.Sleep) continue;   // the bed of the "Sleep when injured" option, in OperateSite (BedSystem walks it)
             if (cold.OperateSite is not { } id)
             {
                 // A hauler an order took off its job.
@@ -3175,23 +3178,50 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     int BenchStockKey(World world, PlayerFaction faction, ResearchViewState state, List<Meitou.Data.World.ZoneCoordinate>? focusZones)
     {
         var hash = new HashCode();
-        foreach (var m in Benches(world, faction, focusZones))
+        if (world.ViewBatch.Current != 0)
         {
-            var items = m.Storage!.Items;
-            hash.Add(m.Site);
-            state.Text(m.Site);
-            state.Number(items.Count);
-
-            foreach (var i in items)
+            EnsureResearchBatch(world);
+            if (_batchBenches.TryGetValue(faction.Ordinal, out var owned))
             {
-                hash.Add(i.Record);
-                hash.Add(i.Quantity);
-                state.Text(i.Record);
-                state.Number(i.Quantity);
+                for (int i = 0; i < owned.Count; i++)
+                {
+                    var m = owned[i];
+                    if (focusZones is null || NearAnyZone(m.Position, focusZones)) AddBenchStock(m, ref hash, state);
+                }
             }
+
+            return hash.ToHashCode();
+        }
+
+        foreach (var m in world.Machines.ResearchBenches)
+        {
+            if (m.Storage is null || BenchOwner(world, m) != faction) continue;
+            if (focusZones is not null && !NearAnyZone(m.Position, focusZones)) continue;
+
+            AddBenchStock(m, ref hash, state);
         }
 
         return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// Adds one research bench's site id and stored items to <paramref name="hash"/> and <paramref name="state"/>.
+    /// </summary>
+    static void AddBenchStock(Machine m, ref HashCode hash, ResearchViewState state)
+    {
+        var items = m.Storage!.Items;
+        hash.Add(m.Site);
+        state.Text(m.Site);
+        state.Number(items.Count);
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            hash.Add(item.Record);
+            hash.Add(item.Quantity);
+            state.Text(item.Record);
+            state.Number(item.Quantity);
+        }
     }
 
     /// <summary>

@@ -148,6 +148,27 @@ public sealed class WarRegistry
     }
 
     /// <summary>
+    /// Pending war proposals involving <paramref name="faction"/> that have not expired at <paramref name="tick"/>, returning a shared empty array
+    /// when none exist.
+    /// </summary>
+    internal IReadOnlyList<WarProposalView> ProposalsForReadOnly(int faction, long tick) =>
+        _proposals.Count == 0 ? [] : ProposalsFor(faction, tick);
+
+    /// <summary>
+    /// Pending war peace offers relevant to <paramref name="faction"/> that have not expired at <paramref name="tick"/>, returning a shared empty
+    /// array when none exist.
+    /// </summary>
+    internal IReadOnlyList<WarPeaceOfferView> PeaceOffersForReadOnly(int faction, long tick) =>
+        _peaceOffers.Count == 0 ? [] : PeaceOffersFor(faction, tick);
+
+    /// <summary>
+    /// Pending mid-war reinforcement requests relevant to <paramref name="faction"/> that have not expired at <paramref name="tick"/>, returning a
+    /// shared empty array when none exist.
+    /// </summary>
+    internal IReadOnlyList<WarJoinRequestView> JoinRequestsForReadOnly(int faction, long tick) =>
+        _joinRequests.Count == 0 ? [] : JoinRequestsFor(faction, tick);
+
+    /// <summary>
     /// Pending war proposals involving <paramref name="faction"/> that have not expired at <paramref name="tick"/>.
     /// </summary>
     public List<WarProposalView> ProposalsFor(int faction, long tick)

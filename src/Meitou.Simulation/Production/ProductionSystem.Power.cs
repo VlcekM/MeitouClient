@@ -118,19 +118,24 @@ public sealed partial class ProductionSystem
     /// </summary>
     (PopulationData Data, Dictionary<string, (int Town, TownBuilding Building)> ByKey)? _levelBuildings;
     /// <summary>
+    /// Cached delegate for parallel <see cref="JoinGridStateBlock"/> execution.
+    /// </summary>
+    Action<int>? _joinGridJob;
+
+    /// <summary>
     /// Cached delegate for parallel <see cref="PowerStateBlock"/> execution.
     /// </summary>
     Action<int>? _powerStateJob;
 
     /// <summary>
-    /// World read by <see cref="PowerStateBlock"/> during the current <see cref="PowerTick"/>.
+    /// World read by <see cref="JoinGridStateBlock"/> and <see cref="PowerStateBlock"/> during the current <see cref="PowerTick"/>.
     /// </summary>
     World? _powerStateWorld;
 
     /// <summary>
-    /// Machines per parallel block in <see cref="PowerStatePass"/>.
+    /// Machines per parallel block in <see cref="JoinGridStatePass"/> and <see cref="PowerStatePass"/>.
     /// </summary>
-    const int PowerStateBlockSize = 64;
+    const int PowerStateBlockSize = 32;
 
     /// <summary>
     /// The level towns' buildings and layout objects that can draw or generate power, which their frames walk (<see cref="NpcDraws"/>,
@@ -287,10 +292,10 @@ public sealed partial class ProductionSystem
     readonly List<PowerEntry> _powerPass = [];
 
     /// <summary>
-    /// A machine of <see cref="_powerPass"/> with its site (<c>Site(world, m)</c>) and its power town (<see cref="PowerTownOf"/>) as the first pass
-    /// resolved them.
+    /// A machine of <see cref="_powerPass"/> with its site (<c>Site(world, m)</c>), its power town (<see cref="PowerTownOf"/>), and its grid
+    /// placement mode (0: in a town grid, 1: fixed power 1, 2: no-town power from <see cref="Rated"/>).
     /// </summary>
-    readonly record struct PowerEntry(Machine Machine, BuildSite? Site, int Town);
+    readonly record struct PowerEntry(Machine Machine, BuildSite? Site, int Town, byte PowerMode);
 
     /// <summary>
     /// The grids with machines this tick in ascending key (<see cref="ShareOneTown"/>). A scratch list.
@@ -407,7 +412,7 @@ public sealed partial class ProductionSystem
         _powerStateWorld = world;
         try
         {
-            world.ParallelFor((_powerPass.Count + PowerStateBlockSize - 1) / PowerStateBlockSize, World.ParallelFromJobs,
+            world.ParallelFor((_powerPass.Count + PowerStateBlockSize - 1) / PowerStateBlockSize, parallelFrom: 2,
                 _powerStateJob ??= PowerStateBlock);
         }
         finally
@@ -428,8 +433,8 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The first pass of <see cref="PowerTick"/>: lists the machines it works (<see cref="_powerPass"/>, those not frozen: nothing later in the step
-    /// freezes or thaws a site, and the item use observers <c>BurnFuel</c> calls may not change world state) with their site and power town, and
-    /// each joins its grid.
+    /// freezes or thaws a site, and the item use observers <c>BurnFuel</c> calls may not change world state) with their site and power town, joins
+    /// each grid in machine order, then evaluates per-machine indoor, active, wind and rain state (in parallel when large).
     /// </summary>
     void JoinGrids(World world)
     {
@@ -440,9 +445,68 @@ public sealed partial class ProductionSystem
 
             var site = Site(world, m);
             int town = PowerTownOf(world, m, site);
-            JoinGrid(world, m, site, town);
-            _powerPass.Add(new PowerEntry(m, site, town));
+            byte powerMode = RegisterInGrid(m, site, town);
+            _powerPass.Add(new PowerEntry(m, site, town, powerMode));
         }
+
+        JoinGridStatePass(world);
+    }
+
+    /// <summary>
+    /// Registers <paramref name="m"/> in its town's grid in machine order and returns its non-grid power mode (0: registered in a grid, 1: fixed
+    /// power 1, 2: no-town power from <see cref="Rated"/>).
+    /// </summary>
+    byte RegisterInGrid(Machine m, BuildSite? resolved, int town)
+    {
+        // A town layout's battery bank joins the frame of the town its house is in (FUN_1402973f0 registers it with FUN_140296940's town).
+        if (TownBatteryGrid(m) is { } npcTown)
+        {
+            if (!_grids.TryGetValue(npcTown, out var npcGrid)) _grids[npcTown] = npcGrid = [];
+            npcGrid.Add(m);
+            return 0;
+        }
+
+        if (!m.Data.IsConsumer && !m.Data.IsGenerator && !m.Data.IsBattery || IsTownWork(m.Site) || resolved is not { Complete: true })
+            return 1;
+
+        if (town == NoPowerTown) return 2;
+
+        if (!_grids.TryGetValue(town, out var grid)) _grids[town] = grid = [];
+        grid.Add(m);
+        return 0;
+    }
+
+    /// <summary>
+    /// Runs <see cref="JoinGridState"/> for every machine in <see cref="_powerPass"/>, in parallel blocks when large.
+    /// </summary>
+    void JoinGridStatePass(World world)
+    {
+        if (_powerPass.Count < PowerStateBlockSize * 2 || world.Settings.Threads <= 1)
+        {
+            for (int i = 0; i < _powerPass.Count; i++) JoinGridState(world, _powerPass[i]);
+            return;
+        }
+
+        _powerStateWorld = world;
+        try
+        {
+            world.ParallelFor((_powerPass.Count + PowerStateBlockSize - 1) / PowerStateBlockSize, parallelFrom: 2,
+                _joinGridJob ??= JoinGridStateBlock);
+        }
+        finally
+        {
+            _powerStateWorld = null;
+        }
+    }
+
+    /// <summary>
+    /// Runs <see cref="JoinGridState"/> for one disjoint block of <see cref="_powerPass"/>.
+    /// </summary>
+    void JoinGridStateBlock(int job)
+    {
+        var world = _powerStateWorld!;
+        int end = Math.Min((job + 1) * PowerStateBlockSize, _powerPass.Count);
+        for (int i = job * PowerStateBlockSize; i < end; i++) JoinGridState(world, _powerPass[i]);
     }
 
     /// <summary>
@@ -467,11 +531,14 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The first pass of <see cref="PowerTick"/> for one machine: its indoor, active, wind and rain state, and the grid it joins this tick, with
-    /// its site <paramref name="resolved"/> and power town <paramref name="town"/> (<see cref="PowerTownOf"/>) already resolved.
+    /// The per-machine indoor, active, wind, rain and non-grid power state for one entry of <see cref="_powerPass"/>; writes only the machine's own
+    /// fields so <see cref="JoinGridStatePass"/> can run in parallel.
     /// </summary>
-    void JoinGrid(World world, Machine m, BuildSite? resolved, int town)
+    void JoinGridState(World world, PowerEntry entry)
     {
+        var m = entry.Machine;
+        var resolved = entry.Site;
+
         // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
         m.Indoors = IsIndoors(m.Data, resolved);
         m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
@@ -486,29 +553,12 @@ public sealed partial class ProductionSystem
         if (m.Data.Function == MachineData.RainCollectorFunction)
             m.Rain = !m.Indoors && world.Weather?.At(m.Position.X, m.Position.Z) is { Affect: not WeatherAffecting.Acid } here ? here.Wetness : 0;
 
-        // A town layout's battery bank joins the frame of the town its house is in (FUN_1402973f0 registers it with FUN_140296940's town).
-        if (TownBatteryGrid(m) is { } npcTown)
-        {
-            if (!_grids.TryGetValue(npcTown, out var npcGrid)) _grids[npcTown] = npcGrid = [];
-            npcGrid.Add(m);
-            return;
-        }
-
-        if (!m.Data.IsConsumer && !m.Data.IsGenerator && !m.Data.IsBattery || IsTownWork(m.Site) || resolved is not { Complete: true } site)
-        {
-            m.Power = 1;
-            return;
-        }
-
-        if (town == NoPowerTown)
+        if (entry.PowerMode == 1) m.Power = 1;
+        else if (entry.PowerMode == 2)
         {
             // No town at all: the original never registers the machine, so a machine that draws power gets none.
-            m.Power = Rated(world, m, site) == 0 ? 1 : 0;
-            return;
+            m.Power = Rated(world, m, resolved) == 0 ? 1 : 0;
         }
-
-        if (!_grids.TryGetValue(town, out var grid)) _grids[town] = grid = [];
-        grid.Add(m);
     }
 
     /// <summary>

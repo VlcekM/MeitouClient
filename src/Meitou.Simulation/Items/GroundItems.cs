@@ -172,9 +172,43 @@ public sealed class GroundItems
     Dictionary<int, long>? _publishedZoneRevisions;
 
     /// <summary>
+    /// Chunk size (power of two) for <see cref="Published"/> snapshots so each chunk stays well under the 85 KB LOH threshold and updates copy only
+    /// touched chunks.
+    /// </summary>
+    const int PublishChunkShift = 8, PublishChunkSize = 1 << PublishChunkShift;
+
+    /// <summary>
     /// The <see cref="Revision"/> <see cref="_publishedZoneRevisions"/> was copied at.
     /// </summary>
     long _publishedZonesAt = -1;
+
+    /// <summary>
+    /// Published 256-item chunks reused by reference across publishes when untouched.
+    /// </summary>
+    GroundItemSnapshot[][] _publishedChunks = [];
+
+    /// <summary>
+    /// Lowest item index shifted by a removal since the last <see cref="Published"/> build (<see cref="int.MaxValue"/> when no shift occurred).
+    /// </summary>
+    int _dirtyShiftFrom = int.MaxValue;
+
+    /// <summary>
+    /// Chunk indices modified in place or appended since the last <see cref="Published"/> build.
+    /// </summary>
+    readonly HashSet<int> _dirtyChunks = [];
+
+    /// <summary>
+    /// Marks the single chunk holding item index <paramref name="index"/> dirty for incremental snapshot rebuild.
+    /// </summary>
+    void MarkChunkDirty(int index) => _dirtyChunks.Add(index >> PublishChunkShift);
+
+    /// <summary>
+    /// Marks every chunk at and after <paramref name="index"/> dirty after a list removal shifts tail indices.
+    /// </summary>
+    void MarkShiftDirty(int index)
+    {
+        if (index < _dirtyShiftFrom) _dirtyShiftFrom = index;
+    }
 
     /// <summary>
     /// Marks the zone containing <paramref name="position"/> dirty for incremental spatial replication.
@@ -232,6 +266,7 @@ public sealed class GroundItems
         var rotation = SimRotation.AroundAxis(Vector3.UnitY, yaw);
         var entry = new GroundItem(_nextId++, item, position, rotation) { Dropped = true, Fall = fall, OwnedBy = item.Mark.Faction };
         _items.Add(entry);
+        MarkChunkDirty(_items.Count - 1);
         if (Capped(entry)) _cappedCount++;
         TouchZone(position);
 
@@ -268,6 +303,7 @@ public sealed class GroundItems
         TouchZone(victim.Position);
         if (_world is { } world) Trading.ItemsGone.Note(world, victim.Item);
         _items.RemoveAt(index);
+        MarkShiftDirty(index);
     }
 
     /// <summary>
@@ -290,6 +326,7 @@ public sealed class GroundItems
             Camp = camp,
         };
         _items.Add(entry);
+        MarkChunkDirty(_items.Count - 1);
         if (Capped(entry)) _cappedCount++;
         TouchZone(position);
 
@@ -309,6 +346,7 @@ public sealed class GroundItems
         if (Capped(g)) _cappedCount--;
 
         _items[k] = g with { Slot = slot, OwnedBy = owner, Dropped = g.Dropped || YawOnly(g.Rotation) };
+        MarkChunkDirty(k);
         TouchZone(g.Position);
         Revision++;
     }
@@ -325,6 +363,7 @@ public sealed class GroundItems
         if (Capped(g)) _cappedCount--;
 
         _items[k] = g with { Camp = camp };
+        MarkChunkDirty(k);
         TouchZone(g.Position);
         Revision++;
     }
@@ -338,6 +377,7 @@ public sealed class GroundItems
     {
         var entry = new GroundItem(_nextId++, item, position, rotation) { OwnedBy = ownedBy, Dropped = NeverPlaced(item.Type, rotation) };
         _items.Add(entry);
+        MarkChunkDirty(_items.Count - 1);
         if (Capped(entry)) _cappedCount++;
         TouchZone(position);
 
@@ -395,6 +435,7 @@ public sealed class GroundItems
         if (was.Position == position && was.Rotation == unit) return true;
 
         _items[k] = was with { Position = position, Rotation = unit };
+        MarkChunkDirty(k);
         TouchZone(was.Position);
         if (Replication.ZoneKeys.KeyAt(was.Position.X, was.Position.Z) != Replication.ZoneKeys.KeyAt(position.X, position.Z))
             TouchZone(position);
@@ -431,6 +472,7 @@ public sealed class GroundItems
             if (was.Position == m.Position && was.Rotation == unit) continue;
 
             _items[k] = was with { Position = m.Position, Rotation = unit };
+            MarkChunkDirty(k);
             TouchZone(was.Position);
             if (Replication.ZoneKeys.KeyAt(was.Position.X, was.Position.Z) != Replication.ZoneKeys.KeyAt(m.Position.X, m.Position.Z))
                 TouchZone(m.Position);
@@ -504,6 +546,7 @@ public sealed class GroundItems
         TouchZone(taken.Position);
 
         _items.RemoveAt(k);
+        MarkShiftDirty(k);
         Revision++;
         return taken;
     }
@@ -514,13 +557,14 @@ public sealed class GroundItems
     /// </summary>
     internal int RemoveAll(Predicate<GroundItem> match)
     {
-        int kept = 0;
+        int kept = 0, firstRemoved = int.MaxValue;
         var world = _world;
         for (int i = 0; i < _items.Count; i++)
         {
             var g = _items[i];
             if (match(g))
             {
+                if (firstRemoved == int.MaxValue) firstRemoved = i;
                 if (Capped(g)) _cappedCount--;
                 TouchZone(g.Position);
                 if (world is not null) Trading.ItemsGone.Note(world, g.Item);
@@ -535,6 +579,7 @@ public sealed class GroundItems
         if (gone > 0)
         {
             _items.RemoveRange(kept, gone);
+            MarkShiftDirty(firstRemoved);
             Revision++;
         }
 
@@ -551,17 +596,83 @@ public sealed class GroundItems
     }
 
     /// <summary>
-    /// Copies <see cref="_items"/> directly into an exact-sized snapshot array without LINQ iterator or resizing buffers.
+    /// Builds an immutable chunked snapshot list reusing untouched 256-item chunks by reference so drops, moves and claims never allocate a
+    /// multi-megabyte LOH array.
     /// </summary>
-    GroundItemSnapshot[] PublishAll()
+    IReadOnlyList<GroundItemSnapshot> PublishAll()
     {
         int count = _items.Count;
-        if (count == 0) return [];
+        if (count == 0)
+        {
+            _publishedChunks = [];
+            _dirtyShiftFrom = int.MaxValue;
+            _dirtyChunks.Clear();
+            return [];
+        }
 
-        var published = new GroundItemSnapshot[count];
-        for (int i = 0; i < count; i++) published[i] = Publish(_items[i]);
+        int chunkCount = (count + PublishChunkSize - 1) >> PublishChunkShift;
+        var nextChunks = new GroundItemSnapshot[chunkCount][];
+        int prevChunks = _publishedChunks.Length;
+        for (int c = 0; c < chunkCount; c++)
+        {
+            int start = c << PublishChunkShift;
+            int len = Math.Min(PublishChunkSize, count - start);
+            // A removal shifts every item from its index on, so the chunk holding it changes too.
+            if (c < prevChunks && start + len <= _dirtyShiftFrom && !_dirtyChunks.Contains(c) && _publishedChunks[c].Length == len)
+            {
+                nextChunks[c] = _publishedChunks[c];
+                continue;
+            }
 
-        return published;
+            var chunk = new GroundItemSnapshot[len];
+            for (int j = 0; j < len; j++) chunk[j] = Publish(_items[start + j]);
+            nextChunks[c] = chunk;
+        }
+
+        _publishedChunks = nextChunks;
+        _dirtyShiftFrom = int.MaxValue;
+        _dirtyChunks.Clear();
+        return new ChunkedSnapshots(nextChunks, count);
+    }
+
+    /// <summary>
+    /// Immutable chunked <see cref="IReadOnlyList{T}"/> over 256-item <see cref="GroundItemSnapshot"/> slabs.
+    /// </summary>
+    sealed class ChunkedSnapshots(GroundItemSnapshot[][] chunks, int count) : IReadOnlyList<GroundItemSnapshot>
+    {
+        /// <summary>
+        /// Total item count across all chunks.
+        /// </summary>
+        public int Count => count;
+
+        /// <summary>
+        /// Item at <paramref name="index"/>.
+        /// </summary>
+        public GroundItemSnapshot this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)count) throw new ArgumentOutOfRangeException(nameof(index));
+                return chunks[index >> PublishChunkShift][index & (PublishChunkSize - 1)];
+            }
+        }
+
+        /// <summary>
+        /// Enumerates every item in index order.
+        /// </summary>
+        public IEnumerator<GroundItemSnapshot> GetEnumerator()
+        {
+            for (int c = 0; c < chunks.Length; c++)
+            {
+                var chunk = chunks[c];
+                for (int j = 0; j < chunk.Length; j++) yield return chunk[j];
+            }
+        }
+
+        /// <summary>
+        /// Non-generic enumerator.
+        /// </summary>
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>

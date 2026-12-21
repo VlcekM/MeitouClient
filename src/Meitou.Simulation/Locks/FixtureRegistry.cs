@@ -415,6 +415,15 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Ensures the spatial and per-town bed caches are built on the tick thread before parallel bed searches read them.
+    /// </summary>
+    internal void PrepareBedSearches()
+    {
+        BedsByCell();
+        BedsByTown();
+    }
+
+    /// <summary>
     /// 256-unit cell coordinate for <see cref="BedsByCell"/>.
     /// </summary>
     static int BedCellOf(float coord) => (int)MathF.Floor(coord / BedCellSize);

@@ -79,7 +79,7 @@ coalition changes the affected members, and a reset or faction roster change all
 (`FactionViewBatch`, open while they are made: the world does not change in
 it), so what they are made from alike is made once for the send and each faction's member picked out of it: the standing crafting stations
 (`CraftStationViews`), the market's settlements (`MarketListingCache`; every counter of a settlement has its place's visibility, so a faction sees all of
-a settlement or none) and each machine's owner and public-use mark (`ReplicationParts.FindMachineOwners`). Outside a batch each call makes its own, as the
+a settlement or none; on a server made again at most every 15 ticks, engine choice) and each machine's owner and public-use mark (`ReplicationParts.FindMachineOwners`). Outside a batch each call makes its own, as the
 single player's publish does. A faction is handed the object it was handed before while it reads the same, which the encode skips by reference: its craft
 stations, its market listings (a settlement that reads the same is the listing made before) and its friendly machines (`FactionPartCache`, the same views
 in the same order). A site's owner, name and public-use mark and a counter's stock, prices and orders have no change count, so these are made again for

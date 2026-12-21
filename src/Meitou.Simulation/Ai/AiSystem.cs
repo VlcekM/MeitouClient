@@ -2295,12 +2295,25 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <c>FUN_1402adb10</c>, so state 62 is false) and a crafting bench none while no queued craft binds its inputs (<see cref="BenchRuns"/>). An
     /// outpost's workplace (the player's own machine, <see cref="TownBuilding.RuntimeKey"/>) and a town's machine also need power (state 93).
     /// </summary>
-    internal static bool RealWork(World world, TownBuilding building)
+    internal static bool RealWork(World world, TownBuilding building) => RealWork(world, building, null);
+
+    /// <summary>
+    /// <see cref="RealWork(World, TownBuilding)"/> using a pre-built first-match <paramref name="machinesByPos"/> map when available.
+    /// </summary>
+    internal static bool RealWork(World world, TownBuilding building, Dictionary<(float X, float Z), Production.Machine>? machinesByPos)
     {
         if (building.RuntimeKey is { } site && world.SystemOf<Production.ProductionSystem>()?.Powered(world, site) != true)
             return false;
 
         if (building.Function == MineFunction) return true;
+        if (machinesByPos is not null)
+        {
+            if (machinesByPos.TryGetValue((building.Position.X, building.Position.Z), out var matched))
+                return !matched.HasEmptyInputs && Powered(world, matched);
+
+            return BenchRuns(world, building);
+        }
+
         foreach (var m in world.Machines.All)
             if (m.Position.X == building.Position.X && m.Position.Z == building.Position.Z) return !m.HasEmptyInputs && Powered(world, m);
         return BenchRuns(world, building);

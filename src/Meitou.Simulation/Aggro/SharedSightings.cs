@@ -41,6 +41,11 @@ sealed class SharedSightings
     readonly Dictionary<int, Group> _groups = [];
 
     /// <summary>
+    /// Reusable scratch key list for <see cref="Age"/> so aging seen counts never allocates a key array.
+    /// </summary>
+    readonly List<CharacterId> _ageScratch = [];
+
+    /// <summary>
     /// Whether <paramref name="squad"/> shares its sightings: a squad of the player's faction.
     /// </summary>
     public static bool Shares(World world, Squad? squad) => squad is not null && world.Players.IsPlayed(squad.Faction);
@@ -147,10 +152,15 @@ sealed class SharedSightings
     /// <summary>
     /// Every count drops by one; a character left with none leaves the seen set.
     /// </summary>
-    static void Age(Group g)
+    void Age(Group g)
     {
-        foreach (var id in g.Seen.Keys.ToArray())
+        if (g.Seen.Count == 0) return;
+
+        _ageScratch.Clear();
+        foreach (var id in g.Seen.Keys) _ageScratch.Add(id);
+        for (int i = 0; i < _ageScratch.Count; i++)
         {
+            var id = _ageScratch[i];
             int left = g.Seen[id] - 1;
             if (left < 1) g.Seen.Remove(id);
             else g.Seen[id] = left;

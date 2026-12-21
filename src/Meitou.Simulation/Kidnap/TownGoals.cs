@@ -232,7 +232,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     /// <summary>
     /// A server's round of the look (<see cref="Look"/>).
     /// </summary>
-    readonly LookRound<TownLook> _round = new();
+    readonly LookRound<TownLook> _round = new(slotsPerJob: 2);
 
     /// <summary>
     /// Scratch list of slots due to look this tick so <see cref="TownDutySystem.BeginLook"/> is skipped completely on ticks with no due slots.
@@ -407,20 +407,25 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
 
         if (me.Cold.Carrying.IsNone) FindBodies(me, ref look);
         else FindLoad(me, ref look);
+        if (look.Serial) return;
 
         FindDisposal(me, ref look);
+        if (look.Serial) return;
+
         FindStores(me, ref look);
+        if (look.Serial) return;
+
         FindWatches(me, ref look);
     }
 
     /// <summary>
     /// Whether a read-only look of <paramref name="me"/> must be left to the tick thread whatever it finds: a carrier's (the bed search's node
-    /// borrowing and bed filters, the cage finder's registration), a raider's (the ransack finder's record memo and door planner, the gate graph
-    /// the lock system rebuilds on demand), and a store finder's while a code mod's storage filter or priority system is registered.
+    /// borrowing and bed filters, the cage finder's registration), and a store finder's while a code mod's storage filter or priority system is
+    /// registered.
     /// </summary>
     static bool NeedsTickThread(in Looker me)
     {
-        if (!me.Cold.Carrying.IsNone || me.Weighs(BitRunAroundTown)) return true;
+        if (!me.Cold.Carrying.IsNone) return true;
         if (!me.World.StorageHooks.Active) return false;
 
         return me.Weighs(BitAquireFoodAtHomebase | BitLootFoodAndStuff | BitPutLootInStorage);

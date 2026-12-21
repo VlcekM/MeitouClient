@@ -57,6 +57,11 @@ public sealed class ReplicationParts
     IReadOnlyDictionary<int, long>? _groundZoneRevisions;
 
     /// <summary>
+    /// Frozen per-zone machine revisions captured before background encode on a server, so spatial encoding only re-boxes dirty machine zones.
+    /// </summary>
+    IReadOnlyDictionary<int, long>? _machineZoneRevisions;
+
+    /// <summary>
     /// The snapshot of the publish. Read only its <see cref="SnapshotBucket.Public"/> members and its characters' public ones: the others hold the
     /// first player's values (<see cref="World.Player"/>), which <see cref="FactionOf"/> and <see cref="SeatOf"/> give for any viewer.
     /// </summary>
@@ -154,6 +159,13 @@ public sealed class ReplicationParts
     internal IReadOnlyDictionary<int, long> GroundZoneRevisions => _groundZoneRevisions ??= _world.GroundItems.PublishedZoneRevisions();
 
     /// <summary>
+    /// Frozen per-zone machine revisions for <see cref="SpatialLists"/> on a server (null outside a server, where neutral views are not cached in
+    /// <see cref="MachineRegistry.Published"/>).
+    /// </summary>
+    internal IReadOnlyDictionary<int, long>? MachineZoneRevisions =>
+        _world.Settings.Server is null ? null : _machineZoneRevisions ??= _world.Machines.PublishedZoneRevisions();
+
+    /// <summary>
     /// Makes every part that is made on first use and reads the live world (the machines, their sites and zones), so
     /// that what reads the parts after this does not touch the world: the capture of a send does it on the world's thread
     /// (<see cref="ReplicationCapture"/>).
@@ -163,6 +175,7 @@ public sealed class ReplicationParts
         _ = MachineSites;
         _ = MachineZones();
         _ = GroundZoneRevisions;
+        _ = MachineZoneRevisions;
     }
 
     /// <summary>
@@ -253,14 +266,14 @@ public sealed class ReplicationParts
     Data.Gameplay.AccessTier[] _machineUseAccess = [];
 
     /// <summary>
-    /// Indices into <see cref="PublicMachines"/> grouped by owner faction, built once in <see cref="FindMachineOwners"/>.
+    /// Indices into <see cref="PublicMachines"/> grouped by owner faction, reused from <see cref="FactionPartCache"/>.
     /// </summary>
-    Dictionary<int, List<int>>? _machinesByOwner;
+    Dictionary<int, int[]>? _machinesByOwner;
 
     /// <summary>
     /// Indices into <see cref="PublicMachines"/> whose <see cref="Construction.BuildSite.UseAccess"/> is not <see cref="Data.Gameplay.AccessTier.Private"/>.
     /// </summary>
-    List<int>? _nonPrivateMachines;
+    int[]? _nonPrivateMachines;
 
     /// <summary>
     /// Per-thread scratch list of machine indices sorted before materializing <see cref="FriendlyMachines"/>.
@@ -306,7 +319,7 @@ public sealed class ReplicationParts
 
         var kept = _world.FactionParts;
 
-        foreach (var made in pending) _factions[made.Faction.Index] = made.Finish(kept.Machines(made.Faction.Index, made.Machines));
+        foreach (var made in pending) _factions[made.Faction.Index] = made.Finish(kept.KeepMachines(made.Faction.Index, made.Machines));
     }
 
     /// <summary>
@@ -441,9 +454,9 @@ public sealed class ReplicationParts
         public List<CharacterSnapshot> Characters { get; set; } = [];
 
         /// <summary>
-        /// The faction's friendly machines as this publish finds them.
+        /// The faction's friendly machines as this publish finds them (reusing the cached list reference when unchanged).
         /// </summary>
-        public List<MachineSnapshot> Machines { get; set; } = [];
+        public IReadOnlyList<MachineSnapshot> Machines { get; set; } = [];
 
         /// <summary>
         /// The part, with the fills made and <paramref name="machines"/> for its friendly machines.
@@ -457,20 +470,28 @@ public sealed class ReplicationParts
     /// </summary>
     List<CharacterSnapshot> SingledOutByFaction(PlayerFaction faction)
     {
+        var shops = ShopKeepers();
+        var sleepers = SleepersIn();
+        var fighters = Fighters();
+        var looks = OwnLooks();
+        int index = faction.Index;
+        bool hasLooks = _world.PvpHiddenSlots ? looks.Count > 0 : looks.ContainsKey(index);
+        if (!shops.ContainsKey(index) && !sleepers.ContainsKey(index) && !fighters.ContainsKey(index) && !hasLooks) return [];
+
         var sources = new SortedDictionary<int, CharacterSnapshot>();
 
-        AddSources(sources, ShopKeepers(), faction);
-        AddSources(sources, SleepersIn(), faction);
-        AddSources(sources, Fighters(), faction);
+        AddSources(sources, shops, faction);
+        AddSources(sources, sleepers, faction);
+        AddSources(sources, fighters, faction);
 
         if (_world.PvpHiddenSlots)
         {
-            foreach (var group in OwnLooks().Values)
+            foreach (var group in looks.Values)
             {
                 foreach (var wearer in group) sources.TryAdd(wearer.Id.Slot, wearer);
             }
         }
-        else AddSources(sources, OwnLooks(), faction);
+        else AddSources(sources, looks, faction);
 
         var singled = new List<CharacterSnapshot>(sources.Count);
         foreach (var c in sources.Values) singled.Add(_world.ForFaction(c, _facts, faction));
@@ -497,9 +518,9 @@ public sealed class ReplicationParts
         if (_fighters is not null) return _fighters;
 
         var fighters = new Dictionary<int, List<CharacterSnapshot>>();
-        foreach (var c in Characters)
+        foreach (int slot in _world.Characters.Slots(ColdColumn.InCombat))
         {
-            if (c.IsPlayer || !c.InCombat || _world.FoughtFaction(c.Id.Slot, in _facts) is not { } fought) continue;
+            if (Character(slot) is not { IsPlayer: false, InCombat: true } c || _world.FoughtFaction(slot, in _facts) is not { } fought) continue;
             if (!fighters.TryGetValue(fought.Index, out var list)) fighters[fought.Index] = list = [];
 
             list.Add(c);
@@ -592,10 +613,9 @@ public sealed class ReplicationParts
     /// faction's windows list wherever the machines stand. None without a production system. Reads the owners and marks
     /// <see cref="FindMachineOwners"/> found and the relations.
     /// </summary>
-    List<MachineSnapshot> FriendlyMachines(PlayerFaction faction, ProductionSystem? production)
+    IReadOnlyList<MachineSnapshot> FriendlyMachines(PlayerFaction faction, ProductionSystem? production)
     {
-        var friendly = new List<MachineSnapshot>();
-        if (production is null || _machineOwners is not { } owners || _machinesByOwner is not { } byOwner) return friendly;
+        if (production is null || _machineOwners is not { } owners || _machinesByOwner is not { } byOwner) return [];
 
         var machines = PublicMachines;
         var useAccess = _machineUseAccess;
@@ -609,12 +629,15 @@ public sealed class ReplicationParts
         {
             bool yes = production.IsFriendlyOwner(_world, faction, owner);
             known[owner] = yes;
-            if (yes) indices.AddRange(list);
+            if (yes)
+            {
+                for (int k = 0; k < list.Length; k++) indices.Add(list[k]);
+            }
         }
 
-        if (_nonPrivateMachines is { Count: > 0 } nonPrivate)
+        if (_nonPrivateMachines is { Length: > 0 } nonPrivate)
         {
-            for (int k = 0; k < nonPrivate.Count; k++)
+            for (int k = 0; k < nonPrivate.Length; k++)
             {
                 int i = nonPrivate[k];
                 int owner = owners[i];
@@ -627,37 +650,20 @@ public sealed class ReplicationParts
             }
         }
 
-        if (indices.Count == 0) return friendly;
-
-        indices.Sort();
-        friendly.Capacity = indices.Count;
-        for (int k = 0; k < indices.Count; k++) friendly.Add(machines[indices[k]]);
-        return friendly;
+        if (indices.Count > 1) indices.Sort();
+        return _world.FactionParts.MatchOrBuildMachines(faction.Index, machines, indices);
     }
 
     /// <summary>
-    /// Finds the owner faction and usage access tier of each machine of <see cref="PublicMachines"/>, reused while machines and buildings have not
-    /// changed, and groups machine indices by owner and non-private access once per publish.
+    /// Finds the owner faction, usage access tier, per-owner index groups and non-private indices of <see cref="PublicMachines"/>, reused from
+    /// <see cref="FactionPartCache"/> while machines and buildings have not changed.
     /// </summary>
     void FindMachineOwners(ProductionSystem? production)
     {
         if (_machineOwners is not null) return;
 
-        (_machineOwners, _machineUseAccess) = _world.FactionParts.MachineOwners(_world, PublicMachines, production);
-        var byOwner = new Dictionary<int, List<int>>();
-        List<int>? nonPrivate = null;
-        for (int i = 0; i < _machineOwners.Length; i++)
-        {
-            int owner = _machineOwners[i];
-            if (!byOwner.TryGetValue(owner, out var list)) byOwner[owner] = list = [];
-            list.Add(i);
-
-            if (_machineUseAccess[i] != Data.Gameplay.AccessTier.Private)
-                (nonPrivate ??= []).Add(i);
-        }
-
-        _machinesByOwner = byOwner;
-        _nonPrivateMachines = nonPrivate;
+        (_machineOwners, _machineUseAccess, _machinesByOwner, _nonPrivateMachines) =
+            _world.FactionParts.MachineOwners(_world, PublicMachines, production);
     }
 
     /// <summary>

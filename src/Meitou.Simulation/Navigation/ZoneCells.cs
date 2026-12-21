@@ -29,7 +29,7 @@ internal sealed class ZoneCells
     static float[]? s_visitBuffer;
 
     /// <summary>
-    /// A cell's run in <see cref="_cellTris"/>: its first entry and its triangles.
+    /// A cell's run in <see cref="_cellTris"/>: its first entry, triangle count, and vertical extent.
     /// </summary>
     struct CellRange
     {
@@ -41,6 +41,14 @@ internal sealed class ZoneCells
         /// The run's triangles (while filing: those filed so far).
         /// </summary>
         public int Count;
+        /// <summary>
+        /// Minimum world Y of all triangles filed in this cell.
+        /// </summary>
+        public float MinY;
+        /// <summary>
+        /// Maximum world Y of all triangles filed in this cell.
+        /// </summary>
+        public float MaxY;
     }
 
     /// <summary>
@@ -121,7 +129,15 @@ internal sealed class ZoneCells
     /// <paramref name="cz0"/> to <paramref name="cz1"/>), a cell at a time, column by column and each column's rows in order; the cells outside the
     /// filed bounds, which have none, are skipped unasked.
     /// </summary>
-    public void Visit<TVisitor>(int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor
+    public void Visit<TVisitor>(int cx0, int cx1, int cz0, int cz1, ref TVisitor visitor) where TVisitor : struct, ITriangleColumnsVisitor =>
+        Visit(cx0, cx1, cz0, cz1, float.NegativeInfinity, float.PositiveInfinity, ref visitor);
+
+    /// <summary>
+    /// Hands the visitor the triangles of the cells in the box whose vertical bounds overlap [<paramref name="minY"/>, <paramref name="maxY"/>],
+    /// skipping cells completely above or below the query without gathering their triangle columns.
+    /// </summary>
+    public void Visit<TVisitor>(int cx0, int cx1, int cz0, int cz1, float minY, float maxY, ref TVisitor visitor)
+        where TVisitor : struct, ITriangleColumnsVisitor
     {
         int x1 = Math.Min(cx1, _maxX);
         int z0 = Math.Max(cz0, _minZ);
@@ -130,7 +146,7 @@ internal sealed class ZoneCells
         {
             for (int z = z0; z <= z1; z++)
             {
-                if (!TryGetRange(x, z, out var range)) continue;
+                if (!TryGetRange(x, z, out var range) || range.MaxY < minY || range.MinY > maxY) continue;
 
                 var buf = GatherColumns(range);
                 var run = new TriangleColumns(buf, range.Count, 0, range.Count);
@@ -287,7 +303,18 @@ internal sealed class ZoneCells
             {
                 for (int z = Cell(lo.Z); z <= Cell(hi.Z); z++)
                 {
-                    ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(cells, (x, z), out _);
+                    ref var range = ref CollectionsMarshal.GetValueRefOrAddDefault(cells, (x, z), out bool exists);
+                    if (!exists)
+                    {
+                        range.MinY = lo.Y;
+                        range.MaxY = hi.Y;
+                    }
+                    else if (cellTris is null)
+                    {
+                        if (lo.Y < range.MinY) range.MinY = lo.Y;
+                        if (hi.Y > range.MaxY) range.MaxY = hi.Y;
+                    }
+
                     int at = range.Start + range.Count++;
                     if (cellTris is not null) cellTris[at] = t;
 

@@ -45,6 +45,12 @@ public sealed partial class World
     readonly Dictionary<int, Vector3> _looks = [];
 
     /// <summary>
+    /// Per-thread scratch list for <see cref="WatchersOf"/> so sneaking characters with no active watchers allocate nothing.
+    /// </summary>
+    [ThreadStatic]
+    static List<WatcherView>? s_watcherScratch;
+
+    /// <summary>
     /// Points the control channel's <c>look</c> command has characters look at, over their tasks' (a debug aid for head turning captures; not hashed
     /// or saved).
     /// </summary>
@@ -949,7 +955,7 @@ public sealed partial class World
     /// </summary>
     void FillPublicOnly(CharacterSnapshot s, int i, in PublishFacts f)
     {
-        var v = Viewed(i, f);
+        var v = Viewed(i, f, computeFought: false);
         FillPublic(s, i, in v, in f);
     }
 
@@ -959,17 +965,17 @@ public sealed partial class World
     /// </summary>
     void Fill(CharacterSnapshot s, int i, in PublishFacts f, in ViewerFacts vf)
     {
-        var v = Viewed(i, f);
+        var v = Viewed(i, f, computeFought: true);
         FillPublic(s, i, in v, in f);
         FillFaction(s, i, in v, in f, vf.Viewer.Seat.Faction);
         FillSeat(s, i, in v, in f, in vf);
     }
 
     /// <summary>
-    /// What a publish finds of the character in <paramref name="i"/> whatever the viewer: sneaking (and its watchers), the human faction whose
-    /// character it fights.
+    /// What a publish finds of the character in <paramref name="i"/> whatever the viewer: sneaking (and its watchers), and optionally the human
+    /// faction whose character it fights.
     /// </summary>
-    PublishedCharacter Viewed(int i, in PublishFacts f)
+    PublishedCharacter Viewed(int i, in PublishFacts f, bool computeFought = true)
     {
         var table = Characters;
         var state = table.Previous;
@@ -979,7 +985,7 @@ public sealed partial class World
         bool sneaking = cold is { IsPlayer: true } && (cold.Orders & CharacterOrders.Sneak) != 0 && cold.Medical is not { Incapacitated: true };
         var watchers = sneaking ? WatchersOf(cold!) : [];
 
-        return new PublishedCharacter(id, cold, sneaking, watchers, FoughtFaction(i, in f));
+        return new PublishedCharacter(id, cold, sneaking, watchers, computeFought ? FoughtFaction(i, in f) : null);
     }
 
     /// <summary>
@@ -2107,7 +2113,8 @@ public sealed partial class World
         if (cold.Watchers is not { Count: > 0 } list) return [];
 
         long lapse = Tick - (long)MathF.Ceiling(AggroSystem.WatcherSeconds / TickSeconds);
-        var views = new List<WatcherView>(list.Count);
+        var views = s_watcherScratch ??= [];
+        views.Clear();
 
         foreach (var w in list)
         {
@@ -2115,7 +2122,7 @@ public sealed partial class World
                 views.Add(new WatcherView(Characters.Previous[slot].Position, w.Level));
         }
 
-        return [.. views];
+        return views.Count == 0 ? [] : views.ToArray();
     }
 
     /// <summary>

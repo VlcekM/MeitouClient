@@ -782,21 +782,6 @@ public sealed partial class LockSystem
     public const float PassableOpen = 0.6f;
 
     /// <summary>
-    /// The state of one scan of the characters at a door's leaf.
-    /// </summary>
-    struct LeafScan
-    {
-        /// <summary>
-        /// The world scanned.
-        /// </summary>
-        public World World;
-        /// <summary>
-        /// Where the leaf is.
-        /// </summary>
-        public DoorSpot Spot;
-    }
-
-    /// <summary>
     /// A door less than <see cref="PassableOpen"/> open is solid: a character that moved this tick from one side of its leaf into or through it,
     /// within its width, is put back on its own side at its footprint radius, so a walker waits while the door it opened slides open (a gate takes
     /// seconds) instead of passing through the closed leaf. Engine stand-in for the original's door faces, which no path crosses before 0.6. Serial
@@ -805,63 +790,75 @@ public sealed partial class LockSystem
     void HoldAtLeaves(World world)
     {
         var fixtures = world.Fixtures;
-        var doorsByCell = fixtures.DoorsByCell(world.Grid.CellSize);
+        var grid = world.Grid;
+        var doorsByCell = fixtures.DoorsByCell(grid.CellSize);
         if (doorsByCell.Count == 0) return;
 
         var table = world.Characters;
+        int limit = Math.Min(table.HighWater, table.Previous.Length);
+        if (limit == 0) return;
+
+        const int block = 256;
+        int jobs = (limit + block - 1) / block;
+        world.ParallelFor(jobs, 4, job =>
+        {
+            int from = job * block;
+            int to = Math.Min(from + block, limit);
+            HoldAtLeavesBlock(table, fixtures, grid, doorsByCell, from, to);
+        });
+    }
+
+    /// <summary>
+    /// Applies <see cref="HoldAtLeaves"/> directly per character slot in [<paramref name="from"/>, <paramref name="to"/>), iterating each character's
+    /// 64-unit door cell list in ascending registration order and matching <see cref="SpatialGrid.Range"/> membership without grid queries.
+    /// </summary>
+    static void HoldAtLeavesBlock(CharacterTable table, FixtureRegistry fixtures, SpatialGrid grid,
+        Dictionary<long, List<(Fixture Door, int Order)>> doorsByCell, int from, int to)
+    {
         var prev = table.Previous;
         var next = table.Next;
-        long stamp = ++_doorScanStamp;
-        _doorCandidates.Clear();
-
-        for (int slot = 0; slot < table.HighWater; slot++)
+        for (int slot = from; slot < to; slot++)
         {
-            if (!next[slot].Alive || table.Cold(slot) is not { CarriedBy.IsNone: true }) continue;
+            if (!prev[slot].Alive || !next[slot].Alive || table.Has(ColdColumn.Carried, slot)) continue;
 
-            var pos = (uint)slot < (uint)prev.Length ? prev[slot].Position : next[slot].Position;
-            if (!doorsByCell.TryGetValue(FixtureRegistry.DoorCellKey(pos.X, pos.Z), out var nearby)) continue;
+            var prevPos = prev[slot].Position;
+            if (!doorsByCell.TryGetValue(FixtureRegistry.DoorCellKey(prevPos.X, prevPos.Z), out var nearby)) continue;
 
+            CharacterCold? c = null;
+            (int X, int Z) slotCell = default;
+            bool cellKnown = false;
+            ref var n = ref next[slot];
+            var was = new Vector2(prevPos.X, prevPos.Z);
             for (int k = 0; k < nearby.Count; k++)
             {
-                var (door, order) = nearby[k];
-                if (door.DoorBroken || door.OpenAmount >= PassableOpen || door.LeafCandidateStamp == stamp) continue;
+                var f = nearby[k].Door;
+                if (f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot) continue;
+                if (MathF.Abs(n.Position.Y - spot.Foot) > DoorHeight) continue;
 
-                door.LeafCandidateStamp = stamp;
-                _doorCandidates.Add((door, order));
-            }
-        }
+                if (!cellKnown)
+                {
+                    slotCell = grid.Cell(prevPos);
+                    cellKnown = true;
+                }
 
-        if (_doorCandidates.Count == 0) return;
-        if (_doorCandidates.Count > 1) _doorCandidates.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+                if (!grid.Range(spot.Centre.X, spot.Centre.Z, spot.HalfWidth + DoorDepth).Holds(slotCell)) continue;
 
-        for (int i = 0; i < _doorCandidates.Count; i++)
-        {
-            var f = _doorCandidates[i].Door;
-            if (f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot)
-                continue;
+                c ??= table.Cold(slot);
+                if (c is null || !c.CarriedBy.IsNone) break;
 
-            var scan = new LeafScan { World = world, Spot = spot };
-            world.Grid.Query(spot.Centre.X, spot.Centre.Z, spot.HalfWidth + DoorDepth, ref scan, static (int slot, ref LeafScan s) =>
-            {
-                var table = s.World.Characters;
-                ref var n = ref table.Next[slot];
-                if (!n.Alive || table.Cold(slot) is not { } c || !c.CarriedBy.IsNone || MathF.Abs(n.Position.Y - s.Spot.Foot) > DoorHeight)
-                    return;
-
-                var c2 = new Vector2(s.Spot.Centre.X, s.Spot.Centre.Z);
-                var normal = new Vector2(s.Spot.Normal.X, s.Spot.Normal.Z);
-                var was = new Vector2(table.Previous[slot].Position.X, table.Previous[slot].Position.Z);
+                var c2 = new Vector2(spot.Centre.X, spot.Centre.Z);
+                var normal = new Vector2(spot.Normal.X, spot.Normal.Z);
                 var now = new Vector2(n.Position.X, n.Position.Z);
                 float before = Vector2.Dot(was - c2, normal), after = Vector2.Dot(now - c2, normal);
                 float r = c.FootprintRadius > 0 ? c.FootprintRadius : 4;
 
                 // Only one coming from a side; one already in the leaf (a door closed on it) is let out.
-                if (MathF.Abs(before) < r * 0.5f || (after > 0) == (before > 0) && MathF.Abs(after) >= r) return;
+                if (MathF.Abs(before) < r * 0.5f || (after > 0) == (before > 0) && MathF.Abs(after) >= r) continue;
                 var lateral = now - c2 - normal * after;
-                if (lateral.Length() > s.Spot.HalfWidth) return;
+                if (lateral.Length() > spot.HalfWidth) continue;
                 var back = normal * ((before > 0 ? r : -r) - after);
                 n.Position += new Vector3(back.X, 0, back.Y);
-            });
+            }
         }
     }
 
