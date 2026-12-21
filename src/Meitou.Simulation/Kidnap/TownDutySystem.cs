@@ -1265,40 +1265,54 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         (string, Vector2)? best = null;
         float bestD = float.MaxValue;
         var bestRank = StoragePriority.Forbidden;
+
         // A player-faction character's 243 also takes the player's storages in a placed town, standing in a house the player owns there (#762).
         if (town.PlayerTown > 0 || town.IsNone || owner >= 0)
         {
             foreach (var m in world.Machines.All)
             {
-                if (m.Storage is not { } s || !s.Items.Any(i => Edible(i, animal, race))
-                        || world.Buildings.Find(m.Site) is not { Complete: true } site
-                                || !InScope(world, town, at, SiteTown(world, site), site.Position))
-                    continue;
+                if (m.Storage is not { } inventory || !HasFood(inventory, animal, race)) continue;
+                if (world.Buildings.Find(m.Site) is not { Complete: true } site) continue;
+                if (owner >= 0 && site.Owner != owner || animal && site.Parent is not null) continue;
+                if (!InScope(world, town, at, site.Position, site.Town)) continue;
 
-                if (owner >= 0 && site.Owner != owner || animal && site.Parent is not null || asker?.IsUnreachable(m.Site, world.Tick) == true)
-                    continue;
-
-                float d = Vector2.DistanceSquared(here, Flat(site.Position));
-                if (Outranks(FoodRank(world, asker, m.Site, d, bestD, bestRank), d, bestD, bestRank) is { } rank)
-                    (best, bestD, bestRank) = ((m.Site, Flat(site.Position)), d, rank);
+                Consider(m.Site, site.Position);
             }
         }
 
-        foreach (var f in world.Fixtures.All)
+        var circle = town.IsNone ? null : AiSystem.TownCircle(data, world, town);
+        foreach (var f in world.Fixtures.Containers)
         {
-            if (looter >= 0 && f.Owner == looter || owner >= 0 && f.Owner != owner || asker?.IsUnreachable(f.Id, world.Tick) == true)
-                continue;
+            if (looter >= 0 && f.Owner == looter || owner >= 0 && f.Owner != owner) continue;
+            if (circle is { } area && Vector2.DistanceSquared(area.Centre, Flat(f.Position)) > area.Radius * area.Radius) continue;
+            if (f.Lock is { EffectivelyLocked: true } || !HasFood(f.Contents!, animal, race)) continue;
+            if (!InScope(world, town, at, f.Position)) continue;
 
-            if (f.Contents is not { } c || f.Lock is { EffectivelyLocked: true } || !c.Items.Any(i => Edible(i, animal, race))
-                    || !InScope(world, town, at, AiSystem.TownAt(data, world, f.Position), f.Position))
-                continue;
-
-            float d = Vector2.DistanceSquared(here, Flat(f.Position));
-            if (Outranks(FoodRank(world, asker, f.Id, d, bestD, bestRank), d, bestD, bestRank) is { } rank)
-                (best, bestD, bestRank) = ((f.Id, Flat(f.Position)), d, rank);
+            Consider(f.Id, f.Position);
         }
 
         return best;
+
+        void Consider(string id, Vector3 position)
+        {
+            if (asker?.IsUnreachable(id, world.Tick) == true) return;
+
+            var spot = Flat(position);
+            float d = Vector2.DistanceSquared(here, spot);
+            if (Outranks(FoodRank(world, asker, id, d, bestD, bestRank), d, bestD, bestRank) is { } rank)
+                (best, bestD, bestRank) = ((id, spot), d, rank);
+        }
+    }
+
+    /// <summary>
+    /// Checks the live stacks without allocating a predicate for each inventory.
+    /// </summary>
+    static bool HasFood(Inventory inventory, bool animal, RaceData? race)
+    {
+        foreach (var item in inventory.Items)
+            if (Edible(item, animal, race)) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -1322,20 +1336,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// Whether a store belongs to the food finder's search (<c>FUN_1408cb650</c> over <c>FUN_1409fc540</c>, <b>Verified</b>): in the given town, or,
-    /// with no town, within the 3 x 3 zone cells round the looter (<paramref name="storeTown"/> is the store's town for a placed one and the player
-    /// town's number for a player's site; a machine is in the town when it is that player town).
+    /// with no town, within the 3 x 3 zone cells round the looter. A machine's explicit player town takes precedence over its position.
     /// </summary>
-    static bool InScope(World world, CampaignTown town, Vector3 at, CampaignTown storeTown, Vector3 storePosition)
+    bool InScope(World world, CampaignTown town, Vector3 at, Vector3 position, int playerTown = 0)
     {
-        if (!town.IsNone) return storeTown == town;
-        return Data.World.WorldLayout.WithinOneZone(at.X, at.Z, storePosition.X, storePosition.Z);
-    }
+        if (town.IsNone) return Data.World.WorldLayout.WithinOneZone(at.X, at.Z, position.X, position.Z);
 
-    /// <summary>
-    /// The town of a player site: its player town, else (furniture in a bought house) the placed town it stands in.
-    /// </summary>
-    CampaignTown SiteTown(World world, Construction.BuildSite site) =>
-        site.Town > 0 ? CampaignTown.OfPlayer(site.Town) : AiSystem.TownAt(data, world, site.Position);
+        return playerTown > 0 ? CampaignTown.OfPlayer(playerTown) == town : AiSystem.TownAt(data, world, position) == town;
+    }
 
     /// <summary>
     /// Food the finder looks for (<c>FUN_14042ee50</c>): <c>item function</c> 3, and raw food (15) for an animal or when the race's special food
@@ -1484,9 +1492,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var bestRank = StoragePriority.Forbidden;
         if (search.PlayerTown > 0)
         {
-            foreach (var m in world.Machines.All)
+            foreach (var m in world.Machines.Stores)
             {
-                if (!m.Data.IsStorage || m.Storage is null || world.Buildings.Find(m.Site) is not { Complete: true } site
+                if (world.Buildings.Find(m.Site) is not { Complete: true } site
                         || site.Town != search.PlayerTown || !Usable(site.Owner))
                     continue;
 
@@ -1499,9 +1507,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             }
         }
 
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in world.Fixtures.Containers)
         {
-            if (f.Contents is null || !Usable(f.Owner)) continue;
+            if (!Usable(f.Owner)) continue;
             float d = Vector3.DistanceSquared(at, f.Position);
             if (d > Production.ProductionSystem.JobRangeSq || d >= bestD && !world.StorageMayOutrank(bestRank)) continue;
             if (AiSystem.TownAt(data, world, f.Position) != search || !carried.Any(i => loot ? TakesLoot(f, i) : Takes(f, i))) continue;

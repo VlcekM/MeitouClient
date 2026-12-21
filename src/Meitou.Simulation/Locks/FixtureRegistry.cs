@@ -251,9 +251,14 @@ public sealed partial class FixtureRegistry
     IReadOnlyList<ContainerSpot>? _containerSpots;
 
     /// <summary>
-    /// Every container with an inventory, gathered when <see cref="_containerSpots"/> is built from nothing.
+    /// Every container with an inventory in registration order, rebuilt when fixtures change.
     /// </summary>
-    List<Fixture> _containerList = [];
+    List<Fixture>? _containerList;
+
+    /// <summary>
+    /// Containers shared by storage searches and the published spots. Their inventories stay live.
+    /// </summary>
+    internal IReadOnlyList<Fixture> Containers => _containerList ??= [.. _all.Where(f => f.Contents is not null)];
 
     /// <summary>
     /// The key of the containers' lock state <see cref="_containerSpots"/> was built for.
@@ -337,13 +342,13 @@ public sealed partial class FixtureRegistry
     {
         get
         {
-            if (_containerSpots is null) _containerList = [.. _all.Where(f => f.Contents is not null)];
+            var containers = Containers;
 
-            ulong key = ContainerLockKey(_containerList);
+            ulong key = ContainerLockKey(containers);
             if (_containerSpots is not null && key == _containerSpotsKey) return _containerSpots;
 
             _containerSpotsKey = key;
-            return _containerSpots = [.. _containerList.Select(f
+            return _containerSpots = [.. containers.Select(f
                     => new ContainerSpot(f.Id, f.RecordId, f.Position, f.Owner, f.Lock is { EffectivelyLocked: true }, f.Lock?.Level ?? 0, f.Yaw)
                     {
                         Town = FixtureTown.Of(f),
@@ -355,7 +360,7 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// A key over what a container spot publishes that can change in place: each container's effective lock, lock level, owner and coming refill.
     /// </summary>
-    static ulong ContainerLockKey(List<Fixture> containers)
+    static ulong ContainerLockKey(IReadOnlyList<Fixture> containers)
     {
         ulong key = 0x426f78 ^ (ulong)containers.Count;
         for (int i = 0; i < containers.Count; i++)
@@ -1442,6 +1447,7 @@ public sealed partial class FixtureRegistry
     {
         IdsRevision++;
         DropOwnedLists();
+        _containerList = null;
         _containerSpots = null;
         _doorPicks = null;
         _doorsByBuilding = null;

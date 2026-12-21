@@ -532,15 +532,13 @@ public sealed class PopulationData
     }
 
     /// <summary>
-    /// The keys of town <paramref name="site"/>'s buildings any human faction owns (<see cref="Locks.FixtureRegistry.PlayerOwnedIn"/> of each).
+    /// The buildings kept out of resident housing by any human faction, or the game data's player before a game starts.
     /// </summary>
     public HashSet<string> PlayerOwnedIn(World world, int site)
     {
-        var factions = PlayerFactionsOf(world);
-        var owned = world.Fixtures.PlayerOwnedIn(this, site, factions[0]);
+        if (!world.Player.Exists) return world.Fixtures.PlayerOwnedIn(this, site, PlayerFaction);
 
-        for (int i = 1; i < factions.Length; i++) owned.UnionWith(world.Fixtures.PlayerOwnedIn(this, site, factions[i]));
-        return owned;
+        return world.Fixtures.HumanHomes(world, this, site);
     }
 
     /// <summary>

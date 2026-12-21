@@ -365,6 +365,26 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Collects all human-owned buildings in one pass. Guest towns need the grant rule for each faction admitted there.
+    /// </summary>
+    internal HashSet<string> HumanHomes(World world, PopulationData data, int site)
+    {
+        var guests = data.Guests.ExcludedAt(site) is null ? null : data.PlayerFactionsOf(world);
+        var owned = new HashSet<string>();
+
+        foreach (var building in data.Sites[site].Buildings)
+        {
+            bool taken = guests is null
+                ? HumanOwned(data, site, building, world)
+                : PlayerOwns(data, site, building, guests);
+
+            if (taken) owned.Add(building.Key);
+        }
+
+        return owned;
+    }
+
+    /// <summary>
     /// Whether building <paramref name="b"/> of town <paramref name="site"/> is in <see cref="PlayerOwnedIn(PopulationData, int, int)"/> of any of
     /// <paramref name="players"/>: the same test for one building, for a caller that needs the answer for a few.
     /// </summary>
@@ -403,8 +423,13 @@ public sealed partial class FixtureRegistry
     /// </summary>
     bool Granted(PopulationData data, int site, TownBuilding b, int player) =>
         _properties.TryGetValue(b.Key, out var p) ? p.Taken
-        : !_sites.Contains(site) && Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id
-            && data.FactionIndex(id) == player;
+        : !_sites.Contains(site) && SavedHousingOwner(data, b) == player;
+
+    /// <summary>
+    /// Housing reads the saved faction even when it matches the level owner, which <see cref="SavedOwner"/> filters out.
+    /// </summary>
+    int? SavedHousingOwner(PopulationData data, TownBuilding b) =>
+        Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault(OwnerKey) is { Length: > 0 } id ? data.FactionIndex(id) : null;
 
     /// <summary>
     /// Whether a town building is the player's: bought or owned, else (its town not registered) saved as theirs.
@@ -412,5 +437,16 @@ public sealed partial class FixtureRegistry
     bool IsPlayers(PopulationData data, int site, TownBuilding b, int player) =>
         _properties.TryGetValue(b.Key, out var p) ? p.Purchased || p.Owner == player
         : _sites.Contains(site) ? FixtureOwnedBy(b.Key, player)
-        : Saved?.GetValueOrDefault(b.Key)?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id && data.FactionIndex(id) == player;
+        : SavedHousingOwner(data, b) == player;
+
+    /// <summary>
+    /// The same ownership test for all human factions together, looking up each owner once in the roster.
+    /// </summary>
+    bool HumanOwned(PopulationData data, int site, TownBuilding b, World world)
+    {
+        if (_properties.TryGetValue(b.Key, out var p)) return p.Purchased || world.Players.Of(p.Owner) is not null;
+        if (_sites.Contains(site)) return OwnedByHuman(world, b.Key);
+
+        return SavedHousingOwner(data, b) is { } owner && world.Players.Of(owner) is not null;
+    }
 }
