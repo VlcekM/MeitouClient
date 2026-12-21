@@ -249,8 +249,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
-        _worker = new Thread(() => { foreach (var job in _work.GetConsumingEnumerable()) job(); }) { IsBackground = true,
-            Name = "Meitou.Sim population" };
+        _worker = new Thread(() =>
+        {
+            Platform.LinuxAffinity.PinCurrentToBackground();
+            foreach (var job in _work.GetConsumingEnumerable()) job();
+        }) { IsBackground = true, Name = "Meitou.Sim population" };
         _worker.Start();
     }
 

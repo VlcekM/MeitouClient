@@ -364,6 +364,20 @@ sealed class GameOptions
     /// </summary>
     public bool? AnimationProxy;
     /// <summary>
+    /// <c>--sim-threads</c>: with <c>--server</c>, fixed simulation worker thread count (<see cref="Simulation.ServerScaling.Threads"/>); null: auto.
+    /// </summary>
+    public int? SimThreads;
+    /// <summary>
+    /// <c>--pin-cores</c>: with <c>--server</c>, whether Linux hybrid CPU core pinning is enabled (<see cref="Simulation.ServerScaling.PinCores"/>);
+    /// null: the default (on for dedicated servers).
+    /// </summary>
+    public bool? PinCores;
+    /// <summary>
+    /// <c>--huge-pages</c>: with <c>--server</c>, whether Linux background paced <c>MADV_COLLAPSE</c> huge-page promotion runs
+    /// (<see cref="Simulation.ServerScaling.HugePages"/>); null: the default (on for dedicated servers).
+    /// </summary>
+    public bool? HugePages;
+    /// <summary>
     /// <c>--listen</c>: with <c>--server</c>, the port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
     /// </summary>
     public int? Listen;
@@ -834,6 +848,9 @@ sealed class GameOptions
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
+          --sim-threads <n>          with --server: fixed simulation thread count (default: P-core count when pinned, else cores - 2, max 16)
+          --pin-cores <on|off>       with --server: pin tick and simulation workers to P-cores and background threads to E-cores on Linux hybrid CPUs (default on)
+          --huge-pages <on|off>      with --server: paced background MADV_COLLAPSE huge-page promotion on Linux (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -1587,6 +1604,9 @@ sealed class GameOptions
             AdaptiveSendRate = !StopWithHost && (AdaptiveSendRate ?? defaults.AdaptiveSendRate),
             RootProxy = RagdollProxy ?? defaults.RootProxy,
             AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
+            Threads = SimThreads ?? defaults.Threads,
+            PinCores = !StopWithHost && (PinCores ?? defaults.PinCores),
+            HugePages = !StopWithHost && (HugePages ?? defaults.HugePages),
         };
     }
 
@@ -1727,6 +1747,15 @@ sealed class GameOptions
                 break;
             case "--animation-proxy":
                 g.AnimationProxy = ParseOnOff(Next(), "--animation-proxy");
+                break;
+            case "--sim-threads":
+                g.SimThreads = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--pin-cores":
+                g.PinCores = ParseOnOff(Next(), "--pin-cores");
+                break;
+            case "--huge-pages":
+                g.HugePages = ParseOnOff(Next(), "--huge-pages");
                 break;
             default:
                 return false;

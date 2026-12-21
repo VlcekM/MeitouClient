@@ -104,6 +104,11 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerWorkload? _workload;
 
     /// <summary>
+    /// Background paced Linux huge-page promoter (null when disabled or on non-Linux hosts).
+    /// </summary>
+    Platform.LinuxHugePages? _hugePages;
+
+    /// <summary>
     /// The run ends after this frame (the exit button, Esc, the script's end).
     /// </summary>
     bool _quit;
@@ -113,6 +118,14 @@ sealed class HeadlessGameLoop(GameHost host)
     /// </summary>
     internal int Run()
     {
+        bool dedicated = host.GameOptions.Server && !host.GameOptions.StopWithHost;
+        var serverOptions = host.GameOptions.ServerSettings();
+        if (dedicated && serverOptions is { PinCores: true })
+        {
+            Platform.LinuxAffinity.Configure(enabled: true);
+            Platform.LinuxAffinity.PinCurrentToTick();
+        }
+
         if (LoadWorld() is { } exit) return exit;
 
         ConnectInterface();
@@ -123,6 +136,7 @@ sealed class HeadlessGameLoop(GameHost host)
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         if (host.Nav is not null) host.Nav.Covered = false;
         WorldFrame.FinishLoadingGc(sustainedLowLatency: !host.GameOptions.Server);
+        if (dedicated && serverOptions is { HugePages: true }) _hugePages = Platform.LinuxHugePages.Start();
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
 
@@ -283,6 +297,8 @@ sealed class HeadlessGameLoop(GameHost host)
         }
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
+        _hugePages?.Dispose();
+        _hugePages = null;
         host.Player.DisposeUi();
         _site?.Dispose();
         _rcon?.Dispose();

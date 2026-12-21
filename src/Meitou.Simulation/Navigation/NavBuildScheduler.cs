@@ -49,6 +49,7 @@ sealed class NavBuildScheduler : TaskScheduler
     /// </summary>
     void Work()
     {
+        Platform.LinuxAffinity.PinCurrentToBackground();
         foreach (var task in _queue.GetConsumingEnumerable()) TryExecuteTask(task);
     }
 

@@ -438,15 +438,29 @@ public sealed record ServerScaling
     public const int ReservedCores = 2;
 
     /// <summary>
-    /// The simulation threads, or null (the default) to take all cores but <see cref="ReservedCores"/>, at most <see cref="MaxAutoThreads"/>.
+    /// The simulation threads, or null (the default) to take the hybrid P-core count when core pinning is active, else all cores but
+    /// <see cref="ReservedCores"/>, at most <see cref="MaxAutoThreads"/>.
     /// </summary>
     public int? Threads { get; init; }
 
     /// <summary>
-    /// The simulation threads of a server on <paramref name="cores"/> cores (<see cref="Threads"/>, else all but <see cref="ReservedCores"/>),
-    /// at least 1.
+    /// Pins the tick thread to a dedicated P-core, simulation workers to the remaining P-cores and background threads to E-cores on Linux hybrid
+    /// CPUs (default true on dedicated servers).
     /// </summary>
-    public int ThreadsFor(int cores) => Math.Max(1, Threads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));
+    public bool PinCores { get; init; } = true;
+
+    /// <summary>
+    /// Runs a paced background <c>MADV_COLLAPSE</c> promoter on Linux to move the managed heap onto 2 MiB transparent huge pages (default true on
+    /// dedicated servers).
+    /// </summary>
+    public bool HugePages { get; init; } = true;
+
+    /// <summary>
+    /// The simulation threads of a server on <paramref name="cores"/> cores (<see cref="Threads"/>, else <see cref="Platform.LinuxAffinity.RecommendedSimThreads"/>
+    /// when pinning is active, else all but <see cref="ReservedCores"/>), at least 1.
+    /// </summary>
+    public int ThreadsFor(int cores) =>
+        Math.Max(1, Threads ?? Platform.LinuxAffinity.RecommendedSimThreads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));
 
     #endregion
 

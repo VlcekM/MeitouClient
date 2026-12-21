@@ -327,6 +327,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     void Finish(ReplicationCapture capture, (ReplicationSend?, long?, WorldSnapshot?) before, HubClient[] active, WorldEventSend? events,
         (WorldEventCollector, long)? sealedEvents)
     {
+        Platform.LinuxAffinity.PinCurrentToBackground();
         var send = EncodeIntact(capture, before.Item1);
         _finished = send is null ? new Finished(null, before.Item2, before.Item3, sealedEvents) : new Finished(send, null, null);
         if (send is null) return;
@@ -370,9 +371,13 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     }
 
     /// <summary>
-    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the thread pool.
+    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the thread pool (pinned to background E-cores when configured).
     /// </summary>
-    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, body);
+    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, i =>
+    {
+        Platform.LinuxAffinity.PinCurrentToBackground();
+        body(i);
+    });
 
     /// <summary>
     /// Logs a failure of the send for the first time and every hundredth.

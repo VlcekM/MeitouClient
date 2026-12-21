@@ -71,20 +71,20 @@ public sealed class WorkerPool : IDisposable
 
     /// <summary>
     /// How long an idle helper spins for the next job before it parks: tick phases follow each other within microseconds, and waking a parked
-    /// thread costs far more.
+    /// thread costs far more; kept short so idle workers release cores and shared cache quickly.
     /// </summary>
-    static readonly long HelperSpinTicks = Stopwatch.Frequency / 20_000;
+    static readonly long HelperSpinTicks = Stopwatch.Frequency / 50_000;
 
     /// <summary>
-    /// How long an idle helper spins for the next job inside a burst (<see cref="BeginBurst"/>): the phases of a burst follow each other at once,
-    /// but one may leave a helper idle for longer than <see cref="HelperSpinTicks"/> while the others finish it.
+    /// How long an idle helper spins for the next job inside a burst (<see cref="BeginBurst"/>): long enough to span back-to-back microsecond
+    /// barriers without burning cores between longer serial gaps.
     /// </summary>
-    static readonly long BurstSpinTicks = Stopwatch.Frequency / 1_000;
+    static readonly long BurstSpinTicks = Stopwatch.Frequency / 10_000;
 
     /// <summary>
     /// How long the caller spins for the helpers' last numbers before it parks.
     /// </summary>
-    static readonly long CallerSpinTicks = Stopwatch.Frequency / 10_000;
+    static readonly long CallerSpinTicks = Stopwatch.Frequency / 20_000;
 
     /// <summary>
     /// The pause instructions between two looks while spinning. A spin only ever pauses: the runtime's own spin waits end in
@@ -130,8 +130,9 @@ public sealed class WorkerPool : IDisposable
 
         for (int i = 0; i < _threads.Length; i++)
         {
+            int workerIndex = i;
             var helper = _helpers[i] = new Helper();
-            _threads[i] = new Thread(() => Work(helper)) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = $"Meitou.Sim {i}" };
+            _threads[i] = new Thread(() => Work(helper, workerIndex)) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = $"Meitou.Sim {i}" };
             _threads[i].Start();
         }
     }
@@ -253,10 +254,11 @@ public sealed class WorkerPool : IDisposable
     }
 
     /// <summary>
-    /// A helper's loop: runs each new job it finds until the pool stops.
+    /// A helper's loop: pins to its worker core (when configured) and runs each new job it finds until the pool stops.
     /// </summary>
-    void Work(Helper helper)
+    void Work(Helper helper, int workerIndex)
     {
+        Platform.LinuxAffinity.PinCurrentToWorker(workerIndex);
         var last = IdleJob;
         while (NextJob(helper, last) is { } job)
         {
