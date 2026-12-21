@@ -11100,8 +11100,8 @@ msgstr "店主が死亡、檻の中、または連れ去られたままゲーム
 msgid "Daily restock"
 msgstr "毎日の再入荷"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "商人は前回の再入荷後の最初の取引からゲーム内24時間後に再入荷します。"
+msgid "Traders restock at midnight each game day."
+msgstr "商人はゲーム内の毎日午前0時に商品を補充します。"
 
 msgid "Attackers per boss"
 msgstr "ボス1体あたりの攻撃人数"

@@ -154,7 +154,7 @@ static class ServerRules
         Switch("--vendor-respawn", ServerRuleScope.Both, Loc.Mark("Vendor respawn"),
             Loc.Mark("A town shop whose vendor is dead, caged or carried off for a game day gets a new one.")),
         Switch("--daily-restock", ServerRuleScope.Both, Loc.Mark("Daily restock"),
-            Loc.Mark("A trader restocks 24 game hours after the first trade since its last restock.")),
+            Loc.Mark("Traders restock at midnight each game day.")),
         Number("--boss-attack-slots", ServerRuleScope.Both, 1, Simulation.Combat.CombatSystem.MaxAttackSlots, "1", Loc.Mark("Attackers per boss"),
             Loc.Mark("Maximum number of melee attackers who can attack a boss at once.")) with { Whole = true },
         Hours("--boss-respawn", ServerRuleScope.Both, ServerScaling.MaxBossRespawnHours, "0", Loc.Mark("Boss respawn"),

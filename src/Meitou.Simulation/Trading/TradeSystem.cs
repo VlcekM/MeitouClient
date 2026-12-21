@@ -598,13 +598,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Opens the trade: the customer stops where it stands (not at the trader's spot behind a counter); the trader is not held, as the original
-    /// holds none for a trade (the Trade effect <c>FUN_1409524f0</c> only queues the windows, docs/game/economy.md "Trading range"). A shop waiting
-    /// for its first trade starts its daily restock countdown (<see cref="DailyRestock.Start"/>).
+    /// holds none for a trade (the Trade effect <c>FUN_1409524f0</c> only queues the windows, docs/game/economy.md "Trading range").
     /// </summary>
     void Open(World world, TradeWindow w, int c)
     {
         TaskStart.Stand(world.Characters, c);
-        if (Resolve(world, w, out _, out _, out var shop)) DailyRestock.Start(world, shop!);
 
         BuildView(world, w);
         w.Open = true;
@@ -1005,7 +1003,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         shop.Fills = old.Fills;
         shop.NextRestockTick = old.NextRestockTick;
-        shop.RestockWaits = old.RestockWaits;
+        shop.RestockMidnight = old.RestockMidnight;
         return shop;
     }
 
@@ -1361,7 +1359,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         bool done = shop.Building is not null ? RefillBuilding(world, squad, shop, template) : RefillSquad(world, squad, shop, template);
         if (!done) return;
 
-        DailyRestock.Schedule(world, shop, template, PlayersSquad(world, squad), Shows(world, shop));
+        DailyRestock.Schedule(world, shop, template, PlayersSquad(world, squad));
     }
 
     /// <summary>

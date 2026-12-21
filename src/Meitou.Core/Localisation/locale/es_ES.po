@@ -11104,8 +11104,8 @@ msgstr "Una tienda de ciudad cuyo vendedor lleva un día de juego muerto, enjaul
 msgid "Daily restock"
 msgstr "Reposición diaria"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "Un comerciante repone existencias 24 horas de juego después del primer intercambio desde su última reposición."
+msgid "Traders restock at midnight each game day."
+msgstr "Los comerciantes reponen existencias a medianoche de cada día de juego."
 
 msgid "Attackers per boss"
 msgstr "Atacantes por jefe"

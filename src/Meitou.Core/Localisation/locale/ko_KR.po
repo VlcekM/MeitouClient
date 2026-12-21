@@ -11100,8 +11100,8 @@ msgstr "상인이 죽거나 갇히거나 끌려간 채 게임 시간으로 하�
 msgid "Daily restock"
 msgstr "매일 재입고"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "상인은 지난 재입고 이후 첫 거래로부터 게임 시간 24시간 뒤에 재입고합니다."
+msgid "Traders restock at midnight each game day."
+msgstr "상인은 게임 내 시간으로 매일 자정에 상품을 보충합니다."
 
 msgid "Attackers per boss"
 msgstr "우두머리당 공격 인원"

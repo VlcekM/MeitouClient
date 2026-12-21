@@ -11108,8 +11108,8 @@ msgstr "Городская лавка, чей торговец игровые с
 msgid "Daily restock"
 msgstr "Ежедневное пополнение"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "Торговец пополняет товар через 24 игровых часа после первой сделки с последнего пополнения."
+msgid "Traders restock at midnight each game day."
+msgstr "Торговцы пополняют запасы в полночь каждого игрового дня."
 
 msgid "Attackers per boss"
 msgstr "Атакующих на босса"

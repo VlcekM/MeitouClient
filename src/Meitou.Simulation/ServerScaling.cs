@@ -70,9 +70,8 @@ public sealed record ServerScaling
     public bool VendorRespawn { get; init; }
 
     /// <summary>
-    /// A trader's shop not of a human faction restocks <see cref="DailyRestockHours"/> after the first trade a player opens with it since its last
-    /// fill, and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock"); off: the template's
-    /// <c>vendors refresh time</c> from each fill, as in the game.
+    /// NPC traders restock at midnight and the trader window shows the time left (<c>--daily-restock</c>; docs/simulation.md "Daily restock").
+    /// With the rule off, shops use the template's <c>vendors refresh time</c> from each fill, as in the game.
     /// </summary>
     public bool DailyRestock { get; init; }
 
@@ -92,7 +91,7 @@ public sealed record ServerScaling
     public int TraderWindowSeconds { get; init; } = 300;
 
     /// <summary>
-    /// The game hours from a shop's first trade to its restock with <see cref="DailyRestock"/>.
+    /// The game hours between world midnights with <see cref="DailyRestock"/>.
     /// </summary>
     public const float DailyRestockHours = 24;
 

@@ -97,7 +97,7 @@ sealed class GameOptions
     public bool VendorRespawn { get; set; }
 
     /// <summary>
-    /// Traders restock a game day after the first trade with them since their last fill, and the trader window shows when (<c>--daily-restock</c>,
+    /// Traders restock at midnight, and the trader window shows when (<c>--daily-restock</c>,
     /// with <c>--server</c>; <see cref="Simulation.ServerScaling.DailyRestock"/>).
     /// </summary>
     public bool DailyRestock { get; set; }
@@ -764,7 +764,7 @@ sealed class GameOptions
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints and maps are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
-          --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
+          --daily-restock            with --server: traders restock at midnight each game day (docs/simulation.md)
           --per-player-vendor-cats   with --server: each player faction trades with its own share of a trader's purse (docs/simulation.md)
           --boss-attack-slots <n>   with --server: simultaneous melee attackers per NPC boss, 1-5 (default 1)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)

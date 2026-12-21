@@ -77,12 +77,16 @@ public sealed class Shop
     /// </summary>
     public bool UsesBags { get; init; }
     /// <summary>
-    /// The world tick at which the stock is next replaced (<c>Platoon+0x1f8</c>, saved as <c>inventory refresh time</c> in game hours).
+    /// The next restock tick. For daily restocks this projects the scheduled midnight at the tick rate when it was set.
     /// </summary>
     public long NextRestockTick { get; set; }
     /// <summary>
-    /// The shop was filled and its restock countdown waits for the first trade a player opens with it (the server's daily restock,
-    /// <see cref="World.DailyRestock"/>); <see cref="NextRestockTick"/> keeps the game's own time meanwhile. Saved as <c>meitou restock waits</c>.
+    /// The absolute game hour of the next daily restock, or null for a template timer.
+    /// </summary>
+    internal double? RestockMidnight { get; set; }
+
+    /// <summary>
+    /// Legacy mod API. The daily restock no longer waits for a trade.
     /// </summary>
     public bool RestockWaits { get; set; }
     /// <summary>
@@ -193,17 +197,19 @@ public sealed class Shop
     public bool Holds(string fixture) => Containers.Contains(fixture);
 
     /// <summary>
-    /// Adds the next restock tick, the fill count, a bag-backed mark or a virtual squad shop's stock, a restock wait, the player factions' purse
+    /// Adds the next restock tick, the fill count, a bag-backed mark or a virtual squad shop's stock, a midnight deadline, the player factions' purse
     /// shares and a vendor wait to the world hash (a building shop's goods are hashed with its containers and a bag-backed squad shop's with its
     /// members' inventories; the trader window is not state).
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
-        h.Add(NextRestockTick);
+        if (RestockMidnight is { } midnight) h.Add(midnight);
+        else h.Add(NextRestockTick);
+
         h.Add(Fills);
         if (UsesBags) h.Add(true);
         if (Building is null && !UsesBags) Stock.Hash(ref h);
-        if (RestockWaits) h.Add(true);
+
         foreach (var (faction, share) in _playerPurses)
         {
             h.Add(faction);

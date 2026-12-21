@@ -1553,7 +1553,7 @@ Whatever the rules, the characters of players who are not there leave the world 
   [Learn in place](game/loot-recovery.md#learn-in-place)).
 - `vendorRespawn` (`--vendor-respawn`) gives a town shop a new vendor a game day after its own went ([vendor respawn](simulation.md#vendor-respawn-meitou-only));
   server only: clients see the new character.
-- `dailyRestock` (`--daily-restock`) restocks a trader 24 game hours after the first trade with it since its last restock
+- `dailyRestock` (`--daily-restock`) restocks NPC traders at midnight each game day
   ([daily restock](simulation.md#daily-restock-meitou-only)); server only: clients get the time left in the trade view (protocol 30).
 - `perPlayerVendorCats` (`--per-player-vendor-cats`) gives each player faction its own share of a trader's purse; off, all share one, as in the game
   ([per-player vendor cats](simulation.md#per-player-vendor-cats-meitou-only)); server only: the trade view carries the seat's amount.

@@ -11104,8 +11104,8 @@ msgstr "Ein Laden in einer Stadt, dessen Händler einen Spieltag lang tot, einge
 msgid "Daily restock"
 msgstr "Tägliches Auffüllen"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "Ein Händler füllt 24 Spielstunden nach dem ersten Handel seit dem letzten Auffüllen wieder auf."
+msgid "Traders restock at midnight each game day."
+msgstr "Händler füllen ihre Vorräte jeden Spieltag um Mitternacht auf."
 
 msgid "Attackers per boss"
 msgstr "Angreifer pro Boss"

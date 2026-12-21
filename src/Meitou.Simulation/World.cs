@@ -721,8 +721,8 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool VendorRespawn => Settings.Server?.VendorRespawn == true;
     /// <summary>
-    /// The server's daily restock (<c>--daily-restock</c>, Meitou, off by default; docs/simulation.md "Daily restock"): a trader's shop restocks a
-    /// game day after the first trade opened with it since its last fill (<see cref="Trading.TradeSystem"/>); off, from each fill, as in the game.
+    /// The server's daily restock (<c>--daily-restock</c>, Meitou, off by default; docs/simulation.md "Daily restock"): NPC shops restock
+    /// at midnight (<see cref="Trading.TradeSystem"/>); off, from each fill, as in the game.
     /// </summary>
     public bool DailyRestock => Settings.Server?.DailyRestock == true;
 

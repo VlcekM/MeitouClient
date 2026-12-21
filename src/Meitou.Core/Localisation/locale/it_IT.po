@@ -11104,8 +11104,8 @@ msgstr "Un negozio di città il cui venditore è morto, in gabbia o portato via 
 msgid "Daily restock"
 msgstr "Rifornimento giornaliero"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "Un mercante si rifornisce 24 ore di gioco dopo il primo scambio dall'ultimo rifornimento."
+msgid "Traders restock at midnight each game day."
+msgstr "I mercanti si riforniscono a mezzanotte di ogni giorno di gioco."
 
 msgid "Attackers per boss"
 msgstr "Attaccanti per boss"

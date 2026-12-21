@@ -42,8 +42,7 @@ internal static class ShopSave
     /// </summary>
     public const string VendorGoneKey = "meitou vendor gone", MissingVendorKey = "meitou vendor", MissingVendorRecordKey = "meitou vendor record";
     /// <summary>
-    /// The PLATOON key of a shop whose restock countdown waits for its first trade (<see cref="Shop.RestockWaits"/>, the server's daily restock),
-    /// written only while it waits.
+    /// Legacy first-trade flag, removed when saving the next midnight.
     /// </summary>
     public const string RestockWaitsKey = "meitou restock waits";
     /// <summary>
@@ -62,13 +61,16 @@ internal static class ShopSave
     public static void Write(FcsRecord platoon, Shop? shop, World world, PopulationData data)
     {
         if (shop is null) return;
-        platoon.Floats[RefreshKey] = (float)(world.GameHours + (shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick);
+
+        double deadline = shop.RestockMidnight ?? world.GameHours + (shop.NextRestockTick - world.Tick) * BodySystem.HoursPerTick;
+        platoon.Floats[RefreshKey] = (float)deadline;
         platoon.Ints[FillsKey] = shop.Fills;
+
         // A building or bag-backed shop's goods are saved with its containers or bags, unless not handed over yet.
         bool own = shop.Building is null && !shop.UsesBags || shop.View.Pending;
         platoon.Strings[StockKey] = own ? ContainerSave.Write(shop.Stock) ?? "[]" : "[]";
         WriteBags(platoon, shop);
-        WriteRestockWait(platoon, shop);
+        platoon.Bools.Remove(RestockWaitsKey);
         WritePlayerPurses(platoon, shop, data);
         WriteVendorWait(platoon, shop);
     }
@@ -80,15 +82,6 @@ internal static class ShopSave
     {
         if (shop.UsesBags) platoon.Bools[BagsKey] = true;
         else platoon.Bools.Remove(BagsKey);
-    }
-
-    /// <summary>
-    /// Writes <see cref="RestockWaitsKey"/> while the shop's restock waits for its first trade, or removes it.
-    /// </summary>
-    static void WriteRestockWait(FcsRecord platoon, Shop shop)
-    {
-        if (shop.RestockWaits) platoon.Bools[RestockWaitsKey] = true;
-        else platoon.Bools.Remove(RestockWaitsKey);
     }
 
     /// <summary>
@@ -195,7 +188,6 @@ internal static class ShopSave
         ReadStock(world, squad, text, shop, data);
         shop.Fills = platoon.Ints.GetValueOrDefault(FillsKey);
         SetRestock(world, platoon, shop, template);
-        shop.RestockWaits = platoon.Bools.GetValueOrDefault(RestockWaitsKey);
         ReadPlayerPurses(platoon, shop, data);
         ReadVendorWait(platoon, shop);
         return shop;
@@ -230,11 +222,20 @@ internal static class ShopSave
 
     /// <summary>
     /// The next restock from the PLATOON's <c>inventory refresh time</c>, at most one refresh away (engine choice: older Meitou saves pushed it out
-    /// by the save's clock at each load), or a game day with the server's daily restock (<see cref="DailyRestock.MaxHours"/>).
+    /// by the save's clock at each load), or the world midnight for a daily NPC shop. Player shops load separately.
     /// </summary>
     static void SetRestock(World world, FcsRecord platoon, Shop shop, SquadTemplate template)
     {
-        double hours = Math.Clamp(platoon.Floats.GetValueOrDefault(RefreshKey) - world.GameHours, 0, DailyRestock.MaxHours(world, template));
+        if (world.DailyRestock)
+        {
+            double? saved = !platoon.Bools.GetValueOrDefault(RestockWaitsKey) && platoon.Floats.TryGetValue(RefreshKey, out float hour)
+                ? hour
+                : null;
+            DailyRestock.ScheduleMidnight(world, shop, saved);
+            return;
+        }
+
+        double hours = Math.Clamp(platoon.Floats.GetValueOrDefault(RefreshKey) - world.GameHours, 0, template.VendorsRefreshTime);
         shop.NextRestockTick = world.Tick + (long)Math.Ceiling(hours / BodySystem.HoursPerTick);
     }
 

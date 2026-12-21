@@ -11913,8 +11913,8 @@ msgstr "城镇商店的商贩死亡、被关押或被带走满一个游戏日后
 msgid "Daily restock"
 msgstr "每日补货"
 
-msgid "A trader restocks 24 game hours after the first trade since its last restock."
-msgstr "商人在上次补货后的首次交易起 24 个游戏小时后补货。"
+msgid "Traders restock at midnight each game day."
+msgstr "商人会在游戏中每天午夜补货。"
 
 msgid "Attackers per boss"
 msgstr "每个首领的攻击人数"
