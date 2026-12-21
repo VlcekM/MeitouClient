@@ -312,6 +312,11 @@ public sealed class SavedPopulation
     /// </summary>
     public Dictionary<(int C, int I), CharacterId> Spawned { get; } = [];
     /// <summary>
+    /// Cross-file carries by full character handle, including serials.
+    /// </summary>
+    public IReadOnlyDictionary<Hand, (Hand Partner, bool Carrier)>? ClanCarries { get; set; }
+
+    /// <summary>
     /// The clan-owned slaves the clans' sidecar names, by the slave's handle (container and slot): the owning clan's faction number and the owner
     /// character's handle (<see cref="ClanSave"/>; the original's files cannot name a clan).
     /// </summary>
@@ -796,6 +801,12 @@ internal static class SavedCharacters
         {
             cold.Save.CarryPartner = Hand.Read(carry, "carrying");
             cold.Save.CarryIsCarrier = carry.Bools.GetValueOrDefault("carrying");
+
+            if (cold.Save.CarryPartner.IsNull && context.ClanCarries?.TryGetValue(sc.Handle, out var savedCarry) == true)
+            {
+                cold.Save.CarryPartner = savedCarry.Partner;
+                cold.Save.CarryIsCarrier = savedCarry.Carrier;
+            }
         }
     }
 

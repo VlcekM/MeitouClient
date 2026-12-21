@@ -181,10 +181,30 @@ static class ClanSave
     {
         clans.SlaveOwners.AddRange(extras.SlaveOwners);
         clans.SlaveOwners.AddRange(KeptSlaveRows(game, extras));
+        KeepUnloadedCarries(game, clans, extras);
         clans.DialogueLocks.AddRange(extras.DialogueLocks);
         clans.DialogueLocks.AddRange(KeptDialogueLockRows(game, extras));
         clans.Memory.AddRange(MemoryRows(game, frozen, extras));
         clans.Contracts.AddRange(extras.Contracts);
+    }
+
+    /// <summary>
+    /// A partner whose platoon has yet to spawn keeps its end of a pending carry across another save.
+    /// </summary>
+    static void KeepUnloadedCarries(SaveGame game, SaveClans clans, ClanCaptureExtras extras)
+    {
+        if (game.Clans is not { Carries.Count: > 0 } loaded) return;
+
+        var present = game.Platoons
+            .SelectMany(p => p.Characters)
+            .Select(c => c.Handle)
+            .ToHashSet();
+
+        foreach (var (character, link) in loaded.Carries)
+        {
+            if (extras.WrittenCharacters.Contains((character.C, character.I))) continue;
+            if (present.Contains(character) && present.Contains(link.Partner)) clans.Carries.TryAdd(character, link);
+        }
     }
 
     /// <summary>
@@ -373,6 +393,8 @@ static class ClanSave
     internal static void ReadExtras(World world, SaveGame save, PopulationData data, SavedPopulation context)
     {
         if (save.Clans is not { } saved) return;
+
+        context.ClanCarries = saved.Carries;
 
         foreach (var slave in saved.SlaveOwners)
         {

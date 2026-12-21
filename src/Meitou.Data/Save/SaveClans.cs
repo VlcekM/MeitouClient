@@ -105,6 +105,11 @@ public sealed class SaveClans
     public List<SaveMapPin> Pins { get; } = [];
 
     /// <summary>
+    /// Each end of a carry across the boundary between the original and clan platoon files.
+    /// </summary>
+    public Dictionary<Hand, (Hand Partner, bool Carrier)> Carries { get; } = [];
+
+    /// <summary>
     /// Per-clan dialogue locks set on NPCs in <c>FreeClans</c> mode (character handle, clan id, DIALOGUE string id and locked flag).
     /// </summary>
     public List<SaveClanDialogueLock> DialogueLocks { get; } = [];

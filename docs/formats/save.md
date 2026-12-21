@@ -387,7 +387,9 @@ or has a faction whose owner is not the host's seat or that has leaders
 A capture writes a clan's platoons among the others and files them out last (`SaveGame.ShelveClanPlatoons`); a capture of a loaded save gets them
 back first (`SaveGame.AdoptClanPlatoons`), so the loaded records are updated, not remade. A handle in one side's records naming a character of the
 other side (carry partner, slave owner, order and job target, memory, stolen item's owner, uniques) is written as for a character that is not
-saved: the null handle, `carrying` cleared. A clan-owned slave is written with its state in the original's file as every slave (the `meitou slave owner`
+saved: the null handle, `carrying` cleared. **Engine** The sidecar's optional `carries` rows store each end separately
+(`character`, `partner` full handles and a `carrier` bool). Loading applies them to empty links before the usual mutual check (#3166).
+A clan-owned slave is written with its state in the original's file as every slave (the `meitou slave owner`
 key is left out for it, as for an owner outside the game data); its owner and owner character are the sidecar's `slaveOwners` row, found by the
 slave's handle and applied when the character is made. A contract's mission target or employer of the other side (an NPC squad a clan's
 character hired, an autonomous squad's contract) is a `contracts` row, laid over the record's null handle when the save's contract is read; a

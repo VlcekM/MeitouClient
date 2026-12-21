@@ -359,6 +359,8 @@ static class ClanStateJson
         if (clans.Roles.Count > 0) WriteRoles(w, clans.Roles);
         if (clans.HaulReaches.Count > 0) WriteHaulReaches(w, clans.HaulReaches);
         if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
+        if (clans.Carries.Count > 0) WriteCarries(w, clans);
+
         if (clans.DialogueLocks.Count > 0) WriteDialogueLocks(w, clans.DialogueLocks);
         if (clans.Contracts.Count > 0) WriteContracts(w, clans.Contracts);
         if (clans.Coalitions.Count > 0) WriteCoalitions(w, clans.Coalitions);
@@ -436,6 +438,24 @@ static class ClanStateJson
             WriteHand(w, "character", c.Character);
             w.WriteEndObject();
         }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Writes each end separately so a stale one-sided link stays one-sided.
+    /// </summary>
+    static void WriteCarries(Utf8JsonWriter w, SaveClans clans)
+    {
+        w.WriteStartArray("carries");
+        foreach (var (character, link) in clans.Carries)
+        {
+            w.WriteStartObject();
+            WriteHand(w, "character", character);
+            WriteHand(w, "partner", link.Partner);
+            w.WriteBoolean("carrier", link.Carrier);
+            w.WriteEndObject();
+        }
+
         w.WriteEndArray();
     }
 
@@ -686,6 +706,22 @@ static class ClanStateJson
     #region Reading
 
     /// <summary>
+    /// Reads each character's carry partner and role, skipping incomplete rows.
+    /// </summary>
+    static void ReadCarries(JsonElement root, SaveClans clans)
+    {
+        foreach (var item in SaveClans.Items(root, "carries"))
+        {
+            if (ReadHand(item, "character") is not { IsNull: false } character
+                || ReadHand(item, "partner") is not { IsNull: false } partner
+                || !item.TryGetProperty("carrier", out var carrier)
+                || carrier.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) continue;
+
+            clans.Carries[character] = (partner, carrier.GetBoolean());
+        }
+    }
+
+    /// <summary>
     /// Reads the bindings, clan-owned slaves and memories of the sidecar's root into <paramref name="clans"/>; a malformed one is dropped alone.
     /// </summary>
     public static void ReadTop(JsonElement root, SaveClans clans)
@@ -735,6 +771,8 @@ static class ClanStateJson
             clans.Pins.Add(new SaveMapPin(name, SaveClans.Float(item, "x"), SaveClans.Float(item, "z"), SaveClans.Int(item, "scope") ?? 0,
                 faction, ownerKey, SaveClans.Text(item, "ownerName") ?? "", SaveClans.Int(item, "colour") ?? 0));
         }
+
+        ReadCarries(root, clans);
 
         foreach (var item in SaveClans.Items(root, "dialogueLocks"))
         {
