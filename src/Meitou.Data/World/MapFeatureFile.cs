@@ -77,8 +77,9 @@ public sealed class MapFeatureFile
 
     /// <summary>
     /// Reads one zone's block into <paramref name="list"/>: a count, then per placement its id (a length byte and UTF-8), position, scale and
-    /// rotation (w, x, y, z). A placement standing exactly where the last one kept in the zone stands is skipped (<see cref="Repeats"/>). A block
-    /// cut short by the end of the file ends there (Meitou's choice for a broken file).
+    /// rotation (w, x, y, z). A placement standing exactly where the last one kept in the zone stands is skipped (<see cref="Repeats"/>), and one
+    /// whose pose is not finite is left out (<see cref="Posed"/>). A block cut short by the end of the file ends there (Meitou's choice for a broken
+    /// file).
     /// </summary>
     static void ReadBlock(ReadOnlySpan<byte> block, ZoneCoordinate zone, List<MapFeature> list)
     {
@@ -100,10 +101,18 @@ public sealed class MapFeatureFile
             if (Repeats(last, position)) continue;
 
             var feature = new MapFeature(id, position, scale, new Quaternion(x, y, z, w));
-            list.Add(feature);
+            if (Posed(feature)) list.Add(feature);
             if (WorldLayout.ZoneOf(position.X, position.Z) == zone) last = feature;
         }
     }
+
+    /// <summary>
+    /// Whether a placement's position, scale and rotation are all finite numbers. One that is not is left out of the zone's list, so it is neither
+    /// drawn nor collides (engine choice, docs/formats/zones.md: a NaN pose places nothing, and its collision's NaN bounds would empty a navmesh tile
+    /// in every zone round it), while it still counts as the last placement read for <see cref="Repeats"/>.
+    /// </summary>
+    static bool Posed(MapFeature f) =>
+        Ogre.OgreMeshBulge.Finite(f.Position) && Ogre.OgreMeshBulge.Finite(f.Scale) && Ogre.OgreMeshBulge.Finite(f.Rotation);
 
     /// <summary>
     /// Whether a placement repeats the last one the game kept in the zone: it skips one whose position equals exactly (<c>Vector3 ==</c>) that of

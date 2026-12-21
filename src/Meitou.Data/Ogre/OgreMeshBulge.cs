@@ -173,12 +173,12 @@ public static class OgreMeshBulge
     /// <summary>
     /// Whether every component of <paramref name="v"/> is a finite number.
     /// </summary>
-    static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+    internal static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
     /// <summary>
     /// Whether every component of <paramref name="q"/> is a finite number.
     /// </summary>
-    static bool Finite(Quaternion q) => float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W);
+    internal static bool Finite(Quaternion q) => float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W);
 
     /// <summary>
     /// Moves one vertex block's float positions and normals.

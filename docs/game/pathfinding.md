@@ -724,7 +724,9 @@ solid body box from the deck down into the ground, and the original's tile has n
 **Underground** (engine choice): the terrain is solid below its surface, so an exterior walkable span more than the agent height (18) under the
 heightmap at its cell's middle is removed. **Observed** (zone 24.27 by the Bad Teeth gate): a buried part's top face at 120 under ground at 159.
 **Map features** (`features.dat`, MAP_FEATURES `collision`: rocks, cliff blocks, Rebirth's statue, gravel piles, trestle bridges) are gathered from the zone
-and its eight neighbours, placed by their position, rotation and scale, walkable up to the terrain's 40°. **Verified** (`FUN_140399ac0`, the `MapFeature` collision creator, RTTI of its vtable): a
+and its eight neighbours, placed by their position, rotation and scale, walkable up to the terrain's 40°. A placement whose position, scale or
+rotation is not a finite number is left out ([zones](../formats/zones.md), engine choice), so it cuts no tile (#3236).
+**Verified** (`FUN_140399ac0`, the `MapFeature` collision creator, RTTI of its vtable): a
 feature with a `collision` file gets one physics loader object (`FUN_1400f3ce0`, as building parts) at its position, rotation and scale, group
 **14**, handle of the feature itself (type 69 MAP_FEATURES, `FUN_140594300`); the zone load (`FUN_140a0e570` → `FUN_14039c4a0`) creates it for
 every feature of the zone, with no `hidden` test (only the render entity, `FUN_14039c7e0`, skips `hidden` outside the editor). So the gather
