@@ -11694,3 +11694,12 @@ msgstr "Volumetrischer Dunst (optional)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Stärke und Reichweite des atmosphärischen Dunsts sowie optionale volumetrische Streuung."
+
+msgid "Leave new mods disabled"
+msgstr "Neue Mods deaktiviert lassen"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Neu abonnierte oder hinzugefügte Mods starten deaktiviert und werden erst geladen, wenn du sie aktivierst"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Neue Mods deaktiviert gelassen (zum Laden aktivieren): {1}."

@@ -11698,3 +11698,12 @@ msgstr "Объёмная дымка (опционально)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Интенсивность и дальность атмосферной дымки, а также опциональное объёмное рассеяние."
+
+msgid "Leave new mods disabled"
+msgstr "Оставлять новые моды отключёнными"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Новые подписки и добавленные моды появляются отключёнными и загружаются, только когда вы их отметите"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Новые моды оставлены отключёнными (отметьте, чтобы загрузить): {1}."

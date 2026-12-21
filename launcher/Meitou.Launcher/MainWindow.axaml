@@ -320,7 +320,7 @@
 
                     <Border Classes="rule-soft" />
 
-                    <!-- Row 2: presets left; RE_Kenshi filter right -->
+                    <!-- Row 2: presets left; view filters and the new mods choice right -->
                     <DockPanel>
                       <StackPanel DockPanel.Dock="Right">
                       <CheckBox x:Name="HideDisabledMods" Click="ModFilter_Click" Margin="10,0,0,0">
@@ -329,6 +329,10 @@
                       <CheckBox x:Name="HideIncompatiblePlugins" Click="ModFilter_Click"
                                 VerticalAlignment="Center" Margin="10,0,0,0">
                         <TextBlock Text="Hide incompatible RE_Kenshi plugins" FontSize="13" FontWeight="Medium" />
+                      </CheckBox>
+                      <CheckBox x:Name="LeaveNewModsDisabled" Click="LeaveNewModsDisabled_Click" Margin="10,0,0,0"
+                                ToolTip.Tip="Newly subscribed or added mods start unticked, so they only load once you tick them">
+                        <TextBlock Text="Leave new mods disabled" FontSize="13" FontWeight="Medium" />
                       </CheckBox>
                       </StackPanel>
 

@@ -11690,3 +11690,12 @@ msgstr "ボリューメトリックヘイズ（任意）"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大気のもやの強さ、距離、および任意のボリューメトリック散乱を設定します。"
+
+msgid "Leave new mods disabled"
+msgstr "新しいMODを無効のままにする"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "新しくサブスクライブまたは追加したMODは無効の状態で始まり、チェックを入れるまで読み込まれません"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "新しいMODを無効のままにしました（読み込むにはチェックを入れてください）：{1}。"

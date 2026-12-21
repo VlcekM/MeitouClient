@@ -12503,3 +12503,12 @@ msgstr "体积雾霾（可选）"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "大气雾霾强度、距离以及可选的体积散射。"
+
+msgid "Leave new mods disabled"
+msgstr "新模组保持禁用"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "新订阅或添加的模组默认处于禁用状态，勾选后才会加载"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "新模组保持禁用（勾选后才会加载）：{1}。"

@@ -228,7 +228,14 @@ public static class ModList
     /// comes after its dependencies (unknown names dropped; Meitou keeps mods in a dependency cycle at the end instead of dropping
     /// them). A mod not in <c>__mods.list</c> is new and starts enabled. Names in <c>mods.cfg</c> that are not on disk are left out.
     /// </summary>
-    public static List<ModEntry> LauncherOrder(GameInstall install, IReadOnlyList<ModInfo> mods)
+    public static List<ModEntry> LauncherOrder(GameInstall install, IReadOnlyList<ModInfo> mods) => LauncherOrder(install, mods, true);
+
+    /// <summary>
+    /// <see cref="LauncherOrder(GameInstall, IReadOnlyList{ModInfo})"/>, with a new mod (not in <c>__mods.list</c>) starting enabled only when
+    /// <paramref name="newModsEnabled"/> is true, as in the original; false is the launcher's <b>Leave new mods disabled</b> (engine choice,
+    /// off by default).
+    /// </summary>
+    public static List<ModEntry> LauncherOrder(GameInstall install, IReadOnlyList<ModInfo> mods, bool newModsEnabled)
     {
         var byName = mods.ToDictionary(m => m.Name, StringComparer.Ordinal);
         var known = ReadKnown(install);
@@ -238,7 +245,10 @@ public static class ModList
             if (byName.TryGetValue(name, out var mod) && placed.Add(name))
                 result.Add(new ModEntry(mod, true));
         foreach (var mod in DependencyOrder([.. mods.Where(m => !placed.Contains(m.Name))]))
-            result.Add(new ModEntry(mod, !known.Contains(mod.Name)));
+        {
+            bool isNew = !known.Contains(mod.Name);
+            result.Add(new ModEntry(mod, newModsEnabled && isNew) { New = isNew });
+        }
         return result;
     }
 
@@ -437,7 +447,14 @@ public sealed class ModInfo(string name, string path, ModSource source)
 /// <summary>
 /// A mod in the launcher's list with whether it is enabled (<see cref="ModList.Save"/> writes the enabled ones to <c>mods.cfg</c>).
 /// </summary>
-public sealed record ModEntry(ModInfo Mod, bool Enabled);
+public sealed record ModEntry(ModInfo Mod, bool Enabled)
+{
+    /// <summary>
+    /// The launcher has not seen the mod before: it is in neither <c>__mods.list</c> nor <c>mods.cfg</c>
+    /// (<see cref="ModList.LauncherOrder(GameInstall, IReadOnlyList{ModInfo}, bool)"/>).
+    /// </summary>
+    public bool New { get; init; }
+}
 
 /// <summary>
 /// The author, description, dependencies and references of a <c>.mod</c> header as the original launcher reads it (docs/formats/fcs-mod.md, "File";

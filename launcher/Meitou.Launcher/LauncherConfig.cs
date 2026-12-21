@@ -206,6 +206,12 @@ public sealed class LauncherConfig
     public bool HideDisabledMods { get; set; }
 
     /// <summary>
+    /// Mods the launcher has not seen before (newly subscribed or copied in) start disabled on the Mods page instead of enabled
+    /// (<see cref="Meitou.Content.ModList.LauncherOrder(Meitou.Content.GameInstall, IReadOnlyList{Meitou.Content.ModInfo}, bool)"/>); off by default, as the original launcher enables them.
+    /// </summary>
+    public bool LeaveNewModsDisabled { get; set; }
+
+    /// <summary>
     /// Launcher interface size as a percentage of the system scale.
     /// </summary>
     public int LauncherScale { get; set; } = 100;
