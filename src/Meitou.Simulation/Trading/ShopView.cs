@@ -7,13 +7,16 @@ namespace Meitou.Simulation.Trading;
 /// A shop's trader window (docs/game/economy.md "Building shops", <b>Observed</b> decompile): its goods stay in the stock containers (a homeless
 /// bag-backed squad shop's in its members' worn backpacks, a virtual squad shop's in its <see cref="Shop.Stock"/>) and the window
 /// (<see cref="Shop.Window"/>) shows copies of them. Each time the window opens (<c>FUN_1406e6af0</c> makes the shop wrapper <c>FUN_140953850</c>
-/// anew) the grid takes a copy of every item of the containers but money (item function 14) by auto-add (<c>FUN_1409528d0</c>; an item with no room
-/// grows it by twice its footprint height, <c>FUN_140954ba0</c>) and is arranged (<c>FUN_140749d30</c>). What the trade changes in the grid goes
-/// back to the containers (the section callbacks <c>FUN_140952c70</c>, <c>FUN_140952cf0</c>, <c>FUN_140952da0</c>): units taken out leave the
-/// containers' matching items (<c>FUN_140952a70</c>), units put in go to the first container that takes them (<c>FUN_1409529e0</c>), and what none
-/// takes is destroyed (<c>FUN_140799af0</c>) while its copy stays in the grid. <b>Engine choice</b>: the write-back compares the grid with what it
-/// last mirrored (<see cref="Write"/>) where the original reacts to each change; the units that left are taken from the containers' items alike to
-/// them (<see cref="Alike"/>), as the original takes them.
+/// anew) the grid takes a copy of every item of the containers but money (item function 14) by auto-add (<c>FUN_1409528d0</c>,
+/// <c>FUN_140952730</c>: copies the item, calls <c>Item::resetAfterCopy</c> <c>FUN_14075d6b0</c>, clears its stolen owner handle via vfunc
+/// <c>+0x2b0</c> with <c>NULL_HAND</c>, <b>Verified</b> by decompile; an item with no room grows the grid by twice its footprint height,
+/// <c>FUN_140954ba0</c>) and is arranged (<c>FUN_140749d30</c>). What the trade changes in the grid goes back to the containers (the section
+/// callbacks <c>FUN_140952c70</c>, <c>FUN_140952cf0</c>, <c>FUN_140952da0</c>): units taken out leave the containers' matching items
+/// (<c>FUN_140952a70</c>), units put in go to the first container that takes them (<c>FUN_1409529e0</c>), and what none takes is destroyed
+/// (<c>FUN_140799af0</c>) while its copy stays in the grid. <b>Engine choices</b>: the write-back compares the grid with what it last mirrored
+/// (<see cref="Write"/>) where the original reacts to each change; the units that left are taken from the containers' items alike to them
+/// (<see cref="Alike"/>), as the original takes them; partial item charges are preserved on reopen rather than refilled by
+/// <c>Item::resetAfterCopy</c>.
 /// </summary>
 sealed class ShopView
 {
@@ -42,13 +45,34 @@ sealed class ShopView
         foreach (var box in boxes)
         {
             foreach (var item in box.Grid.Items)
-                if (item.ItemFunction != PlayerSystem.MoneyFunction) Put(shop.Window, item.Copy());
+            {
+                if (item.ItemFunction == PlayerSystem.MoneyFunction) continue;
+
+                var copy = item.Copy();
+                ClearOwnerMark(copy);
+                Put(shop.Window, copy);
+            }
         }
 
         InventoryCommands.Arrange(world, shop.Window, ItemOwner.Stock, InventoryArrangeReason.StockShown);
         _mirrored = Frozen(Tally(shop.Window.Items));
         Live = true;
         Pending = false;
+    }
+
+    /// <summary>
+    /// Clears the stolen owner mark on a trader-window copy (<c>ShopTraderInventory::_addItem</c> <c>FUN_140952730</c> calls item vfunc
+    /// <c>+0x2b0</c> with <c>NULL_HAND</c>, <b>Verified</b> by decompile; for a bag, <c>ContainerItem::setOwnerHandle</c> <c>FUN_14076be80</c>
+    /// also clears contained items whose owner matches the bag's owner or faction).
+    /// </summary>
+    static void ClearOwnerMark(ItemInstance item)
+    {
+        var mark = item.Mark;
+        item.Mark = StolenMark.None;
+        if (item.Contents is null || mark.Faction < 0) return;
+
+        foreach (var inner in item.Contents.Items)
+            if (inner.Mark == mark || inner.Mark.Faction >= 0 && inner.Mark.Faction == mark.Faction) ClearOwnerMark(inner);
     }
 
     /// <summary>
