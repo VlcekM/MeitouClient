@@ -421,6 +421,11 @@ public sealed class CharacterCold
     bool _isPlayer;
 
     /// <summary>
+    /// Member who brought this character into the current faction by accepting an invite, independent of squad control.
+    /// </summary>
+    internal string? JoinedWith { get; set; }
+
+    /// <summary>
     /// Belongs to the player's faction: can be selected and ordered. Also a table column (<see cref="ColdColumn.Player"/>).
     /// </summary>
     public bool IsPlayer
@@ -2883,6 +2888,8 @@ public sealed class CharacterTable
     void HashColdFields(ref StateHasher hasher, in CharacterHot c, CharacterCold k)
     {
         hasher.Add(k.Faction);
+        if (k.JoinedWith is { } member) hasher.Add(Rng.StableHash(member));
+
         hasher.Add(k.SpawnedTick);
         hasher.Add(k.SquadId);
         hasher.Add(k.Role);

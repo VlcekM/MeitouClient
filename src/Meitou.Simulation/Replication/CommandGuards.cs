@@ -162,10 +162,16 @@ internal static class CommandGuards
     }
 
     /// <summary>
-    /// <see cref="OwnList"/> of at most <see cref="MaxMovers"/> characters (null for a longer list).
+    /// Clan moves respect the character's original member even when the squad has been delegated since joining.
     /// </summary>
-    static IReadOnlyList<CharacterId>? OwnBounded(World world, PlayerSeat seat, IReadOnlyList<CharacterId> ids) =>
-        ids.Count <= MaxMovers ? OwnList(world, seat, ids) : null;
+    static IReadOnlyList<CharacterId>? OwnBounded(World world, PlayerSeat seat, IReadOnlyList<CharacterId> ids)
+    {
+        if (ids.Count > MaxMovers) return null;
+        if (ids.Count == 0) return ids;
+
+        var own = ids.Where(id => Factions.Clans.CanTake(world.Characters, seat, id)).ToArray();
+        return own.Length == 0 ? null : own;
+    }
 
     /// <summary>
     /// Whether <paramref name="site"/> is a building site of the seat's faction.

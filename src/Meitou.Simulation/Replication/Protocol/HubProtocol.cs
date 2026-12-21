@@ -658,8 +658,9 @@ public static class HubProtocol
     /// <see cref="WorldSnapshot.ForcedWeatherRevision"/>).
     /// Version 85 uses version 4 replication frames with Zstandard compression.
     /// Version 86 adds the admin pause shortcut setting (<see cref="Meitou.Simulation.Session.WorldRules.AdminPauseKey"/>).
+    /// Version 87 identifies the seat that brought each squad member when accepting an invitation (<see cref="SquadView.JoinedWithSeats"/>).
     /// </summary>
-    public const int Version = 86;
+    public const int Version = 87;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

@@ -439,7 +439,8 @@ public static class SquadManagement
                 else if (Own(world, seat.Faction, active.Squad) is { } shown) ShowSquad(world, seat, shown);
                 break;
             case DismissCommand dismiss:
-                if (data is not null) Dismiss(world, seat.Faction, data, dismiss.Character);
+                if (data is not null && Clans.CanTake(world.Characters, seat, dismiss.Character))
+                    Dismiss(world, seat.Faction, data, dismiss.Character);
                 break;
             case FoundClanCommand found:
                 if (data is not null) Clans.Found(world, data, seat, found);
@@ -1026,7 +1027,7 @@ public static class SquadManagement
     /// </summary>
     internal static void Join(CharacterTable table, CharacterId id, Squad squad)
     {
-        if (!table.TryResolveNext(id, out int slot)) return;
+        if (!table.TryResolveKept(id, out int slot)) return;
         var cold = table.Cold(slot)!;
         cold.SquadId = squad.Id;
     }
@@ -1064,7 +1065,7 @@ public static class SquadManagement
     internal static void ResetRoles(CharacterTable table, Squad squad, int first, int last)
     {
         for (int i = Math.Max(first, 1); i <= last && i < squad.Members.Count; i++)
-            if (table.TryResolveNext(squad.Members[i], out int slot)) table.Cold(slot)!.Role = (int)SquadRole.Squad1;
+            if (table.TryResolveKept(squad.Members[i], out int slot)) table.Cold(slot)!.Role = (int)SquadRole.Squad1;
     }
 
     /// <summary>
@@ -1076,7 +1077,7 @@ public static class SquadManagement
         squad.Leader = squad.Members.Count > 0 ? squad.Members[0] : CharacterId.None;
         for (int i = 0; i < squad.Members.Count; i++)
         {
-            if (!table.TryResolveNext(squad.Members[i], out int slot)) continue;
+            if (!table.TryResolveKept(squad.Members[i], out int slot)) continue;
             var cold = table.Cold(slot)!;
             if (i == 0) cold.Role = (int)SquadRole.Leader;
             else if (cold.Role == (int)SquadRole.Leader) cold.Role = (int)SquadRole.Squad1;
@@ -1129,6 +1130,7 @@ public static class SquadManagement
         cold.SquadId = squad.Id;
         cold.Role = (int)SquadRole.Leader;
         byte mode = cold.RunSpeed;
+        cold.JoinedWith = null;
         cold.IsPlayer = false;
         cold.RunSpeed = mode;   // the mover keeps its mode: none of the mode's writers is a faction change (Observed, decompile)
         cold.Orders = CharacterOrders.None;

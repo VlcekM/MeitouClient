@@ -2195,6 +2195,12 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     public IReadOnlyList<int>? Controllers { get; init; }
 
     /// <summary>
+    /// Who brought each member on joining, in member order. Zero for unclaimed, -1 for a player without a seat, null when none are claimed.
+    /// The host (seat zero) cannot accept invitations.
+    /// </summary>
+    public IReadOnlyList<int>? JoinedWithSeats { get; init; }
+
+    /// <summary>
     /// Whether the player of <paramref name="seat"/>, of the squad's faction, may control it: its owner (<paramref name="owner"/>), else one the
     /// squad is open to (<see cref="Controllers"/>).
     /// </summary>

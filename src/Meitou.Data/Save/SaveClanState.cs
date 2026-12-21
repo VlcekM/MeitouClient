@@ -361,6 +361,8 @@ static class ClanStateJson
         if (clans.Pins.Count > 0) WritePins(w, clans.Pins);
         if (clans.Carries.Count > 0) WriteCarries(w, clans);
 
+        if (clans.JoinedWith.Count > 0) WriteJoinedWith(w, clans);
+
         if (clans.DialogueLocks.Count > 0) WriteDialogueLocks(w, clans.DialogueLocks);
         if (clans.Contracts.Count > 0) WriteContracts(w, clans.Contracts);
         if (clans.Coalitions.Count > 0) WriteCoalitions(w, clans.Coalitions);
@@ -453,6 +455,23 @@ static class ClanStateJson
             WriteHand(w, "character", character);
             WriteHand(w, "partner", link.Partner);
             w.WriteBoolean("carrier", link.Carrier);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Writes the player ids of the members who brought characters with them.
+    /// </summary>
+    static void WriteJoinedWith(Utf8JsonWriter w, SaveClans clans)
+    {
+        w.WriteStartArray("joinedWith");
+        foreach (var (character, player) in clans.JoinedWith)
+        {
+            w.WriteStartObject();
+            WriteHand(w, "character", character);
+            w.WriteString("player", player);
             w.WriteEndObject();
         }
 
@@ -773,6 +792,12 @@ static class ClanStateJson
         }
 
         ReadCarries(root, clans);
+
+        foreach (var item in SaveClans.Items(root, "joinedWith"))
+        {
+            if (ReadHand(item, "character") is { IsNull: false } character && SaveClans.Text(item, "player") is { Length: > 0 } player)
+                clans.JoinedWith[character] = player;
+        }
 
         foreach (var item in SaveClans.Items(root, "dialogueLocks"))
         {

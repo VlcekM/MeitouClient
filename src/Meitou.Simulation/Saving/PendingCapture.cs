@@ -85,10 +85,24 @@ public sealed class PendingCapture
         _clanIds = ClanSave.ClanIds(data);
         _variables = world.Variables.Snapshot();
         _clans = ClanSave.Freeze(world, data, game.Clans);
+        if (_clans.Model is { } clans) CaptureJoinedWith(world.Players, clans);
+
         _extras = new ClanCaptureExtras();
         _extras.NoteSlaves(pass.ClanSlaves, pass.ColdHandles, pass.Handles, data);
         _extras.NoteDialogueLocks(pass.ClanDialogueLocks, pass.ColdHandles, _clans.RosterIds);
         _settled = pass.SlaveLists.Count == 0 ? null : SettledSlaves(pass);
+    }
+
+    /// <summary>
+    /// Only stable player ids travel across a restart. A seat number might belong to somebody else when the save loads.
+    /// </summary>
+    void CaptureJoinedWith(Player.PlayerRoster players, SaveClans clans)
+    {
+        foreach (var (cold, hand) in _pass.ColdHandles)
+        {
+            if (!cold.IsPlayer || cold.JoinedWith is not { } member) continue;
+            if (players.FactionOfPlayer(member)?.Index == cold.Faction) clans.JoinedWith[hand] = member;
+        }
     }
 
     /// <summary>

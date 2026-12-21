@@ -39,6 +39,11 @@ public sealed record SeatView
     public PlayerMode Mode { get; init; }
 
     /// <summary>
+    /// Characters the viewer brought on joining who are away from the world and therefore absent from the leave picker.
+    /// </summary>
+    public int DepartedJoined { get; init; }
+
+    /// <summary>
     /// The pending invitations the seat gave or was given (<see cref="ClanInvites.Involving"/>), oldest first; made again only when they change.
     /// </summary>
     public IReadOnlyList<ClanInvite> Invites { get; init; } = [];

@@ -85,6 +85,21 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
+    /// Members missing from the picker who will nevertheless return with the player on leaving a clan.
+    /// </summary>
+    internal int JoinedCount(CharacterTable table, Player.PlayerSeat seat)
+    {
+        int count = 0;
+        foreach (var id in _gone)
+        {
+            if (!table.TryResolveKept(id, out int slot) || table.Cold(slot) is not { Departed: true, DiedTick: < 0 } cold) continue;
+            if (cold.Faction == seat.Faction.Index && cold.JoinedWith == seat.MemberKey) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
     /// Puts back each departed character a present player commands again, and forgets the ones that are gone from the table or dead; returns true
     /// when any character returned.
     /// </summary>

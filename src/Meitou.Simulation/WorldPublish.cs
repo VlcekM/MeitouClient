@@ -844,8 +844,36 @@ public sealed partial class World
     /// <see cref="ParallelFor(int, Action{int})"/>.
     /// </summary>
     SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
-        [.. led.Select(s => new SquadView(s.Id, s.Name, ShownMembers(s))
-            { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader, Controllers = ControllersOf(s, faction) })];
+        [.. led.Select(s => PublishSquad(s, faction))];
+
+    /// <summary>
+    /// Only seat numbers enter the snapshot. An offline member keeps the right to leave with their characters after reconnecting.
+    /// </summary>
+    SquadView PublishSquad(Squad squad, PlayerFaction faction)
+    {
+        var members = ShownMembers(squad);
+        int[]? joined = null;
+        if (Players.Mode == PlayerMode.FreeClans)
+        {
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (!Characters.TryResolveNext(members[i], out int slot) || Characters.Cold(slot)?.JoinedWith is not { } key) continue;
+
+                joined ??= new int[members.Length];
+                joined[i] = Players.Seats.FirstOrDefault(s => s.Faction == faction && s.MemberKey == key)?.Id ?? -1;
+            }
+        }
+
+        return new SquadView(squad.Id, squad.Name, members)
+        {
+            TemplateId = squad.TemplateId,
+            Shape = squad.Shape,
+            LeaderAhead = squad.LeaderAhead,
+            Leader = squad.Leader,
+            Controllers = ControllersOf(squad, faction),
+            JoinedWithSeats = joined,
+        };
+    }
 
     /// <summary>
     /// The seats of <paramref name="faction"/> whose players may control <paramref name="squad"/> besides the owner, or null when every player may

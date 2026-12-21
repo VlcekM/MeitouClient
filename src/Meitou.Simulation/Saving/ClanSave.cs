@@ -395,6 +395,7 @@ static class ClanSave
         if (save.Clans is not { } saved) return;
 
         context.ClanCarries = saved.Carries;
+        context.JoinedWith = saved.JoinedWith;
 
         foreach (var slave in saved.SlaveOwners)
         {

@@ -110,6 +110,11 @@ public sealed class SaveClans
     public Dictionary<Hand, (Hand Partner, bool Carrier)> Carries { get; } = [];
 
     /// <summary>
+    /// Full character handles to the persistent player ids of the members who brought them into a faction.
+    /// </summary>
+    public Dictionary<Hand, string> JoinedWith { get; } = [];
+
+    /// <summary>
     /// Per-clan dialogue locks set on NPCs in <c>FreeClans</c> mode (character handle, clan id, DIALOGUE string id and locked flag).
     /// </summary>
     public List<SaveClanDialogueLock> DialogueLocks { get; } = [];

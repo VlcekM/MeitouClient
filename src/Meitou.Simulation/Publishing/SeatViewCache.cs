@@ -22,6 +22,9 @@ internal sealed class SeatViewCache(World world)
         var seat = viewer.Seat;
         string factionId = population?.Relations.FactionOf(seat.Faction.Index)?.Id ?? "";
         var fresh = SeatView.Of(seat, factionId, world.Players, world.Tick);
+        if (world.Departures.Any && world.Players.Mode == PlayerMode.FreeClans)
+            fresh = fresh with { DepartedJoined = world.Departures.JoinedCount(world.Characters, seat) };
+
         if (!_views.TryGetValue(seat.Id, out var kept)) return _views[seat.Id] = fresh;
 
         // The invitations are a list, so a made-again list equal to the kept one is the kept one for the record's comparison.

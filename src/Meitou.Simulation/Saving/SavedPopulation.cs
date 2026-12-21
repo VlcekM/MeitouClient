@@ -317,6 +317,11 @@ public sealed class SavedPopulation
     public IReadOnlyDictionary<Hand, (Hand Partner, bool Carrier)>? ClanCarries { get; set; }
 
     /// <summary>
+    /// The member who brought each tagged character when accepting a faction invite.
+    /// </summary>
+    internal IReadOnlyDictionary<Hand, string>? JoinedWith { get; set; }
+
+    /// <summary>
     /// The clan-owned slaves the clans' sidecar names, by the slave's handle (container and slot): the owning clan's faction number and the owner
     /// character's handle (<see cref="ClanSave"/>; the original's files cannot name a clan).
     /// </summary>
@@ -763,6 +768,12 @@ internal static class SavedCharacters
         SlaveSave.Read(sc.GameState, cold, data);
         cold.SetHiddenSlots(SavedKit.ReadHiddenSlots(sc.GameState));
         context.ApplyClanSlave(sc, cold);
+
+        if (cold.IsPlayer && context.JoinedWith?.GetValueOrDefault(sc.Handle) is { } member
+            && world.Players.FactionOfPlayer(member)?.Index == cold.Faction)
+        {
+            cold.JoinedWith = member;
+        }
 
         // Without a state record the shave is the CHARACTER's own, as a new character's (CharacterAssembly.Attach).
         if (sc.GameState is null && data.Db.Find(sc.RecordId) is { Type: FcsRecordType.Character } made)

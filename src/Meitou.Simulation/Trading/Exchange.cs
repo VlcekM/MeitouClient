@@ -749,7 +749,7 @@ sealed class Offer(PlayerFaction owner)
             var cold = world.Characters.Cold(id.Slot)!;
             if (_members.ContainsKey(id)) continue;
 
-            if (canOfferMoreMembers)
+            if (canOfferMoreMembers && Clans.CanTake(world.Characters, seat, id))
             {
                 var (brief, info) = DescribeCharacter(world, id);
                 add(ExchangeRowKind.OfferMember, cold.Name, Loc.Tr("Offer"), _ => AddMember(id, cold.Name), brief, "", 0, info, null);
@@ -1135,7 +1135,7 @@ sealed class Offer(PlayerFaction owner)
         var target = receiving.Owner;
         if (Signer is not { } seat || seat.Away || seat.Faction != owner || !owner.Roles.Leads(seat.MemberKey)) return false;
         if (!owner.Exists || owner.Money < Money || target.Money > long.MaxValue - Money) return false;
-        if (_members.Keys.Any(id => !Clans.Movable(world.Characters, seat, id))) return false;
+        if (_members.Keys.Any(id => !Clans.CanTake(world.Characters, seat, id))) return false;
         if (_members.Count > 0 && SquadManagement.FactionHeads(world, owner) <= _members.Count) return false;
         if (ClanMembership.Admitted(world, data, target, [.. _members.Keys]).Count != _members.Count) return false;
         if (_property.Any(p => PropertyScope.Of(world, p.Key, owner.Index)?.Fingerprint != p.Value.Key)) return false;

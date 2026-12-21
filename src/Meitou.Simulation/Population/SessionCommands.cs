@@ -232,6 +232,7 @@ static class SessionCommands
         string name = ClanMembership.FreeName(world, data, ClanMembership.DefaultName(seat.Name), alone ? old : null);
         if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
 
+        ClanMembership.ForgetJoinedWith(world, seat);
         players.MoveSeat(seat, clan);
         Start(world, population, start, seat);
         if (alone) End(world, data, old);
@@ -303,6 +304,7 @@ static class SessionCommands
             return;
         }
 
+        ClanMembership.ForgetJoinedWith(world, seat);
         players.MoveSeat(seat, faction);
         SquadManagement.SelectLeader(world, seat);
         population.WakeSleepers(world, faction);
