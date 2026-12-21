@@ -39,6 +39,12 @@ internal sealed class CharacterUnit
     public Func<CharacterSnapshot, byte[]>? Shared { get; init; }
 
     /// <summary>
+    /// Fast-path predicate for <see cref="Reference{T}"/> units: returns true when the unit is absent (writes the single-byte <c>[0]</c> payload) so
+    /// <see cref="CharSetEncoder"/> can emit the 2-byte framed unit directly without resetting the scratch writer.
+    /// </summary>
+    public Func<CharacterSnapshot, bool>? IsNullReference { get; init; }
+
+    /// <summary>
     /// For a unit of a collection: how a record that changes a character carries only the elements that changed (<see cref="ElementUnits"/>). Null
     /// for the other units, which a changing record carries whole.
     /// </summary>
@@ -75,6 +81,7 @@ internal sealed class CharacterUnit
             Write = (w, c, _) => WriteReference(w, codec, get(c)),
             Read = (r, c, _) => set(c, r.ReadBit() ? codec.Read(r) : null),
             Copy = (from, to) => set(to, get(from)),
+            IsNullReference = c => get(c) is null,
         };
     }
 

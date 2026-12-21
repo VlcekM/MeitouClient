@@ -77,7 +77,7 @@ public sealed record HubSettings
     /// <summary>
     /// The threads a send's encode runs on beside the world's ticks (1 encodes on one).
     /// </summary>
-    public int EncodeThreads { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+    public int EncodeThreads { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
 
     /// <summary>
     /// The mode the roster is put in before the first remote seat joins (null: left as it is). Applied only while the host holds the only seat.

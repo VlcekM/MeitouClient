@@ -70,11 +70,13 @@ internal sealed class TalkViews
     /// </summary>
     public static TalkViews Of(World world, Player.PlayerState viewer, CharacterId pointed, System.Numerics.Vector3? highlight)
     {
+        if (pointed.IsNone && viewer.Inspected.IsNone && highlight is null) return None;
+
         var selected = SelectedHumans(world, viewer);
         var facts = new List<TalkFact>(2);
 
-        foreach (var shown in (CharacterId[])[pointed, viewer.Inspected])
-            AddFact(world, viewer, shown, selected, facts, needCustomer: true);
+        AddFact(world, viewer, pointed, selected, facts, needCustomer: true);
+        AddFact(world, viewer, viewer.Inspected, selected, facts, needCustomer: true);
 
         if (highlight is { } centre) AddHighlighted(world, viewer, centre, selected, facts);
 

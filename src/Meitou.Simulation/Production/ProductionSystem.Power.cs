@@ -62,6 +62,14 @@ public sealed partial class ProductionSystem
     /// </summary>
     readonly List<HeldOutpostViews> _heldOutposts = [];
     /// <summary>
+    /// Shared per-faction plot outposts built once every 30 ticks for <see cref="OwnedTownsView(World, PlayerFaction)"/>.
+    /// </summary>
+    readonly Dictionary<int, HashSet<int>> _plotOutposts = [];
+    /// <summary>
+    /// Tick when <see cref="_plotOutposts"/> was last collected.
+    /// </summary>
+    long _plotOutpostsTick = long.MinValue / 2;
+    /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
     /// </summary>
@@ -204,8 +212,15 @@ public sealed partial class ProductionSystem
     {
         while (_heldOutposts.Count <= faction.Ordinal) _heldOutposts.Add(new HeldOutpostViews());
 
+        if (world.Tick - _plotOutpostsTick >= 30 || world.Tick < _plotOutpostsTick)
+        {
+            _plotOutpostsTick = world.Tick;
+            TownLookup.CollectPlotOutposts(world, _plotOutposts);
+        }
+
+        _plotOutposts.TryGetValue(faction.Index, out var plotTowns);
         var held = _heldOutposts[faction.Ordinal];
-        IReadOnlyList<OutpostSnapshot> outposts = held.Any(world, faction.Index) ? OutpostView(world) : [];
+        IReadOnlyList<OutpostSnapshot> outposts = held.Any(world, faction.Index, plotTowns) ? OutpostView(world) : [];
         return held.Of(OwnedLevelTowns(world, faction), outposts);
     }
 

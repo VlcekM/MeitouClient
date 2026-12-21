@@ -2504,6 +2504,21 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     const int ResearchRefreshTicks = 30;
 
     /// <summary>
+    /// Batch number <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> were built for.
+    /// </summary>
+    long _researchBatch;
+
+    /// <summary>
+    /// Per-faction seat focus zones built once per <see cref="World.ViewBatch"/> on servers.
+    /// </summary>
+    readonly Dictionary<int, List<Meitou.Data.World.ZoneCoordinate>> _batchFocusZones = [];
+
+    /// <summary>
+    /// Per-faction research benches built once per <see cref="World.ViewBatch"/>.
+    /// </summary>
+    readonly Dictionary<int, List<Machine>> _batchBenches = [];
+
+    /// <summary>
     /// The research facts of the record <paramref name="id"/> (null: not research), cached.
     /// </summary>
     ResearchData? Research(string id)
@@ -2843,6 +2858,40 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             : _focus;
 
     /// <summary>
+    /// Populates <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> once per open <see cref="World.ViewBatch"/> so
+    /// <see cref="ResearchView(World, PlayerFaction)"/> does not rescan all seats and research benches for every faction.
+    /// </summary>
+    void EnsureResearchBatch(World world)
+    {
+        if (world.ViewBatch.Holds(_researchBatch)) return;
+
+        _researchBatch = world.ViewBatch.Current;
+        _batchFocusZones.Clear();
+        _batchBenches.Clear();
+
+        if (world.Settings.Server is not null)
+        {
+            foreach (var seat in world.Players.Seats)
+            {
+                if (seat.Id == 0 || seat.Away || !_seatFocus.TryGetValue(seat.Id, out var pos)) continue;
+
+                var z = Meitou.Data.World.WorldLayout.ZoneOf(pos.X, pos.Z);
+                if (!_batchFocusZones.TryGetValue(seat.Faction.Ordinal, out var list))
+                    _batchFocusZones[seat.Faction.Ordinal] = list = [];
+                if (!list.Contains(z)) list.Add(z);
+            }
+        }
+
+        foreach (var m in world.Machines.ResearchBenches)
+        {
+            if (BenchOwner(world, m) is not { } owner) continue;
+
+            if (!_batchBenches.TryGetValue(owner.Ordinal, out var list)) _batchBenches[owner.Ordinal] = list = [];
+            list.Add(m);
+        }
+    }
+
+    /// <summary>
     /// The research benches of <paramref name="faction"/> whose items count toward and pay costs (<b>Verified</b>, <c>FUN_14082e750</c>,
     /// <c>FUN_14082e810</c>, <c>FUN_14082e900</c>, <c>FUN_1409fc450</c>): in singleplayer, benches in the 3 x 3 zones round the camera focus; on a
     /// multiplayer server, benches in the 3 x 3 zones round any present seat of <paramref name="faction"/> (#2475); without a focus, every bench.
@@ -2854,6 +2903,20 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     IEnumerable<Machine> Benches(World world, PlayerFaction faction, List<Meitou.Data.World.ZoneCoordinate>? near)
     {
+        if (world.ViewBatch.Current != 0)
+        {
+            EnsureResearchBatch(world);
+            if (!_batchBenches.TryGetValue(faction.Ordinal, out var owned)) yield break;
+
+            for (int i = 0; i < owned.Count; i++)
+            {
+                var m = owned[i];
+                if (near is null || NearAnyZone(m.Position, near)) yield return m;
+            }
+
+            yield break;
+        }
+
         foreach (var m in world.Machines.ResearchBenches)
         {
             if (BenchOwner(world, m) != faction) continue;
@@ -2888,6 +2951,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         if (world.Settings.Server is null)
             return FocusZone(world) is { } single ? [single] : null;
+
+        if (world.ViewBatch.Current != 0)
+        {
+            EnsureResearchBatch(world);
+            return _batchFocusZones.TryGetValue(faction.Ordinal, out var cached) ? cached : null;
+        }
 
         List<Meitou.Data.World.ZoneCoordinate>? zones = null;
         foreach (var seat in world.Players.Seats)

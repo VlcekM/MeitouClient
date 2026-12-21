@@ -927,6 +927,32 @@ public sealed class CharacterCold
     public int LastWeaponCategory { get; set; }
 
     /// <summary>
+    /// Last published effective skill array (<see cref="CharacterSnapshot.AllSkills"/>), reused while every effective skill value matches.
+    /// </summary>
+    internal float[]? CachedAllSkills;
+
+    /// <summary>
+    /// Last published read-only wrapper for <see cref="CachedAllSkills"/>.
+    /// </summary>
+    internal IReadOnlyList<float>? CachedAllSkillsView;
+
+    /// <summary>
+    /// Last published stored skill array (<see cref="CharacterSnapshot.StoredSkills"/>), reused while every stored skill value matches.
+    /// </summary>
+    internal float[]? CachedStoredSkills;
+
+    /// <summary>
+    /// Last published read-only wrapper for <see cref="CachedStoredSkills"/>.
+    /// </summary>
+    internal IReadOnlyList<float>? CachedStoredSkillsView;
+
+    /// <summary>
+    /// Last published health-part list (<see cref="CharacterSnapshot.HealthParts"/>) and the exact inputs it was built from.
+    /// </summary>
+    internal (IReadOnlyList<HealthPartView> View, Data.Gameplay.Bodies.RaceData Anatomy, Dismemberment Dismemberment, bool HasStats,
+        bool HasStatsObject, object? Armour, long ShownRevision)? CachedHealthParts;
+
+    /// <summary>
     /// The key of the turret the character mans this tick (set by the combat system's serial step, docs/simulation.md "Combat", turrets; null: none).
     /// Derived every tick; not saved, not hashed.
     /// </summary>

@@ -18,6 +18,16 @@ public sealed class PlayerFaction
     #region Faction and options
 
     /// <summary>
+    /// Last published tutorial facts cached on servers between 1 Hz refreshes.
+    /// </summary>
+    internal TutorialFacts CachedTutorialFacts;
+
+    /// <summary>
+    /// Tick when <see cref="CachedTutorialFacts"/> was last evaluated.
+    /// </summary>
+    internal long TutorialFactsTick = long.MinValue / 2;
+
+    /// <summary>
     /// The faction's position in the world's faction list (<see cref="Index"/>).
     /// </summary>
     int _index = -1;

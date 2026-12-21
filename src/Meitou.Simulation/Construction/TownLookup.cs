@@ -133,6 +133,26 @@ public static class TownLookup
     }
 
     /// <summary>
+    /// Collects every faction's held plot outposts into <paramref name="byFaction"/> in a single pass over <see cref="BuildingRegistry.All"/>,
+    /// avoiding repeated full-building scans across factions.
+    /// </summary>
+    internal static void CollectPlotOutposts(World world, Dictionary<int, HashSet<int>> byFaction)
+    {
+        byFaction.Clear();
+        if (!world.Landlords) return;
+
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner < 0 || site.Container is not null) continue;
+            if (PropertyScope.PlotRefOf(world, site.Id, site.Owner) is not { } plot || plot.Town <= 0) continue;
+            if (world.Buildings.FindTown(plot.Town) is not { } town || town.Owner == site.Owner) continue;
+
+            if (!byFaction.TryGetValue(site.Owner, out var set)) byFaction[site.Owner] = set = [];
+            set.Add(plot.Town);
+        }
+    }
+
+    /// <summary>
     /// The outpost <paramref name="site"/> is a plot of when <paramref name="faction"/> owns it (<see cref="PropertyScope.PlotRefOf"/>); 0 otherwise.
     /// </summary>
     static int PlotTown(World world, BuildSite site, int faction) =>
