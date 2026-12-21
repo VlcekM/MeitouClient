@@ -182,7 +182,10 @@ public static class PlacementRules
         bool near = close || Within(nearest, at, lenient ? 1 : OutpostRadiusFactor);
 
         float depth = lenient ? ContainedLenientFactor : ContainedFactor;
-        var town = Containing(towns, at, playerFactionId) is { } holder && Within(holder, at, depth) ? holder : nearest;
+        bool insideOwnOutpost = nearest.OwnRadius is not null && IsPlayers(nearest, playerFactionId) && Within(nearest, at, 1);
+        var town = Containing(towns, at, playerFactionId, skipForeignOutposts: insideOwnOutpost) is { } holder && Within(holder, at, depth)
+            ? holder
+            : nearest;
         if (!near || IsPlayers(town, playerFactionId)) return PlacementFailure.None;
         if (!building.CreatesPlayerTown && !Within(town, at, 1)) return PlacementFailure.None;
 
@@ -212,15 +215,18 @@ public static class PlacementRules
 
     /// <summary>
     /// The town whose radius holds <paramref name="at"/> nearest by centre among those no player faction owns, nests and nest markers left out
-    /// (<c>FUN_140928890</c> with its player filter); null when there is none (the original's <c>NO_TOWN</c>, which has no town to give).
+    /// (<c>FUN_140928890</c> with its player filter); null when there is none (the original's <c>NO_TOWN</c>, which has no town to give). When
+    /// <paramref name="skipForeignOutposts"/> is set (multiplayer: <paramref name="at"/> is already strictly inside the player's own nearer outpost),
+    /// another player faction's wider outpost cannot override it, while level towns still block.
     /// </summary>
-    static PlacementTown? Containing(IReadOnlyList<PlacementTown> towns, Vector2 at, string playerFactionId)
+    static PlacementTown? Containing(IReadOnlyList<PlacementTown> towns, Vector2 at, string playerFactionId, bool skipForeignOutposts)
     {
         PlacementTown? best = null;
         float bestDistance = float.MaxValue;
         foreach (var town in towns)
         {
             if (town.Town.Type is TownType.Nest or TownType.NestMarker || IsPlayers(town, playerFactionId)) continue;
+            if (skipForeignOutposts && town.OwnRadius is not null) continue;
 
             float distance = Vector2.DistanceSquared(at, town.Position);
             if (distance > Square(town.Radius) || distance >= bestDistance) continue;

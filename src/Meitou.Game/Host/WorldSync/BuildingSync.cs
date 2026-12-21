@@ -480,10 +480,11 @@ sealed class BuildingSync(GameHost host)
     (IReadOnlyList<LevelBuildingState>? List, Dictionary<string, LevelBuildingState> ByKey) _levelStates = (null, []);
 
     /// <summary>
-    /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost and town lists they were made from.
+    /// The towns <see cref="PlacementTowns"/> last gave, with the population data, viewer faction, and the snapshot's outpost and town lists they were
+    /// made from.
     /// </summary>
-    (PopulationData? Data, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
-        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, null, null, []);
+    (PopulationData? Data, int Player, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
+        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, []);
 
     /// <summary>
     /// What the player's build mode needs (docs/simulation.md "Buildings", BuildMode): the catalog of BUILDINGs, their texts and parts, the placement
@@ -581,21 +582,22 @@ sealed class BuildingSync(GameHost host)
     {
         var data = host.PopData;
         var snapshot = host.Session.CurrentSnapshot;
+        int player = snapshot.Viewer.Faction;
         var outposts = snapshot.Outposts;
         var sites = data is null ? snapshot.Sites : null;
         bool same = ReferenceEquals(data, _placementTowns.Data)
+            && player == _placementTowns.Player
             && ReferenceEquals(outposts, _placementTowns.Outposts)
             && ReferenceEquals(sites, _placementTowns.Sites);
         if (same) return _placementTowns.Towns;
 
-        int player = snapshot.Viewer.Faction;
         var towns = new List<PlacementTown>();
         foreach (var outpost in outposts)
             towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, outpost.Owner == player));
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
         if (sites is not null) AddReplicaTowns(towns, sites);
 
-        _placementTowns = (data, outposts, sites, towns);
+        _placementTowns = (data, player, outposts, sites, towns);
         return towns;
     }
 
