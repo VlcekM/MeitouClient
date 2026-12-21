@@ -454,6 +454,7 @@ public sealed class DialogueSet
     {
         ByEvent = byEvent;
         Packages = packages;
+        HasPlayerTalk = byEvent.TryGetValue(DialogueEvents.PlayerTalkToMe, out var talk) && talk.Count > 0;
     }
 
     /// <summary>
@@ -465,6 +466,11 @@ public sealed class DialogueSet
     /// The DIALOGUE_PACKAGEs the character has, with every <c>inheritsFrom</c> ancestor (Unfinished ones left out).
     /// </summary>
     public IReadOnlySet<string> Packages { get; }
+
+    /// <summary>
+    /// Whether the set has at least one root for <see cref="DialogueEvents.PlayerTalkToMe"/>.
+    /// </summary>
+    public bool HasPlayerTalk { get; }
 
     /// <summary>
     /// The roots of event <paramref name="ev"/>, best first; empty when none.

@@ -1741,6 +1741,22 @@ public sealed partial class World : IDisposable
         && Characters.TryResolveNext(id, out int slot) && _dialogues.CanTalk(this, slot, talker);
 
     /// <summary>
+    /// Whether the world holds a dialogue source (<see cref="CanTalk"/> can answer true for any NPC).
+    /// </summary>
+    internal bool HasDialogue => _dialogues is not null;
+
+    /// <summary>
+    /// Whether the NPC in <paramref name="slot"/> has a pending interrupt or at least one event-1 dialogue root (fast pre-filter before
+    /// <see cref="CanTalk"/>).
+    /// </summary>
+    internal bool MayTalk(int slot) => _dialogues is Dialogue.DialogueSystem dialogue ? dialogue.MayTalk(this, slot) : _dialogues is not null;
+
+    /// <summary>
+    /// Monotonic dialogue-state version for <see cref="Publishing.TalkViews"/> cache invalidation.
+    /// </summary>
+    internal int TalkVersion => _dialogues is Dialogue.DialogueSystem dialogue ? dialogue.TalkVersion : 0;
+
+    /// <summary>
     /// The profiled parallel phase (RunParallel): the body run, a timed wrapper made once, and each partition's Stopwatch ticks (a partition is one
     /// job, written by one thread).
     /// </summary>

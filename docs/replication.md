@@ -65,10 +65,10 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
 - `FullFor(seat)` and `ComposeFor(seat)`, two O(characters) snapshots of what the seat sees (the reference and what a replica rebuilds from the
   parts); `ReferenceCharactersFor(seat)`, the single fill for the seat's viewer, for checks.
 
-`ViewerFactsOf`, which `Publish` and `SeatOf` both call, asks the dialogue system the talk facts of the seat's pointed and inspected NPCs and of every
-NPC within its `HighlightReach` (the Highlight range setting) of its `HighlightCentre` (the camera focus while the Highlight key is held, else
-null), and the world the pointed NPC's verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread between
-ticks, never beside a tick.
+`ViewerFactsOf`, which `Publish` and `SeatOf` both call, asks the dialogue system the talk facts of the seat's pointed and inspected NPCs fresh,
+pre-publishes talkable NPCs near the seat's view (within 2000, clamped to draw reach) and `HighlightReach` of `HighlightCentre` through the per-seat
+`TalkCache`, and asks the world the pointed NPC's verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread
+between ticks, never beside a tick.
 
 A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, `PrepareFactions`, called by `ReplicationCapture.Take`) instead of one
 `FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
@@ -215,9 +215,9 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `StealthKoChance` | Seat | `CarrySystem.StealthKoChance` of a shown NPC against the selection's knock-out member | neutral null |
 | `CanStealthKo` | Derived | the seat's knock-out member (`SeatPart.KoAttacker`) is another character than this NPC, which `CanBeKnockedOut`: alive with a body, not carried, not an animal | `SnapshotDerive.CanStealthKo` from public `IsPlayer`, `Body`, `CarriedBy`, `Animal` and the seat's `KoAttacker` |
 | `KidnapChance` | Seat | `CarrySystem.KidnapChance` of a shown NPC against the selection's lead | neutral null |
-| `CanTalk` | Seat | `World.CanTalk(npc, lead)` for the NPC the seat points at or inspects, or that the held Highlight key outlines (within `HighlightReach` of `HighlightCentre`); lead: the selected character nearest to it, with nothing selected the seat's faction's nearest | neutral false for every other NPC. A dry run of the dialogue pick, every line chance above 0 held so the answer does not flicker with the world's dice, that changes the system's dice and puts them back, so it is asked once in `ViewerFactsOf` (`TalkViews`), before the parallel fills, which only read the answer |
-| `CanTalkAsCustomer` | Seat | `World.CanTalk(npc, customer)`; customer: the selected character nearest to it that stands and is no animal (the menu's Talk To) | as `CanTalk` |
-| `RegardsLeadFriendly` | Seat | `World.RegardsFriendly(npc, lead)` (the green pointer) | as `CanTalk` |
+| `CanTalk` | Seat | `World.CanTalk(npc, lead)` fresh for the pointed and inspected NPCs, and pre-published (cached per seat in `TalkCache`, staggered refresh) for talkable NPCs within hover reach (2000, clamped to draw reach) of the seat's view or `HighlightReach` of `HighlightCentre`; lead: the selected character nearest to it, else the seat's faction's nearest | neutral false for every other NPC (non-talkable nearby NPCs are omitted from `TalkViews` so they add no seat overlay). A dry run of the dialogue pick with line chances above 0 held, asked once in `ViewerFactsOf` (`TalkViews`), before the parallel fills, which only read the answer |
+| `CanTalkAsCustomer` | Seat | `World.CanTalk(npc, customer)`; customer: the selected character nearest to it that stands and is no animal (the menu's Talk To) | fresh for pointed/inspected; also filled alongside nearby `CanTalk` when the lead is that customer |
+| `RegardsLeadFriendly` | Seat | `World.RegardsFriendly(npc, lead)` (the green pointer) | pointed and inspected NPCs |
 | `LockpickSkill` | Public | cold stats of a human character |  |
 | `Asleep` | Public | cold row and table |  |
 | `Down` | Public | cold row and table |  |

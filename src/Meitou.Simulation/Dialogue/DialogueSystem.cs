@@ -240,6 +240,17 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     long _requestId;
 
     /// <summary>
+    /// Monotonic counter bumped whenever dialogue locks, interrupts, cooldowns or open conversations change; display cache only (not hashed or
+    /// saved).
+    /// </summary>
+    int _talkVersion;
+
+    /// <summary>
+    /// The current dialogue-state version for <see cref="Publishing.TalkViews"/> cache invalidation.
+    /// </summary>
+    internal int TalkVersion => _talkVersion;
+
+    /// <summary>
     /// The NPCs on order 102, walking up to a player character to talk (<c>DA_TALK_TO_LEADER</c>).
     /// </summary>
     readonly ApproachQueue _npcApproaches;
@@ -806,6 +817,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         _starters.Started(npc, player);
         world.DialogueLines.Line(world, "talk", $"{pair}: conversation opens with {DialogueLog.Node(p.Root ?? p.Line)} (from {from})");
         _opens[owner] = c;
+        _talkVersion++;
         FaceOnce(world, n, player);
         c.Root = p.Root;
 
@@ -844,11 +856,23 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var cold = world.Characters.Cold(slot)!;
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
         bool animal = cold.Fighter?.IsAnimal ?? cold.Appearance?.Animal is not null;
-        int human = world.Players.OfOrFirst(cold).Index;
-        string? playerFaction = _data.Relations.Knows(human) ? _data.FactionRecord(human).Id : null;
+        string? playerFaction = null;
+        if (cold.IsPlayer)
+        {
+            int human = world.Players.OfOrFirst(cold).Index;
+            if (_data.Relations.Knows(human)) playerFaction = _data.FactionRecord(human).Id;
+        }
+
         return _dialogue.SetFor(cold.RecordId, squad?.TemplateId, squad is not null && squad.Leader == world.Characters.IdOf(slot),
             cold.IsPlayer, animal, playerFaction);
     }
+
+    /// <summary>
+    /// Whether the NPC in <paramref name="slot"/> has a pending interrupt or at least one <see cref="DialogueEvents.PlayerTalkToMe"/> root (fast
+    /// pre-filter before <see cref="CanTalk"/>).
+    /// </summary>
+    internal bool MayTalk(World world, int slot) =>
+        _interrupts.ContainsKey(world.Characters.IdOf(slot)) || SetOf(world, slot).HasPlayerTalk;
 
     /// <summary>
     /// Whether the character's dialogue has a line for one of the sight events (<see cref="DialogueEvents.Sight"/>): the original's Dialogue
@@ -1093,6 +1117,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         if (!IsOpen(c)) return;
         _opens.Remove(c.Seat);
+        _talkVersion++;
         _starters.Ended(c.Npc);
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");
         if (c.Seat == 0) _view = null;
@@ -1126,6 +1151,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         StampUse(scope, line.StringId, now);
         foreach (var node in through) StampUse(scope, node.StringId, now);
         if (c.Root is { } root) StampUse(scope, root.StringId, now);
+        _talkVersion++;
     }
 
     /// <summary>
