@@ -1076,6 +1076,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         /// </summary>
         public bool Hunger { get; init; }
         /// <summary>
+        /// A body part's row: the stun behind its red layer shows as the stunned skin, across the whole bar when the stun reaches the part's maximum
+        /// (the red at or below 0), as the original's full-width <c>LifeBarNGrey</c> under the red.
+        /// </summary>
+        public bool BodyPart { get; init; }
+        /// <summary>
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
         public IReadOnlyList<(string Key, string Value)>? TooltipRows { get; init; }

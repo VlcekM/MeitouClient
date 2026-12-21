@@ -769,11 +769,15 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>, its value without the colour tags the kit draws as text.
+    /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>, its value without the colour tags the kit draws as
+    /// text. The stunned cap fills the bar past the red, on a row whose red is above 0.001 (Hunger while below 1, a character mod meter with a red).
+    /// A row with a red at or below 0.001 (Blood, a building's row, a building mod's bar, a mod object's Condition bar) gets none, except a body
+    /// part, which always does: a part stunned to or past its maximum (a negative red) shows the stunned skin across the whole bar, as the
+    /// original's Grey layer (docs/game/ui-screens.md), not an empty track.
     /// </summary>
     internal static MedicalBarSpec ToSpec(PlayerInterface.MedicalRow row)
     {
-        float wearCap = row.Red > 0.001f ? Math.Clamp(1f - row.Red, 0f, 1f) : 0f;
+        float wearCap = row.BodyPart || row.Red > 0.001f ? Math.Clamp(1f - row.Red, 0f, 1f) : 0f;
         string rate = row.Arrows.Trim();
         bool badRate = rate.Contains('<') || rate.Contains('!');
         return new MedicalBarSpec(
