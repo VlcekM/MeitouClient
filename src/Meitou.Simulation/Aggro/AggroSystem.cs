@@ -197,10 +197,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool ClanKin(World world) => world.Settings.Server is { ClanKinLooks: true };
 
     /// <summary>
+    /// <see cref="CharacterTable.LifecycleVersion"/> at the last <see cref="SyncSlots"/> or <see cref="Sync"/> pass (-1: never).
+    /// </summary>
+    long _syncedLifecycle = -1;
+
+    /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) without rebuilding <see cref="_census"/>.
     /// </summary>
     void SyncSlots(CharacterTable table)
     {
+        if (_syncedLifecycle == table.LifecycleVersion && _size >= table.HighWater) return;
+
         int n = table.HighWater;
         GrowSlots(n);
         _size = Math.Max(_size, n);
@@ -211,6 +218,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             if (_slots[i].Generation != generation)
                 _slots[i] = new Slot { Generation = generation, Task = NoTask, ChaseStart = -1 };
         }
+
+        _syncedLifecycle = table.LifecycleVersion;
     }
 
     /// <summary>
@@ -233,6 +242,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
             if (generation >= 0) _census.Add(table, i, Relations);
         }
+
+        _syncedLifecycle = table.LifecycleVersion;
 
         // Which factions have an enemy among the factions present: a peaceful crowd skips its looks. Worked out again only when the set changes.
         _census.Settle(Relations);

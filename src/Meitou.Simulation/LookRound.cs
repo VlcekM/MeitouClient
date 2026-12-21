@@ -26,7 +26,7 @@ internal interface IRoundLook<T> where T : struct
 /// player's world does not use it (<see cref="Applies"/>): its looks run one character after the other, as the original's do.
 /// </summary>
 /// <typeparam name="T">The proposal: what one character's look found.</typeparam>
-internal sealed class LookRound<T>(int slotsPerJob = 8) where T : struct
+internal sealed class LookRound<T>(int slotsPerJob = 8, int parallelFrom = 2) where T : struct
 {
     #region Round
 
@@ -34,6 +34,11 @@ internal sealed class LookRound<T>(int slotsPerJob = 8) where T : struct
     /// Turns per job. A round with a costly finder can fan out at fewer turns while keeping the same grant order.
     /// </summary>
     readonly int _slotsPerJob = slotsPerJob;
+
+    /// <summary>
+    /// Minimum job count at which <see cref="ProposeAll"/> fans out to the worker pool instead of running inline.
+    /// </summary>
+    readonly int _parallelFrom = parallelFrom;
 
     /// <summary>
     /// The slots that take a turn in the running round, ascending.
@@ -114,7 +119,7 @@ internal sealed class LookRound<T>(int slotsPerJob = 8) where T : struct
         (_world, _look) = (world, look);
         try
         {
-            world.ParallelFor((count + _slotsPerJob - 1) / _slotsPerJob, World.ParallelFromJobs, _proposeBlock ??= ProposeBlock);
+            world.ParallelFor((count + _slotsPerJob - 1) / _slotsPerJob, _parallelFrom, _proposeBlock ??= ProposeBlock);
         }
         finally
         {

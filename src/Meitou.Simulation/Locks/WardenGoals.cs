@@ -311,7 +311,7 @@ internal sealed class WardenGoals(LockSystem locks) : IRoundLook<WardenGoals.War
     /// <summary>
     /// A server's look (docs/simulation.md "Look rounds").
     /// </summary>
-    readonly LookRound<WardenLook> _round = new();
+    readonly LookRound<WardenLook> _round = new(slotsPerJob: 2);
 
     /// <summary>
     /// Registry list used for the last town index. A change to cage membership replaces the list.

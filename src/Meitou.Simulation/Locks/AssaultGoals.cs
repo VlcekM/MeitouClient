@@ -59,15 +59,64 @@ internal sealed class AssaultGoals(LockSystem locks)
     PopulationData? _data;
 
     /// <summary>
-    /// Updates cached 270 targets every <see cref="WardenGoals.LookEveryTicks"/> and prunes gone slots (serial, the lock step).
+    /// Server look round for parallel goal 270 target computation (<see cref="Look"/>).
+    /// </summary>
+    readonly LookRound<PlanTarget> _round = new(slotsPerJob: 2);
+
+    /// <summary>
+    /// Updates cached 270 targets every <see cref="WardenGoals.LookEveryTicks"/> and prunes gone slots (serial, the lock step; on servers,
+    /// proposals run on workers via <see cref="_round"/>).
     /// </summary>
     internal void Look(World world)
     {
         ResolveData(world);
         var table = world.Characters;
-        foreach (int s in world.SlowTurns(WardenGoals.LookEveryTicks)) LookAt(world, s);
+        if (_round.Applies(world))
+        {
+            _round.Begin();
+            foreach (int s in world.SlowTurns(WardenGoals.LookEveryTicks))
+            {
+                var cold = table.Next[s].Alive ? table.Cold(s) : null;
+                if (cold is not { IsPlayer: false, IsImprisoned: false, Ai: { Player: false } })
+                {
+                    _picks.Remove(s);
+                    continue;
+                }
+
+                _round.Take(s);
+            }
+
+            _round.Run(world, new RoundLook(this));
+        }
+        else
+        {
+            foreach (int s in world.SlowTurns(WardenGoals.LookEveryTicks)) LookAt(world, s);
+        }
 
         Prune(table, _picks);
+    }
+
+    /// <summary>
+    /// Adapter for <see cref="LookRound{T}"/> evaluating goal 270 targets read-only on workers.
+    /// </summary>
+    readonly struct RoundLook(AssaultGoals owner) : IRoundLook<PlanTarget>
+    {
+        /// <summary>
+        /// Proposes goal 270's target for <paramref name="slot"/> on a worker.
+        /// </summary>
+        public void Propose(World world, int slot, ref PlanTarget proposal)
+        {
+            if (!AiSystem.WeighsGoal(world, slot, TaskType.AssaultFortificationsPreferGates)) return;
+
+            var table = world.Characters;
+            proposal = owner.PickTarget(world, table.Cold(slot)!, table.Next[slot].Position);
+        }
+
+        /// <summary>
+        /// Stores or clears <paramref name="slot"/>'s proposed target on the tick thread.
+        /// </summary>
+        public void Grant(World world, int slot, ref PlanTarget proposal) =>
+            Keep(owner._picks, slot, world.Characters.IdOf(slot), proposal);
     }
 
     /// <summary>

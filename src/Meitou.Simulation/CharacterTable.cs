@@ -2593,6 +2593,12 @@ public sealed class CharacterTable
     public long Removals { get; private set; }
 
     /// <summary>
+    /// Monotonic counter incremented on every <see cref="Spawn"/>, <see cref="Remove"/>, <see cref="Suspend"/>, and <see cref="Resume"/> so
+    /// systems can skip slot-generation sync passes on quiet ticks.
+    /// </summary>
+    internal long LifecycleVersion { get; private set; }
+
+    /// <summary>
     /// The last tick's state of the slots 0..HighWater-1.
     /// </summary>
     public ReadOnlySpan<CharacterHot> Previous => _previous.AsSpan(0, _highWater);
@@ -2748,6 +2754,7 @@ public sealed class CharacterTable
         _previous[slot].Alive = false;
         _columns.Alive[slot] = 0;
         _suspended.Add(slot);
+        LifecycleVersion++;
     }
 
     /// <summary>
@@ -2759,6 +2766,7 @@ public sealed class CharacterTable
         _columns.Alive[slot] = 1;
         _next[slot] = _previous[slot];
         _suspended.Remove(slot);
+        LifecycleVersion++;
     }
 
     /// <summary>
@@ -2832,6 +2840,7 @@ public sealed class CharacterTable
         this._cold[slot] = cold;
         cold.Bind(_coldColumns, slot);
         Spawns++;
+        LifecycleVersion++;
         var id = new CharacterId(slot, generation);
         cold.Id = id;
         if (!cold.LastingId.IsNone) IndexLasting(cold.LastingId, id);
@@ -2877,6 +2886,7 @@ public sealed class CharacterTable
         _cold[slot] = null;
         _free.Push(slot);
         Removals++;
+        LifecycleVersion++;
         return true;
     }
 

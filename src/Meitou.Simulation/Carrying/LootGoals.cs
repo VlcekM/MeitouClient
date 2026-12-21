@@ -177,8 +177,12 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
     /// </summary>
     void Prepare(World world, CarrySystem carry, int slot, CharacterCold cold, ref LookScratch scratch)
     {
-        if (WeighsLoot(world, slot)) BodySets(world, carry, ref scratch);
-        if (WeaponFinder(world, slot, cold) is not null) WeaponSets(world, carry, ref scratch);
+        if ((scratch.Goals is null || scratch.Bodies is null) && WeighsLoot(world, slot)) BodySets(world, carry, ref scratch);
+        if ((scratch.Looted is null || scratch.Claimed is null || (scratch.Sweep && (scratch.Weapons is null || scratch.Bodies is null)))
+            && WeaponFinder(world, slot, cold) is not null)
+        {
+            WeaponSets(world, carry, ref scratch);
+        }
     }
 
     /// <summary>
@@ -296,7 +300,7 @@ internal sealed class LootGoals : IRoundLook<LootGoals.LootLook>
     /// <summary>
     /// A server's look (docs/simulation.md "Look rounds").
     /// </summary>
-    readonly LookRound<LootLook> _round = new();
+    readonly LookRound<LootLook> _round = new(slotsPerJob: 2);
 
     /// <summary>
     /// The sets the running round's proposals read, collected on the tick thread before them (<see cref="Prepare"/>).

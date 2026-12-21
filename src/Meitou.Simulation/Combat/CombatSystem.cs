@@ -98,6 +98,10 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// </summary>
     long _indexedTick = -1;
     /// <summary>
+    /// <see cref="CharacterTable.LifecycleVersion"/> at the last <see cref="Sync"/> pass (-1: never).
+    /// </summary>
+    long _syncedLifecycle = -1;
+    /// <summary>
     /// The character table high water <see cref="_index"/> was built for on <see cref="_indexedTick"/>.
     /// </summary>
     int _indexedSize;
@@ -445,6 +449,8 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     bool Sync(CharacterTable table)
     {
         int n = table.HighWater;
+        if (_syncedLifecycle == table.LifecycleVersion && _read.Length >= n && _inFight.Length >= _read.Length) return false;
+
         if (_read.Length < n) GrowStateArrays(n);
         if (_inFight.Length < _read.Length) _inFight = new bool[_read.Length];
 
@@ -460,6 +466,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
             changed = true;
         }
 
+        _syncedLifecycle = table.LifecycleVersion;
         return changed;
     }
 

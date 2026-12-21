@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Aggro;
@@ -26,14 +27,16 @@ internal sealed class TownWatchFinders(PopulationData data)
     AggroSystem? _aggro;
 
     /// <summary>
-    /// The door planner of the ransack's way in (<see cref="EntryTo"/>).
+    /// Thread-local door planner of the ransack's way in (<see cref="EntryTo"/>) so workers in a server look round plan concurrently without sharing
+    /// mutable planner state.
     /// </summary>
-    readonly DoorPlan _doorPlan = new();
+    [ThreadStatic]
+    static DoorPlan? s_doorPlan;
 
     /// <summary>
     /// The function key of each BUILDING record the ransack finder weighed (<see cref="FunctionKeyOf"/>); derived from the data, not hashed.
     /// </summary>
-    readonly Dictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The shoo's stranger (goals 158 / 283): the stranger finder (<see cref="AiSystem.Stranger"/>, the one the states 108 / 141 ask) on the squad's
@@ -141,7 +144,7 @@ internal sealed class TownWatchFinders(PopulationData data)
         if (_functionKeys.TryGetValue(record, out int key)) return key;
 
         var building = data.Db.Find(record) is { Type: Data.Fcs.FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
-        return _functionKeys[record] = Construction.ConstructionSystem.FunctionKey(data.Db, building, record);
+        return _functionKeys.GetOrAdd(record, Construction.ConstructionSystem.FunctionKey(data.Db, building, record));
     }
 
     /// <summary>
@@ -171,7 +174,7 @@ internal sealed class TownWatchFinders(PopulationData data)
     {
         if (world.Fixtures.HasOpenDoor(key)) return "";
         if (LockSystem.MainGateDoor(world, key) is not { } main) return "";
-        var entry = _doorPlan.PlansEntry(world, world.SystemOf<Combat.CombatSystem>(), slot, key, main.Door, main.Spot, locks);
+        var entry = (s_doorPlan ??= new DoorPlan()).PlansEntry(world, world.SystemOf<Combat.CombatSystem>(), slot, key, main.Door, main.Spot, locks);
         return entry switch { DoorPlan.Entry.Walk => "", DoorPlan.Entry.Bash => main.Door.Id, _ => null };
     }
 }
