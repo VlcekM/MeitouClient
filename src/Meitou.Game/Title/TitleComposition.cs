@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.Characters;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Foliage;
 using Meitou.Game.Rendering.Frame;
@@ -73,19 +74,14 @@ sealed class TitleComposition
     static readonly Vector2 AmbushLandingOnScreen = new(0.16f, 0.8f);
 
     /// <summary>
-    /// The foreground. The ridge: rocks drawn with the terrain texturing of the local cliff feature (<see cref="RidgeLook"/>), side by side from the
-    /// frame's bottom left to its bottom right, each one's top under its screen point at its distance ahead (along the ground). The plateau the
-    /// wanderer stands on, close in front of the camera: a flat-topped block drawn as its own feature, its top under its screen point likewise.
-    /// Then rocks and scree on the plateau, each drawn as its own feature where the ray through its screen point meets the plateau's top, sunk
-    /// by its share of its height. A building (named by its record) stands on the plateau's top under its screen point, scaled about its foot.
-    /// Every piece is turned by its yaw (degrees) from the view and scaled. The plateau comes before what lies on it.
+    /// The map feature whose terrain texturing the staged rocks borrow.
     /// </summary>
     const string RidgeLook = "CLiff_Curved.mesh";
 
     /// <summary>
-    /// How far left of its screen point the plateau block is moved (world units), so its right-hand cliff falls just right of the wanderer.
+    /// A level patch on the crown of FLatTop_Pillar01, in mesh space. Its height comes from the rendered triangles.
     /// </summary>
-    const float PlateauLeft = 125;
+    static readonly Vector2 Footing = new(-30, -42);
 
     /// <summary>
     /// How far the moons are nudged from where the game puts them: left by about 15% of the big moon's size, up by a tenth.
@@ -109,52 +105,21 @@ sealed class TitleComposition
     const float RuinRadius = 350, RuinMove = 400;
 
     /// <summary>
-    /// What a staged ridge piece is, which says how it is placed.
+    /// Rocks and shrubs on the plateau, with their screen positions, yaw in degrees, scale and fraction sunk into the rock.
     /// </summary>
-    enum Part
-    {
-        /// <summary>
-        /// A ridge mesh with the cliff's terrain texturing, its highest vertex at its ray's height that far ahead.
-        /// </summary>
-        Ridge,
-
-        /// <summary>
-        /// The plateau block, placed like a ridge mesh and moved left; its top is where the pieces on it stand.
-        /// </summary>
-        Plateau,
-
-        /// <summary>
-        /// A piece on the plateau's top under its screen point, sunk by its share of its height; skipped without a plateau.
-        /// </summary>
-        OnPlateau,
-
-        /// <summary>
-        /// A building record by name, laid out as a placed one: on the plateau's top, or on the ground that far ahead.
-        /// </summary>
-        Building,
-    }
-
-    /// <summary>
-    /// The staged ridge's pieces: mesh or building name, part, screen point, yaw in degrees, distance ahead, scale and how far it sinks into the
-    /// plateau (a share of its height).
-    /// </summary>
-    static readonly (string Mesh, Part Part, Vector2 Screen, float Yaw, float Ahead, float Scale, float Sink)[] RidgePieces =
+    static readonly (string Mesh, Vector2 Screen, float Yaw, float Scale, float Sink)[] RidgePieces =
     [
-        ("FLatTop_Pillar01.mesh", Part.Plateau, new(0.337f, 0.92f), 180, 45, 1, 0),
-        ("Mesa_Zone_ScreeStones01.mesh", Part.OnPlateau, new(0.16f, 0.97f), 140, 0, 0.03f, 0.5f),
-        ("Rock_MenhirStone_01.mesh", Part.OnPlateau, new(0.24f, 0.88f), 40, 0, 0.09f, 0.25f),
+        ("Mesa_Zone_ScreeStones01.mesh", new(0.16f, 0.97f), 140, 0.03f, 0.5f),
+        ("Rock_MenhirStone_01.mesh", new(0.24f, 0.88f), 40, 0.09f, 0.25f),
 
         // shrubs on the cliff top at the left, a tiny one by its edge on the right, and a few on the far edge at the left
-        ("bush01.mesh", Part.OnPlateau, new(-0.04f, 0.8f), 40, 0, 1.1f, 0.05f),
-        ("shrub.mesh", Part.OnPlateau, new(0.09f, 0.79f), 160, 0, 0.3f, 0.05f),
-        ("shrubs&grass.mesh", Part.OnPlateau, new(0.15f, 0.86f), 90, 0, 1.2f, 0.1f),
-        ("bush01.mesh", Part.OnPlateau, new(0.43f, 0.87f), 220, 0, 0.45f, 0.05f),
-        ("bush01.mesh", Part.OnPlateau, new(0.03f, 0.715f), 0, 0, 1.5f, 0.05f),
-        ("shrub.mesh", Part.OnPlateau, new(0.2f, 0.715f), 30, 0, 0.45f, 0.05f),
-        ("shrubs&grass.mesh", Part.OnPlateau, new(0.12f, 0.72f), 60, 0, 1.6f, 0.1f),
-
-        // a watchtower (the buildable one) at the far right, as on the original poster, on the valley floor this far ahead
-        ("Watchtower", Part.Building, new(0.88f, 0.5f), 145, 2600, 1, 0),
+        ("bush01.mesh", new(-0.04f, 0.8f), 40, 1.1f, 0.05f),
+        ("shrub.mesh", new(0.09f, 0.79f), 160, 0.3f, 0.05f),
+        ("shrubs&grass.mesh", new(0.15f, 0.86f), 90, 1.2f, 0.1f),
+        ("bush01.mesh", new(0.43f, 0.87f), 220, 0.45f, 0.05f),
+        ("bush01.mesh", new(0.03f, 0.715f), 0, 1.5f, 0.05f),
+        ("shrub.mesh", new(0.2f, 0.715f), 30, 0.45f, 0.05f),
+        ("shrubs&grass.mesh", new(0.12f, 0.72f), 60, 1.6f, 0.1f),
     ];
 
     /// <summary>
@@ -241,12 +206,8 @@ sealed class TitleComposition
     {
         var view = new WorldCamera();
         Place(view);
-        bool interior = IsInteriorSpot;
-        var (pieces, plateau, top) = interior ? ((IReadOnlyList<PlacedMesh>)[], (IReadOnlyList<Vector3>)[], (float?)null) : Ridge(install, database, view, ground);
-        Staged = pieces;
-        Wanderer = interior
-            ? BarPosition(view, objects)
-            : OnPlateau(view, top, plateau, WandererOnScreen) ?? GroundUnder(view, WandererOnScreen, ground);
+        (Staged, Wanderer) = IsInteriorSpot ? ([], BarPosition(view, objects)) : Ridge(install, database, view, ground);
+
         Fights =
         [GroundUnder(view, new(0.70f, 0.85f), ground), GroundUnder(view, new(0.755f, 0.89f), ground), GroundUnder(view, new(0.81f, 0.93f), ground),];
 
@@ -284,90 +245,102 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// The foreground's pieces, the plateau's vertices in the world and the height of its top.
+    /// Put a level patch of the plateau under the wanderer's screen point, then dress the actual surface.
     /// </summary>
-    static (IReadOnlyList<PlacedMesh> Staged, IReadOnlyList<Vector3> Plateau, float? Top) Ridge(
-        GameInstall install, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
+    static (IReadOnlyList<PlacedMesh>, Vector3) Ridge(GameInstall install, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
     {
-        var fallbackLook = RidgeRecord(database)
-            ?? FeatureRecord(database, "FLatTop_Pillar01.mesh")
+        const string pillar = "FLatTop_Pillar01.mesh";
+        var fallback = RidgeRecord(database) ?? FeatureRecord(database, pillar)
             ?? database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.MapFeatures);
-        string folder = FolderOf(fallbackLook);
         var placed = new List<PlacedMesh>();
-        var surface = new List<Vector3>();
-        float? plateauTop = null;
-        foreach (var (name, part, screen, yaw, ahead, scale, sink) in RidgePieces)
-        {
-            if (part == Part.OnPlateau && plateauTop is null) continue;
-            if (part == Part.Building)
-            {
-                if (!IsDefaultSpot) continue;
 
-                // A building record by name, laid out as the game lays out a placed one: its origin on the plateau's top under its screen point,
-                // or with a distance ahead, on the ground that far along the ray.
-                if (database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.BaseName == name) is not { } building)
-                    continue;
+        var rock = RidgeMesh(install, database, fallback, pillar);
+        if (rock is null) return (placed, GroundUnder(view, WandererOnScreen, ground));
 
-                var toward = RayThrough(view, screen);
-                var foot = view.Eye + toward * (ahead / MathF.Max(new Vector2(toward.X, toward.Z).Length(), 1e-3f));
-                foot = ahead == 0 && plateauTop is { } level ? PlaneHit(view, level, screen) : foot with { Y = ground(foot.X, foot.Z) };
+        var (path, look, shape) = rock.Value;
+        var above = new Vector3(Footing.X, shape.Max.Y + 1, Footing.Y);
+        if (shape.Hit(above, -Vector3.UnitY) is not { } drop)
+            return (placed, GroundUnder(view, WandererOnScreen, ground));
 
-                // Scaled about its foot: a small one near the plateau's far edge reads as a big one far off, which the plateau would hide.
-                var about = Matrix4x4.CreateTranslation(-foot) * Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(foot);
-                var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + yaw * MathF.PI / 180);
-                placed.AddRange(WorldObjectLayout.Building(database, building, $"meitou title {name}", foot, turn)
-                    .Select(p => p with { Transform = p.Transform * about }));
-                continue;
-            }
-            // The ridge borrows the cliff's terrain texturing; the plateau and what lies on it are drawn as their own features.
-            var ownLook = part == Part.Ridge ? null : FeatureRecord(database, name);
-            var pieceLook = ownLook ?? fallbackLook;
-            if (pieceLook is null) continue;
-            string meshPath = ownLook is not null ? ownLook.GetPath("mesh") : folder + name;
-            Vector3[] points;
-            try
-            {
-                string file = Data.Physics.CollisionPaths.Resolve(install, meshPath) ?? throw new FileNotFoundException(meshPath);
-                var mesh = Data.Ogre.OgreMeshReader.ReadFile(file);
-                points = [.. (mesh.SharedVertexData?.ReadPositions() ?? []), .. mesh.SubMeshes.SelectMany(s => s.VertexData?.ReadPositions() ?? [])];
-            }
-            catch (IOException)
-            {
-                continue;
-            }
+        var anchor = above - Vector3.UnitY * drop;
+        var foot = Ahead(view, WandererOnScreen, 44);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + MathF.PI);
+        var transform = WorldObjectLayout.InstanceTransform(Vector3.Zero, turn, new Vector3(0.35f));
+        transform.Translation = foot - Vector3.Transform(anchor, transform);
+        placed.Add(new PlacedMesh(path, transform, look, look, $"meitou title ridge {placed.Count}", PlacedKind.MapFeature));
 
-            if (points.Length == 0) continue;
-            float highest = points.Max(p => p.Y), lowest = points.Min(p => p.Y);
-            var ray = RayThrough(view, screen);
-            Vector3 at;
-            if (part == Part.OnPlateau)
-            {
-                // Where the ray meets the plateau's top, sunk by its share of its height.
-                var hit = OnPlateau(view, plateauTop, surface, screen)!.Value;
-                at = hit with { Y = hit.Y - (lowest + (highest - lowest) * sink) * scale };
-            }
-            else
-            {
-                // Its distance ahead along the ground under the ray, its highest vertex at that ray's height there.
-                var lip = view.Eye + ray * (ahead / MathF.Max(new Vector2(ray.X, ray.Z).Length(), 1e-3f));
-                at = lip with { Y = lip.Y - highest * scale };
-                if (part == Part.Plateau)
-                {
-                    // Its top under its screen point, the block itself moved left so its right edge (a sheer drop) is just right of the wanderer.
-                    plateauTop = lip.Y;
-                    at -= Vector3.Normalize(Vector3.Cross(view.Forward, Vector3.UnitY) with { Y = 0 }) * PlateauLeft;
-                }
-            }
+        var plateau = new ResourceNode(transform.Translation, 0, 0, Shape: shape, Transform: transform);
+        AddRidgePieces(placed, install, database, view, fallback, plateau);
+        if (IsDefaultSpot) AddWatchtower(placed, database, view, ground);
 
-            var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + yaw * MathF.PI / 180);
-            var transform = WorldObjectLayout.InstanceTransform(at, rotation, new Vector3(scale));
-            placed.Add(new PlacedMesh(meshPath, transform, pieceLook, pieceLook, $"meitou title ridge {placed.Count}", PlacedKind.MapFeature));
-            if (part == Part.Plateau) surface.AddRange(points.Select(p => Vector3.Transform(p, transform)));
-        }
-        return (placed, surface, plateauTop);
+        return (placed, foot);
     }
 
     /// <summary>
+    /// A mesh with its own feature material when available, otherwise the ridge's.
+    /// </summary>
+    static (string Path, GameRecord Look, RockShape Shape)? RidgeMesh(GameInstall install, GameDatabase database, GameRecord? fallback, string name)
+    {
+        var own = FeatureRecord(database, name);
+        if ((own ?? fallback) is not { } look) return null;
+
+        string path = own?.GetPath("mesh") ?? FolderOf(fallback) + name;
+        try
+        {
+            if (Data.Physics.CollisionPaths.Resolve(install, path) is not { } file) return null;
+            var shape = RockShape.Of(Data.Ogre.OgreMeshReader.ReadFile(file));
+            return shape is null ? null : (path, look, shape);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Place each prop on the triangle under its screen point. A ray past the edge leaves the spot empty.
+    /// </summary>
+    static void AddRidgePieces(List<PlacedMesh> placed, GameInstall install, GameDatabase database, WorldCamera view,
+        GameRecord? fallback, ResourceNode plateau)
+    {
+        foreach (var (name, screen, yaw, scale, sink) in RidgePieces)
+        {
+            var ray = RayThrough(view, screen);
+            if (plateau.RayHit(view.Eye, ray) is not { } distance) continue;
+            if (RidgeMesh(install, database, fallback, name) is not { } piece) continue;
+
+            var at = view.Eye + ray * distance;
+            float lowest = piece.Shape.Min.Y;
+            at.Y -= (lowest + (piece.Shape.Max.Y - lowest) * sink) * scale;
+            var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + yaw * MathF.PI / 180);
+            var transform = WorldObjectLayout.InstanceTransform(at, rotation, new Vector3(scale));
+            placed.Add(new PlacedMesh(piece.Path, transform, piece.Look, piece.Look, $"meitou title ridge {placed.Count}", PlacedKind.MapFeature));
+        }
+    }
+
+    /// <summary>
+    /// The default scene's watchtower on the valley floor, turned toward the view.
+    /// </summary>
+    static void AddWatchtower(List<PlacedMesh> placed, GameDatabase database, WorldCamera view, Func<float, float, float> ground)
+    {
+        var tower = database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.BaseName == "Watchtower");
+        if (tower is null) return;
+
+        var foot = Ahead(view, new(0.88f, 0.5f), 2600);
+        foot.Y = ground(foot.X, foot.Z);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, view.Yaw + 145 * MathF.PI / 180);
+        placed.AddRange(WorldObjectLayout.Building(database, tower, $"meitou title {tower.BaseName}", foot, turn));
+    }
+
+    /// <summary>
+    /// A point on a screen ray at the given horizontal distance.
+    /// </summary>
+    static Vector3 Ahead(WorldCamera view, Vector2 screen, float distance)
+    {
+        var ray = RayThrough(view, screen);
+        return view.Eye + ray * (distance / MathF.Max(new Vector2(ray.X, ray.Z).Length(), 1e-3f));
+    }
+
     /// The map feature whose terrain texturing the staged rocks borrow (<see cref="RidgeLook"/>), null when the data has none.
     /// </summary>
     static GameRecord? RidgeRecord(GameDatabase database) => FeatureRecord(database, RidgeLook);
@@ -394,19 +367,6 @@ sealed class TitleComposition
     }
 
     /// <summary>
-    /// Where on the plateau the ray through <paramref name="screen"/> lands: on its top (<paramref name="top"/>), raised or lowered to the highest of
-    /// its top-surface vertices (within 8 units of it) within 12 units across; null when there is no plateau.
-    /// </summary>
-    static Vector3? OnPlateau(WorldCamera view, float? top, IReadOnlyList<Vector3> plateau, Vector2 screen)
-    {
-        if (top is not { } height) return null;
-
-        var hit = PlaneHit(view, height, screen);
-        var near = plateau.Where(p => p.Y > height - 8 && Vector2.Distance(new(p.X, p.Z), new(hit.X, hit.Z)) < 12).ToList();
-        return near.Count == 0 ? hit : hit with { Y = near.Max(p => p.Y) };
-    }
-
-    /// <summary>
     /// Put the wanderer's boots on the drawn floorboards. The layout nodes and collision slab can sit below or above them.
     /// </summary>
     static Vector3 BarPosition(WorldCamera view, WorldObjects? objects)
@@ -418,15 +378,6 @@ sealed class TitleComposition
         var ray = RayThrough(view, WandererOnScreen);
 
         return floors?.MoveHit(view.Eye, ray, FloorSurfaces.AllFloors, view.Distance)?.Position ?? view.Target;
-    }
-
-    /// <summary>
-    /// Where the ray through <paramref name="screen"/> meets the level <paramref name="height"/> (below the eye).
-    /// </summary>
-    static Vector3 PlaneHit(WorldCamera view, float height, Vector2 screen)
-    {
-        var ray = RayThrough(view, screen);
-        return view.Eye + ray * ((height - view.Eye.Y) / MathF.Min(ray.Y, -1e-3f));
     }
 
     /// <summary>

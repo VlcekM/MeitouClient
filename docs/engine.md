@@ -197,11 +197,10 @@ while the title draws or shows and cleared when it closes; simulation and saves 
   visible rays through the haze, and `PostOptions.Balance` (1.1, 0.98, 0.88; 1 in play), a white balance
   before the tone map, keeps the orange of a lower sun. `FogVolumes.HidePlaced` leaves out the placed `fogfeatures.dat` volumes
   (one stood as a dark dome where the sun is).
-- `WorldObjectRenderer.Staged` adds the foreground: a cliff top for the wanderer, the flat-topped hoodoo `FLatTop_Pillar01`
-  (drawn through its FOLIAGE_MESH record `FlatTop_Hoodoo01`, terrain texturing), its top ~45 units ahead at the bottom of the
-  frame and the block moved 125 units left, so its sheer right side drops to the valley just right of him; on that top, a
-  little scree and a stone scaled to pebbles, desert shrubs on its left and a tiny one at its right edge (FOLIAGE_MESH records
-  drawn as staged meshes), a few more on the far hill; and the
+- **Verified** against `FLatTop_Pillar01.mesh` by intersecting the render triangles. The crown at local X/Z (-30, -42)
+  is almost level. `TitleComposition` puts that point under the wanderer 44 units ahead, with the rock at 0.35 scale.
+  Scree, stones and shrubs sit where their screen rays hit that same mesh. A miss skips the prop.
+  `WorldObjectRenderer.Staged` draws the rock through its `FlatTop_Hoodoo01` FOLIAGE_MESH record. Okran's Pride also places the
   buildable `Watchtower` building on the valley floor ~2600 units ahead at the far right, yaw 145° from the view, laid out as a placed
   building (setting or clearing it lays their zones out again). The object streamer reads a staged FOLIAGE_MESH's TERRAIN
   texturing from `material type` (a map feature's from `texture mode`); without it the mesh loses its level indices and
