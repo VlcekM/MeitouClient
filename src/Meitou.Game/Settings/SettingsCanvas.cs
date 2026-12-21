@@ -94,6 +94,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     internal UiRect ChoiceAnchor;
 
     /// <summary>
+    /// Maximum visible options and their logical row height in an open drop-down.
+    /// </summary>
+    internal const int ChoiceVisibleRows = 6, ChoiceRowHeight = 24;
+
+    /// <summary>
     /// The list whose fade-in is running.
     /// </summary>
     internal SettingsMenu.Choice? AnimatedChoice;
@@ -459,6 +464,35 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
+    /// A page-local filter field showing its prompt, or its text and native selection when being edited.
+    /// </summary>
+    internal void FilterBox(string id, string prompt, UiRect box, TextField field, bool focused, Action press)
+    {
+        bool lit = focused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
+        Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
+        Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale }, Brass with { W = lit ? 0.9f : 0.45f });
+        menu.Hits.Add(new(box, press, Label: prompt));
+
+        var textAt = box with { X = box.X + 7 * menu.Scale, Width = box.Width - 14 * menu.Scale };
+        if (!focused && field.Text.Length == 0)
+        {
+            Text(prompt, textAt, 13.5f, MutedInk);
+            return;
+        }
+
+        menu.Controls.Add(new(id, "EditBox", textAt, field.Text, "", "", true,
+            new Dictionary<string, string>
+            {
+                ["Focused"] = focused ? "true" : "false",
+                ["TextAlign"] = "Left VCenter",
+                ["FontPixels"] = FontPixels(13.5f).ToString(CultureInfo.InvariantCulture),
+                ["CaretIndex"] = field.Caret.ToString(CultureInfo.InvariantCulture),
+                ["SelectionStart"] = field.SelectionStart.ToString(CultureInfo.InvariantCulture),
+                ["SelectionLength"] = field.SelectionLength.ToString(CultureInfo.InvariantCulture),
+            }, Vector4.Zero, LightInk, Pickable: false));
+    }
+
+    /// <summary>
     /// How far a row's text sits right of the inner left padding: a Graphics row's group chevron's room, and one step more inside a group or under
     /// the switch it depends on.
     /// </summary>
@@ -715,11 +749,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
         else if (entry.Binding is { } binding)
         {
             string label = menu.Bindings.Format(binding);
-            Button(label.Length > 0 ? label : "Unbound", C(innerRight - ControlColumnWidth, buttonY, ControlColumnWidth, 22), () =>
-            {
-                menu.Rebinding = binding;
-                menu.Notice = "";
-            }, clip: menu.Viewport);
+            Button(label.Length > 0 ? label : "Unbound", C(innerRight - ControlColumnWidth, buttonY, ControlColumnWidth, 22),
+                () => menu.BeginBinding(binding), clip: menu.Viewport);
         }
         else if (entry.Run is { } run)
         {
@@ -1054,16 +1085,16 @@ sealed class SettingsCanvas(SettingsMenu menu)
         int first = menu.Controls.Count;
         menu.Hits.Clear();
         var options = choice.Options();
-        int count = Math.Min(6, options.Count);
+        int count = Math.Min(ChoiceVisibleRows, options.Count);
         menu.ChoiceScroll = Math.Clamp(menu.ChoiceScroll, 0, Math.Max(0, options.Count - count));
-        float h = (count * 24 + 10) * menu.Scale;
-        float y = Math.Min(ChoiceAnchor.Y + ChoiceAnchor.Height + 4 * menu.Scale, menu.Bounds.Y + menu.Bounds.Height - 20 * menu.Scale - h);
-        var at = new UiRect(ChoiceAnchor.X, y, ChoiceAnchor.Width, h);
+        var at = ChoiceBounds(options.Count);
+        bool scrollable = options.Count > count;
         Surface(at, "window");
         for (int i = 0; i < count; i++)
         {
             int index = menu.ChoiceScroll + i;
-            var optionAt = new UiRect(at.X + 5 * menu.Scale, at.Y + (5 + i * 24) * menu.Scale, at.Width - 10 * menu.Scale, 20 * menu.Scale);
+            var optionAt = new UiRect(at.X + 5 * menu.Scale, at.Y + (5 + i * ChoiceRowHeight) * menu.Scale,
+                at.Width - (scrollable ? 25 : 10) * menu.Scale, 20 * menu.Scale);
 
             // An option that cannot be chosen is greyed text with no click target.
             if (!choice.Allows(index))
@@ -1081,7 +1112,31 @@ sealed class SettingsCanvas(SettingsMenu menu)
                 }, index == menu.ChoiceSelection);
         }
 
+        if (scrollable)
+        {
+            float row = ChoiceRowHeight * menu.Scale;
+            menu.DrawScrollbar(ChoiceScrollTrack(options.Count), (options.Count - count) * row, menu.ChoiceScroll * row, choice: true);
+        }
         menu.Motion.Opacity(first, MenuMotion.Ease(_choiceProgress));
+    }
+
+    /// <summary>
+    /// Bounds of a drop-down below its anchor, kept within the settings window.
+    /// </summary>
+    UiRect ChoiceBounds(int optionCount)
+    {
+        float h = (Math.Min(ChoiceVisibleRows, optionCount) * ChoiceRowHeight + 10) * menu.Scale;
+        float y = Math.Min(ChoiceAnchor.Y + ChoiceAnchor.Height + 4 * menu.Scale, menu.Bounds.Y + menu.Bounds.Height - 20 * menu.Scale - h);
+        return new(ChoiceAnchor.X, y, ChoiceAnchor.Width, h);
+    }
+
+    /// <summary>
+    /// The drop-down scrollbar's resting track, inside its right edge and aligned with its options.
+    /// </summary>
+    internal UiRect ChoiceScrollTrack(int optionCount)
+    {
+        var at = ChoiceBounds(optionCount);
+        return new(at.X + at.Width - 12 * menu.Scale, at.Y + 5 * menu.Scale, 4 * menu.Scale, at.Height - 10 * menu.Scale);
     }
 
     /// <summary>

@@ -1057,8 +1057,10 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void ConnectKeyboard(Silk.NET.Input.IKeyboard kb)
     {
+        KeyboardLabels.Connect(_window);
         kb.KeyDown += (keyboard, k, _) =>
         {
+            KeyboardLabels.Refresh();
             _heldEditKey = Repeats(k) ? (keyboard, k, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2) : null;
             OnKeyDown(keyboard, k);
         };

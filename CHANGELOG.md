@@ -5,6 +5,16 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## Unreleased
+
+### Gameplay and controls
+
+- Controls opens on an interactive keyboard and mouse overview of game and mod bindings; Key bindings remains the second tab.
+- Edit a binding or assign a key directly from Overview, preserving an action's other bindings.
+- Auto, ANSI, ISO and JIS keyboard previews use active layout labels and show unsupported keys disabled.
+- Search the overview by action, key or mod, and filter game controls, mod controls or conflicts.
+- Long settings drop-downs have draggable scrollbars matching the settings list.
+
 ## v0.42.0
 
 ### Multiplayer

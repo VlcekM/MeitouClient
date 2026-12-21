@@ -101,6 +101,7 @@ Bounty:
 Brightness
 Broken
 Build
+Build mode
 Building
 Building '{1}' construction complete at '{2}'.
 Building '{1}' construction complete.
@@ -317,6 +318,7 @@ Funds
 Gameplay
 Gas
 Gender:
+General
 Get in
 Global damage multiplier
 Goal:
@@ -410,6 +412,7 @@ It will no longer close and needs to be repaired.
 Jobs
 KO point:
 Katana class
+Key bindings
 Katanas
 Keep your [Looks Like A Slave] level as low as possible, wear clothing or disguises and find a plastic surgeon to restore your hair. Don't get spotted.
 Keep your [Looks Like A Slave] level as low as possible, wear clothing or disguises and find a plastic surgeon to restore your hair. You should be safe if you stay out of towns.
@@ -548,6 +551,7 @@ Out of water. Growth rate will be significantly reduced and your plants may die.
 Output
 Output full
 Overloaded
+Overview
 Overwrite save '{1}'?
 PAUSE CONSTRUCTION
 Pause Game
@@ -1317,3 +1321,14 @@ Meitou mods v1
 - / Alt+↓
 [ / Ctrl+↓
 ] / Ctrl+↑
+
+# Controls overview: printed physical key legends and keyboard shape identifiers, not UI prose.
+ANSI
+Caps Lock
+Cmd
+Menu
+Num Lock
+Pause
+Scroll Lock
+Super
+Win

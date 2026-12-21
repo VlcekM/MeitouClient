@@ -1994,8 +1994,10 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void HookKeyboard(Silk.NET.Input.IKeyboard keyboard)
     {
         Binding.CommandEdits = true;   // OnKeyDown takes Command as the editing modifier
+        KeyboardLabels.Connect(_window);
         keyboard.KeyDown += (keyboard, key, _) =>
         {
+            KeyboardLabels.Refresh();
             _heldMenuKey = Repeats(key) ? (keyboard, key, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2) : null;
             OnKeyDown(keyboard, key);
         };

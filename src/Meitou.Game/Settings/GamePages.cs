@@ -774,7 +774,7 @@ sealed class GamePages(SettingsMenu menu)
             "The camera's turn and tilt ease in and out (the game: always on). Off: they follow the mouse and the keys at once.",
             Toggle: new("Camera smoothing", () => menu.Config.CameraSmoothing, SetCameraSmoothing)));
         HostRuledRows.Apply(result, menu.Player);
-        var shown = Enum.GetValues<InputAction>().Where(a => a != InputAction.Quit && a != InputAction.ToggleFps).ToArray();
+        var shown = Enum.GetValues<InputAction>().Where(SettingsMenu.CanEditBinding).ToArray();
         var mods = menu.Bindings.ModActions;
         foreach (var action in shown)
         {
