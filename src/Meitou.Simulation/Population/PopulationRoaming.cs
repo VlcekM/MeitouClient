@@ -999,10 +999,13 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A member the squad's place may follow: there, not down (<see cref="Ai.SquadIntact.Down"/>, the original's <c>isDown</c>: dead, out cold,
-    /// playing dead, carried or whole-body ragdolled) and not in a bed or cage.
+    /// playing dead, carried or whole-body ragdolled) and not in a bed or cage; when <paramref name="awakeOnly"/> is true, also not dormant on an
+    /// unloaded zone edge.
     /// </summary>
-    static bool Standing(CharacterTable table, CharacterId id) =>
-        !Ai.SquadIntact.Down(table, id) && table.TryResolveNext(id, out int s) && table.Cold(s) is { InSomething: Locks.HeldState.None };
+    static bool Standing(CharacterTable table, CharacterId id, bool awakeOnly = false) =>
+        !Ai.SquadIntact.Down(table, id) && table.TryResolveNext(id, out int s)
+        && (!awakeOnly || !table.Previous[s].Dormant)
+        && table.Cold(s) is { InSomething: Locks.HeldState.None };
 
     /// <summary>
     /// The squad's effective leader (<c>FUN_140792b90</c>, <b>Verified</b>): its leader while standing, else the cached <see cref="Squad.Backup"/>
@@ -1028,7 +1031,9 @@ public sealed partial class PopulationSystem
     /// system), else as <see cref="ActingLeader"/> finds it; the stored leader without a population system.
     /// </summary>
     internal static CharacterId ActingLeaderOf(World world, Squad squad) =>
-        Standing(world.Characters, squad.Leader) ? squad.Leader : world.SystemOf<PopulationSystem>()?.ActingLeader(world, squad) ?? squad.Leader;
+        Standing(world.Characters, squad.Leader, awakeOnly: world.Settings.Server is not null)
+            ? squad.Leader
+            : world.SystemOf<PopulationSystem>()?.ActingLeader(world, squad) ?? squad.Leader;
 
     /// <summary>
     /// <see cref="EffectiveLeader"/>'s search; <paramref name="scanned"/> when the answer came from the member scan, the one the original caches.
@@ -1037,14 +1042,17 @@ public sealed partial class PopulationSystem
     {
         scanned = false;
         var table = world.Characters;
-        if (Standing(table, squad.Leader)) return squad.Leader;
+        bool awakeOnly = world.Settings.Server is not null;
+        if (Standing(table, squad.Leader, awakeOnly)) return squad.Leader;
 
         // A backup that has left the squad since it was cached (split off, recruited, moved) is passed over (engine guard).
-        if (Standing(table, squad.Backup) && squad.Members.Contains(squad.Backup)) return squad.Backup;
+        if (Standing(table, squad.Backup, awakeOnly) && squad.Members.Contains(squad.Backup)) return squad.Backup;
         if (table.TryResolveNext(squad.Leader, out int ls) && table.Cold(ls) is { InSomething: not Locks.HeldState.None }) return squad.Leader;
         foreach (var m in squad.Members)
         {
             if (Ai.SquadIntact.Down(table, m) || !table.TryResolveNext(m, out int s)) continue;
+            if (awakeOnly && table.Previous[s].Dormant) continue;
+
             var at = table.Previous[s].Position;
             if (!_active.Contains(WorldLayout.ZoneOf(at.X, at.Z))) continue;
             scanned = true;

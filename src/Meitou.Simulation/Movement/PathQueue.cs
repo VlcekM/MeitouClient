@@ -96,8 +96,9 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     }
 
     /// <summary>
-    /// Starts a tick: each owner takes up held requests, short ones first, up to the limit. A held request <paramref name="isStale"/> (its
-    /// character has asked again) is dropped without using the limit; returns how many were dropped.
+    /// Starts a tick: each owner takes up held requests up to the limit, interleaving <see cref="NearBurst"/> short requests per long request while
+    /// both lanes hold work so sustained short-range traffic cannot starve long routes. A held request <paramref name="isStale"/> (its character has
+    /// asked again) is dropped without using the limit; returns how many were dropped.
     /// </summary>
     public int Release(Predicate<PathRequest> isStale)
     {
@@ -105,8 +106,7 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
         foreach (var bucket in _buckets)
         {
             bucket.TakenUp = 0;
-            for (int lane = NearLane; lane <= FarLane; lane++)
-                dropped += ReleaseLane(bucket, lane, isStale);
+            dropped += ReleaseBucket(bucket, isStale);
         }
 
         return dropped;
@@ -155,27 +155,45 @@ sealed class PathQueue(bool perOwner, int limitPerTick)
     }
 
     /// <summary>
-    /// Moves a bucket's held requests of one lane to its ready queue while it is under the limit; returns the stale ones dropped.
+    /// Moves a bucket's held requests to its ready queues up to <c>limitPerTick</c>, interleaving <see cref="NearBurst"/> short requests per long
+    /// request whenever both lanes hold entries so short-range repaths cannot starve long walks; returns the stale ones dropped.
     /// </summary>
-    int ReleaseLane(Bucket bucket, int lane, Predicate<PathRequest> isStale)
+    int ReleaseBucket(Bucket bucket, Predicate<PathRequest> isStale)
     {
         int dropped = 0;
-        var held = bucket.Held[lane];
+        var near = bucket.Held[NearLane];
+        var far = bucket.Held[FarLane];
 
-        while (held.Count > 0 && bucket.TakenUp < limitPerTick)
+        while (bucket.TakenUp < limitPerTick && (near.Count > 0 || far.Count > 0))
         {
-            var request = held.Dequeue();
-            if (isStale(request))
+            int nearTaken = 0;
+            while (nearTaken < NearBurst && near.Count > 0 && bucket.TakenUp < limitPerTick)
             {
-                dropped++;
-                continue;
+                if (ReleaseOne(bucket, NearLane, isStale)) nearTaken++;
+                else dropped++;
             }
 
-            bucket.Ready[lane].Enqueue(request);
-            bucket.TakenUp++;
+            while (far.Count > 0 && bucket.TakenUp < limitPerTick)
+            {
+                if (ReleaseOne(bucket, FarLane, isStale)) break;
+                dropped++;
+            }
         }
 
         return dropped;
+    }
+
+    /// <summary>
+    /// Moves one held request of <paramref name="lane"/> to ready; returns false when the dequeued request was stale and dropped.
+    /// </summary>
+    static bool ReleaseOne(Bucket bucket, int lane, Predicate<PathRequest> isStale)
+    {
+        var request = bucket.Held[lane].Dequeue();
+        if (isStale(request)) return false;
+
+        bucket.Ready[lane].Enqueue(request);
+        bucket.TakenUp++;
+        return true;
     }
 
     /// <summary>

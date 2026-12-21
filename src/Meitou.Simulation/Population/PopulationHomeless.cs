@@ -316,11 +316,18 @@ public sealed partial class PopulationSystem
 
         // The next is drawn near the point, or once the leader's move to it is over, also short of it (Task_Patrol's update, FUN_1405c6b30 mode 1).
         bool near = Vector2.DistanceSquared(at, patrol.Point) <= patrol.Arrive * patrol.Arrive;
-        if (patrol.Picks > 0 && !near && !AiSystem.PatrolMoveOver(table.Previous[slot], patrol.Point)) return;
+        if (patrol.Picks > 0 && squad.PatrolPoint is not null && !near && !AiSystem.PatrolMoveOver(table.Previous[slot], patrol.Point)) return;
 
-        if (PatrolPoint(world, squad, group, zone, at, patrol.Picks) is not { } next) return;
+        if (PatrolPoint(world, squad, group, zone, at, patrol.Picks) is not { } next)
+        {
+            // Advance picks on failure so the next pass hashes a fresh sector/spot instead of deterministically retrying the same failing one forever.
+            _homelessPatrols[squad.Id] = (patrol.Point, patrol.Picks + 1, patrol.Arrive);
+            return;
+        }
+
         _homelessPatrols[squad.Id] = (next.Point, patrol.Picks + 1, PointArrive);
         squad.PatrolPoint = next.Point;
+        if (world.Settings.Server is not null && table.Cold(slot)?.Ai is { } mind) mind.Replan = true;
     }
 
     /// <summary>
