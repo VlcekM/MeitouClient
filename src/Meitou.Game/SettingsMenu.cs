@@ -2285,6 +2285,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Window.ResetPosition();
         Player.ShowNames = Config.ShowNames = true;
         Player.ShowModInformation = Config.ShowModInformation = true;
+        Player.WorldMap.SingleplayerMapPins = Config.SingleplayerMapPins = false;
         Player.PlayerTagRange = Config.PlayerTagRange = UserConfig.DefaultPlayerTagRange;
         Player.PortraitBar.HighlightIdlePortraits = Config.HighlightIdlePortraits = false;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;

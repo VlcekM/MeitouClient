@@ -3189,6 +3189,9 @@ msgstr "Ombre del sole brevi e nitide dove piccole cose toccano una superficie."
 msgid "Shoulder"
 msgstr "Spalla"
 
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "In giocatore singolo mostra i filtri della mappa e consente di aggiungere segnaposti con Maiusc + clic. In multigiocatore sono sempre disponibili."
+
 msgid "Show mod information"
 msgstr "Mostra informazioni sui mod"
 

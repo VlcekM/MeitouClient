@@ -297,7 +297,7 @@ internal sealed class OverviewMapTab
         }
 
         var (left, middle, right) = OwnPresses(input, map, ptr, inside);
-        if (left && player.AltHeld && map.WorldAt(ptr) is { } pingWorld)
+        if (left && player.AltHeld && player.TacticalPings.Available && map.WorldAt(ptr) is { } pingWorld)
         {
             pingWorld.Y = player.Ground(pingWorld.X, pingWorld.Z);
             player.TacticalPings.BeginDrag(ptr, pingWorld);

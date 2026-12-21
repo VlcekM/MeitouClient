@@ -73,7 +73,7 @@ internal sealed class MapPinStore
     /// <summary>
     /// Maximum character length of a pin label.
     /// </summary>
-    const int MaxNameLength = 48;
+    internal const int MaxNameLength = 48;
 
     /// <summary>
     /// World map half-extent (matching <c>WorldMap.MapExtent</c>).

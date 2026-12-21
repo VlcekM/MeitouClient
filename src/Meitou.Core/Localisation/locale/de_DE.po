@@ -3189,6 +3189,9 @@ msgstr "Kurze scharfe Sonnenschatten, wo kleine Dinge eine Oberfläche berühren
 msgid "Shoulder"
 msgstr "Schulter"
 
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "Zeigt im Einzelspieler die Kartenfilter an und erlaubt das Setzen von Markierungen per Umschalt-Klick. Im Mehrspieler ist beides immer verf?gbar."
+
 msgid "Show mod information"
 msgstr "Mod-Informationen anzeigen"
 

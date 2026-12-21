@@ -79,6 +79,11 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
     /// </summary>
     public bool Dragging => _drag is not null;
 
+    /// <summary>
+    /// Whether tactical pings are available in the current session (multiplayer only; hidden in singleplayer).
+    /// </summary>
+    public bool Available => player.WorldMap.IsMultiplayer(player.Session.CurrentSnapshot);
+
     #endregion
 
     #region Input
@@ -88,6 +93,8 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
     /// </summary>
     public void BeginDrag(Vector2 screenPos, Vector3 worldPos)
     {
+        if (!Available) return;
+
         _drag = new DragState
         {
             AnchorScreen = screenPos,
@@ -116,7 +123,7 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
         if (_drag is not { } drag) return;
 
         _drag = null;
-        if (SelectedKind(drag.AnchorScreen, screenPos, MathF.Max(1f, player.UiScale)) is not { } kind) return;
+        if (!Available || SelectedKind(drag.AnchorScreen, screenPos, MathF.Max(1f, player.UiScale)) is not { } kind) return;
 
         player.Say(new TacticalPingCommand(kind, drag.AnchorWorld.X, drag.AnchorWorld.Y, drag.AnchorWorld.Z)
         {
@@ -225,6 +232,11 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
     /// </summary>
     public bool DrawMeitouMenu(KitCanvas canvas, float s)
     {
+        if (!Available)
+        {
+            _drag = null;
+            return false;
+        }
         if (_drag is not { MenuShown: true } drag) return false;
 
         DrawMeitouRadialMenu(canvas, drag, s);
@@ -385,6 +397,11 @@ internal sealed class TacticalPingOverlay(PlayerInterface player)
     /// </summary>
     public void DrawFaithfulMenu(DebugOverlay overlay)
     {
+        if (!Available)
+        {
+            _drag = null;
+            return;
+        }
         if (_drag is { MenuShown: true } drag) DrawFaithfulRadialMenu(overlay, drag, MathF.Max(1f, player.UiScale));
     }
 

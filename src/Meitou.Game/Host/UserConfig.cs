@@ -516,6 +516,11 @@ sealed class UserConfig
     /// The mods line at the bottom of an item tooltip and a building description (Interface settings, on by default).
     /// </summary>
     public bool ShowModInformation { get; set; } = true;
+
+    /// <summary>
+    /// Enable pin filters and Shift-click placement on the Faithful singleplayer map.
+    /// </summary>
+    public bool SingleplayerMapPins { get; set; }
     /// <summary>
     /// How far horizontally from the viewer's living characters another clan's overhead name tags show in multiplayer (Interface settings,
     /// <see cref="MinPlayerTagRange"/> … <see cref="MaxPlayerTagRange"/>; 0 hides them).

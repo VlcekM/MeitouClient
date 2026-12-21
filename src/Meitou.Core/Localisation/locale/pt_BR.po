@@ -3538,6 +3538,9 @@ msgstr "Escala da interface"
 msgid "The size of the whole interface: text, buttons and windows (100%: as the window's height makes it)."
 msgstr "O tamanho de toda a interface: textos, botões e janelas (100%: conforme a altura da janela)."
 
+msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
+msgstr "Exibe os filtros do mapa e permite colocar marcadores com Shift + clique no modo individual. No multijogador, ambos est?o sempre dispon?veis."
+
 msgid "Show mod information"
 msgstr "Mostrar informação de mods"
 

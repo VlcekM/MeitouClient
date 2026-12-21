@@ -522,6 +522,14 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("UI style", "Choose original Kenshi skins or Meitou materials.",
             Choice: new(() => ["Faithful", "Meitou"], () => (int)menu.Player.UiMode, i => menu.Player.SetUiMode((UiMode)i))));
         if (menu.Player.UiMode == UiMode.Meitou) AddMeitouHudRows(result);
+        else
+        {
+            result.Add(new("Map pins",
+                "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer.",
+                Toggle: new("Map pins", () => menu.Config.SingleplayerMapPins,
+                    v => menu.Player.WorldMap.SingleplayerMapPins = menu.Config.SingleplayerMapPins = v, OnOff: true)));
+        }
+
         result.Add(new("Main menu style", "Choose the original Kenshi title screen or the Meitou main menu over a live world scene, whatever the UI style.",
             Choice: new(() => ["Faithful", "Meitou"], () => menu.Player.MeitouMainMenu ? 1 : 0, i => menu.Player.MeitouMainMenu = menu.Config.MeitouMainMenu = i == 1)));
         if (menu.Player.MeitouMainMenu)
