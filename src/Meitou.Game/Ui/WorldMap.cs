@@ -232,23 +232,26 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// Names a private pin using the Faithful text dialog.
+    /// Names and colours a private pin using the Faithful text dialog.
     /// </summary>
     void PromptNewPin(Vector3 world)
     {
+        var palette = new Title.MessagePalette(PinColours, 0);
         player.PromptText(Loc.Tr("New map pin"), FormatCoords(world.X, world.Z), Loc.Tr("Pin name..."), "", MapPinStore.MaxNameLength,
-            name => player.Say(new AddMapPinCommand(name, world.X, world.Z, MapPinScope.Private, 0) { Tick = player.Session.CommandTick }),
-            Loc.Tr("Place pin"), Loc.Tr("Cancel"));
+            name => player.Say(new AddMapPinCommand(name, world.X, world.Z, MapPinScope.Private, palette.Selected) { Tick = player.Session.CommandTick }),
+            Loc.Tr("Place pin"), Loc.Tr("Cancel"), palette: palette);
     }
 
     /// <summary>
-    /// Renames or removes a pin without changing its sharing scope or colour.
+    /// Renames, recolours or removes a pin while preserving its sharing scope.
     /// </summary>
     void PromptEditPin(MapPin pin)
     {
+        var palette = new Title.MessagePalette(PinColours, pin.ColourIndex);
         player.PromptText(Loc.Tr("Edit map pin"), FormatCoords(pin.X, pin.Z), Loc.Tr("Pin name..."), pin.Name, MapPinStore.MaxNameLength,
-            name => player.Say(new UpdateMapPinCommand(pin.Id, name, pin.Scope, pin.ColourIndex) { Tick = player.Session.CommandTick }),
-            Loc.Tr("Save"), Loc.Tr("Cancel"), (Loc.Tr("Delete"), () => player.Say(new RemoveMapPinCommand(pin.Id) { Tick = player.Session.CommandTick })));
+            name => player.Say(new UpdateMapPinCommand(pin.Id, name, pin.Scope, palette.Selected) { Tick = player.Session.CommandTick }),
+            Loc.Tr("Save"), Loc.Tr("Cancel"),
+            (Loc.Tr("Delete"), () => player.Say(new RemoveMapPinCommand(pin.Id) { Tick = player.Session.CommandTick })), palette);
     }
 
     /// <summary>

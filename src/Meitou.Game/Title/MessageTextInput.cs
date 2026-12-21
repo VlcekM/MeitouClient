@@ -9,7 +9,7 @@ namespace Meitou.Game.Title;
 /// A text-entry prompt shown inside the message box (<see cref="FrontendScreens.Confirmation.TextInput"/>): a hint line over an edit box, shared by
 /// both the Faithful UI (decorated <c>EditBox</c>) and the Meitou UI (<see cref="Ui.Hud.MeitouMessageBox"/>).
 /// </summary>
-internal sealed class MessageTextInput(string hint, string placeholder, string initial, int maxLength)
+internal sealed class MessageTextInput(string hint, string placeholder, string initial, int maxLength, MessagePalette? palette)
 {
     /// <summary>
     /// The text box's widget name in the Faithful message screen.
@@ -47,11 +47,11 @@ internal sealed class MessageTextInput(string hint, string placeholder, string i
     public string Text { get; set; } = initial;
 
     /// <summary>
-    /// An event of the text box (its typed text is kept); false for any other event (a button).
+    /// Consumes edits and swatch clicks, leaving the confirmation buttons to the message box.
     /// </summary>
     public bool Action(MyGuiEvent e)
     {
-        if (e.Widget != Box) return false;
+        if (e.Widget != Box) return palette?.Select(e.Action) == true;
 
         if (e.Action == "text") Text = e.Text;
         return true;
@@ -65,15 +65,21 @@ internal sealed class MessageTextInput(string hint, string placeholder, string i
         if (controls.FirstOrDefault(c => c.Name == "MessageText") is not { } text) return;
 
         var area = text.Bounds;
-        float half = area.Height / 2;
-        AddHint(controls, new(area.X, area.Y, area.Width, half));
-        AddBox(player, controls, new(area.X, area.Y + half + (half - 30 * player.UiScale) / 2, area.Width, 30 * player.UiScale));
+        float row = area.Height / (palette is null ? 2 : 3);
+        float height = Math.Min(30 * player.UiScale, row);
+        AddLabel(controls, "message-input-hint", Hint, area with { Height = row });
+        AddBox(player, controls, new(area.X, area.Y + row + (row - height) / 2, area.Width, height));
+
+        if (palette is null) return;
+
+        var label = palette.AddSwatches(controls, new(area.X, area.Y + 2 * row, area.Width, row), player.UiScale);
+        AddLabel(controls, "message-colour-label", Loc.Tr("Colour"), label);
     }
 
     /// <summary>
-    /// The hint over the box, centred in the Main colour.
+    /// A prompt label centred in the Main colour.
     /// </summary>
-    void AddHint(List<UiControl> controls, UiRect at)
+    static void AddLabel(List<UiControl> controls, string name, string caption, UiRect at)
     {
         var properties = new Dictionary<string, string>
         {
@@ -82,7 +88,7 @@ internal sealed class MessageTextInput(string hint, string placeholder, string i
             ["TextAlign"] = "Center",
             ["WordWrap"] = "true",
         };
-        controls.Add(new("message-input-hint", "TextBox", at, Hint, "", "", true, properties, Vector4.Zero, Pickable: false));
+        controls.Add(new(name, "TextBox", at, caption, "", "", true, properties, Vector4.Zero, Pickable: false));
     }
 
     /// <summary>
