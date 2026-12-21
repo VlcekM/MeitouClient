@@ -129,6 +129,11 @@ public sealed class WorldLevelData
     readonly Dictionary<string, float> _groundHeights = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Level placements with a resolved parent and a stored floor, including turrets mounted beyond the parent's interior hull.
+    /// </summary>
+    readonly Dictionary<string, (string Key, int Floor)> _mounts = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The original deletes a building whose instance Y is below this when it makes it ("under the ground", docs/formats/zones.md "Placement
     /// height").
     /// </summary>
@@ -184,10 +189,11 @@ public sealed class WorldLevelData
     public void PlaceOnGround(Func<double, double, float> ground)
     {
         _groundHeights.Clear();
+        _mounts.Clear();
         foreach (var (zone, db) in Zones)
         {
             if (db.Find(BuildingListId) is { } list)
-                new PlacementHeights(zone, db, list, ground, _groundHeights).Resolve();
+                new PlacementHeights(zone, db, list, ground, _groundHeights, _mounts).Resolve();
         }
     }
 
@@ -364,9 +370,13 @@ public sealed class WorldLevelData
 
                 string? stateId = instance.States.Count > 0 ? instance.States[0] : null;
                 float? worldY = WorldYOf(zone, db, instance, stateId);
+                bool mounted = _mounts.TryGetValue(BuildingKey.Of(zone, instance.Id), out var mount);
+
                 yield return new BuildingPlacement(zone, instance.Id, instance.Target, instance.Position, instance.Rotation, stateId, worldY)
                 {
                     TargetsZoneRecord = db.Find(instance.Target) is not null,
+                    ContainerId = mount.Key,
+                    OwnFloor = mounted ? mount.Floor : null,
                 };
             }
         }
@@ -659,7 +669,7 @@ public sealed record BuildingPlacement(
     public string? ContainerId { get; init; }
 
     /// <summary>
-    /// For a player building placed in or on another: the floor it stores (<see cref="PlacedMesh.OwnFloor"/>); null for any other.
+    /// For a building placed in or on another: the floor it stores (<see cref="PlacedMesh.OwnFloor"/>); null for any other.
     /// </summary>
     public int? OwnFloor { get; init; }
 

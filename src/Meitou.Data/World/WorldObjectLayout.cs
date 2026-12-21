@@ -106,12 +106,12 @@ public sealed record PlacedMesh(
 
     /// <summary>
     /// For a <see cref="Contained"/> player building, or one with an <see cref="OwnFloor"/>: the building it was placed in (its parent, a site's id or
-    /// a level building's instance id); null when unknown.
+    /// a level building's key or instance id); null when unknown.
     /// </summary>
     public string? ContainerId { get; init; }
 
     /// <summary>
-    /// For a player building placed in or on another: the floor it stores (the save's <c>floornum</c>, the floor of the surface the build cursor met, a
+    /// For a building placed in or on another: the floor it stores (the save's <c>floornum</c>, the floor of the surface the build cursor met, a
     /// ceiling lamp's the room's under it), which the interior view tests against the viewed floor instead of where it hangs (docs/render-objects.md
     /// "Closed interiors"); null for any other.
     /// </summary>
@@ -224,7 +224,7 @@ public sealed record StandingView(string Placement, Vector3 Position, bool Conta
     /// <summary>
     /// Where placement <paramref name="b"/> at <paramref name="position"/> stands, with its zone state <paramref name="state"/> (null: none).
     /// Contained: inside another building and not outside (a player's own building says so; a zone's by its state), hidden while that one is closed.
-    /// A player building placed in or on another keeps the floor it stores, tested against the viewed floor of the building it was placed in, so it
+    /// A building placed in or on another keeps the floor it stores, tested against the viewed floor of the building it was placed in, so it
     /// names that building even when it stands outside.
     /// </summary>
     public static StandingView Of(BuildingPlacement b, GameRecord? state, Vector3 position)
