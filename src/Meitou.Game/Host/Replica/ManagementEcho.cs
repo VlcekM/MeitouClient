@@ -264,29 +264,30 @@ sealed class ManagementEcho
     }
 
     /// <summary>
-    /// Drops overrides whose server snapshot at <paramref name="shownTick"/> has caught up past their ping tick or timed out.
+    /// Drops settled overrides: fast-tracked UI state (squads, faction name, outposts, map pins) against <paramref name="fastTick"/>, and 3D
+    /// building overrides against <paramref name="shownTick"/>.
     /// </summary>
-    public bool Settle(long shownTick, ReplicaPings pings, double timeoutSeconds)
+    public bool Settle(long fastTick, long shownTick, ReplicaPings pings, double timeoutSeconds)
     {
         bool changed = false;
-        if (_squads is { } sq && SeatEcho.Applied(sq.Ping, sq.SentAt, shownTick, pings, timeoutSeconds))
+        if (_squads is { } sq && SeatEcho.Applied(sq.Ping, sq.SentAt, fastTick, pings, timeoutSeconds))
         {
             _squads = null;
             changed = true;
         }
 
-        changed |= SettleMap(_characters, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
+        changed |= SettleMap(_characters, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
 
-        if (_factionName is { } fn && SeatEcho.Applied(fn.Ping, fn.SentAt, shownTick, pings, timeoutSeconds))
+        if (_factionName is { } fn && SeatEcho.Applied(fn.Ping, fn.SentAt, fastTick, pings, timeoutSeconds))
         {
             _factionName = null;
             changed = true;
         }
 
         changed |= SettleMap(_buildings, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
-        changed |= SettleMap(_outposts, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
+        changed |= SettleMap(_outposts, o => SeatEcho.Applied(o.Ping, o.SentAt, fastTick, pings, timeoutSeconds));
 
-        if (_mapPins is { } pins && SeatEcho.Applied(pins.Ping, pins.SentAt, shownTick, pings, timeoutSeconds))
+        if (_mapPins is { } pins && SeatEcho.Applied(pins.Ping, pins.SentAt, fastTick, pings, timeoutSeconds))
         {
             _mapPins = null;
             changed = true;

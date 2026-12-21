@@ -21,9 +21,15 @@ sealed class SeatEcho
     #region Pending
 
     /// <summary>
-    /// The ticks after the one a command's ping was read at that a snapshot must be of before it shows what the server made of the command.
+    /// The ticks after the one an immediate UI command's ping was read at that a snapshot must be of before it shows what the server made of the
+    /// command (commands enqueued before the ping run on tick <c>read + 1</c>, leaving one full tick of margin).
     /// </summary>
-    const int AckMargin = 3;
+    const int AckMargin = 1;
+
+    /// <summary>
+    /// Larger tick margin for asynchronous path-worker move previews (<see cref="MovePrediction"/>).
+    /// </summary>
+    public const int MoveAckMargin = 3;
 
     /// <summary>
     /// A resolved echoed effect and the ping sent after its command.
@@ -112,11 +118,11 @@ sealed class SeatEcho
     /// <summary>
     /// Whether the server's snapshots of <paramref name="serverTick"/> show the command preceding <paramref name="ping"/>'s outcome.
     /// </summary>
-    public static bool Applied(uint ping, long sentAt, long serverTick, ReplicaPings pings, double timeoutSeconds)
+    public static bool Applied(uint ping, long sentAt, long serverTick, ReplicaPings pings, double timeoutSeconds, int margin = AckMargin)
     {
         if (Stopwatch.GetElapsedTime(sentAt).TotalSeconds > timeoutSeconds) return true;
 
-        return pings.TickOf(ping) is { } read && serverTick > read + AckMargin;
+        return pings.TickOf(ping) is { } read && serverTick > read + margin;
     }
 
     #endregion

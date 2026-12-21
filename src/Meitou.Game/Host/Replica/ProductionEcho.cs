@@ -105,21 +105,20 @@ sealed class ProductionEcho
     }
 
     /// <summary>
-    /// Drops settled overrides: machine overrides (<see cref="_crafts"/>, <see cref="_furnaces"/>) against <paramref name="machineTick"/> (the
-    /// fast-tracked newest tick) and research/job overrides against <paramref name="shownTick"/> (the interpolated frame tick).
+    /// Drops settled overrides against <paramref name="serverTick"/> (the fast-tracked newest tick).
     /// </summary>
-    public bool Settle(long shownTick, long machineTick, ReplicaPings pings, double timeoutSeconds)
+    public bool Settle(long serverTick, ReplicaPings pings, double timeoutSeconds)
     {
         bool changed = false;
-        if (_research is { } res && SeatEcho.Applied(res.Ping, res.SentAt, shownTick, pings, timeoutSeconds))
+        if (_research is { } res && SeatEcho.Applied(res.Ping, res.SentAt, serverTick, pings, timeoutSeconds))
         {
             _research = null;
             changed = true;
         }
 
-        changed |= SettleMap(_crafts, o => SeatEcho.Applied(o.Ping, o.SentAt, machineTick, pings, timeoutSeconds));
-        changed |= SettleMap(_furnaces, o => SeatEcho.Applied(o.Ping, o.SentAt, machineTick, pings, timeoutSeconds));
-        changed |= SettleMap(_jobs, o => SeatEcho.Applied(o.Ping, o.SentAt, shownTick, pings, timeoutSeconds));
+        changed |= SettleMap(_crafts, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
+        changed |= SettleMap(_furnaces, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
+        changed |= SettleMap(_jobs, o => SeatEcho.Applied(o.Ping, o.SentAt, serverTick, pings, timeoutSeconds));
         return changed;
     }
 
