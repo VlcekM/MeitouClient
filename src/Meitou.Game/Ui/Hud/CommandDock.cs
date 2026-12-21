@@ -35,9 +35,9 @@ internal sealed class CommandDock
     public const float LogicalHeight = 248f;
 
     /// <summary>
-    /// Kenshi Wiki URL opened by the <c>WIKI</c> navigation button.
+    /// Kenshi Wiki page (its MeitouClient landing page) opened by the <c>WIKI</c> navigation button.
     /// </summary>
-    const string WikiUrl = "https://kenshi.wiki";
+    const string WikiUrl = "https://kenshiwiki.com/meitou";
 
     /// <summary>
     /// Stance toggles displayed in Column 2 with their localized tooltip keys, rebindable hotkeys and the original HUD widget whose tooltip text
