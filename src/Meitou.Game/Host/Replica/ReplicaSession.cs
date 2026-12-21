@@ -760,6 +760,7 @@ public sealed class ReplicaSession : ClientSession
             {
                 _prediction = prediction is null ? null : (prediction, _connection.SendPing(), Stopwatch.GetTimestamp());
                 if (prediction is not null) _walk.Begin(prediction, _frame.Current);
+                else if (command is MoveOrder) _walk.HoldAll();
                 else _walk.CancelAll();
 
                 _shown = null;

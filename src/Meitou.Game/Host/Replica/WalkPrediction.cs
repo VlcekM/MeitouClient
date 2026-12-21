@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Simulation;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Session;
 
 namespace Meitou.Game.Host.Replica;
 
@@ -90,6 +91,11 @@ internal sealed class WalkPrediction
         public double Elapsed { get; set; }
 
         /// <summary>
+        /// A replacement order retired the path. Hold the existing lead until server movement or the original timeout.
+        /// </summary>
+        public bool Holding { get; set; }
+
+        /// <summary>
         /// True once the server moved the character, the lead timed out, or the prediction was cancelled.
         /// </summary>
         public bool Decaying { get; set; }
@@ -119,14 +125,15 @@ internal sealed class WalkPrediction
         foreach (var c in snapshot.Characters)
         {
             if (!prediction.Paths.TryGetValue(c.Id, out var plan) || plan.Path.Count == 0) continue;
-            if (!CanWalk(c) || c.Position != plan.Start) continue;
 
-            // A new order during a walk keeps the existing correction until it has blended out.
-            if (_shadows.ContainsKey(c.Id))
+            // Steering can repeat the order on the next tick and again on release, before the first server step is visible.
+            if (_shadows.TryGetValue(c.Id, out var existing))
             {
-                Cancel(c.Id);
+                existing.Holding = true;
                 continue;
             }
+
+            if (!CanWalk(c) || c.Position != plan.Start) continue;
 
             _shadows[c.Id] = new Shadow(plan.Start, plan.Path, EstimateSpeed(c));
         }
@@ -146,6 +153,14 @@ internal sealed class WalkPrediction
         }
 
         shadow.Decaying = true;
+    }
+
+    /// <summary>
+    /// Retires all paths when a replacement move has no local plan identifying its walkers.
+    /// </summary>
+    public void HoldAll()
+    {
+        foreach (var shadow in _shadows.Values) shadow.Holding = true;
     }
 
     /// <summary>
@@ -220,7 +235,7 @@ internal sealed class WalkPrediction
     static void Reconcile(Shadow shadow, CharacterSnapshot c, WorldSnapshot previous, float alpha, float decay)
     {
         var before = FindCharacter(previous, c.Id)?.Position ?? c.Position;
-        var position = Vector3.Lerp(before, c.Position, alpha);
+        var position = Interp.Lerp(before, c.Position, alpha);
         var step = position - shadow.LastPosition;
         shadow.LastPosition = position;
 
@@ -252,6 +267,8 @@ internal sealed class WalkPrediction
             shadow.Decaying = true;
             return true;
         }
+
+        if (shadow.Holding) return true;
 
         if (simSpeed > 0)
         {
