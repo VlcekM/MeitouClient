@@ -6,9 +6,10 @@ namespace Meitou.Game.Building;
 
 /// <summary>
 /// Meitou only (docs/game/buildings-production.md "Town range ring"): while build mode holds a building, each of the player's outposts draws its
-/// current radius as a red band on the ground, and when the server sets <c>--no-road-building</c> nearby roads and their clearance strips are drawn
-/// too. Drawn by <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>); rebuilt only when the player's outposts
-/// or coarse camera cell change.
+/// current radius as a red band on the ground; nearby roads (with red clearance strips when <c>--no-road-building</c> is active) are drawn whenever
+/// the player turns on the world-roads overlay (<see cref="PlayerInterface.ShowWorldRoads"/>) or holds an exterior building under
+/// <c>--no-road-building</c>. Drawn by <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>); rebuilt only when
+/// the player's outposts, road rule or coarse camera cell change.
 /// </summary>
 sealed class TownRangeRing(GameHost host)
 {
@@ -45,20 +46,18 @@ sealed class TownRangeRing(GameHost host)
     (int Number, Vector3 Position, float Radius)[]? _shown;
 
     /// <summary>
-    /// The coarse road-corridor view state (enabled, cell X, cell Z) the mesh was last built for.
+    /// The coarse road-corridor view state (enabled, clearance margin, cell X, cell Z) the mesh was last built for.
     /// </summary>
-    (bool Active, int CellX, int CellZ) _shownRoads;
+    (bool Active, float Margin, int CellX, int CellZ) _shownRoads;
 
     /// <summary>
-    /// Once a frame: shows the rings (and nearby road no-build strips when <c>--no-road-building</c> is active) while a building is held in build
-    /// mode, rebuilding them when outposts or coarse camera cell changed, else hides them.
+    /// Once a frame: shows outpost rings in build mode and nearby road overlays when enabled in normal view or while placing under
+    /// <c>--no-road-building</c>, rebuilding when outposts, margin or coarse camera cell changed, else hides them.
     /// </summary>
     internal void Update()
     {
         if (host.Gpu?.TownRangeOverlay is not { } overlay) return;
-
-        var current = host.Player.Build.BuildModeOn ? host.Player.Build.CurrentBuilding() : null;
-        if (current is null || host.Nav is null)
+        if (host.Player.TitleOpen || host.Nav is null)
         {
             overlay.Visible = false;
             _shown = null;
@@ -66,11 +65,12 @@ sealed class TownRangeRing(GameHost host)
             return;
         }
 
-        var towns = PlayerTowns();
+        var current = host.Player.Build.BuildModeOn ? host.Player.Build.CurrentBuilding() : null;
+        (int Number, Vector3 Position, float Radius)[] towns = current is not null ? PlayerTowns() : [];
         var roads = host.PopData?.Roads ?? host.Nav.Walkability.Roads;
-        bool showRoads = host.Session.CurrentSnapshot.Rules.NoRoadBuilding
-            && PlacementRules.BlocksRoad(current, inOwnedBuilding: false)
-            && roads is not null;
+        bool noRoadBuilding = host.Session.CurrentSnapshot.Rules.NoRoadBuilding;
+        bool showRoads = roads is not null
+            && (host.Player.ShowWorldRoads || (current is not null && noRoadBuilding && PlacementRules.BlocksRoad(current, inOwnedBuilding: false)));
         if (towns.Length == 0 && !showRoads)
         {
             overlay.Visible = false;
@@ -79,9 +79,10 @@ sealed class TownRangeRing(GameHost host)
             return;
         }
 
+        float margin = noRoadBuilding ? PlacementRules.RoadBlockMargin : 0f;
         var target = host.Session.Camera.Current.Target;
         var roadKey = showRoads
-            ? (true, (int)MathF.Floor(target.X / RoadCell), (int)MathF.Floor(target.Z / RoadCell))
+            ? (true, margin, (int)MathF.Floor(target.X / RoadCell), (int)MathF.Floor(target.Z / RoadCell))
             : default;
 
         overlay.Visible = true;
@@ -89,14 +90,14 @@ sealed class TownRangeRing(GameHost host)
 
         _shown = towns;
         _shownRoads = roadKey;
-        var (origin, fill, edges) = Geometry(towns, showRoads ? roads : null, target);
+        var (origin, fill, edges) = Geometry(towns, showRoads ? roads : null, margin, target);
         overlay.SetMesh(origin, fill, edges);
     }
 
     /// <summary>
     /// The player faction's outposts in the latest snapshot.
     /// </summary>
-    (int, Vector3, float)[] PlayerTowns()
+    (int Number, Vector3 Position, float Radius)[] PlayerTowns()
     {
         int player = host.Session.CurrentSnapshot.Viewer.Faction;
         return
@@ -108,10 +109,11 @@ sealed class TownRangeRing(GameHost host)
     }
 
     /// <summary>
-    /// Every ring's band (triangles) and its inner and outer edges (lines), plus nearby road no-build corridors when <paramref name="roads"/> is set.
+    /// Every ring's band (triangles) and its inner and outer edges (lines), plus nearby road ribbons and optional no-build clearance strips when
+    /// <paramref name="roads"/> is set.
     /// </summary>
     (Vector3 Origin, float[] Fill, float[] Edges) Geometry(
-        (int Number, Vector3 Position, float Radius)[] towns, Simulation.Towns.RoadNetwork? roads, Vector3 cameraTarget)
+        (int Number, Vector3 Position, float Radius)[] towns, Simulation.Towns.RoadNetwork? roads, float clearanceMargin, Vector3 cameraTarget)
     {
         Vector3? origin = towns.Length > 0 ? towns[0].Position : null;
         var fill = new List<float>();
@@ -126,7 +128,7 @@ sealed class TownRangeRing(GameHost host)
             RoadOverlayGeometry.Append(roads, host.Nav!.Walkability.TerrainHeight,
                 cameraTarget.X - RoadViewExtent, cameraTarget.Z - RoadViewExtent,
                 cameraTarget.X + RoadViewExtent, cameraTarget.Z + RoadViewExtent,
-                Lift, PlacementRules.RoadBlockMargin, ref origin, fill, edges);
+                Lift, clearanceMargin, ref origin, fill, edges);
         }
 
         return (origin ?? Vector3.Zero, [.. fill], [.. edges]);

@@ -12153,3 +12153,12 @@ msgstr "Estradas"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "Alternar camadas do mapa e categorias de marcadores (próprios, coalizão, aliados, outros jogadores, marcadores personalizados, pings, estradas)."
+
+msgid "Show world roads"
+msgstr "Mostrar estradas no mundo"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Desenha as estradas do mundo sobre o terreno na visão normal (com limites de proibição quando o servidor restringe construção em estradas)."
+
+msgid "World roads"
+msgstr "Estradas no mundo"

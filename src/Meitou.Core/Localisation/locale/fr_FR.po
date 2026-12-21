@@ -11737,3 +11737,12 @@ msgstr "Routes"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "Afficher ou masquer les calques de la carte et les catégories de repères (personnages, coalition, alliés, autres joueurs, repères personnalisés, pings, routes)."
+
+msgid "Show world roads"
+msgstr "Afficher les routes dans le monde"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Affiche les routes du monde sur le terrain en vue normale (avec les limites d'interdiction lorsque le serveur bloque la construction sur route)."
+
+msgid "World roads"
+msgstr "Routes du monde"

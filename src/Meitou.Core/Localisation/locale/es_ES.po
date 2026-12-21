@@ -11737,3 +11737,12 @@ msgstr "Caminos"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "Alternar capas del mapa y categorías de marcadores (propios, coalición, aliados, otros jugadores, marcadores personalizados, pings, caminos)."
+
+msgid "Show world roads"
+msgstr "Mostrar caminos en el mundo"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Dibuja los caminos del mundo sobre el terreno en la vista normal (con límites de prohibición de construcción si el servidor restringe construir en caminos)."
+
+msgid "World roads"
+msgstr "Caminos del mundo"

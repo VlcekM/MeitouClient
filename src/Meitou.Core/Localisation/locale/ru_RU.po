@@ -11741,3 +11741,12 @@ msgstr "Дороги"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "Переключить слои карты и категории меток (свои, коалиция, союзники, другие игроки, пользовательские метки, пинги, дороги)."
+
+msgid "Show world roads"
+msgstr "Показывать дороги в мире"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Отображает дороги мира поверх местности в обычном виде (с границами запрета, если сервер ограничивает стройку у дорог)."
+
+msgid "World roads"
+msgstr "Дороги в мире"

@@ -11737,3 +11737,12 @@ msgstr "Strade"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "Attiva o disattiva i livelli della mappa e le categorie di segnaposto (propri, coalizione, alleati, altri giocatori, segnaposto personalizzati, ping, strade)."
+
+msgid "Show world roads"
+msgstr "Mostra strade nel mondo"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Disegna le strade del mondo sul terreno nella vista normale (con i limiti di divieto se il server limita la costruzione su strada)."
+
+msgid "World roads"
+msgstr "Strade del mondo"

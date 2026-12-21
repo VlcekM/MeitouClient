@@ -11733,3 +11733,12 @@ msgstr "道路"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、連合、同盟、他プレイヤー、カスタムピン、ピン通知、道路）。"
+
+msgid "Show world roads"
+msgstr "ワールド上の道路を表示"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "通常ビューの地形上にワールドの道路を描画します（サーバーが道路上の建築を制限している場合は建築禁止境界も表示します）。"
+
+msgid "World roads"
+msgstr "ワールド道路"

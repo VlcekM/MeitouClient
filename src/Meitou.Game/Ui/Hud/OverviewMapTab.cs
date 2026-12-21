@@ -141,7 +141,7 @@ internal sealed class OverviewMapTab
         DrawCursorCoordsBadge(canvas, map, viewport, drawerR, editorR, filtersR, s);
         if (_placingPin) DrawPlacingBanner(canvas, viewport, s);
         if (showPlacingCursor) MeitouPanelHelpers.DrawCursorHintPill(canvas, Loc.Tr("+ Pin"), ptr, viewport, s);
-        if (filtersR is { } fr) DrawFiltersCard(canvas, map, multiplayer, fr, s);
+        if (filtersR is { } fr) DrawFiltersCard(canvas, player, map, multiplayer, fr, s);
         if (drawerR is { } dr) DrawPinsDrawer(canvas, player, map, snapshot, multiplayer, dr, s);
         if (editorR is { } er && _draft is not null) DrawPinEditorCard(canvas, player, multiplayer, er, s);
         canvas.Renderer.PopClip();
@@ -871,7 +871,7 @@ internal sealed class OverviewMapTab
     /// </summary>
     static UiRect ResolveFiltersRect(UiRect viewport, bool multiplayer, float s)
     {
-        int rows = multiplayer ? 7 : 4;
+        int rows = multiplayer ? 8 : 5;
         float w = 186f * s;
         float h = 34f * s + rows * 25f * s + 10f * s;
         return new(viewport.X + 10f * s, viewport.Y + 10f * s, w, h);
@@ -880,7 +880,7 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Draws the collapsible Map Pin Filters checkbox card inside the map viewport.
     /// </summary>
-    void DrawFiltersCard(KitCanvas canvas, WorldMap map, bool multiplayer, UiRect r, float s)
+    void DrawFiltersCard(KitCanvas canvas, PlayerInterface player, WorldMap map, bool multiplayer, UiRect r, float s)
     {
         canvas.Plate(r, 5f, dropShadow: true);
         float pad = 10f * s;
@@ -912,6 +912,16 @@ internal sealed class OverviewMapTab
         map.ShowCustomPins = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.MarketPinColour, Loc.Tr("Custom pins"), map.ShowCustomPins, s);
         map.ShowPings = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.EnemyColour, Loc.Tr("Tactical pings"), map.ShowPings, s);
         map.ShowRoads = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.RoadColour, Loc.Tr("Roads"), map.ShowRoads, s);
+        bool worldRoads = DrawFilterRow(canvas, ref y, x, w, idx++, WorldMap.RoadColour, Loc.Tr("World roads"), player.ShowWorldRoads, s);
+        if (worldRoads != player.ShowWorldRoads)
+        {
+            player.ShowWorldRoads = worldRoads;
+            if (player.HudComposer?.Config is { } cfg)
+            {
+                cfg.ShowWorldRoads = worldRoads;
+                cfg.Save();
+            }
+        }
     }
 
     /// <summary>

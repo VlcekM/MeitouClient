@@ -11733,3 +11733,12 @@ msgstr "도로"
 
 msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
 msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 연합, 동맹, 다른 플레이어, 사용자 핀, 핑, 도로)."
+
+msgid "Show world roads"
+msgstr "월드 도로 표시"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "일반 화면의 지형 위에 월드 도로를 표시합니다(서버가 도로 건설을 제한하는 경우 건설 금지 경계도 표시)."
+
+msgid "World roads"
+msgstr "월드 도로"

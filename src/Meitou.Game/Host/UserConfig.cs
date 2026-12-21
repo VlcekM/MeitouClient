@@ -538,6 +538,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public bool HighlightIdlePortraits { get; set; }
+
+    /// <summary>
+    /// Draws the world road network overlay over the terrain in normal view (Interface settings and Meitou UI map filters, off by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ShowWorldRoads { get; set; }
     /// <summary>
     /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
     /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).
