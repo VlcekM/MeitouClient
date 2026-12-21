@@ -468,6 +468,11 @@ public sealed class SquadRegistry
     /// The squads in id order.
     /// </summary>
     public IEnumerable<Squad> All => _squads.Values;
+
+    /// <summary>
+    /// The squads in id order without boxing the enumerator.
+    /// </summary>
+    internal SortedDictionary<int, Squad>.ValueCollection Values => _squads.Values;
     /// <summary>
     /// The squad with id <paramref name="id"/>; null when there is none.
     /// </summary>

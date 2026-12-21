@@ -767,7 +767,7 @@ which its next update (`FUN_14050d920` → `FUN_14050d7d0`) consumes by dropping
   with the dev tools): an idle character 900 from its attacked mate took goal 15, Equipping weapon, then Moving at its run speed, and Attacking on the frame its target
   came within 500 on the ground (502.8, then 492.9), still running; with water on the way Attacking began as it left the water (row 4's swim states). A character
   fighting its own attackers under 32 while its mate was attacked 777 away took 15 with Moving within 15 frames of its last threat going, and Attacking about 526 from
-  the mate. Meitou: a fight the AI's own goal started (`AiSystem.OwnsFight`: an attack goal's, a protect goal's or 32's, a player character's or an NPC's) ends as soon
+  the mate. Meitou: a fight the AI's own goal started (`AiSystem.OwnsFight`: an attack goal's, a protect goal's or 32's, a player character's or an NPC's), or a player character's row 13 goal or defensive reaction fight, ends as soon
   as its choice finds no one (`CombatSystem.OwnFight`) and the AI chooses at the next tick; the act-out of a combat goal moves a person that would not shoot to a pick 500
   or more away on the ground instead of asking the fight (`AiSystem.ClosesIn`, `BeyondAttackRow`; the mode by `MoveMode`,
   [pathfinding](pathfinding.md#running-after-a-moving-target)), except an NPC person whose way there a gate or wall blocks (row 1's list B holds 90 as row 4's

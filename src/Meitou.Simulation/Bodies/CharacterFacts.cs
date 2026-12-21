@@ -145,10 +145,12 @@ public static class CharacterFacts
     /// <summary>
     /// The one place the interface's Hostile is answered (<c>FUN_14079cbe0</c>, <b>Verified</b> by decompile, docs/game/ui-input.md "Quick right
     /// click on a character"; the published <c>CharacterSnapshot.HostileToPlayer</c>): never the player's faction; else the faction part
-    /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), or the character in <paramref name="i"/> senses one of the player's
-    /// characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
+    /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), the character's squad holds <see cref="MemoryTag.TempEnemy"/> on a member
+    /// of the player's faction (<see cref="SquadMemory.HasTempEnemyOfFaction"/>), or the character in <paramref name="i"/> senses one of the
+    /// player's characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
     /// FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>, disguise flag set). Never test the faction part alone for "hostile to
-    /// the player". Cost: the faction part, then one walk of the character's sense list asking only its entries of the player's faction. The
+    /// the player". Cost: the faction part, a <see cref="SquadMemory.HasTempEnemyOfFaction"/> check (fast-path false when the squad holds no
+    /// <see cref="MemoryTag.TempEnemy"/> tag), then one walk of the character's sense list asking only its entries of the player's faction. The
     /// player is <paramref name="player"/>, the human faction asked about.
     /// </summary>
     public static bool HostileToPlayer(
@@ -156,6 +158,7 @@ public static class CharacterFacts
     {
         if (cold.Faction == player) return false;
         if (HostileToPlayer(relations, player, cold.Faction, fightsPlayer)) return true;
+        if (memory is not null && cold.SquadId >= 0 && memory.HasTempEnemyOfFaction(world, cold.SquadId, player)) return true;
 
         return SensesPlayerEnemy(world, player, memory, relations, senses, i, cold);
     }
