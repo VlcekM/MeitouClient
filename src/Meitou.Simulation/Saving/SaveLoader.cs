@@ -496,12 +496,41 @@ public static class SaveLoader
             }
         }
 
+        if (context.MeitouWritten && options.NpcPlatoons) RecoverSeparatedParents(world);
+
         LoadClanPlatoons(world, save, data, options, loaded, races, parts, bySource, assembly, context);
         if (loaded.PlayerPlatoons.Count > 0) world.Player.Squad = loaded.PlayerPlatoons[0].Squad.Id;
 
         // A save from before the squad of the dead keeps a dead member in its ordinary squad: it goes there now, unannounced, as its death was
         // posted when it happened.
         SquadManagement.BuryDead(world, data.Db, announce: false);
+    }
+
+    /// <summary>
+    /// Earlier Meitou saves lost the parent of a captive split from a newly made town squad. Only recover a missing hand when one resident
+    /// squad of that exact faction and template belongs to the same placed town. The usual release and distance checks still apply.
+    /// </summary>
+    static void RecoverSeparatedParents(World world)
+    {
+        var residents = world.Platoons.All
+            .Where(p => p is { Origin: >= 0, Saved: { Pinned: true, SplitOff: false } })
+            .ToLookup(p => (p.Origin, p.Faction, p.TemplateId));
+
+        foreach (var child in world.Platoons.All)
+        {
+            if (child is not { Origin: >= 0, Dead: false, Saved: { Pinned: false, SplitOff: false } saved }) continue;
+            if (saved.Members.Count != 1 || !saved.Source.Record.Bools.GetValueOrDefault(SaveCapture.RoamsKey)) continue;
+            if (saved.Source.Record.Strings.GetValueOrDefault("currentPackage") != PopulationSystem.CapturedPackage) continue;
+
+            var matches = residents[(child.Origin, child.Faction, child.TemplateId)];
+            if (matches.Count() != 1) continue;
+
+            var parent = matches.First();
+            if (parent.Dead || parent.Saved is not { } home || !IsResident(home.Source)) continue;
+            if (home.Source.FactionId != saved.Source.FactionId || home.Source.Handle.IsNull) continue;
+
+            child.SeparatedFrom = parent.Id;
+        }
     }
 
     /// <summary>

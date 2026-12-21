@@ -1680,48 +1680,67 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (state.Status == SiteStatus.Loaded) world.TownSwitchObservers.Lifecycle?.Unloading(world, site);
 
+        var parents = new Dictionary<int, int>();
         foreach (int id in state.Squads)
         {
             if (world.Squads.Find(id) is not { } squad) continue;
 
-            // A member carried off or jailed stays in the world as a squad of its own (FUN_14079c1c0), before the squad is placed by the rest.
-            if (squad.Members.Count >= 2) SplitCaptives(world, squad, new SplitFrom(site, squad.TemplateId, squad.Faction, 0, squad.Pinned));
-            if (KeepLoaded(world, site, squad)) continue;
-            if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
-            var stored = new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Shop = squad.Shop,
-                HomeFilled = squad.HomeFilled, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
-                Memory = Memory?.Take(squad.Id) };
-            var at = Store(world, squad, stored);
-            world.Squads.Remove(id);
-
-            // A squad with no one alive left is declared dead, unless its template `regenerates` and its town lives: then it is made afresh next
-            // time (CM_REFRESH).
-            bool refresh = stored.Members.Count == 0 && KeptWiped(world, squad, site);
-            if (stored.Members.Count == 0 && !refresh) continue;
-
-            world.Platoons.Add(new Platoon
-            {
-                Id = world.Platoons.NextId(),
-                Origin = site,
-                TemplateId = squad.TemplateId,
-                Faction = squad.Faction,
-                Key = 0,
-                Size = Math.Max(squad.SpawnSize, stored.Members.Count),
-                Position = at,
-                Money = squad.Money,
-                Package = stored.Package,
-                Stored = stored,
-                Regenerate = refresh,
-                IntactFlag = squad.Ai?.Intact ?? true,
-                CanRegenerate = !squad.SlaveCreated,
-                SlaveCreated = squad.SlaveCreated,
-                BaseTown = TownIdOf(_data.Sites[site]),
-            });
+            int platoon = UnloadSquad(world, site, squad);
+            if (platoon >= 0) parents.Add(id, platoon);
         }
 
+        BindSeparatedParents(world, parents);
         FoldBoughtCamp(world, site);
         Reset(state);
     }
+
+    /// <summary>
+    /// Gives a town squad a platoon, kept in the world or stored for its next visit. Returns its id, or -1 for a discarded squad.
+    /// </summary>
+    int UnloadSquad(World world, int site, Squad squad)
+    {
+        // A member carried off or jailed stays in the world as a squad of its own (FUN_14079c1c0), before the squad is placed by the rest.
+        if (squad.Members.Count >= 2) SplitCaptives(world, squad, FromOf(world, squad));
+
+        var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
+        bool keep = KeepLoaded(world, squad, at);
+        if (!keep && squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
+
+        var stored = TownSquadState(squad);
+        if (!keep)
+        {
+            stored.Memory = Memory?.Take(squad.Id);
+            at = Store(world, squad, stored);
+            world.Squads.Remove(squad.Id);
+
+            // A wiped squad is made afresh only if its template regenerates and its town lives (CM_REFRESH).
+            if (stored.Members.Count == 0 && !KeptWiped(world, squad, site)) return -1;
+        }
+
+        var platoon = SquadPlatoon(world, squad, site, at, stored.Package, stored, loaded: keep);
+        if (keep)
+        {
+            squad.PlatoonId = platoon.Id;
+            squad.Pinned = true;
+        }
+
+        world.Platoons.Add(platoon);
+
+        return platoon.Id;
+    }
+
+    /// <summary>
+    /// The home and AI state a town squad keeps when its town unloads, even if the squad itself stays active.
+    /// </summary>
+    static StoredSquad TownSquadState(Squad squad) => new StoredSquad
+    {
+        Name = squad.Name,
+        HomeBuilding = squad.HomeBuilding,
+        Shop = squad.Shop,
+        HomeFilled = squad.HomeFilled,
+        Package = squad.Ai?.Current?.Id,
+        Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
+    };
 
     /// <summary>
     /// A town squad with a living member in the loaded box of an active zone is not stored with its town: it stays in the world as a pinned platoon
@@ -1730,34 +1749,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// player character is kept wherever it is (<see cref="SquadCarriesPlayer"/>), and one with a member on screen while one is
     /// (<see cref="MemberInView"/>: a guard carried off and put down in view stays). True when it was kept.
     /// </summary>
-    bool KeepLoaded(World world, int site, Squad squad)
-    {
-        var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
-        bool held = ZoneActivation.InLoadedBox(at.X, at.Y, _active) || SquadCarriesPlayer(world, squad) || MemberInView(world, squad);
-        if (!held) return false;
-
-        var stored = new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Shop = squad.Shop,
-            HomeFilled = squad.HomeFilled, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi };
-        var platoon = LoadedPlatoon(world, squad, site, at, stored.Package, stored);
-        squad.PlatoonId = platoon.Id;
-        squad.Pinned = true;
-        world.Platoons.Add(platoon);
-        return true;
-    }
+    bool KeepLoaded(World world, Squad squad, Vector2 at) =>
+        ZoneActivation.InLoadedBox(at.X, at.Y, _active) || SquadCarriesPlayer(world, squad) || MemberInView(world, squad);
 
     /// <summary>
-    /// The one way to give a loaded squad that has none a platoon of its own (a town squad kept in the world as its town leaves, a homeless squad a
+    /// Gives a squad its first platoon (a town squad when its town leaves, or a homeless squad a
     /// campaign drafts): homed at <paramref name="site"/>, at <paramref name="at"/>, running <paramref name="package"/>, with the squad's money, size
     /// and intact flag; key 0, as it is never rolled anew. The caller links the squad and adds the platoon.
     /// </summary>
-    Platoon LoadedPlatoon(World world, Squad squad, int site, Vector2 at, string? package, StoredSquad? stored) => new()
+    Platoon SquadPlatoon(World world, Squad squad, int site, Vector2 at, string? package, StoredSquad? stored, bool loaded) => new()
     {
         Id = world.Platoons.NextId(),
         Origin = site,
         TemplateId = squad.TemplateId,
         Faction = squad.Faction,
         Key = 0,
-        Size = Math.Max(squad.SpawnSize, squad.Members.Count),
+        Size = Math.Max(squad.SpawnSize, loaded ? squad.Members.Count : stored!.Members.Count),
+        Regenerate = !loaded && stored!.Members.Count == 0,
         Position = at,
         Money = squad.Money,
         Package = package,
@@ -1765,8 +1773,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         IntactFlag = squad.Ai?.Intact ?? true,
         CanRegenerate = !squad.SlaveCreated,
         SlaveCreated = squad.SlaveCreated,
-        State = PlatoonState.Loaded,
-        SquadId = squad.Id,
+        State = loaded ? PlatoonState.Loaded : PlatoonState.Unloaded,
+        SquadId = loaded ? squad.Id : -1,
         BaseTown = TownIdOf(_data.Sites[site]),
     };
 

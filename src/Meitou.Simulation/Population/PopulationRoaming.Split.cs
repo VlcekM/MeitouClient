@@ -215,6 +215,22 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
+    /// A town's first unload gives its squads platoons. Keep their new ids even for members split during this unload or still in a cage elsewhere.
+    /// </summary>
+    static void BindSeparatedParents(World world, Dictionary<int, int> parents)
+    {
+        if (parents.Count == 0) return;
+
+        foreach (var child in world.Platoons.All)
+        {
+            if (child.SeparatedFromSquad < 0 || !parents.TryGetValue(child.SeparatedFromSquad, out int parent)) continue;
+
+            child.SeparatedFrom = parent;
+            child.SeparatedFromSquad = -1;
+        }
+    }
+
+    /// <summary>
     /// The platoon a platoon was split from: the one noted at the split, or the one a save's <c>separated</c> hand names; -1 for none.
     /// </summary>
     internal static int SeparatedPlatoon(World world, Platoon p)
@@ -264,7 +280,7 @@ public sealed partial class PopulationSystem
     /// Moves a separated squad's member back into the squad it was split from, without its escaped-prisoner and kidnap victim flags; its AI mind
     /// is made again for that squad.
     /// </summary>
-    static void Rejoin(World world, Squad squad, Squad parent, CharacterId id, CharacterCold cold)
+    void Rejoin(World world, Squad squad, Squad parent, CharacterId id, CharacterCold cold)
     {
         cold.Escaped = false;
         cold.KidnapVictim = false;
@@ -273,6 +289,8 @@ public sealed partial class PopulationSystem
         if (squad.Leader == id) squad.Leader = SquadRegistry.Successor(squad.Members, world.Characters);
         world.Saved?.Leave(cold);
 
+        // A saved squad otherwise writes only its original members on the next save or unload.
+        AdoptSaved(world, parent);
         cold.SquadId = parent.Id;
         cold.Role = (int)SquadRole.Squad1;
         cold.Ai = null;

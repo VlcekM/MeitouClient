@@ -178,7 +178,6 @@ public static partial class SaveCapture
 
             // The war states name the campaign platoons by the handles they were just written with.
             WriteWars(game, world, data, loaded, fresh, outposts);
-            WriteSeparated(game, world, loaded, fresh);
 
             // The wild: the nests made so far in the town list the original's way, and the wild squads in the world as new platoons of their nest
             // or sector.
@@ -1820,22 +1819,6 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The <c>separated</c> hand of each platoon split off its squad since the world began (<see cref="Platoon.SeparatedFrom"/>): the handle the
-    /// platoon it was split from was just written with, null when the save does not hold that one. A save's own hands stay as they were read.
-    /// </summary>
-    static void WriteSeparated(SaveGame game, World world, LoadedSave? loaded, Dictionary<int, SavePlatoon> fresh)
-    {
-        var written = WrittenPlatoons(game, world, loaded, fresh);
-        foreach (var (id, sp) in written)
-        {
-            if (world.Platoons.Find(id) is not { SeparatedFrom: >= 0 } p) continue;
-
-            var parent = written.TryGetValue(p.SeparatedFrom, out var from) ? from.Handle : Hand.Null;
-            parent.Write(sp.Record, "separated");
-        }
-    }
-
-    /// <summary>
     /// The NPC squads the population made (a town's residents and bar squads, in the world or stored since their town unloaded, and roaming squads
     /// while they are in the world) as new platoons, so a save keeps them where they are: a new PLATOON with its <c>basetown</c>, <c>is resident</c>
     /// for a town's residents and the AI package running; its characters as new ones (look, kit, body). A saved never-made platoon, wild or of a
@@ -1915,6 +1898,11 @@ public static partial class SaveCapture
         readonly Dictionary<int, SavePlatoon> _written = [];
 
         /// <summary>
+        /// The handles of town squads written before their first unload, while they still have only a squad id.
+        /// </summary>
+        readonly Dictionary<int, Hand> _townSquads = [];
+
+        /// <summary>
         /// The save the world was loaded from (null: a new game), whose characterless roaming platoons keep their records once made.
         /// </summary>
         LoadedSave? _loaded;
@@ -1946,7 +1934,31 @@ public static partial class SaveCapture
             WriteWorldSquads();
             WriteStoredSquads();
             WriteStandIns(loaded);
+            WriteSeparated();
+
             return _written;
+        }
+
+        /// <summary>
+        /// A split's <c>separated</c> hand names the parent's saved platoon even before its first unload. Leave a loaded hand alone unless the
+        /// world has a new link, and write a null hand if the parent is gone.
+        /// </summary>
+        void WriteSeparated()
+        {
+            var written = WrittenPlatoons(_game, _world, _loaded, _written);
+            foreach (var (id, sp) in written)
+            {
+                if (_world.Platoons.Find(id) is not { } p) continue;
+
+                Hand parent;
+                if (p.SeparatedFrom >= 0)
+                    parent = written.TryGetValue(p.SeparatedFrom, out var from) ? from.Handle : Hand.Null;
+                else if (p.SeparatedFromSquad >= 0)
+                    parent = _townSquads.GetValueOrDefault(p.SeparatedFromSquad, Hand.Null);
+                else continue;
+
+                parent.Write(sp.Record, "separated");
+            }
         }
 
         /// <summary>
@@ -2034,6 +2046,8 @@ public static partial class SaveCapture
                 var sp = WriteWorldSquad(squad, roamer, members, into, declared);
                 NoteSlaves(sp.Record, squad.Id);
                 if (roamer is not null) _written[roamer.Id] = sp;
+                else _townSquads[squad.Id] = sp.Handle;
+
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
             }
         }

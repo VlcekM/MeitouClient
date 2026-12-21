@@ -220,7 +220,7 @@ public sealed class Platoon
     /// </summary>
     public int SeparatedFrom { get; set; } = -1;
     /// <summary>
-    /// The squad the member was split from when that squad has no platoon (a town's own squad); -1 otherwise. Not saved.
+    /// The parent squad id until its town unloads and gives it a platoon, else -1. Saved as the parent platoon's handle.
     /// </summary>
     public int SeparatedFromSquad { get; set; } = -1;
     /// <summary>
