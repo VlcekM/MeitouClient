@@ -2333,6 +2333,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var row = forage ? CharacterTask.Loot : CharacterTask.PickUp;
             if (CarrySystem.Start(world, slot, row, type, TaskSource.Job, table.IdOf(_found.Body), CharacterTask.Idle, k) && forage)
                 cold.Foraging = true;
+
+            // The body is taken from here on: a later character's check in this look finds again, as the serial look's does.
+            _answers.Clear();
         }
     }
 

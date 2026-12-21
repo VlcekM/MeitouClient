@@ -68,6 +68,12 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         public bool React;
 
         /// <summary>
+        /// The entry's target resolved to another living character, so the serial look would have asked <see cref="Quiet"/> (which lets go of a
+        /// pair no longer sensed).
+        /// </summary>
+        public bool Resolved;
+
+        /// <summary>
         /// Sensed entry to react to when <see cref="React"/> is set.
         /// </summary>
         public SenseEntry Entry;
@@ -76,7 +82,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// <summary>
     /// Adapter for <see cref="LookRound{T}"/> in <see cref="SeeOthers"/>.
     /// </summary>
-    readonly struct SightRoundLook(SightSystem owner, DialogueSystem talk, BodySystem bodies, AggroSystem aggro) : IRoundLook<SightProposal>
+    readonly struct SightRoundLook(SightSystem owner, DialogueSystem talk, AggroSystem aggro) : IRoundLook<SightProposal>
     {
         /// <summary>
         /// Evaluates cursor wrap and read-only sight gates on a worker, skipping guaranteed no-ops.
@@ -98,10 +104,12 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
             var e = entries[cursor];
             var target = new CharacterId(e.Target, e.Generation);
             if (e.Target == slot || !table.TryResolveNext(target, out int t) || table.Cold(t) is not { } tc) return;
+
+            proposal.Resolved = true;
             if (owner.IsQuietReadOnly(id, target, in e)) return;
 
             var lc = table.Cold(slot)!;
-            if (!Gates(world, talk, bodies, slot, lc, t, tc) || CharacterFacts.Down(tc)) return;
+            if (!Gates(world, talk, slot, lc, t, tc) || CharacterFacts.Down(tc)) return;
             if (!SquadRegistry.IsAnimal(tc) && (!e.Now || !talk.HasSightLines(world, slot))) return;
 
             proposal.React = true;
@@ -129,8 +137,8 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
 
             int cursor = owner.GetCursor(id);
             owner.SetCursor(id, cursor + 1);
-            if (proposal.React) owner.React(world, talk, bodies, slot, proposal.Entry);
-            else if (owner._quiet.Count > 0 && aggro.SensesOf(slot) is { } senses && cursor < senses.Entries.Count)
+            if (proposal.React) owner.React(world, talk, slot, proposal.Entry);
+            else if (proposal.Resolved && owner._quiet.Count > 0 && aggro.SensesOf(slot) is { } senses && cursor < senses.Entries.Count)
             {
                 var e = senses.Entries[cursor];
                 if (!e.Now) owner.Quiet(id, new CharacterId(e.Target, e.Generation), e);
@@ -243,14 +251,14 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
                     _round.Take(i);
             }
 
-            _round.Run(world, new SightRoundLook(this, talk, bodies, aggro));
+            _round.Run(world, new SightRoundLook(this, talk, aggro));
         }
         else
         {
             foreach (int i in bodies.SightTurns)
             {
                 if (i < table.HighWater && table.Next[i].Alive && table.Cold(i) is { SquadId: >= 0 } && aggro.SensesOf(i) is { } senses)
-                    SeeNext(world, talk, bodies, i, senses);
+                    SeeNext(world, talk, i, senses);
             }
         }
 
@@ -298,7 +306,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// One turn of the looker's cursor over its sensed list (<c>FUN_14085a5f0</c>'s <c>+0x100</c>): the entry under it is reacted to and the cursor
     /// moves on; at the end it goes back to 0, and the quiet pairs whose player character the looker no longer senses are dropped.
     /// </summary>
-    void SeeNext(World world, DialogueSystem talk, BodySystem bodies, int slot, SenseBlock senses)
+    void SeeNext(World world, DialogueSystem talk, int slot, SenseBlock senses)
     {
         var id = world.Characters.IdOf(slot);
         var entries = senses.Entries;
@@ -316,7 +324,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         }
 
         SetCursor(id, cursor + 1);
-        React(world, talk, bodies, slot, entries[cursor]);
+        React(world, talk, slot, entries[cursor]);
     }
 
     /// <summary>
@@ -398,7 +406,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// looker regards as friendly (slot 126) <see cref="SeeFriend"/>, any other <see cref="SeeOther"/> for a looker free (slave state 0), not an
     /// escaped prisoner and without a pending crime. A pair held quiet since the first look stays quiet while sensed.
     /// </summary>
-    void React(World world, DialogueSystem talk, BodySystem bodies, int slot, SenseEntry e)
+    void React(World world, DialogueSystem talk, int slot, SenseEntry e)
     {
         var table = world.Characters;
         var target = new CharacterId(e.Target, e.Generation);
@@ -406,7 +414,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (Quiet(table.IdOf(slot), target, e)) return;
 
         var lc = table.Cold(slot)!;
-        if (!Gates(world, talk, bodies, slot, lc, t, tc) || CharacterFacts.Down(tc)) return;
+        if (!Gates(world, talk, slot, lc, t, tc) || CharacterFacts.Down(tc)) return;
         if (SquadRegistry.IsAnimal(tc))
         {
             talk.Say(world, slot, t, SeeAnimalSquad);
@@ -425,20 +433,13 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// and a looker out of view reacts only to a target in view or with a human faction (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>;
     /// <c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithHuman"/>).
     /// </summary>
-    static bool Gates(World world, DialogueSystem talk, BodySystem bodies, int slot, CharacterCold lc, int t, CharacterCold tc)
+    static bool Gates(World world, DialogueSystem talk, int slot, CharacterCold lc, int t, CharacterCold tc)
     {
         if (SquadRegistry.IsAnimal(lc) && talk.SetOf(world, slot).For(SeeNeutralSquad).Count == 0) return false;
         if (tc.SquadId < 0) return false;
         if (lc.InSomething != Locks.HeldState.None || CharacterFacts.Down(lc) || lc.SlaveState == 1) return false;
 
         var table = world.Characters;
-        if (world.Settings.Server is not null)
-        {
-            return (bodies.InViewThisFrame(slot, table.Next[slot].Generation) ?? MedicalClock.InView(world, slot, lc, table.Next[slot].Position))
-                || world.Players.WithHuman(world, tc)
-                || (bodies.InViewThisFrame(t, table.Next[t].Generation) ?? MedicalClock.InView(world, t, tc, table.Next[t].Position));
-        }
-
         return MedicalClock.InView(world, slot, lc, table.Next[slot].Position) || world.Players.WithHuman(world, tc)
             || MedicalClock.InView(world, t, tc, table.Next[t].Position);
     }

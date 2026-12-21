@@ -617,7 +617,8 @@ public sealed class GroundItems
         {
             int start = c << PublishChunkShift;
             int len = Math.Min(PublishChunkSize, count - start);
-            if (c < prevChunks && start < _dirtyShiftFrom && !_dirtyChunks.Contains(c) && _publishedChunks[c].Length == len)
+            // A removal shifts every item from its index on, so the chunk holding it changes too.
+            if (c < prevChunks && start + len <= _dirtyShiftFrom && !_dirtyChunks.Contains(c) && _publishedChunks[c].Length == len)
             {
                 nextChunks[c] = _publishedChunks[c];
                 continue;

@@ -196,7 +196,7 @@ public sealed partial class MedicalState
     bool _legsDownKnown;
 
     /// <summary>
-    /// Cached <see cref="PartVersion"/> when every part was verified pristine (full flesh, zero stun/bandage/rig/wear, original limb, not down),
+    /// Cached <see cref="PartVersion"/> when every part was verified pristine (full flesh, zero stun/bandage/rig/wear, original limb),
     /// paired with the minimum flesh across all parts so <see cref="Tick"/> can skip per-part loops and <see cref="LegsDown"/> locking.
     /// </summary>
     (int Version, bool Pristine, float MinFlesh) _pristineCache;
@@ -230,8 +230,7 @@ public sealed partial class MedicalState
             {
                 var p = _parts[i];
                 float m = MathF.Max(p.MaxHp, 0.01f);
-                if (p.Flesh < m || p.Stun > 0 || p.Bandage > 0 || p.Rig > 0 || p.Wear > 0 || p.HitMult > 1
-                    || p.Limb != LimbState.Original || p.WasDown)
+                if (p.Flesh < m || p.Stun > 0 || p.Bandage > 0 || p.Rig > 0 || p.Wear > 0 || p.Limb != LimbState.Original)
                 {
                     pristine = false;
                     minFlesh = 0;
@@ -245,7 +244,21 @@ public sealed partial class MedicalState
             _pristineKnown = true;
         }
 
-        return _pristineCache.Pristine && koPoint < _pristineCache.MinFlesh;
+        return _pristineCache.Pristine && koPoint < _pristineCache.MinFlesh && !AnyPartFocusedOrDown();
+    }
+
+    /// <summary>
+    /// Whether a part's hit focus is raised or it went down: both are set without bumping <see cref="HealthPart.Version"/>, so they are read live
+    /// rather than cached in <see cref="_pristineCache"/>.
+    /// </summary>
+    bool AnyPartFocusedOrDown()
+    {
+        foreach (var p in _parts)
+        {
+            if (p.HitMult > 1 || p.WasDown) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

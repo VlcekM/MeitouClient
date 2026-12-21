@@ -837,6 +837,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             {
                 TaskStart.Start(world, slot,
                         new TaskRequest(CharacterTask.GoTo, TaskType.FindBedAndPutIn, TaskSource.Job) { Job = k, Site = bed.Id });
+
+                // The bed is reserved from here on: a later carrier's check in this look searches again, as the serial look's does.
+                _answers.Clear();
             }
         }
     }

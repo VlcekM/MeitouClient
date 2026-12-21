@@ -130,7 +130,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// Where the first live player character of faction <paramref name="faction"/> stands, or null.
+    /// Where the first shown (alive, not departed) player character of faction <paramref name="faction"/> is drawn, or null: the one the last
+    /// publish's character list would give, read from the table so no publish is forced.
     /// </summary>
     static Vector3? FirstCharacter(World world, int faction)
     {
@@ -138,7 +139,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         var hot = table.Previous;
         foreach (int slot in table.Slots(ColdColumn.Player))
         {
-            if (hot[slot].Alive && table.Cold(slot) is { IsPlayer: true } c && c.Faction == faction) return hot[slot].Position;
+            if (!hot[slot].Alive || table.Cold(slot) is not { IsPlayer: true, Departed: false } c || c.Faction != faction) continue;
+
+            return world.DrawnPositionOf(slot);
         }
 
         return null;

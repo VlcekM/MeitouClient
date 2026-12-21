@@ -75,7 +75,7 @@ internal sealed class MarketListingCache
             return;
         }
 
-        if (world.Settings.Server is not null && world.Tick > _serverTick && world.Tick - _serverTick < ServerRefreshTicks)
+        if (world.Settings.Server is not null && world.Tick > _serverTick && world.Tick < _serverTick + ServerRefreshTicks)
         {
             _batch = world.ViewBatch.Current;
             return;

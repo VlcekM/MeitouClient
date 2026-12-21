@@ -139,6 +139,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     readonly SharedSightings _shared = new();
 
     /// <summary>
+    /// <see cref="CharacterTable.LifecycleVersion"/> at the last <see cref="SyncSlots"/> or <see cref="Sync"/> pass (-1: never).
+    /// </summary>
+    long _syncedLifecycle = -1;
+
+    /// <summary>
     /// The settings (the defaults when none were given).
     /// </summary>
     public AggroSettings Settings { get; } = settings ?? new AggroSettings();
@@ -195,11 +200,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// Whether a human player's character looks for its own clan only (<see cref="ServerScaling.ClanKinLooks"/>; a server's world).
     /// </summary>
     static bool ClanKin(World world) => world.Settings.Server is { ClanKinLooks: true };
-
-    /// <summary>
-    /// <see cref="CharacterTable.LifecycleVersion"/> at the last <see cref="SyncSlots"/> or <see cref="Sync"/> pass (-1: never).
-    /// </summary>
-    long _syncedLifecycle = -1;
 
     /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) without rebuilding <see cref="_census"/>.
