@@ -768,7 +768,7 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>.
+    /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>, its value without the colour tags the kit draws as text.
     /// </summary>
     internal static MedicalBarSpec ToSpec(PlayerInterface.MedicalRow row)
     {
@@ -777,7 +777,7 @@ internal sealed class InspectorDock
         bool badRate = rate.Contains('<') || rate.Contains('!');
         return new MedicalBarSpec(
             Label: row.Robot ? $"{row.Name} [R]" : row.Name,
-            ValueText: row.Value,
+            ValueText: MeitouControlPainter.StripTags(row.Value),
             LifeFrac: Math.Clamp(row.Green, 0f, 1f),
             HealedFrac: Math.Clamp(row.Yellow, 0f, 1f),
             HurtFrac: Math.Clamp(row.Red, 0f, 1f),
