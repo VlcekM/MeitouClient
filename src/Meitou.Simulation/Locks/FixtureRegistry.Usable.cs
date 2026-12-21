@@ -48,10 +48,21 @@ public sealed partial class FixtureRegistry
     public bool IsPublic(string building) => PublicFlagOf(building) ?? (_levelPublic.TryGetValue(building, out bool open) ? open : true);
 
     /// <summary>
+    /// The population data for usable and town lookups: cached on site registration, else read from the world's population or AI system.
+    /// </summary>
+    PopulationData? UsableData(World world) =>
+        _usableData ?? world.SystemOf<PopulationSystem>()?.Data ?? world.SystemOf<AiSystem>()?.Data;
+
+    /// <summary>
     /// The town a fixture's building stands in (<c>FUN_1400f6c20</c>): its site, else the town whose radius holds it.
     /// </summary>
-    internal CampaignTown TownOfFixture(World world, Fixture f) =>
-        f.Site >= 0 ? CampaignTown.OfSite(f.Site) : _usableData is { } data ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
+    internal CampaignTown TownOfFixture(World world, Fixture f) => TownOfFixture(world, f, UsableData(world));
+
+    /// <summary>
+    /// <see cref="TownOfFixture(World, Fixture)"/> with pre-resolved <paramref name="data"/>.
+    /// </summary>
+    static CampaignTown TownOfFixture(World world, Fixture f, PopulationData? data) =>
+        f.Site >= 0 ? CampaignTown.OfSite(f.Site) : data is not null ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
 
     /// <summary>
     /// The cage finder gathers the buildings within the town radius times this of its centre (<c>DAT_1416b1640</c>, <b>Verified</b>).
@@ -296,7 +307,7 @@ public sealed partial class FixtureRegistry
         var squad = world.Squads.Find(carrier.SquadId);
         int faction = squad?.Faction ?? carrier.Faction;
         if (faction < 0 || owner == faction) return true;
-        if (_usableData is not { } data) return false;
+        if (UsableData(world) is not { } data) return false;
         if (building is { } b && squad?.Ai is { CurrentClass: PackageClass.OccupyTown, Destination.IsNone: false } board && b.Town == board.Destination)
             return true;
 
