@@ -432,7 +432,7 @@ sealed class LookPresets(SettingsMenu menu)
             or "Ground displacement distance (m)" or WorldFrame.MaterialDistanceSlider or "Character draw distance" or WorldFrame.GroundReliefQualitySlider
             or WorldFrame.VignetteSwitch or WorldFrame.FilmGrainSwitch or WorldFrame.VignetteStrengthSlider or WorldFrame.GrainStrengthSlider
             or WorldFrame.LetterboxSwitch or WorldFrame.LetterboxAspectSlider
-            or "High Altitude Clouds" or "Interactive grass" => "Low impact",
+            or "High Altitude Clouds" or "Interactive grass" or "Farm crop sway" => "Low impact",
         "Far impostors" or "Foliage levels" or "Character levels" or "Weather particles" or "Shadows"
             or "People in closed buildings" => "Faster with Meitou",
         _ when label == WorldFrame.ParticleSliders[0] || label == WorldFrame.ParticleSliders[1] => "Low impact",

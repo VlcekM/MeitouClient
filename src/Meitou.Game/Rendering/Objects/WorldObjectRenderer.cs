@@ -2431,6 +2431,7 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         if (_active.Count > 0)
         {
             var eyeRelative = relative ?? Matrix4x4.CreateTranslation(eye) * viewProjection;
+            FarmPlantSway.BeginFrame(Gpu.Frame.Number, null);
             var view = new ViewConstants
             {
                 ViewProjection = eyeRelative,
@@ -2438,6 +2439,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
                 LightDir = light,
                 FogColour = fogColour,
                 FogDistance = fogDistance,
+                // Farm crop sway: phase in Time, tip amp in PreviousTime (colour/depth path does not use previousTime).
+                Time = FarmPlantSway.Phase,
+                PreviousTime = FarmPlantSway.Amplitude,
             };
             if (!_depthPass) InteriorMaskRenderer.Apply(ref view, InteriorCut);
             else (view.CutVolumes, view.CutRanges, view.CutPlanes) = (_cutConstants.CutVolumes, _cutConstants.CutRanges, _cutConstants.CutPlanes);
@@ -2661,7 +2665,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             + (!_depthPass && EmissiveDark is { } dark && dark(inst.Placed.ParentPlacementId ?? inst.Placed.PlacementId) ? 2 : 0)
             + (_depthPass || !ViewedShell(inst.Placed) ? 0
                 : ShellHoldsRooms(inst) ? 0.75f
-                : 0.5f);
+                : 0.5f)
+            + (inst.Placed.FarmPlant && inst.Placed.FarmOutdoor ? FarmPlantSway.OutdoorMark : 0);
 
         // Another spare component, M44: 1, or for a construction site BuildingLodShaders.ScaffoldBase + its look's f, or a negative packed tint
         // (FarmPlants.PackTint). A site's M34 also carries its part's mesh top and the scaffold tiling (BuildingLodShaders.PackSite).

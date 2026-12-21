@@ -12465,6 +12465,18 @@ msgstr "草叶会在附近的角色与动物经过时分开并弯折，随后回
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "原版草叶只随风摆动并直接穿过角色；Meitou会让附近角色与动物脚下的草叶分开弯折，并在离开后回弹直立 (docs/render-foliage.md \"Interactive grass\")"
 
+msgid "Farm crop sway"
+msgstr "作物摇摆"
+
+msgid "tips sway"
+msgstr "梢头摇摆"
+
+msgid "Outdoor leafy farm plants tip in the wind like grass. Indoor, hydroponic and cactus farms stay still."
+msgstr "室外带叶农场作物会像草一样在风中梢头摇摆。室内、水培与仙人掌农场保持静止。"
+
+msgid "the game's outdoor farm plants stand still; Meitou tips them in the wind like grass (outdoor leafy farms only: hemp, riceweed, wheat, cotton, greenfruit and the rest; hydroponics and cactus stay still; docs/render-objects.md \"Farm plants\")"
+msgstr "原版室外农场作物静止不动；Meitou 让其梢头像草一样随风摇摆（仅室外带叶农场：大麻、稻草、小麦、棉花、青果等；水培与仙人掌保持静止；docs/render-objects.md \"Farm plants\")"
+
 msgid "Fly the camera to {1} and select it."
 msgstr "将镜头飞向{1}并选中它。"
 

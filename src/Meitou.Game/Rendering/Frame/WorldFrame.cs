@@ -1729,7 +1729,11 @@ static partial class WorldFrame
         public void DrawMovers(ShadowCascade cascade, Matrix4x4 worldToClip, Vector4[] planes, Vector3 lodEye)
         {
             float coarse = shadow.Meitou && ShadowLod.Applies(cascade.Index) ? (float)cascade.Texel : 0;
-            if (render.Objects) gpu.Objects?.DrawDepth(worldToClip, lodEye, planes, render, gpu.Terrain, coarse, DepthCasters.Movers);
+            if (render.Objects && gpu.Objects is { } movers)
+            {
+                FarmPlantSway.BeginFrame(movers.Gpu.Frame.Number, gpu.Foliage?.RayGrassPhase);
+                movers.DrawDepth(worldToClip, lodEye, planes, render, gpu.Terrain, coarse, DepthCasters.Movers);
+            }
             var (characterFloor, characterMinRadius) = CharacterCasting(cascade);
             gpu.Characters?.DrawDepth(worldToClip, lodEye, planes, characterFloor, characterMinRadius, cascade.Index);
             StageClock.Sub("movers");
@@ -1760,6 +1764,7 @@ static partial class WorldFrame
             int objectInstances = 0, objectCalls = 0, foliageInstances = 0, foliageCalls = 0;
             if (render.Objects && gpu.Objects is { } o)
             {
+                FarmPlantSway.BeginFrame(o.Gpu.Frame.Number, gpu.Foliage?.RayGrassPhase);
                 o.DrawDepth(worldToClip, lodEye, planes, render, terrain, coarse, casters);
                 _objects += o.DrawnInstances;
                 (objectInstances, objectCalls) = (o.DrawnInstances, o.DrawCalls);

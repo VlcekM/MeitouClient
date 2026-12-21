@@ -606,6 +606,11 @@ public static class Enhancements
             () => Foliage.GrassBend.Enabled, v => Foliage.GrassBend.Enabled = v,
             "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby "
                 + "characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"),
+        new("farmsway", "Farm crop sway", "still", "tips sway",
+            () => Objects.FarmPlantSway.Enabled, v => Objects.FarmPlantSway.Enabled = v,
+            "the game's outdoor farm plants stand still; Meitou tips them in the wind like grass (outdoor leafy farms only: hemp, riceweed, wheat, "
+                + "cotton, greenfruit and the rest; hydroponics and cactus stay still; docs/render-objects.md \"Farm plants\")",
+            optional: true),
     ];
 
     #endregion

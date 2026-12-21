@@ -11652,6 +11652,18 @@ msgstr "가까운 캐릭터와 동물 아래에서 풀이 갈라지고 휘어졌
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "원작의 풀은 바람에만 흔들리며 캐릭터를 그대로 통과합니다. Meitou는 가까운 캐릭터와 동물 아래에서 풀잎을 갈라지고 휘어지게 한 뒤 다시 서게 합니다 (docs/render-foliage.md \"Interactive grass\")"
 
+msgid "Farm crop sway"
+msgstr "농작물 흔들림"
+
+msgid "tips sway"
+msgstr "끝이 흔들림"
+
+msgid "Outdoor leafy farm plants tip in the wind like grass. Indoor, hydroponic and cactus farms stay still."
+msgstr "야외의 잎 있는 농장 작물이 풀처럼 바람에 끝이 흔들립니다. 실내, 수경, 선인장 농장은 그대로입니다."
+
+msgid "the game's outdoor farm plants stand still; Meitou tips them in the wind like grass (outdoor leafy farms only: hemp, riceweed, wheat, cotton, greenfruit and the rest; hydroponics and cactus stay still; docs/render-objects.md \"Farm plants\")"
+msgstr "원작의 야외 농장 작물은 가만히 있습니다. Meitou는 풀처럼 바람에 끝을 흔듭니다(잎 있는 야외 농장만: 대마, 벼잡초, 밀, 면화, 그린프루트 등. 수경과 선인장은 그대로; docs/render-objects.md \"Farm plants\")"
+
 msgid "Fly the camera to {1} and select it."
 msgstr "카메라를 {1}(으)로 이동하고 선택합니다."
 

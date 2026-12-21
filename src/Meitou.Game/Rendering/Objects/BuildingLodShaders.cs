@@ -39,6 +39,8 @@ static class BuildingLodShaders
             uniform vec3 uFadeEye;
             uniform vec3 uEye;
             uniform vec4 uFadeRange;
+            uniform float uFarmSwayTime;
+            uniform float uFarmSwayAmp;
             out vec2 vRange;
             flat out float vInterior;
             flat out float vScaffold;
@@ -73,11 +75,22 @@ static class BuildingLodShaders
         // apart (a ruin's plaster over its wall, plates over planks) fought for depth (docs/render-objects.md "Precision").
         v = Replace(v, @"gl_Position\s*=\s*uViewProjection\s*\*\s*p\s*;", """
                 vec4 local = skin * vec4(aPosition, 1.0);
+                vec3 worldRel = mat3(uModel) * local.xyz;
+                // Outdoor farm tip sway (farmsway): lean from the plant origin by world height (not mesh-local Y — leaf cards are
+                // authored off-axis, so aPosition.y sheared stem and leaves apart). Gated by amp and the M34 outdoor mark.
+                if (vScaffold < 0.0 && aInstance2.w >= 8.0 && uFarmSwayAmp > 0.0)
+                {
+                    float h = max(worldRel.y, 0.0);
+                    float lean = uFarmSwayAmp * sin(uFarmSwayTime + aInstance3.x * 2.0) * smoothstep(0.05, 0.35, h);
+                    worldRel.x += lean * h * 0.25;
+                    worldRel.z += lean * h * 0.1;
+                }
                 // The vertex less the instance's origin, in the world's orientation, moved by a few units the origin picks (so two of a mesh do not wear the
                 // same drops): where the wet world's drops and runs sit (AtmosphereShaders wetObject), small numbers at any place in the world.
-                vWetPos = mat3(uModel) * local.xyz + fract(aInstance3.xyz * 0.371) * 7.0;
-                vToAxis = -(mat3(uModel) * local.xyz).xz;   // from the vertex to the upright through the instance's origin
-                gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);
+                vWetPos = worldRel + fract(aInstance3.xyz * 0.371) * 7.0;
+                vToAxis = -worldRel.xz;   // from the vertex to the upright through the instance's origin
+                vWorld = worldRel + aInstance3.xyz;
+                gl_Position = uViewProjection * vec4(worldRel + (aInstance3.xyz - uEye), 1.0);
             """);
         return v;
     }
@@ -583,6 +596,9 @@ static class BuildingLodShaders
         ["uFadeMode"] = "pc.fadeMode",
         ["uFadeEye"] = "view.eye",
         ["uFadeRange"] = "pc.fadeRange",
+        // Farm crop sway phase and tip amp (WorldObjectRenderer puts amp in previousTime; the colour/depth path does not use previousTime).
+        ["uFarmSwayTime"] = "view.time",
+        ["uFarmSwayAmp"] = "view.previousTime",
         // A glass bottle's scene copy rides in the second normal slot of its blended draws (WorldObjectRenderer.AddBlended); read only for those.
         ["uGlassScene"] = "textures2D[pc.normal2]",
         // The interior cut: the view's mask, for the draws of map features over it (fadeMode bit 2, WorldObjectRenderer.Batch.Cut).
@@ -717,9 +733,9 @@ static class BuildingLodShaders
         string v = Vertex();
         string declarations = Shaders.GroundHeight + "\n" + GroundBandShaders.ReachFunctions + "\n" + BandSpan;
         v = Replace(v, @"invariant\s+gl_Position\s*;", declarations + "invariant gl_Position;");
-        v = Literal(v, "gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);", $$"""
-            gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);
-            vec3 bandWorld = mat3(uModel) * local.xyz + aInstance3.xyz;
+        v = Literal(v, "gl_Position = uViewProjection * vec4(worldRel + (aInstance3.xyz - uEye), 1.0);", $$"""
+            gl_Position = uViewProjection * vec4(worldRel + (aInstance3.xyz - uEye), 1.0);
+            vec3 bandWorld = worldRel + aInstance3.xyz;
             float bandAbove = bandWorld.y - groundBlendHeight(bandWorld.xz);
             vec2 span = bandSpan();
             gl_ClipDistance[0] = bandAbove - span.x + {{GroundBandShaders.F(BandClipMargin)}};

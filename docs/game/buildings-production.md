@@ -1221,7 +1221,8 @@ harvest look `FUN_1400e4800`, replant `FUN_1400e48e0`, geometry `FUN_1400e4a20`,
   cull none, `FarmShadowCaster`): `plantData[256]` = 128 plants x (position - building, offset | scale, ±0.1 r, sin 37r, cos 37r);
   yaw basis dx = (sin, 0, cos), dz = dx x up; colour = lerp(white, `death colour`, saturate(death)) + 0.1 r, `death` =
   d / `death threshold` x 0.8; a static part has -0.1 r (darker) and no death tint. The mesh merges every plant's part mesh with its
-  slot index (`BLENDINDICES`); slots are cumulative per part, capped at 127.
+  slot index (`BLENDINDICES`); slots are cumulative per part, capped at 127. Meitou draws each plant as an object instance
+  ([farm plants](../render-objects.md)); optional `farmsway` tip-sways outdoor leafy farms only (`FarmData.Inside` false, not cactus; Faithful/Off stay still).
 - **Material**: one per farm, from the `material` of the first plant's first mesh's part (`FUN_1400e70a0`), through the `FarmPlants`
   template with flags 0, so whatever the spec's `material type` the plants are alpha-tested on the normal map's alpha at `alpha threshold`
   / 255, drawn from both sides, coloured by the shader's colour (not vertex colours), with no dust or tiling

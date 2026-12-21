@@ -11656,6 +11656,18 @@ msgstr "L'herbe s'écarte et se plie sous les personnages et animaux proches, pu
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "l'herbe du jeu ne bouge qu'au vent et traverse les personnages ; Meitou écarte et plie les brins sous les personnages et animaux proches avant de les laisser se redresser (docs/render-foliage.md \"Interactive grass\")"
 
+msgid "Farm crop sway"
+msgstr "Oscillation des cultures"
+
+msgid "tips sway"
+msgstr "les pointes oscillent"
+
+msgid "Outdoor leafy farm plants tip in the wind like grass. Indoor, hydroponic and cactus farms stay still."
+msgstr "Les plantes de ferme feuillues en extérieur penchent au vent comme l'herbe. Les fermes intérieures, hydroponiques et de cactus restent immobiles."
+
+msgid "the game's outdoor farm plants stand still; Meitou tips them in the wind like grass (outdoor leafy farms only: hemp, riceweed, wheat, cotton, greenfruit and the rest; hydroponics and cactus stay still; docs/render-objects.md \"Farm plants\")"
+msgstr "les plantes de ferme en extérieur du jeu restent immobiles ; Meitou fait pencher leurs pointes au vent comme l'herbe (fermes extérieures feuillues seulement : chanvre, herbe à riz, blé, coton, fruit vert et le reste ; l'hydroponie et le cactus restent immobiles ; docs/render-objects.md \"Farm plants\")"
+
 msgid "Fly the camera to {1} and select it."
 msgstr "Faire voler la caméra vers {1} et le sélectionner."
 

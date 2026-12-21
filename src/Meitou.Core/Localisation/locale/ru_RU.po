@@ -11660,6 +11660,18 @@ msgstr "Трава расступается и пригибается под б�
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "трава в оригинальной игре колышется только от ветра и проходит сквозь персонажей; Meitou раздвигает и пригибает стебли под ближайшими персонажами и животными, а затем даёт им выпрямиться (docs/render-foliage.md \"Interactive grass\")"
 
+msgid "Farm crop sway"
+msgstr "Колыхание урожая"
+
+msgid "tips sway"
+msgstr "верхушки колышутся"
+
+msgid "Outdoor leafy farm plants tip in the wind like grass. Indoor, hydroponic and cactus farms stay still."
+msgstr "Лиственные растения открытых ферм клонятся на ветру, как трава. Закрытые, гидропонные и кактусовые фермы остаются неподвижными."
+
+msgid "the game's outdoor farm plants stand still; Meitou tips them in the wind like grass (outdoor leafy farms only: hemp, riceweed, wheat, cotton, greenfruit and the rest; hydroponics and cactus stay still; docs/render-objects.md \"Farm plants\")"
+msgstr "растения открытых ферм в игре стоят неподвижно; Meitou клонит их верхушки на ветру, как траву (только открытые лиственные фермы: конопля, рисовая трава, пшеница, хлопок, зелёный плод и прочие; гидропоника и кактус неподвижны; docs/render-objects.md \"Farm plants\")"
+
 msgid "Fly the camera to {1} and select it."
 msgstr "Перелететь камерой к «{1}» и выбрать это здание."
 

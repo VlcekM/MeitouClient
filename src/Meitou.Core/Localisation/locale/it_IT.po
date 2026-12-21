@@ -11656,6 +11656,18 @@ msgstr "L'erba si apre e si piega sotto i personaggi e gli animali vicini, poi t
 msgid "the game's grass sways only with the wind and passes straight through characters; Meitou parts and bends blades away under nearby characters and animals, then lets them spring back (docs/render-foliage.md \"Interactive grass\")"
 msgstr "l'erba del gioco ondeggia solo al vento e attraversa i personaggi; Meitou apre e piega i fili sotto i personaggi e gli animali vicini per poi lasciarli risollevare (docs/render-foliage.md \"Interactive grass\")"
 
+msgid "Farm crop sway"
+msgstr "Ondeggio delle colture"
+
+msgid "tips sway"
+msgstr "le punte ondeggiano"
+
+msgid "Outdoor leafy farm plants tip in the wind like grass. Indoor, hydroponic and cactus farms stay still."
+msgstr "Le piante frondose delle fattorie all'aperto si piegano al vento come l'erba. Le fattorie interne, idroponiche e di cactus restano ferme."
+
+msgid "the game's outdoor farm plants stand still; Meitou tips them in the wind like grass (outdoor leafy farms only: hemp, riceweed, wheat, cotton, greenfruit and the rest; hydroponics and cactus stay still; docs/render-objects.md \"Farm plants\")"
+msgstr "le piante delle fattorie all'aperto del gioco restano ferme; Meitou ne piega le punte al vento come l'erba (solo fattorie esterne frondose: canapa, erbaccia di riso, grano, cotone, frutto verde e le altre; l'idroponica e il cactus restano fermi; docs/render-objects.md \"Farm plants\")"
+
 msgid "Fly the camera to {1} and select it."
 msgstr "Spostare la telecamera su {1} e selezionarlo."
 

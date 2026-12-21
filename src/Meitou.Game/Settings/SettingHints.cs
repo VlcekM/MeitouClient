@@ -201,6 +201,7 @@ static class SettingHints
         WorldFrame.TracedGrassSwitch => "Grass casts ray-traced shadows on the ground: the larger part of the traced shadows' cost in grassland.",
         WorldFrame.GrassCoverSwitch => "Thin grass stays visible far away instead of fading out. Off: as the original.",
         "Interactive grass" => "Grass parts and bends away under nearby characters and animals, then springs back.",
+        "Farm crop sway" => "Outdoor leafy farm plants tip in the wind like grass. Indoor, hydroponic and cactus farms stay still.",
         WorldFrame.NearTreeFadeSwitch => "Trees within the fade distance of the camera fade out round the middle of the view (off by default in "
             + "photo mode). Off: as the original.",
         "Metal on buildings" => "Plate, tanks and machinery read as metal; rust and paint stay matte.",

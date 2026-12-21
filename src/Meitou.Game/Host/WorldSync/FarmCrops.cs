@@ -226,7 +226,7 @@ sealed class FarmCrops(GameHost host)
         // One material for the whole farm: the first plant's first mesh's part's (the game draws every plant as one mesh with it).
         var material = data.Parts[plants.Meshes[0].Part].Material;
         var meshes = plants.Meshes
-            .Select(m => PlantMesh(data.Parts[m.Part], building, site, material))
+            .Select(m => PlantMesh(data.Parts[m.Part], building, site, material, !data.Inside))
             .ToArray();
         float height = data.Parts.Max(p => objects.MeshTop(p.Mesh));
         return new FarmLook(site, data, plants, meshes, height);
@@ -236,11 +236,13 @@ sealed class FarmCrops(GameHost host)
     /// A plant's mesh as a part of its farm building, with the farm's material; inside another building it goes with that one's interior, and in a
     /// house's layout with the house's furniture (its floor, the interior view, the house as its parent placement).
     /// </summary>
-    static PlacedMesh PlantMesh(FarmPart part, Data.GameRecord building, FarmPlace site, Data.GameRecord? material) =>
+    static PlacedMesh PlantMesh(FarmPart part, Data.GameRecord building, FarmPlace site, Data.GameRecord? material, bool outdoor) =>
         new(part.Mesh, Matrix4x4.Identity, part.Record, building, site.Id, PlacedKind.BuildingPart)
         {
             Material = material,
             FarmPlant = true,
+            // Outdoor leafy crops only: cactus meshes stay rigid (Crop_Cactus*.mesh).
+            FarmOutdoor = outdoor && part.Mesh.IndexOf("cactus", StringComparison.OrdinalIgnoreCase) < 0,
             Contained = site.Container is not null,
             ContainerId = site.Container,
             Floor = site.Floor,

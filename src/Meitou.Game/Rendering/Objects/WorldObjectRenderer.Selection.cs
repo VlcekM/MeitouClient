@@ -230,6 +230,9 @@ public sealed partial class WorldObjectRenderer
             Eye = eye,
             LightDir = Vector3.UnitY,
             CutVolumes = cut ? 1u : 0u,
+            // Same farm sway as the colour pass (BuildingLodShaders): phase in Time, tip amp in PreviousTime.
+            Time = FarmPlantSway.Phase,
+            PreviousTime = FarmPlantSway.Amplitude,
         };
         if (cut) view.CutRanges[0] = new Vector4(0, 0, float.MinValue, floor + FloorClearance);
         return view;

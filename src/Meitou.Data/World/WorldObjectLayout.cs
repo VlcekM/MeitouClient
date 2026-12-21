@@ -135,6 +135,12 @@ public sealed record PlacedMesh(
     public bool FarmPlant { get; init; }
 
     /// <summary>
+    /// An outdoor leafy farm plant (<c>FarmData.Inside</c> false, not cactus): eligible for Meitou tip sway (<c>farmsway</c>); hydroponics, indoor
+    /// farms and cactus stay still.
+    /// </summary>
+    public bool FarmOutdoor { get; init; }
+
+    /// <summary>
     /// The collision file the part has in this placement (<see cref="WorldObjectLayout.DestroyedCollision"/>); empty for none.
     /// </summary>
     public string CollisionPath(bool destroyed) => WorldObjectLayout.DestroyedCollision(Source, destroyed, BlankXmlCollision);

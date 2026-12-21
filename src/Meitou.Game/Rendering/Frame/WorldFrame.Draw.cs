@@ -1019,6 +1019,7 @@ static partial class WorldFrame
             objects.AllFloors = true;   // the game shows every floor in the water reflection (docs/formats/zones.md "Interior view")
             objects.InReflection = true;
 
+            FarmPlantSway.BeginFrame(objects.Gpu.Frame.Number, gpu.Foliage?.RayGrassPhase);
             objects.Draw(vp, e, frustum, render, light.SunDirection, light.FogColour, light.FogDistance, gpu.Terrain);
 
             objects.InReflection = false;
@@ -1461,6 +1462,7 @@ static partial class WorldFrame
                 objects.BlendSeeThrough = true;
                 objects.MirrorCull = f.Render.SurfaceHiddenOutside;
                 objects.MirrorCullKeep = f.Render.SurfaceHiddenBuilding;
+                FarmPlantSway.BeginFrame(objects.Gpu.Frame.Number, gpu.Foliage?.RayGrassPhase);
                 objects.Draw(s.ViewProjection, f.Eye, s.Frustum, f.Render, light.SunDirection, light.FogColour, light.FogDistance, gpu.Terrain,
                     f.RelativeRotation * s.Jittered);
                 objects.BlendSeeThrough = false;

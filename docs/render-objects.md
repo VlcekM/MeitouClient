@@ -312,6 +312,8 @@ a `plantData` shader array; Meitou instances each plant (batched by mesh). Its b
 [farm plants](game/buildings-production.md#farm-plants)) multiplies its albedo, packed into a negative spare `M44`
 (`FarmPlants.PackTint`: 8 bits per channel over [0, 1.275]). A plant's material is cut out by its normal map's alpha (threshold `alpha threshold`, 128 when absent) and two-sided whatever its `material type` (`PlacedMesh.FarmPlant`, `BuildingMaterial.FromSpec`): **Verified** against the installed `foliage.material` `FarmPlants` (cull none, `Object_DoubleSided_Coloured_FP` = `TRANSPARENCY,COLOURING,DOUBLESIDED2`, `objects.hlsl` `clip(normalTex.a - threshold)`); with the spec's own type the Wheat's cards drew as solid quads (**Observed**, the scene of the Bughouse's interior). The loose instances are in the traced scene (`WorldObjectRenderer.RayInstances`), so the crops cast traced sun and lamp shadows.
 
+**Farm crop sway** (`farmsway`, Graphics > Vegetation, optional, default Off): Meitou tip-sways outdoor farm plants in the shared object vertex shader (`BuildingLodShaders`, height-masked XZ offset, phase shared with grass). Faithful and Off leave them still; `FarmData.Inside` farms (hydroponics) and cactus meshes never sway. Outdoor leafy plants carry `PlacedMesh.FarmOutdoor` and an M34 mark; the original `farm_vs` has no wind. Metal: same GLSL path, runtime untested.
+
 ## Moving meshes
 
 `MovingMeshes` (`WorldObjectRenderer.Moving`): sets of meshes the host moves every frame (the code mods' moving meshes,

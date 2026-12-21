@@ -85,6 +85,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
             WorldFrame.ImpostorBudgetSlider]),
         new(WorldFrame.GrassCoverSwitch, WorldFrame.GrassCoverSwitch, []),
         new("Interactive grass", "Interactive grass", []),
+        new("Farm crop sway", "Farm crop sway", []),
         new(WorldFrame.NearTreeFadeSwitch, WorldFrame.NearTreeFadeSwitch, [WorldFrame.NearTreeFadeDistanceSlider]),
 
         // Objects
