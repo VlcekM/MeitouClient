@@ -51,6 +51,12 @@ internal static class CharacterIk
     const float FootSlack = 0.010f, FootSlackEnd = 0.030f;
 
     /// <summary>
+    /// Sole clearance above the ground (share of the leg's length, ~0.7–4.5 cm on a person) over which ankle/foot slope alignment fades out, so feet
+    /// swinging in mid-air or dangling over a downhill side slope keep their natural animated orientation.
+    /// </summary>
+    const float FootAlignStart = 0.008f, FootAlignEnd = 0.050f;
+
+    /// <summary>
     /// How far down and up (share of the leg's length) a biped's whole body follows the ground both feet share.
     /// </summary>
     const float MaxSharedDrop = 0.40f, MaxSharedLift = 0.35f;
@@ -171,7 +177,8 @@ internal static class CharacterIk
     {
         public bool Active, Hit;
         public Vector3 ProbeWorld, AnimFootWorld, GroundNormal;
-        public float GroundY, GroundShift, StandGapWorld, TargetFootWorldY, FootDeltaY, OwnDeltaY, PlantWeight, StrideWeight, LegLength, SoleClearance;
+        public float GroundY, GroundShift, StandGapWorld, GroundTargetY, TargetFootWorldY, OwnDeltaY, PlantWeight, UpStrideWeight,
+            DownStrideWeight, FloorGuard, LegLength, SoleClearance;
     }
 
     #endregion
@@ -719,7 +726,8 @@ internal static class CharacterIk
         {
             ref readonly var probe = ref probes[k];
             if (!probe.Active || !probe.Hit) continue;
-            SolveOneLeg(scratch, ikRig.Legs[k], probe, animFootRots[k], world, invWorld, upModel, upModel, pinHorizontal: true, weight, detailWeight);
+            SolveOneLeg(scratch, ikRig.Legs[k], probe, animFootRots[k], world, invWorld, scale, upModel, upModel, pinHorizontal: true, weight,
+                detailWeight);
         }
     }
 
@@ -749,8 +757,7 @@ internal static class CharacterIk
             {
                 if (!p.Active || !p.Hit) continue;
                 p.GroundShift -= sharedStandGap;
-                p.FootDeltaY -= sharedStandGap * p.StrideWeight;
-                p.TargetFootWorldY = p.AnimFootWorld.Y + p.FootDeltaY;
+                p.GroundTargetY -= sharedStandGap;
             }
         }
 
@@ -760,10 +767,11 @@ internal static class CharacterIk
         foreach (ref var p in probes)
         {
             if (!p.Active || !p.Hit) continue;
-            float own = p.FootDeltaY - state.SharedGroundY;
+            float fullDelta = p.GroundTargetY - p.AnimFootWorld.Y;
+            float own = fullDelta - state.SharedGroundY;
             p.OwnDeltaY = own * SmoothStep(FootSlack * legLength, FootSlackEnd * legLength, MathF.Abs(own));
-            p.FootDeltaY = state.SharedGroundY + p.OwnDeltaY;
-            p.TargetFootWorldY = p.AnimFootWorld.Y + p.FootDeltaY;
+            p.GroundTargetY = p.AnimFootWorld.Y + state.SharedGroundY + p.OwnDeltaY;
+            p.TargetFootWorldY = p.AnimFootWorld.Y + state.SharedGroundY + StrideBlend(p.OwnDeltaY, p);
         }
         return state.SharedGroundY;
     }
@@ -1078,8 +1086,10 @@ internal static class CharacterIk
 
             var leg = ikRig.Legs[k];
             var hip = scratch.DerivedPosition[leg.Chain[0]] + new Vector3(0, baseDeltaY, 0);
-            var anchorWorld = pinHorizontal ? p.AnimFootWorld : Vector3.Transform(scratch.DerivedPosition[leg.Foot], world);
-            var targetModel = Vector3.Transform(new Vector3(anchorWorld.X, p.TargetFootWorldY, anchorWorld.Z), invWorld);
+            var curFootWorld = Vector3.Transform(scratch.DerivedPosition[leg.Foot] + new Vector3(0, baseDeltaY, 0), world);
+            var anchorWorld = pinHorizontal ? p.AnimFootWorld : curFootWorld;
+            float targetY = curFootWorld.Y + StrideBlend(p.GroundTargetY - curFootWorld.Y, p);
+            var targetModel = Vector3.Transform(new Vector3(anchorWorld.X, targetY, anchorWorld.Z), invWorld);
 
             float dx = targetModel.X - hip.X;
             float dz = targetModel.Z - hip.Z;
@@ -1102,7 +1112,7 @@ internal static class CharacterIk
             ref readonly var p = ref probes[k];
             if (!p.Active || !p.Hit) continue;
             var tiltedFootRot = scratch.DerivedRotation[ikRig.Legs[k].Foot];
-            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, bodyUpModel, upModel, pinHorizontal, weight, detailWeight);
+            SolveOneLeg(scratch, ikRig.Legs[k], p, tiltedFootRot, world, invWorld, scale, bodyUpModel, upModel, pinHorizontal, weight, detailWeight);
         }
     }
 
@@ -1151,12 +1161,14 @@ internal static class CharacterIk
             float bindSoleWorldY = rootWorld.Y + (bindSoleY - modelGroundY) * scale;
             float animLift = footModel.Y - bindFootY;
 
-            // Height-above-ground weights: planted feet lock fully, swinging strides arc smoothly over slopes, high kicks stay untouched.
+            // Height-above-ground weights: planted feet support the pelvis smoothly, upward strides clear uphill slopes, downward shifts release
+            // gently from lift-off so airborne running legs are not pulled straight in mid-air.
             probe.PlantWeight = 1f - SmoothStep(0.08f * legLen, 0.36f * legLen, animLift);
-            probe.StrideWeight = 1f - SmoothStep(0.30f * legLen, 0.56f * legLen, animLift);
+            float upStrideWeight = 1f - SmoothStep(0.25f * legLen, 0.50f * legLen, animLift);
+            float downStrideWeight = 1f - SmoothStep(0.02f * legLen, 0.32f * legLen, animLift);
 
-            float maxUp = MathF.Max(0.55f * legLen * scale, 2.5f);
-            float maxDown = MathF.Max(0.65f * legLen * scale, 3.0f);
+            float maxUp = MathF.Max(0.85f * legLen * scale, 3.5f);
+            float maxDown = MathF.Max(0.95f * legLen * scale, 4.0f);
             if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, needNormal, out float groundY, out var groundNormal))
             {
                 state.LegValid[k] = false;
@@ -1164,7 +1176,7 @@ internal static class CharacterIk
             }
 
             groundNormal = needNormal ? ClampNormal(groundNormal, MaxFootTilt) : Vector3.UnitY;
-            float rawDelta = groundY - bindSoleWorldY;
+            float rawDelta = Math.Clamp(groundY - bindSoleWorldY, -0.65f * legLen * scale, 0.55f * legLen * scale);
 
             // Zero-lag upward tracking (never clip into uphill slopes/stairs) + fast downward release on step-offs.
             if (snapNow || !state.LegValid[k])
@@ -1186,20 +1198,21 @@ internal static class CharacterIk
             float smoothGroundY = bindSoleWorldY + state.LegDeltaY[k];
             var smoothNormal = state.LegNormals[k];
 
-            // Shift the animated foot so its actual rendered sole (barefoot, boots, sandals or prosthetics) meets smoothGroundY plus geometric
-            // sole-tilt lift on slopes.
+            // Full ground-adapted foot height (actual rendered sole meeting smoothGroundY plus geometric sole-tilt lift while near ground);
+            // SolveOneLeg blends smoothly between the post-body-transform foot and this target by StrideWeight so airborne limbs never fight body tilt.
             float effAnkle = hasSole ? soleBelowFoot : MathF.Min(soleBelowFoot, MathF.Max(footModel.Y - modelGroundY, 0));
             float invCos = 1f / MathF.Max(smoothNormal.Y, 0.72f);
             float soleClearance = effAnkle * scale * invCos;
             float tiltLift = effAnkle * scale * (invCos - 1f);
             float groundShift = state.LegDeltaY[k];
-            float targetY = footWorld.Y + (groundShift + tiltLift) * probe.StrideWeight;
-
-            // Terrain penetration guard: a low swinging foot never clips through an uphill slope or stair riser.
-            float plantedFloor = smoothGroundY + soleClearance;
-            if (animLift < 0.45f * legLen && targetY < plantedFloor) targetY = plantedFloor;
+            float tiltContact = 1f - SmoothStep(FootAlignStart * legLen, FootAlignEnd * legLen, animLift);
+            float groundTargetY = footWorld.Y + groundShift + tiltLift * tiltContact;
+            float floorGuard = 1f - SmoothStep(0.35f * legLen, 0.55f * legLen, animLift);
 
             probe.Hit = true;
+            probe.UpStrideWeight = upStrideWeight;
+            probe.DownStrideWeight = downStrideWeight;
+            probe.FloorGuard = floorGuard;
             probe.GroundY = smoothGroundY;
             probe.GroundNormal = smoothNormal;
             probe.SoleClearance = soleClearance;
@@ -1207,10 +1220,15 @@ internal static class CharacterIk
             probe.StandGapWorld = ikRig.IsBiped && hasSole
                 ? Math.Clamp(animLift, 0f, 0.04f * legLen) * (1f - SmoothStep(0.03f * legLen, 0.07f * legLen, animLift)) * scale
                 : 0f;
-            probe.TargetFootWorldY = targetY;
-            probe.FootDeltaY = targetY - footWorld.Y;
+            probe.GroundTargetY = groundTargetY;
+            probe.TargetFootWorldY = footWorld.Y + StrideBlend(groundTargetY - footWorld.Y, probe);
         }
     }
+
+    /// <summary>
+    /// Scales a vertical foot-target delta by the upward or downward stride weight according to its sign (continuous across zero).
+    /// </summary>
+    static float StrideBlend(float deltaY, in LegProbe probe) => deltaY * (deltaY >= 0 ? probe.UpStrideWeight : probe.DownStrideWeight);
 
     /// <summary>
     /// Verifies that a leg is not amputated/collapsed and returns its live posed total segment length in model space.
@@ -1230,15 +1248,24 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Solves one leg's chain (2-bone analytic or 3-bone pole-constrained FABRIK) and aligns its foot/ankle orientation to the terrain slope.
+    /// Solves one leg's chain (2-bone analytic or 3-bone FABRIK) and aligns its foot/ankle orientation to the terrain slope while its sole is near
+    /// the ground.
     /// </summary>
     static void SolveOneLeg(
-        PoseScratch scratch, IkLeg leg, in LegProbe probe, Quaternion baseFootRot, in Matrix4x4 world, in Matrix4x4 invWorld,
+        PoseScratch scratch, IkLeg leg, in LegProbe probe, Quaternion baseFootRot, in Matrix4x4 world, in Matrix4x4 invWorld, float scale,
         Vector3 refUpModel, Vector3 worldUpModel, bool pinHorizontal, float weight, float detailWeight)
     {
         var curFootModel = scratch.DerivedPosition[leg.Foot];
-        var anchorWorld = pinHorizontal ? probe.AnimFootWorld : Vector3.Transform(curFootModel, world);
-        var targetWorld = new Vector3(anchorWorld.X, probe.TargetFootWorldY, anchorWorld.Z);
+        var curFootWorld = Vector3.Transform(curFootModel, world);
+        var anchorWorld = pinHorizontal ? probe.AnimFootWorld : curFootWorld;
+        float targetY = curFootWorld.Y + StrideBlend(probe.GroundTargetY - curFootWorld.Y, probe);
+
+        // Smooth terrain penetration guard: a low swinging foot never clips through an uphill slope or stair riser, fading out smoothly for high
+        // kicks/rearing animations and respecting FootSlack on gentle floors.
+        float plantedFloor = MathF.Min(probe.GroundY + probe.SoleClearance, probe.GroundTargetY);
+        if (probe.FloorGuard > 1e-3f && targetY < plantedFloor) targetY += (plantedFloor - targetY) * probe.FloorGuard;
+
+        var targetWorld = new Vector3(anchorWorld.X, targetY, anchorWorld.Z);
         var targetModel = Vector3.Transform(targetWorld, invWorld);
         var blendedTarget = Vector3.Lerp(curFootModel, targetModel, weight);
 
@@ -1248,8 +1275,13 @@ internal static class CharacterIk
             else SolveMultiBone(scratch, leg, blendedTarget);
         }
 
-        // Align foot orientation to terrain slope while preserving the animation's yaw, roll, heel-strike and toe-off.
-        float rotWeight = probe.PlantWeight * weight * detailWeight;
+        // Align foot orientation to terrain slope only while the solved sole is actually touching (or just leaving/meeting) the ground, so feet
+        // swinging in mid-air or dangling over a downhill side slope keep their natural animated orientation.
+        var solvedFootWorld = Vector3.Transform(scratch.DerivedPosition[leg.Foot], world);
+        float groundGap = (solvedFootWorld.Y - probe.SoleClearance) - probe.GroundY;
+        float legWorldLen = MathF.Max(probe.LegLength * scale, 1e-3f);
+        float contactWeight = 1f - SmoothStep(FootAlignStart * legWorldLen, FootAlignEnd * legWorldLen, groundGap);
+        float rotWeight = contactWeight * probe.PlantWeight * weight * detailWeight;
         if (rotWeight <= 1e-3f) return;
 
         var normalModel = NormalizeOr(Vector3.TransformNormal(probe.GroundNormal, invWorld), worldUpModel);
@@ -1313,9 +1345,8 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Pole-plane-constrained FABRIK solver for 3-segment (4-bone) digitigrade animal, mech and spider legs: breaks straight-leg singularities by
-    /// seeding intermediate joints along their anatomical bend direction before iterating, so columnar legs (Cleanser Units, Leviathans, Beak Things)
-    /// compress and extend smoothly to exact ground targets.
+    /// FABRIK solver for 3-segment (4-bone) digitigrade animal, mech and spider legs: preserves the live animated 3D bend configuration smoothly
+    /// without snapping bent Z-legs, and breaks true straight/columnar leg singularities smoothly along the bind-pose pole hints when compressing.
     /// </summary>
     static void SolveMultiBone(PoseScratch scratch, IkLeg leg, Vector3 target)
     {
@@ -1337,18 +1368,21 @@ internal static class CharacterIk
         float rawDist = toTarget.Length();
         if (rawDist < 1e-4f) return;
 
-        float dist = SoftClampReach(rawDist, totalLen, 0.975f, 0.996f, Vector3.Distance(origin, pts[count - 1]));
+        float curDist = Vector3.Distance(origin, pts[count - 1]);
+        float dist = SoftClampReach(rawDist, totalLen, 0.975f, 0.996f, curDist);
         dist = MathF.Max(dist, 0.08f * totalLen);
         var clampedTarget = origin + toTarget * (dist / rawDist);
+        if (Vector3.DistanceSquared(pts[count - 1], clampedTarget) < 1e-6f) return;
 
         // Preserve the limb's animated bend plane around its most-bent joint (on arched spider legs the outer knee dominates over the first joint)
         // and keep each segment's animated out-of-plane offset so planar legs never flip sideways while 3D spider legs keep their arch.
         var uAT = toTarget / rawDist;
         int bendJoint = DominantBendJoint(pts);
-        var bendDir = ResolveBendDirection(pts[0], pts[bendJoint], pts[count - 1], uAT, scratch.DerivedRotation[leg.Chain[0]], leg.LocalPoleHint);
+        var upperRot = scratch.DerivedRotation[leg.Chain[0]];
+        var bendDir = ResolveBendDirection(pts[0], pts[bendJoint], pts[count - 1], uAT, upperRot, leg.LocalPoleHint);
         var planeNormal = NormalizeOr(Vector3.Cross(uAT, bendDir), Vector3.UnitX);
 
-        SeedStraightJoints(pts, origin, uAT, bendDir, dist, totalLen);
+        SeedStraightJoints(pts, leg, upperRot, uAT, curDist, dist, totalLen);
 
         Span<float> animOffPlane = stackalloc float[count - 1];
         for (int i = 1; i < count - 1; i++)
@@ -1420,26 +1454,29 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Breaks straight/columnar leg singularities when compressing by seeding intermediate joints slightly out of line in their existing bend sense
-    /// (falling back to <c>+bendDir</c> for joint 1 and <c>-bendDir</c> for joint 2 on a 3-segment Z-leg) so FABRIK converges instead of stalling.
+    /// Breaks true straight/columnar leg singularities (e.g. Leviathans, Cleanser Units) when compressing, scaled smoothly by whole-chain
+    /// straightness and compression amount along the bind-pose pole hints so bent digitigrade Z-legs (bulls, dogs, goats) never get kicked or flipped.
     /// </summary>
-    static void SeedStraightJoints(Span<Vector3> pts, Vector3 origin, Vector3 uAT, Vector3 bendDir, float dist, float totalLen)
+    static void SeedStraightJoints(
+        Span<Vector3> pts, IkLeg leg, Quaternion upperRot, Vector3 uAT, float curDist, float dist, float totalLen)
     {
-        float curDist = Vector3.Distance(origin, pts[^1]);
-        if (dist >= curDist - 1e-3f) return;
+        float straight = SmoothStep(0.95f, 0.995f, curDist / totalLen);
+        float compress = MathF.Max(curDist - dist, 0f) / totalLen;
+        float seedMag = straight * MathF.Min(0.10f, 0.35f * MathF.Sqrt(compress)) * totalLen;
+        if (seedMag <= 1e-4f) return;
 
-        float minOff = 0.08f * totalLen;
-        for (int i = 1; i < pts.Length - 1; i++)
-        {
-            var rel = pts[i] - origin;
-            var perp = rel - uAT * Vector3.Dot(rel, uAT);
-            float perpLen = perp.Length();
-            if (perpLen < minOff)
-            {
-                var dir = perpLen > 0.01f * totalLen ? perp / perpLen : (i == 1 ? bendDir : -bendDir);
-                pts[i] += dir * (minOff - perpLen);
-            }
-        }
+        pts[1] += ProjectPerp(Vector3.Transform(leg.LocalPoleHint, upperRot), uAT) * seedMag;
+        if (pts.Length > 3) pts[2] += ProjectPerp(Vector3.Transform(leg.LocalPoleHint2, upperRot), uAT) * seedMag;
+    }
+
+    /// <summary>
+    /// Unit vector perpendicular to unit vector <paramref name="axis"/> in the direction of <paramref name="v"/> (falling back to any orthogonal
+    /// direction if collinear).
+    /// </summary>
+    static Vector3 ProjectPerp(Vector3 v, Vector3 axis)
+    {
+        var perp = v - axis * Vector3.Dot(v, axis);
+        return perp.LengthSquared() > 1e-6f ? Vector3.Normalize(perp) : OrthogonalTo(axis);
     }
 
     /// <summary>

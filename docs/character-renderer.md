@@ -299,16 +299,18 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (**Verified**, `CharacterIkTests`). Steps up are followed at once, steps down at about 35 per second. The hips roll with the slope and the spine
   rolls back so the shoulders stay level; the pelvis drops only as much as the supporting leg needs (a leg is never held shorter than the
   animation holds it: the standing idles are at 99.99 % of the leg, where 0.8 % less bends the knee 15 degrees). Legs: 2-bone analytic IK, or
-  3-bone FABRIK for digitigrade legs, with a soft knee near full extension; ankles tilt with the slope up to 40 degrees.
+  3-bone FABRIK for digitigrade legs, with a soft knee near full extension and airborne targets blended against the post-body-transform foot; ankles
+  tilt with the slope up to 40 degrees only while the solved sole is within 0.8–5 % of leg length of the ground (so feet swinging in mid-air or
+  dangling over side slopes keep their animated orientation).
   **Observed** (the Hub, a new game's character idling, the same instant without and with the IK): knees 1.8 degrees without; with it 1.8 on the
   bar's, the Longhouse's and a shack's floors (1.6-3 degrees off level) and 6 on a Storm House's (3.9). Jogging on slopes up to 24 degrees, the
   soles are at most 2 cm lower and 4 cm higher over the ground than over level ground. The female idle holds the soles about 3 degrees heel-up
   (male 0-1), which the IK keeps.
 - **Many legs**: a least-squares plane through the feet's ground points (at most 35 degrees) tilts the body, by 0.18 to 1 from the footprint's
   width over the body's height, so tall creatures (Beak Things, Leviathans) stay upright, their neck and head turned back toward level.
-  3-segment FABRIK chooses its bend plane from the intermediate joint furthest from the hip-to-foot chord and damps only excess drift from each
-  segment's animated out-of-plane offset, preserving 3D high-knee spider arches (`flesh_insect.skeleton`, **Verified** on 10° slopes across `walk`,
-  `idle1`, `attack1` and `strafeleft`).
+  3-segment FABRIK chooses its bend plane from the intermediate joint furthest from the hip-to-foot chord, damps only excess drift from each
+  segment's animated out-of-plane offset (preserving 3D high-knee spider arches: `flesh_insect.skeleton`, **Verified** on 10° slopes across `walk`,
+  `idle1`, `attack1` and `strafeleft`), and seeds bind-pose pole hints only when the whole chain is nearly straight and compressing.
 - **Off or faded**: in beds, cages, carried, held or anchored, portraits, the Faithful editor stage (active for standing characters in the Meitou
   editor bar), under 18 px on screen (faded 18-32 px); terrain normals,
   ankle tilt and spine balance fade in over 36-56 px; faded out by a whole-body ragdoll's weight (partial-limb ragdolls such as a crippled leg while
