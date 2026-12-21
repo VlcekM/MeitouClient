@@ -26,10 +26,11 @@ internal sealed class FactionPartCache
     (long Machines, long Buildings, Dictionary<string, int> Zones) _machineZones = (-1, -1, new(StringComparer.Ordinal));
 
     /// <summary>
-    /// Cached owner faction and usage access tier per machine, keyed by machine and building revisions and production presence.
+    /// Cached owner faction, usage access tier, per-owner index groups, and non-private indices for <see cref="MachineRegistry.All"/>, keyed by
+    /// machine and building revisions and production presence.
     /// </summary>
-    (long Machines, long Buildings, int Count, bool HasProduction, int[] Owners, Data.Gameplay.AccessTier[] UseAccess) _machineOwners =
-        (-1, -1, -1, false, [], []);
+    (long Machines, long Buildings, int Count, bool HasProduction, int[] Owners, Data.Gameplay.AccessTier[] UseAccess,
+        Dictionary<int, int[]> ByOwner, int[] NonPrivate) _machineOwners = (-1, -1, -1, false, [], [], [], []);
 
     /// <summary>
     /// The site ids of <paramref name="publicMachines"/> in order, reused while <see cref="MachineRegistry.Revision"/> is unchanged.
@@ -66,18 +67,18 @@ internal sealed class FactionPartCache
     }
 
     /// <summary>
-    /// The owner faction and usage access tier of each machine in <paramref name="publicMachines"/>, reused while machines and buildings have not
-    /// changed.
+    /// The owner faction, usage access tier, per-owner index groups, and non-private indices of <paramref name="publicMachines"/>, reused while
+    /// machines and buildings have not changed.
     /// </summary>
-    public (int[] Owners, Data.Gameplay.AccessTier[] UseAccess) MachineOwners(World world, IReadOnlyList<MachineSnapshot> publicMachines,
-        ProductionSystem? production)
+    public (int[] Owners, Data.Gameplay.AccessTier[] UseAccess, Dictionary<int, int[]> ByOwner, int[] NonPrivate) MachineOwners(World world,
+        IReadOnlyList<MachineSnapshot> publicMachines, ProductionSystem? production)
     {
         long mRev = world.Machines.Revision, bRev = world.Buildings.Revision;
         bool hasProd = production is not null;
         if (_machineOwners.Machines == mRev && _machineOwners.Buildings == bRev && _machineOwners.Count == publicMachines.Count
             && _machineOwners.HasProduction == hasProd)
         {
-            return (_machineOwners.Owners, _machineOwners.UseAccess);
+            return (_machineOwners.Owners, _machineOwners.UseAccess, _machineOwners.ByOwner, _machineOwners.NonPrivate);
         }
 
         Dictionary<string, Data.Gameplay.AccessTier>? marked = null;
@@ -93,39 +94,62 @@ internal sealed class FactionPartCache
         int count = hasProd ? publicMachines.Count : 0;
         var owners = new int[count];
         var useAccess = new Data.Gameplay.AccessTier[count];
+        var grouped = new Dictionary<int, List<int>>();
+        List<int>? nonPrivateList = null;
         for (int i = 0; i < count; i++)
         {
-            owners[i] = production!.OwnerOfSite(world, publicMachines[i].Site);
-            useAccess[i] = marked is not null && marked.TryGetValue(publicMachines[i].Site, out var tier)
-                ? tier
+            int owner = owners[i] = production!.OwnerOfSite(world, publicMachines[i].Site);
+            var tier = useAccess[i] = marked is not null && marked.TryGetValue(publicMachines[i].Site, out var found)
+                ? found
                 : Data.Gameplay.AccessTier.Private;
+
+            if (!grouped.TryGetValue(owner, out var list)) grouped[owner] = list = [];
+            list.Add(i);
+
+            if (tier != Data.Gameplay.AccessTier.Private) (nonPrivateList ??= []).Add(i);
         }
 
-        _machineOwners = (mRev, bRev, publicMachines.Count, hasProd, owners, useAccess);
-        return (owners, useAccess);
+        var byOwner = new Dictionary<int, int[]>(grouped.Count);
+        foreach (var (owner, list) in grouped) byOwner[owner] = list.ToArray();
+        var nonPrivate = nonPrivateList is null ? [] : nonPrivateList.ToArray();
+
+        _machineOwners = (mRev, bRev, publicMachines.Count, hasProd, owners, useAccess, byOwner, nonPrivate);
+        return (owners, useAccess, byOwner, nonPrivate);
     }
 
     /// <summary>
-    /// The friendly machines to hand to <paramref name="faction"/>: the list it was handed last when <paramref name="fresh"/> holds the same
-    /// views in the same order, else <paramref name="fresh"/>, which is kept for the next publish.
+    /// Thread-safe read-only lookup during parallel faction capture: returns the previously handed list for <paramref name="faction"/> when
+    /// <paramref name="indices"/> into <paramref name="machines"/> match it reference-for-reference (zero allocations); otherwise materializes a fresh
+    /// array for <see cref="KeepMachines"/> to store serially.
     /// </summary>
-    public IReadOnlyList<MachineSnapshot> Machines(int faction, List<MachineSnapshot> fresh)
+    public IReadOnlyList<MachineSnapshot> MatchOrBuildMachines(int faction, IReadOnlyList<MachineSnapshot> machines, List<int> indices)
     {
-        if (_machines.TryGetValue(faction, out var last) && SameViews(last, fresh)) return last;
+        if (indices.Count == 0)
+            return _machines.TryGetValue(faction, out var empty) && empty.Count == 0 ? empty : [];
 
-        return _machines[faction] = fresh;
+        if (_machines.TryGetValue(faction, out var last) && SameViews(last, machines, indices)) return last;
+
+        var fresh = new MachineSnapshot[indices.Count];
+        for (int i = 0; i < indices.Count; i++) fresh[i] = machines[indices[i]];
+        return fresh;
     }
 
     /// <summary>
-    /// Whether <paramref name="last"/> holds the objects of <paramref name="fresh"/>, in its order.
+    /// Records <paramref name="resolved"/> as the last handed friendly machine list for <paramref name="faction"/> on the tick thread.
     /// </summary>
-    static bool SameViews(IReadOnlyList<MachineSnapshot> last, List<MachineSnapshot> fresh)
-    {
-        if (last.Count != fresh.Count) return false;
+    public IReadOnlyList<MachineSnapshot> KeepMachines(int faction, IReadOnlyList<MachineSnapshot> resolved) =>
+        _machines[faction] = resolved;
 
-        for (int i = 0; i < fresh.Count; i++)
+    /// <summary>
+    /// Whether <paramref name="last"/> holds the exact <paramref name="machines"/> objects at <paramref name="indices"/>, in order.
+    /// </summary>
+    static bool SameViews(IReadOnlyList<MachineSnapshot> last, IReadOnlyList<MachineSnapshot> machines, List<int> indices)
+    {
+        if (last.Count != indices.Count) return false;
+
+        for (int i = 0; i < indices.Count; i++)
         {
-            if (!ReferenceEquals(last[i], fresh[i])) return false;
+            if (!ReferenceEquals(last[i], machines[indices[i]])) return false;
         }
 
         return true;

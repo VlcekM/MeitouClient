@@ -1,5 +1,8 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Meitou.Data.Characters;
+using Meitou.Simulation.Movement;
+using Meitou.Simulation.Weather;
 
 namespace Meitou.Simulation.Replication;
 
@@ -217,55 +220,72 @@ internal static class PublicUnits
     #region Generic units
 
     /// <summary>
+    /// Whether <paramref name="v"/> has all IEEE-754 zero bits (not negative zero).
+    /// </summary>
+    static bool IsPositiveZero(float v) => BitConverter.SingleToInt32Bits(v) == 0;
+
+    /// <summary>
+    /// Whether all three components of <paramref name="v"/> have IEEE-754 positive-zero bits.
+    /// </summary>
+    static bool IsPositiveZero(Vector3 v) =>
+        (BitConverter.SingleToInt32Bits(v.X) | BitConverter.SingleToInt32Bits(v.Y) | BitConverter.SingleToInt32Bits(v.Z)) == 0;
+
+    /// <summary>
     /// The units of the other public members, each through the generic codec of its type.
     /// </summary>
     static CharacterUnit[] Generic() =>
     [
         CharacterUnit.Value("Faction", static c => c.Faction, static (c, v) => c.Faction = v),
         CharacterUnit.Value("SquadId", static c => c.SquadId, static (c, v) => c.SquadId = v),
-        CharacterUnit.Value("Orders", static c => c.Orders, static (c, v) => c.Orders = v),
-        CharacterUnit.Value("RunSpeed", static c => c.RunSpeed, static (c, v) => c.RunSpeed = v),
-        CharacterUnit.Value("CrossbowShots", static c => c.CrossbowShots, static (c, v) => c.CrossbowShots = v),
-        CharacterUnit.Value("StuckBolts", static c => c.StuckBolts, static (c, v) => c.StuckBolts = v),
-        CharacterUnit.Value("Jobs", static c => c.Jobs, static (c, v) => c.Jobs = v),
-        CharacterUnit.Value("Body", static c => c.Body, static (c, v) => c.Body = v),
-        CharacterUnit.Value("Build", static c => c.Build, static (c, v) => c.Build = v),
-        CharacterUnit.Value("Slave", static c => c.Slave, static (c, v) => c.Slave = v),
-        CharacterUnit.Value("LimbBits", static c => c.LimbBits, static (c, v) => c.LimbBits = v),
-        CharacterUnit.Value("BloodAmounts", static c => c.BloodAmounts, static (c, v) => c.BloodAmounts = v),
-        CharacterUnit.Value("Knockdown", static c => c.Knockdown, static (c, v) => c.Knockdown = v),
-        CharacterUnit.Value("CarriedBy", static c => c.CarriedBy, static (c, v) => c.CarriedBy = v),
-        CharacterUnit.Value("HeldBy", static c => c.HeldBy, static (c, v) => c.HeldBy = v),
-        CharacterUnit.Value("Carry", static c => c.Carry, static (c, v) => c.Carry = v),
-        CharacterUnit.Value("Lean", static c => c.Lean, static (c, v) => c.Lean = v),
-        CharacterUnit.Value("Anchor", static c => c.Anchor, static (c, v) => c.Anchor = v),
-        CharacterUnit.Value("DrawnPose", static c => c.DrawnPose, static (c, v) => c.DrawnPose = v),
-        CharacterUnit.Value("BoneMeshes", static c => c.BoneMeshes, static (c, v) => c.BoneMeshes = v),
-        CharacterUnit.Value("HeldTool", static c => c.HeldTool, static (c, v) => c.HeldTool = v),
-        CharacterUnit.Value("Mouth", static c => c.Mouth, static (c, v) => c.Mouth = v),
-        CharacterUnit.Value("MouthTone", static c => c.MouthTone, static (c, v) => c.MouthTone = v),
-        CharacterUnit.Value("WorkEvents", static c => c.WorkEvents, static (c, v) => c.WorkEvents = v),
-        CharacterUnit.Value("Scale", static c => c.Scale, static (c, v) => c.Scale = v),
-        CharacterUnit.Value("TagHeight", static c => c.TagHeight, static (c, v) => c.TagHeight = v),
-        CharacterUnit.Value("DrawDistanceScale", static c => c.DrawDistanceScale, static (c, v) => c.DrawDistanceScale = v),
-        CharacterUnit.Value("Task", static c => c.Task, static (c, v) => c.Task = v),
-        CharacterUnit.Value("LookAt", static c => c.LookAt, static (c, v) => c.LookAt = v),
-        CharacterUnit.Value("PortraitSerial", static c => c.PortraitSerial, static (c, v) => c.PortraitSerial = v),
-        CharacterUnit.Value("LastingId", static c => c.LastingId, static (c, v) => c.LastingId = v),
-        CharacterUnit.Value("Carrying", static c => c.Carrying, static (c, v) => c.Carrying = v),
-        CharacterUnit.Value("WeatherNotice", static c => c.WeatherNotice, static (c, v) => c.WeatherNotice = v),
-        CharacterUnit.Value("WeatherNoticeProtection", static c => c.WeatherNoticeProtection, static (c, v) => c.WeatherNoticeProtection = v),
-        CharacterUnit.Value("Stealth", static c => c.Stealth, static (c, v) => c.Stealth = v),
-        CharacterUnit.Value("Light", static c => c.Light, static (c, v) => c.Light = v),
-        CharacterUnit.Value("Bar", static c => c.Bar, static (c, v) => c.Bar = v),
-        CharacterUnit.Value("LockpickSkill", static c => c.LockpickSkill, static (c, v) => c.LockpickSkill = v),
-        CharacterUnit.Value("Prison", static c => c.Prison, static (c, v) => c.Prison = v),
+        CharacterUnit.Value("Orders", static c => c.Orders, static (c, v) => c.Orders = v, static c => c.Orders == 0),
+        CharacterUnit.Value("RunSpeed", static c => c.RunSpeed, static (c, v) => c.RunSpeed = v, static c => c.RunSpeed == SpeedMode.Free),
+        CharacterUnit.Value("CrossbowShots", static c => c.CrossbowShots, static (c, v) => c.CrossbowShots = v, static c => c.CrossbowShots == 0),
+        CharacterUnit.Value("StuckBolts", static c => c.StuckBolts, static (c, v) => c.StuckBolts = v, static c => c.StuckBolts.Count == 0),
+        CharacterUnit.Value("Jobs", static c => c.Jobs, static (c, v) => c.Jobs = v, static c => c.Jobs.Count == 0),
+        CharacterUnit.Value("Body", static c => c.Body, static (c, v) => c.Body = v, static c => c.Body is null),
+        CharacterUnit.Value("Build", static c => c.Build, static (c, v) => c.Build = v, static c => c.Build is null),
+        CharacterUnit.Value("Slave", static c => c.Slave, static (c, v) => c.Slave = v, static c => c.Slave is null),
+        CharacterUnit.Value("LimbBits", static c => c.LimbBits, static (c, v) => c.LimbBits = v, static c => c.LimbBits == 0),
+        CharacterUnit.Value("BloodAmounts", static c => c.BloodAmounts, static (c, v) => c.BloodAmounts = v, static c => c.BloodAmounts == 0),
+        CharacterUnit.Value("Knockdown", static c => c.Knockdown, static (c, v) => c.Knockdown = v, static c => IsPositiveZero(c.Knockdown)),
+        CharacterUnit.Value("CarriedBy", static c => c.CarriedBy, static (c, v) => c.CarriedBy = v, static c => c.CarriedBy.IsNone),
+        CharacterUnit.Value("HeldBy", static c => c.HeldBy, static (c, v) => c.HeldBy = v, static c => c.HeldBy == default),
+        CharacterUnit.Value("Carry", static c => c.Carry, static (c, v) => c.Carry = v, static c => c.Carry is null),
+        CharacterUnit.Value("Lean", static c => c.Lean, static (c, v) => c.Lean = v, static c => c.Lean is null),
+        CharacterUnit.Value("Anchor", static c => c.Anchor, static (c, v) => c.Anchor = v, static c => c.Anchor is null),
+        CharacterUnit.Value("DrawnPose", static c => c.DrawnPose, static (c, v) => c.DrawnPose = v, static c => c.DrawnPose is null),
+        CharacterUnit.Value("BoneMeshes", static c => c.BoneMeshes, static (c, v) => c.BoneMeshes = v, static c => c.BoneMeshes.Count == 0),
+        CharacterUnit.Value("HeldTool", static c => c.HeldTool, static (c, v) => c.HeldTool = v, static c => c.HeldTool is null),
+        CharacterUnit.Value("Mouth", static c => c.Mouth, static (c, v) => c.Mouth = v, static c => c.Mouth is null),
+        CharacterUnit.Value("MouthTone", static c => c.MouthTone, static (c, v) => c.MouthTone = v, static c => IsPositiveZero(c.MouthTone)),
+        CharacterUnit.Value("WorkEvents", static c => c.WorkEvents, static (c, v) => c.WorkEvents = v, static c => c.WorkEvents is null),
+        CharacterUnit.Value("Scale", static c => c.Scale, static (c, v) => c.Scale = v, static c => c.Scale == 1),
+        CharacterUnit.Value("TagHeight", static c => c.TagHeight, static (c, v) => c.TagHeight = v,
+            static c => c.TagHeight == CharacterSnapshot.PersonTagHeight),
+        CharacterUnit.Value("DrawDistanceScale", static c => c.DrawDistanceScale, static (c, v) => c.DrawDistanceScale = v,
+            static c => c.DrawDistanceScale == 1),
+        CharacterUnit.Value("Task", static c => c.Task, static (c, v) => c.Task = v, static c => c.Task == CharacterTask.Idle),
+        CharacterUnit.Value("LookAt", static c => c.LookAt, static (c, v) => c.LookAt = v, static c => c.LookAt is null),
+        CharacterUnit.Value("PortraitSerial", static c => c.PortraitSerial, static (c, v) => c.PortraitSerial = v, static c => c.PortraitSerial == 0),
+        CharacterUnit.Value("LastingId", static c => c.LastingId, static (c, v) => c.LastingId = v, static c => c.LastingId.IsNone),
+        CharacterUnit.Value("Carrying", static c => c.Carrying, static (c, v) => c.Carrying = v, static c => c.Carrying.IsNone),
+        CharacterUnit.Value("WeatherNotice", static c => c.WeatherNotice, static (c, v) => c.WeatherNotice = v,
+            static c => c.WeatherNotice == WeatherNotice.None),
+        CharacterUnit.Value("WeatherNoticeProtection", static c => c.WeatherNoticeProtection, static (c, v) => c.WeatherNoticeProtection = v,
+            static c => IsPositiveZero(c.WeatherNoticeProtection)),
+        CharacterUnit.Value("Stealth", static c => c.Stealth, static (c, v) => c.Stealth = v, static c => c.Stealth is null),
+        CharacterUnit.Value("Light", static c => c.Light, static (c, v) => c.Light = v, static c => c.Light == 1),
+        CharacterUnit.Value("Bar", static c => c.Bar, static (c, v) => c.Bar = v, static c => c.Bar is null),
+        CharacterUnit.Value("LockpickSkill", static c => c.LockpickSkill, static (c, v) => c.LockpickSkill = v,
+            static c => IsPositiveZero(c.LockpickSkill)),
+        CharacterUnit.Value("Prison", static c => c.Prison, static (c, v) => c.Prison = v, static c => c.Prison is null),
         CharacterUnit.Reference("Turret", static c => c.Turret, static (c, v) => c.Turret = v),
-        CharacterUnit.Value("Watchers", static c => c.Watchers, static (c, v) => c.Watchers = v),
+        CharacterUnit.Value("Watchers", static c => c.Watchers, static (c, v) => c.Watchers = v, static c => c.Watchers.Count == 0),
         CharacterUnit.Reference("Ragdoll", static c => c.Ragdoll, static (c, v) => c.Ragdoll = v),
         CharacterUnit.Reference("RagdollInfo", static c => c.RagdollInfo, static (c, v) => c.RagdollInfo = v),
         CharacterUnit.Reference("AnimationIntent", static c => c.AnimationIntent, static (c, v) => c.AnimationIntent = v),
-        CharacterUnit.Value("Activity", static c => c.IsPlayer ? c.Activity : null, static (c, v) => c.Activity = v),
+        CharacterUnit.Value("Activity", static c => c.IsPlayer ? c.Activity : null, static (c, v) => c.Activity = v,
+            static c => !c.IsPlayer || c.Activity is null),
     ];
 
     #endregion

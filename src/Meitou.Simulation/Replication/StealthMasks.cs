@@ -52,18 +52,19 @@ internal sealed class StealthMasks
     /// </summary>
     public static StealthMasks Find(ReplicationParts parts)
     {
-        var sneakers = new List<Sneaker>();
+        List<Sneaker>? sneakers = null;
         var world = parts.World;
+        var table = world.Characters;
 
-        foreach (var c in parts.Characters)
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
-            if (!IsMasked(c) || world.Characters.Cold(c.Id.Slot) is not { } cold) continue;
+            if (parts.Character(slot) is not { } c || !IsMasked(c) || table.Cold(slot) is not { } cold) continue;
 
             var side = SideOf(world, parts.Relations, cold);
-            sneakers.Add(new Sneaker(c, side, Spotters(world, cold, side)));
+            (sneakers ??= []).Add(new Sneaker(c, side, Spotters(world, cold, side)));
         }
 
-        return sneakers.Count == 0 ? None : new StealthMasks(sneakers);
+        return sneakers is null ? None : new StealthMasks(sneakers);
     }
 
     /// <summary>

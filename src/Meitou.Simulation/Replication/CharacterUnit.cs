@@ -39,10 +39,11 @@ internal sealed class CharacterUnit
     public Func<CharacterSnapshot, byte[]>? Shared { get; init; }
 
     /// <summary>
-    /// Fast-path predicate for <see cref="Reference{T}"/> units: returns true when the unit is absent (writes the single-byte <c>[0]</c> payload) so
-    /// <see cref="CharSetEncoder"/> can emit the 2-byte framed unit directly without resetting the scratch writer.
+    /// Optional fast-path predicate: returns true when the unit's value matches a default <see cref="CharacterSnapshot"/>'s bytes, so
+    /// <see cref="CharSetEncoder"/> can emit <see cref="UnitTable.FramedDefaultOf"/> directly without resetting the scratch writer or invoking the
+    /// codec.
     /// </summary>
-    public Func<CharacterSnapshot, bool>? IsNullReference { get; init; }
+    public Func<CharacterSnapshot, bool>? IsDefault { get; init; }
 
     /// <summary>
     /// For a unit of a collection: how a record that changes a character carries only the elements that changed (<see cref="ElementUnits"/>). Null
@@ -51,9 +52,11 @@ internal sealed class CharacterUnit
     public ElementDelta? Delta { get; init; }
 
     /// <summary>
-    /// A unit of one member, written by its generic codec.
+    /// A unit of one member, written by its generic codec, with an optional <paramref name="isDefault"/> fast-path predicate matching the default
+    /// <see cref="CharacterSnapshot"/>'s bytes.
     /// </summary>
-    public static CharacterUnit Value<T>(string name, Func<CharacterSnapshot, T> get, Action<CharacterSnapshot, T> set)
+    public static CharacterUnit Value<T>(string name, Func<CharacterSnapshot, T> get, Action<CharacterSnapshot, T> set,
+        Func<CharacterSnapshot, bool>? isDefault = null)
     {
         var codec = WireCodecs.For<T>();
 
@@ -64,6 +67,7 @@ internal sealed class CharacterUnit
             Write = (w, c, _) => codec.Write(w, get(c)),
             Read = (r, c, _) => set(c, codec.Read(r)),
             Copy = (from, to) => set(to, get(from)),
+            IsDefault = isDefault,
         };
     }
 
@@ -81,7 +85,7 @@ internal sealed class CharacterUnit
             Write = (w, c, _) => WriteReference(w, codec, get(c)),
             Read = (r, c, _) => set(c, r.ReadBit() ? codec.Read(r) : null),
             Copy = (from, to) => set(to, get(from)),
-            IsNullReference = c => get(c) is null,
+            IsDefault = c => get(c) is null,
         };
     }
 

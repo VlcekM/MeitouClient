@@ -167,6 +167,11 @@ internal static class CharSetCodec
         Span<int> beforeStarts, Span<int> beforeLengths, Span<int> afterStarts, Span<int> afterLengths)
     {
         if (trustSources && ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
+        if ((current.Table.SharedIndex < 0 || ReferenceEquals(previous.Shared![p], current.Shared![c]))
+            && previous.Blob(p).SequenceEqual(current.Blob(c)))
+        {
+            return false;
+        }
 
         previous.Locate(p, beforeStarts, beforeLengths);
         current.Locate(c, afterStarts, afterLengths);

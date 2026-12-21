@@ -778,6 +778,26 @@ public sealed class MachineRegistry
     IReadOnlyList<MachineSnapshot> _published = [];
 
     /// <summary>
+    /// Zone keys aligned with <see cref="_published"/> so <see cref="Published"/> can mark only changed or removed machine zones dirty.
+    /// </summary>
+    int[] _publishedZones = [];
+
+    /// <summary>
+    /// Per-zone mutation counters incremented whenever a machine's published snapshot changes, is added, or is removed.
+    /// </summary>
+    readonly Dictionary<int, long> _zoneRevisions = [];
+
+    /// <summary>
+    /// Frozen snapshot of <see cref="_zoneRevisions"/> as of <see cref="_publishedZonesAt"/>.
+    /// </summary>
+    Dictionary<int, long>? _publishedZoneRevisions;
+
+    /// <summary>
+    /// The <see cref="Version"/> at which <see cref="_publishedZoneRevisions"/> was copied (-1: never).
+    /// </summary>
+    long _publishedZonesAt = -1;
+
+    /// <summary>
     /// The number of machines.
     /// </summary>
     public int Count => _all.Count;
@@ -1014,6 +1034,25 @@ public sealed class MachineRegistry
     }
 
     /// <summary>
+    /// Frozen per-zone machine revisions for incremental spatial replication; rebuilt only when <see cref="Version"/> moved.
+    /// </summary>
+    internal IReadOnlyDictionary<int, long> PublishedZoneRevisions()
+    {
+        if (_publishedZonesAt != Version || _publishedZoneRevisions is null)
+        {
+            _publishedZoneRevisions = new Dictionary<int, long>(_zoneRevisions);
+            _publishedZonesAt = Version;
+        }
+
+        return _publishedZoneRevisions;
+    }
+
+    /// <summary>
+    /// Marks <paramref name="zone"/> dirty in <see cref="_zoneRevisions"/>.
+    /// </summary>
+    void TouchZone(int zone) => _zoneRevisions[zone] = _zoneRevisions.GetValueOrDefault(zone) + 1;
+
+    /// <summary>
     /// The machines as the host shows them: each machine's view is made again only when a value it shows changed
     /// (<see cref="MachineViewCache"/>), and the list and <see cref="Version"/> only when a view or the set of machines changed. Only the machines
     /// of <paramref name="shown"/> (sites) get their storage's items, stolen marked for their owner by <paramref name="holders"/> (null: no marks).
@@ -1037,6 +1076,26 @@ public sealed class MachineRegistry
             fresh = Started(_all.Count);
         }
 
+        int prevCount = _published.Count;
+        var freshZones = new int[_all.Count];
+        for (int i = 0; i < _all.Count; i++)
+        {
+            int z = Replication.ZoneKeys.KeyAt(_all[i].Position.X, _all[i].Position.Z);
+            freshZones[i] = z;
+            if (i >= prevCount)
+            {
+                TouchZone(z);
+            }
+            else if (!ReferenceEquals(fresh[i], _published[i]) || _publishedZones[i] != z)
+            {
+                TouchZone(z);
+                if (_publishedZones[i] != z) TouchZone(_publishedZones[i]);
+            }
+        }
+
+        for (int i = _all.Count; i < prevCount; i++) TouchZone(_publishedZones[i]);
+
+        _publishedZones = freshZones;
         Version++;
         return _published = fresh;
     }

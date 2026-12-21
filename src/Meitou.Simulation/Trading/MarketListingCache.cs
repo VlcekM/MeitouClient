@@ -18,6 +18,16 @@ internal sealed class MarketListingCache
     long _batch;
 
     /// <summary>
+    /// Tick at which <see cref="_all"/> was last grouped on a dedicated server (long.MinValue: never).
+    /// </summary>
+    long _serverTick = long.MinValue;
+
+    /// <summary>
+    /// Dedicated-server minimum tick interval between full market listing rescans (0.5 s at 2x).
+    /// </summary>
+    const int ServerRefreshTicks = 15;
+
+    /// <summary>
     /// Every settlement's listing, whoever may see it, in the published order (<see cref="MarketListings.All"/>).
     /// </summary>
     MarketOutpostListing[] _all = [];
@@ -58,11 +68,25 @@ internal sealed class MarketListingCache
     {
         if (world.ViewBatch.Holds(_batch)) return;
 
+        if (world.Players.Exchange.Shops.Count == 0)
+        {
+            _batch = world.ViewBatch.Current;
+            _all = [];
+            return;
+        }
+
+        if (world.Settings.Server is not null && world.Tick > _serverTick && world.Tick - _serverTick < ServerRefreshTicks)
+        {
+            _batch = world.ViewBatch.Current;
+            return;
+        }
+
         var fresh = MarketListings.All(world, data);
 
         for (int i = 0; i < fresh.Length; i++) fresh[i] = MadeBefore(fresh[i]) ?? fresh[i];
 
         _batch = world.ViewBatch.Current;
+        _serverTick = world.Tick;
         _all = fresh;
     }
 

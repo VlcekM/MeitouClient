@@ -130,13 +130,15 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// Where the first character of faction <paramref name="faction"/> in the last publish stands, or null.
+    /// Where the first live player character of faction <paramref name="faction"/> stands, or null.
     /// </summary>
     static Vector3? FirstCharacter(World world, int faction)
     {
-        foreach (var c in world.Snapshot.Characters)
+        var table = world.Characters;
+        var hot = table.Previous;
+        foreach (int slot in table.Slots(ColdColumn.Player))
         {
-            if (c.IsPlayer && c.Faction == faction) return c.Position;
+            if (hot[slot].Alive && table.Cold(slot) is { IsPlayer: true } c && c.Faction == faction) return hot[slot].Position;
         }
 
         return null;

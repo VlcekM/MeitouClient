@@ -250,9 +250,10 @@ public sealed class ReplicationSend
 
     /// <summary>
     /// The deltas made for clients whose last send is an older one than this send's base, packed, by that send's number, the stream's kind and key:
-    /// clients behind by the same sends share them. Null: the older send does not hold the stream, the client is sent its keyframe.
+    /// clients behind by the same sends share them. Null: the older send does not hold the stream, the client is sent its keyframe. Allocated on first
+    /// rebase so steady sends allocate no dictionary.
     /// </summary>
-    readonly ConcurrentDictionary<(long From, SegmentKind Kind, int Key), Lazy<PackedSegment?>> _rebased = new();
+    ConcurrentDictionary<(long From, SegmentKind Kind, int Key), Lazy<PackedSegment?>>? _rebased;
 
     /// <summary>
     /// Whether this send's own deltas continue <paramref name="held"/>, the last send a client was sent (null: the client holds no baseline, it is sent
@@ -316,7 +317,8 @@ public sealed class ReplicationSend
     {
         PackedSegment? Pack() => make() is { } bytes ? SegmentPacking.PackDelta(bytes) : null;
 
-        return _rebased.GetOrAdd((held.Sequence, kind, key), _ => new Lazy<PackedSegment?>(Pack)).Value;
+        var rebased = LazyInitializer.EnsureInitialized(ref _rebased);
+        return rebased.GetOrAdd((held.Sequence, kind, key), _ => new Lazy<PackedSegment?>(Pack)).Value;
     }
 
     #endregion
@@ -454,21 +456,22 @@ public sealed class ReplicationSend
             && parts.PublishSerial - before._publishSerial <= TrustedPublishGap;
 
     /// <summary>
-    /// The public characters of each zone by zone key, in slot order, without the masked ones.
+    /// The public characters of each zone by zone key, in slot order, without the masked ones, grouped directly in one pass without an intermediate
+    /// <see cref="ReplicationParts.ByZone"/> dictionary.
     /// </summary>
     static Dictionary<int, List<CharacterSnapshot>> ZoneLists(ReplicationParts parts, StealthMasks masks)
     {
         var lists = new Dictionary<int, List<CharacterSnapshot>>();
-
-        foreach (var (zone, characters) in parts.ByZone)
+        bool filterMasked = masks.Sneakers.Count != 0;
+        var characters = parts.Characters;
+        for (int i = 0; i < characters.Count; i++)
         {
-            var visible = characters;
-            if (masks.Sneakers.Count != 0 && characters.Exists(StealthMasks.IsMasked))
-            {
-                visible = characters.FindAll(static c => !StealthMasks.IsMasked(c));
-            }
+            var c = characters[i];
+            if (filterMasked && StealthMasks.IsMasked(c)) continue;
 
-            if (visible.Count > 0) lists[ZoneKeys.KeyOf(zone)] = visible;
+            int key = ZoneKeys.KeyAt(c.Position.X, c.Position.Z);
+            if (!lists.TryGetValue(key, out var list)) lists[key] = list = [];
+            list.Add(c);
         }
 
         return lists;

@@ -2044,7 +2044,7 @@ public sealed partial class World : IDisposable
         _effects.Clear();
         for (int i = 0; i < _phaseSlots.Count; i++) _effects.AddRange(_buffers[i].Items);
 
-        _effects.Sort(EffectBuffer.Order);
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_effects).Sort(default(EffectBuffer.OrderComparer));
         prof?.Lap(TickProfile.Commit);
 
         foreach (var e in _effects)

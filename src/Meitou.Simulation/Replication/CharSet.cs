@@ -154,11 +154,6 @@ internal sealed class CharSet
 internal static class CharSetEncoder
 {
     /// <summary>
-    /// Framed bytes for an absent <see cref="CharacterUnit.Reference{T}"/> unit: varint length 1 followed by presence bit 0.
-    /// </summary>
-    static readonly byte[] NullReferenceUnit = [1, 0];
-
-    /// <summary>
     /// The blobs of the set being made.
     /// </summary>
     [ThreadStatic]
@@ -239,9 +234,9 @@ internal static class CharSetEncoder
                 continue;
             }
 
-            if (units[u].IsNullReference is { } isNull && isNull(c))
+            if (units[u].IsDefault is { } isDefault && isDefault(c))
             {
-                data.WriteBytes(NullReferenceUnit);
+                data.WriteBytes(table.FramedDefaultOf(u));
                 continue;
             }
 
