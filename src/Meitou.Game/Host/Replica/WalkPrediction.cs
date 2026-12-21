@@ -297,10 +297,11 @@ internal sealed class WalkPrediction
     }
 
     /// <summary>
-    /// Whether <paramref name="c"/> is alive and standing free on its feet (not down, dead, carried or in bed).
+    /// Whether <paramref name="c"/> is alive and standing free on its feet (not down, dead, carried, in bed or getting up).
     /// </summary>
     static bool CanWalk(CharacterSnapshot c) =>
-        !c.Down && c.Body is not { Dead: true } && c.CarriedBy.IsNone && !c.InBed;
+        !c.Down && c.Body is not { Dead: true } && c.CarriedBy.IsNone && !c.InBed
+        && c.AnimationIntent?.Has(AnimationIntentFlags.GettingUp) != true;
 
     /// <summary>
     /// Estimates <paramref name="c"/>'s movement speed in world units per game second from its snapshot fields.

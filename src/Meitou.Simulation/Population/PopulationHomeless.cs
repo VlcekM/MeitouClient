@@ -106,7 +106,7 @@ public sealed partial class PopulationSystem
             if (_wildSites![i].Kind != WildKind.Sector || _wildStates[i].Status != SiteStatus.Loaded) continue;
             foreach (int id in _wildStates[i].Squads)
             {
-                if (world.Squads.Find(id) is not { } squad || !table.TryResolveNext(squad.Leader, out int slot) || !table.IsAlive(squad.Leader))
+                if (world.Squads.Find(id) is not { } squad || !TryPatrolLeader(world, table, squad, out int slot))
                     continue;
 
                 var zone = StandingZone(world, slot);
@@ -121,7 +121,7 @@ public sealed partial class PopulationSystem
             if (site.Kind != WildKind.Sector || _wildStates[i].Status != SiteStatus.Loaded) continue;
             foreach (int id in _wildStates[i].Squads)
             {
-                if (world.Squads.Find(id) is not { } squad || !table.TryResolveNext(squad.Leader, out int slot) || !table.IsAlive(squad.Leader))
+                if (world.Squads.Find(id) is not { } squad || !TryPatrolLeader(world, table, squad, out int slot))
                     continue;
 
                 _sectorSeen.Add(id);
@@ -330,6 +330,16 @@ public sealed partial class PopulationSystem
         leader?.Ai is { Goal.Task.Type: TaskType.Patrol } || leader?.Running is { Source: TaskSource.Order, Row: TaskType.Patrol };
 
     /// <summary>
+    /// Resolves the living effective leader of <paramref name="squad"/> for patrol tracking, falling back to <see cref="ActingLeader"/> when
+    /// <see cref="Squad.Leader"/> is dead or down.
+    /// </summary>
+    bool TryPatrolLeader(World world, CharacterTable table, Squad squad, out int slot)
+    {
+        var leader = ActingLeader(world, squad);
+        return table.TryResolveNext(leader, out slot) && table.IsAlive(leader);
+    }
+
+    /// <summary>
     /// The loaded squads outside the homeless sectors (a town's, a platoon's) whose leader acts a PATROL goal walk from sector to sector as well
     /// (a2-011).
     /// </summary>
@@ -338,7 +348,7 @@ public sealed partial class PopulationSystem
         var table = world.Characters;
         foreach (var squad in world.Squads.All)
         {
-            if (_sectorSeen.Contains(squad.Id) || !table.TryResolveNext(squad.Leader, out int slot) || !table.IsAlive(squad.Leader)) continue;
+            if (_sectorSeen.Contains(squad.Id) || !TryPatrolLeader(world, table, squad, out int slot)) continue;
             var p = table.Previous[slot].Position;
             var (cx, cz) = WeatherAreas.CellOf(p.X, p.Z);
             int group = PatrolGroupOf(world, squad, _data.Biomes!.GroupOf(cx, cz));

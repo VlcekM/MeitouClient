@@ -336,6 +336,8 @@ public sealed partial class CombatSystem
         s.Down = cold.Medical.Incapacitated;
         if (s.Down)
         {
+            cold.GettingUpUntil = 0;
+            cold.StaggeredUntil = 0;
             s.AttackTech = -1;
             s.NextBlow = 0;
             s.ReactTech = -1;

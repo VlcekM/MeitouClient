@@ -1212,7 +1212,7 @@ public sealed class AnimationSystem(
 
         UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, FirstAid.FirstAidSystem.AtTreatment(cold, task),
             cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true });
-        int technique = TechniqueAndAction(a, cold, speed, dt, down, carried, fight);
+        int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, fight);
         bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;
 
         var wanted = lower;
@@ -1243,7 +1243,7 @@ public sealed class AnimationSystem(
     /// <summary>
     /// Starts the hit reaction the combat system picked, and ends or advances the action that plays; returns the technique to play (-1 for none).
     /// </summary>
-    int TechniqueAndAction(CharacterAnimation a, CharacterCold cold, float speed, float dt, bool down, bool carried, in CombatView fight)
+    int TechniqueAndAction(CharacterAnimation a, CharacterCold cold, float speed, float dt, long tick, bool down, bool carried, in CombatView fight)
     {
         // The hit reaction the combat system picked (it holds the character helpless for the clip's length; see ChooseStumble).
         if (!down && !carried && fight.StumbleClip >= 0 && fight.StumbleStart > a.SeenHit && Plays(a, cold, fight.StumbleClip))
@@ -1257,9 +1257,12 @@ public sealed class AnimationSystem(
         // A blow or block its body has no clip for leaves it in its stance, not the binding pose.
         if (technique >= 0 && !Plays(a, cold, technique)) technique = -1;
 
-        // A technique cuts a reaction or getting up short, and so does walking off (except a hit reaction, which moves the character itself); a
-        // stumble the combat system ended with a won break-out fades out (FUN_140609290 -> FUN_1405b36f0, docs/game/combat.md "Hit reactions").
-        bool cutsAction = technique >= 0 || MathF.Abs(speed) >= MovingSpeed && !a.ActionIsStumble || a.ActionIsStumble && fight.StumbleClip < 0;
+        // A technique cuts a reaction or getting up short, and so does walking off (except a hit reaction, which moves the character itself, and a
+        // get-up whose hold is still running, where residual smoothed speed from crawling must not cancel the clip on frame 0); a stumble the combat
+        // system ended with a won break-out fades out (FUN_140609290 -> FUN_1405b36f0, docs/game/combat.md "Hit reactions").
+        bool gettingUp = a.Action == _getUp && CharacterFacts.GettingUp(cold, tick);
+        bool cutsAction = technique >= 0 || MathF.Abs(speed) >= MovingSpeed && !a.ActionIsStumble && !gettingUp
+            || a.ActionIsStumble && fight.StumbleClip < 0;
         if (a.Action >= 0 && !down && cutsAction) a.Action = -1;
 
         if (a.Action >= 0)
@@ -2629,7 +2632,7 @@ public sealed class AnimationSystem(
             cold.Medical is { StayingLow: true }, cold.Medical is { Crawling: true });
         int prevAction = a.Action;
         float prevActionTime = a.ActionTime;
-        int technique = TechniqueAndAction(a, cold, speed, dt, down, carried, fight);
+        int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, fight);
         float actionBefore = a.Action == prevAction ? MathF.Max(prevActionTime, 0) : 0;
 
         float liftTime = !down && !carried && cold.LiftTime >= 0 && task is CharacterTask.PickUp or CharacterTask.PutDown or CharacterTask.StealthKo
@@ -3106,7 +3109,7 @@ public sealed class AnimationSystem(
 
         UpdateFallAndGetUp(a, down, carried, crawling, inBed, inCage, ragdoll, intent.Has(AnimationIntentFlags.AtTreatment),
             (intent.LegState & AnimationIntent.LegStayingLow) != 0, (intent.LegState & AnimationIntent.LegCrawling) != 0);
-        int technique = TechniqueAndAction(a, cold, speed, dt, down, carried, fight);
+        int technique = TechniqueAndAction(a, cold, speed, dt, tick, down, carried, fight);
         SyncRemoteGetUp(a, intent);
         bool fullTechnique = technique >= 0 && Library.Definitions[technique].Area == AnimationArea.All;
 
