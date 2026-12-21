@@ -5,6 +5,31 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.43.1
+
+### Multiplayer
+
+- Dedicated servers use less memory and do less work per tick when updating players and preparing autosaves (#3259).
+- You can build inside your own outpost when a nearby player's outpost overlaps it and yours is closer (#3234, #3245).
+- Wilderness camps and other clans' buildings no longer expand your outpost boundaries. Loading a clan save corrects inflated radii (#3234, #3256).
+- Characters no longer appear to walk while still getting up on the server (#3247).
+
+### Combat and recovery
+
+- Checking when a character will wake up no longer puts them into a coma after loading a save (#3246).
+- Getting up after crawling plays correctly. A second knockout while standing up no longer leaves characters ignoring orders (#3247).
+- Characters staying low stand up under an immediate melee threat. Attackers no longer repeat the same melee alert every tick (#3247).
+- Roaming squads follow an acting leader when their leader goes down, keeping patrols moving (#3247).
+- Animals stay in bed even when danger interrupts their rest. You can pick up conscious NPCs in beds (#3233, #3243).
+
+### Interface and graphics
+
+- New and reset configurations now apply the High graphics preset correctly (#3248, #3260).
+- The Meitou warning window catches clicks and scrolling before they reach the screen behind it (#3226, #3240).
+- Market listings show weapon models and item grades, with separate counts for each quality at the same price (#3230, #3241).
+- Animal inventory windows expand to fit large grids (#3232, #3242).
+- Regional title scenes show local fog. Arach and the Ashlands use noon lighting, with new views of Shark, the Ashlands and the Bonefields.
+
 ## v0.43.0
 
 ### Multiplayer
