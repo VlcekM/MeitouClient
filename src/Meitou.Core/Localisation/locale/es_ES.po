@@ -11694,3 +11694,12 @@ msgstr "Calima volumétrica (opcional)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensidad y distancia de la bruma atmosférica y dispersión volumétrica opcional."
+
+msgid "Leave new mods disabled"
+msgstr "Dejar desactivados los mods nuevos"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Los mods recién suscritos o añadidos empiezan desactivados y solo se cargan cuando los marcas"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Mods nuevos dejados desactivados (márcalos para cargarlos): {1}."

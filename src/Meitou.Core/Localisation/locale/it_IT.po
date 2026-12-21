@@ -11694,3 +11694,12 @@ msgstr "Foschia volumetrica (opzionale)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensità e distanza della foschia atmosferica e diffusione volumetrica opzionale."
+
+msgid "Leave new mods disabled"
+msgstr "Lascia disattivate le nuove mod"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Le mod appena iscritte o aggiunte partono disattivate e si caricano solo quando le spunti"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Nuove mod lasciate disattivate (spuntale per caricarle): {1}."

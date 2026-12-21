@@ -369,7 +369,11 @@ interpolated string, which no translation could match.
 ([overview](formats/overview.md#load-order)):
 
 - Shown as the original launcher shows it: enabled mods in `mods.cfg` order first, then the rest after their header dependencies.
-  Mods in a dependency cycle are kept at the end, where the original drops them. Mods not in `__mods.list` are new and start enabled.
+  Mods in a dependency cycle are kept at the end, where the original drops them. Mods not in `__mods.list` are new and start enabled,
+  as in the original. **Leave new mods disabled** (engine choice, off by default, `LeaveNewModsDisabled` in `launcher.json`) starts them
+  disabled instead and names them in the status line, so a new subscription is not loaded until the player enables it; ports subscribed
+  through the port question below still start enabled. Until the list is next saved, toggling it ticks or unticks that load's new mods in
+  place, and they stay shown under **Hide disabled mods**; once saved they are in `__mods.list` and no longer new.
 - Ctrl+click and Shift+click select several mods; dragging a selected row's handle, Alt+Up / Alt+Down or the **Move selected** buttons
   (up 10, up 1, down 1, down 10) move them all together, keeping their gaps, and stop at the list's ends. Alt+arrows and the buttons
   count shown rows: under a search or filter the leading mod lands just past the shown row it reaches. The list scrolls to keep the
@@ -511,9 +515,10 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
   (`RemoteStorageSubscribePublishedFileResult_t`, callback 1313: an `EResult`, then the id; 16 bytes on Windows, 12 elsewhere). The item
   counts as subscribed when the result is OK or its state has Subscribed. `DownloadItem` is then asked for, and the child waits up to
   90 s for the items to be installed before answering.
-- Afterwards the status line names the ports subscribed to (and says when Steam is still downloading) and the list is read again; a new
-  mod starts enabled. For each port Steam did not subscribe to, a second question gives the reason (Steam not running or not signed in,
-  the item unknown, no answer in time, the child failing) and offers its workshop page instead.
+- Afterwards the status line names the ports subscribed to (and says when Steam is still downloading) and the list is read again; the
+  subscribed ports start enabled (other new mods follow **Leave new mods disabled**). For each port Steam did not subscribe to, a second
+  question gives the reason (Steam not running or not signed in, the item unknown, no answer in time, the child failing) and offers its
+  workshop page instead.
 
 **Verified** (Windows, Kenshi 1.0.68's `steam_api64.dll`, Steam not running): the child loads the library, `SteamAPI_Init` fails, it
 answers "Steam could not be reached" and Steam is not started. **Verified** (same, Steam running, the owner's account, 2026-11-18): the

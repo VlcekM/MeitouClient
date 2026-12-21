@@ -11694,3 +11694,12 @@ msgstr "Brume volumétrique (optionnelle)"
 
 msgid "Atmospheric haze strength, distance and optional volumetric scattering."
 msgstr "Intensité et distance de la brume atmosphérique, ainsi que diffusion volumétrique optionnelle."
+
+msgid "Leave new mods disabled"
+msgstr "Laisser les nouveaux mods désactivés"
+
+msgid "Newly subscribed or added mods start unticked, so they only load once you tick them"
+msgstr "Les mods nouvellement abonnés ou ajoutés démarrent désactivés et ne se chargent qu'une fois cochés"
+
+msgid "New mods left disabled (tick to load them): {1}."
+msgstr "Nouveaux mods laissés désactivés (cochez-les pour les charger) : {1}."

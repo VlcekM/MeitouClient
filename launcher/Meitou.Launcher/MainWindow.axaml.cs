@@ -234,6 +234,7 @@ public sealed partial class MainWindow : Window
         AutoUpdateBox.IsEnabled = _updater.IsInstalled;
 
         HideDisabledMods.IsChecked = config.HideDisabledMods;
+        LeaveNewModsDisabled.IsChecked = config.LeaveNewModsDisabled;
         SetLauncherScale(config.LauncherScale);
         AddHandler(KeyDownEvent, ResetScale, RoutingStrategies.Tunnel);
     }
@@ -1140,6 +1141,17 @@ public sealed partial class MainWindow : Window
     bool _checksSuspended;
 
     /// <summary>
+    /// The rows the last load found new to the launcher (<see cref="ModEntry.New"/>), ticked or not by its setting rather than the player:
+    /// <b>Leave new mods disabled</b> flips them in place until the list is next saved, and Hide disabled mods keeps showing them.
+    /// </summary>
+    readonly HashSet<string> _newMods = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Workshop ids of the ports the player just subscribed to from the port question: the next load enables them whatever the setting.
+    /// </summary>
+    readonly HashSet<ulong> _subscribedPorts = [];
+
+    /// <summary>
     /// What the version Play starts holds its code mods to (<see cref="ReadPlayTerms"/>): its release, null when not known (then <c>gameVersion</c>
     /// is left to the game), and its code-mod API range, null for a release whose schema does not say (then this launcher's own is used).
     /// </summary>
@@ -1187,12 +1199,18 @@ public sealed partial class MainWindow : Window
         var gameInstall = _install;
         if (gameInstall is not null && ModRemoval.ForgetDeleted(_config.WorkshopUnsubscribed, gameInstall)) _config.Save();
         var unsubscribed = _config.WorkshopUnsubscribed.ToHashSet();
+        bool newModsEnabled = !_config.LeaveNewModsDisabled;
+        var subscribedPorts = _subscribedPorts.ToHashSet();
+        _subscribedPorts.Clear();
         List<ModRow> rows;
         List<MisnamedModFolder> misnamed;
+        List<string> newMods;
 
         try
         {
-            (rows, misnamed) = gameInstall is null ? ([], []) : await Task.Run(() => ReadModRows(gameInstall, unsubscribed));
+            (rows, misnamed, newMods) = gameInstall is null
+                ? ([], [], [])
+                : await Task.Run(() => ReadModRows(gameInstall, unsubscribed, newModsEnabled, subscribedPorts));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1206,6 +1224,8 @@ public sealed partial class MainWindow : Window
 
         foreach (var row in rows) _mods.Add(row);
         ShowMisnamedFolders(misnamed);
+        _newMods.Clear();
+        _newMods.UnionWith(newMods);
 
         // Only a toggle changes the checks; the checks' own Notes changes must not start them again.
         foreach (var row in _mods)
@@ -1227,21 +1247,54 @@ public sealed partial class MainWindow : Window
         ShowPortPairs();
         ApplyModFilters();
         ShowModSort();
+        ShowNewModsLeftDisabled();
         OfferPorts();
     }
 
     /// <summary>
-    /// The rows of the mods of <paramref name="install"/> in the launcher's order, and the folders of its <c>mods</c> directory whose
-    /// <c>.mod</c> file is named unlike them. File work: off the UI thread.
+    /// Under <b>Leave new mods disabled</b>, names the new mods the load left disabled in the status line, so a subscription is not missed.
     /// </summary>
-    static (List<ModRow> Rows, List<MisnamedModFolder> Misnamed) ReadModRows(GameInstall install, IReadOnlySet<ulong> unsubscribed)
+    void ShowNewModsLeftDisabled()
     {
-        var rows = ModList.LauncherOrder(install, ModList.Discover(install, unsubscribed))
+        var waiting = _mods
+            .Where(m => !m.Enabled && _newMods.Contains(m.Name))
+            .Select(m => m.Name)
+            .ToList();
+        if (!_config.LeaveNewModsDisabled || waiting.Count == 0) return;
+
+        Status(Tr("New mods left disabled (tick to load them): {1}.", string.Join(", ", waiting)));
+    }
+
+    /// <summary>
+    /// The rows of the mods of <paramref name="install"/> in the launcher's order, and the folders of its <c>mods</c> directory whose
+    /// <c>.mod</c> file is named unlike them, and the names of the mods new to the launcher. A new mod starts enabled when
+    /// <paramref name="newModsEnabled"/>, and always when it is a port in <paramref name="subscribedPorts"/>, which then counts as the
+    /// player's choice, not a new mod. File work: off the UI thread.
+    /// </summary>
+    static (List<ModRow> Rows, List<MisnamedModFolder> Misnamed, List<string> NewMods) ReadModRows(GameInstall install,
+        IReadOnlySet<ulong> unsubscribed, bool newModsEnabled, IReadOnlySet<ulong> subscribedPorts)
+    {
+        var entries = ModList.LauncherOrder(install, ModList.Discover(install, unsubscribed), newModsEnabled)
+            .Select(e => EnableSubscribed(e, subscribedPorts))
+            .ToList();
+        var newMods = entries
+            .Where(e => e.New)
+            .Select(e => e.Mod.Name)
+            .ToList();
+        var rows = entries
             .Select(ReadModRow)
             .ToList();
 
-        return (rows, ModList.FindMisnamedFolders(install));
+        return (rows, ModList.FindMisnamedFolders(install), newMods);
     }
+
+    /// <summary>
+    /// <paramref name="entry"/> enabled, and no longer new, when it is a new mod whose workshop item is in <paramref name="subscribedPorts"/>.
+    /// </summary>
+    static ModEntry EnableSubscribed(ModEntry entry, IReadOnlySet<ulong> subscribedPorts) =>
+        entry.New && CoveredMods.WorkshopId(entry.Mod) is { } id && subscribedPorts.Contains(id)
+            ? entry with { Enabled = true, New = false }
+            : entry;
 
     /// <summary>
     /// Warns above the list of each folder of the <c>mods</c> directory that no mod is taken from because its <c>.mod</c> file is named
@@ -1350,6 +1403,30 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    /// <b>Leave new mods disabled</b>: saves the choice and, until the list is next saved, ticks or unticks the new mods of this load in
+    /// place (nothing is saved, as at load; the selection and the import's Undo stay).
+    /// </summary>
+    void LeaveNewModsDisabled_Click(object? sender, RoutedEventArgs e)
+    {
+        _config.LeaveNewModsDisabled = LeaveNewModsDisabled.IsChecked == true;
+        _config.Save();
+        if (!_modsReady || _newMods.Count == 0) return;
+
+        _checksSuspended = true;
+        try
+        {
+            foreach (var row in _mods.Where(m => _newMods.Contains(m.Name))) row.Enabled = !_config.LeaveNewModsDisabled;
+        }
+        finally
+        {
+            _checksSuspended = false;
+        }
+
+        ApplyModFilters();
+        ShowNewModsLeftDisabled();
+    }
+
+    /// <summary>
     /// Shows only rows passing the search and compatibility filters, with an empty message when no rows pass.
     /// </summary>
     void ApplyModFilters()
@@ -1358,7 +1435,10 @@ public sealed partial class MainWindow : Window
         bool hidePlugins = HideIncompatiblePlugins?.IsChecked == true;
 
         foreach (var row in _mods)
-            row.IsShown = (!_config.HideDisabledMods || row.Enabled) && (!hidePlugins || !row.HasIncompatiblePlugin) && row.Matches(search);
+        {
+            bool shownByState = !_config.HideDisabledMods || row.Enabled || _newMods.Contains(row.Name);
+            row.IsShown = shownByState && (!hidePlugins || !row.HasIncompatiblePlugin) && row.Matches(search);
+        }
 
         if (ModListBox?.SelectedItems is { } selected)
         {
@@ -1420,7 +1500,7 @@ public sealed partial class MainWindow : Window
         if (SetupHost.IsVisible) return;
 
         var rows = _mods
-            .Where(r => r.Enabled && r.PortPage is not null && !_config.OfferedPorts.Contains(r.Name))
+            .Where(r => (r.Enabled || _newMods.Contains(r.Name)) && r.PortPage is not null && !_config.OfferedPorts.Contains(r.Name))
             .ToList();
         if (rows.Count == 0) return;
 
@@ -1493,7 +1573,10 @@ public sealed partial class MainWindow : Window
         Status(SubscribeSummary(result, ports, failed));
         if (failed.Count > 0) await OfferPagesOfFailed(result, failed);
 
-        if (failed.Count < ports.Count) LoadMods();
+        if (failed.Count == ports.Count) return;
+
+        _subscribedPorts.UnionWith(ports.Except(failed).Select(p => p.PortWorkshopId));
+        LoadMods();
     }
 
     /// <summary>
@@ -1742,6 +1825,11 @@ public sealed partial class MainWindow : Window
         try
         {
             ModList.Save(_install, _mods.Select(m => new ModEntry(m.Mod, m.Enabled)));
+            if (_newMods.Count == 0) return true;
+
+            _newMods.Clear();
+            if (_config.HideDisabledMods) ApplyModFilters();
+
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
