@@ -2742,7 +2742,7 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
     patient, issue 751), not of its faction or an ally.
   - **223** (finder `FUN_14099c110`): a knocked-out, carriable character inside the squad's home building (`SightMap.BuildingOf`), not carried, caged or in a bed, not friendly,
     sensed and within its sight.
-  - **138** (finder `CorpseDisposal.FindCorpse`): a dead non-robot body in a cage of its faction in reach, else the nearest dead uncarried body in sight. Engine choice (#2265): standalone 138 has desire 0 while the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274), so it does not lift a corpse only to put it down again in a loop.
+  - **138** (finder `CorpseDisposal.FindCorpse`): a dead non-robot body in a cage of its faction in reach, else the nearest dead uncarried body in sight. The lift takes that cage corpse out (`CarrySystem.BeginPickUp` / `TownDutySystem.StartLift`; an own cage, locked too), so a corpse left in a cage or peeler does not pin the finder on a body the lift then refuses. Engine choice (#2265): standalone 138 has desire 0 while the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274), so it does not lift a corpse only to put it down again in a loop.
   - An intruder is taken only once a lift clip starts or it is carried: every member whose finder gives it walks to it and the first in reach lifts it; the others' starts are
     refused. **Observed** for 223 (original 1.0.65, the #1024 save, thralls of `ash dome mob` in their home): three thralls on the body's level converged on it and one lifted it
     1.8 s after the load. A lift with no path to the body, or whose walk is given up blocked past the limit (`CarrySystem.LiftWalkFails`), is a lost walk on the body (ignored 20 s); the walk to it has
@@ -3323,7 +3323,7 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
     Adding a follow job or a one-shot follow removes what would close a circle (`MovementSystem.BreakCircle`: the other side's follow and its 31 / 45 jobs on the chain, [facts](game/animals.md#following)); a job starting does not.
   - 137 / 138 corpse disposal and 223 / 273 intruders (`ProductionSystem.Errands.cs`, `ErrandJobs`; a carry under way is stepped every `ErrandEveryTicks` 15): two corpse jobs, as the
     original's rows ([lift and delivery](game/ai-tasks.md#perma-jobs)): 138 lifts the body its finder gives (`CorpseDisposal.FindCorpse`, as the NPCs'; not on Hold, not while
-    carrying) and is over with the lift; 137, while a disposal is found, delivers a carried dead body (list B 99) to the disposal `CorpseDisposal.Find` gives ([Town duties](#town-duties)'
+    carrying), including a corpse in a cage or peeler of its faction, and is over with the lift; 137, while a disposal is found, delivers a carried dead body (list B 99) to the disposal `CorpseDisposal.Find` gives ([Town duties](#town-duties)'
     rules), and with nothing carried lifts first (its plan's 138); in its reach it lets go and the body is removed (items with it). A lift or delivery under way runs on for the job
     that started it. For the player's side, a lift whose body, or a delivery whose disposal, lies behind a gate that is not open (`LockSystem.NotBlocked`, state 90) does not run,
     and one under way stops when its gate shuts (a delivery's carrier keeps the body): its walk's state 90 has only restricted providers ([lift and delivery](game/ai-tasks.md#perma-jobs),
