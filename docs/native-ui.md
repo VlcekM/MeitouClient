@@ -124,7 +124,8 @@ rows above its tabs:
   displacement) without changing the preset; turning one on keeps it on at Low (`keepAtLow`), leaving Low gives them back (parallax and
   displacement, quality switches outside the look, as Low turned them off: `QualityTiers.ApplyLowOffOutsideLook`). The
   tier's name is saved (`graphicsPreset`); a saved name the settings do not sit at (one the launcher chose, or a tier whose
-  switches changed with the build) is applied at start. The menu, the launcher's preset row and the launcher benchmark apply the same tables,
+  switches changed with the build) is applied at start, and `High` is applied when neither a preset nor any graphics setting
+  is saved yet (a fresh or reset config, matching the launcher's default). The menu, the launcher's preset row and the launcher benchmark apply the same tables,
   so a tier is one set of values everywhere; the benchmark only adds its own controls (window, anti-aliasing, no ray queries below Ultra).
   What no tier sets is listed with why in `QualityTiers.OutsideTiers` (the anti-aliasing method and its options: DLSS preset, FSR version, SMAA quality, sharpness; the player's by hardware
   and taste; settings that follow the hardware; taste and content; the distances' Faithful / Meitou base; savings on at
