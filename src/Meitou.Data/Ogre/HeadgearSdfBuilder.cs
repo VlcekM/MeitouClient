@@ -385,6 +385,227 @@ public sealed class HeadSurface
 }
 
 /// <summary>
+/// Compact 4-bone normalized skinning influence (zero heap allocation) used to transfer headgear shell bone weights onto covered hair vertices.
+/// </summary>
+internal struct VertexSkin
+{
+    /// <summary>
+    /// Strongest bone handle.
+    /// </summary>
+    public ushort B0;
+
+    /// <summary>
+    /// Second strongest bone handle.
+    /// </summary>
+    public ushort B1;
+
+    /// <summary>
+    /// Third strongest bone handle.
+    /// </summary>
+    public ushort B2;
+
+    /// <summary>
+    /// Fourth strongest bone handle.
+    /// </summary>
+    public ushort B3;
+
+    /// <summary>
+    /// Normalized weight for <see cref="B0"/>.
+    /// </summary>
+    public float W0;
+
+    /// <summary>
+    /// Normalized weight for <see cref="B1"/>.
+    /// </summary>
+    public float W1;
+
+    /// <summary>
+    /// Normalized weight for <see cref="B2"/>.
+    /// </summary>
+    public float W2;
+
+    /// <summary>
+    /// Normalized weight for <see cref="B3"/>.
+    /// </summary>
+    public float W3;
+
+    /// <summary>
+    /// Whether this skinning entry carries no positive bone weights.
+    /// </summary>
+    public readonly bool IsEmpty => W0 <= 1e-6f;
+
+    /// <summary>
+    /// Creates a 100% single-bone influence on <paramref name="bone"/>.
+    /// </summary>
+    public static VertexSkin Single(ushort bone) => new() { B0 = bone, W0 = 1f };
+
+    /// <summary>
+    /// Whether this influence is effectively 100% on <paramref name="bone"/>.
+    /// </summary>
+    public readonly bool IsSingleBone(ushort bone) => W0 > 0.9999f && B0 == bone && W1 <= 1e-5f;
+
+    /// <summary>
+    /// Adds all non-zero bone weights of this influence scaled by <paramref name="scale"/> into <paramref name="acc"/>, merging matching bone
+    /// handles.
+    /// </summary>
+    public readonly void AddTo(Span<(ushort Bone, float Weight)> acc, ref int count, float scale)
+    {
+        if (scale <= 1e-6f) return;
+        if (W0 > 1e-6f) AddTerm(acc, ref count, B0, W0 * scale);
+        if (W1 > 1e-6f) AddTerm(acc, ref count, B1, W1 * scale);
+        if (W2 > 1e-6f) AddTerm(acc, ref count, B2, W2 * scale);
+        if (W3 > 1e-6f) AddTerm(acc, ref count, B3, W3 * scale);
+    }
+
+    /// <summary>
+    /// Appends one bone/weight term into <paramref name="acc"/>, merging into an existing entry when <paramref name="bone"/> is already present.
+    /// </summary>
+    public static void AddTerm(Span<(ushort Bone, float Weight)> acc, ref int count, ushort bone, float weight)
+    {
+        if (weight <= 1e-6f) return;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (acc[i].Bone != bone) continue;
+            acc[i] = (bone, acc[i].Weight + weight);
+            return;
+        }
+
+        if (count < acc.Length) acc[count++] = (bone, weight);
+    }
+
+    /// <summary>
+    /// Builds a normalized top-4 <see cref="VertexSkin"/> from accumulated (<c>Bone</c>, <c>Weight</c>) terms.
+    /// </summary>
+    public static VertexSkin FromAccumulated(ReadOnlySpan<(ushort Bone, float Weight)> acc, int count)
+    {
+        if (count <= 0) return default;
+
+        // Selection-sort the top 4 entries in descending weight order on a tiny stack copy.
+        Span<(ushort Bone, float Weight)> top = stackalloc (ushort, float)[4];
+        int filled = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            var term = acc[i];
+            if (term.Weight <= 1e-6f) continue;
+
+            int pos = filled;
+            while (pos > 0 && top[pos - 1].Weight < term.Weight)
+            {
+                if (pos < 4) top[pos] = top[pos - 1];
+                pos--;
+            }
+
+            if (pos < 4)
+            {
+                top[pos] = term;
+                if (filled < 4) filled++;
+            }
+        }
+
+        if (filled == 0) return default;
+
+        float sum = 0f;
+        for (int i = 0; i < filled; i++) sum += top[i].Weight;
+        if (sum <= 1e-6f) return default;
+
+        float inv = 1f / sum;
+        var res = new VertexSkin { B0 = top[0].Bone, W0 = top[0].Weight * inv };
+        if (filled > 1) (res.B1, res.W1) = (top[1].Bone, top[1].Weight * inv);
+        if (filled > 2) (res.B2, res.W2) = (top[2].Bone, top[2].Weight * inv);
+        if (filled > 3) (res.B3, res.W3) = (top[3].Bone, top[3].Weight * inv);
+        return res;
+    }
+
+    /// <summary>
+    /// Barycentrically interpolates three triangle-corner influences (<paramref name="a"/>, <paramref name="b"/>, <paramref name="c"/>) by
+    /// <paramref name="bary"/>.
+    /// </summary>
+    public static VertexSkin Interpolate(in VertexSkin a, in VertexSkin b, in VertexSkin c, Vector3 bary)
+    {
+        Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[12];
+        int count = 0;
+        a.AddTo(acc, ref count, bary.X);
+        b.AddTo(acc, ref count, bary.Y);
+        c.AddTo(acc, ref count, bary.Z);
+        return FromAccumulated(acc, count);
+    }
+
+    /// <summary>
+    /// Linearly blends <paramref name="orig"/> toward <paramref name="target"/> by <paramref name="alpha"/> in [0, 1], keeping the normalized
+    /// top 4 bones.
+    /// </summary>
+    public static VertexSkin Blend(in VertexSkin orig, in VertexSkin target, float alpha)
+    {
+        if (alpha <= 1e-5f) return orig;
+        if (alpha >= 1f - 1e-5f) return target;
+
+        Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[8];
+        int count = 0;
+        orig.AddTo(acc, ref count, 1f - alpha);
+        target.AddTo(acc, ref count, alpha);
+        return FromAccumulated(acc, count);
+    }
+
+    /// <summary>
+    /// Builds per-vertex normalized <see cref="VertexSkin"/> entries for <paramref name="vertexCount"/> vertices from <paramref name="assignments"/>.
+    /// </summary>
+    public static VertexSkin[] FromAssignments(int vertexCount, List<OgreBoneAssignment> assignments)
+    {
+        var result = new VertexSkin[vertexCount];
+        if (assignments.Count == 0 || vertexCount == 0) return result;
+
+        // Bucket assignment indices per vertex so every vertex keeps its exact top 4 bones regardless of assignment order.
+        var counts = new int[vertexCount];
+        for (int i = 0; i < assignments.Count; i++)
+        {
+            uint v = assignments[i].VertexIndex;
+            if (v < (uint)vertexCount && assignments[i].Weight > 1e-6f) counts[v]++;
+        }
+
+        var offsets = new int[vertexCount + 1];
+        for (int i = 0; i < vertexCount; i++) offsets[i + 1] = offsets[i] + counts[i];
+
+        int total = offsets[vertexCount];
+        if (total == 0) return result;
+
+        var cursor = (int[])offsets.Clone();
+        var packed = new (ushort Bone, float Weight)[total];
+        for (int i = 0; i < assignments.Count; i++)
+        {
+            var a = assignments[i];
+            if (a.VertexIndex >= (uint)vertexCount || a.Weight <= 1e-6f) continue;
+            packed[cursor[a.VertexIndex]++] = (a.BoneIndex, a.Weight);
+        }
+
+        Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[16];
+        for (int v = 0; v < vertexCount; v++)
+        {
+            int start = offsets[v], end = offsets[v + 1];
+            if (start == end) continue;
+
+            int count = 0;
+            for (int k = start; k < end; k++) AddTerm(acc, ref count, packed[k].Bone, packed[k].Weight);
+            result[v] = FromAccumulated(acc, count);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Appends this vertex's non-zero bone assignments for <paramref name="vertexIndex"/> into <paramref name="into"/>.
+    /// </summary>
+    public readonly void WriteAssignments(List<OgreBoneAssignment> into, uint vertexIndex)
+    {
+        if (W0 > 1e-5f) into.Add(new OgreBoneAssignment(vertexIndex, B0, W0));
+        if (W1 > 1e-5f) into.Add(new OgreBoneAssignment(vertexIndex, B1, W1));
+        if (W2 > 1e-5f) into.Add(new OgreBoneAssignment(vertexIndex, B2, W2));
+        if (W3 > 1e-5f) into.Add(new OgreBoneAssignment(vertexIndex, B3, W3));
+    }
+}
+
+/// <summary>
 /// Cached <see cref="Resolution"/>³ 3D signed distance field of a headgear mesh in <c>Head</c>-bone local space. Positive values denote safe
 /// unobstructed space (inside the cavity beneath the hat or in open air outside openings); negative values denote the headgear shell, its safety
 /// inset margin, and space poking out beyond the shell.
@@ -407,6 +628,17 @@ public sealed class HeadgearSdf
     /// Optional triangle acceleration grid of the headgear mesh in head-local space for exact shell-hit verification without voxel rim blur.
     /// </summary>
     readonly HeadgearSdfBuilder.TriangleGrid? _shell;
+
+    /// <summary>
+    /// Per-triangle-corner bone skinning weights parallel to <see cref="_shell"/> (3 entries per triangle); null when unskinned or when
+    /// <see cref="_singleShellBone"/> carries a single uniform bone.
+    /// </summary>
+    readonly VertexSkin[]? _shellSkin;
+
+    /// <summary>
+    /// Single uniform bone handle when every skinned headgear triangle corner is 100% weighted to one bone (e.g. rigid <c>Bip01 Head</c> helmets).
+    /// </summary>
+    readonly ushort? _singleShellBone;
 
     /// <summary>
     /// Heuristic category of the headgear mesh.
@@ -454,6 +686,16 @@ public sealed class HeadgearSdf
     internal bool HasShell => _shell is not null;
 
     /// <summary>
+    /// Whether this SDF retains headgear skinning weights for bone-weight conformity on covered hair vertices.
+    /// </summary>
+    internal bool HasShellSkin => _shell is not null && (_singleShellBone.HasValue || _shellSkin is not null);
+
+    /// <summary>
+    /// Uniform single bone handle of the headgear shell when all skinned vertices share one bone, else null.
+    /// </summary>
+    internal ushort? SingleShellBone => _singleShellBone;
+
+    /// <summary>
     /// Creates an enclosure-only entry with no voxel grid (hair is hidden as in vanilla).
     /// </summary>
     internal HeadgearSdf(HeadgearKind kind, Vector3 skullCenter)
@@ -464,10 +706,11 @@ public sealed class HeadgearSdf
     }
 
     /// <summary>
-    /// Creates a populated 3D SDF grid over [<paramref name="boundsMin"/>, <paramref name="boundsMax"/>] paired with <paramref name="shell"/>.
+    /// Creates a populated 3D SDF grid over [<paramref name="boundsMin"/>, <paramref name="boundsMax"/>] paired with <paramref name="shell"/> and
+    /// optional shell bone skinning (<paramref name="shellSkin"/> or <paramref name="singleShellBone"/>).
     /// </summary>
     internal HeadgearSdf(HeadgearKind kind, Vector3 boundsMin, Vector3 boundsMax, Vector3 skullCenter, float margin, float[] grid,
-        HeadgearSdfBuilder.TriangleGrid? shell = null)
+        HeadgearSdfBuilder.TriangleGrid? shell = null, VertexSkin[]? shellSkin = null, ushort? singleShellBone = null)
     {
         Kind = kind;
         BoundsMin = boundsMin;
@@ -479,6 +722,8 @@ public sealed class HeadgearSdf
         Margin = margin;
         _grid = grid;
         _shell = shell;
+        _shellSkin = shellSkin;
+        _singleShellBone = singleShellBone;
     }
 
     #endregion
@@ -573,6 +818,62 @@ public sealed class HeadgearSdf
         if (ProbeShell(p + t2, reach, stamps, ref stamp)) hits++;
         if (ProbeShell(p - t2, reach, stamps, ref stamp)) hits++;
         return hits >= 3;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/> lies beneath the headgear shell along the ray from <see cref="SkullCenter"/>: checks the farthest shell hit
+    /// so double-walled helmets with an inner liner inside the skull still count as covering the scalp while far-hanging tips in open air do not.
+    /// </summary>
+    internal bool IsCoveredByShell(Vector3 p, int[]? stamps, ref int stamp, float tolerance = 0.15f)
+    {
+        var fromSkull = p - SkullCenter;
+        float dist = fromSkull.Length();
+        if (_shell is null || stamps is null || dist < 1e-4f) return false;
+
+        var dir = fromSkull / dist;
+        float farthest = _shell.FarthestRayHit(SkullCenter, dir, HeadgearSdfBuilder.RayReach, stamps, ref stamp);
+        return farthest > 0f && farthest >= dist - tolerance;
+    }
+
+    /// <summary>
+    /// Samples the headgear shell's interpolated bone skinning at the triangle closest to <paramref name="p"/> within <paramref name="maxDist"/>,
+    /// returning false when no shell skinning exists or the closest triangle is farther than <paramref name="maxDist"/>.
+    /// </summary>
+    internal bool TrySampleClosestShellSkin(Vector3 p, float maxDist, int[]? stamps, ref int stamp, out float dist, out VertexSkin skin)
+    {
+        dist = float.MaxValue;
+        skin = default;
+        if (!HasShellSkin || _shell is null || stamps is null) return false;
+
+        if (maxDist < float.MaxValue)
+        {
+            float boxD2 = DistanceSquaredToBox(p, _shell.BoundsMin, _shell.BoundsMax);
+            if (boxD2 > maxDist * maxDist) return false;
+        }
+
+        int tri = _shell.ClosestPoint(p, stamps, ref stamp, out var closest, out var bary);
+        if (tri < 0) return false;
+
+        dist = Vector3.Distance(p, closest);
+        if (dist > maxDist) return false;
+
+        if (_singleShellBone is { } single)
+        {
+            skin = VertexSkin.Single(single);
+            return true;
+        }
+
+        skin = VertexSkin.Interpolate(_shellSkin![tri * 3], _shellSkin[tri * 3 + 1], _shellSkin[tri * 3 + 2], bary);
+        return !skin.IsEmpty;
+    }
+
+    /// <summary>
+    /// Squared Euclidean distance from <paramref name="p"/> to the axis-aligned box [<paramref name="min"/>, <paramref name="max"/>] (0 inside).
+    /// </summary>
+    static float DistanceSquaredToBox(Vector3 p, Vector3 min, Vector3 max)
+    {
+        var clamped = Vector3.Clamp(p, min, max);
+        return Vector3.DistanceSquared(p, clamped);
     }
 
     /// <summary>
@@ -681,7 +982,7 @@ public static class HeadgearSdfBuilder
     /// <summary>
     /// Maximum ray reach from the skull centre when classifying headgear coverage or checking shell occlusion, in model units.
     /// </summary>
-    const float RayReach = 4.2f;
+    internal const float RayReach = 4.2f;
 
     /// <summary>
     /// Half-extent cap around <see cref="HeadBounds.SkullCenter"/> for the SDF bounding box so wide outer hat brims do not dilute voxel precision
@@ -704,7 +1005,7 @@ public static class HeadgearSdfBuilder
     /// </summary>
     public static HeadgearSdf? Build(OgreMesh headgear, HeadBounds head, float? marginOverride = null)
     {
-        var tris = ReadHeadLocalTriangles(headgear, head.Origin, out var meshMin, out var meshMax);
+        var tris = ReadHeadLocalTriangles(headgear, head.Origin, out var meshMin, out var meshMax, out var shellSkin, out var singleBone);
         if (tris.Length < 3) return null;
 
         var accel = new TriangleGrid(tris, meshMin, meshMax);
@@ -726,7 +1027,7 @@ public static class HeadgearSdfBuilder
         }
 
         var grid = Voxelize(accel, gridMin, gridMax, head.SkullCenter, margin);
-        return new HeadgearSdf(kind, gridMin, gridMax, head.SkullCenter, margin, grid, accel);
+        return new HeadgearSdf(kind, gridMin, gridMax, head.SkullCenter, margin, grid, accel, shellSkin, singleBone);
     }
 
     #endregion
@@ -872,18 +1173,25 @@ public static class HeadgearSdfBuilder
     #region Geometry and acceleration
 
     /// <summary>
-    /// Flattens <paramref name="mesh"/>'s drawable triangles into <paramref name="headOrigin"/>-local space (3 vertices per triangle).
+    /// Flattens <paramref name="mesh"/>'s drawable triangles into <paramref name="headOrigin"/>-local space (3 vertices per triangle), extracting
+    /// optional per-corner bone skinning (<paramref name="shellSkin"/>, or <paramref name="singleBone"/> when every skinned vertex uses one bone).
     /// </summary>
-    static Vector3[] ReadHeadLocalTriangles(OgreMesh mesh, Vector3 headOrigin, out Vector3 min, out Vector3 max)
+    static Vector3[] ReadHeadLocalTriangles(OgreMesh mesh, Vector3 headOrigin, out Vector3 min, out Vector3 max, out VertexSkin[]? shellSkin,
+        out ushort? singleBone)
     {
         min = new Vector3(float.MaxValue);
         max = new Vector3(float.MinValue);
         var corners = new List<Vector3>();
+        var cornerSkins = new List<VertexSkin>();
+        bool anySkinned = false;
+        bool uniformSingle = true;
+        ushort firstBone = 0;
 
-        foreach (var (data, tris) in OgreMeshArmourFit.GeometryBlocks(mesh))
+        foreach (var (data, tris, assigns) in OgreMeshArmourFit.SkinnedGeometryBlocks(mesh))
         {
             if (data.ReadPositions() is not { } positions) continue;
 
+            var blockSkin = assigns.Count > 0 ? VertexSkin.FromAssignments(positions.Length, assigns) : null;
             for (int i = 0; i + 2 < tris.Length; i += 3)
             {
                 uint ia = tris[i], ib = tris[i + 1], ic = tris[i + 2];
@@ -897,10 +1205,55 @@ public static class HeadgearSdfBuilder
                 corners.Add(c);
                 min = Vector3.Min(min, Vector3.Min(a, Vector3.Min(b, c)));
                 max = Vector3.Max(max, Vector3.Max(a, Vector3.Max(b, c)));
+
+                var sa = blockSkin is not null ? blockSkin[ia] : default;
+                var sb = blockSkin is not null ? blockSkin[ib] : default;
+                var sc = blockSkin is not null ? blockSkin[ic] : default;
+                cornerSkins.Add(sa);
+                cornerSkins.Add(sb);
+                cornerSkins.Add(sc);
+
+                TrackSingleBone(sa, ref anySkinned, ref uniformSingle, ref firstBone);
+                TrackSingleBone(sb, ref anySkinned, ref uniformSingle, ref firstBone);
+                TrackSingleBone(sc, ref anySkinned, ref uniformSingle, ref firstBone);
             }
         }
 
+        if (!anySkinned)
+        {
+            shellSkin = null;
+            singleBone = null;
+        }
+        else if (uniformSingle)
+        {
+            shellSkin = null;
+            singleBone = firstBone;
+        }
+        else
+        {
+            shellSkin = [.. cornerSkins];
+            singleBone = null;
+        }
+
         return [.. corners];
+    }
+
+    /// <summary>
+    /// Updates single-bone tracking state across headgear triangle corners so rigid single-bone helmets avoid storing a per-corner skin array.
+    /// </summary>
+    static void TrackSingleBone(in VertexSkin skin, ref bool anySkinned, ref bool uniformSingle, ref ushort firstBone)
+    {
+        if (skin.IsEmpty) return;
+
+        if (!anySkinned)
+        {
+            anySkinned = true;
+            firstBone = skin.B0;
+            if (!skin.IsSingleBone(firstBone)) uniformSingle = false;
+            return;
+        }
+
+        if (uniformSingle && !skin.IsSingleBone(firstBone)) uniformSingle = false;
     }
 
     /// <summary>
@@ -952,6 +1305,16 @@ public static class HeadgearSdfBuilder
         /// Number of triangles in the mesh.
         /// </summary>
         public int TriangleCount => _tris.Length / 3;
+
+        /// <summary>
+        /// Minimum corner of the accelerated bounds.
+        /// </summary>
+        public Vector3 BoundsMin => _min;
+
+        /// <summary>
+        /// Maximum corner of the accelerated bounds.
+        /// </summary>
+        public Vector3 BoundsMax => _max;
 
         /// <summary>
         /// Indexes <paramref name="tris"/> across [<paramref name="min"/>, <paramref name="max"/>].
@@ -1120,12 +1483,26 @@ public static class HeadgearSdfBuilder
         /// Nearest positive hit distance along ray (<paramref name="origin"/>, unit <paramref name="dir"/>) up to <paramref name="maxDist"/> via
         /// exact 3D DDA traversal clipped to the grid AABB, or <paramref name="maxDist"/> when no triangle is hit.
         /// </summary>
-        public float NearestRayHit(Vector3 origin, Vector3 dir, float maxDist, int[] stamps, ref int stamp)
+        public float NearestRayHit(Vector3 origin, Vector3 dir, float maxDist, int[] stamps, ref int stamp) =>
+            TraceRay(origin, dir, maxDist, stamps, ref stamp, farthest: false);
+
+        /// <summary>
+        /// Farthest positive hit distance along ray (<paramref name="origin"/>, unit <paramref name="dir"/>) strictly below
+        /// <paramref name="maxDist"/> via exact 3D DDA traversal, or <c>-1</c> when no triangle is hit.
+        /// </summary>
+        public float FarthestRayHit(Vector3 origin, Vector3 dir, float maxDist, int[] stamps, ref int stamp) =>
+            TraceRay(origin, dir, maxDist, stamps, ref stamp, farthest: true);
+
+        /// <summary>
+        /// Exact 3D DDA ray traversal returning either the nearest hit (or <paramref name="maxDist"/> on miss) or the farthest hit below
+        /// <paramref name="maxDist"/> (or <c>-1</c> on miss).
+        /// </summary>
+        float TraceRay(Vector3 origin, Vector3 dir, float maxDist, int[] stamps, ref int stamp, bool farthest)
         {
-            if (!ClipRay(origin, dir, maxDist, out float tEnter, out float tExit)) return maxDist;
+            if (!ClipRay(origin, dir, maxDist, out float tEnter, out float tExit)) return farthest ? -1f : maxDist;
 
             float limit = MathF.Min(maxDist, tExit + 1e-4f);
-            float best = maxDist;
+            float best = farthest ? -1f : maxDist;
             int s = ++stamp;
             var start = origin + dir * tEnter;
             var (x, y, z) = CellOf(start);
@@ -1149,7 +1526,7 @@ public static class HeadgearSdfBuilder
                 : float.PositiveInfinity;
 
             float tCurrent = tEnter;
-            while (tCurrent <= MathF.Min(best, limit) && (uint)x < Cells && (uint)y < Cells && (uint)z < Cells)
+            while (tCurrent <= (farthest ? limit : MathF.Min(best, limit)) && (uint)x < Cells && (uint)y < Cells && (uint)z < Cells)
             {
                 if (_buckets[(z * Cells + y) * Cells + x] is { } list)
                 {
@@ -1159,7 +1536,8 @@ public static class HeadgearSdfBuilder
                         if (stamps[t] == s) continue;
                         stamps[t] = s;
                         float hit = RayTriangleHit(origin, dir, _tris[t * 3], _tris[t * 3 + 1], _tris[t * 3 + 2]);
-                        if (hit > 1e-4f && hit < best) best = hit;
+                        if (hit <= 1e-4f || hit >= maxDist) continue;
+                        if (farthest ? hit > best : hit < best) best = hit;
                     }
                 }
 

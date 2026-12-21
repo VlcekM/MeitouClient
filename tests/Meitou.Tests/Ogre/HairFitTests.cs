@@ -700,6 +700,161 @@ public class HairFitTests
         Assert.True(bangSpanMidDepth > 0f, $"bang span beneath visor bowed into forehead (bald patch): depth={bangSpanMidDepth}");
     }
 
+    [Fact]
+    public void HairDeformer_conforms_covered_and_rim_bone_weights_to_rigid_helmet_preserving_hanging_tips()
+    {
+        const ushort headBone = 21;
+        const ushort spineBone = 14;
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.90f, latSteps: 12, lonSteps: 20, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: headBone);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == headBone);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == headBone, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Rigid Head-only open-face helmet covering crown and back down to lat = -0.25 (rim around Y = -0.32 relative to skull centre).
+        var helmet = BuildZoneFilteredSphere(center, radius: 1.25f, latSteps: 14, lonSteps: 24,
+            keep: dir => dir.Y >= -0.25f && !(dir.Z >= 0.50f && dir.Y < 0.25f));
+        helmet.SubMeshes[0].BoneAssignments.Clear();
+        for (uint i = 0; i < helmet.SubMeshes[0].VertexData!.VertexCount; i++)
+            helmet.SubMeshes[0].BoneAssignments.Add(new OgreBoneAssignment(i, headBone, 1f));
+
+        var sdf = HeadgearSdfBuilder.Build(helmet, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        // Back hair ribbon: row 0 covered inside helmet, row 1 right at the lower rim (within 1.5 cm), row 2 mid-back transition, row 3 far
+        // hanging tip on the upper back. Originally all rows carry heavy Spine2 skinning (matching long hairstyles like arkhaircut03).
+        var coveredL = center + Vector3.Normalize(new Vector3(-0.15f, 0.30f, -0.94f)) * 1.18f;
+        var coveredR = center + Vector3.Normalize(new Vector3(0.15f, 0.30f, -0.94f)) * 1.18f;
+        var rimL = center + new Vector3(-0.15f, -0.38f, -1.16f);
+        var rimR = center + new Vector3(0.15f, -0.38f, -1.16f);
+        var midL = center + new Vector3(-0.15f, -1.20f, -1.28f);
+        var midR = center + new Vector3(0.15f, -1.20f, -1.28f);
+        var tipL = center + new Vector3(-0.15f, -2.10f, -1.35f);
+        var tipR = center + new Vector3(0.15f, -2.10f, -1.35f);
+
+        var hair = BuildSkinnedMesh([coveredL, coveredR, rimL, rimR, midL, midR, tipL, tipR],
+            [-Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ],
+            [Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.UnitX],
+            [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5, 5, 6, 7], boneIndex: null);
+
+        var assigns = hair.SubMeshes[0].BoneAssignments;
+        // Row 0: 70% Head, 30% Spine2; Row 1 (rim): 30% Head, 70% Spine2; Rows 2-3 (mid & tip): 100% Spine2.
+        assigns.AddRange([
+            new OgreBoneAssignment(0, headBone, 0.70f), new OgreBoneAssignment(0, spineBone, 0.30f),
+            new OgreBoneAssignment(1, headBone, 0.70f), new OgreBoneAssignment(1, spineBone, 0.30f),
+            new OgreBoneAssignment(2, headBone, 0.30f), new OgreBoneAssignment(2, spineBone, 0.70f),
+            new OgreBoneAssignment(3, headBone, 0.30f), new OgreBoneAssignment(3, spineBone, 0.70f),
+            new OgreBoneAssignment(4, spineBone, 1.00f),
+            new OgreBoneAssignment(5, spineBone, 1.00f),
+            new OgreBoneAssignment(6, spineBone, 1.00f),
+            new OgreBoneAssignment(7, spineBone, 1.00f),
+        ]);
+
+        _ = HairDeformer.Deform(hair, sdf, bounds, surface);
+
+        // Pose Head forward by +0.45 Z relative to Spine2 (standing idle / posture shift): covered & rim vertices must follow Head so they stay
+        // strictly inside the 1.25 helmet radius in posed head-local space, while distant hanging tips stay on Spine2.
+        var headShift = Matrix4x4.CreateTranslation(0f, 0f, 0.45f);
+        var spineMat = Matrix4x4.Identity;
+        var deformed = hair.SubMeshes[0].VertexData!.ReadPositions()!;
+        var posedCenter = Vector3.Transform(center, headShift);
+
+        var posedCovered = SkinVertex(deformed[0], 0, assigns, headBone, headShift, spineBone, spineMat);
+        var posedRim = SkinVertex(deformed[2], 2, assigns, headBone, headShift, spineBone, spineMat);
+        Assert.True(Vector3.Distance(posedCovered, posedCenter) < 1.23f,
+            $"posed covered back hair sheared out of rigid helmet: r={Vector3.Distance(posedCovered, posedCenter)}");
+        Assert.True(Vector3.Distance(posedRim, posedCenter) < 1.25f,
+            $"posed rim-adjacent hair sheared out of rigid helmet: r={Vector3.Distance(posedRim, posedCenter)}");
+
+        float midSpineWeight = WeightOf(assigns, 4, spineBone);
+        float tipSpineWeight = WeightOf(assigns, 6, spineBone);
+        Assert.True(midSpineWeight > 0.25f && midSpineWeight < 0.90f,
+            $"mid-back row should smoothly feather between Head and Spine2, got spine={midSpineWeight}");
+        Assert.True(tipSpineWeight > midSpineWeight && tipSpineWeight > 0.85f,
+            $"distant hanging hair tip should recover Spine2 skinning monotonically, got mid={midSpineWeight} tip={tipSpineWeight}");
+    }
+
+    [Fact]
+    public void HairDeformer_conforms_covered_hair_weights_to_multi_bone_hood_even_without_bind_pose_compression()
+    {
+        const ushort headBone = 21;
+        const ushort neckBone = 20;
+        const ushort spineBone = 14;
+        var center = HeadOrigin + StandardHead.SkullCenter;
+        var body = BuildSphereShell(center, radius: 0.88f, latSteps: 10, lonSteps: 16, minLat: -MathF.PI * 0.45f, maxLat: MathF.PI * 0.45f,
+            boneIndex: headBone);
+        var bounds = HeadBounds.FromBody(body, HeadOrigin, b => b == headBone);
+        var surface = HeadSurface.FromBody(body, HeadOrigin, b => b == headBone, skullCenterHint: bounds.SkullCenter);
+        Assert.NotNull(surface);
+
+        // Roomy multi-bone hood/coif (radius 1.45): upper crown is 100% Head, lower rear drape is 60% Neck + 40% Spine2.
+        var hood = BuildOpenFaceHood(center, radius: 1.45f, latSteps: 12, lonSteps: 24, openHalfAngle: 0.85f);
+        var hoodPts = hood.SubMeshes[0].VertexData!.ReadPositions()!;
+        var hoodAssigns = hood.SubMeshes[0].BoneAssignments;
+        hoodAssigns.Clear();
+        for (uint i = 0; i < hoodPts.Length; i++)
+        {
+            float relY = hoodPts[i].Y - center.Y;
+            if (relY >= 0.15f)
+            {
+                hoodAssigns.Add(new OgreBoneAssignment(i, headBone, 1f));
+            }
+            else
+            {
+                hoodAssigns.Add(new OgreBoneAssignment(i, neckBone, 0.60f));
+                hoodAssigns.Add(new OgreBoneAssignment(i, spineBone, 0.40f));
+            }
+        }
+
+        var sdf = HeadgearSdfBuilder.Build(hood, bounds)!;
+        Assert.Equal(HeadgearKind.CrownOrHood, sdf.Kind);
+
+        // Hair triangle sits cleanly inside the roomy 1.45 hood in bind pose (radius ~1.12, zero bind-pose positional compression) with mismatched
+        // 100% Spine2 weights on both upper-back and lower-nape vertices.
+        var upperBack = center + Vector3.Normalize(new Vector3(0f, 0.45f, -0.89f)) * 1.12f;
+        var lowerNapeL = center + Vector3.Normalize(new Vector3(-0.15f, -0.45f, -0.88f)) * 1.12f;
+        var lowerNapeR = center + Vector3.Normalize(new Vector3(0.15f, -0.45f, -0.88f)) * 1.12f;
+
+        var hair = BuildSkinnedMesh([upperBack, lowerNapeL, lowerNapeR],
+            [-Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitZ],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY], [0, 1, 2], boneIndex: spineBone);
+
+        var result = HairDeformer.Deform(hair, sdf, bounds, surface);
+        Assert.Equal(0, result.MovedVertices);
+
+        var assigns = hair.SubMeshes[0].BoneAssignments;
+        Assert.True(WeightOf(assigns, 0, headBone) > 0.90f,
+            $"upper-back hair inside multi-bone hood should inherit Head weight, got {WeightOf(assigns, 0, headBone)}");
+        Assert.True(WeightOf(assigns, 1, neckBone) > 0.45f && WeightOf(assigns, 1, spineBone) > 0.25f,
+            $"lower-nape hair inside multi-bone coif should inherit Neck/Spine2 blend, got neck={WeightOf(assigns, 1, neckBone)} spine={WeightOf(assigns, 1, spineBone)}");
+    }
+
+    static Vector3 SkinVertex(Vector3 bindPos, uint vertexIndex, List<OgreBoneAssignment> assigns, ushort boneA, Matrix4x4 matA, ushort boneB,
+        Matrix4x4 matB)
+    {
+        var acc = Vector3.Zero;
+        float wSum = 0f;
+        foreach (var a in assigns)
+        {
+            if (a.VertexIndex != vertexIndex) continue;
+            var mat = a.BoneIndex == boneA ? matA : a.BoneIndex == boneB ? matB : Matrix4x4.Identity;
+            acc += Vector3.Transform(bindPos, mat) * a.Weight;
+            wSum += a.Weight;
+        }
+
+        return wSum > 1e-5f ? acc / wSum : bindPos;
+    }
+
+    static float WeightOf(List<OgreBoneAssignment> assigns, uint vertexIndex, ushort bone)
+    {
+        float sum = 0f;
+        foreach (var a in assigns)
+            if (a.VertexIndex == vertexIndex && a.BoneIndex == bone) sum += a.Weight;
+
+        return sum;
+    }
+
     static GameDatabase BuildMinimalDatabase(bool hatHidesHair, out string characterId)
     {
         const uint newFlag = 0x10;

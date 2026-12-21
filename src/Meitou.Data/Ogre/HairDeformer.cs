@@ -14,8 +14,9 @@ public readonly record struct HairDeformResult(int MovedVertices, IReadOnlyDicti
 /// <summary>
 /// SIMD-accelerated <see cref="Vector3"/> procedural hair shrink-wrap deformer: projects intersecting hair vertices inside a cached
 /// <see cref="HeadgearSdf"/>, clamps against the wearer's morphed head skin (<see cref="HeadSurface"/>) or inner skull ellipsoid
-/// (<see cref="HeadBounds"/>), lifts hair-card triangles bowing across curved foreheads, smoothly blends compressed normals, and computes interior AO
-/// while leaving exterior hair (ponytails, braids, bangs) and all UVs/skin weights intact.
+/// (<see cref="HeadBounds"/>), lifts hair-card triangles bowing across curved foreheads, conforms skinning weights of covered and rim-adjacent hair
+/// to the covering headgear shell, smoothly blends compressed normals, and computes interior AO while leaving exterior hair (ponytails, braids,
+/// bangs) and all UVs intact.
 /// </summary>
 public static class HairDeformer
 {
@@ -112,7 +113,7 @@ public static class HairDeformer
     {
         if (!sdf.HasGrid) return new HairDeformResult(0, null);
 
-        var blocks = OgreMeshArmourFit.GeometryBlocks(hair);
+        var blocks = OgreMeshArmourFit.SkinnedGeometryBlocks(hair);
         if (blocks.Count == 0) return new HairDeformResult(0, null);
 
         float pushLimit = maxPush ?? (sdf.Kind == HeadgearKind.FaceAccessory ? AccessoryMaxPush : DefaultMaxPush);
@@ -121,8 +122,8 @@ public static class HairDeformer
 
         for (int b = 0; b < blocks.Count; b++)
         {
-            var (data, tris) = blocks[b];
-            totalMoved += DeformBlock(data, tris, sdf, head, headSurface, pushLimit, maxIterations, smoothRings, out var ao);
+            var (data, tris, boneAssignments) = blocks[b];
+            totalMoved += DeformBlock(data, tris, boneAssignments, sdf, head, headSurface, pushLimit, maxIterations, smoothRings, out var ao);
             aoByBlock[data] = ao;
         }
 
@@ -135,11 +136,11 @@ public static class HairDeformer
 
     /// <summary>
     /// Projects one geometry block's welded vertices inside <paramref name="sdf"/>, clamps them outside <paramref name="headSurface"/> (or
-    /// <paramref name="head"/>'s skull ellipsoid), lifts bowing triangles, blends normals of moved vertices, writes back into <paramref name="data"/>,
-    /// and fills <paramref name="vertexAo"/>.
+    /// <paramref name="head"/>'s skull ellipsoid), lifts bowing triangles, conforms skinning weights under <see cref="HeadgearKind.CrownOrHood"/>
+    /// shells, blends normals of moved vertices, writes back into <paramref name="data"/>, and fills <paramref name="vertexAo"/>.
     /// </summary>
-    static int DeformBlock(OgreVertexData data, uint[] tris, HeadgearSdf sdf, HeadBounds head, HeadSurface? headSurface, float maxPush,
-        int maxIterations, int smoothRings, out float[] vertexAo)
+    static int DeformBlock(OgreVertexData data, uint[] tris, List<OgreBoneAssignment> boneAssignments, HeadgearSdf sdf, HeadBounds head,
+        HeadSurface? headSurface, float maxPush, int maxIterations, int smoothRings, out float[] vertexAo)
     {
         int n = (int)data.VertexCount;
         vertexAo = new float[n];
@@ -169,7 +170,11 @@ public static class HairDeformer
             if (moved) anyHit = true;
         }
 
-        if (!anyHit) return 0;
+        if (!anyHit)
+        {
+            ConformBoneWeights(localOrig, hit, welded.Inverse, welded.Adjacency, boneAssignments, n, sdf, shellStamps, ref shellStamp);
+            return 0;
+        }
 
         var clampedLocal = new Vector3[nw];
         var headStamps = headSurface?.CreateScratch();
@@ -200,6 +205,8 @@ public static class HairDeformer
             TuckShellBridgingTriangles(localOrig, clampedLocal, hit, tris, welded.Inverse, head, headSurface, headStamps, ref headStamp, sdf,
                 shellStamps, ref shellStamp);
         }
+
+        ConformBoneWeights(clampedLocal, hit, welded.Inverse, welded.Adjacency, boneAssignments, n, sdf, shellStamps, ref shellStamp);
 
         var wOut = new Vector3[nw];
         var wAo = new float[nw];
@@ -717,6 +724,186 @@ public static class HairDeformer
 
             var unit = blended / MathF.Sqrt(lenSq);
             MemoryMarshal.Write(span, in unit);
+        }
+    }
+
+    #endregion
+
+    #region Bone-weight conformity
+
+    /// <summary>
+    /// Euclidean distance from a <see cref="HeadgearKind.CrownOrHood"/> shell within which hair vertices lock 100% to the nearby headgear's bone
+    /// weights (2.2 cm), preventing rim-adjacent strands from shearing through a helmet skirt during posture shifts or breathing.
+    /// </summary>
+    const float RimWeightLockDist = 0.22f;
+
+    /// <summary>
+    /// Outer Euclidean distance from a headgear shell at which proximity-based bone-weight conformity fades to zero (6.0 cm).
+    /// </summary>
+    const float RimWeightFadeDist = 0.60f;
+
+    /// <summary>
+    /// Edge-length exponential falloff for harmonic bone-weight feathering along hair strands exiting beneath a headgear rim (5.5 cm).
+    /// </summary>
+    const float WeightFeatherFalloff = 0.55f;
+
+    /// <summary>
+    /// Harmonic rest stiffness pulling feathered exterior hair vertices smoothly back toward their original skinning weights.
+    /// </summary>
+    const float WeightFeatherRest = 0.40f;
+
+    /// <summary>
+    /// Number of harmonic relaxation rings propagating headgear bone weights down connected strands past a rim.
+    /// </summary>
+    const int WeightFeatherRings = 4;
+
+    /// <summary>
+    /// Conforms <paramref name="boneAssignments"/> of hair vertices covered by or adjacent to a <see cref="HeadgearKind.CrownOrHood"/> shell to
+    /// match the headgear's interpolated bone weights, smoothly feathering back to original weights along free hanging strands so multi-bone hairs
+    /// deform in lockstep with helmets and draping coifs across animations and posture sliders.
+    /// </summary>
+    static void ConformBoneWeights(Vector3[] localPos, bool[] hit, int[] inv, int[][] adj, List<OgreBoneAssignment> boneAssignments,
+        int vertexCount, HeadgearSdf sdf, int[]? shellStamps, ref int shellStamp)
+    {
+        if (sdf.Kind != HeadgearKind.CrownOrHood || !sdf.HasShellSkin || boneAssignments.Count == 0) return;
+        if (sdf.SingleShellBone is { } hatBone && AllAssignmentsOnBone(boneAssignments, hatBone)) return;
+
+        int nw = localPos.Length;
+        var locked = new bool[nw];
+        var blend = new float[nw];
+        var hatSkin = new VertexSkin[nw];
+
+        if (!SeedShellWeights(localPos, hit, sdf, shellStamps, ref shellStamp, locked, blend, hatSkin)) return;
+
+        PropagateShellWeights(localPos, adj, locked, ref blend, ref hatSkin);
+        RewriteBoneAssignments(boneAssignments, vertexCount, inv, blend, hatSkin);
+    }
+
+    /// <summary>
+    /// Whether every positive weight in <paramref name="assignments"/> already belongs exclusively to <paramref name="bone"/>.
+    /// </summary>
+    static bool AllAssignmentsOnBone(List<OgreBoneAssignment> assignments, ushort bone)
+    {
+        for (int i = 0; i < assignments.Count; i++)
+            if (assignments[i].Weight > 1e-5f && assignments[i].BoneIndex != bone) return false;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Seeds per-welded-vertex headgear skinning weights and blend factors from radial shell coverage and Euclidean proximity to the shell.
+    /// </summary>
+    static bool SeedShellWeights(Vector3[] localPos, bool[] hit, HeadgearSdf sdf, int[]? shellStamps, ref int shellStamp, bool[] locked,
+        float[] blend, VertexSkin[] hatSkin)
+    {
+        bool any = false;
+        for (int i = 0; i < localPos.Length; i++)
+        {
+            var p = localPos[i];
+            bool covered = hit[i] || sdf.IsCoveredByShell(p, shellStamps, ref shellStamp);
+            float maxDist = covered ? float.MaxValue : RimWeightFadeDist;
+            if (!sdf.TrySampleClosestShellSkin(p, maxDist, shellStamps, ref shellStamp, out float dist, out var skin)) continue;
+
+            if (covered || dist <= RimWeightLockDist)
+            {
+                locked[i] = true;
+                blend[i] = 1f;
+                hatSkin[i] = skin;
+                any = true;
+            }
+            else if (dist < RimWeightFadeDist)
+            {
+                float t = 1f - (dist - RimWeightLockDist) / (RimWeightFadeDist - RimWeightLockDist);
+                blend[i] = t * t * (3f - 2f * t);
+                hatSkin[i] = skin;
+                any = true;
+            }
+        }
+
+        return any;
+    }
+
+    /// <summary>
+    /// Propagates headgear bone-weight blends along connected welded edges for <see cref="WeightFeatherRings"/> rings so strands exiting a rim
+    /// transition smoothly back to their natural spine/neck skinning.
+    /// </summary>
+    static void PropagateShellWeights(Vector3[] localPos, int[][] adj, bool[] locked, ref float[] blend, ref VertexSkin[] hatSkin)
+    {
+        int nw = localPos.Length;
+        Span<(ushort Bone, float Weight)> acc = stackalloc (ushort, float)[32];
+
+        for (int ring = 0; ring < WeightFeatherRings; ring++)
+        {
+            var nextBlend = (float[])blend.Clone();
+            var nextSkin = (VertexSkin[])hatSkin.Clone();
+            bool anyChange = false;
+
+            for (int i = 0; i < nw; i++)
+            {
+                if (locked[i]) continue;
+                var nb = adj[i];
+                if (nb.Length == 0) continue;
+
+                float wSum = 0f, bSum = 0f;
+                int accCount = 0;
+                for (int k = 0; k < nb.Length; k++)
+                {
+                    int j = nb[k];
+                    float edge = Vector3.Distance(localPos[i], localPos[j]);
+                    float w = MathF.Exp(-edge / WeightFeatherFalloff);
+                    wSum += w;
+
+                    if (blend[j] <= 1e-4f || hatSkin[j].IsEmpty) continue;
+                    bSum += blend[j] * w;
+                    hatSkin[j].AddTo(acc, ref accCount, blend[j] * w);
+                }
+
+                if (bSum <= 1e-5f) continue;
+
+                float prop = bSum / (wSum + WeightFeatherRest);
+                if (prop <= nextBlend[i] + 1e-4f) continue;
+
+                nextBlend[i] = prop;
+                if (nextSkin[i].IsEmpty && accCount > 0) nextSkin[i] = VertexSkin.FromAccumulated(acc, accCount);
+                anyChange = true;
+            }
+
+            blend = nextBlend;
+            hatSkin = nextSkin;
+            if (!anyChange) break;
+        }
+    }
+
+    /// <summary>
+    /// Rewrites <paramref name="boneAssignments"/> for vertices with positive conformity blend while copying untouched exterior vertices verbatim.
+    /// </summary>
+    static void RewriteBoneAssignments(List<OgreBoneAssignment> boneAssignments, int vertexCount, int[] inv, float[] blend, VertexSkin[] hatSkin)
+    {
+        var origSkins = VertexSkin.FromAssignments(vertexCount, boneAssignments);
+        var existing = boneAssignments.ToArray();
+        boneAssignments.Clear();
+
+        for (int i = 0; i < existing.Length; i++)
+        {
+            var a = existing[i];
+            if (a.VertexIndex >= (uint)vertexCount)
+            {
+                boneAssignments.Add(a);
+                continue;
+            }
+
+            int wi = inv[a.VertexIndex];
+            if (blend[wi] <= 1e-4f || hatSkin[wi].IsEmpty) boneAssignments.Add(a);
+        }
+
+        for (int v = 0; v < vertexCount; v++)
+        {
+            int wi = inv[v];
+            float alpha = blend[wi];
+            if (alpha <= 1e-4f || hatSkin[wi].IsEmpty || origSkins[v].IsEmpty) continue;
+
+            var blended = VertexSkin.Blend(origSkins[v], hatSkin[wi], alpha);
+            blended.WriteAssignments(boneAssignments, (uint)v);
         }
     }
 

@@ -743,7 +743,20 @@ public static class OgreMeshArmourFit
     /// </summary>
     internal static List<(OgreVertexData Data, uint[] Tris)> GeometryBlocks(OgreMesh mesh)
     {
-        var blocks = new List<(OgreVertexData, uint[])>();
+        var skinned = SkinnedGeometryBlocks(mesh);
+        var blocks = new List<(OgreVertexData, uint[])>(skinned.Count);
+        for (int i = 0; i < skinned.Count; i++) blocks.Add((skinned[i].Data, skinned[i].Tris));
+        return blocks;
+    }
+
+    /// <summary>
+    /// Yields each unique <see cref="OgreVertexData"/> block in <paramref name="mesh"/> paired with its triangulated indices and owning
+    /// <see cref="OgreBoneAssignment"/> list (<see cref="OgreMesh.BoneAssignments"/> for shared vertices, <see cref="OgreSubMesh.BoneAssignments"/>
+    /// otherwise).
+    /// </summary>
+    internal static List<(OgreVertexData Data, uint[] Tris, List<OgreBoneAssignment> BoneAssignments)> SkinnedGeometryBlocks(OgreMesh mesh)
+    {
+        var blocks = new List<(OgreVertexData, uint[], List<OgreBoneAssignment>)>();
         var sharedTris = new List<uint>();
 
         foreach (var sub in mesh.SubMeshes)
@@ -751,11 +764,11 @@ public static class OgreMeshArmourFit
             var tris = Triangulate(sub);
             if (tris.Length == 0) continue;
             if (sub.UseSharedVertices) sharedTris.AddRange(tris);
-            else if (sub.VertexData is { VertexCount: > 0 } vd) blocks.Add((vd, tris));
+            else if (sub.VertexData is { VertexCount: > 0 } vd) blocks.Add((vd, tris, sub.BoneAssignments));
         }
 
         if (mesh.SharedVertexData is { VertexCount: > 0 } shared && sharedTris.Count > 0)
-            blocks.Insert(0, (shared, sharedTris.ToArray()));
+            blocks.Insert(0, (shared, sharedTris.ToArray(), mesh.BoneAssignments));
 
         return blocks;
     }
