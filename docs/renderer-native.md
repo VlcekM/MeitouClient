@@ -134,7 +134,7 @@ has less than a whole stride left for the buffer's last vertex. Every buffer wit
 (`GpuAllocator.VertexTailBytes`, at least the largest stride, 64), so the last vertex has a whole stride in every binding.
 - **Verified** (Vulkan spec, "Shader Out-of-Bounds Memory Access"): with robust buffer access a vertex input read "may instead be bounds
   checked against a range rounded down to the nearest multiple of the stride of its binding", and one read outside lets the binding's others
-  behave as outside too. The device does not enable `robustBufferAccess`; what a driver does without it is its own.
+  behave as outside too. `VulkanDevice` enables `robustBufferAccess` and Vulkan 1.3's `robustImageAccess` where supported.
 - **Verified** (`--screenshot` of #661's save and camera, RTX 4070, a scratch build zeroing bytes 12-43 of each object mesh's last vertex):
   the picture has the report's dark, texture-smeared triangles in the same places (the half of each `carpet1.mesh` quad that uses its last
   vertex). With the tail and without the zeroing the picture is pixel-identical to the one before, and the
