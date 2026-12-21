@@ -3731,6 +3731,10 @@ a multi-clan server bars empty out permanently. Engine rules (`Population/BarRec
 - When a town has fewer living squads of a generic bar entry than `PopulationSystem.BarCount` rolled for it, `SitePools.BarRecruitsSince` starts
   (saved as `meitou bar recruits since`). Once `BarRecruitRespawnHours` game hours elapse, missing squads spawn at the town's guard nodes or centre
   (`PopulationSystem.SpawnBarSquad`) with fresh RNG keys and the clock clears.
+- A squad whose template picks its recruit from `choosefrom list` counts as short once no living member is of a record on that list, and gets a new
+  non-unique pick as its leader (`AddRecruit`). `Recruits list Empire` needs it: one recruit and 1 to 3 `UC Bar patron`, who stay
+  when the recruit is hired and open no hire dialogue (**Verified**: the templates in the base data; **Observed**: every Talk with a drifter in a
+  live server's dialogue log opened a hire dialogue or the surgeon's, none with a patron).
 
 ### No takeovers (Meitou only)
 
