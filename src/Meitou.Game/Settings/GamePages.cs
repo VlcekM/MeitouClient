@@ -19,6 +19,11 @@ sealed class GamePages(SettingsMenu menu)
     #region Fields
 
     /// <summary>
+    /// The ground repair setting as named in both the Fixes page and multiplayer join errors.
+    /// </summary>
+    internal const string GroundLabel = "Holes and needles in the ground";
+
+    /// <summary>
     /// OpenAL Soft's prefix on every output's name, left out of the Output device row.
     /// </summary>
     const string OpenAlDevicePrefix = "OpenAL Soft on ";
@@ -1298,7 +1303,7 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     SettingsMenu.Entry GroundRow()
     {
-        const string label = "Holes and needles in the ground";
+        const string label = GroundLabel;
         var toggle = new Toggle(label, () => menu.Config.FixGround, v => menu.Config.FixGround = v, Remaster: true, OnOff: true);
         if (HeightmapRepair.Replaced)
         {

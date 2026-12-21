@@ -63,7 +63,12 @@ static class ModParityPrompt
     static void Show(PlayerInterface player, ModParityRefusal refusal)
     {
         bool core = refusal.Differences.Any(d => d.IsCore);
-        string title = core ? Loc.Tr("Kenshi game files differ").ToUpperInvariant() : ModParityText.Title;
+        string title = ModParityText.Title;
+
+        if (core) title = Loc.Tr("Kenshi game files differ").ToUpperInvariant();
+        else if (refusal.Differences.All(d => d.Kind == ModDifferenceKind.Config))
+            title = Loc.Tr("Settings").ToUpperInvariant();
+
         string body = ModParityText.Body(refusal);
 
         bool fetches = refusal.Plan.Downloads.Count > 0;
