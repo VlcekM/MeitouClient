@@ -31,7 +31,7 @@ static class ServerConfigFile
     [
         ("--listen", true), ("--listen-bind", true), ("--transport", true), ("--player-mode", true), ("--max-players", true),
         ("--public", false), ("--server-name", true), ("--public-port", true),
-        ("--pause-when-empty", false),
+        ("--pause-when-empty", false), ("--admin-pause-key", true),
         ("--release-normal-speed", true), ("--slowshift", true),
         ("--send-rate", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--offline-cages-open", false),
         ("--force-camera-leash", false), ("--no-camera-leash", false), ("--free-building-moves", false),
@@ -185,7 +185,7 @@ static class ServerConfigFile
         var entry = Array.Find(Options, o => o.Option == option);
         if (entry.Option is null) throw new ArgumentException($"{file}: unknown key {key}");
 
-        if (option == "--slowshift" && value is JsonValue shift && shift.TryGetValue(out bool enabled))
+        if ((option is "--slowshift" or "--admin-pause-key") && value is JsonValue toggle && toggle.TryGetValue(out bool enabled))
             return [option, enabled ? "on" : "off"];
 
         if (entry.TakesValue) return [option, Text(file, key, value)];

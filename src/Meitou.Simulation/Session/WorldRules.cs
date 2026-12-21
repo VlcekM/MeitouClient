@@ -16,6 +16,11 @@ public sealed record WorldRules
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// Allow admins to use the pause shortcut (<see cref="ServerScaling.AdminPauseKey"/>).
+    /// </summary>
+    public bool AdminPauseKey { get; init; } = true;
+
+    /// <summary>
     /// The build gizmo moves a building at most half its size whatever the client's setting (<see cref="ServerScaling.LimitBuildingMoves"/>).
     /// </summary>
     public bool LimitBuildingMoves { get; init; }
@@ -298,6 +303,7 @@ public sealed record WorldRules
     {
         Seed = world.Seed,
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
+        AdminPauseKey = world.Settings.Server?.AdminPauseKey != false,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
         LocalHiddenSlots = world.LocalHiddenSlots,
         PvpHiddenSlots = world.PvpHiddenSlots,

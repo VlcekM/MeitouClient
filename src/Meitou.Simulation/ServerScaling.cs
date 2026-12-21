@@ -31,6 +31,11 @@ public sealed record ServerScaling
     public bool ForceCameraLeash { get; init; }
 
     /// <summary>
+    /// Allow admins to toggle pause with the pause binding (<c>--admin-pause-key</c>).
+    /// </summary>
+    public bool AdminPauseKey { get; init; }
+
+    /// <summary>
     /// Every client's build gizmo moves a building at most half its size, whatever its own Limit building move distance setting says: on for a
     /// dedicated server unless <c>--free-building-moves</c>, off for one the Host game window started (docs/replication.md "Server rules").
     /// </summary>

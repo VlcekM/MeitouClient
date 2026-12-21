@@ -407,6 +407,12 @@ sealed class GameOptions
     /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
     /// </summary>
     public bool PauseWhenEmpty;
+
+    /// <summary>
+    /// Whether admins can toggle pause with the pause binding. Defaults off on dedicated servers and on for hosted games.
+    /// </summary>
+    public bool? AdminPauseKey;
+
     /// <summary>
     /// <c>--release-normal-speed</c>: with <c>--listen</c>, withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds out of combat;
     /// null: the default (off).
@@ -795,6 +801,7 @@ sealed class GameOptions
           --server-name <text>       with --listen: the server's name in the server browser, up to 48 characters (default "Meitou server")
           --public-port <port>       with --public: the UDP port players reach the server on, when it is not the --listen one
           --pause-when-empty         with --listen: stop the clock while no player is connected
+          --admin-pause-key <on|off> with --listen: allow admins to toggle pause by keyboard (default off on dedicated servers)
           --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default off)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
@@ -983,6 +990,7 @@ sealed class GameOptions
 
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
+        if (g.AdminPauseKey is not null && g.Listen is null) throw new ArgumentException("--admin-pause-key needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
             throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
@@ -1289,6 +1297,9 @@ sealed class GameOptions
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
                 break;
+            case "--admin-pause-key":
+                g.AdminPauseKey = ParseOnOff(Next(), "--admin-pause-key");
+                break;
             case "--slowshift":
                 g.Slowshift = ParseOnOff(Next(), "--slowshift");
                 break;
@@ -1496,6 +1507,7 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
+            AdminPauseKey = AdminPauseKey ?? StopWithHost,
             LimitBuildingMoves = !FreeBuildingMoves && !StopWithHost,
             LocalHiddenSlots = LocalHiddenSlots,
             SharedHiddenSlots = SharedHiddenSlots,

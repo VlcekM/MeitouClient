@@ -962,7 +962,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     protected override void TakeClockActions(ActionState actions)
     {
-        if (actions.Pressed(InputAction.Pause)) RequestTogglePause();
+        if (actions.Pressed(InputAction.Pause) && (!MayCheat || CurrentSnapshot.Rules.AdminPauseKey)) RequestTogglePause();
         if (actions.Pressed(InputAction.Speed1)) RequestSpeed(1);
         if (actions.Pressed(InputAction.Speed2)) RequestSpeed(Simulation.Speeds[1]);
         if (actions.Pressed(InputAction.Speed3)) RequestSpeed(Simulation.Speeds[2]);

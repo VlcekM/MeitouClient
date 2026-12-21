@@ -657,8 +657,9 @@ public static class HubProtocol
     /// Version 84 adds the admin weather override (<see cref="DebugSetWeather"/>, <see cref="WorldSnapshot.ForcedWeatherId"/>,
     /// <see cref="WorldSnapshot.ForcedWeatherRevision"/>).
     /// Version 85 uses version 4 replication frames with Zstandard compression.
+    /// Version 86 adds the admin pause shortcut setting (<see cref="Meitou.Simulation.Session.WorldRules.AdminPauseKey"/>).
     /// </summary>
-    public const int Version = 85;
+    public const int Version = 86;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
