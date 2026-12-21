@@ -48,18 +48,34 @@ public sealed partial class World
     readonly TutorialScratch _tutorialScratch = new();
 
     /// <summary>
+    /// How often (in game ticks) dedicated servers rescan all player bags for tutorial trigger hints.
+    /// </summary>
+    const int ServerTutorialIntervalTicks = 30;
+
+    /// <summary>
     /// What the tutorial triggers of <paramref name="faction"/>'s players read this tick (<see cref="TutorialFacts"/>): its own characters only
     /// (<see cref="PlayerFaction.Includes"/>), so another human faction's never set them. A fact already found is not looked for again, and the walk
     /// ends once every one is found. Fills <paramref name="scratch"/> and writes nothing else: runs on a worker in a send's capture
-    /// (<see cref="ScanFaction"/>), with the methods below, so no cache, no mod and no <see cref="ParallelFor(int, Action{int})"/> here.
+    /// (<see cref="ScanFaction"/>), with the methods below, so no shared cache, no mod and no <see cref="ParallelFor(int, Action{int})"/> here.
     /// </summary>
     TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population, TutorialScratch scratch,
         IReadOnlyList<int>? factionSlots = null)
     {
+        if (Settings.Server is not null && Tick > faction.TutorialFactsTick
+            && Tick - faction.TutorialFactsTick < Every(ServerTutorialIntervalTicks))
+        {
+            return faction.CachedTutorialFacts;
+        }
+
         var facts = new TutorialFacts();
         var table = Characters;
         GatherTutorialCharacters(faction, population, scratch, factionSlots);
-        if (scratch.Slots.Count == 0) return facts;
+        if (scratch.Slots.Count == 0)
+        {
+            faction.CachedTutorialFacts = facts;
+            faction.TutorialFactsTick = Tick;
+            return facts;
+        }
 
         for (int k = 0; k < scratch.Slots.Count && !AllFound(facts); k++)
         {
@@ -73,6 +89,8 @@ public sealed partial class World
                 facts = PrisonFacts(facts, held, population);
         }
 
+        faction.CachedTutorialFacts = facts;
+        faction.TutorialFactsTick = Tick;
         return facts;
     }
 

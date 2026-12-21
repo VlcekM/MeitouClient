@@ -1285,7 +1285,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             if (site.Parent is { } parent && KeepParentTown(world, site, parent)) continue;
 
-            int town = ProposedTownHolds(world, site, faction) ? site.Town : ClosestContainingTown(world, site.Position);
+            int town = ProposedTownHolds(world, site, faction) ? site.Town : ClosestContainingTown(world, site.Position, faction);
             if (town != 0) JoinTown(site, Math.Max(0, town));
             else LeaveForNoTown(site);
         }
@@ -1342,31 +1342,27 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
     /// <summary>
     /// The closest non-nest town whose actual radius contains <paramref name="at"/> (horizontal distance), using <see cref="TownLookup.NearestKey"/>
-    /// keys; 0 when none contains it. A level town keeps the existing unresolved-handle representation and nearest-town power fallback.
+    /// keys; 0 when none contains it. Another human faction's outpost is skipped so an outdoor placement never joins a foreign clan's outpost. A level
+    /// town keeps the existing unresolved-handle representation and nearest-town power fallback.
     /// </summary>
-    static int ClosestContainingTown(World world, Vector3 at)
+    static int ClosestContainingTown(World world, Vector3 at, int faction)
     {
         int closest = 0;
         float best = float.MaxValue;
         foreach (var town in world.Buildings.Towns)
         {
+            if (town.Owner != faction) continue;
+
             float distance = DistanceXz(town.Position, at);
             if (distance > town.Radius || distance >= best) continue;
 
             (closest, best) = (town.Number, distance);
         }
 
-        if (world.SystemOf<PopulationSystem>()?.Data.Sites is not { } sites) return closest;
+        if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return closest;
 
-        foreach (var town in sites)
-        {
-            if (town.Town.Type is TownType.Nest or TownType.NestMarker) continue;
-
-            float distance = DistanceXz(town.Position, at);
-            if (distance > town.Town.Radius || distance >= best) continue;
-
-            (closest, best) = (-(town.Index + 1), distance);
-        }
+        int level = TownLookup.ClosestContainingLevelSite(data, at, out float levelDistance);
+        if (level >= 0 && levelDistance < best) return -(level + 1);
 
         return closest;
     }

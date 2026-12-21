@@ -253,6 +253,22 @@ public sealed class ReplicationParts
     Data.Gameplay.AccessTier[] _machineUseAccess = [];
 
     /// <summary>
+    /// Indices into <see cref="PublicMachines"/> grouped by owner faction, built once in <see cref="FindMachineOwners"/>.
+    /// </summary>
+    Dictionary<int, List<int>>? _machinesByOwner;
+
+    /// <summary>
+    /// Indices into <see cref="PublicMachines"/> whose <see cref="Construction.BuildSite.UseAccess"/> is not <see cref="Data.Gameplay.AccessTier.Private"/>.
+    /// </summary>
+    List<int>? _nonPrivateMachines;
+
+    /// <summary>
+    /// Per-thread scratch list of machine indices sorted before materializing <see cref="FriendlyMachines"/>.
+    /// </summary>
+    [ThreadStatic]
+    static List<int>? s_friendlyIndices;
+
+    /// <summary>
     /// The part of <paramref name="faction"/>: made once for the publish, however many seats play it.
     /// </summary>
     public FactionPart FactionOf(PlayerFaction faction)
@@ -579,34 +595,69 @@ public sealed class ReplicationParts
     List<MachineSnapshot> FriendlyMachines(PlayerFaction faction, ProductionSystem? production)
     {
         var friendly = new List<MachineSnapshot>();
-        if (production is null || _machineOwners is not { } owners) return friendly;
+        if (production is null || _machineOwners is not { } owners || _machinesByOwner is not { } byOwner) return friendly;
 
         var machines = PublicMachines;
         var useAccess = _machineUseAccess;
         var relations = _world.Players.Relations;
         var known = s_friendlyOwners ??= [];
         known.Clear();
+        var indices = s_friendlyIndices ??= [];
+        indices.Clear();
 
-        for (int i = 0; i < owners.Length; i++)
+        foreach (var (owner, list) in byOwner)
         {
-            if (!known.TryGetValue(owners[i], out bool yes)) known[owners[i]] = yes = production.IsFriendlyOwner(_world, faction, owners[i]);
-            bool allowed = useAccess[i] != Data.Gameplay.AccessTier.Private
-                && (relations is not null ? relations.AllowsAccess(useAccess[i], faction.Index, owners[i]) : useAccess[i] == Data.Gameplay.AccessTier.Public);
-            if (yes || allowed) friendly.Add(machines[i]);
+            bool yes = production.IsFriendlyOwner(_world, faction, owner);
+            known[owner] = yes;
+            if (yes) indices.AddRange(list);
         }
 
+        if (_nonPrivateMachines is { Count: > 0 } nonPrivate)
+        {
+            for (int k = 0; k < nonPrivate.Count; k++)
+            {
+                int i = nonPrivate[k];
+                int owner = owners[i];
+                if (known.TryGetValue(owner, out bool already) && already) continue;
+
+                bool allowed = relations is not null
+                    ? relations.AllowsAccess(useAccess[i], faction.Index, owner)
+                    : useAccess[i] == Data.Gameplay.AccessTier.Public;
+                if (allowed) indices.Add(i);
+            }
+        }
+
+        if (indices.Count == 0) return friendly;
+
+        indices.Sort();
+        friendly.Capacity = indices.Count;
+        for (int k = 0; k < indices.Count; k++) friendly.Add(machines[indices[k]]);
         return friendly;
     }
 
     /// <summary>
     /// Finds the owner faction and usage access tier of each machine of <see cref="PublicMachines"/>, reused while machines and buildings have not
-    /// changed.
+    /// changed, and groups machine indices by owner and non-private access once per publish.
     /// </summary>
     void FindMachineOwners(ProductionSystem? production)
     {
         if (_machineOwners is not null) return;
 
         (_machineOwners, _machineUseAccess) = _world.FactionParts.MachineOwners(_world, PublicMachines, production);
+        var byOwner = new Dictionary<int, List<int>>();
+        List<int>? nonPrivate = null;
+        for (int i = 0; i < _machineOwners.Length; i++)
+        {
+            int owner = _machineOwners[i];
+            if (!byOwner.TryGetValue(owner, out var list)) byOwner[owner] = list = [];
+            list.Add(i);
+
+            if (_machineUseAccess[i] != Data.Gameplay.AccessTier.Private)
+                (nonPrivate ??= []).Add(i);
+        }
+
+        _machinesByOwner = byOwner;
+        _nonPrivateMachines = nonPrivate;
     }
 
     /// <summary>

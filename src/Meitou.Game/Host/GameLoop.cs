@@ -698,6 +698,15 @@ sealed class GameLoop(GameHost host)
     };
 
     /// <summary>
+    /// Whether the command line overrides <paramref name="label"/> for this run, so neither saved graphics values nor the saved quality preset
+    /// should move it.
+    /// </summary>
+    bool SliderOverridden(string label, string[] args) =>
+        _runOnly.Contains(label)
+        || (host.WorldOptions.Post.Upscale.Explicit && WorldFrame.UpscalerSliders.Contains(label))
+        || TextureQualityOverridden(label, args);
+
+    /// <summary>
     /// The saved sliders, the look the command line chose, then the saved switches and preset.
     /// </summary>
     void ApplySavedGraphics()
@@ -707,13 +716,11 @@ sealed class GameLoop(GameHost host)
             foreach (var slider in _panel.Sliders)
                 // the saved one was applied before the boot (Program); the technique choices set switches, so they come after the switches below,
                 // and not at all when the command line chose the look (a saved GTAO choice would turn --faithful's occlusion back on)
-                if (!_runOnly.Contains(slider.Label) && !WorldFrame.ChoiceSliders.Contains(slider.Label)
-                        && host.Config.Graphics.TryGetValue(slider.Label, out float v)
-                        && !(host.WorldOptions.Post.Upscale.Explicit && WorldFrame.UpscalerSliders.Contains(slider.Label))
-                        && !TextureQualityOverridden(slider.Label, args))
+                if (!WorldFrame.ChoiceSliders.Contains(slider.Label) && !SliderOverridden(slider.Label, args)
+                        && host.Config.Graphics.TryGetValue(slider.Label, out float v))
                     slider.Set(Math.Clamp(v, slider.Min, slider.Max));
         ApplyCommandLineLook();
-        if (_panel is not null && !_lowEnd) ApplySavedSwitches();
+        if (_panel is not null && !_lowEnd) ApplySavedSwitches(args);
         if (host.GameOptions.BenchmarkBaseline) _panel?.Tiers.ApplyBenchmarkBaseline();
         if (host.GameOptions.Benchmark is { } tier) ApplyBenchmarkTier(tier);
         if (_panel is not null) Console.WriteLine(_panel.Tiers.StartLine());
@@ -732,10 +739,10 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// The switches as saved but those the command line sets (<see cref="RunOnlySettings.Keys"/>), then the saved preset (one the launcher chose)
-    /// unless <c>--meitou</c> / <c>--faithful</c> chose switches: it would move them.
+    /// The switches as saved but those the command line sets (<see cref="RunOnlySettings.Keys"/>), then the saved preset (one the launcher chose,
+    /// or High on a fresh/reset config) unless <c>--meitou</c> / <c>--faithful</c> chose switches: it would move them.
     /// </summary>
-    void ApplySavedSwitches()
+    void ApplySavedSwitches(string[] args)
     {
         foreach (var toggle in _panel!.Toggles)
             if (!LookPresets.HiddenSwitch(toggle.Label) && !_runOnly.Contains(SwitchKey(toggle.Label))
@@ -750,7 +757,7 @@ sealed class GameLoop(GameHost host)
                 choice.Set(Math.Clamp(c, choice.Min, choice.Max));
         }
 
-        if (!RunOnlySettings.SwitchesOnCommandLine(Environment.GetCommandLineArgs())) _panel.Tiers.ApplySavedPreset();
+        if (!RunOnlySettings.SwitchesOnCommandLine(args)) _panel.Tiers.ApplySavedPreset(label => SliderOverridden(label, args));
     }
 
     /// <summary>

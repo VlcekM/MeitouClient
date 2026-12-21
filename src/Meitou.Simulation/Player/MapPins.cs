@@ -96,6 +96,16 @@ internal sealed class MapPinStore
     int _nextId = 1;
 
     /// <summary>
+    /// Incremented whenever any pin is added, restored, updated, or removed.
+    /// </summary>
+    long _version;
+
+    /// <summary>
+    /// Per-seat cached visible pin list keyed by seat id, reused while pins, relations, faction, and member key are unchanged.
+    /// </summary>
+    readonly Dictionary<int, (long Version, long RelationsChanges, int Faction, string Key, IReadOnlyList<MapPin> Pins)> _visibleCache = [];
+
+    /// <summary>
     /// Read-only view of all stored pins for saving.
     /// </summary>
     internal IReadOnlyList<MapPin> All => _pins;
@@ -133,6 +143,7 @@ internal sealed class MapPinStore
         string clean = CleanName(name);
         int colour = Math.Clamp(colourIndex, 0, ColourCount - 1);
         _pins.Add(new(_nextId++, clean, ClampCoord(x), ClampCoord(z), scope, faction, ownerKey, ownerName, colour));
+        _version++;
     }
 
     /// <summary>
@@ -142,16 +153,26 @@ internal sealed class MapPinStore
     {
         if (_pins.Count == 0 || !seat.Faction.Exists) return [];
 
-        var visible = new List<MapPin>();
         int faction = seat.Faction.Index;
         string key = seat.MemberKey;
+        long relChanges = relations?.Changes ?? -1;
+        if (_visibleCache.TryGetValue(seat.Id, out var cached)
+            && cached.Version == _version && cached.RelationsChanges == relChanges
+            && cached.Faction == faction && cached.Key == key)
+        {
+            return cached.Pins;
+        }
+
+        List<MapPin>? visible = null;
         for (int i = 0; i < _pins.Count; i++)
         {
             var pin = _pins[i];
-            if (CanSee(pin, faction, key, relations)) visible.Add(pin);
+            if (CanSee(pin, faction, key, relations)) (visible ??= []).Add(pin);
         }
 
-        return visible;
+        IReadOnlyList<MapPin> result = visible is null ? [] : visible;
+        _visibleCache[seat.Id] = (_version, relChanges, faction, key, result);
+        return result;
     }
 
     /// <summary>
@@ -198,6 +219,7 @@ internal sealed class MapPinStore
         var scope = Enum.IsDefined(cmd.Scope) ? cmd.Scope : MapPinScope.Private;
         int colour = Math.Clamp(cmd.ColourIndex, 0, ColourCount - 1);
         _pins.Add(new(_nextId++, name, ClampCoord(cmd.X), ClampCoord(cmd.Z), scope, seat.Faction.Index, seat.MemberKey, seat.Name, colour));
+        _version++;
     }
 
     /// <summary>
@@ -208,7 +230,12 @@ internal sealed class MapPinStore
         for (int i = 0; i < _pins.Count; i++)
         {
             if (_pins[i].Id != pinId) continue;
-            if (CanEdit(seat, _pins[i])) _pins.RemoveAt(i);
+            if (CanEdit(seat, _pins[i]))
+            {
+                _pins.RemoveAt(i);
+                _version++;
+            }
+
             return;
         }
     }
@@ -227,6 +254,7 @@ internal sealed class MapPinStore
             var scope = Enum.IsDefined(cmd.Scope) ? cmd.Scope : pin.Scope;
             int colour = Math.Clamp(cmd.ColourIndex, 0, ColourCount - 1);
             _pins[i] = pin with { Name = CleanName(cmd.Name), Scope = scope, ColourIndex = colour };
+            _version++;
             return;
         }
     }

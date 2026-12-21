@@ -1872,11 +1872,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// good; steering straight at the slot, one walked off the ramp's edge (<b>Observed</b>, #2051's save, the Ancient Lab's ramp). Outdoor slopes
     /// keep their slots: a terrain height difference is not another storey (#2125).
     /// </summary>
-    static bool OffLeadersFloor(IWalkability walk, Vector2 slot, Vector3 leader)
-    {
-        bool offFloor = MathF.Abs(walk.GroundHeight(slot.X, slot.Y, leader.Y) - leader.Y) > FloorSlack;
-        return offFloor && walk.InteriorNear(leader, FloorSlack) is not null;
-    }
+    static bool OffLeadersFloor(IWalkability walk, Vector2 slot, Vector3 leader) =>
+        walk.InteriorNear(leader, FloorSlack) is not null
+        && MathF.Abs(walk.GroundHeight(slot.X, slot.Y, leader.Y) - leader.Y) > FloorSlack;
 
     /// <summary>
     /// A plain follower keeps its drawn distance from the target, on its own side or behind the target when they coincide.
@@ -3192,7 +3190,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // Separation from the neighbours of the last tick, visited in the grid's fixed order.
         // Those within its radius + 40, as the original's avoidance list (FUN_14085a070): a smaller body finds a larger one round it and gives way.
         var push = new SeparationState { Table = world.Characters, Self = i, Own = Footprint(cold), Dt = dt };
-        if (!seated) world.Grid.Query(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
+        if (!seated) world.Grid.QueryWithin(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
 
         // One closing on its spot is not held off by the separation of a fighter.
         bool fights = s.Steering || cold.InCombat;
@@ -3334,16 +3332,25 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (other == s.Self) return;
 
         var all = s.Table.Previous;
-        var them = s.Table.Cold(other);
-        var d = new Vector2(all[s.Self].Position.X - all[other].Position.X, all[s.Self].Position.Z - all[other].Position.Z);
-        float len = d.Length(), reach = s.Own + Footprint(them);
-
-        // One stepping before this one is tested where its step puts it (SteppedAway).
-        var stepped = other > s.Self ? d - SteppedAway(all[other], them, d, reach, s) : d;
-        if (len >= reach && stepped.LengthSquared() >= reach * reach) return;
+        var selfPos = all[s.Self].Position;
+        var otherPos = all[other].Position;
 
         // One on another floor is out of the avoidance list, which holds only bodies within 20 in height (FUN_14085a070).
-        if (MathF.Abs(all[s.Self].Position.Y - all[other].Position.Y) >= CombatSteering.FlockHeight) return;
+        if (MathF.Abs(selfPos.Y - otherPos.Y) >= CombatSteering.FlockHeight) return;
+
+        var them = s.Table.Cold(other);
+        var d = new Vector2(selfPos.X - otherPos.X, selfPos.Z - otherPos.Z);
+        float len2 = d.LengthSquared();
+        float reach = s.Own + Footprint(them);
+        float reach2 = reach * reach;
+
+        if (other <= s.Self && len2 >= reach2) return;
+
+        float len = MathF.Sqrt(len2);
+
+        // One stepping before this one is tested where its step puts it (SteppedAway).
+        var stepped = other > s.Self ? d - SteppedAway(all[other], them, d, len, reach, s) : d;
+        if (len >= reach && stepped.LengthSquared() >= reach2) return;
 
         // A carried body is on its carrier's shoulder and a downed or dead one lies out of the flocking list: neither is in anyone's way
         // (docs/game/pathfinding.md "Bodies in the way").
@@ -3367,10 +3374,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// steps all at once from the last tick's state, so the order is the slots', the higher first (engine choice: the order the pair of #2115
     /// stepped in). Tested against the last tick alone both gave way: abreast both were turned off their lines and ended facing each other.
     /// </summary>
-    static Vector2 SteppedAway(in CharacterHot other, CharacterCold? them, Vector2 d, float reach, in SeparationState s)
+    static Vector2 SteppedAway(in CharacterHot other, CharacterCold? them, Vector2 d, float len, float reach, in SeparationState s)
     {
         var step = new Vector2(other.Velocity.X, other.Velocity.Z) * s.Dt;
-        float len = d.Length();
         if (len >= reach || len <= PushOutLeast || them is null || them.InCombat || Seated(other, them)) return step;
 
         float depth = PushDepth(reach - len, Footprint(them), s.Own, reach);

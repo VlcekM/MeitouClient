@@ -16,6 +16,38 @@ namespace Meitou.Simulation.Bodies;
 static class HudTips
 {
     /// <summary>
+    /// Cached weapon-model quality lookup tables per <see cref="Data.GameDatabase"/>, invalidated when <see cref="Data.GameDatabase.Version"/> changes.
+    /// </summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Data.GameDatabase, WeaponModelCache> WeaponModels = [];
+
+    /// <summary>
+    /// Ordered stat-breakdown penalty terms reused by <see cref="Breakdown"/> to avoid per-call array allocations.
+    /// </summary>
+    static readonly (StatUse Use, string Label)[] BreakdownCosts =
+    [
+        (StatUse.Limbs, "Injuries:"),
+        (StatUse.Hunger, "Hunger:"),
+        (StatUse.Stun, "Weather:"),
+        (StatUse.Light, "Working in darkness:"),
+    ];
+
+    /// <summary>
+    /// Immutable snapshot of sorted weapon models for <see cref="WeaponModel"/>, published atomically per <see cref="Data.GameDatabase"/> version.
+    /// </summary>
+    sealed record WeaponModelTable(long Version, (Data.GameRecord Record, int Level)[] Models, Data.GameRecord? Fallback);
+
+    /// <summary>
+    /// Holder for the latest published <see cref="WeaponModelTable"/> in <see cref="WeaponModels"/>.
+    /// </summary>
+    sealed class WeaponModelCache
+    {
+        /// <summary>
+        /// Published immutable table; read and written via <see cref="Volatile"/> for weak-memory-model safety.
+        /// </summary>
+        public WeaponModelTable? Table;
+    }
+
+    /// <summary>
     /// The exe's inline colour tags: Bad, Good, Main and the text default (Ink).
     /// </summary>
     const string Bad = "#59231a", Good = "#a8b774", Main = "#afa68b", Ink = "#140806";
@@ -661,11 +693,28 @@ static class HudTips
     /// </summary>
     static string? WeaponModel(Data.GameDatabase db, float level)
     {
-        var best = (db.Find(Data.Gameplay.Construction.CraftBench.PlayerWeapons)?.GetReferences("weapon models") ?? [])
-            .Select(r => (Record: db.Find(r.TargetStringId), Level: r.Values.Value0))
-            .Where(m => m.Record is not null && m.Level > 0 && m.Level <= level)
-            .OrderByDescending(m => m.Level).FirstOrDefault();
-        return (best.Record ?? db.Find("913-gamedata.base"))?.ShownName();
+        var cache = WeaponModels.GetOrCreateValue(db);
+        long version = db.Version;
+        var table = Volatile.Read(ref cache.Table);
+        if (table is null || table.Version != version)
+        {
+            var models = (db.Find(Data.Gameplay.Construction.CraftBench.PlayerWeapons)?.GetReferences("weapon models") ?? [])
+                .Select(r => (Record: db.Find(r.TargetStringId), Level: r.Values.Value0))
+                .Where(m => m.Record is not null && m.Level > 0)
+                .OrderByDescending(m => m.Level)
+                .Select(m => (m.Record!, m.Level))
+                .ToArray();
+            table = new WeaponModelTable(version, models, db.Find("913-gamedata.base"));
+            Volatile.Write(ref cache.Table, table);
+        }
+
+        var entries = table.Models;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            if (entries[i].Level <= level) return entries[i].Record.ShownName();
+        }
+
+        return table.Fallback?.ShownName();
     }
 
     /// <summary>
@@ -679,14 +728,7 @@ static class HudTips
         float stored = stats[stat] * stats.Scale;
         int Lost(StatUse use) => (int)((1 - med.StatMultiplier(stat, use, factors)) * 100);
         var rows = new List<(string, string)> { (Loc.Tr("{1} skill:", Loc.Tr(name)), Int(stored)) };
-        var costs = new[]
-        {
-            (StatUse.Limbs, "Injuries:"),
-            (StatUse.Hunger, "Hunger:"),
-            (StatUse.Stun, "Weather:"),
-            (StatUse.Light, "Working in darkness:"),
-        };
-        foreach (var (use, label) in costs)
+        foreach (var (use, label) in BreakdownCosts)
             if (Lost(use) is > 0 and var lost) rows.Add((Loc.Tr(label), Penalty(lost)));
         int limbs = Lost(StatUse.DamageState);
         if (limbs > 0) rows.Add((Loc.Tr("Robotics:"), Penalty(limbs)));

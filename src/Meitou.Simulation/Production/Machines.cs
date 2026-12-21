@@ -749,9 +749,24 @@ public sealed class MachineRegistry
     readonly List<Machine> _suppliers = [];
 
     /// <summary>
-    /// Research benches with storage, in registry order.
+    /// Research benches, in registry order.
     /// </summary>
     readonly List<Machine> _researchBenches = [];
+
+    /// <summary>
+    /// Machines that require per-tick stepping (farms, producers, furnaces), in registry order.
+    /// </summary>
+    readonly List<Machine> _steppable = [];
+
+    /// <summary>
+    /// Power generators, in registry order.
+    /// </summary>
+    readonly List<Machine> _generators = [];
+
+    /// <summary>
+    /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
+    /// </summary>
+    readonly List<Machine> _craftStations = [];
 
     /// <summary>
     /// The machines by site id.
@@ -788,9 +803,24 @@ public sealed class MachineRegistry
     internal IReadOnlyList<Machine> Suppliers => _suppliers;
 
     /// <summary>
-    /// Research benches with storage. Ownership and focus range are checked for each faction.
+    /// Research benches, in registry order. Callers reading storage must check <see cref="Machine.Storage"/>.
     /// </summary>
     internal IReadOnlyList<Machine> ResearchBenches => _researchBenches;
+
+    /// <summary>
+    /// Machines that require per-tick stepping (farms, producers, furnaces), in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> Steppable => _steppable;
+
+    /// <summary>
+    /// Power generators, in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> Generators => _generators;
+
+    /// <summary>
+    /// Crafting stations (<see cref="Machine.Craft"/> non-null), in registry order.
+    /// </summary>
+    internal IReadOnlyList<Machine> CraftStations => _craftStations;
 
     /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
@@ -953,6 +983,9 @@ public sealed class MachineRegistry
         _putTargets.Clear();
         _suppliers.Clear();
         _researchBenches.Clear();
+        _steppable.Clear();
+        _generators.Clear();
+        _craftStations.Clear();
     }
 
     /// <summary>
@@ -964,7 +997,10 @@ public sealed class MachineRegistry
         if (m.IsStore) _stores.Add(m);
         if (m.IsPutTarget) _putTargets.Add(m);
         if (m.IsSupplier) _suppliers.Add(m);
-        if (m.Data.IsResearch && m.Storage is not null) _researchBenches.Add(m);
+        if (m.Data.IsResearch) _researchBenches.Add(m);
+        if (m.Farm is not null || m.Data.IsProducer || (m.Data.IsFurnace && m.Storage is not null)) _steppable.Add(m);
+        if (m.Data.IsGenerator) _generators.Add(m);
+        if (m.Craft is not null) _craftStations.Add(m);
     }
 
     /// <summary>

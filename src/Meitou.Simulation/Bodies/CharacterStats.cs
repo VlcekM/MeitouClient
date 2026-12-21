@@ -249,6 +249,29 @@ public sealed class CharacterStats
     }
 
     /// <summary>
+    /// Whether <paramref name="cached"/> matches <see cref="ToArray"/> element-by-element without allocating.
+    /// </summary>
+    internal bool MatchesStored(float[] cached) => cached.AsSpan().SequenceEqual(_values);
+
+    /// <summary>
+    /// Whether <paramref name="cached"/> matches <see cref="ToEffectiveArray"/> element-by-element without allocating.
+    /// </summary>
+    internal bool MatchesEffective(float[] cached)
+    {
+        if (cached.Length != _values.Length) return false;
+        if (_modifiers is null && _terms is not { AnyStat: true }) return cached.AsSpan().SequenceEqual(_values);
+        if (cached[0] != _values[0]) return false;
+
+        for (int i = 1; i < _values.Length; i++)
+        {
+            float expected = StatsInfo.StorageOf((StatsEnumerated)i) == (StatsEnumerated)i ? Value((StatsEnumerated)i) : _values[i];
+            if (cached[i] != expected) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// A copy of the stored values by stat number (no modifiers).
     /// </summary>
     public float[] ToArray() => (float[])_values.Clone();

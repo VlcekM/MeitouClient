@@ -345,16 +345,11 @@ static class Program
     }
 
     /// <summary>
-    /// The saved quality preset index when <see cref="UserConfig.GraphicsPreset"/> names a tier (not Custom) and the command line does not override
-    /// the look; -1 otherwise. Matches <see cref="Settings.QualityTiers.ApplySavedPreset"/>.
+    /// The saved quality preset index (<see cref="QualityTiers.SavedPresetIndex"/>) unless the command line overrides the look; -1 otherwise.
+    /// Matches <see cref="QualityTiers.ApplySavedPreset"/>.
     /// </summary>
-    static int SavedQualityPreset(UserConfig config, string[] args)
-    {
-        if (RunOnlySettings.SwitchesOnCommandLine(args)) return -1;
-
-        int preset = Array.IndexOf(Settings.QualityTiers.PresetNames, config.GraphicsPreset);
-        return preset is >= 0 and < Settings.QualityTiers.CustomPreset ? preset : -1;
-    }
+    static int SavedQualityPreset(UserConfig config, string[] args) =>
+        RunOnlySettings.SwitchesOnCommandLine(args) ? -1 : QualityTiers.SavedPresetIndex(config);
 
     /// <summary>
     /// The texture quality for <paramref name="slider"/> from <paramref name="preset"/> (when non-negative and the tier sets it), else from

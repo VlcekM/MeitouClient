@@ -54,6 +54,18 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     internal static readonly TaskType[] Rows = [TaskType.GetUp, TaskType.Aoeu, TaskType.StumbleTaskForced, TaskType.GetOutOfBed];
 
     /// <summary>
+    /// Non-zero when at least one character had a pending <see cref="BodyEvents"/> flag set since the last <see cref="Pass"/> (starts set so a
+    /// freshly loaded world processes saved wake flags on its first tick).
+    /// </summary>
+    int _pendingEvents = 1;
+
+    /// <summary>
+    /// Signals that at least one character has pending <see cref="CharacterCold.BodyEvents"/> to process in the next <see cref="Pass"/>.
+    /// Thread-safe: called from parallel combat body steps.
+    /// </summary>
+    internal void NoteEvent() => Volatile.Write(ref _pendingEvents, 1);
+
+    /// <summary>
     /// The serial pass after the body step (<see cref="CombatSystem.SlowWorld"/>): each character's <see cref="CharacterCold.BodyEvents"/> of this
     /// tick are acted on and cleared. Down: the ragdoll setter's wipe (<see cref="PlayerOrders.Wipe"/>). Woken: the wake order, given with the clear
     /// flag; one carried keeps it owed until it is put down (no wake while carried), one in a bed or a cage gets none (the ragdoll request is
@@ -61,20 +73,35 @@ public sealed class BodyOrders : IOrderOwner, ITaskHandler
     /// </summary>
     internal void Pass(World world)
     {
+        if (Interlocked.Exchange(ref _pendingEvents, 0) == 0) return;
+
         var table = world.Characters;
+        bool anyOwed = false;
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { } cold || (cold.BodyEvents & ~BodyEvents.Lying) == 0) continue;
+            if (table.Cold(i) is not { } cold || (cold.BodyEvents & ~BodyEvents.Lying) == 0) continue;
+            if (!table.Next[i].Alive)
+            {
+                // Keep _pendingEvents armed while a suspended character carries an owed wake event.
+                if (table.IsKept(i)) anyOwed = true;
+                continue;
+            }
 
             var events = cold.BodyEvents;
             if ((events & BodyEvents.Downed) != 0) PlayerOrders.Wipe(cold);
             bool owed = (events & BodyEvents.Woke) != 0 && !cold.CarriedBy.IsNone && cold.Medical is { Incapacitated: false };
             cold.BodyEvents = owed ? events & (BodyEvents.Woke | BodyEvents.Lying) : events & BodyEvents.Lying;
-            if (owed) continue;
+            if (owed)
+            {
+                anyOwed = true;
+                continue;
+            }
 
             if ((events & BodyEvents.Woke) != 0) Wake(world, i, cold);
             else if ((events & BodyEvents.StoodUp) != 0) StandUp(world, i, cold);
         }
+
+        if (anyOwed) Volatile.Write(ref _pendingEvents, 1);
     }
 
     /// <summary>

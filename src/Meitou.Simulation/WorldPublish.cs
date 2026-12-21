@@ -728,7 +728,9 @@ public sealed partial class World
     {
         var viewer = vf.Viewer;
         var seat = viewer.Seat;
-        var beds = SystemOf<Locks.BedSystem>();
+        var population = SystemOf<PopulationSystem>()?.Data;
+        var inspected = viewer.InspectedBuilding;
+        bool hasInspected = inspected is not null;
 
         return new WorldSnapshot(Tick, [])
         {
@@ -745,34 +747,41 @@ public sealed partial class World
             Held = viewer.Held is { } held ? Items.HeldItemView.Of(held) : null,
             HeldSerial = viewer.HeldSerial,
             InventoriesClosed = viewer.InventoriesClosed,
-            InspectedBuilding = InspectedBuildingOf(beds, viewer, SystemOf<PopulationSystem>()?.Data),
-            InspectedRichness = _production?.RichnessOf(this, viewer.InspectedBuilding),
-            InspectedProperty = Construction.PropertyTransfers.ListingOf(this, viewer.InspectedBuilding, viewer.Faction),
-            ClaimableProperty = Construction.PropertyTransfers.ClaimListingOf(this, viewer.InspectedBuilding, viewer.Faction),
-            InspectedReclaim = Players.Reclaims.ViewOf(this, SystemOf<PopulationSystem>()?.Data, viewer.InspectedBuilding, viewer.Faction),
-            InspectedGateOpens = Construction.TownLookup.HeldGateTown(this, viewer.InspectedBuilding, viewer.Faction) is not null,
-            InspectedLease = Players.Leases.ViewOf(this, viewer.InspectedBuilding, viewer.Faction),
-            InspectedInnRental = Players.InnRentals.ViewOf(this, SystemOf<PopulationSystem>()?.Data, viewer.InspectedBuilding, viewer.Faction),
-            InspectedSale = Construction.PropertyTransfers.SaleListingOf(this, viewer.InspectedBuilding, viewer.Faction),
-            InspectedLevelPower = _production?.LevelPowerOf(this, viewer.InspectedBuilding),
-            InspectedTownMachine = _production?.TownMachineOf(this, viewer.InspectedBuilding),
-            InspectedOwnMachine = _production?.OwnTownMachineOf(this, viewer.InspectedBuilding, viewer.Faction),
-            InspectedTurret = combat?.TurretPanelOf(this, viewer.InspectedBuilding),
+            InspectedBuilding = hasInspected ? InspectedBuildingOf(SystemOf<Locks.BedSystem>(), viewer, population) : null,
+            InspectedRichness = hasInspected ? _production?.RichnessOf(this, inspected) : null,
+            InspectedProperty = hasInspected ? Construction.PropertyTransfers.ListingOf(this, inspected, viewer.Faction) : null,
+            ClaimableProperty = hasInspected ? Construction.PropertyTransfers.ClaimListingOf(this, inspected, viewer.Faction) : null,
+            InspectedReclaim = hasInspected ? Players.Reclaims.ViewOf(this, population, inspected, viewer.Faction) : null,
+            InspectedGateOpens = hasInspected && Construction.TownLookup.HeldGateTown(this, inspected, viewer.Faction) is not null,
+            InspectedLease = hasInspected ? Players.Leases.ViewOf(this, inspected, viewer.Faction) : null,
+            InspectedInnRental = hasInspected ? Players.InnRentals.ViewOf(this, population, inspected, viewer.Faction) : null,
+            InspectedSale = hasInspected ? Construction.PropertyTransfers.SaleListingOf(this, inspected, viewer.Faction) : null,
+            InspectedLevelPower = hasInspected ? _production?.LevelPowerOf(this, inspected) : null,
+            InspectedTownMachine = hasInspected ? _production?.TownMachineOf(this, inspected) : null,
+            InspectedOwnMachine = hasInspected ? _production?.OwnTownMachineOf(this, inspected, viewer.Faction) : null,
+            InspectedTurret = hasInspected ? combat?.TurretPanelOf(this, inspected) : null,
             Machines = OpenContainerView(viewer) is { } container ? Production.ShownMachineList.WithExtra(machines, container) : machines,
             ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
-            Viewer = SeatViews.Of(viewer, SystemOf<PopulationSystem>()?.Data),
+            Viewer = SeatViews.Of(viewer, population),
             Prospected = ProspectedOf(seat.Id),
             ArrivalResult = ArrivalResultOf(),
             PointedVerbs = vf.Talk.Verbs,
-            MapPins = Players.Pins.VisibleTo(seat, SystemOf<PopulationSystem>()?.Data.Relations),
+            MapPins = Players.Pins.VisibleTo(seat, population?.Relations),
         };
     }
 
     /// <summary>
-    /// The arrival banter's last result (null without a dialogue system).
+    /// The arrival banter's last result (null without a dialogue system), cached so seats and sends reuse the same reference while unchanged.
     /// </summary>
-    Dialogue.ArrivalResultView? ArrivalResultOf() =>
-        SystemOf<Dialogue.DialogueSystem>()?.ArrivalResult is var (serial, forget) ? new Dialogue.ArrivalResultView(serial, forget) : null;
+    Dialogue.ArrivalResultView? ArrivalResultOf()
+    {
+        if (SystemOf<Dialogue.DialogueSystem>() is not { } dialogues) return null;
+
+        var (serial, forget) = dialogues.ArrivalResult;
+        if (_lastArrivalResult is { } cached && cached.Serial == serial && cached.Forget == forget) return cached;
+
+        return _lastArrivalResult = new Dialogue.ArrivalResultView(serial, forget);
+    }
 
     /// <summary>
     /// The inspected building's detail (<see cref="WorldSnapshot.InspectedBuilding"/>), attaching <see cref="Locks.FixtureRegistry.SalePriceForSite"/>
@@ -1325,8 +1334,8 @@ public sealed partial class World
             ? new SkillSummary(sk[StatsEnumerated.MeleeAttack], sk[StatsEnumerated.MeleeDefence], sk[StatsEnumerated.Dodge], sk.Toughness,
                 sk.Strength, sk.Athletics)
             : null;
-        s.AllSkills = detailed && cold!.Stats is { } allStats ? Array.AsReadOnly(allStats.ToEffectiveArray()) : [];
-        s.StoredSkills = detailed && cold!.Stats is { } storedStats ? Array.AsReadOnly(storedStats.ToArray()) : [];
+        s.AllSkills = detailed && cold!.Stats is { } allStats ? AllSkillsOf(cold, allStats) : [];
+        s.StoredSkills = detailed && cold!.Stats is { } storedStats ? StoredSkillsOf(cold, storedStats) : [];
         s.SkillXpMultipliers = detailed && cold!.Race is { } skillRace ? skillRace.StatMultiplierList : [];
         s.Hud = detailed && cold!.Medical is { } hudMed && cold.Race is { } hudRace && cold.Stats is { } hudStats
             ? HudOf(id, cold, hudMed, hudRace, hudStats, state[i], combat, bodyConstants, !Sight.Outdoors(i), Sight.Inside(i), population?.Db)
@@ -1338,7 +1347,7 @@ public sealed partial class World
         s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats ? Bodies.StatusEffects.Shown(effectStats, TickSeconds) : [];
         var dismemberment = (SystemOf<BodySystem>()?.Options ?? BodyOptions.Default).Dismemberment;
         s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy
-            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
+            ? HealthPartsOf(cold, health, anatomy, dismemberment, cold.Stats is not null, cold.Fighter)
             : [];
         s.Bounties = detailed && cold!.Bounties is not null
             ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, Crime.CrimeSystem.LocalKey(this, i, state[i].Position))
@@ -1469,6 +1478,11 @@ public sealed partial class World
     #endregion
 
     #region Published members
+
+    /// <summary>
+    /// Last published <see cref="Dialogue.ArrivalResultView"/> reused across seats and sends while unchanged.
+    /// </summary>
+    Dialogue.ArrivalResultView? _lastArrivalResult;
 
     /// <summary>
     /// The clock and the rules as the publish shows them (<see cref="WorldSnapshot.Clock"/>, <see cref="WorldSnapshot.Rules"/>).
@@ -1820,15 +1834,79 @@ public sealed partial class World
             .. Items.InventoryCommands.MainClosed(cold) ? MainGrid : []];
 
     /// <summary>
+    /// Effective skills list (<see cref="CharacterSnapshot.AllSkills"/>), reusing the cached array while every value matches.
+    /// </summary>
+    static IReadOnlyList<float> AllSkillsOf(CharacterCold cold, CharacterStats stats)
+    {
+        if (cold.CachedAllSkills is { } cached && stats.MatchesEffective(cached)) return cold.CachedAllSkillsView!;
+
+        var fresh = stats.ToEffectiveArray();
+        cold.CachedAllSkills = fresh;
+        return cold.CachedAllSkillsView = Array.AsReadOnly(fresh);
+    }
+
+    /// <summary>
+    /// Stored skills list (<see cref="CharacterSnapshot.StoredSkills"/>), reusing the cached array while every value matches.
+    /// </summary>
+    static IReadOnlyList<float> StoredSkillsOf(CharacterCold cold, CharacterStats stats)
+    {
+        if (cold.CachedStoredSkills is { } cached && stats.MatchesStored(cached)) return cold.CachedStoredSkillsView!;
+
+        var fresh = stats.ToArray();
+        cold.CachedStoredSkills = fresh;
+        return cold.CachedStoredSkillsView = Array.AsReadOnly(fresh);
+    }
+
+    /// <summary>
     /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig. In the medical state's order, as
     /// the original's panel shows its part array (<see cref="BodyPartTemplate.PartOrder"/>: the chest above the stomach, docs/game/character-stats.md
-    /// "Part order"), so the rows read in the order bandaging treats them.
+    /// "Part order"), so the rows read in the order bandaging treats them. Reuses the cached list on <paramref name="cold"/> when every part and
+    /// armour input matches.
     /// </summary>
-    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats,
-        Combat.Fighter? fighter) =>
-        Array.AsReadOnly(health.Parts
-            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats, fighter))
-            .ToArray());
+    static IReadOnlyList<HealthPartView> HealthPartsOf(CharacterCold cold, MedicalState health, RaceData anatomy, Dismemberment dismemberment,
+        bool hasStats, Combat.Fighter? fighter)
+    {
+        long shownRevision = ShownText.Revision;
+        if (cold.CachedHealthParts is { } cached
+            && ReferenceEquals(cached.Anatomy, anatomy)
+            && cached.Dismemberment == dismemberment
+            && cached.HasStats == hasStats
+            && cached.HasStatsObject == health.HasStatsObject
+            && ReferenceEquals(cached.Armour, fighter)
+            && cached.ShownRevision == shownRevision
+            && HealthPartsMatch(cached.View, health.PartSpan))
+        {
+            return cached.View;
+        }
+
+        var parts = health.PartSpan;
+        var built = new HealthPartView[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+            built[i] = PartViewOf(health, parts[i], anatomy, dismemberment, hasStats, fighter);
+
+        var view = Array.AsReadOnly(built);
+        cold.CachedHealthParts = (view, anatomy, dismemberment, hasStats, health.HasStatsObject, fighter, shownRevision);
+        return view;
+    }
+
+    /// <summary>
+    /// Whether every part's displayed health fields in <paramref name="parts"/> match <paramref name="cached"/>.
+    /// </summary>
+    static bool HealthPartsMatch(IReadOnlyList<HealthPartView> cached, ReadOnlySpan<HealthPart> parts)
+    {
+        if (cached.Count != parts.Length) return false;
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var c = cached[i];
+            var p = parts[i];
+            if (c.Flesh != p.Flesh || c.Stun != p.Stun || c.Bandage != p.Bandage || c.Rig != p.Rig
+                || c.Wear != p.Wear || c.Maximum != p.MaxHp || c.Limb != p.Limb || c.Id != p.Template.StringId)
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>, and

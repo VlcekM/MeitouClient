@@ -1979,6 +1979,7 @@ public sealed partial class World : IDisposable
     {
         table.Phase = TablePhase.Parallel;
         ModFaults.Settle();   // a mod system that threw in Inputs or Schedule runs no parallel phase this tick
+        Players.StampActView();
 
         // The phases follow each other at once: the helpers stay ready between them.
         _pool.BeginBurst();
@@ -1989,6 +1990,7 @@ public sealed partial class World : IDisposable
         finally
         {
             _pool.EndBurst();
+            Players.ClearActView();
         }
     }
 

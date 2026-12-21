@@ -152,7 +152,7 @@ public sealed class ReplicationHub : IDisposable
     /// </summary>
     public void Dispose()
     {
-        _sender.Settle();
+        _sender.Dispose();
         _listener.Dispose();
         foreach (var client in _clients) client.Connection.Dispose();
 

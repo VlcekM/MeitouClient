@@ -158,23 +158,35 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// Suspends frozen, held and departed characters. Only the knockout clock runs offline. Creation holds stop it too.
+    /// Suspends frozen, held and departed characters. Only the knockout clock runs offline. Creation holds stop it too. Scans only player
+    /// characters, carried bodies, and explicitly held character ids rather than the whole character table.
     /// </summary>
     void Suspend(CharacterTable table, float seconds)
     {
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.Player)) TrySuspendSlot(table, i, seconds);
+        foreach (int i in table.Slots(ColdColumn.Carried)) TrySuspendSlot(table, i, seconds);
+        if (_heldCharacters.Count > 0)
         {
-            if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
-
-            bool held = _held.Contains(cold.Faction) || _heldCharacters.Contains(table.IdOf(i));
-            if (!held && !cold.Departed && !Frozen(cold.Faction) && !SuspendedCarrier(table, cold)) continue;
-
-            if (!held && cold.Medical is { Dead: false, KnockedOut: true, KoTimer: > 0 } medical)
-                medical.AdvanceKnockoutTimer(seconds);
-
-            _slots.Add(i);
-            table.Suspend(i);
+            foreach (var id in _heldCharacters)
+                if (table.TryResolveNext(id, out int i)) TrySuspendSlot(table, i, seconds);
         }
+    }
+
+    /// <summary>
+    /// Suspends slot <paramref name="i"/> when alive and matching an offline, held, departed, or carried-by-suspended rule.
+    /// </summary>
+    void TrySuspendSlot(CharacterTable table, int i, float seconds)
+    {
+        if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) return;
+
+        bool held = _held.Contains(cold.Faction) || _heldCharacters.Contains(table.IdOf(i));
+        if (!held && !cold.Departed && !Frozen(cold.Faction) && !SuspendedCarrier(table, cold)) return;
+
+        if (!held && cold.Medical is { Dead: false, KnockedOut: true, KoTimer: > 0 } medical)
+            medical.AdvanceKnockoutTimer(seconds);
+
+        _slots.Add(i);
+        table.Suspend(i);
     }
 
     /// <summary>

@@ -32,6 +32,7 @@ internal sealed class GateCodePass
         _flood = new GateCodeFlood(world, footprint, connections);
         First = new int[gates.Count];
         Second = new int[gates.Count];
+        Codes = new int[]?[world.ZoneCount];
     }
 
     /// <summary>
@@ -45,9 +46,9 @@ internal sealed class GateCodePass
     public int[] Second { get; }
 
     /// <summary>
-    /// The faces' codes by polygon key.
+    /// The faces' codes per loaded zone slot (null when a zone has no labelled faces; 0 for an unlabelled face).
     /// </summary>
-    public Dictionary<long, int> Codes { get; } = [];
+    public int[]?[] Codes { get; }
 
     /// <summary>
     /// The pass's log lines.

@@ -99,6 +99,85 @@ static class PlayerShops
     }
 
     /// <summary>
+    /// Single-pass index of complete standing shop-stock storages (<see cref="Machine.ShopStock"/>) grouped by owner, building, and outpost so
+    /// <see cref="MarketListings.All"/> does not scan every building in the world per shop counter.
+    /// </summary>
+    internal sealed class ShopStockIndex
+    {
+        /// <summary>
+        /// Shop-stock storages indexed by (owner, building key).
+        /// </summary>
+        readonly Dictionary<(int Owner, string Building), List<(BuildSite Site, Machine Machine)>> _byBuilding = [];
+
+        /// <summary>
+        /// Shop-stock storages indexed by (owner, outpost number).
+        /// </summary>
+        readonly Dictionary<(int Owner, int Town), List<(BuildSite Site, Machine Machine)>> _byTown = [];
+
+        /// <summary>
+        /// Indexes every standing shop-stock storage in <paramref name="world"/> in one pass.
+        /// </summary>
+        internal ShopStockIndex(World world)
+        {
+            foreach (var site in world.Buildings.All)
+            {
+                if (site.Owner < 0 || ShopStorageMachineOf(world, site, site.Owner) is not { } machine) continue;
+
+                if (site.Parent is not null)
+                {
+                    var key = (site.Owner, BuildingOf(world, site));
+                    if (!_byBuilding.TryGetValue(key, out var list)) _byBuilding[key] = list = [];
+                    list.Add((site, machine));
+                }
+
+                int town = TownLookup.MemberKey(world.Buildings, site);
+                if (town > 0)
+                {
+                    var key = (site.Owner, town);
+                    if (!_byTown.TryGetValue(key, out var list)) _byTown[key] = list = [];
+                    list.Add((site, machine));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Returns all inventories available to <paramref name="counter"/> using the prebuilt index.
+        /// </summary>
+        internal List<(Inventory Grid, Machine? Storage)> StockOf(World world, BuildSite counter, Inventory counterStock)
+        {
+            var list = new List<(Inventory, Machine?)> { (counterStock, null) };
+            string building = BuildingOf(world, counter);
+            int shopTown = TownLookup.MemberKey(world.Buildings, counter);
+
+            HashSet<BuildSite>? seen = null;
+            if (_byBuilding.TryGetValue((counter.Owner, building), out var inBuilding))
+            {
+                for (int i = 0; i < inBuilding.Count; i++)
+                {
+                    var (site, machine) = inBuilding[i];
+                    if (site == counter) continue;
+
+                    list.Add((machine.Storage!, machine));
+                    if (shopTown > 0) (seen ??= []).Add(site);
+                }
+            }
+
+            if (shopTown > 0 && _byTown.TryGetValue((counter.Owner, shopTown), out var inTown))
+            {
+                for (int i = 0; i < inTown.Count; i++)
+                {
+                    var (site, machine) = inTown[i];
+                    if (site == counter || (seen is not null && seen.Contains(site))) continue;
+
+                    list.Add((machine.Storage!, machine));
+                }
+            }
+
+            return list;
+        }
+    }
+
+    /// <summary>
     /// All inventories available to a player shop counter <paramref name="counter"/>: its own storage <paramref name="counterStock"/> first,
     /// followed by every complete, standing shop-stock storage (<see cref="Machine.ShopStock"/>) of the same owner in the same building or, for an
     /// outpost shop, in the same player outpost.

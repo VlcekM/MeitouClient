@@ -151,6 +151,11 @@ public sealed class Squad
     /// </summary>
     public bool SlaveCreated { get; set; }
     /// <summary>
+    /// Cached malnourished hunger floor computed once per squad (<see cref="Bodies.BodySystem.HungerFloor"/>); NaN until first computed.
+    /// </summary>
+    internal float MalnourishedFloor = float.NaN;
+
+    /// <summary>
     /// The members.
     /// </summary>
     public List<CharacterId> Members { get; } = [];
@@ -441,6 +446,12 @@ public sealed class SquadRegistry
     int _nextId;
 
     /// <summary>
+    /// Dense array snapshot of <see cref="_squads"/> in id order, rebuilt lazily after <see cref="Add"/> or <see cref="Remove"/> to avoid
+    /// red-black tree traversal on per-tick sweeps.
+    /// </summary>
+    Squad[]? _dense;
+
+    /// <summary>
     /// Whether any squad has had its own squad AI options this session (<see cref="Squad.OwnOptions"/>; set by <see cref="SquadManagement"/> and
     /// the save reader, never cleared): until then <see cref="AnyOwnOptions"/> answers without a pass. Derived, not saved or hashed.
     /// </summary>
@@ -452,14 +463,29 @@ public sealed class SquadRegistry
     public int Count => _squads.Count;
 
     /// <summary>
+    /// Dense array of all squads in id order, published with release semantics for safe parallel reads.
+    /// </summary>
+    Squad[] Dense()
+    {
+        if (Volatile.Read(ref _dense) is { } ready) return ready;
+
+        var built = new Squad[_squads.Count];
+        int i = 0;
+        foreach (var s in _squads.Values) built[i++] = s;
+        Volatile.Write(ref _dense, built);
+        return built;
+    }
+
+    /// <summary>
     /// Whether a squad's own squad AI options hold <paramref name="option"/>; a pass over the squads once any had their own.
     /// </summary>
     public bool AnyOwnOptions(Player.SquadAi option)
     {
         if (!OwnOptionsSeen) return false;
-        foreach (var squad in _squads.Values)
+        var all = Dense();
+        for (int i = 0; i < all.Length; i++)
         {
-            if (squad.OwnOptions is { } own && (own & option) != 0) return true;
+            if (all[i].OwnOptions is { } own && (own & option) != 0) return true;
         }
 
         return false;
@@ -467,12 +493,12 @@ public sealed class SquadRegistry
     /// <summary>
     /// The squads in id order.
     /// </summary>
-    public IEnumerable<Squad> All => _squads.Values;
+    public IEnumerable<Squad> All => Dense();
 
     /// <summary>
     /// The squads in id order without boxing the enumerator.
     /// </summary>
-    internal SortedDictionary<int, Squad>.ValueCollection Values => _squads.Values;
+    internal Squad[] Values => Dense();
     /// <summary>
     /// The squad with id <paramref name="id"/>; null when there is none.
     /// </summary>
@@ -496,12 +522,21 @@ public sealed class SquadRegistry
     /// <summary>
     /// Adds a squad, replacing one of the same id.
     /// </summary>
-    public void Add(Squad squad) => _squads[squad.Id] = _byId[squad.Id] = squad;
+    public void Add(Squad squad)
+    {
+        _squads[squad.Id] = _byId[squad.Id] = squad;
+        Volatile.Write(ref _dense, null);
+    }
 
     /// <summary>
     /// Removes a squad; false when it is not there.
     /// </summary>
-    public bool Remove(int id) => _byId.Remove(id) & _squads.Remove(id);
+    public bool Remove(int id)
+    {
+        bool removed = _byId.Remove(id) & _squads.Remove(id);
+        if (removed) Volatile.Write(ref _dense, null);
+        return removed;
+    }
 
     /// <summary>
     /// After deaths and removals: drops removed members, and picks a new leader (<see cref="Successor"/>) when the old one is gone, or, in a squad not
@@ -510,8 +545,10 @@ public sealed class SquadRegistry
     /// </summary>
     public void Refresh(CharacterTable table, int playerFaction)
     {
-        foreach (var squad in _squads.Values)
+        var all = Dense();
+        for (int i = 0; i < all.Length; i++)
         {
+            var squad = all[i];
             PruneRemoved(squad.Members, table);
             if (squad.Leader.IsNone || !table.TryResolveKept(squad.Leader, out int slot)
                 || squad.Faction != playerFaction && IsDead(table, slot) && HasLivingMember(squad.Members, table))

@@ -126,12 +126,14 @@ internal static class MarketListings
     internal static MarketOutpostListing[] All(World world, PopulationData data)
     {
         var groups = new Dictionary<(int Owner, int Number, string Name), GroupBuilder>();
+        PlayerShops.ShopStockIndex? stockIndex = null;
         foreach (var (site, counter) in world.Players.Exchange.Shops)
         {
             if (!counter.Enabled || site.Owner != counter.Owner.Index || !counter.Owner.Exists) continue;
             if (world.Buildings.Find(site.Id) != site) continue;
             if (PlayerShops.CounterOf(world, site, site.Owner) is not { } stock) continue;
 
+            stockIndex ??= new PlayerShops.ShopStockIndex(world);
             var place = ResolvePlace(world, data, site);
             var effectiveVis = CombineVisibility(place.Visibility, site.TradeAccess);
             var key = (counter.Owner.Index, place.Number, place.Name);
@@ -146,7 +148,7 @@ internal static class MarketListings
                 group.Visibility = effectiveVis;
             }
 
-            var orders = CollectOrders(data, counter, PlayerShops.StockOf(world, site, stock), group);
+            var orders = CollectOrders(data, counter, stockIndex.StockOf(world, site, stock), group);
             if (orders.Count == 0 && !group.HasOrders) groups.Remove(key);
             else group.AddRange(orders);
         }

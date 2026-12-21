@@ -48,6 +48,22 @@ public sealed class PlayerRoster
     readonly List<PlayerState> _views;
 
     /// <summary>
+    /// Non-null held items across seats stamped serially before <see cref="World"/>'s parallel phases so <see cref="WeightOf"/> avoids scanning
+    /// every seat for every stepped character.
+    /// </summary>
+    readonly List<HeldItem> _actHeld = [];
+
+    /// <summary>
+    /// Inspected character ids across seats stamped serially before <see cref="World"/>'s parallel phases so <see cref="Inspects"/> is O(1).
+    /// </summary>
+    readonly HashSet<CharacterId> _actInspected = [];
+
+    /// <summary>
+    /// True while <see cref="_actHeld"/> and <see cref="_actInspected"/> hold a live parallel-phase snapshot.
+    /// </summary>
+    bool _actViewActive;
+
+    /// <summary>
     /// The roster of <paramref name="first"/>'s seat and faction.
     /// </summary>
     internal PlayerRoster(PlayerState first)
@@ -524,15 +540,48 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Stamps active held items and inspected character ids across all seats once before parallel think/move/act phases.
+    /// </summary>
+    internal void StampActView()
+    {
+        _actHeld.Clear();
+        _actInspected.Clear();
+        for (int i = 0; i < _seats.Count; i++)
+        {
+            var seat = _seats[i];
+            if (seat.Held is { } held) _actHeld.Add(held);
+            if (!seat.Inspected.IsNone) _actInspected.Add(seat.Inspected);
+        }
+
+        _actViewActive = true;
+    }
+
+    /// <summary>
+    /// Releases the parallel-phase snapshot stamped by <see cref="StampActView"/>.
+    /// </summary>
+    internal void ClearActView()
+    {
+        _actViewActive = false;
+        _actHeld.Clear();
+        _actInspected.Clear();
+    }
+
+    /// <summary>
     /// The weight of <paramref name="inventory"/>'s content (<see cref="Inventory.ContentWeight(bool)"/>) with the item on any seat's mouse that was
     /// lifted from it (<see cref="Inventory.ContentWeight(HeldItem?, bool)"/>: the original keeps counting a held item in the section it came from).
     /// </summary>
     internal float WeightOf(Inventory inventory, bool skipDeath)
     {
         float weight = inventory.ContentWeight(skipDeath);
-        foreach (var seat in _seats)
+        if (_actViewActive)
         {
-            weight += inventory.HeldWeight(seat.Held, skipDeath);
+            for (int i = 0; i < _actHeld.Count; i++) weight += inventory.HeldWeight(_actHeld[i], skipDeath);
+            return weight;
+        }
+
+        for (int i = 0; i < _seats.Count; i++)
+        {
+            if (_seats[i].Held is { } held) weight += inventory.HeldWeight(held, skipDeath);
         }
         return weight;
     }
@@ -542,9 +591,11 @@ public sealed class PlayerRoster
     /// </summary>
     internal bool Inspects(CharacterId id)
     {
-        foreach (var seat in _seats)
+        if (_actViewActive) return _actInspected.Count > 0 && _actInspected.Contains(id);
+
+        for (int i = 0; i < _seats.Count; i++)
         {
-            if (seat.Inspected == id) return true;
+            if (_seats[i].Inspected == id) return true;
         }
         return false;
     }

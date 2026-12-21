@@ -91,6 +91,16 @@ public sealed partial class LockSystem
     long _buildingsRevision = -1;
 
     /// <summary>
+    /// Scratch list of candidate closed doors near walkers or characters, sorted by registration order before running exact grid scans.
+    /// </summary>
+    readonly List<(Fixture Door, int Order)> _doorCandidates = [];
+
+    /// <summary>
+    /// Monotonic stamp counter for deduplicating <see cref="_doorCandidates"/> without hash sets.
+    /// </summary>
+    long _doorScanStamp;
+
+    /// <summary>
     /// The door orders: toggling a building's doors, opening, closing, locking and unlocking one.
     /// </summary>
     void DoorInputs(World world, SimCommand command)
@@ -559,13 +569,46 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// Opens the closed, unlocked doors that walkers' paths run through; a walker at a locked one goes through it its own way or stops
-    /// (<see cref="AtLockedDoor"/>).
+    /// (<see cref="AtLockedDoor"/>). Uses <see cref="FixtureRegistry.DoorsByCell"/> to narrow candidates to doors near active walkers before running
+    /// the exact registration-ordered grid queries.
     /// </summary>
     void OpenForWalkers(World world)
     {
         var fixtures = world.Fixtures;
-        foreach (var f in fixtures.DoorFixtures)
+        var doorsByCell = fixtures.DoorsByCell(world.Grid.CellSize);
+        if (doorsByCell.Count == 0) return;
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        var next = table.Next;
+        long stamp = ++_doorScanStamp;
+        _doorCandidates.Clear();
+
+        for (int slot = 0; slot < table.HighWater; slot++)
         {
+            ref readonly var n = ref next[slot];
+            if (!n.Alive || ((MoveFlags)n.Flags & MoveFlags.HasPath) == 0) continue;
+            if (table.Cold(slot) is not { IsImprisoned: false } c || c.Medical is { Incapacitated: true }) continue;
+
+            var pos = (uint)slot < (uint)prev.Length ? prev[slot].Position : n.Position;
+            if (!doorsByCell.TryGetValue(FixtureRegistry.DoorCellKey(pos.X, pos.Z), out var nearby)) continue;
+
+            for (int k = 0; k < nearby.Count; k++)
+            {
+                var (door, order) = nearby[k];
+                if (door.OpenForEntry || door.WalkCandidateStamp == stamp) continue;
+
+                door.WalkCandidateStamp = stamp;
+                _doorCandidates.Add((door, order));
+            }
+        }
+
+        if (_doorCandidates.Count == 0) return;
+        if (_doorCandidates.Count > 1) _doorCandidates.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+
+        for (int i = 0; i < _doorCandidates.Count; i++)
+        {
+            var f = _doorCandidates[i].Door;
             if (f.OpenForEntry) continue;
             bool frozen = world.Offline.Frozen(f.Owner);
             if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || fixtures.DoorSpotOf(f) is not { } spot) continue;
@@ -759,11 +802,41 @@ public sealed partial class LockSystem
     /// seconds) instead of passing through the closed leaf. Engine stand-in for the original's door faces, which no path crosses before 0.6. Serial
     /// phases only.
     /// </summary>
-    static void HoldAtLeaves(World world)
+    void HoldAtLeaves(World world)
     {
         var fixtures = world.Fixtures;
-        foreach (var f in fixtures.DoorFixtures)
+        var doorsByCell = fixtures.DoorsByCell(world.Grid.CellSize);
+        if (doorsByCell.Count == 0) return;
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        var next = table.Next;
+        long stamp = ++_doorScanStamp;
+        _doorCandidates.Clear();
+
+        for (int slot = 0; slot < table.HighWater; slot++)
         {
+            if (!next[slot].Alive || table.Cold(slot) is not { CarriedBy.IsNone: true }) continue;
+
+            var pos = (uint)slot < (uint)prev.Length ? prev[slot].Position : next[slot].Position;
+            if (!doorsByCell.TryGetValue(FixtureRegistry.DoorCellKey(pos.X, pos.Z), out var nearby)) continue;
+
+            for (int k = 0; k < nearby.Count; k++)
+            {
+                var (door, order) = nearby[k];
+                if (door.DoorBroken || door.OpenAmount >= PassableOpen || door.LeafCandidateStamp == stamp) continue;
+
+                door.LeafCandidateStamp = stamp;
+                _doorCandidates.Add((door, order));
+            }
+        }
+
+        if (_doorCandidates.Count == 0) return;
+        if (_doorCandidates.Count > 1) _doorCandidates.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+
+        for (int i = 0; i < _doorCandidates.Count; i++)
+        {
+            var f = _doorCandidates[i].Door;
             if (f.DoorBroken || f.OpenAmount >= PassableOpen || fixtures.DoorSpotOf(f) is not { } spot)
                 continue;
 

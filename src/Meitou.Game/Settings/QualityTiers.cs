@@ -425,15 +425,29 @@ sealed class QualityTiers(SettingsMenu menu)
     }
 
     /// <summary>
-    /// At start, after the saved sliders and switches: applies the saved preset when the settings do not sit at it, so a preset the launcher chose
-    /// (docs/launcher.md "Graphics") takes effect; the launcher saves Custom once it changes a setting the preset sets.
+    /// The quality preset index to apply from <paramref name="config"/>: its saved <see cref="UserConfig.GraphicsPreset"/> when that names a tier
+    /// (not Custom), or <see cref="HighPreset"/> (<see cref="DefaultPreset"/>) when neither a preset nor any graphics setting is saved yet (a fresh
+    /// or reset config, matching the launcher's preset row); -1 otherwise.
     /// </summary>
-    internal void ApplySavedPreset()
+    internal static int SavedPresetIndex(UserConfig config)
     {
-        int preset = Array.IndexOf(PresetNames, menu.Config.GraphicsPreset);
-        if (preset is >= 0 and < CustomPreset && preset != CurrentPreset())
+        int preset = Array.IndexOf(PresetNames, config.GraphicsPreset);
+        if (preset is >= 0 and < CustomPreset) return preset;
+
+        return config.GraphicsPreset is null && config.Graphics.Count == 0 ? HighPreset : -1;
+    }
+
+    /// <summary>
+    /// At start, after the saved sliders and switches: applies the saved preset (or <see cref="HighPreset"/> on a fresh/reset config via
+    /// <see cref="SavedPresetIndex"/>) when the settings do not sit at it, so a preset the launcher chose (docs/launcher.md "Graphics") or the
+    /// default tier takes effect; sliders <paramref name="keepSlider"/> names (command-line overrides) are left untouched.
+    /// </summary>
+    internal void ApplySavedPreset(Func<string, bool>? keepSlider = null)
+    {
+        int preset = SavedPresetIndex(menu.Config);
+        if (preset >= 0 && preset != CurrentPreset())
         {
-            ApplyPreset(preset);
+            ApplyPreset(preset, keepSlider);
             menu.Notice = "";
         }
 
@@ -599,14 +613,19 @@ sealed class QualityTiers(SettingsMenu menu)
     /// <summary>
     /// Applies <paramref name="preset"/> (nothing for Custom) with the Low cut following it, and says so in the notice.
     /// </summary>
-    void ApplyPreset(int preset)
+    void ApplyPreset(int preset) => ApplyPreset(preset, null);
+
+    /// <summary>
+    /// Applies <paramref name="preset"/> (nothing for Custom) with the Low cut following it, skipping sliders <paramref name="keepSlider"/> names.
+    /// </summary>
+    void ApplyPreset(int preset, Func<string, bool>? keepSlider)
     {
         if (preset is < 0 or >= CustomPreset) return;
 
         TierOverride = preset;
         try
         {
-            ApplyTier(preset);
+            ApplyTier(preset, keepSlider);
         }
         finally
         {
@@ -620,11 +639,13 @@ sealed class QualityTiers(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Sets a tier's switches (Meitou look), Low's other cuts and render scale, High's render scale and the preset sliders.
+    /// Sets a tier's switches (Meitou look), Low's other cuts and render scale, High's render scale and the preset sliders, leaving sliders
+    /// <paramref name="keepSlider"/> names untouched.
     /// </summary>
-    void ApplyTier(int preset)
+    void ApplyTier(int preset, Func<string, bool>? keepSlider)
     {
-        if (preset == LowPreset && menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.ParticleSliders[0]) is { } particles)
+        if (preset == LowPreset && menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.ParticleSliders[0]) is { } particles
+            && keepSlider?.Invoke(particles.Label) != true)
         {
             particles.Set(1);   // a quarter of the render size
         }
@@ -651,14 +672,21 @@ sealed class QualityTiers(SettingsMenu menu)
         if (preset == LowPreset)
         {
             // No anti-aliasing at all (not even FXAA) at --low-end's render scale.
-            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]) is { } antiAliasing) antiAliasing.Set(0);
-            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is { } scale)
+            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]) is { } antiAliasing
+                && keepSlider?.Invoke(antiAliasing.Label) != true)
+                antiAliasing.Set(0);
+
+            if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is { } scale
+                && keepSlider?.Invoke(scale.Label) != true)
                 scale.Set(WorldOptions.LowEndRenderScale);
         }
 
-        if (preset == HighPreset) SetHighRenderScale();
+        if (preset == HighPreset) SetHighRenderScale(keepSlider);
         ApplyReflectionScale(preset);
-        foreach (var (p, slider) in PresetPairs()) slider.Set(PresetTarget(p, slider, preset));
+        foreach (var (p, slider) in PresetPairs())
+        {
+            if (keepSlider?.Invoke(slider.Label) != true) slider.Set(PresetTarget(p, slider, preset));
+        }
     }
 
     /// <summary>
@@ -712,12 +740,15 @@ sealed class QualityTiers(SettingsMenu menu)
         });
 
     /// <summary>
-    /// High's render scale: Quality with an upscaler (TAA, FSR, DLSS), native without one (no plain scaling).
+    /// High's render scale: Quality with an upscaler (TAA, FSR, DLSS), native without one (no plain scaling), unless
+    /// <paramref name="keepSlider"/> keeps it.
     /// </summary>
-    void SetHighRenderScale()
+    void SetHighRenderScale(Func<string, bool>? keepSlider)
     {
         var antiAliasing = menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[0]);
-        if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is not { } scale) return;
+        if (menu.Values.Sliders.FirstOrDefault(s => s.Label == WorldFrame.UpscalerSliders[1]) is not { } scale
+            || keepSlider?.Invoke(scale.Label) == true)
+            return;
 
         bool upscaler = antiAliasing is not null && antiAliasing.Get() >= 3;
         scale.Set(upscaler ? UpscaleOptions.DefaultScale : 1);

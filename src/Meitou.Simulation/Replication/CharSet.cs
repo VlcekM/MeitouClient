@@ -154,6 +154,11 @@ internal sealed class CharSet
 internal static class CharSetEncoder
 {
     /// <summary>
+    /// Framed bytes for an absent <see cref="CharacterUnit.Reference{T}"/> unit: varint length 1 followed by presence bit 0.
+    /// </summary>
+    static readonly byte[] NullReferenceUnit = [1, 0];
+
+    /// <summary>
     /// The blobs of the set being made.
     /// </summary>
     [ThreadStatic]
@@ -224,11 +229,19 @@ internal static class CharSetEncoder
     /// </summary>
     static void EncodeCharacter(UnitTable table, WireTables tables, CharacterSnapshot c, WireWriter data, WireWriter unit, byte[]?[]? shared, int index)
     {
-        for (int u = 0; u < table.Units.Length; u++)
+        var units = table.Units;
+        int sharedIndex = table.SharedIndex;
+        for (int u = 0; u < units.Length; u++)
         {
-            if (u == table.SharedIndex)
+            if (u == sharedIndex)
             {
-                shared![index] = table.Units[u].Shared!(c);
+                shared![index] = units[u].Shared!(c);
+                continue;
+            }
+
+            if (units[u].IsNullReference is { } isNull && isNull(c))
+            {
+                data.WriteBytes(NullReferenceUnit);
                 continue;
             }
 
