@@ -3497,6 +3497,8 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   false, never rejoins the shop squad (`Rejoins`). A living one still in the squad is split off as a captive is (`SplitOffMember`); one out of the
   world is marked where it is kept (a stored squad, a save's platoon as it left or its record). A shop squad the town's regeneration remakes retires
   the vendor its old shop waited for (`Remade`).
+- A replaced vendor that gets free (not held, carried, down, enslaved or fighting) leaves the world for good once no player sees it
+  (`PopulationSystem.RemoveReplaced`, each roam check on a server), as does a unique's replaced body: it has no squad to go back to.
 - A shop squad with nobody left alive while its shop waits is kept to be made afresh, as a `regenerates` one (`KeptWiped`), but stays out of the
   world until the day is up (`ShopVendorRespawn.Holds`); then its template remakes it, the vendor with it. Once its dead have left it too (their
   bodies gone) it goes on as a stand-in with its shop and home (`KeepsEmptied`), where an emptied platoon is otherwise dropped with its record.
