@@ -879,6 +879,11 @@ sealed class TradeWindows(PlayerInterface player)
     bool _lootLinked;
 
     /// <summary>
+    /// The selection is the squad mate already shown in the loot window, so the linked inventory waits for another selection.
+    /// </summary>
+    bool _inventoryYieldedToLoot;
+
+    /// <summary>
     /// The loot's bag window is wanted (OPEN BAG in the loot window toggles it).
     /// </summary>
     internal bool LootBagOpen = true;
@@ -947,7 +952,7 @@ sealed class TradeWindows(PlayerInterface player)
         if (_closedLoot != open) _closedLoot = CharacterId.None;
 
         // The looter's window closing closes the body's.
-        if (_lootLinked && player.FaithfulScreens.IsOpen("loot") && !player.FaithfulScreens.IsOpen("inventory"))
+        if (_lootLinked && !_inventoryYieldedToLoot && player.FaithfulScreens.IsOpen("loot") && !player.FaithfulScreens.IsOpen("inventory"))
             player.FaithfulScreens.Close("loot");
 
         if (!_shownLoot.IsNone && _shownLoot == open && !player.FaithfulScreens.IsOpen("loot"))
@@ -970,7 +975,34 @@ sealed class TradeWindows(PlayerInterface player)
             if (!open.IsNone) OpenLootWindows();
         }
 
+        SyncLootSelection();
         SyncLootBag();
+    }
+
+    /// <summary>
+    /// Keep a squad trade on one window per character, restoring the linked inventory when the player selects someone else.
+    /// </summary>
+    void SyncLootSelection()
+    {
+        if (_shownLoot.IsNone || !player.FaithfulScreens.IsOpen("loot")) return;
+
+        if (player.InventoryWindows.InventoryOwner() is not { } owner) return;
+
+        if (owner.Id == _shownLoot)
+        {
+            if (!player.FaithfulScreens.IsOpen("inventory")) return;
+
+            player.InventoryWindows.CloseCharacterWindow();
+            _inventoryYieldedToLoot = _lootLinked;
+            player.FaithfulScreens.Open("loot");
+            return;
+        }
+
+        if (!_inventoryYieldedToLoot) return;
+
+        _inventoryYieldedToLoot = false;
+        player.FaithfulScreens.Open("inventory");
+        player.InventoryLayout.PlaceWindowRow();
     }
 
     /// <summary>
@@ -981,6 +1013,7 @@ sealed class TradeWindows(PlayerInterface player)
         if (_lootLinked) player.InventoryWindows.CloseInventory();
 
         _lootLinked = false;
+        _inventoryYieldedToLoot = false;
     }
 
     /// <summary>
