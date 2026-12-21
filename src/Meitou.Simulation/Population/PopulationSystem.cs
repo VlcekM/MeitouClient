@@ -1118,7 +1118,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         foreach (int id in state.Squads)
         {
             if (world.Squads.Find(id) is not { } squad) continue;
-            if (SquadCarriesPlayer(world, squad)) return true;
+            if (PlayerCarryKeepsLoaded(world, squad)) return true;
             foreach (var m in squad.Members)
             {
                 if (table.TryResolveNext(m, out int slot) && table.IsAlive(m)
@@ -1746,11 +1746,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// A town squad with a living member in the loaded box of an active zone is not stored with its town: it stays in the world as a pinned platoon
     /// that unloads on its own, as the original checks each platoon by its place (<c>FUN_1404febd0</c>, after 4 s outside every loaded zone; a zone's
     /// unload touches no platoon, <c>FUN_1409fe980</c>), so a squad chasing the player away from home does not vanish with its town. One carrying a
-    /// player character is kept wherever it is (<see cref="SquadCarriesPlayer"/>), and one with a member on screen while one is
+    /// player character is kept wherever it is (<see cref="PlayerCarryKeepsLoaded"/>), and one with a member on screen while one is
     /// (<see cref="MemberInView"/>: a guard carried off and put down in view stays). True when it was kept.
     /// </summary>
     bool KeepLoaded(World world, Squad squad, Vector2 at) =>
-        ZoneActivation.InLoadedBox(at.X, at.Y, _active) || SquadCarriesPlayer(world, squad) || MemberInView(world, squad);
+        ZoneActivation.InLoadedBox(at.X, at.Y, _active) || PlayerCarryKeepsLoaded(world, squad) || MemberInView(world, squad);
 
     /// <summary>
     /// Gives a squad its first platoon (a town squad when its town leaves, or a homeless squad a

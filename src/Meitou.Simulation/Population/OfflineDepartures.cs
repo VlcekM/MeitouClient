@@ -95,12 +95,12 @@ sealed class OfflineDepartures
         for (int g = _gone.Count - 1; g >= 0; g--)
         {
             var id = _gone[g];
-            var cold = table.TryResolveKept(id, out int slot)
-                ? table.Cold(slot)
-                : table.IsAlive(id)
-                    ? table.Cold(id.Slot)
-                    : null;
-            if (cold is { Departed: true, DiedTick: < 0 } && !ClanMembership.Attended(world, cold)) continue;
+            var cold = Kept(table, id);
+            if (cold is { Departed: true })
+            {
+                if (cold.IsPlayer && cold.DiedTick < 0 && !ClanMembership.Attended(world, cold)) continue;
+                if (CarrierOf(table, cold) is { Departed: true }) continue;
+            }
 
             if (cold is not null)
             {
@@ -152,7 +152,7 @@ sealed class OfflineDepartures
     /// <summary>
     /// Whether the character's own state lets it leave: not carried, not held in a cage or a restraint, not in a fight.
     /// </summary>
-    static bool MayLeave(CharacterCold cold) => cold.CarriedBy.IsNone && !cold.IsImprisoned && !cold.InCombat;
+    internal static bool MayLeave(CharacterCold cold) => cold.CarriedBy.IsNone && !cold.IsImprisoned && !cold.InCombat;
 
     /// <summary>
     /// Drops the times of the squads no longer in <paramref name="unattended"/>: a player commands them again, or they are gone.
@@ -231,16 +231,46 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// Takes the character in <paramref name="slot"/> out of the world: it lets go of a body it carries, gets out of its bed (a suspended sleeper
-    /// would leave the bed looking free), no seat selects it any more, and from the next tick it is suspended and unseen. One that cannot let go
-    /// of what it carries stays.
+    /// Resolves a character during a tick (including suspended slots) or between ticks when a player rejoins.
+    /// </summary>
+    static CharacterCold? Kept(CharacterTable table, CharacterId id) =>
+        table.TryResolveKept(id, out _) || table.IsAlive(id) ? table.Cold(id.Slot) : null;
+
+    /// <summary>
+    /// The player character carrying this NPC. Both handles must still resolve to each other. A player never leaves with another player.
+    /// </summary>
+    internal static CharacterCold? CarrierOf(CharacterTable table, CharacterCold body)
+    {
+        if (body.IsPlayer || body.CarriedBy.IsNone || Kept(table, body.CarriedBy) is not { IsPlayer: true } carrier) return null;
+
+        return Kept(table, carrier.Carrying) == body ? carrier : null;
+    }
+
+    /// <summary>
+    /// An NPC leaves on the player's shoulder. Register it first so the reverse return pass checks its carrier before the NPC.
+    /// A carried player stays behind. A carrier unable to set that player down stays too.
     /// </summary>
     void Leave(World world, int slot, CharacterCold cold)
     {
-        var id = world.Characters.IdOf(slot);
-        if (!cold.Carrying.IsNone && world.SystemOf<CarrySystem>()?.LetGo(world, slot) != true) return;
+        var table = world.Characters;
+        if (!cold.Carrying.IsNone)
+        {
+            if (Kept(table, cold.Carrying) is { } body && CarrierOf(table, body) == cold)
+                Depart(world, cold.Carrying, body);
+            else if (world.SystemOf<CarrySystem>()?.LetGo(world, slot) != true) return;
+        }
+
+        var id = table.IdOf(slot);
         if (cold.InSomething == HeldState.Bed) world.Fixtures.LeaveBed(world, id);
 
+        Depart(world, id, cold);
+    }
+
+    /// <summary>
+    /// Removes the character from selections and marks it for suspension starting next tick.
+    /// </summary>
+    void Depart(World world, CharacterId id, CharacterCold cold)
+    {
         cold.Departed = true;
         _gone.Add(id);
         foreach (var seat in world.Players.Seats) seat.Selection.Remove(id);

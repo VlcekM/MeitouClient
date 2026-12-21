@@ -166,7 +166,7 @@ sealed class OfflineProtection
             if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
 
             bool held = _held.Contains(cold.Faction) || _heldCharacters.Contains(table.IdOf(i));
-            if (!held && !cold.Departed && !Frozen(cold.Faction)) continue;
+            if (!held && !cold.Departed && !Frozen(cold.Faction) && !SuspendedCarrier(table, cold)) continue;
 
             if (!held && cold.Medical is { Dead: false, KnockedOut: true, KoTimer: > 0 } medical)
                 medical.AdvanceKnockoutTimer(seconds);
@@ -175,6 +175,13 @@ sealed class OfflineProtection
             table.Suspend(i);
         }
     }
+
+    /// <summary>
+    /// Keep a carried NPC with its player even before offline departure. The carrier may already have been suspended this tick.
+    /// </summary>
+    bool SuspendedCarrier(CharacterTable table, CharacterCold body) =>
+        Population.OfflineDepartures.CarrierOf(table, body) is { } carrier
+        && (Frozen(carrier.Faction) || _held.Contains(carrier.Faction) || _heldCharacters.Contains(body.CarriedBy));
 
     /// <summary>
     /// Restores the suspended slots without advancing them.

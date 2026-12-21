@@ -723,14 +723,17 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// A member is carrying a character of the player's faction: the platoon holds its loaded state whatever the zone at its place
     /// (<c>FUN_1404febd0</c>, <b>Verified</b>: a carry flag and a carried hand whose owner faction is a player faction). The original tests it 0.5 s
-    /// after the countdown began; here at once.
+    /// after the countdown began; here at once. A suspended NPC on a player's shoulder also keeps its squad loaded: storage skips
+    /// suspended slots and would orphan that member.
     /// </summary>
-    bool SquadCarriesPlayer(World world, Squad squad)
+    bool PlayerCarryKeepsLoaded(World world, Squad squad)
     {
         var table = world.Characters;
         foreach (var m in squad.Members)
         {
-            if (!table.TryResolveNext(m, out int slot) || table.Cold(slot) is not { } c || c.Carrying.IsNone) continue;
+            if (!table.TryResolveKept(m, out int slot) || table.Cold(slot) is not { } c) continue;
+            if ((c.Departed || !table.Next[slot].Alive) && OfflineDepartures.CarrierOf(table, c) is not null) return true;
+            if (c.Carrying.IsNone) continue;
             if (table.TryResolveNext(c.Carrying, out int carried) && table.Cold(carried) is { } load
                 && (load.IsPlayer || load.Faction >= 0 && _data.IsPlayerFaction(world, load.Faction)))
                 return true;
@@ -802,7 +805,7 @@ public sealed partial class PopulationSystem
         if (!p.Dead && (p.Faction < 0 || !_data.IsPlayerFaction(world, p.Faction)) && AllDead(world, squad)) DeclareDead(world, p, squad);
 
         // Away from every active zone for long enough: only the stand-in goes on.
-        if (Wanted(world, p) || SquadCarriesPlayer(world, squad) || MemberDownInZone(world, p, squad)) p.UnloadAtTick = -1;
+        if (Wanted(world, p) || PlayerCarryKeepsLoaded(world, squad) || MemberDownInZone(world, p, squad)) p.UnloadAtTick = -1;
         // A town's own squad keeps the town's grace (it leaves with its town), a hired one the original's timer, a roaming one the roaming grace.
         else if (p.UnloadAtTick < 0)
         {
@@ -1094,7 +1097,7 @@ public sealed partial class PopulationSystem
     internal static CharacterCold? NotDead(World world, CharacterId member)
     {
         var table = world.Characters;
-        return table.TryResolveNext(member, out int s) && table.Cold(s) is { } cold && cold.DiedTick < 0 && cold.Medical is not { Dead: true }
+        return table.TryResolveKept(member, out int s) && table.Cold(s) is { } cold && cold.DiedTick < 0 && cold.Medical is not { Dead: true }
             ? cold
             : null;
     }
