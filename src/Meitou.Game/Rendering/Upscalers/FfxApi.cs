@@ -1,6 +1,8 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
+using Silk.NET.Vulkan;
 
 namespace Meitou.Game.Rendering.Upscalers;
 
@@ -293,13 +295,14 @@ internal static unsafe class FfxApi
     }
 
     /// <summary>
-    /// <paramref name="device"/> as FFX takes it; FFX calls <c>vkGetDeviceProcAddr</c> through the loader the process is already bound to.
+    /// <paramref name="device"/> as FFX takes it; FFX calls <c>vkGetDeviceProcAddr</c> through the loader the process is already bound to, but
+    /// <c>vkAllocateMemory</c> comes back wrapped (the guard below).
     /// </summary>
     internal static DeviceContext DeviceContextOf(VulkanDevice device) => new()
     {
         Device = device.Device.Handle,
         PhysicalDevice = device.PhysicalDevice.Handle,
-        DeviceProcAddr = NativeLibrary.GetExport(NativeLibrary.Load(VulkanLoaderName), "vkGetDeviceProcAddr"),
+        DeviceProcAddr = GuardedDeviceProcAddr(device),
     };
 
     /// <summary>
@@ -310,6 +313,144 @@ internal static unsafe class FfxApi
         Header = new Header { Type = type },
         Device = DeviceContextOf(device),
     };
+
+    #endregion
+
+    #region Protected memory guard
+
+    /// <summary>
+    /// <c>VK_MEMORY_PROPERTY_PROTECTED_BIT</c>: memory only protected command buffers can read; an ordinary one reads garbage from it.
+    /// </summary>
+    const uint ProtectedBit = 0x20;
+
+    /// <summary>
+    /// The loader's <c>vkGetDeviceProcAddr</c>; resolved once, when the first FFX context is made.
+    /// </summary>
+    static delegate* unmanaged[Cdecl]<nint, byte*, nint> s_loaderGetProcAddr;
+
+    /// <summary>
+    /// The real <c>vkAllocateMemory</c> the wrapper calls; resolved with the loader's above.
+    /// </summary>
+    static delegate* unmanaged[Cdecl]<nint, nint, nint, nint, uint> s_allocateMemory;
+
+    /// <summary>
+    /// Every memory type's property flags and heap index, indexed by type; null until the first FFX context queries them.
+    /// </summary>
+    static (uint Properties, uint Heap)[]? s_memoryTypes;
+
+    /// <summary>
+    /// Our <c>vkGetDeviceProcAddr</c> for FFX: the loader's, but <c>vkAllocateMemory</c> comes back wrapped. FFX resolves every device function
+    /// through this pointer (ffx_api_vk.h's <c>VkDeviceContext</c>), so the wrapper sees every allocation FSR or frame generation makes. RADV
+    /// lists device-local protected memory types after the plain ones on some APUs (Radeon 780M / PHOENIX: types 7-10), and FFX keeps the last
+    /// match when it picks one, so FSR 3.1's device-local resources landed there: reading protected memory from an ordinary command buffer is
+    /// garbage, and the scene was full-screen noise (docs/render-post.md "FSR 4").
+    /// </summary>
+    static nint GuardedDeviceProcAddr(VulkanDevice device)
+    {
+        if (s_loaderGetProcAddr == null)
+            s_loaderGetProcAddr = (delegate* unmanaged[Cdecl]<nint, byte*, nint>)NativeLibrary.GetExport(NativeLibrary.Load(VulkanLoaderName), "vkGetDeviceProcAddr");
+
+        byte* name = stackalloc byte[17];
+        for (int i = 0; i < 16; i++) name[i] = "vkAllocateMemory"u8[i];
+        name[16] = 0;
+        s_allocateMemory = (delegate* unmanaged[Cdecl]<nint, nint, nint, nint, uint>)s_loaderGetProcAddr(device.Device.Handle, name);
+
+        if (s_memoryTypes == null)
+        {
+            var props = new PhysicalDeviceMemoryProperties2 { SType = StructureType.PhysicalDeviceMemoryProperties2 };
+            device.Vk.GetPhysicalDeviceMemoryProperties2(device.PhysicalDevice, &props);
+            var types = new (uint Properties, uint Heap)[props.MemoryProperties.MemoryTypeCount];
+            for (int i = 0; i < types.Length; i++)
+                types[i] = ((uint)props.MemoryProperties.MemoryTypes[i].PropertyFlags, props.MemoryProperties.MemoryTypes[i].HeapIndex);
+            s_memoryTypes = types;
+        }
+
+        return (nint)(delegate* unmanaged[Cdecl]<nint, byte*, nint>)&GetDeviceProcAddr;
+    }
+
+    /// <summary>
+    /// The guarded <c>vkGetDeviceProcAddr</c>: every name goes to the loader's, except <c>vkAllocateMemory</c>, which comes back wrapped.
+    /// </summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static nint GetDeviceProcAddr(nint device, byte* name) =>
+        IsAllocateMemory(name) ? (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, uint>)&AllocateMemory : s_loaderGetProcAddr(device, name);
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is exactly <c>"vkAllocateMemory"</c>; stops at the first differing byte, never reads past it.
+    /// </summary>
+    static bool IsAllocateMemory(byte* name)
+    {
+        int i = 0;
+        while (i < 16 && name[i] == "vkAllocateMemory"u8[i]) i++;
+        return i == 16 && name[16] == 0;
+    }
+
+    /// <summary>
+    /// <c>VkAllocateMemoryInfo</c>: the structure type, the chain's next pointer, the size, and the memory type index the caller picked.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct AllocateMemoryInfo
+    {
+        /// <summary>
+        /// The structure type (<c>VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO</c>); the layout needs it ahead of the next pointer.
+        /// </summary>
+        public uint SType;
+
+        /// <summary>
+        /// The next descriptor in the chain (0: none).
+        /// </summary>
+        public nint Next;
+
+        /// <summary>
+        /// The allocation's size in bytes.
+        /// </summary>
+        public ulong Size;
+
+        /// <summary>
+        /// The memory type index the caller picked.
+        /// </summary>
+        public uint MemoryTypeIndex;
+    }
+
+    /// <summary>
+    /// The wrapped <c>vkAllocateMemory</c>: a protected memory type becomes a plain one of the same heap, every other allocation passes through.
+    /// </summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static uint AllocateMemory(nint device, nint info, nint callbacks, nint memory)
+    {
+        var alloc = (AllocateMemoryInfo*)info;
+        if (s_memoryTypes != null && alloc->MemoryTypeIndex < (uint)s_memoryTypes.Length)
+        {
+            var (properties, heap) = s_memoryTypes[alloc->MemoryTypeIndex];
+            if ((properties & ProtectedBit) != 0) alloc->MemoryTypeIndex = PlainTypeOf(s_memoryTypes, properties, heap, alloc->MemoryTypeIndex);
+        }
+
+        return s_allocateMemory(device, info, callbacks, memory);
+    }
+
+    /// <summary>
+    /// A non-protected type of <paramref name="heap"/> that offers everything <paramref name="properties"/> offered besides the protected bit,
+    /// with the fewest extra properties; <paramref name="original"/> when there is none.
+    /// </summary>
+    static uint PlainTypeOf((uint Properties, uint Heap)[] memoryTypes, uint properties, uint heap, uint original)
+    {
+        uint wanted = properties & ~ProtectedBit, best = original, fewest = uint.MaxValue;
+
+        for (int i = 0; i < memoryTypes.Length; i++)
+        {
+            var (other, otherHeap) = memoryTypes[i];
+            if ((other & ProtectedBit) != 0 || otherHeap != heap || (other & wanted) != wanted) continue;
+
+            uint extra = other & ~wanted;
+            if (extra < fewest)
+            {
+                fewest = extra;
+                best = (uint)i;
+            }
+        }
+
+        return best;
+    }
 
     #endregion
 

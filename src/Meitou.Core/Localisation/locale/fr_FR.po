@@ -879,6 +879,9 @@ msgstr "Préréglage DLSS"
 msgid "FSR version"
 msgstr "Version de FSR"
 
+msgid "FSR 4 variant"
+msgstr "Variante de FSR 4"
+
 msgid "Damage floaters"
 msgstr "Dégâts flottants"
 
@@ -3497,6 +3500,9 @@ msgstr "Le modèle DLSS. Par défaut choisit selon l'échelle de rendu ; L et M 
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "Le FSR utilisé. Auto choisit FSR 4 sur les cartes graphiques AMD qui le prennent en charge, sinon FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Le réseau FSR 4.1.2 utilisé. Auto laisse le choix à la bibliothèque ; forcer un réseau ne fonctionne qu'avec la bibliothèque fsr4up-vk sous Linux."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Le bouton RETOUR en haut à droite pendant le jeu. Désactivé, il reste visible sur l'écran titre et dans le menu Échap."

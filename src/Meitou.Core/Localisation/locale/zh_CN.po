@@ -669,6 +669,9 @@ msgstr "DLSS 预设"
 msgid "FSR version"
 msgstr "FSR 版本"
 
+msgid "FSR 4 variant"
+msgstr "FSR 4 变体"
+
 msgid "Which DLSS model runs. Default picks one per render scale; L and M ghost less than K, L at the highest cost."
 msgstr "使用哪个 DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少，其中 L 开销最大。"
 
@@ -4875,6 +4878,9 @@ msgstr "DLSS 模型。默认按渲染比例选择；L 和 M 的拖影比 K 少�
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "使用哪个 FSR。自动：能运行 FSR 4 的 AMD 显卡用 FSR 4，否则用 FSR 3.1。"
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "使用哪个 FSR 4.1.2 网络。自动：由库自行选择；强制指定网络仅在 Linux 的 fsr4up-vk 库上生效。"
 
 msgid "How far away characters are drawn (the game's NPC View Range)."
 msgstr "角色被绘制的距离（游戏的 NPC 视野范围）。"

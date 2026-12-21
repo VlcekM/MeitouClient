@@ -94,6 +94,13 @@ static class LauncherSchema
             ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4 },   // anti-aliasing at FSR
             Renderer = VulkanRenderer,
         },
+        Graphics(WorldFrame.Fsr4VariantSlider, 0, UpscaleOptions.Fsr4Variants.Length - 1, 1, 0) with   // at the library's choice
+        {
+            Labels = [.. UpscaleOptions.Fsr4Variants.Select(f => f.Name)],
+            ShownWhen = new() { Key = WorldFrame.UpscalerSliders[0], Value = 4,   // anti-aliasing at FSR
+                And = new() { Key = WorldFrame.FsrVersionSlider, Value = 2, Not = true } },   // not at FSR 3.1
+            Renderer = VulkanRenderer,
+        },
         Graphics(WorldFrame.SmaaQualitySlider, 0, PostOptions.MaxSmaaQuality, 1, 2) with
         {
             Labels = [.. LowMediumHigh, "Ultra"],

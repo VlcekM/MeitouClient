@@ -879,6 +879,9 @@ msgstr "DLSS 프리셋"
 msgid "FSR version"
 msgstr "FSR 버전"
 
+msgid "FSR 4 variant"
+msgstr "FSR 4 변형"
+
 msgid "Damage floaters"
 msgstr "피해 숫자 표시"
 
@@ -3497,6 +3500,9 @@ msgstr "DLSS 모델. 기본값은 렌더링 배율에 따라 고릅니다. L과 
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "사용할 FSR입니다. 자동은 FSR 4를 실행할 수 있는 AMD 그래픽 카드에서는 FSR 4를, 그 밖에는 FSR 3.1을 고릅니다."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "사용할 FSR 4.1.2 네트워크입니다. 자동은 선택을 라이브러리에 맡깁니다. 네트워크를 강제로 지정할 수 있는 것은 Linux의 fsr4up-vk 라이브러리뿐입니다."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "플레이 중 오른쪽 위의 피드백 버튼. 꺼도 타이틀 화면과 Esc 메뉴에는 표시됩니다."

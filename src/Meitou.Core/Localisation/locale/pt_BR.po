@@ -664,6 +664,9 @@ msgstr "Predefinição do DLSS"
 msgid "FSR version"
 msgstr "Versão do FSR"
 
+msgid "FSR 4 variant"
+msgstr "Variante do FSR 4"
+
 msgid "Which DLSS model runs. Default picks one per render scale; L and M ghost less than K, L at the highest cost."
 msgstr "Qual modelo do DLSS é usado. O padrão escolhe um por escala de renderização; L e M deixam menos rastros que K, L com o maior custo."
 
@@ -4208,6 +4211,9 @@ msgstr "O modelo do DLSS. Padrão escolhe pela escala de renderização; L e M d
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "Qual modelo do FSR é usado. Modo automático escolhe o FSR 4 em placas que o suportam; senão, FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Qual rede do FSR 4.1.2 é usada. O modo automático deixa a escolha para a biblioteca; forçar uma rede só funciona com a biblioteca fsr4up-vk no Linux."
 
 msgid "How far away characters are drawn (the game's NPC View Range)."
 msgstr "A que distância os personagens são desenhados (o NPC View Range do jogo)."

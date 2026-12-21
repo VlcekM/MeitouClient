@@ -403,6 +403,8 @@ Ingredients
 Injuries
 Injuries:
 Input
+INT8 (RX 6000)
+INT8 (RX 7000)
 Invalid item!
 Inventory
 Invert mouse X
@@ -438,6 +440,7 @@ Level {1,num}
 Lightweight
 Limb trauma
 Limbs disabled:
+Lite
 Load
 Load game
 Loaded

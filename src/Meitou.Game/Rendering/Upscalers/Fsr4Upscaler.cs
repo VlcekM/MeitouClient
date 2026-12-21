@@ -10,8 +10,10 @@ namespace Meitou.Game.Rendering.Upscalers;
 /// AMD FSR 4 upscaling through the FSR API of FSR SDK 2.4.0 (<see cref="FfxApi.Fsr4LibraryName"/>: AMD's signed loader on Windows, a library
 /// with the same API on Linux; the player supplies it), looked up as FSR 3.1's library is (<see cref="FfxApi.TryLoad"/>). The library is
 /// asked which providers it has for the device (GET_VERSIONS); the newest FSR 4 one is pinned (<c>ffxOverrideVersion</c>), and without one
-/// there is no FSR 4. The context and the dispatch are <see cref="FfxUpscaleContext"/>'s, with SDK 2.4.0's create chain; inputs and
-/// conventions as FSR 3.1's. docs/render-post.md "FSR 4".
+/// there is no FSR 4. The network is the library's choice or the one <see cref="Fsr4Variant"/> forces through <c>FSR4UP_INT8</c>, which
+/// fsr4up-vk reads when it makes a context and lists its versions (AMD's DLL picks its own network and ignores the variable). The context and
+/// the dispatch are
+/// <see cref="FfxUpscaleContext"/>'s, with SDK 2.4.0's create chain; inputs and conventions as FSR 3.1's. docs/render-post.md "FSR 4".
 /// </summary>
 internal sealed unsafe class Fsr4Upscaler : IUpscaler
 {
@@ -19,6 +21,12 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
     /// The most providers read from GET_VERSIONS (AMD's loader lists three).
     /// </summary>
     const ulong MaxVersions = 16;
+
+    /// <summary>
+    /// The environment variable the fsr4up-vk library reads to pick its network: unset the library's choice, <c>0</c> FP8 only, <c>1</c> INT8
+    /// even where FP8 runs, or a network's name (<c>i8</c>, <c>navi2</c>, <c>lite</c>) forced.
+    /// </summary>
+    const string VariantEnvVar = "FSR4UP_INT8";
 
     /// <summary>
     /// The upscale context.
@@ -56,16 +64,20 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
     public string Name { get; private set; }
 
     /// <summary>
-    /// The upscaler, or null with the reason when the device has none of FSR 4's networks' features enabled (the library is then not loaded), or
-    /// the library is not found, does not load, or offers no FSR 4 provider for the device.
+    /// The upscaler on <paramref name="variant"/> of FSR 4.1.2's networks, or null with the reason when the device has none of FSR 4's
+    /// networks' features enabled (the library is then not loaded), or the library is not found, does not load, or offers no FSR 4 provider
+    /// for the device. The variant is set through <see cref="VariantEnvVar"/> before the library is loaded, as fsr4up-vk reads the variable
+    /// when it makes a context and lists its versions.
     /// </summary>
-    internal static Fsr4Upscaler? TryCreate(GpuContext ctx, out string? reason)
+    internal static Fsr4Upscaler? TryCreate(GpuContext ctx, Fsr4Variant variant, out string? reason)
     {
         if (!ctx.Device.HasFsr4Fp8Features && !ctx.Device.HasFsr4Int8Features)
         {
             reason = $"{ctx.Device.DeviceName} has none of its networks' Vulkan features enabled";
             return null;
         }
+
+        Environment.SetEnvironmentVariable(VariantEnvVar, VariantEnvOf(variant));
 
         if (!TryLoad(Fsr4LibraryName, out var library, out var path, out reason)) return null;
 
@@ -82,9 +94,23 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
             return null;
         }
 
-        Console.WriteLine($"upscaler  FSR {provider.Name} from {path} (providers: {Listed(versions)})");
+        string forced = variant == Fsr4Variant.Auto ? "" : $" forced to {variant}";
+        Console.WriteLine($"upscaler  FSR {provider.Name} from {path}{forced} (providers: {Listed(versions)})");
         return new Fsr4Upscaler(ctx, library, provider);
     }
+
+    /// <summary>
+    /// The value <see cref="VariantEnvVar"/> gets for <paramref name="variant"/> (null: unset, the library's own choice).
+    /// </summary>
+    static string? VariantEnvOf(Fsr4Variant variant) => variant switch
+    {
+        Fsr4Variant.Auto => null,
+        Fsr4Variant.Fp8 => "0",
+        Fsr4Variant.Int8 => "i8",
+        Fsr4Variant.Int8Navi2 => "navi2",
+        Fsr4Variant.Lite => "lite",
+        _ => null,
+    };
 
     /// <summary>
     /// Makes the context for the inputs' sizes before anything is recorded; false when it cannot be made (nothing recorded, so the upscaler can be
