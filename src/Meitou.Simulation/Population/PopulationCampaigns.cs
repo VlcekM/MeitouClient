@@ -479,7 +479,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// <summary>
     /// A campaign town's name: the site's town name, the player town's, else the player faction's name.
     /// </summary>
-    string NameOf(World world, CampaignTown t)
+    internal string NameOf(World world, CampaignTown t)
     {
         if (t.Site >= 0) return _data.Sites[t.Site].Town.Name;
 

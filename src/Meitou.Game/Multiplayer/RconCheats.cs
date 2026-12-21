@@ -4,7 +4,10 @@ using System.Text;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Dialogue;
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
@@ -27,6 +30,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     public static readonly (string Name, string Usage, string Summary)[] HelpEntries =
     [
         ("characters", "characters <player>", "list a player's characters: id (for --id), name, state, position"),
+        ("npcs", "npcs <name...>", "find NPCs by part of their name: id (for --id), state, position, faction, town and task"),
         ("heal", "heal <who> [--limbs]", "heal characters; --limbs gives lost limbs back"),
         ("resuscitate", "resuscitate <who>", "bring dead characters back to life"),
         ("kill", "kill <who> | kill --radius <m> <place> [--animals]", "kill characters, or everyone within the radius (at most 2000 m) but "
@@ -70,6 +74,7 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
     static string Run(World world, PopulationData data, string cmd, List<string> args) => cmd switch
     {
         "characters" => List(world, args),
+        "npcs" => Npcs(world, data, args),
         "heal" => Heal(world, args),
         "resuscitate" => Resuscitate(world, args),
         "kill" => Kill(world, data, args),
@@ -106,17 +111,75 @@ sealed class RconCheats(Func<(World World, PopulationData Data)?> scope)
         if (!RconTargets.Seat(world, args[0], out var seat, out string error)) return $"error: {error}";
         if (!RconTargets.Members(world, seat, null, all: true, living: null, out var ids, out error)) return $"error: {error}";
 
+        return string.Join(Environment.NewLine, ids.Select(id => CharacterLine(world.Characters, id)));
+    }
+
+    /// <summary>
+    /// The <c>npcs</c> command searches the last completed tick, including dormant NPCs and bodies still in the world.
+    /// </summary>
+    static string Npcs(World world, PopulationData data, List<string> args)
+    {
+        const int limit = 20;
+        string search = string.Join(' ', args).Trim();
+        if (search.Length == 0) return Usage("npcs");
+
         var table = world.Characters;
         var sb = new StringBuilder();
-        foreach (var id in ids)
+        int matches = 0;
+        for (int slot = 0; slot < table.HighWater; slot++)
         {
-            var cold = table.Cold(id.Slot)!;
-            var at = table.Previous[id.Slot].Position;
-            string state = cold.Medical is { Dead: true } ? "dead" : cold.Medical is { Unconscious: true } ? "down" : "up";
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"c:{id.Slot}.{id.Generation}  {cold.Name}  {state}  {at.X:0}, {at.Z:0}"));
+            if (!table.Previous[slot].Alive || table.Cold(slot) is not { IsPlayer: false } cold) continue;
+            if (!cold.Name.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
+
+            matches++;
+            if (matches <= limit) sb.AppendLine(NpcLine(world, data, table.IdOf(slot), cold));
         }
 
+        if (matches == 0) return "no matching NPCs";
+        if (matches > limit) sb.AppendLine($"showing {limit} of {matches} NPCs (narrow the name)");
+
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The id, name, medical state and X/Z shared by <c>characters</c> and <c>npcs</c>.
+    /// </summary>
+    static string CharacterLine(CharacterTable table, CharacterId id)
+    {
+        var cold = table.Cold(id.Slot)!;
+        var at = table.Previous[id.Slot].Position;
+        string state = cold.Medical switch
+        {
+            { Dead: true } => "dead",
+            { Unconscious: true } => "down",
+            _ => "up",
+        };
+
+        return string.Create(CultureInfo.InvariantCulture, $"c:{id}  {cold.Name}  {state}  {at.X:0}, {at.Z:0}");
+    }
+
+    /// <summary>
+    /// An NPC's current town or outpost and activity. Captivity and carrying are independent of medical state.
+    /// </summary>
+    static string NpcLine(World world, PopulationData data, CharacterId id, CharacterCold cold)
+    {
+        var hot = world.Characters.Previous[id.Slot];
+        var town = AiSystem.TownAt(data, world, hot.Position);
+        string? place = town.IsNone ? null : world.SystemOf<PopulationSystem>()?.NameOf(world, town);
+        var line = new StringBuilder(CharacterLine(world.Characters, id));
+        line.Append($"  faction={EventLog.FactionName(world, cold.Faction)}  task={(CharacterTask)hot.Task}");
+
+        if (!string.IsNullOrEmpty(place)) line.Append($"  town={place}");
+        if (hot.Dormant) line.Append("  dormant");
+        if (cold.IsImprisoned)
+        {
+            line.Append($"  caged={cold.InWhat ?? "unknown"}  sentenceServed={FixtureRegistry.SentenceServed(cold, world.GameHours)}");
+        }
+
+        if (cold.CarriedBy is { IsNone: false } carrier)
+            line.Append($"  carriedBy=c:{carrier} {RconTargets.Name(world, carrier)}");
+
+        return line.ToString();
     }
 
     /// <summary>

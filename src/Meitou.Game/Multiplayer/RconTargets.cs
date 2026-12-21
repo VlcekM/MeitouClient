@@ -215,7 +215,7 @@ static class RconTargets
         error = "";
         if (!AgentOrders.TryParseCharacter(text, out var id) || !world.Characters.IsAlive(id))
         {
-            error = $"no character '{text}' (ids are c:<slot>.<gen>; see 'characters')";
+            error = $"no character '{text}' (ids are c:<slot>.<gen>; see 'characters' or 'npcs')";
             return false;
         }
 

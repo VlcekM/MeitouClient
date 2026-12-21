@@ -149,8 +149,8 @@ Web administration records player characters from the first observed tick in `ch
 The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
 of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
 name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
-Every cheat or world edit an operator carries out ([RCON](#rcon) or the web console; not the read-only `characters` and `towns`) is an `Admin`
-entry naming no character, its detail the command line.
+Each cheat or world edit via [RCON](#rcon) or the web console creates an `Admin` entry with the command line and no character.
+Read-only queries such as `characters`, `npcs` and `towns` leave no history entry.
 
 `GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
 The page shows 50 entries newest first. A 51st result indicates another page. Writes queue off the simulation thread and drain on graceful
@@ -181,12 +181,15 @@ frame thread. The web console runs the same commands:
 Cheats and world edits (the F10 menu's and the dev console's, always on). They apply at once, also while the server is paused (`World.ApplyOperatorCommands`,
 no time passes), as the seat of the player they name, so a faction cheat reaches that player's faction and never falls back to the first one. A player
 is an identity or a name, as above; `<who>` is `<player>` (their selection), `<player> --char <name>`, `<player> --all`, or `--id <c:slot.gen>` (any
-character, ids from `characters`). A place is `<x> <z>`, a town's number or name (`towns`), or `@<player>` (their lead character). The reply comes from
-the checks before applying (`tp` counts who moved, `give` the units that arrived, `build` the new site); what the cheat itself reports goes to the
+character, ids from `characters` or `npcs`). A place is `<x> <z>`, a town's number or name (`towns`), or `@<player>` (their lead character).
+The reply comes from the checks before applying (`tp` counts who moved, `give` the units that arrived, `build` the new site). The cheat reports to the
 player's message log. A clan still making its first character is held out of the world, so its characters can't be targeted until it is done.
 Seats are not saved: after a load a player is found only once they have joined again (their faction waits in the roster's bindings).
 
 - `characters <player>`: ids, names, state and positions of a player's characters
+- `npcs <name...>` finds up to 20 NPCs by case-insensitive substring, e.g. `npcs Thief Boss`. Searches the current world, including dormant NPCs
+  and bodies still present. Each row gives id, name, state, X/Z, faction, task and, where applicable, town or outpost, dormancy, cage id,
+  whether the warden considers the sentence served, and carrier id and name. A truncated reply gives the total match count.
 - `heal <who> [--limbs]`, `resuscitate <who>`, `kill <who>`, `ko <who> [seconds]`, `wake <who>`, `maxstats <who>`, `setstat <who> <stat> <value>`
   (a `StatsEnumerated` name), `hunger <who> <1-300>`, `damage <who> <cut>`, `removelimb <who> [part id]`, `strip <who> [--backpack]`,
   `clear-bounties <who>`, `tp <who> <place>`

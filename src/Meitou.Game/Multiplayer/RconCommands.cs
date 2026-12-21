@@ -65,7 +65,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     /// <summary>
     /// The read-only cheat and world-edit commands, which <see cref="Audit"/> does not record.
     /// </summary>
-    static readonly string[] Queries = ["characters", "towns"];
+    static readonly string[] Queries = ["characters", "npcs", "towns"];
 
     /// <summary>
     /// Records a cheat or world edit that was carried out (the web console's history, docs/dedicated-server.md "History"); null: none.
@@ -186,7 +186,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
 
         var sb = new StringBuilder();
         foreach (var (_, usage, summary) in entries) sb.AppendLine($"{usage} - {summary}");
-        sb.AppendLine("<who> = <player> [--char <name> | --all] (their selection without either) or --id <c:slot.gen> (see 'characters')");
+        sb.AppendLine("<who> = <player> [--char <name> | --all] (their selection without either) or --id <c:slot.gen> (see 'characters' or 'npcs')");
         return sb.ToString().TrimEnd();
     }
 
