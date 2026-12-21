@@ -814,13 +814,12 @@ the same tick continues the epoch unless `newEpoch` is set. Otherwise the epoch 
 delta compares the units' bytes (`CharSetCodec.WriteDelta(..., rebased: true)`): the same snapshot object in both is no proof of no change, as the ring refills objects. A stream `held` lacks
 is sent as its keyframe (a zone) or as the keyframe-flagged payload (an overlay).
 
-**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 3, a flags byte, the epoch and the tick (varints),
+**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 4, a flags byte, the epoch and the tick (varints),
 then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe, bit 6 for a packed payload), the key (a zone key, a faction index, a seat
-id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`) uses Brotli with a 4 MiB window. Keyframes try quality 3 from 512 bytes, deltas
-(including rebased ones) quality 5 from 256 bytes. When the result including the length is under 90 % of the original, bit 6 is set and the payload
-is the unpacked length (varint, at most 8 MiB) followed by the Brotli stream. `ReplicationStream` serializes first use per stream so fan-out workers
-share the keyframe and packed payloads. **Observed** on 393 active frames of a mid-game co-op save (one bot, `--bot-order 1`): repacking deltas
-at quality 5 from 256 bytes saved 12 % of segment bytes versus quality 3 from 512 bytes. Starting at 128 bytes saved another 0.7 percentage points.
+id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`) uses Zstandard level 1 from 512 bytes for keyframes and
+256 bytes for deltas (including rebased ones). When the result including the length is under 90 % of the original, bit 6 is set and the payload
+is the unpacked length (varint, at most 8 MiB) followed by a Zstandard frame. Each worker reuses its own codec contexts.
+`ReplicationStream` serializes first use per stream so fan-out workers share the keyframe and packed payloads.
 
 `ReplicationFrame.Read` unpacks the segments once. The assembler applies global segments first (the tables the others name things by), then faction,
 seat, zones and zone leaves. `ReplicaLink` takes the applied tick and epoch from the assembler and copies only event payloads for subscribers, in wire
@@ -911,10 +910,8 @@ quantised position. A frame that is not valid throws `WireException` and leaves 
 
 **Sizes and cost** (**Observed**: the fixture save run 80 ticks with 20 players, 2,190 characters, 21 factions and seats, six worker threads, on a machine with a load of 17;
 the probe's ENCODE mode, frames as built without packing). `Encode` costs 3.3 ms per send (best of two runs) over 358 zones (a zone is one with a character or a spatial element), every overlay
-and the global stream, allocating 505 KB. A keyframe is 3,945 bytes per character in 23.6 KB zones (the appearance is 2.8 KB of it), 8.4 MB for the whole world; packed (`SegmentPacking`) it is
-1.43 MB at Brotli quality 3 (quality 1: 1.63 MB in 23 ms; quality 5: 1.22 MB in 113 ms). A delta is 42 bytes per character per send; per send the zone deltas are 90 KB for all zones (with the
-spatial lists), the global stream 166 bytes and the overlays of all factions and seats 3.3 KB. A client with a 3x3 view is sent 10.9 KB per frame averaged over the run, its first frame 539 KB raw
-(about 120 KB packed). With 10,000 more characters in the seats' squads (12,200 characters): encode 114 ms per send, zone deltas 593 KB, overlays 749 KB, a client's frame 757 KB; the characters'
+and the global stream, allocating 505 KB. A keyframe is 3,945 bytes per character in 23.6 KB zones (the appearance is 2.8 KB of it), 8.4 MB for the whole world. A delta is 42 bytes per character per send; per send the zone deltas are 90 KB for all zones (with the
+spatial lists), the global stream 166 bytes and the overlays of all factions and seats 3.3 KB. A client with a 3x3 view is sent 10.9 KB per frame averaged over the run, its first frame 539 KB raw. With 10,000 more characters in the seats' squads (12,200 characters): encode 114 ms per send, zone deltas 593 KB, overlays 749 KB, a client's frame 757 KB; the characters'
 own units dominate there. With the parts of every seat made fresh in each send (`Encode(world, previous, seats)`, the capture included, the probe's ENCODE mode on a machine with a load of under 10): 4.7 ms and 989 KB per send
 at 20 players, 11-33 ms and 3.0-3.2 MB at 100 players (2,841 characters, 358 zones; the load moves the time, not the allocation).
 
@@ -955,8 +952,8 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 18
-(version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 85
+(version 4's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
 Version 17 adds the speaker to Local chat deliveries and the admin byte to every one. Version 18 adds mutual war (`WorldRules.MutualWar`, `PeaceOffer.War`,

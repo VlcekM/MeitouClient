@@ -1,5 +1,5 @@
 using System.Buffers;
-using System.IO.Compression;
+using ZstdNet;
 
 namespace Meitou.Simulation.Replication;
 
@@ -11,9 +11,7 @@ namespace Meitou.Simulation.Replication;
 public sealed record PackedSegment(ReadOnlyMemory<byte> Bytes, bool IsPacked);
 
 /// <summary>
-/// Brotli packing of the segments big enough to gain by it (docs/replication.md "Zone chunks and overlays"): a keyframe is mostly appearances, which pack
-/// to a fifth. A packed payload is the unpacked length (varint) and the Brotli stream. The streams write their payloads once and share them between
-/// the clients, so the packing is done once too, by the first fan-out thread that asks.
+/// Packs a segment once for all clients that share it. The unpacked length (varint) precedes a single Zstandard frame.
 /// </summary>
 public static class SegmentPacking
 {
@@ -28,24 +26,26 @@ public static class SegmentPacking
     public const int MaxUnpacked = 8 * 1024 * 1024;
 
     /// <summary>
-    /// Brotli's quality: 3 packs keyframes to 17 % at 0.13 ms a zone (quality 1: 19 %, 0.065 ms; 5: 14 %, 0.3 ms; Observed, probe).
-    /// </summary>
-    const int Quality = 3;
-
-    /// <summary>
-    /// Small zone deltas recur every send. In the co-op capture, trying 256-byte deltas saved another 5.6 % of payload bytes at quality 5.
+    /// Small zone deltas recur every send, including those rebased for a client.
     /// </summary>
     const int DeltaMinLength = 256;
 
     /// <summary>
-    /// The quality for deltas. Larger values gave little further reduction in the same capture.
+    /// Level one keeps compression work low on the fan-out threads.
     /// </summary>
-    const int DeltaQuality = 5;
+    static readonly CompressionOptions Options = new(1);
 
     /// <summary>
-    /// Brotli's window (log2 of bytes).
+    /// A native compression context reused by its worker across sends.
     /// </summary>
-    const int Window = 22;
+    [ThreadStatic]
+    static Compressor? s_compressor;
+
+    /// <summary>
+    /// A native decompression context reused by its reader across frames.
+    /// </summary>
+    [ThreadStatic]
+    static Decompressor? s_decompressor;
 
     /// <summary>
     /// A payload is kept packed when it is under this share of its length (percent).
@@ -55,27 +55,27 @@ public static class SegmentPacking
     /// <summary>
     /// <paramref name="bytes"/> packed when that makes them clearly smaller, else as they are.
     /// </summary>
-    public static PackedSegment Pack(byte[] bytes) => Pack(bytes, MinLength, Quality);
+    public static PackedSegment Pack(byte[] bytes) => Pack(bytes, MinLength);
 
     /// <summary>
     /// Packs a change from the preceding send or a client's older baseline.
     /// </summary>
-    internal static PackedSegment PackDelta(byte[] bytes) => Pack(bytes, DeltaMinLength, DeltaQuality);
+    internal static PackedSegment PackDelta(byte[] bytes) => Pack(bytes, DeltaMinLength);
 
     /// <summary>
     /// Tries the chosen compression settings and keeps the original bytes if the saving is too small.
     /// </summary>
-    static PackedSegment Pack(byte[] bytes, int minimum, int quality)
+    static PackedSegment Pack(byte[] bytes, int minimum)
     {
         if (bytes.Length < minimum) return new PackedSegment(bytes, false);
 
-        int maxLength = VarUIntLength(bytes.Length) + BrotliEncoder.GetMaxCompressedLength(bytes.Length);
+        int maxLength = VarUIntLength(bytes.Length) + Compressor.GetCompressBound(bytes.Length);
         var scratch = ArrayPool<byte>.Shared.Rent(maxLength);
         try
         {
             int head = WriteVarUInt(scratch, bytes.Length);
-            if (!BrotliEncoder.TryCompress(bytes, scratch.AsSpan(head, maxLength - head), out int written, quality, Window))
-                return new PackedSegment(bytes, false);
+            var compressor = s_compressor ??= new Compressor(Options);
+            int written = compressor.Wrap(bytes, scratch.AsSpan(head));
 
             int total = head + written;
             if (total * 100 >= bytes.Length * WorthPercent) return new PackedSegment(bytes, false);
@@ -100,8 +100,16 @@ public static class SegmentPacking
         if (length > MaxUnpacked) throw new WireException("A packed segment unpacks to more than the message limit.");
 
         var bytes = new byte[(int)length];
-        bool ok = BrotliDecoder.TryDecompress(packed[at..], bytes, out int written);
-        if (!ok || written != bytes.Length) throw new WireException("A packed segment does not unpack to its length.");
+        var decompressor = s_decompressor ??= new Decompressor();
+        try
+        {
+            int written = decompressor.Unwrap(packed[at..], bytes.AsSpan(), bufferSizePrecheck: false);
+            if (written != bytes.Length) throw new WireException("A packed segment does not unpack to its length.");
+        }
+        catch (ZstdException)
+        {
+            throw new WireException("Invalid Zstandard segment.");
+        }
 
         return bytes;
     }

@@ -656,8 +656,9 @@ public static class HubProtocol
     /// Version 83 adds the host's faction ownership recovery (<see cref="HostRequestKind.RecoverOwnership"/>).
     /// Version 84 adds the admin weather override (<see cref="DebugSetWeather"/>, <see cref="WorldSnapshot.ForcedWeatherId"/>,
     /// <see cref="WorldSnapshot.ForcedWeatherRevision"/>).
+    /// Version 85 uses version 4 replication frames with Zstandard compression.
     /// </summary>
-    public const int Version = 84;
+    public const int Version = 85;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
