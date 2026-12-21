@@ -395,7 +395,15 @@ static class CharacterShaders
     /// cut-outs, the Meitou skin, then lit as the world's meshes are, or as the editor's stage, an icon or a portrait; <paramref name="lateDepth"/>:
     /// writes the rasterized depth itself (the backend's discard workaround, <c>DiscardNeedsLateDepth</c>).
     /// </summary>
-    public static string Fragment(bool lateDepth = false) => "#version 450\n" + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
+    public static string Fragment(bool lateDepth = false) => Fragment(lateDepth, worldOnly: false);
+
+    /// <summary>
+    /// <see cref="Fragment(bool)"/>; <paramref name="worldOnly"/> defines <c>CHAR_WORLD_ONLY</c> so the world colour pass compiles out the studio,
+    /// portrait and inventory-icon lighting models (<c>studioShadow</c>, <c>studioSky</c>, <c>rttLight</c>, <c>rtticons</c>).
+    /// </summary>
+    internal static string Fragment(bool lateDepth, bool worldOnly) => "#version 450\n"
+        + (worldOnly ? "#define CHAR_WORLD_ONLY\n" : "")
+        + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
         + CharacterSurface.Prototypes + CharacterSurface.Lighting() + Structs + Lookup + ForwardMacros + FragmentBody(lateDepth);
 
     /// <summary>
@@ -616,7 +624,11 @@ static class CharacterShaders
             float opacity = 1.0;
             vec3 n = geometric;
             if (m.shading != 2u && !FRONT_FACING) n = -n;
+            #ifdef CHAR_WORLD_ONLY
+            const bool icon = false;
+            #else
             bool icon = view.fogDistance < 0.0 && view.fogDistance > -1.5;   // an inventory icon (CharacterRenderer.DrawIcon)
+            #endif
             vec2 uv = vUv;
             vec3 albedo = vec3(0.72);
             float gloss = 0.2;
@@ -952,6 +964,7 @@ static class CharacterShaders
                 else if ((giAlbedoOut.w & 524288u) != 0u)
                     giAlbedoOut.w |= (uint(sqrt(clamp(min(curvature, 2.0) * {{F(SkinCurvatureScale)}}, 0.0, 1.0)) * 255.0 + 0.5) << 20) | (uint(clamp(skin, 0.0, 1.0) * 15.0 + 0.5) << 28);
             }
+            #ifndef CHAR_WORLD_ONLY
             // The studio (Meitou, the previewsun switch; the editor's stage and the portraits, a fog distance of -4): a fixed warm sun and a sky over a sunlit
             // ground, so the still shows form without depending on the hour it was drawn (docs/character-renderer.md "Meitou stage and portraits").
             else if (view.fogDistance == -4.0)
@@ -1003,6 +1016,7 @@ static class CharacterShaders
                 float specular = nl * D * fv / PI;
                 colour = clamp(albedo * PI * nl * 0.6 + specular, 0.0, 1.0);
             }
+            #endif
             else
             {
                 vec3 l = normalize(view.lightDir);

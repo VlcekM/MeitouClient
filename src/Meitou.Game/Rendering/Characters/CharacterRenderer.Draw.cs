@@ -671,37 +671,37 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// The world colour pass's program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/> (not for a portrait, lit by
-    /// its studio); <paramref name="afterPrepass"/>: the one without the late depth (<see cref="PrepassWanted"/>).
+    /// The colour pass's program: the portrait/studio/icon program while <see cref="_portraitLive"/> is set, else a world-only program
+    /// (<c>CHAR_WORLD_ONLY</c>) for this frame's <see cref="LeanLighting.Mode"/>; <paramref name="afterPrepass"/> selects the one without late depth
+    /// (<see cref="PrepassWanted"/>).
     /// </summary>
     ReflectedProgram ColourProg(bool afterPrepass, bool feedback = false)
     {
-        bool lean = LeanLighting.Active && _portraitLive < 0;
-        if (feedback)
-        {
-            if (afterPrepass && lean) return _colourEarlyLeanFb ??= MakeColour(lean: true, lateDepth: false, feedback: true);
-            if (afterPrepass) return _colourEarlyFb ??= MakeColour(lean: false, lateDepth: false, feedback: true);
-            if (!lean) return _colourFb ??= MakeColour(lean: false, Gpu.Shaders.DiscardNeedsLateDepth, feedback: true);
-            return _colourLeanFb ??= MakeColour(lean: true, Gpu.Shaders.DiscardNeedsLateDepth, feedback: true);
-        }
+        if (_portraitLive >= 0)
+            return _portraitProg ??= MakeColour(LightingMode.Full, Gpu.Shaders.DiscardNeedsLateDepth, feedback: false, worldOnly: false);
 
-        if (afterPrepass && lean) return _colourEarlyLean ??= MakeColour(lean: true, lateDepth: false);
-        if (afterPrepass) return _colourEarly ??= MakeColour(lean: false, lateDepth: false);
-        if (!lean) return _colourProg;
+        LightingMode lighting = LeanLighting.ModeFor(usesWetWorld: false);
+        if (!afterPrepass && !feedback && lighting == LightingMode.Full) return _colourProg;
 
-        return _colourLean ??= MakeColour(lean: true, Gpu.Shaders.DiscardNeedsLateDepth);
+        var key = (afterPrepass, feedback, lighting);
+        if (_worldColourVariants.TryGetValue(key, out var prog)) return prog;
+
+        prog = MakeColour(lighting, afterPrepass ? false : Gpu.Shaders.DiscardNeedsLateDepth, feedback, worldOnly: true);
+        _worldColourVariants[key] = prog;
+        return prog;
     }
 
     /// <summary>
-    /// A colour program: lit lean (<see cref="LeanLighting"/>) or in full, with or without <see cref="CharacterShaders.Fragment"/>'s late depth
-    /// and GPU texture mip feedback.
+    /// A colour program for <paramref name="lighting"/>, with or without <see cref="CharacterShaders.Fragment"/>'s late depth, GPU texture mip
+    /// feedback and <c>CHAR_WORLD_ONLY</c>.
     /// </summary>
-    ReflectedProgram MakeColour(bool lean, bool lateDepth, bool feedback = false)
+    ReflectedProgram MakeColour(LightingMode lighting, bool lateDepth, bool feedback = false, bool worldOnly = true)
     {
-        string text = CharacterShaders.Fragment(lateDepth);
-        string fragment = Gi.GiResolveShaders.WithAlbedo(lean ? LeanLighting.Define(text) : text, inShader: true);
+        string text = CharacterShaders.Fragment(lateDepth, worldOnly);
+        string fragment = Gi.GiResolveShaders.WithAlbedo(LeanLighting.Define(text, lighting), inShader: true);
         if (feedback) fragment = TextureFeedback.EnableShader(fragment, earlyDepth: false);
-        string name = (lean ? "characters lean" : "characters") + (lateDepth ? "" : " after prepass") + (feedback ? " feedback" : "");
+        string name = (worldOnly ? "characters" : "characters studio") + LeanLighting.Suffix(lighting) + (lateDepth ? "" : " after prepass")
+            + (feedback ? " feedback" : "");
         GpuSetLayout[] extraSets = feedback ? [_feedback!.SetLayout] : [];
         return new ReflectedProgram(Gpu, _nativeFrame, CharacterShaders.Vertex(), fragment, name, CharacterShaders.InstanceLocation, extraSets);
     }

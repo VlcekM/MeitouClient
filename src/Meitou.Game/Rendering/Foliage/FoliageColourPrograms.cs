@@ -11,9 +11,9 @@ namespace Meitou.Game.Rendering.Foliage;
 sealed class FoliageColourPrograms : IDisposable
 {
     /// <summary>
-    /// The bits of a program's place in <see cref="_programs"/>.
+    /// The bits of a base variant without the lighting mode.
     /// </summary>
-    const int SolidBit = 1, NoBlendBit = 2, FeedbackBit = 4, LeanBit = 8;
+    const int SolidBit = 1, NoBlendBit = 2, FeedbackBit = 4, BaseCount = 8;
 
     /// <summary>
     /// The device the programs are made on.
@@ -31,14 +31,14 @@ sealed class FoliageColourPrograms : IDisposable
     readonly TextureFeedback? _feedback;
 
     /// <summary>
-    /// The programs made so far, by their bits.
+    /// The programs made so far, by their base bits and lighting mode.
     /// </summary>
-    readonly ReflectedProgram?[] _programs = new ReflectedProgram?[16];
+    readonly Dictionary<(int Bits, LightingMode Lighting), ReflectedProgram> _programs = [];
 
     /// <summary>
-    /// Which full programs need lean lighting on this driver, indexed without the lean bit.
+    /// Which full programs need lean lighting on this driver, indexed by base bits.
     /// </summary>
-    readonly bool[] _faulted = new bool[LeanBit];
+    readonly bool[] _faulted = new bool[BaseCount];
 
     /// <summary>
     /// Makes the full programs that have not faulted, including the feedback variants when available.
@@ -47,47 +47,49 @@ sealed class FoliageColourPrograms : IDisposable
     {
         (_gpu, _frame, _feedback) = (gpu, frame, feedback);
 
-        for (int bits = 0; bits < LeanBit; bits++)
+        for (int bits = 0; bits < BaseCount; bits++)
         {
             if ((bits & FeedbackBit) != 0 && feedback is null) continue;
 
-            _faulted[bits] = LeanLighting.AfterFault(gpu, Name(bits));
-            if (!_faulted[bits]) _programs[bits] = Make(bits);
+            _faulted[bits] = LeanLighting.AfterFault(gpu, Name(bits, LightingMode.Full));
+            if (!_faulted[bits]) _programs[(bits, LightingMode.Full)] = Make(bits, LightingMode.Full);
         }
     }
 
     /// <summary>
-    /// The program for this frame's lighting (the lean one while <see cref="LeanLighting.Active"/>): <paramref name="solid"/> without the
-    /// discards, <paramref name="groundBlend"/> with the terrain-object blend, <paramref name="feedback"/> with the texture feedback writes
+    /// The program for this frame's lighting (<see cref="LeanLighting.Mode"/>, or lean after a driver fault): <paramref name="solid"/> without
+    /// the discards, <paramref name="groundBlend"/> with the terrain-object blend, <paramref name="feedback"/> with the texture feedback writes
     /// (only on a renderer that has the feedback).
     /// </summary>
     public ReflectedProgram Get(bool solid, bool groundBlend, bool feedback)
     {
         int bits = (solid ? SolidBit : 0) | (groundBlend ? 0 : NoBlendBit) | (feedback ? FeedbackBit : 0);
-        if (LeanLighting.Active || _faulted[bits]) bits |= LeanBit;
+        LightingMode lighting = _faulted[bits] ? LightingMode.Lean : LeanLighting.Mode;
+        if (!_programs.TryGetValue((bits, lighting), out var program)) _programs[(bits, lighting)] = program = Make(bits, lighting);
 
-        return _programs[bits] ??= Make(bits);
+        return program;
     }
 
     /// <summary>
     /// The program name shared by the pipeline guard and shader compilation.
     /// </summary>
-    static string Name(int bits) => "foliage meshes"
+    static string Name(int bits, LightingMode lighting) => "foliage meshes"
         + ((bits & SolidBit) != 0 ? " solid" : "")
-        + ((bits & LeanBit) != 0 ? " lean" : "")
+        + LeanLighting.Suffix(lighting)
         + ((bits & NoBlendBit) != 0 ? " no-blend" : "")
         + ((bits & FeedbackBit) != 0 ? " feedback" : "");
 
     /// <summary>
-    /// Compiles the program of <paramref name="bits"/>.
+    /// Compiles the program of <paramref name="bits"/> and <paramref name="lighting"/>.
     /// </summary>
-    ReflectedProgram Make(int bits)
+    ReflectedProgram Make(int bits, LightingMode lighting)
     {
-        bool solid = (bits & SolidBit) != 0, groundBlend = (bits & NoBlendBit) == 0, feedback = (bits & FeedbackBit) != 0, lean = (bits & LeanBit) != 0;
-        string fragment = FoliageShaders.MeshFragmentNative(solid, feedback, groundBlend, lean);
+        bool solid = (bits & SolidBit) != 0, groundBlend = (bits & NoBlendBit) == 0, feedback = (bits & FeedbackBit) != 0;
+        string fragment = FoliageShaders.MeshFragmentNative(solid, feedback, groundBlend, lighting);
         GpuSetLayout[] own = feedback ? [_feedback!.SetLayout] : [];
 
-        return new ReflectedProgram(_gpu, _frame, FoliageShaders.MeshVertexNative(), fragment, Name(bits), FoliageShaders.InstanceLocation, own);
+        return new ReflectedProgram(_gpu, _frame, FoliageShaders.MeshVertexNative(), fragment, Name(bits, lighting), FoliageShaders.InstanceLocation,
+            own);
     }
 
     /// <summary>
@@ -95,6 +97,6 @@ sealed class FoliageColourPrograms : IDisposable
     /// </summary>
     public void Dispose()
     {
-        foreach (var program in _programs) program?.Dispose();
+        foreach (var program in _programs.Values) program.Dispose();
     }
 }

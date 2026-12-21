@@ -166,6 +166,11 @@ masks) draws forward. Needs Vulkan with ray query (meshes read by device address
   8 levels. Not emulated (gaps): derivatives after a cut-out's discard, in the skin's light-through shadow, at the traced sun's boundary and in the wet
   beads (all where part of a quad left early).
 
+- **World vs studio/portrait/icon split:** world character colour programs and `CharacterVisibilityShaders.ResolveFragment` define
+  `CHAR_WORLD_ONLY`, compiling out the studio (`studioShadow`/`studioSky`/`studioOcclusion`/`studioAmbient`), portrait/editor (`rttLight`) and
+  inventory-icon (`rtticons`) lighting paths; `_portraitProg` compiles without `CHAR_WORLD_ONLY` on first portrait/icon/editor draw. Both paths
+  also select `LightingMode` (`Full` / `NoProbes` / `Lean`).
+
 ### Depth prepass (Meitou, Metal)
 
 `CharacterPrepass` (`MEITOU_CHARACTER_PREPASS=0` draws without it), `CharacterRenderer.PrepassWanted`. Where the backend writes the colour

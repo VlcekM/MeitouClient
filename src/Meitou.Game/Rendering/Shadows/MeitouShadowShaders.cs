@@ -267,6 +267,9 @@ static class MeitouShadowShaders
         float kenshiShadowMeitou(vec3 world, vec3 n)
         {
             if (uShadowOrigin.w < 0.5) return 1.0;
+            float depth = dot(world - uShadowOrigin.xyz, uShadowForward.xyz);
+            // Uniform fast path for reflections (ShadowPass.TryGetReflectionTerrainBlocks): skips cascades, landmarks and derivatives for 1-tap terrain shadow only.
+            if (uMsParams.y < 0.0 && uMsLandmark.w < 0.5) return msTerrain(world, depth);
             // The surface's own plane (the triangle's, not the shading normal, which may carry a normal map), facing like n.
             vec3 ng = msPlaneSet ? msPlane : cross(dFdx(world), dFdy(world));
             float len = length(ng);
@@ -274,7 +277,6 @@ static class MeitouShadowShaders
             if (dot(ng, n) < 0.0) ng = -ng;
             vec3 nl = mat3(uShadowLight) * ng;
             float noise = msNoise(gl_FragCoord.xy + uMsParams.x);
-            float depth = dot(world - uShadowOrigin.xyz, uShadowForward.xyz);
             float csm = 1.0;
             // The traced sun's term (ShadowPass.Traced) takes no cascade: the rays hold everything the cascades held, the terrain and landmark maps stay.
             if (depth < uMsParams.y && !msTraced)

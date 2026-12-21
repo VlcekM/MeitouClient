@@ -334,6 +334,10 @@ Meitou (`TerrainRenderer.Resolve`, `IWorldPostChain.TerrainResolveTargets`: `Pos
   struct argument at every call: a copy before each of the march's height reads. **Observed** (Xcode GPU trace, M6, the same scene, High, zoom 31): the relief
   pass took 38.7 % of the frame, 250 registers and 2.89 KiB spilled a thread; the resolve 20 %, 252 registers and 240 bytes. With the fields: zoom 31 High
   53.1 -> 61.4 frames a second, Medium 60.0 -> 66.7, Low 60.2 -> 70.1; the picture unchanged (about 150 of 8.3 M pixels over 3 %, as two runs of one build).
+- **Dry resolve (`TERRAIN_NO_PUDDLES`)**: when rain puddles are inactive (`!WetWorld` or `Wetness <= 0.2`, tracked via `UpdatePuddleHollow`), the
+  resolve programs compile with `TERRAIN_NO_PUDDLES`, omitting `wetGround`, `puddleHollow`, `ATMO_PUDDLE_FOG` (`atmoSkySeen`/`atmoCloudLayer`) and
+  `FogVolumeShaders.Functions` from the dry resolve shader. When `WetWorld` is enabled, both dry and wet fullscreen resolve pipelines are precompiled and
+  built under the loading screen (`WorldShaderPrecompile`, `PrepareResolveParts`) so rain starting never stalls gameplay.
 
 ## Material cache
 

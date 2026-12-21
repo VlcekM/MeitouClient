@@ -49,26 +49,19 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     readonly ReflectedProgram _colourProg, _solidProg, _depthProg, _blendedProg;
 
     /// <summary>
-    /// The colour and solid programs lit without the sun shadows and probe GI (<see cref="LeanLighting"/>), made the first frame that has neither.
+    /// Colour and solid program variants compiled on first use (no-ground-blend, feedback, no-probes and lean lighting).
     /// </summary>
-    ReflectedProgram? _colourLean, _solidLean;
+    readonly Dictionary<(bool Solid, bool GroundBlend, bool Feedback, LightingMode Lighting), ReflectedProgram> _colourVariants = [];
 
     /// <summary>
-    /// Lean colour and solid variants compiled with <c>NO_GROUND_BLEND</c> for reflections, interiors, props and distant draws.
+    /// The ground band pass's programs by lighting mode (<see cref="RecordBand"/>, <see cref="BuildingLodShaders.BandNative(LightingMode)"/>).
     /// </summary>
-    ReflectedProgram? _colourNoBlend, _solidNoBlend, _colourLeanNoBlend, _solidLeanNoBlend;
+    readonly Dictionary<LightingMode, ReflectedProgram> _bandVariants = [];
 
     /// <summary>
-    /// The ground band pass's programs, full and lean (<see cref="RecordBand"/>, <see cref="BuildingLodShaders.BandNative"/>).
+    /// Feedback-recording variants of the startup colour, solid and blended programs.
     /// </summary>
-    ReflectedProgram? _band, _bandLean;
-
-    /// <summary>
-    /// Feedback-recording variants of the colour, solid, blended, lean and no-blend programs (used only on feedback-sampling frames; plain variants
-    /// run with zero storage-buffer overhead on all other frames).
-    /// </summary>
-    ReflectedProgram? _colourFb, _solidFb, _blendedFb, _colourLeanFb, _solidLeanFb, _colourNoBlendFb, _solidNoBlendFb, _colourLeanNoBlendFb,
-        _solidLeanNoBlendFb;
+    ReflectedProgram? _colourFb, _solidFb, _blendedFb;
 
     /// <summary>
     /// The objects' texture cache (decoded on workers, mip-streamed; <see cref="Textures"/>).
@@ -256,23 +249,12 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
         DisposeSelection();
         _colourProg.Dispose();
         _solidProg.Dispose();
-        _colourLean?.Dispose();
-        _solidLean?.Dispose();
-        _colourNoBlend?.Dispose();
-        _band?.Dispose();
-        _bandLean?.Dispose();
-        _solidNoBlend?.Dispose();
-        _colourLeanNoBlend?.Dispose();
-        _solidLeanNoBlend?.Dispose();
+        foreach (var variant in _colourVariants.Values) variant.Dispose();
+        foreach (var band in _bandVariants.Values) band.Dispose();
         _colourFb?.Dispose();
         _solidFb?.Dispose();
         _blendedFb?.Dispose();
-        _colourLeanFb?.Dispose();
-        _solidLeanFb?.Dispose();
-        _colourNoBlendFb?.Dispose();
-        _solidNoBlendFb?.Dispose();
-        _colourLeanNoBlendFb?.Dispose();
-        _solidLeanNoBlendFb?.Dispose();
+        _stageProg?.Dispose();
         _depthProg.Dispose();
         _blendedProg.Dispose();
         _glassScene.Dispose();
@@ -3338,7 +3320,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// </summary>
     void RecordBand(DrawJob main, PassTargets targets, DrawState state)
     {
-        var bandProg = LeanLighting.Active || _colourFaulted ? _bandLean ??= NewBandProgram(true) : _band ??= NewBandProgram(false);
+        LightingMode mode = _colourFaulted ? LightingMode.Lean : LeanLighting.Mode;
+        if (!_bandVariants.TryGetValue(mode, out var bandProg)) _bandVariants[mode] = bandProg = NewBandProgram(mode);
         var (biasConstant, biasSlope) = DepthConvention.TowardViewer(2);
         var bandState = Gpu.HasClipDistance
             ? state with { Compare = DepthConvention.SceneCompare, DepthWrite = false, BiasEnable = true, BiasConstant = biasConstant, BiasSlope = biasSlope }
@@ -3379,10 +3362,10 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// A ground band pass program (<see cref="BuildingLodShaders.BandNative"/>), lit lean or in full.
+    /// A ground band pass program (<see cref="BuildingLodShaders.BandNative(LightingMode)"/>) for <paramref name="lighting"/>.
     /// </summary>
-    ReflectedProgram NewBandProgram(bool lean) => new(Gpu, _nativeFrame, BandVertex(), BuildingLodShaders.BandNative(lean),
-        lean ? "objects band lean" : "objects band", RowLocation);
+    ReflectedProgram NewBandProgram(LightingMode lighting) => new(Gpu, _nativeFrame, BandVertex(), BuildingLodShaders.BandNative(lighting),
+        "objects band" + LeanLighting.Suffix(lighting), RowLocation);
 
     /// <summary>
     /// The band pass's vertex shader: clipped to the band where the device clips by distance, else the scene's (the fragment stage's first test then
@@ -3421,77 +3404,42 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     }
 
     /// <summary>
-    /// The main colour program for this frame's lighting: the lean one while <see cref="LeanLighting.Active"/> or after a driver fault on
-    /// <c>objects</c>, the feedback-recording variant when <paramref name="feedback"/> is true, and the <c>NO_GROUND_BLEND</c> variant when
+    /// The main colour program for this frame's lighting: <see cref="LeanLighting.Mode"/> (or lean after a driver fault on <c>objects</c>), the
+    /// feedback-recording variant when <paramref name="feedback"/> is true, and the <c>NO_GROUND_BLEND</c> variant when
     /// <paramref name="groundBlend"/> is false.
     /// </summary>
-    ReflectedProgram ColourProg(bool feedback = false, bool groundBlend = true)
-    {
-        bool lean = LeanLighting.Active || _colourFaulted;
-        if (!groundBlend)
-        {
-            if (feedback && _feedback is not null)
-            {
-                return !lean
-                    ? _colourNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                        BuildingLodShaders.FragmentNative(feedback: true, groundBlend: false), "objects no-blend feedback", RowLocation,
-                        [_feedback.SetLayout])
-                    : _colourLeanNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                        BuildingLodShaders.FragmentNative(lean: true, feedback: true, groundBlend: false), "objects lean no-blend feedback",
-                        RowLocation, [_feedback.SetLayout]);
-            }
-            return !lean
-                ? _colourNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                    BuildingLodShaders.FragmentNative(groundBlend: false), "objects no-blend", RowLocation)
-                : _colourLeanNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                    BuildingLodShaders.FragmentNative(lean: true, groundBlend: false), "objects lean no-blend", RowLocation);
-        }
-        if (feedback && _colourFb is not null)
-        {
-            return !lean ? _colourFb
-                : _colourLeanFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                    BuildingLodShaders.FragmentNative(lean: true, feedback: true), "objects lean feedback", RowLocation, [_feedback!.SetLayout]);
-        }
-        return !lean ? _colourProg
-            : _colourLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                BuildingLodShaders.FragmentNative(lean: true), "objects lean", RowLocation);
-    }
+    ReflectedProgram ColourProg(bool feedback = false, bool groundBlend = true) =>
+        ObjectProgram(solid: false, groundBlend, feedback, _colourFaulted ? LightingMode.Lean : LeanLighting.Mode);
 
     /// <summary>
     /// The solid colour program for this frame's lighting (<see cref="ColourProg"/>), or the lean one after a driver fault on <c>objects solid</c>.
     /// </summary>
-    ReflectedProgram SolidProg(bool feedback = false, bool groundBlend = true)
+    ReflectedProgram SolidProg(bool feedback = false, bool groundBlend = true) =>
+        ObjectProgram(solid: true, groundBlend, feedback, _solidFaulted ? LightingMode.Lean : LeanLighting.Mode);
+
+    /// <summary>
+    /// Returns the colour or solid program matching the requested variant, reusing the startup programs for full-lighting ground-blend draws and
+    /// compiling other combinations on first use.
+    /// </summary>
+    ReflectedProgram ObjectProgram(bool solid, bool groundBlend, bool feedback, LightingMode lighting)
     {
-        bool lean = LeanLighting.Active || _solidFaulted;
-        if (!groundBlend)
+        bool useFb = feedback && _feedback is not null;
+        if (groundBlend && lighting == LightingMode.Full)
         {
-            if (feedback && _feedback is not null)
-            {
-                return !lean
-                    ? _solidNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                        BuildingLodShaders.FragmentNative(solid: true, feedback: true, groundBlend: false), "objects solid no-blend feedback",
-                        RowLocation, [_feedback.SetLayout])
-                    : _solidLeanNoBlendFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                        BuildingLodShaders.FragmentNative(solid: true, lean: true, feedback: true, groundBlend: false),
-                        "objects solid lean no-blend feedback", RowLocation, [_feedback.SetLayout]);
-            }
-            return !lean
-                ? _solidNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                    BuildingLodShaders.FragmentNative(solid: true, groundBlend: false), "objects solid no-blend", RowLocation)
-                : _solidLeanNoBlend ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                    BuildingLodShaders.FragmentNative(solid: true, lean: true, groundBlend: false), "objects solid lean no-blend", RowLocation);
+            if (useFb && (solid ? _solidFb : _colourFb) is { } startupFb) return startupFb;
+            if (!useFb) return solid ? _solidProg : _colourProg;
         }
 
-        if (feedback && _solidFb is not null)
-        {
-            return !lean ? _solidFb
-                : _solidLeanFb ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                    BuildingLodShaders.FragmentNative(solid: true, lean: true, feedback: true), "objects solid lean feedback", RowLocation,
-                    [_feedback!.SetLayout]);
-        }
-        return !lean ? _solidProg
-            : _solidLean ??= new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
-                BuildingLodShaders.FragmentNative(solid: true, lean: true), "objects solid lean", RowLocation);
+        var key = (solid, groundBlend, useFb, lighting);
+        if (_colourVariants.TryGetValue(key, out var prog)) return prog;
+
+        string name = "objects" + (solid ? " solid" : "") + LeanLighting.Suffix(lighting) + (groundBlend ? "" : " no-blend")
+            + (useFb ? " feedback" : "");
+        GpuSetLayout[] own = useFb ? [_feedback!.SetLayout] : [];
+        prog = new ReflectedProgram(Gpu, _nativeFrame, BuildingLodShaders.VertexNative(),
+            BuildingLodShaders.FragmentNative(solid, lighting, useFb, groundBlend), name, RowLocation, own);
+        _colourVariants[key] = prog;
+        return prog;
     }
 
     /// <summary>

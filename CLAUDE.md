@@ -99,6 +99,17 @@ drop-in replacement that runs original content and mods unchanged.
   `dotnet test --filter "FullyQualifiedName~MetalComputeKernelTests"`); keep a kernel as a static string so the test finds it, or add the
   kernel a method builds to the test. What the translation cannot take is listed in [the Metal backend](docs/metal-backend.md).
 - Where Metal can't do it, say so: a Metal note in the feature's doc and, for a setting, `LauncherSchema`'s Vulkan-only mark.
+- Avoid fat uber-shaders (register pressure on Metal and iGPUs): never gate heavy shader work (extra texture reads, loops, raymarches,
+  `kenshiShadow`, `atmoSkySeen`, `atmoVolume`, `giIrradiance`) or distinct draw modes (world vs studio/portrait/icon, ground vs rock,
+  shadowed vs unshadowed) behind a runtime uniform/bitmask branch in a hot fragment shader — compile them out with `#define` variants or
+  split the pass/program. Keep variant axes coarse and fixed during gameplay (per-tier, per-setting, per-pass, or per-draw-kind — never
+  switch world mesh/character/terrain shaders on dynamic mid-gameplay state like live weather or lamps unless every GPU pipeline for both
+  variants is pre-built under the loading screen) so pipeline counts stay small and gameplay never stalls on pipeline creation; precompile
+  the active default variant. In world fragment shaders, keep live ranges short around heavy lookups, avoid loop-indexed local arrays
+  (they spill on Metal), and mark 16-bit-safe colour/weight/mask locals `HALF` ([Half precision](docs/metal-backend.md#half-precision)).
+  A feature that looks free on desktop Vulkan can still spill registers on Apple GPUs; never justify keeping dead paths compiled in from
+  a Vulkan-only measurement. `ShaderComplexityTests` enforces SPIR-V instruction and texture-sample ceilings on the active High-tier world
+  fragment shaders and verifies that compile-time specializations shrink SPIR-V.
 - macOS serves a window's events only from the main thread, the one that loads and draws, and shows the game as not responding after about
   2 s without them. Code that can hold that thread for over a second (a load step, a wait loop, a first-use build in the frame) follows
   [The window on macOS](docs/metal-backend.md#the-window-on-macos); so does any change to how the Metal window is shown or goes full screen.

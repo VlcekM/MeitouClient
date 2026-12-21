@@ -84,7 +84,13 @@ static partial class CharacterVisibilityShaders
     /// <summary>
     /// The resolve's fragment program (before <c>GiResolveShaders.WithAlbedo</c>, which adds the surface and sun term outputs as for the colour pass).
     /// </summary>
-    public static string ResolveFragment()
+    public static string ResolveFragment() => ResolveFragment(LightingMode.Full);
+
+    /// <summary>
+    /// <see cref="ResolveFragment()"/> for <paramref name="lighting"/>: always defines <c>CHAR_WORLD_ONLY</c> (the visibility buffer only runs on
+    /// world characters, never studio/portraits/icons).
+    /// </summary>
+    internal static string ResolveFragment(LightingMode lighting)
     {
         var varyings = new List<Varying>();
         string vertex = VertexCode(varyings);
@@ -97,18 +103,19 @@ static partial class CharacterVisibilityShaders
         int mainAt = body.IndexOf("void main()", StringComparison.Ordinal);
         if (mainAt < 0) throw new InvalidOperationException("CharacterVisibilityShaders: the colour fragment has no main");
         string functions = body[..mainAt], main = body[mainAt..];
-        string lighting = ResolveLighting(CharacterSurface.Lighting());
+        string lightingCode = ResolveLighting(CharacterSurface.Lighting());
 
-        string text = "#version 450\n#extension GL_EXT_buffer_reference : require\n#extension GL_EXT_buffer_reference_uvec2 : require\n"
+        string text = "#version 450\n#define CHAR_WORLD_ONLY\n#extension GL_EXT_buffer_reference : require\n#extension GL_EXT_buffer_reference_uvec2 : require\n"
             + "#extension GL_EXT_scalar_block_layout : require\n" + NativeShaders.Prelude(PushMembers) + "#define LAMP_SKIN\n"
-            + Globals(varyings) + CharacterSurface.Prototypes + lighting + CharacterShaders.Structs + CharacterShaders.Lookup + ResolveLookup
+            + Globals(varyings) + CharacterSurface.Prototypes + lightingCode + CharacterShaders.Structs + CharacterShaders.Lookup + ResolveLookup
             + ResolveMacros + functions
             + "#define PROBING false\n" + main.Replace("void main()", "void vbShade()", StringComparison.Ordinal)
             + "\n#undef PROBING\n#define PROBING true\n" + main.Replace("void main()", "void vbProbe()", StringComparison.Ordinal) + "\n";
-        string reset = ResetGlobals(CharacterSurface.Prototypes + lighting + functions);
+        string reset = ResetGlobals(CharacterSurface.Prototypes + lightingCode + functions);
         text = text.Replace("gl_FragCoord", "vbFragCoord", StringComparison.Ordinal);
 
-        return text + vertex + Corners(varyings) + reset + ResolveMain.Replace("//SURFACE_FETCH", SurfaceFetch(), StringComparison.Ordinal);
+        return LeanLighting.Define(text + vertex + Corners(varyings) + reset + ResolveMain.Replace("//SURFACE_FETCH", SurfaceFetch(), StringComparison.Ordinal),
+            lighting);
     }
 
     /// <summary>

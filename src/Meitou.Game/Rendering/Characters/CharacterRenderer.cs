@@ -61,19 +61,19 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     readonly ReflectedProgram _depthProg, _motionProg;
 
     /// <summary>
-    /// The colour program lit without the sun shadows and probe GI (<see cref="LeanLighting"/>), made the first world frame that has neither.
+    /// World colour program variants by after-prepass, GPU texture feedback and lighting mode (<see cref="LightingMode"/>), made on first use.
     /// </summary>
-    ReflectedProgram? _colourLean;
+    readonly Dictionary<(bool AfterPrepass, bool Feedback, LightingMode Lighting), ReflectedProgram> _worldColourVariants = [];
 
     /// <summary>
-    /// The colour programs without the late depth, drawn after the depth prepass, in full and lean; the prepass's own (made when first used).
+    /// The colour program with studio, portrait and icon lighting (<c>CHAR_WORLD_ONLY</c> unset), made on first portrait/icon/editor draw.
     /// </summary>
-    ReflectedProgram? _colourEarly, _colourEarlyLean, _prepassProg;
+    ReflectedProgram? _portraitProg;
+
     /// <summary>
-    /// Forward colour program variants with GPU texture mip feedback (set 2 binding 0), used only on feedback-sampling frames when the visibility
-    /// buffer is off.
+    /// The depth prepass's program (made when first used).
     /// </summary>
-    ReflectedProgram? _colourFb, _colourLeanFb, _colourEarlyFb, _colourEarlyLeanFb;
+    ReflectedProgram? _prepassProg;
     /// <summary>
     /// Shared GPU texture mip feedback buffer (null when disabled or not wired).
     /// </summary>
@@ -1155,7 +1155,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         Gpu = gpu;
         _feedback = feedback is { Enabled: true } ? feedback : null;
         _nativeFrame = new NativeFrame(gpu, extraStorage: 4);
-        var colourFragment = CharacterShaders.Fragment(gpu.Shaders.DiscardNeedsLateDepth);
+        var colourFragment = CharacterShaders.Fragment(gpu.Shaders.DiscardNeedsLateDepth, worldOnly: true);
         _colourProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.Vertex(),
             Gi.GiResolveShaders.WithAlbedo(colourFragment, inShader: true), "characters", CharacterShaders.InstanceLocation);
         _depthProg = new ReflectedProgram(gpu, _nativeFrame, CharacterShaders.DepthVertex(), CharacterShaders.DepthFragment(), "characters depth",
@@ -2427,13 +2427,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (_updateCount > 0) Console.WriteLine($"characters {Statistics()}");
         _visibility?.Dispose();
         _colourProg.Dispose();
-        _colourLean?.Dispose();
-        _colourEarly?.Dispose();
-        _colourEarlyLean?.Dispose();
-        _colourFb?.Dispose();
-        _colourLeanFb?.Dispose();
-        _colourEarlyFb?.Dispose();
-        _colourEarlyLeanFb?.Dispose();
+        foreach (var variant in _worldColourVariants.Values) variant.Dispose();
+        _portraitProg?.Dispose();
         _prepassProg?.Dispose();
         _depthProg.Dispose();
         _motionProg.Dispose();

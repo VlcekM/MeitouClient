@@ -515,8 +515,9 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     /// </summary>
     bool ApplyOcclusionKeepingSun(IGpuCommandList cmd, GpuTexture ao)
     {
-        var sun = ((Gi.MetalProbeGi)Probes!).Sun;
-        if (!_tracedSunRan || _tracedTerm is not { } term || sun.Filtered is not { } filtered || _sceneColour is not { } scene) return false;
+        if (!_tracedSunRan || Probes is not Gi.MetalProbeGi probes || _tracedTerm is not { } term
+            || probes.Sun.Filtered is not { } filtered || _sceneColour is not { } scene)
+            return false;
 
         var resolve = _giResolve ??= new Gi.MetalGiResolve(_ctx);
         var a = _gtaoTraced ??= MakeGtaoTraced(resolve);

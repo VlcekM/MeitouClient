@@ -31,7 +31,13 @@ static class CharacterSurface
     /// <summary>
     /// What the surface adds to the sun's and the sky's light, after <see cref="SunAnchor"/>.
     /// </summary>
-    const string SunHook = "if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float skinPart = surfaceSkin(); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0 - tracedShare) + surfaceSky - skinPart * sun * sunGlint / ATMO_PI; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)); if (tracedShare > 0.0) tracedSunOut += surfaceSunTraced(tracedSun, albedo * fresnelDiffuse) - skinPart * tracedSun * sunGlint / ATMO_PI; }";
+    const string SunHook = """
+        #ifdef LIGHTING_NO_PROBES
+        if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float skinPart = surfaceSkin(); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0) + surfaceSky - skinPart * sun * sunGlint / ATMO_PI; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)); }
+        #else
+        if (surfaceOn) { vec3 surfaceSky = surfaceAmbient(envDiffuse); float skinPart = surfaceSkin(); lit += surfaceSun(sun, am.a * 2.0, albedo * fresnelDiffuse, 1.0 - tracedShare) + surfaceSky - skinPart * sun * sunGlint / ATMO_PI; ambientGlossOut += dot(surfaceSky, vec3(0.2126, 0.7152, 0.0722)); if (tracedShare > 0.0) tracedSunOut += surfaceSunTraced(tracedSun, albedo * fresnelDiffuse) - skinPart * tracedSun * sunGlint / ATMO_PI; }
+        #endif
+        """;
 
     /// <summary>
     /// The line of the atmosphere text that <see cref="LampHook"/> follows: a lamp's specular.
@@ -152,12 +158,16 @@ static class CharacterSurface
         // The sun on a metal where the game's lighting does not do it (the studio): GGX tinted by the metal's colour.
         vec3 metalLight(vec3 l)
         {
+            #ifdef CHAR_WORLD_ONLY
+            return vec3(0.0);
+            #else
             if (metalShare <= 0.0 || view.fogDistance >= 0.0) return vec3(0.0);
             float nl = dot(surfaceNormal, l);
             if (nl <= 0.0) return vec3(0.0);
             vec3 h = normalize(l + surfaceView);
             float a = max(1.0 - metalGloss, 0.12);
             return metalShare * metalTint * min(nl * lobeD(clamp(dot(surfaceNormal, h), 0.0, 1.0), a * a) * 0.6, 12.0);
+            #endif
         }
 
         vec3 skinHue()
@@ -214,8 +224,12 @@ static class CharacterSurface
             vec3 extra = skinHue() * skinShare * clamp(dot(surfaceNormal, l), 0.0, 1.0) * 0.5 * (sqrt(visible) - visible);
             vec3 through = skinThrough(l);
             if (max(skinSunBand.r, max(skinSunBand.g, skinSunBand.b)) + through.r + through.g + through.b < 1e-3) return extra;
+            #ifdef LIGHTING_LEAN
+            float entry = 1.0;
+            #else
             float chord = min(skinThickness, 2.0 * max(-dot(skinGeometric, l), 0.0) / max(skinCurvature, 0.25));
             float entry = kenshiShadow(vWorld + l * (min(chord, 1.0) + 0.1), l);
+            #endif
             return extra + skinSunBand * max(entry - visible, 0.0) * (1.0 - smoothstep(-0.05, 0.2, dot(skinGeometric, l))) + through * entry;
         }
 
@@ -249,6 +263,7 @@ static class CharacterSurface
             if (skinFuzz > 0.0) added += skinFuzz * mix(vec3(1.0), skinAlbedo, 0.35) * sky * (edge * edge * edge) * 0.9;
             // (No reflection of the sky on the eye here: the game's own, at the eye's gloss, is already its cornea's. Added again the eyes took 4.5 times the
             // reflection a traced cornea has, and stayed bright in the shade.)
+            #ifndef CHAR_WORLD_ONLY
             if (metalShare > 0.0 && view.fogDistance < 0.0)   // the studio has no reflection of its own: the sky in the mirror direction, blurred by the gloss
             {
                 vec3 r = reflect(-surfaceView, surfaceNormal);
@@ -259,6 +274,7 @@ static class CharacterSurface
                 vec3 mirror = mix(vec3(0.16, 0.12, 0.09), vec3(1.15, 1.25, 1.4), horizon * horizon);
                 added += metalShare * metalTint * mix(sky, mirror * open, metalGloss) * 1.1;
             }
+            #endif
             return added;
         }
 
