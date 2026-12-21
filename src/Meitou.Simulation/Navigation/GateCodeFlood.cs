@@ -128,6 +128,16 @@ internal sealed class GateCodeFlood
     #region Flood
 
     /// <summary>
+    /// Breadth-first walk order, also the list to label after a successful flood. Reused for each seed of this pass.
+    /// </summary>
+    readonly List<NavRef> _reached = [];
+
+    /// <summary>
+    /// Polygon keys enqueued for the current seed.
+    /// </summary>
+    readonly HashSet<long> _seen = [];
+
+    /// <summary>
     /// The flood crosses only edges whose nearest point lies within this of its start, seen from above (<b>Verified</b>, <c>FUN_1402ed460</c>: search
     /// radius 900 Havok units).
     /// </summary>
@@ -196,31 +206,50 @@ internal sealed class GateCodeFlood
     /// </summary>
     List<NavRef>? Reach(NavRef start, Vector2 seed)
     {
-        var reached = new List<NavRef> { start };
-        var seen = new HashSet<long> { start.Key };
-        var queue = new Queue<NavRef>();
-        queue.Enqueue(start);
         if (AtOpenEdge(start)) return null;
 
-        int steps = 0;
-        while (queue.TryDequeue(out var r))
+        _seen.Clear();
+        _seen.Add(start.Key);
+        _reached.Clear();
+        _reached.Add(start);
+
+        for (int i = 0; i < _reached.Count; i++)
         {
-            if (++steps > FloodIterations) return null;
+            if (i >= FloodIterations) return null;
 
-            foreach (var (n, edge, a, b) in Around(r))
+            var from = _reached[i];
+            var mesh = _world.Mesh(from.Zone);
+            var edges = mesh.EdgesOf(from.Polygon);
+            while (edges.Next(out int edge, out int to))
             {
-                if (!Passable(n) || DistanceToEdge(seed, a, b) > FloodRadius || seen.Contains(n.Key)) continue;
-                if (!_query.Fits(r, edge, n, _agent.Radius)) continue;
+                if (!Visit(seed, from, mesh, edge, new NavRef(from.Zone, to))) return null;
+            }
 
-                seen.Add(n.Key);
-                if (AtOpenEdge(n)) return null;
-
-                reached.Add(n);
-                queue.Enqueue(n);
+            foreach (var link in _world.LinksOf(from))
+            {
+                if (!Visit(seed, from, mesh, link.Edge, link.To)) return null;
             }
         }
 
-        return reached;
+        return _reached;
+    }
+
+    /// <summary>
+    /// Enqueues an unseen neighbour across a usable portal. Only an open boundary aborts the flood.
+    /// </summary>
+    bool Visit(Vector2 seed, NavRef from, ZoneNavMesh mesh, int edge, NavRef to)
+    {
+        if (_seen.Contains(to.Key) || !Passable(to)) return true;
+
+        var poly = mesh.Polygons[from.Polygon];
+        var a = mesh.Vertices[poly[edge]];
+        var b = mesh.Vertices[poly[(edge + 1) % poly.Length]];
+        if (DistanceToEdge(seed, a, b) > FloodRadius || !_query.Fits(from, edge, to, _agent.Radius)) return true;
+        if (AtOpenEdge(to)) return false;
+
+        _seen.Add(to.Key);
+        _reached.Add(to);
+        return true;
     }
 
     /// <summary>
@@ -291,28 +320,6 @@ internal sealed class GateCodeFlood
     {
         var m = _world.Mesh(r.Zone);
         return m.Kept[r.Polygon] && !GateFaces.IsDoor(m, r.Polygon);
-    }
-
-    /// <summary>
-    /// The polygons next to <paramref name="r"/> with the edge between (its index in <paramref name="r"/> and its ends): behind its edges, across its
-    /// own links and across the zone borders.
-    /// </summary>
-    IEnumerable<(NavRef To, int Edge, Vector3 A, Vector3 B)> Around(NavRef r)
-    {
-        var m = _world.Mesh(r.Zone);
-        var poly = m.Polygons[r.Polygon];
-        for (int k = 0; k < poly.Length; k++)
-        {
-            int q = m.Neighbours[r.Polygon][k];
-            if (q >= 0) yield return (new NavRef(r.Zone, q), k, m.Vertices[poly[k]], m.Vertices[poly[(k + 1) % poly.Length]]);
-        }
-
-        var own = m.LinksOf(r.Polygon).ToArray();
-        for (int i = 0; i + 1 < own.Length; i += 2)
-            yield return (new NavRef(r.Zone, own[i + 1]), own[i], m.Vertices[poly[own[i]]], m.Vertices[poly[(own[i] + 1) % poly.Length]]);
-
-        foreach (var link in _world.LinksOf(r).ToArray())
-            yield return (link.To, link.Edge, m.Vertices[poly[link.Edge]], m.Vertices[poly[(link.Edge + 1) % poly.Length]]);
     }
 
     #endregion

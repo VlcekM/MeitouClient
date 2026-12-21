@@ -692,13 +692,7 @@ public static class TownBuildings
     public static GameRecord? FunctionOf(GameDatabase db, GameRecord building, Dictionary<string, GameRecord?> cache)
     {
         if (cache.TryGetValue(building.StringId, out var known)) return known;
-        GameRecord? found = null;
-        foreach (var list in building.ReferenceLists)
-        {
-            foreach (var r in building.GetReferences(list))
-                if (db.Find(r.TargetStringId) is { Type: FcsRecordType.BuildingFunctionality } f) { found = f; break; }
-            if (found is not null) break;
-        }
+        var found = building.FirstLinked(db, FcsRecordType.BuildingFunctionality);
         cache[building.StringId] = found;
         return found;
     }

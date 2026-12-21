@@ -540,7 +540,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Drops the pairs whose target is gone or that neither hold an answer within the cooldown nor an alarm (null when none is left).
+    /// Drops expired pairs. Keep small buffers for the next hearing check and release larger ones when empty.
     /// </summary>
     static List<HeardPair>? PruneHeard(List<HeardPair> heard, World world)
     {
@@ -558,7 +558,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             }
         }
 
-        return heard.Count > 0 ? heard : null;
+        return heard.Count > 0 || heard.Capacity <= 16 ? heard : null;
     }
 
     /// <summary>
@@ -995,7 +995,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         {
             if (i >= _slots.Length || !world.Turn(i, every)) continue;   // its turn (the far cadence, World.Turn)
 
-            if (_slots[i].Heard is { } heard) _slots[i].Heard = PruneHeard(heard, world);
+            if (_slots[i].Heard is { Count: > 0 } heard) _slots[i].Heard = PruneHeard(heard, world);
             if (table.Cold(i) is not { Medical: not null } cold) continue;
 
             LookOnTurn(world, i, cold, every, effects);
@@ -3439,7 +3439,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             }
         }
 
-        if (s.Heard is { } heard)   // only while a listener remembers a hearing check or an alarm
+        if (s.Heard is { Count: > 0 } heard)   // only while a listener remembers a hearing check or an alarm
         {
             foreach (var h in heard)
             {

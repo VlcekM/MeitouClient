@@ -356,12 +356,23 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     {
         if (s_searchScratch is not { } s) return [];
 
-        var keys = new List<long>(s.Nodes.Count);
-        foreach (var (key, node) in s.Nodes)
-            if (node.Closed) keys.Add(key);
+        int count = 0;
+        foreach (var node in s.Nodes.Values)
+        {
+            if (node.Closed) count++;
+        }
 
-        keys.Sort();
-        return [.. keys];
+        if (count == 0) return [];
+
+        var keys = new long[count];
+        int index = 0;
+        foreach (var (key, node) in s.Nodes)
+        {
+            if (node.Closed) keys[index++] = key;
+        }
+
+        Array.Sort(keys);
+        return keys;
     }
 
     /// <summary>
@@ -551,15 +562,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     void Expand(ref CorridorSearch search, Node node, ZoneNavMesh mesh, int p)
     {
         float factor = Factor(mesh.Areas[p], search.Agent);
-        var poly = mesh.Polygons[p];
-        for (int e = 0; e < poly.Length; e++)
+        var edges = mesh.EdgesOf(p);
+        while (edges.Next(out int edge, out int to))
         {
-            int q = mesh.Neighbours[p][e];
-            if (q >= 0) Relax(ref search, node, mesh, e, new NavRef(node.Ref.Zone, q), factor);
+            Relax(ref search, node, mesh, edge, new NavRef(node.Ref.Zone, to), factor);
         }
-        var tl = mesh.LinksOf(p);
-        for (int i = 0; i < tl.Length; i += 2)
-            Relax(ref search, node, mesh, tl[i], new NavRef(node.Ref.Zone, tl[i + 1]), factor);
+
         foreach (var link in World.LinksOf(node.Ref))
             Relax(ref search, node, mesh, link.Edge, link.To, factor);
     }

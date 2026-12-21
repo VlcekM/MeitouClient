@@ -4,6 +4,7 @@ using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
+using static Meitou.Simulation.Bodies.HudReadouts;
 
 namespace Meitou.Simulation.Bodies;
 
@@ -205,17 +206,17 @@ static class HudTips
     /// <summary>
     /// A signed whole number in its sign's colour (<c>FUN_140889320</c>): <c>+N</c> Good, <c>-N</c> Bad, <c>0</c> in the text default.
     /// </summary>
-    static string Signed(int n) => (n < 0 ? Bad : n > 0 ? Good : Ink) + Loc.Tr(n > 0 ? "+{1,num}" : "{1,num}", n);
+    static string Signed(int n) => (n < 0 ? Bad : n > 0 ? Good : Ink) + Number(Loc.Tr(n > 0 ? "+{1,num}" : "{1,num}"), n);
 
     /// <summary>
     /// A penalty <c>-N%</c> in the Bad colour.
     /// </summary>
-    static string Penalty(int percent) => Bad + "-" + Loc.Tr("{1,num}%", percent);
+    static string Penalty(int percent) => Bad + "-" + Number(Loc.Tr("{1,num}%"), percent);
 
     /// <summary>
     /// A whole number, truncated.
     /// </summary>
-    static string Int(float v) => Loc.Tr("{1,num}", (int)v);
+    static string Int(float v) => Number(Loc.Tr("{1,num}"), (int)v);
 
     /// <summary>
     /// <paramref name="v"/> rounded half up to a whole number.
@@ -225,7 +226,7 @@ static class HudTips
     /// <summary>
     /// A multiplier <c>{x.xx}x</c> (<c>FUN_1408894f0</c>): above 1 Bad, below 1 Good, 1 plain.
     /// </summary>
-    static string Mult(float x) => (x > 1 ? Bad : x < 1 ? Good : "") + Loc.Tr("{1,num=fix,p=2}x", x);
+    static string Mult(float x) => (x > 1 ? Bad : x < 1 ? Good : "") + Number(Loc.Tr("{1,num=fix,p=2}x"), x);
 
     /// <summary>
     /// The stats panel's lines (docs/game/ui-screens.md section 4), each with its tooltip. <paramref name="inBuilding"/>: in a building at all, on
@@ -340,7 +341,7 @@ static class HudTips
         lines.Add(new HudStatLine("Age:", p.Age, p.Age)
         {
             Text = Loc.Tr(AnimalData.AgeWord(p.Age)),
-            Tip = [(Loc.Tr("Stat Multiplier:"), Loc.Tr("{1,num=fix,p=2}x", p.Age))],
+            Tip = [(Loc.Tr("Stat Multiplier:"), Number(Loc.Tr("{1,num=fix,p=2}x"), p.Age))],
         });
     }
 
@@ -387,7 +388,7 @@ static class HudTips
             (Loc.Tr("Indoors bonus:"), p.InBuilding ? Signed(8) : None),
             (Loc.Tr("Weather penalty:"), p.Dust != 0 ? Signed(-p.Dust) : None),
             (Loc.Tr("Encumbrance penalty:"), Signed(encumbrance)),
-            (Loc.Tr("Strength XP:"), Loc.Tr("{1,num}%", (int)((1 - e) * 100))),
+            (Loc.Tr("Strength XP:"), Number(Loc.Tr("{1,num}%"), (int)((1 - e) * 100))),
         };
         if (p.Hc is { } fists) tip.Add((Loc.Tr("Damage:"), Int(fists.UnarmedDamage)));
         lines.Add(new HudStatLine("Martial Arts:", value, value - change) { Tip = tip, Stat = StatsEnumerated.MartialArts });
@@ -411,7 +412,7 @@ static class HudTips
                 (Loc.Tr("Total equipment bonuses:"), Signed(gear)),
                 (Loc.Tr("Weapon indoors penalty:"), p.Inside ? Signed(p.IndoorsMod) : None),
                 (Loc.Tr("Weather penalty:"), p.Dust != 0 ? Signed(-p.Dust) : None),
-                (Loc.Tr("Base hit chance:"), Loc.Tr("{1,num}%", value)),
+                (Loc.Tr("Base hit chance:"), Number(Loc.Tr("{1,num}%"), value)),
             ],
         });
         if (p.Animal is null) AddDefense(p, lines);
@@ -440,14 +441,14 @@ static class HudTips
     static void AddStrength(in StatPanel p, List<HudStatLine> lines)
     {
         var strengthTip = new List<(string, string)>();
-        strengthTip.Add((Loc.Tr("Strength XP rate:"), Loc.Tr("{1,num}%", (int)(p.Extended.StrengthXp * 100))));
+        strengthTip.Add((Loc.Tr("Strength XP rate:"), Number(Loc.Tr("{1,num}%"), (int)(p.Extended.StrengthXp * 100))));
 
         // FUN_140892120 writes the carry weight with a '%' (the inventory's own line says kg).
         if (p.Constants is { } constants)
         {
             float carryStrength = p.Eff(StatsEnumerated.Strength, StatUse.Hunger | StatUse.Limbs | StatUse.DamageState | StatUse.LimbItems);
             int carryWeight = (int)CarryModified(carryStrength + constants.EncumbranceBase, p.Stats);
-            strengthTip.Add((Loc.Tr("Max carry weight:"), Loc.Tr("{1,num}%", carryWeight)));
+            strengthTip.Add((Loc.Tr("Max carry weight:"), Number(Loc.Tr("{1,num}%"), carryWeight)));
         }
         if (p.Hc is { } c) strengthTip.Add((Loc.Tr("Blunt weapon damage:"), Int(c.Blunt)));
         strengthTip.AddRange(Breakdown(p.Med, p.Stats, p.Factors, StatsEnumerated.Strength, "Strength"));
@@ -463,9 +464,9 @@ static class HudTips
         if (p.Hc is { } d)
         {
             dexterityTip.AddRange([
-                (Loc.Tr("Attack speed:"), Loc.Tr("{1,num=fix,p=2}x", d.AttackRate)),
-                (Loc.Tr("Block speed:"), Loc.Tr("{1,num=fix,p=2}x", d.BlockRate)),
-                (Loc.Tr("Weapon cutting damage:"), Loc.Tr("{1,num=fix,p=2}", d.Cut)),
+                (Loc.Tr("Attack speed:"), Number(Loc.Tr("{1,num=fix,p=2}x"), d.AttackRate)),
+                (Loc.Tr("Block speed:"), Number(Loc.Tr("{1,num=fix,p=2}x"), d.BlockRate)),
+                (Loc.Tr("Weapon cutting damage:"), Number(Loc.Tr("{1,num=fix,p=2}"), d.Cut)),
             ]);
         }
         dexterityTip.AddRange(Breakdown(p.Med, p.Stats, p.Factors, StatsEnumerated.Dexterity, "Dexterity"));
@@ -479,14 +480,15 @@ static class HudTips
     {
         var med = p.Med;
         var stats = p.Stats;
-        var toughnessTip = new List<(string, string)> { (Loc.Tr("Toughness XP rate:"), Loc.Tr("{1,num}x", (int)XpService.ToughnessFactor(med))) };
+        int xp = (int)XpService.ToughnessFactor(med);
+        var toughnessTip = new List<(string, string)> { (Loc.Tr("Toughness XP rate:"), Number(Loc.Tr("{1,num}x"), xp)) };
         float tough = stats.ScaledToughness;
         if (p.Constants is { } constants)
         {
             toughnessTip.AddRange([(Loc.Tr("Health KO point:"), Int(MedicalState.KoPoint(constants, stats.ScaledToughness))),
-                (Loc.Tr("Wound degeneration speed:"), Loc.Tr("{1,num=fix,p=2}x", MedicalState.DegenerationMult(constants, tough)))]);
+                (Loc.Tr("Wound degeneration speed:"), Number(Loc.Tr("{1,num=fix,p=2}x"), MedicalState.DegenerationMult(constants, tough)))]);
         }
-        if (p.Hc is { } r) toughnessTip.Add((Loc.Tr("Damage resistance:"), Loc.Tr("{1,num}%", (int)(r.Resistance * 100))));
+        if (p.Hc is { } r) toughnessTip.Add((Loc.Tr("Damage resistance:"), Number(Loc.Tr("{1,num}%"), (int)(r.Resistance * 100))));
         lines.Add(new HudStatLine("Toughness:", tough, tough) { Tip = toughnessTip, Stat = StatsEnumerated.Toughness });
     }
 
@@ -568,30 +570,30 @@ static class HudTips
             float strengthTotal = stats[StatsEnumerated.Strength] * stats.Scale
                 * med.StatMultiplier(StatsEnumerated.Strength, StatUse.Hunger | StatUse.Limbs | StatUse.DamageState | StatUse.LimbItems, factors);
             int carryKg = (int)CarryModified(strengthTotal + constants.EncumbranceBase, stats);
-            strength.Add(new("Max carry weight:", Loc.Tr("{1,num} kg", carryKg)));
+            strength.Add(new("Max carry weight:", Number(Loc.Tr("{1,num} kg"), carryKg)));
         }
-        strength.Add(new("Strength XP rate (walking):", Loc.Tr("{1,num}%", (int)(ext.StrengthXp * 100))));
+        strength.Add(new("Strength XP rate (walking):", Number(Loc.Tr("{1,num}%"), (int)(ext.StrengthXp * 100))));
         var toughness = new List<StatReadout>();
         if (hc is { } c)
         {
             strength.Add(new("Martial arts damage", Int(c.UnarmedDamage)));
-            toughness.Add(new("Damage resistance:", Loc.Tr("{1,num}%", (int)(c.Resistance * 100))));
+            toughness.Add(new("Damage resistance:", Number(Loc.Tr("{1,num}%"), (int)(c.Resistance * 100))));
             toughness.Add(new("Martial arts damage", Int(c.UnarmedDamage)));
         }
-        toughness.Add(new("Toughness current XP rate:", Loc.Tr("{1,num}", XpService.ToughnessFactor(med))));
+        toughness.Add(new("Toughness current XP rate:", Number(Loc.Tr("{1,num}"), XpService.ToughnessFactor(med))));
         if (constants is not null)
         {
-            toughness.Add(new("Knockout time:", Loc.Tr("{1,num=fix,p=2}", Lerp(t, constants.KnockoutMult1, constants.KnockoutMult99)) + "x"));
+            toughness.Add(new("Knockout time:", Number(Loc.Tr("{1,num=fix,p=2}"), Lerp(t, constants.KnockoutMult1, constants.KnockoutMult99)) + "x"));
             toughness.Add(new("Knockout point:", Int(MedicalState.KoPoint(constants, stats.ScaledToughness)), Main: true));
             toughness.Add(new(
                 "Wound deterioration speed:",
-                Loc.Tr("{1,num=fix,p=2}", Lerp(t, constants.DegenerationMult1, constants.DegenerationMult99)) + "x"));
+                Number(Loc.Tr("{1,num=fix,p=2}"), Lerp(t, constants.DegenerationMult1, constants.DegenerationMult99)) + "x"));
         }
 
         // FUN_1408c5ec0 with the weapon's unit weight (item slot 0x248): the encumbrance factor, x1.5 when that weight is above 0.8 x the run value.
         float weight = CombatWeapon(cold)?.UnitWeight ?? 0;
         int combatRate = (int)(Math.Max(e, 0) * (weight > 0.8f * ext.RunValue ? 1.5f : 1) * 100);
-        strength.Add(new("Strength XP rate (combat):", Loc.Tr("{1,num}%", combatRate)));
+        strength.Add(new("Strength XP rate (combat):", Number(Loc.Tr("{1,num}%"), combatRate)));
 
         if (hc is { } s) toughness.Add(new("Amount of damage it takes to stagger you:", Int(s.Stagger)));
         return new Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>>(StatsWindowRows)
@@ -610,20 +612,20 @@ static class HudTips
     {
         if (hc is { } d)
         {
-            result[StatsEnumerated.Dexterity] =
-            [new("Attack speed:", Loc.Tr("{1,num=fix,p=2}", d.AttackRate)), new("Block speed:", Loc.Tr("{1,num=fix,p=2}", d.BlockRate)),];
+            result[StatsEnumerated.Dexterity] = Row(
+                new StatReadout("Attack speed:", Number(Loc.Tr("{1,num=fix,p=2}"), d.AttackRate)),
+                new StatReadout("Block speed:", Number(Loc.Tr("{1,num=fix,p=2}"), d.BlockRate)));
         }
 
         // CharStats +0x190 (the encumbrance factor) x 100 as a float number.
-        result[StatsEnumerated.Dodge] = [new("Dodge XP rate:", Loc.Tr("{1,num}%", e * 100))];
-        result[StatsEnumerated.Athletics] =
-        [
-            new("Max run speed:", Int(ext.RunValue)),
-            new("Current run speed:", Int(ext.RunSpeed)),
-            new("Athletics XP bonus:", Loc.Tr("{1,num}%", (int)(ext.AthleticsXp * 100))),
-        ];
-        result[StatsEnumerated.Swimming] =
-        [new("Max swim speed:", Int(Speed.SwimBase(race, stats))), new("Current swim speed:", Int(Speed.Swim(race, stats, med, e))),];
+        result[StatsEnumerated.Dodge] = Row(new StatReadout("Dodge XP rate:", Number(Loc.Tr("{1,num}%"), e * 100)));
+        result[StatsEnumerated.Athletics] = Row(
+            new StatReadout("Max run speed:", Int(ext.RunValue)),
+            new StatReadout("Current run speed:", Int(ext.RunSpeed)),
+            new StatReadout("Athletics XP bonus:", Number(Loc.Tr("{1,num}%"), (int)(ext.AthleticsXp * 100))));
+        result[StatsEnumerated.Swimming] = Row(
+            new StatReadout("Max swim speed:", Int(Speed.SwimBase(race, stats))),
+            new StatReadout("Current swim speed:", Int(Speed.Swim(race, stats, med, e))));
     }
 
     /// <summary>
@@ -635,41 +637,52 @@ static class HudTips
     {
         // The skills, from the effective level L: work rates lerp(L/100, 0.5, 1.4) (FUN_1408852a0), aim (L + perception) x 0.5% (FUN_140435160).
         float Eff(StatsEnumerated s) => stats[s] * stats.Scale * med.StatMultiplier(s, factors: factors);
-        string Rate(StatsEnumerated s) => Loc.Tr("{1,num,p=2}x", Lerp(Eff(s) * 0.01f, 0.5f, 1.4f));
-        string Aim(StatsEnumerated s) => Loc.Tr("{1,num}%", (int)((Eff(s) + Eff(StatsEnumerated.Perception)) * 0.005f * 100));
+        string Rate(StatsEnumerated s) => Number(Loc.Tr("{1,num,p=2}x"), Lerp(Eff(s) * 0.01f, 0.5f, 1.4f));
+        string Aim(StatsEnumerated s) => Number(Loc.Tr("{1,num}%"), (int)((Eff(s) + Eff(StatsEnumerated.Perception)) * 0.005f * 100));
         string Grade(StatsEnumerated s) => "[" + Loc.Tr(ArmourTooltip.GradeNames[CraftTier((int)Eff(s))]) + "]";
-        if (hc is { } m) result[StatsEnumerated.MartialArts] = [new("Affects damage", Int(m.UnarmedDamage))];
+
+        if (hc is { } m) result[StatsEnumerated.MartialArts] = Row(new StatReadout("Affects damage", Int(m.UnarmedDamage)));
         if (constants is not null)
         {
             // FUN_140889990 reads raw CharStats +0x98 (no injury multiplier), matching Task_FirstAid.
-            result[StatsEnumerated.Medic] =
-            [new("First aid skills:", Loc.Tr("{1,num,p=2}x", Lerp(stats[StatsEnumerated.Medic] * 0.01f, 1, 15) * constants.MedicSpeedMult)),];
+            float speed = Lerp(stats[StatsEnumerated.Medic] * 0.01f, 1, 15) * constants.MedicSpeedMult;
+            result[StatsEnumerated.Medic] = Row(new StatReadout("First aid skills:", Number(Loc.Tr("{1,num,p=2}x"), speed)));
         }
-        result[StatsEnumerated.Turrets] = [new("Accuracy:", Aim(StatsEnumerated.Turrets)), new("Rate of fire:", Aim(StatsEnumerated.Turrets))];
-        result[StatsEnumerated.Crossbows] = [new("Accuracy:", Aim(StatsEnumerated.Crossbows)), new("Rate of fire:", Aim(StatsEnumerated.Crossbows))];
-        result[StatsEnumerated.FriendlyFire] =
-        [new("Friendly fire avoidance:", Loc.Tr("{1,num}%", (int)(Math.Min(Eff(StatsEnumerated.FriendlyFire) * 0.015f, 1) * 100))),];
-        result[StatsEnumerated.Assassination] = [new("Stealthy knock-outs:", Rate(StatsEnumerated.Assassination))];
-        result[StatsEnumerated.Engineering] =
-        [new("Building things:", Rate(StatsEnumerated.Engineering)), new("Repairing things:", Rate(StatsEnumerated.Engineering)),];
-        result[StatsEnumerated.Science] = [new("Research rate:", Rate(StatsEnumerated.Science))];
-        result[StatsEnumerated.Labouring] =
-        [new("Mining:", Rate(StatsEnumerated.Labouring)), new("Using machinery:", Rate(StatsEnumerated.Labouring)),];
-        result[StatsEnumerated.Farming] = [new("Harvesting speed:", Rate(StatsEnumerated.Farming)),
-            new("Harvesting yield:", Loc.Tr("{1,num}%", (int)(Math.Clamp(Lerp(Eff(StatsEnumerated.Farming) * 0.01f, 0.5f, 2), 0, 1) * 100)))];
-        result[StatsEnumerated.Cooking] = [new("Cooking:", Rate(StatsEnumerated.Cooking))];
-        var weapon = new List<StatReadout> { new("Crafting weapons (speed):", Rate(StatsEnumerated.SmithingWeapon)) };
-        if (db is not null && WeaponModel(db, Eff(StatsEnumerated.SmithingWeapon)) is { } model)
-            weapon.Add(new("Weapon quality:", "[" + model + "]"));
-        result[StatsEnumerated.SmithingWeapon] = weapon;
-        result[StatsEnumerated.SmithingArmour] =
-        [new("Crafting armour (speed):", Rate(StatsEnumerated.SmithingArmour)), new("Armour quality:", Grade(StatsEnumerated.SmithingArmour)),];
-        result[StatsEnumerated.SmithingBow] =
-        [
-            new("Crafting crossbows (speed):", Rate(StatsEnumerated.SmithingBow)),
-            new("Crafting crossbow bolts (speed):", Rate(StatsEnumerated.SmithingBow)),
-            new("Crossbow quality:", Grade(StatsEnumerated.SmithingBow)),
-        ];
+
+        result[StatsEnumerated.Turrets] = Row(
+            new StatReadout("Accuracy:", Aim(StatsEnumerated.Turrets)),
+            new StatReadout("Rate of fire:", Aim(StatsEnumerated.Turrets)));
+        result[StatsEnumerated.Crossbows] = Row(
+            new StatReadout("Accuracy:", Aim(StatsEnumerated.Crossbows)),
+            new StatReadout("Rate of fire:", Aim(StatsEnumerated.Crossbows)));
+        int avoidance = (int)(Math.Min(Eff(StatsEnumerated.FriendlyFire) * 0.015f, 1) * 100);
+        result[StatsEnumerated.FriendlyFire] = Row(new StatReadout("Friendly fire avoidance:", Number(Loc.Tr("{1,num}%"), avoidance)));
+
+        result[StatsEnumerated.Assassination] = Row(new StatReadout("Stealthy knock-outs:", Rate(StatsEnumerated.Assassination)));
+        result[StatsEnumerated.Engineering] = Row(
+            new StatReadout("Building things:", Rate(StatsEnumerated.Engineering)),
+            new StatReadout("Repairing things:", Rate(StatsEnumerated.Engineering)));
+        result[StatsEnumerated.Science] = Row(new StatReadout("Research rate:", Rate(StatsEnumerated.Science)));
+        result[StatsEnumerated.Labouring] = Row(
+            new StatReadout("Mining:", Rate(StatsEnumerated.Labouring)),
+            new StatReadout("Using machinery:", Rate(StatsEnumerated.Labouring)));
+        float harvest = Math.Clamp(Lerp(Eff(StatsEnumerated.Farming) * 0.01f, 0.5f, 2), 0, 1);
+        result[StatsEnumerated.Farming] = Row(
+            new StatReadout("Harvesting speed:", Rate(StatsEnumerated.Farming)),
+            new StatReadout("Harvesting yield:", Number(Loc.Tr("{1,num}%"), (int)(harvest * 100))));
+        result[StatsEnumerated.Cooking] = Row(new StatReadout("Cooking:", Rate(StatsEnumerated.Cooking)));
+
+        var weapon = new StatReadout("Crafting weapons (speed):", Rate(StatsEnumerated.SmithingWeapon));
+        result[StatsEnumerated.SmithingWeapon] = db is not null && WeaponModel(db, Eff(StatsEnumerated.SmithingWeapon)) is { } model
+            ? Row(weapon, new StatReadout("Weapon quality:", "[" + model + "]"))
+            : Row(weapon);
+        result[StatsEnumerated.SmithingArmour] = Row(
+            new StatReadout("Crafting armour (speed):", Rate(StatsEnumerated.SmithingArmour)),
+            new StatReadout("Armour quality:", Grade(StatsEnumerated.SmithingArmour)));
+        result[StatsEnumerated.SmithingBow] = Row(
+            new StatReadout("Crafting crossbows (speed):", Rate(StatsEnumerated.SmithingBow)),
+            new StatReadout("Crafting crossbow bolts (speed):", Rate(StatsEnumerated.SmithingBow)),
+            new StatReadout("Crossbow quality:", Grade(StatsEnumerated.SmithingBow)));
     }
 
     /// <summary>
@@ -732,7 +745,7 @@ static class HudTips
             if (Lost(use) is > 0 and var lost) rows.Add((Loc.Tr(label), Penalty(lost)));
         int limbs = Lost(StatUse.DamageState);
         if (limbs > 0) rows.Add((Loc.Tr("Robotics:"), Penalty(limbs)));
-        else if (limbs < 0) rows.Add((Loc.Tr(med.HasProsthetics ? "Robotics:" : "Limbs disabled:"), Good + "+" + Loc.Tr("{1,num}%", -limbs)));
+        else if (limbs < 0) rows.Add((Loc.Tr(med.HasProsthetics ? "Robotics:" : "Limbs disabled:"), Good + "+" + Number(Loc.Tr("{1,num}%"), -limbs)));
         if (stat == StatsEnumerated.Strength)
         {
             if (med.Aggregates().EitherArmDisabled) rows.Add((Loc.Tr("Missing arm penalty:"), Penalty((int)((1 - 0.66f) * 100))));
@@ -765,10 +778,10 @@ static class HudTips
         // whose bonus row is halved while carrying.
         int rate = (int)(x.StrengthXp * 100);
         var strength = new List<(string, string)>();
-        if (x.Fighting) strength.Add((Loc.Tr(x.Fists ? "Encumbrance:" : "Weapon weight:"), Loc.Tr("{1,num}%", rate)));
+        if (x.Fighting) strength.Add((Loc.Tr(x.Fists ? "Encumbrance:" : "Weapon weight:"), Number(Loc.Tr("{1,num}%"), rate)));
         else
         {
-            strength.Add((Loc.Tr("Encumbrance bonus:"), Loc.Tr("{1,num}%", carrying ? (int)(rate * 0.5f) : rate)));
+            strength.Add((Loc.Tr("Encumbrance bonus:"), Number(Loc.Tr("{1,num}%"), carrying ? (int)(rate * 0.5f) : rate)));
             if (carrying) strength.Add((Loc.Tr("Carrying somebody:"), Good + "200%"));
         }
         strength.Add((Loc.Tr("This is the rate at which your strength is increasing."), ""));

@@ -502,6 +502,21 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     }
 
     /// <summary>
+    /// Retains the immutable plant array across changes to other farm fields. Compare bits to preserve the published floats exactly.
+    /// </summary>
+    static IReadOnlyList<float> PlantGrowthOf(float[] plants, FarmView? previous)
+    {
+        if (previous?.PlantGrowth is not { } held || held.Count != plants.Length) return [.. plants];
+
+        for (int i = 0; i < plants.Length; i++)
+        {
+            if (BitConverter.SingleToInt32Bits(held[i]) != BitConverter.SingleToInt32Bits(plants[i])) return [.. plants];
+        }
+
+        return held;
+    }
+
+    /// <summary>
     /// The host's view of a machine: its slots with their items, its storage, farm, crafting, power and efficiency. Every machine state read here
     /// (or in the helpers it calls) is also recorded by <see cref="MachineViewCache"/>, which reuses the view while none changed; keep them in step.
     /// </summary>
@@ -511,7 +526,9 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
     /// <see cref="StorageSize"/> and <see cref="StorageEmpty"/> are.</param>
     /// <param name="holders">What marks the storage's items stolen for its owner (null: no marks).</param>
     /// <param name="panelOutput">The effective output for a bed with a sleeping fixture.</param>
-    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null, float? panelOutput = null)
+    /// <param name="previousFarm">The last published farm on this machine, for sharing unchanged plant growth.</param>
+    internal static MachineSnapshot Of(Machine m, ItemFactory items, bool storageItems = true, StorageHolders? holders = null,
+        float? panelOutput = null, FarmView? previousFarm = null)
     {
         string Name(string record) => items.Info(record) is { } info ? ShownText.Record(record, info.Name) : record;
         MachineSlotView[] inputs;
@@ -527,7 +544,7 @@ public sealed record MachineSnapshot(string Site, string Record, IReadOnlyList<M
             ? new FarmView(f.Growth, f.Death, f.Harvested, f.Plants.Length, f.Status, m.Yield, m.CropMatch,
                 Math.Clamp(f.HarvestProgress, 0, 1))
             {
-                PlantGrowth = [.. f.Plants],
+                PlantGrowth = PlantGrowthOf(f.Plants, previousFarm),
                 Data = fd,
                 Start = f.Start,
                 FarmerSkill = m.Operators > 0 ? m.FarmerSkillTotal / m.Operators : 1,

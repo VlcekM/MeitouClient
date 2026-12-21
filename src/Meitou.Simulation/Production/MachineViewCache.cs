@@ -55,7 +55,7 @@ sealed class MachineViewCache
         (_values, _nextValues) = (_nextValues, _values);
         (_refs, _nextRefs) = (_nextRefs, _refs);
         _shownRevision = ShownText.Revision;
-        return _view = MachineSnapshot.Of(m, items, shown, holders, healing);
+        return _view = MachineSnapshot.Of(m, items, shown, holders, healing, _view?.Farm);
     }
 
     /// <summary>

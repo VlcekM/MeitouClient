@@ -713,9 +713,52 @@ public sealed class ZoneNavMesh
     /// </summary>
     public IEnumerable<int> NeighboursOf(int polygon)
     {
-        foreach (int q in Neighbours[polygon]) if (q >= 0) yield return q;
-        var l = Links is { } links && links[polygon] is { } own ? own : [];
-        for (int i = 1; i < l.Length; i += 2) yield return l[i];
+        var edges = EdgesOf(polygon);
+        while (edges.Next(out _, out int to)) yield return to;
+    }
+
+    /// <summary>
+    /// Walks the ordinary neighbours and then the extra links, keeping the edge number without an iterator allocation.
+    /// </summary>
+    internal LocalEdges EdgesOf(int polygon) => new(Neighbours[polygon], Links?[polygon] ?? []);
+
+    /// <summary>
+    /// One walk over this mesh's edges, excluding links across zone borders.
+    /// </summary>
+    internal struct LocalEdges(int[] neighbours, int[] links)
+    {
+        /// <summary>
+        /// Next ordinary edge to inspect.
+        /// </summary>
+        int _edge;
+
+        /// <summary>
+        /// Next pair of edge index and polygon in the extra links.
+        /// </summary>
+        int _link;
+
+        /// <summary>
+        /// Gives the next edge with a polygon on its far side.
+        /// </summary>
+        internal bool Next(out int edge, out int to)
+        {
+            while (_edge < neighbours.Length)
+            {
+                edge = _edge++;
+                to = neighbours[edge];
+                if (to >= 0) return true;
+            }
+
+            if (_link + 1 < links.Length)
+            {
+                edge = links[_link++];
+                to = links[_link++];
+                return true;
+            }
+
+            edge = to = -1;
+            return false;
+        }
     }
 
     /// <summary>

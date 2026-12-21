@@ -326,11 +326,7 @@ public sealed record CrossbowData
     /// <summary>
     /// The target of the first entry of reference list <paramref name="list"/>; empty when the list has none.
     /// </summary>
-    static string FirstReference(GameRecord r, string list)
-    {
-        var refs = r.GetReferences(list);
-        return refs.Count > 0 ? refs[0].TargetStringId : "";
-    }
+    static string FirstReference(GameRecord r, string list) => r.FirstTarget(list) ?? "";
 
     /// <summary>
     /// Reads a CROSSBOW record (the level fields default to 0, <c>num shots</c> to at least 1).

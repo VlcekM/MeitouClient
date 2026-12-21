@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
@@ -231,6 +232,11 @@ public sealed class FoliageLayoutCache
     #region Reading
 
     /// <summary>
+    /// Two buffers per size up to 1 MiB, under 4 MiB retained in total. The shared pool retained gigabytes across workers on long tours.
+    /// </summary>
+    static readonly ArrayPool<byte> FileBuffers = ArrayPool<byte>.Create(1 << 20, 2);
+
+    /// <summary>
     /// The cached zone, or null (a miss: absent, or unusable, which is also counted in <see cref="FoliageLayoutCacheStats.Rejected"/>).
     /// </summary>
     public (FoliageZone Zone, FoliageGround Ground)? TryLoad(ZoneCoordinate zone, bool farOnly) => TryLoad(zone, farOnly, FoliageWorld.PlayerTowns);
@@ -273,32 +279,20 @@ public sealed class FoliageLayoutCache
         if (LoadCaches.Disabled) return null;
         var path = PathFor(state, zone, farOnly);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        byte[]? bytes = null;
+        if (!File.Exists(path)) return Miss(false);
+
+        Decoded? result;
         int length;
         try
         {
-            if (!File.Exists(path)) return Miss(false);
-            (bytes, length) = ReadFile(path);
+            result = ReadFile(path, state, zone, farOnly, grouped, out length);
         }
-        catch (IOException)
-        {
-            return Miss(true);
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException
+            or InvalidDataException or KeyNotFoundException or OverflowException)
         {
             return Miss(true);
         }
 
-        Decoded? result;
-        try
-        {
-            result = Decode(state, bytes, length, zone, farOnly, grouped);
-        }
-        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or InvalidDataException or KeyNotFoundException
-            or OverflowException or EndOfStreamException)
-        {
-            result = null;
-        }
         if (result is null) return Miss(true);
 
         CountHit(state, length, result.Value.ComputeMs, t0);
@@ -330,24 +324,31 @@ public sealed class FoliageLayoutCache
     }
 
     /// <summary>
-    /// The whole file in a fresh buffer. A file is 300 KB on average; the shared ArrayPool keeps such arrays for the
-    /// life of the worker threads, which adds up to gigabytes over a tour of the world's zones. The decode copies
-    /// everything it keeps, so the file bytes can go back to the GC immediately.
+    /// Reads and decodes a layout while holding a bounded scratch buffer. Decode copies all data that survives this call.
     /// </summary>
-    static (byte[] Buffer, int Length) ReadFile(string path)
+    Decoded? ReadFile(string path, KeyState state, ZoneCoordinate zone, bool farOnly, bool grouped, out int read)
     {
         using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.SequentialScan);
-        long size = RandomAccess.GetLength(file);
-        if (size > int.MaxValue) throw new IOException("cache file too large");
-        var buffer = GC.AllocateUninitializedArray<byte>((int)size);
-        int read = 0;
-        while (read < size)
+        int size = checked((int)RandomAccess.GetLength(file));
+        var buffer = FileBuffers.Rent(size);
+        try
         {
-            int n = RandomAccess.Read(file, buffer.AsSpan(read, (int)size - read), read);
-            if (n == 0) break;
-            read += n;
+            read = 0;
+            while (read < size)
+            {
+                int n = RandomAccess.Read(file, buffer.AsSpan(read, size - read), read);
+                if (n == 0) break;
+
+                read += n;
+            }
+
+            // A file that shrank meanwhile fails its checksum.
+            return Decode(state, buffer, read, zone, farOnly, grouped);
         }
-        return (buffer, read);   // a file that shrank meanwhile fails its checksum
+        finally
+        {
+            FileBuffers.Return(buffer);
+        }
     }
 
     /// <summary>

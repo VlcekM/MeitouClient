@@ -817,7 +817,16 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (key == squad.FormationKey) return;
 
         squad.FormationKey = key;
+        RebuildFormation(world, squad, owned, head, type, follow);
+    }
 
+    /// <summary>
+    /// Builds the slots and the random draw delegate only when the squad's formation key changes.
+    /// </summary>
+    static void RebuildFormation(World world, Squad squad, List<CharacterId>? owned, CharacterId head, int type,
+        (FormationShape Shape, bool Ahead, float Gap)? follow)
+    {
+        var table = world.Characters;
         if (head.IsNone || !table.IsAlive(head))
         {
             squad.FormationSlots = [];
@@ -844,7 +853,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         if (owned is not null) foreach (var o in owned) slaves.Add(Of(o) with { Role = (int)SquadRole.Slave });
 
-        ulong draws = 0, seed = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Formation, key);
+        ulong draws = 0, seed = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Formation, squad.FormationKey);
         squad.FormationSlots = Formation.Layout((SquadFormation)type, Of(head), others, slaves,
             () => Rng.Float(Rng.Hash(seed, 0, RngPurpose.Formation, draws++)));
         LayShapeSlots(table, squad, head, follow);
