@@ -167,6 +167,20 @@ Read-only queries such as `characters`, `npcs` and `towns` leave no history entr
 The page shows 50 entries newest first. A 51st result indicates another page. Writes queue off the simulation thread and drain on graceful
 shutdown. An exhausted queue or repeated database errors can lose events and are logged.
 
+## Player position history
+
+Dedicated servers (without `--stop-with-host`) append to `positions.sqlite3` in the server data folder every five real seconds,
+even with web administration disabled. History spans restarts and saves with no automatic expiry.
+
+- `snapshots` holds `id`, `utc_ms` (Unix milliseconds at capture), `seed` (decimal text), and the current `tick` and `game_hours`
+  (day × 24 plus hour). Empty snapshots count. A pause can repeat the same game time.
+- Join `points.snapshot_id` to `snapshots.id` for anonymous world coordinates `x`, `y`, `z`. Each connected player with a known
+  location contributes one point at their first living selected character's last published position or, with `camera = 1`, their view centre.
+  Filter on `camera = 0` for character locations only.
+
+The server copies positions between ticks and skips missed intervals. A background writer drains up to 12 pending snapshots
+on graceful shutdown. A full queue or storage error drops samples and logs a warning.
+
 ## RCON
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `RconCommands.cs`, `RconCheats.cs`, `RconWorldEdits.cs`,
