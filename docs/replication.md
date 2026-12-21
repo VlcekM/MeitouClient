@@ -608,9 +608,8 @@ needs a command, H host only, Q request/response. After the retype every use bel
 ## Replica session
 
 `--connect <host:port>` without `--bots` starts the game as a player of a server (`--server --listen <port>`): the install, mods, terrain and level
-data load as for any game, but there is no `World`: no systems, population, saves or title screen. The seat is `--player-id <id>` (default
-the Multiplayer window's name, `MultiplayerSettings.PlayerId`, else `player-<user name>`; every join, an invite's included, plays as it; the same id takes
-the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
+data load as for any game. A direct join skips the title and local world. The display name comes from `--player-id` or the saved multiplayer
+name. Without either, an interactive launch opens the title to ask for a name before joining. Headless joins require a name up front. Code: `src/Meitou.Game/Host/Replica/`.
 
 - **`ReplicaConnection`**: client over `ReplicaLink` (UDP or TCP, `--transport`, "UDP transport") (the hub's protocol; receive thread `Meitou.Replica`, keep-alive every 5 s). It applies frames
   with `ReplicaAssembler` and publishes the newest pair `ReplicaFrame` (previous, current, epoch, arrival time, smoothed interval) whole; the process
@@ -1790,8 +1789,8 @@ name, the channel tooltip and Metal have not run against a live server; the cont
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/` (the window, the launcher, the host menu), `Replication/Hub/HubHost.cs`, `Replication/Protocol/HostAnswers.cs`.
 
 - **Window** (`MultiplayerDialog`, title â†’ Multiplayer (experimental); the Meitou UI draws it as `MeitouMultiplayerWindow`): until its Ok is pressed once
-  (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. On the first visit outside a host or join
-  attempt, the username prompt (`Multiplayer.NamePrompted`) prefills any custom name. Cancel or blank input keeps the current name.
+  (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. A valid name is required before the window opens or an invite connects.
+  Cancel leaves multiplayer closed. A saved custom name skips the prompt. Older automatic names require a new choice.
   Then two pages: a Join page (default: the public server browser with pinning, favorites, last-joined time and sortable headers,
   "Server list", plus a *Join IP* button that opens a direct-connect prompt for an address, invite link or `+connect` text) and a Host page
   (the saves and **New game**, inline server rules with the selected rule's hint and switch or box: "Hosted rules" under "Server rules", the

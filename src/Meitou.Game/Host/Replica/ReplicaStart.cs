@@ -37,7 +37,7 @@ static class ReplicaStart
     const string AddressProblem = "--connect needs host:port, udp://host:port or tcp://host:port";
 
     /// <summary>
-    /// Connects as <c>--player-id</c> (else the user's name), with the host token of this process's environment, and puts the scene at the seat's
+    /// Connects as <c>--player-id</c> (else the saved multiplayer name), with the host token of this process's environment, and puts the scene at the seat's
     /// characters (<paramref name="world"/>'s place). Returns the exit code when the run cannot go on (2: a bad address, 3: refused or no answer),
     /// else null with the game data in <paramref name="db"/> and the connection in <paramref name="connection"/>.
     /// </summary>
@@ -78,8 +78,10 @@ static class ReplicaStart
     {
         if (!TryAddress(game, out var address)) return Failed(AddressProblem, 2);
 
+        if (game.PlayerId is not { } playerId || !HubProtocol.IsPlayerId(playerId))
+            return Failed("Invalid multiplayer name", 2);
+
         bool steam = SteamTransports.Wanted(game);
-        string playerId = game.PlayerId ?? Multiplayer.MultiplayerSettings.DefaultPlayerName;
         var mods = ModParityLocal.Of(install, db);
         var (connection, problem) = steam
             ? ConnectSteam(game, playerId, records, hostToken)

@@ -522,7 +522,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// <summary>
     /// The friend's join waiting for the title (the game in play is being left for it), and the clock when it was asked; null when none.
     /// </summary>
-    (PlayedJoin Join, long At)? _friendJoin;
+    (JoinRequest Join, long At)? _friendJoin;
 
     /// <summary>
     /// A friend's Join Game or an accepted invite (<see cref="SteamSession.JoinHandler"/>): at the title the join starts in the Multiplayer window; in a
@@ -531,10 +531,9 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     internal void JoinFriend(Meitou.Join.JoinTarget target)
     {
         var request = JoinInput.FromInvite(target);
-        var join = new PlayedJoin(request, host.Player.MultiplayerDialog.PlayerId, null);
         if (CanJoin())
         {
-            StartFriendJoin(join);
+            StartFriendJoin(request);
             return;
         }
 
@@ -543,13 +542,13 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         string text = host.Player.HostsServer
             ? Loc.Tr("Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected.", request.Display)
             : Loc.Tr("Leave the game in play to join {1}? Unsaved progress will be lost.", request.Display);
-        host.Player.Confirm("Join a friend's game", text, () => LeaveFor(join), "Join");
+        host.Player.Confirm("Join a friend's game", text, () => LeaveFor(request), "Join");
     }
 
     /// <summary>
     /// The player's yes: the game in play is left for the title (a server's as Main menu leaves it), where <see cref="StepFriendJoin"/> joins.
     /// </summary>
-    void LeaveFor(PlayedJoin join)
+    void LeaveFor(JoinRequest join)
     {
         _friendJoin = (join, Stopwatch.GetTimestamp());
         if (host.Replica is not null) Leave(notice: null);
@@ -557,10 +556,19 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
-    /// Once the title is back, the friend's join starts; one the title did not come back for in <see cref="FriendJoinWait"/> is dropped.
+    /// Resumes a launch request or an invite at the title. An invite waiting longer than <see cref="FriendJoinWait"/> is dropped.
     /// </summary>
     void StepFriendJoin()
     {
+        if (host.GameOptions.PendingJoin is { } request)
+        {
+            if (!CanJoin() || host.Player.Frontend.PendingConfirmation is not null) return;
+
+            host.GameOptions.PendingJoin = null;
+            StartFriendJoin(request);
+            return;
+        }
+
         if (_friendJoin is not { } pending) return;
         if (Stopwatch.GetElapsedTime(pending.At) > FriendJoinWait)
         {
@@ -575,12 +583,15 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
-    /// Starts the friend's join and shows it in the Multiplayer window.
+    /// Starts an invite or deferred startup join only after the player has chosen a name.
     /// </summary>
-    void StartFriendJoin(PlayedJoin join)
+    void StartFriendJoin(JoinRequest request)
     {
-        Launch(join);
-        host.Player.MultiplayerDialog.ShowJoining(join.Request.Display);
+        var dialog = host.Player.MultiplayerDialog;
+        dialog.WithUsername(() =>
+        {
+            if (Start(request, dialog.PlayerId)) dialog.ShowJoining(request.Display);
+        });
     }
 
     #endregion

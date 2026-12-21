@@ -50,6 +50,12 @@ sealed class AgentServers(GameHost host)
             return;
         }
 
+        if (!Simulation.Replication.Protocol.HubProtocol.IsPlayerId(name))
+        {
+            con.Error("join needs a valid --name or a saved multiplayer name");
+            return;
+        }
+
         if (!host.Servers.Start(request, name))
         {
             con.Error("cannot join now: the title is not shown, a join is connecting or a load is running");

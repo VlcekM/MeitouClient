@@ -195,17 +195,30 @@ sealed class MultiplayerDialog(PlayerInterface player)
     #region Open and close
 
     /// <summary>
-    /// Opens the window on the page the player used last, with its boxes filled from the settings; the first time, after the player has read and
-    /// accepted <see cref="ShowDisclaimer"/>.
+    /// Opens the last page after the player accepts the warning and chooses a name.
     /// </summary>
-    public void Open()
+    public void Open() => WithUsername(OpenWindow);
+
+    /// <summary>
+    /// Runs the requested action only after both first-visit prompts succeed. Cancelling either leaves the player at the title.
+    /// </summary>
+    internal void WithUsername(Action ready)
     {
         if (!Settings.DisclaimerAccepted)
         {
-            ShowDisclaimer();
+            ShowDisclaimer(ready);
             return;
         }
 
+        if (HubProtocol.IsPlayerId(Settings.PlayerId)) ready();
+        else PromptUsername(ready, Loc.Tr("Choose a username for multiplayer."), "");
+    }
+
+    /// <summary>
+    /// Fills the window from the saved settings.
+    /// </summary>
+    void OpenWindow()
+    {
         player.Frontend.RefreshSaveSlots();
         _selection = Settings.Save.Length > 0 && player.Frontend.Slots.Any(s => s.Folder == Settings.Save) ? Settings.Save : NewGameRow;
         SetStatus("", false);
@@ -223,62 +236,52 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Rules.Open();
         if (_page == MultiplayerPage.Join) Browser.Shown();
         player.UpdateMenuPause();
-        PromptUsernameOnce();
     }
 
     /// <summary>
-    /// The warning that multiplayer is still in development, in the large message box; its Ok remembers it and opens the window (Esc leaves it to
+    /// The warning that multiplayer is still in development, in the large message box; its Ok continues to name selection (Esc leaves it to
     /// show again next time).
     /// </summary>
-    void ShowDisclaimer()
+    void ShowDisclaimer(Action ready)
     {
         const string text = "Multiplayer is currently in development and will contain many issues.\n\n"
             + "Expect desyncs, crashes, missing features and lost progress. Back up every save before you host it.";
-        player.MessageBox("Multiplayer is experimental", text, AcceptDisclaimer, large: true);
+        player.MessageBox("Multiplayer is experimental", text, () => AcceptDisclaimer(ready), large: true);
     }
 
     /// <summary>
-    /// Ok on <see cref="ShowDisclaimer"/>: remembers it in the settings and opens the window.
+    /// Ok on <see cref="ShowDisclaimer"/>: remembers acceptance before checking the name.
     /// </summary>
-    void AcceptDisclaimer()
+    void AcceptDisclaimer(Action ready)
     {
         Settings.DisclaimerAccepted = true;
         SaveSettings?.Invoke();
-        Open();
+        WithUsername(ready);
     }
 
     /// <summary>
-    /// Prompts on the first visit outside an active connection attempt, prefilling only a name the player chose.
+    /// Asks for a name, keeping invalid input available for correction.
     /// </summary>
-    void PromptUsernameOnce()
+    void PromptUsername(Action ready, string hint, string initial)
     {
-        if (Starting || Settings.NamePrompted) return;
-
-        Settings.NamePrompted = true;
-        SaveSettings?.Invoke();
-
-        string initial = Settings.UsesDefaultName ? "" : Settings.PlayerId;
-        player.PromptText(TitleMenu.UpperTr("Set username"), Loc.Tr("Choose a username for multiplayer."), Loc.Tr("Your name"), initial,
-            HubProtocol.MaxPlayerIdBytes, ApplyUsername, TitleMenu.UpperTr("Save"), TitleMenu.UpperTr("CANCEL"));
+        player.PromptText(TitleMenu.UpperTr("Set username"), hint, Loc.Tr("Your name"), initial, HubProtocol.MaxPlayerIdBytes,
+            typed => ApplyUsername(typed.Trim(), ready), TitleMenu.UpperTr("Save"), TitleMenu.UpperTr("CANCEL"));
     }
 
     /// <summary>
-    /// Applies the username from <see cref="PromptUsernameOnce"/>. Empty input keeps the current name and invalid input shows the name error.
+    /// Saves a valid name before opening the window or continuing an invite.
     /// </summary>
-    void ApplyUsername(string typed)
+    void ApplyUsername(string name, Action ready)
     {
-        string name = typed.Trim();
-        if (name.Length == 0) return;
-
         if (!HubProtocol.IsPlayerId(name))
         {
-            SetStatus(Loc.Tr("The name has 1 to 64 characters and no control characters."), true);
+            PromptUsername(ready, NameError, name);
             return;
         }
 
-        Settings.PlayerName = name;
-        SetText(NameBox, Settings.PlayerId);
+        Settings.ChooseName(name);
         SaveSettings?.Invoke();
+        ready();
     }
 
     /// <summary>
@@ -287,14 +290,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal string PlayerId => Settings.PlayerId;
 
     /// <summary>
-    /// A join started outside the window (a friend's invite): the window opens on the Join page with it connecting and its Cancel (the first time, the
-    /// warning opens instead).
+    /// Shows a join started outside the window after the first-visit prompts.
     /// </summary>
     internal void ShowJoining(string display)
     {
-        Open();
-        if (!IsOpen) return;
-
+        OpenWindow();
         _page = MultiplayerPage.Join;
         SetStatus(Loc.Tr("Connecting to {1}...", display), false);
     }
@@ -838,19 +838,24 @@ sealed class MultiplayerDialog(PlayerInterface player)
         : Math.Clamp(value, Simulation.ServerScaling.MinCharacterCap, Simulation.ServerScaling.MaxCharacterCap);
 
     /// <summary>
+    /// The validation message shared by the entry prompt and both pages.
+    /// </summary>
+    static string NameError => Loc.Tr("The name has 1 to 64 characters and no control characters.");
+
+    /// <summary>
     /// The name box as a player id, remembered; false (with the reason shown) for one the server would refuse.
     /// </summary>
     bool TakeName(out string name)
     {
         name = Text(NameBox).Trim();
-        if (name.Length == 0) name = MultiplayerSettings.DefaultPlayerName;
+
         if (!HubProtocol.IsPlayerId(name))
         {
-            SetStatus(Loc.Tr("The name has 1 to 64 characters and no control characters."), true);
+            SetStatus(NameError, true);
             return false;
         }
 
-        Settings.PlayerName = name;
+        Settings.ChooseName(name);
         return true;
     }
 

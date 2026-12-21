@@ -85,8 +85,8 @@ only after `Ok`; any other answer stops the send with a message to untick the sa
 panel, debug overlays and pointer (the classic screens and Meitou UI's own windows alike ask `FeedbackPanel.HiddenInShot`); PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (in multiplayer by the server, above), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs go as the
 service's one log attachment, gzipped: a single file as it is, several one after another, each after a `======== <file> ========` line
 (each is kept under 10 MiB, `GameLog`; [`MEITOU_LOG_CAP_MB`](launch-options.md#environment-variables)). The logs are written with the player's home folder (`Environment.SpecialFolder.UserProfile`)
-shown with its last part, the user name, as `<username>` (`C:\Users\<username>`, either slash, any case; `UserName`), and the automatic
-multiplayer name (`player-` and the user name, `MultiplayerSettings.DefaultPlayerName`) as `player-<username>`, since players share the
+shown with its last part, the user name, as `<username>` (`C:\Users\<username>`, either slash, any case; `UserName`), and the legacy automatic
+multiplayer name (`player-` and the user name) as `player-<username>`, since players share the
 files by hand too; lines an older game wrote are rewritten so when the log opens, and the sent copy is hidden the same way.
 What is uploaded also hides the save names the player chose (`SaveNames`, the one step for the logs, the `meitou.user.json` copy and the form's
 title and body; the files on disk keep them). Each part of a save path under a save root (Meitou's `save`, the install's `save`, the original's

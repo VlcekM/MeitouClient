@@ -481,6 +481,11 @@ sealed class GameOptions
     /// </summary>
     public string? TitleNotice;
     /// <summary>
+    /// A startup join waiting for the player to choose a name at the title.
+    /// </summary>
+    internal Multiplayer.JoinRequest? PendingJoin;
+
+    /// <summary>
     /// <c>--connect</c>: the address of a replication hub to connect to: <c>host:port</c> (over <see cref="EffectiveTransport"/>), <c>udp://host:port</c> or <c>tcp://host:port</c>.
     /// </summary>
     public string? Connect;
@@ -504,7 +509,7 @@ sealed class GameOptions
     /// </summary>
     public bool NoSteamOnline;
     /// <summary>
-    /// <c>--player-id</c>: with <c>--connect</c>, the id the server knows the player by (the same id gets the same seat again); null: the user's name.
+    /// <c>--player-id</c>: with <c>--connect</c>, the display name to use instead of the saved multiplayer name.
     /// </summary>
     public string? PlayerId;
     /// <summary>
@@ -796,7 +801,7 @@ sealed class GameOptions
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
           --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
           +connect <target>          join a game: lobby:<id> (a Steam lobby) or ip:<host:port>; also +connect_lobby <id> and a meitou://join/... link
-          --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
+          --player-id <id>           with --connect: your multiplayer name (required without a saved name when running headless)
           --net-delay <ms>           with --connect: test aid, adds ms to the link's round trip (half each way)
           --net-jitter <ms>          with --connect: test aid, moves each message's delay by up to ms either way
           --net-loss <percent>       with --connect: test aid, holds that share of the messages back by a retransmission timeout

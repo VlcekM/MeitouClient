@@ -1,11 +1,11 @@
-using Meitou.Game.Multiplayer;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Host;
 
 /// <summary>
 /// The player's user name kept out of the logs, the one place that hides it: the home folder (<c>Environment.SpecialFolder.UserProfile</c>) is
 /// written with its last part as <c>&lt;username&gt;</c> (<c>C:\Users\&lt;username&gt;</c>), in either slash direction and any case, and the
-/// automatic multiplayer name (<see cref="MultiplayerSettings.DefaultPlayerName"/>, <c>player-</c> and the user name) as
+/// legacy automatic multiplayer name (<c>player-</c> and the user name) as
 /// <c>player-&lt;username&gt;</c>. Players share their logs in public, by hand as well as through a report.
 /// </summary>
 static class UserName
@@ -17,9 +17,9 @@ static class UserName
         HomeOf(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     /// <summary>
-    /// The automatic multiplayer name; null when the user name makes none (the name is then plain <c>player</c>).
+    /// The old automatic name for scrubbing earlier logs and recognising older settings.
     /// </summary>
-    static readonly string? DefaultPlayer = PlayerOf(MultiplayerSettings.DefaultPlayerName);
+    static readonly string? DefaultPlayer = PlayerOf("player-" + Environment.UserName);
 
     /// <summary>
     /// The automatic multiplayer name as the logs show it.
@@ -35,6 +35,11 @@ static class UserName
         (var home, 0) => home,
         (var home, var player) => Math.Min(home, player),
     };
+
+    /// <summary>
+    /// Whether older clients could have saved this name automatically, including the fallback for an invalid account name.
+    /// </summary>
+    internal static bool IsLegacyPlayer(string name) => name == (DefaultPlayer ?? "player");
 
     /// <summary>
     /// <paramref name="text"/> with the home folder and the automatic multiplayer name written with <c>&lt;username&gt;</c>; the same string when
@@ -71,8 +76,8 @@ static class UserName
     }
 
     /// <summary>
-    /// <paramref name="defaultName"/> (<see cref="MultiplayerSettings.DefaultPlayerName"/>) when it holds the user name; null for plain
-    /// <c>player</c>.
+    /// The legacy name to redact when it could be used as a player id.
     /// </summary>
-    internal static string? PlayerOf(string defaultName) => defaultName.StartsWith("player-", StringComparison.Ordinal) ? defaultName : null;
+    internal static string? PlayerOf(string defaultName) =>
+        defaultName.StartsWith("player-", StringComparison.Ordinal) && HubProtocol.IsPlayerId(defaultName) ? defaultName : null;
 }
