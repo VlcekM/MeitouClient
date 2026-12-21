@@ -100,7 +100,12 @@ static class ServerConfigFile
     /// <summary>
     /// Whether <paramref name="args"/> start a dedicated server: <c>--server</c>, not a server the Host game window started (<c>--stop-with-host</c>).
     /// </summary>
-    public static bool IsDedicated(string[] args) => args.Contains("--server") && !args.Contains("--stop-with-host");
+    public static bool IsDedicated(string[] args) => IsServer(args) && !args.Contains("--stop-with-host");
+
+    /// <summary>
+    /// Both direct and menu-hosted servers run with the server switch.
+    /// </summary>
+    public static bool IsServer(string[] args) => args.Contains("--server");
 
     /// <summary>
     /// The launch options <paramref name="file"/> sets, in its order, but those <paramref name="given"/> on the command line.

@@ -29,6 +29,41 @@ static class Relaunch
     static string[]? s_pending;
 
     /// <summary>
+    /// The client disables both switches for frame pacing. Server processes can specialize hot simulation code after warmup.
+    /// </summary>
+    static readonly string[] ServerSwitches = ["TieredCompilation", "TieredPGO"];
+
+    /// <summary>
+    /// Supplies server defaults before the runtime starts, respecting explicit settings in either runtime variable convention.
+    /// </summary>
+    public static void ServerDefaults(Action<string, string> set)
+    {
+        foreach (string key in ServerSwitches)
+        {
+            string name = "DOTNET_" + key;
+            if (Environment.GetEnvironmentVariable(name) is not null) continue;
+            if (Environment.GetEnvironmentVariable("COMPlus_" + key) is not null) continue;
+
+            set(name, "1");
+        }
+    }
+
+    /// <summary>
+    /// The CLR reads tiering settings before Main. A direct server launch therefore needs one restart unless the host already supplied them.
+    /// </summary>
+    public static int? StartServer(string[] args)
+    {
+        bool changed = false;
+        ServerDefaults((name, value) =>
+        {
+            Environment.SetEnvironmentVariable(name, value);
+            changed = true;
+        });
+
+        return changed ? Restart(args) : null;
+    }
+
+    /// <summary>
     /// Keeps the command line this process was started with.
     /// </summary>
     public static void Remember(string[] arguments) => s_arguments = arguments;
@@ -65,13 +100,21 @@ static class Relaunch
     {
         if (s_pending is not { } arguments) return exitCode;
 
-        string program = Environment.ProcessPath ?? "";
-        string[] full = WorkshopSubscribeProcess.IsRuntimeHost(program) ? [Environment.GetCommandLineArgs()[0], .. arguments] : arguments;
         Console.WriteLine($"mods      starting again: {string.Join(' ', arguments)}");
         GameConsole.CloseLog();
+        return Restart(arguments) ?? exitCode;
+    }
+
+    /// <summary>
+    /// Restarts the apphost or its dotnet host with the current environment and unmodified argument boundaries.
+    /// </summary>
+    static int? Restart(string[] arguments)
+    {
+        string program = Environment.ProcessPath ?? "";
+        string[] full = WorkshopSubscribeProcess.IsRuntimeHost(program) ? [Environment.GetCommandLineArgs()[0], .. arguments] : arguments;
         ProcessExec.Replace(program, [program, .. full]);
 
-        return StartAndWait(program, full) ?? exitCode;
+        return StartAndWait(program, full);
     }
 
     /// <summary>

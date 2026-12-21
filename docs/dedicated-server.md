@@ -9,8 +9,7 @@ and the world viewer.
 
 ## Contract
 
-- **Runtime**. The image enables tiered compilation and dynamic PGO for long-running simulations. Early ticks can take longer while the JIT
-  gathers profiles and recompiles methods. Set both `DOTNET_TieredCompilation=0` and `DOTNET_TieredPGO=0` to restore the client defaults.
+- **Runtime**. The image sets both [server PGO](launch-options.md#server-pgo) switches before startup so the server runs directly as PID 1.
 - **`/kenshi`**: the Kenshi install, mounted read-only (`KENSHI_PATH`). Its `data/mods.cfg` is the server's load order; clients need the same mods ([mod parity](replication.md#mod-parity)).
 - **`/data`**: a volume (`MEITOU_DATA_DIR`, the working directory): saves (`save/`), settings, the terrain, foliage and navmesh caches, and the logs in `logs/`
   (`log.txt`, `log_actions.txt`, `log_dialogue.txt`, linked there from next to the executable). The server runs as `ubuntu` (uid 1000): a host folder mounted

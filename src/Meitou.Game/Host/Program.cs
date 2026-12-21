@@ -68,6 +68,8 @@ static class Program
         if (args is [HardwareRecord.ProbeFlag, var probeFile, "--renderer", var probeRenderer])
             return HardwareRecord.WriteProbe(probeFile, probeRenderer.ToLowerInvariant());
         if (args is [BenchmarkSpec.ListFlag, var list]) return BenchmarkSpec.WriteList(list);
+        if (ServerConfigFile.IsServer(args) && Relaunch.StartServer(args) is { } serverExit) return serverExit;
+
         GameConsole.StartLog();
         RenderJobs.RaiseRenderThread();
         GameOptions game;

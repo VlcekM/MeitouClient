@@ -27,7 +27,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--new-game [start]` | start name | `Wanderer` | Jumps straight into a new game with your squad at its starting town. |
 | `--list-starts` | | | Lists all available game starts and exits. |
 | `--mods-cfg <file>` | file path | `data/mods.cfg` | Loads enabled mods, load order, language, and code mods from a custom file instead of `data/mods.cfg` (relative paths resolve from the working directory; exits with code `2` if missing). Overrides `MEITOU_MODS_CFG`. Read-only: the launcher still writes `data/mods.cfg`. A client that must change its mods to join a server starts itself again with `--mods-cfg <data folder>/mp-session/mods.cfg` ([replication](replication.md#mod-parity)). |
-| `--server` | | off | The world scales as a dedicated server's for many players ([server scaling](simulation.md#server-scaling)), and the loading pause is off; a single player's game never sets it. |
+| `--server` | | off | The world scales as a dedicated server's for many players ([server scaling](simulation.md#server-scaling)), and the loading pause is off; a single player's game never sets it. Enables [server PGO](#server-pgo). |
 | `--listen <port>` | port | off | With `--server --no-gpu`: accepts replica clients on this port, over UDP unless `--transport tcp` ([replication](replication.md#transport-and-fan-out), [UDP transport](replication.md#udp-transport); a UDP server needs its UDP port reachable, a TCP one its TCP port): each whose mods are the server's ([mod parity](replication.md#mod-parity)) is seated, sends commands and its view, and gets the world's state in frames; a client with other mods is refused with the server's manifest. The game logs the hub's figures every 10 s. |
 | `--listen-bind <address>` | IP address | every address | With `--listen` over UDP (an IPv4 address) or TCP (either), not `--transport steam`: the address the listener binds to; `0.0.0.0` or `::` is every address. `127.0.0.1` keeps the server to this machine, so a local test opens nothing to the network and Windows Firewall does not ask to allow it ([UDP transport](replication.md#udp-transport)). |
 | `--stop-with-host` | | off | With `--listen` and `MEITOU_HOST_TOKEN`: the server ends when its host's connection has been gone 8 s, or when no host came within 3 minutes (the title's Host page starts its servers so; [host and join](replication.md#host-and-join)). |
@@ -132,6 +132,12 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--recommend-preset <file>` | file path | | Writes the recommended graphics preset for this hardware (`HardwareProbe`, [launcher](launcher.md#graphics)) as JSON and exits. Must be the only two arguments; creates no log or window. |
 | `--wiki-export <dir>` | folder | | Exports game data (zones, towns, factions, squads, NPCs, items, buildings, shops, characters, research, animals, spawns, including active mods) as JSON for agent playtesting and exits ([agent playtest](agent-playtest.md)). |
 | `--facts-only` | | off | With `--wiki-export`: strips description text and exports only names, IDs, numbers, coordinates, conditions, and relations. |
+
+### Server PGO
+
+`--server` enables tiered compilation and dynamic PGO, including the Host menu's server process. The client keeps its original defaults.
+The runtime reads both switches before startup. A direct launch with missing switches restarts once (on Windows the parent waits for the
+child). Set `DOTNET_TieredCompilation=1` and `DOTNET_TieredPGO=1` before launch to skip this step, or both to `0` to opt out.
 
 ### Agent channel (debug)
 

@@ -301,6 +301,7 @@ sealed class HostLauncher
             ["MEITOU_CONTROL_DIR"] = Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR") is { Length: > 0 } dir ? dir + "-server" : null,
         };
 
+        Relaunch.ServerDefaults((name, value) => environment[name] = value);
         if (request.AdminPassword.Length > 0) environment[ServerHubHost.AdminPasswordVariable] = request.AdminPassword;
         return environment;
     }
