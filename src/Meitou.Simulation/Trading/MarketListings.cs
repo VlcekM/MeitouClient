@@ -18,7 +18,8 @@ namespace Meitou.Simulation.Trading;
 public sealed record MarketOrderEntry(string ItemRecord, string ItemName, int Price, int Count, bool IsBuyOrder)
 {
     /// <summary>
-    /// Required quality tier (<c>0..5</c>) for buy orders, or <see cref="ShopQuality.Any"/> when any quality is accepted.
+    /// Quality tier (<c>0..5</c>): required tier for buy orders, or the stocked item's tier for sale items; <see cref="ShopQuality.Any"/> when
+    /// ungraded or any quality is accepted.
     /// </summary>
     public sbyte QualityGrade { get; init; } = ShopQuality.Any;
 
@@ -28,7 +29,7 @@ public sealed record MarketOrderEntry(string ItemRecord, string ItemName, int Pr
     public bool ExactQuality { get; init; }
 
     /// <summary>
-    /// Preformatted localized quality requirement badge (e.g. <c>Specialist+</c>, <c>Meitou</c>), or empty when any quality is accepted.
+    /// Preformatted quality badge (e.g. <c>Specialist+</c>, <c>Edge Type 3</c>, <c>Meitou</c>), or empty when ungraded / any quality is accepted.
     /// </summary>
     public string QualityTag { get; init; } = "";
 }
@@ -223,22 +224,62 @@ internal static class MarketListings
         {
             if (price <= 0) continue;
 
-            int qty = 0;
-            foreach (var (grid, _) in stocks)
-            {
-                if (!group.ClaimStock(grid, record, price)) continue;
-
-                foreach (var item in Counter.Goods(grid))
-                    if (item.Record == record) qty += item.Quantity;
-            }
-
-            if (qty <= 0) continue;
+            var buckets = CollectSaleBuckets(data, record, price, stocks, group);
+            if (buckets.Count == 0) continue;
 
             string name = data.Db.Find(record)?.Name ?? record;
-            list.Add(new(record, name, price, qty, IsBuyOrder: false));
+            foreach (var ((grade, tag), qty) in buckets)
+            {
+                list.Add(new(record, name, price, qty, IsBuyOrder: false)
+                {
+                    QualityGrade = grade,
+                    QualityTag = tag,
+                });
+            }
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// Sums stocked sale units of <paramref name="record"/> across unclaimed <paramref name="stocks"/>, bucketed by quality tier and badge label.
+    /// </summary>
+    static Dictionary<(sbyte Grade, string Tag), int> CollectSaleBuckets(PopulationData data, string record, int price,
+        List<(Items.Inventory Grid, Production.Machine? Storage)> stocks, GroupBuilder group)
+    {
+        var buckets = new Dictionary<(sbyte Grade, string Tag), int>();
+        foreach (var (grid, _) in stocks)
+        {
+            if (!group.ClaimStock(grid, record, price)) continue;
+
+            foreach (var item in Counter.Goods(grid))
+            {
+                if (item.Record != record) continue;
+
+                var quality = SaleQuality(data, item);
+                buckets[quality] = buckets.GetValueOrDefault(quality) + item.Quantity;
+            }
+        }
+
+        return buckets;
+    }
+
+    /// <summary>
+    /// Quality tier and badge label for a stocked sale item: weapons use their weapon model name (e.g. <c>Edge Type 3</c>, <c>Meitou</c>) when
+    /// known, falling back to <see cref="ShopQuality.ItemGradeLabel"/>; ungraded items return <see cref="ShopQuality.Any"/> and an empty tag.
+    /// </summary>
+    static (sbyte Grade, string Tag) SaleQuality(PopulationData data, Items.ItemInstance item)
+    {
+        if (!ShopQuality.HasQuality(item.Type)) return (ShopQuality.Any, "");
+
+        sbyte grade = (sbyte)ShopQuality.GradeOf(item.Type, item.GearLevel);
+        if (grade < 0) return (ShopQuality.Any, "");
+
+        string tag = item.Type == Data.Fcs.FcsRecordType.Weapon && item.MaterialId.Length > 0
+            && data.Db.Find(item.MaterialId)?.ShownName() is { Length: > 0 } model
+            ? model
+            : ShopQuality.ItemGradeLabel(item);
+        return (grade, tag);
     }
 
     /// <summary>
@@ -262,9 +303,10 @@ internal static class MarketListings
         public bool HasOrders => _orders.Count > 0;
 
         /// <summary>
-        /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality) so multiple counters stack cleanly.
+        /// Merged orders keyed by (record, price, isBuyOrder, qualityGrade, exactQuality, qualityTag) so multiple counters stack cleanly without
+        /// collapsing distinct weapon models or grades.
         /// </summary>
-        readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact), MarketOrderEntry> _orders = [];
+        readonly Dictionary<(string Record, int Price, bool IsBuy, sbyte Grade, bool Exact, string Tag), MarketOrderEntry> _orders = [];
 
         /// <summary>
         /// Inventories already counted for a (record, price) pair so a shared shop-stock storage is not double-counted across counters.
@@ -283,7 +325,7 @@ internal static class MarketListings
         {
             foreach (var e in entries)
             {
-                var k = (e.ItemRecord, e.Price, e.IsBuyOrder, e.QualityGrade, e.ExactQuality);
+                var k = (e.ItemRecord, e.Price, e.IsBuyOrder, e.QualityGrade, e.ExactQuality, e.QualityTag);
                 _orders[k] = _orders.TryGetValue(k, out var existing)
                     ? existing with { Count = existing.Count + e.Count }
                     : e;
@@ -301,7 +343,9 @@ internal static class MarketListings
         public MarketOutpostListing Build() => new(number, name, ownerFaction, ownerName, position, Visibility,
             [.. _orders.Values
                 .OrderByDescending(o => o.IsBuyOrder)
-                .ThenBy(o => o.ItemName, StringComparer.OrdinalIgnoreCase)]);
+                .ThenBy(o => o.ItemName, StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(o => o.QualityGrade)
+                .ThenBy(o => o.QualityTag, StringComparer.OrdinalIgnoreCase)]);
     }
 
     #endregion
