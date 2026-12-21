@@ -17,9 +17,9 @@ sealed unsafe class MetalTracedSun(MetalContext ctx) : IDisposable
     #region State
 
     /// <summary>
-    /// The longest ray (<see cref="TracedSunPass"/>'s), within what the traced scene holds round the eye.
+    /// The longest solid ray (<see cref="TracedSunPass"/>'s), matching KenshiNative's 20,000-unit sun ray.
     /// </summary>
-    const float RayLength = 8000;
+    const float RayLength = 20000;
 
     /// <summary>
     /// The rays' mask, the filter's scratch, its result and the depth's planes, at the render size.

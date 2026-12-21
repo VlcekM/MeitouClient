@@ -30,7 +30,7 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   near black at night with or without GI. Lit surfaces, water foam and the probes' sky rays all read the floored map.
   Night ambient shape (the same switch, `NightAmbientShape` in `NightSky.cs`, `uAtmoAmbientShape`): the game's irradiance cube is about as bright from
   below as from above (luminance 1.05 to 1.17), and the planet stands 12 degrees high, so most of a town at night has only an ambient that lights every
-  face alike. The cube's irradiance is multiplied by `1 + n · s`, `s` 0.75 long towards a point 35 degrees over the lit side: the sun's from its height
+  face alike. The cube's irradiance is multiplied by `1 + n · s`, `s` 0.60 long towards a point 55 degrees over the lit side (keeping overhead sky brighter than the horizon so vertical rocks never read brighter than open ground): the sun's from its height
   0.2 down, turning to the planet's between -0.05 and -0.25; its mean over all directions is the game's. Surfaces, the probes' sky rays, the water, the
   dust and the light shafts all take it; portraits keep the plain cube. **Observed** (Hub, (-51400, 3655) yaw 130 pitch 25 zoom 500, GI on, both
   ambient sliders 0.5, 8-bit luma p90 - p10): 22.4 -> 24.4 at 1:00, 9.8 -> 12.5 at 22:45; at 1:00 with the night slider at 1, 27.5 -> 34.4. Metal untested.

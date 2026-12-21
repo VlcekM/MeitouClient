@@ -265,12 +265,13 @@ public static class NightAmbientShape
     /// The length of the shape at night: a face turned to the lit side gets <c>1 + Strength</c> times the game's ambient, one turned from it
     /// <c>1 - Strength</c> times. Under 1, so no direction's light is negative.
     /// </summary>
-    public const float Strength = 0.75f;
+    public const float Strength = 0.60f;
 
     /// <summary>
-    /// The sine of the lit side's height over the horizon (35 degrees): the sky's glow stands over its source, and the ground gives little back.
+    /// The sine of the lit side's height over the horizon (55 degrees): keeps the overhead night sky brighter than the horizon so vertical
+    /// rock faces and walls never read brighter than open ground while preserving strong directional shading.
     /// </summary>
-    public const float Height = 0.5736f;
+    public const float Height = 0.8192f;
 
     /// <summary>
     /// The sun's heights between which the lit side turns from the sun's to the planet's.

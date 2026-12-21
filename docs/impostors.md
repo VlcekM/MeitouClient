@@ -46,6 +46,7 @@ Integrated heap/budget adequacy unverified. Never reuse in-flight views/indices 
 ## Rock and fade rules
 
 TERRAIN atlases use mesh/biome-row/material, cached by RockBakerVersion/BiomeKey/source metadata.
+The rock bake (`ROCK_BAKE` in `TerrainShaders.RockBakeFragmentNative`) skips `makeWet` because `makeWet` brightens dry matte albedo even at `wet = 0` and `ImpostorShaders.RockFragmentNative` applies `makeWet` at draw time.
 Wait for biome textures, otherwise meshes. Runtime matches terrain tint/far fade; complementary
 mesh fade avoids crosshatch. Frame cap256, knee~620 scales transition; area/sphere filter0.06
 excludes thin sticks. Different drawn biome/mirroring remain visual limits.

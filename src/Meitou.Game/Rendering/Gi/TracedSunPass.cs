@@ -37,9 +37,9 @@ sealed unsafe class TracedSunPass : IDisposable
     public static float DiscTangent => RealDiscTangent * SunSize;
 
     /// <summary>
-    /// The longest ray, within what the traced scene holds around the eye.
+    /// The longest solid ray (matching KenshiNative's 20,000-unit sun ray so distant landmarks and spires cast shadows at low sun/planet angles).
     /// </summary>
-    const float RayLength = 8000;
+    const float RayLength = 20000;
 
     /// <summary>
     /// The device the kernel runs on.

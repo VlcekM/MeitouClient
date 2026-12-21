@@ -84,7 +84,7 @@ same effective history when updates slow; a newly invalid tile cannot contribute
 `GiProbes.AdaptiveHysteresis` (shared with `MetalProbeGi`, untested on macOS) holds steady `0.97` at rest/1x, eases to `0.88` under time acceleration, and drops to `0.55` for three full probe rounds on sudden sun/hour jumps (`LightingFast`), while `GiCache` / `MetalGiCache` force stride 1 so visible radiance-cache cells converge together without patchwork.
 
 Eight neighbouring probes use trilinear, facing and Chebyshev visibility weights. Near cascade
-wins, far fills outside near, sky outside both. A point whose near probes are all invalid looks
+wins, far fills outside near, analytical outdoor hemisphere occlusion (`giFarHemisphere` in `GiShaders`, applied in `GiResolveShaders.Resolve` and `GI_IN_SHADER` for the unprobed remainder: `1` on level ground, `~0.59` on vertical faces at dusk/night, `~0.68` by day) scales the sky fallback outside both so distant vertical cliffs, rocks and landmarks do not jump brighter past the probe edge. A point whose near probes are all invalid looks
 up again one cell along its normal before falling back to the far cascade.
 A room's point (lit as an interior) takes the room grid's probes alone (`giRoomIrradiance`), by the share of the grid's window and height it is
 in; the rest, and the whole with no room grid placed, is the rooms' fill alone. The outer cascades' probes stand outside in the sky's light or in
