@@ -58,6 +58,12 @@ internal sealed class IkLeg
     public Vector3 LocalPoleHint;
 
     /// <summary>
+    /// Unit bend hint for the second interior joint of a 3-segment leg in the upper bone's local bind space (used when breaking straight-leg
+    /// singularities without flipping a digitigrade Z-leg).
+    /// </summary>
+    public Vector3 LocalPoleHint2;
+
+    /// <summary>
     /// Neutral bind-pose Y of <see cref="Foot"/> in model space.
     /// </summary>
     public float BindFootY;
@@ -590,6 +596,20 @@ internal sealed class CharacterIkRig
         var localPole = Vector3.Transform(poleModel, rig.BindRotationInverse[chain[0]]);
         localPole = localPole.LengthSquared() > 1e-8f ? Vector3.Normalize(localPole) : Vector3.UnitZ;
 
+        var localPole2 = -localPole;
+        if (chain.Length >= 4 && acLenSq > 1e-6f)
+        {
+            var a = rig.BindPosition[chain[0]];
+            var ac = rig.BindPosition[chain[^1]] - a;
+            var d = rig.BindPosition[chain[2]];
+            var bend2 = d - (a + ac * (Vector3.Dot(d - a, ac) / acLenSq));
+            if (bend2.LengthSquared() > 0.04f * acLenSq)
+            {
+                var lp2 = Vector3.Transform(Vector3.Normalize(bend2), rig.BindRotationInverse[chain[0]]);
+                if (lp2.LengthSquared() > 1e-8f) localPole2 = Vector3.Normalize(lp2);
+            }
+        }
+
         float totalLen = 0;
         for (int i = 0; i + 1 < chain.Length; i++)
             totalLen += Vector3.Distance(rig.BindPosition[chain[i]], rig.BindPosition[chain[i + 1]]);
@@ -600,6 +620,7 @@ internal sealed class CharacterIkRig
             Toe = toe,
             Descendants = [.. chain.Select(h => DescendantsOf(rig, h))],
             LocalPoleHint = localPole,
+            LocalPoleHint2 = localPole2,
             BindFootY = rig.BindPosition[chain[^1]].Y,
             BindLength = totalLen,
             Side = side,
