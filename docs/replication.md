@@ -603,7 +603,7 @@ needs a command, H host only, Q request/response. After the retype every use bel
 - **Q**: `FactionInfo` is answered by the hub (`HubQueries`); `PreparePopulation` is skipped (`LocalWorld` null).
 - **W**: server-side settings pushes (`SettingsLink`, `GameSaves.ApplyGameplay`, `WorldSwitch`) return on a replica; `GroundItemLimit`,
   `InteriorLampsAllDay`, `Luckyren`, `Walkability`, `InsideCutRoom` and `FactionInfo` are `ClientSession` members (the replica reads or ignores them);
-  `WeatherFeed` restores the scheduler from `snapshot.WeatherRegions` once per world.
+  `WeatherFeed` takes the scheduler's regions from `snapshot.WeatherRegions` (Ground, below).
 - **T**: `TickSeconds` is `Session.Simulation.TickSeconds`. `RunTick` sites are host-only.
 - **H**: saves, loads, the level editor, the debug menu's world-only rows and tools, scenarios, `NewGameLaunch`, `SimProfileWindow`, `WorldNews` spike logs. On a replica the control
   commands `observe`, `money`, `seats`, `towns`, `doors` and `ground-items` answer from the snapshot; the world-only ones (`building-info`, `spawn*`, `step`,
@@ -656,7 +656,8 @@ name. Without either, an interactive launch opens the title to ask for a name be
   once a second).
 - **Ground**: `ReplicaGround` puts `snapshot.TerrainPatches` and `MapPatches` in `TerrainEditLayer.Shared`; `NavStreamer.UpdateReplicaNav` streams the
   navmesh zones round the camera and up to 12 own characters for picking, placement, formations and move proposals; `BuildingSync` builds the
-  snapshot's sites and doors; `WeatherFeed` takes the scheduler's regions from the snapshot once per world.
+  snapshot's sites and doors; `WeatherFeed` restores the scheduler from the snapshot's regions once per world, then takes each
+  `WeatherRegionsRevision` (`WeatherRegion.Follow`): the regions' random sources are not sent, so a replica rolls no weather, season or wind of its own.
 - **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor. The
   debug menu (F10) is an admin's ("Host and join"). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
   The Esc menu's Main menu leaves the server for the title in the same process ("Host and join", "Same process"). Picking,

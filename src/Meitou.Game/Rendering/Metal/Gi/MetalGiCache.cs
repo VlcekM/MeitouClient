@@ -141,7 +141,7 @@ sealed unsafe class MetalGiCache(MetalContext ctx, MetalProbeGi probes, int capa
         var traceBuffer = Upload(new TraceConstants
         {
             Probes = probes.LastConstants,
-            Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, probes.Scene.FoliageLodParams.Z, 0),
+            Reach = new Vector4(GiCache.Reach, GiCache.SampleClamp, probes.Scene.FoliageLodParams.Z, GiCache.ReachCells),
             View = view,
         });
 

@@ -372,7 +372,7 @@ static class GiCacheShaders
             vec4 uLightGrid;
             vec4 extra;         // y: the far cascade's period
             vec4 cloudSlots[3];
-            vec4 cacheReach;    // x the rays' length, y the most one sample may bring, z how far the drawn rocks lie under the traced ones (RockSmoothing.RayDeviation)
+            vec4 cacheReach;    // x the rays' least length, y the most one sample may bring, z how far the drawn rocks lie under the traced ones (RockSmoothing.RayDeviation), w the rays' length in cells
         {{ViewFields}}
         };
         layout(set = 0, binding = 4) uniform sampler2D uGiIrradiance;
@@ -460,11 +460,11 @@ static class GiCacheShaders
         // never cast ghost shadows or blacken wall cells.
         // under: how far along dir the ray may still be inside a smoothed rock (RockSmoothing), drawn under the flat triangles the rays see where its
         // relief sinks it: it passes the rock's own back face. Kept inside, every ray of the cell ended there and the rock had black patches.
-        vec3 rayLight(vec3 world, vec3 dir, bool open, float under)
+        vec3 rayLight(vec3 world, vec3 dir, float reach, bool open, float under)
         {
             rayQueryEXT rq;
             vec3 start = world;
-            float reach = cacheReach.x;
+            vec3 end = start + dir * reach;
             bool passedHidden = false;
             for (int pass = 0; ; pass++)
             {
@@ -486,7 +486,7 @@ static class GiCacheShaders
             if (missed || (geometries[record].interior & 2u) != 0u)
             {
                 bool hitHidden = passedHidden || (!missed && (geometries[record].interior & 2u) != 0u);
-                vec3 fallback = (!open && hitHidden) ? cachedRoom(start, dir) : cached(start + dir * cacheReach.x, dir);
+                vec3 fallback = (!open && hitHidden) ? cachedRoom(start, dir) : cached(end, dir);
                 return min(fallback, giDecode(vec3(cacheReach.y)));
             }
             float t = rayQueryGetIntersectionTEXT(rq, true);
@@ -570,7 +570,7 @@ static class GiCacheShaders
                 {
                     uint k = (baseSlot + RING - uint(j)) % RING;
                     vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
-                    partial[i] = rayLight(world, dir, axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
+                    partial[i] = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
                     barrier();
                     for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
                     {
