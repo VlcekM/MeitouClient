@@ -83,14 +83,21 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     public const float MatchFloor = 0.25f;
 
     /// <summary>
-    /// The rays' length, about a near probe cell: the probes are the radiance past it.
+    /// The rays' least length, about a near probe cell: the probes are the radiance past it.
     /// </summary>
     public const float Reach = 150;
 
     /// <summary>
-    /// Beyond this eye distance no cells; the resolve fades back to the probes over its last quarter.
+    /// The rays' length in cells where that is more than <see cref="Reach"/>: it grows with the eye distance as the cells do, so distant ground takes the
+    /// shade of the hills and ruins round it, which stand between the far probes. Three times as many changed the picture no further.
     /// </summary>
-    public const float Range = 4000;
+    public const float ReachCells = 16;
+
+    /// <summary>
+    /// Beyond this eye distance no cells: about where the traced ground may end (<see cref="GiScene"/>'s coarse terrain); the resolve fades back to the probes over
+    /// its last quarter.
+    /// </summary>
+    public const float Range = 14000;
 
     /// <summary>
     /// The most light one ray may bring, per channel (KenshiNative's firefly clamp).
@@ -139,7 +146,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
         public GiProbes.Constants Probes;
 
         /// <summary>
-        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>, z the smoothed rocks' deviation (<see cref="GiScene.FoliageLodParams"/>).
+        /// x <see cref="Reach"/>, y <see cref="SampleClamp"/>, z the smoothed rocks' deviation (<see cref="GiScene.FoliageLodParams"/>), w
+        /// <see cref="ReachCells"/>.
         /// </summary>
         public Vector4 Reach;
 
@@ -431,7 +439,8 @@ sealed unsafe class GiCache(GpuContext ctx, GiScene scene, GiProbes probes, int 
     void TraceCells(CommandList cmd, (GpuProgram Program, GpuComputePipeline Pipeline) trace, DescriptorImageInfo* images,
         in GiProbes.Constants probeConstants, in ViewConstants view, bool clouds)
     {
-        var constants = new TraceConstants { Probes = probeConstants, Reach = new Vector4(Reach, SampleClamp, scene.FoliageLodParams.Z, 0), View = view };
+        var reach = new Vector4(Reach, SampleClamp, scene.FoliageLodParams.Z, ReachCells);
+        var constants = new TraceConstants { Probes = probeConstants, Reach = reach, View = view };
         var block = ctx.Frame.Constants.Write<TraceConstants>(new ReadOnlySpan<TraceConstants>(&constants, 1), 256);
         var top = scene.Top!.Handle;
         var asWrite = new WriteDescriptorSetAccelerationStructureKHR
