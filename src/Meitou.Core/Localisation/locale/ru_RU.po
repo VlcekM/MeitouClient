@@ -10319,8 +10319,8 @@ msgstr "Meitou нужна видеокарта с Vulkan 1.3, но подход�
 msgid "Research town buildings"
 msgstr "Городские постройки через исследования"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Постройки и мебель самой игры, которые не открывает ни одно исследование, например дома болот и лагуны, общинная хижина улья, хранилища, клетки, факелы и стены V уровня, открываются исследованием построек игрока того же размера или назначения, по ценам в духе самой игры. То, что уже открывает мод, остаётся этому моду. Если выключено, они не предлагаются, как в игре; уже построенные остаются."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Постройки и мебель самой игры, которые не открывает ни одно исследование, например дома болот и лагуны, хранилища, клетки, факелы и стены V уровня, открываются исследованием построек игрока того же размера или назначения, по ценам в духе самой игры. То, что уже открывает мод, остаётся этому моду. Если выключено, они не предлагаются, как в игре; уже построенные остаются."
 
 msgid "Swamp High Walkway Long"
 msgstr "Длинные высокие болотные мостки"

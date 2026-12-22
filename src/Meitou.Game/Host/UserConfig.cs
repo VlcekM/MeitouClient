@@ -1113,9 +1113,9 @@ sealed class UserConfig
     /// </summary>
     public bool CopperDrills { get; set; } = true;
     /// <summary>
-    /// The stock town buildings Meitou adds (the swamp towns' buildings, the Metal Wallhouse and Warehouse, the Hive Commune Hut and its pieces) are
-    /// offered once their research is done (Advanced settings, off by default and left alone by the Faithful and Meitou looks: not offered, as in
-    /// the game; <c>World.StockBuildings</c>).
+    /// The stock town buildings Meitou adds (the swamp towns' buildings, the Lagoon houses, the Metal Wallhouse and Warehouse, storage, lights, cages
+    /// and tier V walls) are offered once their research is done (Advanced settings, off by default and left alone by the Faithful and Meitou looks:
+    /// not offered, as in the game; <c>World.StockBuildings</c>).
     /// </summary>
     public bool StockBuildings { get; set; }
     /// <summary>

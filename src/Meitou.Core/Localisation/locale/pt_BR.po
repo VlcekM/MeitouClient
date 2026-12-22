@@ -10731,8 +10731,8 @@ msgstr "O Meitou precisa de uma placa de vídeo com Vulkan 1.3 e não encontrou 
 msgid "Research town buildings"
 msgstr "Edifícios de cidade pesquisáveis"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Construções e móveis do próprio jogo que nenhuma pesquisa desbloqueia, como as casas do pântano e da lagoa, a cabana comunal da colmeia, os armazenamentos, as jaulas, as tochas e os muros de nível V, são desbloqueados com a pesquisa das construções do jogador do mesmo tamanho ou uso, a preços em linha com os do jogo. Uma que um mod já desbloqueia fica com esse mod. Desligado, não são oferecidos, como no jogo; os já construídos permanecem."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Construções e móveis do próprio jogo que nenhuma pesquisa desbloqueia, como as casas do pântano e da lagoa, os armazenamentos, as jaulas, as tochas e os muros de nível V, são desbloqueados com a pesquisa das construções do jogador do mesmo tamanho ou uso, a preços em linha com os do jogo. Uma que um mod já desbloqueia fica com esse mod. Desligado, não são oferecidos, como no jogo; os já construídos permanecem."
 
 msgid "Swamp High Walkway Long"
 msgstr "Passarela alta longa do pântano"

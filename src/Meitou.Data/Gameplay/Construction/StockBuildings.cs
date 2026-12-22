@@ -5,9 +5,9 @@ namespace Meitou.Data.Gameplay.Construction;
 
 /// <summary>
 /// Town buildings made researchable (docs/game/buildings-production.md "Stock town buildings"): the base game's complete buildings and furniture
-/// that no research unlocks (the swamp towns' buildings, the Lagoon houses, the Hive Commune Hut, tier V walls, storage, lights, cages and more),
-/// each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the game's record carries a price
-/// in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price is a placeholder no player
+/// that no research unlocks (the swamp towns' buildings, the Lagoon houses, the Metal Wallhouse and Warehouse, tier V walls, storage, lights, cages
+/// and more), each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the game's record carries
+/// a price in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price is a placeholder no player
 /// ever paid (50 Building Material on a hut, 300 on a partition) or it needs a name, a built-in copy with a new price is listed instead. The game's
 /// records are not changed, so towns, their prices for sale and their names stay as the game has them, and the World's <c>StockBuildings</c> switch
 /// (off by default) decides whether the build menu offers any of them.
@@ -168,7 +168,7 @@ public static class StockBuildings
     /// </summary>
     static readonly Entry[] Entries =
     [
-        // Swamp towns, Metal and Hive buildings: copies, the town records' own counts (50 Building Material on most) were never paid by a player.
+        // Swamp towns and Metal buildings: copies, the town records' own counts (50 Building Material on most) were never paid by a player.
         new("5183-TwoStorey.mod", SmallHouse, 4, 1),                                                   // Swamp Shack, 5,184 walkable
         new("5237-D-TwoStorey.mod", SmallHouse, 3, 1),                                                 // Swamp Store, 3,712
         new("5226-TwoStorey.mod", SmallHouse, 3),                                                      // Swamp Platform Small
@@ -187,18 +187,12 @@ public static class StockBuildings
         new("50625-Newwworld.mod", MakeshiftWalls, 12),                                                // Swamp Lookout Tower
         new("51838-Newwworld.mod", MakeshiftWalls),                                                    // Swamp Fence (a wall line), 1
         new("5204-TwoStorey.mod", ItemStorage, 5, 3, Name: () => Loc.Tr("Swamp Water Tank")),          // "Tank unused", holds water
-        new("40599-Newwworld.mod", MediumShells, 16),                                                  // Hive Commune Hut, 32,640
-        new("40615-Newwworld.mod", MediumShells, 1, Name: () => Loc.Tr("Hive Doorway Plug {1}", "A")), // "HIVE Door A", snaps into the hut
-        new("40618-Newwworld.mod", MediumShells, 1, Name: () => Loc.Tr("Hive Doorway Plug {1}", "B")),
-        new("40619-Newwworld.mod", MediumShells, 1, Name: () => Loc.Tr("Hive Doorway Plug {1}", "C")),
-        new("62859-Newwworld.mod", RandomFurniture),                                                   // Hive Queen Throne, a seat, 4
 
         // Houses and tents.
         new("56171-Newwworld.mod", SmallHouse),                                                        // Storm House Lagoon Version, 16 as Storm House
         new("56173-Newwworld.mod", MediumShells),                                                      // L-House Lagoon, 35 as the L-House
         new("56729-Newwworld.mod", LargeShells),                                                       // Snailhouse Lagoon, 40 as the Snailhouse
         new("2630-Cannibals.mod", SmallHouse),                                                         // Cannibal Shack, 5 for 9,706
-        new("611-gamedata.base", MediumShells, 9),                                                     // Saloon, 17,984 (own 30)
         new("2614-Cannibals.mod", ScrapTent),                                                          // Small Tent, 2
         new("2330-Cannibals.mod", ScrapTent),                                                          // Medium Tent, 3
         new("12853-nodes_otto.mod", RandomFurniture),                                                  // Market Tent Small, 3
@@ -215,6 +209,7 @@ public static class StockBuildings
         new("50606-Newwworld.mod", RandomFurniture),                                                   // Carpet: Rusty Rug
         new("56107-Newwworld.mod", RandomFurniture),                                                   // Throne
         new("56109-Newwworld.mod", RandomFurniture),                                                   // Throne Platform
+        new("62859-Newwworld.mod", RandomFurniture),                                                   // Hive Queen Throne, a seat, 4
         new("5360-furniture_otto.mod", BasicFurniture),                                                // Wall Shelf 1
         new("12618-nodes_otto.mod", BasicFurniture),                                                   // Wall Shelf 2
         new("888-gamedata.base", RandomFurniture, Like: "5431-new_furniture_otto.mod"),                // Partition (own 300), as the Interior Wall
@@ -275,14 +270,19 @@ public static class StockBuildings
     ];
 
     /// <summary>
-    /// Copies of deprecated "old" town buildings that used to be listed here; still added to the database so a save holding one built keeps it, but
-    /// listed in no research and hidden from the level editor.
+    /// Copies of retired town buildings (deprecated "old" buildings, the Saloon, the Hive Commune Hut and its doorway plugs) that used to be listed
+    /// here; still added to the database so a save holding one built keeps it, but listed in no research and hidden from the level editor.
     /// </summary>
     static readonly Entry[] RetiredCopies =
     [
         new("778-gamedata.base", "", 5),                                                               // Old Small Shack, 7,325 (own 15)
         new("772-gamedata.base", "", 6),                                                               // Old House, 12,616 (own 20)
         new("665-gamedata.base", "", Like: "3468-otto.mod"),                                           // Old Stool (own 300), as the Stool
+        new("611-gamedata.base", "", 9),                                                               // Saloon, 17,984 (own 30)
+        new("40599-Newwworld.mod", "", 16),                                                            // Hive Commune Hut, 32,640
+        new("40615-Newwworld.mod", "", 1, Name: () => Loc.Tr("Hive Doorway Plug {1}", "A")),           // "HIVE Door A", snaps into the hut
+        new("40618-Newwworld.mod", "", 1, Name: () => Loc.Tr("Hive Doorway Plug {1}", "B")),
+        new("40619-Newwworld.mod", "", 1, Name: () => Loc.Tr("Hive Doorway Plug {1}", "C")),
     ];
 
     /// <summary>
