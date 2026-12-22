@@ -3453,8 +3453,8 @@ msgstr "이 저장 파일에서 모드와 로드 순서 가져오기:"
 msgid "Tech level:"
 msgstr "기술 수준:"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
-msgstr "무엇이 잘못되었는지, 또는 의견을 알려 주세요. Meitou 버전, 설정, 로드 순서가 포함된 GitHub 공개 이슈로 올라갑니다."
+msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
+msgstr "버그 및 기타 보고는 GitHub 공개 이슈(버전, 설정, 로드 순서 포함)로 등록되며, 기능 요청은 Discord의 #suggestions에 게시됩니다."
 
 msgid "Temperature"
 msgstr "기온"
@@ -3488,6 +3488,9 @@ msgstr "텍스처 해상도. 지형 변경은 재시작이 필요합니다."
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "피드백 감사합니다! 이제 GitHub 이슈 #{1}입니다."
+
+msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
+msgstr "피드백 감사합니다! 이제 Discord의 #suggestions에 게시되었습니다."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "예약된 키입니다. 다른 키를 고르거나 Esc로 취소하세요."

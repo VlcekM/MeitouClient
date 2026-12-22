@@ -414,16 +414,19 @@ sealed class FeedbackPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// The issue is open: the form closes, emptied, and a message thanks the player (its first button copies the link).
+    /// The report is published (a GitHub issue, or a Discord #suggestions forum post when <paramref name="discord"/> is true): the form closes,
+    /// emptied, and a message thanks the player (its first button copies the link).
     /// </summary>
-    public void FeedbackSent(int number, string url)
+    public void FeedbackSent(int number, string url, bool discord = false)
     {
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackTitleBox, "");
         player.FaithfulScreens.SetText(FeedbackScreen, FeedbackBodyBox, "");
         (_feedbackStatus, _feedbackStatusError) = ("", false);
         _feedbackKind = null;
         player.FaithfulScreens.Close(FeedbackScreen);
-        string thanks = Loc.Tr("Thanks for the feedback! It is now issue #{1} on GitHub.", number);
+        string thanks = discord
+            ? Loc.Tr("Thanks for the feedback! It is now a post in #suggestions on Discord.")
+            : Loc.Tr("Thanks for the feedback! It is now issue #{1} on GitHub.", number);
         player.Confirm("THANK YOU", thanks, () => player.ClipboardWrite?.Invoke(url), "COPY LINK", cancel: "OK");
         player.UpdateMenuPause();
     }
@@ -454,7 +457,8 @@ sealed class FeedbackPanel(PlayerInterface player)
     void BindFeedbackLabels(UiBindings b)
     {
         b.Text["Root"] = FrontendScreens.UpperCaption("Send feedback");
-        b.Text["lbIntro"] = "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order.";
+        b.Text["lbIntro"] =
+            "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord.";
         b.Text["lbTitleBox"] = "Title";
         b.Text["lbBodyBox"] = "What happened";
         b.Text["lb" + FeedbackBugTick] = "Bug";

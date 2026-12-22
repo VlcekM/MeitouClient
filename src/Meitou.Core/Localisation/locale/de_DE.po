@@ -3453,8 +3453,8 @@ msgstr "Die Mods und ihre Ladereihenfolge aus diesem Spielstand übernehmen:"
 msgid "Tech level:"
 msgstr "Techstufe:"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
-msgstr "Sag uns, was schiefging oder was du denkst. Es wird ein öffentliches Issue auf GitHub, mit deiner Meitou-Version, deinen Einstellungen und deiner Ladereihenfolge."
+msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
+msgstr "Fehler und andere Meldungen werden öffentliche GitHub-Issues (mit Version, Einstellungen und Ladereihenfolge); Funktionswünsche werden in #suggestions auf Discord gepostet."
 
 msgid "Temperature"
 msgstr "Farbtemperatur"
@@ -3488,6 +3488,9 @@ msgstr "Texturauflösung; Geländeänderungen erfordern einen Neustart."
 
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "Danke für das Feedback! Es ist jetzt Issue #{1} auf GitHub."
+
+msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
+msgstr "Danke für das Feedback! Es ist jetzt ein Beitrag in #suggestions auf Discord."
 
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "Diese Taste ist reserviert. Wähle eine andere Taste oder Esc zum Abbrechen."

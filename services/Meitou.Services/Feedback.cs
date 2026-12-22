@@ -10,10 +10,11 @@ namespace Meitou.Services;
 
 /// <summary>
 /// The game's feedback button: a form (title, text, version, mods, camera location) is started, its attachments (screenshot, navmesh screenshot,
-/// zipped save, gzipped log, settings JSON) are uploaded one request each, and sending it opens a GitHub issue that links them. The files stay in
-/// <see cref="Config.FeedbackDir"/>, public under an unguessable token; one person starts at most 20 forms a day.
+/// zipped save, gzipped log, settings JSON) are uploaded one request each, and sending it opens a GitHub issue (or, for feature requests, a Discord
+/// forum post in #suggestions via <see cref="DiscordSuggestions"/>). The files stay in <see cref="Config.FeedbackDir"/>, public under an unguessable
+/// token; one person starts at most 20 forms a day.
 /// </summary>
-sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClientFactory http, ILogger<Feedback> log)
+sealed class Feedback(Store store, Config config, GithubAuth github, DiscordSuggestions discord, IHttpClientFactory http, ILogger<Feedback> log)
 {
     /// <summary>
     /// The attachment kinds a form can ask for and upload, in their upload order.
@@ -171,15 +172,39 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     }
 
     /// <summary>
-    /// Sends the form: opens the GitHub issue (once; a second send returns the same issue), labelled <see cref="NoContactLabel"/> when the
-    /// reporter gave no way to reach them, with the issue type of the report's kind (<see cref="IssueTypes"/>). Should GitHub refuse the
-    /// type, the issue opens without it.
+    /// Sends the form: feature requests become a forum post in Discord #suggestions (stored with issue number 0 so older game clients still read an
+    /// integer and copy the link); all other kinds open a GitHub issue (once; a second send returns the same target), labelled
+    /// <see cref="NoContactLabel"/> when the reporter gave no way to reach them, with the issue type of the report's kind (<see cref="IssueTypes"/>).
+    /// Should GitHub refuse the type, the issue opens without it.
     /// </summary>
     public async Task<(FeedbackIssue? Issue, string? Error)> Submit(string token)
     {
         if (!ValidToken(token) || await store.GetFeedback(token) is not { } row) return (null, "no such form");
-        if (row.Issue is { } done) return (new(done, row.IssueUrl!), null);
+        if (row.Issue is { } done) return (new(done, row.IssueUrl!, done == 0 ? "discord" : "github"), null);
+        if (row.Kind == "feature") return await SubmitToDiscord(token, row);
+
+        return await SubmitToGithub(token, row);
+    }
+
+    /// <summary>
+    /// Sends a feature request as a forum post in Discord #suggestions and records its URL (issue number 0).
+    /// </summary>
+    async Task<(FeedbackIssue? Issue, string? Error)> SubmitToDiscord(string token, FeedbackRow row)
+    {
+        var (url, error) = await discord.Post(row);
+        if (url is null) return (null, error);
+
+        await store.SetFeedbackIssue(token, 0, url);
+        return (new(0, url, "discord"), null);
+    }
+
+    /// <summary>
+    /// Opens a GitHub issue for <paramref name="row"/> and records its number and URL.
+    /// </summary>
+    async Task<(FeedbackIssue? Issue, string? Error)> SubmitToGithub(string token, FeedbackRow row)
+    {
         if (!github.Configured) return (null, "feedback is not set up on the server");
+
         var labels = new JsonArray();
         if (row.Discord is null && row.Github is null) labels.Add((JsonNode)NoContactLabel);
         var issue = new JsonObject { ["title"] = $"Feedback: {row.Title}", ["body"] = IssueBody(row), ["labels"] = labels };
@@ -188,6 +213,7 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
         try
         {
             if (await github.Token() is not { } auth) return (null, "GitHub did not take the issue, try again later");
+
             var (ok, status, text) = await OpenIssue(issue, auth);
             if (status == HttpStatusCode.UnprocessableEntity && type is not null)
             {
@@ -195,13 +221,15 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
                 issue.Remove("type");
                 (ok, status, text) = await OpenIssue(issue, auth);
             }
+
             if (!ok)
             {
                 log.LogWarning("Feedback issue not opened: {Status} {Body}", (int)status, text);
                 return (null, "GitHub did not take the issue, try again later");
             }
+
             var created = JsonNode.Parse(text)!;
-            var result = new FeedbackIssue((int)created["number"]!, (string)created["html_url"]!);
+            var result = new FeedbackIssue((int)created["number"]!, (string)created["html_url"]!, "github");
             await store.SetFeedbackIssue(token, result.Number, result.Url);
             return (result, null);
         }
@@ -414,9 +442,9 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     };
 
     /// <summary>
-    /// How a stored session mode is shown in the issue's details table.
+    /// How a stored session mode is shown in the issue's details table and Discord embed.
     /// </summary>
-    static string ModeLabel(string mode) => mode switch
+    internal static string ModeLabel(string mode) => mode switch
     {
         "multiplayer-host" => "multiplayer (host)",
         "multiplayer-client" => "multiplayer (client)",
@@ -443,11 +471,11 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     }
 
     /// <summary>
-    /// The reporter's GitHub account in the details table: a link to its profile when <paramref name="name"/> has the form of a GitHub user name
-    /// (1 to 39 letters, digits and single hyphens, no hyphen first or last), else the text as given. Never an @mention, so a report cannot
-    /// notify anyone.
+    /// The reporter's GitHub account in the details table or Discord embed: a link to its profile when <paramref name="name"/> has the form of a
+    /// GitHub user name (1 to 39 letters, digits and single hyphens, no hyphen first or last), else the text as given. Never an @mention, so a
+    /// report cannot notify anyone.
     /// </summary>
-    static string GithubAccount(string name)
+    internal static string GithubAccount(string name)
     {
         bool valid = name.Length is > 0 and <= 39 && name[0] != '-' && name[^1] != '-' && !name.Contains("--", StringComparison.Ordinal)
             && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
@@ -457,13 +485,13 @@ sealed class Feedback(Store store, Config config, GithubAuth github, IHttpClient
     /// <summary>
     /// A player's text cannot ping anyone: a zero-width space after each @.
     /// </summary>
-    static string Unmention(string text) => text.Replace("@", "@​", StringComparison.Ordinal);
+    internal static string Unmention(string text) => text.Replace("@", "@​", StringComparison.Ordinal);
 
     /// <summary>
-    /// <paramref name="text"/> as a code span in a table cell: its backticks and pipes are replaced, so it can neither end the span (and mention
-    /// a user or draw a link after it) nor start a cell.
+    /// <paramref name="text"/> as a code span in a table cell or embed: its backticks and pipes are replaced, so it can neither end the span (and
+    /// mention a user or draw a link after it) nor start a cell.
     /// </summary>
-    static string Code(string text) => $"`{text.Replace('`', '\'').Replace('|', '/')}`";
+    internal static string Code(string text) => $"`{text.Replace('`', '\'').Replace('|', '/')}`";
 
     /// <summary>
     /// <paramref name="s"/> trimmed, without control characters (line breaks kept when <paramref name="lines"/>) and cut to <paramref name="max"/>;
@@ -495,6 +523,7 @@ sealed record FeedbackBody(string? Title, string? Body, string? Version, string?
 sealed record FeedbackCreated(string Token);
 
 /// <summary>
-/// <c>POST /feedback/{token}/send</c>: the issue the form became.
+/// <c>POST /feedback/{token}/send</c>: the GitHub issue (or Discord forum post, with <c>Number = 0</c> and <c>Destination = "discord"</c>) the form
+/// became.
 /// </summary>
-sealed record FeedbackIssue(int Number, string Url);
+sealed record FeedbackIssue(int Number, string Url, string? Destination = null);

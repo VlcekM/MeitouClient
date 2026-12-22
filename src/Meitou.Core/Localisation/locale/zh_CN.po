@@ -1498,6 +1498,9 @@ msgstr "已恢复默认设置。"
 msgid "Thanks for the feedback! It is now issue #{1} on GitHub."
 msgstr "感谢反馈！它现在是 GitHub 上的 issue #{1}。"
 
+msgid "Thanks for the feedback! It is now a post in #suggestions on Discord."
+msgstr "感谢反馈！它现在已发布到 Discord 的 #suggestions。"
+
 msgid "That key is reserved. Choose another key, or Esc to cancel."
 msgstr "该按键已被占用。请另选一个键，或按 Esc 取消。"
 
@@ -5305,8 +5308,8 @@ msgstr "谢谢"
 msgid "COPY LINK"
 msgstr "复制链接"
 
-msgid "Tell us what went wrong or what you think. It becomes a public issue on GitHub, with your Meitou version, settings and load order."
-msgstr "告诉我们出了什么问题或你的想法。它会成为 GitHub 上的公开 issue，附带你的 Meitou 版本、设置和加载顺序。"
+msgid "Bugs and other reports become public GitHub issues (with version, settings and load order); feature requests are posted to #suggestions on Discord."
+msgstr "错误和其他报告会成为 GitHub 上的公开 issue（附带版本、设置和加载顺序）；功能请求会发布到 Discord 的 #suggestions。"
 
 msgid "What happened"
 msgstr "发生了什么"

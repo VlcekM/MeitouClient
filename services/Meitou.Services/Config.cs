@@ -14,8 +14,21 @@ sealed record Config(
     string? GithubAppId,
     string? GithubAppKey,
     string FeedbackDir,
-    Uri PublicUrl)
+    Uri PublicUrl,
+    string? DiscordBotToken = null,
+    string DiscordSuggestionsChannel = Config.DefaultSuggestionsChannel,
+    string? DiscordSuggestionsTag = Config.DefaultSuggestionsTag)
 {
+    /// <summary>
+    /// The Meitou Discord server's #suggestions forum channel id, used when <c>DISCORD_SUGGESTIONS_CHANNEL</c> is unset.
+    /// </summary>
+    public const string DefaultSuggestionsChannel = "1564766188372762685";
+
+    /// <summary>
+    /// The "Miscellaneous" tag id in #suggestions (the forum requires a tag on every post), used when <c>DISCORD_SUGGESTIONS_TAG</c> is unset.
+    /// </summary>
+    public const string DefaultSuggestionsTag = "1564768378126868620";
+
     /// <summary>
     /// Reads the settings from the environment and configuration (empty values count as unset); throws when the database connection or REPORTS_SALT
     /// is missing.
@@ -28,6 +41,12 @@ sealed record Config(
             ?? throw new InvalidOperationException("Set ConnectionStrings__Reports (ADO.NET) or DATABASE_URL (postgresql://...).");
         string salt = Get("REPORTS_SALT")
                 ?? throw new InvalidOperationException("Set REPORTS_SALT: a long random string that keeps reporter hashes unguessable.");
+        string? suggestionsTag = Get("DISCORD_SUGGESTIONS_TAG") switch
+        {
+            null => DefaultSuggestionsTag,
+            "none" => null,
+            var tag => tag,
+        };
         return new Config(
             connection,
             System.Text.Encoding.UTF8.GetBytes(salt),
@@ -38,7 +57,10 @@ sealed record Config(
             // The PEM may come on one line with its newlines written as \n, for hosts whose variables can't hold several lines.
             Get("GITHUB_APP_PRIVATE_KEY")?.Replace("\\n", "\n", StringComparison.Ordinal),
             Get("FEEDBACK_DIR") ?? "/data/feedback",
-            new Uri(Get("PUBLIC_URL") ?? "https://gear-pastry-chorus.cloudovna.app"));
+            new Uri(Get("PUBLIC_URL") ?? "https://gear-pastry-chorus.cloudovna.app"),
+            Get("DISCORD_BOT_TOKEN"),
+            Get("DISCORD_SUGGESTIONS_CHANNEL") ?? DefaultSuggestionsChannel,
+            suggestionsTag);
     }
 
     /// <summary>
