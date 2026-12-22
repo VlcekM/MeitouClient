@@ -39,6 +39,11 @@ static class MultiplayerLayouts
     public const string WarningScreen = "warning";
 
     /// <summary>
+    /// The server join rules screen id (<see cref="ServerRulesPrompt"/>).
+    /// </summary>
+    public const string RulesScreen = "server-rules";
+
+    /// <summary>
     /// The widgets of the host menu's main page, hidden while its import options page is open.
     /// </summary>
     public static readonly string[] HostMainPage =
@@ -244,6 +249,20 @@ static class MultiplayerLayouts
         Label("lbUnderstood", 0.06, 0.68, 0.88, 0.05, "Center"),
         Edit(WarningPrompt.TypedBox, 0.3, 0.75, 0.4, 0.08, 40),
         Button("CloseButton", 0.38, 0.87, 0.24, 0.08))));
+
+    /// <summary>
+    /// The server join rules window (<see cref="ServerRulesPrompt"/>): subtitle, checkable rules list, full text of the selected rule, countdown or
+    /// confirmation instruction, phrase edit box, Leave server and Accept/Close.
+    /// </summary>
+    public static MyGuiLayout ServerRules() => MyGuiReader.ParseLayout(Window(0.76, 0.82, string.Concat(
+        Label("lbRulesSubtitle", 0.04, 0.082, 0.92, 0.04, "Center"),
+        List("ServerRulesList", 0.04, 0.13, 0.92, 0.44),
+        Label("RuleDetailText", 0.04, 0.585, 0.74, 0.12, "Left Top"),
+        Button("CheckRuleButton", 0.80, 0.60, 0.16, 0.065),
+        Label("lbRulesStatus", 0.04, 0.72, 0.92, 0.05, "Center"),
+        Edit(ServerRulesPrompt.TypedBox, 0.30, 0.785, 0.40, 0.065, 40),
+        Button("LeaveServerButton", 0.04, 0.885, 0.24, 0.07),
+        Button("AcceptRulesButton", 0.72, 0.885, 0.24, 0.07))));
 
     /// <summary>
     /// The unified Clans MOTD &amp; onboarding guide window: MOTD on the left, screenshot slide carousel on the right, Continue at the bottom.

@@ -189,6 +189,11 @@ public sealed class ReplicaConnection : IDisposable
     public string? Motd => _link.Motd;
 
     /// <summary>
+    /// The server's join rules when it sent any (<c>multiplayer/rules.txt</c>); null otherwise.
+    /// </summary>
+    public ServerRulesPayload? ServerRules => _link.ServerRules;
+
+    /// <summary>
     /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
     /// </summary>
     public bool Ended => State is LinkState.Closed or LinkState.Rejected;
@@ -629,6 +634,11 @@ public sealed class ReplicaConnection : IDisposable
     /// Tells the server the player confirmed the warning <paramref name="id"/>; until it hears, it shows the warning again on every join.
     /// </summary>
     public bool ConfirmWarning(long id) => _link.SendWarningSeen(id);
+
+    /// <summary>
+    /// Tells the server the player accepted its join rules matching <paramref name="hash"/>; until it hears, it requires acceptance on the next join.
+    /// </summary>
+    public bool ConfirmServerRules(string hash) => _link.SendRulesAccepted(hash);
 
     #endregion
 

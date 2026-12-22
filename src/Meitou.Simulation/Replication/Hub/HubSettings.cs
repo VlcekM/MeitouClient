@@ -135,6 +135,12 @@ public sealed record HubSettings
     public string? ModerationFile { get; init; }
 
     /// <summary>
+    /// The server's join rules file (docs/replication.md "Server join rules"): one rule per non-empty line, lines starting with <c>#</c> ignored.
+    /// Null or missing means no rules prompt is shown on join.
+    /// </summary>
+    public string? RulesFile { get; init; }
+
+    /// <summary>
     /// How far a Local chat message carries (docs/replication.md "Chat", <c>--chat-local-radius</c>): a player hears it when a living character of
     /// their faction stands within this horizontal distance of the speaker, in world units; by default the camera leash's
     /// (<see cref="KenshiCamera.LeashRadius"/>).

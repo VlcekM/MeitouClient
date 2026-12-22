@@ -99,6 +99,7 @@ sealed class ServerHubHost : IDisposable
             AdminPassword = ResolveAdminPassword(options),
             AllowlistFile = Multiplayer.ServerFiles.Allowlist,
             ModerationFile = Multiplayer.ServerFiles.Moderation,
+            RulesFile = Multiplayer.ServerFiles.Rules,
             MaxPlayers = options.MaxPlayers,
             ChatLocalRadius = options.ChatLocalRadius,
             MeitouChatHighlight = !options.NoMeitouChatHighlight,

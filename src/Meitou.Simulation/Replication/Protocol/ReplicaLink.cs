@@ -226,6 +226,16 @@ public sealed class ReplicaLink : IDisposable
     string? _motd;
 
     /// <summary>
+    /// The server's join rules (<see cref="ServerMessage.ServerRules"/>) when configured; null otherwise.
+    /// </summary>
+    public ServerRulesPayload? ServerRules => Volatile.Read(ref _serverRules);
+
+    /// <summary>
+    /// <see cref="ServerRules"/>'s value.
+    /// </summary>
+    ServerRulesPayload? _serverRules;
+
+    /// <summary>
     /// Frames applied.
     /// </summary>
     public long FramesApplied { get; private set; }
@@ -361,6 +371,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Warning:
                     WarningReceived?.Invoke(HubProtocol.ReadWarning(_reader));
+                    return false;
+                case ServerMessage.ServerRules:
+                    Volatile.Write(ref _serverRules, HubProtocol.ReadServerRules(_reader));
                     return false;
                 default:
                     return false;
@@ -617,6 +630,19 @@ public sealed class ReplicaLink : IDisposable
         {
             _writer.Reset();
             HubProtocol.WriteWarningSeen(_writer, id);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Tells the server the player accepted the server's join rules matching <paramref name="hash"/> (<see cref="ServerRules"/>).
+    /// </summary>
+    public bool SendRulesAccepted(string hash)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteRulesAccepted(_writer, hash);
             return _connection.TrySend(_writer.Written);
         }
     }

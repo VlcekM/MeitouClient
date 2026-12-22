@@ -11859,3 +11859,36 @@ msgstr "{1}: несёт {2} ({3})"
 
 msgid "Show or hide the road network on the map."
 msgstr "Показать или скрыть сеть дорог на карте."
+
+msgid "Leave server"
+msgstr "Покинуть сервер"
+
+msgid "Next rule in {1}s..."
+msgstr "Следующее правило через {1} с..."
+
+msgid "Read all rules to continue ({1}s)..."
+msgstr "Прочитайте все правила, чтобы продолжить ({1} с)..."
+
+msgid "Check every rule and type \"{1}\" to accept."
+msgstr "Отметьте каждое правило и введите «{1}», чтобы принять."
+
+msgid "{1} / {2} rules checked"
+msgstr "Отмечено правил: {1} / {2}"
+
+msgid "{1} / {2} rules shown"
+msgstr "Показано правил: {1} / {2}"
+
+msgid "Type /rules in chat to view these rules again."
+msgstr "Введите /rules в чате, чтобы снова открыть эти правила."
+
+msgid "/rules shows the server's rules."
+msgstr "/rules показывает правила сервера."
+
+msgid "This server has no rules."
+msgstr "На этом сервере нет правил."
+
+msgid "Please read and check each rule as it appears."
+msgstr "Прочитайте и отметьте каждое правило по мере его появления."
+
+msgid "Uncheck"
+msgstr "Снять отметку"

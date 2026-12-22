@@ -11851,3 +11851,36 @@ msgstr "{1}을(를) {2} ({3})이(가) 옮기는 중"
 
 msgid "Show or hide the road network on the map."
 msgstr "지도에 도로망을 표시하거나 숨깁니다."
+
+msgid "Leave server"
+msgstr "서버 나가기"
+
+msgid "Next rule in {1}s..."
+msgstr "다음 규칙까지 {1}초..."
+
+msgid "Read all rules to continue ({1}s)..."
+msgstr "계속하려면 모든 규칙을 읽어주세요 ({1}초)..."
+
+msgid "Check every rule and type \"{1}\" to accept."
+msgstr "모든 규칙을 체크하고 \"{1}\"을(를) 입력하여 동의하세요."
+
+msgid "{1} / {2} rules checked"
+msgstr "{1} / {2}개 규칙 확인됨"
+
+msgid "{1} / {2} rules shown"
+msgstr "{1} / {2}개 규칙 표시됨"
+
+msgid "Type /rules in chat to view these rules again."
+msgstr "채팅에 /rules 를 입력하면 이 규칙을 다시 볼 수 있습니다."
+
+msgid "/rules shows the server's rules."
+msgstr "/rules 는 서버 규칙을 표시합니다."
+
+msgid "This server has no rules."
+msgstr "이 서버에는 규칙이 없습니다."
+
+msgid "Please read and check each rule as it appears."
+msgstr "규칙이 표시되는 대로 읽고 하나씩 체크하세요."
+
+msgid "Uncheck"
+msgstr "체크 해제"

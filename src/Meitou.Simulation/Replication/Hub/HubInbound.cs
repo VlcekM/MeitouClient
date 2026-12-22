@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <see cref="HubChat"/>), and the drop of connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubAllowlist allowlist, HubModeration moderation, HubChat chat, HubVoice voice)
+    HubAllowlist allowlist, HubModeration moderation, HubRules rules, HubChat chat, HubVoice voice)
 {
     #region Connections
 
@@ -246,6 +246,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 break;
             case ClientMessage.WarningSeen:
                 WarningSeen(client);
+                break;
+            case ClientMessage.RulesAccepted:
+                RulesAccepted(client);
                 break;
             case ClientMessage.KeepAlive:
                 break;
@@ -502,6 +505,21 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         }
 
         moderation.Seen(client, id);
+    }
+
+    /// <summary>
+    /// The player accepted the server's join rules; one from a connection that does not play yet is a bad message.
+    /// </summary>
+    void RulesAccepted(HubClient client)
+    {
+        string hash = _reader.ReadString() ?? "";
+        if (client.Phase != ClientPhase.Active)
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        rules.Accept(client, hash);
     }
 
     /// <summary>

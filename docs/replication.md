@@ -1531,8 +1531,8 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   warning left unconfirmed (the player left or the window was closed by leaving) is shown again on the next join. Warnings are never dropped.
 - **Moderation file** (`ModerationFile`, `HubSettings.ModerationFile`): `<data folder>/multiplayer/moderation.json` of the server's game, apart from the saves, so
   a rename, a reconnect, a restart and a load keep it. JSON: `bans[]` (`playerId`, `name`, `reason`, `by` (the actor's identity, `server` for the operator),
-  `byName`, `at`, `until`, UTC, null for good, and optional `ip`), `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`) and `warnings[]` (`id`, `playerId`, `name`,
-  `reason`, `by`, `byName`, `at`, `seenAt`, null until confirmed). Written through a new file moved over it; read again when it
+  `byName`, `at`, `until`, UTC, null for good, and optional `ip`), `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`), `warnings[]` (`id`, `playerId`, `name`,
+  `reason`, `by`, `byName`, `at`, `seenAt`, null until confirmed) and `rulesAccepted[]` (`playerId`, `name`, `hash`, `at`). Written through a new file moved over it; read again when it
   changed, so the operator can edit it while the server runs. A file that cannot be read is never written over: every change is refused and joins other than the
   host's are refused ("the server's moderation file cannot be read: ask its host") until it can be read.
 - **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).
@@ -1651,6 +1651,21 @@ Whatever the rules, the characters of players who are not there leave the world 
   first join to a Clans server (`MultiplayerSettings.ClansGuideSeen` false) it opens even when the server set no MOTD, and `/motd` in chat
   reopens it on demand.
 
+### Server join rules
+
+**Engine** (not in the original). Code: `Replication/Hub/HubRules.cs`, `ModerationFile.cs`, `src/Meitou.Game/Multiplayer/ServerRulesPrompt.cs`,
+`MeitouServerRulesWindow.cs`, `MultiplayerLayouts.ServerRules`.
+
+When `<data folder>/multiplayer/rules.txt` exists on the server and contains at least one rule (one rule per non-empty line, lines starting with
+`#` ignored as comments, up to 50 rules of 400 characters; re-read whenever the file changes), the server sends `ServerMessage.ServerRules`
+(protocol 93: SHA-256 hex hash of the rules, whether this identity already accepted that hash, and the rule lines) after the welcome. On a
+player's first join (or whenever the file changes its hash), the client opens the rules modal (`"server-rules"`, after any moderator warning and
+before the MOTD): rules appear sequentially with a 5-second reading pause before each next rule releases (and 5 seconds after the final rule),
+each rule must be individually checked, and once all reading intervals finish the player must type "I understand" (in their language or English)
+to enable Accept (or click Leave server to disconnect; Esc does not dismiss). Accepting sends `ClientMessage.RulesAccepted` with the hash,
+recorded per identity in `moderation.json` (`rulesAccepted[]`). `/rules` in chat reopens the server's rules read-only. Metal runtime is untested
+beyond compilation (`-p:MeitouMetal=true`).
+
 ### Hosted rules
 
 **Engine.** Code: `src/Meitou.Game/Multiplayer/ServerRules.cs` (the table), `ServerRulesPage.cs`.
@@ -1750,7 +1765,7 @@ default). The keys older builds kept directly under `multiplayer` (`freezeOfflin
   off, the line is chat text like a `/say` from one who may not announce.
 - **Ignores and local commands** (this player's own, never sent as chat): `/help` lists the `@` words and commands (`ChatHelp`; `/announce` and `/say`
   only for an admin, `ReplicaConnection.IsAdmin`), `/players` opens the roster, `/motd` reopens the server's MOTD (and Clans guide on a Clans
-  server), `/unstuck` triggers [Unstuck](#unstuck) for the
+  server), `/rules` reopens the server's join rules read-only, `/unstuck` triggers [Unstuck](#unstuck) for the
   selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,

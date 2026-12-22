@@ -64,14 +64,16 @@ sealed class WarningPrompt(PlayerInterface player)
     /// <summary>
     /// Whether what was typed is the phrase: in the player's language or in English, any case, a full stop allowed.
     /// </summary>
-    internal bool Understood
+    internal bool Understood => MatchesPhrase(Typed);
+
+    /// <summary>
+    /// Whether <paramref name="text"/> matches <see cref="Phrase"/> or <see cref="EnglishPhrase"/> (any case, optional trailing full stop).
+    /// </summary>
+    internal static bool MatchesPhrase(string text)
     {
-        get
-        {
-            string typed = Typed.Trim().TrimEnd('.', '。').Trim();
-            return string.Equals(typed, Phrase, StringComparison.CurrentCultureIgnoreCase)
-                || string.Equals(typed, EnglishPhrase, StringComparison.OrdinalIgnoreCase);
-        }
+        string typed = text.Trim().TrimEnd('.', '。').Trim();
+        return string.Equals(typed, Phrase, StringComparison.CurrentCultureIgnoreCase)
+            || string.Equals(typed, EnglishPhrase, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

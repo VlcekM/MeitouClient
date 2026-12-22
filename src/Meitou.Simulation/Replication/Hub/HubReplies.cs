@@ -43,6 +43,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Sends the server's join rules to <paramref name="client"/> after seating.
+    /// </summary>
+    public void ServerRules(HubClient client, ServerRulesPayload payload)
+    {
+        _writer.Reset();
+        HubProtocol.WriteServerRules(_writer, payload);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> why it is refused and closes its connection once the message is written.
     /// </summary>
     public void Reject(HubClient client, string reason)

@@ -12664,3 +12664,36 @@ msgstr "{1} 正被 {2} ({3}) 搬运"
 
 msgid "Show or hide the road network on the map."
 msgstr "在地图上显示或隐藏道路网。"
+
+msgid "Leave server"
+msgstr "离开服务器"
+
+msgid "Next rule in {1}s..."
+msgstr "下一条规则将于 {1} 秒后显示..."
+
+msgid "Read all rules to continue ({1}s)..."
+msgstr "请阅读所有规则以继续（{1} 秒）..."
+
+msgid "Check every rule and type \"{1}\" to accept."
+msgstr "勾选每一条规则并输入“{1}”以接受。"
+
+msgid "{1} / {2} rules checked"
+msgstr "已勾选 {1} / {2} 条规则"
+
+msgid "{1} / {2} rules shown"
+msgstr "已显示 {1} / {2} 条规则"
+
+msgid "Type /rules in chat to view these rules again."
+msgstr "在聊天中输入 /rules 可再次查看这些规则。"
+
+msgid "/rules shows the server's rules."
+msgstr "/rules 显示服务器规则。"
+
+msgid "This server has no rules."
+msgstr "此服务器没有设置规则。"
+
+msgid "Please read and check each rule as it appears."
+msgstr "请在每条规则出现时阅读并逐条勾选。"
+
+msgid "Uncheck"
+msgstr "取消勾选"

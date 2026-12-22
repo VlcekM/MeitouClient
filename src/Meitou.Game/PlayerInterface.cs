@@ -377,6 +377,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.WarningPrompt Warning => field ??= new(this);
 
     /// <summary>
+    /// The server's join rules, shown on first connect until checked and confirmed.
+    /// </summary>
+    internal Multiplayer.ServerRulesPrompt RulesPrompt => field ??= new(this);
+
+    /// <summary>
     /// The offer of a new clan to a player whose faction has nobody left.
     /// </summary>
     internal Multiplayer.RestartPrompt RestartOffer => field ??= new(this);
@@ -953,6 +958,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Chat.Poll();
         Frontend.Poll();
         Warning.Poll();
+        RulesPrompt.Poll();
         Motd.Poll();
         RestartOffer.Poll();
         CharacterEditor.PollStarter();

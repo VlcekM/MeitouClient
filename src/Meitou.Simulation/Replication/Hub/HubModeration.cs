@@ -428,6 +428,23 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
+    /// Whether <paramref name="playerId"/> has already accepted the server's join rules matching <paramref name="hash"/>.
+    /// </summary>
+    public bool HasAcceptedRules(string playerId, string hash) => _file.HasAcceptedRules(playerId, hash);
+
+    /// <summary>
+    /// Records that <paramref name="client"/> accepted the server's join rules matching <paramref name="hash"/>.
+    /// </summary>
+    public void AcceptRules(HubClient client, string hash)
+    {
+        if (client.PlayerId is not { } playerId) return;
+        if (_file.HasAcceptedRules(playerId, hash)) return;
+        if (!_file.AcceptRules(playerId, client.PlayerName ?? "", hash, DateTime.UtcNow)) return;
+
+        Console.WriteLine($"hub       {client.PlayerName} ({JoinProof.Short(playerId)}) accepted the server rules");
+    }
+
+    /// <summary>
     /// The connections of <paramref name="playerId"/> that play (seated): those a warning is shown to.
     /// </summary>
     static IEnumerable<HubClient> Playing(IReadOnlyList<HubClient> clients, string playerId) =>

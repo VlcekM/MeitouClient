@@ -11851,3 +11851,36 @@ msgstr "{1} は {2} ({3}) に運ばれています"
 
 msgid "Show or hide the road network on the map."
 msgstr "マップ上の道路網の表示を切り替えます。"
+
+msgid "Leave server"
+msgstr "サーバーを退出"
+
+msgid "Next rule in {1}s..."
+msgstr "次のルールまであと {1} 秒..."
+
+msgid "Read all rules to continue ({1}s)..."
+msgstr "続行するにはすべてのルールをお読みください（あと {1} 秒）..."
+
+msgid "Check every rule and type \"{1}\" to accept."
+msgstr "すべてのルールにチェックを入れ、「{1}」と入力して同意してください。"
+
+msgid "{1} / {2} rules checked"
+msgstr "{1} / {2} 件のルールを確認済み"
+
+msgid "{1} / {2} rules shown"
+msgstr "{1} / {2} 件のルールを表示中"
+
+msgid "Type /rules in chat to view these rules again."
+msgstr "チャットで /rules と入力すると、これらのルールをもう一度確認できます。"
+
+msgid "/rules shows the server's rules."
+msgstr "/rules でサーバーのルールを表示します。"
+
+msgid "This server has no rules."
+msgstr "このサーバーにはルールが設定されていません。"
+
+msgid "Please read and check each rule as it appears."
+msgstr "表示されるルールを順番に読み、それぞれチェックを入れてください。"
+
+msgid "Uncheck"
+msgstr "チェックを外す"

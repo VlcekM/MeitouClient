@@ -410,6 +410,9 @@ sealed class ChatBox(PlayerInterface player)
             case "/motd":
                 if (!player.Motd.OpenFromChat()) Log.Notice(Loc.Tr("This server has no message of the day."));
                 return true;
+            case "/rules":
+                if (!player.RulesPrompt.OpenFromChat()) Log.Notice(Loc.Tr("This server has no rules."));
+                return true;
             case "/unstuck":
                 player.Frontend.RequestUnstuck();
                 return true;

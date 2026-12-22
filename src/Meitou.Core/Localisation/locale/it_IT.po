@@ -11855,3 +11855,36 @@ msgstr "{1} è trasportato da {2} ({3})"
 
 msgid "Show or hide the road network on the map."
 msgstr "Mostra o nascondi la rete stradale sulla mappa."
+
+msgid "Leave server"
+msgstr "Lascia server"
+
+msgid "Next rule in {1}s..."
+msgstr "Prossima regola tra {1} s..."
+
+msgid "Read all rules to continue ({1}s)..."
+msgstr "Leggi tutte le regole per continuare ({1} s)..."
+
+msgid "Check every rule and type \"{1}\" to accept."
+msgstr "Spunta ogni regola e scrivi «{1}» per accettare."
+
+msgid "{1} / {2} rules checked"
+msgstr "{1} / {2} regole spuntate"
+
+msgid "{1} / {2} rules shown"
+msgstr "{1} / {2} regole mostrate"
+
+msgid "Type /rules in chat to view these rules again."
+msgstr "Scrivi /rules in chat per rivedere queste regole."
+
+msgid "/rules shows the server's rules."
+msgstr "/rules mostra le regole del server."
+
+msgid "This server has no rules."
+msgstr "Questo server non ha regole."
+
+msgid "Please read and check each rule as it appears."
+msgstr "Leggi e spunta ogni regola man mano che compare."
+
+msgid "Uncheck"
+msgstr "Deseleziona"
