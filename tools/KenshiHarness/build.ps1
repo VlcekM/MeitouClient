@@ -24,6 +24,7 @@ if ($LASTEXITCODE -ne 0) { throw "the plugin did not build" }
 if ($LASTEXITCODE -ne 0) { throw "kh did not build" }
 
 Remove-Item (Join-Path $mod "*.pdb"), (Join-Path $mod "*.lib") -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $root "kh_tcp.py") $mod -Force
 Copy-Item (Join-Path $root "mod\RE_Kenshi.json") $mod -Force
 
 # An empty FCS mod (file type 16, no records): Kenshi needs a .mod for the folder to be a mod RE_Kenshi loads plugins

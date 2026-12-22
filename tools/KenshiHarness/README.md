@@ -2,7 +2,8 @@
 
 Lets a program (a coding agent) see and play the **original** Kenshi, to check what the game does in a
 situation before or after implementing it in MeitouClient. An RE_Kenshi plugin (`KenshiHarness.dll`)
-inside the game serves commands on a named pipe; `kh.exe` sends one command and prints the reply.
+inside the game serves commands on a named pipe. `kh.exe` sends one command and prints the reply.
+[`kh_tcp.py`](#tcp-control) exposes play commands over a persistent local TCP connection.
 
 Needs Kenshi 1.0.65 with [RE_Kenshi](https://github.com/BFrizzleFoShizzle/RE_Kenshi) (KenshiLib 0.5.0); the
 Re_Dev cheat menu (`kep-devtools`) is optional. GPL-3.0-or-later, as KenshiLib requires of its plugins.
@@ -13,6 +14,41 @@ Re_Dev cheat menu (`kep-devtools`) is optional. GPL-3.0-or-later, as KenshiLib r
 
 Installs `<Kenshi>\mods\KenshiHarness` (plugin, `kh.exe`, an empty `.mod`) and adds it to `data\mods.cfg`.
 The game locks the DLL: `kh stop` before reinstalling.
+
+## TCP control
+
+From the installed mod folder, run `.\kh.exe start [save]` and then `python kh_tcp.py` (Python 3.10+ on Windows).
+An existing install only needs the script. From the repository use `python tools/KenshiHarness/kh_tcp.py --kh "<path to kh.exe>"`.
+The bridge calls that client once per command, so the same plugin handles input, frame waits and captures.
+
+- The bridge listens on `127.0.0.1`. Its first stdout line gives the OS-selected `port` and a random `token` as JSON.
+  Use `--port 48101` for a fixed port. Set `KH_CONTROL_TOKEN` to supply a private token and omit it from stdout.
+- Send `AUTH <token>` first. Wait for `{"ok":true}`. Then use Meitou-style `<id> <command>` lines, UTF-8 with LF, up to 64 KiB.
+  Double-quote names and paths with spaces. Backslashes are literal. Use an absolute screenshot path or one relative to the bridge.
+- Replies carry `id`, `ok` and `data` (JSON objects and arrays directly, other output in `data.text`). Failures return `error` and,
+  when kh ran, `exitCode`. Use `state --json` for structured state. Commands run in order per connection.
+  Up to eight clients can connect. Send `ping` or `cancel` on another connection during a long wait.
+- Use the local CLI for `start`, `stop`, `peek`, `poke`, `sym` and `fault`. Ctrl+C stops the bridge and leaves Kenshi running.
+
+Example from the installed mod folder with the game running. Keep the token private.
+
+```python
+import json, socket, subprocess, sys
+
+bridge = subprocess.Popen([sys.executable, "kh_tcp.py"], stdout=subprocess.PIPE)
+try:
+    info = json.loads(bridge.stdout.readline())
+    with socket.create_connection(("127.0.0.1", info["port"])) as sock, sock.makefile("rb") as replies:
+        sock.sendall(f"AUTH {info['token']}\n".encode())
+        if not json.loads(replies.readline())["ok"]:
+            raise RuntimeError("authentication failed")
+        for request in ("1 ping", "2 state --json", '3 ui "NewGameButton"'):
+            sock.sendall((request + "\n").encode())
+            print(json.loads(replies.readline()))
+finally:
+    bridge.terminate()
+    bridge.wait()
+```
 
 ## Use
 
