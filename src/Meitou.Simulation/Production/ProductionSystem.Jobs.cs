@@ -1346,10 +1346,11 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Why the output has no room for the operator's work (null: it has room, the operator can haul it away, <see cref="Unhauled"/>, or carry it
-    /// with no storage, <see cref="CarriesUnstored"/>).
+    /// with no storage, <see cref="CarriesUnstored"/>). A machine with no product is never full (state 63, <c>FUN_140296fb0</c>, <b>Verified</b>).
     /// </summary>
     JobStuck? NoRoom(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
+        if (m.Data.IsProductless) return null;
         if (m.Output is not { } o) return Nothing;
         if (!o.Full) return null;
 

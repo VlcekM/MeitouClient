@@ -554,13 +554,13 @@ that activation menu-only; once the ruin becomes an unfinished construction site
 | Class | Pointer (slot 130) | Order (slot 131) |
 |---|---|---|
 | Building, GatewayBuilding, WallBuilding | `arrow` | 29 MOVE_CUS_ORDERED |
-| Crafting, Farm, Production, Generator, WindGenerator, RainCollector, Torture | `mine` for function 1 / 27, else `use` | 87 OPERATE_MACHINERY, 152 OPERATE_AUTOMATIC_MACHINERY when +0x3ac is 0. Meitou: of the generator classes only automatic fuelled generators ([fuel generators](buildings-production.md#hauling)) |
+| Crafting, Farm, Production, Generator, WindGenerator, RainCollector, Torture | `mine` for function 1 / 27, else `use` | 87 OPERATE_MACHINERY, 152 OPERATE_AUTOMATIC_MACHINERY when +0x3ac is 0, product or none (**Verified**, `FUN_140546d90`; [no product](buildings-production.md#machines-with-no-product)). Meitou: of the generator classes only automatic fuelled generators ([fuel generators](buildings-production.md#hauling)) |
 | FurnaceBuilding | as Farm | 26 LOOT_TARGET |
 | ResearchBuilding | as Storage | 87 |
 | TurretBuilding | as Storage | 146 USE_TURRET |
 | StorageBuilding | `arrow` for function 16; a player faction's (owner `+0x250`) `use`; no inventory: cage `lockpick` if locked else `door_escape`, other `use`; inventory: `lockpick` if locked else `scavenge` (**Verified**, `FUN_1405476c0`, slot 130 of StorageBuilding and UseableStuff) | 26 |
 | LightBuilding | `light` | as UseableStuff |
-| UseableStuff | as Storage | another faction's with an inventory: 26, or when locked 76 PICK_LOCK (owner faction flag +0x1d0) else 29; by function: 2, 9, 13 → 26; 7 → 97 USE_TRAINING_DUMMY; 6, 25 → 258 USE_BED_ORDER; 8 → 76 when another faction's and locked, else 108 PUT_IN_CAGE; 11 → 136 FEED_CORPSE_INTO_MACHINE; 16 → 29; else 87 / 152 |
+| UseableStuff | as Storage | another faction's with an inventory: 26, or when locked 76 PICK_LOCK (owner faction flag +0x1d0) else 29; by function: 2, 9, 13 → 26; 7 → 97 USE_TRAINING_DUMMY; 6, 25 → 258 USE_BED_ORDER; 8 → 76 when another faction's and locked, else 108 PUT_IN_CAGE; 11 → 136 FEED_CORPSE_INTO_MACHINE; 16 → 29; else 87 / 152 (**Verified**, `FUN_140299230`) |
 
 **Verified** (exe bytes): Building and Gateway/Wall slot 130 return 0, Building slot 131 returns 0x1d. The rest is **Observed**. Exceptions:
 
@@ -627,9 +627,10 @@ first door's lines before the house's, as the door's panel does ([ui-screens](ui
 fixtures: containers (town storages included, `search` / `scavenge` / `lockpick`), beds, cages and doors are picked, pointed at and ordered like the player's. A town turret
 (`TownBuilding.Turret`) is picked on its collision with the `use` pointer, as the table's TurretBuilding (146 whoever owns it): a quick right click mans it (`UseTurretOrder` on its
 `townwork:` site), with Shift the Turret guard job, held the menu's Man Turret (`FurnitureUse.TownTurretPress`). A town building that is a machine its workers
-operate or that runs alone (a farm or another producer with an output, `WorldBuildingInfo.Machine`; [NPC town machines](buildings-production.md#npc-town-machines)) is picked like a level building (a farm, which has no
-collision, by its plot) with the class's pointer (`mine` for function 1 or 27, else `use`): a quick right click is Use (87, `OperateOrder` on its `townwork:` site; with Shift the Operating machine
-job), held the menu offers Use and, once its machine exists, Loot (26); an automatic one (raw `max operators` 0, an automatic well, #763) offers Loot alone, the quick click too (engine choice: the original's 152 Auto-Haul there is not made for a town machine): the selection walks to it and its building window opens beside the character's inventory, the selection panel naming it as a left click does (its town's faction, [selected building](ui-screens.md#selected-building)); what is taken out of it gets the
+operate or that runs alone (a farm or another producer with an output, `WorldBuildingInfo.Machine`; [NPC town machines](buildings-production.md#npc-town-machines)), or
+one worked by hand that makes nothing ([no product](buildings-production.md#machines-with-no-product)), is picked like a level
+building (a farm, which has no collision, by its plot) with the class's pointer (`mine` for function 1 or 27, else `use`): a quick right click is Use (87, `OperateOrder` on its `townwork:` site; with Shift the Operating machine
+job), held the menu offers Use and, once its machine exists and if it has an inventory, Loot (26); an automatic one (raw `max operators` 0, an automatic well, #763) offers Loot alone, the quick click too (engine choice: the original's 152 Auto-Haul there is not made for a town machine): the selection walks to it and its building window opens beside the character's inventory, the selection panel naming it as a left click does (its town's faction, [selected building](ui-screens.md#selected-building)); what is taken out of it gets the
 stolen mark of its owner, the town's faction (`TownMachineUse`), but a Theft and the steal roll only with an owner character, a resident of the building it stands in: none when its record is no interior furniture (the wells and the outdoor farms, mines and refineries) or when it stands outdoors or in a building nobody lives in
 ([carry-loot](carry-loot.md#theft-and-witnesses), #808). A town building the level data gives to the player's faction (`PopulationData.LevelOwnerOf`; a mod's public well, #638) has a machine of the player's, so a take out of it is not even marked. Not built: the machines of a town
 building's furniture (crafting and research benches, generators, the furniture of a bought house) and a town's storages as buildings (their containers are picked): machines exist for the sites of

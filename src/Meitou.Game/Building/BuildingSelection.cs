@@ -1215,10 +1215,10 @@ sealed class BuildingSelection(PlayerInterface player)
         player.Production.Machine(focus.SiteId) ?? TownMachine(focus);
 
     /// <summary>
-    /// The machine of a town building or layout object selected without a site: its own when it is a farm or has an output (a well, a mine, a
-    /// refinery), else for a turret, generator, battery bank, research bench or crafting bench the one the simulation publishes for the selection (its own or a view
-    /// of one, <c>WorldSnapshot.InspectedTownMachine</c>); null for any other, whose lines stay the UseableStuff ones
-    /// (<see cref="UseableLines.AddStatsLines"/>).
+    /// The machine of a town building or layout object selected without a site: its own when it is a farm, has an output (a well, a mine, a
+    /// refinery) or is a <c>ProductionBuilding</c> that makes nothing (function 1 or 4), else for a turret, generator, battery bank, research bench
+    /// or crafting bench the one the simulation publishes for the selection (its own or a view of one, <c>WorldSnapshot.InspectedTownMachine</c>);
+    /// null for any other, whose lines stay the UseableStuff ones (<see cref="UseableLines.AddStatsLines"/>).
     /// </summary>
     Simulation.Production.MachineSnapshot? TownMachine(SelectedBuilding focus)
     {
@@ -1226,7 +1226,9 @@ sealed class BuildingSelection(PlayerInterface player)
 
         string id = Simulation.Production.ProductionSystem.TownWorkPrefix + focus.Instance;
         var machine = player.Production.Machine(id);
-        if (machine is { Farm: not null } or { Output: not null }) return machine;
+        if (machine is { Farm: not null } or { Output: not null } or { Function: Data.Gameplay.Construction.MachineData.MineFunction
+                or Data.Gameplay.Construction.MachineData.RefineryFunction })
+            return machine;
 
         return player.Session.CurrentSnapshot.InspectedTownMachine is { } inspected && inspected.Site == id ? inspected : null;
     }

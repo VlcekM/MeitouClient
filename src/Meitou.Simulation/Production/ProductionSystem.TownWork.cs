@@ -489,20 +489,27 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Whether a layout object of <paramref name="data"/> gets its machine when its town registers: what a town building gets one for
-    /// (<see cref="IsTownMachine"/>: an interior hydroponic farm, a refinery), and a battery bank, whose charge the town's frame moves
-    /// (docs/game/buildings-production.md "Power"). A layout's generators are the frame's as a town's are (<see cref="NpcOutput"/>).
+    /// Whether a layout object of <paramref name="data"/> gets its machine when its town registers: one that makes something
+    /// (<see cref="MakesGoods"/>: an interior hydroponic farm, a refinery), and a battery bank, whose charge the town's frame moves
+    /// (docs/game/buildings-production.md "Power"). A layout's generators are the frame's as a town's are (<see cref="NpcOutput"/>). One that makes
+    /// nothing gets none here: the player gives a layout object no order, so no job waits for it.
     /// </summary>
-    static bool IsPieceMachine(MachineData? data) => IsTownMachine(data) || data is { IsBattery: true };
+    static bool IsPieceMachine(MachineData? data) => MakesGoods(data) || data is { IsBattery: true };
 
     /// <summary>
-    /// Whether a town building of <paramref name="data"/> gets its machine when its town registers: a farm or a producer (a mine, well, refinery
-    /// or rain collector), whose state its workers and the hours change. The other functionalities hold nothing an NPC changes: a research bench
-    /// counts for the player's research alone, a crafting bench has no queue, a town's generators are the power frame's
-    /// (<see cref="NpcGeneration"/>), and its storages are container fixtures; those get a machine only when a worker or the player's order
-    /// comes (<see cref="TownWork"/>).
+    /// Whether a town building of <paramref name="data"/> gets its machine when its town registers: a farm or a producer (<see cref="MakesGoods"/>),
+    /// whose state its workers and the hours change, or a machine that makes nothing but takes the player's order
+    /// (<see cref="MachineData.IsProductlessInTown"/>), so that an Operating machine job on it finds its site again after a load. The other
+    /// functionalities hold nothing an NPC changes: a research bench counts for the player's research alone, a crafting bench has no queue, a
+    /// town's generators are the power frame's (<see cref="NpcGeneration"/>), and its storages are container fixtures; those get a machine only
+    /// when a worker or the player's order comes (<see cref="TownWork"/>).
     /// </summary>
-    static bool IsTownMachine(MachineData? data) => data is { Farm: not null } or { IsProducer: true };
+    static bool IsTownMachine(MachineData? data) => MakesGoods(data) || data is { IsProductlessInTown: true };
+
+    /// <summary>
+    /// Whether <paramref name="data"/> is a farm or a producer (a mine, well, refinery or rain collector).
+    /// </summary>
+    static bool MakesGoods(MachineData? data) => data is { Farm: not null } or { IsProducer: true };
 
     /// <summary>
     /// A town building's machine as the holder of its faction's goods (<see cref="Crime.StealSource"/>: the building is its own container, and it

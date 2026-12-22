@@ -245,8 +245,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 : data.IsFurnace ? FurnaceGrid() : null,
             Farm = data.Farm is { } fd ? new FarmState(FarmLayout.Count(fd)) : null,
             Craft = data.IsCrafting ? new CraftState() : null,
-            // the constructor FUN_1402a3750 starts a production building at 2 (not saved, so a load does too)
-            Status = (byte)(data.IsProducer ? 2 : 0),
+            // the constructor FUN_1402a3750 starts a production building at 2 (not saved, so a load does too); with no output nothing sets it to
+            // another (operate FUN_140298700)
+            Status = (byte)(data.IsProducer || data.IsProductless ? 2 : 0),
         };
         var p = site.Position;
         if (data.Farm is { } farm)
@@ -2006,10 +2007,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The building's work step (<c>Task_OperateMachine</c>'s update calls the building's slot <c>0x4b0</c> once <c>tryOperate</c> passes,
     /// <c>FUN_14035bc90</c>, <b>Verified</b>) at the operator's skill: research, crafting, a farm's harvest or clearing, else production; true when
-    /// it worked.
+    /// it worked. A machine with no product (<see cref="MachineData.IsProductless"/>) makes nothing and its operator is always at work: the task's
+    /// clip and hunger rate do not read what the step made. The original's step does nothing there (<b>Verified</b>: a production building's clamp
+    /// <c>FUN_14029a510</c> leaves amount 0 without an output, a <c>UseableStuff</c>'s step <c>FUN_140297530</c> works a training dummy alone),
+    /// except at one with a <c>power output</c>, whose operator draws the inputs (<c>FUN_14029a370</c>); a generator's fuel burns in the power
+    /// step here, operated or not (engine choice: one place burns every generator's fuel).
     /// </summary>
     bool WorkStep(World world, int i, CharacterCold cold, Machine m, float dt, int[] contributions)
     {
+        if (m.Data.IsProductless) return true;
+
         var stat = (StatsEnumerated)m.Data.Stat;
         float skill = m.Data.Stat > 0 ? Effective(cold, stat) : -1;
 

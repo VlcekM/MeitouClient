@@ -1376,6 +1376,12 @@ sealed class ProductionWindows(PlayerInterface player)
                 bad = m.Status == 1;
             }
         }
+        else if (m is { Function: MachineData.MineFunction or MachineData.RefineryFunction, Efficiency: { } idle })
+        {
+            // A ProductionBuilding that makes nothing (Verified, the factory FUN_14057cc70 makes one of function 1 and 4 whatever it makes) reads
+            // the same chain; without an output operate (FUN_140298700) never sets its status to 0, so an empty input shows no Out of resource.
+            (status, bad) = ProductionStatus(m.Status, idle);
+        }
     }
 
     /// <summary>

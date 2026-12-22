@@ -9,13 +9,14 @@ using Meitou.Simulation.Production;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// What a right click does with a town building that is a machine its workers operate (a farm, a mine, a refinery; docs/game/ui-input.md "Context
-/// menu verbs", the Building row): with characters selected the pointer over one is the class's (<c>mine</c> for function 1 or 27, else
-/// <c>use</c>); a quick right click operates it (87, <see cref="OperateOrder"/> on its <c>townwork:</c> site, with Shift the Operating machine job);
-/// held, the menu offers Use and, once its machine exists, Loot (26): the selection walks to it and its window opens beside the character's
-/// inventory, where what is taken from it is marked stolen from the town's faction (a Theft only with an owner character, a resident of the
-/// building it stands in: none for a well, a farm or a rain collector outdoors). An automatic one (max operators 0, an automatic well) has no Use:
-/// Loot takes its place, for the quick click too (the original's Auto-Haul 152 there is not made for a town machine).
+/// What a right click does with a town building that is a machine its workers operate (a farm, a mine, a refinery) or one worked by hand that makes
+/// nothing (<see cref="MachineData.IsProductlessInTown"/>; docs/game/ui-input.md "Context menu verbs", the Building row): with characters selected
+/// the pointer over one is the class's (<c>mine</c> for function 1 or 27, else <c>use</c>); a quick right click operates it (87,
+/// <see cref="OperateOrder"/> on its <c>townwork:</c> site, with Shift the Operating machine job); held, the menu offers Use and, once its machine
+/// exists and if it has an inventory, Loot (26): the selection walks to it and its window opens beside the character's inventory, where what is
+/// taken from it is marked stolen from the town's faction (a Theft only with an owner character, a resident of the building it stands in: none for
+/// a well, a farm or a rain collector outdoors). An automatic one (max operators 0, an automatic well) has no Use: Loot takes its place, for the
+/// quick click too (the original's Auto-Haul 152 there is not made for a town machine).
 /// </summary>
 sealed class TownMachineUse(PlayerInterface player)
 {
@@ -97,13 +98,13 @@ sealed class TownMachineUse(PlayerInterface player)
     static string SiteOf(PlacedBuilding building) => ProductionSystem.TownWorkPrefix + building.Placement.Key;
 
     /// <summary>
-    /// The menu's verbs: Use (87), then Loot (26) once the machine exists; an automatic machine's Loot alone.
+    /// The menu's verbs: Use (87), then Loot (26) once the machine exists, if it has an inventory; an automatic machine's Loot alone.
     /// </summary>
     List<(string Caption, Action Give)> Verbs(string site, (PlacedBuilding Building, WorldBuildingInfo Info, Vector2[] Hull, float Y, float T) hit)
     {
         var verbs = new List<(string, Action)>();
         if (!Automatic(site)) verbs.Add(("Use", () => Use(site)));
-        if (player.Production.Machine(site) is not null) verbs.Add(("Loot", () => Loot(site, hit)));
+        if (player.Production.Machine(site) is { } machine && BuildMode.HasInventory(machine)) verbs.Add(("Loot", () => Loot(site, hit)));
         return verbs;
     }
 

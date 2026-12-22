@@ -932,6 +932,32 @@ Status `+0x468` of a `ProductionBuilding` (production, furnace, generator, wind,
 Meitou: `Machine.Status` (hashed, not saved, a producer starts at 2), `HasEmptyInputs`, `OutputBlocked`, `Jammed`; `ProductionSystem.ClearBlocked` (its serial step) clears 1 / 0 for a producer that takes operators, an operator's or automatic machine's step sets them. The panel reads the word chain
 (`ProductionStatus`). Planner: `Holds` evaluates 62 / 63 / 64 for a `Targets.Machine` target, which no finder gives yet; 65, 105, 106, the farm and bench variants and the 87 to 92 plan are not modelled there (`NoWork` / `OutputStuck` are the engine reading of the blocked start; its power test is [state 93](ai-tasks.md), `ProductionSystem.Powered`, since an unworked machine's demand is 0 and its granted share reads 1).
 
+### Machines with no product
+
+A functionality without `produces` still makes a machine characters work by hand when its `max operators` is not 0: a mod's fire or bench to sit at
+(function 4, clip `sitting idle` or `sitting chair`, `hunger rate` below 1), a treadmill, a guard post (function 21). No base-game building is one
+(**Verified**, probe of the merged base data).
+- **Order** (**Verified**): 87 on a click and in the menu; slot 131 (`FUN_140546d90` for the production classes, the last case of `FUN_140299230`
+  for `UseableStuff`) reads the function and `max operators` alone ([ui-input](ui-input.md#building-picking-and-selection)).
+- **States of row 87** (**Verified**): 73 `FUN_140598de0` asks for a status other than 3 and a free operator place; 63 (`FUN_140296fb0`) is false
+  without an output object (`+0x448`), so the machine is never full; 62 reads the inputs as at any machine.
+- **Classes** (**Verified**, factory `FUN_14057cc70` and the vtables' slots 114, 131 and 150): functions 1, 4, 5, 23 and 26 are production
+  buildings, the others here (15, 19 to 22, 27 to 30) `UseableStuff` or a light.
+- **Work** (**Verified**): `Task_OperateMachine`'s start (`FUN_14035b430`) sets the operator's hunger rate from the functionality, its update
+  (`FUN_14035bc90`) plays the clip and gives the XP, and neither reads what the work step (slot 150) makes. A production building's (`operate`
+  `FUN_140298700`) returns at once with neither output nor inputs; with inputs alone the clamp (`FUN_14029a510`) leaves amount 0 unless the building
+  has a `power output`, whose operator draws the inputs (`FUN_14029a370`). A `UseableStuff`'s (`FUN_140297530`) does nothing but at a training
+  dummy.
+- **Panel** (**Verified**): a function 1 or 4 building's status stays at the constructor's 2, so its word (slot 114 `FUN_140300090`) is No workers
+  or Working. A `UseableStuff` such as a guard post reads Normal (`FUN_1402fe040`).
+- Meitou: `MachineData.IsProductless` makes it `Operable`; `ProductionSystem.WorkStep` counts its operator as at work, and `NoRoom` never blocks the
+  Operating machine job. With `max operators` below 0 on both records `tryOperate` (`FUN_1400f8030`, an unsigned compare) has no limit, where Meitou
+  takes one operator, as at any machine. A generator with fuel and operators burns it in the power step whether or not anyone operates it, where the
+  original's burns in its operators' step (engine choice: one place burns every generator's fuel; no base-game generator takes operators).
+- **In a town** (`MachineData.IsProductlessInTown`): a production building takes the click whoever owns it, a `UseableStuff` or light only without
+  an inventory, since slot 131 gives another faction's with one 26 (**Verified**). Neither that 26 nor the 87 on one with an inventory in a town of
+  the player's is modelled. The machine is made when the town registers, so a job on it finds its site after a load.
+
 ### Item furnace
 
 `FurnaceBuilding` (function 14; KenshiLib 1ce4a16 names, bodies checked in our exe). Base data (**Verified**, probe): Item Furnace (`3959-gamedata.base`, research Weapon
@@ -1648,7 +1674,9 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   `production amount` > 0, [resources](#resources)).
 - **Meitou** (`ProductionSystem.TownWork` / `TownMachines`, `AiSystem.WorkAtMachine`): a town building's machine is a virtual complete site `townwork:<building key>` of the town's
   faction (like a rock or a training dummy: no registry site, not drawn or built). Every standing farm and producer (`MachineData.IsProducer`: mine, well, refinery, rain collector) of a town
-  gets it when the town registers (a ruin once it stands); any other building when the first worker arrives, the player selects it while the player's faction owns it (its window opens, [ui-input](ui-input.md#building-picking-and-selection)) or the player's first order names it (a turret's, [ui-input](ui-input.md#building-picking-and-selection)):
+  gets it when the town registers (a ruin once it stands), as does a
+  [machine with no product](#machines-with-no-product) the player can use there; any other building when the first worker
+  arrives, the player selects it while the player's faction owns it (its window opens, [ui-input](ui-input.md#building-picking-and-selection)) or the player's first order names it (a turret's, [ui-input](ui-input.md#building-picking-and-selection)):
   a research bench counts for the player's research alone, a crafting bench has no queue, a town's generators are the power frame's ([NPC generator state](#npc-generator-state)) and its storages are container fixtures.
   Its state is the original's: the production keys of the building's GAMESTATE_BUILDING and its items in the INVENTORY_STATE the building lists ([town machines](../formats/save.md)), read when the machine is made, so an
   original save's NPC mines keep their progress and output. A worker whose plan starts with

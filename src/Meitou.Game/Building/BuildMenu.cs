@@ -115,8 +115,9 @@ public sealed class BuildMenu(IReadOnlyList<BuildingBuildData> catalog)
 /// the town gives none; <paramref name="PublicDay"/> / <paramref name="PublicNight"/> are the state's flags; <paramref name="Turret"/> marks a town's
 /// turret building (<c>TownBuilding.Turret</c>); <paramref name="Pieces"/> are the furniture standing in it that a click selects
 /// (<c>TownBuilding.Pieces</c>), none once it is bought or ruined; <paramref name="Machine"/> marks a town's building whose record is a machine
-/// its workers operate (a farm, a mine, a refinery: <c>ProductionSystem.TownWork</c>). The name, type, town and owner are as the mods' text sources
-/// show them (display only).
+/// its workers operate (a farm, a mine, a refinery: <c>ProductionSystem.TownWork</c>) or one worked by hand that makes nothing
+/// (<see cref="Data.Gameplay.Construction.MachineData.IsProductlessInTown"/>). The name, type, town and owner are as the mods' text sources show
+/// them (display only).
 /// </summary>
 public sealed record WorldBuildingInfo(
     string Name,
