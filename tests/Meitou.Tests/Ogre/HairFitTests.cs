@@ -193,6 +193,12 @@ public class HairFitTests
         var jitter = CharacterAppearance.Build(db, ".", characterId);
         jitter.PoseWeights["bone_wide_jaw"] = 0.01f;   // rounds to 0.00 at 0.05 quantization
 
+        var boneScaled = CharacterAppearance.Build(db, ".", characterId);
+        boneScaled.Shape = new CharacterShapeInput
+        {
+            Sliders = new Dictionary<string, float> { ["Head size"] = 140f, ["Head shape"] = 70f, ["Jaw"] = 135f },
+        };
+
         var morphedA = CharacterAppearance.Build(db, ".", characterId);
         morphedA.PoseWeights["bone_wide_jaw"] = 0.41f;  // rounds to 0.40
 
@@ -204,6 +210,7 @@ public class HairFitTests
 
         Assert.Equal(0UL, HairFit.ComputeHeadMorphHash(neutral));
         Assert.Equal(0UL, HairFit.ComputeHeadMorphHash(jitter));
+        Assert.Equal(0UL, HairFit.ComputeHeadMorphHash(boneScaled));
         ulong hA = HairFit.ComputeHeadMorphHash(morphedA);
         ulong hB = HairFit.ComputeHeadMorphHash(morphedB);
         ulong hC = HairFit.ComputeHeadMorphHash(morphedC);

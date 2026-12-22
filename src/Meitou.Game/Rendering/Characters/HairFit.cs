@@ -104,10 +104,16 @@ public static class HairFit
     #region Resolution and fitting
 
     /// <summary>
-    /// Whether <paramref name="c"/> wears a hat and has hair (visible or hat-hidden) that may need dynamic hair fitting.
+    /// Whether <paramref name="c"/> is a non-animal, headed character wearing a hat with hair (visible or hat-hidden), regardless of
+    /// <see cref="Enabled"/>.
     /// </summary>
-    internal static bool AppliesTo(CharacterAppearance c) =>
-        Enabled && c.Animal is null && !c.Headless && (c.Hair is not null || c.HiddenHair is not null) && FindHatPart(c) is not null;
+    internal static bool IsCandidate(CharacterAppearance c) =>
+        c.Animal is null && !c.Headless && (c.Hair is not null || c.HiddenHair is not null) && FindHatPart(c) is not null;
+
+    /// <summary>
+    /// Whether dynamic hair fitting applies to <paramref name="c"/> right now.
+    /// </summary>
+    internal static bool AppliesTo(CharacterAppearance c) => Enabled && IsCandidate(c);
 
     /// <summary>
     /// Non-blocking check used on the render thread by <see cref="CharacterContent"/>: returns whether the headgear SDF for <paramref name="c"/> is
@@ -164,48 +170,30 @@ public static class HairFit
     }
 
     /// <summary>
-    /// Computes a deterministic 64-bit quantized hash of <paramref name="c"/>'s head-affecting morph weights and head bone sliders (0 when neutral),
-    /// and registers the quantized pose dictionary in <see cref="MorphsByHash"/> when non-neutral.
+    /// Computes a deterministic 64-bit quantized hash of <paramref name="c"/>'s bind-pose head morph weights (<see cref="CharacterAppearance.PoseWeights"/>,
+    /// 0 when neutral), and registers the quantized pose dictionary in <see cref="MorphsByHash"/> when non-neutral. GPU bone-scale sliders are
+    /// excluded because they do not alter bind-pose vertex geometry.
     /// </summary>
     public static ulong ComputeHeadMorphHash(CharacterAppearance c)
     {
+        if (c.PoseWeights.Count == 0) return 0UL;
+
         Dictionary<string, float>? quantized = null;
         ulong hash = 14695981039346656037UL;
-        bool any = false;
 
-        if (c.PoseWeights.Count > 0)
+        foreach (var (name, raw) in c.PoseWeights.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            foreach (var (name, raw) in c.PoseWeights.OrderBy(p => p.Key, StringComparer.Ordinal))
-            {
-                float q = MathF.Round(raw * 20f) * 0.05f;
-                if (MathF.Abs(q) < 0.025f) continue;
+            float q = MathF.Round(raw * 20f) * 0.05f;
+            if (MathF.Abs(q) < 0.025f) continue;
 
-                quantized ??= new Dictionary<string, float>(StringComparer.Ordinal);
-                quantized[name] = q;
-                HashString(ref hash, name);
-                HashInt(ref hash, (int)MathF.Round(q * 20f));
-                any = true;
-            }
+            quantized ??= new Dictionary<string, float>(StringComparer.Ordinal);
+            quantized[name] = q;
+            HashString(ref hash, name);
+            HashInt(ref hash, (int)MathF.Round(q * 20f));
         }
 
-        // Quantize non-neutral head sliders (100 = neutral, 5-unit buckets) so extreme head scaling/shape creates a distinct cache key.
-        var sliders = c.Shape?.Sliders ?? (IReadOnlyDictionary<string, float>?)c.Body?.Floats;
-        if (sliders is not null)
-        {
-            foreach (string key in (ReadOnlySpan<string>)["Head size", "Head shape", "Jaw"])
-            {
-                if (!sliders.TryGetValue(key, out float raw)) continue;
-                int bucket = (int)MathF.Round((raw - 100f) / 5f);
-                if (bucket == 0) continue;
-
-                HashString(ref hash, key);
-                HashInt(ref hash, bucket);
-                any = true;
-            }
-        }
-
-        if (!any) return 0UL;
-        if (quantized is not null) MorphsByHash.TryAdd(hash, quantized);
+        if (quantized is null) return 0UL;
+        MorphsByHash.TryAdd(hash, quantized);
         return hash;
     }
 

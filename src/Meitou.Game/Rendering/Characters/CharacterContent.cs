@@ -623,11 +623,17 @@ internal sealed class CharacterContent : IDisposable
         foreach (var mesh in _fittedMeshes.Values)
             if (mesh is not null) ReleaseMesh(mesh);
 
+        foreach (var mesh in _fittedHairMeshes.Values)
+            if (mesh is not null) ReleaseMesh(mesh);
+
         _meshes.Clear();
         _fittedMeshes.Clear();
+        _fittedHairMeshes.Clear();
         _loadedByGpu.Clear();
         _prepared.Clear();
         _fittedPrepared.Clear();
+        _fittedHairPrepared.Clear();
+        _headFrames.Clear();
         MeshBytes = 0;
         Textures.Dispose();
         Morphs.Dispose();
@@ -856,7 +862,7 @@ internal sealed class CharacterContent : IDisposable
     /// Like <see cref="Mesh"/>, for a hair mesh deformed against headgear (<see cref="HairFit"/>), cached by hair path, skeleton size, close-up
     /// mode and <paramref name="hairFit"/> so hatless wearers keep the unmodified hair mesh.
     /// </summary>
-    LoadedMesh? FittedHairMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, HairFit.Spec hairFit)
+    LoadedMesh? FittedHairMesh(string path, int? boneCount, float lodScale, LimbHide? limbs, bool close, bool worn, HairFit.Spec hairFit)
     {
         var key = (path.ToLowerInvariant(), boneCount ?? -1, close, hairFit);
         if (_fittedHairMeshes.TryGetValue(key, out var cached))
@@ -865,7 +871,7 @@ internal sealed class CharacterContent : IDisposable
 
             return cached;
         }
-        var (ready, messages) = PrepareFittedHair(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, hairFit).Value;
+        var (ready, messages) = PrepareFittedHair(path, boneCount, lodScale, LodPixelsPerRadian, limbs, close, worn, hairFit).Value;
         _fittedHairPrepared[key] = new Lazy<Prepared>(Uploaded);
         Messages.AddRange(messages);
         return _fittedHairMeshes[key] = ready is null ? null : Upload(ready);
@@ -874,11 +880,11 @@ internal sealed class CharacterContent : IDisposable
     /// <summary>
     /// The preparation of a hair mesh deformed by <paramref name="hairFit"/>, made once (any thread).
     /// </summary>
-    Lazy<Prepared> PrepareFittedHair(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close,
+    Lazy<Prepared> PrepareFittedHair(string path, int? boneCount, float lodScale, float pixelsPerRadian, LimbHide? limbs, bool close, bool worn,
         HairFit.Spec hairFit) =>
         _fittedHairPrepared.GetOrAdd((path.ToLowerInvariant(), boneCount ?? -1, close, hairFit),
                 _ => new Lazy<Prepared>(
-                    () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn: true, hairFit: hairFit)));
+                    () => PrepareMesh(path, boneCount, lodScale, false, pixelsPerRadian, limbs, close, false, null, worn: worn, hairFit: hairFit)));
 
     /// <summary>
     /// Reads a mesh file and makes its levels and index buffers (no GPU work, any thread): with its skinning weights for a skeleton of
@@ -1034,7 +1040,24 @@ internal sealed class CharacterContent : IDisposable
 
         _lastMeshTrim = now;
         long idle = Textures.Guard?.Pressure == true ? 5000 : 60000;
-        foreach (var (key, mesh) in _meshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
+        TrimMeshCache(_meshes, _prepared, now, idle, key =>
+        {
+            if (key.Bones != IconBones) return;
+            _iconFetches.Remove(key.Path);
+            _iconReads.Clear();
+        });
+        TrimMeshCache(_fittedMeshes, _fittedPrepared, now, idle);
+        TrimMeshCache(_fittedHairMeshes, _fittedHairPrepared, now, idle);
+    }
+
+    /// <summary>
+    /// Retires meshes in <paramref name="meshes"/> whose owning parts have all been collected and that have been idle for at least
+    /// <paramref name="idle"/> milliseconds.
+    /// </summary>
+    void TrimMeshCache<TKey>(Dictionary<TKey, LoadedMesh?> meshes, ConcurrentDictionary<TKey, Lazy<Prepared>> prepared, long now, long idle,
+        Action<TKey>? onEvict = null) where TKey : notnull
+    {
+        foreach (var (key, mesh) in meshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
         {
             if (mesh is null) continue;
 
@@ -1042,43 +1065,10 @@ internal sealed class CharacterContent : IDisposable
             if (mesh.Owners.Count > 0) mesh.LastUsed = now;
             if (now - mesh.LastUsed < idle) continue;
 
-            _meshes.Remove(key);
+            meshes.Remove(key);
             _loadedByGpu.Remove(mesh.Gpu);
-            _prepared.TryRemove(key, out _);
-            if (key.Bones == IconBones)
-            {
-                _iconFetches.Remove(key.Path);
-                _iconReads.Clear();
-            }
-
-            ReleaseMesh(mesh);
-        }
-
-        foreach (var (key, mesh) in _fittedMeshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
-        {
-            if (mesh is null) continue;
-
-            mesh.Owners.RemoveAll(owner => !owner.TryGetTarget(out _));
-            if (mesh.Owners.Count > 0) mesh.LastUsed = now;
-            if (now - mesh.LastUsed < idle) continue;
-
-            _fittedMeshes.Remove(key);
-            _loadedByGpu.Remove(mesh.Gpu);
-            _fittedPrepared.TryRemove(key, out _);
-            ReleaseMesh(mesh);
-        }
-
-        foreach (var (key, mesh) in _fittedHairMeshes.OrderBy(pair => pair.Value?.LastUsed).ToArray())
-        {
-            if (mesh is null) continue;
-
-            mesh.Owners.RemoveAll(owner => !owner.TryGetTarget(out _));
-            if (mesh.Owners.Count > 0) mesh.LastUsed = now;
-            if (now - mesh.LastUsed < idle) continue;
-
-            _fittedHairMeshes.Remove(key);
-            _loadedByGpu.Remove(mesh.Gpu);
-            _fittedHairPrepared.TryRemove(key, out _);
+            prepared.TryRemove(key, out _);
+            onEvict?.Invoke(key);
             ReleaseMesh(mesh);
         }
     }
@@ -1202,22 +1192,20 @@ internal sealed class CharacterContent : IDisposable
     public void ReleaseCloseUps()
     {
         _closeUp.Clear();
-        foreach (var (key, lazy) in _prepared)
-        {
-            if (key.Close && key.Bones != IconBones && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
-                _prepared.TryRemove(key, out _);
-        }
+        ReleaseCloseUpCache(_prepared, static key => key.Close && key.Bones != IconBones);
+        ReleaseCloseUpCache(_fittedPrepared, static key => key.Close);
+        ReleaseCloseUpCache(_fittedHairPrepared, static key => key.Close);
+    }
 
-        foreach (var (key, lazy) in _fittedPrepared)
+    /// <summary>
+    /// Drops non-uploaded prepared close-up entries matching <paramref name="shouldDrop"/> from <paramref name="prepared"/>.
+    /// </summary>
+    static void ReleaseCloseUpCache<TKey>(ConcurrentDictionary<TKey, Lazy<Prepared>> prepared, Func<TKey, bool> shouldDrop) where TKey : notnull
+    {
+        foreach (var (key, lazy) in prepared)
         {
-            if (key.Close && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
-                _fittedPrepared.TryRemove(key, out _);
-        }
-
-        foreach (var (key, lazy) in _fittedHairPrepared)
-        {
-            if (key.Close && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
-                _fittedHairPrepared.TryRemove(key, out _);
+            if (shouldDrop(key) && !(lazy.IsValueCreated && ReferenceEquals(lazy.Value, Uploaded)))
+                prepared.TryRemove(key, out _);
         }
     }
 
@@ -1363,7 +1351,7 @@ internal sealed class CharacterContent : IDisposable
                 {
                     if (hairDecision.Fit is { } hairFit && part.Record == c.Hair)
                     {
-                        _ = PrepareFittedHair(path!, shared ? rig.BoneCount : null, scale, pixels, shared ? limbs : null, close, hairFit).Value;
+                        _ = PrepareFittedHair(path!, shared ? rig.BoneCount : null, scale, pixels, shared ? limbs : null, close, shared, hairFit).Value;
                         continue;
                     }
 
@@ -1376,7 +1364,9 @@ internal sealed class CharacterContent : IDisposable
 
                 if (hairDecision.RestoredPart is { } restored && hairDecision.Fit is { } restoredFit && FindMesh(restored.Mesh) is { } restoredPath)
                 {
-                    _ = PrepareFittedHair(restoredPath, rig.BoneCount, PartLodScale(c, restored), pixels, limbs, close, restoredFit).Value;
+                    bool restoredShared = restored.Mode == AttachMode.SharedSkeleton;
+                    _ = PrepareFittedHair(restoredPath, restoredShared ? rig.BoneCount : null, PartLodScale(c, restored), pixels,
+                        restoredShared ? limbs : null, close, restoredShared, restoredFit).Value;
                 }
             }
             catch (Exception)
@@ -2233,7 +2223,7 @@ internal sealed class CharacterContent : IDisposable
         LoadedMesh? loaded;
         if (hairFit is not null)
         {
-            loaded = FittedHairMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, hairFit);
+            loaded = FittedHairMesh(path, shared ? rig.BoneCount : null, PartLodScale(c, part), limbs, close, shared, hairFit);
         }
         else
         {

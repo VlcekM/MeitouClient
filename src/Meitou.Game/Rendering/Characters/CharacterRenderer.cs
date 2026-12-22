@@ -2024,9 +2024,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (_hairFitVersion == version) return;
 
         _hairFitVersion = version;
-        var stale = _assets.Keys
-            .Where(a => a.Parts.Any(p => p.Slot == AttachSlot.Hat && p.Record.Type == Data.Fcs.FcsRecordType.Armour))
-            .ToArray();
+        var stale = _assets.Keys.Where(HairFit.IsCandidate).ToArray();
         foreach (var look in stale) _assets.Remove(look);
         _distantScanned = default;
         _portraitShown.Clear();

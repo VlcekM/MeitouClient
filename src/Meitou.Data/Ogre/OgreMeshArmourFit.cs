@@ -776,7 +776,7 @@ public static class OgreMeshArmourFit
     /// <summary>
     /// Submesh indices as a triangle list (strips and fans converted; unsupported operations empty).
     /// </summary>
-    static uint[] Triangulate(OgreSubMesh sub)
+    internal static uint[] Triangulate(OgreSubMesh sub)
     {
         var src = sub.Indices.Indices;
         if (src.Length < 3) return [];
@@ -835,18 +835,27 @@ public static class OgreMeshArmourFit
     }
 
     /// <summary>
+    /// Strongest bone handle and weight per vertex from <paramref name="weights"/>; unweighted vertices have <c>Weight == -1</c>.
+    /// </summary>
+    internal static (ushort Bone, float Weight)[] StrongestBones(int vertexCount, List<OgreBoneAssignment> weights)
+    {
+        var strongest = new (ushort Bone, float Weight)[vertexCount];
+        Array.Fill(strongest, (ushort.MaxValue, -1f));
+        foreach (var a in weights)
+        {
+            if (a.VertexIndex < vertexCount && a.Weight > strongest[a.VertexIndex].Weight)
+                strongest[a.VertexIndex] = (a.BoneIndex, a.Weight);
+        }
+
+        return strongest;
+    }
+
+    /// <summary>
     /// Adds the <paramref name="positions"/> whose strongest weight in <paramref name="weights"/> is not on a bone <paramref name="skip"/> names.
     /// </summary>
     static void AddOffBones(List<Vector3> pts, Vector3[] positions, List<OgreBoneAssignment> weights, Func<ushort, bool> skip)
     {
-        var strongest = new (ushort Bone, float Weight)[positions.Length];
-        Array.Fill(strongest, (ushort.MaxValue, -1f));
-        foreach (var a in weights)
-        {
-            if (a.VertexIndex < positions.Length && a.Weight > strongest[a.VertexIndex].Weight)
-                strongest[a.VertexIndex] = (a.BoneIndex, a.Weight);
-        }
-
+        var strongest = StrongestBones(positions.Length, weights);
         for (int i = 0; i < positions.Length; i++)
             if (strongest[i].Weight < 0 || !skip(strongest[i].Bone)) pts.Add(positions[i]);
     }
