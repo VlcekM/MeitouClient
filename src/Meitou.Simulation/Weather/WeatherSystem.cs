@@ -22,8 +22,8 @@ namespace Meitou.Simulation.Weather;
 /// ("Acid!", "Dust Storm (N% protection)"..., <see cref="CharacterCold.WeatherNotice"/>, cleared at the start of each update as the original clears
 /// it), and any character that is hurt fires its dialogue event (61 acid feet, 62 acid rain, 63 acid water, 65 poison gas, 69 burning) at
 /// <see cref="Talk"/>. Acid rain is stopped by a shelter (<see cref="Sheltered"/>), and a code mod can shelter any place
-/// (<see cref="IShelterSource"/>). Not modelled: the eye-shielding overlay animation, the smoke
-/// effect on a burnt character and the global switch at <c>DAT_142134690+0x2f0</c> that skips it all (<b>Unknown</b>).
+/// (<see cref="IShelterSource"/>). Not modelled: the eye-shielding overlay animation, the smoke effect on a burnt character and the global switch
+/// at <c>DAT_142134690+0x2f0</c> that skips it all (<b>Unknown</b>).
 /// </summary>
 public sealed class WeatherSystem(GameConstants constants) : ITickSystem
 {

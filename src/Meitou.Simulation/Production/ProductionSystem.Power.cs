@@ -964,7 +964,7 @@ public sealed partial class ProductionSystem
         (m.PowerOn, m.Health) = piece is null ? NpcGeneratorState(world, town, b) : PieceGeneratorState(world, piece);
         if (m.Data.IsWind)
         {
-            m.WindSpeed = WindSpeedAt(world, m.Position);
+            m.WindSpeed = WindSpeedAt(world, m.Position) ?? 0;
             (m.Wind, m.WindRated) = (piece is null ? NpcWind(world, b) : PieceWind(world, piece), m.Data.PowerOutput);
         }
 
@@ -1213,14 +1213,14 @@ public sealed partial class ProductionSystem
     /// A rotor's wind share at <paramref name="at"/>'s weather region; zero without a rotor or weather.
     /// </summary>
     static float WindAt(World world, (float Min, float Max)? rotor, Vector3 at) =>
-        rotor is { } r && world.Weather is not null ? RotorSpec.WindShare(WindSpeedAt(world, at), r.Min, r.Max) : 0;
+        rotor is { } r && WindSpeedAt(world, at) is { } wind ? RotorSpec.WindShare(wind, r.Min, r.Max) : 0;
 
     /// <summary>
-    /// The wind speed at <paramref name="at"/>'s weather region; zero without weather and where a code mod closes the place in
+    /// The wind speed at <paramref name="at"/>'s weather region; null without weather and where a code mod closes the place in
     /// (<see cref="Weather.Shelter.Enclosed"/>).
     /// </summary>
-    static float WindSpeedAt(World world, Vector3 at) =>
-        world.Weather?.At(at.X, at.Z) is { } here && !world.Shelters.Encloses(world, at) ? here.WindSpeed : 0;
+    static float? WindSpeedAt(World world, Vector3 at) =>
+        world.Weather?.At(at.X, at.Z) is { } here && !world.Shelters.Encloses(world, at) ? here.WindSpeed : null;
 
     /// <summary>
     /// The rotor of a placed wind generator of <paramref name="record"/> at <paramref name="at"/> (its placement's seed picks the parts), read once
@@ -1315,7 +1315,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     float WindShare(World world, Machine m)
     {
-        m.WindSpeed = RegisteredSite(world, m) is { } site ? WindSpeedAt(world, site.Position) : 0;
+        m.WindSpeed = RegisteredSite(world, m) is { } site ? WindSpeedAt(world, site.Position) ?? 0 : 0;
         return m.WindRotor is { } rotor ? RotorSpec.WindShare(m.WindSpeed, rotor.Min, rotor.Max) : 0;
     }
 
