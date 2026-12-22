@@ -89,9 +89,41 @@ static class ClanSave
         var relations = data.Relations;
         var players = world.Players;
         var clans = new SaveClans { Mode = (int)players.Mode, MutualWar = players.MutualWar, Start = players.StartId };
+        var clanFactions = new List<PlayerFaction>();
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
-            if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world, loaded));
+            if (world.Players.Of(clan) is { } faction) clanFactions.Add(faction);
+        }
+
+        if (clanFactions.Count > 0)
+        {
+            var index = new ClanBuildingSave.CaptureIndex(world, data);
+            var talk = world.Systems.OfType<DialogueSystem>().FirstOrDefault();
+            Dictionary<string, SaveClan>? loadedById = null;
+            if (loaded is { Clans.Count: > 0 })
+            {
+                loadedById = new Dictionary<string, SaveClan>(loaded.Clans.Count, StringComparer.Ordinal);
+                foreach (var c in loaded.Clans) loadedById.TryAdd(c.Id, c);
+            }
+
+            var captured = new SaveClan[clanFactions.Count];
+            if (clanFactions.Count >= 2)
+            {
+                world.ParallelFor(clanFactions.Count, i =>
+                {
+                    var faction = clanFactions[i];
+                    var loadedClan = loadedById is not null ? loadedById.GetValueOrDefault(relations.Record(faction.Index).Id) : null;
+                    captured[i] = ClanOf(faction, data, world, loadedClan, index, talk);
+                });
+            }
+            else
+            {
+                var faction = clanFactions[0];
+                var loadedClan = loadedById is not null ? loadedById.GetValueOrDefault(relations.Record(faction.Index).Id) : null;
+                captured[0] = ClanOf(faction, data, world, loadedClan, index, talk);
+            }
+
+            clans.Clans.AddRange(captured);
         }
 
         foreach (var (playerId, faction) in world.Players.Bindings)
@@ -265,7 +297,8 @@ static class ClanSave
     /// met, the maps read and the town knowledge; its home is found again at every load) and its row for each game data faction, its research,
     /// formation and camps.
     /// </summary>
-    static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world, SaveClans? loaded)
+    static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world, SaveClan? loadedClan,
+        ClanBuildingSave.CaptureIndex index, DialogueSystem? talk)
     {
         var relations = data.Relations;
         var record = relations.Record(faction.Index);
@@ -284,7 +317,7 @@ static class ClanSave
         clan.Formation = faction.Formation;
         clan.Research = ResearchOf(faction, data);
         clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)));
-        ClanBuildingSave.Capture(world, data, faction, clan, loaded?.Clans.FirstOrDefault(c => c.Id == record.Id));
+        ClanBuildingSave.Capture(world, data, faction, clan, loadedClan, index);
         clan.Known.AddRange(faction.KnownFactions.Order().Where(f => relations.FactionOf(f) is not null).Select(f => relations.Record(f).Id));
         clan.MapsRead.AddRange(faction.MapsRead);
         for (int site = 0; site < faction.Towns.Length && site < data.Sites.Count; site++)
@@ -298,7 +331,7 @@ static class ClanSave
             if (!relations.IsHuman(other)) clan.Rows.Add(RowOf(data, faction.Index, other));
         }
 
-        if (world.Systems.OfType<DialogueSystem>().FirstOrDefault() is { } talk)
+        if (talk is not null)
         {
             foreach (var (id, hours) in talk.ClanLastUses(faction.Ordinal))
             {

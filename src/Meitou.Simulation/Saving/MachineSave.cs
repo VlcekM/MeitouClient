@@ -67,24 +67,86 @@ public static class MachineSave
     const string PartialVal = "craft partial item val ";
 
     /// <summary>
-    /// Writes every machine into its building's state (after <see cref="BuildingSave.Write"/>).
+    /// Writes every machine into its building's state (after <see cref="BuildingSave.Write"/>), indexing each zone once and running distinct zones in
+    /// parallel.
     /// </summary>
     public static void Write(SaveGame game, World world)
     {
         if (world.Machines.Count == 0) return;
 
+        var byZone = new Dictionary<ZoneCoordinate, (SaveZone Zone, List<(BuildSite Site, Machine Machine)> Machines)>();
+        var groups = new List<(SaveZone Zone, List<(BuildSite Site, Machine Machine)> Machines)>();
         foreach (var m in world.Machines.All)
         {
-            if (world.Buildings.Find(m.Site) is not { } site || !game.Zones.TryGetValue(site.Zone, out var zone) || zone.BuildingList is not { } list)
+            if (world.Buildings.Find(m.Site) is not { } site || !game.Zones.TryGetValue(site.Zone, out var zone) || zone.BuildingList is null)
                 continue;
 
-            var file = zone.File;
-            string stateId = site.Id + StateSuffix;
-            var state = file.Records.FirstOrDefault(r => r.StringId == stateId && r.RecordType == FcsRecordType.GamestateBuilding);
-            var instance = list.Instances.FirstOrDefault(i => i.Id == site.Id);
-            if (state is null || instance is null) continue;
+            if (!byZone.TryGetValue(site.Zone, out var group))
+            {
+                group = (zone, []);
+                byZone[site.Zone] = group;
+                groups.Add(group);
+            }
 
-            WriteKeys(state, m, world.GameHours);
+            group.Machines.Add((site, m));
+        }
+
+        if (groups.Count == 0) return;
+
+        if (groups.Count == 1)
+        {
+            WriteZone(groups[0].Zone, groups[0].Machines, world.GameHours);
+            return;
+        }
+
+        var parentOwners = SavedKit.OwnerNotes;
+        var parentFactions = SavedKit.Factions;
+        var localOwners = parentOwners is null ? null : new List<(SaveItem Item, StolenMark Mark)>[groups.Count];
+        world.ParallelFor(groups.Count, i =>
+        {
+            var prevOwners = SavedKit.OwnerNotes;
+            var prevFactions = SavedKit.Factions;
+            var owned = localOwners is null ? null : localOwners[i] = [];
+            SavedKit.OwnerNotes = owned;
+            SavedKit.Factions = parentFactions;
+            try
+            {
+                WriteZone(groups[i].Zone, groups[i].Machines, world.GameHours);
+            }
+            finally
+            {
+                SavedKit.OwnerNotes = prevOwners;
+                SavedKit.Factions = prevFactions;
+            }
+        });
+
+        if (parentOwners is not null && localOwners is not null)
+        {
+            foreach (var list in localOwners)
+                if (list is { Count: > 0 }) parentOwners.AddRange(list);
+        }
+    }
+
+    /// <summary>
+    /// Writes one zone's machines using a single per-zone index of building states and instances.
+    /// </summary>
+    static void WriteZone(SaveZone zone, List<(BuildSite Site, Machine Machine)> machines, double gameHours)
+    {
+        var file = zone.File;
+        var list = zone.BuildingList!;
+        var states = new Dictionary<string, FcsRecord>(file.Records.Count, StringComparer.Ordinal);
+        foreach (var r in file.Records)
+            if (r.RecordType == FcsRecordType.GamestateBuilding) states.TryAdd(r.StringId, r);
+
+        var instances = new Dictionary<string, FcsInstance>(list.Instances.Count, StringComparer.Ordinal);
+        foreach (var inst in list.Instances) instances.TryAdd(inst.Id, inst);
+
+        foreach (var (site, m) in machines)
+        {
+            if (!states.TryGetValue(site.Id + StateSuffix, out var state) || !instances.TryGetValue(site.Id, out var instance))
+                continue;
+
+            WriteKeys(state, m, gameHours);
             if (ItemsToWrite(m, file, instance) is { } items) WriteInventory(file, site, instance, items);
         }
     }

@@ -21,29 +21,65 @@ public static class ZoneSave
     /// a building without one saves nothing (a house bought in a zone whose file an import had cut down came back for sale and in ruins, #1046).
     /// Returns the zones a file was made for.
     /// </summary>
-    public static List<ZoneCoordinate> WriteVisited(SaveGame game, World world, PopulationData data, WorldLevelData? levels)
+    public static List<ZoneCoordinate> WriteVisited(SaveGame game, World world, PopulationData data, WorldLevelData? levels) =>
+        WriteVisited(game, world.VisitedZones, data, levels, world.ParallelFor);
+
+    /// <summary>
+    /// <see cref="WriteVisited(SaveGame, World, PopulationData, WorldLevelData?)"/> over an explicit visited-zone snapshot, optionally building each
+    /// independent zone file in parallel through <paramref name="parallelFor"/> (used both during save capture and ahead of time on a background
+    /// base-preparation worker).
+    /// </summary>
+    internal static List<ZoneCoordinate> WriteVisited(SaveGame game, IEnumerable<ZoneCoordinate> visited, PopulationData data,
+        WorldLevelData? levels, Action<int, Action<int>>? parallelFor = null)
     {
         var made = new List<ZoneCoordinate>();
         if (levels is null) return made;
 
-        // The buildings written now by zone; null for a zone whose whole file is new.
-        var added = new Dictionary<ZoneCoordinate, HashSet<string>?>();
-        foreach (var z in world.VisitedZones.OrderBy(z => z.X).ThenBy(z => z.Y))
+        var ordered = visited.OrderBy(z => z.X).ThenBy(z => z.Y).ToArray();
+        if (ordered.Length == 0) return made;
+
+        var existing = new SaveZone?[ordered.Length];
+        for (int i = 0; i < ordered.Length; i++) game.Zones.TryGetValue(ordered[i], out existing[i]);
+
+        var created = new SaveZone?[ordered.Length];
+        var completed = new IReadOnlyList<string>?[ordered.Length];
+
+        void BuildOne(int i)
         {
+            var z = ordered[i];
             levels.Zones.TryGetValue(z, out var db);
-            if (game.Zones.TryGetValue(z, out var saved))
+            if (existing[i] is { } saved)
             {
                 var ids = SaveZoneBuilder.Complete(saved, db, data.Db);
-                if (ids.Count > 0) added[z] = ids.ToHashSet(StringComparer.Ordinal);
-                continue;
+                if (ids.Count > 0) completed[i] = ids;
+                return;
             }
 
             levels.ZoneInfo.TryGetValue(z, out var info);
-            if (SaveZoneBuilder.FromLevel(z, db, info, data.Db) is not { } zone) continue;
+            created[i] = SaveZoneBuilder.FromLevel(z, db, info, data.Db);
+        }
 
-            game.Zones[z] = zone;
-            made.Add(z);
-            added[z] = null;
+        if (parallelFor is not null && ordered.Length >= 2) parallelFor(ordered.Length, BuildOne);
+        else
+        {
+            for (int i = 0; i < ordered.Length; i++) BuildOne(i);
+        }
+
+        // The buildings written now by zone; null for a zone whose whole file is new.
+        var added = new Dictionary<ZoneCoordinate, HashSet<string>?>();
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var z = ordered[i];
+            if (completed[i] is { } ids)
+            {
+                added[z] = ids.ToHashSet(StringComparer.Ordinal);
+            }
+            else if (created[i] is { } zone)
+            {
+                game.Zones[z] = zone;
+                made.Add(z);
+                added[z] = null;
+            }
         }
 
         if (added.Count > 0) BindTowns(game, data, added);

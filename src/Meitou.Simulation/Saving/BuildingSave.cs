@@ -665,27 +665,45 @@ public static class BuildingSave
     }
 
     /// <summary>
-    /// Writes the current sites using one building and inventory index per zone.
+    /// Writes the current sites using one building and inventory index per zone, running distinct zones in parallel.
     /// </summary>
     static void WriteSites(SaveGame game, World world, string playerFactionId, ulong seed, IReadOnlyDictionary<int, Hand> townHands,
         GameDatabase? db)
     {
-        var zones = new Dictionary<ZoneCoordinate, SiteRecords>();
-        foreach (var site in world.Buildings.All.Where(s => s.LevelPlacement is null && !world.Players.IsOtherHuman(s.Owner)))
+        var byZone = new Dictionary<ZoneCoordinate, (SaveZone Zone, List<(BuildSite Site, float TerrainY)> Sites)>();
+        var groups = new List<(SaveZone Zone, List<(BuildSite Site, float TerrainY)> Sites)>();
+        foreach (var site in world.Buildings.All)
         {
-            if (!zones.TryGetValue(site.Zone, out var records))
+            if (site.LevelPlacement is not null || world.Players.IsOtherHuman(site.Owner)) continue;
+
+            if (!byZone.TryGetValue(site.Zone, out var group))
             {
                 if (!game.Zones.TryGetValue(site.Zone, out var zone)) game.Zones[site.Zone] = zone = new SaveZone(site.Zone, new SaveFile());
-                zones[site.Zone] = records = new SiteRecords(zone);
+                group = (zone, []);
+                byZone[site.Zone] = group;
+                groups.Add(group);
             }
 
-            var town = site.TownBuilt
-                ? Hand.NoTown
-                : site.Town == 0 && site.ForeignTown is { } kept
-                    ? kept
-                    : townHands.GetValueOrDefault(site.Town, Hand.Null);
-            WriteSite(records, site, playerFactionId, seed, town, world, db);
+            group.Sites.Add((site, world.Walkability.TerrainHeight(site.Position.X, site.Position.Z)));
         }
+
+        void WriteZone(int i)
+        {
+            var (zone, sites) = groups[i];
+            var records = new SiteRecords(zone);
+            foreach (var (site, terrainY) in sites)
+            {
+                var town = site.TownBuilt
+                    ? Hand.NoTown
+                    : site.Town == 0 && site.ForeignTown is { } kept
+                        ? kept
+                        : townHands.GetValueOrDefault(site.Town, Hand.Null);
+                WriteSite(records, site, terrainY, playerFactionId, seed, town, world, db);
+            }
+        }
+
+        if (groups.Count >= 2) world.ParallelFor(groups.Count, WriteZone);
+        else if (groups.Count == 1) WriteZone(0);
     }
 
     /// <summary>
@@ -776,7 +794,8 @@ public static class BuildingSave
     /// <summary>
     /// Writes one site: its instance in the zone's building list, its state record and its keys.
     /// </summary>
-    static void WriteSite(SiteRecords records, BuildSite site, string playerFactionId, ulong seed, Hand town, World world, GameDatabase? db)
+    static void WriteSite(SiteRecords records, BuildSite site, float terrainY, string playerFactionId, ulong seed, Hand town, World world,
+        GameDatabase? db)
     {
         var state = records.GetOrAddState(site.Id + StateSuffix);
         var instance = records.GetOrAddInstance(site.Id);
@@ -784,7 +803,7 @@ public static class BuildingSave
         instance.Target = site.Record;
 
         // Outdoor height above terrain; the parent pass supplies indoor height (docs/formats/save.md).
-        instance.Position = at with { Y = at.Y - world.Walkability.TerrainHeight(at.X, at.Z) };
+        instance.Position = at with { Y = at.Y - terrainY };
         instance.Rotation = site.Rotation;
         records.KeepInventoryStates(instance);
         instance.States.Add(state.StringId);
