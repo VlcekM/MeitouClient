@@ -7,9 +7,10 @@ namespace Meitou.Game.Building;
 /// <summary>
 /// Meitou only (docs/game/buildings-production.md "Town range ring"): while build mode holds a building, each of the player's outposts draws its
 /// current radius as a red band on the ground; nearby roads (with red clearance strips when <c>--no-road-building</c> is active) are drawn whenever
-/// the player turns on the world-roads overlay (<see cref="PlayerInterface.ShowWorldRoads"/>) or holds an exterior building under
-/// <c>--no-road-building</c>. Drawn by <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>); rebuilt only when
-/// the player's outposts, road rule or coarse camera cell change.
+/// the player turns on the world-roads overlay (<see cref="PlayerInterface.ShowWorldRoads"/>), turns on build mode's Roads toggle
+/// (<see cref="BuildMode.ShowRoads"/>) while in build mode, or holds an exterior building under <c>--no-road-building</c>. Drawn by
+/// <see cref="Rendering.Overlays.NavmeshOverlayRenderer"/> (<c>WorldGpu.TownRangeOverlay</c>); rebuilt only when the player's outposts, road rule or
+/// coarse camera cell change.
 /// </summary>
 sealed class TownRangeRing(GameHost host)
 {
@@ -51,8 +52,9 @@ sealed class TownRangeRing(GameHost host)
     (bool Active, float Margin, int CellX, int CellZ) _shownRoads;
 
     /// <summary>
-    /// Once a frame: shows outpost rings in build mode and nearby road overlays when enabled in normal view or while placing under
-    /// <c>--no-road-building</c>, rebuilding when outposts, margin or coarse camera cell changed, else hides them.
+    /// Once a frame: shows outpost rings in build mode and nearby road overlays when enabled in normal view, while build mode's Roads toggle is on
+    /// inside build mode, or while placing under <c>--no-road-building</c>, rebuilding when outposts, margin or coarse camera cell changed, else
+    /// hides them.
     /// </summary>
     internal void Update()
     {
@@ -65,12 +67,16 @@ sealed class TownRangeRing(GameHost host)
             return;
         }
 
-        var current = host.Player.Build.BuildModeOn ? host.Player.Build.CurrentBuilding() : null;
+        bool buildMode = host.Player.Build.BuildModeOn;
+        var current = buildMode ? host.Player.Build.CurrentBuilding() : null;
         (int Number, Vector3 Position, float Radius)[] towns = current is not null ? PlayerTowns() : [];
         var roads = host.PopData?.Roads ?? host.Nav.Walkability.Roads;
         bool noRoadBuilding = host.Session.CurrentSnapshot.Rules.NoRoadBuilding;
         bool showRoads = roads is not null
-            && (host.Player.ShowWorldRoads || (current is not null && noRoadBuilding && PlacementRules.BlocksRoad(current, inOwnedBuilding: false)));
+            && (host.Player.ShowWorldRoads
+                || (buildMode
+                    && (host.Player.Build.ShowRoads
+                        || (current is not null && noRoadBuilding && PlacementRules.BlocksRoad(current, inOwnedBuilding: false)))));
         if (towns.Length == 0 && !showRoads)
         {
             overlay.Visible = false;

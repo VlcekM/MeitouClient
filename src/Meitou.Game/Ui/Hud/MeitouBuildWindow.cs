@@ -1048,15 +1048,9 @@ internal sealed class MeitouBuildWindow
         if (DrawGridToggle(canvas, new UiRect(x + precW + optGap, y, gridW, rowH), gridOn, s))
             gizmo.GridSnapToggled = !gizmo.GridSnapToggled;
 
-        if (DrawRoadsToggle(canvas, new UiRect(x + precW + gridW + optGap * 2f, y, roadsW, rowH), player.ShowWorldRoads, s))
-        {
-            player.ShowWorldRoads = !player.ShowWorldRoads;
-            if (player.HudComposer?.Config is { } cfg)
-            {
-                cfg.ShowWorldRoads = player.ShowWorldRoads;
-                cfg.Save();
-            }
-        }
+        bool roadsOn = player.ShowWorldRoads || player.Build.ShowRoads;
+        if (DrawRoadsToggle(canvas, new UiRect(x + precW + gridW + optGap * 2f, y, roadsW, rowH), roadsOn, s))
+            ToggleBuildRoads(player, roadsOn);
 
         y += rowH + 8f * s;
 
@@ -1330,7 +1324,30 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Draws the world Roads overlay toggle button (shows world roads in build mode and normal view).
+    /// Toggles the build mode Roads button: turning on enables <see cref="BuildMode.ShowRoads"/> only while in build mode; turning off clears both
+    /// it and <see cref="PlayerInterface.ShowWorldRoads"/> if set.
+    /// </summary>
+    static void ToggleBuildRoads(PlayerInterface player, bool roadsOn)
+    {
+        if (!roadsOn)
+        {
+            player.Build.ShowRoads = true;
+            return;
+        }
+
+        player.Build.ShowRoads = false;
+        if (!player.ShowWorldRoads) return;
+
+        player.ShowWorldRoads = false;
+        if (player.HudComposer?.Config is { } cfg)
+        {
+            cfg.ShowWorldRoads = false;
+            cfg.Save();
+        }
+    }
+
+    /// <summary>
+    /// Draws the build mode Roads overlay toggle button.
     /// </summary>
     static bool DrawRoadsToggle(KitCanvas canvas, UiRect r, bool active, float s)
     {

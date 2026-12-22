@@ -346,6 +346,12 @@ sealed class BuildMode(PlayerInterface player)
     public bool BuildModeOn => Active;
 
     /// <summary>
+    /// Whether the build mode Roads button shows the world roads overlay while build mode is open (leaving build mode hides them without
+    /// changing <see cref="PlayerInterface.ShowWorldRoads"/>).
+    /// </summary>
+    public bool ShowRoads { get; set; }
+
+    /// <summary>
     /// The buildings the player may build: every building while the level editor builds, otherwise the snapshot's unlocked ones.
     /// </summary>
     internal IReadOnlySet<string> Unlocked() =>
