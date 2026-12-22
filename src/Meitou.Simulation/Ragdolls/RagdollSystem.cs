@@ -688,9 +688,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     long _ragCollectedTick = -1;
 
     /// <summary>
-    /// High-water slot count covered by the unified parallel collect pass.
+    /// Character lifecycle at collection. An earlier slow-world system can remove a character or reuse its slot without changing the high-water mark.
     /// </summary>
-    int _ragCollectedCount;
+    long _ragCollectedLifecycle;
 
     /// <summary>
     /// Prepares ragdoll collection for the unified parallel slow-world pass: cleans up gone ragdolls and sizes <see cref="_prepared"/>.
@@ -707,7 +707,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         _order.RemoveAll(id => !_ragdolls.ContainsKey(id));
 
         if (_prepared.Length < highWater) _prepared = new Prepared[highWater];
-        _ragCollectedCount = highWater;
+        _ragCollectedLifecycle = table.LifecycleVersion;
         _ragCollectedTick = world.Tick;
         return true;
     }
@@ -765,7 +765,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // 1. Masks, building and pinning: each slot's own look in parallel (reusing the unified collect pass when it already ran), then the builds,
         // budgets and physics bodies serially in slot order.
         int highWater = table.HighWater;
-        bool preCollected = _ragCollectedTick == tick && _ragCollectedCount == highWater;
+        bool preCollected = _ragCollectedTick == tick && _ragCollectedLifecycle == table.LifecycleVersion;
         _ragCollectedTick = -1;
         if (!preCollected && _proxies is not null && _ragdolls.Count == 0 && highWater < InlineProxySlots)
         {
