@@ -453,6 +453,9 @@ public sealed partial class LockSystem
     {
         var c = world.Characters.Cold(s)!;
         var at = world.Characters.Next[s].Position;
+
+        // A walk needs 84 or 85 before it can plan work on the lock. Both have the same repertoire as 72.
+        if (!TaskStart.Eligible(world, c, TaskType.OpenDoor)) return DoorWayKind.None;
         if (!order && SquadAutonomy.KeepsPlayerLocks(c) && world.Fixtures.OwnedByHuman(world, building))
             return DoorWayKind.None;
 

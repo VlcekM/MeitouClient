@@ -611,60 +611,75 @@ public sealed partial class LockSystem
             }
         }
 
-        if (_doorCandidates.Count == 0) return;
         if (_doorCandidates.Count > 1) _doorCandidates.Sort(static (a, b) => a.Order.CompareTo(b.Order));
 
-        for (int i = 0; i < _doorCandidates.Count; i++)
+        foreach (var candidate in _doorCandidates) OpenForWalkersAt(world, candidate.Door);
+    }
+
+    /// <summary>
+    /// Lets the first eligible walker open the door, then handles any walkers stopped at its lock.
+    /// </summary>
+    void OpenForWalkersAt(World world, Fixture f)
+    {
+        if (f.OpenForEntry) return;
+
+        bool frozen = world.Offline.Frozen(f.Owner);
+        if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || world.Fixtures.DoorSpotOf(f) is not { } spot) return;
+
+        var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
+        world.Grid.Query(spot.Centre.X, spot.Centre.Z, OpenReach + spot.HalfWidth, ref scan, ScanWalker);
+
+        if (scan.Opened)
         {
-            var f = _doorCandidates[i].Door;
-            if (f.OpenForEntry) continue;
-            bool frozen = world.Offline.Frozen(f.Owner);
-            if (frozen && !world.Players.InnRentals.DoorHasOnlineTenant(world, f) || fixtures.DoorSpotOf(f) is not { } spot) continue;
-            var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
-            world.Grid.Query(spot.Centre.X, spot.Centre.Z, OpenReach + spot.HalfWidth, ref scan, static (int slot, ref WalkerScan s) =>
-            {
-                if (s.Opened) return;
-                var table = s.World.Characters;
-                ref var n = ref table.Next[slot];
-                if (!n.Alive || table.Cold(slot) is not { } c || c.IsImprisoned) return;
-                if (MathF.Abs(n.Position.Y - s.Spot.Foot) > DoorHeight) return;
-                if (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0 || c.Medical is { Incapacitated: true }) return;
-                float away = FromLeaf(n.Position, s.Spot);
-                if (away > OpenReach) return;
-                bool innTenant = s.World.Players.InnRentals.MayPassDoor(s.World, s.Door, c.Faction);
-                if (s.World.Offline.Frozen(s.Door.Owner) && !innTenant) return;
-                if (s.Door.Lock is { EffectivelyLocked: true } lockState)
-                {
-                    if (innTenant)
-                    {
-                        if (!Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 2)) return;
-                        s.Door.WantsLock = true;
-                        lockState.Locked = false;
-                        s.World.Fixtures.Touch(s.Door);
-                        s.Opened = FixtureRegistry.OpenDoor(s.Door) || s.Door.Motion == DoorMotion.Opening;
-                        if (s.Opened) (s.OpenerFaction, s.OpenerSlot, s.RelockBehind) = (c.Faction, slot, true);
-                        return;
-                    }
-
-                    // Task_OpenDoor fails at a locked door for anyone, the owner too (docs/game/locks.md "Doors").
-                    if (away > LockedReach || !Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 1)) return;
-                    (s.Stopped ??= []).Add(slot);
-                    return;
-                }
-
-                if (!Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 2)) return;
-                s.Opened = FixtureRegistry.OpenDoor(s.Door) || s.Door.Motion == DoorMotion.Opening;
-                if (s.Opened) (s.OpenerFaction, s.OpenerSlot) = (c.Faction, slot);
-            });
-            if (scan.Opened)
-            {
-                NoteDoorOpened(world, f, scan.OpenerFaction);
-                if (scan.RelockBehind) _closeBehind.NoteLocked(world, f, spot, scan.OpenerSlot);
-                else _closeBehind.Note(world, f, spot, scan.OpenerSlot);
-            }
-
-            if (scan.Stopped is { } stopped) AtLockedDoor(world, f, stopped);
+            NoteDoorOpened(world, f, scan.OpenerFaction);
+            if (scan.RelockBehind) _closeBehind.NoteLocked(world, f, spot, scan.OpenerSlot);
+            else _closeBehind.Note(world, f, spot, scan.OpenerSlot);
         }
+
+        if (scan.Stopped is { } stopped) AtLockedDoor(world, f, stopped);
+    }
+
+    /// <summary>
+    /// Checks a nearby walker against the leaf. The opening rows 72 and 74 share the same repertoire (0x41), which excludes animals.
+    /// </summary>
+    static void ScanWalker(int slot, ref WalkerScan s)
+    {
+        if (s.Opened) return;
+
+        var table = s.World.Characters;
+        ref var n = ref table.Next[slot];
+        if (!n.Alive || table.Cold(slot) is not { } c || c.IsImprisoned) return;
+        if (MathF.Abs(n.Position.Y - s.Spot.Foot) > DoorHeight) return;
+        if (((MoveFlags)n.Flags & MoveFlags.HasPath) == 0 || c.Medical is { Incapacitated: true }) return;
+
+        float away = FromLeaf(n.Position, s.Spot);
+        if (away > OpenReach || !TaskStart.Eligible(s.World, c, TaskType.OpenDoor)) return;
+
+        bool innTenant = s.World.Players.InnRentals.MayPassDoor(s.World, s.Door, c.Faction);
+        if (s.World.Offline.Frozen(s.Door.Owner) && !innTenant) return;
+
+        // Task_OpenDoor fails at a locked door for anyone, the owner too (docs/game/locks.md "Doors").
+        var lockState = s.Door.Lock;
+        bool locked = lockState is { EffectivelyLocked: true };
+        if (locked && !innTenant)
+        {
+            if (away > LockedReach || !Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 1)) return;
+
+            (s.Stopped ??= []).Add(slot);
+            return;
+        }
+
+        if (!Crosses(n.Position, c.Path, n.PathCursor, s.Spot, legs: 2)) return;
+
+        if (locked)
+        {
+            s.Door.WantsLock = true;
+            lockState!.Locked = false;
+            s.World.Fixtures.Touch(s.Door);
+        }
+
+        s.Opened = FixtureRegistry.OpenDoor(s.Door) || s.Door.Motion == DoorMotion.Opening;
+        if (s.Opened) (s.OpenerFaction, s.OpenerSlot, s.RelockBehind) = (c.Faction, slot, locked);
     }
 
     /// <summary>

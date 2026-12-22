@@ -280,6 +280,9 @@ damaged one (`DoorView.Damaged`: progress below 1, not broken) Repair before Unl
 - **Navigation**: the navmesh treats a door as open once `doa >= 0.6` (`FUN_140298d10` -> `FUN_1403a6070`); closed faces are
   blocked for every filter ([pathfinding](pathfinding.md)). A locked lock makes `Task_OpenDoor` fail ("It's locked.") for anyone,
   owner included: the owner must unlock first (**Verified**).
+  **Verified** (1.0.68, [task rows](ai-tasks.md) and repertoire selection `FUN_14060e840`): 84/85 and 74/72 register for 0x41, excluding
+  the animal repertoire (0x20). Walking through a shut door cannot open it for an animal. Bash rows 81/226/287 include animals (0x21).
+  Meitou checks row 72 in `LockSystem.ScanWalker` and `WayThrough`, including at gates and inn doors (#3372).
   Meitou's accessibility checks and navmesh share `FixtureRegistry.BlocksPaths`: a locked leaf already open to the threshold permits passage.
   **Observed** (#1512 save, headless): the player shop's door was fully open with its lock still set. Lord Nagata stayed inside before the fix
   and walked out toward his bed with the shared check.
