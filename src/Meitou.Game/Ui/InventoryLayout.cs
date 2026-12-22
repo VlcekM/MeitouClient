@@ -106,12 +106,17 @@ sealed class InventoryLayout(PlayerInterface player)
     }
 
     /// <summary>
-    /// Places a newly opened independent character inventory after the other inventory windows, using another row when necessary.
+    /// Places a newly opened independent character inventory after the other inventory windows, using another row when necessary. One that keeps its
+    /// place comes back onto the screen if it was left off it.
     /// </summary>
     internal void PlaceCharacterWindow(bool newCharacter = false, string screen = "inventory")
     {
         if (QueueInventoryRow(screen)) return;
-        if (_inventoryPlaced && !newCharacter) return;
+        if (_inventoryPlaced && !newCharacter)
+        {
+            BringOntoScreen(screen);
+            return;
+        }
 
         var roots = WindowRoots();
         if (!roots.TryGetValue(screen, out var own)) return;
@@ -128,8 +133,28 @@ sealed class InventoryLayout(PlayerInterface player)
             if (roots.TryGetValue(machine, out var r)) position.X = Math.Max(position.X, r.X + r.Width);
         }
 
-        MoveWindow(screen, own, position);
+        // Beside a wide machine window there may be no room left: it overlaps that window rather than leave the screen.
+        MoveWindow(screen, own, OnScreen(own, position));
     }
+
+    /// <summary>
+    /// Moves <paramref name="screen"/>'s window back inside the screen when a part of it is outside (<b>Engine</b>: its caption, which drags it, could
+    /// be out of reach).
+    /// </summary>
+    void BringOntoScreen(string screen)
+    {
+        if (!WindowRoots().TryGetValue(screen, out var own)) return;
+
+        var at = new Vector2(own.X, own.Y);
+        var inside = OnScreen(own, at);
+        if (inside != at) MoveWindow(screen, own, inside);
+    }
+
+    /// <summary>
+    /// <paramref name="position"/> moved so <paramref name="window"/> lies inside the screen; one larger than the screen keeps its top left on it.
+    /// </summary>
+    Vector2 OnScreen(UiRect window, Vector2 position) =>
+        new(Math.Clamp(position.X, 0, Math.Max(0, player.Width - window.Width)), Math.Clamp(position.Y, 0, Math.Max(0, player.Height - window.Height)));
 
     /// <summary>
     /// Wait until both the main and pinned bags have synced before measuring independent Meitou inventories. Linked screens keep their own layout.
@@ -212,7 +237,7 @@ sealed class InventoryLayout(PlayerInterface player)
     /// partner's right edge and top, nothing held on the screen): limbs, own bag, own inventory, the linked machine or container, looted bag, looted
     /// character. <paramref name="opening"/>, an order opening the pair: from the opening margin with its top at the margin, where the original's
     /// looter window opens once the order has closed every inventory window (<c>FUN_1407918a0</c>, <b>Verified</b>); otherwise from the inventory
-    /// where it is, at the margin at the least.
+    /// where it is, at the margin at the least, and further left when the row would leave the screen (<b>Engine</b>).
     /// </summary>
     internal void PlaceWindowRow(bool opening = false)
     {
@@ -224,7 +249,9 @@ sealed class InventoryLayout(PlayerInterface player)
         var own = roots.GetValueOrDefault("inventory", new(margin, margin, 0, 0));
         if (opening) own = own with { X = margin + before, Y = margin };
 
-        float x = Math.Max(margin, own.X - before), y = own.Y;
+        float x = own.X - before, y = own.Y;
+        if (!opening) x = Math.Min(x, player.Width - row.Sum(s => roots[s].Width));
+        x = Math.Max(margin, x);
         foreach (string screen in row)
         {
             var r = roots[screen];
