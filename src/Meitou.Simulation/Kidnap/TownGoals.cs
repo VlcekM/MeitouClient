@@ -308,18 +308,18 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         _dueSlots.Clear();
         var table = world.Characters;
         var nextTask = table.NextTaskColumn;
-        var players = table.ColumnOf(ColdColumn.Player);
         var posture = table.ColumnOf(ColdColumn.Posture);
         var held = table.ColumnOf(ColdColumn.Held);
         var carried = table.ColumnOf(ColdColumn.Carried);
         var mindCol = table.ColumnOf(ColdColumn.Mind);
         var carrying = table.ColumnOf(ColdColumn.Carrying);
 
+        // Minded admits player-side minds for Getting food (243), including directly controlled characters.
         int forgetLimit = Math.Min(_looked.Length, table.HighWater);
         for (int s = 0; s < forgetLimit; s++)
         {
             if (!_looked[s]) continue;
-            if (nextTask[s] == HotColumns.DeadTask || mindCol[s] == 0 || players[s] != 0
+            if (nextTask[s] == HotColumns.DeadTask || mindCol[s] == 0
                 || (posture[s] & (byte)PostureBits.Incapacitated) != 0 || held[s] == (byte)Locks.HeldState.Imprisoned || carried[s] != 0
                 || Minded(world, s) is null)
             {
@@ -331,7 +331,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         foreach (int s in table.Slots(ColdColumn.Mind))
         {
             if (carrying[s] == 0 && !world.RoutineTurn(s, every)) continue;
-            if (nextTask[s] == HotColumns.DeadTask || players[s] != 0
+            if (nextTask[s] == HotColumns.DeadTask
                 || (posture[s] & (byte)PostureBits.Incapacitated) != 0 || held[s] == (byte)Locks.HeldState.Imprisoned || carried[s] != 0)
             {
                 continue;
