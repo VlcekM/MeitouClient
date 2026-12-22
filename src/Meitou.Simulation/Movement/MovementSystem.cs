@@ -2672,8 +2672,6 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             SteerToAim(p, n, cold, ref s);
         }
 
-        FaceAttack(world, i, ref n, s.Steering);
-
         // A steering fighter's velocity is the steering's.
         if (!s.Steering)
         {
@@ -3155,17 +3153,6 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             s.Desired = ModCapped(cold, MathF.Min(cold.FollowSpeed, n.MaxSpeed));
             s.FollowStepLimit = MathF.Sqrt(dist);
         }
-    }
-
-    /// <summary>
-    /// A fighter out of its footwork turns at once to the target of its swing, or to the swing its defence follows.
-    /// </summary>
-    void FaceAttack(World world, int i, ref CharacterHot n, bool steering)
-    {
-        if (!steering && n.Task == (byte)CharacterTask.Attack && Fights is not null && Fights.SwingAim(world, i, out var swingAim))
-            n.Yaw = StrictMathF.Atan2(swingAim.X, swingAim.Y);   // a swing turns at once to its target (FUN_140666400, FUN_14060a590)
-        else if (!steering && n.Task == (byte)CharacterTask.Attack && Fights is not null && Fights.DefenceAim(world, i, out var defenceAim))
-            n.Yaw = StrictMathF.Atan2(defenceAim.X, defenceAim.Y);   // a defence turns at once to the swing it follows (FUN_140609c70)
     }
 
     /// <summary>

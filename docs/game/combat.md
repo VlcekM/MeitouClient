@@ -217,8 +217,8 @@ struct) and the look-at (+0x130, the hand `FUN_1402ae2e0` writes) apart and face
 running), so a focused defender keeps its band to the pick and faces the followed attacker (**Verified**, decompile). The look-at is written only by `FUN_140666400` (attack start, defence),
 the swing update `FUN_14060a590` and state 5 `FUN_1402b3180` (both from +0x290, the current opponent `FUN_140665580` sets: the target in state 5, the followed attacker in a defence); nothing
 clears it, so during a rear block, which skips the turn, it keeps the last one. The seek and the power-through cone run along the line to the band target, the side-step snap and the speed
-caps along the facing. Meitou: `SteerState.Face` (set by `PursuitSystem.LookAt`; a look-at that is gone falls back to the band target, an engine reading), `CombatSteering.Velocity`. Meitou: `PursuitSystem.BandTarget` (the band; the player's pick is the focused target), `CombatSystem.DefenceAim` (the turn when not
-steering, e.g. on Hold). Animals never defend: for a defender whose `asAnimal` (vfunc 0x248) is set the start takes no technique, sets +0x14c to 2 s and succeeds, and the defending state (`FUN_14060a190`)
+caps along the facing. Meitou: `SteerState.Face` (set by `PursuitSystem.LookAt`; a look-at that is gone falls back to the band target, an engine reading), `CombatSteering.Velocity`. Meitou: `PursuitSystem.BandTarget` (the band; the player's pick is the focused target), `CombatSystem.DefenceAim` (the turn, also when
+not steering, e.g. on Hold). Animals never defend: for a defender whose `asAnimal` (vfunc 0x248) is set the start takes no technique, sets +0x14c to 2 s and succeeds, and the defending state (`FUN_14060a190`)
 goes back to deciding at once for want of a technique (`FUN_140609290`, **Verified**). Meitou: `React`, `CombatTuning.AnimalNoDefenceSeconds`. An animal never reaches the stumble break-out: the take-hit (`FUN_1404391f0`) picks a stumble clip only when `asAnimal` is null and
 the stumble state (8) is planned only with a clip (`FUN_140665490`) (**Verified**); Meitou matches (`AnimationSystem.ChooseStumble` returns none for an animal).
 Meitou: `CombatSystem.MostAdvanced` (the followed swing; an exact tie keeps the followed one, else the lower slot, since the grid's order is not stable), `React` (start),
@@ -296,6 +296,11 @@ so each blow resolves against the heading and positions of its own impact tick. 
 the start allows gap ≤ attack distance + L/2, i.e. a centre distance of attack distance + L/2 + 1.5 r k + r_t, which is under it when L ≥ 2r. A swing whose attacker has drifted `moved` ≥ attack
 distance loses the term and reaches (0.75 L + r) s only. See [Facing and movement in a swing](#facing-and-movement-in-a-swing).
 
+**Verified** (decompile of `FUN_1402b4570`, `FUN_140666400`): the attack start turns the attacker to its target's place (when over 5 away) before it
+builds the list, so a target that stood behind it is on the list from the start and may defend. Meitou: the fighters act after the tick's move
+step, so the turn itself is written by the next one, and `CombatSystem.StartAttack` passes the heading it takes (`TurnsTo`, shared with `SwingAim`
+and `DefenceAim`) to `RecordZone`; with the heading of before the turn, such a target stays off the list until the blow and never defends against it.
+
 Meitou (`CombatSystem.Strike`): the box above in 2D, a body counting when its size-scaled footprint circle meets it and its feet are within the
 half-height + 9 of the attacker's; the order is the target first, then by distance (the physics order is arbitrary). Stray blows do not hit doors
 or walls (only `LockSystem` door bashing and wall smashing do, [locks](locks.md#cutting-and-breaking-285--185-cut-286--186-break)). A defender that is not the attacker's target defends only with a block or dodge it is already playing.
@@ -328,8 +333,12 @@ Whether a swing connects is settled by these four rules, none of which the engin
 
 Out of a swing, steering sets the heading to the target every tick ([Fight steering](#fight-steering)), so a fighter that is not running always starts its swing facing the target.
 
-Meitou: `Fighting.Steer` returns false while `AttackTech >= 0` or `combat.IsDodge(st.ReactTech)` (no band, no path: the fighter stands and moves by root motion only), `CombatSystem.SwingAim` / `DefenceAim` + `MovementSystem` set the heading as above, and `MovementSystem`'s steering and
+Meitou: `Fighting.Steer` returns false while `AttackTech >= 0` or `combat.IsDodge(st.ReactTech)` (no band, no path: the fighter stands and moves by root motion only), `CombatSystem.FaceTechnique` (`SwingAim`, `DefenceAim`) sets the heading as above, and `MovementSystem`'s steering and
 path-facing branches set the heading at once (before, `Turn` at 4π rad/s, which left an attacker whose target slipped past it 100° and more off for the blow).
+In a swing, a defence or a stumble `CombatSystem.Move` writes no other heading, so a target that goes round the attacker once the window X has
+closed can get out of the zone; a heading that follows the target there leaves it no way round. **Verified** for the stumble: its start
+sets the animation-driven flag too, and neither its state's update (`FUN_14060ce30`, `FUN_14060d6a0`, state 8) nor that branch of `FUN_14065ffa0`
+writes the heading. Not read for a ranged fighter's stumble: Meitou keeps it facing its target.
 
 ### Attack slots and circling
 

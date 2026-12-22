@@ -969,7 +969,10 @@ public sealed partial class CombatSystem
         s.NextBlow = 1;
         s.LastOutcome = BlowOutcome.Missed;
         s.AttackFrom = prev[i].Position;
-        RecordZone(world, i, in s, cold, tech, 1);   // the attack start builds the zone list (FUN_1402b4570 -> FUN_1406087a0)
+        // The attack start turns to the target's place, then builds the zone list with that heading (FUN_1402b4570 -> FUN_140666400,
+        // FUN_1406087a0); the next move step writes the turn itself (FaceTechnique).
+        if (!TurnsTo(prev[i].Position, prev[t].Position, out var forward)) forward = HeadingOf(prev[i].Yaw);
+        RecordZone(world, i, in s, cold, tech, 1, forward);
         // The bonus with the weapon's indoors modifier inside, less the dust's "Weather penalty" (FUN_140643a30, docs/formats/weather.md "Effects on
         // characters"); unarmed, the fist rating.
         s.AttackSkill = AttackRating(world, i, cold, fighter);
@@ -1191,21 +1194,32 @@ public sealed partial class CombatSystem
             || s.TargetGeneration != prev[t].Generation)
             return false;
         if (table.Cold(t) is not { Fighter: { } target, Stats: not null, Medical: not null } tc) return false;
-        var to = prev[t].Position - prev[i].Position;
-        bool start = now <= s.AttackStart + 1 && to.X * to.X + to.Z * to.Z > 25;   // the attack start's own turn, at the target's place
-        if (!start)
-        {
-            var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, tc.InCombat);
-            to = aim - prev[i].Position;
-            if (!(to.Length() > 8)) return false;
-            float defence = DefenceRating(world, t, tc, target);
-            float window = MathF.Max(0.6f * (20 - (defence - s.AttackSkill)) / 20, MathF.Max(0.1f, (4 - FightersAt(world, t)) / 3f));
-            if (!(SwingProgress(in s, now) < window)) return false;
-        }
-        dir = new Vector2(to.X, to.Z);
-        float len = dir.Length();
+        // the attack start's own turn, at the target's place
+        if (now <= s.AttackStart + 1 && TurnsTo(prev[i].Position, prev[t].Position, out dir)) return true;
+
+        var aim = CombatTuning.Aim(prev[t].Position, prev[t].Velocity, tc.InCombat);
+        if (!((aim - prev[i].Position).Length() > 8)) return false;
+        float defence = DefenceRating(world, t, tc, target);
+        float window = MathF.Max(0.6f * (20 - (defence - s.AttackSkill)) / 20, MathF.Max(0.1f, (4 - FightersAt(world, t)) / 3f));
+        return SwingProgress(in s, now) < window && TurnsTo(prev[i].Position, aim, out dir);
+    }
+
+    /// <summary>
+    /// The turn an attack start or a defence makes at once towards a character's place (<b>Verified</b>, <c>FUN_140666400</c>):
+    /// <paramref name="dir"/> is the horizontal heading from <paramref name="from"/> to <paramref name="place"/> when that is over 5 away in 3D;
+    /// false leaves the heading as it is.
+    /// </summary>
+    static bool TurnsTo(Vector3 from, Vector3 place, out Vector2 dir)
+    {
+        dir = default;
+        var to = place - from;
+        if (!(to.LengthSquared() > 25)) return false;
+
+        var flat = new Vector2(to.X, to.Z);
+        float len = flat.Length();
         if (len < 1e-4f) return false;
-        dir /= len;
+
+        dir = flat / len;
         return true;
     }
 
@@ -1224,13 +1238,18 @@ public sealed partial class CombatSystem
         if (s.ReactTech < 0 || (uint)a >= (uint)prev.Length || a == i || !prev[a].Alive) return false;
         if (!DefenceFaces(s.ReactTech)) return false;
 
-        var to = prev[a].Position - prev[i].Position;
-        if (!(to.LengthSquared() > 25)) return false;
-        dir = new Vector2(to.X, to.Z);
-        float len = dir.Length();
-        if (len < 1e-4f) return false;
-        dir /= len;
-        return true;
+        return TurnsTo(prev[i].Position, prev[a].Position, out dir);
+    }
+
+    /// <summary>
+    /// The heading of a fighter in a swing, a defence or a stumble: only <see cref="SwingAim"/> and <see cref="DefenceAim"/> turn it, at once, and a
+    /// stumble (<c>FUN_14060cf60</c>, state 8) nothing; otherwise it keeps the heading it has, so a target can get round it. The original moves a
+    /// swing, a dodge and a stumble by the clip, in a branch that never writes the heading (<c>FUN_14065ffa0</c> with +0x37c set, <b>Verified</b>);
+    /// a plain block's steering faces the attacker <see cref="DefenceAim"/> does.
+    /// </summary>
+    void FaceTechnique(World world, int i, ref CharacterHot n)
+    {
+        if (SwingAim(world, i, out var dir) || DefenceAim(world, i, out dir)) n.Yaw = StrictMathF.Atan2(dir.X, dir.Y);
     }
 
     /// <summary>

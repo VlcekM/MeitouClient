@@ -346,7 +346,7 @@ public sealed class PursuitSystem(CombatSystem combat) : ITickSystem
         // A swing or dodge has no steering: the movement is animation driven (the attack start and every swing tick set the movement's lock,
         // FUN_14065e240; any active relocating layer, including dodges, sets it too, FUN_1405b5c30; and CombatClassAI::blockState FUN_14060a190
         // returns before combatMovementOffensive FUN_1402ae900 while dodging; CharMovement update FUN_14065ffa0 then moves it by the clip's root
-        // motion only), so it stands in its place (MovementSystem turns it, CombatSystem.SwingAim / DefenceAim).
+        // motion only), so it stands in its place (CombatSystem.FaceTechnique turns it).
         if (st.Ranged || holding || st.Down || st.AttackTech >= 0 || combat.IsDodge(st.ReactTech)) return false;
 
         int band = BandTarget(world, in st, t);
