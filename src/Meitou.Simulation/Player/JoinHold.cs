@@ -33,7 +33,7 @@ sealed class JoinHold
         var table = world.Characters;
         foreach (var squad in SquadManagement.PlayerSquads(world, seat.Faction))
         {
-            if (!ClanMembership.Commands(seat, squad.Id)) continue;
+            if (!ClanMembership.Commands(world, seat, squad.Id)) continue;
 
             foreach (var id in squad.Members)
             {
@@ -66,7 +66,7 @@ sealed class JoinHold
         {
             var id = _members[i];
             if (table.IsAlive(id) && table.Cold(id.Slot) is { } cold && seat.Faction.Includes(cold)
-                && ClanMembership.Commands(seat, cold.SquadId) && !ClanMembership.Attended(world, cold, readyOnly: true))
+                && ClanMembership.Commands(world, seat, cold.SquadId) && !ClanMembership.Attended(world, cold, readyOnly: true))
             {
                 held.Add(id);
             }

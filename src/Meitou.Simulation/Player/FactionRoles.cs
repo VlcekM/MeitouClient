@@ -141,6 +141,17 @@ public sealed class FactionRoles
     }
 
     /// <summary>
+    /// Removes every unseated member key (where <paramref name="isSeated"/> returns false) from squad <paramref name="squad"/>'s control list,
+    /// leaving an open squad untouched. False when nothing changed.
+    /// </summary>
+    internal bool ClearOfflineControl(int squad, Func<string, bool> isSeated)
+    {
+        if (!_squads.TryGetValue(squad, out var list)) return false;
+
+        return list.RemoveAll(key => !isSeated(key)) > 0;
+    }
+
+    /// <summary>
     /// Puts back a squad's list a save held (none for an empty one: an open squad).
     /// </summary>
     internal void RestoreControl(int squad, IEnumerable<string> keys) => _squads[squad] = [.. keys.Distinct()];

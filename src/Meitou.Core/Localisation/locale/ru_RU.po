@@ -11756,3 +11756,10 @@ msgstr "Портреты в два ряда"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Сохранять обычный размер портретов в два ряда для больших отрядов, если хватает места."
+
+
+msgid "Offline ({1})"
+msgstr "Офлайн ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Убрать игроков не в сети из списка управления этим отрядом."

@@ -11752,3 +11752,10 @@ msgstr "Zweireihige Porträts"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Normale Porträtgrößen bei größeren Trupps auf zwei Reihen beibehalten, wenn genug Platz vorhanden ist."
+
+
+msgid "Offline ({1})"
+msgstr "Offline ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Offline-Spieler aus der Steuerungsliste dieses Trupps entfernen."

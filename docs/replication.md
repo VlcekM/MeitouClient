@@ -527,9 +527,11 @@ of the faction and a BUILDING with `is sign` whose family the building has a spo
 faction's place; applied by `Diplomacy` in the population's inputs, docs/simulation.md "War and peace"): unguarded, the handler acts for the giving seat's faction only.
 `ReleaseCarriedCommand` 210 (`Seat`, a character id; `ClanShield`, docs/simulation.md "Mutual war") acts only on a character of the giving seat's faction.
 
-**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction; applied by `Leadership` in the
-population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20): unguarded; the handler takes them only from the faction's owner (or seat 0). The
-snapshot shows each seat's role (`SeatListing.Role`) and each squad's list as seat numbers (`SquadView.Controllers`, null: open to every player).
+**Leadership commands** (`FactionRoleCommand` 212, `SquadControlCommand` 213, both `Seat`, each naming another seat of the faction, or
+`SquadControlCommand.OfflineMembers` (-1) with `Allowed = false` to clear unseated offline controllers; applied by `Leadership` in the
+population's inputs, docs/simulation.md "Ownership and leadership"; protocol 20, offline controllers protocol 90): unguarded; the handler takes them only from
+the faction's owner (or seat 0). The snapshot shows each seat's role (`SeatListing.Role`), each squad's seated list as seat numbers (`SquadView.Controllers`,
+null: open to every player), and the count of unseated offline members on that list (`SquadView.OfflineControllers`).
 
 Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
 `Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is

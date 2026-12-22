@@ -909,6 +909,7 @@ public sealed partial class World
             LeaderAhead = squad.LeaderAhead,
             Leader = squad.Leader,
             Controllers = ControllersOf(squad, faction),
+            OfflineControllers = OfflineControllersOf(squad, faction),
             JoinedWithSeats = joined,
         };
     }
@@ -922,6 +923,26 @@ public sealed partial class World
         if (faction.Roles.ControllersOf(squad.Id) is not { } keys) return null;
 
         return [.. Players.Seats.Where(seat => seat.Faction == faction && keys.Contains(seat.MemberKey)).Select(seat => seat.Id)];
+    }
+
+    /// <summary>
+    /// How many current members of <paramref name="faction"/> besides its owner are on <paramref name="squad"/>'s control list while holding no seat
+    /// (<see cref="SquadView.OfflineControllers"/>).
+    /// </summary>
+    int OfflineControllersOf(Squad squad, PlayerFaction faction)
+    {
+        if (faction.Roles.ControllersOf(squad.Id) is not { Count: > 0 } keys) return 0;
+
+        bool hostPlays = ClanMembership.IsPlayed(this, Players.Seats[0]);
+        int count = 0;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            string key = keys[i];
+            if (key == faction.Roles.Owner) continue;
+            if (Players.IsMember(faction, key, hostPlays) && !Players.HasSeatOn(faction, key, hostPlays)) count++;
+        }
+
+        return count;
     }
 
     /// <summary>

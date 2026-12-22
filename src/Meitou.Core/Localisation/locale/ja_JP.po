@@ -11748,3 +11748,10 @@ msgstr "2段ポートレート"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "十分なスペースがある場合、大人数の部隊でも通常サイズのポートレートを2段で表示します。"
+
+
+msgid "Offline ({1})"
+msgstr "オフライン ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "この部隊の操作リストからオフラインのプレイヤーを外します。"

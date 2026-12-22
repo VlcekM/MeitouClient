@@ -12561,3 +12561,10 @@ msgstr "双行头像"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "空间充足时，为较大的小队在两行中保留正常大小的头像。"
+
+
+msgid "Offline ({1})"
+msgstr "离线 ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "从此小队的控制列表中移除离线玩家。"

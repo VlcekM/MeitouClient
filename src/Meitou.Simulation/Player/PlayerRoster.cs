@@ -816,6 +816,35 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether <paramref name="key"/> holds a seat on <paramref name="faction"/> (seat 0 only when <paramref name="hostPlays"/>).
+    /// </summary>
+    internal bool HasSeatOn(PlayerFaction faction, string key, bool hostPlays)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction && (seat.Id > 0 || hostPlays) && seat.MemberKey == key) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> belongs to <paramref name="faction"/>: holds a seat on it (seat 0 only when <paramref name="hostPlays"/>)
+    /// or is bound to it (<see cref="Bindings"/>).
+    /// </summary>
+    internal bool IsMember(PlayerFaction faction, string key, bool hostPlays)
+    {
+        if (HasSeatOn(faction, key, hostPlays)) return true;
+
+        foreach (var (playerId, bound) in _bindings)
+        {
+            if (bound == faction && playerId == key) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether a seat is held by the player <paramref name="playerId"/>.
     /// </summary>
     internal bool IsSeated(string playerId)

@@ -11752,3 +11752,10 @@ msgstr "Portraits sur deux rangées"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Conserver la taille normale des portraits sur deux rangées pour les grandes escouades quand l'espace le permet."
+
+
+msgid "Offline ({1})"
+msgstr "Hors ligne ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Retirer les joueurs hors ligne de la liste de contrôle de cette escouade."

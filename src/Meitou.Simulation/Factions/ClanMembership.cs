@@ -584,9 +584,10 @@ static class ClanMembership
 
     /// <summary>
     /// Whether a player who is there (<see cref="IsPlayed"/>) commands the squad of <paramref name="cold"/>, a human faction's character: one of the
-    /// players its squad is delegated to (<see cref="FactionRoles.ControllersOf"/>) while it has any; else any seat of the faction that may control
-    /// it, which is every seat for an open squad and the owner alone for a squad denied to all. The owner does not count for a squad delegated to
-    /// others: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction, which nobody leaves alone.
+    /// players its squad is delegated to (<see cref="FactionRoles.ControllersOf"/>) while any of them is still a member of the faction; else any seat
+    /// of the faction that may control it, which is every seat for an open squad and the owner alone for a squad denied to all. The owner does not
+    /// count for a squad delegated to current members: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction,
+    /// which nobody leaves alone.
     /// </summary>
     internal static bool Attended(World world, CharacterCold cold, bool readyOnly = false)
     {
@@ -596,19 +597,37 @@ static class ClanMembership
         {
             if (seat.Faction != faction || !IsPlayed(world, seat)) continue;
             if (readyOnly && seat.LoadingView is not null) continue;
-            if (Commands(seat, cold.SquadId)) return true;
+            if (Commands(world, seat, cold.SquadId)) return true;
         }
 
         return false;
     }
 
     /// <summary>
-    /// A delegated squad follows its delegates even when its owner can also give it orders.
+    /// A delegated squad follows its delegates who are still in the faction even when its owner can also give it orders; a list naming only former
+    /// members falls back to <see cref="PlayerSeat.MayControl"/>.
     /// </summary>
-    internal static bool Commands(PlayerSeat seat, int squad) =>
-        seat.Faction.Roles.ControllersOf(squad) is { Count: > 0 } controllers
-            ? controllers.Contains(seat.MemberKey)
-            : seat.MayControl(squad);
+    internal static bool Commands(World world, PlayerSeat seat, int squad)
+    {
+        if (seat.Faction.Roles.ControllersOf(squad) is not { Count: > 0 } controllers) return seat.MayControl(squad);
+        if (controllers.Contains(seat.MemberKey)) return true;
+
+        return !HasActiveDelegate(world, seat.Faction, controllers) && seat.MayControl(squad);
+    }
+
+    /// <summary>
+    /// Whether any member key on <paramref name="controllers"/> still belongs to <paramref name="faction"/>.
+    /// </summary>
+    static bool HasActiveDelegate(World world, PlayerFaction faction, IReadOnlyList<string> controllers)
+    {
+        bool hostPlays = IsPlayed(world, world.Players.Seats[0]);
+        for (int i = 0; i < controllers.Count; i++)
+        {
+            if (world.Players.IsMember(faction, controllers[i], hostPlays)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Lets go of what the seat has in hand from its old faction: the item on its mouse goes back where it came from, its inventory, loot and trade
@@ -647,6 +666,7 @@ static class ClanMembership
         world.Players.MoveSeat(seat, clan);
         seat.Selection.AddRange(movers);
         seat.Squad = squad?.Id ?? -1;
+        world.Departures.Return(world);
     }
 
     /// <summary>

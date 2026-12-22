@@ -11752,3 +11752,10 @@ msgstr "Ritratti su due righe"
 
 msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
 msgstr "Mantieni le dimensioni normali dei ritratti su due righe per le squadre numerose quando c'è spazio a sufficienza."
+
+
+msgid "Offline ({1})"
+msgstr "Offline ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Rimuovi i giocatori offline dall'elenco di controllo di questa squadra."

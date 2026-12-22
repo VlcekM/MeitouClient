@@ -547,7 +547,7 @@ sealed class ClanLeavePanel(PlayerInterface player)
             if (members.Count == 0) continue;
 
             bool delegated = squad.Controllers is { } controllers && controllers.Contains(viewer.SeatId);
-            bool exclusive = delegated && squad.Controllers!.Count == 1;
+            bool exclusive = delegated && squad.Controllers!.Count == 1 && squad.OfflineControllers == 0;
             groups.Add(new(squad, members, delegated, exclusive));
         }
 

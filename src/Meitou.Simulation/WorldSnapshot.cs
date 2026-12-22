@@ -2207,6 +2207,11 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     public IReadOnlyList<int>? Controllers { get; init; }
 
     /// <summary>
+    /// How many current faction members besides the owner are on the squad's control list while holding no seat in <see cref="WorldSnapshot.Players"/>.
+    /// </summary>
+    public int OfflineControllers { get; init; }
+
+    /// <summary>
     /// Who brought each member on joining, in member order. Zero for unclaimed, -1 for a player without a seat, null when none are claimed.
     /// The host (seat zero) cannot accept invitations.
     /// </summary>
