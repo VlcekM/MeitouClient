@@ -15,7 +15,7 @@ namespace Meitou.Game.Ui.Hud;
 /// <summary>
 /// Bottom-center native Meitou Squad dock.
 /// Supports Solid vs Frameless backgrounds, Tabs Top / Tabs Bottom / Stepper squad switchers, off-screen <see cref="SquadTabAlerts"/> combat pulses,
-/// live <c>PortraitAtlas</c> tiles (standard 68x60 up to 9 members, compact 60x52 multi-row grid with wheel scroll for large squads),
+/// live <c>PortraitAtlas</c> tiles (normal sizes kept across two rows when space allows, falling back to compact 62x52 multi-row grid with wheel scroll),
 /// click / Shift-click selection, double-click camera focus, a portrait dragged onto another to reorder the squad (<see cref="SquadDockDrag"/>),
 /// and mod portrait overlays / squad tab badges. A right press on a tile never reaches the
 /// dock: it is the portrait's hold for the context menu, as on the classic bar (<c>PlayerInterface.PortraitRightDown</c>).
@@ -94,6 +94,11 @@ internal sealed class SquadDock
     /// </summary>
     const ulong DockCacheId = 0xD0C3_0001UL;
 
+    /// <summary>
+    /// Portrait tile dimensions and spacing chosen for the current squad size and dock space.
+    /// </summary>
+    readonly record struct TileMetrics(float TileW, float FrameH, float CapH, float TileH, float TileGap, bool Compact);
+
     #endregion
 
     #region Entry Point
@@ -106,7 +111,8 @@ internal sealed class SquadDock
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
         Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
-        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = false)
+        bool cacheAllowed = false, ulong themeHash = 0, ReadOnlySpan<UiRect> neighbours = default, bool showStatusIcons = false,
+        bool fitTwoRowNormal = true)
     {
         if (!placement.Visible)
         {
@@ -129,13 +135,6 @@ internal sealed class SquadDock
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
 
-        bool large = members.Count > 9;
-        float tileW = members.Count <= 3 ? 112f : members.Count <= 5 ? 94f : large ? 62f : 74f;
-        float frameH = members.Count <= 3 ? 104f : members.Count <= 5 ? 86f : large ? 52f : (solidDock ? 64f : 68f);
-        float capH = members.Count <= 5 ? 18f : 16f;
-        float tileH = frameH + capH;
-        float tileGap = members.Count <= 3 ? (solidDock ? 10f : 14f) : members.Count <= 5 ? (solidDock ? 9f : 12f) : large ? 6f : (solidDock ? 7f : 10f);
-
         float padX = solidDock ? 10f : 2f;
         float padTop = solidDock ? 8f : 2f;
         float padBot = solidDock ? 6f : 2f;
@@ -157,20 +156,30 @@ internal sealed class SquadDock
         }
 
         bool hasCustomW = placement.Width is { };
+        bool hasCustomH = placement.Height is { };
         var area = DefaultArea(placement, neighbours, viewportW, viewportH, baseScale);
-        float autoWidth = area is var (areaLeft, areaRight)
-            ? Math.Clamp((areaRight - areaLeft) / s - stepperW - stepperGap - padX * 2f, tileW, AutoGridWidth)
-            : AutoGridWidth;
-        float availWidth = hasCustomW
-            ? MathF.Max(tileW, Math.Clamp(placement.Width!.Value, MinLogicalWidth, MaxLogicalWidth) - stepperW - stepperGap - padX * 2f)
-            : autoWidth;
+        float rawAvailW = hasCustomW
+            ? Math.Clamp(placement.Width!.Value, MinLogicalWidth, MaxLogicalWidth) - stepperW - stepperGap - padX * 2f
+            : area is var (areaLeft, areaRight)
+                ? MathF.Min(AutoGridWidth, (areaRight - areaLeft) / s - stepperW - stepperGap - padX * 2f)
+                : AutoGridWidth;
+        float rawAvailH = hasCustomH
+            ? Math.Clamp(placement.Height!.Value, MinLogicalHeight, MaxLogicalHeight) - tabsH - tabsGap - padTop - padBot
+            : 0f;
+
+        var tiles = ResolveTileMetrics(members.Count, solidDock, fitTwoRowNormal, rawAvailW, hasCustomH, rawAvailH);
+        float tileW = tiles.TileW;
+        float frameH = tiles.FrameH;
+        float tileH = tiles.TileH;
+        float tileGap = tiles.TileGap;
+
+        float availWidth = MathF.Max(tileW, rawAvailW);
         int maxCols = Math.Max(1, (int)((availWidth + tileGap) / (tileW + tileGap)));
         int cols = hasCustomW
             ? Math.Clamp(members.Count, 1, maxCols)
-            : Math.Clamp(members.Count, 1, large ? Math.Min(11, maxCols) : Math.Min(9, maxCols));
+            : Math.Clamp(members.Count, 1, tiles.Compact ? Math.Min(11, maxCols) : maxCols);
         int totalRows = (members.Count + cols - 1) / cols;
 
-        bool hasCustomH = placement.Height is { };
         float customPlateH = hasCustomH
             ? MathF.Max(tileH + padTop + padBot, Math.Clamp(placement.Height!.Value, MinLogicalHeight, MaxLogicalHeight) - tabsH - tabsGap)
             : 0f;
@@ -218,7 +227,7 @@ internal sealed class SquadDock
                 solidDock, tabMode, portraitEdgeMode);
             int h2 = HashCode.Combine(alignMode, vAlignMode, portraitAtlas.HasValue, atlasW, atlasH,
                 canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize,
-                HashCode.Combine(player.PortraitBar.HighlightIdlePortraits, showStatusIcons));
+                HashCode.Combine(player.PortraitBar.HighlightIdlePortraits, showStatusIcons, fitTwoRowNormal));
             ulong hash = (uint)HashCode.Combine(h1, h2, bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -341,6 +350,50 @@ internal sealed class SquadDock
 
         EndDrag(canvas, player, new Vector2(tileW, frameH) * s);
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// Chooses portrait tile metrics for <paramref name="memberCount"/>. When <paramref name="fitTwoRowNormal"/> is enabled and the squad exceeds
+    /// 9 members, keeps the normal <c>74x68</c> (<c>74x64</c> solid) tile size if all members fit within two rows of the available grid space
+    /// instead of shrinking to compact <c>62x52</c> tiles.
+    /// </summary>
+    static TileMetrics ResolveTileMetrics(int memberCount, bool solidDock, bool fitTwoRowNormal, float rawAvailW, bool hasCustomH, float rawAvailH)
+    {
+        if (memberCount <= 3)
+            return new(112f, 104f, 18f, 122f, solidDock ? 10f : 14f, Compact: false);
+
+        if (memberCount <= 5)
+            return new(94f, 86f, 18f, 104f, solidDock ? 9f : 12f, Compact: false);
+
+        float normalW = 74f;
+        float normalFrameH = solidDock ? 64f : 68f;
+        float normalCapH = 16f;
+        float normalTileH = normalFrameH + normalCapH;
+        float normalGap = solidDock ? 7f : 10f;
+
+        bool useNormal = memberCount <= 9
+            || (fitTwoRowNormal && FitsInTwoRows(memberCount, normalW, normalTileH, normalGap, rawAvailW, hasCustomH, rawAvailH));
+        if (useNormal)
+            return new(normalW, normalFrameH, normalCapH, normalTileH, normalGap, Compact: false);
+
+        return new(62f, 52f, 16f, 68f, 6f, Compact: true);
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="memberCount"/> tiles fit within two rows inside <paramref name="rawAvailW"/> and (when custom-sized)
+    /// <paramref name="rawAvailH"/>.
+    /// </summary>
+    static bool FitsInTwoRows(int memberCount, float tileW, float tileH, float tileGap, float rawAvailW, bool hasCustomH, float rawAvailH)
+    {
+        float availW = MathF.Max(tileW, rawAvailW);
+        int maxCols = Math.Max(1, (int)((availW + tileGap) / (tileW + tileGap)));
+        int rows = (memberCount + maxCols - 1) / maxCols;
+        if (rows > 2) return false;
+
+        if (!hasCustomH) return true;
+
+        float neededH = rows * tileH + Math.Max(0, rows - 1) * tileGap;
+        return rawAvailH >= neededH;
     }
 
     /// <summary>

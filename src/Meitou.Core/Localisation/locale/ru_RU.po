@@ -11750,3 +11750,9 @@ msgstr "Отображает дороги мира поверх местност
 
 msgid "World roads"
 msgstr "Дороги в мире"
+
+msgid "Two-row portraits"
+msgstr "Портреты в два ряда"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Сохранять обычный размер портретов в два ряда для больших отрядов, если хватает места."

@@ -11746,3 +11746,9 @@ msgstr "Dibuja los caminos del mundo sobre el terreno en la vista normal (con l√
 
 msgid "World roads"
 msgstr "Caminos del mundo"
+
+msgid "Two-row portraits"
+msgstr "Retratos en dos filas"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Mantener el tama√±o normal de los retratos en dos filas para escuadrones grandes cuando haya espacio suficiente."

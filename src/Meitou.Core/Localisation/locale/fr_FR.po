@@ -11746,3 +11746,9 @@ msgstr "Affiche les routes du monde sur le terrain en vue normale (avec les limi
 
 msgid "World roads"
 msgstr "Routes du monde"
+
+msgid "Two-row portraits"
+msgstr "Portraits sur deux rangées"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Conserver la taille normale des portraits sur deux rangées pour les grandes escouades quand l'espace le permet."

@@ -11742,3 +11742,9 @@ msgstr "일반 화면의 지형 위에 월드 도로를 표시합니다(서버�
 
 msgid "World roads"
 msgstr "월드 도로"
+
+msgid "Two-row portraits"
+msgstr "2줄 초상화"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "공간이 충분할 때 대규모 분대에서도 기본 크기의 초상화를 두 줄로 유지합니다."

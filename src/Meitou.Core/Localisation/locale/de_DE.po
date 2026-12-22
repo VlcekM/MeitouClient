@@ -11746,3 +11746,9 @@ msgstr "Zeichnet die Straßen der Welt in der normalen Ansicht über das Geländ
 
 msgid "World roads"
 msgstr "Weltstraßen"
+
+msgid "Two-row portraits"
+msgstr "Zweireihige Porträts"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Normale Porträtgrößen bei größeren Trupps auf zwei Reihen beibehalten, wenn genug Platz vorhanden ist."

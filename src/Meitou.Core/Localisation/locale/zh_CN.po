@@ -12555,3 +12555,9 @@ msgstr "在普通视角下的地形上绘制世界道路（当服务器禁止在
 
 msgid "World roads"
 msgstr "世界道路"
+
+msgid "Two-row portraits"
+msgstr "双行头像"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "空间充足时，为较大的小队在两行中保留正常大小的头像。"

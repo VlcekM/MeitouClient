@@ -11742,3 +11742,9 @@ msgstr "通常ビューの地形上にワールドの道路を描画します（
 
 msgid "World roads"
 msgstr "ワールド道路"
+
+msgid "Two-row portraits"
+msgstr "2段ポートレート"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "十分なスペースがある場合、大人数の部隊でも通常サイズのポートレートを2段で表示します。"

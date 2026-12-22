@@ -210,7 +210,7 @@ internal sealed class HudComposer : IDisposable
     /// Cached modular per-dock edit options for built-in docks (rebuilt on <see cref="OpenEditMode"/>).
     /// </summary>
     readonly List<MeitouDockOption> _inspectorOptions = new(4);
-    readonly List<MeitouDockOption> _squadOptions = new(6);
+    readonly List<MeitouDockOption> _squadOptions = new(9);
     readonly List<MeitouDockOption> _commandOptions = new(4);
     readonly List<MeitouDockOption> _outpostOptions = new(4);
     readonly List<MeitouDockOption> _bannersOptions = new(4);
@@ -383,6 +383,7 @@ internal sealed class HudComposer : IDisposable
         string? prevSquadVAlign = cfg?.HudSquadVAlign;
         string? prevSquadEdge = cfg?.HudSquadPortraitEdge;
         bool prevSquadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
+        bool prevSquadTwoRowNormal = cfg?.HudSquadTwoRowNormal ?? true;
         bool prevVignette = cfg?.HudVignette ?? true;
         RunSpeedLabelMode prevRunSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
@@ -416,6 +417,7 @@ internal sealed class HudComposer : IDisposable
                     if (prevSquadVAlign is not null) cfg.HudSquadVAlign = prevSquadVAlign;
                     if (prevSquadEdge is not null) cfg.HudSquadPortraitEdge = prevSquadEdge;
                     cfg.HudSquadStatusIcons = prevSquadStatusIcons;
+                    cfg.HudSquadTwoRowNormal = prevSquadTwoRowNormal;
                     cfg.HudVignette = prevVignette;
                     cfg.RunSpeedLabels = prevRunSpeedLabels;
                 }
@@ -553,6 +555,7 @@ internal sealed class HudComposer : IDisposable
         string squadVAlign = cfg?.HudSquadVAlign ?? "center";
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
         bool squadStatusIcons = cfg?.HudSquadStatusIcons ?? false;
+        bool squadTwoRowNormal = cfg?.HudSquadTwoRowNormal ?? true;
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
         _canvas.Scale = baseScale;
@@ -601,7 +604,7 @@ internal sealed class HudComposer : IDisposable
         ];
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
-            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours, squadStatusIcons);
+            modPortrait, modTabBadge, cacheAllowed, themeHash, squadNeighbours, squadStatusIcons, squadTwoRowNormal);
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
             runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
@@ -1244,6 +1247,13 @@ internal sealed class HudComposer : IDisposable
                 Loc.Tr("Show injury cross and sleep icons on squad portraits."),
                 () => cfg.HudSquadStatusIcons,
                 on => cfg.HudSquadStatusIcons = on));
+
+            _squadOptions.Add(MeitouDockOption.Toggle(
+                "squad-two-row-normal",
+                Loc.Tr("Two-row portraits"),
+                Loc.Tr("Keep normal portrait sizes across two rows for larger squads when enough space fits."),
+                () => cfg.HudSquadTwoRowNormal,
+                on => cfg.HudSquadTwoRowNormal = on));
 
             _squadOptions.Add(MeitouDockOption.Toggle(
                 "squad-vignette",

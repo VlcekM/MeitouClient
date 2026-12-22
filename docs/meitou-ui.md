@@ -112,6 +112,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   - Squad (`SquadDock`): left in its default area (bottom-centre, not moved sideways or resized) it is centred on the free span between the
     inspector's and command dock's placed boxes that reach its bottom edge, 8 units from each, and takes no more columns than fit there; the
     two docks differ in width, so centring on the screen put large squads under the command dock (#2413). A moved or resized dock keeps its box.
+    Edit-mode option `Two-row portraits` (`HudSquadTwoRowNormal`, default on) keeps normal `74×68` (`74×64` solid) portrait tiles across two rows
+    for squads over 9 members whenever the dock's width and height fit them, falling back to compact `62×52` tiles when they do not.
     A portrait dragged onto another (past the drag threshold) reorders the squad as the squads window does (`MoveToSquadCommand`, any seat): it
     takes that member's place, with Shift the two swap; the target shows a light rim and wash, the dragged tile fades and a copy follows the
     pointer (#2672). Clicks are unchanged. A member being eaten shows the squad bar's `Eaten` front overlay over its portrait at any distance,

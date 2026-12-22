@@ -11746,3 +11746,9 @@ msgstr "Disegna le strade del mondo sul terreno nella vista normale (con i limit
 
 msgid "World roads"
 msgstr "Strade del mondo"
+
+msgid "Two-row portraits"
+msgstr "Ritratti su due righe"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Mantieni le dimensioni normali dei ritratti su due righe per le squadre numerose quando c'è spazio a sufficienza."

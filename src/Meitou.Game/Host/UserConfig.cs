@@ -432,6 +432,13 @@ sealed class UserConfig
     public bool HudSquadStatusIcons { get; set; }
 
     /// <summary>
+    /// Whether the Meitou squad bar keeps normal portrait sizes across two rows for larger squads when enough space is available,
+    /// instead of shrinking to compact portraits past 9 members.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudSquadTwoRowNormal { get; set; } = true;
+
+    /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
     /// </summary>
     [BenchmarkNeutral]
