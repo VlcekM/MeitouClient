@@ -197,10 +197,13 @@ internal static class CharacterIk
     /// <summary>
     /// Applies procedural full-body IK and terrain alignment directly onto <paramref name="scratch"/>'s derived bone transforms in model space,
     /// using <paramref name="asset"/>'s rendered part boxes (when provided) to anchor actual barefoot/boot/prosthetic soles to the ground.
+    /// <paramref name="inCutRoom"/>: the character is in a room whose interior mask cuts the terrain, where one on a building's floor takes no
+    /// other ground (<see cref="IkGround.OnRoomFloor"/>).
     /// </summary>
     public static void Solve(
         PoseScratch scratch, SkeletonRig rig, BodyShapeData? shape, CharacterAsset? asset, in Matrix4x4 world, float scale, float lowering,
-        float bodyHeight, float pixels, CharacterIkMode mode, BonePose? ragdoll, bool snap, double clock, IkGround ground, State state)
+        float bodyHeight, float pixels, CharacterIkMode mode, BonePose? ragdoll, bool snap, double clock, IkGround ground, State state,
+        bool inCutRoom = false)
     {
         if (!Enabled || mode == CharacterIkMode.None || !ground.Ready || pixels < MinPixels)
         {
@@ -224,9 +227,11 @@ internal static class CharacterIk
         var forwardWorld = NormalizeOr(Vector3.TransformNormal(Vector3.UnitZ, world), Vector3.UnitZ);
 
         float dt = StepClock(state, rootWorld, forwardWorld, safeScale, snap, clock, out bool snapNow);
+        bool roomFloor = inCutRoom && ground.OnRoomFloor(rootWorld);
         if (mode == CharacterIkMode.GroundAlign)
         {
-            SolveGroundAlign(scratch, rig, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ragdoll, ground, state);
+            SolveGroundAlign(
+                scratch, rig, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, dt, snapNow, ragdoll, ground, roomFloor, state);
             return;
         }
 
@@ -236,10 +241,12 @@ internal static class CharacterIk
         float detailWeight = SmoothStep(DetailMinPixels, DetailFadePixels, pixels);
         if (ikRig.IsBiped)
             SolveBiped(
-                scratch, rig, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ragdoll, ground, state);
+                scratch, rig, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ragdoll, ground,
+                roomFloor, state);
         else
             SolveMultiLeg(
-                scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ragdoll, ground, state);
+                scratch, ikRig, world, invWorld, rootWorld, safeScale, modelGroundY, weight, detailWeight, dt, snapNow, ragdoll, ground,
+                roomFloor, state);
     }
 
     /// <summary>
@@ -453,9 +460,9 @@ internal static class CharacterIk
     /// </summary>
     static void SolveGroundAlign(
         PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale,
-        float modelGroundY, float weight, float dt, bool snapNow, BonePose? ragdoll, IkGround ground, State state)
+        float modelGroundY, float weight, float dt, bool snapNow, BonePose? ragdoll, IkGround ground, bool roomFloor, State state)
     {
-        var targetNormal = SampleProneGroundPlane(scratch, ikRig, world, rootWorld, scale, ground, out float targetGroundY);
+        var targetNormal = SampleProneGroundPlane(scratch, ikRig, world, rootWorld, scale, ground, roomFloor, out float targetGroundY);
         float targetOffsetY = Math.Clamp((targetGroundY - rootWorld.Y) / scale, -0.15f * ikRig.BindHeight, 0.25f * ikRig.BindHeight);
 
         if (snapNow)
@@ -508,7 +515,8 @@ internal static class CharacterIk
     /// higher of the center ground and fitted plane height at <paramref name="rootWorld"/> so bodies neither sink on crests nor bury ends in dips.
     /// </summary>
     static Vector3 SampleProneGroundPlane(
-        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, Vector3 rootWorld, float scale, IkGround ground, out float targetGroundY)
+        PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, Vector3 rootWorld, float scale, IkGround ground, bool roomFloor,
+        out float targetGroundY)
     {
         MeasureProneFootprint(scratch, ikRig, scale, out float frontSpan, out float backSpan, out float sideSpan);
         float maxStep = MathF.Max(MathF.Max(frontSpan, backSpan), sideSpan) * 1.5f;
@@ -518,7 +526,7 @@ internal static class CharacterIk
         Span<Vector3> pts = stackalloc Vector3[5];
         int count = 0;
         var avgNormal = Vector3.Zero;
-        bool hasCenter = ground.Sample(rootWorld.X, rootWorld.Z, rootWorld.Y, maxStep, maxStep, out float centerH, out var centerN);
+        bool hasCenter = ground.Sample(rootWorld.X, rootWorld.Z, rootWorld.Y, maxStep, maxStep, roomFloor, out float centerH, out var centerN);
         if (hasCenter)
         {
             pts[count++] = new Vector3(rootWorld.X, centerH, rootWorld.Z);
@@ -529,7 +537,7 @@ internal static class CharacterIk
         for (int i = 0; i < 4; i++)
         {
             var p = rootWorld + offsets[i];
-            if (!ground.Sample(p.X, p.Z, rootWorld.Y, maxStep, maxStep, out float h, out var n)) continue;
+            if (!ground.Sample(p.X, p.Z, rootWorld.Y, maxStep, maxStep, roomFloor, out float h, out var n)) continue;
 
             pts[count++] = new Vector3(p.X, h, p.Z);
             avgNormal += n;
@@ -668,12 +676,13 @@ internal static class CharacterIk
     /// </summary>
     static void SolveBiped(
         PoseScratch scratch, SkeletonRig rig, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale,
-        float modelGroundY, float weight, float detailWeight, float dt, bool snapNow, BonePose? ragdoll, IkGround ground, State state)
+        float modelGroundY, float weight, float detailWeight, float dt, bool snapNow, BonePose? ragdoll, IkGround ground, bool roomFloor,
+        State state)
     {
         int legCount = ikRig.Legs.Length;
         bool needDetail = detailWeight > 1e-3f;
         Span<LegProbe> probes = stackalloc LegProbe[legCount];
-        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, needDetail, ragdoll, ground, state, probes);
+        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, needDetail, ragdoll, ground, roomFloor, state, probes);
 
         float avgLegLen = 0;
         int activeCount = 0;
@@ -1010,11 +1019,11 @@ internal static class CharacterIk
     /// </summary>
     static void SolveMultiLeg(
         PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, in Matrix4x4 invWorld, Vector3 rootWorld, float scale, float modelGroundY,
-        float weight, float detailWeight, float dt, bool snapNow, BonePose? ragdoll, IkGround ground, State state)
+        float weight, float detailWeight, float dt, bool snapNow, BonePose? ragdoll, IkGround ground, bool roomFloor, State state)
     {
         int legCount = ikRig.Legs.Length;
         Span<LegProbe> probes = stackalloc LegProbe[legCount];
-        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, needNormal: true, ragdoll, ground, state, probes);
+        ProbeLegs(scratch, ikRig, world, rootWorld, scale, modelGroundY, dt, snapNow, needNormal: true, ragdoll, ground, roomFloor, state, probes);
 
         Span<Vector3> footGroundPts = stackalloc Vector3[legCount];
         Span<float> animReaches = stackalloc float[legCount];
@@ -1126,7 +1135,7 @@ internal static class CharacterIk
     /// </summary>
     static void ProbeLegs(
         PoseScratch scratch, CharacterIkRig ikRig, in Matrix4x4 world, Vector3 rootWorld, float scale, float modelGroundY, float dt, bool snapNow,
-        bool needNormal, BonePose? ragdoll, IkGround ground, State state, Span<LegProbe> probes)
+        bool needNormal, BonePose? ragdoll, IkGround ground, bool roomFloor, State state, Span<LegProbe> probes)
     {
         for (int k = 0; k < ikRig.Legs.Length; k++)
         {
@@ -1169,7 +1178,8 @@ internal static class CharacterIk
 
             float maxUp = MathF.Max(0.85f * legLen * scale, 3.5f);
             float maxDown = MathF.Max(0.95f * legLen * scale, 4.0f);
-            if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, needNormal, out float groundY, out var groundNormal))
+            if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, needNormal, roomFloor, out float groundY,
+                    out var groundNormal))
             {
                 state.LegValid[k] = false;
                 continue;

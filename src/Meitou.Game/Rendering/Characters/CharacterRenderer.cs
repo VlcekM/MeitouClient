@@ -631,6 +631,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public bool Interior;
         /// <summary>
+        /// In a loaded building's room (<see cref="WorldObjectRenderer.InteriorAt(Vector3, ref WorldObjectRenderer.InteriorMemo)"/>), under a roof or
+        /// not, whose interior mask cuts the terrain (<see cref="WorldObjectRenderer.CutsItsGround"/>): where the IK keeps one that stands on a floor
+        /// to the floors (<see cref="IkGround.OnRoomFloor"/>).
+        /// </summary>
+        public bool InCutRoom;
+        /// <summary>
         /// In a building interior whose roof is currently closed (not in <see cref="WorldObjectRenderer.InteriorView"/>): its textures are not
         /// forced to full resolution beyond the 8 m close bubble unless GPU feedback sees them through a doorway.
         /// </summary>
@@ -1634,7 +1640,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         l.State = state;
         var room = !far ? InteriorObjects?.InteriorAt(l.Centre, ref state.Interior) : null;
         bool interior = room is not null && CoveredIn(room, l.Centre, state);
-        l.Interior = interior;
+        (l.Interior, l.InCutRoom) = (interior, room is not null && InteriorObjects!.CutsItsGround(room));
         l.ClosedInterior = interior && InteriorObjects is { AllFloors: false } io && !io.InteriorView.ContainsKey(room!.PlacementId);
 
         bool newAsset = !ReferenceEquals(state.Asset, asset);
@@ -1914,7 +1920,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (!l.PortraitOnly)
         {
             CharacterIk.Solve(scratch, rig, asset.Shape, asset, in l.World, l.Scale, l.Lowering, asset.Height, l.Pixels, l.Ik, bones, snap,
-                _motionSeconds, _ikGround, state.Ik);
+                _motionSeconds, _ikGround, state.Ik, l.InCutRoom);
         }
         scratch.WriteSkin(state.Bones);
         foreach (var part in asset.Parts)
