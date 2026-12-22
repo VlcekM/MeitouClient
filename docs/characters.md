@@ -473,7 +473,8 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   delta x sens x dt x -0.1); the wheel zooms (zoom -= wheel x sens x dt x 0.6, clamped). **Observed**: FACE and HAIR give head mode, BODY body.
   Meitou (`EditorOrbit`, `CharacterRenderer.Editor`, `WorldObjectRenderer.Stage`, `PlayerInterface.EditorBackdrop`): while the editor is open the
   world is not drawn (objects keep streaming); the edited character and the platform (a loose instance, its stage frame the character's turned
-  half round) are drawn into a UNORM stage texture with that lighting (`AtmosphereShaders.stageLight`, fog distance -2), which the interface puts
+  half round; the character upright on it, without the lean of a bed it lies in or of its carrier) are drawn into a UNORM stage texture with that
+  lighting (`AtmosphereShaders.stageLight`, fog distance -2), which the interface puts
   over `SandyGround.dds`, centred between the panels by a projection shift instead of the -3 offset. Orbit starts, limits and zooms are the
   exe's; drag and wheel speeds are engine choices. Its looks are close-ups: meshes without generated LOD levels, which were 99 % of a mesh's
   preparation (a hair 1-2 s; measured 2026-10-21), and the looks the next click can give (next RANDOMISE ALL roll, other gender, neighbouring

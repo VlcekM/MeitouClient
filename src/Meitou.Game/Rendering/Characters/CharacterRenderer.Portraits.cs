@@ -367,7 +367,7 @@ internal sealed unsafe partial class CharacterRenderer
         foreach (var (request, index) in _portraitsNow)
         {
             bool studio = StudioOn && StudioMapsReady();
-            var pose = BeginPortraitPose(request, index, studio);
+            var pose = BeginPortraitPose(request, index);
             try
             {
                 DrawPortraitHdr(index, in pose, studio);
@@ -442,7 +442,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     void DrawPortraitCell(IGpuCommandList cmd, PortraitRequest request, int index, PixelViewport viewport, PixelRect rect)
     {
-        var pose = BeginPortraitPose(request, index, studio: false);
+        var pose = BeginPortraitPose(request, index);
         try
         {
             DrawPortraitView(cmd, index, viewport, rect, pose.KeyLight, pose.Eye);
@@ -456,7 +456,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// The still pose and camera of a portrait being drawn, and what <see cref="EndPortraitPose"/> puts back.
     /// </summary>
-    readonly record struct PortraitPose(Vector3 Eye, Matrix4x4 View, Matrix4x4 Projection, Matrix4x4 World,
+    readonly record struct PortraitPose(Vector3 Eye, Matrix4x4 View, Matrix4x4 Projection, Matrix4x4 World, Vector3 Centre,
         Transient Bones, Transient PreviousBones, int BoneBase, int AttachBase, bool Weapon, bool Ranged)
     {
         /// <summary>
@@ -473,9 +473,10 @@ internal sealed unsafe partial class CharacterRenderer
 
     /// <summary>
     /// Poses <paramref name="index"/>'s character still for <paramref name="request"/>'s portrait (this view's own bone memory and attachments past
-    /// the frame's, weapon sheathed) and places its camera; <see cref="EndPortraitPose"/> restores the live pose.
+    /// the frame's, weapon sheathed), alone at the origin of its scene and unrotated, and places its camera; <see cref="EndPortraitPose"/> restores
+    /// the live pose.
     /// </summary>
-    PortraitPose BeginPortraitPose(PortraitRequest request, int index, bool studio)
+    PortraitPose BeginPortraitPose(PortraitRequest request, int index)
     {
         ref var l = ref _live[index];
         var head = PosePortrait(in l);
@@ -483,15 +484,18 @@ internal sealed unsafe partial class CharacterRenderer
             l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
         _cellPictures[request.Cell] = request.Key;
 
-        // Kenshi draws the character unrotated at the origin. Its key and environment maps stay fixed as the portrait camera turns.
-        var portraitWorld = studio ? l.World : Matrix4x4.CreateScale(l.World.ScaleLength());
+        // Kenshi draws the character unrotated at the origin, however it lies or hangs in the world (a bed's lean, a carrier's shoulder). Its key and
+        // environment maps stay fixed as the portrait camera turns.
+        float scale = l.World.ScaleLength();
+        var portraitWorld = Matrix4x4.CreateScale(scale);
         float distScale = request.Cell < LivePortraitCells - 2 ? _squadPortraitDistanceScale : 1f;
         var (eye, target) = PortraitCamera(in l, portraitWorld, head, request.Serial, distScale, request.VerticalOffset);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(PortraitFieldOfView, 1, 0.5f, 400);
 
         // The still pose's palette in place of the live one, the live one kept in the pose for EndPortraitPose.
-        var pose = new PortraitPose(eye, view, projection, l.World, _bones, _previousBones, l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn);
+        var pose = new PortraitPose(eye, view, projection, l.World, l.Centre, _bones, _previousBones, l.BoneBase, l.AttachBase, l.WeaponDrawn,
+            l.RangedDrawn);
         int bonesCount = l.Asset.PaletteCount;
         _bones = _previousBones = AllocateConstants((ulong)Math.Max(bonesCount, 1) * 64, 256);
         _portraitBones.AsSpan(0, bonesCount).CopyTo(new Span<Matrix4x4>(_bones.Pointer, bonesCount));
@@ -499,8 +503,10 @@ internal sealed unsafe partial class CharacterRenderer
             Array.Resize(ref _attach, _attachCount + l.Asset.AttachCount);
         _portraitAttach.AsSpan(0, l.Asset.AttachCount).CopyTo(_attach.AsSpan(_attachCount));
 
-        // The portrait's world in place of the live one; stowed: the parts ShowsInPortrait names, whose records the update kept.
+        // The portrait's world and the body's sphere in it (the studio's maps are placed round it) in place of the live ones; stowed: the parts
+        // ShowsInPortrait names, whose records the update kept.
         l.World = portraitWorld;
+        l.Centre = new Vector3(0, l.Asset.Height * 0.5f * scale, 0);
         (l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn) = (0, _attachCount, false, false);
 
         return pose;
@@ -513,7 +519,7 @@ internal sealed unsafe partial class CharacterRenderer
     {
         ref var l = ref _live[index];
         (_bones, _previousBones) = (pose.Bones, pose.PreviousBones);
-        l.World = pose.World;
+        (l.World, l.Centre) = (pose.World, pose.Centre);
         (l.BoneBase, l.AttachBase, l.WeaponDrawn, l.RangedDrawn) = (pose.BoneBase, pose.AttachBase, pose.Weapon, pose.Ranged);
     }
 
