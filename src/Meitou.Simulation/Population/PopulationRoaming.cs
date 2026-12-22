@@ -6,6 +6,7 @@ using Meitou.Data.World;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Population;
@@ -1249,6 +1250,22 @@ public sealed partial class PopulationSystem
         legacy || (home.Length == 0 || home == own ? replacement is null : home == replacement);
 
     /// <summary>
+    /// Where a travelling stand-in comes back. Inside a cliff the short rings can miss every surface (#3064). Try the same wider start search
+    /// its stranded walkers would use before they have to walk out through the rock. Keep raised floors and wall tops out of that fallback.
+    /// </summary>
+    static Vector2 ActivationSpot(IWalkability walk, Vector2 at)
+    {
+        if (WalkableSpots.Nearest(walk, at, out var spot)) return spot;
+        if (walk is not NavmeshWalkability nav) return at;
+
+        var from = new Vector3(at.X, walk.TerrainHeight(at.X, at.Y), at.Y);
+        if (!nav.World.TryFindPolygon(from, NavQuery.StrandedStartReach, out _, out var point)) return at;
+
+        var ground = new Vector2(point.X, point.Z);
+        return WalkableSpots.GroundLevel(walk, ground) is null ? at : ground;
+    }
+
+    /// <summary>
     /// Starts bringing a platoon's characters into the world: a stand-in that travelled comes back on walkable ground, and its characters are built
     /// (on the build thread when there is one). A wiped shop squad kept for its new vendor stays out until its shop's day is up
     /// (<see cref="ShopVendorRespawn.Holds"/>).
@@ -1262,7 +1279,8 @@ public sealed partial class PopulationSystem
         // keeps its characters' places.
         var anchor = p.Stored?.Anchor ?? p.Saved?.Anchor;
         bool travelled = anchor is not { } a || Vector2.DistanceSquared(a, p.Position) > 1;
-        if (travelled && !TownBound(world, p) && !p.Wild && WalkableSpots.Nearest(world.Walkability, p.Position, out var spot)) p.Position = spot;
+        if (travelled && !TownBound(world, p) && !p.Wild) p.Position = ActivationSpot(world.Walkability, p.Position);
+
         ulong seed = world.Seed;
         var position = p.Position;
         int id = p.Id;
