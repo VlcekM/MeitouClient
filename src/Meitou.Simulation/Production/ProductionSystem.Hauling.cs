@@ -9,8 +9,9 @@ namespace Meitou.Simulation.Production;
 /// <summary>
 /// Hauling (docs/simulation.md "Production"; the original's Task_EmptyMachine / Task_FillMachine in docs/game/buildings-production.md "Hauling"):
 /// with Settings.AutoHaul an operator at its machine fills empty inputs with what it carries, takes a full output, carries the output to the nearest
-/// storage or machine that takes it (StorageFor) and fetches an empty input's item from the nearest storage or producer output holding it (NearestSource). The trip is
-/// CharacterCold.HaulSite / HaulFetch; Schedule walks there, and the operator walks back to its machine once the items have moved.
+/// storage or machine that takes it (StorageFor) and fetches an empty input's item from the nearest storage or producer output holding it
+/// (NearestSource); a "Hauling to" job's hauler also tops up an input with room. The trip is CharacterCold.HaulSite / HaulFetch; Schedule walks
+/// there, and the operator walks back to its machine once the items have moved.
 /// </summary>
 public sealed partial class ProductionSystem
 {
@@ -105,16 +106,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The fill finder's walk with an empty input (Machine.FillOrder): the empty inputs in list order, the first with a source decides. Without
-    /// room for a unit of it, carried output goes to a storage first (unless <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the
-    /// fetch picks something up instead of looping empty-handed. True when the operator set off.
+    /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
+    /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
+    /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless
+    /// <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the fetch picks something up instead of looping empty-handed. True when
+    /// the character set off.
     /// </summary>
     bool FetchInput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool unloaded,
         Player.HaulReach? reach = null)
     {
+        bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
-            if (input.Rate <= 0 || input.Count > 0 || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
+            if (!Refills(input, unstocked) || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
             if (CanFit(inv, input.Item)) return Go(cold, from, input.Item);
             if (unloaded) continue;
 
@@ -124,6 +128,13 @@ public sealed partial class ProductionSystem
 
         return false;
     }
+
+    /// <summary>
+    /// Whether a fetch for <paramref name="input"/> is one of the fill finder's (<see cref="Machine.InFillOrder"/>) that the fill then puts in
+    /// (<see cref="PutCarried"/>): an input that draws its item and, when not <paramref name="unstocked"/>, has room beside its leftovers.
+    /// </summary>
+    static bool Refills(InputSlot input, bool unstocked) =>
+        input.Rate > 0 && Machine.InFillOrder(input, unstocked) && (unstocked || input.FillRoom > 0);
 
     /// <summary>
     /// Whether one unit of <paramref name="record"/> fits in <paramref name="inv"/> (main grid or worn backpack, state 82).
@@ -210,15 +221,15 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// At the storage, where the character stands at <paramref name="at"/>: puts the carried output in (a machine target: into its inputs,
-    /// <see cref="PutCarried"/>), or fetches (an automatic machine's hauler as an NPC worker's fetch does, <see cref="FetchTownWants"/>; an operator
-    /// what it went for, <see cref="FetchAt"/>); then the trip ends.
+    /// <see cref="PutCarried"/>), or fetches (a "Hauling to" hauler, <see cref="HaulsTo"/>, and any at an automatic machine as an NPC worker's fetch
+    /// does, <see cref="FetchTownWants"/>; an operator what it went for, <see cref="FetchAt"/>); then the trip ends.
     /// </summary>
     void HaulAt(World world, CharacterCold cold, Vector3 at, Machine machine, Machine store)
     {
         var inv = cold.Inventory;
         if (inv is not null && cold.HaulFetch is { } want)
         {
-            if (machine.Data.IsAutomatic) FetchTownWants(world, cold, at, store, want, inv);
+            if (machine.Data.IsAutomatic || HaulsTo(cold)) FetchTownWants(world, cold, at, machine, store, want, inv);
             else FetchAt(world, machine, store, want, inv);
         }
         else if (inv is not null && store.Storage is null) PutCarried(inv, store, machine);
@@ -268,16 +279,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An automatic machine's hauler's fetch (the 152 job, which the original plans through <c>Task_EmptyMachine</c> with flag 0,
-    /// <see cref="FillDemand"/>): out of a producer's output (a well) what the town wants of it (<see cref="FillDemand.Count"/>), out of a bench
-    /// its list's take (<see cref="TakeWanted"/>), else the storage's first record the town wants, up to that count; not bounded by the machine's
-    /// room.
+    /// A "Hauling to" (124) hauler's fetch for any machine it fills, an automatic one or one worked by hand (row 92 before 94,
+    /// <c>Task_EmptyMachine</c> with flag 0, which does not ask the machine the fetch is for, <see cref="FillDemand"/>, <b>Verified</b>): out of a
+    /// producer's output (a well) what the town wants of it (<see cref="FillDemand.Count"/>), out of a bench its list's take
+    /// (<see cref="TakeWanted"/>), else the storage's first record the town wants, up to that count; not bounded by the machine's room, so what is
+    /// left over fills the hauler's next machines. Engine choice: for a <paramref name="machine"/> worked by hand a storage gives the record
+    /// the trip is for, where the original's can hand over another one, trip after trip, until the pack has no room for the right one (#1230).
     /// </summary>
-    void FetchTownWants(World world, CharacterCold cold, Vector3 at, Machine store, string want, Inventory inv)
+    void FetchTownWants(World world, CharacterCold cold, Vector3 at, Machine machine, Machine store, string want, Inventory inv)
     {
         if (store.Data.IsStorage)
         {
-            if (store.Storage is { } storage) FillDemand.TakeStored(world, _towns, cold, at, storage, store.Site, store.Data.Id, inv);
+            string? only = machine.Data.IsAutomatic ? null : want;
+            if (store.Storage is { } storage) FillDemand.TakeStored(world, _towns, cold, at, storage, store.Site, store.Data.Id, inv, only);
             return;
         }
 

@@ -1934,7 +1934,12 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// (<see cref="FilledByHauler"/>): it holds no tool, puts in and fetches the inputs (<see cref="StartHaul"/>, taking none of the output: row
     /// 124 plans no 92) and is no operator of it (<see cref="OperatesAt"/>).
     /// </summary>
-    static bool FillsInputs(CharacterCold cold, Machine m) => cold.Running is { Row: TaskType.OperateStorage } && FilledByHauler(m);
+    static bool FillsInputs(CharacterCold cold, Machine m) => HaulsTo(cold) && FilledByHauler(m);
+
+    /// <summary>
+    /// Whether the character runs a "Hauling to" (124) job or order.
+    /// </summary>
+    static bool HaulsTo(CharacterCold cold) => cold.Running is { Row: TaskType.OperateStorage };
 
     /// <summary>
     /// A "Hauling to" hauler at a machine it fills (<see cref="FillsInputs"/>), between trips.

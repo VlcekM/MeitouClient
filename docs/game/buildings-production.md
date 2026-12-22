@@ -1663,7 +1663,8 @@ not the source and not of its record, each that the StorageBuilding cast (vfunc 
 once (the inventory-room test `FUN_14074afa0` on the entry before). One more when the item is food (`item function` 3) and the character carries
 none (slot `0x2f0`, `FUN_1405972d0`: functions 3 and 15). A crafting bench source (class 6) with nothing wanted gives 1 of the last record the
 character has room for (no Meitou finder yields a bench). Meitou `FillDemand.Count` (no distance bound; town data absent: every machine) serves
-the NPC fetch at a storage, an automatic machine's hauler's fetch (`ProductionSystem.FetchTownWants`, a storage or a producer's output) and a worker's 92 at a
+the NPC fetch at a storage, a "Hauling to" job's fetch for a machine, automatic or worked by hand (`ProductionSystem.FetchTownWants`, a storage or
+a producer's output; engine choice: for one worked by hand a storage gives only the record the trip is for, #1230), and a worker's 92 at a
 producer (its own or a fetch source: `TakeOutput`, once per task, `AiSystem.CollectDone`) alike, so an NPC mine's worker takes 5 of a full output
 when a storage of the town takes ore, and none when nothing in the town wants it (the output stays full). Meitou's player 92
 (an operator's take of its machine's output or a full bench's first finished item, `StartHaul`; a "Hauling to" job's take at its source,
@@ -1673,8 +1674,8 @@ farmer 5 crops (#2085; each pass moves one unit, `FUN_14074ab30` splitting it of
 carry full loads" (Advanced settings, `World.FullHaulLoads`, on; Faithful off) takes as many as the storage has room for instead, at least 5
 (`ProductionSystem.StorageLoad`, #2099). A
 fetch that takes nothing asks a
-replan (the failed flag `+0x26d`, handler `FUN_14050d080`); a walk that ended short also ignores the source for 20 s. The player's hauling fetch (`NearestSource`) walks the empty
-inputs in list order as the finder does, takes storages before producers and skips the machine's own record; a producer counts with any of the item in its output, the one the fetcher operates too. Power share: a town machine that draws power works at a share of 1 (its draw is the frame's pseudo consumer, `NpcDraws`); only a layout's battery bank is a member of the frame. A resident staying home at a workstation of its house (221) operates that layout object's machine as a worker of 190 does (`HomePretenders`, [town goals](ai-tasks.md#town-goals)).
+replan (the failed flag `+0x26d`, handler `FUN_14050d080`); a walk that ended short also ignores the source for 20 s. The player's hauling fetch (`NearestSource`) walks the
+finder's inputs in list order for a "Hauling to" job (an operator's only the empty ones), takes storages before producers and skips the machine's own record; a producer counts with any of the item in its output, the one the fetcher operates too. Power share: a town machine that draws power works at a share of 1 (its draw is the frame's pseudo consumer, `NpcDraws`); only a layout's battery bank is a member of the frame. A resident staying home at a workstation of its house (221) operates that layout object's machine as a worker of 190 does (`HomePretenders`, [town goals](ai-tasks.md#town-goals)).
   A town machine is no player machine for the hauling jobs (`ProductionSystem.Takes`).
   Town farms (#625) and unattended producers (#763: `Well II` / `Well III`, raw `max operators` 0, which `UnattendedStep` runs with no operator) start as a farm with no saved keys
   does ([farming](#farming)), so they grow and work whether a worker came; a worker of 87 at a farm harvests and clears it as a player's operator does (`HarvestStep`), its crop goes to the output, which row 92
@@ -1751,6 +1752,15 @@ inputs in list order as the finder does, takes storages before producers and ski
   gear (ARMOUR, WEAPON or CROSSBOW `itemtype limit`, no list: Armour Storage, weapon racks) takes the nearest loose item of its type, whatever section the loose item keeps (a spawned one has none, **Observed**), and carried
   ones (`MachineData.HaulsAnyOfType`, engine choice); never an item another faction owns (engine choice); then the player machines' outputs ([job lists](../simulation.md#job-lists)). The item taken is kept for the trip
   (`CharacterCold.HaulItem`): while it still lies there the job is not blocked, wherever the walk to it leads (`FetchesLoose`, engine choice).
+- **124 at a machine** (**Verified**, decompile and vtables): the job pass `FUN_14050e5b0` keeps a 124 job whatever the machine holds (its
+  desire, AI slot 19 `FUN_140641550`, is always 1; it has no finder of its own and an empty list A), and the plan's 94 asks the machine's
+  slots `0x560` / `0x568`, which the farm, crafting bench, generator and rain collector classes share with `ProductionBuilding`: the inputs
+  that rate and hold none of their item or, with none such, every input below its capacity. So the hauler tops an input up as soon as one unit
+  is used, and an empty input with no source keeps him from topping up the others. **Observed** (the original 1.0.68, #3270's save: three Bread
+  Ovens, one hauler with a 124 job on each): an oven at Strawflour 4 of 5 with none of its inputs empty was filled back to 5, and he stood
+  Aimless only while every input held its 5. Meitou: `Machine.FillOrder`'s rule (`ProductionSystem.AutoWork`, `FetchInput`). The 92 before it takes
+  what the town wants, not the machine's room ([take](#npc-town-machines), `ProductionSystem.FetchTownWants`), so a trip to a well for a farm one
+  unit short takes up to what all the town's farms lack (5 when a storage takes water), and the hauler's other 124 jobs put in what is left over.
 - **Builder above or below a haul**: row 124 has no done states (list A empty) and needs `2 67 1` (**Verified**, the transcribed TaskData rows),
   so a 124 job higher in the list than a builder job can run once the builder carries a material its storage takes, and it puts the material
   back. **Observed** (Meitou, a player outpost, headless replay with the player's code mods): a builder with nine 124 jobs above its 125 fetched

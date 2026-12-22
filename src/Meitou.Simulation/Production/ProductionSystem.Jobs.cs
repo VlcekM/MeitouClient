@@ -1290,8 +1290,10 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Hauling to (124) at an automatic machine: the character is on a trip for it, carries an item an input has room for, or an empty input can be
-    /// fetched (<see cref="CanFetch"/>, the trip <see cref="StartHaul"/> makes).
+    /// Hauling to (124) at a machine its hauler fills: the character is on a trip for it, carries an item an input has room for, or can fetch one
+    /// (<see cref="CanFetch"/>) for an input the fill finder walks: an empty one or, with none empty, one with room (<see cref="Refills"/>, the trip
+    /// <see cref="StartHaul"/> makes). Row 124's desire is always 1 (slot 19) and its list B needs 67, which row 94 gives through that finder
+    /// (<b>Verified</b>), so the hauler tops a machine up as soon as it has used a unit.
     /// </summary>
     bool AutoWork(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
@@ -1300,11 +1302,12 @@ public sealed partial class ProductionSystem
         if (FilledByHauler(m) && m.Craft is { Queue.Count: 0 }) return false;
 
         // The carried test is the fill's own (PutCarried: room after leftovers, loose stacks), so a job never runs on what it cannot put in.
+        bool unstocked = m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0) continue;
             if (input.FillRoom > 0 && CarriesLoose(inv, input.Item)) return true;
-            if (input.Count == 0 && CanFetch(world, site, m, cold, input.Item, reach)) return true;
+            if (Refills(input, unstocked) && CanFetch(world, site, m, cold, input.Item, reach)) return true;
         }
 
         return false;

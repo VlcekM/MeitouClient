@@ -387,10 +387,29 @@ public sealed class Machine : IPowerDraw
     {
         get
         {
-            var empty = Inputs.Where(i => !i.Idle && i.Rate > 0 && i.Count == 0).ToList();
-            return empty.Count > 0 ? empty : Inputs.Where(i => !i.Idle && i.Count < i.Recipe.Capacity);
+            bool unstocked = HasUnstockedInput;
+            return Inputs.Where(i => InFillOrder(i, unstocked));
         }
     }
+
+    /// <summary>
+    /// Whether some input rates and holds none of its item (slot <c>0x560</c> lists one): <see cref="FillOrder"/> then holds only such inputs.
+    /// </summary>
+    public bool HasUnstockedInput
+    {
+        get
+        {
+            foreach (var input in Inputs)
+                if (InFillOrder(input, unstocked: true)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="input"/> is one of <see cref="FillOrder"/>'s, given <see cref="HasUnstockedInput"/> as <paramref name="unstocked"/>.
+    /// </summary>
+    public static bool InFillOrder(InputSlot input, bool unstocked) =>
+        !input.Idle && (unstocked ? input.Rate > 0 && input.Count == 0 : input.Count < input.Recipe.Capacity);
 
     /// <summary>
     /// <c>machineHasEmptyInputs</c> (slot 149 <c>FUN_140298b70</c>, <b>Verified</b>): some rated input holds no item and its level is spent (0.001
