@@ -527,7 +527,7 @@ function renderWarnings() {
 
 function banRow(ban) {
     const until = ban.until ? new Date(ban.until).toLocaleString() : "Permanent";
-    const article = row(ban, [until, ban.reason].filter(Boolean).join(" · "));
+    const article = row(ban, [until, ban.ip, ban.reason].filter(Boolean).join(" · "));
     article.append(action("Unban", () => run("unban " + ban.identity)));
     return article;
 }

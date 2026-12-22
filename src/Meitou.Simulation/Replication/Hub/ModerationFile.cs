@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Meitou.Simulation.Replication.Hub;
 
@@ -12,7 +13,9 @@ namespace Meitou.Simulation.Replication.Hub;
 /// <param name="ByName">The name of who banned them.</param>
 /// <param name="At">When (UTC).</param>
 /// <param name="Until">When it ends (UTC); null for a ban for good.</param>
-sealed record BanRecord(string PlayerId, string Name, string Reason, string By, string ByName, DateTime At, DateTime? Until)
+/// <param name="Ip">The banned IP address, or null for an identity-only ban.</param>
+sealed record BanRecord(string PlayerId, string Name, string Reason, string By, string ByName, DateTime At, DateTime? Until,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ip = null)
 {
     /// <summary>
     /// Whether the ban is in force at <paramref name="now"/>.
@@ -112,10 +115,19 @@ sealed class ModerationFile(string? path)
     /// <summary>
     /// The ban of <paramref name="playerId"/> in force at <paramref name="now"/>; null when there is none (as last read: check <see cref="Readable"/>).
     /// </summary>
-    public BanRecord? BanOf(string playerId, DateTime now)
+    public BanRecord? BanOf(string playerId, DateTime now) => BanOf(playerId, null, now);
+
+    /// <summary>
+    /// The ban of <paramref name="playerId"/> or <paramref name="ip"/> in force at <paramref name="now"/>; null when there is none (as last read:
+    /// check <see cref="Readable"/>). An identity match wins over an IP match.
+    /// </summary>
+    public BanRecord? BanOf(string playerId, string? ip, DateTime now)
     {
         Refresh();
-        return _content.Bans.LastOrDefault(b => b.PlayerId == playerId && b.InForce(now));
+        if (_content.Bans.LastOrDefault(b => b.PlayerId == playerId && b.InForce(now)) is { } byId) return byId;
+        if (HubModeration.ParseBanIp(ip) is not { } targetIp) return null;
+
+        return _content.Bans.LastOrDefault(b => b.InForce(now) && HubModeration.ParseBanIp(b.Ip) == targetIp);
     }
 
     /// <summary>

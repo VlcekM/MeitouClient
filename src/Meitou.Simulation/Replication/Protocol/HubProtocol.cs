@@ -180,8 +180,9 @@ public enum HostRequestKind : byte
     GiveFaction = 6,
 
     /// <summary>
-    /// Bans an identity: the text is the identity, a line break, the minutes the ban lasts (0: for good), a line break and the reason. The ban is
-    /// written to the server's moderation file before the player's connections are closed.
+    /// Bans an identity (and by default its IP address): the text is the identity, a line break, the minutes the ban lasts (0: for good), a line break,
+    /// the reason, and an optional line break with <c>noip</c> (identity only) or <c>ip:&lt;address&gt;</c> (explicit IP). The ban is written to the
+    /// server's moderation file before the banned connections are closed.
     /// </summary>
     Ban = 7,
 

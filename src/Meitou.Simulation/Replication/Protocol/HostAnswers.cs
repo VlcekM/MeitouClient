@@ -35,15 +35,20 @@ public sealed record HostPlayer(int Seat, string PlayerId, string Faction, int P
 public sealed record HostBan(string PlayerId, string Name, string Reason, string ByName, long AtUtcTicks, long UntilUtcTicks)
 {
     /// <summary>
-    /// Whether the ban list's search <paramref name="search"/> finds this ban: empty finds every ban, else a part of the name, the identity, the reason
-    /// or who banned, in any case.
+    /// The banned IP address, or null for an identity-only ban (server-side; not sent over the game protocol).
+    /// </summary>
+    public string? Ip { get; init; }
+
+    /// <summary>
+    /// Whether the ban list's search <paramref name="search"/> finds this ban: empty finds every ban, else a part of the name, the identity, the IP,
+    /// the reason or who banned, in any case.
     /// </summary>
     public bool Matches(string search)
     {
         string text = search.Trim();
         if (text.Length == 0) return true;
 
-        return new[] { Name, PlayerId, Reason, ByName }.Any(field => field.Contains(text, StringComparison.OrdinalIgnoreCase));
+        return new[] { Name, PlayerId, Ip ?? "", Reason, ByName }.Any(field => field.Contains(text, StringComparison.OrdinalIgnoreCase));
     }
 }
 

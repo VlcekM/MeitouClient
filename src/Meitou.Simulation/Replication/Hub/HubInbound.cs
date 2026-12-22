@@ -329,6 +329,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         else if (!client.IsHost && !allowlist.Admits(identity)) replies.Reject(client, AllowlistRefusal(identity));
         else
         {
+            moderation.NoteConnection(client, identity);
             client.PlayerId = identity;
             client.Phase = ClientPhase.Joining;
         }

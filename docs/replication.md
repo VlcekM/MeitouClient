@@ -1508,9 +1508,14 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   selected. Kick, Warn, Ban, Unban, Allow and Give ask first.
 - **Kick**: every connection of the identity is closed with "kicked by <name> for 10 minutes", and its joins are refused for 10 minutes ("kicked: you can rejoin in
   <n> minutes"); kicks are kept in memory only.
-- **Ban** (text: identity, minutes with 0 for good, reason; a line break between): written to the moderation file first (a write that fails is `NoModerationFile` and
-  closes nothing), then every connection of the identity is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC: <reason>"
-  ("for good" in place of the date, "no reason given" for none). A ban of an identity replaces its earlier one; one that ended is dropped at the next write.
+- **Ban** (text: identity, minutes with 0 for good, reason, and an optional 4th line `noip` or `ip:<address>`; line breaks between): bans by identity and
+  routable IP by default (using the player's connected or last-seen IP this run, normalized with IPv4-mapped IPv6 mapped to IPv4; loopback, non-IP remotes such as
+  Steam peers, and IPs shared with the host or banning actor are skipped unless an explicit `ip:<address>` is given, where an invalid/loopback IP is `BadText` and
+  a host/actor IP is `Protected`). Written to the moderation file first (a write that fails is `NoModerationFile` and closes nothing), then every connection of the
+  identity and every non-protected connection from the banned IP is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC:
+  <reason>" ("for good" in place of the date, "no reason given" for none). Joins matching either the banned identity or the banned IP are refused (the host is never
+  refused). A ban of an identity replaces its earlier one; lifting it (`Unban`) removes both the identity and IP ban; one that ended is dropped at the next write.
+  `HostBan.Ip` is populated server-side (for RCON and the web dashboard) and not sent over the game protocol.
 - **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
   refused ([Chat](#chat)).
 - **Warn** (text: identity, reason; a line break between; an empty reason is `BadText`): written to the moderation file under the next number (one more than the
@@ -1523,8 +1528,8 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   warning left unconfirmed (the player left or the window was closed by leaving) is shown again on the next join. Warnings are never dropped.
 - **Moderation file** (`ModerationFile`, `HubSettings.ModerationFile`): `<data folder>/multiplayer/moderation.json` of the server's game, apart from the saves, so
   a rename, a reconnect, a restart and a load keep it. JSON: `bans[]` (`playerId`, `name`, `reason`, `by` (the actor's identity, `server` for the operator),
-  `byName`, `at`, `until`, UTC, null for good), `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`) and `warnings[]` (`id`, `playerId`, `name`, `reason`, `by`,
-  `byName`, `at`, `seenAt`, null until confirmed). Written through a new file moved over it; read again when it
+  `byName`, `at`, `until`, UTC, null for good, and optional `ip`), `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`) and `warnings[]` (`id`, `playerId`, `name`,
+  `reason`, `by`, `byName`, `at`, `seenAt`, null until confirmed). Written through a new file moved over it; read again when it
   changed, so the operator can edit it while the server runs. A file that cannot be read is never written over: every change is refused and joins other than the
   host's are refused ("the server's moderation file cannot be read: ask its host") until it can be read.
 - **Operator**. Dedicated servers use [web administration](dedicated-server.md#web-administration) or [RCON](dedicated-server.md#rcon).

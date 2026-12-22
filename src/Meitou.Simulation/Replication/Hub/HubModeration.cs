@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -52,8 +53,13 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     readonly HashSet<string> _hosts = [];
 
     /// <summary>
-    /// Why <paramref name="client"/>, proven as <paramref name="identity"/>, may not join: kicked, banned, or the moderation file cannot be read; null
-    /// when it may. The host's connection is never refused (its identity is kept, so it is never a target).
+    /// The last-seen routable IP address of each identity that proved itself this run, so banning a disconnected player still records their IP.
+    /// </summary>
+    readonly Dictionary<string, string> _lastIp = [];
+
+    /// <summary>
+    /// Why <paramref name="client"/>, proven as <paramref name="identity"/>, may not join: kicked, banned (by identity or IP), or the moderation file
+    /// cannot be read; null when it may. The host's connection is never refused (its identity is kept, so it is never a target).
     /// </summary>
     public string? Refusal(HubClient client, string identity)
     {
@@ -67,7 +73,34 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
         if (KickedFor(identity, now) is { } left) return string.Create(CultureInfo.InvariantCulture, $"kicked: you can rejoin in {Minutes(left)} minutes");
         if (!_file.Readable) return "the server's moderation file cannot be read: ask its host";
 
-        return _file.BanOf(identity, now) is { } ban ? BanRefusal(ban) : null;
+        return _file.BanOf(identity, IpOf(client.Connection.Remote), now) is { } ban ? BanRefusal(ban) : null;
+    }
+
+    /// <summary>
+    /// Records the last-seen routable IP address of <paramref name="identity"/> from <paramref name="client"/>.
+    /// </summary>
+    public void NoteConnection(HubClient client, string identity)
+    {
+        if (IpOf(client.Connection.Remote) is { } ip) _lastIp[identity] = ip;
+    }
+
+    /// <summary>
+    /// The normalized non-loopback IP address of <paramref name="remote"/> (IPv4-mapped IPv6 mapped to IPv4), or null when <paramref name="remote"/>
+    /// is not a routable IP endpoint (a Steam peer, loopback, or in-memory link).
+    /// </summary>
+    internal static string? IpOf(string remote) => ParseBanIp(HubAdmins.AddressOf(remote));
+
+    /// <summary>
+    /// Parses <paramref name="address"/> as a normalized non-loopback IP string, or null when it is not a valid non-loopback IP address.
+    /// </summary>
+    internal static string? ParseBanIp(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;
+        if (!IPAddress.TryParse(address.Trim(), out var parsed)) return null;
+        if (parsed.IsIPv4MappedToIPv6) parsed = parsed.MapToIPv4();
+        if (IPAddress.IsLoopback(parsed) || parsed.Equals(IPAddress.Any) || parsed.Equals(IPAddress.IPv6Any)) return null;
+
+        return parsed.ToString();
     }
 
     /// <summary>
@@ -148,25 +181,111 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Bans the identity <paramref name="text"/> names (identity, minutes with 0 for good, reason; a line break between): the ban is written first, then
-    /// its connections are closed with the reason and the expiry.
+    /// Bans the identity <paramref name="text"/> names (identity, minutes with 0 for good, reason, and an optional 4th line <c>noip</c> or
+    /// <c>ip:&lt;address&gt;</c>; line breaks between): bans by identity and IP by default, written before the banned connections are closed.
     /// </summary>
     HostResult Ban(World world, IReadOnlyList<HubClient> clients, ModerationActor actor, string text)
     {
-        if (text.Split('\n', 3) is not [var playerId, var minutesText, var reason]) return HostResult.BadText;
-        if (!int.TryParse(minutesText, NumberStyles.None, CultureInfo.InvariantCulture, out int minutes)) return HostResult.BadText;
+        if (!TryParseBan(text, out string playerId, out int minutes, out string reason, out bool byIp, out string? explicitIp))
+            return HostResult.BadText;
         if (Protects(clients, actor, playerId) is { } refused) return refused;
+
+        string? ip = ResolveBanIp(clients, actor, playerId, explicitIp, byIp, out var ipError);
+        if (ipError is { } failed) return failed;
 
         var now = DateTime.UtcNow;
         DateTime? until = minutes > 0 ? now.AddMinutes(minutes) : null;
-        var ban = new BanRecord(playerId, NameOf(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until);
+        var ban = new BanRecord(playerId, NameOf(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until, ip);
         if (!_file.Ban(ban)) return HostResult.NoModerationFile;
 
-        Disconnect(clients, playerId, BanRefusal(ban));
+        DisconnectBan(clients, actor, playerId, ip, BanRefusal(ban));
         string length = until is null ? "for good" : string.Create(CultureInfo.InvariantCulture, $"for {minutes} minutes");
-        Console.WriteLine($"hub       {actor.Name} banned {ban.Name} ({JoinProof.Short(playerId)}) {length}: {ban.Reason}");
+        string who = ip is not null ? $"{JoinProof.Short(playerId)}, ip {ip}" : JoinProof.Short(playerId);
+        Console.WriteLine($"hub       {actor.Name} banned {ban.Name} ({who}) {length}: {ban.Reason}");
         return HostResult.Ok;
     }
+
+    /// <summary>
+    /// Parses a <see cref="HostRequestKind.Ban"/> payload (<c>identity\nminutes\nreason[\nnoip|\nip:&lt;address&gt;]</c>).
+    /// </summary>
+    static bool TryParseBan(string text, out string playerId, out int minutes, out string reason, out bool byIp, out string? explicitIp)
+    {
+        (playerId, minutes, reason, byIp, explicitIp) = ("", 0, "", true, null);
+        string[] parts = text.Split('\n', 4);
+        if (parts.Length < 3) return false;
+        if (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out minutes)) return false;
+
+        (playerId, reason) = (parts[0], parts[2]);
+        if (parts.Length < 4) return true;
+
+        string option = parts[3].Trim();
+        if (option.Length == 0) return true;
+        if (option == "noip")
+        {
+            byIp = false;
+            return true;
+        }
+
+        if (option.StartsWith("ip:", StringComparison.Ordinal))
+        {
+            explicitIp = option[3..].Trim();
+            return explicitIp.Length > 0;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves the IP address to record with a ban of <paramref name="playerId"/>: null when <paramref name="byIp"/> is false, the validated
+    /// <paramref name="explicitIp"/> when given, or the player's current or last-seen IP (skipped when shared with the host or banning actor).
+    /// </summary>
+    string? ResolveBanIp(IReadOnlyList<HubClient> clients, ModerationActor actor, string playerId, string? explicitIp, bool byIp,
+        out HostResult? error)
+    {
+        error = null;
+        if (!byIp) return null;
+
+        if (explicitIp is not null)
+        {
+            string? parsed = ParseBanIp(explicitIp);
+            if (parsed is null)
+            {
+                error = HostResult.BadText;
+                return null;
+            }
+
+            if (IsProtectedIp(clients, actor, parsed))
+            {
+                error = HostResult.Protected;
+                return null;
+            }
+
+            return parsed;
+        }
+
+        string? ip = clients.Where(c => c.PlayerId == playerId).Select(c => IpOf(c.Connection.Remote)).FirstOrDefault(a => a is not null)
+            ?? (_lastIp.TryGetValue(playerId, out string? seen) ? seen : null);
+        if (ip is null || IsProtectedIp(clients, actor, ip)) return null;
+
+        return ip;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="ip"/> belongs to the host or to <paramref name="actor"/>, so it must not be IP-banned.
+    /// </summary>
+    bool IsProtectedIp(IReadOnlyList<HubClient> clients, ModerationActor actor, string ip)
+    {
+        if (clients.Any(c => IpOf(c.Connection.Remote) == ip && IsProtectedClient(c, actor))) return true;
+        if (_lastIp.TryGetValue(actor.Identity, out string? actorIp) && actorIp == ip) return true;
+
+        return _hosts.Any(hostId => _lastIp.TryGetValue(hostId, out string? hostIp) && hostIp == ip);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="client"/> is the host or <paramref name="actor"/>.
+    /// </summary>
+    bool IsProtectedClient(HubClient client, ModerationActor actor) =>
+        client.IsHost || client.PlayerId == actor.Identity || client.PlayerId is not null && _hosts.Contains(client.PlayerId);
 
     /// <summary>
     /// Lifts the ban of the identity <paramref name="playerId"/>.
@@ -246,6 +365,22 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     void Disconnect(IReadOnlyList<HubClient> clients, string playerId, string reason)
     {
         foreach (var client in clients.Where(c => c.PlayerId == playerId && c.Connection.IsOpen)) replies.Reject(client, reason);
+    }
+
+    /// <summary>
+    /// Closes every open connection of <paramref name="playerId"/> and, when <paramref name="ip"/> is banned, every non-protected connection from
+    /// <paramref name="ip"/>.
+    /// </summary>
+    void DisconnectBan(IReadOnlyList<HubClient> clients, ModerationActor actor, string playerId, string? ip, string reason)
+    {
+        foreach (var client in clients)
+        {
+            if (!client.Connection.IsOpen) continue;
+
+            bool byId = client.PlayerId == playerId;
+            bool byIp = ip is not null && !IsProtectedClient(client, actor) && IpOf(client.Connection.Remote) == ip;
+            if (byId || byIp) replies.Reject(client, reason);
+        }
     }
 
     /// <summary>
@@ -336,7 +471,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     public List<HostBan> Bans()
     {
         var bans = _file.Bans(DateTime.UtcNow);
-        return [.. bans.Select(b => new HostBan(b.PlayerId, b.Name, b.Reason, b.ByName, b.At.Ticks, b.Until?.Ticks ?? 0))];
+        return [.. bans.Select(b => new HostBan(b.PlayerId, b.Name, b.Reason, b.ByName, b.At.Ticks, b.Until?.Ticks ?? 0) { Ip = b.Ip })];
     }
 
     /// <summary>

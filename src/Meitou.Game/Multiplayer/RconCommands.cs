@@ -37,8 +37,9 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
         ("warnings", "warnings [player|identity] [--json]", "list every warning, newest first, or one player's"),
         ("say", "say <text...>", "announce text to every player in chat and on screen"),
         ("kick", "kick <player|identity>", "disconnect a player and refuse joins for 10 minutes"),
-        ("ban", "ban <player|identity> <minutes|0> [reason...]", "ban a player for N minutes (0: permanent)"),
-        ("unban", "unban <player|identity>", "lift an active ban"),
+        ("ban", "ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]",
+            "ban a player by identity and IP for N minutes (0: permanent)"),
+        ("unban", "unban <player|identity|ip>", "lift an active ban"),
         ("warn", "warn <player|identity> <reason...>", "warn a player: shown now or at their next join until they type 'I understand'"),
         ("mute", "mute <player|identity>", "mute a player in chat"),
         ("unmute", "unmute <player|identity>", "unmute a player in chat"),
@@ -296,8 +297,9 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             string until = ban.UntilUtcTicks > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"until {new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc):yyyy-MM-dd HH:mm} UTC")
                 : "permanent";
+            string who = ban.Ip is { Length: > 0 } ? $"{ban.PlayerId}, ip {ban.Ip}" : ban.PlayerId;
             string reason = ban.Reason.Length > 0 ? $": {ban.Reason}" : "";
-            sb.AppendLine($"{ban.Name} ({ban.PlayerId}) {until} by {ban.ByName}{reason}");
+            sb.AppendLine($"{ban.Name} ({who}) {until} by {ban.ByName}{reason}");
         }
 
         return sb.ToString().TrimEnd();
@@ -315,6 +317,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
                 w.WriteStartObject();
                 w.WriteString("identity", ban.PlayerId);
                 w.WriteString("name", ban.Name);
+                if (ban.Ip is { Length: > 0 }) w.WriteString("ip", ban.Ip);
                 w.WriteString("reason", ban.Reason);
                 w.WriteString("by", ban.ByName);
                 w.WriteString("at", new DateTime(ban.AtUtcTicks, DateTimeKind.Utc));
@@ -454,18 +457,65 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// The <c>ban</c> command: resolves player name or identity, then bans for the given minutes (0: permanent).
+    /// The <c>ban</c> command: resolves player name or identity, then bans by identity and IP by default for the given minutes (0: permanent).
     /// </summary>
     string Ban(List<string> args)
     {
         if (Hub() is not { } hub) return "error: server hub is not running";
-        if (args.Count < 2) return "usage: ban <player|identity> <minutes|0> [reason...]";
-        if (!ResolvePlayer(hub, args[0], out string identity, out string error)) return $"error: {error}";
+        if (!TryParseBanArgs(args, out string target, out string minutes, out string reason, out string? option, out string parseError))
+            return parseError;
+        if (!ResolvePlayer(hub, target, out string identity, out string error)) return $"error: {error}";
 
-        string payload = identity + "\n" + args[1] + "\n" + string.Join(' ', args.Skip(2));
+        string payload = BanPayload(identity, minutes, reason, option);
         var result = hub.Moderate(HostRequestKind.Ban, payload);
         return result == HostResult.Ok ? $"ban: done ({identity})" : $"error: {result}";
     }
+
+    /// <summary>
+    /// Parses <c>&lt;target&gt; &lt;minutes|0&gt; [reason...] [--no-ip | --ip &lt;address&gt;]</c> for RCON <c>ban</c> and control <c>server-ban</c>.
+    /// </summary>
+    internal static bool TryParseBanArgs(IReadOnlyList<string> args, out string target, out string minutes, out string reason, out string? option,
+        out string error, string usage = "usage: ban <player|identity> <minutes|0> [reason...] [--no-ip | --ip <address>]")
+    {
+        (target, minutes, reason, option, error) = ("", "", "", null, "");
+        bool noIp = false;
+        string? ip = null;
+        var positional = new List<string>(args.Count);
+        for (int i = 0; i < args.Count; i++)
+        {
+            string arg = args[i];
+            if (arg == "--no-ip") noIp = true;
+            else if (arg == "--ip")
+            {
+                if (i + 1 >= args.Count || ip is not null)
+                {
+                    error = usage;
+                    return false;
+                }
+
+                ip = args[++i];
+            }
+            else positional.Add(arg);
+        }
+
+        if (positional.Count < 2 || (noIp && ip is not null))
+        {
+            error = usage;
+            return false;
+        }
+
+        target = positional[0];
+        minutes = positional[1];
+        reason = string.Join(' ', positional.Skip(2));
+        option = noIp ? "noip" : ip is not null ? "ip:" + ip : null;
+        return true;
+    }
+
+    /// <summary>
+    /// Formats a <see cref="HostRequestKind.Ban"/> request payload.
+    /// </summary>
+    internal static string BanPayload(string identity, string minutes, string reason, string? option) =>
+        option is null ? identity + "\n" + minutes + "\n" + reason : identity + "\n" + minutes + "\n" + reason + "\n" + option;
 
     /// <summary>
     /// The <c>warn</c> command: resolves player name or identity, then warns them with the reason (required).
@@ -481,12 +531,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// The <c>unban</c> command: lifts a ban by identity or unambiguous banned player name.
+    /// The <c>unban</c> command: lifts a ban by identity, unambiguous banned player name, or banned IP address.
     /// </summary>
     string Unban(List<string> args)
     {
         if (Hub() is not { } hub) return "error: server hub is not running";
-        if (args.Count != 1) return "usage: unban <player|identity>";
+        if (args.Count != 1) return "usage: unban <player|identity|ip>";
         if (!ResolveBan(hub, args[0], out string identity, out string error)) return $"error: {error}";
 
         var result = hub.Moderate(HostRequestKind.Unban, identity);
@@ -544,7 +594,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
     }
 
     /// <summary>
-    /// Resolves <paramref name="query"/> as an explicit identity or an unambiguous player name in <see cref="ReplicationHub.Bans"/>.
+    /// Resolves <paramref name="query"/> as an explicit identity, an unambiguous player name, or a banned IP address in <see cref="ReplicationHub.Bans"/>.
     /// </summary>
     static bool ResolveBan(ReplicationHub hub, string query, out string identity, out string error)
     {
@@ -554,7 +604,10 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions, ServerCl
             return true;
         }
 
-        HostBan[] matches = [.. hub.Bans.Where(b => string.Equals(b.Name, query, StringComparison.OrdinalIgnoreCase))];
+        string? parsedIp = HubModeration.ParseBanIp(query);
+        HostBan[] matches = [.. hub.Bans.Where(b =>
+            string.Equals(b.Name, query, StringComparison.OrdinalIgnoreCase)
+            || (parsedIp is not null && HubModeration.ParseBanIp(b.Ip) == parsedIp))];
         return PickSingle(query, "ban", [.. matches.Select(m => m.PlayerId)], out identity, out error);
     }
 
