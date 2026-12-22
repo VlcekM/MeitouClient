@@ -365,8 +365,8 @@ msgstr "動物がアイテムを拾う"
 msgid "Animals stay out of talks"
 msgstr "動物を会話に入れない"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "動物、盗賊などの野生の部隊は、周囲のエリアがアンロードされてもキャラクター、傷、位置を保ち、戻ってきたときにまたそこにいます。ゲームでは削除され、新しいものが作られます。"
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "動物、盗賊などの野生の部隊は、周囲のエリアがアンロードされてもキャラクター、傷、位置を保ち、戻ってきたときにまたそこにいます。各エリアが保つ部隊は、そのエリアが自ら作る数までで、残りは削除されます。ゲームではすべて削除され、新しいものが作られます。"
 
 msgid "Anisotropic filtering"
 msgstr "異方性フィルタリング"

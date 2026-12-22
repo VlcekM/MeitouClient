@@ -1415,7 +1415,8 @@ sealed class GamePages(SettingsMenu menu)
                 v => { menu.Config.OffscreenHealing = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
         result.Add(new("Wild squads stay",
             "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, "
-            + "and are there again when you come back. In the game they are removed and new ones are made.",
+            + "and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. "
+            + "In the game all of them are removed and new ones are made.",
             Toggle: new("Wild squads stay", () => menu.Config.KeepWild,
                 v => { menu.Config.KeepWild = v; menu.OffscreenChanged?.Invoke(); }, Remaster: true, OnOff: true)));
         result.Add(new("Knocked out stay",

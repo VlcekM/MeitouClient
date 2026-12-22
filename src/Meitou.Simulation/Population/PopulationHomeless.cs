@@ -227,17 +227,27 @@ public sealed partial class PopulationSystem
         }
 
         SplitLeaving(world, id);
+        KeepOrDrop(world, id, from, to);
+    }
+
+    /// <summary>
+    /// Takes homeless squad <paramref name="id"/>, already off sector <paramref name="from"/>'s list, out of the world with its slaves there: kept
+    /// by the unloaded (or unloading) sector <paramref name="to"/> while that has room (<see cref="SectorKeepsAnother"/>) or its own master remains
+    /// (<see cref="MasterRemains(World, Squad)"/>), else dropped, and with it the slaves it has out of the world (<see cref="DropKeptSlaves"/>).
+    /// </summary>
+    void KeepOrDrop(World world, int id, int from, int to)
+    {
         var one = new SiteState();
         one.Squads.Add(id);
 
-        // Kept only up to the sector's own count, so sectors round where the player goes do not pile them up (engine choice); an occupier always, as
-        // the original's persistent one.
-        bool occupier = world.Squads.Find(id) is { } squad && Occupying(squad);
-        if (!occupier
-            && (!KeepWild || KeptWildOf(to).Count >= HomelessCount(_data.Biomes!.Groups[_wildSites![to].Group], _settings.PopulationMultiplier)))
+        // An occupier always, as the original's persistent one.
+        var squad = world.Squads.Find(id);
+        bool kept = squad is not null && (Occupying(squad) || KeepWild && MasterRemains(world, squad));
+        if (!kept && (!KeepWild || !SectorKeepsAnother(world, to)))
         {
             Drop(world, one);
             RefileSlaves(world, id, from, to, keep: false, loaded: false);
+            if (KeepWild) DropKeptSlaves(world, id);
             return;
         }
 
@@ -252,6 +262,201 @@ public sealed partial class PopulationSystem
     void SplitLeaving(World world, int id)
     {
         if (world.Squads.Find(id) is { Members.Count: >= 2 } squad) SplitCaptives(world, squad, FromOf(world, squad));
+    }
+
+    /// <summary>
+    /// The Meitou <see cref="KeepWild"/> unload of a sector: each homeless squad filed in it is kept or dropped (<see cref="KeepOrDrop"/>), in the
+    /// order the sector got them (its own, then those that walked in), slaves with their master.
+    /// </summary>
+    void KeepSectorSquads(World world, int site, SiteState state)
+    {
+        state.Squads.RemoveAll(id => world.Squads.Find(id) is null);
+        foreach (int id in state.Squads.ToArray())
+        {
+            // A slave squad whose master is filed here goes with him, in his turn.
+            if (world.Squads.Find(id) is not { } squad || SlaveInMasterSector(world, site, squad)) continue;
+
+            state.Squads.Remove(id);
+            KeepOrDrop(world, id, site, site);
+        }
+    }
+
+    /// <summary>
+    /// Whether an unloaded sector keeps one more squad: only up to the number one of its group makes (<see cref="HomelessCount"/>), so sectors round
+    /// where the player goes, and towns that traders stop at, do not pile them up (engine choice: the original keeps none). The one limit of
+    /// <see cref="KeepWild"/>, for the squads a sector keeps (<see cref="KeptWildOf"/>) and a save's homeless platoons in it together. Those kept
+    /// whatever the limit take no place in it: occupiers, persistent platoons, a code mod's spawns, and slaves while their master remains, so a
+    /// master and his slaves are one squad whichever of them left first.
+    /// </summary>
+    bool SectorKeepsAnother(World world, int sector)
+    {
+        int most = HomelessCount(_data.Biomes!.Groups[_wildSites![sector].Group], _settings.PopulationMultiplier);
+        if (most <= 0) return false;
+
+        int kept = 0;
+        foreach (var k in KeptWildOf(sector))
+        {
+            if (AiSystem.Occupies(_data.Ai, k.Stored.Package) || MasterRemains(world, k.Stored)) continue;
+            if (++kept >= most) return false;
+        }
+
+        if (world.Saved is null) return true;
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p is not { State: PlatoonState.Unloaded, Saved: { Wild: WildKind.Sector } sp } || SectorOf(p) != sector) continue;
+            if (p.ModSpawned || OriginalKeeps(p) || HeldMembers(world, p, sp) == 0 || MasterRemains(world, p, sp)) continue;
+            if (++kept >= most) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The sector a save's homeless platoon counts against while out of the world: the one it stands in, else the nearest by zone (-1 in a world
+    /// with none). Some zones with towns that squads stop at have no sector, their biome group making no homeless squads; a squad the population
+    /// made still counts against the sector it came from there, which a save does not tell (engine choice).
+    /// </summary>
+    int SectorOf(Platoon p)
+    {
+        var zone = WorldLayout.ZoneOf(p.Position.X, p.Position.Y);
+        if (SectorAt(zone) is >= 0 and var at) return at;
+
+        // Ring by ring round the zone, until no farther ring can hold a nearer one.
+        int nearest = -1, least = int.MaxValue;
+        for (int ring = 1; ring <= WeatherAreas.Cells && ring * ring < least; ring++)
+        {
+            for (int dy = -ring; dy <= ring; dy++)
+            {
+                int step = Math.Abs(dy) == ring ? 1 : 2 * ring;
+                for (int dx = -ring; dx <= ring; dx += step)
+                {
+                    int distance = dx * dx + dy * dy;
+                    if (distance < least && SectorAt(new ZoneCoordinate(zone.X + dx, zone.Y + dy)) is >= 0 and var found)
+                        (nearest, least) = (found, distance);
+                }
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="p"/>, a save's homeless platoon leaving the world with <paramref name="squad"/>, finds its sector full
+    /// (<see cref="SectorKeepsAnother"/>): one only <see cref="KeepWild"/> would keep, that no code mod holds, and no slaves whose master is in the
+    /// world or kept.
+    /// </summary>
+    bool SectorFull(World world, Platoon p, Squad squad)
+    {
+        if (_wildSites is null || p is not { Saved.Wild: WildKind.Sector, ModSpawned: false } || OriginalKeeps(p)) return false;
+        if (SectorOf(p) is not (>= 0 and var sector) || SectorKeepsAnother(world, sector)) return false;
+
+        return !MasterRemains(world, squad) && !world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned);
+    }
+
+    /// <summary>
+    /// Whether any living slave in <paramref name="squad"/> has a master squad that is in the world or kept out of it. An escaped one counts too: a
+    /// master that leaves the world a little before his slaves makes them escape (<see cref="Kidnap.SlaveEscape"/>), and takes them again when they
+    /// are both back.
+    /// </summary>
+    bool MasterRemains(World world, Squad squad)
+    {
+        foreach (var m in squad.Members)
+            if (Living(world, m) && MasterRemains(world, world.Characters.Cold(m.Slot), squad.Id, squad.PlatoonId)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="MasterRemains(World, Squad)"/> for a squad kept as its characters.
+    /// </summary>
+    bool MasterRemains(World world, StoredSquad stored, int platoon = -1)
+    {
+        foreach (var m in stored.Members)
+            if (MasterRemains(world, m.Cold, stored.SquadId, platoon)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="MasterRemains(World, Squad)"/> for a save's platoon out of the world: its stored squad, else its saved members, one not made
+    /// since the load by the owner its save names (<see cref="Saving.SlaveSave.OwnerPlatoon"/>).
+    /// </summary>
+    bool MasterRemains(World world, Platoon p, Saving.SavedPlatoon sp)
+    {
+        if (p.Stored is { Members.Count: > 0 } stored) return MasterRemains(world, stored, p.Id);
+
+        foreach (var m in sp.Members)
+        {
+            if (m.IsDead || m.Gone) continue;
+
+            bool remains = m.Cold is { } cold
+                ? MasterRemains(world, cold, sp.SquadId, p.Id)
+                : Saving.SlaveSave.OwnerPlatoon(world, m) is { } owner && owner.Id != p.Id;
+            if (remains) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a character is a slave, or an escaped one, of a squad other than its own (<paramref name="squad"/>, of <paramref name="platoon"/>)
+    /// that is in the world or kept. One still waiting for the owner its save names goes by that owner's platoon
+    /// (<see cref="Crime.ArrestSystem.SavedOwnerPlatoon"/>).
+    /// </summary>
+    bool MasterRemains(World world, CharacterCold? slave, int squad, int platoon)
+    {
+        if (slave is not { SlaveState: 1 or 2, SlaveMaster: var master }) return false;
+        if (master < 0) return Crime.ArrestSystem.SavedOwnerPlatoon(world, slave) is { } owner && owner.Id != platoon;
+
+        return master != squad && (world.Squads.Find(master) is not null || KeptAway(world, master));
+    }
+
+    /// <summary>
+    /// Whether the characters of squad <paramref name="squadId"/>, which left the world, are kept: stored, or with a save's platoon.
+    /// </summary>
+    bool KeptAway(World world, int squadId)
+    {
+        foreach (var stored in StoredSquads(world))
+            if (stored.SquadId == squadId && stored.Members.Count > 0) return true;
+
+        foreach (var p in world.Platoons.All)
+            if (p is { State: not PlatoonState.Loaded, Saved: { } sp } && sp.SquadId == squadId) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Drops the slave squads out of the world that only <see cref="KeepWild"/> keeps and whose master is <paramref name="masterId"/>, a homeless
+    /// squad its full sector did not keep (<see cref="SectorKeepsAnother"/>): a wild site's kept ones and platoons, as <see cref="RefileSlaves"/>
+    /// drops those filed with it. Its other slaves in the world stay there, as they may be in view, and count as any squad when they leave.
+    /// </summary>
+    void DropKeptSlaves(World world, int masterId)
+    {
+        bool Obeys(CharacterCold? c) => c is { SlaveState: 1 or 2 } && c.SlaveMaster == masterId;
+        foreach (int site in _keptWild.Keys.ToArray())
+        {
+            var kept = _keptWild[site];
+            for (int i = kept.Count - 1; i >= 0; i--)
+            {
+                var stored = kept[i].Stored;
+                if (AiSystem.Occupies(_data.Ai, stored.Package) || !stored.Members.Any(m => Obeys(m.Cold))) continue;
+
+                ReleaseUniques(world, stored);
+                NoteCarriedGone(world, stored);
+                kept.RemoveAt(i);
+            }
+
+            if (kept.Count == 0) _keptWild.Remove(site);
+        }
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.State != PlatoonState.Unloaded || p.Pinned || p.ModSpawned || !HeldByWildSwitch(p) || OriginalKeeps(p)) continue;
+
+            bool obeys = p.Stored?.Members.Any(m => Obeys(m.Cold)) == true || p.Saved?.Members.Any(m => Obeys(m.Cold)) == true;
+            if (obeys && !world.RemovalVetoes.KeepsPlatoon(world, p.Id, Bodies.RemovalKind.PlatoonDespawned)) Despawn(world, p);
+        }
     }
 
     /// <summary>

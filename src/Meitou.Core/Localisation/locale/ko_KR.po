@@ -365,8 +365,8 @@ msgstr "동물이 아이템을 줍기"
 msgid "Animals stay out of talks"
 msgstr "동물은 대화에서 제외"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "동물, 도적 및 기타 야생 분대는 주변 지역이 언로드되어도 캐릭터, 상처, 위치를 유지하고 돌아오면 다시 그곳에 있습니다. 게임에서는 제거되고 새로 만들어집니다."
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "동물, 도적 및 기타 야생 분대는 주변 지역이 언로드되어도 캐릭터, 상처, 위치를 유지하고 돌아오면 다시 그곳에 있습니다. 각 지역은 스스로 만드는 수만큼의 분대만 유지하고 나머지는 제거됩니다. 게임에서는 모두 제거되고 새로 만들어집니다."
 
 msgid "Anisotropic filtering"
 msgstr "비등방성 필터링"

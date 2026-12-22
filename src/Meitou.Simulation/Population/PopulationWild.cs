@@ -138,10 +138,11 @@ public sealed partial class PopulationSystem
     long _sideTick = -1;
 
     /// <summary>
-    /// A kept wild squad: its characters, what it was made from, the circle it keeps to and its patrol's group (<see cref="Squad.PatrolGroup"/>).
+    /// A kept wild squad: its characters, what it was made from, the circle it keeps to, its patrol's group (<see cref="Squad.PatrolGroup"/>) and
+    /// its stay in a town (<see cref="Ai.TownStay"/>).
     /// </summary>
     internal sealed record KeptWild(StoredSquad Stored, string TemplateId, int Faction, long Money, int SpawnSize, Vector2 Centre, float Radius,
-        bool SlaveCreated = false, int PatrolGroup = -1);
+        bool SlaveCreated = false, int PatrolGroup = -1, Ai.TownStay? Stay = null);
 
     /// <summary>
     /// The squads an unloaded wild site keeps (empty: none, or the site is loaded).
@@ -1040,7 +1041,8 @@ public sealed partial class PopulationSystem
             if (state.UnloadAtTick < 0) state.UnloadAtTick = world.Tick + grace;
             else if (world.Tick >= state.UnloadAtTick)
             {
-                if (KeepWild) KeepWildSquads(world, i, state);
+                if (KeepWild && _wildSites[i].Kind == WildKind.Sector) KeepSectorSquads(world, i, state);
+                else if (KeepWild) KeepWildSquads(world, i, state);
                 else
                 {
                     KeepOccupiers(world, i, state);
@@ -1055,9 +1057,10 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The Meitou <see cref="KeepWild"/> unload: each squad of the site with someone alive keeps its characters (<see cref="StoredSquad"/>), so the
-    /// site makes the same ones, wounds and all, where they stood when it loads again; nothing leaves a nest's pool. Faithful: they are dropped and a
-    /// nest pays for the hurt ones (<c>PayNestDespawn</c>).
+    /// The Meitou <see cref="KeepWild"/> unload: each squad of <paramref name="state"/> with someone alive keeps its characters
+    /// (<see cref="StoredSquad"/>), so the site makes the same ones, wounds and all, where they stood when it loads again; nothing leaves a nest's
+    /// pool, and a sector gives only the squads it has room for (<see cref="KeepSectorSquads"/>). Faithful: they are dropped and a nest pays for
+    /// the hurt ones (<c>PayNestDespawn</c>).
     /// </summary>
     void KeepWildSquads(World world, int site, SiteState state)
     {
@@ -1068,11 +1071,14 @@ public sealed partial class PopulationSystem
             if (squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
             var stored = new StoredSquad { Name = squad.Name, Shop = squad.Shop, HomeFilled = squad.HomeFilled,
                 Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi, Memory = Memory?.Take(squad.Id) };
+
+            // An occupier takes up its town by itself (AiSystem.Attach).
+            var stay = Occupying(squad) ? null : Ai.TownStay.Of(squad);
             Store(world, squad, stored);
             world.Squads.Remove(id);
             if (stored.Members.Count == 0) continue;
             (kept ??= []).Add(new KeptWild(stored, squad.TemplateId, squad.Faction, squad.Money, squad.SpawnSize, squad.HomeCentre,
-                squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup));
+                squad.HomeRadius, squad.SlaveCreated, squad.PatrolGroup, stay));
         }
 
         if (kept is not null) _keptWild[site] = kept;
@@ -1126,6 +1132,7 @@ public sealed partial class PopulationSystem
             squad.Money = k.Money;
             squad.SlaveCreated = k.SlaveCreated;
             squad.PatrolGroup = k.PatrolGroup;
+            if (k.Stay is { } stay) (squad.StayTown, squad.StaySince) = stay;
             state.Squads.Add(squad.Id);
             if (_wildSites![site].Kind == WildKind.Nest) BindNest(squad, _wildSites[site].Nest, site);
             setup.Complete();

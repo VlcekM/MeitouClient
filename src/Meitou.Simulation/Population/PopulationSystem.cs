@@ -2475,19 +2475,24 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void ReleaseUniques(World world, Platoon p, bool killed = false)
     {
         if (world.Squads.Find(p.SquadId) is { } squad) ReleaseUniques(world, squad, killed);
-        else if (p.Stored is { } stored)
-        {
-            foreach (var m in stored.Members)
-            {
-                if (m.Cold.FormerUnique) continue;   // a returned unique's old body is nobody's entry (BossRespawn)
-
-                ReleaseUnique(world, m.Cold.RecordId, CharacterId.None, m.Cold.Medical is { Dead: true } || killed);
-            }
-        }
+        else if (p.Stored is { } stored) ReleaseUniques(world, stored, killed);
         else if (p.Saved is { } saved)
         {
             foreach (var m in saved.Members)
                 if (!m.Gone && !Saving.FormerUniqueSave.Marked(m)) ReleaseUnique(world, m.Source.RecordId, CharacterId.None, m.Dead || killed);
+        }
+    }
+
+    /// <summary>
+    /// The same for the characters of a squad kept out of the world.
+    /// </summary>
+    void ReleaseUniques(World world, StoredSquad stored, bool killed = false)
+    {
+        foreach (var m in stored.Members)
+        {
+            if (m.Cold.FormerUnique) continue;   // a returned unique's old body is nobody's entry (BossRespawn)
+
+            ReleaseUnique(world, m.Cold.RecordId, CharacterId.None, m.Cold.Medical is { Dead: true } || killed);
         }
     }
 

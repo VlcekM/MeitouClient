@@ -219,7 +219,12 @@ public sealed partial class PopulationSystem
     /// (<see cref="Platoon.ModSpawned"/>; engine API).
     /// </summary>
     bool Kept(Platoon p) =>
-        OriginalKeeps(p) || !p.Dead && (p.ModSpawned || !p.ReplacedHome && (p.Wild || p.SlaveCreated && p.Origin < 0 ? KeepWild : KeepRoamers));
+        OriginalKeeps(p) || !p.Dead && (p.ModSpawned || !p.ReplacedHome && (HeldByWildSwitch(p) ? KeepWild : KeepRoamers));
+
+    /// <summary>
+    /// Whether <see cref="KeepWild"/> decides on a platoon rather than <see cref="KeepRoamers"/>: a save's wild one, or slaves made with one.
+    /// </summary>
+    static bool HeldByWildSwitch(Platoon p) => p.Wild || p.SlaveCreated && p.Origin < 0;
 
     /// <summary>
     /// <see cref="Kept(Platoon)"/>, or a code mod's veto keeps the loaded platoon as it leaves the world
@@ -296,11 +301,7 @@ public sealed partial class PopulationSystem
             foreach (var m in squad.Members) Trading.ItemsGone.Note(world, m);
         }
 
-        if (p.Stored is { } stored)
-        {
-            foreach (var m in stored.Members) Trading.ItemsGone.Note(world, m.Cold.Inventory);
-            foreach (var m in stored.Dead) Trading.ItemsGone.Note(world, m.Cold.Inventory);
-        }
+        if (p.Stored is { } stored) NoteCarriedGone(world, stored);
 
         if (p.Saved is not { } saved) return;
 
@@ -311,6 +312,15 @@ public sealed partial class PopulationSystem
             if (m.Inventory is { } carried) Trading.ItemsGone.Note(world, carried);
             else Trading.ItemsGone.Note(world, Saving.SavedCharacters.SavedItemsOf(m.Source));
         }
+    }
+
+    /// <summary>
+    /// The same for a squad kept as its characters.
+    /// </summary>
+    static void NoteCarriedGone(World world, StoredSquad stored)
+    {
+        foreach (var m in stored.Members) Trading.ItemsGone.Note(world, m.Cold.Inventory);
+        foreach (var m in stored.Dead) Trading.ItemsGone.Note(world, m.Cold.Inventory);
     }
 
     /// <summary>
@@ -937,11 +947,13 @@ public sealed partial class PopulationSystem
         else if (p.Package is { } shipping && IsShipping(shipping) && squad.Ai is { MissionTown: >= 0 and var camp }) p.Target = camp;
 
         // Faithful: a platoon the original does not keep (not a town's own, not in a campaign, not occupying) is despawned as it leaves; a save's
-        // wild one by the wild switch.
-        if (!p.Pinned && !Kept(world, p))
+        // wild one by the wild switch, which keeps a homeless one only while its sector has room.
+        bool full = !p.Pinned && Kept(p) && SectorFull(world, p, squad);
+        if (full || !p.Pinned && !Kept(world, p))
         {
             PayRoamerDespawn(world, p, squad);
             Despawn(world, p);
+            if (full) DropKeptSlaves(world, squad.Id);
             return;
         }
 
@@ -974,6 +986,7 @@ public sealed partial class PopulationSystem
         // a made never-made one keeps its squad in Stored
         if (p.Saved is { } saved && p.Stored is null) Saving.SavedCharacters.Store(world, saved, p.Position);
         p.Money = squad.Money;
+        if (HeldByWildSwitch(p) && !OriginalKeeps(p) && squad.Ai is not null) p.Stay = Ai.TownStay.Of(squad);
 
         // Meitou: a roaming squad the population made keeps its characters from now on.
         if (p.Stored is null && p.Saved is null && !p.Pinned) p.Stored = new StoredSquad { Name = squad.Name, Pinned = false };

@@ -1,5 +1,6 @@
 using Meitou.Data.Fcs;
 using Meitou.Data.Save;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Saving;
@@ -47,6 +48,21 @@ public static class SlaveSave
         // Only Meitou writes the owner key, and the original never keeps a slave with a null owner (it escapes at its next update): such a slave is
         // one whose owner the save lost.
         else if (cold.SlaveState == 1 && cold.SlaveOwner >= 0) link.SlaverLost = true;
+    }
+
+    /// <summary>
+    /// The world's platoon of the owner a save names for <paramref name="member"/>, a slave or escaped slave not made since the load: the one whose
+    /// slave list names it, else its <c>slaver</c> handle's; null for none, or one no longer in the world's platoons.
+    /// </summary>
+    internal static Platoon? OwnerPlatoon(World world, SavedMember member)
+    {
+        if (world.Saved is not { } saved || member.Source.GameState is not { } state) return null;
+        if (state.Ints.GetValueOrDefault(StateKey) is not (1 or 2)) return null;
+
+        var handle = member.Source.Handle;
+        return saved.ListedSlaves.TryGetValue((handle.C, handle.I), out var owner)
+            ? saved.PlatoonOf(world, owner)
+            : saved.PlatoonOf(world, Hand.Read(state, SlaverKey));
     }
 
     /// <summary>

@@ -365,8 +365,8 @@ msgstr "Животные подбирают предметы"
 msgid "Animals stay out of talks"
 msgstr "Животные не вмешиваются в разговоры"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "Животные, бандиты и другие дикие отряды сохраняют своих персонажей, раны и места, когда область вокруг них выгружается, и оказываются там снова, когда вы возвращаетесь. В оригинальной игре они удаляются и создаются новые."
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "Животные, бандиты и другие дикие отряды сохраняют своих персонажей, раны и места, когда область вокруг них выгружается, и оказываются там снова, когда вы возвращаетесь. Каждая область сохраняет не больше отрядов, чем создаёт сама; остальные удаляются. В оригинальной игре удаляются все и создаются новые."
 
 msgid "Anisotropic filtering"
 msgstr "Анизотропная фильтрация"

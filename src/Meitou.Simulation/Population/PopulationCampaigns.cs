@@ -2539,6 +2539,7 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 h.Add(Rng.StableHash(k.TemplateId));
                 h.Add(k.Stored.Members.Count);
+                k.Stay?.Hash(ref h);
                 foreach (var m in k.Stored.Members)
                 {
                     h.Add(m.Position.X);

@@ -5446,6 +5446,13 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             StepStay(world, squad, false);
             (squad.Ai.InTown, squad.Ai.InTownSince) = (squad.StayTown, squad.StaySince);
         }
+        else if (TownStay.Of(squad.StayTown, squad.StaySince) is { } back)
+        {
+            // A wild squad KeepWild brought back goes on with its stay in the town it stopped in, as the original's platoon keeps its blackboard
+            // while it is out of the world.
+            (squad.Ai.InTown, squad.Ai.InTownSince) = back;
+            (squad.StayTown, squad.StaySince) = (CampaignTown.None, 0);
+        }
 
         // The town and arrival hour its platoon's save record held, for the first squad in it since the load, made from the save's characters or
         // from its template (FUN_140272c20 reads currenttown and towntime into the platoon's blackboard).
@@ -5454,6 +5461,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (world.Saved is { } placed) stay.Apply(squad.Ai, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
             platoon.SavedTown = null;
         }
+
+        // Likewise the stay a wild platoon left the world with.
+        if (squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId) is { Stay: { } kept } wild)
+        {
+            (squad.Ai.InTown, squad.Ai.InTownSince) = kept;
+            wild.Stay = null;
+        }
+
         if (squad.SavedAi is { } saved)
         {
             _rules.Bind(this, world, squad);
