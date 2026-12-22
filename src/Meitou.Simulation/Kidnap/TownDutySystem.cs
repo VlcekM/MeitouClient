@@ -2214,17 +2214,18 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// The desire of goals 112 and 281 for the body the carrier in slot <paramref name="carrier"/> holds (<c>AI::scorePutCarriedDudeInCage</c>
-    /// <c>FUN_1405a1140</c> with <c>FUN_1405a0f10</c>, <b>Verified</b>), tests in the original's order: the carrier stands in no town 0.1; an animal
+    /// <c>FUN_1405a1140</c> with <c>FUN_1405a0f10</c>, <b>Verified</b>), tests in the original's order: the carrier has no status town
+    /// (<see cref="AiSystem.HeldStatusTown"/>, a nest too: <see cref="AiSystem.TownAt"/> knows none, #3349) 0.1; an animal
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
     /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
     /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
-    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not the town the carrier stands in.
+    /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not that status town.
     /// </summary>
     public float CageDesire(World world, int carrier, int body)
     {
         var table = world.Characters;
         if (table.Cold(carrier) is not { } c || table.Cold(body) is not { } b) return 0;
-        var here = AiSystem.TownAt(data, world, table.Next[carrier].Position);
+        var here = AiSystem.HeldStatusTown(data, world, c, table.Next[carrier].Position);
         if (here.IsNone) return OutsideTownDesire;
         if (OtherMissionTown(world, c.SquadId, here)) return 0;
 
