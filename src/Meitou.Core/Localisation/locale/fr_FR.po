@@ -2107,7 +2107,7 @@ msgid "Main menu scene"
 msgstr "Scène du menu principal"
 
 msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
-msgstr "Affiche la Fiert? d?Okran ou la r?gion o? vous avez jou? pour la derni?re fois, en solo ou en multijoueur. La sauvegarde charg?e avec Continuer reste la m?me."
+msgstr "Affiche la Fierté d'Okran ou la région où vous avez joué pour la dernière fois, en solo ou en multijoueur. La sauvegarde chargée avec Continuer reste la même."
 
 msgid "Where you left off"
 msgstr "Là où vous en étiez"
@@ -3190,7 +3190,7 @@ msgid "Shoulder"
 msgstr "Épaule"
 
 msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
-msgstr "En solo, affiche les filtres de la carte et permet de placer des rep?res avec Maj + clic. Ces fonctions sont toujours disponibles en multijoueur."
+msgstr "En solo, affiche les filtres de la carte et permet de placer des repères avec Maj + clic. Ces fonctions sont toujours disponibles en multijoueur."
 
 msgid "Show mod information"
 msgstr "Afficher les informations de mods"

@@ -111,6 +111,109 @@ public class ConstructionWorkTests
         Assert.NotEqual(rig.Library.IndexOf(clip), rig.Cold.Animation.HeldIndex);
     }
 
+    [Fact]
+    public void Coalition_mates_and_allies_can_repair_each_others_gates_while_neutrals_cannot()
+    {
+        using var rig = new Rig(movement: true);
+        int ownerFaction = rig.World.Player.Faction;
+        var relations = FactionRelations.Build(Enumerable.Range(0, ownerFaction + 1)
+            .Select(i => new FactionData { Id = $"f{i}", Name = $"f{i}" }).ToArray());
+        relations.PlayerFaction = ownerFaction;
+        int otherFaction = relations.AddClan("ally", "Ally");
+        rig.World.Players.Relations = relations;
+        var allyClan = rig.World.Players.AddFaction(otherFaction);
+        var allySeat = rig.World.Players.AddSeat(allyClan);
+        var allyBuilder = rig.World.Characters.Spawn(
+            new CharacterHot { Position = rig.Door.Position + new Vector3(5, 0, 0), Health = 100, MaxSpeed = 90, WalkSpeed = 90, Mode = SpeedMode.Free },
+            new CharacterCold
+            {
+                Name = "AllyEngineer", Race = Human, Medical = MedicalState.Create(Human, 50),
+                Stats = new CharacterStats(), Inventory = new Inventory(), IsPlayer = true, Faction = otherFaction,
+            }, 0);
+
+        rig.Door.DoorBroken = true;
+        rig.Door.DoorProgress = 0;
+
+        // Neutral human clan is refused.
+        rig.World.Commands.Enqueue(new BuildOrder([allyBuilder], rig.Door.Id) { Tick = rig.World.Tick, Seat = allySeat.Id });
+        rig.World.RunTicks(5);
+        Assert.True(rig.Door.DoorBroken);
+        Assert.Equal(0, rig.Door.DoorProgress);
+        Assert.Null(rig.Construction.EngineerWork(rig.World, allyBuilder.Slot));
+
+        // Coalition mate can repair the broken gate and Engineer picks it up.
+        relations.SetCoalitions(new Dictionary<int, int> { [ownerFaction] = 1, [otherFaction] = 1 });
+        Assert.Equal(rig.Door.Id, rig.Construction.EngineerWork(rig.World, allyBuilder.Slot)?.Id);
+        rig.World.Commands.Enqueue(new BuildOrder([allyBuilder], rig.Door.Id) { Tick = rig.World.Tick, Seat = allySeat.Id });
+        rig.World.RunTicks(20);
+        Assert.False(rig.Door.DoorBroken);
+        Assert.True(rig.Door.DoorProgress > 0);
+
+        // Leaving coalition and forming a permanent alliance treaty still permits repair.
+        relations.ClearCoalitions();
+        rig.Door.DoorProgress = 0.4f;
+        relations.SetTreaty(ownerFaction, otherFaction, FactionTreaty.Allied);
+        rig.World.Commands.Enqueue(new BuildOrder([allyBuilder], rig.Door.Id) { Tick = rig.World.Tick, Seat = allySeat.Id });
+        rig.World.RunTicks(20);
+        Assert.True(rig.Door.DoorProgress > 0.4f);
+
+        // Ending the alliance drops an in-flight repair order cleanly.
+        rig.Door.DoorProgress = 0.2f;
+        rig.World.Commands.Enqueue(new BuildOrder([allyBuilder], rig.Door.Id) { Tick = rig.World.Tick, Seat = allySeat.Id });
+        rig.World.RunTicks(2);
+        relations.SetTreaty(ownerFaction, otherFaction, FactionTreaty.Neutral);
+        float before = rig.Door.DoorProgress;
+        rig.World.RunTicks(10);
+        Assert.Equal(before, rig.Door.DoorProgress);
+        Assert.Empty(rig.World.Characters.Cold(allyBuilder.Slot)!.OrderQueue);
+
+        // Damaged complete allied building is picked by Engineer, dropped if alliance ends mid-repair, and skipped while ally is offline/frozen.
+        rig.Door.DoorBroken = false;
+        rig.Door.DoorProgress = 1f;
+        rig.Site.Complete = true;
+        rig.Site.Progress = 50;
+        rig.Site.Target = 100;
+        rig.World.Characters.Place(allyBuilder.Slot, rig.Site.Position + new Vector3(10, 0, 0), 0, CharacterTask.Idle);
+        relations.SetTreaty(ownerFaction, otherFaction, FactionTreaty.Allied);
+        Assert.Equal(rig.Site.Id, rig.Construction.EngineerWork(rig.World, allyBuilder.Slot)?.Id);
+
+        rig.World.Commands.Enqueue(new BuildOrder([allyBuilder], rig.Site.Id) { Tick = rig.World.Tick, Seat = allySeat.Id });
+        rig.World.RunTicks(10);
+        float repaired = rig.Site.Progress;
+        Assert.True(repaired > 50);
+
+        relations.SetTreaty(ownerFaction, otherFaction, FactionTreaty.Neutral);
+        rig.World.RunTicks(10);
+        Assert.Equal(repaired, rig.Site.Progress);
+        Assert.Empty(rig.World.Characters.Cold(allyBuilder.Slot)!.OrderQueue);
+
+        // An offline/frozen ally is skipped by EngineerPick so the online engineer does not stall on frozen doors or buildings.
+        using var frozenRig = new Rig(movement: true, server: new ServerScaling { FreezeOffline = true });
+        int frozenOwner = frozenRig.World.Player.Faction;
+        var frozenRel = FactionRelations.Build(Enumerable.Range(0, frozenOwner + 1)
+            .Select(i => new FactionData { Id = $"f{i}", Name = $"f{i}" }).ToArray());
+        frozenRel.PlayerFaction = frozenOwner;
+        int frozenAllyFaction = frozenRel.AddClan("ally", "Ally");
+        frozenRig.World.Players.Relations = frozenRel;
+        var frozenAllyClan = frozenRig.World.Players.AddFaction(frozenAllyFaction);
+        frozenRig.World.Players.AddSeat(frozenAllyClan);
+        frozenRel.SetTreaty(frozenOwner, frozenAllyFaction, FactionTreaty.Allied);
+        var frozenAllyBuilder = frozenRig.World.Characters.Spawn(
+            new CharacterHot { Position = frozenRig.Door.Position + new Vector3(10, 0, 0), Health = 100, MaxSpeed = 90, WalkSpeed = 90, Mode = SpeedMode.Free },
+            new CharacterCold
+            {
+                Name = "OnlineEngineer", Race = Human, Medical = MedicalState.Create(Human, 50),
+                Stats = new CharacterStats(), Inventory = new Inventory(), IsPlayer = true, Faction = frozenAllyFaction,
+            }, 0);
+        frozenRig.Door.DoorBroken = true;
+        frozenRig.Door.DoorProgress = 0;
+        frozenRig.Site.Complete = true;
+        frozenRig.Site.Progress = 50;
+        frozenRig.Site.Target = 100;
+        frozenRig.World.RunTick();
+        Assert.Null(frozenRig.Construction.EngineerWork(frozenRig.World, frozenAllyBuilder.Slot));
+    }
+
     /// <summary>
     /// Flat ground whose door goal is either reachable, refused, or answered by a path ending 100 units before it.
     /// </summary>
@@ -191,7 +294,7 @@ public class ConstructionWorkTests
         /// <summary>
         /// Registers actual fixtures and construction tasks; the paths run synchronously when movement is present.
         /// </summary>
-        public Rig(bool movement, bool blocked = false, bool partial = false)
+        public Rig(bool movement, bool blocked = false, bool partial = false, ServerScaling? server = null)
         {
             var material = SyntheticTown.Rec(BuildingBuildData.BuildingMaterialsItem, FcsRecordType.Item, "Building Materials");
             var building = SyntheticTown.Rec("work-site", FcsRecordType.Building, "Work site");
@@ -207,7 +310,7 @@ public class ConstructionWorkTests
             var walk = new RepairWalk(blocked, partial);
             var systems = new List<ITickSystem> { this, Construction, new AnimationSystem(Library, new AnimationLengths()) };
             if (movement) systems.Insert(0, new MovementSystem(new PathService(walk, true)));
-            World = new SimWorld(new WorldSettings { Seed = 4, Threads = 1, PublishSnapshots = false }, walk, systems);
+            World = new SimWorld(new WorldSettings { Seed = 4, Threads = 1, PublishSnapshots = false, Server = server }, walk, systems);
             World.Player.Faction = data.PlayerFaction;
             World.Fixtures.RegisterSite(World, data, 0);
             Door = World.Fixtures.Find("0.0:house#0")!;

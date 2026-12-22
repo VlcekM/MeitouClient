@@ -325,4 +325,125 @@ public class SharedBedTests
 
         Assert.Equal(0, allocated);
     }
+
+    /// <summary>
+    /// NPC bed search (<c>FUN_1408cfe00</c> -> <c>FUN_1409fc450</c> / <c>FUN_1409fb880</c>) searches the 3x3 zones around the character restricted
+    /// to its current status town when set, never pulling a hired mercenary guarding a player outpost back to the town it was hired in (#3251).
+    /// </summary>
+    [Fact]
+    public void Npc_bed_search_uses_status_town_and_nearby_zones_not_hiring_town()
+    {
+        var city = SyntheticTown.Rec("50-a", FcsRecordType.Faction, "city");
+        var nameless = SyntheticTown.Rec("204-gamedata.base", FcsRecordType.Faction, "Nameless");
+        var mercFaction = SyntheticTown.Rec("60-m", FcsRecordType.Faction, "Mercenary Guild");
+        var bedFn = SyntheticTown.Rec("62-m", FcsRecordType.BuildingFunctionality, "Bed");
+        bedFn.Ints["function"] = TownBuildings.BedFunction;
+        var bedRec = SyntheticTown.Rec("63-m", FcsRecordType.Building, "Bed");
+        bedRec.Ints["max operators"] = 1;
+        bedRec.References["functionality"] = [SyntheticTown.Ref("62-m")];
+        var townRec = SyntheticTown.Rec("64-m", FcsRecordType.Town, "Hiring Town");
+        townRec.Ints["type"] = 2;
+        townRec.Floats["size radius"] = 500;
+        townRec.References["faction"] = [SyntheticTown.Ref("50-a")];
+
+        var file = new FcsFile();
+        file.Records.AddRange([city, nameless, mercFaction, bedFn, bedRec, townRec]);
+        var db = new GameDatabase();
+        db.Apply(file, "test.mod");
+
+        var hiringCentre = new Vector3(2000, 150, 2000);
+        var hiringBarBed = new TownBuilding("bar-bed", "63-m", "Bed", hiringCentre + new Vector3(30, 0, 0), 0, false, true, []);
+        var buildings = new Dictionary<string, List<TownBuilding>> { ["hiring"] = [hiringBarBed] };
+        var data = PopulationData.Create(db, [new TownPlacement("hiring", "64-m", hiringCentre, null)], buildings: buildings);
+        int mercIdx = data.FactionIndex("60-m");
+        int playerIdx = data.PlayerFaction;
+
+        var walk = new OpenGroundWalkability((_, _) => 150);
+        using var world = new SimWorld(new WorldSettings { Seed = 7, PublishSnapshots = false }, walk,
+            [new PlayerSystem(), new Meitou.Simulation.Ai.AiSystem(data)]);
+        world.Player.Faction = playerIdx;
+        world.Fixtures.RegisterSite(world, data, 0);
+        var hiringBed = world.Fixtures.OfBuilding(hiringBarBed.Key).Single();
+
+        // Far player outpost (>8 zones away from hiring town) with a player-owned bed.
+        var farOutpostPos = new Vector3(44000, 150, 2000);
+        var farTown = world.Buildings.AddTown(farOutpostPos, playerIdx);
+        var farSite = new BuildSite
+        {
+            Id = world.Buildings.NewId(WorldLayout.ZoneOf(farOutpostPos.X, farOutpostPos.Z)), Record = "63-m", Position = farOutpostPos,
+            Owner = playerIdx, Town = farTown.Number, Materials = [], Complete = true,
+        };
+        world.Buildings.Add(farSite);
+        world.Fixtures.RegisterPlayerBuilding(world, data, farSite);
+        var farBed = world.Fixtures.OfBuilding(farSite.Id).Single();
+
+        // Mercenary squad spawned in site 0 (hiring town) with no home building, currently defending the far player outpost.
+        var squad = new Meitou.Simulation.Factions.Squad { Id = 42, TemplateId = "merc", Faction = mercIdx, Town = 0 };
+        world.Squads.Add(squad);
+        var merc = Spawn(world, farOutpostPos + new Vector3(20, 0, 0), faction: mercIdx, isPlayer: false);
+        var mercCold = world.Characters.Cold(merc.Slot)!;
+        mercCold.SquadId = squad.Id;
+        squad.Members.Add(merc);
+
+        // 1. Neutral to player at far outpost: must NOT walk back to hiring town (site 0) and must NOT take neutral player bed.
+        Assert.Null(world.Fixtures.FindBed(world, merc.Slot, data.Relations));
+
+        // 2. Allied to player at far outpost: sleeps in the player outpost's bed, NOT the hiring town's bed.
+        data.Relations.Set(playerIdx, mercIdx, 100);
+        data.Relations.Set(mercIdx, playerIdx, 100);
+        Assert.Equal(farBed.Id, world.Fixtures.FindBed(world, merc.Slot, data.Relations)?.Id);
+
+        // 3. Standing outside any town far away from hiring town (>8 zones away) with neutral player: finds no bed.
+        data.Relations.Set(playerIdx, mercIdx, 0);
+        data.Relations.Set(mercIdx, playerIdx, 0);
+        world.Characters.Next[merc.Slot].Position = new Vector3(44000, 150, 12000);
+        Assert.Null(world.Fixtures.FindBed(world, merc.Slot, data.Relations));
+
+        // 4. Even when the player outpost is within 1 zone of the hiring town, standing inside the outpost restricts the search to the outpost.
+        var nearOutpostPos = new Vector3(4500, 150, 2000);
+        var nearTown = world.Buildings.AddTown(nearOutpostPos, playerIdx);
+        var nearSite = new BuildSite
+        {
+            Id = world.Buildings.NewId(WorldLayout.ZoneOf(nearOutpostPos.X, nearOutpostPos.Z)), Record = "63-m", Position = nearOutpostPos,
+            Owner = playerIdx, Town = nearTown.Number, Materials = [], Complete = true,
+        };
+        world.Buildings.Add(nearSite);
+        world.Fixtures.RegisterPlayerBuilding(world, data, nearSite);
+        world.Characters.Next[merc.Slot].Position = nearOutpostPos + new Vector3(10, 0, 0);
+        Assert.Null(world.Fixtures.FindBed(world, merc.Slot, data.Relations));
+
+        // 5. Normal homeless resident standing inside site 0 still finds site 0's bed.
+        world.Characters.Next[merc.Slot].Position = hiringCentre + new Vector3(10, 0, 0);
+        Assert.Equal(hiringBed.Id, world.Fixtures.FindBed(world, merc.Slot, data.Relations)?.Id);
+
+        // 6. Wild camp / nest bedroll registered with wild >= 0 is usable by an NPC standing in that nest (#3251 review).
+        var nestPos = new Vector3(44000, 150, 22000);
+        var campPiece = new NestPiece("camp-bed", "63-m", nestPos + new Vector3(15, 0, 0), Quaternion.Identity);
+        world.Fixtures.RegisterNestBuilding(world, data, campPiece, mercIdx, wild: 7);
+        var nestBed = world.Fixtures.OfBuilding(campPiece.Id).Single();
+        world.Characters.Next[merc.Slot].Position = nestPos;
+        mercCold.StatusTown = CampaignTown.OfNest(7);
+        Assert.Equal(nestBed.Id, world.Fixtures.FindBed(world, merc.Slot, data.Relations)?.Id);
+
+        // 7. HomeBedClaims skips AssignHome's bar fallback on a contract squad with no real HomeBuilding (even within 1 zone) and skips any
+        //    HomeBuilding outside the 3x3 zones around the character (#3251).
+        mercCold.StatusTown = CampaignTown.None;
+        var contractPkg = new Meitou.Data.Gameplay.Ai.AiPackage
+        {
+            Id = "guard-pkg", Name = "Guard", Signal = 15, Roles = [[], [], [], []],
+        };
+        var board = new Meitou.Simulation.Ai.Blackboard([]) { OwnHome = hiringBarBed, Home = hiringBarBed };
+        board.StartContract(contractPkg, 0, 48);
+        var mind = new Meitou.Simulation.Ai.AiMind { Squad = squad };
+        world.Characters.Next[merc.Slot].Position = nearOutpostPos + new Vector3(10, 0, 0);
+        Assert.False(Meitou.Simulation.Ai.HomeBedClaims.HasBeds(world, board, mind, merc.Slot));
+        Assert.Null(Meitou.Simulation.Ai.HomeBedClaims.Of(world, board, mind, merc.Slot));
+
+        // Even with a real HomeBuilding, being >1 zone away excludes home beds from both HomeBedClaims and FindBedNpc step 1.
+        squad.HomeBuilding = hiringBarBed;
+        world.Characters.Next[merc.Slot].Position = farOutpostPos + new Vector3(20, 0, 0);
+        Assert.False(Meitou.Simulation.Ai.HomeBedClaims.HasBeds(world, board, mind, merc.Slot));
+        Assert.Null(Meitou.Simulation.Ai.HomeBedClaims.Of(world, board, mind, merc.Slot));
+        Assert.Null(world.Fixtures.FindBed(world, merc.Slot, data.Relations));
+    }
 }
