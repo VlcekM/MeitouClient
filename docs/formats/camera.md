@@ -183,8 +183,9 @@ A code mod may limit the strategy camera's pivot, pitch and boom (`ModFrame.Came
 [modding](../modding.md#interior-view-and-camera)).
 
 `StrategyCamera` implements the step above in frames of 1/60 s (a 30 Hz control tick runs two), including edge scrolling (the
-host passes the pointer's place in the window, from Windows, only while the window is in front and nothing else uses the pointer;
-the Controls settings toggle, first taken from the install's `Edge scrolling`, turns it off).
+host passes the pointer's place in the window, from Windows or, on macOS and Linux, from GLFW, only while the window is in front, the
+pointer is over it and nothing else uses the pointer (engine choice on Linux: not over another window that covers the game's); the
+Controls settings toggle, first taken from the install's `Edge scrolling`, turns it off).
 The turn and tilt averaging counts its 20 frames in drawn frames, as the game's does, while the step stays 1/60 s (so the mouse's turn per
 pixel does not change with the frame rate): a step spanning n drawn frames weighs its samples 1, aⁿ, a²ⁿ, ... over 20 / n samples
 (`StrategyCamera.FramesPerStep`, the host's smoothed frame time). Engine choices: a frame rate under 60 averages as 60 does, and the

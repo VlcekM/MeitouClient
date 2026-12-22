@@ -84,15 +84,24 @@ static partial class WindowPointer
             if (width <= 0 || height <= 0 || point.X < 0 || point.Y < 0 || point.X >= width || point.Y >= height) return null;
             return new Vector2(point.X / (float)width, point.Y / (float)height);
         }
-        // macOS/Linux through GLFW: the OS-level cursor as the Win32 path asks it, so the same contract holds — a pointer that has left
-        // the window, or an unfocused window, reads as nothing. GLFW's screen coordinates match the window's logical size.
-        if (!OperatingSystem.IsMacOS() || window.Native?.Glfw is not { } glfwWindow) return null;
+        // macOS and Linux through GLFW, with the same contract as the Win32 path: a pointer that has left the window, or an unfocused window, reads
+        // as nothing. GLFW's cursor coordinates and the window's size are in the same units.
+        if (window.Native?.Glfw is not { } glfwWindow) return null;
         var handle = (WindowHandle*)glfwWindow;
         var api = s_glfwApi ??= Glfw.GetApi();
         if (!api.GetWindowAttrib(handle, WindowAttributeGetter.Focused)) return null;
         api.GetCursorPos(handle, out double x, out double y);
         var size = window.Size;
         if (size.X <= 0 || size.Y <= 0) return null;
+        if (!OperatingSystem.IsMacOS())
+        {
+            if (x < 0 || y < 0 || x >= size.X || y >= size.Y) return null;
+            // Wayland tells a window nothing once the pointer has left it, so the last place inside stays, usually at an edge: in GLFW on a Wayland
+            // window, in the X server on an XWayland one. Only the hover state says the pointer is gone. It also says so under another window that
+            // covers the pointer (engine choice: the Win32 path pans there, but GLFW has no narrower test).
+            if (!api.GetWindowAttrib(handle, WindowAttributeGetter.Hovered)) return null;
+            return new Vector2((float)(x / size.X), (float)(y / size.Y));
+        }
         // The cursor rests past the content edges in the window chrome (macOS's menu bar above, Dock below), while the
         // edge scroll wants the *edge*: clamp a small overshoot into the client area (the fraction pins to 0 / 1), and
         // still read as nothing when the pointer is genuinely elsewhere (another display is further than this).
