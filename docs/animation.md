@@ -392,6 +392,14 @@ applied when a value moves by more than 0.01, the normal maps once both are resi
      | `delete weapons` | `Bip01 Prop2`, `Bip01 Prop1` |
      | `delete tail` (default **true**) | `Bip01 Tail`, `Bip01 Tail1` ... `Bip01 Tail4` |
 
+### Posing cost
+
+Engine choice, the same poses (`ClipKeys`, `BoneLanes`): a clip's tracks are kept as one row of all bones per key time, so a layer finds its time once
+and blends several bones at once with the vector units. **Verified** (every `.skeleton` of the base game): people's clips have one set of key times for
+all tracks; most animals' have several, up to 36 in one clip, so a row holds every track at every time any of them has. Its in-between rotations stay
+unnormalised, which leaves the interpolation what it was. **Observed** (6 skeletons, 3000 random blends each): within 0.0001 units of sampling each
+track by itself, 4 to 5 times faster.
+
 ### Posture sliders
 
 | Animation | Slider (appearance value) |
@@ -404,7 +412,7 @@ applied when a value moves by more than 0.01, the normal maps once both are resi
 `postures` lasts about 0.166672 s; its 0.0333405 s key is neutral, corresponding to slider 20.
 The renderer samples at `clip length × slider / 100`; generated NPC posture follows the
 [appearance template](characters.md#random-appearance), rather than the editor range midpoint.
-**Verified** (`@ 14052d000`): the three posture states are enabled at body creation, so they precede runtime gait and action layers in Ogre's enabled state list (Meitou `CharacterRenderer.AddLayers`, `RagdollSystem.PoseDerived`).
+**Verified** (`@ 14052d000`): the three posture states are enabled at body creation, so they precede runtime gait and action layers in Ogre's enabled state list (Meitou `CharacterRenderer.LayersOf`, `RagdollSystem.PoseDerived`).
 
 ### The formulas (Verified, decompilation and disassembly of `@ 14052e6c0`; implemented in `CharacterShape`)
 

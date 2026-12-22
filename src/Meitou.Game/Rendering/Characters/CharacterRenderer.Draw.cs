@@ -947,9 +947,10 @@ internal sealed unsafe partial class CharacterRenderer
         /// </summary>
         public float Scale;
         /// <summary>
-        /// The LOD values at bias 1 (<see cref="MeshLod.Value"/>): by the bounds radius (the generated levels) and by the file's radius (Faithful).
+        /// The LOD value at bias 1 (<see cref="MeshLod.Value"/>): by the bounds radius for the generated levels, by the file's radius for its own
+        /// (<see cref="GeneratedLod"/>).
         /// </summary>
-        public float Lod, FileLod;
+        public float Lod;
         /// <summary>
         /// Shown with the character's weapon state (<see cref="AssetPart.ShowsWith"/>); the rest is not set when not.
         /// </summary>
@@ -972,6 +973,17 @@ internal sealed unsafe partial class CharacterRenderer
     /// Whether last frame's matrices were placed too.
     /// </summary>
     bool _partMotion;
+
+    /// <summary>
+    /// Places <paramref name="l"/>'s parts for this update, once. Any thread, one at a time for a character.
+    /// </summary>
+    void Place(ref Live l)
+    {
+        if (l.Placed) return;
+
+        PlaceParts(in l, _partOrigin, _partMotion);
+        l.Placed = true;
+    }
 
     /// <summary>
     /// Places <paramref name="l"/>'s parts relative to <paramref name="origin"/> (and last frame's too, for <paramref name="motion"/>). Any thread:
@@ -1000,8 +1012,7 @@ internal sealed unsafe partial class CharacterRenderer
             f.Model = part.Shared ? world : _attach[l.AttachBase + part.AttachIndex] * world;
             f.Scale = part.Shared ? worldScale : f.Model.ScaleLength();
             var centre = Vector3.Transform(part.BoundsCentre, f.Model);
-            f.Lod = MeshLod.Value(Vector3.Zero, centre, part.BoundsRadius * f.Scale);
-            f.FileLod = MeshLod.Value(Vector3.Zero, centre, part.FileRadius * f.Scale);
+            f.Lod = MeshLod.Value(Vector3.Zero, centre, (GeneratedLod ? part.BoundsRadius : part.FileRadius) * f.Scale);
             if (motion)
                 f.PreviousModel = part.Shared ? previousWorld : l.State.PreviousAttach[part.AttachIndex] * previousWorld;
         }
@@ -1122,6 +1133,7 @@ internal sealed unsafe partial class CharacterRenderer
             uint seen = SeenBy(in l, c, views, viewCount, depth);
             if (seen == 0) continue;
 
+            Place(ref l);
             var parts = l.Asset.Parts;
             for (int p = 0; p < parts.Count; p++)
             {
@@ -1175,7 +1187,7 @@ internal sealed unsafe partial class CharacterRenderer
             if ((seen & 1u << k) == 0) continue;
             ref readonly var v = ref views[k];
             if (depth && part.BoundsRadius * f.Scale < v.MinRadius) continue;
-            int level = !GeneratedLod ? FileLevel(part, f.FileLod) : GeneratedLevel(part, depth ? Math.Max(lod, v.LodFloor) : lod, depth);
+            int level = !GeneratedLod ? FileLevel(part, f.Lod) : GeneratedLevel(part, depth ? Math.Max(lod, v.LodFloor) : lod, depth);
 
             var chunk = v.Batches.Chunks[c];
             chunk.Parts++;

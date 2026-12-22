@@ -162,6 +162,7 @@ internal sealed unsafe partial class CharacterRenderer
             return _states.ContainsKey(key) ? "not live (far, hidden or asset not built)" : "never seen by the renderer";
 
         ref var l = ref _live[found];
+        if (!l.PortraitOnly) Place(ref l);
         int nan = 0;
         int shown = 0;
         int partCount = l.Asset.Parts.Count;

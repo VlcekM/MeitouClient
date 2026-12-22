@@ -530,10 +530,13 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public uint Soak;
         /// <summary>
-        /// Where its bones start in this frame's palette, where its attach matrices start in <see cref="CharacterRenderer._attach"/>, and the range
-        /// of its animation layers in <see cref="CharacterRenderer._layers"/>.
+        /// Where its bones start in this frame's palette, and its attach matrices in <see cref="CharacterRenderer._attach"/>.
         /// </summary>
-        public int BoneBase, AttachBase, LayerStart, LayerCount;
+        public int BoneBase, AttachBase;
+        /// <summary>
+        /// The clips it plays this frame (<see cref="CharacterInstance.Poses"/>).
+        /// </summary>
+        public IReadOnlyList<CharacterPose>? Poses;
         /// <summary>
         /// Its parts' first entry in <see cref="CharacterRenderer._partFrames"/> (one per asset part).
         /// </summary>
@@ -653,6 +656,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// Posed this frame with no motion from its last palette: it has none yet, or it comes back on screen after poses were skipped.
         /// </summary>
         public bool Snap;
+        /// <summary>
+        /// Whether its parts are placed for this update (<see cref="Place"/>).
+        /// </summary>
+        public bool Placed;
     }
 
     /// <summary>
@@ -681,6 +688,15 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// The update stamp it was last posed in (-1: never) and the one it was last seen in (<see cref="EvictStates"/> forgets it after 60).
         /// </summary>
         public long Posed = -1, Seen;
+        /// <summary>
+        /// The layer each entry of the character's poses last named, so a clip that plays on is not looked up by its name again
+        /// (<see cref="LayerOf"/>).
+        /// </summary>
+        public (string Animation, string? RecordId, LayerDef? Def)[] Layers = [];
+        /// <summary>
+        /// The rig <see cref="Layers"/> are of.
+        /// </summary>
+        public SkeletonRig? LayersRig;
         /// <summary>
         /// The pose-rate period the character was last seen in (<see cref="PosePixelSteps"/>).
         /// </summary>
@@ -1074,13 +1090,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     int _liveCount;
     /// <summary>
-    /// This frame's animation layers of every live character (the first <see cref="_layerCount"/>), grown as needed.
+    /// The animation layers of the character this thread is posing (<see cref="LayersOf"/>).
     /// </summary>
-    ActiveLayer[] _layers = new ActiveLayer[1024];
-    /// <summary>
-    /// How many entries of <see cref="_layers"/> are this frame's.
-    /// </summary>
-    int _layerCount;
+    [ThreadStatic] static List<ActiveLayer>? s_layers;
     /// <summary>
     /// This frame's attach matrices of every live character (the first <see cref="_attachCount"/>), grown as needed.
     /// </summary>
@@ -1383,7 +1395,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         _poseSeconds = PoseClock?.Invoke() ?? Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
         _motionSeconds = MotionClock?.Invoke() ?? _poseSeconds;
 
-        // 1. Assets and the characters in range, with their layers resolved (the rig's caches are filled here, on this thread), and which to pose.
+        // 1. Assets and the characters in range, and which to pose.
         var (boneTotal, partTotal) = GatherLive(eye);
         ChooseReposes();
         Posed = 0;
@@ -1442,13 +1454,13 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The live list: each drawn character within reach (or with a portrait) whose asset is built, with its layers; those beyond reach near a kept
-    /// point go to <see cref="_keptLooks"/>. Builds new assets under the budget, then the distant list's share (<see cref="UpdateDistant"/>). Returns
-    /// the bone and part totals.
+    /// The live list: each drawn character within reach (or with a portrait) whose asset is built; those beyond reach near a kept point go to
+    /// <see cref="_keptLooks"/>. Builds new assets under the budget, then the distant list's share (<see cref="UpdateDistant"/>). Returns the bone and
+    /// part totals.
     /// </summary>
     (int Bones, int Parts) GatherLive(Vector3 eye)
     {
-        _liveCount = _layerCount = _attachCount = 0;
+        _liveCount = _attachCount = 0;
         _anchored.Clear();
         (_tinyBefore, _tinyNow) = (_tinyNow, _tinyBefore);
         _tinyNow.Clear();
@@ -1494,8 +1506,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             boneTotal += asset.PaletteCount;
             l.PartBase = partTotal;
             partTotal += asset.Parts.Count;
-            if (l.OffScreen && !l.MustPose) continue;   // not posed this frame: its clips need not be looked up
-            AddLayers(ref l, in inst);
         }
 
         (_buildEye, _buildReach) = (eye, reach);
@@ -1589,8 +1599,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         l.Bones = inst.Bones;
         l.Blood = l.WornBlood = inst.Blood;
         l.Pixels = 2 * l.Radius * _viewPixelsPerRadian / MathF.Max(1, Vector3.Distance(eye, centre));
-        l.LayerStart = _layerCount;
-        l.LayerCount = 0;
+        (l.Poses, l.Placed) = (inst.Poses, false);
         Track(ref l, in inst, asset, far);
         if (l.Anchor is null) return ref l;
 
@@ -1696,25 +1705,38 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
     /// <summary>
     /// The character's fixed posture layers (enabled at body creation in the original, so first in Ogre's enabled state list), then the animation
-    /// layers the character plays this frame.
+    /// layers it plays this frame. Any thread; the span holds until the thread's next call.
     /// </summary>
-    void AddLayers(ref Live l, in CharacterInstance inst)
+    ReadOnlySpan<ActiveLayer> LayersOf(in Live l)
     {
-        var asset = l.Asset;
-        var rig = asset.Rig;
-        foreach (var (def, time) in asset.Fixed) AddLayer(new ActiveLayer(def, time, 1));
+        var layers = s_layers ??= [];
+        layers.Clear();
+        foreach (var (def, time) in l.Asset.Fixed) layers.Add(new ActiveLayer(def, time, 1));
+        if (l.Poses is not { } poses) return CollectionsMarshal.AsSpan(layers);
 
-        if (inst.Poses is { } poses)
+        for (int p = 0; p < poses.Count; p++)
         {
-            for (int p = 0; p < poses.Count; p++)
-            {
-                var pose = poses[p];
-                if (rig.Layer(_content.Database, pose.Animation, pose.RecordId, asset.Animal) is { } def)
-                    AddLayer(new ActiveLayer(def, pose.Time, pose.Weight) { Loops = pose.Loops });
-            }
+            var pose = poses[p];
+            if (LayerOf(l.State, l.Asset, p, in pose) is { } def)
+                layers.Add(new ActiveLayer(def, pose.Time, pose.Weight) { Loops = pose.Loops });
         }
 
-        l.LayerCount = _layerCount - l.LayerStart;
+        return CollectionsMarshal.AsSpan(layers);
+    }
+
+    /// <summary>
+    /// The layer of entry <paramref name="p"/> of the character's poses: the one kept from its last pose while it names the same clip, else looked up
+    /// on the rig (null: the skeleton has no such animation).
+    /// </summary>
+    LayerDef? LayerOf(CharState state, CharacterAsset asset, int p, in CharacterPose pose)
+    {
+        if (!ReferenceEquals(state.LayersRig, asset.Rig)) (state.LayersRig, state.Layers) = (asset.Rig, []);
+        if (p >= state.Layers.Length) Array.Resize(ref state.Layers, Math.Max(p + 1, 4));
+
+        ref var kept = ref state.Layers[p];
+        if (!ReferenceEquals(kept.Animation, pose.Animation) || !ReferenceEquals(kept.RecordId, pose.RecordId))
+            kept = (pose.Animation, pose.RecordId, asset.Rig.Layer(_content.Database, pose.Animation, pose.RecordId, asset.Animal));
+        return kept.Def;
     }
 
     /// <summary>
@@ -1784,10 +1806,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         nint previousPointer = (nint)_previousBones.Pointer;
         bool motion = Motion;
         if (_partFrames.Length < partTotal) _partFrames = new PartFrame[Math.Max(partTotal, _partFrames.Length * 2)];
-        int chunks = (_liveCount + ChunkCharacters - 1) / ChunkCharacters;
-        OnJobs(chunks, _liveCount + Posed * ReposeWork, c => PoseChunk(c, bonePointer, previousPointer, motion, eye));
-        PlaceAnchored(eye, motion);
         (_partStamp, _partOrigin, _partMotion) = (_updateStamp, eye, motion);
+        int chunks = (_liveCount + ChunkCharacters - 1) / ChunkCharacters;
+        OnJobs(chunks, _liveCount + Posed * ReposeWork, c => PoseChunk(c, bonePointer, previousPointer, motion));
+        PlaceAnchored();
         _paletteFrame = Gpu.Frame.Number;
         LastPoseMs = watch.Elapsed.TotalMilliseconds;
     }
@@ -1795,16 +1817,16 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// <summary>
     /// Chunk <paramref name="c"/>'s characters (<see cref="ChunkCharacters"/> each), one after another (any thread).
     /// </summary>
-    void PoseChunk(int c, nint bonePointer, nint previousPointer, bool motion, Vector3 eye)
+    void PoseChunk(int c, nint bonePointer, nint previousPointer, bool motion)
     {
         int to = Math.Min(_liveCount, (c + 1) * ChunkCharacters);
-        for (int i = c * ChunkCharacters; i < to; i++) PoseOne(ref _live[i], bonePointer, previousPointer, motion, eye);
+        for (int i = c * ChunkCharacters; i < to; i++) PoseOne(ref _live[i], bonePointer, previousPointer, motion);
     }
 
     /// <summary>
     /// One character's palette: posed again when it reposes (its attach points and lamps too), then copied into the frame's palettes.
     /// </summary>
-    void PoseOne(ref Live l, nint bonePointer, nint previousPointer, bool motion, Vector3 eye)
+    void PoseOne(ref Live l, nint bonePointer, nint previousPointer, bool motion)
     {
         var asset = l.Asset;
         if (asset.IsIcon) return;   // no rig, so no range in the palettes (GatherIcons gives it no bones)
@@ -1822,7 +1844,9 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 new Span<Matrix4x4>((byte*)previousPointer + (long)l.BoneBase * 64, asset.PaletteCount));
             if (!l.Repose) state.Attach.CopyTo(state.PreviousAttach, 0);
         }
-        if (!l.PortraitOnly && l.Anchor is null) PlaceParts(in l, eye, motion);
+
+        // One out of view is placed when a view asks for it after all (a far shadow cascade): most of a crowd behind the camera never is.
+        if (!l.PortraitOnly && !l.OffScreen && l.Anchor is null) Place(ref l);
     }
 
     /// <summary>
@@ -1841,7 +1865,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// is drawn), then their parts. A carrier that is anchored itself is placed first. One whose carrier is not drawn in the world this update, or
     /// lacks the bone, stays where the draw list put it.
     /// </summary>
-    void PlaceAnchored(Vector3 eye, bool motion)
+    void PlaceAnchored()
     {
         for (int pass = 0; pass < AnchorDepth; pass++)
         {
@@ -1855,7 +1879,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
                 if (carrier is not null && NodeOn(carrier, l.Anchor.Value) is var (position, rotation)) MoveTo(ref l, position, rotation);
                 l.State.AnchorDue = -1;
-                if (!l.PortraitOnly) PlaceParts(in l, eye, motion);
+                if (!l.PortraitOnly) Place(ref l);
             }
         }
     }
@@ -1915,7 +1939,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var bones = poseMods is null ? l.Bones : poseMods.ResolveBonePose(in poseContext, l.Bones);
 
         var scratch = rig.Rent();
-        scratch.PoseDerived(asset.Shape, _layers.AsSpan(l.LayerStart, l.LayerCount), bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
+        scratch.PoseDerived(asset.Shape, LayersOf(in l), bones, (l.HeadPitch * 0.4f, l.HeadPitch * 0.6f),
             l.UnitMovement);
         if (!l.PortraitOnly)
         {
@@ -2329,15 +2353,6 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             if (_updateStamp - state.Seen > (state.Frozen ? 600 : 60)) _staleKeys.Add(key);   // a held pose waits longer for its look to be ready
         foreach (var key in _staleKeys) _states.Remove(key);
         if (_weaponBlood.Count > 0 && !GearBlood.Enabled) _weaponBlood.Clear();
-    }
-
-    /// <summary>
-    /// Appends an animation layer to this frame's layers, growing the array as needed.
-    /// </summary>
-    void AddLayer(in ActiveLayer layer)
-    {
-        if (_layerCount == _layers.Length) Array.Resize(ref _layers, _layerCount * 2);
-        _layers[_layerCount++] = layer;
     }
 
     /// <summary>

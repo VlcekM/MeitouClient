@@ -228,7 +228,7 @@ take the full rate by size, the next ones at least 30/s (`CharacterRenderer.Pose
 the throttling for presentation actors, the first 10 of the player's characters (squad bar, then the
 other squads in order) and the first selected one (`PlayerInterface.FullRateCharacters`). Shadow LOD doubles choice with cascade floors.
 A character that cannot show (`CharacterRenderer.Shown`: its sphere, its shadow swept from the light, its water mirror image all outside the view; no portrait) is not
-posed at all, its held palette still drawn (far cascades are reused for up to 32 frames), and is posed without motion the frame it returns; the host fills no poses or
+posed at all, its held palette still drawn (far cascades are reused for up to 32 frames), and is posed without motion the frame it returns; its parts are placed only when a view draws it after all (`CharacterRenderer.Place`); the host fills no poses or
 ragdoll beyond the draw distance + 2000 (`InReach`): it lists those in `CharacterDrawList.Distant`, once a tick, which the renderer scans only when it changes (looks to build, kept-point textures). Engine choices. **Observed** (a scene of ~1000 characters, ~400 in reach, ~280 of them off screen).
 F11's characters line counts what the last colour view culled in (frustum and fog only: those behind terrain or buildings and sub-pixel ones count too);
 its `[ ] boxes` checkbox outlines those over everything (`CountedBoxes`).
