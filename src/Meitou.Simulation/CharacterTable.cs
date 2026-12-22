@@ -898,7 +898,17 @@ public sealed class CharacterCold
     /// What a replica needs to run its ragdoll (<see cref="Ragdolls.RagdollView"/>): the parts it wants ragdolled, set each tick by
     /// <see cref="Ragdolls.RagdollSystem"/> and the last knockdown (<c>CombatSystem.Knockdown</c>); null: none. Published, not hashed, not saved.
     /// </summary>
-    public Ragdolls.RagdollView? RagdollView { get; set; }
+    public Ragdolls.RagdollView? RagdollView
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+
+            field = value;
+            Mark(ColdColumn.RagdollInput);
+        }
+    }
 
     /// <summary>
     /// A replica's shadow of a character (<see cref="Replication.ReplicaRagdolls"/>): the server's answers the ragdoll system takes in place of this

@@ -170,9 +170,8 @@ enum ColdColumn
     /// </summary>
     Sneaking,
     /// <summary>
-    /// Character has a pending ragdoll impulse, slide, remote ragdoll or saved ragdoll (<see cref="CharacterCold.Blow"/>,
-    /// <see cref="CharacterCold.Strike"/>, <see cref="CharacterCold.Launch"/>, <see cref="CharacterCold.Slide"/>, <see cref="CharacterCold.Remote"/>):
-    /// 1 or 0.
+    /// Character has a pending impulse, slide, remote or saved ragdoll, or active parts in <see cref="CharacterCold.RagdollView"/>. A proxy server
+    /// has no limb bodies, so the last published parts keep the slot in the sweep until it can publish the recovery.
     /// </summary>
     RagdollInput,
 }
@@ -354,7 +353,8 @@ sealed class ColdColumns
         ColdColumn.FollowMeDirty => 1,
         ColdColumn.Sneaking => Bit((cold.Orders & Player.CharacterOrders.Sneak) != 0),
         ColdColumn.RagdollInput => Bit(cold.Blow is not null || cold.Strike is not null || cold.Launch is not null
-            || cold.Slide != System.Numerics.Vector3.Zero || cold.Remote is not null || cold.Save?.Ragdoll is not null),
+            || cold.Slide != System.Numerics.Vector3.Zero || cold.Remote is not null || cold.Save?.Ragdoll is not null
+            || cold.RagdollView is { Parts: not Ragdolls.RagdollPart.None }),
         _ => throw new ArgumentOutOfRangeException(nameof(column)),
     };
 
