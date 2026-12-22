@@ -450,8 +450,8 @@ public sealed record ServerScaling
     public int? Threads { get; init; }
 
     /// <summary>
-    /// Pins the tick thread to a dedicated P-core, simulation workers to the remaining P-cores and background threads to E-cores on Linux hybrid
-    /// CPUs (default true on dedicated servers).
+    /// Pins the tick thread to a dedicated P-core, simulation workers and send threads to the remaining P-cores and background threads to E-cores on
+    /// Linux hybrid CPUs (default true on dedicated servers).
     /// </summary>
     public bool PinCores { get; init; } = true;
 

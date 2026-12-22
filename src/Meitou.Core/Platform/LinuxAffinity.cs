@@ -5,8 +5,8 @@ namespace Meitou.Platform;
 
 /// <summary>
 /// Linux thread CPU affinity planner for hybrid servers (P-cores + E-cores): reserves one physical P-core exclusively for the simulation tick thread,
-/// gives simulation workers the remaining P-cores, and routes background threads (pathfinding, navmesh building, gate labelling, encoding, fan-out,
-/// huge-page collapse) to the E-cores. Safe no-op on non-Linux hosts or CPUs without a hybrid layout.
+/// gives simulation workers and the hub's send threads (encoding, fan-out) the remaining P-cores, and routes background threads (pathfinding,
+/// navmesh building, gate labelling, the thread pool, huge-page collapse) to the E-cores. Safe no-op on non-Linux hosts or CPUs without a hybrid layout.
 /// </summary>
 public static partial class LinuxAffinity
 {
@@ -90,10 +90,8 @@ public static partial class LinuxAffinity
     /// </summary>
     public static void PinCurrentToTick()
     {
-        if (!OperatingSystem.IsLinux()) return;
-
-        if (s_enabled && s_plan is { } plan) SetCurrentMask(plan.TickMask);
-        else if (s_originalMask is { } orig) SetCurrentMask(orig);
+        PinCurrent(static plan => plan.TickMask);
+        if (Active) WatchStrays(CurrentThreadId());
     }
 
     /// <summary>
@@ -102,30 +100,126 @@ public static partial class LinuxAffinity
     /// </summary>
     public static void PinCurrentToWorker(int workerIndex)
     {
+        PinCurrent(plan => plan.WorkerCoreMasks.Length > 0
+            ? plan.WorkerCoreMasks[Math.Abs(workerIndex) % plan.WorkerCoreMasks.Length]
+            : plan.WorkerMask);
+    }
+
+    /// <summary>
+    /// Pins the calling send thread (encoding, fan-out) to the workers' P-cores, any of them: a send runs beside the ticks, and the workers leave
+    /// each core's second hardware thread free.
+    /// </summary>
+    public static void PinCurrentToSend() => PinCurrent(static plan => plan.WorkerMask);
+
+    /// <summary>
+    /// Pins the calling background thread (pathfinding, navmesh, gate labels, huge pages) to the E-cores.
+    /// </summary>
+    public static void PinCurrentToBackground() => PinCurrent(static plan => plan.BackgroundMask);
+
+    /// <summary>
+    /// Pins the calling thread to the CPUs <paramref name="cpus"/> takes from the plan, or restores the original mask when pinning is disabled.
+    /// </summary>
+    static void PinCurrent(Func<CpuPlan, ulong[]> cpus)
+    {
         if (!OperatingSystem.IsLinux()) return;
 
-        if (s_enabled && s_plan is { } plan)
+        if (s_enabled && s_plan is { } plan) SetCurrentMask(cpus(plan));
+        else if (s_originalMask is { } orig) SetCurrentMask(orig);
+    }
+
+    #endregion
+
+    #region Strays
+
+    /// <summary>
+    /// Milliseconds between two looks for strays.
+    /// </summary>
+    const int StrayCheckMs = 1000;
+
+    /// <summary>
+    /// 1 once the stray watch runs.
+    /// </summary>
+    static int s_watching;
+
+    /// <summary>
+    /// Starts the thread that keeps the tick thread's P-core free: a Linux thread starts with the CPUs of the one that started it, so the thread
+    /// pool's, the network's and the runtime's threads begun by the tick thread (<paramref name="tickThread"/>) would share its core.
+    /// </summary>
+    static void WatchStrays(int tickThread)
+    {
+        if (tickThread <= 0 || Interlocked.Exchange(ref s_watching, 1) != 0) return;
+
+        new Thread(() => MoveStrays(tickThread)) { IsBackground = true, Name = "meitou-affinity" }.Start();
+    }
+
+    /// <summary>
+    /// Moves threads other than <paramref name="tickThread"/> found on the tick CPUs in two looks in a row to the E-cores. Not at the first look: a
+    /// thread just started may be about to pin itself.
+    /// </summary>
+    static void MoveStrays(int tickThread)
+    {
+        PinCurrentToBackground();
+        var seen = new HashSet<int>();
+        var now = new HashSet<int>();
+
+        while (true)
         {
-            var mask = plan.WorkerCoreMasks.Length > 0
-                ? plan.WorkerCoreMasks[Math.Abs(workerIndex) % plan.WorkerCoreMasks.Length]
-                : plan.WorkerMask;
-            SetCurrentMask(mask);
-        }
-        else if (s_originalMask is { } orig)
-        {
-            SetCurrentMask(orig);
+            Thread.Sleep(StrayCheckMs);
+            if (!s_enabled || s_plan is not { } plan) continue;
+
+            now.Clear();
+            foreach (int thread in ThreadIds())
+            {
+                if (thread == tickThread || !HasMask(thread, plan.TickMask)) continue;
+
+                if (seen.Contains(thread)) SchedSetAffinity(thread, CpuSetBytes, plan.BackgroundMask);
+                else now.Add(thread);
+            }
+
+            (seen, now) = (now, seen);
         }
     }
 
     /// <summary>
-    /// Pins the calling background thread (pathfinding, navmesh, gate labels, encoding, fan-out, huge pages) to the E-cores.
+    /// The kernel ids of the process's threads.
     /// </summary>
-    public static void PinCurrentToBackground()
+    static List<int> ThreadIds()
     {
-        if (!OperatingSystem.IsLinux()) return;
+        var ids = new List<int>();
 
-        if (s_enabled && s_plan is { } plan) SetCurrentMask(plan.BackgroundMask);
-        else if (s_originalMask is { } orig) SetCurrentMask(orig);
+        try
+        {
+            foreach (string path in Directory.EnumerateDirectories("/proc/self/task"))
+            {
+                if (int.TryParse(Path.GetFileName(path.AsSpan()), NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)) ids.Add(id);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// The calling thread's kernel id, from <c>/proc/thread-self</c> (a link to <c>&lt;pid&gt;/task/&lt;tid&gt;</c>); 0 when it cannot be read.
+    /// </summary>
+    static int CurrentThreadId()
+    {
+        string? link = new FileInfo("/proc/thread-self").LinkTarget;
+        return int.TryParse(Path.GetFileName(link), NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? id : 0;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="thread"/> may run on exactly the CPUs of <paramref name="mask"/>; false when it is gone.
+    /// </summary>
+    static bool HasMask(int thread, ulong[] mask)
+    {
+        var current = new ulong[CpuSetWords];
+        return SchedGetAffinity(thread, CpuSetBytes, current) >= 0 && current.AsSpan().SequenceEqual(mask);
     }
 
     #endregion

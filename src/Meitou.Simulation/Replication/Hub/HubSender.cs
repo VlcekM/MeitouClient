@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// whose capture the snapshot ring overwrote before the encode ended (<see cref="ReplicationCapture.IsIntact"/>). A send keeps nothing of the world
 /// (<see cref="ReplicationSend"/>), and its keyframes can still be asked for later (<see cref="Resend"/>).
 /// </summary>
-sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : IDisposable
+sealed class HubSender(HubStats stats, FanOut fanOut, ThreadScheduler threads, HubSettings settings) : IDisposable
 {
     /// <summary>
     /// The last send encoded: the base the next one's deltas are made against.
@@ -72,10 +72,9 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     sealed record Finished(ReplicationSend? Send, long? Tick, WorldSnapshot? Snapshot, (WorldEventCollector Collector, long From)? Events = null);
 
     /// <summary>
-    /// How the encode's independent parts run beside the world's ticks: on the thread pool, on at most <see cref="HubSettings.EncodeThreads"/>
-    /// threads.
+    /// How the encode's independent parts run beside the world's ticks: on the hub's send threads, at most <see cref="HubSettings.EncodeThreads"/>.
     /// </summary>
-    readonly ParallelOptions _encodeOptions = new() { MaxDegreeOfParallelism = Math.Max(1, settings.EncodeThreads) };
+    readonly ParallelOptions _encodeOptions = threads.Options(settings.EncodeThreads);
 
     /// <summary>
     /// How many captures or encodes failed (the log line is written for the first and every hundredth).
@@ -260,7 +259,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
 
         var batch = _waiting.ToArray();
         _waiting.Clear();
-        _running = Task.Run(() => FanOutSafely(send, batch, catchUp: true, events: null));
+        _running = threads.Run(() => FanOutSafely(send, batch, catchUp: true, events: null));
     }
 
     /// <summary>
@@ -300,7 +299,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
         (WorldEventCollector, long)? sealedEvents = collector is null ? null : (collector, collector.SealedFrom);
         var before = (_previous, _previousTick, _previousSnapshot);
         (_previousTick, _previousSnapshot, _due) = (tick, world.Snapshot, NextDue(world, now, interval));
-        _running = Task.Run(() => Finish(capture, before, targets, events, sealedEvents));
+        _running = threads.Run(() => Finish(capture, before, targets, events, sealedEvents));
     }
 
     /// <summary>
@@ -327,7 +326,6 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     void Finish(ReplicationCapture capture, (ReplicationSend?, long?, WorldSnapshot?) before, HubClient[] active, WorldEventSend? events,
         (WorldEventCollector, long)? sealedEvents)
     {
-        Platform.LinuxAffinity.PinCurrentToBackground();
         var send = EncodeIntact(capture, before.Item1);
         _finished = send is null ? new Finished(null, before.Item2, before.Item3, sealedEvents) : new Finished(send, null, null);
         if (send is null) return;
@@ -337,7 +335,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     }
 
     /// <summary>
-    /// The encode of <paramref name="capture"/> against <paramref name="previous"/>, on this thread and the pool; null when it failed (logged) or the
+    /// The encode of <paramref name="capture"/> against <paramref name="previous"/>, on the send threads; null when it failed (logged) or the
     /// ring refilled the captured characters before it ended (counted).
     /// </summary>
     ReplicationSend? EncodeIntact(ReplicationCapture capture, ReplicationSend? previous)
@@ -371,13 +369,9 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     }
 
     /// <summary>
-    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the thread pool (pinned to background E-cores when configured).
+    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the send threads.
     /// </summary>
-    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, i =>
-    {
-        Platform.LinuxAffinity.PinCurrentToBackground();
-        body(i);
-    });
+    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, body);
 
     /// <summary>
     /// Logs a failure of the send for the first time and every hundredth.
