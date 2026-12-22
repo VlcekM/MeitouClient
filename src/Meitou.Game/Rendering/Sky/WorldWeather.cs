@@ -221,6 +221,11 @@ public sealed class WorldWeather
         // in game minutes, so a start at --day 50 or a jump forward (the step keys, the time slider) passes through every change before it; a jump of
         // more than an hour then snaps everything.
         double from = worldState.Last?.Minutes ?? 0;
+
+        // A replica's clock steps back a few game minutes when its server stalled: the weather stands until the clock is past it again. Snapping
+        // there dropped every fade at once (ground dust takes up to 17 minutes to go).
+        if (worldState.Last is { } last && now.Minutes < from && from - now.Minutes < WeatherRegion.ClockCorrectionMinutes) now = last;
+
         for (double m = Math.Floor(from) + 1; m <= now.Minutes; m++)
         {
             var t = WeatherTime.FromHours(m / 60);

@@ -451,5 +451,16 @@ public sealed class WeatherWorld
         Snap();
     }
 
+    /// <summary>
+    /// Takes a server's schedules (<see cref="WeatherRegion.Follow"/>), matched by StringId, without a snap: what changed fades in.
+    /// </summary>
+    public void Follow(IEnumerable<WeatherRegionSnapshot> snapshots, WeatherTime now)
+    {
+        foreach (var s in snapshots)
+        {
+            if (_regionIndex.TryGetValue(s.RegionId, out int i)) Regions[i].Follow(s, now);
+        }
+    }
+
     #endregion
 }

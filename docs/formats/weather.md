@@ -46,7 +46,7 @@ and normalizes. **Observed Meitou interpretation:** distance/colour average only
 regions; enable weight averages all. Fog distance lerps wind min/max; equal wind endpoints use
 fog-distance min after loader clamps. Fade duration is 2.5% of new weather duration.
 Sky/cloud colour-density transition is 30 game-speed seconds; teleports snap. Drift=wind*speed.
-Clock rewinds snap current fog/sky in Meitou rather than retaining a previous-weather fade.
+Clock rewinds snap current fog/sky in Meitou rather than retaining a previous-weather fade; one under 10 game minutes (a replica's clock after a server stall) holds the weather instead.
 
 ## Surface effects
 

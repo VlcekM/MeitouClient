@@ -65,6 +65,11 @@ sealed class WeatherFeed(GameHost host)
     long _replicaWeatherEpoch;
 
     /// <summary>
+    /// The last <see cref="WorldSnapshot.WeatherRegionsRevision"/> a replica took.
+    /// </summary>
+    long _replicaWeatherRevision;
+
+    /// <summary>
     /// The session epoch for which <see cref="_forcedWeatherRevision"/> was last synced (0: none yet).
     /// </summary>
     long _forcedWeatherEpoch;
@@ -75,18 +80,25 @@ sealed class WeatherFeed(GameHost host)
     long _forcedWeatherRevision = -1;
 
     /// <summary>
-    /// A replica's scheduler starts from the weather regions the server shows (the schedule is the same, so it goes on alike from there): once for
-    /// each world the session shows, as a load of a save does it.
+    /// A replica shows the weather regions of its server: each world the session shows starts from them, as a load of a save does it, then takes
+    /// every change the server publishes.
     /// </summary>
     void TakeServerWeather()
     {
-        if (host.Replica is null || host.ActiveWeather is not { } weather || _replicaWeatherEpoch == host.Session.Epoch) return;
+        if (host.Replica is null || host.ActiveWeather is not { } weather) return;
+
+        var snapshot = host.Session.CurrentSnapshot;
+        bool newWorld = _replicaWeatherEpoch != host.Session.Epoch;
+        if (!newWorld && _replicaWeatherRevision == snapshot.WeatherRegionsRevision) return;
 
         var clock = host.Session.Clock;
 
         // Nothing of the world shown before is kept.
-        weather.ForNewWorld(host.Session.CurrentSnapshot.WeatherRegions, (int)clock.Day, clock.HourOfDay);
+        if (newWorld) weather.ForNewWorld(snapshot.WeatherRegions, (int)clock.Day, clock.HourOfDay);
+
+        weather.World.Follow(snapshot.WeatherRegions, new WeatherTime((int)clock.Day, clock.HourOfDay));
         _replicaWeatherEpoch = host.Session.Epoch;
+        _replicaWeatherRevision = snapshot.WeatherRegionsRevision;
     }
 
     /// <summary>
