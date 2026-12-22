@@ -251,6 +251,11 @@ Seats are not saved: after a load a player is found only once they have joined a
   its unique record free; a wiped one kept out of the world is made afresh at the town's next load.
   `respawnvendor The Hub --squads` also restores missing NPC shop squads from the standing buildings' resident templates. Unloaded towns
   recheck the requested buildings on their next load in this session. A player-owned shop or a squad already returning keeps its place.
+- `buildings <place> [--radius <m>] [--children] [--filter <text>] | buildings --player <player|clan> [--children] [--filter <text>]`:
+  up to 50 buildings in a town or outpost, within `--radius` (default 50 m) of a place, or owned by a player or clan (id, name, owner, state,
+  town, position, child count; `--children` includes furniture, mounted turrets and wall pieces; placed towns include level buildings)
 - `build "<building>" <x> <z> --player <p> [--yaw <deg>]`: a finished building owned by the player's faction, as the level editor places one;
+  `dismantle <building id>`: confirmed dismantle of a player-built building at once with material refund (follows a wall piece to its root,
+  destroys interior furniture, refuses level buildings, town-built sites, active leases and non-furniture mounted children);
   `unbuild <building id>`: removes a player-built one and what is mounted in it, without refund
 - `restartclan <player>` (free clans): restarts the player in a new clan, as the title menu's restart does; a clan they were alone in dies and is dissolved

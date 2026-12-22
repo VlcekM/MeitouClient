@@ -735,6 +735,22 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
+    /// Why <paramref name="id"/> may not be changed because of an active house or inn lease; null when free.
+    /// </summary>
+    static string? RentalRefusal(World world, string id)
+    {
+        var leases = world.Players.Leases;
+        bool rented = leases.IsLeased(id) || Root(world.Buildings, world.Buildings.Find(id)) is { } root && leases.IsLeased(root.Id);
+        if (rented) return Loc.Tr("That house is rented out; it can't be changed while the lease lasts.");
+
+        var inn = world.Players.InnRentals;
+        if (inn.IsLeasedSite(id) || inn.HasActiveLeaseInBuilding(world, id))
+            return Loc.Tr("That rental is active; it can't be changed while the lease lasts.");
+
+        return null;
+    }
+
+    /// <summary>
     /// Whether <paramref name="command"/> would dismantle, cancel, upgrade, downgrade or move a house that is rented out (docs/simulation.md
     /// "Renting"): refused, posting why; what stands in it is the tenant's to change.
     /// </summary>
@@ -750,24 +766,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             MoveBuilding move => move.Site,
             _ => null,
         };
-        if (id is null) return false;
+        if (id is null || RentalRefusal(world, id) is not { } reason) return false;
 
-        var leases = world.Players.Leases;
-        bool rented = leases.IsLeased(id) || Root(world.Buildings, world.Buildings.Find(id)) is { } root && leases.IsLeased(root.Id);
-        if (rented)
-        {
-            world.Post(command, Loc.Tr("That house is rented out; it can't be changed while the lease lasts."));
-            return true;
-        }
-
-        var inn = world.Players.InnRentals;
-        if (inn.IsLeasedSite(id) || inn.HasActiveLeaseInBuilding(world, id))
-        {
-            world.Post(command, Loc.Tr("That rental is active; it can't be changed while the lease lasts."));
-            return true;
-        }
-
-        return false;
+        world.Post(command, reason);
+        return true;
     }
 
     /// <summary>
@@ -3022,14 +3024,77 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         if (world.Offline.Frozen(site.Owner)) return;
 
-        var reg = world.Buildings;
-        var children = reg.All.Where(o => o.Container == site.Id).ToList();
-        if (children.Any(o => Data(o.Record) is not ({ IsInteriorFurniture: true } or { IsNode: true })))
+        var children = world.Buildings.All.Where(o => o.Container == site.Id).ToList();
+        if (HasMountedBuilding(children))
         {
             world.PostAbout(site.Owner, MountedRefusal);
             return;
         }
 
+        FinishDismantle(world, site, children);
+    }
+
+    /// <summary>
+    /// A server operator dismantles <paramref name="siteId"/> at once (RCON <c>dismantle</c>, docs/dedicated-server.md "RCON"): follows a wall
+    /// piece to its root, refuses level buildings, admin town-built sites, active leases and buildings holding non-furniture children, destroys
+    /// interior furniture without refund, refunds the site's and attached wall pieces' delivered materials onto the ground, and removes it.
+    /// </summary>
+    internal (string Id, string Name, int FurnitureRemoved)? OperatorDismantle(World world, string siteId, out string error)
+    {
+        var reg = world.Buildings;
+        if (reg.Find(siteId) is not { } found)
+        {
+            error = $"no building '{siteId}'";
+            return null;
+        }
+
+        var site = Root(reg, found)!;
+        if (site.LevelPlacement is not null)
+        {
+            error = $"'{site.Id}' is a level building (use 'ruin' for town houses)";
+            return null;
+        }
+
+        if (site.TownBuilt)
+        {
+            error = $"'{site.Id}' is a town-built building (use 'unbuild' to remove without refund)";
+            return null;
+        }
+
+        if (RentalRefusal(world, site.Id) is { } leaseError)
+        {
+            error = leaseError;
+            return null;
+        }
+
+        var children = reg.All.Where(o => o.Container == site.Id).ToList();
+        if (HasMountedBuilding(children))
+        {
+            error = MountedRefusal;
+            return null;
+        }
+
+        string id = site.Id;
+        string name = site.CustomName ?? (site.Name.Length > 0 ? site.Name : _db.Find(site.Record)?.Name ?? site.Record);
+        int furniture = children.Count;
+        world.RunOperatorStep(() => FinishDismantle(world, site, children));
+        error = "";
+        return (id, name, furniture);
+    }
+
+    /// <summary>
+    /// Whether any child in <paramref name="children"/> blocks dismantling (anything other than interior furniture or a node).
+    /// </summary>
+    bool HasMountedBuilding(List<BuildSite> children) =>
+        children.Any(o => Data(o.Record) is not ({ IsInteriorFurniture: true } or { IsNode: true }));
+
+    /// <summary>
+    /// Destroys interior <paramref name="children"/>, refunds <paramref name="site"/> and any attached wall pieces, removes <paramref name="site"/>,
+    /// and marks the registry changed.
+    /// </summary>
+    void FinishDismantle(World world, BuildSite site, List<BuildSite> children)
+    {
+        var reg = world.Buildings;
         foreach (var furniture in children) Remove(world, furniture);
         site.Complete = false;
         site.Progress = 0;
@@ -3039,7 +3104,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var c in reg.All)
             if (c.WallParent == site.Id) Refund(world, c);
         Remove(world, site);
-        world.Buildings.Touch();
+        reg.Touch();
     }
 
     /// <summary>
