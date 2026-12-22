@@ -327,7 +327,7 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (**Verified**, `CharacterIkTests`). Steps up are followed at once, steps down at about 35 per second. The hips roll with the slope and the spine
   rolls back so the shoulders stay level; the pelvis drops only as much as the supporting leg needs (a leg is never held shorter than the
   animation holds it: the standing idles are at 99.99 % of the leg, where 0.8 % less bends the knee 15 degrees). Legs: 2-bone analytic IK, or
-  3-bone FABRIK for digitigrade legs, with a soft knee near full extension and airborne targets blended against the post-body-transform foot; ankles
+  the 3-bone fold below for digitigrade legs, with a soft knee near full extension and airborne targets blended against the post-body-transform foot; ankles
   tilt with the slope up to 40 degrees only while the solved sole is within 0.8–5 % of leg length of the ground (so feet swinging in mid-air or
   dangling over side slopes keep their animated orientation).
   **Observed** (the Hub, a new game's character idling, the same instant without and with the IK): knees 1.8 degrees without; with it 1.8 on the
@@ -336,9 +336,12 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
   (male 0-1), which the IK keeps.
 - **Many legs**: a least-squares plane through the feet's ground points (at most 35 degrees) tilts the body, by 0.18 to 1 from the footprint's
   width over the body's height, so tall creatures (Beak Things, Leviathans) stay upright, their neck and head turned back toward level.
-  3-segment FABRIK chooses its bend plane from the intermediate joint furthest from the hip-to-foot chord, damps only excess drift from each
-  segment's animated out-of-plane offset (preserving 3D high-knee spider arches: `flesh_insect.skeleton`, **Verified** on 10° slopes across `walk`,
-  `idle1`, `attack1` and `strafeleft`), and seeds bind-pose pole hints only when the whole chain is nearly straight and compressing.
+  A 3-segment leg is solved by folding the animated pose: one factor scales every segment's angle from the hip-to-foot line until the leg has the
+  asked length, then the leg swings onto the target. The length falls steadily with the factor, so the one answer moves with the target, and bend
+  planes and spider arches stay the animation's; the bind pose's joints give a straight leg its bend when it shortens. A leg takes up ground it finds
+  and lets go of ground it loses over 1/8 s. **Observed** (the base game's skeletons, six clips, slopes 0-30 degrees in 12 directions, 60 steps a
+  second, each segment's turn in a step over the animation's): FABRIK, which has several answers, turned a Beak Thing's leg up to 173 degrees in one
+  step (56 of 288 cases over 15 degrees); the fold 24 at most (4 cases, legs straightening on a 30 degree slope at a run).
 - **Off or faded**: in beds, cages, carried, held or anchored, portraits, the Faithful editor stage (active for standing characters in the Meitou
   editor bar), under 18 px on screen (faded 18-32 px); terrain normals,
   ankle tilt and spine balance fade in over 36-56 px; faded out by a whole-body ragdoll's weight (partial-limb ragdolls such as a crippled leg while

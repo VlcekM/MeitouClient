@@ -45,6 +45,12 @@ internal static class CharacterIk
     const float FootDownRate = 35f, FootNormalRate = 25f, PelvisRate = 28f, BodyTiltRate = 18f, BodyHeightRate = 22f;
 
     /// <summary>
+    /// How fast (1/s) a leg takes up ground it finds and lets go of ground it loses (a ledge, a drop past its reach): taken or dropped at once, the
+    /// foot jumped by the ground's whole height in one frame.
+    /// </summary>
+    const float GroundEaseRate = 8f;
+
+    /// <summary>
     /// How far (share of the leg's length, about 1 cm on a person) a biped's foot may stay off its ground before the leg starts to follow, and where
     /// it follows fully: a nearly straight leg 0.8 % shorter bends its knee by 15 degrees, so floors a few degrees off level had people crouching.
     /// </summary>
@@ -122,6 +128,11 @@ internal static class CharacterIk
         public bool[] LegValid = [];
 
         /// <summary>
+        /// How much of its ground each leg follows, 0 to 1 (<see cref="GroundEaseRate"/>).
+        /// </summary>
+        public float[] LegShare = [];
+
+        /// <summary>
         /// Cached shaped bind-pose foot Y per leg, refreshed only when <see cref="ShapedFor"/> changes.
         /// </summary>
         public float[] ShapedFootY = [];
@@ -178,7 +189,7 @@ internal static class CharacterIk
         public bool Active, Hit;
         public Vector3 ProbeWorld, AnimFootWorld, GroundNormal;
         public float GroundY, GroundShift, StandGapWorld, GroundTargetY, TargetFootWorldY, OwnDeltaY, PlantWeight, UpStrideWeight,
-            DownStrideWeight, FloorGuard, LegLength, SoleClearance;
+            DownStrideWeight, FloorGuard, LegLength, SoleClearance, Share;
     }
 
     #endregion
@@ -332,6 +343,7 @@ internal static class CharacterIk
             state.LegDeltaY = new float[n];
             state.LegNormals = new Vector3[n];
             state.LegValid = new bool[n];
+            state.LegShare = new float[n];
             Array.Fill(state.LegNormals, Vector3.UnitY);
         }
 
@@ -1178,11 +1190,14 @@ internal static class CharacterIk
 
             float maxUp = MathF.Max(0.85f * legLen * scale, 3.5f);
             float maxDown = MathF.Max(0.95f * legLen * scale, 4.0f);
-            if (!ground.Sample(probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, needNormal, roomFloor, out float groundY,
-                    out var groundNormal))
+            bool found = ground.Sample(
+                probeWorld.X, probeWorld.Z, rootWorld.Y, maxUp, maxDown, needNormal, roomFloor, out float groundY, out var groundNormal);
+            if (!EaseGround(state, k, found, snapNow, dt)) continue;
+
+            if (!found)
             {
-                state.LegValid[k] = false;
-                continue;
+                groundY = bindSoleWorldY + state.LegDeltaY[k];
+                groundNormal = state.LegNormals[k];
             }
 
             groundNormal = needNormal ? ClampNormal(groundNormal, MaxFootTilt) : Vector3.UnitY;
@@ -1220,6 +1235,7 @@ internal static class CharacterIk
             float floorGuard = 1f - SmoothStep(0.35f * legLen, 0.55f * legLen, animLift);
 
             probe.Hit = true;
+            probe.Share = state.LegShare[k];
             probe.UpStrideWeight = upStrideWeight;
             probe.DownStrideWeight = downStrideWeight;
             probe.FloorGuard = floorGuard;
@@ -1233,6 +1249,27 @@ internal static class CharacterIk
             probe.GroundTargetY = groundTargetY;
             probe.TargetFootWorldY = footWorld.Y + StrideBlend(groundTargetY - footWorld.Y, probe);
         }
+    }
+
+    /// <summary>
+    /// Moves leg <paramref name="k"/>'s share of its ground toward all of it while the ground is <paramref name="found"/> and toward none while it is
+    /// not, the last ground kept meanwhile; false when the leg has no ground to follow.
+    /// </summary>
+    static bool EaseGround(State state, int k, bool found, bool snapNow, float dt)
+    {
+        ref float share = ref state.LegShare[k];
+        if (snapNow)
+            share = found ? 1f : 0f;
+        else
+        {
+            if (!state.LegValid[k]) share = 0f;
+            share = Math.Clamp(share + (found ? dt : -dt) * GroundEaseRate, 0f, 1f);
+        }
+
+        if (found || share > 0f) return true;
+
+        state.LegValid[k] = false;
+        return false;
     }
 
     /// <summary>
@@ -1258,13 +1295,14 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// Solves one leg's chain (2-bone analytic or 3-bone FABRIK) and aligns its foot/ankle orientation to the terrain slope while its sole is near
+    /// Solves one leg's chain (2 bones analytically, 3 by folding the animated pose) and aligns its foot/ankle orientation to the terrain slope while its sole is near
     /// the ground.
     /// </summary>
     static void SolveOneLeg(
         PoseScratch scratch, IkLeg leg, in LegProbe probe, Quaternion baseFootRot, in Matrix4x4 world, in Matrix4x4 invWorld, float scale,
         Vector3 refUpModel, Vector3 worldUpModel, bool pinHorizontal, float weight, float detailWeight)
     {
+        weight *= probe.Share;
         var curFootModel = scratch.DerivedPosition[leg.Foot];
         var curFootWorld = Vector3.Transform(curFootModel, world);
         var anchorWorld = pinHorizontal ? probe.AnimFootWorld : curFootWorld;
@@ -1355,128 +1393,143 @@ internal static class CharacterIk
     }
 
     /// <summary>
-    /// FABRIK solver for 3-segment (4-bone) digitigrade animal, mech and spider legs: preserves the live animated 3D bend configuration smoothly
-    /// without snapping bent Z-legs, and breaks true straight/columnar leg singularities smoothly along the bind-pose pole hints when compressing.
+    /// The widest angle the fold may open between two segments of a leg, radians: short of folding one back onto the other.
+    /// </summary>
+    const float MaxFold = 2.88f;
+
+    /// <summary>
+    /// Solves a leg of 3 segments (animals, machines, spiders) by folding or unfolding the animated pose as a whole: every segment's angle from the
+    /// hip-to-foot line is scaled by one factor, the one that gives the leg the asked length, then the leg swings onto the target. The length falls
+    /// steadily as the factor grows, so there is one answer and it moves with the target. An iterative solve (FABRIK) has several and hopped between
+    /// them: a Beak Thing's knee turned over in one frame on a slope.
     /// </summary>
     static void SolveMultiBone(PoseScratch scratch, IkLeg leg, Vector3 target)
     {
-        int count = leg.Chain.Length;
-        Span<Vector3> pts = stackalloc Vector3[count];
-        Span<float> lens = stackalloc float[count - 1];
-        float totalLen = 0;
+        int segments = leg.Chain.Length - 1;
+        Span<Vector3> dirs = stackalloc Vector3[segments];
+        Span<float> lens = stackalloc float[segments];
+        if (!ReadSegments(scratch, leg, dirs, lens, out float totalLen)) return;
 
-        for (int i = 0; i < count; i++) pts[i] = scratch.DerivedPosition[leg.Chain[i]];
-        for (int i = 0; i < count - 1; i++)
+        var origin = scratch.DerivedPosition[leg.Chain[0]];
+        var toFoot = scratch.DerivedPosition[leg.Foot] - origin;
+        var toTarget = target - origin;
+        float curDist = toFoot.Length(), rawDist = toTarget.Length();
+        if (rawDist < 1e-4f || curDist < 1e-4f) return;
+
+        float dist = MathF.Max(SoftClampReach(rawDist, totalLen, 0.975f, 0.996f, curDist), 0.08f * totalLen);
+        var along = toFoot / curDist;
+
+        Span<Vector3> turns = stackalloc Vector3[segments];
+        for (int i = 0; i < segments; i++) turns[i] = TurnFrom(along, dirs[i]);
+        SeedStraightLeg(turns, leg, scratch.DerivedRotation[leg.Chain[0]], along, curDist, dist, totalLen);
+
+        FoldToLength(turns, lens, along, dist, dirs);
+        SwingOnto(dirs, lens, toTarget / rawDist);
+
+        for (int i = 0; i < segments; i++)
         {
-            lens[i] = Vector3.Distance(pts[i], pts[i + 1]);
-            if (lens[i] < 1e-4f) return;
+            int bone = leg.Chain[i];
+            var current = scratch.DerivedPosition[leg.Chain[i + 1]] - scratch.DerivedPosition[bone];
+            RotateSubtree(scratch, bone, leg.Descendants[i], FromTo(Vector3.Normalize(current), dirs[i]));
+        }
+    }
+
+    /// <summary>
+    /// The unit directions and lengths of a leg's segments as posed; false when one has no length.
+    /// </summary>
+    static bool ReadSegments(PoseScratch scratch, IkLeg leg, Span<Vector3> dirs, Span<float> lens, out float totalLen)
+    {
+        totalLen = 0;
+        for (int i = 0; i < dirs.Length; i++)
+        {
+            var segment = scratch.DerivedPosition[leg.Chain[i + 1]] - scratch.DerivedPosition[leg.Chain[i]];
+            lens[i] = segment.Length();
+            if (lens[i] < 1e-4f) return false;
+
+            dirs[i] = segment / lens[i];
             totalLen += lens[i];
         }
-
-        var origin = pts[0];
-        var toTarget = target - origin;
-        float rawDist = toTarget.Length();
-        if (rawDist < 1e-4f) return;
-
-        float curDist = Vector3.Distance(origin, pts[count - 1]);
-        float dist = SoftClampReach(rawDist, totalLen, 0.975f, 0.996f, curDist);
-        dist = MathF.Max(dist, 0.08f * totalLen);
-        var clampedTarget = origin + toTarget * (dist / rawDist);
-        if (Vector3.DistanceSquared(pts[count - 1], clampedTarget) < 1e-6f) return;
-
-        // Preserve the limb's animated bend plane around its most-bent joint (on arched spider legs the outer knee dominates over the first joint)
-        // and keep each segment's animated out-of-plane offset so planar legs never flip sideways while 3D spider legs keep their arch.
-        var uAT = toTarget / rawDist;
-        int bendJoint = DominantBendJoint(pts);
-        var upperRot = scratch.DerivedRotation[leg.Chain[0]];
-        var bendDir = ResolveBendDirection(pts[0], pts[bendJoint], pts[count - 1], uAT, upperRot, leg.LocalPoleHint);
-        var planeNormal = NormalizeOr(Vector3.Cross(uAT, bendDir), Vector3.UnitX);
-
-        SeedStraightJoints(pts, leg, upperRot, uAT, curDist, dist, totalLen);
-
-        Span<float> animOffPlane = stackalloc float[count - 1];
-        for (int i = 1; i < count - 1; i++)
-            animOffPlane[i - 1] = Vector3.Dot(pts[i] - pts[i - 1], planeNormal);
-
-        for (int iter = 0; iter < 12; iter++)
-        {
-            // Backward pass from target to hip.
-            pts[count - 1] = clampedTarget;
-            for (int i = count - 2; i >= 0; i--)
-            {
-                var dir = NormalizeOr(pts[i] - pts[i + 1], -uAT);
-                pts[i] = pts[i + 1] + dir * lens[i];
-            }
-
-            // Forward pass from hip back to target, damping only excess drift away from each segment's animated plane offset.
-            pts[0] = origin;
-            for (int i = 1; i < count; i++)
-            {
-                var d = pts[i] - pts[i - 1];
-                if (i < count - 1)
-                {
-                    float excess = Vector3.Dot(d, planeNormal) - animOffPlane[i - 1];
-                    d -= planeNormal * (excess * 0.5f);
-                }
-                pts[i] = pts[i - 1] + NormalizeOr(d, uAT) * lens[i - 1];
-            }
-
-            if (Vector3.DistanceSquared(pts[count - 1], clampedTarget) < 1e-4f) break;
-        }
-
-        // Convert solved joint positions to sequential minimal-twist bone rotations.
-        for (int i = 0; i < count - 1; i++)
-        {
-            int bone = leg.Chain[i], next = leg.Chain[i + 1];
-            var curDir = scratch.DerivedPosition[next] - scratch.DerivedPosition[bone];
-            var newDir = pts[i + 1] - scratch.DerivedPosition[bone];
-            if (curDir.LengthSquared() < 1e-8f || newDir.LengthSquared() < 1e-8f) continue;
-
-            var q = FromTo(Vector3.Normalize(curDir), Vector3.Normalize(newDir));
-            RotateSubtree(scratch, bone, leg.Descendants[i], q);
-        }
+        return true;
     }
 
     /// <summary>
-    /// Index of the intermediate joint in <paramref name="pts"/> furthest from the hip-to-foot chord (falls back to 1 when nearly straight).
+    /// The turn from unit vector <paramref name="axis"/> to unit vector <paramref name="dir"/>: perpendicular to the axis, on the side it leans to, as
+    /// long as the angle.
     /// </summary>
-    static int DominantBendJoint(ReadOnlySpan<Vector3> pts)
+    static Vector3 TurnFrom(Vector3 axis, Vector3 dir)
     {
-        var origin = pts[0];
-        var ac = pts[^1] - origin;
-        float acLenSq = ac.LengthSquared();
-        if (acLenSq <= 1e-6f) return 1;
-
-        int best = 1;
-        float bestSq = -1f;
-        for (int i = 1; i < pts.Length - 1; i++)
-        {
-            var rel = pts[i] - origin;
-            var perp = rel - ac * (Vector3.Dot(rel, ac) / acLenSq);
-            float sq = perp.LengthSquared();
-            if (sq > bestSq)
-            {
-                bestSq = sq;
-                best = i;
-            }
-        }
-        return best;
+        float cos = Vector3.Dot(axis, dir);
+        var side = dir - axis * cos;
+        float sin = side.Length();
+        return sin < 1e-6f ? Vector3.Zero : side * (MathF.Atan2(sin, cos) / sin);
     }
 
     /// <summary>
-    /// Breaks true straight/columnar leg singularities (e.g. Leviathans, Cleanser Units) when compressing, scaled smoothly by whole-chain
-    /// straightness and compression amount along the bind-pose pole hints so bent digitigrade Z-legs (bulls, dogs, goats) never get kicked or flipped.
+    /// The unit vector a <paramref name="turn"/> (<see cref="TurnFrom"/>) away from <paramref name="axis"/>.
     /// </summary>
-    static void SeedStraightJoints(
-        Span<Vector3> pts, IkLeg leg, Quaternion upperRot, Vector3 uAT, float curDist, float dist, float totalLen)
+    static Vector3 Turned(Vector3 axis, Vector3 turn)
+    {
+        float angle = turn.Length();
+        return angle < 1e-6f ? axis : axis * MathF.Cos(angle) + turn * (MathF.Sin(angle) / angle);
+    }
+
+    /// <summary>
+    /// Gives a straight, columnar leg (Leviathans, Cleanser Units) a bend to fold by when it has to shorten, along the bind pose's joints: more the
+    /// straighter it is and the more it shortens. A bent leg keeps its own.
+    /// </summary>
+    static void SeedStraightLeg(Span<Vector3> turns, IkLeg leg, Quaternion upperRot, Vector3 along, float curDist, float dist, float totalLen)
     {
         float straight = SmoothStep(0.95f, 0.995f, curDist / totalLen);
         float compress = MathF.Max(curDist - dist, 0f) / totalLen;
-        float seedMag = straight * MathF.Min(0.10f, 0.35f * MathF.Sqrt(compress)) * totalLen;
-        if (seedMag <= 1e-4f) return;
+        float seed = straight * MathF.Min(0.03f, 0.10f * MathF.Sqrt(compress));
+        if (seed <= 1e-5f) return;
 
-        pts[1] += ProjectPerp(Vector3.Transform(leg.LocalPoleHint, upperRot), uAT) * seedMag;
-        if (pts.Length > 3) pts[2] += ProjectPerp(Vector3.Transform(leg.LocalPoleHint2, upperRot), uAT) * seedMag;
+        var first = ProjectPerp(Vector3.Transform(leg.LocalPoleHint, upperRot), along);
+        var second = ProjectPerp(Vector3.Transform(leg.LocalPoleHint2, upperRot), along);
+        float perSegment = seed * turns.Length;
+        turns[0] += first * perSegment;
+        turns[1] += (second - first) * perSegment;
+        turns[2] -= second * perSegment;
+    }
+
+    /// <summary>
+    /// Scales the segments' <paramref name="turns"/> from <paramref name="along"/> by the one factor that makes the leg <paramref name="dist"/> long
+    /// (as near as <see cref="MaxFold"/> allows) and writes their directions into <paramref name="dirs"/>.
+    /// </summary>
+    static void FoldToLength(ReadOnlySpan<Vector3> turns, ReadOnlySpan<float> lens, Vector3 along, float dist, Span<Vector3> dirs)
+    {
+        float widest = 1e-4f;
+        for (int i = 0; i < turns.Length; i++)
+        {
+            for (int j = 0; j < i; j++) widest = MathF.Max(widest, Vector3.Distance(turns[i], turns[j]));
+        }
+
+        float low = 0, high = MathF.Max(MaxFold / widest, 1f);
+        for (int step = 0; step < 24; step++)
+        {
+            float middle = 0.5f * (low + high);
+            var end = Vector3.Zero;
+            for (int i = 0; i < turns.Length; i++) end += Turned(along, turns[i] * middle) * lens[i];
+
+            if (end.LengthSquared() > dist * dist)
+                low = middle;
+            else
+                high = middle;
+        }
+
+        for (int i = 0; i < turns.Length; i++) dirs[i] = Turned(along, turns[i] * low);
+    }
+
+    /// <summary>
+    /// Turns the leg made of <paramref name="dirs"/> as a whole, the shortest way, so its foot lies along <paramref name="toTarget"/>.
+    /// </summary>
+    static void SwingOnto(Span<Vector3> dirs, ReadOnlySpan<float> lens, Vector3 toTarget)
+    {
+        var end = Vector3.Zero;
+        for (int i = 0; i < dirs.Length; i++) end += dirs[i] * lens[i];
+
+        var swing = FromTo(NormalizeOr(end, toTarget), toTarget);
+        for (int i = 0; i < dirs.Length; i++) dirs[i] = Vector3.Normalize(Vector3.Transform(dirs[i], swing));
     }
 
     /// <summary>
