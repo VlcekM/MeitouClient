@@ -102,7 +102,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         if (!c.IsImprisoned || c.Kidnapped || c.InWhat is not { } id || world.Fixtures.Find(id) is not { Kind: FixtureKind.Cage } cage) return null;
         int owner = cage.Owner;
         if (owner < 0 || world.Players.IsPlayed(owner) || Crimes.Factions.Lawless(owner)) return null;
-        long price = 2L * (c.Bounties?.BookedAmount(Crimes.Factions.Relations, owner) ?? 0);
+        long price = 2L * Crimes.BountyOf(c, owner);
         if (!world.Players.IsPlayed(c.Faction)) price = Math.Max(price, MinNpcBail);
         return (int)Math.Min(price, int.MaxValue);
     }
@@ -564,7 +564,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             world.Bark(guard, Loc.Tr("I can't carry anyone with this arm."));
 
         PlayerOrders.Give(world, g, CageOrder(body, enslave), queued: true);
-        int bounty = table.Cold(t)!.Bounties?.BookedAmount(Crimes.Factions.Relations, gc.Faction) ?? 0;
+        int bounty = Crimes.BountyOf(table.Cold(t)!, gc.Faction);
         Note(world, ArrestEventKind.Arrest, guard, body, gc.Faction, bounty);
         return true;
     }
@@ -574,17 +574,10 @@ public sealed partial class ArrestSystem : IOrderOwner
     #region Bounty hunters
 
     /// <summary>
-    /// The bounty a hunter of <paramref name="faction"/> sees on <paramref name="c"/>: the unclaimed entry of its faction's booking faction
-    /// (<see cref="CrimeFactions.BookingOf"/>).
+    /// The looker is a bounty hunter (<see cref="CrimeFactions.Hunts"/>) that would go after a target its faction has <paramref name="bounty"/> on
+    /// (<see cref="CrimeSystem.BountyOf"/>).
     /// </summary>
-    int HuntBounty(CharacterCold c, int faction) =>
-        Crimes.Factions.BookingOf(faction) is var f and >= 0 && c.Bounties?.Of(f) is { Claimed: false } e ? e.Amount : 0;
-
-    /// <summary>
-    /// The looker is a bounty hunter (<see cref="CrimeFactions.Hunts"/>) that would go after <paramref name="target"/>'s bounty.
-    /// </summary>
-    bool HuntsFor(CharacterCold looker, CharacterCold target) =>
-        Crimes.Factions.Hunts(looker.Faction) && HuntBounty(target, looker.Faction) > HuntLimit;
+    bool HuntsFor(CharacterCold looker, int bounty) => bounty > HuntLimit && Crimes.Factions.Hunts(looker.Faction);
 
     /// <summary>
     /// A hunter free to act on a sighting: awake, not fighting or carrying, in no arrest, with no order.
@@ -617,7 +610,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         if (!Talks || !Talk!.FireEvent(world, hunterId, targetId, BountySpotted)) return;
 
         Note(world, ArrestEventKind.Spotted, hunterId, targetId, hc.Faction, BountySpotted);
-        Note(world, ArrestEventKind.Hunt, hunterId, targetId, hc.Faction, HuntBounty(table.Cold(target)!, hc.Faction));
+        Note(world, ArrestEventKind.Hunt, hunterId, targetId, hc.Faction, Crimes.BountyOf(table.Cold(target)!, hc.Faction));
     }
 
     /// <summary>
