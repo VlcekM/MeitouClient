@@ -2291,6 +2291,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float StairCornerReach = 0.5f;
 
     /// <summary>
+    /// How near (units) a walker comes to a corner before it turns for the next waypoint while a wall stands in the way to that one
+    /// (<see cref="WallAhead"/>; engine choice).
+    /// </summary>
+    const float WallCornerReach = 0.1f;
+
+    /// <summary>
     /// How far a walker's height may be from its path's before the step looks for a layer at the path's height (<see cref="CorridorHeight"/>).
     /// </summary>
     const float CorridorSlack = 4;
@@ -2905,6 +2911,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                     // A multi-tick far/middle cadence step would otherwise overshoot past a turning waypoint into a wall or oscillate around it.
                     if (world.StepTicks(i) > 1 && s.Dt > 0 && s.Desired * s.Dt > dist) s.Desired = dist / s.Dt;
                 }
+
+                // One blocked there that must come right up to its corner brakes into it, or it steps past and back.
+                if (cold.BlockedRepaths > 0 && dist <= ArriveRadius && WallAhead(walk, p.Position, cold.Path[n.PathCursor + 1]))
+                    s.Desired = MathF.Min(s.Desired, StopSpeed(dist, PathAcceleration(cold), s.Dt));
             }
 
             if (!cold.InCombat)
@@ -2926,10 +2936,26 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var corner = cold.Path[n.PathCursor];
         var next = cold.Path[n.PathCursor + 1];
 
-        return near && (dist <= CornerReachOf(p, climbs, dt) || Cuts(walk, p.Position, next, climbs, pass))
+        bool touches = dist <= CornerReachOf(p, climbs, dt) && (dist <= WallCornerReach || !WallAhead(walk, p.Position, next));
+
+        return near && (touches || Cuts(walk, p.Position, next, climbs, pass))
             || CarriedPast(walk, p, to, dist, next, climbs, pass)
             || AtFeet(p.Position, next)
             || PastOnGround(walk, p.Position, LegStart(n, cold), corner, next, dist);
+    }
+
+    /// <summary>
+    /// Whether the first <see cref="ArriveRadius"/> of the straight way from <paramref name="at"/> to <paramref name="next"/>, the point past the
+    /// corner a walker heads for, crosses a wall (<see cref="CrossesWall"/>): it is still beside the way through, not at it. A corner passed there,
+    /// a step from a wall's end, left the walker sliding along the wrong side of the wall, and every path asked again began with the same corner.
+    /// </summary>
+    static bool WallAhead(IWalkability walk, Vector3 at, Vector3 next)
+    {
+        var way = new Vector2(next.X - at.X, next.Z - at.Z);
+        float length = way.Length();
+        if (length > ArriveRadius) way *= ArriveRadius / length;
+
+        return CrossesWall(walk, at, way);
     }
 
     /// <summary>

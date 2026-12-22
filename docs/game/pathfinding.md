@@ -483,7 +483,10 @@ now the next start, the ground 5 east, takes them round the ramp's foot. Movemen
 the first 10 units of the straight line to it and that line crosses no wall ([walls](#walking-through-walls)), else it walks to within 2 of the corner
 (`CornerReach`), or, where the next leg climbs or drops more than 4, to within half its step, 0.5 at least (`CornerReachOf`, `StairCornerReach`,
 engine choice: the corner at a stair's foot lies on the edge the stair is entered by, and a walker turning from beside it crosses that edge's line
-past its end. **Observed**, the same new game, the Storm House at 53591, -93643: its stair's first step is 4 past the corner at 53623, 1054, -93603;
+past its end. While a wall crosses the first 10 units toward the next waypoint, only within 0.1, `WallAhead`, `WallCornerReach`, engine choice.
+**Observed**, zone 18.20, a Fogman nest's slope: the corner -61130,-51700 lies 2 before a wall's end, the next one 6 past it; Fogmen passed the corner from
+beside it, slid along the wall's wrong side and never left, each new path starting with that corner; 5 of 120 placed there stood for good, none of
+120 with the rule. **Observed**, the same new game, the Storm House at 53591, -93643: its stair's first step is 4 past the corner at 53623, 1054, -93603;
 turning 1.8 before the corner, a walker met the stair's side 0.04 past the foot, slid along it on the floor and stood under its goal on the roof). A step blocked on the navmesh part asks for the path again from where the walker
 stands, up to 3 times since its last waypoint more than a stride (`ArriveRadius` 10) from where the count began (`CharacterCold.BlockedAt`) or order (`BlockedRepathLimit`), before the path and an engine GoTo are dropped (a player's move order is kept and
 asks again every 5 s, [walls](#blocked-walkers)); a GoTo sent again to the goal of a walk given up (blocked past the limits, or no path) asks for its path only 5 s after
