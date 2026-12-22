@@ -9,8 +9,9 @@ namespace Meitou.Simulation.Production;
 /// <summary>
 /// Hauling (docs/simulation.md "Production"; the original's Task_EmptyMachine / Task_FillMachine in docs/game/buildings-production.md "Hauling"):
 /// with Settings.AutoHaul an operator at its machine fills empty inputs with what it carries, takes a full output, carries the output to the nearest
-/// storage or machine that takes it (StorageFor) and fetches an empty input's item from the nearest storage or producer output holding it (NearestSource). The trip is
-/// CharacterCold.HaulSite / HaulFetch; Schedule walks there, and the operator walks back to its machine once the items have moved.
+/// storage or machine that takes it (StorageFor) and fetches an empty input's item from the nearest storage or producer output holding it
+/// (NearestSource); a "Hauling to" job's hauler also tops up an input with room. The trip is CharacterCold.HaulSite / HaulFetch; Schedule walks
+/// there, and the operator walks back to its machine once the items have moved.
 /// </summary>
 public sealed partial class ProductionSystem
 {
@@ -55,6 +56,8 @@ public sealed partial class ProductionSystem
             return Go(cold, carriedInto, null);
         }
 
+        // Read before the take, which can empty a bench's output; the trip is for this item, not for another craft the worker carries (#3291).
+        string? made = m.Output?.Recipe.Item ?? (m.Craft is { Done: [var first, ..] } ? first.Record : null);
         bool took = !fillOnly && TakeFullOutput(world, cold, inv, at, site, m, autoHaul, reach);
         took |= !fillOnly && TakeFullBench(world, cold, inv, at, site, m, reach);
         changed |= took;
@@ -63,7 +66,7 @@ public sealed partial class ProductionSystem
         // The carried output goes to the storage once a full output was taken: if nothing was taken and full/autoHaul held, OutputStorage already
         // returned null above; a non-full manual machine skips stray carried output (#388).
         bool unload = took || full || autoHaul;
-        if (took && OutputStorage(world, site, m, cold, at, reach) is { } into) return Go(cold, into, null);
+        if (took && OutputStorage(world, site, m, cold, at, reach, made) is { } into) return Go(cold, into, null);
 
         if (autoHaul || m.Craft is { Queue.Count: 0 }) return false;
 
@@ -90,13 +93,15 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An operator's take at a bench full on its first craft whose first finished item a storage takes (#762): that item up to the target's count
-    /// (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>). True when the finished item moved.
+    /// An operator's take at a bench full on its first craft: with a storage that takes the first finished item (#762) that item up to the target's
+    /// count (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>); with none it keeps what it takes
+    /// (<see cref="TakeToPack"/>). True when anything moved.
     /// </summary>
     bool TakeFullBench(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, Player.HaulReach? reach = null)
     {
         if (m.Craft is not { Done: [var done, ..] } craft || !CraftFull(craft)) return false;
-        if (StorageFor(world, site, done, cold, at, reach) is not { } target) return false;
+        if (StorageFor(world, site, done, cold, at, reach) is not { } target) return TakeToPack(world, cold, inv, at, m, craft);
+
         int count = TakeCount(world, cold, at, m, done, target, DoneCount(craft, done.Record));
         if (TakeListed(world, inv, m, null, done.Record, count) == 0) return false;
 
@@ -105,16 +110,41 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The fill finder's walk with an empty input (Machine.FillOrder): the empty inputs in list order, the first with a source decides. Without
-    /// room for a unit of it, carried output goes to a storage first (unless <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the
-    /// fetch picks something up instead of looping empty-handed. True when the operator set off.
+    /// Row 92 at a full bench whose finished item no storage takes (<c>Task_EmptyMachine</c>, <c>FUN_14033cd10</c>, <b>Verified</b>: a bench alone,
+    /// class 6, gives a unit nobody wants): the operator takes one after another into its own inventory (<see cref="TakeWanted"/>) until the bench
+    /// has room, and works on. True when anything moved, a leftover included.
+    /// </summary>
+    bool TakeToPack(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, CraftState craft)
+    {
+        bool took = false;
+        while (CraftFull(craft) && FitsPack(craft, inv) && TakeWanted(world, cold, inv, at, m, RidOf(m)) > 0) took = true;
+
+        return took;
+    }
+
+    /// <summary>
+    /// Whether row 92 can run at a full bench with no storage (<b>Verified</b>): its desire (<c>FUN_1405a6860</c>, 0.1 at a bench no storage serves,
+    /// where any other machine's is 0) needs room for the first finished item, and its state 82 (<c>FUN_14059bd80</c>) room for the item the bench
+    /// makes now (slot <c>0x550</c> <c>FUN_1402b5610</c>).
+    /// </summary>
+    bool FitsPack(CraftState craft, Inventory inv) =>
+        craft is { Done: [var done, ..], Queue: [var job, ..] } && inv.HasRoomFor(done)
+            && (job.Option.Item == done.Record || CanFit(inv, job.Option.Item));
+
+    /// <summary>
+    /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
+    /// "Hauling to" hauler (<see cref="HaulsTo"/>) at a machine with none empty, of those with room. An operator fetches only for an empty one
+    /// (engine choice: the original's operate job fetches nothing). Without room for a unit of it, carried output goes to a storage first (unless
+    /// <paramref name="unloaded"/>: <see cref="StartHaul"/> tried that) so the fetch picks something up instead of looping empty-handed. True when
+    /// the character set off.
     /// </summary>
     bool FetchInput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool unloaded,
         Player.HaulReach? reach = null)
     {
+        bool unstocked = !HaulsTo(cold) || m.HasUnstockedInput;
         foreach (var input in m.Inputs)
         {
-            if (input.Rate <= 0 || input.Count > 0 || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
+            if (!Refills(input, unstocked) || NearestSource(world, site, input.Item, cold, reach) is not { } from) continue;
             if (CanFit(inv, input.Item)) return Go(cold, from, input.Item);
             if (unloaded) continue;
 
@@ -126,24 +156,44 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// Whether a fetch for <paramref name="input"/> is one of the fill finder's (<see cref="Machine.InFillOrder"/>) that the fill then puts in
+    /// (<see cref="PutCarried"/>): an input that draws its item and, when not <paramref name="unstocked"/>, has room beside its leftovers.
+    /// </summary>
+    static bool Refills(InputSlot input, bool unstocked) =>
+        input.Rate > 0 && Machine.InFillOrder(input, unstocked) && (unstocked || input.FillRoom > 0);
+
+    /// <summary>
     /// Whether one unit of <paramref name="record"/> fits in <paramref name="inv"/> (main grid or worn backpack, state 82).
     /// </summary>
     bool CanFit(Inventory inv, string record) => _items.Create(record, 1) is { } unit && inv.HasRoomFor(unit);
 
     /// <summary>
-    /// A storage or machine that takes something <paramref name="cold"/> carries of what <paramref name="m"/> makes (<see cref="CarriedMade"/>);
-    /// null when nothing carried fits any target.
+    /// A storage or machine that takes something <paramref name="cold"/> carries of what <paramref name="m"/> makes: with <paramref name="taken"/>
+    /// that item, which it has just taken out of the machine; else the machine's current output (<see cref="IsOutput"/>), else a material
+    /// (<see cref="IsDitchable"/>) the machine can make. The original's finder looks for a storage for these with the machine as its target
+    /// (<c>FUN_1405a59a0</c>, <b>Verified</b>), and for the bench's leftovers and materials the machine does not make, left out here (engine
+    /// choice); a repair kit or a weapon the player gave the operator starts no trip while the bench makes something else (#3291). Null when nothing
+    /// of it fits any target.
     /// </summary>
-    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null)
+    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null,
+        string? taken = null)
     {
         if (cold.Inventory is not { } inv) return null;
 
+        // One walk, as an operator at a full bench asks this on every step it stands there; the output wins wherever it lies in the inventory.
+        string? material = null;
+        bool fed = false;
         foreach (var item in inv.Searched(carriedBags: false))
         {
-            if (IsCarriedMade(item, m) && StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+            bool ditched = taken is null && material is null && IsDitchable(item, ref fed);
+            if (IsLoose(item) && (taken is null ? IsOutput(m, item.Record) : item.Record == taken))
+            {
+                if (StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+            }
+            else if (ditched && IsCarriedMade(item, m)) material = StorageFor(world, site, item, cold, at, reach);
         }
 
-        return null;
+        return material;
     }
 
     /// <summary>
@@ -188,6 +238,7 @@ public sealed partial class ProductionSystem
     /// Row 152's finder (the ditch finder <c>FUN_1405a59a0</c> through the stub <c>FUN_1405a70a0</c>, <b>Verified</b>), which weighs the 152 order's
     /// desire: 1 when a storage or machine of the character's takes the machine's output item (<see cref="StorageFor"/>) and the output holds some or
     /// the character carries some; else 0, so always 0 at a machine with no output (a fuel generator) (docs/game/ai-tasks.md "Finished tests").
+    /// Narrower than the original's, which also counts the carried materials (<see cref="IsDitchable"/>).
     /// </summary>
     internal float AutoHaulFinder(World world, CharacterCold cold, string siteId, Player.HaulReach? reach = null)
     {
@@ -210,15 +261,15 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// At the storage, where the character stands at <paramref name="at"/>: puts the carried output in (a machine target: into its inputs,
-    /// <see cref="PutCarried"/>), or fetches (an automatic machine's hauler as an NPC worker's fetch does, <see cref="FetchTownWants"/>; an operator
-    /// what it went for, <see cref="FetchAt"/>); then the trip ends.
+    /// <see cref="PutCarried"/>), or fetches (a "Hauling to" hauler, <see cref="HaulsTo"/>, and any at an automatic machine as an NPC worker's fetch
+    /// does, <see cref="FetchTownWants"/>; an operator what it went for, <see cref="FetchAt"/>); then the trip ends.
     /// </summary>
     void HaulAt(World world, CharacterCold cold, Vector3 at, Machine machine, Machine store)
     {
         var inv = cold.Inventory;
         if (inv is not null && cold.HaulFetch is { } want)
         {
-            if (machine.Data.IsAutomatic) FetchTownWants(world, cold, at, store, want, inv);
+            if (machine.Data.IsAutomatic || HaulsTo(cold)) FetchTownWants(world, cold, at, machine, store, want, inv);
             else FetchAt(world, machine, store, want, inv);
         }
         else if (inv is not null && store.Storage is null) PutCarried(inv, store, machine);
@@ -268,16 +319,19 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An automatic machine's hauler's fetch (the 152 job, which the original plans through <c>Task_EmptyMachine</c> with flag 0,
-    /// <see cref="FillDemand"/>): out of a producer's output (a well) what the town wants of it (<see cref="FillDemand.Count"/>), out of a bench
-    /// its list's take (<see cref="TakeWanted"/>), else the storage's first record the town wants, up to that count; not bounded by the machine's
-    /// room.
+    /// A "Hauling to" (124) hauler's fetch for any machine it fills, an automatic one or one worked by hand (row 92 before 94,
+    /// <c>Task_EmptyMachine</c> with flag 0, which does not ask the machine the fetch is for, <see cref="FillDemand"/>, <b>Verified</b>): out of a
+    /// producer's output (a well) what the town wants of it (<see cref="FillDemand.Count"/>), out of a bench its list's take
+    /// (<see cref="TakeWanted"/>), else the storage's first record the town wants, up to that count; not bounded by the machine's room, so what is
+    /// left over fills the hauler's next machines. Engine choice: for a <paramref name="machine"/> worked by hand a storage gives the record
+    /// the trip is for, where the original's can hand over another one, trip after trip, until the pack has no room for the right one (#1230).
     /// </summary>
-    void FetchTownWants(World world, CharacterCold cold, Vector3 at, Machine store, string want, Inventory inv)
+    void FetchTownWants(World world, CharacterCold cold, Vector3 at, Machine machine, Machine store, string want, Inventory inv)
     {
         if (store.Data.IsStorage)
         {
-            if (store.Storage is { } storage) FillDemand.TakeStored(world, _towns, cold, at, storage, store.Site, store.Data.Id, inv);
+            string? only = machine.Data.IsAutomatic ? null : want;
+            if (store.Storage is { } storage) FillDemand.TakeStored(world, _towns, cold, at, storage, store.Site, store.Data.Id, inv, only);
             return;
         }
 
@@ -338,7 +392,16 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The units of <paramref name="record"/> among a bench's finished items.
     /// </summary>
-    static int DoneCount(CraftState craft, string record) => craft.Done.Where(i => i.Record == record).Sum(i => i.Quantity);
+    static int DoneCount(CraftState craft, string record)
+    {
+        int count = 0;
+        foreach (var done in craft.Done)
+        {
+            if (done.Record == record) count += done.Quantity;
+        }
+
+        return count;
+    }
 
     /// <summary>
     /// Takes up to <paramref name="limit"/> units of <paramref name="want"/> out of a producer's output into <paramref name="inv"/>.
@@ -456,6 +519,18 @@ public sealed partial class ProductionSystem
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="record"/> is what machine <paramref name="m"/> puts out now: its output's item, or at a bench the item of its first
+    /// craft (<c>CraftingBuilding</c> slot <c>0x550</c> <c>FUN_1402b5610</c>, <b>Verified</b>) or its first finished item (<see cref="RidOf"/>).
+    /// </summary>
+    static bool IsOutput(Machine m, string record)
+    {
+        if (m.Output?.Recipe.Item == record) return true;
+        if (m.Craft is not { } craft) return false;
+
+        return craft.Queue is [var job, ..] && job.Option.Item == record || craft.Done is [var done, ..] && done.Record == record;
     }
 
     /// <summary>

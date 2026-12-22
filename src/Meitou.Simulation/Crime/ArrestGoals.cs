@@ -526,7 +526,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests) : IRoundLook<ArrestGoals
         var guard = table.IdOf(g);
         world.Defer(new AttackOrder([guard], act.Target) { Tick = world.Tick + 1, Source = TaskSource.Goal, Row = row, Cause = "an arrest" });
         int bounty = table.TryResolveNext(act.Target, out int t)
-            ? table.Cold(t)!.Bounties?.BookedAmount(arrests.Crimes.Factions.Relations, table.Cold(g)!.Faction) ?? 0 : 0;
+            ? arrests.Crimes.BountyOf(table.Cold(t)!, table.Cold(g)!.Faction) : 0;
         arrests.Note(world, ArrestEventKind.Arrest, guard, act.Target, table.Cold(g)!.Faction, bounty);
         return true;
     }

@@ -102,9 +102,17 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     public bool Friendly(int a, int b) => a == b || (Relations.Knows(a) && Relations.Knows(b) && Relations.IsAlly(a, b));
 
     /// <summary>
-    /// The character has an unclaimed bounty of <paramref name="faction"/> (what a police-like NPC of that faction attacks it for).
+    /// The bounty <paramref name="faction"/> has on the character (0: none), paid out already or not: the plain amount
+    /// (<c>FUN_140854080</c>, <see cref="BountyLedger.BookedAmount"/>), as the spotting (<c>FUN_140856f00</c>) and the Assault booking
+    /// (<c>FUN_140334070</c>) read it. The claim is read by the two payments alone (<b>Verified</b>, disassembly: the only callers of its test
+    /// <c>FUN_140854270</c>).
     /// </summary>
-    public bool IsWantedBy(CharacterCold c, int faction) => c.Bounties?.BookedFor(Factions.Relations, faction) is { Amount: > 0, Claimed: false };
+    public int BountyOf(CharacterCold c, int faction) => c.Bounties?.BookedAmount(Factions.Relations, faction) ?? 0;
+
+    /// <summary>
+    /// The character has a bounty of <paramref name="faction"/> (<see cref="BountyOf"/>).
+    /// </summary>
+    public bool IsWantedBy(CharacterCold c, int faction) => BountyOf(c, faction) > 0;
 
     #endregion
 

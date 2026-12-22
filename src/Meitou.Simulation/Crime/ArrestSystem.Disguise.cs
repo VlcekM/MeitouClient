@@ -307,7 +307,7 @@ public sealed partial class ArrestSystem
     {
         if (Crimes.RegardsFriendly(world, w, s)) return;
 
-        if (c.Bounties?.BookedFor(Crimes.Factions.Relations, wc.Faction) is { Claimed: false, Amount: > 0 })
+        if (Crimes.IsWantedBy(c, wc.Faction))
         {
             if (!FreeGuard(world, w)) return;
             if (Talks) Spotted(world, w, s, BountySpotted);

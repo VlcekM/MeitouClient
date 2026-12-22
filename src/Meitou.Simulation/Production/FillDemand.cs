@@ -7,10 +7,11 @@ namespace Meitou.Simulation.Production;
 
 /// <summary>
 /// What a fetch takes at its source: <c>Task_EmptyMachine</c> with flag 0 (row 92's factory <c>FUN_14032ebd0</c>, its update
-/// <c>FUN_14033cd10</c>, <b>Verified</b>; docs/game/buildings-production.md "NPC town machines"), for the NPC worker's fetch and an automatic machine's
-/// hauler alike (an operator's Auto haul takes the item it went for, <c>ProductionSystem.FetchAt</c>). The source lists its records (a storage its distinct records in item order, a producer its output); the first that its slot 5
-/// (<c>FUN_140356db0</c>, <see cref="Count"/>) counts above 0 is taken, up to that count, while the character has room. The machine the fetch is
-/// for is not asked. Pure reads but for the take; serial phases only.
+/// <c>FUN_14033cd10</c>, <b>Verified</b>; docs/game/buildings-production.md "NPC town machines"), for the NPC worker's fetch and a "Hauling to" (124)
+/// hauler's at any machine alike (an operator's Auto haul takes the item it went for, <c>ProductionSystem.FetchAt</c>). The source lists its records
+/// (a storage its distinct records in item order, a producer its output); the first that its slot 5 (<c>FUN_140356db0</c>, <see cref="Count"/>)
+/// counts above 0 is taken, up to that count, while the character has room. The machine the fetch is for is not asked. Pure reads but for the take;
+/// serial phases only.
 /// </summary>
 internal static class FillDemand
 {
@@ -22,14 +23,16 @@ internal static class FillDemand
 
     /// <summary>
     /// The take at a storage (<paramref name="source"/>, its id and its building record): the first record of its main grid, in item order, that
-    /// <see cref="Count"/> counts above 0, up to that count (<see cref="ProductionSystem.TakeStored(Inventory, Inventory, string, int)"/>); the
-    /// units moved, 0 when no record is wanted.
+    /// <see cref="Count"/> counts above 0, up to that count (<see cref="ProductionSystem.TakeStored(Inventory, Inventory, string, int)"/>); with
+    /// <paramref name="only"/> that record alone is asked. The units moved, 0 when no record is wanted.
     /// </summary>
     public static int TakeStored(World world, PopulationData? data, CharacterCold cold, Vector3 at, Inventory source, string sourceId,
-        string sourceRecord, Inventory into)
+        string sourceRecord, Inventory into, string? only = null)
     {
         foreach (var stack in Listed(source))
         {
+            if (only is not null && stack.Record != only) continue;
+
             int wanted = Count(world, data, cold, at, stack, sourceId, sourceRecord);
             if (wanted > 0) return ProductionSystem.TakeStored(source, into, stack.Record, wanted);
         }

@@ -891,7 +891,7 @@ sound on that clip ([audio](../audio.md#characters-footsteps-combat-voices) "Mac
 farming clip exists: cactus, cotton, potato, rice and veg farms use `stonemine` (the mining swing, with the Hoe); `farming
 wheat` and `farming hemp` have none (Meitou falls back to `stonemine`). Whether
 the original plays it while the crop grows is moot (**Observed**): row 87 needs state 73 `machineHasFreeOperatorSlot`, whose evaluator `FUN_140598de0` is **Verified** false while the machine's
-status `+0x468` is 3 (a growing farm; a bench with an empty queue too), so the planner finds no way to operate a growing farm. **Observed** (plain game, a long save's base with a growing Cotton Farm XL): a character whose jobs list that farm ahead of a mine sits around for two minutes and never works the farm. Meitou: a growing farm is work only while an input is empty (status 0, state 62), so a farmer fills it and goes on to his next job (#913).
+status `+0x468` is 3 (a growing farm; a bench with an empty queue too), so the planner finds no way to operate a growing farm. **Observed** (plain game, a long save's base with a growing Cotton Farm XL): a character whose jobs list that farm ahead of a mine sits around for two minutes and never works the farm. Meitou: a growing farm is work only while an input is empty (status 0, state 62), so a farmer fills it and goes on to his next job (#913); a bench with an empty queue, or the player's research bench with no research, ends its operator's work and keeps an operate order waiting, once the finished items are taken (`NoOperatorNeeded`, #3292).
 
 | function | examples (production mult) |
 |---|---|
@@ -917,12 +917,20 @@ Status `+0x468` of a `ProductionBuilding` (production, furnace, generator, wind,
 - **Planner states** (evaluators **Verified**, hand type 0 = building): 62 `FUN_1405974e0` = slot 149. 63 `FUN_1405a2ba0` = slot 175 (`+0x578`): production family `FUN_140296fb0` (output object `+0x448` and status 1), `StorageBuilding` false; the farm
   `FUN_1400deed0` also needs float `+0x51c` below `+0x54c`, the bench `FUN_1402b5320` a list test. 64 `FUN_1405a2e60` = 62 or 63 for a building hand (any other hand: 63 only). 65 `FUN_1405a2f00` = the 64 test over a hand list at `FUN_1407956a0(AI+0x2f8)+0x58`.
   105 slot 176 = output section empty; 106 slot 174 = an input at capacity. Rows asking 64 / 65: 91 (A !64), 90 (A !65, effect !64), 89 (B !65), all `Task_Blank` with no `AI_TASK` enum in the base data (`gamedata_base.txt`, **Observed**): no data starts that chain.
-- **Operator plan** (**Observed**, TaskData table, providers by list A): row 87 needs !63 and !62. As a job's root it is skipped while they are unmet ([perma-jobs](ai-tasks.md#perma-jobs)). Reached as a provider (Worker 189 / 190 need 123, which 87 achieves), the search expands
+- **Operator plan** (**Observed**, TaskData table, providers by list A): row 87 needs !63 and !62. For an order, a job and a provider (Worker 189 / 190 need 123, which 87 achieves) alike, the search expands
   an unmet !63 into rows 92 Collecting resource (`Task_EmptyMachine`; A: 66, !63, !169) and 113 (A: !63, 105, !66, !89), which achieve it: the worker takes the output into its own inventory (B 82 room; 114 ditching makes it) before operating.
+- **Full with no storage** (**Verified**, decompile of row 92's desire `FUN_1405a6860`, its take `FUN_14033cd10`, 82 `FUN_14059bd80` and the plan step
+  `FUN_14050d970`): in a town 92's desire is 1.0 where the ditch finder has a building for the output; where it has none it is 0 at a production
+  machine, so the plan fails (a job passes on, an order waits with 63's line "The machine is full."; out of a town it is 1.0 and the take moves
+  nothing), but 0.1 at a crafting bench (class 6), whose take then hands over 1 unit nobody wants: the operator keeps the finished item in its
+  inventory and works on until the item no longer fits. A running 87 ends once its !63 fails, and its order leaves with it.
+  Meitou: `ProductionSystem.OutputStuck`, one test for jobs and orders, and the operating ends while the output stays full (#3292). Engine reading, as
+  for an emptied input: an operator that can clear the output (Auto haul, or a bench's take) keeps its order and works on, where the original's order
+  leaves each time the machine fills.
 - **Crafting** (`FUN_1402bcac0`, **Observed**): after a finished item is stored, status 1 when the output has become full (not when it could not be stored).
 
 Meitou: `Machine.Status` (hashed, not saved, a producer starts at 2), `HasEmptyInputs`, `OutputBlocked`, `Jammed`; `ProductionSystem.ClearBlocked` (its serial step) clears 1 / 0 for a producer that takes operators, an operator's or automatic machine's step sets them. The panel reads the word chain
-(`ProductionStatus`). Planner: `Holds` evaluates 62 / 63 / 64 for a `Targets.Machine` target, which no finder gives yet; 65, 105, 106, the farm and bench variants and the 87 to 92 plan are not modelled (the job system's `NoWork` / `NoRoom` is the engine reading of the blocked start; its power test is [state 93](ai-tasks.md), `ProductionSystem.Powered`, since an unworked machine's demand is 0 and its granted share reads 1).
+(`ProductionStatus`). Planner: `Holds` evaluates 62 / 63 / 64 for a `Targets.Machine` target, which no finder gives yet; 65, 105, 106, the farm and bench variants and the 87 to 92 plan are not modelled there (`NoWork` / `OutputStuck` are the engine reading of the blocked start; its power test is [state 93](ai-tasks.md), `ProductionSystem.Powered`, since an unworked machine's demand is 0 and its granted share reads 1).
 
 ### Item furnace
 
@@ -1072,7 +1080,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   the same items do the sections start with the first record's items at their footprints; otherwise they start empty, each as large as the largest
   footprint of all drawn items (**Observed**, harness: the cooking stove's two are 5 x 5, Water's). Meitou: `CraftBench.PresetInputs`, `InputWidth`.
 - **Output full** (`FUN_1402bcac0`; **Observed**, harness, cooking stove making Dried Gristle Flaps, stackable 1): the finished item goes into `out`
-  (stacking minimum 1, mult 1) only while it holds less than 1; one item there sets status 1, "Output full", and the cook leaves until it is taken.
+  (stacking minimum 1, mult 1) only while it holds less than 1; one item there sets status 1, "Output full", nothing more is made until it is taken,
+  and the cook leaves: the running operate ends (its !63 fails). A job, or a new order, may then take the item itself through row 92 when it has
+  room for it ([Blocked output](#blocked-output), read in the code, not watched in the original).
   Meitou (`ProductionSystem.OutputFull`): full once the output holds an item and no stack of the craft's item with room, or the craft's store.
 - **Unused sections** (**Verified**, `FUN_1402bb470`): a section past the bound craft's inputs gets no item and is disabled (`InventorySection::setEnabled`,
   which refuses items) while it is empty; the window shows it as `-` ([Selected building](ui-screens.md#selected-building)). Meitou: `InputSlot.Idle`.
@@ -1086,13 +1096,13 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
     ingredient (any item of a section with none). `isProductionFull` (`FUN_1402b5320`, state 63) is the list non-empty, unless `out` is empty and every
     listed item lies in a section with no ingredient.
   - **Take** (row 92 at the bench, `FUN_14033cd10`): the first listed record the town wants (slot 5, [NPC town machines](#npc-town-machines)) up to that count, else 1 of
-    the last the character has room for, a unit at a time into its inventory. Row 92's desire (`FUN_1405a6860`) needs room for the first listed record.
+    the last the character has room for, a unit at a time into its inventory. Row 92's desire (`FUN_1405a6860`) needs room for the first listed record, its state 82 room for the item being made (slot `0x550`); with no storage for them the operator keeps them ([Blocked output](#blocked-output)).
   - **Source** (`FUN_14059d000`): a bench is a fill source of a listed record only while `out` holds an item (slot `0x558` `FUN_1402b5140`, the
     `out` section's units), so leftovers alone are no source; storage haulers (124) and machine fills then take them there.
   - **Carried leftovers** are no output of the bench (state 89 asks for the craft's item, slot `0x550` `FUN_1402b5610`), so the operator keeps them
     until the Ditch option or a full inventory (row 114) puts them away.
   Meitou: `InputSlot.Strays` (saved in their `in<k>` section), `ProductionSystem.Bind` / `SwapCrossed`, `RidOf`, `TakeRidOf` / `TakeWanted` (with
-  AutoHaul; while a drawn section has leftovers, or with the finished items), `BenchOffers` (`NearestSource`, `Offers`, the hauler's take), and the
+  AutoHaul; while a drawn section has leftovers, or with the finished items), `TakeToPack` (a full bench no storage serves), `BenchOffers` (`NearestSource`, `Offers`, the hauler's take), and the
   player can take them from the section. A section's same-record items count as one stack.
 - **Partial levels** (**Verified**, `FUN_1402bb470`, `FUN_1402b8440`): the bench keeps a map item -> level (+0x520). A recipe switch first stores every
   section's level under its item, then each section taking an ingredient gets `map[item]` (0 when absent), so a half-used ingredient comes back when
@@ -1631,7 +1641,7 @@ stolen goods of any type a player could put in (**Verified**, decompile; `Machin
   evaluates 89 on the machine target (`ProductionSystem.CarriesOutputOf` and a storage of `TownDutySystem.OutputStore`, the ditch's search for the output's stacks), so a worker of 189,
   NPC or player-faction, plans 113 and the ditch step 93 (`AiSystem.RunsDitchStep`, the Ditch errand) before operating again. A player's operate job is not planned: its
   operator hauls through `ProductionSystem.StartHaul` (with Auto haul), which takes carried output to a storage only after it took a full output or while the output stays
-  full (engine choice, #388), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; with "Workers carry what no storage takes" room for a unit is enough, [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
+  full (engine choice, #388), so the two are kept apart; on 152 and when a manual machine or bench is already full, a worker already carrying output that a storage or machine takes delivers what it carries before taking more from the machine (engine choice, #1812). Its job counts a full output as work only when the operator carries some of the output or has room for a unit (state 82, which the take 92 needs) and a storage takes it; else the job is skipped as the original skips a full machine, and the character goes down its list (#1484; room for a unit is enough at a crafting bench, whose operator keeps the finished item, [Blocked output](#blocked-output), and at any other machine with "Workers carry what no storage takes", [hauling](#hauling)). Fetching an empty input likewise needs room for a unit of it (or carried output a storage takes, which `StartHaul` unloads first to make room); without either, `StartHaul` skips the fetch and `Supplied` / `AutoWork` skip the job instead of looping empty-handed (`HaulSource` requires room for the offered output alike).
 - **Made with the zone** (**Verified**, decompile: the building factory `FUN_14057cc70` switches on the functionality's `function`, 1 and 4 constructing through the ProductionBuilding
   constructor `FUN_1402a3750`, a farm through `FUN_1400e8420`): every building of a loaded zone is made as the class of its functionality, so every NPC mine, well, refinery and farm has its
   sections and progress from the start, loaded from its saved GAMESTATE_BUILDING and INVENTORY_STATE ([production](#production) save keys; **Observed** in two saves: NPC quarry mines with
@@ -1663,7 +1673,8 @@ not the source and not of its record, each that the StorageBuilding cast (vfunc 
 once (the inventory-room test `FUN_14074afa0` on the entry before). One more when the item is food (`item function` 3) and the character carries
 none (slot `0x2f0`, `FUN_1405972d0`: functions 3 and 15). A crafting bench source (class 6) with nothing wanted gives 1 of the last record the
 character has room for (no Meitou finder yields a bench). Meitou `FillDemand.Count` (no distance bound; town data absent: every machine) serves
-the NPC fetch at a storage, an automatic machine's hauler's fetch (`ProductionSystem.FetchTownWants`, a storage or a producer's output) and a worker's 92 at a
+the NPC fetch at a storage, a "Hauling to" job's fetch for a machine, automatic or worked by hand (`ProductionSystem.FetchTownWants`, a storage or
+a producer's output; engine choice: for one worked by hand a storage gives only the record the trip is for, #1230), and a worker's 92 at a
 producer (its own or a fetch source: `TakeOutput`, once per task, `AiSystem.CollectDone`) alike, so an NPC mine's worker takes 5 of a full output
 when a storage of the town takes ore, and none when nothing in the town wants it (the output stays full). Meitou's player 92
 (an operator's take of its machine's output or a full bench's first finished item, `StartHaul`; a "Hauling to" job's take at its source,
@@ -1673,8 +1684,8 @@ farmer 5 crops (#2085; each pass moves one unit, `FUN_14074ab30` splitting it of
 carry full loads" (Advanced settings, `World.FullHaulLoads`, on; Faithful off) takes as many as the storage has room for instead, at least 5
 (`ProductionSystem.StorageLoad`, #2099). A
 fetch that takes nothing asks a
-replan (the failed flag `+0x26d`, handler `FUN_14050d080`); a walk that ended short also ignores the source for 20 s. The player's hauling fetch (`NearestSource`) walks the empty
-inputs in list order as the finder does, takes storages before producers and skips the machine's own record; a producer counts with any of the item in its output, the one the fetcher operates too. Power share: a town machine that draws power works at a share of 1 (its draw is the frame's pseudo consumer, `NpcDraws`); only a layout's battery bank is a member of the frame. A resident staying home at a workstation of its house (221) operates that layout object's machine as a worker of 190 does (`HomePretenders`, [town goals](ai-tasks.md#town-goals)).
+replan (the failed flag `+0x26d`, handler `FUN_14050d080`); a walk that ended short also ignores the source for 20 s. The player's hauling fetch (`NearestSource`) walks the
+finder's inputs in list order for a "Hauling to" job (an operator's only the empty ones), takes storages before producers and skips the machine's own record; a producer counts with any of the item in its output, the one the fetcher operates too. Power share: a town machine that draws power works at a share of 1 (its draw is the frame's pseudo consumer, `NpcDraws`); only a layout's battery bank is a member of the frame. A resident staying home at a workstation of its house (221) operates that layout object's machine as a worker of 190 does (`HomePretenders`, [town goals](ai-tasks.md#town-goals)).
   A town machine is no player machine for the hauling jobs (`ProductionSystem.Takes`).
   Town farms (#625) and unattended producers (#763: `Well II` / `Well III`, raw `max operators` 0, which `UnattendedStep` runs with no operator) start as a farm with no saved keys
   does ([farming](#farming)), so they grow and work whether a worker came; a worker of 87 at a farm harvests and clears it as a player's operator does (`HarvestStep`), its crop goes to the output, which row 92
@@ -1688,6 +1699,15 @@ inputs in list order as the finder does, takes storages before producers and ski
   (93 "Filling machine", 124 "Hauling to") puts carried items, main grid and backpack, into a machine or a storage
   (`FUN_140344510`) (**Verified**, decompile and vtables): a target with no StorageBuilding cast (virtual `0x2f8` null: a plain building with an inventory) takes the character's items and its backpack's into that inventory (`FUN_140340da0`); a StorageBuilding (production buildings among them) takes them through `FUN_140340f10` when its type `+0x440` is 4 (ITEM), else `FUN_140343780`; the task ends the first update that moves nothing. GOAP rows: [ai-tasks](ai-tasks.md); states 62 machineHasEmptyInputs, 63 isMachineOutputFull,
   66 haveSomeResourcesFrom, 67 haveSomeResourcesFor, 82 gotInventoryRoomForResources, 169 isMachineInputInvalid.
+- **What starts a put-away trip, what it puts away** (**Verified**, decompile; #3291): row 113 at a machine asks the ditch finder `FUN_1405a59a0`
+  (its stub `FUN_1405a70a0` passes the collect flag 1) for the nearest storage that takes one of these: a carried ITEM of `item function` 0 or 15 or
+  food but the first (`FUN_140749490`), unless an input of this machine or of the machine of one of the character's jobs takes it; what the machine
+  wants rid of (slot `0x548`: the item its output holds; at a bench `FUN_1402b5450`, the first finished item and the first leftover of each section
+  holding another record than its ingredient); or the machine's item while the character carries some (Character vfunc `0x300`, slot `0x550`: at a
+  bench its bound craft's item, the next queued one from the update after an item is finished). A carried Skeleton Repair Kit (`item function` 12)
+  therefore starts no trip while the bench makes another item. Once at a storage of type ITEM, row 93 (`FUN_140340f10`) moves every carried item of
+  each record in its `limit inventory` (one entry per record, constructor `FUN_1402a30d0`) while there is room, whoever made it: a trip with a
+  finished Motor to `Storage: Robotics`, whose list has the kit, puts the kit away too.
 - **Option** (**Verified**, string): "If they have nothing else to do, characters will automatically put any excess
   materials they are carrying into storage."
 - **Jobs** (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)): Shift with an order on a machine adds job 87 "Operating machine";
@@ -1700,8 +1720,8 @@ inputs in list order as the finder does, takes storages before producers and ski
   table), which the fetch 94 gives, and Task_FillMachine puts the carried items into its inputs; it works nothing and takes no output. Meitou:
   `ProductionSystem.FilledByHauler`, the fill as an automatic machine's (`AutoWork`, `StartHaul`), and such a hauler is no operator of the
   machine (`OperatesAt`). The first job in a
-  character's list that can run wins; operating is skipped while the machine's output is full or its inputs are empty (row 87's !63 and !62 unmet at the job's root,
-  [perma-jobs](ai-tasks.md#perma-jobs)), so a character moves down its list and returns when the machine can work again.
+  character's list that can run wins; operating is passed over while the machine's output is full or its inputs are empty and no plan clears or fills them
+  ([Blocked output](#blocked-output)), so a character moves down its list and returns when the machine can work again.
   **Observed** (the original 1.0.65 through the Kenshi harness, #2428's save: an Iron Resource at 5 of 5, the outpost's Storage: Ore at 100 of 100):
   three miners with room in their inventories stood Aimless at the rock for over an hour, the job picked and dropped each frame and row 92 moving
   nothing (its take count `FUN_140356db0` sums what the town's storages take, **Verified**), so a miner does not fill its own inventory from a full
@@ -1751,6 +1771,15 @@ inputs in list order as the finder does, takes storages before producers and ski
   gear (ARMOUR, WEAPON or CROSSBOW `itemtype limit`, no list: Armour Storage, weapon racks) takes the nearest loose item of its type, whatever section the loose item keeps (a spawned one has none, **Observed**), and carried
   ones (`MachineData.HaulsAnyOfType`, engine choice); never an item another faction owns (engine choice); then the player machines' outputs ([job lists](../simulation.md#job-lists)). The item taken is kept for the trip
   (`CharacterCold.HaulItem`): while it still lies there the job is not blocked, wherever the walk to it leads (`FetchesLoose`, engine choice).
+- **124 at a machine** (**Verified**, decompile and vtables): the job pass `FUN_14050e5b0` keeps a 124 job whatever the machine holds (its
+  desire, AI slot 19 `FUN_140641550`, is always 1; it has no finder of its own and an empty list A), and the plan's 94 asks the machine's
+  slots `0x560` / `0x568`, which the farm, crafting bench, generator and rain collector classes share with `ProductionBuilding`: the inputs
+  that rate and hold none of their item or, with none such, every input below its capacity. So the hauler tops an input up as soon as one unit
+  is used, and an empty input with no source keeps him from topping up the others. **Observed** (the original 1.0.68, #3270's save: three Bread
+  Ovens, one hauler with a 124 job on each): an oven at Strawflour 4 of 5 with none of its inputs empty was filled back to 5, and he stood
+  Aimless only while every input held its 5. Meitou: `Machine.FillOrder`'s rule (`ProductionSystem.AutoWork`, `FetchInput`). The 92 before it takes
+  what the town wants, not the machine's room ([take](#npc-town-machines), `ProductionSystem.FetchTownWants`), so a trip to a well for a farm one
+  unit short takes up to what all the town's farms lack (5 when a storage takes water), and the hauler's other 124 jobs put in what is left over.
 - **Builder above or below a haul**: row 124 has no done states (list A empty) and needs `2 67 1` (**Verified**, the transcribed TaskData rows),
   so a 124 job higher in the list than a builder job can run once the builder carries a material its storage takes, and it puts the material
   back. **Observed** (Meitou, a player outpost, headless replay with the player's code mods): a builder with nine 124 jobs above its 125 fetched

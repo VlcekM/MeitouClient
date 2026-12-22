@@ -137,7 +137,7 @@ public sealed partial class DialogueSystem
             case 2: return Num2(dc, PlayerSide(world, c).Money);
             case 3: return Num2(dc, (int)relations.GlobalTrust(sF));   // S's faction's global trust (FactionRelations +0x18, FUN_140671530)
             case 24: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsAlly(meF, sF));
-            case 25: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsHostile(meF, sF));
+            case 25: return Bool(dc, CharacterFacts.FactionEnemy(relations, meF, sF));
             case 36: return Bool(dc, s.IsPlayer || world.Players.Of(sF) is not null);
             default: return Bool(dc, false);
         }
@@ -196,7 +196,7 @@ public sealed partial class DialogueSystem
             case 4 or 5:
                 return Bool(dc,
                     Cold(world, s.Carrying) is { } body && (body.Medical?.Dead ?? false) == (dc.Condition == 5)
-                    && (body.Bounties?.BookedAmount(_data.Relations, meF) ?? 0) > 0);
+                    && TurnsIn(body, meF));
             case 14: return Bool(dc, s.IsImprisoned);
             case 33: return Bool(dc, CopsAround(world, me));
             // Perceived (FUN_140853fd0, never the null key's entry) and actual (FUN_140854080) bounty.
@@ -210,6 +210,19 @@ public sealed partial class DialogueSystem
             case 66: return Bool(dc, s.IsPlayer && world.Players.OfOrFirst(s).Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
             default: return Bool(dc, false);
         }
+    }
+
+    /// <summary>
+    /// DC 4 / 5's carried body (<c>FUN_140676950</c>, <b>Verified</b>, disassembly): it has a bounty with the speaker's faction
+    /// <paramref name="meF"/>, claimed or not, or it is a diplomat (<c>NPC class</c> 5) of a faction the speaker's own is hostile to
+    /// (<see cref="CharacterFacts.FactionEnemy"/>).
+    /// </summary>
+    bool TurnsIn(CharacterCold body, int meF)
+    {
+        var relations = _data.Relations;
+        if ((body.Bounties?.BookedAmount(relations, meF) ?? 0) > 0) return true;
+
+        return body.NpcClass == FundamentalType.Diplomat && CharacterFacts.FactionEnemy(relations, meF, body.Faction);
     }
 
     /// <summary>

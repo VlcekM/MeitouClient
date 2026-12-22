@@ -1043,6 +1043,7 @@ sealed class HudPanels(PlayerInterface player)
             {
                 White = stump ? 0 : Math.Clamp(green + part.Rig * 0.01f, 0f, 1f),
                 Crushed = stump || part.Limb == Simulation.Bodies.LimbState.Crushed,
+                BodyPart = true,
             });
         }
     }

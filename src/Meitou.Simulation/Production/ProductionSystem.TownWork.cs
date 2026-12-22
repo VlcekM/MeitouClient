@@ -661,7 +661,7 @@ public sealed partial class ProductionSystem
 
         // tryOperate (slot 0x4f8, FUN_1400f8030) refuses while the building needs no work (dontNeedWorkRightNow, slot 0x4e8): the player's research
         // bench with no current research, or a growing watered farm.
-        if (m.Data.IsResearch && BenchResearch(world, m) is { Queue.Count: 0 } || FarmNeedsNoWork(m)) return true;
+        if (NeedsNoWork(world, m)) return true;
 
         if (m.Data.IsTraining)
         {

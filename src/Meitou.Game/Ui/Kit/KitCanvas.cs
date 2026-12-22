@@ -876,8 +876,9 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// Draws the label, rate chevron, and tabular value for a medical bar (called after the rib-cage overlay in Rib Cage mode).
-    /// Splits label ink at the bright-fill edge (life, bandaged, or splint) so dark ink sits on bright fill and light ink sits on dark track;
+    /// Splits the ink at the bright-fill edge (life, bandaged, or splint) so dark ink sits on bright fill and light ink sits on dark track;
     /// in the Colour look (<paramref name="colour"/>) the ink on the fill is whichever of the dark and light inks contrasts more with its green.
+    /// The label and the rate are cut at the bar's ends, as the Faithful panel's are: the Blood row's run of <c>&lt;</c> can be 100 long.
     /// </summary>
     public void MedicalBarText(UiRect trackR, UiRect valueR, in MedicalBarSpec spec, float life, bool cleanStyle, bool colour = false)
     {
@@ -895,41 +896,27 @@ internal sealed class KitCanvas
 
         float textW = Renderer.MeasureText(displayLabel, fontPx);
         float textH = Renderer.LineHeight(fontPx);
-        float tx = trackR.X + (trackR.Width - textW) * 0.5f;
+
+        // A text longer than the bar starts at its left end, so the name stays and the end of the rate is cut.
+        float tx = MathF.Max(trackR.X + (trackR.Width - textW) * 0.5f, innerX + 4f * Scale);
         float ty = MathF.Round(trackR.Y + (trackR.Height - textH) * 0.5f - 1f * Scale);
 
-        if (spec.IsRobot)
-        {
-            Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f));
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
-        }
-        else if (brightEndX <= tx)
-        {
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
-        }
-        else if (brightEndX >= tx + textW)
-        {
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, fillInk);
-        }
-        else
-        {
-            Renderer.PushClip(new UiRect(trackR.X, trackR.Y, MathF.Max(0f, brightEndX - trackR.X), trackR.Height));
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, fillInk);
-            Renderer.PopClip();
+        // Cut at the bar's ends only: a rib cage hole can be lower than the text's line.
+        var lineR = new UiRect(innerX, ty, innerW, textH);
+        Renderer.PushClip(lineR);
+        if (spec.IsRobot) Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f));
 
-            Renderer.PushClip(new UiRect(brightEndX, trackR.Y, MathF.Max(0f, trackR.X + trackR.Width - brightEndX), trackR.Height));
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
-            Renderer.PopClip();
-        }
-
+        DrawSplitInkText(displayLabel, tx, ty, fontPx, textW, lineR, brightEndX, fillInk);
         if (!cleanStyle && !string.IsNullOrEmpty(spec.RateText))
         {
-            float rateW = Renderer.MeasureText(spec.RateText, 11f * Scale);
+            float ratePx = 11f * Scale;
+            float rateW = Renderer.MeasureText(spec.RateText, ratePx);
             float rx = innerX + innerW - rateW - 4f * Scale;
-            float ry = MathF.Round(trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f - 0.5f * Scale);
-            var rateCol = !spec.IsRobot && rx < brightEndX ? fillInk : Tokens.PaperLight;
-            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, rateCol);
+            float ry = MathF.Round(trackR.Y + (trackR.Height - Renderer.LineHeight(ratePx)) * 0.5f - 0.5f * Scale);
+            DrawSplitInkText(spec.RateText, rx, ry, ratePx, rateW, lineR, brightEndX, fillInk);
         }
+
+        Renderer.PopClip();
 
         if (valueR.Width > 0 && !string.IsNullOrEmpty(spec.ValueText))
             DrawRightText(spec.ValueText, valueR, fontPx, Tokens.PaperLight);
@@ -938,6 +925,33 @@ internal sealed class KitCanvas
         {
             Input.HoveredTooltip = spec.Tooltip;
             Input.HoveredRect = trackR;
+        }
+    }
+
+    /// <summary>
+    /// Draws one line of bar text of width <paramref name="width"/>, <paramref name="fillInk"/> left of <paramref name="brightEndX"/> (the bright
+    /// fill's edge) and light ink right of it; <paramref name="lineR"/> is the part of the bar the text shows in.
+    /// </summary>
+    void DrawSplitInkText(string text, float x, float y, float px, float width, UiRect lineR, float brightEndX, Vector4 fillInk)
+    {
+        float right = lineR.X + lineR.Width;
+        if (brightEndX <= MathF.Max(x, lineR.X))
+        {
+            Renderer.DrawText(text, x, y, px, Tokens.PaperLight);
+        }
+        else if (brightEndX >= MathF.Min(x + width, right))
+        {
+            Renderer.DrawText(text, x, y, px, fillInk);
+        }
+        else
+        {
+            Renderer.PushClip(lineR with { Width = brightEndX - lineR.X });
+            Renderer.DrawText(text, x, y, px, fillInk);
+            Renderer.PopClip();
+
+            Renderer.PushClip(lineR with { X = brightEndX, Width = right - brightEndX });
+            Renderer.DrawText(text, x, y, px, Tokens.PaperLight);
+            Renderer.PopClip();
         }
     }
 

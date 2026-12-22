@@ -533,7 +533,7 @@ one expired entry per tick and is skipped while `Character+0x2f8 == 2` (imprison
 
 Two paths pay the player a captive's bounty (**Observed**). Both read the captive's entry for a booking faction, pay only when it is
 nonzero and unclaimed, halve it (truncated) when the captive is **dead** (`+0x5bc`, [carry-loot](carry-loot.md)), add it to the player's
-money, mark the entry claimed (it never pays twice) and show "Received c.{1} reward.".
+money, mark the entry claimed (it never pays twice) and show "Received c.{1} reward.". Later crimes add to the amount and leave the mark.
 
 - **Caging** (`FUN_140330d50`, called by `Task_PutInSomething` after a successful put-in): the *cage* is the first argument (its
   building function, vtable slot 94 = `Building+0x158`, must be 8 `BF_CAGE`; the editor's `BuildingFunction`), the carrier the second,
@@ -552,6 +552,12 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   Base data uses it in `EV_PLAYER_TALK_TO_ME` dialogues gated by `DC_CARRYING_BOUNTY_ALIVE` / `_DEAD` (e.g. "shek bounty desk"),
   together with `DA_ARREST_TARGETS_CARRIED_PERSON` (30) and +relations (**Verified** by probe of the merged data). The two effects come in either
   order (shek desk: alive 10, 30, 4; dead 30, 10, 4; **Verified** same probe), so the body is still carried when 10 runs. Meitou: [simulation](../simulation.md#arrest-and-jail).
+
+Besides the save, nothing but these two payments reads the mark: they are the only callers of its test `FUN_140854270` and its setter
+`FUN_140854170`. The spotting (`FUN_140856f00`, [11.8](#118-bounty-spotting-and-bounty-hunters)), the Assault booking (`FUN_140334070`) and dialogue
+conditions 4 and 5 (`FUN_140676950`) take the plain amount (`FUN_140854080`), so somebody turned in once who gets away is still recognised and
+arrested, attacking them is still no crime, and the turn-in line is still offered, without a reward (**Verified**, disassembly). Meitou:
+`CrimeSystem.BountyOf`, `CrimeSystem.IsWantedBy`.
 
 ### 11.5 Bail and sentence
 

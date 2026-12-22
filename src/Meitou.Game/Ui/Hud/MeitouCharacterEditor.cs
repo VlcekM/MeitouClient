@@ -774,7 +774,7 @@ internal sealed class MeitouCharacterEditor
 
     /// <summary>
     /// Draws a Face / Hair / Beard / ModChoice picker row with <c>&lt;</c> <c>&gt;</c> steppers and a <c>GRID</c> button that opens the
-    /// interactive Grid Picker dialog.
+    /// interactive Grid Picker dialog; a disabled row (a single head) is greyed and its buttons do nothing.
     /// </summary>
     void DrawPickerRow(KitCanvas canvas, PlayerInterface player, CharacterDraft draft, EditorControl ctrl, int index, UiRect rowR, float s)
     {
@@ -794,28 +794,29 @@ internal sealed class MeitouCharacterEditor
         var leftBtnR = new UiRect(ctrlX, btnY, arrowSz, arrowSz);
         var nameR = new UiRect(leftBtnR.X + arrowSz + 4f * s, btnY,
             MathF.Max(40f, rightBtnR.X - (leftBtnR.X + arrowSz + 4f * s) - 4f * s), arrowSz);
+        bool off = !ctrl.Enabled;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4), leftBtnR, "<", fontSize: 12f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4), leftBtnR, "<", disabled: off, fontSize: 12f, uppercase: false))
             draft.Step(ctrl, -1);
 
         string shownName = ctrl.Kind is EditorControlKind.ModChoice or EditorControlKind.ModPick ? draft.ChoiceName(ctrl)
             : draft.ShownOptionName(ctrl.Kind);
         var pick = draft.ShownPick(ctrl);
-        bool greyed = pick?.Unavailable is not null;
+        bool greyed = off || pick?.Unavailable is not null;
         string? tooltip = pick is null ? null : CharacterEditorPanel.PickTooltip(pick);
         bool gridActive = _gridPickerKind == GridPickerKind.Control && _gridPickerControl == ctrl;
-        var (nHov, _, nClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x7E60u, index * 4 + 1), nameR, tooltip, focusable: false);
+        var (nHov, _, nClick, _, _) = off ? default : canvas.Input.Interact(KitMotion.Id(0x7E60u, index * 4 + 1), nameR, tooltip, focusable: false);
         canvas.Renderer.Rect(nameR, nHov || gridActive ? UiTokens.Rgba(36, 30, 24, 0.94f) : UiTokens.Rgba(15, 13, 11, 0.92f),
             3f * s, gridActive ? canvas.Tokens.BrassLight : nHov ? canvas.Tokens.PaperLight with { W = 0.45f } : canvas.Tokens.MetalEdge, 1f);
         string fittedVal = canvas.Renderer.FitText(shownName, nameR.Width - 10f * s, 12.5f * s);
         var valueInk = greyed ? canvas.DisabledInk : gridActive || nHov ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         canvas.DrawCenteredText(fittedVal, nameR, 12.5f * s, valueInk);
 
-        if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4 + 2), rightBtnR, ">", fontSize: 12f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4 + 2), rightBtnR, ">", disabled: off, fontSize: 12f, uppercase: false))
             draft.Step(ctrl, 1);
 
         bool gridClick = canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4 + 3), gridBtnR, TitleMenu.UpperTr("All"),
-            selected: gridActive, fontSize: 11.5f);
+            selected: gridActive, disabled: off, fontSize: 11.5f);
         if (gridClick || nClick)
             ToggleGridPicker(GridPickerKind.Control, ctrl, player);
     }

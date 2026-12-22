@@ -107,7 +107,7 @@ public readonly record struct JobStuck(JobStuckKind Kind, string? Item = null)
     /// <summary>
     /// The failure line of <paramref name="state"/> (<see cref="StateFailureLines"/>) in the player's language.
     /// </summary>
-    static string StateLine(StateType state) => StateFailureLines.Of(state) is { } line ? Loc.Tr(line) : "";
+    internal static string StateLine(StateType state) => StateFailureLines.Of(state) is { } line ? Loc.Tr(line) : "";
 }
 
 /// <summary>

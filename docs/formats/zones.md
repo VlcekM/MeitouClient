@@ -252,7 +252,14 @@ zone's list. **Observed** (a count over the install's base `features.dat` with M
 before them exactly (a First Civ_WreckBit06 in zone 52.31 and a Barge WreckPiece02 in 46.33, each the same record, scale and rotation); of the
 other 1819, 5 lie outside their zone (FloodedForest_Processor04, BlockyCubeCliff01, First Civ_Full-Wreck and 2 naming records the data lacks) and
 11 name records the data lacks, so the game's zone lists hold 1805. Meitou (`MapFeatureFile.Read`) skips a placement at the position of the last
-one it read in the zone that lies in its zone, keeps the 1819, and draws a placement lying outside its zone (engine choice).
+one it read in the zone that lies in its zone, keeps 1818 of the 1819 (one is left out, below), and draws a placement lying outside its zone
+(engine choice). A placement whose position, scale or rotation is not a finite number is left out, so it is neither drawn nor collides, but
+still counts as the last one read for the repeat test (engine choice: a NaN pose places nothing, and its collision's NaN bounds would empty the
+navmesh tile at the lowest X and Z corner of every zone round it, #3236). The game has no such test: it copies the pose as read to the object and
+its scene node (`FUN_14039a820`, `FUN_14039c7e0`), and the collision body's pose is the matrix of the same rotation, with no replacement for a
+broken one (`FUN_140399ac0`, `FUN_1407e5580`; **Verified**), so a NaN rotation gives a NaN pose there too. **Observed** (Meitou's reader over the
+base `features.dat`): one, zone 54.44's `Minetown_Woodbeam01` (`5684-Newwworld.mod`) at 104158, 1056, 57178 with rotation NaN, NaN, NaN, NaN; the
+game's shipped navmesh has floor there and in the nine corner tiles round it.
 
 ## Town membership
 
