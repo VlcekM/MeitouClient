@@ -11856,3 +11856,6 @@ msgstr "На руках"
 
 msgid "{1} is carried by {2} ({3})"
 msgstr "{1}: несёт {2} ({3})"
+
+msgid "Show or hide the road network on the map."
+msgstr "Показать или скрыть сеть дорог на карте."

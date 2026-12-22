@@ -11852,3 +11852,6 @@ msgstr "Siendo llevado"
 
 msgid "{1} is carried by {2} ({3})"
 msgstr "{1} es llevado por {2} ({3})"
+
+msgid "Show or hide the road network on the map."
+msgstr "Muestra u oculta la red de caminos en el mapa."

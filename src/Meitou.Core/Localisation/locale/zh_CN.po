@@ -12661,3 +12661,6 @@ msgstr "正在被搬运"
 
 msgid "{1} is carried by {2} ({3})"
 msgstr "{1} 正被 {2} ({3}) 搬运"
+
+msgid "Show or hide the road network on the map."
+msgstr "在地图上显示或隐藏道路网。"

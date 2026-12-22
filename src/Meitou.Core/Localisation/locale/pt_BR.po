@@ -12268,3 +12268,6 @@ msgstr "Sendo carregado"
 
 msgid "{1} is carried by {2} ({3})"
 msgstr "{1} está sendo carregado por {2} ({3})"
+
+msgid "Show or hide the road network on the map."
+msgstr "Exibe ou oculta a rede de estradas no mapa."

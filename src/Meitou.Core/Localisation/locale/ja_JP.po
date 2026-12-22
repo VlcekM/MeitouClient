@@ -11848,3 +11848,6 @@ msgstr "運ばれています"
 
 msgid "{1} is carried by {2} ({3})"
 msgstr "{1} は {2} ({3}) に運ばれています"
+
+msgid "Show or hide the road network on the map."
+msgstr "マップ上の道路網の表示を切り替えます。"

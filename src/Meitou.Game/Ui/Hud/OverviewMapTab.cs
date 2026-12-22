@@ -766,7 +766,7 @@ internal sealed class OverviewMapTab
     #region Bottom bar & helpers
 
     /// <summary>
-    /// Draws the bottom parchment legend strip flanked by Center, + Pin, Pins drawer toggle, Zoom Out, and Zoom In buttons.
+    /// Draws the bottom parchment legend strip flanked by Center, + Pin, Pins drawer toggle, Filters, Roads, Zoom Out, and Zoom In buttons.
     /// </summary>
     void DrawBottomBar(KitCanvas canvas, WorldMap map, WorldSnapshot snapshot, UiRect barR, float s)
     {
@@ -774,6 +774,8 @@ internal sealed class OverviewMapTab
         float centerW = 82f * s;
         float addPinW = 72f * s;
         float pinsW = 76f * s;
+        float filtersW = 72f * s;
+        float roadsW = 72f * s;
         float zoomW = 34f * s;
 
         var centerR = new UiRect(barR.X, barR.Y, centerW, barR.Height);
@@ -795,11 +797,15 @@ internal sealed class OverviewMapTab
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 4), pinsR, pinsCaption, selected: _pinsDrawerOpen, fontSize: 11f, uppercase: false))
             _pinsDrawerOpen = !_pinsDrawerOpen;
 
-        float filtersW = 72f * s;
         var filtersR = new UiRect(pinsR.X + pinsR.Width + gap, barR.Y, filtersW, barR.Height);
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 5), filtersR, Loc.Tr("Filters"), selected: _filtersOpen, fontSize: 11f, uppercase: false,
             tooltip: Loc.Tr("Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads).")))
             _filtersOpen = !_filtersOpen;
+
+        var roadsR = new UiRect(filtersR.X + filtersR.Width + gap, barR.Y, roadsW, barR.Height);
+        if (canvas.ForgedButton(KitMotion.Id(0x7200u, 6), roadsR, Loc.Tr("Roads"), selected: map.ShowRoads, fontSize: 11f, uppercase: false,
+            tooltip: Loc.Tr("Show or hide the road network on the map.")))
+            map.ShowRoads = !map.ShowRoads;
 
         var zoomInR = new UiRect(barR.X + barR.Width - zoomW, barR.Y, zoomW, barR.Height);
         var zoomOutR = new UiRect(zoomInR.X - gap - zoomW, barR.Y, zoomW, barR.Height);
@@ -808,7 +814,7 @@ internal sealed class OverviewMapTab
         if (canvas.ForgedButton(KitMotion.Id(0x7200u, 2), zoomInR, "+", fontSize: 14f, uppercase: false))
             map.MapAction("MapZoomInButton");
 
-        float legendX = filtersR.X + filtersR.Width + gap;
+        float legendX = roadsR.X + roadsR.Width + gap;
         float legendW = zoomOutR.X - gap - legendX;
         if (legendW < 100f * s) return;
 
