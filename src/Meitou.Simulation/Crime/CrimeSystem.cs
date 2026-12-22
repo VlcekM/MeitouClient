@@ -456,9 +456,9 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// </summary>
     static bool NeedsCrimeStep(CharacterTable table, CharacterCold c, bool sightRunning)
     {
-        if (c.RecentlyWanted > 0 || c.SlaveState == 2 && c.InSomething == Locks.HeldState.None && c.CarriedBy.IsNone) return true;
+        if (c.RecentlyWanted > 0 || c.SlaveState > 1) return true;
         if (c.Medical is { Dead: true }) return false;
-        if (c.Bounties is { Any: true } && !c.IsImprisoned) return true;
+        if (c.Bounties is not null && !c.IsImprisoned) return true;
         if (c.Pending is not null) return true;
         if (!c.CarriedBy.IsNone || c.IsImprisoned) return false;
         if (!c.IsPlayer) return false;

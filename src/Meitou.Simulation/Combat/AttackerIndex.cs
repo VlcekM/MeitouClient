@@ -33,9 +33,24 @@ sealed class AttackerIndex
     (int X, int Z)[] _cells = [];
 
     /// <summary>
+    /// Whether the last <see cref="Build"/> skipped any slot with a target because it was not alive in <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    bool _skippedTargets;
+
+    /// <summary>
     /// Number of attackers indexed by the last <see cref="Build"/>.
     /// </summary>
     public int AttackerCount => _attackerCount;
+
+    /// <summary>
+    /// Whether the last <see cref="Build"/> skipped any slot with a target because it was not alive in <see cref="CharacterTable.Previous"/>.
+    /// </summary>
+    public bool SkippedTargets => _skippedTargets;
+
+    /// <summary>
+    /// The slot of the <paramref name="index"/>-th attacker in ascending slot order (from <see cref="_gathered"/>).
+    /// </summary>
+    public int AttackerSlot(int index) => _gathered[index].Slot;
 
     /// <summary>
     /// Indexes the last tick's targets and yields (<paramref name="read"/>) of the characters alive in <paramref name="table"/>'s previous state,
@@ -58,6 +73,7 @@ sealed class AttackerIndex
             _yieldersAt = new int[_cells.Length + 1];
         }
         _attackerCount = _yielderCount = 0;
+        _skippedTargets = false;
         _size = n;
         Array.Clear(_attackersAt, 0, n + 1);
         for (int o = 0; o < n && o < read.Length; o++)
@@ -66,7 +82,11 @@ sealed class AttackerIndex
             bool hasTarget = (uint)s.TargetSlot < (uint)n;
             bool hasYield = (uint)s.YieldTo < (uint)n;
             if (!hasTarget && !hasYield) continue;
-            if (!prev[o].Alive) continue;
+            if (!prev[o].Alive)
+            {
+                if (hasTarget) _skippedTargets = true;
+                continue;
+            }
 
             var cell = _cells[o] = grid.Cell(prev[o].Position);
             if (hasTarget)

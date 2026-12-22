@@ -1279,21 +1279,33 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     void RepeatAssaults(World world)
     {
         var table = world.Characters;
-        if (Crimes is null || (_indexedTick == world.Tick && _index.AttackerCount == 0 && _indexedSize == table.HighWater)) return;
+        if (Crimes is null) return;
+
+        bool indexed = _indexedTick == world.Tick && _indexedSize == table.HighWater && !_index.SkippedTargets;
+        if (indexed)
+        {
+            for (int k = 0; k < _index.AttackerCount; k++) RepeatAssaultSlot(world, table, _index.AttackerSlot(k));
+            return;
+        }
 
         int limit = Math.Min(table.HighWater, _read.Length);
-        foreach (int s in table.TaskSlots(CharacterTask.Attack))
-        {
-            if (s >= limit) break;
-            if (_read[s].TargetSlot < 0 || !table.Next[s].Alive) continue;
-            if (table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
-                continue;
+        for (int s = 0; s < limit; s++)
+            if (_read[s].TargetSlot >= 0) RepeatAssaultSlot(world, table, s);
+    }
 
-            var fight = StateOf(table.IdOf(s));
-            if (fight.TargetSlot < 0 || !table.TryResolveNext(new CharacterId(fight.TargetSlot, fight.TargetGeneration), out int victim)) continue;
+    /// <summary>
+    /// Re-books an unprovoked focused melee attack for slot <paramref name="s"/> when its fight is still active in <see cref="StateOf"/>.
+    /// </summary>
+    void RepeatAssaultSlot(World world, CharacterTable table, int s)
+    {
+        if (!table.Next[s].Alive) return;
+        if (table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
+            return;
 
-            Crimes.Assault(world, s, victim, VictimFighting(table, table.IdOf(victim)));
-        }
+        var fight = StateOf(table.IdOf(s));
+        if (fight.TargetSlot < 0 || !table.TryResolveNext(new CharacterId(fight.TargetSlot, fight.TargetGeneration), out int victim)) return;
+
+        Crimes!.Assault(world, s, victim, VictimFighting(table, table.IdOf(victim)));
     }
 
     #endregion
