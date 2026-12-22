@@ -149,12 +149,13 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Starts cloning the loaded save on a background worker into <see cref="PreparedBase"/>.
+    /// Starts cloning the loaded save and pre-building visited zone files on a background worker into <see cref="PreparedBase"/>.
     /// </summary>
     void StartPreparedBase()
     {
         var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
-        (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
+        var visited = host.LocalSession.World.VisitedZones.ToArray();
+        (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options, visited)), from);
     }
 
     /// <summary>

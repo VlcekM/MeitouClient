@@ -359,6 +359,30 @@ public sealed class GameRecord
     public int ReferenceCount(string list) => _references is not null && _references.TryGetValue(list, out var refs) ? refs.Count : 0;
 
     /// <summary>
+    /// First target in merge order without materializing the list, null for a missing or empty list.
+    /// </summary>
+    public string? FirstTarget(string list) =>
+        _references is not null && _references.TryGetValue(list, out var refs) && refs.Count > 0 ? refs.GetAt(0).Key : null;
+
+    /// <summary>
+    /// First linked record of the given type in list and target order, without copying the references.
+    /// </summary>
+    internal GameRecord? FirstLinked(GameDatabase db, FcsRecordType type)
+    {
+        if (_references is null) return null;
+
+        foreach (var list in _references.Values)
+        {
+            foreach (var target in list.Keys)
+            {
+                if (db.Find(target) is { } record && record.Type == type) return record;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The placed instances by id, in the order first set; a cleared one has an empty target.
     /// </summary>
     public IReadOnlyDictionary<string, GameInstance> Instances => _instances ?? EmptyInstances;

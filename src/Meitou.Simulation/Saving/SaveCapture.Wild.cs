@@ -272,6 +272,7 @@ public static partial class SaveCapture
         var writer = new WildPlatoonWriter(builder, world, data, nests, options, clock, buildings, races, FactionsOf(builder.Game));
         WriteSiteSquads(world, data, population, writer);
         WriteStraySquads(world, data, population, writer);
+        writer.Flush();
     }
 
     /// <summary>
@@ -367,6 +368,17 @@ public static partial class SaveCapture
         Dictionary<string, SaveFaction> factions)
     {
         /// <summary>
+        /// One wild platoon's character writes queued for parallel execution with pre-assigned serials.
+        /// </summary>
+        readonly record struct WildMembersJob(SavePlatoon Platoon, FactionData Faction,
+            List<(CharacterCold Cold, Vector3 Position, float Yaw, CharacterId Id, bool Leader)> Members, (int Portrait, int Handle)[] Serials);
+
+        /// <summary>
+        /// Queued member jobs for all wild platoons created during this pass.
+        /// </summary>
+        readonly List<WildMembersJob> _jobs = [];
+
+        /// <summary>
         /// A platoon of the wild <paramref name="site"/> (none: homeless) with its <paramref name="members"/>; a <paramref name="dead"/> one is
         /// declared dead (<c>dead</c>, not persistent, as <c>Platoon::declareDead</c> leaves it); its squad's <paramref name="board"/> gives its
         /// town and arrival hour (none: the new record's null handle and 0), and <paramref name="ai"/> its dialogue-given contract and
@@ -403,17 +415,30 @@ public static partial class SaveCapture
             WriteAi(record, ai);
             WriteCurrentTown(record, board);
             NoteMemory(record, memory);
-            foreach (var m in members)
-            {
-                int f = m.Cold.Faction;
-                string owner = f >= 0 && f < data.Factions.Count ? data.FactionRecord(f).Id : faction.Id;
-                WriteCharacter(builder, world, data, options, clock, buildings, races, platoon, null, m.Cold, m.Position, m.Yaw, m.Id, owner,
-                    m.Leader, orders: false);
-            }
-
-            SetCharCount(platoon);
             NoteSlaves(record, squadId);
+
+            var serials = new (int Portrait, int Handle)[members.Count];
+            for (int i = 0; i < members.Count; i++) serials[i] = (builder.Serial(), builder.Serial());
+            _jobs.Add(new WildMembersJob(platoon, faction, members, serials));
         }
+
+        /// <summary>
+        /// Writes all queued wild platoon members in parallel across workers and sets each platoon's character count.
+        /// </summary>
+        public void Flush() =>
+            RunPlatoonJobs(world, data, options, races, _jobs, (job, workerRaces) =>
+            {
+                for (int i = 0; i < job.Members.Count; i++)
+                {
+                    var m = job.Members[i];
+                    int f = m.Cold.Faction;
+                    string owner = f >= 0 && f < data.Factions.Count ? data.FactionRecord(f).Id : job.Faction.Id;
+                    WriteCharacter(builder, world, data, options, clock, buildings, workerRaces, job.Platoon, null, m.Cold, m.Position, m.Yaw, m.Id,
+                        owner, m.Leader, orders: false, job.Serials[i].Portrait, job.Serials[i].Handle);
+                }
+
+                SetCharCount(job.Platoon);
+            });
     }
 
     /// <summary>

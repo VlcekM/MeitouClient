@@ -310,8 +310,8 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         {
             if (!Living(world, id)) continue;
 
-            var character = world.Snapshot.Characters.FirstOrDefault(c => c.Id == id);
-            if (character is not null && character.Faction == seat.Faction.Index) return character;
+            var character = world.PublishedParts.Character(id.Slot);
+            if (character is not null && character.Id == id && character.Faction == seat.Faction.Index) return character;
         }
 
         return null;

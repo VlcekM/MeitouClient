@@ -5,6 +5,7 @@ using Meitou.Game.Building;
 using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Ui;
+using Meitou.Simulation.Construction;
 
 namespace Meitou.Game.Editor;
 
@@ -55,12 +56,27 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     #region State
 
     /// <summary>
-    /// The building the window shows, by key; null before the first.
+    /// The level building the window shows, by key; null when editing a player-built site or before the first selection.
     /// </summary>
     string? _key;
 
     /// <summary>
-    /// The selection when the window last looked: a click on a level building (which selects it anew, also the same one) opens the window for it.
+    /// The player-built site the window shows, by id; null when editing a level building or before the first selection.
+    /// </summary>
+    string? _siteId;
+
+    /// <summary>
+    /// Optimistic transform kept until the simulation snapshot reflects a committed <see cref="MoveBuilding"/> (or the grace deadline passes).
+    /// </summary>
+    (Vector3 Position, Quaternion Rotation, long Until)? _pendingSite;
+
+    /// <summary>
+    /// Milliseconds to hold an optimistic player-site transform while the move command round-trips to the simulation.
+    /// </summary>
+    const long PendingSiteTimeoutMs = 1000;
+
+    /// <summary>
+    /// The selection when the window last looked: a click on a building (which selects it anew, also the same one) opens the window for it.
     /// </summary>
     BuildingSelection.SelectedBuilding? _lastSelected;
 
@@ -109,23 +125,83 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     #region Lifetime
 
     /// <summary>
-    /// Once a frame with the editor open: a click on a level building opens the window for it (with no tool on), also after the window was closed;
-    /// the window stays on its building when the click lands on nothing.
+    /// Once a frame with the editor open: a click on a level building or movable player-built site opens the window for it (with no tool on), also
+    /// after the window was closed; the window stays on its building when the click lands on nothing, and keeps a player site synced with live
+    /// snapshots.
     /// </summary>
     internal void Update()
     {
         var selected = player.BuildingSelection.Selected;
-        if (ReferenceEquals(selected, _lastSelected)) return;
+        if (!ReferenceEquals(selected, _lastSelected))
+        {
+            _lastSelected = selected;
+            if (!panel.LevelBuild && selected is { Record: not null })
+            {
+                if (selected.SiteId is { } siteId) SelectSite(siteId);
+                else SelectLevel(selected);
+            }
+        }
 
-        _lastSelected = selected;
-        if (panel.LevelBuild || selected is not { SiteId: null, Record: not null }) return;
+        if (Shown && _siteId is not null) SyncSite();
+    }
 
+    /// <summary>
+    /// Opens the window on a static level building selected by <paramref name="selected"/>.
+    /// </summary>
+    void SelectLevel(BuildingSelection.SelectedBuilding selected)
+    {
         string key = BuildingSelection.HouseKeyOf(selected.Instance);
         if (panel.Services?.Inspect?.Invoke(key) is not { } shown) return;
 
-        (_key, _shown, _caption) = (key, shown, selected.Name);
+        (_key, _siteId, _pendingSite, _shown, _caption) = (key, null, null, shown, selected.Name);
         Open();
     }
+
+    /// <summary>
+    /// Opens the window on a movable player-built site (resolving a wall's short piece, connector or wedge under the cursor by itself, matching the
+    /// original editor's per-piece wall picking).
+    /// </summary>
+    void SelectSite(string siteId)
+    {
+        string targetId = player.Build.PickPieceAt(player.Mouse) is { } piece && player.Build.WallOf(piece.Site).Id == siteId
+            ? piece.Site.Id
+            : siteId;
+        if (player.Build.Gizmo.FindSite(targetId) is not { } site || !BuildGizmo.CanRelocateSite(site, player.Viewer.Faction)) return;
+
+        (_key, _siteId, _pendingSite, _shown, _caption) = (null, site.Id, null, SiteTransform(site), player.Build.ShownSiteName(site));
+        Open();
+    }
+
+    /// <summary>
+    /// Keeps an open player-site window aligned with the latest simulation snapshot, closing it when the site disappears or can no longer move.
+    /// </summary>
+    void SyncSite()
+    {
+        if (_siteId is null || player.Build.Gizmo.FindSite(_siteId) is not { } site || !BuildGizmo.CanRelocateSite(site, player.Viewer.Faction))
+        {
+            Close();
+            return;
+        }
+
+        if (_pendingSite is { } pending)
+        {
+            bool arrived = site.Position == pending.Position && site.Rotation == pending.Rotation;
+            if (!arrived && Environment.TickCount64 < pending.Until) return;
+            _pendingSite = null;
+        }
+
+        if (_gizmo.Dragging) return;
+        if (_shown is not null && _shown.Position == site.Position && _shown.Rotation == site.Rotation) return;
+
+        _shown = SiteTransform(site);
+        WriteFields();
+    }
+
+    /// <summary>
+    /// Builds the Transform window's display record for player-built <paramref name="site"/>.
+    /// </summary>
+    LevelTransform SiteTransform(BuildingSnapshot site) =>
+        new(player.Build.ShownSiteName(site), site.Record, site.Position, site.Rotation, LevelObjectState.None, CanRevert: false);
 
     /// <summary>
     /// Registers the window on first use and opens it. It is a panel, so Esc passes it by (the original's window stays on Esc) and closes the bar.
@@ -144,6 +220,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     {
         if (_gizmo.Dragging) _gizmo.Release();
         _preview = null;
+        _pendingSite = null;
         _lastSelected = player.BuildingSelection.Selected;
         if (Shown) player.FaithfulScreens.Close(Screen);
     }
@@ -378,8 +455,8 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
             return;
         }
 
-        if (panel.Services?.Ground is not { } ground) return;
-        Commit(shown.Position with { Y = ground(shown.Position.X, shown.Position.Z) }, shown.Rotation);
+        float groundY = panel.Services?.Ground?.Invoke(shown.Position.X, shown.Position.Z) ?? player.Ground(shown.Position.X, shown.Position.Z);
+        Commit(shown.Position with { Y = groundY }, shown.Rotation);
     }
 
     /// <summary>
@@ -396,16 +473,47 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     }
 
     /// <summary>
-    /// Moves the building to <paramref name="position"/> and <paramref name="rotation"/> and reads it again (its key may change: a move into
-    /// another zone gives it a new id there).
+    /// Moves the building (static level building or player-built site) to <paramref name="position"/> and <paramref name="rotation"/> and refreshes
+    /// the window (a level building moving into another zone gets a new key there).
     /// </summary>
     void Commit(Vector3 position, Quaternion rotation)
     {
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z)) return;
+        if (!float.IsFinite(rotation.X) || !float.IsFinite(rotation.Y) || !float.IsFinite(rotation.Z)
+            || !float.IsFinite(rotation.W) || rotation.LengthSquared() < 1e-6f)
+            return;
+
+        var normalized = Quaternion.Normalize(rotation);
+        if (_siteId is { } siteId)
+        {
+            CommitSite(siteId, position, normalized);
+            return;
+        }
+
         if (_key is null || panel.Services?.Move is not { } move) return;
 
         DropSelection();
-        if (move(_key, position, Quaternion.Normalize(rotation)) is { } key) _key = key;
+        if (move(_key, position, normalized) is { } key) _key = key;
         Reread();
+    }
+
+    /// <summary>
+    /// Relocates player-built site <paramref name="siteId"/> through <see cref="MoveBuilding"/> and holds the target transform optimistically until
+    /// the simulation snapshot catches up.
+    /// </summary>
+    void CommitSite(string siteId, Vector3 position, Quaternion rotation)
+    {
+        if (player.Build.Gizmo.FindSite(siteId) is not { } site || !BuildGizmo.CanRelocateSite(site, player.Viewer.Faction))
+        {
+            Close();
+            return;
+        }
+
+        DropSelection();
+        player.Say(new MoveBuilding(site.Id, position, rotation, site.Floor, site.Parent, site.Outside) { Tick = player.Session.CommandTick });
+        _shown = (_shown ?? SiteTransform(site)) with { Position = position, Rotation = rotation };
+        _pendingSite = (position, rotation, Environment.TickCount64 + PendingSiteTimeoutMs);
+        WriteFields();
     }
 
     /// <summary>
@@ -414,8 +522,13 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     /// </summary>
     void DropSelection()
     {
-        if (player.BuildingSelection.Selected is { } selected && BuildingSelection.HouseKeyOf(selected.Instance) == _key)
-            player.BuildingSelection.SetBuilding(null);
+        if (player.BuildingSelection.Selected is not { } selected) return;
+
+        bool match = _siteId is not null
+            ? selected.SiteId == _siteId
+                || (player.Build.Gizmo.FindSite(_siteId) is { } site && selected.SiteId == player.Build.WallOf(site).Id)
+            : BuildingSelection.HouseKeyOf(selected.Instance) == _key;
+        if (match) player.BuildingSelection.SetBuilding(null);
     }
 
     /// <summary>

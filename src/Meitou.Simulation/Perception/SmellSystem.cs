@@ -116,7 +116,7 @@ public sealed class SmellSystem(PopulationData data, PopulationSystem? populatio
     {
         var table = world.Characters;
         var sums = new Dictionary<int, (int Corpses, Vector2 CorpseSum)>();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Dead))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Medical: { Dead: true } } c || !c.HasFlies) continue;
 

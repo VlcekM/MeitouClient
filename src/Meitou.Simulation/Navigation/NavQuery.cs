@@ -44,6 +44,32 @@ public sealed record NavAgent
 }
 
 /// <summary>
+/// A contiguous ascending run of <see cref="NavRef.Key"/> polygon keys covered by a failed search: <see cref="Start"/> through
+/// <c>Start + Length - 1</c> inclusive.
+/// </summary>
+internal readonly record struct NavKeyRange(long Start, int Length)
+{
+    /// <summary>
+    /// Whether <paramref name="key"/> lies inside any sorted non-overlapping range of <paramref name="ranges"/>.
+    /// </summary>
+    public static bool Contains(NavKeyRange[] ranges, long key)
+    {
+        int lo = 0;
+        int hi = ranges.Length - 1;
+        while (lo <= hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            ref readonly var range = ref ranges[mid];
+            if (key < range.Start) hi = mid - 1;
+            else if (key >= range.Start + range.Length) lo = mid + 1;
+            else return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>
 /// Path queries over a <see cref="NavWorld"/>: A* over the polygons with a portal clearance of the radius per wall end, the water cost factor and the
 /// door rules, then string pulling with the portals pulled in by the radius (docs/game/pathfinding.md, "Path queries" and "What our builder needs").
 /// </summary>
@@ -196,6 +222,14 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         /// The open list, by <see cref="Node.F"/>.
         /// </summary>
         public readonly PriorityQueue<Node, float> Open = new();
+        /// <summary>
+        /// Scratch buffer of closed polygon keys reused by <see cref="LastSearchReachedRanges"/> so failed searches avoid LOH allocations.
+        /// </summary>
+        public long[] ReachedKeys = [];
+        /// <summary>
+        /// Scratch list of coalesced polygon key ranges reused by <see cref="LastSearchReachedRanges"/>.
+        /// </summary>
+        public readonly List<NavKeyRange> ReachedRanges = [];
         /// <summary>
         /// Whether the last search explored all it could reach without finding its goal (not cut short by <see cref="MaxIterations"/>).
         /// </summary>
@@ -356,12 +390,69 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     {
         if (s_searchScratch is not { } s) return [];
 
-        var keys = new List<long>(s.Nodes.Count);
-        foreach (var (key, node) in s.Nodes)
-            if (node.Closed) keys.Add(key);
+        int count = 0;
+        foreach (var node in s.Nodes.Values)
+        {
+            if (node.Closed) count++;
+        }
 
-        keys.Sort();
-        return [.. keys];
+        if (count == 0) return [];
+
+        var keys = new long[count];
+        int index = 0;
+        foreach (var (key, node) in s.Nodes)
+        {
+            if (node.Closed) keys[index++] = key;
+        }
+
+        Array.Sort(keys);
+        return keys;
+    }
+
+    /// <summary>
+    /// The keys (<see cref="NavRef.Key"/>) of the polygons the last search on this thread closed, coalesced into sorted contiguous ranges so the
+    /// remembered ground of a failed search does not allocate LOH arrays.
+    /// </summary>
+    internal static NavKeyRange[] LastSearchReachedRanges()
+    {
+        if (s_searchScratch is not { } s) return [];
+
+        int count = 0;
+        foreach (var node in s.Nodes.Values)
+            if (node.Closed) count++;
+
+        if (count == 0) return [];
+
+        if (s.ReachedKeys.Length < count)
+            s.ReachedKeys = new long[Math.Max(count, s.ReachedKeys.Length * 2)];
+
+        var keys = s.ReachedKeys;
+        int index = 0;
+        foreach (var (key, node) in s.Nodes)
+            if (node.Closed) keys[index++] = key;
+
+        Array.Sort(keys, 0, count);
+
+        var ranges = s.ReachedRanges;
+        ranges.Clear();
+        long runStart = keys[0];
+        int runLength = 1;
+        for (int i = 1; i < count; i++)
+        {
+            long key = keys[i];
+            if (key == runStart + runLength && runLength < int.MaxValue)
+            {
+                runLength++;
+                continue;
+            }
+
+            ranges.Add(new NavKeyRange(runStart, runLength));
+            runStart = key;
+            runLength = 1;
+        }
+
+        ranges.Add(new NavKeyRange(runStart, runLength));
+        return [.. ranges];
     }
 
     /// <summary>
@@ -551,15 +642,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     void Expand(ref CorridorSearch search, Node node, ZoneNavMesh mesh, int p)
     {
         float factor = Factor(mesh.Areas[p], search.Agent);
-        var poly = mesh.Polygons[p];
-        for (int e = 0; e < poly.Length; e++)
+        var edges = mesh.EdgesOf(p);
+        while (edges.Next(out int edge, out int to))
         {
-            int q = mesh.Neighbours[p][e];
-            if (q >= 0) Relax(ref search, node, mesh, e, new NavRef(node.Ref.Zone, q), factor);
+            Relax(ref search, node, mesh, edge, new NavRef(node.Ref.Zone, to), factor);
         }
-        var tl = mesh.LinksOf(p);
-        for (int i = 0; i < tl.Length; i += 2)
-            Relax(ref search, node, mesh, tl[i], new NavRef(node.Ref.Zone, tl[i + 1]), factor);
+
         foreach (var link in World.LinksOf(node.Ref))
             Relax(ref search, node, mesh, link.Edge, link.To, factor);
     }

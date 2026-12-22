@@ -21,9 +21,15 @@ sealed class SeatEcho
     #region Pending
 
     /// <summary>
-    /// The ticks after the one a command's ping was read at that a snapshot must be of before it shows what the server made of the command.
+    /// The ticks after the one an immediate UI command's ping was read at that a snapshot must be of before it shows what the server made of the
+    /// command (commands enqueued before the ping run on tick <c>read + 1</c>, leaving one full tick of margin).
     /// </summary>
-    const int AckMargin = 3;
+    const int AckMargin = 1;
+
+    /// <summary>
+    /// Larger tick margin for asynchronous path-worker move previews (<see cref="MovePrediction"/>).
+    /// </summary>
+    public const int MoveAckMargin = 3;
 
     /// <summary>
     /// A resolved echoed effect and the ping sent after its command.
@@ -63,13 +69,10 @@ sealed class SeatEcho
         or OrdersCommand
         or RunSpeedCommand
         or ActiveSquadCommand
-        or SquadShapeCommand
         or SquadAiCommand
         or SquadFormationCommand
         or HaulReachCommand
-        or SetJobHaulReach
         or SetMachinePower
-        or RepeatCrafts
         or SetStoragePriority
         or SetStorageShopStock
         or SetSlotHidden;
@@ -115,11 +118,11 @@ sealed class SeatEcho
     /// <summary>
     /// Whether the server's snapshots of <paramref name="serverTick"/> show the command preceding <paramref name="ping"/>'s outcome.
     /// </summary>
-    public static bool Applied(uint ping, long sentAt, long serverTick, ReplicaPings pings, double timeoutSeconds)
+    public static bool Applied(uint ping, long sentAt, long serverTick, ReplicaPings pings, double timeoutSeconds, int margin = AckMargin)
     {
         if (Stopwatch.GetElapsedTime(sentAt).TotalSeconds > timeoutSeconds) return true;
 
-        return pings.TickOf(ping) is { } read && serverTick > read + AckMargin;
+        return pings.TickOf(ping) is { } read && serverTick > read + margin;
     }
 
     #endregion
@@ -140,11 +143,6 @@ sealed class SeatEcho
         /// Pending battery draw switch, if changed.
         /// </summary>
         public bool? GetsBattery { get; set; }
-
-        /// <summary>
-        /// Pending craft repeat switch, if changed.
-        /// </summary>
-        public bool? Repeat { get; set; }
 
         /// <summary>
         /// Pending storage put priority, if changed.
@@ -216,16 +214,6 @@ sealed class SeatEcho
         /// Echoed hidden equipment slot toggles by character id and section name.
         /// </summary>
         public Dictionary<CharacterId, Dictionary<string, bool>> HiddenSlots { get; } = [];
-
-        /// <summary>
-        /// Echoed per-job Haul to storage overrides by character id and job index.
-        /// </summary>
-        public Dictionary<CharacterId, Dictionary<int, HaulReach?>> JobHaulReaches { get; } = [];
-
-        /// <summary>
-        /// Echoed squad shape and leader-ahead overrides by squad id.
-        /// </summary>
-        public Dictionary<int, (FormationShape Shape, bool LeaderAhead)> SquadShapes { get; } = [];
 
         /// <summary>
         /// Echoed machine state patches by site id.
@@ -301,7 +289,6 @@ sealed class SeatEcho
     static WorldSnapshot Patched(WorldSnapshot snapshot, Facts facts, SeatDetailMemory details)
     {
         var characters = PatchCharacters(snapshot, facts, details);
-        var squads = PatchSquads(snapshot, facts);
         var machines = PatchMachines(snapshot, facts);
 
         bool topChanged = facts.ActiveSquad != snapshot.ActiveSquad
@@ -309,12 +296,11 @@ sealed class SeatEcho
             || facts.FactionFormation != snapshot.FactionFormation
             || facts.HaulReach != snapshot.HaulReach;
 
-        if (characters is null && squads is null && machines is null && !topChanged) return snapshot;
+        if (characters is null && machines is null && !topChanged) return snapshot;
 
         return snapshot with
         {
             Characters = characters ?? snapshot.Characters,
-            PlayerSquads = squads ?? snapshot.PlayerSquads,
             Machines = machines ?? snapshot.Machines,
             ActiveSquad = facts.ActiveSquad,
             SquadAi = facts.SquadAi,
@@ -341,9 +327,8 @@ sealed class SeatEcho
             bool hasSpeed = facts.RunSpeed.TryGetValue(c.Id, out var speed) && speed != c.RunSpeed;
             bool hasLow = facts.StayingLow.TryGetValue(c.Id, out var low) && c.Body is { } b && b.StayingLow != low;
             bool hasHidden = facts.HiddenSlots.TryGetValue(c.Id, out var hiddenMap);
-            bool hasJobReach = facts.JobHaulReaches.TryGetValue(c.Id, out var jobReachMap);
 
-            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden && !hasJobReach) continue;
+            if (!selectChanged && !hasOrders && !hasSpeed && !hasLow && !hasHidden) continue;
 
             shown ??= [.. snapshot.Characters];
             var copy = c.Copy();
@@ -354,32 +339,11 @@ sealed class SeatEcho
             if (hasSpeed) copy.RunSpeed = speed;
             if (hasLow && copy.Body is { } body) copy.Body = body with { StayingLow = low };
             if (hasHidden) copy.HiddenSlots = ApplyHiddenSlots(copy.HiddenSlots, hiddenMap!);
-            if (hasJobReach) copy.Jobs = ApplyJobHaulReaches(copy.Jobs, jobReachMap!);
 
             shown[i] = copy;
         }
 
         return shown;
-    }
-
-    /// <summary>
-    /// Applies pending per-job Haul to storage overrides on top of <paramref name="current"/>.
-    /// </summary>
-    static IReadOnlyList<PermaJob> ApplyJobHaulReaches(IReadOnlyList<PermaJob> current, Dictionary<int, HaulReach?> overrides)
-    {
-        PermaJob[]? patched = null;
-        foreach (var (index, reach) in overrides)
-        {
-            if ((uint)index >= (uint)current.Count) continue;
-
-            var job = current[index];
-            if (!PermaJobs.HasHaulReach(job.Type) || job.HaulReach == reach) continue;
-
-            patched ??= [.. current];
-            patched[index] = job with { HaulReach = reach };
-        }
-
-        return patched ?? current;
     }
 
     /// <summary>
@@ -408,28 +372,7 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// Patches squad formation shape and leader-ahead flags when echoed.
-    /// </summary>
-    static SquadView[]? PatchSquads(WorldSnapshot snapshot, Facts facts)
-    {
-        if (facts.SquadShapes.Count == 0) return null;
-
-        SquadView[]? shown = null;
-        for (int i = 0; i < snapshot.PlayerSquads.Count; i++)
-        {
-            var s = snapshot.PlayerSquads[i];
-            if (!facts.SquadShapes.TryGetValue(s.Id, out var shape)) continue;
-            if (s.Shape == shape.Shape && s.LeaderAhead == shape.LeaderAhead) continue;
-
-            shown ??= [.. snapshot.PlayerSquads];
-            shown[i] = s with { Shape = shape.Shape, LeaderAhead = shape.LeaderAhead };
-        }
-
-        return shown;
-    }
-
-    /// <summary>
-    /// Patches machine power, wind power, craft repeat, and storage priorities when echoed.
+    /// Patches machine power, wind power, and storage priorities when echoed.
     /// </summary>
     static MachineSnapshot[]? PatchMachines(WorldSnapshot snapshot, Facts facts)
     {
@@ -468,19 +411,15 @@ sealed class SeatEcho
         if (wind is { } w && patch.PowerOn is { } windOn && windOn != w.PowerOn)
             wind = w with { PowerOn = windOn };
 
-        var craft = m.Craft;
-        if (craft is { } c && patch.Repeat is { } repeat && repeat != c.Repeat)
-            craft = c with { Repeat = repeat };
-
         var put = m.IsStorage && patch.PutPriority is { } putP ? putP : m.PutPriority;
         var take = m.IsStorage && patch.TakePriority is { } takeP ? takeP : m.TakePriority;
         var shopStock = m.IsStorage && patch.ShopStock is { } shop ? shop : m.ShopStock;
 
-        if (Nullable.Equals(power, m.Power) && Nullable.Equals(wind, m.Wind) && ReferenceEquals(craft, m.Craft)
+        if (Nullable.Equals(power, m.Power) && Nullable.Equals(wind, m.Wind)
             && put == m.PutPriority && take == m.TakePriority && shopStock == m.ShopStock)
             return m;
 
-        return m with { Power = power, Wind = wind, Craft = craft, PutPriority = put, TakePriority = take, ShopStock = shopStock };
+        return m with { Power = power, Wind = wind, PutPriority = put, TakePriority = take, ShopStock = shopStock };
     }
 
     #endregion
@@ -597,9 +536,6 @@ sealed class SeatEcho
             case ActiveSquadCommand active:
                 ApplyActiveSquad(facts, active, snapshot);
                 break;
-            case SquadShapeCommand shape:
-                ApplySquadShape(facts, shape, snapshot);
-                break;
             case SquadAiCommand ai:
                 facts.SquadAi = ai.On ? facts.SquadAi | ai.Option : facts.SquadAi & ~ai.Option;
                 break;
@@ -609,14 +545,8 @@ sealed class SeatEcho
             case HaulReachCommand reach:
                 if (Enum.IsDefined(reach.Reach)) facts.HaulReach = reach.Reach;
                 break;
-            case SetJobHaulReach jobReach:
-                ApplyJobHaulReach(facts, jobReach, own);
-                break;
             case SetMachinePower power:
                 ApplyMachinePower(facts, power, snapshot);
-                break;
-            case RepeatCrafts repeat:
-                ApplyRepeatCrafts(facts, repeat, snapshot);
                 break;
             case SetStoragePriority priority:
                 ApplyStoragePriority(facts, priority, snapshot);
@@ -628,19 +558,6 @@ sealed class SeatEcho
                 ApplySlotHidden(facts, hidden, own);
                 break;
         }
-    }
-
-    /// <summary>
-    /// Records an echoed per-job Haul to storage override for an own character.
-    /// </summary>
-    static void ApplyJobHaulReach(Facts facts, SetJobHaulReach set, Dictionary<CharacterId, CharacterSnapshot> own)
-    {
-        if (set.Reach is { } reach && !Enum.IsDefined(reach)) return;
-        if (!own.ContainsKey(set.Character)) return;
-
-        if (!facts.JobHaulReaches.TryGetValue(set.Character, out var map))
-            facts.JobHaulReaches[set.Character] = map = [];
-        map[set.Index] = set.Reach;
     }
 
     /// <summary>
@@ -766,25 +683,6 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// Mirrors <c>SquadManagement.Reshape</c> for <see cref="SquadShapeCommand"/>.
-    /// </summary>
-    static void ApplySquadShape(Facts facts, SquadShapeCommand shape, WorldSnapshot snapshot)
-    {
-        bool owns = ClanSection.OwnsFaction(snapshot);
-        int seat = snapshot.Viewer.SeatId;
-        foreach (var squad in snapshot.PlayerSquads)
-        {
-            if (squad.Id != shape.Squad || !squad.ControlledBy(seat, owns)) continue;
-
-            var current = facts.SquadShapes.TryGetValue(squad.Id, out var prev) ? prev : (squad.Shape, squad.LeaderAhead);
-            var nextShape = shape.Shape is { } chosen && Enum.IsDefined(chosen) ? chosen : current.Shape;
-            bool nextAhead = shape.LeaderAhead ?? current.LeaderAhead;
-            facts.SquadShapes[squad.Id] = (nextShape, nextAhead);
-            return;
-        }
-    }
-
-    /// <summary>
     /// Mirrors <c>ProductionSystem</c> for <see cref="SetMachinePower"/> when the site is owned by the viewer's faction.
     /// </summary>
     static void ApplyMachinePower(Facts facts, SetMachinePower set, WorldSnapshot snapshot)
@@ -794,20 +692,6 @@ sealed class SeatEcho
         var patch = PatchFor(facts, set.Site);
         if (set.PowerOn is { } on) patch.PowerOn = on;
         if (set.GetsBattery is { } battery) patch.GetsBattery = battery;
-    }
-
-    /// <summary>
-    /// Mirrors <c>ProductionSystem</c> for <see cref="RepeatCrafts"/>.
-    /// </summary>
-    static void ApplyRepeatCrafts(Facts facts, RepeatCrafts repeat, WorldSnapshot snapshot)
-    {
-        foreach (var m in snapshot.Machines)
-        {
-            if (m.Site != repeat.Site || m.Craft is null) continue;
-
-            PatchFor(facts, repeat.Site).Repeat = repeat.Repeat;
-            return;
-        }
     }
 
     /// <summary>
@@ -883,7 +767,7 @@ sealed class SeatEcho
     /// <summary>
     /// Whether <paramref name="site"/> is owned by the viewer's faction according to <paramref name="snapshot"/>.
     /// </summary>
-    static bool OwnsSite(WorldSnapshot snapshot, string site)
+    internal static bool OwnsSite(WorldSnapshot snapshot, string site)
     {
         int faction = snapshot.Viewer.Faction;
         foreach (var b in snapshot.Buildings)

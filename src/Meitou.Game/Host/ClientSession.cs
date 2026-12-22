@@ -388,6 +388,11 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// </summary>
     internal virtual bool EchoedLastInventory => false;
 
+    /// <summary>
+    /// The item left on the cursor by a locally predicted <c>PlaceHeld</c> swap or stack-limit remainder, or null when the cursor cleared.
+    /// </summary>
+    internal virtual Simulation.Items.HeldItemView? EchoedHeldItem => null;
+
     /// <inheritdoc/>
     public abstract ISessionEvents Events { get; }
 

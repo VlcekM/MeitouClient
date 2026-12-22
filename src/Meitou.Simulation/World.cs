@@ -296,6 +296,7 @@ public sealed partial class World : IDisposable
         WatchCharacters();
         Platoons.SetNoting(PlatoonObservers.Active);
         Grid = new SpatialGrid(settings.GridCellSize);
+        _nextGrid = new SpatialGrid(settings.GridCellSize);
         _pool = new WorkerPool(settings.Threads);
         _buffers = new EffectBuffer[Math.Max(1, settings.Threads * settings.PartitionsPerThread)];
         for (int i = 0; i < _buffers.Length; i++) _buffers[i] = new EffectBuffer();
@@ -505,6 +506,32 @@ public sealed partial class World : IDisposable
     /// The neighbour grid of the last tick's positions (valid from the Schedule step of a tick on).
     /// </summary>
     public SpatialGrid Grid { get; }
+
+    /// <summary>
+    /// Lazy post-movement neighbour grid over <see cref="CharacterTable.Next"/> for slow-world scans.
+    /// </summary>
+    readonly SpatialGrid _nextGrid;
+
+    /// <summary>
+    /// The table tick, lifecycle version and place version for which <see cref="_nextGrid"/> was built.
+    /// </summary>
+    (long Tick, long Lifecycle, long Place) _nextGridStamp = (-1, -1, -1);
+
+    /// <summary>
+    /// Returns a neighbour grid indexed over <see cref="CharacterTable.Next"/> positions, rebuilding it lazily at most once per tick (or after a
+    /// spawn, removal, suspension, resume or <see cref="CharacterTable.Place"/>).
+    /// </summary>
+    internal SpatialGrid NextGrid()
+    {
+        var stamp = (Characters.Ticks, Characters.LifecycleVersion, Characters.PlaceVersion);
+        if (_nextGridStamp != stamp)
+        {
+            _nextGrid.BuildNext(Characters);
+            _nextGridStamp = stamp;
+        }
+
+        return _nextGrid;
+    }
     /// <summary>
     /// Player and test commands, applied at the tick they are stamped with.
     /// </summary>
@@ -759,6 +786,12 @@ public sealed partial class World : IDisposable
     /// (<see cref="Population.BarRecruitRespawn"/>); 0: never, as in the game.
     /// </summary>
     public float BarRecruitRespawnHours => Settings.Server?.BarRecruitRespawnHours ?? 0;
+    /// <summary>
+    /// The server's NPC redress (<c>--npc-redress</c>, Meitou; docs/simulation.md "NPC redress"): an NPC whose worn gear a player took gets new
+    /// gear of its record in the emptied slots this many game hours after a player last took from it or gave to it
+    /// (<see cref="Population.NpcRedress"/>); 0: never, as in the game.
+    /// </summary>
+    public float NpcRedressHours => Settings.Server?.NpcRedressHours ?? 0;
     /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, Meitou; docs/simulation.md "Eminent
     /// domain"): the server's, else <see cref="Construction.HouseReclaims.DefaultNoticeHours"/>.
@@ -1322,6 +1355,16 @@ public sealed partial class World : IDisposable
     public long Tick { get; private set; }
 
     /// <summary>
+    /// Begins a short burst on the worker pool so helpers stay warm across closely spaced parallel stages (such as send capture).
+    /// </summary>
+    internal void BeginWorkerBurst() => _pool.BeginBurst();
+
+    /// <summary>
+    /// Ends a worker pool burst started by <see cref="BeginWorkerBurst"/>.
+    /// </summary>
+    internal void EndWorkerBurst() => _pool.EndBurst();
+
+    /// <summary>
     /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the worker pool and waits, in a serial phase (a slow-world pass over
     /// independent items: each call may change only its own item). The result must not depend on the order the items run in.
     /// </summary>
@@ -1735,6 +1778,22 @@ public sealed partial class World : IDisposable
         && Characters.TryResolveNext(id, out int slot) && _dialogues.CanTalk(this, slot, talker);
 
     /// <summary>
+    /// Whether the world holds a dialogue source (<see cref="CanTalk"/> can answer true for any NPC).
+    /// </summary>
+    internal bool HasDialogue => _dialogues is not null;
+
+    /// <summary>
+    /// Whether the NPC in <paramref name="slot"/> has a pending interrupt or at least one event-1 dialogue root (fast pre-filter before
+    /// <see cref="CanTalk"/>).
+    /// </summary>
+    internal bool MayTalk(int slot) => _dialogues is Dialogue.DialogueSystem dialogue ? dialogue.MayTalk(this, slot) : _dialogues is not null;
+
+    /// <summary>
+    /// Monotonic dialogue-state version for <see cref="Publishing.TalkViews"/> cache invalidation.
+    /// </summary>
+    internal int TalkVersion => _dialogues is Dialogue.DialogueSystem dialogue ? dialogue.TalkVersion : 0;
+
+    /// <summary>
     /// The profiled parallel phase (RunParallel): the body run, a timed wrapper made once, and each partition's Stopwatch ticks (a partition is one
     /// job, written by one thread).
     /// </summary>
@@ -2074,6 +2133,83 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// Cached slow-world systems participating in the server's unified parallel collect pass (<see cref="CollectSlowWorld"/>).
+    /// </summary>
+    Weather.WeatherSystem? _slowWeather;
+    /// <summary>
+    /// Cached crime system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Crime.CrimeSystem? _slowCrime;
+    /// <summary>
+    /// Cached feed system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Items.FeedSystem? _slowFeed;
+    /// <summary>
+    /// Cached body system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Bodies.BodySystem? _slowBody;
+    /// <summary>
+    /// Cached ragdoll system for <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    Ragdolls.RagdollSystem? _slowRagdoll;
+    /// <summary>
+    /// Whether the slow-world collect system references have been resolved.
+    /// </summary>
+    bool _slowCollectorsResolved;
+
+    /// <summary>
+    /// Slots per worker chunk in <see cref="CollectSlowWorld"/>.
+    /// </summary>
+    const int SlowWorldChunkSlots = 128;
+
+    /// <summary>
+    /// Runs one unified parallel pass over all character slots on servers to collect work for weather, crime, feeding, body decay/collapse and
+    /// ragdoll preparation before each system's serial <see cref="ITickSystem.SlowWorld"/> grants the collected work in ascending slot order.
+    /// </summary>
+    void CollectSlowWorld(TickProfile? prof)
+    {
+        int highWater = Characters.HighWater;
+        int chunks = (highWater + SlowWorldChunkSlots - 1) / SlowWorldChunkSlots;
+        if (chunks < 2) return;
+
+        if (!_slowCollectorsResolved)
+        {
+            _slowWeather = SystemOf<Weather.WeatherSystem>();
+            _slowCrime = SystemOf<Crime.CrimeSystem>();
+            _slowFeed = SystemOf<Items.FeedSystem>();
+            _slowBody = SystemOf<Bodies.BodySystem>();
+            _slowRagdoll = SystemOf<Ragdolls.RagdollSystem>();
+            _slowCollectorsResolved = true;
+        }
+
+        bool runWeather = _slowWeather?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runCrime = _slowCrime?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runFeed = _slowFeed?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runBody = _slowBody?.BeginSlowWorldCollect(this, chunks) == true;
+        bool runRagdoll = _slowRagdoll?.BeginSlowWorldCollect(this, highWater) == true;
+        if (!runWeather && !runCrime && !runFeed && !runBody && !runRagdoll) return;
+
+        var weather = runWeather ? _slowWeather : null;
+        var crime = runCrime ? _slowCrime : null;
+        var feed = runFeed ? _slowFeed : null;
+        var body = runBody ? _slowBody : null;
+        var ragdoll = runRagdoll ? _slowRagdoll : null;
+
+        _pool.ForEach(chunks, chunk =>
+        {
+            int from = chunk * SlowWorldChunkSlots;
+            int to = Math.Min(highWater, from + SlowWorldChunkSlots);
+            weather?.CollectSlowWorldChunk(this, chunk, from, to);
+            crime?.CollectSlowWorldChunk(this, chunk, from, to);
+            feed?.CollectSlowWorldChunk(this, chunk, from, to);
+            body?.CollectSlowWorldChunk(this, chunk, from, to);
+            ragdoll?.CollectSlowWorldChunk(this, from, to);
+        });
+
+        prof?.Part("slow collect");
+    }
+
+    /// <summary>
     /// Phase 7: each system's slow world (the decisions after their system), the task starts and the squads' goals.
     /// </summary>
     void RunSlowWorld(TickProfile? prof)
@@ -2082,6 +2218,7 @@ public sealed partial class World : IDisposable
         if (burst) _pool.BeginBurst();
         try
         {
+            if (burst) CollectSlowWorld(prof);
             if (Settings.Server is not null && _slowTurns.Prepare(this)) prof?.Lap(TickProfile.SlowWorld);
 
             for (int k = 0; k < _systems.Count; k++)
@@ -2451,6 +2588,16 @@ public sealed partial class World : IDisposable
     /// partition. Holds from the tick's schedule to its commit.
     /// </summary>
     internal ReadOnlySpan<int> Awake(Partition partition) => _phaseSlots.Awake(partition);
+
+    /// <summary>
+    /// All slots alive at tick start that step this tick (dormant included), ascending.
+    /// </summary>
+    internal ReadOnlySpan<int> AllStepping => _phaseSlots.AllStepping;
+
+    /// <summary>
+    /// Current number of simulation partitions for sizing per-partition <see cref="SlotMailbox"/> instances.
+    /// </summary>
+    internal int PartitionCount => Math.Max(1, _phaseSlots.Count);
 
     /// <summary>
     /// A host's figures of the last tick's schedule: how many characters took a turn in it (<see cref="Awake"/> over every partition), how

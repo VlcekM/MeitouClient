@@ -11523,6 +11523,12 @@ msgstr "この勢力へ連れて行くキャラクターを選びます。"
 msgid "Withdraw your pending invitation."
 msgstr "送信済みの招待を取り下げます。"
 
+msgid "NPC gear respawn"
+msgstr "NPCの装備補充"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "プレイヤーに装備を奪われたNPCは、指定のゲーム内時間後に服・防具・武器を再び身に着けます（0：なし）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒場の新兵補充"
 
@@ -11714,3 +11720,43 @@ msgstr "新しいMODを無効のままにしました（読み込むにはチェ
 
 msgid "Shapes"
 msgstr "体型"
+
+msgid "Level editor"
+msgstr "レベルエディター"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "レベルエディターは現在 {1} -> Tools -> Level editor に移動しました。\n\nプレイヤーが建築した建物には、まず Meitou UI の建物モードにある 3D 移動・回転ギズモをお試しください。また、エディターバーを開いた状態で任意の建物をクリックすると Transform ウィンドウが開きます。\n\nEnter キーで閉じます。"
+
+
+msgid "Can't build too close to a road."
+msgstr "道路に近すぎる場所には建築できません。"
+
+msgid "No road building"
+msgstr "道路上の建築禁止"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "道路から 250 m 以内への屋外建築物の配置を禁止します。"
+
+msgid "Road building"
+msgstr "道路付近の建築"
+
+msgid "Roads"
+msgstr "道路"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、連合、同盟、他プレイヤー、カスタムピン、ピン通知、道路）。"
+
+msgid "Show world roads"
+msgstr "ワールド上の道路を表示"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "通常ビューの地形上にワールドの道路を描画します（サーバーが道路上の建築を制限している場合は建築禁止境界も表示します）。"
+
+msgid "World roads"
+msgstr "ワールド道路"
+
+msgid "Two-row portraits"
+msgstr "2段ポートレート"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "十分なスペースがある場合、大人数の部隊でも通常サイズのポートレートを2段で表示します。"

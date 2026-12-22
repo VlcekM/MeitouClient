@@ -74,7 +74,7 @@ sealed class TownLevels(PopulationData data)
         if (r.GetBool("is wall gate")) return (GateFunction, null);
         if (r.GetBool("links together")) return (WallFunction, null);
 
-        var f = r.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
+        var f = r.FirstTarget("functionality") is { } target ? db.Find(target) : null;
         return (f?.GetInt("function") ?? 0, f);
     }
 

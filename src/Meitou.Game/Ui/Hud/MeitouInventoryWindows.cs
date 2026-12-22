@@ -102,6 +102,12 @@ internal sealed class MeitouInventoryWindows
         var progressBars = CollectProgressBars(controls);
         var textures = player.UiTextures;
         bool mouseDown = canvas.Input.LeftDown;
+        var heldLimb = string.Equals(InventoryWindows.ScreenKind(screenId), "limbs", StringComparison.Ordinal)
+            && player.InventoryWindows.Held is { Type: Data.Fcs.FcsRecordType.LimbReplacement } dragged
+            ? dragged
+            : null;
+        var limbWearer = heldLimb is not null ? player.InventoryWindows.WindowCharacter(screenId) : null;
+        List<(UiRect Bounds, UiRect? Clip)>? incompatibleLimbSlots = null;
 
         for (int i = 0; i < controls.Count; i++)
         {
@@ -129,6 +135,14 @@ internal sealed class MeitouInventoryWindows
             else if (IsInventorySlot(c))
             {
                 DrawInventorySlot(canvas, c, s, darkSlots);
+
+                if (heldLimb is not null
+                    && Simulation.Items.InventoryCommands.IsLimbSection(c.Name)
+                    && !string.Equals(c.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase)
+                    && !player.InventoryWindows.LimbSlotFits(heldLimb, limbWearer, c.Name))
+                {
+                    (incompatibleLimbSlots ??= new(3)).Add((c.Bounds, c.Clip));
+                }
             }
             else if (IsItemBackground(c))
             {
@@ -189,7 +203,27 @@ internal sealed class MeitouInventoryWindows
             if (pushedClip) canvas.Renderer.PopClip();
         }
 
-        _ = screenId;
+        if (incompatibleLimbSlots is not null) DrawIncompatibleLimbOverlays(canvas, incompatibleLimbSlots, s);
+    }
+
+    /// <summary>
+    /// Draws a dark crimson tint and red border over open prosthetic slots that cannot accept the currently dragged limb, painted after the slot's
+    /// item icon so occupied incompatible slots dim too.
+    /// </summary>
+    static void DrawIncompatibleLimbOverlays(KitCanvas canvas, List<(UiRect Bounds, UiRect? Clip)> slots, float s)
+    {
+        var veil = UiTokens.Rgba(78, 16, 14, 0.56f);
+        var rim = canvas.Tokens.BadBright with { W = 0.72f };
+        float rimW = MathF.Max(1f, 1.2f * s);
+
+        foreach (var (bounds, clip) in slots)
+        {
+            if (clip is { } clipRect) canvas.Renderer.PushClip(clipRect);
+
+            canvas.Renderer.Rect(bounds, veil, 2f * s, rim, rimW);
+
+            if (clip is not null) canvas.Renderer.PopClip();
+        }
     }
 
     /// <summary>

@@ -12336,6 +12336,12 @@ msgstr "选择要带入该派系的角色。"
 msgid "Withdraw your pending invitation."
 msgstr "撤回你发出的邀请。"
 
+msgid "NPC gear respawn"
+msgstr "NPC装备补充"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "被玩家取走穿戴装备的NPC将在指定游戏小时后重新获得衣物、护甲和武器（0：从不）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒馆新兵补充"
 
@@ -12527,3 +12533,43 @@ msgstr "新模组保持禁用（勾选后才会加载）：{1}。"
 
 msgid "Shapes"
 msgstr "体型"
+
+msgid "Level editor"
+msgstr "关卡编辑器"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "关卡编辑器现在位于 {1} -> 工具 -> 关卡编辑器。\n\n对于玩家建造的建筑，建议先尝试 Meitou 界面中建筑模式的 3D 移动/旋转操作杆，或在打开编辑器栏时点击任意建筑以打开 Transform 窗口。\n\n按 Enter 键关闭。"
+
+
+msgid "Can't build too close to a road."
+msgstr "不能在离道路太近的地方建造。"
+
+msgid "No road building"
+msgstr "禁止在道路附近建造"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "禁止在距离道路 250 米以内放置外部建筑。"
+
+msgid "Road building"
+msgstr "道路附近建造"
+
+msgid "Roads"
+msgstr "道路"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "切换地图图层和标记类别（己方、联盟、盟友、其他玩家、自定义标记、战术信号、道路）。"
+
+msgid "Show world roads"
+msgstr "显示世界道路"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "在普通视角下的地形上绘制世界道路（当服务器禁止在道路附近建造时同时显示禁建边界）。"
+
+msgid "World roads"
+msgstr "世界道路"
+
+msgid "Two-row portraits"
+msgstr "双行头像"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "空间充足时，为较大的小队在两行中保留正常大小的头像。"

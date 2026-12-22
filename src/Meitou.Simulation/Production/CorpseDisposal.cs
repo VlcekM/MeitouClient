@@ -336,7 +336,7 @@ public sealed class CorpseCandidates
     {
         var table = world.Characters;
         var view = new CorpseCandidates();
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Dead))
             if (IsBody(table, s)) view._bodies.Add(s);
 
         view.GatherCages(table, world);

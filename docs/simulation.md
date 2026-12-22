@@ -3497,6 +3497,8 @@ lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules
   false, never rejoins the shop squad (`Rejoins`). A living one still in the squad is split off as a captive is (`SplitOffMember`); one out of the
   world is marked where it is kept (a stored squad, a save's platoon as it left or its record). A shop squad the town's regeneration remakes retires
   the vendor its old shop waited for (`Remade`).
+- A replaced vendor that gets free (not held, carried, down, enslaved or fighting) leaves the world for good once no player sees it
+  (`PopulationSystem.RemoveReplaced`, each roam check on a server), as does a unique's replaced body: it has no squad to go back to.
 - A shop squad with nobody left alive while its shop waits is kept to be made afresh, as a `regenerates` one (`KeptWiped`), but stays out of the
   world until the day is up (`ShopVendorRespawn.Holds`); then its template remakes it, the vendor with it. Once its dead have left it too (their
   bodies gone) it goes on as a stand-in with its shop and home (`KeepsEmptied`), where an emptied platoon is otherwise dropped with its record.
@@ -3729,6 +3731,27 @@ a multi-clan server bars empty out permanently. Engine rules (`Population/BarRec
 - When a town has fewer living squads of a generic bar entry than `PopulationSystem.BarCount` rolled for it, `SitePools.BarRecruitsSince` starts
   (saved as `meitou bar recruits since`). Once `BarRecruitRespawnHours` game hours elapse, missing squads spawn at the town's guard nodes or centre
   (`PopulationSystem.SpawnBarSquad`) with fresh RNG keys and the clock clears.
+- A squad whose template picks its recruit from `choosefrom list` counts as short once no living member is of a record on that list, and gets a new
+  non-unique pick as its leader (`AddRecruit`). `Recruits list Empire` needs it: one recruit and 1 to 3 `UC Bar patron`, who stay
+  when the recruit is hired and open no hire dialogue (**Verified**: the templates in the base data; **Observed**: every Talk with a drifter in a
+  live server's dialogue log opened a hire dialogue or the surgeon's, none with a patron).
+
+### NPC redress (Meitou only)
+
+A dedicated server's rule, 24 game hours by default, 0 to disable (`--npc-redress <hours>`, `npcRedress` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.NpcRedressHours`). In the original an NPC stripped by the player stays so, and on a shared server towns fill with naked, unarmed
+people. Engine rules (`Population/NpcRedress`, on the roam check, serial):
+
+- A player's character taking worn clothing, armour or a weapon off an NPC (a right-click take or a drag, down or standing) notes the emptied section and
+  the hour in `CharacterCold.Stripped`; each later take from it or gift to it by a player starts the hours again. Backpacks, prosthetics and
+  carried goods are not noted, nor what NPCs take.
+- Once the hours are up, the noted sections that are still empty get gear rolled from its CHARACTER record as a new one's is
+  (`CharacterAssembly.WearNewGear`, up to `MaxRolls` rolls, as one can leave a section empty), and bolts with a crossbow when it has none.
+  Sections it never wore anything in stay empty.
+- It waits while the NPC is dead, down, carried, imprisoned, enslaved or fighting, and while a player's character is within 300 units (`NearRange`).
+  The hours run on while the NPC is out of the world.
+- Uniques are left out: [boss respawn](#boss-respawn-meitou-only) makes those again.
+- Saved as `meitou stripped` and `meitou stripped since` ([save keys](formats/save.md)).
 
 ### No takeovers (Meitou only)
 
@@ -3794,7 +3817,7 @@ contract a mod relies on, the money rule included: [modding](modding.md#registra
 
 ## Dialogue
 
-`DialogueSystem` (game facts: [dialogue](game/dialogue.md)). The context menu's Talk To (only when a dry run of the line pick, dice and memo put back, finds something to say) sends `TalkOrder`: the
+`DialogueSystem` (game facts: [dialogue](game/dialogue.md)). The context menu's Talk To (only when a dry run of the line pick, every chance above 0 held and dice and memo put back, finds something to say) sends `TalkOrder`: the
 talker walks up (60 units, engine choice; 60 s to arrive), the NPC going on with what it does, then it is turned once to face the talker, event 1 fires and the NPC's dialogue set (record, squad
 template, leader role; `DialogueDatabase`) is chosen from by score, line checks and a seeded pick. The NPC line is said (text, tokens and
 word swaps, effects at once); passing replies become choices, an NPC-side child a single `[...]`. The host opens `Kenshi_ConversationPanel`

@@ -231,13 +231,20 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     ulong _rolls;
     /// <summary>
-    /// The permanent chances memoized during a <see cref="TrialPick"/>, for it to take out again; null outside one.
-    /// </summary>
-    List<(CharacterId, string)>? _trialRolls;
-    /// <summary>
     /// The last request number given (<see cref="DialogueRequest.Id"/>).
     /// </summary>
     long _requestId;
+
+    /// <summary>
+    /// Monotonic counter bumped whenever dialogue locks, interrupts, cooldowns or open conversations change; display cache only (not hashed or
+    /// saved).
+    /// </summary>
+    int _talkVersion;
+
+    /// <summary>
+    /// The current dialogue-state version for <see cref="Publishing.TalkViews"/> cache invalidation.
+    /// </summary>
+    internal int TalkVersion => _talkVersion;
 
     /// <summary>
     /// The NPCs on order 102, walking up to a player character to talk (<c>DA_TALK_TO_LEADER</c>).
@@ -400,6 +407,11 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// The Talk menu's dry run of the pick: conditions post no messages.
         /// </summary>
         public bool DryRun { get; init; }
+        /// <summary>
+        /// A line's chances (<c>chance temporary</c>, a <c>chance permanent</c> not rolled yet) pass when they are above 0: the pick answers whether
+        /// a talk can open, the same each time it is asked (<see cref="CanTalk"/>).
+        /// </summary>
+        public bool HoldChances { get; init; }
         /// <summary>
         /// Opened by a player character's talk order (<see cref="ConversationView.PlayerStarted"/>).
         /// </summary>
@@ -801,6 +813,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         _starters.Started(npc, player);
         world.DialogueLines.Line(world, "talk", $"{pair}: conversation opens with {DialogueLog.Node(p.Root ?? p.Line)} (from {from})");
         _opens[owner] = c;
+        _talkVersion++;
         FaceOnce(world, n, player);
         c.Root = p.Root;
 
@@ -839,11 +852,23 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var cold = world.Characters.Cold(slot)!;
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
         bool animal = cold.Fighter?.IsAnimal ?? cold.Appearance?.Animal is not null;
-        int human = world.Players.OfOrFirst(cold).Index;
-        string? playerFaction = _data.Relations.Knows(human) ? _data.FactionRecord(human).Id : null;
+        string? playerFaction = null;
+        if (cold.IsPlayer)
+        {
+            int human = world.Players.OfOrFirst(cold).Index;
+            if (_data.Relations.Knows(human)) playerFaction = _data.FactionRecord(human).Id;
+        }
+
         return _dialogue.SetFor(cold.RecordId, squad?.TemplateId, squad is not null && squad.Leader == world.Characters.IdOf(slot),
             cold.IsPlayer, animal, playerFaction);
     }
+
+    /// <summary>
+    /// Whether the NPC in <paramref name="slot"/> has a pending interrupt or at least one <see cref="DialogueEvents.PlayerTalkToMe"/> root (fast
+    /// pre-filter before <see cref="CanTalk"/>).
+    /// </summary>
+    internal bool MayTalk(World world, int slot) =>
+        _interrupts.ContainsKey(world.Characters.IdOf(slot)) || SetOf(world, slot).HasPlayerTalk;
 
     /// <summary>
     /// Whether the character's dialogue has a line for one of the sight events (<see cref="DialogueEvents.Sight"/>): the original's Dialogue
@@ -882,29 +907,70 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var roots = SetOf(world, slot).For(DialogueEvents.PlayerTalkToMe);
         if (roots.Count == 0) return false;
         if (talker is not { } player) return true;
-        // A dry run of Start's pick (it rolls dice and memoizes permanent chances: both put back), so the menu never offers a Talk that ends in "has
-        // nothing to say".
-        return TrialPick(world, npc, player, roots) is not null;
+        // A dry run of Start's pick with every chance held, so the menu offers no Talk that can only end in "has nothing to say", and the answer
+        // does not change with the world's dice (a server rolls them all the time: the pointer flickered at the send rate).
+        return TrialPick(world, npc, player, roots, holdChances: true) is not null;
     }
 
     /// <summary>
-    /// The line a talk of <paramref name="player"/>'s to <paramref name="npc"/> would open with: <see cref="Start"/>'s pick with the dice it rolled
-    /// and the permanent chances it memoized put back (those it added are noted in <see cref="_trialRolls"/>, so the cost does not grow with the
-    /// rolls the save holds).
+    /// Per-thread dry-run state for <see cref="TrialPick"/> so parallel seat captures can evaluate talkability without mutating shared dice or
+    /// permanent chance memoization.
     /// </summary>
-    Picked? TrialPick(World world, CharacterId npc, CharacterId player, IReadOnlyList<DialogueNode> roots)
+    sealed class TrialState
     {
-        ulong savedRolls = _rolls;
-        var added = _trialRolls = [];
+        /// <summary>
+        /// Dry-run roll counter isolated to the current thread.
+        /// </summary>
+        public ulong Rolls;
+
+        /// <summary>
+        /// Dry-run permanent chance outcomes isolated to the current thread.
+        /// </summary>
+        public readonly Dictionary<(CharacterId, string), bool> Permanent = [];
+    }
+
+    /// <summary>
+    /// Active dry-run state on the calling thread, or null during live dialogue.
+    /// </summary>
+    [ThreadStatic]
+    static TrialState? s_trial;
+
+    /// <summary>
+    /// Reused per-thread dry-run scratch container to avoid per-call allocations.
+    /// </summary>
+    [ThreadStatic]
+    static TrialState? s_trialScratch;
+
+    /// <summary>
+    /// The line a talk of <paramref name="player"/>'s to <paramref name="npc"/> would open with: <see cref="Start"/>'s pick using per-thread dry-run
+    /// dice and memoization so parallel seat captures never mutate shared state. <paramref name="holdChances"/>: whether any line can open it
+    /// instead, whatever the dice (<see cref="Conversation.HoldChances"/>), the remaining draws (an interjector) from fixed dice.
+    /// </summary>
+    Picked? TrialPick(World world, CharacterId npc, CharacterId player, IReadOnlyList<DialogueNode> roots, bool holdChances = false)
+    {
+        var previous = s_trial;
+        var state = previous is null ? (s_trialScratch ??= new TrialState()) : new TrialState();
+        state.Rolls = holdChances ? 0 : _rolls;
+        state.Permanent.Clear();
+        s_trial = state;
+
+        var trial = new Conversation
+        {
+            Npc = npc,
+            Player = player,
+            Event = DialogueEvents.PlayerTalkToMe,
+            DryRun = true,
+            HoldChances = holdChances,
+        };
+
         try
         {
-            return Pick(world, new Conversation { Npc = npc, Player = player, Event = DialogueEvents.PlayerTalkToMe, DryRun = true }, roots);
+            return Pick(world, trial, roots);
         }
         finally
         {
-            _trialRolls = null;
-            _rolls = savedRolls;
-            foreach (var key in added) _permanent.Remove(key);
+            s_trial = previous;
+            state.Permanent.Clear();
         }
     }
 
@@ -1076,6 +1142,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         if (!IsOpen(c)) return;
         _opens.Remove(c.Seat);
+        _talkVersion++;
         _starters.Ended(c.Npc);
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");
         if (c.Seat == 0) _view = null;
@@ -1109,6 +1176,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         StampUse(scope, line.StringId, now);
         foreach (var node in through) StampUse(scope, node.StringId, now);
         if (c.Root is { } root) StampUse(scope, root.StringId, now);
+        _talkVersion++;
     }
 
     /// <summary>
@@ -1172,9 +1240,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// The next dialogue roll of <paramref name="who"/>'s (counted by <see cref="_rolls"/>).
+    /// The next dialogue roll of <paramref name="who"/>'s (using per-thread dry-run dice during <see cref="TrialPick"/>, else <see cref="_rolls"/>).
     /// </summary>
-    ulong NextRoll(World world, CharacterId who) => Rng.Hash(world.Seed, Rng.Key(who), RngPurpose.Dialogue, _rolls++);
+    ulong NextRoll(World world, CharacterId who)
+    {
+        ulong roll = s_trial is { } trial ? trial.Rolls++ : _rolls++;
+        return Rng.Hash(world.Seed, Rng.Key(who), RngPurpose.Dialogue, roll);
+    }
 
     /// <summary>
     /// One of the line's texts: none, its only one, or a roll's pick.

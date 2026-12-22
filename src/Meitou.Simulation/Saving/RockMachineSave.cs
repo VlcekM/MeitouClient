@@ -65,11 +65,48 @@ public static class RockMachineSave
             var (owner, town) = production.RockClaim(m.Site);
             if (owner != clan) continue;
 
-            keys.Strings[Key(n)] = m.Site;
-            if (world.Buildings.FindTown(town)?.SaveInstance is { } instance) keys.Strings[Key(n) + ClanTownSuffix] = instance;
-            TownMachineSave.WriteState(keys, Key(n), m);
-            n++;
+            WriteClanEntry(keys, world, m, town, n++);
         }
+    }
+
+    /// <summary>
+    /// Groups all claimed natural-rock machines by owning faction in a single pass so multi-clan save capture avoids rescanning
+    /// <see cref="World.Machines"/> per clan.
+    /// </summary>
+    internal static Dictionary<int, List<(Machine Machine, int Town)>> ClanRocksByOwner(World world, ProductionSystem production)
+    {
+        var byOwner = new Dictionary<int, List<(Machine Machine, int Town)>>();
+        foreach (var m in world.Machines.All)
+        {
+            if (!ProductionSystem.IsNatural(m.Site)) continue;
+
+            var (owner, town) = production.RockClaim(m.Site);
+            if (owner < 0) continue;
+
+            if (!byOwner.TryGetValue(owner, out var list)) byOwner[owner] = list = [];
+            list.Add((m, town));
+        }
+
+        return byOwner;
+    }
+
+    /// <summary>
+    /// Writes pre-grouped rock machines of one clan into <paramref name="keys"/>.
+    /// </summary>
+    internal static void WriteClan(FcsRecord keys, World world, IReadOnlyList<(Machine Machine, int Town)> rocks)
+    {
+        for (int i = 0; i < rocks.Count; i++) WriteClanEntry(keys, world, rocks[i].Machine, rocks[i].Town, i);
+    }
+
+    /// <summary>
+    /// Writes a single clan rock entry at index <paramref name="index"/>.
+    /// </summary>
+    static void WriteClanEntry(FcsRecord keys, World world, Machine m, int town, int index)
+    {
+        string key = Key(index);
+        keys.Strings[key] = m.Site;
+        if (world.Buildings.FindTown(town)?.SaveInstance is { } instance) keys.Strings[key + ClanTownSuffix] = instance;
+        TownMachineSave.WriteState(keys, key, m);
     }
 
     /// <summary>

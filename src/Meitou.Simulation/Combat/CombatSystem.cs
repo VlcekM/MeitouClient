@@ -917,7 +917,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         // The fight's first path is asked for at once: the wait an idle or wandering character was in (3 to 10 s) is not the pursuit's repath timer
         // (PursuitSystem), and left in it the fighter stood there until it ran out.
         if (table.Next[a].Task != (byte)CharacterTask.Attack) table.Next[a].TaskTime = 0;
-        table.Next[a].Task = (byte)CharacterTask.Attack;
+        table.SetTask(a, CharacterTask.Attack);
         cold.InCombat = true;
         cold.DrawnWeapon = s.Ranged ? HandHold.OfCategory((int)WeaponCategory.Bow).Weapon : MeleeDrawn(cold.Fighter!);
         world.SystemOf<AggroSystem>()?.MarkFighting(world, a, t);
@@ -1159,7 +1159,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int i = 0; i < table.HighWater; i++)
+        const byte mask = (byte)(PostureBits.Incapacitated | PostureBits.StayingLow);
+        const byte wanted = (byte)PostureBits.StayingLow;
+        foreach (int i in table.MaskSlots(ColdColumn.Posture, mask, wanted))
         {
             if (!next[i].Alive || table.Cold(i) is not { Medical: { StayingLow: true, Incapacitated: false, Crawling: false } medical } cold)
                 continue;
@@ -1280,8 +1282,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         if (Crimes is null || (_indexedTick == world.Tick && _index.AttackerCount == 0 && _indexedSize == table.HighWater)) return;
 
         int limit = Math.Min(table.HighWater, _read.Length);
-        for (int s = 0; s < limit; s++)
+        foreach (int s in table.TaskSlots(CharacterTask.Attack))
         {
+            if (s >= limit) break;
             if (_read[s].TargetSlot < 0 || !table.Next[s].Alive) continue;
             if (table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
                 continue;

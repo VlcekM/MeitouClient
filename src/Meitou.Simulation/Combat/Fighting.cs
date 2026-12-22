@@ -650,6 +650,12 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
     #region Alerts
 
     /// <summary>
+    /// Slots that currently hold a non-negative <see cref="_alertSlot"/> entry, so <see cref="SlowWorld"/> clears ended alerts without sweeping
+    /// every slot.
+    /// </summary>
+    readonly List<int> _activeAlerts = [];
+
+    /// <summary>
     /// The answer to being attacked (<c>AI::underMeleeAttack</c>, <see cref="Alert"/>): each attack that alerts its target this pass, then the
     /// protectors those alerts ask to think (<see cref="AskProtectors"/>).
     /// </summary>
@@ -658,8 +664,25 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
         var table = world.Characters;
         if (_alertSlot.Length < table.HighWater) GrowAlertArrays(table.HighWater);
 
+        // Clear tracked alert state for slots no longer attacking.
+        var nextTask = table.NextTaskColumn;
+        int write = 0;
+        for (int k = 0; k < _activeAlerts.Count; k++)
+        {
+            int a = _activeAlerts[k];
+            if (a < nextTask.Length && nextTask[a] == (byte)CharacterTask.Attack && TargetOf(table, a) is not null)
+            {
+                _activeAlerts[write++] = a;
+                continue;
+            }
+
+            _alertSlot[a] = -1;
+        }
+
+        if (write < _activeAlerts.Count) _activeAlerts.RemoveRange(write, _activeAlerts.Count - write);
+
         _fresh.Clear();
-        for (int a = 0; a < table.HighWater; a++)
+        foreach (int a in table.TaskSlots(CharacterTask.Attack))
         {
             if (TargetOf(table, a) is not { } t)
             {
@@ -669,7 +692,9 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
 
             if (world.Players.Sparring.Opponent(a) == t) continue;
 
+            bool wasTracked = _alertSlot[a] >= 0;
             Track(world, a, t);
+            if (!wasTracked && _alertSlot[a] >= 0) _activeAlerts.Add(a);
             if (_alerted[a]) continue;
 
             var st = combat.StateOf(new CharacterId(a, table.Next[a].Generation));

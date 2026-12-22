@@ -5,6 +5,18 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.43.3
+
+### Multiplayer
+
+- Below 15 ticks per second, dedicated servers send two updates every three ticks by default. Set `adaptiveSendRate` to false to opt out.
+- Busy servers allocate less memory when preparing player updates, inventory views and character stats.
+- Dedicated servers record anonymous player positions with real and in-game time every five seconds in `positions.sqlite3`.
+
+### Simulation and loading
+
+- Pathfinding, squad movement, NPC hearing and loading vegetation use less temporary memory.
+
 ## v0.43.2
 
 ### Multiplayer

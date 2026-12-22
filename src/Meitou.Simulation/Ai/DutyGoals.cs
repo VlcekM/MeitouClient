@@ -260,6 +260,24 @@ internal sealed class DutyGoals
     /// Set by a think that chose an engine goal (<see cref="AiMind.DutyAsk"/>) or another goal over a running one (<see cref="AiMind.DutyLeave"/>); the
     /// serial step looks for them only then.
     /// </summary>
+    /// <summary>
+    /// Per-partition mailbox for slots asking to start a duty goal during parallel think.
+    /// </summary>
+    readonly SlotMailbox _startMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_startMailbox"/> in ascending slot order.
+    /// </summary>
+    readonly List<int> _startRequests = [];
+
+    /// <summary>
+    /// Ensures <see cref="_startMailbox"/> has buckets for <paramref name="partitions"/> partitions before parallel think starts.
+    /// </summary>
+    internal void PrepareStartMailbox(int partitions) => _startMailbox.Prepare(partitions);
+
+    /// <summary>
+    /// Set by <see cref="Ask"/> or <see cref="Leave"/>.
+    /// </summary>
     int _asking;
 
     /// <summary>
@@ -296,9 +314,11 @@ internal sealed class DutyGoals
     /// <summary>
     /// A think chose an engine goal for <paramref name="mind"/>: the serial step of the same tick starts it (<see cref="Step"/>).
     /// </summary>
-    internal void Ask(AiMind mind)
+    internal void Ask(AiMind mind, int slot, int partitionIndex)
     {
         mind.DutyAsk = true;
+        if (partitionIndex >= 0) _startMailbox.Post(partitionIndex, slot);
+        else _startMailbox.PostSerial(slot);
         Interlocked.Exchange(ref _asking, 1);
     }
 
@@ -395,10 +415,13 @@ internal sealed class DutyGoals
     /// </summary>
     void SendStarts(World world, int backoffTicks)
     {
+        if (!_startMailbox.Drain(_startRequests)) return;
+
         var table = world.Characters;
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        for (int k = 0; k < _startRequests.Count; k++)
         {
-            if (table.Cold(s) is not { Ai: { DutyAsk: true } mind } cold) continue;
+            int s = _startRequests[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { DutyAsk: true } mind } cold) continue;
 
             mind.DutyAsk = false;
             if (!table.Next[s].Alive) continue;

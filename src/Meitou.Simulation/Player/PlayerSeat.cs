@@ -300,6 +300,11 @@ public sealed class PlayerSeat
     public string? InspectedBuilding { get; set; }
 
     /// <summary>
+    /// Per-seat display-only cache of nearby NPC <see cref="World.CanTalk"/> answers (<see cref="Publishing.TalkViews"/>). Not hashed or saved.
+    /// </summary>
+    internal Publishing.TalkCache? TalkCache { get; set; }
+
+    /// <summary>
     /// The characters the pinned inventory windows show (<see cref="ShowInventoryCommand"/>). Display only: not hashed and not saved.
     /// </summary>
     public List<CharacterId> InventoryShown { get; } = [];

@@ -22,15 +22,24 @@ public sealed class FollowMe
     float[] _values = [];
 
     /// <summary>
-    /// Stamps every living character's value (serial).
+    /// Stamps every living character whose <see cref="ColdColumn.FollowMeDirty"/> bit is set (serial).
     /// </summary>
     public void Stamp(World world)
     {
         var table = world.Characters;
-        if (_values.Length < table.HighWater) _values = new float[Math.Max(table.HighWater, _values.Length * 2)];
+        if (_values.Length < table.HighWater)
+        {
+            int old = _values.Length;
+            Array.Resize(ref _values, Math.Max(table.HighWater, old * 2));
+            Array.Fill(_values, Floor, old, _values.Length - old);
+        }
 
-        for (int i = 0; i < table.HighWater; i++)
-            _values[i] = table.Next[i].Alive && table.Cold(i) is { } cold ? Current(table, i, cold) : Floor;
+        var next = table.Next;
+        foreach (int i in table.Slots(ColdColumn.FollowMeDirty))
+        {
+            _values[i] = next[i].Alive && table.Cold(i) is { } cold ? Current(table, i, cold) : Floor;
+            table.ClearColumnByte(ColdColumn.FollowMeDirty, i);
+        }
     }
 
     /// <summary>

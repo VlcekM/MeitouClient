@@ -11523,6 +11523,12 @@ msgstr "이 세력에 데려갈 캐릭터를 선택합니다."
 msgid "Withdraw your pending invitation."
 msgstr "보낸 초대를 철회합니다."
 
+msgid "NPC gear respawn"
+msgstr "NPC 장비 보충"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "플레이어에게 착용 장비를 빼앗긴 NPC가 지정한 게임 시간 후에 옷, 방어구, 무기를 다시 갖춥니다(0: 안 함)."
+
 msgid "Bar recruit respawn"
 msgstr "술집 신병 보충"
 
@@ -11714,3 +11720,43 @@ msgstr "새 모드를 비활성화 상태로 두었습니다(불러오려면 체
 
 msgid "Shapes"
 msgstr "체형"
+
+msgid "Level editor"
+msgstr "레벨 에디터"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "레벨 에디터는 이제 {1} -> Tools -> Level editor에 있습니다.\n\n플레이어가 지은 건물은 먼저 Meitou UI의 건물 모드에서 3D 이동/회전 기즈모를 사용해 보거나, 에디터 바가 열린 상태에서 아무 건물이나 클릭해 Transform 창을 여세요.\n\nEnter 키를 눌러 닫습니다."
+
+
+msgid "Can't build too close to a road."
+msgstr "도로에 너무 가까운 곳에는 건설할 수 없습니다."
+
+msgid "No road building"
+msgstr "도로 건설 금지"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "도로에서 250 m 이내에 외부 건물을 배치할 수 없게 합니다."
+
+msgid "Road building"
+msgstr "도로 주변 건설"
+
+msgid "Roads"
+msgstr "도로"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "지도 레이어 및 핀 분류를 전환합니다(내 캐릭터, 연합, 동맹, 다른 플레이어, 사용자 핀, 핑, 도로)."
+
+msgid "Show world roads"
+msgstr "월드 도로 표시"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "일반 화면의 지형 위에 월드 도로를 표시합니다(서버가 도로 건설을 제한하는 경우 건설 금지 경계도 표시)."
+
+msgid "World roads"
+msgstr "월드 도로"
+
+msgid "Two-row portraits"
+msgstr "2줄 초상화"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "공간이 충분할 때 대규모 분대에서도 기본 크기의 초상화를 두 줄로 유지합니다."

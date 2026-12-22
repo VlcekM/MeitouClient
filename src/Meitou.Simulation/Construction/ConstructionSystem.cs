@@ -480,6 +480,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
         if (site.Destroyed || site.Carried is not null || ForeignParent(world, move.Parent, move.Position, faction)) return;
 
+        if (Data(site.Record) is { } moveData && BlockedByRoad(world, moveData, move.Position, move.Parent is not null))
+        {
+            world.PostAbout(faction, PlacementRules.Message(PlacementFailure.TooCloseToRoad));
+            return;
+        }
+
         var oldPos = site.Position;
         var oldRot = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
         var rot = SoundRotation(move.Rotation) ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
@@ -1079,7 +1085,23 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
 
         var at = new Vector2(plan.Position.X, plan.Position.Z);
-        return PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), plan.Parent is not null);
+        var town = PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), plan.Parent is not null);
+        if (town != PlacementFailure.None) return town;
+
+        return BlockedByRoad(world, data, plan.Position, plan.Parent is not null) ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
+    }
+
+    /// <summary>
+    /// Whether the server's <c>--no-road-building</c> rule blocks <paramref name="data"/> at <paramref name="position"/>.
+    /// </summary>
+    static bool BlockedByRoad(World world, BuildingBuildData data, Vector3 position, bool inOwnedBuilding)
+    {
+        if (world.Settings.Server?.NoRoadBuilding != true) return false;
+        if (!PlacementRules.BlocksRoad(data, inOwnedBuilding)) return false;
+        if (world.CarrierSpaces.OpenAt(position) is not null) return false;
+
+        var roads = world.SystemOf<PopulationSystem>()?.Data.Roads;
+        return roads is not null && roads.TooCloseToRoad(new(position.X, position.Z), PlacementRules.RoadBlockMargin);
     }
 
     /// <summary>
@@ -1793,7 +1815,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = table.Cold(slot)!;
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)task;
+        table.SetTask(slot, task);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.BuildSite = site.Id;
@@ -2050,7 +2072,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var table = world.Characters;
         var next = table.Next;
         float dt = world.TickSeconds;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.BuildSite))
         {
             ref var n = ref next[i];
             if (!n.Alive || !IsWork(n.Task)) continue;
@@ -2317,7 +2339,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = table.Cold(slot)!;
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Build;
+        table.SetTask(slot, CharacterTask.Build);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.BuildSite = door.Id;

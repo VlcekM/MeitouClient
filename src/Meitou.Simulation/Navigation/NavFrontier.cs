@@ -11,6 +11,18 @@ namespace Meitou.Simulation.Navigation;
 public static class NavFrontier
 {
     /// <summary>
+    /// Reused only within synchronous goal queries on this thread. Callers keep the open sides, never the visited set.
+    /// </summary>
+    [ThreadStatic]
+    static HashSet<int>? s_reached;
+
+    /// <summary>
+    /// Pending polygons of this thread's goal flood.
+    /// </summary>
+    [ThreadStatic]
+    static Queue<int>? s_queue;
+
+    /// <summary>
     /// The four sides of a zone, as (dx, dz) steps to the neighbour across each.
     /// </summary>
     static readonly (int Dx, int Dz)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
@@ -27,6 +39,23 @@ public static class NavFrontier
 
             long slotKey = (long)slot << 32;
             AddOpenSides(w, zone, w.Mesh(slot), p => Array.BinarySearch(ground, slotKey | (uint)p) >= 0, open);
+        }
+
+        return open;
+    }
+
+    /// <summary>
+    /// The zones not loaded that the polygons of <paramref name="ground"/> (sorted <see cref="NavKeyRange"/> runs) border.
+    /// </summary>
+    internal static HashSet<ZoneCoordinate> OfGround(NavWorld w, NavKeyRange[] ground)
+    {
+        var open = new HashSet<ZoneCoordinate>();
+        foreach (var zone in w.Zones)
+        {
+            if (!w.TryGetSlot(zone, out int slot)) continue;
+
+            long slotKey = (long)slot << 32;
+            AddOpenSides(w, zone, w.Mesh(slot), p => NavKeyRange.Contains(ground, slotKey | (uint)p), open);
         }
 
         return open;
@@ -70,8 +99,9 @@ public static class NavFrontier
             var at = walked[i];
             var mesh = w.Mesh(at.Zone);
             leads = (known.TryGetValue(at.Key, out bool was) && was) || OpensOut(w, mesh, at.Polygon);
-            foreach (int q in mesh.NeighboursOf(at.Polygon))
-                Walk(walked, seen, mesh, new NavRef(at.Zone, q));
+            var edges = mesh.EdgesOf(at.Polygon);
+            while (edges.Next(out _, out int q)) Walk(walked, seen, mesh, new NavRef(at.Zone, q));
+
             foreach (var link in w.LinksOf(at))
                 Walk(walked, seen, w.Mesh(link.To.Zone), link.To);
         }
@@ -113,11 +143,22 @@ public static class NavFrontier
     /// </summary>
     static HashSet<int> Flood(ZoneNavMesh mesh, int start)
     {
-        var reached = new HashSet<int> { start };
-        var queue = new Queue<int>([start]);
+        var reached = s_reached ??= [];
+        reached.Clear();
+        reached.Add(start);
+
+        var queue = s_queue ??= new Queue<int>();
+        queue.Clear();
+        queue.Enqueue(start);
         while (queue.TryDequeue(out int p))
-            foreach (int q in mesh.NeighboursOf(p))
+        {
+            var edges = mesh.EdgesOf(p);
+            while (edges.Next(out _, out int q))
+            {
                 if (mesh.Kept[q] && reached.Add(q)) queue.Enqueue(q);
+            }
+        }
+
         return reached;
     }
 

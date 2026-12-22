@@ -5,7 +5,7 @@ Level data: [zones](../formats/zones.md). Its Layout window: [interior editor](i
 
 ## Original
 
-- **Opening**: `editor_toggle`, Shift+F12 ([keys](ui-input.md); **Observed** in the install's `controls.cfg` and the changelog's "toggle the level editor with shift + F12"). Meitou opens and closes it from the F10 menu's Tools only (upstream moved the VRAM pie to Shift+F12, so the original key is not bound). The game keeps
+- **Opening**: `editor_toggle`, Shift+F12 ([keys](ui-input.md); **Observed** in the install's `controls.cfg` and the changelog's "toggle the level editor with shift + F12"). Meitou opens and closes it from the F10 menu's Tools only (upstream moved the VRAM pie to Shift+F12, so the original key is not bound; the first Shift+F12 press in play shows a one-time notice pointing to F10 / Ctrl+F10 -> Tools -> Level editor and recommending the Meitou UI for player-built buildings, stored in `UserConfig.LevelEditorShortcutHintSeen` and closed with Enter or Ok). The game keeps
   running under it, the normal HUD shows while no tool panel is open (**Observed**, the user's screenshots
   `Meitou/docs/captures/original-level-editor/`).
 - **Top bar** (`Kenshi_LevelEditor.layout`, **Verified** by reading the file; the screenshots show it centred at the top):
@@ -129,9 +129,12 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
 
 `LevelTransformWindow` (window, gizmo, ghost) and `LevelEditorMoves` (the edits). The gizmo is photo mode's (`TransformGizmo`).
 
-- The window follows the original: a click on a level building (or one placed in the session) with no tool on opens it; the state line, the buttons,
+- The window follows the original: a click on a level building, a building placed in the session, or a movable player-built site (houses, towers,
+  walls and individual wall pieces, gates, half-built sites, furniture) with no tool on opens it; the state line, the buttons,
   the tooltips and the precision are the original's. Meitou's orientation values are yaw, pitch and roll in degrees, applied roll first, then pitch,
-  then yaw; RESET in ORIENTATION mode turns the building to no rotation.
+  then yaw; RESET in ORIENTATION mode turns the building to no rotation. A player-built site moves through `MoveBuilding`
+  (`ConstructionSystem.RelocateSite`, carrying its parented furniture and turrets and rejoining wall links, with no mod-layer state or REVERT button)
+  and stays synced with live snapshots in both Faithful and Meitou UIs.
 - A drag shows the building's ghost where it goes; the building moves on the release (the user's choice over moving it live), as does Enter in a box,
   RESET and REVERT.
 - **Within a zone** the building keeps its id and state: a building-list entry of the same id at the new transform over the level data

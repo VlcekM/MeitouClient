@@ -307,18 +307,40 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
     {
         _dueSlots.Clear();
         var table = world.Characters;
+        var nextTask = table.NextTaskColumn;
+        var players = table.ColumnOf(ColdColumn.Player);
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var held = table.ColumnOf(ColdColumn.Held);
+        var carried = table.ColumnOf(ColdColumn.Carried);
+        var mindCol = table.ColumnOf(ColdColumn.Mind);
+        var carrying = table.ColumnOf(ColdColumn.Carrying);
+
         int forgetLimit = Math.Min(_looked.Length, table.HighWater);
         for (int s = 0; s < forgetLimit; s++)
         {
-            if (_looked[s] && Minded(world, s) is null) Forget(s);
+            if (!_looked[s]) continue;
+            if (nextTask[s] == HotColumns.DeadTask || mindCol[s] == 0 || players[s] != 0
+                || (posture[s] & (byte)PostureBits.Incapacitated) != 0 || held[s] == (byte)Locks.HeldState.Imprisoned || carried[s] != 0
+                || Minded(world, s) is null)
+            {
+                Forget(s);
+            }
         }
 
+        // Test turn arithmetic and the carrying column BEFORE touching CharacterCold or AiMind.
         foreach (int s in table.Slots(ColdColumn.Mind))
         {
+            if (carrying[s] == 0 && !world.RoutineTurn(s, every)) continue;
+            if (nextTask[s] == HotColumns.DeadTask || players[s] != 0
+                || (posture[s] & (byte)PostureBits.Incapacitated) != 0 || held[s] == (byte)Locks.HeldState.Imprisoned || carried[s] != 0)
+            {
+                continue;
+            }
+
             var cold = Minded(world, s);
             if (cold is null) continue;
 
-            bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
+            bool choosing = carrying[s] != 0 && cold.Ai!.Duty is null;
             if (choosing || world.RoutineTurn(s, every)) _dueSlots.Add(s);
         }
     }

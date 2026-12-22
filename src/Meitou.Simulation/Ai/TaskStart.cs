@@ -533,9 +533,8 @@ public static class TaskStart
         if (handler is not null) handler.Start(world, slot, request);
         else
         {
-            ref var n = ref table.Next[slot];
-            n.Task = (byte)request.Task;
-            n.TaskTime = 0;
+            table.SetTask(slot, request.Task);
+            table.Next[slot].TaskTime = 0;
         }
 
         Stamp(table, slot);
@@ -617,9 +616,8 @@ public static class TaskStart
         else
         {
             MovementSystem.Stop(table, slot);
-            ref var n = ref table.Next[slot];
-            n.Task = (byte)request.Task;
-            n.TaskTime = 0;
+            table.SetTask(slot, request.Task);
+            table.Next[slot].TaskTime = 0;
         }
 
         Stamp(table, slot);
@@ -631,7 +629,7 @@ public static class TaskStart
     /// </summary>
     public static void Step(CharacterTable table, int slot, CharacterTask task)
     {
-        table.Next[slot].Task = (byte)task;
+        table.SetTask(slot, task);
         Stamp(table, slot);
     }
 
@@ -768,9 +766,8 @@ public static class TaskStart
         }
         if (reason == TaskEnd.Done)
         {
-            ref var n = ref table.Next[slot];
-            n.Task = (byte)resume;
-            n.TaskTime = 0;
+            table.SetTask(slot, resume);
+            table.Next[slot].TaskTime = 0;
         }
 
         cold.Running = null;

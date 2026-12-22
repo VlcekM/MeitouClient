@@ -587,7 +587,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         var part = Toward(w, from, to, agent);
         if (!part.Found) return fallback;
 
-        long[] ground = key is null ? [] : NavQuery.LastSearchReached();
+        NavKeyRange[] ground = key is null ? [] : NavQuery.LastSearchReachedRanges();
         var nearest = part.Points[^1];
         bool arrives = Arrives(w, nearest, to);
 
@@ -629,7 +629,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// save): a hilltop in 28.46 whose only way down runs through 28.47 had no path while 28.47 was not loaded, so a move order to it was dropped.
     /// Always empty when the host streams no zones in (<see cref="StreamsZones"/>); zones off the world's grid never load.
     /// </summary>
-    HashSet<ZoneCoordinate> Unproven(NavWorld w, NavRef goal, long[] ground)
+    HashSet<ZoneCoordinate> Unproven(NavWorld w, NavRef goal, NavKeyRange[] ground)
     {
         if (!StreamsZones) return [];
 
@@ -697,7 +697,7 @@ public sealed partial class NavmeshWalkability : IWalkability
         if (!ReferenceEquals(hit.World, w) || hit.Doors != doors || !Fresh(hit.At)) return null;
 
         // The same ground: the walker's start polygon is one the failed search covered.
-        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) || Array.BinarySearch(hit.Ground, start.Key) < 0)
+        if (!w.TryFindPolygon(from, NavQuery.StartSnap, out var start, out _) || !NavKeyRange.Contains(hit.Ground, start.Key))
             return null;
 
         // The remembered point is the nearest to the goal asked for then. Within this goal's snap too it is the path's end; one that ended a path
@@ -718,10 +718,11 @@ public sealed partial class NavmeshWalkability : IWalkability
     {
         if (!ReferenceEquals(found.World, _world)) return;
 
-        if (_unreachable.Count >= UnreachableLimit || Interlocked.Add(ref _groundKept, found.Ground.Length) > GroundLimit)
+        long weight = (long)found.Ground.Length * 2;
+        if (_unreachable.Count >= UnreachableLimit || Interlocked.Add(ref _groundKept, weight) > GroundLimit)
         {
             _unreachable.Clear();
-            Interlocked.Exchange(ref _groundKept, found.Ground.Length);
+            Interlocked.Exchange(ref _groundKept, weight);
         }
 
         _unreachable[goal] = found;
@@ -731,9 +732,9 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// What is remembered of a goal found unreachable: the navmesh it was found on (any other mesh, after a zone went live or unloaded, asks again),
     /// the doors' version (NavDoors.Version), the nearest reachable point, whether that point was within the goal's snap (<see cref="Arrives"/>: the
     /// path ended there),
-    /// the ground the failed search covered (<see cref="NavQuery.LastSearchReached"/>) and the world tick it was found on.
+    /// the ground the failed search covered (<see cref="NavQuery.LastSearchReachedRanges"/>) and the world tick it was found on.
     /// </summary>
-    readonly record struct Unreachable(NavWorld World, int Doors, Vector3 Nearest, bool Arrived, long[] Ground, long At);
+    readonly record struct Unreachable(NavWorld World, int Doors, Vector3 Nearest, bool Arrived, NavKeyRange[] Ground, long At);
 
     /// <summary>
     /// How long (game seconds: world ticks, so the same from run to run) a goal found unreachable is remembered (engine choice; a door locked or

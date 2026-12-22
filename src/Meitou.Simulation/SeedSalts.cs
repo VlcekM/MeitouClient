@@ -182,4 +182,9 @@ internal static class SeedSalts
     /// A shop's new vendor (<c>PopulationSystem.SpawnResident</c>, the server's vendor respawn): the salt XORed into its look's and spot's key.
     /// </summary>
     public const ulong VendorRespawn = 0x5E4D0UL;
+
+    /// <summary>
+    /// A stripped NPC's new gear (<c>Population.NpcRedress</c>, the server's NPC redress): the salt XORed into its rolls' key.
+    /// </summary>
+    public const ulong NpcRedress = 0x4E5052UL;
 }

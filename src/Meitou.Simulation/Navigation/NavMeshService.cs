@@ -176,7 +176,11 @@ internal sealed class NavMeshService : IDisposable
         Cache = cache ?? new NavMeshCache();
         _solver = new ZoneKeptSolver(Settings);
         _collisions = CollisionCache.For(install);
-        _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.Normal };
+        _worker = new Thread(() =>
+        {
+            Platform.LinuxAffinity.PinCurrentToBackground();
+            Work();
+        }) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.Normal };
         _worker.Start();
     }
 

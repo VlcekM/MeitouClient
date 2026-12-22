@@ -66,13 +66,30 @@ internal sealed class TheftContainerView
     IReadOnlySet<string>? _answer;
 
     /// <summary>
+    /// Tick when <see cref="_answer"/> was last refreshed on a dedicated server.
+    /// </summary>
+    long _serverTick = long.MinValue;
+
+    /// <summary>
+    /// Minimum ticks between resident/owner rechecks on a dedicated server when the structural stamp has not moved (1 s at 30 TPS).
+    /// </summary>
+    const long ServerRefreshTicks = 30;
+
+    /// <summary>
     /// The containers a take by the player's faction would steal from now, by fixture id: the last answer while nothing it read changed.
     /// </summary>
     public IReadOnlySet<string> Of(World world)
     {
         var stamp = StampOf(world);
+        if (_answer is not null && _pickedAt == stamp && world.Settings.Server is not null
+            && world.Tick >= _serverTick && world.Tick - _serverTick < ServerRefreshTicks)
+        {
+            return _answer;
+        }
+
         if (_pickedAt != stamp || OwnersMoved()) Pick(world, stamp);
 
+        _serverTick = world.Tick;
         return Answer(world);
     }
 

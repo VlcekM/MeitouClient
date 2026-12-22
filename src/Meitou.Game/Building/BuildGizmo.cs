@@ -1148,13 +1148,19 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether <paramref name="site"/> is a movable player-owned site (not a level ruin, destroyed, stowed, or carried); shared by
+    /// <see cref="IsMovableFurniture"/> and <see cref="Editor.LevelTransformWindow"/>.
+    /// </summary>
+    internal static bool CanRelocateSite(BuildingSnapshot site, int viewerFaction) =>
+        site.LevelPlacement is null && !site.Destroyed && !site.Stowed && site.Carrier is null && site.Owner == viewerFaction;
+
+    /// <summary>
     /// Whether <paramref name="site"/> can be selected and moved with the gizmo: in normal build mode, only already-placed player furniture; in
     /// Level Editor Buildings mode, any already-placed player building (houses, towers, walls, gates, half-built sites, or furniture).
     /// </summary>
     public bool IsMovableFurniture(BuildMode build, BuildingSnapshot site)
     {
-        if (site.LevelPlacement is not null || site.Destroyed || site.Stowed || site.Carrier is not null) return false;
-        if (site.Owner != player.Viewer.Faction) return false;
+        if (!CanRelocateSite(site, player.Viewer.Faction)) return false;
         if (build.DataOf(site.Record) is not { } data) return false;
         return player.LevelEditorPanel.LevelBuild || IsFurnitureRecord(data, site.Parent);
     }

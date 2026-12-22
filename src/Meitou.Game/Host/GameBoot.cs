@@ -467,6 +467,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.ShowModInformation = host.Config.ShowModInformation;
         host.Player.ItemComparison = host.Config.ItemComparison;
         host.Player.ItemComparisonDeltas = host.Config.ItemComparisonDeltas;
+        host.Player.ShowWorldRoads = host.Config.ShowWorldRoads;
         host.Player.WorldMap.SingleplayerMapPins = host.Config.SingleplayerMapPins;
         host.Player.PlayerTagRange = host.Config.PlayerTagRange;
         host.Player.PortraitBar.HighlightIdlePortraits = host.Config.HighlightIdlePortraits;

@@ -347,7 +347,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         var table = world.Characters;
         var cold = table.Cold(slot)!;
         TaskStart.Stand(table, slot);
-        table.Next[slot].Task = (byte)CharacterTask.Rest;
+        table.SetTask(slot, CharacterTask.Rest);
         cold.TreatTarget = CharacterId.None;
         cold.TreatSplint = false;
         if (request.Source != TaskSource.Goal) cold.Ai?.ClearSeatPose();
@@ -378,7 +378,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         // a new treatment looks for its own kit
         if (cold.TreatTarget != patient || cold.TreatSplint != splint || n.Task != (byte)CharacterTask.Treat) cold.TreatKit = null;
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Treat;
+        table.SetTask(slot, CharacterTask.Treat);
         n.Mode = MoveStart.Start(cold, MoveStart.Running);
         n.TaskTime = 0;
         cold.TreatTarget = patient;
@@ -525,7 +525,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         var table = world.Characters;
         var next = table.Next;
         float dt = world.TickSeconds;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.TaskSlots(CharacterTask.Treat))
         {
             ref var n = ref next[i];
             if (!n.Alive || n.Task != (byte)CharacterTask.Treat) continue;
@@ -1250,20 +1250,47 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     }
 
     /// <summary>
+    /// Per-partition mailbox for NPC slots requesting a Medic or Fixing Legs treatment during parallel think.
+    /// </summary>
+    readonly SlotMailbox _goalTreatmentMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining <see cref="_goalTreatmentMailbox"/> in ascending slot order.
+    /// </summary>
+    readonly List<int> _goalTreatmentRequests = [];
+
+    /// <summary>
+    /// Ensures <see cref="_goalTreatmentMailbox"/> has buckets for <paramref name="partitions"/> partitions before parallel think starts.
+    /// </summary>
+    internal void PrepareGoalTreatmentMailbox(int partitions) => _goalTreatmentMailbox.Prepare(partitions);
+
+    /// <summary>
+    /// Posts <paramref name="slot"/> from <paramref name="partitionIndex"/> for <see cref="SendGoalTreatments"/>.
+    /// </summary>
+    internal void PostGoalTreatment(int partitionIndex, int slot)
+    {
+        if (partitionIndex >= 0) _goalTreatmentMailbox.Post(partitionIndex, slot);
+        else _goalTreatmentMailbox.PostSerial(slot);
+    }
+
+    /// <summary>
     /// Starts the treatment of each NPC whose think chose its Medic goal (<see cref="AiMind.MedicAsk"/>) or reached Fixing Legs' own step
     /// (<see cref="AiMind.HealLegsAsk"/>; serial, after the think, in slot order). The Medic finder runs again on the state of now, so a patient
     /// treated meanwhile is not walked to; one that finds none drops its kept pick, and the next think chooses again.
     /// </summary>
     internal void SendGoalTreatments(World world)
     {
+        if (!_goalTreatmentMailbox.Drain(_goalTreatmentRequests)) return;
+
         var table = world.Characters;
         SquadGoals? taken = null;
         bool swept = false;
         try
         {
-            for (int s = 0; s < table.HighWater; s++)
+            for (int k = 0; k < _goalTreatmentRequests.Count; k++)
             {
-                if (table.Cold(s)?.Ai is not { } mind || !mind.MedicAsk && !mind.HealLegsAsk) continue;
+                int s = _goalTreatmentRequests[k];
+                if ((uint)s >= (uint)table.HighWater || table.Cold(s)?.Ai is not { } mind || !mind.MedicAsk && !mind.HealLegsAsk) continue;
                 bool legs = mind.HealLegsAsk;
                 mind.MedicAsk = false;
                 mind.HealLegsAsk = false;

@@ -119,6 +119,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly BarRecruitRespawn _barRecruits;
     /// <summary>
+    /// The server's NPC redress (<see cref="World.NpcRedressHours"/>): NPCs players stripped get gear of their record again.
+    /// </summary>
+    readonly NpcRedress _redress;
+    /// <summary>
     /// The server's loot respawn for camps (<see cref="World.LootRespawnHours"/>): a camp's items that are gone are laid again.
     /// </summary>
     readonly CampLootRespawn _campLoot;
@@ -241,11 +245,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _guards = new BossGuards(this, data, _bosses, _vendors);
         _nestRespawn = new NestRespawn(this, data, this._settings);
         _barRecruits = new BarRecruitRespawn(this, data);
+        _redress = new NpcRedress(this, data, _assembly);
         _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
-        _worker = new Thread(() => { foreach (var job in _work.GetConsumingEnumerable()) job(); }) { IsBackground = true,
-            Name = "Meitou.Sim population" };
+        _worker = new Thread(() =>
+        {
+            Platform.LinuxAffinity.PinCurrentToBackground();
+            foreach (var job in _work.GetConsumingEnumerable()) job();
+        }) { IsBackground = true, Name = "Meitou.Sim population" };
         _worker.Start();
     }
 

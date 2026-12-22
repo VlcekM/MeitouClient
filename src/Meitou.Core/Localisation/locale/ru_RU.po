@@ -11531,6 +11531,12 @@ msgstr "Выберите персонажей, которых заберёте �
 msgid "Withdraw your pending invitation."
 msgstr "Отозвать отправленное приглашение."
 
+msgid "NPC gear respawn"
+msgstr "Восстановление снаряжения NPC"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "NPC, с которого игрок снял снаряжение, снова получает одежду, броню и оружие через указанное число игровых часов (0: никогда)."
+
 msgid "Bar recruit respawn"
 msgstr "Пополнение рекрутов в барах"
 
@@ -11722,3 +11728,43 @@ msgstr "Новые моды оставлены отключёнными (отм�
 
 msgid "Shapes"
 msgstr "Формы"
+
+msgid "Level editor"
+msgstr "Редактор уровней"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "Редактор уровней теперь находится в {1} -> Инструменты -> Редактор уровней.\n\nДля построек игрока сначала попробуйте интерфейс Meitou с 3D-гизмо перемещения/поворота в режиме Постройки или нажмите на любое здание при открытой панели редактора, чтобы открыть окно Transform.\n\nНажмите Enter, чтобы закрыть."
+
+
+msgid "Can't build too close to a road."
+msgstr "Нельзя строить слишком близко к дороге."
+
+msgid "No road building"
+msgstr "Запрет стройки у дорог"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "Запрещает размещать внешние постройки в пределах 250 м от дороги."
+
+msgid "Road building"
+msgstr "Стройка у дорог"
+
+msgid "Roads"
+msgstr "Дороги"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Переключить слои карты и категории меток (свои, коалиция, союзники, другие игроки, пользовательские метки, пинги, дороги)."
+
+msgid "Show world roads"
+msgstr "Показывать дороги в мире"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Отображает дороги мира поверх местности в обычном виде (с границами запрета, если сервер ограничивает стройку у дорог)."
+
+msgid "World roads"
+msgstr "Дороги в мире"
+
+msgid "Two-row portraits"
+msgstr "Портреты в два ряда"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Сохранять обычный размер портретов в два ряда для больших отрядов, если хватает места."

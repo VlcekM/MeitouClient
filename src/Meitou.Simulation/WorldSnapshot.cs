@@ -447,9 +447,15 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     /// The view of <paramref name="item"/> as item <paramref name="index"/> of a window: everything the item itself says, none of what depends on
     /// its holder (stolen marks, stealing chance). A field read here is also recorded by <c>MachineViewCache.RecordItem</c>; keep them in step.
     /// </summary>
-    public static InventoryItemView Of(int index, Items.ItemInstance item) =>
+    public static InventoryItemView Of(int index, Items.ItemInstance item) => Of(index, item, null);
+
+    /// <summary>
+    /// Includes the viewer's steal chance in the initial view so an inventory publish needs no second copy for it.
+    /// </summary>
+    internal static InventoryItemView Of(int index, Items.ItemInstance item, float? stealChance) =>
         new(index, item.Record, item.Name, item.Section, item.X, item.Y, item.Width, item.Height, item.Quantity, item.Weight, item.Quality)
         {
+            StealChance = stealChance,
             Material = item.MaterialId,
             Rotated = item.Rotated,
             Colour = item.ColourId,
@@ -1165,19 +1171,20 @@ public sealed class CharacterSnapshot
     public bool BossImmune { get; internal set; }
     /// <summary>
     /// Whether this NPC answers a Talk from the viewer's lead (<see cref="World.CanTalk"/>; the lead is the selected character nearest to it, with
-    /// nothing selected the viewer's nearest). Filled for the NPCs the viewer points at or inspects: false for any other.
+    /// nothing selected the viewer's nearest). Filled fresh for the pointed and inspected NPCs and pre-published (cached per seat) for talkable NPCs
+    /// near the seat's view and highlight centre so hovering needs no round-trip.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool CanTalk { get; internal set; }
     /// <summary>
     /// Whether this NPC answers a Talk from the viewer's customer: the selected character nearest to it that stands and is no animal (the context
-    /// menu's Talk To). Filled as <see cref="CanTalk"/>.
+    /// menu's Talk To). Filled fresh for pointed and inspected NPCs and alongside <see cref="CanTalk"/> when the lead is that customer.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool CanTalkAsCustomer { get; internal set; }
     /// <summary>
-    /// Whether this NPC regards the viewer's lead as friendly (<see cref="World.RegardsFriendly"/>: the green pointer). Filled as
-    /// <see cref="CanTalk"/>.
+    /// Whether this NPC regards the viewer's lead as friendly (<see cref="World.RegardsFriendly"/>: the green pointer). Filled for pointed and
+    /// inspected NPCs.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public bool RegardsLeadFriendly { get; internal set; }

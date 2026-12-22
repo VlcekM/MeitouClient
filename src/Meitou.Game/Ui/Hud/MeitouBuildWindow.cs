@@ -76,6 +76,7 @@ internal sealed class MeitouBuildWindow
     static readonly ulong IdViewList = KitMotion.Id(0x7111u);
     static readonly ulong IdViewGrid = KitMotion.Id(0x7112u);
     static readonly ulong IdGizmoRotate = KitMotion.Id(0x7113u);
+    static readonly ulong IdRoadsToggle = KitMotion.Id(0x7114u);
 
     /// <summary>
     /// Modern sleek gizmo axis colours (normal, hovered/active, and subtle drop shadow).
@@ -1034,15 +1035,28 @@ internal sealed class MeitouBuildWindow
 
         y += rowH + 7f * s;
 
-        // Row 2: Precision (slows movement only) + 1 mm Grid option (locks to 1 mm grid & enables grid overlay).
-        float halfW = (innerW - 8f * s) * 0.5f;
+        // Row 2: Precision (slows movement only), 1 mm Grid Snap, and world Roads overlay toggle.
+        float optGap = 6f * s;
+        float precW = 124f * s;
+        float gridW = 104f * s;
+        float roadsW = MathF.Max(40f * s, innerW - precW - gridW - optGap * 2f);
         bool precOn = gizmo.IsPrecision(player.SlowModifier);
-        if (DrawPrecisionToggle(canvas, new UiRect(x, y, halfW, rowH), precOn, s))
+        if (DrawPrecisionToggle(canvas, new UiRect(x, y, precW, rowH), precOn, s))
             gizmo.PrecisionToggled = !gizmo.PrecisionToggled;
 
         bool gridOn = gizmo.IsGridSnap;
-        if (DrawGridToggle(canvas, new UiRect(x + halfW + 8f * s, y, halfW, rowH), gridOn, s))
+        if (DrawGridToggle(canvas, new UiRect(x + precW + optGap, y, gridW, rowH), gridOn, s))
             gizmo.GridSnapToggled = !gizmo.GridSnapToggled;
+
+        if (DrawRoadsToggle(canvas, new UiRect(x + precW + gridW + optGap * 2f, y, roadsW, rowH), player.ShowWorldRoads, s))
+        {
+            player.ShowWorldRoads = !player.ShowWorldRoads;
+            if (player.HudComposer?.Config is { } cfg)
+            {
+                cfg.ShowWorldRoads = player.ShowWorldRoads;
+                cfg.Save();
+            }
+        }
 
         y += rowH + 8f * s;
 
@@ -1310,6 +1324,40 @@ internal sealed class MeitouBuildWindow
         float lblW = MathF.Max(10f, dotX - dotR - lblX - 4f * s);
         float px = 10.5f * s;
         string lbl = canvas.Renderer.FitText(Loc.Tr("Grid Snap"), lblW, px, uppercase: true);
+        canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
+            active || hovered ? t.PaperLight : textCol, letterSpacing: 0.3f * s, uppercase: true);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Draws the world Roads overlay toggle button (shows world roads in build mode and normal view).
+    /// </summary>
+    static bool DrawRoadsToggle(KitCanvas canvas, UiRect r, bool active, float s)
+    {
+        var t = canvas.Tokens;
+        var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(IdRoadsToggle, r, selected: active, danger: false, disabled: false,
+            tooltip: Loc.Tr("Show world roads"));
+
+        // Tiny perspective road glyph on the left.
+        float gx = drawR.X + 7f * s;
+        float gy = drawR.Y + (drawR.Height - 11f * s) * 0.5f;
+        float gs = 11f * s;
+        var rCol = active ? WorldMap.RoadColour : t.GreyedBright;
+        canvas.Renderer.Line(new Vector2(gx + 3f * s, gy), new Vector2(gx, gy + gs), 1.2f * s, rCol);
+        canvas.Renderer.Line(new Vector2(gx + gs - 3f * s, gy), new Vector2(gx + gs, gy + gs), 1.2f * s, rCol);
+        canvas.Renderer.Line(new Vector2(gx + gs * 0.5f, gy + 1.5f * s), new Vector2(gx + gs * 0.5f, gy + 4.5f * s), 1f * s, rCol);
+        canvas.Renderer.Line(new Vector2(gx + gs * 0.5f, gy + 7f * s), new Vector2(gx + gs * 0.5f, gy + 10f * s), 1f * s, rCol);
+
+        float dotR = 2.8f * s;
+        float dotX = drawR.X + drawR.Width - 9f * s;
+        float dotY = drawR.Y + drawR.Height * 0.5f;
+        canvas.Renderer.Rect(new UiRect(dotX - dotR, dotY - dotR, dotR * 2f, dotR * 2f),
+            active ? WorldMap.RoadColour : t.GreyedBright with { W = 0.40f }, dotR);
+
+        float lblX = gx + gs + 5f * s;
+        float lblW = MathF.Max(10f, dotX - dotR - lblX - 4f * s);
+        float px = 10.5f * s;
+        string lbl = canvas.Renderer.FitText(Loc.Tr("Roads"), lblW, px, uppercase: true);
         canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
             active || hovered ? t.PaperLight : textCol, letterSpacing: 0.3f * s, uppercase: true);
         return clicked;

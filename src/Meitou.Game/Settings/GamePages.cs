@@ -603,6 +603,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show rotation marker", "The green marker on the camera's pivot while you turn it (the game: on).",
             Toggle: new("Show rotation marker", () => menu.Config.RotationMarker != false,
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
+        result.Add(new("Show world roads",
+            "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building).",
+            Toggle: new("Show world roads", () => menu.Config.ShowWorldRoads,
+                v => menu.Player.ShowWorldRoads = menu.Config.ShowWorldRoads = v, OnOff: true)));
         result.Add(new("Censorship", "Swaps a few strong words in the dialogue for milder ones (the game's censorship option).",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Share your region, combat, day and squad or player count on Discord.",

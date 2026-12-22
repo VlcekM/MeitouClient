@@ -1129,7 +1129,8 @@ sealed class GameLoop(GameHost host)
             return;
         }
         if (ModalKey(keyboard, k) || ChordKey(keyboard, k) || PhotoKey(keyboard, k) || InterfaceKey(keyboard, k)) return;
-        if (KeyMap.Map(k) is { } uiKey && host.Player.UiKey(uiKey, CtrlDown(keyboard), _shiftDown)) return;
+        var uiKey = k == SilkKey.KeypadEnter && host.Player.FaithfulScreens.IsOpen("message") ? EngineKey.Enter : KeyMap.Map(k);
+        if (uiKey is { } mappedUi && host.Player.UiKey(mappedUi, CtrlDown(keyboard), _shiftDown)) return;
         GameKey(keyboard, k);
     }
 
@@ -1378,9 +1379,10 @@ sealed class GameLoop(GameHost host)
             DumpVram(host.DebugMenu.Profiler);
             return true;
         }
-        // the VRAM pie (F12 alone cycles the profiler)
+        // the VRAM pie (F12 alone cycles the profiler); the very first Shift+F12 explains where the level editor moved
         if (key == EngineKey.F12)
         {
+            if (host.LevelEditorHost.ShowShiftF12Hint("F10")) return true;
             if (host.DebugMenu.Profiler is not null) host.DebugMenu.Profiler.ShowVram = !host.DebugMenu.Profiler.ShowVram;
             return true;
         }

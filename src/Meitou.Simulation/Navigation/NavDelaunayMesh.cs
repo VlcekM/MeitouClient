@@ -175,38 +175,40 @@ internal static class NavDelaunayMesh
     {
         int n = tris.npolys;
         var verts = tris.verts;
-        var polyVerts = new int[n * nvp];
-        var polyCounts = new int[n];
-        var polyRegs = new int[n];
-        var polyAreas = new int[n];
-        var polyFlags = new int[n];
-        Array.Fill(polyVerts, NullIndex);
-
-        for (int p = 0; p < n; p++)
+        // A triangle occupies six entries (three vertices then three neighbours). Adjacency is rebuilt below, so its
+        // slots can hold extra vertices. Retain the general path for wider or narrower output polygons.
+        bool rentedVerts = nvp != 6;
+        var polyVerts = rentedVerts ? NavTilePool.Ints.Rent(n * nvp) : tris.polys;
+        var polyCounts = NavTilePool.Ints.Rent(n);
+        try
         {
-            polyVerts[p * nvp] = tris.polys[p * 6];
-            polyVerts[p * nvp + 1] = tris.polys[p * 6 + 1];
-            polyVerts[p * nvp + 2] = tris.polys[p * 6 + 2];
-            polyCounts[p] = 3;
-            polyRegs[p] = tris.regs[p];
-            polyAreas[p] = tris.areas[p];
-            polyFlags[p] = tris.flags[p];
-        }
+            for (int p = 0; p < n; p++)
+            {
+                if (rentedVerts) tris.polys.AsSpan(p * 6, 3).CopyTo(polyVerts.AsSpan(p * nvp));
+                polyVerts.AsSpan(p * nvp + 3, nvp - 3).Fill(NullIndex);
+                polyCounts[p] = 3;
+            }
 
-        // Group polygon indices by (region, area) so each merge pass only tests polygons within one region (as Recast does per contour).
-        var byRegion = new Dictionary<(int Reg, int Area), List<int>>();
-        for (int p = 0; p < n; p++)
+            // Group polygon indices by (region, area) so each merge pass only tests polygons within one region (as Recast does per contour).
+            var byRegion = new Dictionary<(int Reg, int Area), List<int>>();
+            for (int p = 0; p < n; p++)
+            {
+                var key = (tris.regs[p], tris.areas[p]);
+                if (!byRegion.TryGetValue(key, out var list)) byRegion[key] = list = [];
+                list.Add(p);
+            }
+
+            var merged = new int[nvp];
+            foreach (var group in byRegion.Values)
+                MergeGroup(group, verts, polyVerts, polyCounts, nvp, merged);
+
+            return PackMesh(tris, polyVerts, polyCounts, n, nvp);
+        }
+        finally
         {
-            var key = (polyRegs[p], polyAreas[p]);
-            if (!byRegion.TryGetValue(key, out var list)) byRegion[key] = list = [];
-            list.Add(p);
+            if (rentedVerts) NavTilePool.Ints.Return(polyVerts);
+            NavTilePool.Ints.Return(polyCounts);
         }
-
-        var merged = new int[nvp];
-        foreach (var group in byRegion.Values)
-            MergeGroup(group, verts, polyVerts, polyCounts, nvp, merged);
-
-        return PackMesh(tris, polyVerts, polyCounts, polyRegs, polyAreas, polyFlags, nvp);
     }
 
     /// <summary>
@@ -301,10 +303,10 @@ internal static class NavDelaunayMesh
     /// <summary>
     /// Packs the surviving merged polygons into a fresh <see cref="RcPolyMesh"/> with full half-edge adjacency.
     /// </summary>
-    static RcPolyMesh PackMesh(RcPolyMesh source, int[] polyVerts, int[] polyCounts, int[] polyRegs, int[] polyAreas, int[] polyFlags, int nvp)
+    static RcPolyMesh PackMesh(RcPolyMesh source, int[] polyVerts, int[] polyCounts, int polyCount, int nvp)
     {
         int outCount = 0;
-        for (int p = 0; p < polyCounts.Length; p++)
+        for (int p = 0; p < polyCount; p++)
             if (polyCounts[p] > 0) outCount++;
 
         var polys = new int[outCount * nvp * 2];
@@ -315,7 +317,7 @@ internal static class NavDelaunayMesh
 
         var edges = new Dictionary<(int A, int B), (int Poly, int Edge)>(outCount * 4);
         int idx = 0;
-        for (int p = 0; p < polyCounts.Length; p++)
+        for (int p = 0; p < polyCount; p++)
         {
             int count = polyCounts[p];
             if (count == 0) continue;
@@ -339,9 +341,9 @@ internal static class NavDelaunayMesh
                 }
             }
 
-            regs[idx] = polyRegs[p];
-            areas[idx] = polyAreas[p];
-            flags[idx] = polyFlags[p];
+            regs[idx] = source.regs[p];
+            areas[idx] = source.areas[p];
+            flags[idx] = source.flags[p];
             idx++;
         }
 

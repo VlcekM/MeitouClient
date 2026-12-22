@@ -5,8 +5,8 @@ using Meitou.Simulation.Session;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// The hub's send side (docs/replication.md "Transport and fan-out"): <see cref="ServerScaling.SendRate"/> times a second it takes what the world's
-/// last publish holds for the clients on the tick thread (<see cref="ReplicationCapture"/>) and hands the encode and the fan-out to a worker, so the
+/// The hub's send side (docs/replication.md "Transport and fan-out"). Up to <see cref="ServerScaling.SendRate"/> times a second it captures
+/// the last publish for the clients on the tick thread (<see cref="ReplicationCapture"/>) and hands the encode and the fan-out to a worker, so the
 /// world ticks on beside them. Only one send is in flight at a time: a send that falls due while the last one is still being encoded or fanned out
 /// is not made (the next encode is made against the last one that was, so the deltas stay valid for every client that got it), and neither is one
 /// whose capture the snapshot ring overwrote before the encode ended (<see cref="ReplicationCapture.IsIntact"/>). A send keeps nothing of the world
@@ -23,6 +23,11 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     /// The tick of <see cref="_previous"/> (null: none, or the world changed).
     /// </summary>
     long? _previousTick;
+
+    /// <summary>
+    /// Tick-based limit on new captures, independent of the wall-clock send deadline.
+    /// </summary>
+    readonly SendCadence _cadence = new();
 
     /// <summary>
     /// The snapshot object of <see cref="_previous"/>: a paused world publishes a new one at the same tick when its interface changes.
@@ -101,6 +106,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
         _running.Wait();
         Collect();
         (_previousTick, _previousSnapshot, _due) = (null, null, 0);
+        _cadence.Reset();
     }
 
     /// <summary>
@@ -145,6 +151,8 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
         CollectWanted(world, _active);
         if (_active.Count == 0)
         {
+            _cadence.Reset();
+
             // Keep world.Snapshot fresh while an empty server ticks unpaused (navmesh runtime overlay, building sync, first-join fallback).
             if (world.Tick != world.Snapshot.Tick) world.EnsurePublished();
 
@@ -153,12 +161,24 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
             return;
         }
 
+        PublishActive(world, sendRate);
+    }
+
+    /// <summary>
+    /// Keep a stopped world's last state and keyframes available even on a tick the running cadence would skip.
+    /// </summary>
+    void PublishActive(World world, int sendRate)
+    {
         long tick = world.Tick;
         double now = SendTime(world, tick);
+        bool stopped = Stopped(world);
+        if (stopped) _cadence.Reset();
+        else if (world.Settings.Server is { AdaptiveSendRate: true } && !_cadence.Allows(tick, _previousTick, now, sendRate)) return;
+
         double interval = 1.0 / Math.Max(1, sendRate);
         if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, _active, tick, now, interval);
-        else if (tick == _previousTick) Resend(_active, Stopped(world));
-        else if (_previousTick is not { } last || tick < last || Stopped(world) || now + DeadlineTolerance >= _due)
+        else if (tick == _previousTick) Resend(_active, stopped);
+        else if (_previousTick is not { } last || tick < last || stopped || now + DeadlineTolerance >= _due)
             Send(world, _active, tick, now, interval);
     }
 
@@ -307,6 +327,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     void Finish(ReplicationCapture capture, (ReplicationSend?, long?, WorldSnapshot?) before, HubClient[] active, WorldEventSend? events,
         (WorldEventCollector, long)? sealedEvents)
     {
+        Platform.LinuxAffinity.PinCurrentToBackground();
         var send = EncodeIntact(capture, before.Item1);
         _finished = send is null ? new Finished(null, before.Item2, before.Item3, sealedEvents) : new Finished(send, null, null);
         if (send is null) return;
@@ -350,9 +371,13 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings) : ID
     }
 
     /// <summary>
-    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the thread pool.
+    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the thread pool (pinned to background E-cores when configured).
     /// </summary>
-    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, body);
+    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, i =>
+    {
+        Platform.LinuxAffinity.PinCurrentToBackground();
+        body(i);
+    });
 
     /// <summary>
     /// Logs a failure of the send for the first time and every hundredth.

@@ -941,6 +941,25 @@ sealed class InventoryWindows(PlayerInterface player)
     };
 
     /// <summary>
+    /// Whether <paramref name="held"/> fits prosthetic section <paramref name="section"/> on <paramref name="wearer"/>: the held item is a
+    /// <see cref="Data.Fcs.FcsRecordType.LimbReplacement"/> whose <see cref="Data.Gameplay.Bodies.LimbReplacement.LimbSlotOf"/> matches the section
+    /// and whose race rules allow <paramref name="wearer"/>. True for non-limb sections.
+    /// </summary>
+    internal bool LimbSlotFits(HeldItemView held, CharacterSnapshot? wearer, string section)
+    {
+        int limbSlot = InventoryCommands.LimbSlotOf(section);
+        if (limbSlot < 0) return true;
+        if (held.Type != Data.Fcs.FcsRecordType.LimbReplacement) return false;
+        if (player.GameDb?.Invoke() is { } db
+            && (db.Find(held.Record) is not { } record || Data.Gameplay.Bodies.LimbReplacement.LimbSlotOf(record) != limbSlot))
+        {
+            return false;
+        }
+
+        return held.WearableBy(WearAskOf(wearer, section));
+    }
+
+    /// <summary>
     /// The drop in <paramref name="section"/> of <paramref name="window"/> at <paramref name="topLeft"/>: the snapped cell and its area, and whether
     /// the slot takes the item and it fits.
     /// </summary>
@@ -953,7 +972,8 @@ sealed class InventoryWindows(PlayerInterface player)
             : null;
         var ask = WearAskOf(wearer, section);
         bool takes = InventoryCommands.SlotRefusal(section, h.Type, h.AttachSlot, h.BagItems, h.WearableBy(ask)) is null
-            && (!RaceCloses(wearer, section) || Data.Gameplay.RaceLimiter.OpensClosed(ask with { Item = h.Record }));
+            && (!RaceCloses(wearer, section) || Data.Gameplay.RaceLimiter.OpensClosed(ask with { Item = h.Record }))
+            && LimbSlotFits(h, wearer, section);
 
         if (section is "in1" or "in2" or "out")
         {
@@ -1064,10 +1084,12 @@ sealed class InventoryWindows(PlayerInterface player)
 
                         SayHeld(place with { Tick = player.Session.CommandTick });
                         if (!exchange) player.InterfaceSounds.Sound("Item_Drop", item: h.Record);
+                        var swapped = player.Session.EchoedHeldItem;
                         Placed = player.Session.Predicts && !player.Session.EchoedLastInventory && spot.Shows && !exchange
                             ? new PlacedItem(h, spot.Area, spot.Clip)
                             : null;
-                        Held = null;
+                        Held = swapped;
+                        if (Held is { } nextHeld) _heldGrab = ClampGrab(_heldGrab, nextHeld);
                     }
 
                     if (sale && player.Session.CurrentSnapshot.Trade?.Held is { FenceOdds: { } odds })

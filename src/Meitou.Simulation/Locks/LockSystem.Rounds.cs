@@ -387,9 +387,20 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
     void LeaveSweep(World world)
     {
         var table = world.Characters;
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var held = table.ColumnOf(ColdColumn.Held);
+        var carried = table.ColumnOf(ColdColumn.Carried);
+        var bashing = table.ColumnOf(ColdColumn.Bashing);
         int started = 0;
         for (int s = 0; s < table.HighWater && started < MaxNewDoorWays; s++)
         {
+            if (nextTask[s] == HotColumns.DeadTask || held[s] == (byte)HeldState.Imprisoned || bashing[s] != 0
+                || carried[s] != 0 || (posture[s] & (byte)PostureBits.Incapacitated) != 0)
+            {
+                continue;
+            }
+
             if (ShutIn(world, s) is not { } door) continue;
 
             ref var n = ref table.Next[s];

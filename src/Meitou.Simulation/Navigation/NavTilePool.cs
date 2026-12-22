@@ -46,6 +46,16 @@ internal static class NavTilePool
     public static Bucket<int> Ints { get; } = new();
 
     /// <summary>
+    /// Pooled <see cref="float"/> arrays for zone geometry vertex copies and tile scratch.
+    /// </summary>
+    public static Bucket<float> Floats { get; } = new();
+
+    /// <summary>
+    /// Pooled <see cref="ulong"/> arrays for occupancy bitmasks.
+    /// </summary>
+    public static Bucket<ulong> Ulongs { get; } = new();
+
+    /// <summary>
     /// Pooled <see cref="NavSpan"/> arrays for heightfield rasterisation and filtered spans.
     /// </summary>
     public static Bucket<NavSpan> Spans { get; } = new();
@@ -106,6 +116,8 @@ internal static class NavTilePool
         lock (Gate)
         {
             Ints.ClearLocked();
+            Floats.ClearLocked();
+            Ulongs.ClearLocked();
             Spans.ClearLocked();
             CompactCells.ClearLocked();
             CompactSpans.ClearLocked();

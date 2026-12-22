@@ -254,14 +254,7 @@ public static class OrderGiver
     /// <summary>
     /// How many live characters are in speed group <paramref name="group"/>.
     /// </summary>
-    static int SpeedGroupMembers(CharacterTable table, int group)
-    {
-        int members = 0;
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Previous[s].Alive && table.Cold(s) is { SpeedGroup: var g } && g == group) members++;
-
-        return members;
-    }
+    static int SpeedGroupMembers(CharacterTable table, int group) => table.CountPreviousSpeedGroup(group);
 
     #endregion
 }

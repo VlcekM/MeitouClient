@@ -106,14 +106,23 @@ public static class InventoryPause
     static bool AllyFighting(World world, int slot)
     {
         var table = world.Characters;
-        var me = table.Cold(slot)!;
-        var at = Flat(table.Next[slot].Position);
+        var next = table.Next;
+        var factions = table.FactionColumn;
+        int myFaction = factions[slot];
+        var at = Flat(next[slot].Position);
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in table.Slots(ColdColumn.InCombat))
         {
-            if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { } ally || ally.Faction != me.Faction) continue;
-            if (Bodies.CharacterFacts.Down(ally) || Vector2.Distance(at, Flat(table.Next[s].Position)) > AllyReach) continue;
-            if (InCombat(table, s)) return true;
+            if (s == slot || factions[s] != myFaction || !next[s].Alive) continue;
+            if (Vector2.Distance(at, Flat(next[s].Position)) > AllyReach) continue;
+            if (table.Cold(s) is { } ally && !Bodies.CharacterFacts.Down(ally)) return true;
+        }
+
+        foreach (int s in table.TaskSlots(CharacterTask.Attack))
+        {
+            if (s == slot || factions[s] != myFaction || !next[s].Alive) continue;
+            if (Vector2.Distance(at, Flat(next[s].Position)) > AllyReach) continue;
+            if (table.Cold(s) is { } ally && !Bodies.CharacterFacts.Down(ally)) return true;
         }
 
         return false;

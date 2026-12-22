@@ -72,7 +72,7 @@ internal sealed class OverviewDialogueTab
 
         float viewY = switchR.Y + switchR.Height + ViewGap * s;
         var viewR = new UiRect(r.X, viewY, r.Width, MathF.Max(0f, r.Y + r.Height - viewY));
-        if (_showChat) _chatHistory.Draw(canvas, player.Chat.Log, viewR, s, player.Chat.ShowPlace);
+        if (_showChat) _chatHistory.Draw(canvas, player.Chat, viewR, s);
         else DrawDialogue(canvas, player, viewR, s);
     }
 

@@ -1308,6 +1308,14 @@ public sealed partial class AiSystem
     /// <summary>
     /// Set by a think that acts 129 out (<see cref="AiMind.AnnounceAsk"/>).
     /// </summary>
+    /// <summary>
+    /// Per-partition mailbox for slots asking to make a campaign announcement during parallel think.
+    /// </summary>
+    readonly SlotMailbox _announceMailbox = new();
+
+    /// <summary>
+    /// Set by a think that asked for an announcement (<see cref="AiMind.AnnounceAsk"/>).
+    /// </summary>
     int _announcing;
 
     /// <summary>
@@ -1434,6 +1442,7 @@ public sealed partial class AiSystem
         }
 
         mind.AnnounceAsk = true;
+        PostSlot(_announceMailbox, slot);
         Interlocked.Exchange(ref _announcing, 1);
     }
 
@@ -1444,11 +1453,14 @@ public sealed partial class AiSystem
     /// </summary>
     void SendAnnouncements(World world)
     {
+        if (!_announceMailbox.Drain(_requestSlots)) return;
+
         var table = world.Characters;
         var population = world.SystemOf<PopulationSystem>();
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        for (int k = 0; k < _requestSlots.Count; k++)
         {
-            if (table.Cold(s) is not { Ai: { AnnounceAsk: true } mind }) continue;
+            int s = _requestSlots[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { AnnounceAsk: true } mind }) continue;
 
             mind.AnnounceAsk = false;
 
