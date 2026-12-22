@@ -390,8 +390,9 @@ public sealed partial class PopulationSystem
             // A resident platoon the save names but the data cannot make (a removed mod's) keeps the town, as the original's unresolved handle.
             if (world.Saved?.UnplacedResidents.Contains(s) == true) continue;
 
-            // Judged only while the zone at the town's position is loaded (zone byte +0xb1, FUN_1408f6760).
+            // Judged only while the zone at the town's position is loaded and not suppressed by MapKind.Clear (zone byte +0xb1, FUN_1408f6760).
             var zone = Meitou.Data.World.WorldLayout.ZoneOf(_data.Sites[s].Position.X, _data.Sites[s].Position.Z);
+            if (!world.Maps.Patches.Clear.IsEmpty && world.Maps.Patches.ClearsBuildings(_data.Sites[s].Zone)) continue;
             if (world.LoadedZones is { } loaded && !loaded.Contains(zone)) continue;
 
             if (_townPools[s] is not { Started: true, Ded: false } pools || resident[s] || pools.Roaming.Current > WipeRoamingPool

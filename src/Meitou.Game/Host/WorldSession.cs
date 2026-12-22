@@ -558,6 +558,8 @@ public sealed class WorldSession : ClientSession
     {
         EnsureNotRunning();
         if (_aheadTicks > 0 || Simulation.IsPaused) return;
+        // Origin shifts must run synchronously on the host thread so the shifted snapshot, terrain layer and camera move publish together.
+        if (World.Commands.AnyPending(static c => c is Meitou.Simulation.Ground.SetMapOrigin)) return;
         // Rounded down (a tick short runs in the next frame; one too many holds the picture a frame), including the fractional tick already
         // accumulated in Simulation.Alpha plus a small jitter margin so non-integer rates (e.g. 1.5 at 3x/60 fps, 2.5 at 5x/60 fps) predict
         // the extra tick on the frames where Alpha crosses the threshold. The limit at least 1: under half speed (photo mode's slow motion) it fell

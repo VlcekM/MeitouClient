@@ -40,13 +40,30 @@ sealed class OutpostViews
     {
         if (towns.Count == 0) return [];
 
-        UpdateLevels(world, towns, population);
-        var published = _published;
-        if (Same(published, towns, power)) return published;
+        IReadOnlyList<PlayerTown> active = towns;
+        for (int i = 0; i < towns.Count; i++)
+        {
+            if (!world.Buildings.IsTownHibernated(towns[i].Number)) continue;
+            var filtered = new List<PlayerTown>(towns.Count - 1);
+            for (int j = 0; j < i; j++) filtered.Add(towns[j]);
+            for (int j = i + 1; j < towns.Count; j++)
+                if (!world.Buildings.IsTownHibernated(towns[j].Number)) filtered.Add(towns[j]);
+            active = filtered;
+            break;
+        }
+        if (active.Count == 0)
+        {
+            _published = [];
+            return [];
+        }
 
-        var fresh = new OutpostSnapshot[towns.Count];
+        UpdateLevels(world, active, population);
+        var published = _published;
+        if (Same(published, active, power)) return published;
+
+        var fresh = new OutpostSnapshot[active.Count];
         for (int k = 0; k < fresh.Length; k++)
-            fresh[k] = SnapshotOf(towns[k], power);
+            fresh[k] = SnapshotOf(active[k], power);
 
         _published = fresh;
         return fresh;

@@ -46,6 +46,11 @@ public sealed class FoliageGround
     public float Z0 { get; }
 
     /// <summary>
+    /// The same height grid shifted in world X and Z by (<paramref name="dx"/>, <paramref name="dz"/>), sharing the height samples.
+    /// </summary>
+    public FoliageGround Shifted(float dx, float dz) => new(X0 + dx, Z0 + dz, _heights);
+
+    /// <summary>
     /// The 129 x 129 grid, row = +Z (for the layout cache).
     /// </summary>
     internal ReadOnlySpan<float> Heights => _heights;

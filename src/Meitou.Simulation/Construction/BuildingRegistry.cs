@@ -86,6 +86,12 @@ public sealed class BuildSite
     /// drawn with its carrier; only a storage's inventory and a turret are used meanwhile. Set by the carrier's mod.
     /// </summary>
     public bool Stowed { get; set; }
+    /// <summary>
+    /// Meitou: parked off-map by a streaming or floating-origin mod (<see cref="BuildingRegistry.SetHibernated"/>). Retains its exact
+    /// <see cref="Id"/>, <see cref="Town"/>, <see cref="Parent"/> and machine storage across saves while staying out of rendering, navigation,
+    /// fixtures and gameplay loops.
+    /// </summary>
+    public bool Hibernated { get; internal set; }
 
     /// <summary>
     /// Moves it with the carrier that carries it (<see cref="BuildingRegistry.Move"/>).
@@ -333,6 +339,7 @@ public sealed class BuildSite
             h.Add(mount.Local);
             if (Stowed) h.Add(0x53746f77);
         }
+        if (Hibernated) h.Add(0x48696272);
         if (MountedOn is not null) { h.Add(0x4d6f756e); h.Add(Rng.StableHash(MountedOn)); }
         h.Add(Owner);
         h.Add(Progress);
@@ -714,13 +721,23 @@ public sealed partial class BuildingRegistry
     public long Version { get; private set; }
 
     /// <summary>
+    /// Number of currently hibernated sites, keeping <see cref="IsTownHibernated"/> and <see cref="HasHibernated"/> O(1) when none are hibernated.
+    /// </summary>
+    int _hibernatedCount;
+
+    /// <summary>
+    /// Whether any site in this registry is currently hibernated off-map.
+    /// </summary>
+    public bool HasHibernated => _hibernatedCount > 0;
+
+    /// <summary>
     /// Sites that are not complete (the auto-job looks only while there are some).
     /// </summary>
     public bool AnyIncomplete
     {
         get
         {
-            foreach (var s in _sites) if (!s.Complete) return true;
+            foreach (var s in _sites) if (!s.Complete && !s.Hibernated) return true;
             return false;
         }
     }
@@ -732,7 +749,7 @@ public sealed partial class BuildingRegistry
     {
         get
         {
-            foreach (var s in _sites) if (s.NeedsWork) return true;
+            foreach (var s in _sites) if (!s.Hibernated && s.NeedsWork) return true;
             return false;
         }
     }
@@ -799,6 +816,7 @@ public sealed partial class BuildingRegistry
         ArgumentNullException.ThrowIfNull(site);
         if (!_byId.TryAdd(site.Id, site)) throw new InvalidOperationException($"site {site.Id} exists");
         _sites.Add(site);
+        if (site.Hibernated) _hibernatedCount++;
         site.OwnerChanged += ForgetOwners;
         if (_byOwner is { } groups) IndexOwner(groups, site);
 
@@ -814,6 +832,7 @@ public sealed partial class BuildingRegistry
     {
         if (!_byId.Remove(site.Id)) return false;
         _sites.Remove(site);
+        if (site.Hibernated) _hibernatedCount--;
         site.OwnerChanged -= ForgetOwners;
         ForgetOwners();
 
@@ -840,6 +859,62 @@ public sealed partial class BuildingRegistry
         site.MoveTo(position, rotation);
         Moves++;
         Version++;
+    }
+
+    /// <summary>
+    /// Parks <paramref name="site"/> off-map or wakes it without removing its id, town, parent or machine storage.
+    /// To move the site together with its machine and fixtures, use
+    /// <see cref="SetHibernated(World?, BuildSite, bool, Vector3?)"/>.
+    /// </summary>
+    public void SetHibernated(BuildSite site, bool hibernated) =>
+        SetHibernated(world: null, site, hibernated, position: null);
+
+    /// <summary>
+    /// Parks <paramref name="site"/> off-map or wakes it, updating its machine and fixture positions in <paramref name="world"/> when
+    /// <paramref name="position"/> is supplied. Serial phases only.
+    /// </summary>
+    public void SetHibernated(World? world, BuildSite site, bool hibernated, Vector3? position = null)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        if (position is { } pos)
+        {
+            if (!float.IsFinite(pos.X) || !float.IsFinite(pos.Y) || !float.IsFinite(pos.Z))
+                throw new ArgumentException("Position must be finite.", nameof(position));
+            site.MoveTo(pos, site.Rotation);
+            world?.Machines.Find(site.Id)?.MoveTo(pos);
+            world?.Fixtures.RelocateBuilding(site);
+            Moves++;
+        }
+
+        if (site.Hibernated == hibernated)
+        {
+            if (position is not null) Changed();
+            return;
+        }
+
+        site.Hibernated = hibernated;
+        _hibernatedCount += hibernated ? 1 : -1;
+        Changed();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="townNumber"/> has at least one non-destroyed member site and every such site is currently hibernated.
+    /// Returns false immediately when no sites are hibernated.
+    /// </summary>
+    public bool IsTownHibernated(int townNumber)
+    {
+        if (townNumber <= 0 || _hibernatedCount == 0) return false;
+
+        bool any = false;
+        foreach (var s in _sites)
+        {
+            if (s.Destroyed) continue;
+            if (s.Town != townNumber && TownRoot(s).Town != townNumber) continue;
+            if (!s.Hibernated) return false;
+            any = true;
+        }
+
+        return any;
     }
 
     /// <summary>

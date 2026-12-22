@@ -1152,7 +1152,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// <see cref="IsMovableFurniture"/> and <see cref="Editor.LevelTransformWindow"/>.
     /// </summary>
     internal static bool CanRelocateSite(BuildingSnapshot site, int viewerFaction) =>
-        site.LevelPlacement is null && !site.Destroyed && !site.Stowed && site.Carrier is null && site.Owner == viewerFaction;
+        site.LevelPlacement is null && !site.Destroyed && !site.Hibernated && !site.Stowed && site.Carrier is null && site.Owner == viewerFaction;
 
     /// <summary>
     /// Whether <paramref name="site"/> can be selected and moved with the gizmo: in normal build mode, only already-placed player furniture; in

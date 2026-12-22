@@ -271,7 +271,7 @@ static class PlayerShops
     /// </summary>
     internal static Inventory? CounterOf(World world, BuildSite site, int player)
     {
-        if (player < 0 || !site.Complete || site.Destroyed || site.Owner != player || site.Parent is null) return null;
+        if (player < 0 || !site.Complete || site.Destroyed || site.Hibernated || site.Owner != player || site.Parent is null) return null;
 
         return world.Machines.Find(site.Id) is { Data.Function: TownBuildings.ShopFunction, Storage: { } storage } ? storage : null;
     }
@@ -289,7 +289,7 @@ static class PlayerShops
     /// </summary>
     static Machine? ShopStorageMachineOf(World world, BuildSite site, int player)
     {
-        if (player < 0 || !site.Complete || site.Destroyed || site.Owner != player) return null;
+        if (player < 0 || !site.Complete || site.Destroyed || site.Hibernated || site.Owner != player) return null;
 
         return world.Machines.Find(site.Id) is { Data.IsStorage: true, ShopStock: true, Storage: not null } machine ? machine : null;
     }

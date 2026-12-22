@@ -167,6 +167,7 @@ static partial class NativeShaders
             uint grassBendMap;
             vec4 grassBendWindow;
             vec4 grassBendParams;
+            vec4 worldOrigin;
         } frame;
 
         """;
@@ -308,6 +309,7 @@ static partial class NativeShaders
         ["uWaterShore"] = "frame.waterShore",
         ["uWetSplash"] = "frame.wetSplash", ["uFoliageNear"] = "frame.foliageNear",
         ["uModLight"] = "frame.modLight",
+        ["uWorldOrigin"] = "frame.worldOrigin",
         ["uModTexture0"] = "textures2D[frame.modTexture0]", ["uModTexture1"] = "textures2D[frame.modTexture1]",
         ["uModTexture2"] = "textures2D[frame.modTexture2]", ["uModTexture3"] = "textures2D[frame.modTexture3]",
         ["uGiParams"] = "frame.giParams", ["uGiGrid"] = "frame.giGrid", ["uGiRoom"] = "frame.giRoom", ["uLightModel"] = "frame.lightModel",
@@ -507,7 +509,7 @@ static partial class NativeShaders
 /// <summary>
 /// The C# side of <see cref="NativeShaders.FrameBlock"/> (std140; offsets checked against the reflection by a test).
 /// </summary>
-[StructLayout(LayoutKind.Explicit, Size = 9904)]
+[StructLayout(LayoutKind.Explicit, Size = 9920)]
 unsafe struct FrameConstants
 {
     /// <summary>
@@ -1050,6 +1052,11 @@ unsafe struct FrameConstants
     [FieldOffset(9888)] public Vector4 GrassBendParams;
 
     /// <summary>
+    /// <c>uWorldOrigin</c>: xy the virtual zone origin offset in world units (0, 0 in normal play).
+    /// </summary>
+    [FieldOffset(9904)] public Vector4 WorldOrigin;
+
+    /// <summary>
     /// The frame-global uniform each member holds (<see cref="FrameGlobals"/> names, as <c>SkyRenderer</c> publishes them): offset and size.
     /// </summary>
     public static readonly (string Name, int Offset, int Size)[] Uniforms =
@@ -1071,7 +1078,7 @@ unsafe struct FrameConstants
         ("uFineBand", 9712, 4), ("uHasFine", 9716, 4),
         ("uGroundRegion", 9744, 16), ("uGroundCellGrid", 9760, 8),
         ("uGroundDisplace", 9808, 16), ("uGroundReliefTune", 9824, 16), ("uGroundFarLod", 9844, 4), ("uGroundBlend", 9864, 4),
-        ("uGrassBendWindow", 9872, 16), ("uGrassBendParams", 9888, 16),
+        ("uGrassBendWindow", 9872, 16), ("uGrassBendParams", 9888, 16), ("uWorldOrigin", 9904, 16),
     ];
 
     /// <summary>

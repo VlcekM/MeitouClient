@@ -344,6 +344,18 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     }
 
     /// <summary>
+    /// Updates a live slot's world corner (<see cref="GrassSlot.X0"/>, <see cref="GrassSlot.Z0"/>) in place without touching its page-local blades
+    /// (needs an open frame).
+    /// </summary>
+    public void MoveSlot(int slot, float x0, float z0)
+    {
+        if (!_ctx.Frame.Open || !_initialised) return;
+        var corner = new Vector2(x0, z0);
+        using var batch = _ctx.Uploads.Begin();
+        batch.Write(_slots, (ulong)slot * GrassSlot.Size, MemoryMarshal.AsBytes(new ReadOnlySpan<Vector2>(in corner)));
+    }
+
+    /// <summary>
     /// Stops a slot drawing (its blade count written as 0, or queued for the next open frame when freed between frames) and gives it back after
     /// the frames in flight.
     /// </summary>

@@ -274,12 +274,18 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     public PlayerFoliageTowns PlayerTowns => _playerTowns;
 
     /// <summary>
+    /// Grass slot corner updates deferred when <see cref="FollowTerrain"/> shifts zones before a GPU frame is open.
+    /// </summary>
+    readonly List<(FoliageGrassPage Page, FoliageGrassBuffer Buffer, float X0, float Z0)> _pendingGrassMoves = [];
+
+    /// <summary>
     /// The player's towns now, which keep <c>avoid towns</c> foliage away like the level's (the same list the navmesh's foliage uses,
     /// docs/formats/foliage.md "Towns"): the laid-out zones a founded, moved or gone town reaches are dropped and laid out again. A zone whose layout
     /// is running keeps what it was started with and is checked again when the job ends (<see cref="AcceptLayouts"/>).
     /// </summary>
     public void SetPlayerTowns(PlayerFoliageTowns towns)
     {
+        FollowTerrain();
         var before = _playerTowns;
         if (ReferenceEquals(before, towns)) return;
 
@@ -872,6 +878,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         // medium and grass ranges) and within the near reach only the large meshes can be drawn, so such a zone keeps those and nothing else.
         float nearReach = NearReach, farReach = FarReach, wholeReach = WholeReach;
         FollowTerrain();
+        FlushGrassSlotMoves();
         AcceptLayouts();
         if (OnlyLoadedZones) _loadedZones.Refresh(eye, settling ? [] : Kept, settling ? null : Ahead);
         else _loadedZones.Reset();   // the range switch turned back off later starts from the camera, not from where it was left
@@ -945,7 +952,8 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// <summary>
     /// The terrain or map patches changed (docs/game/terrain-patches.md, docs/game/map-patches.md): the laid-out zones a changed patch touches or
     /// reaches (<see cref="FoliageMapReach"/>) are dropped and laid out again, their foliage on the new ground and with the new maps
-    /// (FoliageWorld.Terrain). A zone whose layout is running is checked again when the job ends.
+    /// (FoliageWorld.Terrain). When the virtual zone origin shifted, laid-out zones whose terrain and map samples shifted intact are translated in
+    /// place instead of dropped and rebuilt. A zone whose layout is running is checked again when the job ends.
     /// </summary>
     void FollowTerrain()
     {
@@ -953,9 +961,20 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         var maps = TerrainEditLayer.Shared.Maps;
         if (ReferenceEquals(current, _terrainSeen) && ReferenceEquals(maps, _mapsSeen)) return;
 
-        var changed = current.ChangedSince(_terrainSeen);
-        var reached = FoliageMapReach.ChangedSince(maps, _mapsSeen);
+        var oldTerrain = _terrainSeen;
+        var oldMaps = _mapsSeen;
+        int dvx = maps.OriginZoneX - oldMaps.OriginZoneX;
+        int dvz = maps.OriginZoneZ - oldMaps.OriginZoneZ;
         (_terrainSeen, _mapsSeen) = (current, maps);
+
+        if (dvx != 0 || dvz != 0)
+        {
+            ShiftZonesForOrigin(dvx, dvz, oldTerrain, current, oldMaps, maps);
+            return;
+        }
+
+        var changed = current.ChangedSince(oldTerrain);
+        var reached = FoliageMapReach.ChangedSince(maps, oldMaps);
         _dropping.Clear();
         foreach (var state in _zones.Values)
         {
@@ -963,6 +982,216 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         }
 
         foreach (var state in _dropping) Drop(state);
+    }
+
+    /// <summary>
+    /// Translates laid-out zones whose virtual terrain and map patches moved by (<paramref name="dvx"/>, <paramref name="dvz"/>) into their new
+    /// physical zone slots without dropping or rebuilding their trees or grass, and drops any touched zone whose content changed.
+    /// </summary>
+    void ShiftZonesForOrigin(int dvx, int dvz, TerrainPatches oldTerrain, TerrainPatches newTerrain, GroundMaps oldMaps, GroundMaps newMaps)
+    {
+        float shiftX = -dvx * WorldLayout.ZoneSize;
+        float shiftZ = -dvz * WorldLayout.ZoneSize;
+        var shifted = new List<(FoliageZoneState State, ZoneCoordinate NewZone)>();
+        _dropping.Clear();
+
+        foreach (var state in _zones.Values)
+        {
+            if (state.Job is not null) continue;
+            var newZone = new ZoneCoordinate(state.Zone.X - dvx, state.Zone.Y - dvz);
+            bool occupantRunning = _zones.TryGetValue(newZone, out var occ) && occ.Job is not null;
+            if (state.Ready && !occupantRunning && CanShiftZone(state.Zone, newZone, oldTerrain, newTerrain, oldMaps, newMaps))
+                shifted.Add((state, newZone));
+            else
+                _dropping.Add(state);
+        }
+
+        foreach (var (state, _) in shifted) _zones.Remove(state.Zone);
+        foreach (var state in _dropping) Drop(state);
+
+        foreach (var (state, newZone) in shifted)
+        {
+            ShiftZoneState(state, newZone, shiftX, shiftZ);
+            _zones[newZone] = state;
+        }
+
+        if (shifted.Count > 0)
+        {
+            if (_playerTowns.Towns.Count > 0)
+            {
+                var delta2 = new Vector2(shiftX, shiftZ);
+                _playerTowns = new PlayerFoliageTowns(
+                    [.. _playerTowns.Towns.Select(t => t with { At = t.At + delta2 })],
+                    _playerTowns.LevelRange);
+            }
+            AppearGeneration++;
+            _wanted.Clear();
+            _rankedAt = 0;
+            _grassSettled = false;
+            _grass.Changed();
+            Console.WriteLine($"foliage   origin shift ({dvx},{dvz}): shifted {shifted.Count} zone(s) in place, dropped {_dropping.Count}");
+        }
+    }
+
+    /// <summary>
+    /// Whether physical zone <paramref name="oldZone"/> under (<paramref name="oldTerrain"/>, <paramref name="oldMaps"/>) carries the exact same
+    /// patched terrain, paint, biome and area samples as <paramref name="newZone"/> under
+    /// (<paramref name="newTerrain"/>, <paramref name="newMaps"/>).
+    /// </summary>
+    static bool CanShiftZone(ZoneCoordinate oldZone, ZoneCoordinate newZone,
+        TerrainPatches oldTerrain, TerrainPatches newTerrain, GroundMaps oldMaps, GroundMaps newMaps)
+    {
+        if (!newZone.IsInsideGrid) return false;
+
+        if (!oldMaps.Area.TryGet(oldZone.X, oldZone.Y, out uint areaA)
+            || !newMaps.Area.TryGet(newZone.X, newZone.Y, out uint areaB)
+            || areaA != areaB)
+            return false;
+
+        int oldCol0 = oldZone.X * WorldLayout.SamplesPerZone, oldRow0 = oldZone.Y * WorldLayout.SamplesPerZone;
+        int newCol0 = newZone.X * WorldLayout.SamplesPerZone, newRow0 = newZone.Y * WorldLayout.SamplesPerZone;
+        ReadOnlySpan<int> hOff = [0, 16, 64, 128, 192, 239, 255, 256];
+        foreach (int oz in hOff)
+        {
+            foreach (int ox in hOff)
+            {
+                if (!oldTerrain.TryGet(oldCol0 + ox, oldRow0 + oz, out ushort ha)
+                    || !newTerrain.TryGet(newCol0 + ox, newRow0 + oz, out ushort hb)
+                    || ha != hb)
+                    return false;
+            }
+        }
+
+        const int paintPerZone = 128;
+        int oldPCol0 = oldZone.X * paintPerZone, oldPRow0 = oldZone.Y * paintPerZone;
+        int newPCol0 = newZone.X * paintPerZone, newPRow0 = newZone.Y * paintPerZone;
+        ReadOnlySpan<int> pOff = [0, 32, 64, 96, 127];
+        foreach (int oz in pOff)
+        {
+            foreach (int ox in pOff)
+            {
+                if (!oldMaps.Paint.TryGet(oldPCol0 + ox, oldPRow0 + oz, out uint pa)
+                    || !newMaps.Paint.TryGet(newPCol0 + ox, newPRow0 + oz, out uint pb)
+                    || pa != pb)
+                    return false;
+            }
+        }
+
+        var oldBiomes = oldMaps.Biome.All;
+        var newBiomes = newMaps.Biome.All;
+        if (oldBiomes.Count == 0 || oldBiomes.Count != newBiomes.Count) return false;
+        const int biomePerZone = 16;
+        int oldBCol0 = oldZone.X * biomePerZone, oldBRow0 = oldZone.Y * biomePerZone;
+        int newBCol0 = newZone.X * biomePerZone, newBRow0 = newZone.Y * biomePerZone;
+        ReadOnlySpan<int> bOff = [0, 7, 15];
+        for (int k = 0; k < oldBiomes.Count; k++)
+        {
+            var ob = oldBiomes[k];
+            var nb = newBiomes[k];
+            if (!string.Equals(ob.Biome, nb.Biome, StringComparison.Ordinal)) return false;
+            foreach (int oz in bOff)
+            {
+                foreach (int ox in bOff)
+                {
+                    bool hasA = ob.TryGet(oldBCol0 + ox, oldBRow0 + oz, out uint va);
+                    bool hasB = nb.TryGet(newBCol0 + ox, newBRow0 + oz, out uint vb);
+                    if (hasA != hasB || va != vb) return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Moves a laid-out zone's mesh instances, bounding volumes, ground grid, grass patches and live grass slots in place by
+    /// (<paramref name="shiftX"/>, <paramref name="shiftZ"/>).
+    /// </summary>
+    void ShiftZoneState(FoliageZoneState state, ZoneCoordinate newZone, float shiftX, float shiftZ)
+    {
+        state.Zone = newZone;
+        state.X0 += shiftX;
+        state.Z0 += shiftZ;
+        state.Ground = state.Ground?.Shifted(shiftX, shiftZ);
+
+        for (int i = 0; i < state.Patches.Count; i++)
+        {
+            var p = state.Patches[i];
+            state.Patches[i] = p with
+            {
+                X0 = p.X0 + shiftX, Z0 = p.Z0 + shiftZ,
+                X1 = p.X1 + shiftX, Z1 = p.Z1 + shiftZ,
+                OriginX = p.OriginX - shiftX, OriginZ = p.OriginZ - shiftZ,
+            };
+        }
+
+        FreeArena(state.Groups);
+        var delta3 = new Vector3(shiftX, 0, shiftZ);
+        foreach (var g in state.Groups)
+        {
+            var span = g.Instances.AsSpan();
+            for (int i = 0; i < span.Length; i++)
+            {
+                ref var r = ref span[i];
+                r.Transform.M41 += shiftX;
+                r.Transform.M43 += shiftZ;
+                r.Ground.X += shiftX;
+                r.Ground.Y += shiftZ;
+                if (g.SpheresReady)
+                {
+                    r.Sphere.X += shiftX;
+                    r.Sphere.Z += shiftZ;
+                }
+            }
+            if (g.BoundsReady)
+            {
+                g.BoundMin += delta3;
+                g.BoundMax += delta3;
+            }
+        }
+
+        List<int>? stalePages = null;
+        foreach (var (key, page) in state.Pages)
+        {
+            if (page.Dropped || page.Buffers is null)
+            {
+                stalePages ??= [];
+                stalePages.Add(key);
+                continue;
+            }
+
+            float px0 = state.X0 + key % PagesPerZone * PageSize;
+            float pz0 = state.Z0 + key / PagesPerZone * PageSize;
+            foreach (var b in page.Buffers)
+            {
+                if (b.Slot < 0 || b.Store != _grass.Store) continue;
+                if (Gpu.Frame.Open) _grass.Store.MoveSlot(b.Slot, px0, pz0);
+                else _pendingGrassMoves.Add((page, b, px0, pz0));
+            }
+        }
+
+        if (stalePages is not null)
+        {
+            foreach (int key in stalePages)
+            {
+                _grass.FreePage(state.Pages[key]);
+                state.Pages.Remove(key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies any grass slot corner moves queued before the GPU frame opened.
+    /// </summary>
+    void FlushGrassSlotMoves()
+    {
+        if (_pendingGrassMoves.Count == 0 || !Gpu.Frame.Open) return;
+        foreach (var (page, buffer, x0, z0) in _pendingGrassMoves)
+        {
+            if (!page.Dropped && buffer.Slot >= 0 && buffer.Store == _grass.Store)
+                _grass.Store.MoveSlot(buffer.Slot, x0, z0);
+        }
+        _pendingGrassMoves.Clear();
     }
 
     /// <summary>

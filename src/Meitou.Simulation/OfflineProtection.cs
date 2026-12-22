@@ -78,6 +78,7 @@ sealed class OfflineProtection
     /// </summary>
     public bool FrozenSite(World world, string id)
     {
+        if (world.Buildings.HasHibernated && world.Buildings.Find(id) is { Hibernated: true }) return true;
         if (!_freeze) return false;
         if (world.Players.InnRentals.TenantOfSite(id) is >= 0 and var tenant) return Frozen(tenant);
 

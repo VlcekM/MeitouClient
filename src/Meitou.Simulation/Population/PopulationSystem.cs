@@ -1031,6 +1031,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         foreach (var site in _data.Sites)
         {
             var state = _states[site.Index];
+            bool cleared = !world.Maps.Patches.Clear.IsEmpty && world.Maps.Patches.ClearsBuildings(site.Zone);
+            if (cleared)
+            {
+                if (state.Status is SiteStatus.Loaded or SiteStatus.Loading) Unload(world, site.Index, state);
+                continue;
+            }
             bool wanted = _active.Contains(site.Zone);
             switch (state.Status)
             {

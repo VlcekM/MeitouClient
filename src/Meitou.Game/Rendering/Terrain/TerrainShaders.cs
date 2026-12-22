@@ -168,8 +168,10 @@ static partial class TerrainShaders
     /// </summary>
     const string CliffStrataFunctions = """
 
+        uniform vec4 uWorldOrigin;
         float cliffStrata(vec3 p, float segment)
         {
+            p.xz += uWorldOrigin.xy;
             float warp = sin(p.x * 0.011 + cos(p.z * 0.009) * 1.3) * 14.0
                        + cos(p.z * 0.013 - sin(p.x * 0.010) * 1.1) * 14.0;
             float yBed = (p.y + warp) * 0.068;
@@ -1532,11 +1534,19 @@ static partial class TerrainShaders
             c.lod = log2(max(hi / min(ceil(hi / lo), 16.0), 1e-6));
             return c;
         }
-        // A ground layer's coordinate at tiling s (texWorld.xz / 5000 is the unscaled one).
-        GradCoord groundCoord(vec2 s) { return gradCoord(texWorld.xz / 5000.0 * s, texDx.xz / 5000.0 * s, texDy.xz / 5000.0 * s); }
+        // A ground layer's coordinate at tiling s ((texWorld.xz + uWorldOrigin.xy) / 5000 is the unscaled one).
+        GradCoord groundCoord(vec2 s) {
+            return gradCoord((texWorld.xz + uWorldOrigin.xy) / 5000.0 * s, texDx.xz / 5000.0 * s, texDy.xz / 5000.0 * s);
+        }
         // The cliff's two projections at tiling s: (z, vert) and (x, vert), vert from cliffVert with its derivatives (vd).
-        GradCoord cliffCoordX(float vert, vec2 vd, vec2 s) { return gradCoord(vec2(texWorld.z / 5000.0, vert) * s, vec2(texDx.z / 5000.0, vd.x) * s, vec2(texDy.z / 5000.0, vd.y) * s); }
-        GradCoord cliffCoordZ(float vert, vec2 vd, vec2 s) { return gradCoord(vec2(texWorld.x / 5000.0, vert) * s, vec2(texDx.x / 5000.0, vd.x) * s, vec2(texDy.x / 5000.0, vd.y) * s); }
+        GradCoord cliffCoordX(float vert, vec2 vd, vec2 s) {
+            return gradCoord(vec2((texWorld.z + uWorldOrigin.y) / 5000.0, vert) * s,
+                vec2(texDx.z / 5000.0, vd.x) * s, vec2(texDy.z / 5000.0, vd.y) * s);
+        }
+        GradCoord cliffCoordZ(float vert, vec2 vd, vec2 s) {
+            return gradCoord(vec2((texWorld.x + uWorldOrigin.x) / 5000.0, vert) * s,
+                vec2(texDx.x / 5000.0, vd.x) * s, vec2(texDy.x / 5000.0, vd.y) * s);
+        }
         vec4 tex(sampler2DArray s, GradCoord c, float layer) { return textureGrad(s, vec3(c.p, layer), c.dx, c.dy); }
 
         #ifdef TERRAIN_FEEDBACK

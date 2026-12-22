@@ -396,10 +396,21 @@ sealed class WorldObjects : IDisposable
     /// </summary>
     IEnumerable<BuildingPlacement> FixedIn(ZoneCoordinate zone)
     {
+        if (TerrainEditLayer.Shared.Maps.ClearsBuildings(zone)) return [];
         var list = _buildingsByZone.GetValueOrDefault(zone);
         if (list is null) return [];
         var gone = _cleared;
         return gone.Count == 0 ? list : list.Where(b => !gone.Contains(b.Key));
+    }
+
+    /// <summary>
+    /// Invalidates floor listings for zones whose <c>MapKind.Clear</c> flags changed.
+    /// </summary>
+    internal void InvalidateClearedZones(IReadOnlyCollection<ZoneCoordinate> zones)
+    {
+        if (zones.Count == 0) return;
+        _placementVersion++;
+        _featureFloors?.Invalidate(zones);
     }
 
     /// <summary>
@@ -445,6 +456,7 @@ sealed class WorldObjects : IDisposable
     /// </summary>
     internal FeatureFloor[] FeatureFloorsOf(ZoneCoordinate zone)
     {
+        if (TerrainEditLayer.Shared.Maps.ClearsFeatures(zone)) return [];
         int index = zone.Y * WorldLayout.ZoneCount + zone.X;
         if (_interiorCollisions is not { } collisions || index >= Features.Zones.Count) return [];
 
@@ -593,7 +605,8 @@ sealed class WorldObjects : IDisposable
     public ZoneObjects BuildZone(ZoneCoordinate zone)
     {
         if (_staged is not null) return _staged.GetValueOrDefault(zone) ?? new() { Zone = zone };
-        return Lay(zone, BuildingPlacements.Overlay(FixedIn(zone), RuntimeIn(zone)), withFeatures: true);
+        return Lay(zone, BuildingPlacements.Overlay(FixedIn(zone), RuntimeIn(zone)),
+            withFeatures: !TerrainEditLayer.Shared.Maps.ClearsFeatures(zone));
     }
 
     /// <summary>

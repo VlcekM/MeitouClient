@@ -1145,12 +1145,19 @@ public sealed partial class PopulationSystem
     /// position's zone, for every town type but Ruins and points of interest (a nest marker sets it); whether <c>setup</c> runs for the Null type is
     /// Unknown, so those are left out. Built afresh on each refill pass, so it follows town overrides (<see cref="TownSite.Replacement"/>).
     /// </summary>
-    public static HashSet<ZoneCoordinate> TownZones(PopulationData data)
+    public static HashSet<ZoneCoordinate> TownZones(PopulationData data) => TownZones(data, maps: null);
+
+    /// <summary>
+    /// <see cref="TownZones(PopulationData)"/> excluding placed towns whose zone is suppressed by <see cref="MapPatch.ClearBuildings"/>.
+    /// </summary>
+    public static HashSet<ZoneCoordinate> TownZones(PopulationData data, GroundMaps? maps)
     {
         HashSet<ZoneCoordinate> zones = [];
+        bool checkClear = maps is not null && !maps.Clear.IsEmpty;
         foreach (var s in data.Sites)
         {
             if (s.Town.Type is TownType.Ruins or TownType.PointOfInterest or TownType.Null) continue;
+            if (checkClear && maps!.ClearsBuildings(s.Zone)) continue;
             if (s.Coverage.Count > 0) zones.UnionWith(s.Coverage);
             else zones.Add(WorldLayout.ZoneOf(s.Position.X, s.Position.Z));
         }
@@ -1163,9 +1170,9 @@ public sealed partial class PopulationSystem
     /// (<c>player_town_template</c>, an outpost) runs the same <c>Town::setup</c> (vtable 0x238, called by the player town's maker
     /// <c>FUN_140934e10</c>; <b>Verified</b> by decompile), with no zone list, so at its position.
     /// </summary>
-    static HashSet<ZoneCoordinate> TownZones(PopulationData data, OutpostSpot[] towns)
+    static HashSet<ZoneCoordinate> TownZones(PopulationData data, OutpostSpot[] towns, GroundMaps? maps = null)
     {
-        var zones = TownZones(data);
+        var zones = TownZones(data, maps);
         foreach (var o in towns) zones.Add(WorldLayout.ZoneOf(o.Position.X, o.Position.Z));
         return zones;
     }

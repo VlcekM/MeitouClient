@@ -1827,9 +1827,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and `Find(id)` read the mod's patches in force; a loaded save brings its patches back, so a mod reads them rather than keeping a list.
   `ReadSamples` and `HeightAt` read the ground with every patch in force, `ReadBaseSamples` and `BaseHeightAt` as the world was made.
 - <a id="map-patches"></a>**Map patches:** `context.Maps` (API 6) paints the world's maps ([map patches](game/map-patches.md)): the ground paint,
-  the biomes and the areas (`MapKind`). `Set(MapPatch)` queues a patch under an id of the mod's (prefixed with the mod's id), in place of the
-  mod's patch of that id over the same map; `Remove(kind, id)` queues its removal. The world applies them at its next tick, or before the next
-  frame while paused. `Ids(kind)` and `Find(kind, id)` read the mod's patches in force; a loaded save brings its patches back.
+  the biomes, the areas, and per-zone static-content suppression (`MapKind.Clear`, composed by bitwise OR with `MapPatch.ClearFeatures`,
+  `MapPatch.ClearBuildings`, and `MapPatch.ClearAll`). `Set(MapPatch)` queues a patch under an id of the mod's (prefixed with the mod's id), in
+  place of the mod's patch of that id over the same map; `Remove(kind, id)` queues its removal. The world applies them at its next tick, or before
+  the next frame while paused. `Ids(kind)` and `Find(kind, id)` read the mod's patches in force; a loaded save brings its patches back.
+  `SetOrigin(zoneX, zoneZ)` and `SetOrigin(zoneX, zoneZ, cameraShiftX, cameraShiftZ)` shift the virtual zone origin for continuous foliage seeds
+  and world-space shaders, holding back tick-ahead so the optional camera shift lands atomically on the same frame; `Origin` reads the active
+  origin.
+- <a id="world-shift-and-hibernation"></a>**Building hibernation and coordinate shifts:** `BuildingRegistry.SetHibernated(world, site, hibernated,
+  position)` parks a player building off-map while preserving its exact `Id`, `Town`, `Parent`, and machine storage across saves (`meitou
+  hibernated` and `meitou hibernated y`, written only while true). Hibernated sites leave rendering, navmesh, fixtures, power grids, crafting,
+  build gizmos, and shops, and an outpost whose non-destroyed sites are all hibernated hides from `OutpostView` and refitting while remaining in
+  `BuildingRegistry.Towns`. `OrderQueue.ShiftPoints(delta)` shifts queued move points, and `WorldShift.ShiftCoordinates(world, deltaXz,
+  groundHeight, shiftBuilding, shiftUnloadedPlatoons)` shifts non-hibernated runtime buildings, outposts, characters (preserving active paths and
+  invalidating stale in-flight path replies), squads, loaded platoons, and ground items in serial phases.
 - <a id="world-objects"></a>**World objects:** `AddWorldObjects(pick)` gives the nearest of the mod's objects along a pick's ray
   (`UiWorldObject(id, name, position, t) { Quick }`). For a right click's target and the pointer it competes with the game's own targets: its
   menu has the rows mods add through `AddMenuVerbs` for a `UiMenuTargetKind.ModObject` target (`Id`: the object's, `Record`: the mod's id),

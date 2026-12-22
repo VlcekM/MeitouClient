@@ -72,7 +72,9 @@ public sealed partial class PopulationSystem
 
         foreach (var site in _data.Sites)
         {
-            if (_active.Contains(site.Zone) && _states[site.Index].Status != SiteStatus.Loaded) return false;
+            if (!_active.Contains(site.Zone)) continue;
+            if (!world.Maps.Patches.Clear.IsEmpty && world.Maps.Patches.ClearsBuildings(site.Zone)) continue;
+            if (_states[site.Index].Status != SiteStatus.Loaded) return false;
         }
 
         foreach (var zone in _active)

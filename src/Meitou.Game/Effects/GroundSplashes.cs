@@ -230,10 +230,11 @@ sealed class GroundSplashes(GameHost host)
         const float step = 2;
         float dx = (host.Gpu.Terrain.HeightAt(point.X + step, point.Z) - host.Gpu.Terrain.HeightAt(point.X - step, point.Z)) / (2 * step);
         float dz = (host.Gpu.Terrain.HeightAt(point.X, point.Z + step) - host.Gpu.Terrain.HeightAt(point.X, point.Z - step)) / (2 * step);
+        var (ox, oz) = Meitou.Data.World.TerrainEditLayer.Shared.Maps.OriginWorld;
         return float.IsFinite(dx) && float.IsFinite(dz)
             && WetPuddles.Under(
                 point.X, point.Z, wet.Wetness, 1 / MathF.Sqrt(1 + dx * dx + dz * dz),
-                WetPuddles.Hollow(host.Gpu.Terrain.HeightAt, point.X, point.Z));
+                WetPuddles.Hollow(host.Gpu.Terrain.HeightAt, point.X, point.Z), ox, oz);
     }
 
     /// <summary>

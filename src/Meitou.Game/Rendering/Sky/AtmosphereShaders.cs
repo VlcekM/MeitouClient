@@ -220,6 +220,7 @@ static class AtmosphereShaders
         // ---- the wet world (Meitou, docs/formats/weather.md "Wet world"; uWetWorld 1 with the row on) ----
         uniform float uWetClock;   // game seconds wrapping at 4096 (WeatherSurfaces.Seconds)
         uniform float uWetWorld;
+        uniform vec4 uWorldOrigin;   // xy virtual zone origin offset in world units (0, 0 in normal play)
         uniform vec4 uWetSplash[8];   // the last feet in the puddles: x, z, the wet clock at the step, the strength (0: none)
         {{WetNoiseFunctions}}
         // One size of drops standing on a surface: p a position that stays with the surface, in world units (1 = 10 cm); in each cell one drop at most, anywhere
@@ -400,8 +401,9 @@ static class AtmosphereShaders
         {
             if (!wetGroundShows(level, wet, shown)) return 0.0;
             float even = smoothstep(0.975, 0.997, level.y);
-            vec3 at = vec3(world.x, 0.0, world.z);
-            float over = wetPuddleBase(world.xz, even, absorbance, wet, hollow) - 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel));
+            vec3 at = vec3(world.x + uWorldOrigin.x, 0.0, world.z + uWorldOrigin.y);
+            float over = wetPuddleBase(world.xz + uWorldOrigin.xy, even, absorbance, wet, hollow)
+                - 0.1 * (wetNoise(at / 3.0) - 0.5) * (1.0 - smoothstep(1.5, 3.0, pixel));
             float rim = smoothstep(-0.07, 0.0, over) * shown, water = smoothstep(0.0, clamp(0.3 * pixel, 0.025, 0.1), over) * shown;
             if (rim <= 0.0) return 0.0;
             surface.rgb *= mix(1.0, 0.8, rim) * mix(1.0, 0.62, smoothstep(0.0, 0.2, over) * water);
@@ -413,7 +415,7 @@ static class AtmosphereShaders
             if (fine > 0.0)
             {
                 vec2 s = wetSteps(world.xz) * 0.5 * fine;
-                if (rain > 0.0) s += wetRings(world.xz) * 0.35 * rain * fine;
+                if (rain > 0.0) s += wetRings(world.xz + uWorldOrigin.xy) * 0.35 * rain * fine;
                 up = normalize(vec3(-s.x, 1.0, -s.y));
             }
             n = normalize(mix(n, up, smoothstep(0.0, 0.5, water)));   // level before it shines: a bumpy mirror along the edge outlined every puddle in white glints
