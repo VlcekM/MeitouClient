@@ -415,12 +415,12 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Ensures the spatial and per-town bed caches are built on the tick thread before parallel bed searches read them.
+    /// Ensures the spatial and per-zone bed caches are built on the tick thread before parallel bed searches read them.
     /// </summary>
     internal void PrepareBedSearches()
     {
         BedsByCell();
-        BedsByTown();
+        BedsByZone();
     }
 
     /// <summary>
