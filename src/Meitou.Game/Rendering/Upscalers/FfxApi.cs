@@ -434,14 +434,15 @@ internal static unsafe class FfxApi
     /// </summary>
     static uint PlainTypeOf((uint Properties, uint Heap)[] memoryTypes, uint properties, uint heap, uint original)
     {
-        uint wanted = properties & ~ProtectedBit, best = original, fewest = uint.MaxValue;
+        uint wanted = properties & ~ProtectedBit, best = original;
+        int fewest = int.MaxValue;
 
         for (int i = 0; i < memoryTypes.Length; i++)
         {
             var (other, otherHeap) = memoryTypes[i];
             if ((other & ProtectedBit) != 0 || otherHeap != heap || (other & wanted) != wanted) continue;
 
-            uint extra = other & ~wanted;
+            int extra = System.Numerics.BitOperations.PopCount(other & ~wanted);
             if (extra < fewest)
             {
                 fewest = extra;
