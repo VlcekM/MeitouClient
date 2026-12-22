@@ -400,7 +400,11 @@ sealed class NavStreamer(GameHost host)
         {
             _relabelGates = false;
             _lastLabelling = Stopwatch.GetTimestamp();
-            _gateLabelling = Task.Run(navSystem.LabelGates);
+            _gateLabelling = Task.Run(() =>
+            {
+                Platform.LinuxAffinity.PinCurrentToBackground();
+                return navSystem.LabelGates();
+            });
         }
 
         if (_gateRegions is { } regions && _gateRegionsFor != host.Session.Epoch)

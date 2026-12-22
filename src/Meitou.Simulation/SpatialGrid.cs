@@ -78,6 +78,32 @@ public sealed class SpatialGrid
     }
 
     /// <summary>
+    /// Sorts all living characters in <see cref="CharacterTable.Next"/> into their cells for post-movement slow-world neighbour queries.
+    /// </summary>
+    internal void BuildNext(CharacterTable table)
+    {
+        var next = table.Next;
+        Reserve(next.Length);
+        _count = 0;
+        for (int slot = 0; slot < next.Length; slot++)
+        {
+            if (!next[slot].Alive) continue;
+
+            var at = next[slot].Position;
+            _cells[_count] = CellOf(at.X, at.Z);
+            _slots[_count] = slot;
+            _count++;
+        }
+
+        SortByCellAndSlot(slotsAscending: true);
+        for (int k = 0; k < _count; k++)
+        {
+            var at = next[_slots[k]].Position;
+            (_x[k], _z[k]) = (at.X, at.Z);
+        }
+    }
+
+    /// <summary>
     /// Index a stable subset after movement for one slow-world search round. Only the supplied slots occupy storage.
     /// </summary>
     internal void BuildCurrent(CharacterTable table, IReadOnlyList<int> slots)

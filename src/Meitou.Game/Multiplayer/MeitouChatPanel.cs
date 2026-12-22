@@ -133,8 +133,8 @@ internal sealed class MeitouChatPanel
 
         var tabBar = new UiRect(panel.X + pad, panel.Y + pad, box.Width - pad * 2f, TabHeight * s);
         var tabsArea = voice.ServerEnabled ? DrawVoiceMuteToggle(canvas, voice, tabBar, s, interactive: !fill) : tabBar;
-        bool clicked = DrawChannelTabs(canvas, chat.ViewChannel, tabsArea, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase, chat.Pings,
-            out var picked);
+        bool clicked = DrawChannelTabs(canvas, chat, chat.ViewChannel, tabsArea, s, interactive: !fill, registerHitArea: !fill, ChannelTabIdBase,
+            chat.Pings, out var picked);
         if (clicked) chat.SetViewChannel(picked);
 
         var view = new UiRect(panel.X, tabBar.Y + tabsH, panel.Width, MathF.Max(0f, height - tabsH - inputH - pad * 2f));
@@ -234,12 +234,12 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// Draws the compact row of channel filter buttons (<c>All</c>, <c>Global</c>, <c>Local</c>, <c>Faction</c>) inside <paramref name="bar"/> and
-    /// returns true with the clicked view in <paramref name="clicked"/> when one is pressed; a tab with an unread ping in <paramref name="pings"/> (none
-    /// when null) is marked.
+    /// Draws the compact row of visible channel filter buttons (<c>All</c>, <c>Global</c>, <c>Local</c>, plus <c>Faction</c> and <c>Coalition</c>
+    /// when available in <paramref name="chat"/>) inside <paramref name="bar"/> and returns true with the clicked view in <paramref name="clicked"/>
+    /// when one is pressed; a tab with an unread ping in <paramref name="pings"/> (none when null) is marked.
     /// </summary>
-    internal static bool DrawChannelTabs(KitCanvas canvas, ChatChannel? active, UiRect bar, float s, bool interactive, bool registerHitArea,
-        uint idBase, ChatPings? pings, out ChatChannel? clicked)
+    internal static bool DrawChannelTabs(KitCanvas canvas, ChatBox chat, ChatChannel? active, UiRect bar, float s, bool interactive,
+        bool registerHitArea, uint idBase, ChatPings? pings, out ChatChannel? clicked)
     {
         clicked = active;
         if (bar.Width <= 0f || bar.Height <= 0f) return false;
@@ -248,23 +248,32 @@ internal sealed class MeitouChatPanel
         var tokens = canvas.Tokens;
         float tabPx = TabFontSize * s, gap = TabGap * s, padX = TabPadX * s;
 
-        Span<float> widths = stackalloc float[ChannelTabs.Length];
-        float totalW = gap * (ChannelTabs.Length - 1);
+        Span<ChatChannel?> visible = stackalloc ChatChannel?[ChannelTabs.Length];
+        int count = 0;
         for (int i = 0; i < ChannelTabs.Length; i++)
         {
-            string label = ChatLog.ViewName(ChannelTabs[i]);
+            if (chat.IsTabVisible(ChannelTabs[i])) visible[count++] = ChannelTabs[i];
+        }
+
+        if (count == 0) return false;
+
+        Span<float> widths = stackalloc float[count];
+        float totalW = gap * (count - 1);
+        for (int i = 0; i < count; i++)
+        {
+            string label = ChatLog.ViewName(visible[i]);
             widths[i] = MathF.Max(32f * s, renderer.MeasureText(label, tabPx) + padX * 2f);
             totalW += widths[i];
         }
 
-        float avail = MathF.Max(1f, bar.Width - gap * (ChannelTabs.Length - 1));
-        float content = MathF.Max(1f, totalW - gap * (ChannelTabs.Length - 1));
+        float avail = MathF.Max(1f, bar.Width - gap * (count - 1));
+        float content = MathF.Max(1f, totalW - gap * (count - 1));
         float shrink = totalW > bar.Width ? MathF.Max(0.2f, avail / content) : 1f;
         bool changed = false;
         float x = bar.X;
-        for (int i = 0; i < ChannelTabs.Length; i++)
+        for (int i = 0; i < count; i++)
         {
-            var tab = ChannelTabs[i];
+            var tab = visible[i];
             float w = widths[i] * shrink;
             var r = new UiRect(x, bar.Y, w, bar.Height);
             x += w + gap;
@@ -275,7 +284,8 @@ internal sealed class MeitouChatPanel
             {
                 if (registerHitArea) canvas.Input.RegisterHitArea(r);
 
-                var (isHovered, _, isClicked, _, _) = canvas.Input.Interact(KitMotion.Id(idBase + (uint)i), r);
+                uint slot = tab is { } ch ? (uint)ch + 1u : 0u;
+                var (isHovered, _, isClicked, _, _) = canvas.Input.Interact(KitMotion.Id(idBase + slot), r);
                 hovered = isHovered;
                 if (isClicked)
                 {

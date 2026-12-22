@@ -413,6 +413,14 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether faction <paramref name="actorFaction"/> may repair a building, door or gate owned by <paramref name="ownerFaction"/>: its own, or
+    /// another played human faction's that is a permanent treaty ally or coalition mate (<see cref="Data.Gameplay.FactionRelations.IsTacticalAlly"/>).
+    /// </summary>
+    internal bool MayRepair(int actorFaction, int ownerFaction) =>
+        ownerFaction == actorFaction
+        || IsPlayed(ownerFaction) && Relations is { } rel && rel.IsTacticalAlly(actorFaction, ownerFaction);
+
+    /// <summary>
     /// Whether <paramref name="c"/> may take the production building or storage <paramref name="site"/> under <paramref name="reach"/>: when leased
     /// as an inn rental, only the tenant faction; else one its side owns (<see cref="SideOwns"/>), or one whose <see cref="BuildSite.UseAccess"/>
     /// and the reach both permit (<see cref="StoreReach.TakesPublic"/>). An automatic storage pick passes <see cref="StoreReachOf"/>.
@@ -805,6 +813,35 @@ public sealed class PlayerRoster
         }
 
         return keys;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> holds a seat on <paramref name="faction"/> (seat 0 only when <paramref name="hostPlays"/>).
+    /// </summary>
+    internal bool HasSeatOn(PlayerFaction faction, string key, bool hostPlays)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction && (seat.Id > 0 || hostPlays) && seat.MemberKey == key) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> belongs to <paramref name="faction"/>: holds a seat on it (seat 0 only when <paramref name="hostPlays"/>)
+    /// or is bound to it (<see cref="Bindings"/>).
+    /// </summary>
+    internal bool IsMember(PlayerFaction faction, string key, bool hostPlays)
+    {
+        if (HasSeatOn(faction, key, hostPlays)) return true;
+
+        foreach (var (playerId, bound) in _bindings)
+        {
+            if (bound == faction && playerId == key) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

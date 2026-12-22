@@ -1304,7 +1304,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (cold.OperateSite is { } prevSite && prevSite != site.Id) world.Furniture.Release(prevSite, table.IdOf(slot));
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Operate;
+        table.SetTask(slot, CharacterTask.Operate);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.OperateSite = site.Id;
@@ -2863,6 +2863,37 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         world.Commands.LastDue<FocusCommand>(world.Tick) is { } pending && (world.Settings.Server is null || pending.Seat == 0)
             ? pending.Position
             : _focus;
+
+    /// <summary>
+    /// Pre-warms shared batch caches and pre-sizes per-faction view caches up to <paramref name="maxOrdinal"/> on the tick thread so parallel
+    /// <see cref="World.CachedFactionViewsOf"/> workers touch only their own faction ordinal slot.
+    /// </summary>
+    internal void PrepareFactionViewBatch(World world, int maxOrdinal)
+    {
+        EnsureResearchBatch(world);
+        CraftStations.PrepareBatch(world, maxOrdinal);
+        while (_researchViews.Count <= maxOrdinal) _researchViews.Add(new ResearchViewState());
+        while (_craftOptions.Count <= maxOrdinal) _craftOptions.Add(new CraftOptionsCache(BuildCraftOptions));
+        while (_heldOutposts.Count <= maxOrdinal) _heldOutposts.Add(new HeldOutpostViews());
+        while (_ownedTowns.Count <= maxOrdinal) _ownedTowns.Add(new OwnedTownViews());
+
+        bool anyNeedsOutposts = false;
+        for (int i = 0; i <= maxOrdinal; i++)
+        {
+            if (_heldOutposts[i].NeedsLook(world))
+            {
+                anyNeedsOutposts = true;
+                break;
+            }
+        }
+
+        if (anyNeedsOutposts && !world.ViewBatch.Holds(_plotOutpostsBatch))
+        {
+            _plotOutpostsBatch = world.ViewBatch.Current;
+            TownLookup.CollectPlotOutposts(world, _plotOutposts);
+            _ = OutpostView(world);
+        }
+    }
 
     /// <summary>
     /// Populates <see cref="_batchFocusZones"/> and <see cref="_batchBenches"/> once per open <see cref="World.ViewBatch"/> so

@@ -272,9 +272,49 @@ public sealed partial class PopulationSystem
     /// (<see cref="CharacterCold.FormerVendor"/>), or a unique's old body the server's boss respawn replaced
     /// (<see cref="CharacterCold.FormerUnique"/>).
     /// </summary>
-    static bool Rejoins(CharacterCold cold) =>
-        cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && !CharacterFacts.Down(cold) && cold.SlaveState != 1
-        && !cold.FormerVendor && !cold.FormerUnique;
+    static bool Rejoins(CharacterCold cold) => Free(cold) && !Replaced(cold);
+
+    /// <summary>
+    /// Whether a separated squad's member is free to go: not carried, in nothing, not down and no slave (see <see cref="Rejoins"/>).
+    /// </summary>
+    static bool Free(CharacterCold cold) =>
+        cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && !CharacterFacts.Down(cold) && cold.SlaveState != 1;
+
+    /// <summary>
+    /// Whether the server's vendor or boss respawn put another character in this one's place (Meitou).
+    /// </summary>
+    static bool Replaced(CharacterCold cold) => cold.FormerVendor || cold.FormerUnique;
+
+    /// <summary>
+    /// Takes the replaced vendors and uniques that got free out of the world for good, once nobody sees them (Meitou): with no squad to go back to
+    /// (<see cref="Rejoins"/>) and only the captive package, they stood where they were freed for ever, and the save kept them. One still held,
+    /// carried or down stays, and so does one in a fight. Serial.
+    /// </summary>
+    void RemoveReplaced(World world)
+    {
+        if (world.Settings.Server is null) return;
+
+        foreach (var p in world.Platoons.All.ToArray())
+        {
+            if (p.State != PlatoonState.Loaded || world.Squads.Find(p.SquadId) is not { Members.Count: > 0 } squad) continue;
+            if (!squad.Members.TrueForAll(id => LeavesForGood(world, id))) continue;
+
+            Log($"{squad.Name}: {world.Characters.Cold(squad.Members[0].Slot)?.Name}, replaced and free, leaves the world");
+            Despawn(world, p, release: false);
+        }
+    }
+
+    /// <summary>
+    /// Whether <see cref="RemoveReplaced"/> may take the character away: a living replaced NPC, free, not fighting and out of every player's view.
+    /// </summary>
+    static bool LeavesForGood(World world, CharacterId id)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(id, out int slot) || !table.Next[slot].Alive) return false;
+        if (table.Cold(slot) is not { IsPlayer: false, InCombat: false, DiedTick: < 0 } cold) return false;
+
+        return Replaced(cold) && Free(cold) && Bodies.MedicalClock.CameraSees(world, table.Next[slot].Position, gigantic: false) != true;
+    }
 
     /// <summary>
     /// Moves a separated squad's member back into the squad it was split from, without its escaped-prisoner and kidnap victim flags; its AI mind

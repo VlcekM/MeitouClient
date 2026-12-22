@@ -7,6 +7,7 @@ using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Movement;
 
 namespace Meitou.Game.Ui.Hud;
 
@@ -147,12 +148,12 @@ internal sealed class InspectorDock
         bool canCache = cacheAllowed && building is null && lead is not null && !player.InfoExpanded && _lastDrawerOpen <= 0.02f
             && drawModSections is null && !hoverGuard.Contains(ptr.X, ptr.Y);
         bool recording = false;
-        if (canCache)
+        if (canCache && lead is not null)
         {
             ulong hash = (uint)HashCode.Combine(
                 System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
-                lead!.Id,
-                (cleanBars, katanaDecor, statHairlines, colourBars, effectiveStats),
+                lead.Id,
+                (cleanBars, katanaDecor, statHairlines, colourBars, effectiveStats, lead.RunSpeed, player.SpeedUnit),
                 bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -337,7 +338,7 @@ internal sealed class InspectorDock
         y += cellH + 7f * s;
 
         // 3-column vitals strip
-        float runDisplay = ConvertSpeed(ext.RunSpeed, player.SpeedUnit);
+        float runDisplay = ConvertSpeed(ShownSpeed(lead, ext), player.SpeedUnit);
         string unitLbl = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
         canvas.Rule(r.X + padX, y, innerW, soft: true);
         y += 5f * s;
@@ -563,7 +564,7 @@ internal sealed class InspectorDock
         var (clicked, hovered, pressed, drawR, textCol) = canvas.ForgedButtonFrame(
             KitMotion.Id(0x130u), btnR, selected: player.InfoExpanded, tooltip: Loc.Tr("Toggle Stats & Vitals drawer"));
 
-        float spd = lead.Hud?.Extended is { } ext ? ConvertSpeed(ext.RunSpeed, player.SpeedUnit) : 0f;
+        float spd = lead.Hud?.Extended is { } ext ? ConvertSpeed(ShownSpeed(lead, ext), player.SpeedUnit) : 0f;
         string unit = player.SpeedUnit == SpeedUnit.Kmh ? "km/h" : "mph";
         string speedText = string.Format(CultureInfo.InvariantCulture, "{0} {1}", (int)MathF.Round(spd), unit);
 
@@ -768,7 +769,7 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>.
+    /// Converts a <see cref="PlayerInterface.MedicalRow"/> into a <see cref="MedicalBarSpec"/>, its value without the colour tags the kit draws as text.
     /// </summary>
     internal static MedicalBarSpec ToSpec(PlayerInterface.MedicalRow row)
     {
@@ -777,7 +778,7 @@ internal sealed class InspectorDock
         bool badRate = rate.Contains('<') || rate.Contains('!');
         return new MedicalBarSpec(
             Label: row.Robot ? $"{row.Name} [R]" : row.Name,
-            ValueText: row.Value,
+            ValueText: MeitouControlPainter.StripTags(row.Value),
             LifeFrac: Math.Clamp(row.Green, 0f, 1f),
             HealedFrac: Math.Clamp(row.Yellow, 0f, 1f),
             HurtFrac: Math.Clamp(row.Red, 0f, 1f),
@@ -789,6 +790,18 @@ internal sealed class InspectorDock
             RateText: rate,
             RateBad: badRate,
             Tooltip: row.Tooltip);
+    }
+
+    /// <summary>
+    /// The speed shown for <paramref name="lead"/> in world units per second: the top run speed (<see cref="ExtendedStats.RunSpeed"/>), capped by the
+    /// active Walk or Jog movement mode (<see cref="SpeedMode.Cap"/>) for player and selected characters.
+    /// </summary>
+    static float ShownSpeed(CharacterSnapshot lead, ExtendedStats ext)
+    {
+        if (!lead.IsPlayer && !lead.Selected) return ext.RunSpeed;
+
+        float walkSpeed = CharacterAssembly.WalkSpeed(lead.DrawnLook()?.Race);
+        return MathF.Min(ext.RunSpeed, SpeedMode.Cap(lead.RunSpeed, walkSpeed));
     }
 
     /// <summary>

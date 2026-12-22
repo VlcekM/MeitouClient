@@ -178,9 +178,7 @@ public static class SquadFactory
             members.Add(new MemberPlan(recordId, role, i, Offset(i, spacing), animal, age) { Malnourished = template.Malnourished });
         }
 
-        bool Gated(string recordId) =>
-            db.Find(recordId) is { } r
-                && r.GetReferences("world state").Any(w => !IWorldStates.Passes(states, db, w.TargetStringId, w.Values.Value0));
+        bool Gated(string recordId) => SquadFactory.Gated(db, states, recordId);
 
         // The squad itself can be gated by its own world state (section 4: the AND gate for the spawn); not a slave squad made by its owner's
         // recursion (FUN_140583a10 never tests it).
@@ -235,6 +233,13 @@ public static class SquadFactory
         var slaves = SlavePlans(db, template, multiplier, seed, key, states, problems);
         return new SquadPlan(template, members, slaves, problems);
     }
+
+    /// <summary>
+    /// Whether CHARACTER record <paramref name="recordId"/> has a world state that does not hold, which keeps it out of the weighted picks.
+    /// </summary>
+    internal static bool Gated(GameDatabase db, IWorldStates states, string recordId) =>
+        db.Find(recordId) is { } r
+            && r.GetReferences("world state").Any(w => !IWorldStates.Passes(states, db, w.TargetStringId, w.Values.Value0));
 
     /// <summary>
     /// The plans of a squad's slave squads, each keyed by its number; a missing or non-squad record is a problem.

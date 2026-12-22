@@ -683,6 +683,69 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
+    /// Tick for which <see cref="CollectSlowWorldChunk"/> already prepared <see cref="_prepared"/> (-1: none).
+    /// </summary>
+    long _ragCollectedTick = -1;
+
+    /// <summary>
+    /// Character lifecycle at collection. An earlier slow-world system can remove a character or reuse its slot without changing the high-water mark.
+    /// </summary>
+    long _ragCollectedLifecycle;
+
+    /// <summary>
+    /// Prepares ragdoll collection for the unified parallel slow-world pass: cleans up gone ragdolls and sizes <see cref="_prepared"/>.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int highWater)
+    {
+        _animations ??= world.Systems.OfType<IAnimationSource>().FirstOrDefault();
+        if (world.Settings.Server is { RootProxy: true }) _proxies ??= new RootProxies(ProxyStartOf);
+        if (_proxies is not null && _ragdolls.Count == 0 && highWater < InlineProxySlots) return false;
+
+        var table = world.Characters;
+        foreach (var id in _order)
+            if (!table.TryResolveNext(id, out _)) Destroy(_ragdolls[id]);
+        _order.RemoveAll(id => !_ragdolls.ContainsKey(id));
+
+        if (_prepared.Length < highWater) _prepared = new Prepared[highWater];
+        _ragCollectedLifecycle = table.LifecycleVersion;
+        _ragCollectedTick = world.Tick;
+        return true;
+    }
+
+    /// <summary>
+    /// Runs ragdoll preparation for slots in <c>[from, to)</c> during the unified parallel slow-world collect pass.
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int from, int to)
+    {
+        var table = world.Characters;
+        bool hasRagdolls = _ragdolls.Count > 0;
+        bool hasProxies = _proxies is { Count: > 0 };
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var carried = table.ColumnOf(ColdColumn.Carried);
+        var ragdollInput = table.ColumnOf(ColdColumn.RagdollInput);
+        for (int i = from; i < to; i++)
+        {
+            if (nextTask[i] == HotColumns.DeadTask)
+            {
+                _prepared[i] = default;
+                continue;
+            }
+
+            if ((posture[i] & (byte)(PostureBits.Incapacitated | PostureBits.LimbDown)) == 0
+                && carried[i] == 0 && ragdollInput[i] == 0
+                && (!hasRagdolls || !_ragdolls.ContainsKey(table.IdOf(i)))
+                && (!hasProxies || !_proxies!.IsWhole(table.IdOf(i))))
+            {
+                _prepared[i] = default;
+                continue;
+            }
+
+            _prepared[i] = Prepare(world, i);
+        }
+    }
+
+    /// <summary>
     /// The tick's ragdolls: the gone ones destroyed, then the masks, builds and pins, the physics step, and the poses back and published.
     /// </summary>
     public void SlowWorld(World world)
@@ -694,21 +757,24 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         float dt = world.TickSeconds, stepDt = RagdollPhysics.StepOf(dt, world.PhysicsSpeed);   // the timers run in game time, the physics in real time
         long tick = world.Tick;
 
-        // Ragdolls of characters that are gone.
+        // Ragdolls of characters that are gone (also re-checked in case an earlier slow-world system removed one).
         foreach (var id in _order)
             if (!table.TryResolveNext(id, out _)) Destroy(_ragdolls[id]);
         _order.RemoveAll(id => !_ragdolls.ContainsKey(id));
 
-        // 1. Masks, building and pinning: each slot's own look in parallel, then the builds, budgets and physics bodies serially in slot order.
+        // 1. Masks, building and pinning: each slot's own look in parallel (reusing the unified collect pass when it already ran), then the builds,
+        // budgets and physics bodies serially in slot order.
         int highWater = table.HighWater;
-        if (_proxies is not null && _ragdolls.Count == 0 && highWater < InlineProxySlots)
+        bool preCollected = _ragCollectedTick == tick && _ragCollectedLifecycle == table.LifecycleVersion;
+        _ragCollectedTick = -1;
+        if (!preCollected && _proxies is not null && _ragdolls.Count == 0 && highWater < InlineProxySlots)
         {
             SetUpProxiesOnly(world, highWater, env, dt);
             world.Profile.Part("rag setup");
         }
         else
         {
-            PrepareAll(world, highWater);
+            if (!preCollected) PrepareAll(world, highWater);
             world.Profile.Part("rag look");   // F12: the masks, the carried bodies' hangs and the pins' animated poses, in parallel
 
             int tilesLeft = TileBudget, startsLeft = StartBudget;
@@ -741,9 +807,22 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var table = world.Characters;
         var next = table.Next;
         var proxies = _proxies!;
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var carried = table.ColumnOf(ColdColumn.Carried);
+        var ragdollInput = table.ColumnOf(ColdColumn.RagdollInput);
+        bool hasProxies = proxies.Count > 0;
         bool advanced = _options is { AdvancedRagdolls: true };
         for (int i = 0; i < count; i++)
         {
+            if (nextTask[i] == HotColumns.DeadTask) continue;
+            if ((posture[i] & (byte)(PostureBits.Incapacitated | PostureBits.LimbDown)) == 0
+                && carried[i] == 0 && ragdollInput[i] == 0
+                && (!hasProxies || !proxies.IsWhole(table.IdOf(i))))
+            {
+                continue;
+            }
+
             var prepared = Prepare(world, i);
             if (!prepared.Ready || proxies.SetUp(world, i, prepared.Wanted, advanced)) continue;
 
@@ -761,9 +840,34 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     void PrepareAll(World world, int count)
     {
         if (_prepared.Length < count) _prepared = new Prepared[count];
+        var table = world.Characters;
+        bool hasRagdolls = _ragdolls.Count > 0;
+        bool hasProxies = _proxies is { Count: > 0 };
         world.ParallelFor((count + SlotsPerJob - 1) / SlotsPerJob, job =>
         {
-            for (int i = job * SlotsPerJob, end = Math.Min(count, i + SlotsPerJob); i < end; i++) _prepared[i] = Prepare(world, i);
+            var nextTask = table.NextTaskColumn;
+            var posture = table.ColumnOf(ColdColumn.Posture);
+            var carried = table.ColumnOf(ColdColumn.Carried);
+            var ragdollInput = table.ColumnOf(ColdColumn.RagdollInput);
+            for (int i = job * SlotsPerJob, end = Math.Min(count, i + SlotsPerJob); i < end; i++)
+            {
+                if (nextTask[i] == HotColumns.DeadTask)
+                {
+                    _prepared[i] = default;
+                    continue;
+                }
+
+                if ((posture[i] & (byte)(PostureBits.Incapacitated | PostureBits.LimbDown)) == 0
+                    && carried[i] == 0 && ragdollInput[i] == 0
+                    && (!hasRagdolls || !_ragdolls.ContainsKey(table.IdOf(i)))
+                    && (!hasProxies || !_proxies!.IsWhole(table.IdOf(i))))
+                {
+                    _prepared[i] = default;
+                    continue;
+                }
+
+                _prepared[i] = Prepare(world, i);
+            }
         });
     }
 

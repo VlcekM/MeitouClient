@@ -84,9 +84,10 @@ sealed class BuildingSync(GameHost host)
     internal void AdoptPreparedNav(World world) => _navPreparedFor = world;
 
     /// <summary>
-    /// Once a frame, before the world is drawn.
+    /// Once a frame, before the world is drawn. When <paramref name="visual"/> is false (an unwatched dedicated server), only the navmesh-syncing
+    /// steps run; renderer-only overlays, shop signs, doors, rotors, turrets, ground items, corpse flies and farm crops are skipped.
     /// </summary>
-    internal void UpdateBuildings()
+    internal void UpdateBuildings(bool visual = true)
     {
         // Wait while a scene load is in flight: between SwapInSave and SettleNewWorld the new world's snapshot is still empty, and during navmesh
         // staging the runtime overlay already belongs to the incoming world.
@@ -107,7 +108,6 @@ sealed class BuildingSync(GameHost host)
         var snapshot = host.Session.CurrentSnapshot;
         host.TownChanges.UpdateRuins(snapshot);
         host.TownChanges.UpdateEmptiedHouses(snapshot);
-        host.ShopSigns.Update(snapshot);
         UpdateFoliageTowns(snapshot);
         if (snapshot.BuildingsRevision != _buildingsRevision || !ReferenceEquals(snapshot.NestBuildings, _nestBuildings))
         {
@@ -116,6 +116,9 @@ sealed class BuildingSync(GameHost host)
             _nestBuildings = snapshot.NestBuildings;
         }
 
+        if (!visual) return;
+
+        host.ShopSigns.Update(snapshot);
         if (!ReferenceEquals(snapshot.NestMeshes, _nestMeshes))
         {
             DiffNestMeshes(snapshot);
@@ -729,6 +732,8 @@ sealed class BuildingSync(GameHost host)
             Foreign = OtherPlayersBuilding,
             Waive = host.Modding.Mods is { HasPlacementRules: true } waivers ? (q, failure) => waivers.WaivePlacement(Ask(q), failure) : null,
             Refuse = host.Modding.Mods is { HasPlacementRules: true } refusers ? q => refusers.RefusePlacement(Ask(q)) : null,
+            RoadBlocked = at => host.Session.CurrentSnapshot.Rules.NoRoadBuilding
+                && host.PopData?.Roads?.TooCloseToRoad(at, PlacementRules.RoadBlockMargin) == true,
         };
     }
 

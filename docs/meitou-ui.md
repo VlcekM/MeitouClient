@@ -77,7 +77,9 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     nested under Meitou UI in Settings -> Interface and on the Inspector in Edit HUD mode) they instead show the effective total coloured by its
     modifier, matching the Faithful panel and original Kenshi. Its Current Skill cell shows the effective level truncated (as the stat rows and the
     tooltip's `Total:` do) above a bar of the trained level's fraction, so 23.6 reads 23; the Faithful line keeps the original's `{1,num=fix,p=0}`
-    format, which rounds (`WorldPublish.SkillLine`), the one place the two differ (#3023).
+    format, which rounds (`WorldPublish.SkillLine`, #3023). Its shown speed (the Stats & Vitals `Speed` readout and the Advanced stats button) caps
+    `ExtendedStats.RunSpeed` by the active Walk or Jog movement mode (`SpeedMode.Cap`, `InspectorDock.ShownSpeed`) for player and selected
+    characters, while the Faithful `Run speed:` line keeps the original's uncapped top speed `S`.
     Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;
     in both bar styles, character rows only: a dark track with flat fills with a lighter top edge, `bar-colour-life` green for flesh and Blood,
     `bar-colour-robot` blue for robotic limbs, the Hunger row's middle layer, its hunger below the penalty line, `bar-colour-hunger` amber; the
@@ -112,6 +114,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   - Squad (`SquadDock`): left in its default area (bottom-centre, not moved sideways or resized) it is centred on the free span between the
     inspector's and command dock's placed boxes that reach its bottom edge, 8 units from each, and takes no more columns than fit there; the
     two docks differ in width, so centring on the screen put large squads under the command dock (#2413). A moved or resized dock keeps its box.
+    Edit-mode option `Two-row portraits` (`HudSquadTwoRowNormal`, default on) keeps normal `74×68` (`74×64` solid) portrait tiles across two rows
+    for squads over 9 members whenever the dock's width and height fit them, falling back to compact `62×52` tiles when they do not.
     A portrait dragged onto another (past the drag threshold) reorders the squad as the squads window does (`MoveToSquadCommand`, any seat): it
     takes that member's place, with Shift the two swap; the target shows a light rim and wash, the dragged tile fades and a copy follows the
     pointer (#2672). Clicks are unchanged. A member being eaten shows the squad bar's `Eaten` front overlay over its portrait at any distance,

@@ -917,7 +917,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         // The fight's first path is asked for at once: the wait an idle or wandering character was in (3 to 10 s) is not the pursuit's repath timer
         // (PursuitSystem), and left in it the fighter stood there until it ran out.
         if (table.Next[a].Task != (byte)CharacterTask.Attack) table.Next[a].TaskTime = 0;
-        table.Next[a].Task = (byte)CharacterTask.Attack;
+        table.SetTask(a, CharacterTask.Attack);
         cold.InCombat = true;
         cold.DrawnWeapon = s.Ranged ? HandHold.OfCategory((int)WeaponCategory.Bow).Weapon : MeleeDrawn(cold.Fighter!);
         world.SystemOf<AggroSystem>()?.MarkFighting(world, a, t);
@@ -1159,7 +1159,9 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     {
         var table = world.Characters;
         var next = table.Next;
-        for (int i = 0; i < table.HighWater; i++)
+        const byte mask = (byte)(PostureBits.Incapacitated | PostureBits.StayingLow);
+        const byte wanted = (byte)PostureBits.StayingLow;
+        foreach (int i in table.MaskSlots(ColdColumn.Posture, mask, wanted))
         {
             if (!next[i].Alive || table.Cold(i) is not { Medical: { StayingLow: true, Incapacitated: false, Crawling: false } medical } cold)
                 continue;
@@ -1277,20 +1279,33 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     void RepeatAssaults(World world)
     {
         var table = world.Characters;
-        if (Crimes is null || (_indexedTick == world.Tick && _index.AttackerCount == 0 && _indexedSize == table.HighWater)) return;
+        if (Crimes is null) return;
+
+        bool indexed = _indexedTick == world.Tick && _indexedSize == table.HighWater && !_index.SkippedTargets;
+        if (indexed)
+        {
+            for (int k = 0; k < _index.AttackerCount; k++) RepeatAssaultSlot(world, table, _index.AttackerSlot(k));
+            return;
+        }
 
         int limit = Math.Min(table.HighWater, _read.Length);
         for (int s = 0; s < limit; s++)
-        {
-            if (_read[s].TargetSlot < 0 || !table.Next[s].Alive) continue;
-            if (table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
-                continue;
+            if (_read[s].TargetSlot >= 0) RepeatAssaultSlot(world, table, s);
+    }
 
-            var fight = StateOf(table.IdOf(s));
-            if (fight.TargetSlot < 0 || !table.TryResolveNext(new CharacterId(fight.TargetSlot, fight.TargetGeneration), out int victim)) continue;
+    /// <summary>
+    /// Re-books an unprovoked focused melee attack for slot <paramref name="s"/> when its fight is still active in <see cref="StateOf"/>.
+    /// </summary>
+    void RepeatAssaultSlot(World world, CharacterTable table, int s)
+    {
+        if (!table.Next[s].Alive) return;
+        if (table.Cold(s) is not { Running: { Task: CharacterTask.Attack, Row: TaskType.UnprovokedFocusedMeleeAttack } })
+            return;
 
-            Crimes.Assault(world, s, victim, VictimFighting(table, table.IdOf(victim)));
-        }
+        var fight = StateOf(table.IdOf(s));
+        if (fight.TargetSlot < 0 || !table.TryResolveNext(new CharacterId(fight.TargetSlot, fight.TargetGeneration), out int victim)) return;
+
+        Crimes!.Assault(world, s, victim, VictimFighting(table, table.IdOf(victim)));
     }
 
     #endregion

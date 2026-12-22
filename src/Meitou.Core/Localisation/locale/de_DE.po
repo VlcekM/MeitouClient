@@ -2107,7 +2107,7 @@ msgid "Main menu scene"
 msgstr "Hauptmenü-Szene"
 
 msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
-msgstr "Zeige Okrans Stolz oder die Region, in der du zuletzt im Einzel- oder Mehrspielermodus gespielt hast. Das hat keinen Einfluss darauf, welchen Spielstand du mit Weiter l?dst."
+msgstr "Zeige Okrans Stolz oder die Region, in der du zuletzt im Einzel- oder Mehrspielermodus gespielt hast. Das hat keinen Einfluss darauf, welchen Spielstand du mit Weiter lädst."
 
 msgid "Where you left off"
 msgstr "Wo du aufgehört hast"
@@ -3190,7 +3190,7 @@ msgid "Shoulder"
 msgstr "Schulter"
 
 msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
-msgstr "Zeigt im Einzelspieler die Kartenfilter an und erlaubt das Setzen von Markierungen per Umschalt-Klick. Im Mehrspieler ist beides immer verf?gbar."
+msgstr "Zeigt im Einzelspieler die Kartenfilter an und erlaubt das Setzen von Markierungen per Umschalt-Klick. Im Mehrspieler ist beides immer verfügbar."
 
 msgid "Show mod information"
 msgstr "Mod-Informationen anzeigen"
@@ -10306,8 +10306,8 @@ msgstr "Meitou braucht eine Grafikkarte mit Vulkan 1.3 und hat keine gefunden, d
 msgid "Research town buildings"
 msgstr "Stadtgebäude erforschbar"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Gebäude und Möbel aus dem Spiel selbst, die keine Forschung freischaltet, etwa die Sumpf- und Lagunenhäuser, die Gemeinschaftshütte des Schwarms, alte Lager und Ladentheken, Käfige, Fackeln und Mauern der Stufe V, werden mit der Forschung für die Gebäude des Spielers ihrer Größe oder ihres Zwecks freigeschaltet, zu Preisen im Rahmen der spieleigenen. Eines, das eine Mod bereits freischaltet, bleibt dieser Mod überlassen. Aus werden sie nicht angeboten, wie im Spiel; bereits gebaute bleiben."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gebäude und Möbel aus dem Spiel selbst, die keine Forschung freischaltet, etwa die Sumpf- und Lagunenhäuser, die Gemeinschaftshütte des Schwarms, Lager, Käfige, Fackeln und Mauern der Stufe V, werden mit der Forschung für die Gebäude des Spielers ihrer Größe oder ihres Zwecks freigeschaltet, zu Preisen im Rahmen der spieleigenen. Eines, das eine Mod bereits freischaltet, bleibt dieser Mod überlassen. Aus werden sie nicht angeboten, wie im Spiel; bereits gebaute bleiben."
 
 msgid "Swamp High Walkway Long"
 msgstr "Langer hoher Sumpfsteg"
@@ -11515,6 +11515,12 @@ msgstr "Wähle, welche Charaktere du in diese Fraktion mitnimmst."
 msgid "Withdraw your pending invitation."
 msgstr "Deine ausstehende Einladung zurückziehen."
 
+msgid "NPC gear respawn"
+msgstr "NPC-Ausrüstungsersatz"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "Ein NPC, dem ein Spieler getragene Ausrüstung abgenommen hat, erhält nach so vielen Spielstunden wieder Kleidung, Rüstung und Waffen (0: nie)."
+
 msgid "Bar recruit respawn"
 msgstr "Bar-Rekruten-Nachschub"
 
@@ -11706,3 +11712,50 @@ msgstr "Neue Mods deaktiviert gelassen (zum Laden aktivieren): {1}."
 
 msgid "Shapes"
 msgstr "Formen"
+
+msgid "Level editor"
+msgstr "Leveleditor"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "Der Leveleditor befindet sich jetzt unter {1} -> Werkzeuge -> Leveleditor.\n\nFür selbst gebaute Gebäude probiere zuerst die Meitou-UI für das 3D-Verschiebe-/Dreh-Gizmo im Gebäudemodus aus, oder klicke bei geöffneter Editorleiste auf ein beliebiges Gebäude, um das Transform-Fenster zu öffnen.\n\nZum Schließen Enter drücken."
+
+
+msgid "Can't build too close to a road."
+msgstr "Kann nicht zu nah an einer Straße gebaut werden."
+
+msgid "No road building"
+msgstr "Kein Bauen an Straßen"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "Verhindert das Platzieren von Außengebäuden innerhalb von 250 m um eine Straße."
+
+msgid "Road building"
+msgstr "Bauen an Straßen"
+
+msgid "Roads"
+msgstr "Straßen"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Kartenebenen und Markierungskategorien umschalten (eigene, Koalition, Verbündete, andere Spieler, eigene Markierungen, Pings, Straßen)."
+
+msgid "Show world roads"
+msgstr "Weltstraßen anzeigen"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Zeichnet die Straßen der Welt in der normalen Ansicht über das Gelände (mit Bauverbotsgrenzen, wenn der Server das Bauen an Straßen einschränkt)."
+
+msgid "World roads"
+msgstr "Weltstraßen"
+
+msgid "Two-row portraits"
+msgstr "Zweireihige Porträts"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Normale Porträtgrößen bei größeren Trupps auf zwei Reihen beibehalten, wenn genug Platz vorhanden ist."
+
+
+msgid "Offline ({1})"
+msgstr "Offline ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Offline-Spieler aus der Steuerungsliste dieses Trupps entfernen."

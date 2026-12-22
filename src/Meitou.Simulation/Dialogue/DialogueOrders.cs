@@ -121,7 +121,7 @@ sealed class DialogueOrders(PlayerTalks talks, ApproachQueue approaches, TalkFol
     {
         var table = world.Characters;
         MovementSystem.Stop(table, slot);
-        table.Next[slot].Task = (byte)CharacterTask.Talk;
+        table.SetTask(slot, CharacterTask.Talk);
         table.Next[slot].TaskTime = 0;
         table.Cold(slot)!.PathFailed = false;   // a failure from before is not this walk's
 

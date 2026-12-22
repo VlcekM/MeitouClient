@@ -172,9 +172,26 @@ sealed class CharacterStateObservers : IHookHolder
         if (!AnyStateWatch) return;
 
         var table = world.Characters;
-        for (int slot = 0; slot < table.HighWater && AnyStateWatch; slot++)
+        if (_equip.Active)
         {
-            if (table.Cold(slot) is { } cold) TellOne(world, slot, cold);
+            for (int slot = 0; slot < table.HighWater && AnyStateWatch; slot++)
+            {
+                if (table.Cold(slot) is { } cold) TellOne(world, slot, cold);
+                table.ClearColumnByte(ColdColumn.StateDirty, slot);
+            }
+
+            return;
+        }
+
+        foreach (int slot in table.Slots(ColdColumn.StateDirty))
+        {
+            if (!AnyStateWatch) break;
+            if (table.Cold(slot) is { } cold)
+            {
+                TellOne(world, slot, cold);
+                if (cold.Medical is null || cold.Medical.HasPartTracker) table.ClearColumnByte(ColdColumn.StateDirty, slot);
+            }
+            else table.ClearColumnByte(ColdColumn.StateDirty, slot);
         }
     }
 

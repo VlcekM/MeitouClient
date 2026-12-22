@@ -302,10 +302,10 @@ public sealed class PostOptions
     public bool ToneMapping = true;
 
     /// <summary>
-    /// The Meitou curve after the exposure (<see cref="ToneMapOperator.Shoulder"/> by default); <see cref="ToneMapOperator.Clamp"/> is the game's
+    /// The Meitou curve after the exposure (<see cref="ToneMapOperator.Hybrid"/> by default); <see cref="ToneMapOperator.Clamp"/> is the game's
     /// (it has none, values over 1 clip).
     /// </summary>
-    public ToneMapOperator ToneMap = ToneMapOperator.Shoulder;
+    public ToneMapOperator ToneMap = ToneMapOperator.Hybrid;
 
     /// <summary>
     /// The curve and grade used: the Meitou ones with the switch, else the game's clamp and none.

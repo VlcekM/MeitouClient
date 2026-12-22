@@ -45,6 +45,7 @@ static class Leadership
         roles.Owner = next;
         roles.Demote(next);
         if (gone is not null) world.Post(faction, Loc.Tr("{1} now owns the faction.", NameOf(world, next)));
+        world.Departures.Return(world);
     }
 
     /// <summary>
@@ -68,6 +69,12 @@ static class Leadership
         if (!Owns(world, seat))
         {
             world.Post(command, Loc.Tr("Only the owner of your faction can do that."));
+            return;
+        }
+
+        if (command is SquadControlCommand { Member: SquadControlCommand.OfflineMembers } offline)
+        {
+            ClearOfflineControl(world, seat, offline);
             return;
         }
 
@@ -125,6 +132,7 @@ static class Leadership
             ? Loc.Tr("{1} now owns the faction.", recipient.Name)
             : Loc.Tr("{1} transferred faction ownership to {2}.", owner.Name, recipient.Name);
         world.Post(faction, message);
+        world.Departures.Return(world);
     }
 
     /// <summary>
@@ -158,6 +166,27 @@ static class Leadership
 
         if (!command.Allowed) member.Selection.RemoveAll(id => SquadManagement.SquadOf(world, id) == squad.Id);
         if (!command.Allowed && member.Squad == squad.Id) SquadManagement.KeepActive(world);
+        world.Departures.Return(world);
+    }
+
+    /// <summary>
+    /// Removes every unseated offline member from the control list of the squad named by <paramref name="command"/>.
+    /// </summary>
+    static void ClearOfflineControl(World world, PlayerSeat owner, SquadControlCommand command)
+    {
+        if (command.Allowed) return;
+
+        var faction = owner.Faction;
+        if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != faction.Index)
+        {
+            world.Post(command, Loc.Tr("That squad is not your faction's."));
+            return;
+        }
+
+        bool hostPlays = ClanMembership.IsPlayed(world, world.Players.Seats[0]);
+        if (!faction.Roles.ClearOfflineControl(squad.Id, key => world.Players.HasSeatOn(faction, key, hostPlays))) return;
+
+        world.Departures.Return(world);
     }
 
     #endregion

@@ -777,9 +777,11 @@ sealed unsafe class TracedCharacters : IDisposable
     void Record(CommandList cmd, CharacterRenderer people, long frame)
     {
         cmd.BeginLabel("traced characters");
+        _ctx.MarkStep(cmd, "gi scene, character skin");
         ClearNew(cmd);
         DispatchSkinning(cmd, people);
         cmd.Barrier(BarrierBatch.Full);
+        _ctx.MarkStep(cmd, "gi scene, character blas");
         RefitOrBuild(cmd, frame);
         Stamp(cmd, 1);
         cmd.EndLabel();

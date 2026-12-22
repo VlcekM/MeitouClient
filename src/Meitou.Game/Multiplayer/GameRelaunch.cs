@@ -31,7 +31,7 @@ static class GameRelaunch
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty", "--public",
             "--allow-non-latin-names",
             "--freeze-offline", "--no-offline-raids", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--no-sparring", "--learn-in-place",
-            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--npc-relations-change", "--no-boss-assassination", "--no-landlords", "--no-meitou-chat-highlight",
+            "--vendor-respawn", "--daily-restock", "--per-player-vendor-cats", "--no-takeovers", "--npc-relations-change", "--no-boss-assassination", "--no-landlords", "--no-road-building", "--no-meitou-chat-highlight",
             "--free-building-moves", "--local-hidden-slots", "--shared-hidden-slots"];
 
     /// <summary>

@@ -170,6 +170,10 @@ public sealed class RoadNetwork
     /// </summary>
     readonly int _segmentCount;
     /// <summary>
+    /// Widest road <c>width</c> across all roads in this network.
+    /// </summary>
+    readonly float _maxWidth;
+    /// <summary>
     /// The grid cells any road crosses lie within these (none when the low one passes the high one).
     /// </summary>
     int _lowX = int.MaxValue, _lowZ = int.MaxValue, _highX = int.MinValue, _highZ = int.MinValue;
@@ -178,6 +182,11 @@ public sealed class RoadNetwork
     /// The number of roads.
     /// </summary>
     public int Count => _roads.Count;
+
+    /// <summary>
+    /// Widest road <c>width</c> in the network (0 when empty).
+    /// </summary>
+    public float MaxWidth => _maxWidth;
 
     /// <summary>
     /// Builds the network from the level's roads (a road with fewer than 2 points or no length is left out).
@@ -215,7 +224,10 @@ public sealed class RoadNetwork
 
             int from = Junction(path.Start, points[0]), to = Junction(path.End, points[^1]);
             int index = _roads.Count;
-            _roads.Add(new Road(path.StringId, points, along, path.Length, MathF.Max(0, path.Width), from, to));
+            float width = MathF.Max(0, path.Width);
+            if (width > _maxWidth) _maxWidth = width;
+
+            _roads.Add(new Road(path.StringId, points, along, path.Length, width, from, to));
             _edges[from].Add(index);
             if (to != from) _edges[to].Add(index);
 
@@ -650,6 +662,70 @@ public sealed class RoadNetwork
     /// Road <paramref name="road"/>'s points (X/Z), from its first junction to its second.
     /// </summary>
     public ReadOnlySpan<Vector2> PointsOf(int road) => _roads[road].Points;
+
+    /// <summary>
+    /// Road <paramref name="road"/>'s <c>width</c> in world units (0 when unset).
+    /// </summary>
+    public float WidthOf(int road) => _roads[road].Width;
+
+    /// <summary>
+    /// Whether <paramref name="at"/> (X/Z) falls within <paramref name="margin"/> beyond any road's half-width (<c>width * 0.5 + margin</c>).
+    /// </summary>
+    public bool TooCloseToRoad(Vector2 at, float margin)
+    {
+        if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !float.IsFinite(margin) || margin < 0) return false;
+
+        float reach = margin + _maxWidth * 0.5f;
+        var (x0, x1) = Cells(at.X, reach, _lowX, _highX);
+        var (z0, z1) = Cells(at.Y, reach, _lowZ, _highZ);
+        for (int cx = x0; cx <= x1; cx++)
+        {
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                if (CellAt(cx, cz) is not { } list) continue;
+
+                for (int k = 0; k < list.Length; k++)
+                {
+                    var seg = list[k];
+                    var road = _roads[seg.Road];
+                    if (Closest(road, seg.Segment, at).Distance < road.Width * 0.5f + margin) return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Fills <paramref name="into"/> (cleared first) with the road indices whose grid cells touch the X/Z box
+    /// [<paramref name="minX"/>, <paramref name="maxX"/>] x [<paramref name="minZ"/>, <paramref name="maxZ"/>], each once, in road order.
+    /// </summary>
+    public void RoadsInBounds(float minX, float minZ, float maxX, float maxZ, List<int> into)
+    {
+        into.Clear();
+        if (_lowX > _highX || _lowZ > _highZ || minX > maxX || minZ > maxZ) return;
+
+        int x0 = Math.Max(_lowX, CellOf(minX)), x1 = Math.Min(_highX, CellOf(maxX));
+        int z0 = Math.Max(_lowZ, CellOf(minZ)), z1 = Math.Min(_highZ, CellOf(maxZ));
+        if (x0 > x1 || z0 > z1) return;
+
+        var seen = new HashSet<int>();
+        for (int cx = x0; cx <= x1; cx++)
+        {
+            for (int cz = z0; cz <= z1; cz++)
+            {
+                if (CellAt(cx, cz) is not { } list) continue;
+
+                for (int k = 0; k < list.Length; k++)
+                {
+                    int r = list[k].Road;
+                    if (seen.Add(r)) into.Add(r);
+                }
+            }
+        }
+
+        into.Sort();
+    }
 
     /// <summary>
     /// The point of any road nearest to <paramref name="at"/> within <paramref name="within"/> (X/Z), with its road, its share of the way along it

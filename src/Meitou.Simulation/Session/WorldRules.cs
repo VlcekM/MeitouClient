@@ -26,6 +26,12 @@ public sealed record WorldRules
     public bool LimitBuildingMoves { get; init; }
 
     /// <summary>
+    /// Exterior buildings may not be placed or moved within <see cref="Data.Gameplay.Construction.PlacementRules.RoadBlockMargin"/> beyond any road's
+    /// half-width (<see cref="ServerScaling.NoRoadBuilding"/>).
+    /// </summary>
+    public bool NoRoadBuilding { get; init; }
+
+    /// <summary>
     /// Equipment slot visibility toggles only hide gear for the owning faction's own view (<see cref="ServerScaling.LocalHiddenSlots"/>).
     /// </summary>
     public bool LocalHiddenSlots { get; init; }
@@ -305,6 +311,7 @@ public sealed record WorldRules
         ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         AdminPauseKey = world.Settings.Server?.AdminPauseKey != false,
         LimitBuildingMoves = world.Settings.Server?.LimitBuildingMoves == true,
+        NoRoadBuilding = world.Settings.Server?.NoRoadBuilding == true,
         LocalHiddenSlots = world.LocalHiddenSlots,
         PvpHiddenSlots = world.PvpHiddenSlots,
         DyeAllGear = world.ServerDyeAllGear ?? GearDyeMode.Off,

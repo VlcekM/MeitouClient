@@ -1049,11 +1049,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         var door = pick.Door;
         bool own = door.Owner == player.Viewer.Faction;
+        bool canRepair = own || DiplomacySection.CanRepair(player.Session.CurrentSnapshot, door.Owner);
 
         // A broken door is repaired (95, the building branch of FUN_1407fc6e0); with Shift the Engineer job (125) too.
         if (player.Furniture.DoorBroken(door))
         {
-            if (own)
+            if (canRepair)
                 verbs.Add(("Repair", () => player.Furniture.RepairDoor(door)));
 
             return verbs;
@@ -1061,7 +1062,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // A damaged one (below its whole progress) is repaired too, before the door's own verbs, locked or not (FUN_1407a6bc0: 95 when damaged,
         // then the door's rows; #1571).
-        if (own && player.Furniture.DoorDamaged(door))
+        if (canRepair && player.Furniture.DoorDamaged(door))
             verbs.Add(("Repair", () => player.Furniture.RepairDoor(door)));
 
         if (pick.Locked)

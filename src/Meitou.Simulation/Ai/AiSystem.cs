@@ -327,12 +327,74 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     readonly FollowMe _followMe = new();
 
     /// <summary>
+    /// Partition index currently running <see cref="Think"/> on this thread (-1 outside parallel think), used by <see cref="SlotMailbox"/> posts.
+    /// </summary>
+    [ThreadStatic]
+    static int s_thinkPartition;
+
+    /// <summary>
+    /// Cached reference to <see cref="Aggro.FleeSystem"/> for posting flight requests from parallel think.
+    /// </summary>
+    Aggro.FleeSystem? _flee;
+
+    /// <summary>
+    /// Cached reference to <see cref="Kidnap.CaptiveSystem"/> for posting commitment-end notifications from parallel think.
+    /// </summary>
+    Kidnap.CaptiveSystem? _captives;
+
+    /// <summary>
+    /// Posts <paramref name="slot"/> to <paramref name="mailbox"/> using the active think partition when inside <see cref="Think"/>, else serially.
+    /// </summary>
+    internal static void PostSlot(SlotMailbox mailbox, int slot)
+    {
+        int part = s_thinkPartition;
+        if (part >= 0) mailbox.Post(part, slot);
+        else mailbox.PostSerial(slot);
+    }
+
+    /// <summary>
+    /// Posts a flight request for <paramref name="slot"/> to <see cref="Aggro.FleeSystem"/>'s mailbox.
+    /// </summary>
+    void RequestFlight(AiMind mind, int slot, FleeAsk ask)
+    {
+        mind.FleeRequest = ask;
+        if (_flee is { } flee)
+        {
+            int part = s_thinkPartition;
+            if (part >= 0) flee.PostFlightRequest(part, slot);
+            else flee.PostFlightRequestSerial(slot);
+        }
+    }
+
+    /// <summary>
+    /// Records that <paramref name="slot"/>'s commitment ended during this tick's think so <see cref="Kidnap.CaptiveGoals"/> re-looks at it.
+    /// </summary>
+    internal void NoteCommitEnded(int slot)
+    {
+        if (_captives is { } captives) captives.NoteCommitEnded(s_thinkPartition, slot);
+    }
+
+    /// <summary>
     /// The serial schedule step: drops the blackboards' lapsed requests (<see cref="BoardRequests"/>), stamps every character's <c>followMe</c>
     /// and every squad's relaxing leader (<see cref="RelaxWithLeader"/>) before the parallel think, gives every member of a player's squad that lacks one its player-faction mind (<see cref="PlayerSideMinds"/>) and
     /// every new member of a squad with a board its mind (<see cref="NewMinds"/>).
     /// </summary>
     public void Schedule(World world)
     {
+        int partitions = world.PartitionCount;
+        _shopMailbox.Prepare(partitions);
+        _fightMailbox.Prepare(partitions);
+        _placeMailbox.Prepare(partitions);
+        _bedMailbox.Prepare(partitions);
+        _putDownMailbox.Prepare(partitions);
+        _assaultMailbox.Prepare(partitions);
+        _announceMailbox.Prepare(partitions);
+        _leaveMailbox.Prepare(partitions);
+        _duties?.PrepareStartMailbox(partitions);
+        (_firstAid ??= world.SystemOf<FirstAid.FirstAidSystem>())?.PrepareGoalTreatmentMailbox(partitions);
+        (_flee ??= world.SystemOf<Aggro.FleeSystem>())?.PrepareFlightMailbox(partitions);
+        (_captives ??= world.SystemOf<Kidnap.CaptiveSystem>())?.PrepareCommitEndedMailbox(partitions);
+
         foreach (var squad in world.Squads.All)
         {
             if (squad.Requests is { Count: > 0 } requests) requests.Lapse(world.Tick);
@@ -341,10 +403,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         _followMe.Stamp(world);
 
+        long squadVersion = world.Characters.SquadVersion;
         foreach (var squad in world.Squads.All)
         {
-            if (IsPlayers(world, squad)) PlayerSideMinds(world, squad);
+            bool isPlayers = IsPlayers(world, squad);
+            var stamp = (squadVersion, squad.Members.Count, squad.Ai is not null, isPlayers);
+            if (squad.MindAttachStamp == stamp) continue;
+
+            if (isPlayers) PlayerSideMinds(world, squad);
             NewMinds(world, squad);
+            squad.MindAttachStamp = stamp;
         }
     }
 
@@ -370,30 +438,38 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var prev = table.Previous;
         int every = world.Every(Settings.ThinkEveryTicks);
         int hour = world.Hour;
-        foreach (int i in world.Awake(part))
+        s_thinkPartition = part.Index;
+        try
         {
-            if (table.Cold(i) is not { Ai: { Squad: var squad } mind } cold || BoardOf(mind, squad) is not { } board) continue;
+            foreach (int i in world.Awake(part))
+            {
+                if (table.Cold(i) is not { Ai: { Squad: var squad } mind } cold || BoardOf(mind, squad) is not { } board) continue;
 
-            if (world.BossLeash.Returning(cold)) continue;
+                if (world.BossLeash.Returning(cold)) continue;
 
-            // Cheapest test first: most characters are not due this tick (a far character's step covers several ticks: due when its turn fell in
-            // them, as World.Turn; the think's turn is anchored at Tick + slot, the sweeps' at Tick - slot, so a slot's aggro look and its think
-            // interleave). One whose order held it until now thinks at once (DecisionSystem.Ordered: its queue may have emptied since).
-            var row = world.Decisions.RowOf(world, i);
-            if (mind.PlayerSide && row is not { Due: true }) continue;   // its chooser runs with its look only
+                // Cheapest test first: most characters are not due this tick (a far character's step covers several ticks: due when its turn fell in
+                // them, as World.Turn; the think's turn is anchored at Tick + slot, the sweeps' at Tick - slot, so a slot's aggro look and its think
+                // interleave). One whose order held it until now thinks at once (DecisionSystem.Ordered: its queue may have emptied since).
+                var row = world.Decisions.RowOf(world, i);
+                if (mind.PlayerSide && row is not { Due: true }) continue;   // its chooser runs with its look only
 
-            bool asked = mind.Replan || cold.OrderWins || row is { Due: true };
-            if (!asked && mind.Version == board.Version && !world.ThinkTurn(i, every)) continue;
+                bool asked = mind.Replan || cold.OrderWins || row is { Due: true };
+                if (!asked && mind.Version == board.Version && !world.ThinkTurn(i, every)) continue;
 
-            // The original's update skips the AI while the character is carried or down (FUN_1405d00b0), so its replan request waits for the first
-            // update after it.
-            bool down = DecisionSystem.Down(cold);
-            bool replan = mind.ReplanAsked && !down;
-            mind.Replan = false;
-            mind.Replanned = replan;
-            if (!down) mind.ReplanAsked = false;
-            if (row is not null) row.Thought = true;
-            ThinkOne(world, i, cold, mind, squad, board, row, hour, replan);
+                // The original's update skips the AI while the character is carried or down (FUN_1405d00b0), so its replan request waits for the first
+                // update after it.
+                bool down = DecisionSystem.Down(cold);
+                bool replan = mind.ReplanAsked && !down;
+                mind.Replan = false;
+                mind.Replanned = replan;
+                if (!down) mind.ReplanAsked = false;
+                if (row is not null) row.Thought = true;
+                ThinkOne(world, i, cold, mind, squad, board, row, hour, replan);
+            }
+        }
+        finally
+        {
+            s_thinkPartition = -1;
         }
     }
 
@@ -541,7 +617,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.Version = board.Version;
         if (cold.InCombat) return;   // its fight goes on
 
-        if (mind.Step == TaskType.RunAway) mind.FleeRequest = FleeAsk.Threat;
+        if (mind.Step == TaskType.RunAway) RequestFlight(mind, i, FleeAsk.Threat);
         else if (mind.Step != TaskType.UseTurret) AskFight(world, i, TaskType.SelfPreservation, mind, goal.Task.Target);
     }
 
@@ -682,7 +758,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (mind.Goal is { } current && DutyGoals.Same(current, goal)) return true;
 
         ref var n = ref world.Characters.Next[i];
-        if (TakenOver(n, cold) && !(TreatsOwnLegs(n, cold) && goal.Task.Priority < TaskPriority.Urgent)) LeaveTask(mind);
+        if (TakenOver(n, cold) && !(TreatsOwnLegs(n, cold) && goal.Task.Priority < TaskPriority.Urgent)) LeaveTask(i, mind);
         return false;
     }
 
@@ -759,6 +835,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (guards || behaviour is not (AiBehaviour.Fight or AiBehaviour.SelfPreserve or AiBehaviour.Flee))
         {
             mind.LeaveFight = true;
+            PostSlot(_leaveMailbox, slot);
             Interlocked.Exchange(ref _leaving, 1);
             return;
         }
@@ -769,7 +846,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.Behaviour = behaviour;
         mind.Version = board.Version;
         if (AsksRun(mind, behaviour))
-            mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
+            RequestFlight(mind, slot, behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies);
         else if (taken && world.Characters.Cold(slot) is { } cold && OwnsFight(cold, mind))
             FightOver(world, slot, mind, goal);
     }
@@ -787,6 +864,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.FightTarget = CharacterId.None;
         mind.FightOver = false;
         mind.LeaveFight = true;
+        PostSlot(_leaveMailbox, slot);
         Interlocked.Exchange(ref _leaving, 1);
     }
 
@@ -2536,12 +2614,12 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     void ActOverTask(World world, int slot, AiMind mind, TaskType type, AiBehaviour behaviour, TaskTargetType targeting)
     {
-        if (behaviour == AiBehaviour.SelfPreserve && GuardsTurret(mind)) LeaveTask(mind);
+        if (behaviour == AiBehaviour.SelfPreserve && GuardsTurret(mind)) LeaveTask(slot, mind);
         else if (behaviour == AiBehaviour.Fight || behaviour == AiBehaviour.SelfPreserve && mind.Step != TaskType.RunAway)
             AskFightOverTask(world, slot, mind, type, targeting);
         else if (behaviour is AiBehaviour.SelfPreserve or AiBehaviour.Flee)
-            mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
-        else LeaveTask(mind);
+            RequestFlight(mind, slot, behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies);
+        else LeaveTask(slot, mind);
     }
 
     /// <summary>
@@ -2560,16 +2638,17 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (!Leaves(table.Next[slot], table.Cold(slot)!, mind)) return;
 
         mind.FightTarget = CharacterId.None;
-        LeaveTask(mind);
+        LeaveTask(slot, mind);
     }
 
     /// <summary>
     /// A player-faction character's goal waits for the task it is on to end: the serial step of the same tick ends it (<see cref="LeaveFights"/>),
     /// and the character thinks again at the next tick. Writes only its own mind.
     /// </summary>
-    void LeaveTask(AiMind mind)
+    void LeaveTask(int slot, AiMind mind)
     {
         mind.LeaveFight = true;
+        PostSlot(_leaveMailbox, slot);
         Interlocked.Exchange(ref _leaving, 1);
     }
 
@@ -2786,6 +2865,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 // (PutDownForSteps); the step ends by its list A (!48 !47) once the hands are empty.
                 Become(world, slot, CharacterTask.Idle);
                 mind.PutDownRequest = true;
+                PostSlot(_putDownMailbox, slot);
                 Interlocked.Exchange(ref _puttingDown, 1);
                 return false;
             case TaskType.GoHomebuilding:
@@ -2901,6 +2981,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         mind.PlaceAt = at;
         mind.Version = -1;
+        PostSlot(_placeMailbox, slot);
         Interlocked.Exchange(ref _placing, 1);
         Become(world, slot, CharacterTask.Idle);
         return true;
@@ -2977,7 +3058,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
                 // safe. Stand from an old walk if not fleeing yet, so a cancelled flee request never leaves GoTo with Holds false.
                 if (!table.Cold(slot)!.Fleeing && table.Next[slot].Task == (byte)CharacterTask.GoTo)
                     Become(world, slot, CharacterTask.Idle);
-                mind.FleeRequest = behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies;
+                RequestFlight(mind, slot, behaviour == AiBehaviour.SelfPreserve ? FleeAsk.Threat : FleeAsk.Enemies);
                 break;
             case AiBehaviour.Travel:
                 ActTravel(world, slot, mind, board, type);
@@ -3023,7 +3104,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // Stands until the serial step sends the attack on the member picked (the combat system walks it there).
         Become(world, slot, CharacterTask.Idle);
         mind.AssaultTarget = AssaultTargetFor(world, slot, board);
-        if (!mind.AssaultTarget.IsNone) Interlocked.Exchange(ref _assaulting, 1);
+        if (!mind.AssaultTarget.IsNone)
+        {
+            PostSlot(_assaultMailbox, slot);
+            Interlocked.Exchange(ref _assaulting, 1);
+        }
     }
 
     /// <summary>
@@ -3034,6 +3119,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         // Stands while the serial step starts the treatment of the patient its finder gives then (FirstAidSystem.SendGoalTreatments).
         Become(world, slot, CharacterTask.Idle);
         mind.MedicAsk = true;
+        _firstAid?.PostGoalTreatment(s_thinkPartition, slot);
         Interlocked.Exchange(ref _treating, 1);
     }
 
@@ -3049,7 +3135,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (_duties!.IsMod(goal.Task.Type)) StandOnIdleRow(world, slot);
         else Become(world, slot, CharacterTask.Idle);
 
-        _duties.Ask(mind);
+        _duties.Ask(mind, slot, s_thinkPartition);
     }
 
     /// <summary>
@@ -3203,6 +3289,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (behaviour == AiBehaviour.Sleep && home && floor is not null && (spare?.Id ?? HomeBedOf(world, board, mind, slot, type)) is { } bed)
         {
             mind.BedAt = bed;
+            PostSlot(_bedMailbox, slot);
             Interlocked.Exchange(ref _bedding, 1);
         }
 
@@ -3315,6 +3402,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (behaviour == AiBehaviour.Shop && mind.ShopAt is not null && mind.NextBuyTick == 0)
             {
                 mind.NextBuyTick = world.Tick + BuyTicks(world);
+                PostSlot(_shopMailbox, slot);
                 Interlocked.Exchange(ref _shopping, 1);
             }
         }
@@ -3913,11 +4001,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The bed a sleeper whose home has no BF_BED bed goes to (153/239 Go home go to bed, docs/game/locks.md "Bed search, other characters"): an
-    /// occupier's bed of the town it holds, else the NPC bed search (a free bed of its home building, else of its town). A squad without a town takes
-    /// only its own or an ally's beds within <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED
-    /// buildings in the zones around it (engine choice for the range). Null for a home with such beds (their list is the search's only candidates,
-    /// <see cref="HomeBedClaims"/>) or when no bed is found. The townless limit is the search's verdict, so a bed filter
-    /// (<see cref="Locks.IBedFilter"/>) may admit a bed beyond it.
+    /// occupier's bed of the town it holds, else the NPC bed search (a free bed of its home building, else within the 3x3 zones around it, filtered
+    /// to its current status town when set). A squad without a town takes only its own or an ally's beds within
+    /// <see cref="Locks.FixtureRegistry.BedSearchRange"/>, standing in for the original's allied BF_BED buildings in the zones around it (engine
+    /// choice for the range). Null for a home with such beds (their list is the search's only candidates, <see cref="HomeBedClaims"/>) or when no
+    /// bed is found. The townless limit is the search's verdict, so a bed filter (<see cref="Locks.IBedFilter"/>) may admit a bed beyond it.
     /// </summary>
     Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
     {
@@ -4203,6 +4291,26 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     #region Placing and bedding
 
     /// <summary>
+    /// Per-partition mailbox for slots with a pending <see cref="AiMind.PlaceAt"/>.
+    /// </summary>
+    readonly SlotMailbox _placeMailbox = new();
+
+    /// <summary>
+    /// Per-partition mailbox for slots with a pending <see cref="AiMind.BedAt"/>.
+    /// </summary>
+    readonly SlotMailbox _bedMailbox = new();
+
+    /// <summary>
+    /// Per-partition mailbox for slots with a pending <see cref="AiMind.PutDownRequest"/>.
+    /// </summary>
+    readonly SlotMailbox _putDownMailbox = new();
+
+    /// <summary>
+    /// Reused scratch list for draining serial request mailboxes in ascending slot order.
+    /// </summary>
+    readonly List<int> _requestSlots = [];
+
+    /// <summary>
     /// Set by a think that left a resident to be placed (<see cref="AiMind.PlaceAt"/>); the serial step looks for them only then.
     /// </summary>
     int _placing;
@@ -4235,11 +4343,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// Puts the residents back from their town's time unloaded on the spots their thinks chose (serial, after the movement).
     /// </summary>
-    static void Place(CharacterTable table)
+    void Place(CharacterTable table)
     {
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        if (!_placeMailbox.Drain(_requestSlots)) return;
+
+        for (int k = 0; k < _requestSlots.Count; k++)
         {
-            if (table.Cold(s)?.Ai is not { PlaceAt: { } at } mind) continue;
+            int s = _requestSlots[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s)?.Ai is not { PlaceAt: { } at } mind) continue;
             mind.PlaceAt = null;
             TaskStart.Stand(table, s);
             ref var n = ref table.Next[s];
@@ -4252,13 +4363,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The plan steps 69 Putting down the thinks asked (<see cref="AiMind.PutDownRequest"/>; serial, slot order): the carry system puts the body
     /// down (<c>Task_PutDownObject</c>, the put-down order's task) for a carrier the AI still holds with that step at its plan's front.
     /// </summary>
-    static void PutDownForSteps(World world)
+    void PutDownForSteps(World world)
     {
+        if (!_putDownMailbox.Drain(_requestSlots)) return;
+
         var table = world.Characters;
         var carry = world.SystemOf<Carrying.CarrySystem>();
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        for (int k = 0; k < _requestSlots.Count; k++)
         {
-            if (table.Cold(s) is not { Ai: { PutDownRequest: true } mind } cold) continue;
+            int s = _requestSlots[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { PutDownRequest: true } mind } cold) continue;
             mind.PutDownRequest = false;
             if (carry is null || !table.Next[s].Alive || !Holds(table.Next[s], cold)) continue;
             if (mind.Plan is not [{ Type: TaskType.PutDownObject }, ..]) continue;
@@ -4271,12 +4385,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Lies the sleepers that reached their bed spot in it (serial: beds are shared). A taken bed gives way to the nearest free bed of the same
     /// building within <see cref="BedReach"/>; with none free it keeps resting on the floor there (engine choice).
     /// </summary>
-    static void LieDown(World world)
+    void LieDown(World world)
     {
+        if (!_bedMailbox.Drain(_requestSlots)) return;
+
         var table = world.Characters;
-        foreach (int s in table.Slots(ColdColumn.Mind))
+        for (int k = 0; k < _requestSlots.Count; k++)
         {
-            if (table.Cold(s) is not { Ai: { BedAt: { } id } mind } cold) continue;
+            int s = _requestSlots[k];
+            if ((uint)s >= (uint)table.HighWater || table.Cold(s) is not { Ai: { BedAt: { } id } mind } cold) continue;
             mind.BedAt = null;
             ref var n = ref table.Next[s];
             if (!n.Alive || mind.Behaviour != AiBehaviour.Sleep || n.Task != (byte)CharacterTask.Rest
@@ -5400,14 +5517,30 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         TaskBehaviours.Of(type) == AiBehaviour.Travel || type == TaskType.GoToSomewhereForDeliveringSlaves;
 
     /// <summary>
-    /// Whether the squad is the player's: of the player's faction, or with a player character among its members.
+    /// Whether the squad is the player's: of the player's faction, or with a player character among its members. Cached on the squad until its
+    /// members, faction, player roster or table squad version changes.
     /// </summary>
     bool IsPlayers(World world, Squad squad)
     {
         if (squad.Faction == data.PlayerFaction && data.PlayerFaction >= 0 || world.Players.Of(squad.Faction) is not null) return true;
+
+        var table = world.Characters;
+        var stamp = (table.SquadVersion, world.Players.Version, squad.Faction, squad.Members.Count);
+        if (squad.IsPlayersStamp == stamp) return squad.IsPlayersCache;
+
+        bool found = false;
         foreach (var m in squad.Members)
-            if (world.Characters.TryResolveNext(m, out int s) && world.Characters.Cold(s)!.IsPlayer) return true;
-        return false;
+        {
+            if (table.TryResolveNext(m, out int s) && table.Cold(s)!.IsPlayer)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        squad.IsPlayersStamp = stamp;
+        squad.IsPlayersCache = found;
+        return found;
     }
 
     /// <summary>

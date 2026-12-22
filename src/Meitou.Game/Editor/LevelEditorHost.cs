@@ -3,6 +3,7 @@ using Meitou.Data.World;
 using Meitou.Game.Building;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Objects;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 
@@ -58,6 +59,29 @@ sealed class LevelEditorHost(GameHost host)
         host.Player.LevelEditorPanel.LevelHost ??= MakeLevelEditorServices();
         host.DebugMenu.DebugMenuOpen = false;
         host.Player.LevelEditorPanel.OpenLevelEditor();
+    }
+
+    /// <summary>
+    /// First-time Shift+F12 notice explaining where to open the level editor (<paramref name="debugMenuKey"/> -&gt; Tools) and recommending the
+    /// Meitou UI for player-built buildings; dismissed with Enter or Ok. Returns <see langword="true"/> when shown.
+    /// </summary>
+    internal bool ShowShiftF12Hint(string debugMenuKey)
+    {
+        if (host.Config.LevelEditorShortcutHintSeen || !host.Player.UiVisible || host.Player.TitleOpen || host.Player.ModalOpen)
+            return false;
+
+        host.Config.LevelEditorShortcutHintSeen = true;
+        host.Config.Save();
+
+        string text = Loc.Tr(
+            "The level editor is now in {1} -> Tools -> Level editor.\n\n"
+            + "For player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, "
+            + "or click any building with the editor bar open for the Transform window.\n\n"
+            + "Press Enter to close.",
+            debugMenuKey);
+        host.Player.PlainMessageBox(Loc.Mark("Level editor"), text, large: true);
+        host.Player.UpdateMenuPause();
+        return true;
     }
 
     /// <summary>

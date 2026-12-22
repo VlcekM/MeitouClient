@@ -5,6 +5,55 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.44.1
+
+### Multiplayer and dedicated servers
+
+- Fixed a crash that could repeatedly restart a server after loading a save when a character disappeared during ragdoll setup.
+- Permanent allies and coalition members can repair each other's buildings, doors and gates (#3268).
+- Linux servers keep trying to use huge pages when the kernel rejects an individual memory region.
+
+### Gameplay
+
+- Hired mercenaries guarding an outpost look for beds nearby instead of walking back to their hiring town (#3251).
+- Taking loose items from shelves in unoccupied buildings no longer counts as theft (#3272).
+
+### Interface
+
+- The in-game WIKI button now opens https://kenshiwiki.com.
+- Restored missing characters in translated settings for the main menu scene and map pins (#3238).
+
+## v0.44.0
+
+### Multiplayer
+
+- Clients and servers must both update for multiplayer protocol 89.
+- Added `--no-road-building` (`noRoadBuilding`) to block placing or moving exterior buildings within 250 m of roads.
+- Added `--npc-redress` (`npcRedress`, default 24 game hours) so NPCs stripped by players regain clothes, armour and weapons.
+- Expanded client-side prediction to inventory swaps, auto-equip, trading, research, crafting, jobs and squad changes.
+- Multiplayer UI state, unit details and nearby talkable NPCs update faster on clients, even during slow server ticks.
+- Coalition chat is hidden when you are not in a coalition, and Faction chat is hidden when you are alone.
+- Freed vendors and bosses that the server already replaced are removed instead of standing idle.
+- Bar recruit respawn refills hired-out squads with new recruits instead of counting leftover patrons as full.
+- Busy servers cut tick memory traffic and parallelize AI passes, player view capture and autosaves.
+- Added `--sim-threads`, `--pin-cores` and `--huge-pages` (`simThreads`, `pinCores`, `hugePages`) for Linux dedicated servers.
+
+### Gameplay and controls
+
+- Player-built houses, walls, gates and furniture can now be moved in the level editor's transform window.
+- Pressing Shift+F12 in play shows a one-time hint pointing to F10 Tools for the level editor.
+- Talkable NPC indicators stay steady instead of flickering between dialogue rolls.
+- Researchable town buildings hide deprecated old buildings while keeping retired copies intact in existing saves.
+
+### Interface and graphics
+
+- Added a Roads toggle on the world map, Shift+F11 road overlays, a Meitou build menu Roads toggle and a normal-view world roads option.
+- Added a Two-row portraits option on the Meitou squad dock (on by default) to keep full-size portraits in larger squads.
+- Incompatible limb slots dim dark red in the Meitou UI while dragging a prosthetic limb.
+- The Meitou inspector speed readout now reflects the active Walk or Jog speed cap for player and selected characters.
+- Broken doors in the Meitou building inspector no longer show raw colour tags in their condition text.
+- Hybrid tone mapping is the default tone map operator again.
+
 ## v0.43.3
 
 ### Multiplayer

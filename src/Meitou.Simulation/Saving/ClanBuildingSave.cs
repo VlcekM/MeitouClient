@@ -49,19 +49,104 @@ static class ClanBuildingSave
     #region Capture
 
     /// <summary>
+    /// Pre-grouped read-only index of outposts, sites, level properties and rock machines by owning clan so multi-clan capture runs in O(N) and
+    /// safely in parallel across clans.
+    /// </summary>
+    internal sealed class CaptureIndex
+    {
+        /// <summary>
+        /// Outposts grouped by owning faction index (with every <see cref="PlayerTown.SaveInstance"/> assigned beforehand).
+        /// </summary>
+        public Dictionary<int, List<PlayerTown>> Outposts { get; } = [];
+        /// <summary>
+        /// Non-level build sites grouped by owning faction index, sorted by site id within each clan.
+        /// </summary>
+        public Dictionary<int, List<BuildSite>> Sites { get; } = [];
+        /// <summary>
+        /// Level properties grouped by owning faction index, sorted by building key.
+        /// </summary>
+        public Dictionary<int, List<(string Building, SaveKeys State)>> Properties { get; }
+        /// <summary>
+        /// Claimed rock machines grouped by owning faction index.
+        /// </summary>
+        public Dictionary<int, List<(Machine Machine, int Town)>> Rocks { get; }
+        /// <summary>
+        /// The world's combat system, if present (cached once for turret shots).
+        /// </summary>
+        public CombatSystem? Combat { get; }
+
+        /// <summary>
+        /// Builds the index in one pass over towns, buildings, properties and machines, assigning any missing clan outpost save instance ids.
+        /// </summary>
+        public CaptureIndex(World world, PopulationData data)
+        {
+            var relations = data.Relations;
+            HashSet<string>? heldInstances = null;
+            foreach (var town in world.Buildings.Towns)
+            {
+                if (!relations.IsClan(town.Owner)) continue;
+
+                if (town.SaveInstance is null)
+                {
+                    heldInstances ??= world.Buildings.Towns.Select(t => t.SaveInstance).Where(s => s is not null).ToHashSet(StringComparer.Ordinal)!;
+                    string clanId = relations.Record(town.Owner).Id;
+                    for (int n = 1; ; n++)
+                    {
+                        string id = $"{clanId}-outpost-{n}";
+                        if (heldInstances.Add(id))
+                        {
+                            town.SaveInstance = id;
+                            break;
+                        }
+                    }
+                }
+
+                if (!Outposts.TryGetValue(town.Owner, out var list)) Outposts[town.Owner] = list = [];
+                list.Add(town);
+            }
+
+            foreach (var site in world.Buildings.All)
+            {
+                if (site.LevelPlacement is not null || !relations.IsClan(site.Owner)) continue;
+                if (!Sites.TryGetValue(site.Owner, out var list)) Sites[site.Owner] = list = [];
+                list.Add(site);
+            }
+
+            foreach (var list in Sites.Values) list.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+
+            Properties = world.Fixtures.ClanPropertiesByOwner();
+            var production = world.Systems.OfType<ProductionSystem>().FirstOrDefault();
+            Rocks = production is null ? [] : RockMachineSave.ClanRocksByOwner(world, production);
+            Combat = world.SystemOf<CombatSystem>();
+        }
+    }
+
+    /// <summary>
     /// Fills <paramref name="clan"/> with the outposts, buildings, level buildings and rocks of <paramref name="faction"/>; <paramref name="loaded"/>
     /// is the clan as the save the capture starts from has it (null: none).
     /// </summary>
-    internal static void Capture(World world, PopulationData data, PlayerFaction faction, SaveClan clan, SaveClan? loaded)
+    internal static void Capture(World world, PopulationData data, PlayerFaction faction, SaveClan clan, SaveClan? loaded, CaptureIndex? index = null)
     {
-        CaptureOutposts(world, faction.Index, clan);
-        CaptureSites(world, data, faction.Index, clan);
+        if (index is null)
+        {
+            CaptureOutposts(world, faction.Index, clan);
+            CaptureSites(world, data, faction.Index, clan);
+            foreach (var (building, state) in world.Fixtures.ClanProperties(faction.Index))
+                clan.Properties.Add(new SaveClanProperty { Building = building, State = state });
+            clan.Properties.AddRange(UnvisitedProperties(world, data, clan, loaded));
+            clan.Rocks = CaptureRocks(world, faction.Index);
+            return;
+        }
 
-        foreach (var (building, state) in world.Fixtures.ClanProperties(faction.Index))
-            clan.Properties.Add(new SaveClanProperty { Building = building, State = state });
+        if (index.Outposts.TryGetValue(faction.Index, out var outposts)) CaptureOutposts(world, outposts, clan);
+        if (index.Sites.TryGetValue(faction.Index, out var sites)) CaptureSites(world, data, sites, index.Combat, clan);
+        if (index.Properties.TryGetValue(faction.Index, out var props))
+        {
+            foreach (var (building, state) in props) clan.Properties.Add(new SaveClanProperty { Building = building, State = state });
+        }
 
         clan.Properties.AddRange(UnvisitedProperties(world, data, clan, loaded));
-        clan.Rocks = CaptureRocks(world, faction.Index);
+        if (index.Rocks.TryGetValue(faction.Index, out var rocks)) clan.Rocks = CaptureRocks(world, rocks);
     }
 
     /// <summary>
@@ -99,13 +184,41 @@ static class ClanBuildingSave
     }
 
     /// <summary>
+    /// Captures pre-grouped outposts of one clan (with save instances already assigned).
+    /// </summary>
+    static void CaptureOutposts(World world, List<PlayerTown> towns, SaveClan saved)
+    {
+        foreach (var town in towns)
+        {
+            string instance = town.SaveInstance!;
+            var state = new FcsRecord();
+            BuildingSave.WriteTownState(world, town, instance, state, Hand.Null, saved.Id);
+            if (town.PlacedRadius > 0) state.Floats[PlacedRadiusKey] = town.PlacedRadius;
+
+            saved.Outposts.Add(new SaveClanOutpost
+            {
+                Instance = instance,
+                Target = town.SaveTemplate ?? PlayerTown.Template,
+                Position = town.Position,
+                State = SaveKeys.Of(state),
+            });
+        }
+    }
+
+    /// <summary>
     /// The buildings the clan built, each with the building state keys the original writes for the player's, its doors, its parent and its outpost.
     /// </summary>
-    static void CaptureSites(World world, PopulationData data, int clan, SaveClan saved)
+    static void CaptureSites(World world, PopulationData data, int clan, SaveClan saved) =>
+        CaptureSites(world, data, [.. world.Buildings.All.Where(s => s.LevelPlacement is null && s.Owner == clan).OrderBy(s => s.Id, StringComparer.Ordinal)],
+            world.SystemOf<CombatSystem>(), saved);
+
+    /// <summary>
+    /// Captures pre-grouped sorted build sites of one clan.
+    /// </summary>
+    static void CaptureSites(World world, PopulationData data, List<BuildSite> sites, CombatSystem? combat, SaveClan saved)
     {
-        var sites = world.Buildings.All.Where(s => s.LevelPlacement is null && s.Owner == clan).OrderBy(s => s.Id, StringComparer.Ordinal);
-        var states = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
-        var written = new List<(BuildSite Site, FcsRecord State, List<SaveClanItem> Items)>();
+        var states = new Dictionary<string, FcsRecord>(sites.Count, StringComparer.Ordinal);
+        var written = new List<(BuildSite Site, FcsRecord State, List<SaveClanItem> Items)>(sites.Count);
         foreach (var site in sites)
         {
             var state = LoadedState(world, site);
@@ -115,7 +228,7 @@ static class ClanBuildingSave
         }
 
         // The shots of the turrets manned since the load; the others keep the loaded state's.
-        world.SystemOf<CombatSystem>()?.WriteTurretShots(world, states);
+        combat?.WriteTurretShots(world, states);
         foreach (var (site, state, items) in written) saved.Sites.Add(SiteOf(site, state, items));
     }
 
@@ -188,6 +301,18 @@ static class ClanBuildingSave
 
         var keys = new FcsRecord();
         RockMachineSave.WriteClan(keys, world, production, clan);
+        return keys.Strings.Count == 0 ? null : SaveKeys.Of(keys);
+    }
+
+    /// <summary>
+    /// Captures pre-grouped rock machines of one clan as rock machine keys (null: none).
+    /// </summary>
+    static SaveKeys? CaptureRocks(World world, List<(Machine Machine, int Town)> rocks)
+    {
+        if (rocks.Count == 0) return null;
+
+        var keys = new FcsRecord();
+        RockMachineSave.WriteClan(keys, world, rocks);
         return keys.Strings.Count == 0 ? null : SaveKeys.Of(keys);
     }
 

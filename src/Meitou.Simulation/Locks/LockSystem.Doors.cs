@@ -584,11 +584,19 @@ public sealed partial class LockSystem
         long stamp = ++_doorScanStamp;
         _doorCandidates.Clear();
 
+        var nextTask = table.NextTaskColumn;
+        var posture = table.ColumnOf(ColdColumn.Posture);
+        var held = table.ColumnOf(ColdColumn.Held);
         for (int slot = 0; slot < table.HighWater; slot++)
         {
+            if (nextTask[slot] == HotColumns.DeadTask || held[slot] == (byte)HeldState.Imprisoned
+                || (posture[slot] & (byte)PostureBits.Incapacitated) != 0)
+            {
+                continue;
+            }
+
             ref readonly var n = ref next[slot];
             if (!n.Alive || ((MoveFlags)n.Flags & MoveFlags.HasPath) == 0) continue;
-            if (table.Cold(slot) is not { IsImprisoned: false } c || c.Medical is { Incapacitated: true }) continue;
 
             var pos = (uint)slot < (uint)prev.Length ? prev[slot].Position : n.Position;
             if (!doorsByCell.TryGetValue(FixtureRegistry.DoorCellKey(pos.X, pos.Z), out var nearby)) continue;

@@ -1472,10 +1472,10 @@ from the settings (`FUN_140dda150`, not traced). Meitou: building shapes walkabl
 
 ### Meitou debug view
 
-Shift+F11 in the game (`DebugOverlays`, `NavmeshOverlayRenderer`) steps off, Meitou's mesh, the original's cached exterior tiles
-(`OriginalNavTiles`, [tagfile](../formats/havok-tagfile.md#navmesh-tiles)), both; for the zones the walkers use now (`NavmeshWalkability.World`), 3 (original 4) units
+Shift+F11 in the game (`DebugOverlays`, `NavmeshOverlayRenderer`) steps off, Meitou's mesh + roads, the original's cached exterior tiles
+(`OriginalNavTiles`, [tagfile](../formats/havok-tagfile.md#navmesh-tiles)), both + roads, roads alone; for the zones the walkers use now (`NavmeshWalkability.World`), 3 (original 4, roads 5) units
 above the mesh, over the finished picture and fainter where the scene hides it. Meitou: polygons cyan (door polygons blue, seed-pruned red), mesh ends
-yellow. Original: polygons magenta, ends orange, edges joined to the next tile violet. Rebuilt on a worker when the world or view changes.
+yellow; roads amber ribbons with gold centrelines (plus red clearance strips when `noRoadBuilding` is active). Original: polygons magenta, ends orange, edges joined to the next tile violet. Rebuilt on a worker when the world or view changes.
 **Observed** (Hub, zone 20.32): the original's polygons are large and simplified, building footprints are holes (interiors separate), and rock and cliff
 cuts follow the blocky 36-unit terrain grid (generator inputs, terrain). The original has no such view (`rebuild_navmesh` Ctrl+Shift+F11 only rebuilds).
 

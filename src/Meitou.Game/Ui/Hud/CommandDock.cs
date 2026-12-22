@@ -37,7 +37,7 @@ internal sealed class CommandDock
     /// <summary>
     /// Kenshi Wiki URL opened by the <c>WIKI</c> navigation button.
     /// </summary>
-    const string WikiUrl = "https://kenshi.wiki";
+    const string WikiUrl = "https://kenshiwiki.com";
 
     /// <summary>
     /// Stance toggles displayed in Column 2 with their localized tooltip keys, rebindable hotkeys and the original HUD widget whose tooltip text

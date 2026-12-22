@@ -2107,7 +2107,7 @@ msgid "Main menu scene"
 msgstr "メインメニューのシーン"
 
 msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
-msgstr "??????????????????????????????????????????????????????????????????"
+msgstr "オクラン・プライド、またはシングルプレイやマルチプレイヤーで最後にプレイした地域を表示します。「続ける」で読み込まれるセーブは変わりません。"
 
 msgid "Where you left off"
 msgstr "前回の続きの場所"
@@ -3190,7 +3190,7 @@ msgid "Shoulder"
 msgstr "肩"
 
 msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
-msgstr "???????????????????????Shift????????????????????????????????????????"
+msgstr "シングルプレイでマップピンフィルターの表示と Shift+クリックによるピン配置を有効にします。マルチプレイヤーでは常に利用できます。"
 
 msgid "Show mod information"
 msgstr "MOD情報を表示"
@@ -10302,8 +10302,8 @@ msgstr "Meitouには Vulkan 1.3 対応のグラフィックカードが必要で
 msgid "Research town buildings"
 msgstr "町の建物を研究可能に"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "どの研究でも解放されないゲーム本来の建物や家具（沼地やラグーンの家、ハイヴの共同小屋、古い収納や店のカウンター、檻、松明、ティアVの防壁など）が、同じ大きさや用途のプレイヤー建物の研究で、ゲーム本来に沿った価格で解放されます。既にModが解放しているものはそのModに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "どの研究でも解放されないゲーム本来の建物や家具（沼地やラグーンの家、ハイヴの共同小屋、収納、檻、松明、ティアVの防壁など）が、同じ大きさや用途のプレイヤー建物の研究で、ゲーム本来に沿った価格で解放されます。既にModが解放しているものはそのModに任せます。オフにすると、ゲームと同じく提供されません。建設済みのものは残ります。"
 
 msgid "Swamp High Walkway Long"
 msgstr "沼地の長い高架通路"
@@ -11511,6 +11511,12 @@ msgstr "この勢力へ連れて行くキャラクターを選びます。"
 msgid "Withdraw your pending invitation."
 msgstr "送信済みの招待を取り下げます。"
 
+msgid "NPC gear respawn"
+msgstr "NPCの装備補充"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "プレイヤーに装備を奪われたNPCは、指定のゲーム内時間後に服・防具・武器を再び身に着けます（0：なし）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒場の新兵補充"
 
@@ -11702,3 +11708,50 @@ msgstr "新しいMODを無効のままにしました（読み込むにはチェ
 
 msgid "Shapes"
 msgstr "体型"
+
+msgid "Level editor"
+msgstr "レベルエディター"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "レベルエディターは現在 {1} -> Tools -> Level editor に移動しました。\n\nプレイヤーが建築した建物には、まず Meitou UI の建物モードにある 3D 移動・回転ギズモをお試しください。また、エディターバーを開いた状態で任意の建物をクリックすると Transform ウィンドウが開きます。\n\nEnter キーで閉じます。"
+
+
+msgid "Can't build too close to a road."
+msgstr "道路に近すぎる場所には建築できません。"
+
+msgid "No road building"
+msgstr "道路上の建築禁止"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "道路から 250 m 以内への屋外建築物の配置を禁止します。"
+
+msgid "Road building"
+msgstr "道路付近の建築"
+
+msgid "Roads"
+msgstr "道路"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "マップのレイヤーとピン表示を切り替えます（自勢力、連合、同盟、他プレイヤー、カスタムピン、ピン通知、道路）。"
+
+msgid "Show world roads"
+msgstr "ワールド上の道路を表示"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "通常ビューの地形上にワールドの道路を描画します（サーバーが道路上の建築を制限している場合は建築禁止境界も表示します）。"
+
+msgid "World roads"
+msgstr "ワールド道路"
+
+msgid "Two-row portraits"
+msgstr "2段ポートレート"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "十分なスペースがある場合、大人数の部隊でも通常サイズのポートレートを2段で表示します。"
+
+
+msgid "Offline ({1})"
+msgstr "オフライン ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "この部隊の操作リストからオフラインのプレイヤーを外します。"

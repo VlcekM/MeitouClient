@@ -22,7 +22,12 @@ internal sealed class FoliageObstacles : IDisposable
     /// <summary>
     /// Zones kept at most; when more would be, all are dropped but the kept ones of the ring being asked for.
     /// </summary>
-    const int MaxCachedFoliageZones = 64;
+    const int MaxCachedFoliageZones = 512;
+
+    /// <summary>
+    /// Shared 4 MiB overlay tiles kept at most before dropping tiles outside the current call's zones.
+    /// </summary>
+    const int MaxOverlayTiles = 16;
 
     /// <summary>
     /// The game install the foliage worlds read.
@@ -181,11 +186,29 @@ internal sealed class FoliageObstacles : IDisposable
 
         if (_foliageZones.Count + missing.Count > MaxCachedFoliageZones) DropAllBut(zones, lists);
         LoadCatalog();
-        if (_overlayTiles.Count > 6) _overlayTiles.Clear();
+        if (_overlayTiles.Count > MaxOverlayTiles) TrimOverlayTiles(zones);
 
         var options = NavBuildScheduler.Options(Math.Min(missing.Count, Environment.ProcessorCount - 1));
         Parallel.ForEach(missing, options, i => lists[i] = PlaceFoliageZone(zones[i]));
         return lists;
+    }
+
+    /// <summary>
+    /// Evicts cached overlay tiles that do not cover any zone of <paramref name="zones"/> until the cache fits within <see cref="MaxOverlayTiles"/>,
+    /// avoiding a full cache wipe that forces repeated 4 MiB LOH reads across active servers.
+    /// </summary>
+    void TrimOverlayTiles(IReadOnlyList<ZoneCoordinate> zones)
+    {
+        int zonesPerTile = WorldLayout.ZoneCount / TerrainMaps.OverlayTiles;
+        var active = new HashSet<(int, int)>();
+        for (int i = 0; i < zones.Count; i++)
+            active.Add((zones[i].X / zonesPerTile, zones[i].Y / zonesPerTile));
+
+        foreach (var key in _overlayTiles.Keys)
+        {
+            if (_overlayTiles.Count <= MaxOverlayTiles) break;
+            if (!active.Contains(key)) _overlayTiles.TryRemove(key, out _);
+        }
     }
 
     /// <summary>
@@ -240,7 +263,7 @@ internal sealed class FoliageObstacles : IDisposable
         try
         {
             var list = new List<FoliageObstacle>();
-            foreach (var inst in world.Zone(z).Instances)
+            foreach (var inst in world.ZoneMeshes(z).Instances)
             {
                 var rec = inst.Mesh.Record;
                 string path = rec.GetPath("collision");

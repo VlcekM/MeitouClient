@@ -155,6 +155,7 @@ internal sealed class TierRungs : ITierRungs
         if (_mind.Goal?.Task.Type == TaskType.StayInHome) _mind.RedrawStaySeat = true;
         _replan = true;
         _mind.CommitEnded = true;
+        _ai.NoteCommitEnded(_slot);
     }
 
     /// <summary>

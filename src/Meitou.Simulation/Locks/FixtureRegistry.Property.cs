@@ -1068,6 +1068,38 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Groups every owned or rebuilding level building by its owning faction in one pass, sorted by building key within each faction, so multi-clan
+    /// capture avoids scanning <see cref="_properties"/> once per clan.
+    /// </summary>
+    internal Dictionary<int, List<(string Building, SaveKeys State)>> ClanPropertiesByOwner()
+    {
+        var byOwner = new Dictionary<int, List<(string Building, Property Property)>>();
+        foreach (var (key, p) in _properties)
+        {
+            if (p.Owner < 0 || !p.Taken && p.Construction is null) continue;
+            if (!byOwner.TryGetValue(p.Owner, out var list)) byOwner[p.Owner] = list = [];
+            list.Add((key, p));
+        }
+
+        var result = new Dictionary<int, List<(string Building, SaveKeys State)>>(byOwner.Count);
+        foreach (var (owner, list) in byOwner)
+        {
+            list.Sort((a, b) => string.CompareOrdinal(a.Building, b.Building));
+            var rows = new List<(string Building, SaveKeys State)>(list.Count);
+            foreach (var (key, p) in list)
+            {
+                var keys = new FcsRecord();
+                WritePropertyKeys(key, p, keys);
+                rows.Add((key, SaveKeys.Of(keys)));
+            }
+
+            result[owner] = rows;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Writes a property's keys (<see cref="WriteProperty"/>) into <paramref name="state"/>.
     /// </summary>
     void WritePropertyKeys(string building, Property p, FcsRecord state)

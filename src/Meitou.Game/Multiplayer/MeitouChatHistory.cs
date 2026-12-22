@@ -20,7 +20,7 @@ internal sealed class MeitouChatHistory
     static readonly ulong IdSearch = KitMotion.Id(0xC4B0u), IdSearchClear = KitMotion.Id(0xC4B1u), IdScroll = KitMotion.Id(0xC4B2u);
 
     /// <summary>
-    /// Base widget ID for the history panel's channel filter buttons (4 consecutive IDs).
+    /// Base widget ID for the history panel's channel filter buttons (5 consecutive IDs: All, Global, Local, Faction, Coalition).
     /// </summary>
     const uint ChannelTabIdBase = 0xC4B4u;
 
@@ -45,11 +45,13 @@ internal sealed class MeitouChatHistory
     readonly LogScrollFollow _follow = new();
 
     /// <summary>
-    /// Draws the search box, the channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>; a click
-    /// on a shared place hands it to <paramref name="showPlace"/>.
+    /// Draws the search box, the visible channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>;
+    /// a click on a shared place hands it to <see cref="ChatBox.ShowPlace"/>.
     /// </summary>
-    public void Draw(KitCanvas canvas, ChatLog log, UiRect r, float s, Action<Vector2>? showPlace)
+    public void Draw(KitCanvas canvas, ChatBox chat, UiRect r, float s)
     {
+        if (_viewChannel is { } view && !chat.IsChannelAvailable(view)) _viewChannel = null;
+
         var searchR = new UiRect(r.X, r.Y, MathF.Min(280f * s, r.Width), SearchHeight * s);
         _query = MeitouPanelHelpers.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _query, Loc.Tr("Search chat..."), s);
 
@@ -59,19 +61,19 @@ internal sealed class MeitouChatHistory
         var tabBar = new UiRect(tabX, tabY, tabW, TabHeight * s);
 
         // The unread marks are the chat panel's own view's; the history's tabs keep none.
-        bool clicked = MeitouChatPanel.DrawChannelTabs(canvas, _viewChannel, tabBar, s, interactive: true, registerHitArea: false, ChannelTabIdBase,
-            pings: null, out var picked);
+        bool clicked = MeitouChatPanel.DrawChannelTabs(canvas, chat, _viewChannel, tabBar, s, interactive: true, registerHitArea: false,
+            ChannelTabIdBase, pings: null, out var picked);
         if (clicked) _viewChannel = picked;
 
         string query = _query.Trim();
-        var matches = Matching(log.Lines, _viewChannel, query);
+        var matches = Matching(chat.Log.Lines, _viewChannel, query);
         float countX = tabBar.X + tabBar.Width + 10f * s;
         var countR = new UiRect(countX, searchR.Y, MathF.Max(0f, r.X + r.Width - countX), searchR.Height);
         if (query.Length > 0 && countR.Width > 30f * s) MeitouPanelHelpers.DrawMatchCount(canvas, countR, matches.Count, s);
 
         float listY = searchR.Y + searchR.Height + Gap * s;
         DrawList(canvas, matches, query.Length > 0 || _viewChannel is not null,
-            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, showPlace);
+            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s, chat.ShowPlace);
     }
 
     /// <summary>

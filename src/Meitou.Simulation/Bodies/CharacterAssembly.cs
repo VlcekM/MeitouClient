@@ -503,11 +503,7 @@ sealed class CharacterAssembly(PopulationData data)
         cold.Inventory = data.Items.Build(record, cold.Appearance?.Loadout, seed, Rng.Key(id));
         if (npc) data.Items.AddSpawnMoney(cold.Inventory, record, seed, Rng.Key(id));
 
-        // CHARACTER `wears uniform` (CharacterHuman::setupInventorySections, Verified read; Observed use): the armour it is made wearing is its
-        // faction's uniform.
-        if (record is { Type: FcsRecordType.Character } && record.GetBool("wears uniform") && (uint)cold.Faction < (uint)data.Factions.Count)
-            foreach (var piece in cold.Inventory.Items)
-                if (piece.Type == FcsRecordType.Armour && piece.Section != "main") piece.Uniform = data.FactionRecord(cold.Faction).Id;
+        MarkUniform(cold, record, cold.Inventory);
 
         // CHARACTER `shaved`: a character made shaven-headed (Character vslot 124 isHeadShaven); a loaded one takes its saved state instead
         // (Saving.SlaveSave).
@@ -523,6 +519,53 @@ sealed class CharacterAssembly(PopulationData data)
 
         // A start without a limb (CHARACTER `starting health`) shows its stump, one made with a prosthetic (`robot limbs`) its prosthetic.
         if (Enumerable.Range(0, 4).Any(k => medical.LimbPart(k) is { Limb: not LimbState.Original })) RefreshEquipment(cold);
+    }
+
+    /// <summary>
+    /// CHARACTER <c>wears uniform</c> (<c>CharacterHuman::setupInventorySections</c>, <b>Verified</b> read; <b>Observed</b> use): the armour a
+    /// character is made wearing (<paramref name="gear"/>) is its faction's uniform.
+    /// </summary>
+    void MarkUniform(CharacterCold cold, GameRecord? record, Inventory gear)
+    {
+        if (record is not { Type: FcsRecordType.Character } || !record.GetBool("wears uniform")) return;
+        if ((uint)cold.Faction >= (uint)data.Factions.Count) return;
+
+        foreach (var piece in gear.Items)
+            if (piece.Type == FcsRecordType.Armour && piece.Section != "main") piece.Uniform = data.FactionRecord(cold.Faction).Id;
+    }
+
+    /// <summary>
+    /// Gives a person new gear rolled from its CHARACTER record (<see cref="CharacterGenerator.RollGear"/>) in those of <paramref name="sections"/>
+    /// that are empty, and ammunition with a new crossbow when it has none. What it wears or carries stays. Returns the pieces put on; the caller
+    /// calls <see cref="RefreshEquipment"/>.
+    /// </summary>
+    internal int WearNewGear(CharacterCold cold, IReadOnlySet<string> sections, int seed, int crossbowLevels)
+    {
+        if (cold.Inventory is not { } inventory || cold.Appearance?.Loadout is not { } body) return 0;
+        if (data.Db.Find(cold.RecordId) is not { Type: FcsRecordType.Character } record) return 0;
+
+        var gear = data.Items.Build(null, CharacterGenerator.RollGear(data.Db, record, body, FactionRecord(cold), seed, crossbowLevels));
+        MarkUniform(cold, record, gear);
+
+        // Free sections are found before anything goes on, so a hip and a back weapon of one roll both fit.
+        var free = sections.Where(s => !inventory.Items.Any(i => i.Section == s)).ToHashSet(StringComparer.Ordinal);
+        var pieces = gear.Items.Where(i => free.Contains(i.Section) && !InventoryCommands.SectionClosedFor(cold, i.Section, i)).ToList();
+        inventory.Items.AddRange(pieces);
+
+        if (pieces.Any(i => i.Type == FcsRecordType.Crossbow)) AddMissingAmmo(inventory, gear);
+        return pieces.Count;
+    }
+
+    /// <summary>
+    /// The ammunition <see cref="Items.ItemFactory.Build"/> put in <paramref name="gear"/> with its crossbow, into <paramref name="inventory"/>
+    /// when that holds none of its kind and has room.
+    /// </summary>
+    static void AddMissingAmmo(Inventory inventory, Inventory gear)
+    {
+        var bolts = gear.Items.Find(i => i.Section == "main" && i.Type == FcsRecordType.Item);
+        if (bolts is null || inventory.All().Any(i => i.Record == bolts.Record)) return;
+
+        inventory.Add(bolts);
     }
 
     /// <summary>

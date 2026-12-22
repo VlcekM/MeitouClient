@@ -47,18 +47,35 @@ sealed class DownLog
     Down[] _down = [];
 
     /// <summary>
+    /// Slots currently tracked as down/dead (<see cref="_down"/> non-zero), so <see cref="Observe"/> visits only downed or newly-up characters.
+    /// </summary>
+    readonly List<int> _downSlots = [];
+
+    /// <summary>
     /// Writes the changes since the last call; a character seen for the first time is only remembered.
     /// </summary>
     public void Observe(World world, EventLog log)
     {
+        bool reset = !ReferenceEquals(_world, world);
         Follow(world);
+        if (reset) _downSlots.Clear();
+
         var table = world.Characters;
         var state = table.Previous;
-        for (int slot = 0; slot < state.Length; slot++)
+        var alive = table.PreviousAlive;
+        var dormant = table.PreviousDormant;
+
+        // On first visit of a world (or after spawns), seed generation for standing slots only when needed: a slot whose _generation differs from
+        // state[slot].Generation was not standing at the last Observe, so only transitions INTO or OUT OF Down log lines.
+        // First pass: check slots that were down last tick (detect recoveries, deaths, removals, dormancy).
+        int write = 0;
+        for (int k = 0; k < _downSlots.Count; k++)
         {
-            if (!state[slot].Alive || state[slot].Dormant || table.Cold(slot) is not { Medical: { } medical })
+            int slot = _downSlots[k];
+            if (slot >= state.Length || alive[slot] == 0 || dormant[slot] != 0 || table.Cold(slot) is not { Medical: { } medical })
             {
                 _generation[slot] = -1;
+                _down[slot] = Down.Up;
                 continue;
             }
 
@@ -68,7 +85,33 @@ sealed class DownLog
             (_generation[slot], _down[slot]) = (state[slot].Generation, now);
             if (known && was != now)
                 log.Line(world, now == Down.Dead ? "death" : "down", Text(world, slot, now, medical));
+
+            if (now != Down.Up) _downSlots[write++] = slot;
         }
+
+        if (write < _downSlots.Count) _downSlots.RemoveRange(write, _downSlots.Count - write);
+
+        // Second pass: any currently incapacitated slot not already in _downSlots.
+        bool added = false;
+        foreach (int slot in table.AnyBitSlots(ColdColumn.Posture, (byte)PostureBits.Incapacitated))
+        {
+            if (_down[slot] != Down.Up || alive[slot] == 0 || dormant[slot] != 0 || table.Cold(slot) is not { Medical: { } medical })
+                continue;
+
+            var now = StateOf(medical);
+            if (now == Down.Up) continue;
+
+            // A newly down slot was Up on the previous tick if it was already alive and not dormant then (or seen earlier).
+            bool known = !reset && _generation[slot] == state[slot].Generation || !reset && state[slot].Generation >= 0 && table.Cold(slot)!.SpawnedTick < world.Tick;
+            (_generation[slot], _down[slot]) = (state[slot].Generation, now);
+            if (known)
+                log.Line(world, now == Down.Dead ? "death" : "down", Text(world, slot, now, medical));
+
+            _downSlots.Add(slot);
+            added = true;
+        }
+
+        if (added) _downSlots.Sort();
     }
 
     /// <summary>

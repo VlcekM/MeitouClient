@@ -432,6 +432,13 @@ sealed class UserConfig
     public bool HudSquadStatusIcons { get; set; }
 
     /// <summary>
+    /// Whether the Meitou squad bar keeps normal portrait sizes across two rows for larger squads when enough space is available,
+    /// instead of shrinking to compact portraits past 9 members.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudSquadTwoRowNormal { get; set; } = true;
+
+    /// <summary>
     /// Whether the directional dark corner vignette draws behind the Meitou HUD docks.
     /// </summary>
     [BenchmarkNeutral]
@@ -466,6 +473,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public Ui.Hud.HudLayoutConfig? HudLayout { get; set; }
+
+    /// <summary>
+    /// Whether the one-time Shift+F12 notice explaining where to find the level editor has been shown.
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool LevelEditorShortcutHintSeen { get; set; }
     /// <summary>
     /// The unit of the run speed in the information panel (Interface settings): mph as the game, or km/h; weapon ranges and bolt velocities follow it
     /// (yards and ft/s with mph, metres and m/s with km/h, <see cref="Ui.WeaponUnits"/>).
@@ -532,6 +545,12 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public bool HighlightIdlePortraits { get; set; }
+
+    /// <summary>
+    /// Draws the world road network overlay over the terrain in normal view (Interface settings and Meitou UI map filters, off by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool ShowWorldRoads { get; set; }
     /// <summary>
     /// The Meitou UI's windows, HUD and settings window open, close, slide, fade, glow and scroll at once and pulses hold steady (Interface
     /// settings, No animations; off by default; <see cref="Ui.Kit.KitMotion.Instant"/>).

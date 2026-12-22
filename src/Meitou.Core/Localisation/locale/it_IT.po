@@ -2107,7 +2107,7 @@ msgid "Main menu scene"
 msgstr "Scena del menu principale"
 
 msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
-msgstr "Mostra l?Orgoglio di Okran o la regione in cui hai giocato l?ultima volta, in singolo o in multigiocatore. Il salvataggio caricato con Continua resta lo stesso."
+msgstr "Mostra l'Orgoglio di Okran o la regione in cui hai giocato l'ultima volta, in singolo o in multigiocatore. Il salvataggio caricato con Continua resta lo stesso."
 
 msgid "Where you left off"
 msgstr "Dove eri rimasto"
@@ -10306,8 +10306,8 @@ msgstr "Meitou ha bisogno di una scheda grafica con Vulkan 1.3 e non ne ha trova
 msgid "Research town buildings"
 msgstr "Edifici di città ricercabili"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Gli edifici e i mobili del gioco stesso che nessuna ricerca sblocca, come le case della palude e della laguna, la capanna comune dell'alveare, i vecchi depositi e banconi, le gabbie, le torce e le mura di livello V, si sbloccano con la ricerca per gli edifici del giocatore della loro dimensione o funzione, a prezzi in linea con quelli del gioco. Uno che una mod sblocca già resta a quella mod. Disattivato, non vengono offerti, come nel gioco; quelli già costruiti restano."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Gli edifici e i mobili del gioco stesso che nessuna ricerca sblocca, come le case della palude e della laguna, la capanna comune dell'alveare, i depositi, le gabbie, le torce e le mura di livello V, si sbloccano con la ricerca per gli edifici del giocatore della loro dimensione o funzione, a prezzi in linea con quelli del gioco. Uno che una mod sblocca già resta a quella mod. Disattivato, non vengono offerti, come nel gioco; quelli già costruiti restano."
 
 msgid "Swamp High Walkway Long"
 msgstr "Passerella alta lunga della palude"
@@ -11515,6 +11515,12 @@ msgstr "Scegli quali personaggi portare in questa fazione."
 msgid "Withdraw your pending invitation."
 msgstr "Ritira l'invito in sospeso."
 
+msgid "NPC gear respawn"
+msgstr "Ripristino equipaggiamento PNG"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "Un PNG a cui un giocatore ha tolto l'equipaggiamento indossato riceve di nuovo vestiti, armatura e armi dopo queste ore di gioco (0: mai)."
+
 msgid "Bar recruit respawn"
 msgstr "Ripopolamento reclute da bar"
 
@@ -11706,3 +11712,50 @@ msgstr "Nuove mod lasciate disattivate (spuntale per caricarle): {1}."
 
 msgid "Shapes"
 msgstr "Forme"
+
+msgid "Level editor"
+msgstr "Editor di livelli"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "L'editor di livelli si trova ora in {1} -> Strumenti -> Editor di livelli.\n\nPer gli edifici costruiti dal giocatore, prova prima l'interfaccia Meitou per il gizmo 3D di spostamento/rotazione in modalità Edifici, oppure clicca su qualsiasi edificio con la barra dell'editor aperta per la finestra Transform.\n\nPremi Invio per chiudere."
+
+
+msgid "Can't build too close to a road."
+msgstr "Non puoi costruire troppo vicino a una strada."
+
+msgid "No road building"
+msgstr "Divieto di costruzione su strada"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "Impedisce di posizionare edifici esterni entro 250 m da una strada."
+
+msgid "Road building"
+msgstr "Costruzione su strada"
+
+msgid "Roads"
+msgstr "Strade"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Attiva o disattiva i livelli della mappa e le categorie di segnaposto (propri, coalizione, alleati, altri giocatori, segnaposto personalizzati, ping, strade)."
+
+msgid "Show world roads"
+msgstr "Mostra strade nel mondo"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Disegna le strade del mondo sul terreno nella vista normale (con i limiti di divieto se il server limita la costruzione su strada)."
+
+msgid "World roads"
+msgstr "Strade del mondo"
+
+msgid "Two-row portraits"
+msgstr "Ritratti su due righe"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Mantieni le dimensioni normali dei ritratti su due righe per le squadre numerose quando c'è spazio a sufficienza."
+
+
+msgid "Offline ({1})"
+msgstr "Offline ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Rimuovi i giocatori offline dall'elenco di controllo di questa squadra."

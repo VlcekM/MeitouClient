@@ -3515,7 +3515,7 @@ msgid "Main menu scene"
 msgstr "Cena do menu principal"
 
 msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
-msgstr "Mostra o Orgulho de Okran ou a regi?o onde voc? jogou pela ?ltima vez, sozinho ou no multijogador. Isso n?o altera o jogo salvo carregado ao continuar."
+msgstr "Mostra o Orgulho de Okran ou a região onde você jogou pela última vez, sozinho ou no multijogador. Isso não altera o jogo salvo carregado ao continuar."
 
 msgid "Where you left off"
 msgstr "Onde você parou"
@@ -3539,7 +3539,7 @@ msgid "The size of the whole interface: text, buttons and windows (100%: as the 
 msgstr "O tamanho de toda a interface: textos, botões e janelas (100%: conforme a altura da janela)."
 
 msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
-msgstr "Exibe os filtros do mapa e permite colocar marcadores com Shift + clique no modo individual. No multijogador, ambos est?o sempre dispon?veis."
+msgstr "Exibe os filtros do mapa e permite colocar marcadores com Shift + clique no modo individual. No multijogador, ambos estão sempre disponíveis."
 
 msgid "Show mod information"
 msgstr "Mostrar informação de mods"
@@ -10722,8 +10722,8 @@ msgstr "O Meitou precisa de uma placa de vídeo com Vulkan 1.3 e não encontrou 
 msgid "Research town buildings"
 msgstr "Edifícios de cidade pesquisáveis"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "Construções e móveis do próprio jogo que nenhuma pesquisa desbloqueia, como as casas do pântano e da lagoa, a cabana comunal da colmeia, os armazenamentos e balcões antigos, as jaulas, as tochas e os muros de nível V, são desbloqueados com a pesquisa das construções do jogador do mesmo tamanho ou uso, a preços em linha com os do jogo. Uma que um mod já desbloqueia fica com esse mod. Desligado, não são oferecidos, como no jogo; os já construídos permanecem."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "Construções e móveis do próprio jogo que nenhuma pesquisa desbloqueia, como as casas do pântano e da lagoa, a cabana comunal da colmeia, os armazenamentos, as jaulas, as tochas e os muros de nível V, são desbloqueados com a pesquisa das construções do jogador do mesmo tamanho ou uso, a preços em linha com os do jogo. Uma que um mod já desbloqueia fica com esse mod. Desligado, não são oferecidos, como no jogo; os já construídos permanecem."
 
 msgid "Swamp High Walkway Long"
 msgstr "Passarela alta longa do pântano"
@@ -11931,6 +11931,12 @@ msgstr "Escolha quais personagens trazer para esta facção."
 msgid "Withdraw your pending invitation."
 msgstr "Retirar seu convite pendente."
 
+msgid "NPC gear respawn"
+msgstr "Reposição de equipamento dos NPCs"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "Um NPC de quem um jogador tirou o equipamento vestido volta a ter roupas, armadura e armas após tantas horas de jogo (0: nunca)."
+
 msgid "Bar recruit respawn"
 msgstr "Reposição de recrutas de bar"
 
@@ -12122,3 +12128,50 @@ msgstr "Mods novos deixados desativados (marque-os para carregar): {1}."
 
 msgid "Shapes"
 msgstr "Formas"
+
+msgid "Level editor"
+msgstr "Editor de níveis"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "O editor de níveis agora fica em {1} -> Ferramentas -> Editor de níveis.\n\nPara construções feitas pelo jogador, experimente primeiro a interface Meitou para usar o gizmo 3D de mover/girar no modo Construções, ou clique em qualquer construção com a barra do editor aberta para abrir a janela Transform.\n\nPressione Enter para fechar."
+
+
+msgid "Can't build too close to a road."
+msgstr "Não é possível construir perto demais de uma estrada."
+
+msgid "No road building"
+msgstr "Sem construção em estradas"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "Impede colocar construções externas a menos de 250 m de uma estrada."
+
+msgid "Road building"
+msgstr "Construção em estradas"
+
+msgid "Roads"
+msgstr "Estradas"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "Alternar camadas do mapa e categorias de marcadores (próprios, coalizão, aliados, outros jogadores, marcadores personalizados, pings, estradas)."
+
+msgid "Show world roads"
+msgstr "Mostrar estradas no mundo"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "Desenha as estradas do mundo sobre o terreno na visão normal (com limites de proibição quando o servidor restringe construção em estradas)."
+
+msgid "World roads"
+msgstr "Estradas no mundo"
+
+msgid "Two-row portraits"
+msgstr "Retratos em duas linhas"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "Manter o tamanho normal dos retratos em duas linhas para esquadrões maiores quando houver espaço suficiente."
+
+
+msgid "Offline ({1})"
+msgstr "Offline ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "Remover jogadores offline da lista de controle deste esquadrão."

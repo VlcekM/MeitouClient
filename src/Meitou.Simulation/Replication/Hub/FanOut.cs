@@ -125,9 +125,13 @@ sealed class FanOut(HubSettings settings, HubStats stats) : IDisposable
     }
 
     /// <summary>
-    /// Rents a pooled worker or creates a new one when the pool is empty.
+    /// Rents a pooled worker or creates a new one when the pool is empty, pinning the fan-out thread to background E-cores when configured.
     /// </summary>
-    Worker RentWorker() => _workers.TryTake(out var worker) ? worker : new Worker();
+    Worker RentWorker()
+    {
+        Platform.LinuxAffinity.PinCurrentToBackground();
+        return _workers.TryTake(out var worker) ? worker : new Worker();
+    }
 
     /// <summary>
     /// Whether <paramref name="client"/> lacks <paramref name="send"/>: it needs a resync, or its last frame was of an older send.

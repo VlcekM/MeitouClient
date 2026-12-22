@@ -591,6 +591,10 @@ sealed class GamePages(SettingsMenu menu)
         result.Add(new("Show rotation marker", "The green marker on the camera's pivot while you turn it (the game: on).",
             Toggle: new("Show rotation marker", () => menu.Config.RotationMarker != false,
                 v => menu.Player.RotationMarker = (menu.Config.RotationMarker = v) == true, OnOff: true)));
+        result.Add(new("Show world roads",
+            "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building).",
+            Toggle: new("Show world roads", () => menu.Config.ShowWorldRoads,
+                v => menu.Player.ShowWorldRoads = menu.Config.ShowWorldRoads = v, OnOff: true)));
         result.Add(new("Censorship", "Swaps a few strong words in the dialogue for milder ones (the game's censorship option).",
             Toggle: new("Censorship", () => menu.Config.Censorship, v => menu.Config.Censorship = v, OnOff: true)));
         result.Add(new("Discord Rich Presence", "Share your region, combat, day and squad or player count on Discord.",
@@ -1540,10 +1544,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Copper drills", () => menu.Config.CopperDrills,
                 v => menu.SetWorldSwitch(WorldSwitch.CopperDrills, v), Remaster: true, OnOff: true)));
         result.Add(new("Research town buildings",
-            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old "
-            + "storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or "
-            + "use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the "
-            + "game; ones already built stay.",
+            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, "
+            + "cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the "
+            + "game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay.",
             Toggle: new("Research town buildings", () => menu.Config.StockBuildings,
                 v => menu.SetWorldSwitch(WorldSwitch.StockBuildings, v), OnOff: true)));
         result.Add(new("Clothes keep blood stains",

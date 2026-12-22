@@ -223,7 +223,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
+    /// Brings the slots up to the table (only when the table lifecycle changed) and takes the tick's census from the SoA columns.
     /// </summary>
     void Sync(World world)
     {
@@ -231,22 +231,20 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         int n = table.HighWater;
         GrowSlots(n);
         _size = Math.Max(_size, n);
-        var next = table.Next;
-        _census.Begin(Relations.Total, ClanKin(world));
-
-        for (int i = 0; i < n; i++)
+        if (_syncedLifecycle != table.LifecycleVersion)
         {
-            int generation = next[i].Alive ? next[i].Generation : -1;
-            if (_slots[i].Generation != generation)
-                _slots[i] = new Slot { Generation = generation, Task = NoTask, ChaseStart = -1 };
+            var next = table.Next;
+            for (int i = 0; i < n; i++)
+            {
+                int generation = next[i].Alive ? next[i].Generation : -1;
+                if (_slots[i].Generation != generation)
+                    _slots[i] = new Slot { Generation = generation, Task = NoTask, ChaseStart = -1 };
+            }
 
-            if (generation >= 0) _census.Add(table, i, Relations);
+            _syncedLifecycle = table.LifecycleVersion;
         }
 
-        _syncedLifecycle = table.LifecycleVersion;
-
-        // Which factions have an enemy among the factions present: a peaceful crowd skips its looks. Worked out again only when the set changes.
-        _census.Settle(Relations);
+        _census.FillFromColumns(table, Relations, ClanKin(world));
     }
 
     /// <summary>
@@ -3218,11 +3216,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (!Settings.AttackOnSight) return;
 
         var next = table.Next;
-
-        for (int i = 0; i < table.HighWater; i++)
+        var stepping = world.AllStepping;
+        for (int k = 0; k < stepping.Length; k++)
         {
+            int i = stepping[k];
             ref var n = ref next[i];
-            if (!n.Alive || !world.Steps(i)) continue;   // a far character is looked at on its step (the far cadence)
+            if (!n.Alive) continue;
 
             var cold = table.Cold(i)!;
 

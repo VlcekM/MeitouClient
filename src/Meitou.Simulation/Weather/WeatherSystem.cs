@@ -84,32 +84,160 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     /// <summary>
     /// Whether each building record is a shelter (<c>is shelter</c>), read once.
     /// </summary>
-    readonly Dictionary<string, bool> _shelterRecords = new(StringComparer.Ordinal);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _shelterRecords = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Updates every living character whose turn it is (<see cref="EveryTicks"/>) with that many ticks of the weather.
+    /// Reused per-chunk event lists collected in parallel during <see cref="SlowWorld"/> and fired serially in slot order.
+    /// </summary>
+    List<(int Slot, int Event)>[] _chunkEvents = [];
+
+    /// <summary>
+    /// Slots per parallel chunk in <see cref="SlowWorld"/>.
+    /// </summary>
+    const int SlotsPerChunk = 128;
+
+    /// <summary>
+    /// Tick for which <see cref="CollectSlowWorldChunk"/> already processed weather updates in the unified parallel pass (-1: none).
+    /// </summary>
+    long _collectedTick = -1;
+
+    /// <summary>
+    /// Number of chunks populated during the current unified parallel collect pass.
+    /// </summary>
+    int _collectedChunks;
+
+    /// <summary>
+    /// Weather source cached for the active unified collect pass.
+    /// </summary>
+    IWeatherSource? _collectSource;
+
+    /// <summary>
+    /// Active weather zones cached for the active unified collect pass.
+    /// </summary>
+    IReadOnlyList<WeatherAffectZone>? _collectZones;
+
+    /// <summary>
+    /// Prepares per-chunk event buckets for the unified parallel slow-world collect pass; returns true if weather work is due.
+    /// </summary>
+    internal bool BeginSlowWorldCollect(World world, int chunks)
+    {
+        if (world.Weather is not { } source) return false;
+
+        _collectSource = source;
+        _collectZones = source.Zones;
+        _collectedChunks = chunks;
+        _collectedTick = world.Tick;
+        if (_chunkEvents.Length < chunks)
+        {
+            int old = _chunkEvents.Length;
+            Array.Resize(ref _chunkEvents, chunks);
+            for (int c = old; c < chunks; c++) _chunkEvents[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _chunkEvents[c].Clear();
+        return true;
+    }
+
+    /// <summary>
+    /// Processes weather updates for slots in <c>[from, to)</c> whose turn falls on this tick, recording any hurt dialogue events in
+    /// <see cref="_chunkEvents"/>[<paramref name="chunk"/>].
+    /// </summary>
+    internal void CollectSlowWorldChunk(World world, int chunk, int from, int to)
+    {
+        int phase = (int)(world.Tick % EveryTicks);
+        int first = from + (phase - from % EveryTicks + EveryTicks) % EveryTicks;
+        if (first >= to) return;
+
+        float dt = world.TickSeconds * EveryTicks;
+        var source = _collectSource!;
+        var zones = _collectZones!;
+        var bucket = _chunkEvents[chunk];
+        for (int i = first; i < to; i += EveryTicks)
+        {
+            Bodies.HealthObservers.Before(world, i);
+            Update(world, source, zones, i, dt, bucket);
+            Bodies.HealthObservers.After(world, i, Bodies.HealthChangeKind.Environment);
+        }
+    }
+
+    /// <summary>
+    /// Updates every living character whose turn it is (<see cref="EveryTicks"/>) with that many ticks of the weather, running per-character work
+    /// across the world's worker pool (or draining the unified parallel slow-world collect pass) and firing any resulting dialogue events serially in
+    /// ascending slot order.
     /// </summary>
     public void SlowWorld(World world)
     {
+        if (_collectedTick == world.Tick)
+        {
+            _collectedTick = -1;
+            _collectSource = null;
+            _collectZones = null;
+            for (int c = 0; c < _collectedChunks; c++)
+            {
+                var bucket = _chunkEvents[c];
+                for (int k = 0; k < bucket.Count; k++) FireHurtEvent(world, bucket[k].Slot, bucket[k].Event);
+            }
+
+            return;
+        }
+
         if (world.Weather is not { } source) return;
 
         var table = world.Characters;
+        int highWater = table.HighWater;
+        int phase = (int)(world.Tick % EveryTicks);
+        if (phase >= highWater) return;
 
-        // Each character every EveryTicks ticks on its slot's turn, with that many ticks of time.
         float dt = world.TickSeconds * EveryTicks;
         var zones = source.Zones;
-        for (int i = (int)(world.Tick % EveryTicks); i < table.HighWater; i += EveryTicks)
+        int turns = (highWater - 1 - phase) / EveryTicks + 1;
+        int chunks = (turns + SlotsPerChunk - 1) / SlotsPerChunk;
+        if (chunks <= 1)
         {
-            Bodies.HealthObservers.Before(world, i);
-            Update(world, source, zones, i, dt);
-            Bodies.HealthObservers.After(world, i, Bodies.HealthChangeKind.Environment);
+            for (int i = phase; i < highWater; i += EveryTicks)
+            {
+                Bodies.HealthObservers.Before(world, i);
+                Update(world, source, zones, i, dt, events: null);
+                Bodies.HealthObservers.After(world, i, Bodies.HealthChangeKind.Environment);
+            }
+
+            return;
+        }
+
+        if (_chunkEvents.Length < chunks)
+        {
+            int old = _chunkEvents.Length;
+            Array.Resize(ref _chunkEvents, chunks);
+            for (int c = old; c < chunks; c++) _chunkEvents[c] = [];
+        }
+
+        for (int c = 0; c < chunks; c++) _chunkEvents[c].Clear();
+
+        world.ParallelFor(chunks, chunk =>
+        {
+            var bucket = _chunkEvents[chunk];
+            int from = chunk * SlotsPerChunk;
+            int to = Math.Min(turns, from + SlotsPerChunk);
+            for (int t = from; t < to; t++)
+            {
+                int i = phase + t * EveryTicks;
+                Bodies.HealthObservers.Before(world, i);
+                Update(world, source, zones, i, dt, bucket);
+                Bodies.HealthObservers.After(world, i, Bodies.HealthChangeKind.Environment);
+            }
+        });
+
+        for (int c = 0; c < chunks; c++)
+        {
+            var bucket = _chunkEvents[c];
+            for (int k = 0; k < bucket.Count; k++) FireHurtEvent(world, bucket[k].Slot, bucket[k].Event);
         }
     }
 
     /// <summary>
     /// One character's weather update over <paramref name="dt"/> seconds: acid underfoot, the local effects, then the region's weather.
     /// </summary>
-    void Update(World world, IWeatherSource source, IReadOnlyList<WeatherAffectZone> zones, int i, float dt)
+    void Update(World world, IWeatherSource source, IReadOnlyList<WeatherAffectZone> zones, int i, float dt, List<(int Slot, int Event)>? events)
     {
         var table = world.Characters;
         var next = table.Next;
@@ -134,12 +262,12 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         float harm = dt * MathF.Max(0, Bodies.ModifierTable.Apply(cold, Bodies.BodyNumber.DamageTaken, 1));
 
         // Acid water and acid ground (immunity to WA_ACID covers both).
-        if (!race.ImmuneTo(WeatherAffecting.Acid)) AcidUnderfoot(world, i, cold, medical, race, here, outdoors, harm);
+        if (!race.ImmuneTo(WeatherAffecting.Acid)) AcidUnderfoot(world, i, cold, medical, race, here, outdoors, harm, events);
 
         // Local effects: the last unit of each kind that reaches the character (a later one replaces an earlier one's strength).
-        if (outdoors && zones.Count > 0) LocalEffects(world, i, cold, medical, race, zones, at, harm);
+        if (outdoors && zones.Count > 0) LocalEffects(world, i, cold, medical, race, zones, at, harm, events);
 
-        RegionWeather(world, i, cold, medical, race, here, at, harm);
+        RegionWeather(world, i, cold, medical, race, here, at, harm, events);
     }
 
     /// <summary>
@@ -147,7 +275,7 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     /// </summary>
     void AcidUnderfoot(
         World world, int i, CharacterCold cold, MedicalState medical, RaceData race, WeatherHere here, bool outdoors,
-        float dt)
+        float dt, List<(int Slot, int Event)>? events)
     {
         var table = world.Characters;
         var carrier = cold.CarriedBy;
@@ -157,12 +285,12 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         if (water == 3)
         {
             if (medical.AcidWater(dt * here.AcidicWater, Constants))
-                Hurt(world, i, cold, WeatherNotice.AcidWater, 0, AcidWaterEvent);
+                Hurt(world, i, cold, WeatherNotice.AcidWater, 0, AcidWaterEvent, events);
         }
         else if (outdoors && !medical.Incapacitated && carrier.IsNone && cold.InSomething == Locks.HeldState.None && Barefoot(cold, race)
             && medical.AcidGround(dt * here.AcidicGround, race, Constants))
         {
-            Hurt(world, i, cold, WeatherNotice.AcidFeet, 0, AcidFeetEvent);
+            Hurt(world, i, cold, WeatherNotice.AcidFeet, 0, AcidFeetEvent, events);
         }
     }
 
@@ -171,7 +299,7 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     /// </summary>
     void LocalEffects(
         World world, int i, CharacterCold cold, MedicalState medical, RaceData race, IReadOnlyList<WeatherAffectZone> zones,
-        Vector3 at, float dt)
+        Vector3 at, float dt, List<(int Slot, int Event)>? events)
     {
         float burning = 0, gas = 0;
 
@@ -190,13 +318,13 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         if (burning > 0 && !race.ImmuneTo(WeatherAffecting.Burning))
         {
             float p = Protection(cold, WeatherAffecting.Burning);
-            if (medical.Burning(dt * burning, p)) Hurt(world, i, cold, WeatherNotice.Burning, p, BurningEvent);
+            if (medical.Burning(dt * burning, p)) Hurt(world, i, cold, WeatherNotice.Burning, p, BurningEvent, events);
         }
 
         if (gas > 0 && !race.ImmuneTo(WeatherAffecting.Gas))
         {
             float p = Protection(cold, WeatherAffecting.Gas);
-            if (medical.Gas(dt * gas, p, Constants)) Hurt(world, i, cold, WeatherNotice.Gas, p, GasEvent);
+            if (medical.Gas(dt * gas, p, Constants)) Hurt(world, i, cold, WeatherNotice.Gas, p, GasEvent, events);
         }
     }
 
@@ -205,7 +333,7 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
     /// </summary>
     void RegionWeather(
         World world, int i, CharacterCold cold, MedicalState medical, RaceData race, WeatherHere here, Vector3 at,
-        float dt)
+        float dt, List<(int Slot, int Event)>? events)
     {
         var kind = here.Affect;
         if (kind == WeatherAffecting.None || world.Sight.Inside(i) || race.ImmuneTo(kind)) return;
@@ -227,16 +355,32 @@ public sealed class WeatherSystem(GameConstants constants) : ITickSystem
         else if (kind == WeatherAffecting.Acid && !Sheltered(world, i, at))
         {
             if (medical.AcidRain(dt, protection, Constants))
-                Hurt(world, i, cold, WeatherNotice.AcidRain, protection, AcidRainEvent);
+                Hurt(world, i, cold, WeatherNotice.AcidRain, protection, AcidRainEvent, events);
         }
     }
 
     /// <summary>
     /// A hurt character: the status notice for a player character, and the weather's dialogue event for any (<see cref="EventPause"/> apart).
     /// </summary>
-    void Hurt(World world, int slot, CharacterCold cold, WeatherNotice notice, float protection, int ev)
+    void Hurt(World world, int slot, CharacterCold cold, WeatherNotice notice, float protection, int ev, List<(int Slot, int Event)>? events)
     {
         if (cold.IsPlayer) (cold.WeatherNotice, cold.WeatherNoticeProtection) = (notice, protection);
+        if (Talk is null) return;
+
+        if (events is not null)
+        {
+            events.Add((slot, ev));
+            return;
+        }
+
+        FireHurtEvent(world, slot, ev);
+    }
+
+    /// <summary>
+    /// Fires a rate-limited weather hurt dialogue event serially for <paramref name="slot"/>.
+    /// </summary>
+    void FireHurtEvent(World world, int slot, int ev)
+    {
         if (Talk is null) return;
 
         var id = world.Characters.IdOf(slot);

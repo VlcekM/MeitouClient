@@ -235,6 +235,8 @@ internal sealed class MeitouMotdWindow
         };
         if (rules.PvpZone.Length > 0)
             rows.Insert(2, (Loc.Tr("PvP zone"), rules.PvpZone, canvas.Tokens.BadBright));
+        if (rules.NoRoadBuilding)
+            rows.Add((Loc.Tr("Road building"), Loc.Tr("Disabled"), canvas.Tokens.BadBright));
 
         DrawRuleRows(canvas, wellR, rows, s);
     }

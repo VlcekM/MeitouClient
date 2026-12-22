@@ -48,6 +48,7 @@ public sealed partial class DialogueSystem
         if (line.Interrupt is { } interrupt)
         {
             _interrupts[me] = interrupt;
+            _talkVersion++;
             world.DialogueLines.Line(world, "interrupt", $"{EventLog.Who(world, me)}: next talk opens {interrupt}");
         }
         RunRelationChanges(world, line, me, PlayerSide(world, c));
@@ -548,10 +549,12 @@ public sealed partial class DialogueSystem
     /// Sets the character's lock on the dialogue (true: locked, false: unlocked) for <paramref name="scope"/> (0: the character's main lock table;
     /// &gt; 0: that clan's lock table in <see cref="PlayerMode.FreeClans"/>).
     /// </summary>
-    static void Lock(CharacterCold cold, int scope, string dialogue, bool locked)
+    void Lock(CharacterCold cold, int scope, string dialogue, bool locked)
     {
         if (scope > 0) (cold.ClanDialogueLocks ??= new(ClanKeyComparer))[(scope, dialogue)] = locked;
         else (cold.DialogueLocks ??= new(StringComparer.Ordinal))[dialogue] = locked;
+
+        _talkVersion++;
     }
 
     /// <summary>

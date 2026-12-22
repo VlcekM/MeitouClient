@@ -662,8 +662,11 @@ public static class HubProtocol
     /// Version 88 adds base bulge count and hideable bulge mask to character appearances
     /// (<see cref="Meitou.Data.Characters.CharacterAppearance.BaseBulgeCount"/>,
     /// <see cref="Meitou.Data.Characters.CharacterAppearance.HideableBulges"/>).
+    /// Version 89 adds the server's no-road-building rule (<see cref="Meitou.Simulation.Session.WorldRules.NoRoadBuilding"/>).
+    /// Version 90 adds the count of unseated offline squad controllers (<see cref="SquadView.OfflineControllers"/>) and clearing them via
+    /// <see cref="Factions.SquadControlCommand.OfflineMembers"/>.
     /// </summary>
-    public const int Version = 88;
+    public const int Version = 90;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

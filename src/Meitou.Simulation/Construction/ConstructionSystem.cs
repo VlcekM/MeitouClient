@@ -297,7 +297,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         // Build and Repair are both Task_Build: an unfinished site is built, a damaged one (progress below its target) repaired; a whole building has
         // nothing to do.
-        if (target is not { NeedsWork: true } site || !MayBeBuilt(site, site.Owner == faction)) return;
+        if (target is not { NeedsWork: true } site || !MayBeBuilt(site, world.Players.MayRepair(faction, site.Owner))) return;
         var table = world.Characters;
         foreach (var id in who)
             if (table.TryResolveNext(id, out int slot)) PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Build, this) { Site = site.Id }, queued);
@@ -318,7 +318,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         switch (order.Row)
         {
             case TaskType.Repair:
-                if (world.Fixtures.Find(id) is not { Kind: Locks.FixtureKind.Door } door || !world.Players.IsPlayed(door.Owner)
+                if (world.Fixtures.Find(id) is not { Kind: Locks.FixtureKind.Door } door || !world.Players.MayRepair(WorkOwner(cold), door.Owner)
                     || !DoorNeedsWork(door))
                     return OrderCheck.Gone;
 
@@ -330,7 +330,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (Blocker(reg, doomed) is { } refusal) return OrderCheck.Blocked(refusal);
                 return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
             default:
-                if (reg.Find(id) is not { NeedsWork: true } site || !MayBeBuilt(site, world.Players.IsPlayed(site.Owner))) return OrderCheck.Gone;
+                if (reg.Find(id) is not { NeedsWork: true } site || !MayBeBuilt(site, world.Players.MayRepair(WorkOwner(cold), site.Owner)))
+                    return OrderCheck.Gone;
                 return Able(cold) && HasWorkingArm(cold) && !NoRoomToFetch(world, slot, cold, site) ? OrderCheck.Run : OrderCheck.Blocked();
         }
     }
@@ -479,6 +480,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
         if (site.Destroyed || site.Carried is not null || ForeignParent(world, move.Parent, move.Position, faction)) return;
+
+        if (Data(site.Record) is { } moveData && BlockedByRoad(world, moveData, move.Position, move.Parent is not null))
+        {
+            world.PostAbout(faction, PlacementRules.Message(PlacementFailure.TooCloseToRoad));
+            return;
+        }
 
         var oldPos = site.Position;
         var oldRot = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
@@ -700,7 +707,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void RepairDoor(World world, BuildOrder order, Locks.Fixture door, int faction)
     {
-        if (door.Owner != faction || !DoorNeedsWork(door)) return;
+        if (!world.Players.MayRepair(faction, door.Owner) || !DoorNeedsWork(door)) return;
 
         var table = world.Characters;
         foreach (var id in world.Ordered(order, order.Characters))
@@ -1079,7 +1086,23 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
 
         var at = new Vector2(plan.Position.X, plan.Position.Z);
-        return PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), plan.Parent is not null);
+        var town = PlacementRules.TownBlock(data, at, TownsWithOutposts(world, faction), PlacingFactionId(world, faction), plan.Parent is not null);
+        if (town != PlacementFailure.None) return town;
+
+        return BlockedByRoad(world, data, plan.Position, plan.Parent is not null) ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
+    }
+
+    /// <summary>
+    /// Whether the server's <c>--no-road-building</c> rule blocks <paramref name="data"/> at <paramref name="position"/>.
+    /// </summary>
+    static bool BlockedByRoad(World world, BuildingBuildData data, Vector3 position, bool inOwnedBuilding)
+    {
+        if (world.Settings.Server?.NoRoadBuilding != true) return false;
+        if (!PlacementRules.BlocksRoad(data, inOwnedBuilding)) return false;
+        if (world.CarrierSpaces.OpenAt(position) is not null) return false;
+
+        var roads = world.SystemOf<PopulationSystem>()?.Data.Roads;
+        return roads is not null && roads.TooCloseToRoad(new(position.X, position.Z), PlacementRules.RoadBlockMargin);
     }
 
     /// <summary>
@@ -1793,7 +1816,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = table.Cold(slot)!;
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)task;
+        table.SetTask(slot, task);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.BuildSite = site.Id;
@@ -1950,7 +1973,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         var reg = world.Buildings;
         var site = Root(reg, reg.Find(id));
-        if (site is null || !Able(cold) || (n.Task != (byte)CharacterTask.Dismantle && !site.NeedsWork))
+        if (site is null || !Able(cold)
+            || (n.Task != (byte)CharacterTask.Dismantle && (!site.NeedsWork || !MayBeBuilt(site, world.Players.MayRepair(WorkOwner(cold), site.Owner)))))
         {
             End(world, i);
             return;
@@ -2050,7 +2074,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var table = world.Characters;
         var next = table.Next;
         float dt = world.TickSeconds;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in table.Slots(ColdColumn.BuildSite))
         {
             ref var n = ref next[i];
             if (!n.Alive || !IsWork(n.Task)) continue;
@@ -2144,6 +2168,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     void BuildStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
         if (world.Offline.Frozen(site.Owner)) return;
+        if (!MayBeBuilt(site, world.Players.MayRepair(WorkOwner(cold), site.Owner)))
+        {
+            End(world, slot);
+            return;
+        }
 
         var table = world.Characters;
         Touch(world, site);
@@ -2317,7 +2346,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var cold = table.Cold(slot)!;
         ref var n = ref table.Next[slot];
         TaskStart.Stand(table, slot);
-        n.Task = (byte)CharacterTask.Build;
+        table.SetTask(slot, CharacterTask.Build);
         n.Mode = MoveStart.Start(cold);
         n.TaskTime = 0;
         cold.BuildSite = door.Id;
@@ -2337,7 +2366,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         var table = world.Characters;
         ref var n = ref table.Next[slot];
-        if (!Able(cold) || !DoorNeedsWork(door) || n.Task != (byte)CharacterTask.Build)
+        if (!Able(cold) || !DoorNeedsWork(door) || !world.Players.MayRepair(WorkOwner(cold), door.Owner)
+            || n.Task != (byte)CharacterTask.Build)
         {
             End(world, slot);
             return false;
@@ -2396,7 +2426,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         var table = world.Characters;
         ref var n = ref table.Next[slot];
-        if (!Able(cold) || !DoorNeedsWork(door) || n.Task != (byte)CharacterTask.Build) return;   // Schedule ends it
+        if (!Able(cold) || !DoorNeedsWork(door) || !world.Players.MayRepair(WorkOwner(cold), door.Owner)
+            || n.Task != (byte)CharacterTask.Build) return;   // Schedule ends it
         if (!Locks.LockSystem.AtWorkSpot(world, door, n, out _, out _) || cold.StaggeredUntil > world.Tick) return;
         cold.BuildWorkTick = world.Tick;
         if (world.Fixtures.DoorSpotOf(door) is { } spot && n.Velocity.X == 0 && n.Velocity.Z == 0)
@@ -3142,6 +3173,30 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var house in world.Fixtures.OwnedPropertyKeys(owner))
         {
             if (reg.Find(house) is null) WeighDoors(world, cold, house, ref search);
+        }
+
+        // In multiplayer, tactical allies (permanent treaty allies and coalition mates) may also repair each other's gates, doors and damaged
+        // buildings.
+        if (world.Players.Factions.Count > 1 && world.Players.Relations is { } rel)
+        {
+            foreach (var other in world.Players.Factions)
+            {
+                if (other.Index == owner || world.Offline.Frozen(other.Index) || !rel.IsTacticalAlly(owner, other.Index)) continue;
+
+                var allySites = reg.OwnedBy(other.Index);
+                for (int i = 0; i < allySites.Count; i++)
+                {
+                    var site = allySites[i];
+                    if (site.Complete && site.NeedsWork && EngineerCandidate(world, cold, site))
+                        WeighSite(world, slot, cold, site, ref sources, ref search);
+                    WeighDoors(world, cold, site.Id, ref search);
+                }
+
+                foreach (var house in world.Fixtures.OwnedPropertyKeys(other.Index))
+                {
+                    if (reg.Find(house) is null) WeighDoors(world, cold, house, ref search);
+                }
+            }
         }
 
         return (search.Best, search.Score);

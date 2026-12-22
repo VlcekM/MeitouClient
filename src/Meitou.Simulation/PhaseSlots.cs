@@ -34,6 +34,11 @@ sealed class PhaseSlots
     /// The complete ordered candidate list for the schedule's decision pass.
     /// </summary>
     internal ReadOnlyMemory<int> AllAwake => _awake.AsMemory(0, _awakeCount);
+
+    /// <summary>
+    /// All slots alive at tick start that step this tick (dormant included), ascending.
+    /// </summary>
+    internal ReadOnlySpan<int> AllStepping => _stepping.AsSpan(0, _steppingCount);
     /// <summary>
     /// How many slots are alive as of the last tick and not dormant, whether or not they step this tick.
     /// </summary>

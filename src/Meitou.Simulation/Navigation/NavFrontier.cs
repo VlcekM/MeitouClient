@@ -45,6 +45,23 @@ public static class NavFrontier
     }
 
     /// <summary>
+    /// The zones not loaded that the polygons of <paramref name="ground"/> (sorted <see cref="NavKeyRange"/> runs) border.
+    /// </summary>
+    internal static HashSet<ZoneCoordinate> OfGround(NavWorld w, NavKeyRange[] ground)
+    {
+        var open = new HashSet<ZoneCoordinate>();
+        foreach (var zone in w.Zones)
+        {
+            if (!w.TryGetSlot(zone, out int slot)) continue;
+
+            long slotKey = (long)slot << 32;
+            AddOpenSides(w, zone, w.Mesh(slot), p => NavKeyRange.Contains(ground, slotKey | (uint)p), open);
+        }
+
+        return open;
+    }
+
+    /// <summary>
     /// The zones not loaded that the goal polygon's ground within its own zone (the kept polygons its edges and links lead to) borders.
     /// </summary>
     public static HashSet<ZoneCoordinate> OfGoal(NavWorld w, NavRef goal)

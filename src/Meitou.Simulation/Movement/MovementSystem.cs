@@ -330,14 +330,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (request.Task != CharacterTask.Follow || request.Target.IsNone)
         {
             // A standing task, or following the squad's leader (an engine start): the character stops and takes it up.
-            table.Next[slot].Task = (byte)request.Task;
+            table.SetTask(slot, request.Task);
             return;
         }
 
         cold.FollowOrder = request.Target;
         cold.FollowPathTime = 0;
         cold.FollowHeading = Vector2.Zero;
-        table.Next[slot].Task = (byte)CharacterTask.Follow;
+        table.SetTask(slot, CharacterTask.Follow);
         table.Next[slot].TaskTime = 0;
         if (request.Source == TaskSource.Order) BreakCircle(world, table.IdOf(slot));
     }
@@ -411,7 +411,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public static void GoTo(CharacterTable table, int slot, Vector2 target, byte mode)
     {
         Aim(table, slot, target, mode);
-        table.Next[slot].Task = (byte)CharacterTask.GoTo;
+        table.SetTask(slot, CharacterTask.GoTo);
     }
 
     /// <summary>
@@ -457,7 +457,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public static Vector2 GoToAt(CharacterTable table, int slot, Vector3 at, byte mode)
     {
         var flat = AimAt(table, slot, at, mode);
-        table.Next[slot].Task = (byte)CharacterTask.GoTo;
+        table.SetTask(slot, CharacterTask.GoTo);
         return flat;
     }
 
@@ -532,7 +532,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         ref var n = ref table.Next[slot];
         n.Flags = (ushort)(n.Flags & ~(ushort)MoveFlags.AnyPath);
-        n.Task = (byte)CharacterTask.Idle;
+        table.SetTask(slot, CharacterTask.Idle);
         n.PathCursor = 0;
         var cold = table.Cold(slot)!;
         cold.PathRequest = 0;

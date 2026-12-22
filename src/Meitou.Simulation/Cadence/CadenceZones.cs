@@ -264,13 +264,21 @@ sealed class CadenceZones
         if (combat is null) return;
 
         int stamp = _fightStamp;
-        for (int i = 0; i < n; i++)
+        foreach (int i in table.Slots(ColdColumn.InCombat))
         {
-            if (!prev[i].Alive) continue;
+            if (i >= n || !prev[i].Alive) continue;
 
             var (target, generation) = combat.TargetOf(i, prev[i].Generation);
-            bool fights = table.Has(ColdColumn.InCombat, i);
-            if (!fights && target < 0) continue;
+            _fightingStamp[i] = stamp;
+            MarkTarget(prev, target, generation);
+        }
+
+        foreach (int i in table.TaskSlots(Movement.CharacterTask.Attack))
+        {
+            if (i >= n || _fightingStamp[i] == stamp || !prev[i].Alive) continue;
+
+            var (target, generation) = combat.TargetOf(i, prev[i].Generation);
+            if (target < 0) continue;
 
             _fightingStamp[i] = stamp;
             MarkTarget(prev, target, generation);

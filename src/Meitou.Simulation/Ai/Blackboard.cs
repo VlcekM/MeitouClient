@@ -1183,7 +1183,16 @@ public sealed class AiMind
     /// <summary>
     /// The goal being acted out (null before the first think).
     /// </summary>
-    public AiGoal? Goal { get; set; }
+    public AiGoal? Goal
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            PostChanged?.Invoke(ColdColumn.FollowMeDirty);
+        }
+    }
 
     /// <summary>
     /// The current goal's held score: the type it was scored for and the score its last think gave it after the desire filters' held-score asks
@@ -1407,7 +1416,16 @@ public sealed class AiMind
     /// The sitting clip of the chair it sits on (<see cref="HomeSpot.SitClip"/>), for <see cref="AnimationSystem"/>; null when not seated. Follows
     /// from the goal and seat, so not hashed.
     /// </summary>
-    public string? SitClip { get; set; }
+    public string? SitClip
+    {
+        get;
+        set
+        {
+            bool changed = (field is null) != (value is null);
+            field = value;
+            if (changed) PostChanged?.Invoke(ColdColumn.Sitting);
+        }
+    }
 
     /// <summary>
     /// That chair's held tool (<see cref="HomeSpot.SitTool"/>), which <c>Task_OperateMachine</c> attaches for every seated user

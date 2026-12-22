@@ -161,6 +161,12 @@ sealed class GameOptions
     public float BarRecruitRespawn { get; set; } = Simulation.ServerScaling.Default.BarRecruitRespawnHours;
 
     /// <summary>
+    /// An NPC whose worn gear a player took gets new gear in the emptied slots after this many game hours
+    /// (<c>--npc-redress</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NpcRedressHours"/>); 0: never.
+    /// </summary>
+    public float NpcRedress { get; set; } = Simulation.ServerScaling.Default.NpcRedressHours;
+
+    /// <summary>
     /// The notice a reclaim by eminent domain gives a house's holder, in game hours (<c>--reclaim-notice</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.ReclaimNoticeHours"/>); null: the default.
     /// </summary>
@@ -195,6 +201,12 @@ sealed class GameOptions
     /// (<c>--no-landlords</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoLandlords"/>).
     /// </summary>
     public bool NoLandlords { get; set; }
+
+    /// <summary>
+    /// Blocks placing or moving exterior buildings within <see cref="Data.Gameplay.Construction.PlacementRules.RoadBlockMargin"/> beyond any road's
+    /// half-width (<c>--no-road-building</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.NoRoadBuilding"/>).
+    /// </summary>
+    public bool NoRoadBuilding { get; set; }
 
     /// <summary>
     /// Turn off the yellow chat name highlight for players carrying a Meitou-grade weapon (<c>--no-meitou-chat-highlight</c>, with <c>--listen</c>;
@@ -357,6 +369,20 @@ sealed class GameOptions
     /// null: the server settings' default.
     /// </summary>
     public bool? AnimationProxy;
+    /// <summary>
+    /// <c>--sim-threads</c>: with <c>--server</c>, fixed simulation worker thread count (<see cref="Simulation.ServerScaling.Threads"/>); null: auto.
+    /// </summary>
+    public int? SimThreads;
+    /// <summary>
+    /// <c>--pin-cores</c>: with <c>--server</c>, whether Linux hybrid CPU core pinning is enabled (<see cref="Simulation.ServerScaling.PinCores"/>);
+    /// null: the default (on for dedicated servers).
+    /// </summary>
+    public bool? PinCores;
+    /// <summary>
+    /// <c>--huge-pages</c>: with <c>--server</c>, whether Linux background paced <c>MADV_COLLAPSE</c> huge-page promotion runs
+    /// (<see cref="Simulation.ServerScaling.HugePages"/>); null: the default (on for dedicated servers).
+    /// </summary>
+    public bool? HugePages;
     /// <summary>
     /// <c>--listen</c>: with <c>--server</c>, the port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
     /// </summary>
@@ -790,6 +816,7 @@ sealed class GameOptions
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
+          --no-road-building         with --server: blocks placing or moving exterior buildings within 250 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
           --characters-per-player <n> with --server: characters per player in a faction in Clans mode, 1-2048 (default 10)
@@ -828,6 +855,9 @@ sealed class GameOptions
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --animation-proxy <on|off> with --server: lightweight animation proxy on the server, multi-layer blending on replicas (default on)
+          --sim-threads <n>          with --server: fixed simulation thread count (default: P-core count when pinned, else cores - 2, max 16)
+          --pin-cores <on|off>       with --server: pin tick and simulation workers to P-cores and background threads to E-cores on Linux hybrid CPUs (default on)
+          --huge-pages <on|off>      with --server: paced background MADV_COLLAPSE huge-page promotion on Linux (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -1210,6 +1240,9 @@ sealed class GameOptions
             case "--bar-recruit-respawn":
                 g.BarRecruitRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--npc-redress":
+                g.NpcRedress = ParseRespawnHours(Next(), a);
+                break;
             case "--reclaim-notice":
                 g.ReclaimNotice = ParseRespawnHours(Next(), a);
                 break;
@@ -1218,6 +1251,9 @@ sealed class GameOptions
                 break;
             case "--no-landlords":
                 g.NoLandlords = true;
+                break;
+            case "--no-road-building":
+                g.NoRoadBuilding = true;
                 break;
             case "--no-meitou-chat-highlight":
                 g.NoMeitouChatHighlight = true;
@@ -1543,6 +1579,7 @@ sealed class GameOptions
             LootRespawnHours = LootRespawn,
             UniqueRespawnHours = UniqueRespawn,
             BarRecruitRespawnHours = BarRecruitRespawn,
+            NpcRedressHours = NpcRedress,
             ReclaimNoticeHours = ReclaimNotice ?? defaults.ReclaimNoticeHours,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
@@ -1556,6 +1593,7 @@ sealed class GameOptions
             VoiceChat = !NoVoice,
             VoiceRadius = EffectiveVoiceRadius,
             NoLandlords = NoLandlords,
+            NoRoadBuilding = NoRoadBuilding,
             MaxHousesPerTown = MaxHousesPerTown,
             CharactersPerPlayer = CharactersPerPlayer ?? defaults.CharactersPerPlayer,
             CoopMaxFactionSize = CoopFactionSize ?? defaults.CoopMaxFactionSize,
@@ -1577,6 +1615,9 @@ sealed class GameOptions
             AdaptiveSendRate = !StopWithHost && (AdaptiveSendRate ?? defaults.AdaptiveSendRate),
             RootProxy = RagdollProxy ?? defaults.RootProxy,
             AnimationProxy = AnimationProxy ?? defaults.AnimationProxy,
+            Threads = SimThreads ?? defaults.Threads,
+            PinCores = !StopWithHost && (PinCores ?? defaults.PinCores),
+            HugePages = !StopWithHost && (HugePages ?? defaults.HugePages),
         };
     }
 
@@ -1717,6 +1758,15 @@ sealed class GameOptions
                 break;
             case "--animation-proxy":
                 g.AnimationProxy = ParseOnOff(Next(), "--animation-proxy");
+                break;
+            case "--sim-threads":
+                g.SimThreads = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--pin-cores":
+                g.PinCores = ParseOnOff(Next(), "--pin-cores");
+                break;
+            case "--huge-pages":
+                g.HugePages = ParseOnOff(Next(), "--huge-pages");
                 break;
             default:
                 return false;

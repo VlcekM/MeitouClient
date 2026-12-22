@@ -43,6 +43,11 @@ public sealed partial class ArrestSystem
     public PopulationData? Towns { get; set; }
 
     /// <summary>
+    /// Reused set of <c>(looker, target)</c> pairs seen during one <see cref="Disguise"/> pass.
+    /// </summary>
+    readonly HashSet<(CharacterId, CharacterId)> _disguiseSeen = [];
+
+    /// <summary>
     /// Per looker and disguised target: the see-through meter (through at above 1), filled while the looker sees the target and drained otherwise.
     /// </summary>
     readonly Dictionary<(CharacterId Looker, CharacterId Target), float> _disguiseMeters = [];
@@ -66,13 +71,23 @@ public sealed partial class ArrestSystem
     public (float Level, int Faction) DisguiseOf(Inventory? inv)
     {
         if (inv is null) return (0, -1);
+
+        ItemInstance? headItem = null, bodyItem = null, legsItem = null;
+        var items = inv.Items;
+        for (int k = 0; k < items.Count; k++)
+        {
+            var item = items[k];
+            if (headItem is null && item.Section == "head") headItem = item;
+            else if (bodyItem is null && item.Section == "armour") bodyItem = item;
+            else if (legsItem is null && item.Section == "legs") legsItem = item;
+        }
+
         float level = 0;
         int faction = -1;
         bool mixed = false;
         int Uniform(ItemInstance? i) => i is null || i.Uniform.Length == 0 ? -1 : Crimes.Relations.IndexOf(i.Uniform);
-        int hat = Uniform(inv.Items.FirstOrDefault(i => i.Section == "head"));
+        int hat = Uniform(headItem);
         if (hat >= 0) (level, faction) = (level + 0.4f, hat);
-        var bodyItem = inv.Items.FirstOrDefault(i => i.Section == "armour");
         if (bodyItem is null) mixed = true;
         else
         {
@@ -80,7 +95,6 @@ public sealed partial class ArrestSystem
             if (faction >= 0 && faction != body) mixed = true;
             if (body >= 0) (level, faction) = (level + 0.4f, body);
         }
-        var legsItem = inv.Items.FirstOrDefault(i => i.Section == "legs");
         if (legsItem is null) mixed = true;
         else
         {
@@ -102,10 +116,13 @@ public sealed partial class ArrestSystem
     {
         var table = world.Characters;
         var next = table.Next;
-        var seen = new HashSet<(CharacterId, CharacterId)>();
-        for (int s = 0; s < table.HighWater; s++)
+        var factions = table.FactionColumn;
+        var seen = _disguiseSeen;
+        seen.Clear();
+        for (int s = 0; s < factions.Length; s++)
         {
-            if (!next[s].Alive || table.Cold(s) is not { } c || world.Players.Of(c.Faction) is null) continue;
+            int f = factions[s];
+            if (f < 0 || world.Players.Of(f) is null || !next[s].Alive || table.Cold(s) is not { } c) continue;
 
             (c.DisguiseLevel, c.DisguiseFaction) = c.Medical is { Dead: true } ? (0, -1) : DisguiseOf(c.Inventory);
             if (c.DisguiseMarks is { } marks)
@@ -133,8 +150,10 @@ public sealed partial class ArrestSystem
         var target = table.IdOf(s);
         bool secure = SecureLocation(world, at);
 
-        for (int w = 0; w < table.HighWater; w++)
+        var near = NearbyLookers(world, at, DisguiseRange);
+        for (int k = 0; k < near.Count; k++)
         {
+            int w = near[k];
             if (!CanSeeThroughLooker(world, s, w, at, out var wc)) continue;
 
             bool inFriendlyTown = InFriendlyTown(world, next[w].Position, wc.Faction);

@@ -261,6 +261,11 @@ public sealed class PlacementServices
     /// The code mods' placement rules: the text of a mod's refusal of a ghost the game itself allows, else null. Null when no mod has a rule.
     /// </summary>
     public Func<PlacementQuery, string?>? Refuse { get; init; }
+
+    /// <summary>
+    /// Whether the server's <c>--no-road-building</c> rule blocks an exterior building at the X/Z point. Null when roads are unrestricted.
+    /// </summary>
+    public Func<Vector2, bool>? RoadBlocked { get; init; }
 }
 
 /// <summary>
@@ -431,11 +436,14 @@ public static class PlacementCheck
     public static PlacementFailure Evaluate(PlacementQuery q) => Evaluate(q, out _);
 
     /// <summary>
-    /// Whether <paramref name="failure"/> keeps the ghost from standing: any reason but None, unless a mod's rule lifts it (never the town block).
+    /// Whether <paramref name="failure"/> keeps the ghost from standing: any reason but None, unless a mod's rule lifts it (never the town or road
+    /// block).
     /// </summary>
     static bool Refused(PlacementQuery q, PlacementFailure failure) =>
         failure != PlacementFailure.None
-        && (failure == PlacementFailure.TooCloseToTown || q.Services.Waive is not { } waive || !waive(q, failure));
+        && (failure is PlacementFailure.TooCloseToTown or PlacementFailure.TooCloseToRoad
+            || q.Services.Waive is not { } waive
+            || !waive(q, failure));
 
     /// <summary>
     /// The game's own first reason the ghost cannot stand, in the original's order (town, ownership, resources, incomplete site, the centre, inside
@@ -456,6 +464,9 @@ public static class PlacementCheck
         // A carrier's floor is the player's own wherever it stands (Meitou): no town's ground.
         var town = q.Carrier is null ? PlacementRules.TownBlock(b, at, q.Towns, q.PlayerFactionId, mayBuildIn) : PlacementFailure.None;
         if (Refused(q, town)) return town;
+
+        if (q.Carrier is null && PlacementRules.BlocksRoad(b, mayBuildIn) && q.Services.RoadBlocked?.Invoke(at) == true)
+            return PlacementFailure.TooCloseToRoad;
 
         var hull = Hull(q);
         // On a floor or a building's snap node: a level building we may build in, or a finished site.

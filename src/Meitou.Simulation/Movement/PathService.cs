@@ -269,7 +269,11 @@ public sealed class PathService : IDisposable
         for (int i = 0; i < _threads.Length; i++)
         {
             bool nearOnly = i >= anyRequest;
-            _threads[i] = new Thread(() => Work(nearOnly)) { IsBackground = true, Name = $"Meitou.Sim paths {i + 1}" };
+            _threads[i] = new Thread(() =>
+            {
+                Platform.LinuxAffinity.PinCurrentToBackground();
+                Work(nearOnly);
+            }) { IsBackground = true, Name = $"Meitou.Sim paths {i + 1}" };
             _threads[i].Start();
         }
     }

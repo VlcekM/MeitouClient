@@ -84,6 +84,10 @@ public enum PlacementFailure : byte
     /// Engine: a house (<see cref="PlacementRules.IsHouse"/>) may not stand on or in another building, so every house is a property of its own (#2547).
     /// </summary>
     HouseOnBuilding,
+    /// <summary>
+    /// Engine: the server blocks building near roads (<c>--no-road-building</c>; <see cref="PlacementRules.RoadBlockMargin"/>).
+    /// </summary>
+    TooCloseToRoad,
 }
 
 /// <summary>
@@ -157,6 +161,25 @@ public static class PlacementRules
     /// docs/game/buildings-production.md "Placement").
     /// </summary>
     public const float MinimumYield = 0.01f;
+
+    /// <summary>
+    /// Clearance beyond each road's half-width kept free of exterior buildings when the server sets <c>--no-road-building</c> (250 m = 2500 world
+    /// units; 1 m = 10 world units).
+    /// </summary>
+    public const float RoadBlockMargin = 2500;
+
+    /// <summary>
+    /// Whether <paramref name="building"/> is subject to the server's no-road-building rule (<c>--no-road-building</c>): anything placed on open
+    /// ground (<paramref name="inOwnedBuilding"/> false) except temporary non-obstacle camp items (no outpost, wall, gate, interior or obstacle path
+    /// mode).
+    /// </summary>
+    public static bool BlocksRoad(BuildingBuildData building, bool inOwnedBuilding)
+    {
+        ArgumentNullException.ThrowIfNull(building);
+        if (inOwnedBuilding) return false;
+
+        return building.CreatesPlayerTown || building.LinksTogether || building.IsWallGate || building.HasInterior || building.PathMode != 0;
+    }
 
     /// <summary>
     /// The town block of docs/game/buildings-production.md "Placement" (Towns; <b>Verified</b>, <c>FUN_1404dba40</c>): the ghost's town is the
@@ -358,6 +381,7 @@ public static class PlacementRules
         PlacementFailure.NotLevel => "Ground needs to be more level.",
         PlacementFailure.NotAvailable => "That building is not available yet.",
         PlacementFailure.HouseOnBuilding => Loc.Tr("Can't build a house on another building."),
+        PlacementFailure.TooCloseToRoad => Loc.Tr("Can't build too close to a road."),
         _ => "",
     };
 }

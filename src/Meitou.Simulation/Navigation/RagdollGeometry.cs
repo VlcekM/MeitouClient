@@ -201,13 +201,15 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     void GatherAgain((ZoneCoordinate Zone, Kind Kind) key)
     {
+        Task<ZoneCells>? replaced = null;
         lock (_gatherLock)
         {
             if (_disposed || !_zones.TryGetValue(key, out var entry)) return;
 
-            Volatile.Write(ref entry.Task, Task.FromResult(Gather(key.Zone, key.Kind)));
+            replaced = Interlocked.Exchange(ref entry.Task, Task.FromResult(Gather(key.Zone, key.Kind)));
         }
 
+        if (replaced is not null) ReleaseTask(replaced);
         Interlocked.Increment(ref _generation);
     }
 
@@ -414,8 +416,22 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
                     continue;
                 }
 
-                if (cullHeight) task.Result.Visit(cx0, cx1, cz0, cz1, min.Y, max.Y, ref visitor);
-                else task.Result.Visit(cx0, cx1, cz0, cz1, ref visitor);
+                var cells = task.Result;
+                if (!cells.TryAddRef())
+                {
+                    ready = false;
+                    continue;
+                }
+
+                try
+                {
+                    if (cullHeight) cells.Visit(cx0, cx1, cz0, cz1, min.Y, max.Y, ref visitor);
+                    else cells.Visit(cx0, cx1, cz0, cz1, ref visitor);
+                }
+                finally
+                {
+                    cells.Release();
+                }
             }
         }
 
@@ -547,11 +563,32 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 
         foreach (var (zone, entry) in _zones.Where(u => !held.Contains(u.Key.Zone)).OrderBy(u => Volatile.Read(ref u.Value.LastUsed)).Take(spare).ToList())
         {
-            if (Volatile.Read(ref entry.Task).IsCompleted && _zones.TryRemove(zone, out _)) spare--;
+            if (Volatile.Read(ref entry.Task).IsCompleted && _zones.TryRemove(zone, out var removed))
+            {
+                ReleaseTask(Volatile.Read(ref removed.Task));
+                spare--;
+            }
         }
 
         // A zone still being gathered could not go: look again on the next ask.
         if (spare > 0) Volatile.Write(ref _evictDue, 1);
+    }
+
+    /// <summary>
+    /// Releases the cache owner reference on <paramref name="task"/>'s <see cref="ZoneCells"/> immediately when completed, or as soon as it finishes.
+    /// </summary>
+    static void ReleaseTask(Task<ZoneCells> task)
+    {
+        if (task.IsCompleted)
+        {
+            if (task.IsCompletedSuccessfully) task.Result.Release();
+            return;
+        }
+
+        _ = task.ContinueWith(static t =>
+        {
+            if (t.IsCompletedSuccessfully) t.Result.Release();
+        }, TaskScheduler.Default);
     }
 
     /// <summary>
@@ -563,14 +600,17 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
 
         foreach (var entry in _zones.Values)
         {
+            var task = Volatile.Read(ref entry.Task);
             try
             {
-                Volatile.Read(ref entry.Task).Wait();
+                task.Wait();
             }
             catch (AggregateException)
             {
                 // A failed gather has nothing to wait for.
             }
+
+            if (task.IsCompletedSuccessfully) task.Result.Release();
         }
 
         _ground.Dispose();

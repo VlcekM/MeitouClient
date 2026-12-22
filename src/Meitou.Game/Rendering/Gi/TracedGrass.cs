@@ -623,6 +623,7 @@ sealed unsafe class TracedGrass : IDisposable
 
         var cmd = (CommandList)open();
         cmd.Barrier(BarrierBatch.Full);   // the cards expanded this frame
+        _ctx.MarkStep(cmd, "gi scene, grass map");
         if (!incremental)
         {
             cmd.FillBuffer(_map.Handle, 0, _map.Size, 0);
@@ -892,6 +893,7 @@ sealed unsafe class TracedGrass : IDisposable
             if (list is not null)
             {
                 list.Barrier(BarrierBatch.Full);
+                _ctx.MarkStep(list, "gi scene, grass refit");
                 foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
             }
             SwayedTriangles = fastSway;
@@ -911,6 +913,7 @@ sealed unsafe class TracedGrass : IDisposable
         if (list is not null)
         {
             list.Barrier(BarrierBatch.Full);
+            _ctx.MarkStep(list, "gi scene, grass refit");
             foreach (var entry in _swayed) entry.Blas.RefitBottom(list, new ReadOnlySpan<TriangleGeometry>(in entry.Geometry));
         }
 

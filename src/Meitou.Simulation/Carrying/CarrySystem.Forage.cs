@@ -222,9 +222,8 @@ public sealed partial class CarrySystem
     internal static HashSet<int> Looting(CharacterTable table)
     {
         var taken = new HashSet<int>();
-        for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.Loot
-                && table.TryResolveNext(table.Cold(i)!.CarryTarget, out int busy))
+        foreach (int i in table.TaskSlots(CharacterTask.Loot))
+            if (table.Next[i].Alive && table.TryResolveNext(table.Cold(i)!.CarryTarget, out int busy))
                 taken.Add(busy);
         return taken;
     }

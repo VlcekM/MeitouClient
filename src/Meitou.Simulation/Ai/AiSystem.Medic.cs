@@ -64,6 +64,7 @@ public sealed partial class AiSystem
     {
         Become(world, slot, CharacterTask.Idle);
         mind.HealLegsAsk = true;
+        _firstAid?.PostGoalTreatment(s_thinkPartition, slot);
         Interlocked.Exchange(ref _treating, 1);
     }
 }

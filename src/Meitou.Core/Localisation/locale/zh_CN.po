@@ -4372,7 +4372,7 @@ msgid "Main menu scene"
 msgstr "主菜单场景"
 
 msgid "Show Okran's Pride or the region where you last played in singleplayer or multiplayer. This does not change what Continue loads."
-msgstr "????????????????????????????????????????????"
+msgstr "显示奥克兰之傲，或你上次在单人游戏或多人游戏中游玩的区域。这不会改变“继续”加载的存档。"
 
 msgid "Where you left off"
 msgstr "上次离开的地方"
@@ -4396,7 +4396,7 @@ msgid "The size of the whole interface: text, buttons and windows (100%: as the 
 msgstr "整个界面的大小：文字、按钮和窗口（100%：由窗口高度决定）。"
 
 msgid "Show map pin filters and Shift-click to place pins in singleplayer. Both are always available in multiplayer."
-msgstr "?????????????????????? Shift ????????????????????????"
+msgstr "在单人游戏中显示地图标记筛选器，并允许按住 Shift 点击放置标记。在多人游戏中这两项功能始终可用。"
 
 msgid "Show mod information"
 msgstr "显示模组信息"
@@ -11115,8 +11115,8 @@ msgstr "Meitou 需要支持 Vulkan 1.3 的显卡，但没有找到可用的显�
 msgid "Research town buildings"
 msgstr "城镇建筑可研究"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "游戏自带但没有任何研究能解锁的建筑和家具（如沼泽与泻湖的房屋、蜂巢公社小屋、旧储物箱和商店柜台、笼子、火把和第五级城墙）会随同等大小或用途的玩家建筑研究解锁，价格与游戏本身相符。已被模组解锁的交由该模组处理。关闭时，与游戏一样不提供；已建成的保留。"
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "游戏自带但没有任何研究能解锁的建筑和家具（如沼泽与泻湖的房屋、蜂巢公社小屋、储物箱、笼子、火把和第五级城墙）会随同等大小或用途的玩家建筑研究解锁，价格与游戏本身相符。已被模组解锁的交由该模组处理。关闭时，与游戏一样不提供；已建成的保留。"
 
 msgid "Swamp High Walkway Long"
 msgstr "沼泽长高架走道"
@@ -12324,6 +12324,12 @@ msgstr "选择要带入该派系的角色。"
 msgid "Withdraw your pending invitation."
 msgstr "撤回你发出的邀请。"
 
+msgid "NPC gear respawn"
+msgstr "NPC装备补充"
+
+msgid "An NPC whose worn gear a player took gets clothes, armour and weapons again after this many game hours (0: never)."
+msgstr "被玩家取走穿戴装备的NPC将在指定游戏小时后重新获得衣物、护甲和武器（0：从不）。"
+
 msgid "Bar recruit respawn"
 msgstr "酒馆新兵补充"
 
@@ -12515,3 +12521,50 @@ msgstr "新模组保持禁用（勾选后才会加载）：{1}。"
 
 msgid "Shapes"
 msgstr "体型"
+
+msgid "Level editor"
+msgstr "关卡编辑器"
+
+msgid "The level editor is now in {1} -> Tools -> Level editor.\n\nFor player-built buildings, try using the Meitou UI first for the 3D move/rotate gizmo in Buildings mode, or click any building with the editor bar open for the Transform window.\n\nPress Enter to close."
+msgstr "关卡编辑器现在位于 {1} -> 工具 -> 关卡编辑器。\n\n对于玩家建造的建筑，建议先尝试 Meitou 界面中建筑模式的 3D 移动/旋转操作杆，或在打开编辑器栏时点击任意建筑以打开 Transform 窗口。\n\n按 Enter 键关闭。"
+
+
+msgid "Can't build too close to a road."
+msgstr "不能在离道路太近的地方建造。"
+
+msgid "No road building"
+msgstr "禁止在道路附近建造"
+
+msgid "Blocks placing exterior buildings within 250 m of a road."
+msgstr "禁止在距离道路 250 米以内放置外部建筑。"
+
+msgid "Road building"
+msgstr "道路附近建造"
+
+msgid "Roads"
+msgstr "道路"
+
+msgid "Toggle map layers and pin categories (own, coalition, allies, other players, custom pins, pings, roads)."
+msgstr "切换地图图层和标记类别（己方、联盟、盟友、其他玩家、自定义标记、战术信号、道路）。"
+
+msgid "Show world roads"
+msgstr "显示世界道路"
+
+msgid "Draws the world's roads over the terrain in normal view (with no-build boundaries when the server restricts road building)."
+msgstr "在普通视角下的地形上绘制世界道路（当服务器禁止在道路附近建造时同时显示禁建边界）。"
+
+msgid "World roads"
+msgstr "世界道路"
+
+msgid "Two-row portraits"
+msgstr "双行头像"
+
+msgid "Keep normal portrait sizes across two rows for larger squads when enough space fits."
+msgstr "空间充足时，为较大的小队在两行中保留正常大小的头像。"
+
+
+msgid "Offline ({1})"
+msgstr "离线 ({1})"
+
+msgid "Remove offline players from this squad's control list."
+msgstr "从此小队的控制列表中移除离线玩家。"

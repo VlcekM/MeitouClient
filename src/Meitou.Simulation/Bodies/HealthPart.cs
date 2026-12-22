@@ -101,7 +101,17 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
     /// <summary>
     /// The part's limb state; a change bumps <see cref="Version"/>.
     /// </summary>
-    public LimbState Limb { get; set { if (field != value) { field = value; Version++; } } }
+    public LimbState Limb
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Version++;
+            _changes?.OnLimbChanged();
+        }
+    }
 
     /// <summary>
     /// How the engine last cut this limb off, for the next limb notice (<see cref="LimbChange.Cause"/>), which clears it. Not saved or hashed.
@@ -140,7 +150,7 @@ public sealed class HealthPart(BodyPartTemplate template, int hitWeight, float b
         private set
         {
             field = value;
-            if (_changes is { } changes) changes.Version++;
+            _changes?.OnPartChanged(Template.Collapses);
         }
     }
 
@@ -236,6 +246,25 @@ internal sealed class PartChanges
     /// Advances whenever a part changes a value used by a cached health figure.
     /// </summary>
     internal int Version;
+
+    /// <summary>
+    /// The owning <see cref="MedicalState"/> bound to a table slot, if any; cleared when unbound so a detached part never holds a table alive.
+    /// </summary>
+    internal MedicalState? BoundOwner;
+
+    /// <summary>
+    /// Records a part change and notifies the bound medical state (if any) to refresh dirty and posture columns.
+    /// </summary>
+    internal void OnPartChanged(bool collapses)
+    {
+        Version++;
+        BoundOwner?.NotifyPartChanged(collapses);
+    }
+
+    /// <summary>
+    /// Records a limb state change for character state observers.
+    /// </summary>
+    internal void OnLimbChanged() => BoundOwner?.NotifyLimbChanged();
 
     /// <summary>
     /// An independent body gets constant-time version reads. A second body sharing parts still checks their individual versions.
