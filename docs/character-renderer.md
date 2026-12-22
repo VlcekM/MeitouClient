@@ -26,7 +26,9 @@ new slot (frames in flight still read the old one), uploaded in one copy; a slot
 changed or went 600 updates undrawn. A body with code mod tints ([modding](modding.md), "Look extras") places a companion record of
 them with it (`CharacterLookTints`), named in the body record's `alphaChannel.x` with material flag bit 31. An update lists the parts it draws (`CollectSlotParts`): those shown in the world and, for a
 character with a portrait request, the stowed weapon its portrait shows while the weapon is in the hands; a part drawn unlisted would read
-a stale record or slot -1. Texture needs
+a stale record or slot -1. On most updates only the characters that show other parts than at the last whole walk are looked at (`CharState.MaterialParts`);
+a whole walk follows a new epoch, a material marked stale (`PartMaterial.MarkStale`: change a material's fields through it), an offer of texture needs, and at
+least every 150 updates. Texture needs
 are offered, and the textures marked used, only on the frame `CharacterTextureBudget` commits (every 500 ms, under the cache's 2 s idle limit), and
 it commits only on a frame that offered: `Due` and `Commit` read one clock. **Observed** (#1439 log, 4 GB card under pressure): with a second clock
 for the commit, runs of commits without offers let the drawn textures pass 2 s idle, and characters drew untextured grey (10555 unloads of 381

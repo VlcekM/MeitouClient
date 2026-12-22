@@ -64,14 +64,14 @@ internal sealed unsafe partial class CharacterRenderer
         {
             m.Colour1 = colour1;
             m.Colour2 = colour2;
-            m.RecordEpoch = 0;
+            m.MarkStale();
         }
 
         bool vest = part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]);
         if (vest && (m.ShirtColour != c1 || m.AllShirtColour != c1))
         {
             m.ShirtColour = m.AllShirtColour = c1;
-            m.RecordEpoch = 0;
+            m.MarkStale();
         }
     }
 

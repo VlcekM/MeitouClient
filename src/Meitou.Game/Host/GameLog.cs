@@ -37,6 +37,12 @@ sealed class GameLog : TextWriter
     static readonly long Keep = Cap / 5 * 4;
 
     /// <summary>
+    /// How long (ms) <see cref="FlushToDisk"/> waits after a line before it puts the log on the disk: the lines of one burst go together, and a
+    /// line written while the disk flush runs has to wait for it (over 1 ms each on the frame's thread).
+    /// </summary>
+    const int FlushGapMs = 250;
+
+    /// <summary>
     /// The log file, opened for appending.
     /// </summary>
     readonly FileStream _file;
@@ -84,7 +90,9 @@ sealed class GameLog : TextWriter
             Microsoft.Win32.SafeHandles.SafeFileHandle handle;
             lock (_gate)
             {
+                if (!_disposed) Monitor.Wait(_gate, FlushGapMs);
                 if (_disposed) return;
+
                 handle = _file.SafeFileHandle;   // the writes are already with the OS (AutoFlush): writers need not wait for the disk
             }
             try
@@ -313,6 +321,7 @@ sealed class GameLog : TextWriter
                     _file.Flush(flushToDisk: true);
                     _writer.Dispose();
                     _lineEnded.Set();
+                    Monitor.PulseAll(_gate);
                 }
             }
             if (closing)

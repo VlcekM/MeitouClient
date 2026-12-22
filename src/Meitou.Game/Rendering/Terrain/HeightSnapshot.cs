@@ -59,6 +59,12 @@ internal readonly struct HeightSnapshot
     }
 
     /// <summary>
+    /// Whether this is a snapshot of exactly these sources.
+    /// </summary>
+    internal bool Reads(ushort[] coarse, HeightWindow fine, int version) =>
+        ReferenceEquals(_coarse, coarse) && ReferenceEquals(_fine, fine) && Version == version;
+
+    /// <summary>
     /// Height at a world point (bilinear in the coarse grid, blended into the fine window across its edge band).
     /// </summary>
     public float HeightAt(float x, float z)

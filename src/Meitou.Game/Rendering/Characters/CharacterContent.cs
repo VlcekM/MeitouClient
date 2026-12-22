@@ -377,6 +377,20 @@ internal sealed class PartMaterial
     /// </summary>
     public int RecordEpoch;
     /// <summary>
+    /// How many times any material was marked stale (<see cref="MarkStale"/>): while it stands, no written record is out of date but by its epoch.
+    /// </summary>
+    public static int StaleMarks { get; private set; }
+
+    /// <summary>
+    /// A field above changed: the record is written again at the next update. Render thread.
+    /// </summary>
+    public void MarkStale()
+    {
+        RecordEpoch = 0;
+        StaleMarks++;
+    }
+
+    /// <summary>
     /// Its slot in <see cref="CharacterMaterialTable"/> (-1: none) and the update it was last drawn in.
     /// </summary>
     public int Slot = -1;

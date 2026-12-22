@@ -330,7 +330,6 @@ sealed class BattleScenario(GameHost host)
         host.LocalSession.ReplaceWorld(built.Systems, world => BattleSetup(world, built.Population!));
         host.Population = built.Population;
         host.Saves.WorldEpoch++;
-        host.Characters.IndexedFor = null;
         host.Characters.PreviousById.Clear();
         host.Player.Reset();
         host.Player.Notice("Battle restarted (Backspace)");

@@ -24,25 +24,27 @@ sealed class CharacterFeed(GameHost host)
     #region Snapshot index and positions
 
     /// <summary>
-    /// The previous snapshot indexed.
-    /// </summary>
-    internal WorldSnapshot? IndexedFor;
-
-    /// <summary>
     /// The previous snapshot's characters by id (<see cref="IndexPrevious"/>).
     /// </summary>
-    internal readonly Dictionary<CharacterId, CharacterSnapshot> PreviousById = [];
+    internal readonly SnapshotIndex PreviousById = new();
+
+    /// <summary>
+    /// The current snapshot's characters by id, for the carriers (<see cref="CurrentOf"/>).
+    /// </summary>
+    readonly SnapshotIndex _currentById = new();
 
     /// <summary>
     /// Indexes the previous snapshot's characters by id (<see cref="PreviousById"/>), once per snapshot.
     /// </summary>
-    internal void IndexPrevious()
+    internal void IndexPrevious() => PreviousById.Index(host.Session.PreviousSnapshot);
+
+    /// <summary>
+    /// The character of <paramref name="id"/> in <paramref name="now"/>, the current snapshot; null when it has none.
+    /// </summary>
+    CharacterSnapshot? CurrentOf(WorldSnapshot now, CharacterId id)
     {
-        var previous = host.Session.PreviousSnapshot;
-        if (ReferenceEquals(IndexedFor, previous)) return;
-        PreviousById.Clear();
-        foreach (var c in previous.Characters) PreviousById[c.Id] = c;
-        IndexedFor = previous;
+        _currentById.Index(now);
+        return _currentById.TryGetValue(id, out var found) ? found : null;
     }
 
     /// <summary>
@@ -50,8 +52,8 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     internal void ResetWorld()
     {
-        IndexedFor = null;
         PreviousById.Clear();
+        _currentById.Clear();
         _bobs.Clear();
         Motions.Clear();
     }
@@ -231,16 +233,7 @@ sealed class CharacterFeed(GameHost host)
     {
         for (int depth = 0; depth < 8 && !c.CarriedBy.IsNone; depth++)
         {
-            CharacterSnapshot? carrier = null;
-            foreach (var k in host.Session.CurrentSnapshot.Characters)
-            {
-                if (k.Id != c.CarriedBy) continue;
-
-                carrier = k;
-                break;
-            }
-
-            if (carrier is null) break;
+            if (CurrentOf(host.Session.CurrentSnapshot, c.CarriedBy) is not { } carrier) break;
 
             c = carrier;
         }
@@ -259,14 +252,11 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     float CarrierYaw(WorldSnapshot now, CharacterSnapshot body, float fallback, float alpha)
     {
-        foreach (var k in now.Characters)
-        {
-            if (k.Id != body.CarriedBy) continue;
-            return PreviousById.TryGetValue(k.Id, out var before)
-                ? Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(before), CharacterPoseBlending.DrawnYaw(k), alpha)
-                : CharacterPoseBlending.DrawnYaw(k);
-        }
-        return fallback;
+        if (CurrentOf(now, body.CarriedBy) is not { } carrier) return fallback;
+
+        return PreviousById.TryGetValue(carrier.Id, out var before)
+            ? Interp.LerpAngle(CharacterPoseBlending.DrawnYaw(before), CharacterPoseBlending.DrawnYaw(carrier), alpha)
+            : CharacterPoseBlending.DrawnYaw(carrier);
     }
 
     /// <summary>
@@ -324,6 +314,21 @@ sealed class CharacterFeed(GameHost host)
     /// The poses by character slot, refilled every frame instead of made anew.
     /// </summary>
     CharacterPose[]?[] _posesBySlot = [];
+
+    /// <summary>
+    /// The fill each slot's poses were blended ahead in (<see cref="BlendAhead"/>), by character slot.
+    /// </summary>
+    long[] _blendedAhead = [];
+
+    /// <summary>
+    /// The count of fills that blended poses ahead, which marks <see cref="_blendedAhead"/>.
+    /// </summary>
+    long _aheadFill;
+
+    /// <summary>
+    /// How many characters one render job blends the poses of, and from how many on it is done ahead at all.
+    /// </summary>
+    const int ChunkAhead = 32, AheadFrom = 256;
 
     /// <summary>
     /// The ragdoll between ticks by character slot, in two alternating arrays, so a blended one is a new object to the renderer each frame (it poses
@@ -578,6 +583,7 @@ sealed class CharacterFeed(GameHost host)
         var eye = host.Camera.Eye;
         bool distant = BeginDistant(list, current, reachOf);
         HatLooks.Begin();
+        BlendAhead(current, reachOf, eye, alpha);
         foreach (var c in current.Characters)
         {
             (Vector3 Position, float Yaw, string? Clip)? inBar = null;
@@ -736,11 +742,53 @@ sealed class CharacterFeed(GameHost host)
     }
 
     /// <summary>
+    /// Blends a crowd's animation layers between the ticks on the render jobs before the list is filled one character after another
+    /// (<see cref="LayerPoses"/> then takes them as they are). Only into an array kept from the last frame that still fits: the rest, few, are left
+    /// to the fill.
+    /// </summary>
+    void BlendAhead(WorldSnapshot current, CharacterRenderer? reachOf, Vector3 eye, float alpha)
+    {
+        _aheadFill++;
+        var characters = current.Characters;
+        if (reachOf is null || characters.Count < AheadFrom) return;
+
+        if (_blendedAhead.Length < _posesBySlot.Length) Array.Resize(ref _blendedAhead, _posesBySlot.Length);
+        float seconds = SnapshotSeconds();
+        RenderJobs.For((characters.Count + ChunkAhead - 1) / ChunkAhead, chunk =>
+        {
+            int to = Math.Min((chunk + 1) * ChunkAhead, characters.Count);
+            for (int i = chunk * ChunkAhead; i < to; i++)
+            {
+                var c = characters[i];
+                if (c.Appearance is not null && reachOf.InReach(EffectivePosition(c), eye, c.DrawDistanceScale)) BlendAhead(c, alpha, seconds);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Blends one character's layers into its kept array when that fits, and marks it. A render job: writes the character's own slot alone.
+    /// </summary>
+    void BlendAhead(CharacterSnapshot c, float alpha, float seconds)
+    {
+        int slot = c.Id.Slot;
+        if ((uint)slot >= (uint)_blendedAhead.Length || _posesBySlot[slot] is not { } kept) return;
+
+        PreviousById.TryGetValue(c.Id, out var before);
+        if (kept.Length != CharacterPoseBlending.DrawnLayerCount(before, c)) return;
+
+        CharacterPoseBlending.BlendLayers(before, c, alpha, kept, seconds);
+        _blendedAhead[slot] = _aheadFill;
+    }
+
+    /// <summary>
     /// The poses of <paramref name="c"/>'s animation layers between the ticks (none when it is not <paramref name="posed"/>), in its kept
     /// per-slot array.
     /// </summary>
     CharacterPose[] LayerPoses(CharacterSnapshot c, CharacterSnapshot? before, float alpha, bool posed, CharacterPose? head = null)
     {
+        int slot = c.Id.Slot;
+        if (posed && head is null && slot < _blendedAhead.Length && _blendedAhead[slot] == _aheadFill) return _posesBySlot[slot]!;
+
         int layers = !posed ? 0 : CharacterPoseBlending.DrawnLayerCount(before, c);
         int drawn = layers + (posed && head is not null ? 1 : 0);
         var poses = !posed

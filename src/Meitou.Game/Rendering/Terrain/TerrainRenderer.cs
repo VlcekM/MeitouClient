@@ -528,9 +528,20 @@ public sealed unsafe class TerrainRenderer : IDisposable
     public float HeightAt(float x, float z) => Snapshot().HeightAt(x, z);
 
     /// <summary>
-    /// The height sources as they are now, for a worker thread (render thread only: the fine window is swapped there).
+    /// The last answer of <see cref="Snapshot"/>.
     /// </summary>
-    internal HeightSnapshot Snapshot() => new(_coarse, _coarseSize, _fine, _fineBand, _heightsVersion);
+    HeightSnapshot _snapshot;
+
+    /// <summary>
+    /// The height sources as they are now, for a worker thread (render thread only: the fine window is swapped there). Kept until they change:
+    /// the ground is asked for tens of thousands of times a frame in a crowd.
+    /// </summary>
+    internal ref readonly HeightSnapshot Snapshot()
+    {
+        if (!_snapshot.Reads(_coarse, _fine, _heightsVersion)) _snapshot = new HeightSnapshot(_coarse, _coarseSize, _fine, _fineBand, _heightsVersion);
+
+        return ref _snapshot;
+    }
 
     /// <summary>
     /// The whole-world raw heights as they are drawn now (<see cref="PatchCoarse"/> replaces them).

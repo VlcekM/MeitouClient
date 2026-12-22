@@ -734,6 +734,14 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public bool OffScreen;
         /// <summary>
+        /// The walk its parts' materials were last seen in (<see cref="_materialWalk"/>) and what it showed then (<see cref="ShownParts"/>).
+        /// </summary>
+        public int MaterialWalk;
+        /// <summary>
+        /// See <see cref="MaterialWalk"/>.
+        /// </summary>
+        public ShownParts MaterialParts;
+        /// <summary>
         /// The water's mark (<see cref="Soaked"/>): how high it reaches up the body's own mesh, its strength (1 down to 0) and the seconds left
         /// before it fades.
         /// </summary>
@@ -1052,6 +1060,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     int[] _thinOrder = [];
     /// <summary>
+    /// Scratch: each of <see cref="_thinOrder"/>'s sort key, its size on screen negated.
+    /// </summary>
+    float[] _thinKeys = [];
+    /// <summary>
     /// How many entries of <see cref="_live"/> are this frame's.
     /// </summary>
     int _liveCount;
@@ -1076,9 +1088,22 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// </summary>
     Transient _bones, _previousBones;
     /// <summary>
-    /// The parts shown on the live characters this frame, each once, whose materials the update writes.
+    /// The parts shown on the live characters walked this frame (<see cref="CollectSlotParts"/>), each once, whose materials the update writes.
     /// </summary>
     readonly List<AssetPart> _slotParts = [];
+    /// <summary>
+    /// The count of whole walks over the live characters' parts, which marks the characters whose materials the last one saw
+    /// (<see cref="CharState.MaterialWalk"/>).
+    /// </summary>
+    int _materialWalk;
+    /// <summary>
+    /// What the last whole walk was made at: the update, the material epoch and <see cref="PartMaterial.StaleMarks"/>.
+    /// </summary>
+    (long Stamp, int Epoch, int StaleMarks) _materialWalked = (long.MinValue, 0, 0);
+    /// <summary>
+    /// The most updates between two whole walks: the material table retires what was not used for <see cref="CharacterMaterialTable.IdleUpdates"/>.
+    /// </summary>
+    const int MaterialWalkUpdates = CharacterMaterialTable.IdleUpdates / 4;
     /// <summary>
     /// The update's count, the stamp the states, materials and parts are marked with.
     /// </summary>
@@ -1435,10 +1460,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
 
             // Too small to show (Meitou's choice, docs/character-renderer.md "Tiny characters"): no build, pose or draw; the simulation and the
             // host's lists still hold it.
-            _assets.TryGetValue(inst.Appearance, out var known);
+            bool found = _assets.TryGetValue(inst.Appearance, out var known);
             if (CullTiny(in inst, eye, known)) continue;
-            if (AssetFor(in inst, eye, reach * inst.DrawDistanceScale, ref built, ref buildMs) is not { } asset)
-                continue;
+            if (!found) known = BuildAsset(in inst, eye, reach * inst.DrawDistanceScale, ref built, ref buildMs);
+            if (known is not { } asset) continue;
             if (inst.FreezeFrom is { } freezeFrom && !Freeze(inst.Key, freezeFrom, asset)) continue;
             if (inst.Build is { } build) ApplyBuild(asset, build);
             if (inst.BlendFrom is { } blendFrom && inst.Blend < 1 && _assets.TryGetValue(blendFrom, out var fromAsset) && fromAsset is not null)
@@ -1473,12 +1498,11 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     }
 
     /// <summary>
-    /// The character's asset, built now when it is missing and wanted (at most <see cref="LoadBudget"/> a frame, within the build budget); null when
+    /// The character's missing asset, built now when it is wanted (at most <see cref="LoadBudget"/> a frame, within the build budget); null when
     /// it is not built (deferred, not wanted, over budget, or a failed build).
     /// </summary>
-    CharacterAsset? AssetFor(in CharacterInstance inst, Vector3 eye, float reach, ref int built, ref double buildMs)
+    CharacterAsset? BuildAsset(in CharacterInstance inst, Vector3 eye, float reach, ref int built, ref double buildMs)
     {
-        if (_assets.TryGetValue(inst.Appearance, out var asset)) return asset;
         if (!BuildsLook(inst, eye, reach)) return null;
 
         // Interactive: the files are read and the meshes prepared on a worker first (CharacterContent.Fetched), then a few a frame are uploaded.
@@ -1486,7 +1510,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (LoadBudget > 0 && (!_content.Fetched(inst.Appearance) || overBudget)) return null;
 
         long buildStart = Stopwatch.GetTimestamp();
-        asset = _content.Build(inst.Appearance);
+        var asset = _content.Build(inst.Appearance);
         buildMs += Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds;
         _assets[inst.Appearance] = asset;
         if (asset is null)
@@ -1707,11 +1731,15 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
             return;
         }
 
-        if (_thinOrder.Length < _liveCount) _thinOrder = new int[Math.Max(_liveCount, _thinOrder.Length * 2)];
-        for (int i = 0; i < _liveCount; i++) _thinOrder[i] = i;
+        if (_thinOrder.Length < _liveCount)
+        {
+            _thinOrder = new int[Math.Max(_liveCount, _thinOrder.Length * 2)];
+            _thinKeys = new float[_thinOrder.Length];
+        }
+
+        for (int i = 0; i < _liveCount; i++) (_thinOrder[i], _thinKeys[i]) = (i, -_live[i].Pixels);
         var order = _thinOrder.AsSpan(0, _liveCount);
-        var lives = _live;
-        order.Sort((a, b) => lives[b].Pixels.CompareTo(lives[a].Pixels));
+        _thinKeys.AsSpan(0, _liveCount).Sort(order);
 
         int full = 0;
         foreach (int i in order)
@@ -2032,19 +2060,52 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// <summary>
     /// The materials of the parts shown in range: their texture needs offered (<see cref="OfferTextureNeeds"/>), then each record written again only
     /// when something it reads changed (materialEpoch, or the material's own fields), and uploaded into the material table (CharacterMaterialTable)
-    /// only when it came out different or the material has no slot.
+    /// only when it came out different or the material has no slot. With no needs to offer and nothing changed since the last whole walk, only the
+    /// characters that show other parts than then are looked at (every part of thousands of characters was over 10 ms a frame).
     /// </summary>
     void WriteMaterials(Vector3 eye)
     {
-        CollectSlotParts(eye);
-        bool turned = PrewarmCone.TurnedPastRescan(EyeForward, _lastBudgetForward);
-        if (_budget.Due || turned)
+        bool offers = _budget.Due || PrewarmCone.TurnedPastRescan(EyeForward, _lastBudgetForward);
+        bool whole = offers || WalkIsOld();
+        _slotParts.Clear();
+        CollectSlotParts(eye, whole);
+        if (offers)
         {
             _lastBudgetForward = EyeForward;
             OfferTextureNeeds();
             _budget.Commit(_content.Textures);
         }
 
+        AdvanceMaterialEpoch();
+        if (!whole && WalkIsOld())
+        {
+            whole = true;
+            CollectSlotParts(eye, whole);
+        }
+
+        if (whole) _materialWalked = (_updateStamp, _materialEpoch, PartMaterial.StaleMarks);
+
+        var table = _content.Materials;
+        table.BeginFrame();
+        if (_updateStamp % 120 == 0) table.Sweep(_updateStamp - CharacterMaterialTable.IdleUpdates);
+
+        CharacterMaterialRecord record = default;
+        foreach (var part in _slotParts) WriteMaterial(table, part.Material, ref record);
+        table.Flush();
+    }
+
+    /// <summary>
+    /// Whether some record may be out of date though its character shows what it did at the last whole walk: a new epoch, a material marked stale, or
+    /// the walk so long ago that the table would retire the slots.
+    /// </summary>
+    bool WalkIsOld() => _materialWalked.Epoch != _materialEpoch || _materialWalked.StaleMarks != PartMaterial.StaleMarks
+        || _updateStamp - _materialWalked.Stamp >= MaterialWalkUpdates;
+
+    /// <summary>
+    /// Starts a new material epoch when something every record reads changed (<see cref="_materialInputs"/>, the colourise setting).
+    /// </summary>
+    void AdvanceMaterialEpoch()
+    {
         bool colouriseAll = ItemColours.ColouriseAll;
         if (colouriseAll != _colouriseAll)
         {
@@ -2056,41 +2117,59 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         var inputs = (_content.Textures.Version, textureBias: _textureBias, textureStandIn: _textureStandIn, Gpu.Samplers.Generation,
             VisibilityOn);
         if (inputs != _materialInputs) (_materialInputs, _materialEpoch) = (inputs, _materialEpoch + 1);
-        var table = _content.Materials;
-        table.BeginFrame();
-        if (_updateStamp % 120 == 0) table.Sweep(_updateStamp - CharacterMaterialTable.IdleUpdates);
-
-        CharacterMaterialRecord record = default;
-        for (int s = 0; s < _slotParts.Count; s++)
-        {
-            var m = _slotParts[s].Material;
-            m.SlotUsed = _updateStamp;
-            if (m.RecordEpoch != _materialEpoch)
-            {
-                Write(m, ref record);
-                m.RecordEpoch = _materialEpoch;
-                if (m.Slot >= 0 && SameRecord(in record, in m.Record)) continue;
-                m.Record = record;
-                table.Place(m);
-            }
-            else if (m.Slot < 0) table.Place(m);
-        }
-        table.Flush();
     }
 
     /// <summary>
-    /// The parts this update draws of the live characters (<see cref="_slotParts"/>, each once), with their nearest distance from
-    /// <paramref name="eye"/>: the ones shown in the world and the ones a portrait shows instead.
+    /// Writes <paramref name="m"/>'s record when it is of an older epoch, and places it in the table when it came out different or has no slot.
+    /// <paramref name="record"/> is scratch.
     /// </summary>
-    void CollectSlotParts(Vector3 eye)
+    void WriteMaterial(CharacterMaterialTable table, PartMaterial m, ref CharacterMaterialRecord record)
     {
-        _slotParts.Clear();
+        m.SlotUsed = _updateStamp;
+        if (m.RecordEpoch == _materialEpoch)
+        {
+            if (m.Slot < 0) table.Place(m);
+            return;
+        }
+
+        Write(m, ref record);
+        m.RecordEpoch = _materialEpoch;
+        if (m.Slot >= 0 && SameRecord(in record, in m.Record)) return;
+
+        m.Record = record;
+        table.Place(m);
+    }
+
+    /// <summary>
+    /// What decides which of a character's parts are shown, in the world and in a portrait (<see cref="ShowsNow"/>, <see cref="ShowsInPortrait"/>),
+    /// and its materials' own setting (<see cref="PartMaterial.IsPlayer"/>).
+    /// </summary>
+    readonly record struct ShownParts(CharacterAsset? Asset, bool WeaponDrawn, bool RangedDrawn, bool BackDrawn, bool WeaponsHidden, int Shots,
+        bool Portrait, bool IsPlayer, int StudioWeapon);
+
+    /// <summary>
+    /// The parts this update draws of the live characters added to <see cref="_slotParts"/> (each once), with their nearest distance from
+    /// <paramref name="eye"/>: the ones shown in the world and the ones a portrait shows instead. All of the characters when <paramref name="whole"/>,
+    /// else those that show other parts than at the last whole walk or were not in it.
+    /// </summary>
+    void CollectSlotParts(Vector3 eye, bool whole)
+    {
+        if (whole) _materialWalk++;
         bool hasForward = PrewarmCone.HasForward(EyeForward);
         for (int i = 0; i < _liveCount; i++)
         {
             ref var l = ref _live[i];
-            float distance = Vector3.Distance(eye, l.Centre);
             bool portrait = _portraitKeys.Contains(l.Key);
+            var shows = new ShownParts(l.Asset, l.WeaponDrawn, l.RangedDrawn, l.BackDrawn, l.WeaponsHidden, l.Shots, portrait, l.IsPlayer,
+                PreviewStudio.DrawnWeapon);
+            if (l.State is { } state)   // an icon has none
+            {
+                if (state.MaterialWalk == _materialWalk && state.MaterialParts == shows) continue;
+
+                (state.MaterialWalk, state.MaterialParts) = (_materialWalk, shows);
+            }
+
+            float distance = Vector3.Distance(eye, l.Centre);
             bool inPrewarm = portrait || !hasForward || PrewarmCone.Contains(l.Centre, l.Radius, eye, EyeForward);
             bool closedFar = !portrait && l.ClosedInterior && distance > PrewarmCone.CloseBubble;
 
@@ -2105,7 +2184,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 if (part.Material.IsPlayer != l.IsPlayer)
                 {
                     part.Material.IsPlayer = l.IsPlayer;
-                    part.Material.RecordEpoch = 0;
+                    part.Material.MarkStale();
                 }
                 if (part.MaterialFrame != _updateStamp)
                 {
@@ -2300,7 +2379,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 part.Material.Tex[CharacterShaders.SlotNormal] = p.Normal;
                 part.Material.Tex[CharacterShaders.SlotBlendNormal] = p.Blend;
                 part.Material.MuscleBlend = p.Weight;
-                part.Material.RecordEpoch = 0;
+                part.Material.MarkStale();
             }
         }
 

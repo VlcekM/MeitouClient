@@ -60,8 +60,8 @@ internal sealed partial class CharacterRenderer
     /// The posed body of the character <paramref name="key"/> as capsules for the ground trails (docs/render-terrain.md "Ground trails"): every
     /// capsule of <see cref="WaterCapsules"/>, in the asset's fixed order (so a capsule keeps its place from frame to frame; one whose bone is not
     /// posed has radius 0), each with the direction its bone points in the skeleton (to its toe for a foot: heel to toe; to its first child bone),
-    /// zero for a bone with no child. Nothing added when it was not drawn in the world in the last update. Render thread, after
-    /// <see cref="Update"/>.
+    /// zero for a bone with no child. Nothing added when it was not drawn in the world in the last update. Render thread or its jobs,
+    /// after <see cref="Update"/>.
     /// </summary>
     public void ContactCapsules(long key, List<BodyCapsule> into)
     {

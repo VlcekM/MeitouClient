@@ -119,7 +119,8 @@ authored by its bot (`GithubAuth.cs`: JWT → installation token, cached for its
 issues then show its owner); with neither, GitHub sends are refused. Discord feature requests use `DISCORD_BOT_TOKEN` (Tinfist bot; without it, feature sends are refused), `DISCORD_SUGGESTIONS_CHANNEL` (default `1564766188372762685`, `#suggestions`) and `DISCORD_SUGGESTIONS_TAG` (default `1564768378126868620`, `Miscellaneous`, since `#suggestions` has `REQUIRE_TAG`; `"none"` omits tags). `FEEDBACK_DIR` (default `/data/feedback`, a persistent volume: the image creates it
 owned by the app user), `PUBLIC_URL` (the links' base, default the Cloudovna address).
 
-A crash .NET cannot catch (a native access violation, a stack overflow, a fail-fast) cuts log.txt off with no line. On Windows the next
+A crash .NET cannot catch (a native access violation, a stack overflow, a fail-fast) cuts log.txt off with no line. The lines before it are in the file (each is handed to the system at once; only a power cut or a
+system crash can lose the last 250 ms, `GameLog.FlushGapMs`). On Windows the next
 start (`PreviousCrash`, after the log's header) reads the Application event log's Windows Error Reporting record (Application Error 1000) and the
 .NET Runtime's (1023, 1025, 1026) of this executable since the previous run's header into `crash` lines: the exception code, the faulting module,
 its version and offset, and the runtime's text. A crashed run's own lines therefore end abruptly, and its cause is in the next run's start (#1619).
