@@ -1307,6 +1307,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,
             FeedbackButtonInPlay = host.Config.FeedbackButton,
             PlayerTagRange = host.Config.PlayerTagRange,
+            ItemComparison = host.Config.ItemComparison,
+            ItemComparisonDeltas = host.Config.ItemComparisonDeltas,
             ShowWorldRoads = host.Config.ShowWorldRoads,
         };
         _hud.MemoryWarning.GuardActive = () => _memoryGuard?.Active == true;

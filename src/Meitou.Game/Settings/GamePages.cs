@@ -581,6 +581,18 @@ sealed class GamePages(SettingsMenu menu)
             "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description.",
             Toggle: new("Show mod information", () => menu.Config.ShowModInformation,
                 v => menu.Player.ShowModInformation = menu.Config.ShowModInformation = v, OnOff: true)));
+        result.Add(new("Item comparison",
+            "When hovering an unequipped item, show the matching equipped item beside it.",
+            Toggle: new("Item comparison", () => menu.Config.ItemComparison,
+                v => menu.Player.ItemComparison = menu.Config.ItemComparison = v, OnOff: true)));
+        if (menu.Config.ItemComparison)
+        {
+            result.Add(new("Comparison deltas",
+                "On the hovered item's tooltip, show the signed difference on each shared number row.",
+                Toggle: new("Comparison deltas", () => menu.Config.ItemComparisonDeltas,
+                    v => menu.Player.ItemComparisonDeltas = menu.Config.ItemComparisonDeltas = v, OnOff: true),
+                Depth: 1));
+        }
         result.Add(new("Highlight idle portraits",
             "Highlights a squad member's portrait when the character is idle with no active task.",
             Toggle: new("Highlight idle portraits", () => menu.Config.HighlightIdlePortraits,

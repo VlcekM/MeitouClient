@@ -3198,6 +3198,18 @@ msgstr "Показывать сведения о модах"
 msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
 msgstr "Моды, из которых происходит предмет или здание, внизу подсказки предмета и описания здания."
 
+msgid "Item comparison"
+msgstr "Сравнение предметов"
+
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "При наведении на ненадетый предмет показывать рядом соответствующий надетый предмет."
+
+msgid "Comparison deltas"
+msgstr "Разница сравнения"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "В подсказке предмета под курсором показывать разницу со знаком в каждой общей числовой строке."
+
 msgid "Show names"
 msgstr "Показывать имена"
 

@@ -695,6 +695,18 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool ShowModInformation { get; set; } = true;
 
     /// <summary>
+    /// Hovering an unequipped item shows the matching worn item
+    /// (<see cref="UserConfig.ItemComparison"/>).
+    /// </summary>
+    public bool ItemComparison { get; set; }
+
+    /// <summary>
+    /// With <see cref="ItemComparison"/>, the hovered tooltip also shows the signed difference on shared number rows
+    /// (<see cref="UserConfig.ItemComparisonDeltas"/>).
+    /// </summary>
+    public bool ItemComparisonDeltas { get; set; } = true;
+
+    /// <summary>
     /// Draws the world road network overlay over the terrain in normal view (<see cref="UserConfig.ShowWorldRoads"/>).
     /// </summary>
     public bool ShowWorldRoads { get; set; }

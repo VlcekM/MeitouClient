@@ -3198,6 +3198,18 @@ msgstr "Mostra informazioni sui mod"
 msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
 msgstr "I mod da cui proviene un oggetto o un edificio, in fondo al suggerimento dell'oggetto e alla descrizione dell'edificio."
 
+msgid "Item comparison"
+msgstr "Confronto oggetti"
+
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "Passando sopra un oggetto non equipaggiato, mostra accanto l'oggetto equipaggiato corrispondente."
+
+msgid "Comparison deltas"
+msgstr "Differenze di confronto"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "Nel suggerimento dell'oggetto sotto il cursore, mostra la differenza con segno su ogni riga numerica comune."
+
 msgid "Show names"
 msgstr "Mostra nomi"
 

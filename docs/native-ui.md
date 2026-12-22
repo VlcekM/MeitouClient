@@ -179,6 +179,7 @@ A group (a feature’s header or a row with settings under it, and those setting
 one rim (`main` at 30%), a hairline under the header; a standalone setting is a darker card with a fainter rim.
 Motion changes opacity/position, keeping type size fixed and input aligned.
 Interface > Show mod information (`UserConfig.ShowModInformation`, on by default) shows the mods line at the bottom of an item tooltip and a building description ([ui-screens](game/ui-screens.md#tooltips)).
+Interface > Item comparison (`UserConfig.ItemComparison`, off by default) shows the matching worn item beside an unequipped item's tooltip. Interface > Comparison deltas (`UserConfig.ItemComparisonDeltas`, on by default) adds the difference on shared number rows ([ui-screens](game/ui-screens.md#tooltips)).
 Interface > No animations (`UserConfig.NoAnimations`) makes every Meitou UI transition land at once: opens and closes, slides,
 fades, hover glows, bars and damage trails, scroll easing (`KitMotion.Instant`, the settings window's `MenuMotion`, the title hovers);
 pulses hold steady, text cursors still blink. The original's own fades (biome banner, squad tab alerts, combo lists, move marker) stay.

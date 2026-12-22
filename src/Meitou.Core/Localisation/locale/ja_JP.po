@@ -3198,6 +3198,18 @@ msgstr "MOD情報を表示"
 msgid "The mods an item or building comes from, shown at the bottom of the item tooltip and the building description."
 msgstr "アイテムや建物の由来となるMODを、アイテムのツールチップと建物の説明の末尾に表示します。"
 
+msgid "Item comparison"
+msgstr "アイテム比較"
+
+msgid "When hovering an unequipped item, show the matching equipped item beside it."
+msgstr "装備していないアイテムにカーソルを合わせると、対応する装備中のアイテムを横に表示します。"
+
+msgid "Comparison deltas"
+msgstr "比較の差分"
+
+msgid "On the hovered item's tooltip, show the signed difference on each shared number row."
+msgstr "カーソルを合わせたアイテムの説明に、共通する数値行の符号付きの差を表示します。"
+
 msgid "Show names"
 msgstr "名前を表示"
 
