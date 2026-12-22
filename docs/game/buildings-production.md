@@ -1023,8 +1023,10 @@ building, 300 on a stool or a partition, 120 on a fence).
 
 - `StockBuildings` (run by `GameDatabase.Load` after `CopperDrills`) lists the complete, usable ones in the `enable buildings` of the research that
   unlocks the player's buildings of that size or use (Small House, Medium or Large Building Shells, Makeshift, Defensive or Strong Defensive Walls,
-  the storage, furniture, beds, cooking, brewing, lighting, imprisonment and corpse disposal research, Building Materials, Advanced Stone Mining,
-  Scrap Tent; never a start research, which a start with its own research list never finishes). Left out: records with no walkable way in (Moor
+  the storage, furniture, cooking, brewing, lighting, imprisonment and corpse disposal research, Building Materials, Advanced Stone Mining,
+  Scrap Tent; never a start research, which a start with its own research list never finishes). Left out: deprecated "old" buildings (Old Storm
+  House, Old Small Shack, Old House, Old Stool, Old Bed, the four `(old)` storage boxes, and the two old shop counters; the three `.STOCK` copies
+  from earlier releases stay in the database unlisted so existing saves keep them), records with no walkable way in (Moor
   houses, Tallhouse, Raised House, Double House, Outpost Prison and the Outpost s- buildings), machines whose data does not do what they look like
   (indoor farms that grow wheat, ore mines with no node, electric lights that draw no power, oil machines with no function), pieces that look usable
   but have no function, signs, landmarks, pieces of other buildings, and broken records.

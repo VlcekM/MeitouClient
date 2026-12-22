@@ -1544,10 +1544,9 @@ sealed class GamePages(SettingsMenu menu)
             Toggle: new("Copper drills", () => menu.Config.CopperDrills,
                 v => menu.SetWorldSwitch(WorldSwitch.CopperDrills, v), Remaster: true, OnOff: true)));
         result.Add(new("Research town buildings",
-            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old "
-            + "storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or "
-            + "use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the "
-            + "game; ones already built stay.",
+            "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, "
+            + "cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the "
+            + "game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay.",
             Toggle: new("Research town buildings", () => menu.Config.StockBuildings,
                 v => menu.SetWorldSwitch(WorldSwitch.StockBuildings, v), OnOff: true)));
         result.Add(new("Clothes keep blood stains",

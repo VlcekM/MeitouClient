@@ -5,12 +5,12 @@ namespace Meitou.Data.Gameplay.Construction;
 
 /// <summary>
 /// Town buildings made researchable (docs/game/buildings-production.md "Stock town buildings"): the base game's complete buildings and furniture
-/// that no research unlocks (the swamp towns' buildings, the Lagoon and old houses, the Hive Commune Hut, tier V walls, old storage, shop counters,
-/// lights, cages and more), each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the
-/// game's record carries a price in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price
-/// is a placeholder no player ever paid (50 Building Material on a hut, 300 on a stool) or it needs a name, a built-in copy with a new price is
-/// listed instead. The game's records are not changed, so towns, their prices for sale and their names stay as the game has them, and the World's
-/// <c>StockBuildings</c> switch (off by default) decides whether the build menu offers any of them.
+/// that no research unlocks (the swamp towns' buildings, the Lagoon houses, the Hive Commune Hut, tier V walls, storage, lights, cages and more),
+/// each listed in a research of the game's own tree that unlocks the player's buildings of its size or use. Where the game's record carries a price
+/// in line with the player's buildings, the record itself is listed, so its upgrade chain still works; where its price is a placeholder no player
+/// ever paid (50 Building Material on a hut, 300 on a partition) or it needs a name, a built-in copy with a new price is listed instead. The game's
+/// records are not changed, so towns, their prices for sale and their names stay as the game has them, and the World's <c>StockBuildings</c> switch
+/// (off by default) decides whether the build menu offers any of them.
 /// <para>
 /// A building that any research already lists, from any data file or code mod's data phase, is left wholly to that mod: it is listed in no further
 /// research (a copy is still made, so a save that holds one built keeps it). The pass runs after every data file and every code mod's data phase
@@ -106,16 +106,6 @@ public static class StockBuildings
     const string ItemStorage = "1886-gamedata.base";
 
     /// <summary>
-    /// Storage Boxes (gamedata.base): stone and Building Material boxes.
-    /// </summary>
-    const string StorageBoxes = "1884-gamedata.base";
-
-    /// <summary>
-    /// Storage Boxes: Ore (gamedata.base).
-    /// </summary>
-    const string OreBoxes = "2948-gamedata.base";
-
-    /// <summary>
     /// Storage Boxes: Farming (gamedata.base): the Water Tank.
     /// </summary>
     const string FarmingBoxes = "2949-gamedata.base";
@@ -136,11 +126,6 @@ public static class StockBuildings
     const string GrogDistillation = "52281-rebirth.mod";
 
     /// <summary>
-    /// Public Sales (gamedata.base): the Shop Counter.
-    /// </summary>
-    const string PublicSales = "2051-gamedata.base";
-
-    /// <summary>
     /// Basic Furniture (rebirth.mod).
     /// </summary>
     const string BasicFurniture = "62165-rebirth.mod";
@@ -149,11 +134,6 @@ public static class StockBuildings
     /// Random Furniture (rebirth.mod).
     /// </summary>
     const string RandomFurniture = "62167-rebirth.mod";
-
-    /// <summary>
-    /// Beds (rebirth.mod).
-    /// </summary>
-    const string Beds = "42179-rebirth.mod";
 
     /// <summary>
     /// Cooking (rebirth.mod).
@@ -217,10 +197,7 @@ public static class StockBuildings
         new("56171-Newwworld.mod", SmallHouse),                                                        // Storm House Lagoon Version, 16 as Storm House
         new("56173-Newwworld.mod", MediumShells),                                                      // L-House Lagoon, 35 as the L-House
         new("56729-Newwworld.mod", LargeShells),                                                       // Snailhouse Lagoon, 40 as the Snailhouse
-        new("3793-TwoStorey.mod", SmallHouse),                                                         // Old Storm House, 20, the Storm House's 31,239
         new("2630-Cannibals.mod", SmallHouse),                                                         // Cannibal Shack, 5 for 9,706
-        new("778-gamedata.base", SmallHouse, 5),                                                       // Old Small Shack, 7,325 (own 15)
-        new("772-gamedata.base", SmallHouse, 6),                                                       // Old House, 12,616 (own 20)
         new("611-gamedata.base", MediumShells, 9),                                                     // Saloon, 17,984 (own 30)
         new("2614-Cannibals.mod", ScrapTent),                                                          // Small Tent, 2
         new("2330-Cannibals.mod", ScrapTent),                                                          // Medium Tent, 3
@@ -242,12 +219,10 @@ public static class StockBuildings
         new("12618-nodes_otto.mod", BasicFurniture),                                                   // Wall Shelf 2
         new("888-gamedata.base", RandomFurniture, Like: "5431-new_furniture_otto.mod"),                // Partition (own 300), as the Interior Wall
         new("664-gamedata.base", BasicFurniture, Like: "3470-otto.mod"),                               // Shelves (own 300), as the Shelf
-        new("665-gamedata.base", BasicFurniture, Like: "3468-otto.mod"),                               // Old Stool (own 300), as the Stool
         new("891-gamedata.base", BasicFurniture, Like: "3472-otto.mod", Name: () => Loc.Tr("Barrel Table {1}", "A")),  // "barrelTable", as the Table
         new("892-gamedata.base", BasicFurniture, Like: "3472-otto.mod", Name: () => Loc.Tr("Barrel Table {1}", "B")),  // "barrelTable2"
-        new("880-gamedata.base", Beds),                                                                // Old Bed, 4
 
-        // Storage and shop counters.
+        // Storage.
         new("5465-new_furniture_otto.mod", ItemStorage),                                               // Large Basket
         new("3464-otto.mod", ItemStorage),                                                             // Safe
         new("879-gamedata.base", ItemStorage),                                                         // Secure Wooden Chest
@@ -268,13 +243,7 @@ public static class StockBuildings
         new("5352-furniture_otto.mod", RumBrewing),                                                    // Five Booze Barrels
         new("49382-rebirth.mod", RumBrewing),                                                          // Booze Barrel
         new("43910-rebirth.mod", RumBrewing),                                                          // Booze Barrel Table
-        new("1871-gamedata.base", StorageBoxes),                                                       // Storage: Building Materials (old)
-        new("1500-gamedata.base", StorageBoxes),                                                       // Storage: Stones (old)
-        new("1870-gamedata.base", OreBoxes),                                                           // Storage: Ore (old)
-        new("2732-gamedata.base", OreBoxes),                                                           // Storage: Steel Bars (old)
         new("1950-gamedata.base", FarmingBoxes),                                                       // Water Tower
-        new("887-gamedata.base", PublicSales),                                                         // Shop Counter Old
-        new("655-gamedata.base", PublicSales),                                                         // Shop Counter Large old
 
         // Machines, cages and lights.
         new("5354-furniture_otto.mod", GrogDistillation),                                              // Brewing Booze Barrels, makes grog
@@ -306,15 +275,31 @@ public static class StockBuildings
     ];
 
     /// <summary>
+    /// Copies of deprecated "old" town buildings that used to be listed here; still added to the database so a save holding one built keeps it, but
+    /// listed in no research and hidden from the level editor.
+    /// </summary>
+    static readonly Entry[] RetiredCopies =
+    [
+        new("778-gamedata.base", "", 5),                                                               // Old Small Shack, 7,325 (own 15)
+        new("772-gamedata.base", "", 6),                                                               // Old House, 12,616 (own 20)
+        new("665-gamedata.base", "", Like: "3468-otto.mod"),                                           // Old Stool (own 300), as the Stool
+    ];
+
+    /// <summary>
     /// The string ids of every building the table lists, copies and town records, in table order (whether or not this load listed them; which are
     /// held back: <see cref="BuiltInBuildings.Withheld"/>).
     /// </summary>
     public static IReadOnlyList<string> Ids { get; } = [.. Entries.Select(e => e.Id)];
 
     /// <summary>
-    /// The copies' string ids.
+    /// The copies' string ids, including retired copies kept for save compatibility.
     /// </summary>
-    static readonly HashSet<string> CopyIds = new(Entries.Where(e => e.IsCopy).Select(e => e.Id), StringComparer.Ordinal);
+    static readonly HashSet<string> CopyIds = new(
+        Entries
+            .Concat(RetiredCopies)
+            .Where(e => e.IsCopy)
+            .Select(e => e.Id),
+        StringComparer.Ordinal);
 
     /// <summary>
     /// Whether <paramref name="id"/> is a copy this pass made in <paramref name="db"/>: a record only Meitou has, unlike the town records it lists.
@@ -335,7 +320,7 @@ public static class StockBuildings
     internal static void Add(GameDatabase db)
     {
         var claimed = Claimed(db);
-        var made = Made(db);
+        var made = Made(db, Entries);
         var listed = Listed(db, made, claimed);
         foreach (var (record, entry) in made.Values)
         {
@@ -347,16 +332,23 @@ public static class StockBuildings
             if (!entry.IsCopy) db.MarkBuiltIn(record.StringId);
             ResearchGate.Enable(db, entry.Research, record.StringId);
         }
+
+        foreach (var (record, _) in Made(db, RetiredCopies).Values)
+        {
+            db.AddBuiltIn(record);
+            if (!claimed.Contains(record.StringId)) db.MarkBuiltIn(record.StringId);
+        }
     }
 
     /// <summary>
-    /// The record each present table building lists, by town id: its copy (made here, not yet added to <paramref name="db"/>, references to other
-    /// copied town buildings pointing at their copies) or the town record itself. A copy priced like a player building that is gone is not made.
+    /// The record each present building of <paramref name="entries"/> lists, by town id: its copy (made here, not yet added to
+    /// <paramref name="db"/>, references to other copied town buildings pointing at their copies) or the town record itself. A copy priced like a
+    /// player building that is gone is not made.
     /// </summary>
-    static Dictionary<string, (GameRecord Record, Entry Entry)> Made(GameDatabase db)
+    static Dictionary<string, (GameRecord Record, Entry Entry)> Made(GameDatabase db, Entry[] entries)
     {
         var made = new Dictionary<string, (GameRecord Record, Entry Entry)>(StringComparer.Ordinal);
-        foreach (var entry in Entries)
+        foreach (var entry in entries)
         {
             if (db.Find(entry.Town) is not { Type: FcsRecordType.Building } town) continue;
             if (entry.IsCopy && db.Find(entry.Id) is not null) continue;

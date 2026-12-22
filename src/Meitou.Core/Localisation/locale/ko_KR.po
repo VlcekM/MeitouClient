@@ -10302,8 +10302,8 @@ msgstr "Meitou는 Vulkan 1.3을 지원하는 그래픽 카드가 필요하지만
 msgid "Research town buildings"
 msgstr "마을 건물 연구 가능"
 
-msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, old storage and shop counters, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
-msgstr "어떤 연구로도 해금되지 않는 게임 고유의 건물과 가구(늪과 석호의 집, 하이브 공동 오두막, 옛 보관함과 상점 카운터, 우리, 횃불, 5단계 방벽 등)가 같은 크기나 용도의 플레이어 건물 연구로, 게임 고유의 가격에 맞춰 해금됩니다. 모드가 이미 해금하는 것은 그 모드에 맡깁니다. 끄면 게임처럼 제공되지 않으며, 이미 지은 것은 남습니다."
+msgid "Buildings and furniture of the game's own that no research unlocks, such as the swamp and Lagoon houses, the Hive Commune Hut, storage, cages, torches and tier V walls, unlock with the research for the player's buildings of their size or use, at prices in line with the game's own. One a mod already unlocks is left to that mod. Off, they are not offered, as in the game; ones already built stay."
+msgstr "어떤 연구로도 해금되지 않는 게임 고유의 건물과 가구(늪과 석호의 집, 하이브 공동 오두막, 보관함, 우리, 횃불, 5단계 방벽 등)가 같은 크기나 용도의 플레이어 건물 연구로, 게임 고유의 가격에 맞춰 해금됩니다. 모드가 이미 해금하는 것은 그 모드에 맡깁니다. 끄면 게임처럼 제공되지 않으며, 이미 지은 것은 남습니다."
 
 msgid "Swamp High Walkway Long"
 msgstr "늪지 긴 고가 통로"
