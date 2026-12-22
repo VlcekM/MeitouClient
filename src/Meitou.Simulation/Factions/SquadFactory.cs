@@ -129,6 +129,17 @@ public static class SquadFactory
         Scaled(v1 != 0 && v1 != 100 && v1 > v0 ? v1 : v0, multiplier, dontMultiply);
 
     /// <summary>
+    /// The fewest and most <see cref="Count"/> gives for a member list entry with no squad size multiplier.
+    /// </summary>
+    public static (int Least, int Most) MemberRange(RecordLink entry) => (entry.V0, Most(entry.V0, entry.V1, 1, dontMultiply: true));
+
+    /// <summary>
+    /// How many squads one <c>housemates</c> entry makes (<c>FUN_14057f820</c>): v0, or an integer in [v0, v1] when v1 is above v0.
+    /// </summary>
+    public static (int Least, int Most) HousemateRange(RecordLink mate) =>
+        mate.V1 > 0 && mate.V1 > mate.V0 ? (mate.V0, mate.V1) : (mate.V0, mate.V0);
+
+    /// <summary>
     /// A member list entry's count under the squad size multiplier (section 5.1): times it, at least 1, unless the template opts out.
     /// </summary>
     static int Scaled(int n, float multiplier, bool dontMultiply) =>
@@ -269,6 +280,11 @@ public static class SquadFactory
     }
 
     /// <summary>
+    /// An entry's weight in <see cref="WeightedPick"/>: v0, 0 counting as 100.
+    /// </summary>
+    public static int PickWeight(RecordLink entry) => entry.V0 == 0 ? 100 : entry.V0;
+
+    /// <summary>
     /// The generic weighted pick (section 6.1): weight v0 with 0 meaning 100, gated entries and non-positive weights skipped; a single candidate
     /// needs no roll.
     /// </summary>
@@ -277,7 +293,7 @@ public static class SquadFactory
         var candidates = new List<(string Id, int Weight)>();
         foreach (var e in list)
         {
-            int w = e.V0 == 0 ? 100 : e.V0;
+            int w = PickWeight(e);
             if (w > 0 && !gated(e.Id)) candidates.Add((e.Id, w));
         }
         if (candidates.Count == 0) return null;
