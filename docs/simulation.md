@@ -1843,7 +1843,8 @@ world into the bridge (hours, cats, scan, camera) before dispatching `LuaUiComma
 the scripts by 1/30 game second with the combat hits recorded since the last step. Between ticks (`World.ApplyingPausedInputs`) it only
 dispatches the interface commands. Both paths drain deferred writes into [script commands](#script-commands) after the world took its due
 commands. One lock guards all script calls and the drain, including on the tick-ahead thread. Each frame the host hands the bridge the
-view size, camera, selection, pointer and held keys (`input.isKeyDown` reads that snapshot). While paused the scripts get only the
+view size, camera, selection, pointer and held keys (`input.isKeyDown` reads that snapshot). The mods start, step, get keys and are listed in
+`getGameWorld().activeMods` in load order (`mods.cfg`), as KenshiLua goes through the game's active mods. While paused the scripts get only the
 interface's keys and clicks: their frame events, coroutines and HUD updates wait for the next tick. **Verified** by `LuaTickTests` (one step a
 tick, a change applied the next tick, a key handed over in the paused step without a step). **Observed** (2026-12-09, Linux, `--no-gpu
 --new-game`, a scratch Lua mod alone in `--mods-cfg`): its step count equalled the world's tick (607 at tick 607), stood still while paused,

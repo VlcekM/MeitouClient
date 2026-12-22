@@ -44,6 +44,12 @@ public sealed class KenshiLuaHost : IDisposable
     readonly Dictionary<string, ModRuntime> _mods = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The mods of <see cref="_mods"/> in load order (the order they were discovered in): the order they start, tick and get events in, as in
+    /// KenshiLua, which walks the game's active mods.
+    /// </summary>
+    readonly List<ModRuntime> _loadOrder = [];
+
+    /// <summary>
     /// Active file-system hot-reloader; null when hot-reload is disabled.
     /// </summary>
     LuaHotReloader? _hotReloader;
@@ -67,11 +73,10 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Returns all discovered Lua mods and their runtime status.
+    /// Returns all discovered Lua mods and their runtime status, in load order.
     /// </summary>
     public IReadOnlyList<(LuaModDescriptor Info, bool Running, string? Error)> List() =>
-        _mods.Values.OrderBy(m => m.Info.ModId, StringComparer.OrdinalIgnoreCase)
-            .Select(m => (m.Info, m.Running, m.Error)).ToList();
+        _loadOrder.Select(m => (m.Info, m.Running, m.Error)).ToList();
 
     /// <summary>
     /// The mutable runtime state of one discovered mod.
@@ -129,7 +134,7 @@ public sealed class KenshiLuaHost : IDisposable
     #region Discovery
 
     /// <summary>
-    /// Scans the given enabled mod folders for <c>scripts/init/*.lua</c> (skipping KenshiLua itself and reparse points).
+    /// Scans the given enabled mod folders, given in load order, for <c>scripts/init/*.lua</c> (skipping KenshiLua itself and reparse points).
     /// Returns the number of discovered Lua mods.
     /// </summary>
     public int DiscoverEnabledMods(IEnumerable<(string ModId, string ModFolder)> enabledMods)
@@ -168,7 +173,9 @@ public sealed class KenshiLuaHost : IDisposable
 
             if (!_mods.ContainsKey(modId))
             {
-                _mods[modId] = new ModRuntime(new LuaModDescriptor(modId, modFolder, scripts));
+                ModRuntime mod = new(new LuaModDescriptor(modId, modFolder, scripts));
+                _mods[modId] = mod;
+                _loadOrder.Add(mod);
             }
 
             return true;
@@ -211,15 +218,15 @@ public sealed class KenshiLuaHost : IDisposable
     ulong _seed = 7001;
 
     /// <summary>
-    /// Starts all discovered enabled Lua mods.
+    /// Starts all discovered enabled Lua mods in load order.
     /// </summary>
     public IReadOnlyList<string> StartAll()
     {
         List<string> started = [];
-        foreach (string id in _mods.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        foreach (ModRuntime m in _loadOrder)
         {
-            (bool ok, _) = Start(id);
-            if (ok) started.Add(id);
+            (bool ok, _) = Start(m.Info.ModId);
+            if (ok) started.Add(m.Info.ModId);
         }
 
         return started;
@@ -267,11 +274,11 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Stops all running Lua mods.
+    /// Stops all running Lua mods in load order.
     /// </summary>
     public void StopAll()
     {
-        foreach (string id in _mods.Keys.ToList()) Stop(id);
+        foreach (ModRuntime m in _loadOrder) Stop(m.Info.ModId);
     }
 
     /// <summary>
@@ -318,7 +325,7 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Reloads any watched mod whose <c>*.lua</c> files changed and settled past the debounce window.
+    /// Reloads any watched mod whose <c>*.lua</c> files changed and settled past the debounce window, in load order.
     /// Returns the reloaded mod ids.
     /// </summary>
     public IReadOnlyList<string> PollHotReload()
@@ -329,9 +336,9 @@ public sealed class KenshiLuaHost : IDisposable
         if (ready.Count == 0) return [];
 
         List<string> reloaded = new(ready.Count);
-        foreach (string modId in ready)
+        foreach (ModRuntime m in _loadOrder)
         {
-            if (Reload(modId).Ok) reloaded.Add(modId);
+            if (ready.Contains(m.Info.ModId) && Reload(m.Info.ModId).Ok) reloaded.Add(m.Info.ModId);
         }
 
         return reloaded;
@@ -371,9 +378,9 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// The ids of all discovered mods in order.
+    /// The ids of all discovered mods in load order.
     /// </summary>
-    IReadOnlyList<string> ActiveModNames() => _mods.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+    IReadOnlyList<string> ActiveModNames() => _loadOrder.ConvertAll(m => m.Info.ModId);
 
     /// <summary>
     /// Takes one of the mod's world actions for this frame; false when it has used them all.
@@ -459,7 +466,7 @@ public sealed class KenshiLuaHost : IDisposable
 
         FrameInput frame = BeginFrame(events, seconds);
         long used = 0;
-        foreach (ModRuntime m in _mods.Values.OrderBy(x => x.Info.ModId, StringComparer.OrdinalIgnoreCase))
+        foreach (ModRuntime m in _loadOrder)
         {
             if (!m.Running || m.Sandbox is null) continue;
 
@@ -479,7 +486,7 @@ public sealed class KenshiLuaHost : IDisposable
         if (!HasRunningMods) return;
 
         int oisCode = VirtualKeyToOis(keyCode);
-        foreach (ModRuntime m in _mods.Values.OrderBy(x => x.Info.ModId, StringComparer.OrdinalIgnoreCase))
+        foreach (ModRuntime m in _loadOrder)
         {
             if (!m.Running || m.Sandbox is null) continue;
 

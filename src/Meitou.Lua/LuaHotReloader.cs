@@ -88,7 +88,6 @@ internal sealed class LuaHotReloader : IDisposable
             if (_dirty.TryRemove(kv.Key, out _)) ready.Add(kv.Key);
         }
 
-        ready.Sort(StringComparer.OrdinalIgnoreCase);
         return ready;
     }
 
