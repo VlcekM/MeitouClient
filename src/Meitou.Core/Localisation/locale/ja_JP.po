@@ -11773,3 +11773,60 @@ msgstr "風が弱いため、出力が低下しています。"
 
 msgid "Power output is reduced by damage and light wind."
 msgstr "損傷と弱い風のため、出力が低下しています。"
+
+msgid "Build Rotate Left"
+msgstr "建築：左回転"
+
+msgid "Build Rotate Right"
+msgstr "建築：右回転"
+
+msgid "Build Move Up"
+msgstr "建築：上げる"
+
+msgid "Build Move Down"
+msgstr "建築：下げる"
+
+msgid "Build Tilt Increase"
+msgstr "建築：傾きを増やす"
+
+msgid "Build Tilt Decrease"
+msgstr "建築：傾きを減らす"
+
+msgid "Build Undo"
+msgstr "建築：取り消し"
+
+msgid "Build Apply"
+msgstr "建築：配置確定"
+
+msgid "Toggle Photo Mode"
+msgstr "フォトモード切替"
+
+msgid "Rotate Item"
+msgstr "アイテムを回転"
+
+msgid "Edit Hud"
+msgstr "HUDを編集"
+
+msgid "Open or close the HUD layout editor."
+msgstr "HUDレイアウトエディターを開閉します。"
+
+msgid "Open Chat"
+msgstr "チャットを開く"
+
+msgid "Toggle Players"
+msgstr "プレイヤー一覧切替"
+
+msgid "Attack Move"
+msgstr "攻撃移動"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "外見を変更していないキャラクターが他にもいます。このまま続けてもよろしいですか？"
+
+msgid "Invalid placing floor number."
+msgstr "配置する階数が無効です。"
+
+msgid "That building is not available yet."
+msgstr "その建物はまだ利用できません。"
+
+msgid "Secondary"
+msgstr "サブ"

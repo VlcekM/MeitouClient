@@ -11781,3 +11781,60 @@ msgstr "Выработка энергии снижена из-за слабог�
 
 msgid "Power output is reduced by damage and light wind."
 msgstr "Выработка энергии снижена из-за повреждений и слабого ветра."
+
+msgid "Build Rotate Left"
+msgstr "Стройка: повернуть влево"
+
+msgid "Build Rotate Right"
+msgstr "Стройка: повернуть вправо"
+
+msgid "Build Move Up"
+msgstr "Стройка: поднять"
+
+msgid "Build Move Down"
+msgstr "Стройка: опустить"
+
+msgid "Build Tilt Increase"
+msgstr "Стройка: усилить наклон"
+
+msgid "Build Tilt Decrease"
+msgstr "Стройка: уменьшить наклон"
+
+msgid "Build Undo"
+msgstr "Стройка: отменить"
+
+msgid "Build Apply"
+msgstr "Стройка: разместить"
+
+msgid "Toggle Photo Mode"
+msgstr "Переключить фоторежим"
+
+msgid "Rotate Item"
+msgstr "Повернуть предмет"
+
+msgid "Edit Hud"
+msgstr "Редактировать интерфейс"
+
+msgid "Open or close the HUD layout editor."
+msgstr "Открывает или закрывает редактор расположения интерфейса."
+
+msgid "Open Chat"
+msgstr "Открыть чат"
+
+msgid "Toggle Players"
+msgstr "Показать/скрыть игроков"
+
+msgid "Attack Move"
+msgstr "Атака с движением"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "У некоторых других персонажей внешность ещё не изменена. Вы уверены, что хотите продолжить?"
+
+msgid "Invalid placing floor number."
+msgstr "Недопустимый номер этажа для размещения."
+
+msgid "That building is not available yet."
+msgstr "Это здание пока недоступно."
+
+msgid "Secondary"
+msgstr "Дополнительный"

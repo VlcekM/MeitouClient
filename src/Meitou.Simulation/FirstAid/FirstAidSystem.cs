@@ -237,13 +237,13 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         if (order.Row == TaskType.SplintOrder)
         {
             // the medic's own kit only (the original's kit search)
-            return OwnKit(cold, ItemInfo.SplintKitFunction) is null ? OrderCheck.Blocked("I don't have a splint kit.") : OrderCheck.Run;
+            return OwnKit(cold, ItemInfo.SplintKitFunction) is null ? OrderCheck.Blocked(Loc.Tr("I don't have a splint kit.")) : OrderCheck.Run;
         }
         if (order.Row == TaskType.FirstAidRobot)
-            return OwnKit(cold, ItemInfo.RobotKitFunction) is null ? OrderCheck.Blocked("I don't have a medkit.") : OrderCheck.Run;
+            return OwnKit(cold, ItemInfo.RobotKitFunction) is null ? OrderCheck.Blocked(Loc.Tr("I don't have a medkit.")) : OrderCheck.Run;
 
         return OwnKit(cold, ItemInfo.FirstAidKitFunction) is null
-            ? OrderCheck.Blocked("I don't have a medkit.")   // refused before the medic moves
+            ? OrderCheck.Blocked(Loc.Tr("I don't have a medkit."))   // refused before the medic moves
             : OrderCheck.Run;
     }
 
