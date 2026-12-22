@@ -11738,8 +11738,8 @@ msgstr "No se puede construir demasiado cerca de un camino."
 msgid "No road building"
 msgstr "Sin construcción en caminos"
 
-msgid "Blocks placing exterior buildings within 250 m of a road."
-msgstr "Impide colocar edificios exteriores a menos de 250 m de un camino."
+msgid "Blocks placing exterior buildings within 50 m of a road."
+msgstr "Impide colocar edificios exteriores a menos de 50 m de un camino."
 
 msgid "Road building"
 msgstr "Construcción en caminos"

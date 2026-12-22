@@ -1618,7 +1618,7 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `noLandlords` (`--no-landlords`) turns the landlord system off: no house of an outpost is a property of its own, nobody reclaims a house
   ([eminent domain](simulation.md#eminent-domain)) and nothing is rented out ([renting](simulation.md#renting)); `WorldRules.Landlords` tells clients,
   whose panels then offer no Rent out.
-- `noRoadBuilding` (`--no-road-building`) blocks placing or moving exterior buildings within 250 m (`PlacementRules.RoadBlockMargin` = 2500 world
+- `noRoadBuilding` (`--no-road-building`) blocks placing or moving exterior buildings within 50 m (`PlacementRules.RoadBlockMargin` = 500 world
   units) beyond any road's half-width (`WorldRules.NoRoadBuilding`, protocol 89); interior placements and non-obstacle camp items stay allowed. When
   active, build mode draws nearby roads and their no-build boundary strips alongside `TownRangeRing`, and the world map's Roads layer shades the
   clearance corridors.

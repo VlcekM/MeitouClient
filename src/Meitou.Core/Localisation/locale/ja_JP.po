@@ -11734,8 +11734,8 @@ msgstr "道路に近すぎる場所には建築できません。"
 msgid "No road building"
 msgstr "道路上の建築禁止"
 
-msgid "Blocks placing exterior buildings within 250 m of a road."
-msgstr "道路から 250 m 以内への屋外建築物の配置を禁止します。"
+msgid "Blocks placing exterior buildings within 50 m of a road."
+msgstr "道路から 50 m 以内への屋外建築物の配置を禁止します。"
 
 msgid "Road building"
 msgstr "道路付近の建築"

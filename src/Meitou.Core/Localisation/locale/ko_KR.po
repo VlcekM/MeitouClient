@@ -11734,8 +11734,8 @@ msgstr "도로에 너무 가까운 곳에는 건설할 수 없습니다."
 msgid "No road building"
 msgstr "도로 건설 금지"
 
-msgid "Blocks placing exterior buildings within 250 m of a road."
-msgstr "도로에서 250 m 이내에 외부 건물을 배치할 수 없게 합니다."
+msgid "Blocks placing exterior buildings within 50 m of a road."
+msgstr "도로에서 50 m 이내에 외부 건물을 배치할 수 없게 합니다."
 
 msgid "Road building"
 msgstr "도로 주변 건설"

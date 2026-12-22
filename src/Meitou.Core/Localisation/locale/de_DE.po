@@ -11738,8 +11738,8 @@ msgstr "Kann nicht zu nah an einer Straße gebaut werden."
 msgid "No road building"
 msgstr "Kein Bauen an Straßen"
 
-msgid "Blocks placing exterior buildings within 250 m of a road."
-msgstr "Verhindert das Platzieren von Außengebäuden innerhalb von 250 m um eine Straße."
+msgid "Blocks placing exterior buildings within 50 m of a road."
+msgstr "Verhindert das Platzieren von Außengebäuden innerhalb von 50 m um eine Straße."
 
 msgid "Road building"
 msgstr "Bauen an Straßen"
