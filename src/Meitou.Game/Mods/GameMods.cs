@@ -678,12 +678,14 @@ sealed class GameMods(GameHost host)
     Content.CodeModEnvironment CurrentModEnvironment() => Mods?.Environment(BuildVersion.Tag) ?? new(BuildVersion.Tag, []);
 
     /// <summary>
-    /// The save data of the world's mod systems and the code mods running (<c>meitou-mods/environment.json</c>) into the save being captured; between
-    /// ticks. A game without code mods writes the environment only over a save that had one, so it then records that none run.
+    /// The save data of the world's mod systems and of the Lua mods, and the code mods running (<c>meitou-mods/environment.json</c>), into the save
+    /// being captured; between ticks. A game without code mods writes the environment only over a save that had one, so it then records that none
+    /// run.
     /// </summary>
     internal void CaptureModData(World world, Data.Save.SaveGame game)
     {
         Mods?.CaptureSaveData(world, game.ModData);
+        Lua?.CaptureSaveData(world, game.ModData);
         if (Mods is not null || game.ModEnvironment is not null || host.Saves.LoadedSave?.Source.ModEnvironment is not null)
             game.ModEnvironment = CurrentModEnvironment().ToJson();
     }
@@ -775,6 +777,12 @@ sealed class GameMods(GameHost host)
     /// The save's mod data into the systems of the world just loaded from it; between ticks, before the first.
     /// </summary>
     internal void RestoreModData(World world, Data.Save.SaveGame save) => Mods?.RestoreSaveData(world, save.ModData);
+
+    /// <summary>
+    /// The save's Lua mod data to the Lua mods, once the world loaded from it is the session's: their scripts outlive a world, so a load that
+    /// fails must not reach them. Between ticks, before the first.
+    /// </summary>
+    internal void RestoreLuaData(World world, Data.Save.SaveGame save) => Lua?.RestoreSaveData(world, save.ModData);
 
     /// <summary>
     /// The squads of the world just loaded that a code mod made autonomous or kept out of the faction size count, when that mod is not running now

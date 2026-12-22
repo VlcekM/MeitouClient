@@ -1850,6 +1850,31 @@ tick, a change applied the next tick, a key handed over in the paused step witho
 --new-game`, a scratch Lua mod alone in `--mods-cfg`): its step count equalled the world's tick (607 at tick 607), stood still while paused,
 and `step 60` moved it by exactly 60.
 
+### Lua save data
+
+**Engine** (Meitou only): what a KenshiLua mod writes into the GameData of its serialise handlers is kept in the save
+([format](formats/save.md#mod-data)) and handed to its load handlers when that save is loaded (`LuaSimulationStep.CaptureGameData`,
+`RestoreGameData`; `KenshiLuaHost`). KenshiLua runs these handlers after the original's own function (its public source,
+`Hooks_PlayerInterface.cpp`; `onPlayerSerialise` and `onPlayerLoadFromSerialise` are other names of the same two events):
+
+- `PlayerInterface::serialise`, called by `SaveManager::saveGame` (`FUN_140375360`) alone (**Verified**: one call of `FUN_1407f3e60`): at every
+  save here too, the quicksave, the autosave and a report's included, between ticks. The GameData is new and empty at each save, as the original
+  makes the record new, so a mod writes all it wants kept every time.
+- `PlayerInterface::loadFromSerialise`, called by `SaveManager::loadGame` (`FUN_140373f00`) alone (**Verified**: one call of `FUN_1407f3fb0`): at
+  every load here, once the loaded world is the session's and before its first tick, with an empty GameData when the save holds none of the mod's.
+  A new game and an import do not run it, so there a script goes on with what it holds, as with KenshiLua.
+
+Engine choices, not in KenshiLua: a script that starts (at the game's start and at a hot reload) also gets the load event, with an empty GameData or
+what its serialise handlers gave right before the reload; and each mod has a GameData of its own, where the original hands all of them its own CAMERA
+record, so a mod sees neither the game's fields nor another mod's. A mod whose handlers run out of the instruction budget, or write more than 256 KB,
+keeps the last data it had in that world, with a log line; so does a mod the budget stopped earlier. A handler that throws is only logged, and what
+it wrote before the error is what the save gets, as in KenshiLua (its `EventSystem.cpp`), so a mod that fails before writing saves nothing.
+
+The GameData has KenshiLua's typed maps `sdata`, `idata`, `fdata`, `bdata` and `vecdata` (text keys, a value read as the map's type, nil removes,
+`has`, `remove`, `clear`, `size`, `toTable`, `#`, `pairs`) with `add` and `addString`; its other fields and its lists are not there. Numbers keep
+Lua's precision (KenshiLua's `idata` and `fdata` are 32-bit). `getString`, `setString`, `getNumber`, `setNumber`, `getBool`, `setBool`, `has` and
+`toTable` are Meitou's own and keep their values apart from the maps, under text keys as well (5 and `"5"` are one key).
+
 ### Script commands
 
 **Engine** (Meitou only). `ScriptSpawnCharacter` runs synchronously during Lua inputs before grid and partition construction, spending one

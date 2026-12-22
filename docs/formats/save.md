@@ -265,6 +265,7 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   platoon/<faction>_<n>.platoon   one file per squad           (56 files, 6-120 KB)
   zone/zone.<X>.<Y>.zone     one file per loaded zone          (13 files, 2 KB - 1.4 MB)
   meitou-mods/<id>.dat       Meitou only: code-mod state       (see Mod data)
+  meitou-mods/_kenshilua.dat  Meitou only: KenshiLua mods' data (see Mod data)
   meitou-mods/environment.json  Meitou only: code mods in use  (see Mod data)
   meitou-mods/character-ids.json  Meitou only: characters' lasting ids  (see Character ids)
   meitou-factions/           Meitou only: clans, squads, mode  (see Clans)
@@ -288,6 +289,11 @@ entry `meitou world states`: format (int32 1), count (int32), then per value the
 where such a mod would keep its file (no saveable system in the world, or a failed write) the file's entries of systems the mod still
 registers are kept. A loaded save keeps the files of mods not loaded now, and a save made from it writes them again.
 An import (`SaveImport.Filter`) builds a new save without them, so mods start fresh there.
+The KenshiLua mods share one such file, `meitou-mods/_kenshilua.dat` (no code mod's name: a manifest id starts with a letter or digit), with an entry
+a mod under its `mods.cfg` name, in name order: what its serialise handlers wrote ([Lua save data](../simulation.md#lua-save-data)) as a UTF-8 JSON
+object of the maps `values`, `sdata`, `idata`, `fdata`, `bdata` and `vecdata`, empty ones left out, at most 256 KB. A mod that wrote nothing has no
+entry, and without an entry there is no file, so a save made without Lua mods is what it was. The entries of Lua mods not enabled now are written
+again; without any Lua mod the file is kept like the other mods' files.
 `meitou-mods/environment.json` (not a sidecar: only `.dat` names are) records the code mods the save was made with: UTF-8 JSON
 `{ "format": 1, "gameVersion": "<Meitou tag>", "mods": [{ "id", "version"?, "name" }] }`, mods in load order
 ([dependencies](../modding-dependencies.md#saves)).

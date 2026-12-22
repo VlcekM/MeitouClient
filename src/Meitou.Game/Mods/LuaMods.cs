@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Game;
@@ -23,6 +24,12 @@ sealed class LuaMods
     /// Every key, for the held keys' snapshot.
     /// </summary>
     static readonly Key[] AllKeys = Enum.GetValues<Key>();
+
+    /// <summary>
+    /// The name of the Lua mods' file among a save's mod data (<c>meitou-mods/_kenshilua.dat</c>, docs/formats/save.md "Mod data"). Never a
+    /// code mod's: a manifest id starts with a letter or digit.
+    /// </summary>
+    const string SaveName = "_kenshilua";
 
     /// <summary>
     /// The bridge the Lua mods read the simulation through and queue their actions on.
@@ -173,6 +180,51 @@ sealed class LuaMods
         double aspect = width > 0 && height > 0 ? (double)width / height : (16.0 / 9.0);
 
         return new LuaCameraSnap(eye.X, eye.Y, eye.Z, fwd.X, fwd.Y, fwd.Z, yaw, pitch, fovDeg, aspect);
+    }
+
+    /// <summary>
+    /// What the mods write in their serialise handlers (<c>onPlayerSerialise</c>) into the save being captured, an entry a mod in the file
+    /// <see cref="SaveName"/>; between ticks. The entries of mods not found now stay as the loaded save had them; without an entry, no file.
+    /// </summary>
+    public void CaptureSaveData(World world, IDictionary<string, byte[]> files)
+    {
+        SortedDictionary<string, byte[]> entries = ReadEntries(files.TryGetValue(SaveName, out byte[]? file) ? file : null);
+        foreach ((string mod, string? data) in _step.CaptureGameData(world))
+        {
+            entries.Remove(mod);
+            if (data is not null) entries[mod] = Encoding.UTF8.GetBytes(data);
+        }
+
+        if (entries.Count == 0) files.Remove(SaveName);
+        else files[SaveName] = ModSaveFile.Write([.. entries.Select(e => (e.Key, e.Value))]);
+    }
+
+    /// <summary>
+    /// Hands the mods what they wrote into the save <paramref name="world"/> was just loaded from, through their load handlers
+    /// (<c>onPlayerLoadFromSerialise</c>), an empty GameData when it has nothing of theirs; between ticks, before the first.
+    /// </summary>
+    public void RestoreSaveData(World world, IReadOnlyDictionary<string, byte[]> files) =>
+        _step.RestoreGameData(world, ReadEntries(files.GetValueOrDefault(SaveName))
+            .ToDictionary(e => e.Key, e => Encoding.UTF8.GetString(e.Value), StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The entries of the Lua mods' file by mod name; empty for no file or an unreadable one (logged).
+    /// </summary>
+    static SortedDictionary<string, byte[]> ReadEntries(byte[]? file)
+    {
+        SortedDictionary<string, byte[]> entries = new(StringComparer.OrdinalIgnoreCase);
+        if (file is null) return entries;
+
+        try
+        {
+            foreach ((string mod, byte[] data) in ModSaveFile.Read(file)) entries[mod] = data;
+        }
+        catch (InvalidDataException e)
+        {
+            Console.Error.WriteLine($"lua       the mods' save data was not read: {e.Message}");
+        }
+
+        return entries;
     }
 
     /// <summary>

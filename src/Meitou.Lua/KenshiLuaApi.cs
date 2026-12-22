@@ -468,23 +468,135 @@ local CharMT = {
 
 function __kl_wrap_char(c) return c and setmetatable(c, CharMT) or nil end
 
-local GameDataMT = {
-  __index = {
-    getString = function(self, k, def) local v = self._d[k]; return v ~= nil and tostring(v) or (def or "") end,
-    setString = function(self, k, v) self._d[k] = tostring(v or "") end,
-    getNumber = function(self, k, def) local v = tonumber(self._d[k]); return v ~= nil and v or (def or 0) end,
-    setNumber = function(self, k, v) self._d[k] = tonumber(v) or 0 end,
-    getBool   = function(self, k, def) local v = self._d[k]; if v == nil then return def == true end; return v == true end,
-    setBool   = function(self, k, v) self._d[k] = (v == true) end,
-    has       = function(self, k) return self._d[k] ~= nil end,
-    toTable   = function(self) return self._d end,
-  }
+local function __kl_gd_number(v)
+  local n = tonumber(v)
+  if n == nil then error("number expected, got " .. type(v), 3) end
+  return n
+end
+
+-- How a value written to each of a GameData's typed maps is read, by the map's name, as KenshiLua reads it.
+local GameDataTypes = {
+  sdata = function(v)
+    if type(v) ~= "string" and type(v) ~= "number" then error("string expected, got " .. type(v), 3) end
+    return tostring(v)
+  end,
+  idata = function(v)
+    local n = __kl_gd_number(v)
+    return n < 0 and math.ceil(n) or math.floor(n)
+  end,
+  fdata = __kl_gd_number,
+  bdata = function(v) return v ~= nil and v ~= false end,
+  vecdata = function(v)
+    if type(v) ~= "table" then error("Vector3 expected, got " .. type(v), 3) end
+    return { x = tonumber(v.x) or 0, y = tonumber(v.y) or 0, z = tonumber(v.z) or 0 }
+  end,
 }
 
-function __kl_make_gamedata(rawJson)
-  local d = (type(rawJson) == "string" and #rawJson > 0) and json.decode(rawJson) or nil
-  if type(d) ~= "table" then d = {} end
-  return setmetatable({ _d = d }, GameDataMT)
+local GameDataMapMethods = {
+  size = function(self)
+    local n = 0
+    for _ in pairs(rawget(self, "_v")) do n = n + 1 end
+    return n
+  end,
+  has = function(self, k) return rawget(self, "_v")[tostring(k)] ~= nil end,
+  remove = function(self, k)
+    local had = self:has(k)
+    self[k] = nil
+    return had
+  end,
+  clear = function(self) rawset(self, "_v", {}) end,
+  toTable = function(self)
+    local copy = {}
+    for k, v in pairs(rawget(self, "_v")) do copy[k] = v end
+    return copy
+  end,
+}
+
+-- One typed map: text keys, a value read as the map's type, nil removes. A method hides a key of its name, as in KenshiLua.
+local GameDataMapMT = {
+  __index = function(self, k)
+    local method = GameDataMapMethods[k]
+    if method ~= nil then return method end
+    return rawget(self, "_v")[tostring(k)]
+  end,
+  __newindex = function(self, k, v)
+    if v ~= nil then v = GameDataTypes[rawget(self, "_type")](v) end
+    rawget(self, "_v")[tostring(k)] = v
+  end,
+  __len = function(self) return self:size() end,
+  __pairs = function(self) return next, self:toTable(), nil end,
+}
+
+-- KenshiLua's add and addString into the typed maps; and Meitou's own get / set methods, which keep one value a key apart from the maps. Their
+-- keys are text like the maps' (5 and "5" are one key): a save gives a key back as text.
+local GameDataMethods = {
+  add = function(self, k, v)
+    if type(v) == "table" then self.vecdata[k] = v
+    elseif type(v) == "boolean" then self.bdata[k] = v
+    elseif type(v) ~= "number" then error("Argument 3 to add must be Vector3, boolean, int, or float", 2)
+    elseif v == math.floor(v) then self.idata[k] = v
+    else self.fdata[k] = v end
+  end,
+  addString = function(self, k, v) self.sdata[k] = v end,
+  getString = function(self, k, def) local v = self._d[tostring(k)]; return v ~= nil and tostring(v) or (def or "") end,
+  setString = function(self, k, v) self._d[tostring(k)] = tostring(v or "") end,
+  getNumber = function(self, k, def) local v = tonumber(self._d[tostring(k)]); return v ~= nil and v or (def or 0) end,
+  setNumber = function(self, k, v) self._d[tostring(k)] = tonumber(v) or 0 end,
+  getBool   = function(self, k, def) local v = self._d[tostring(k)]; if v == nil then return def == true end; return v == true end,
+  setBool   = function(self, k, v) self._d[tostring(k)] = (v == true) end,
+  has       = function(self, k) return self._d[tostring(k)] ~= nil end,
+  toTable   = function(self) return self._d end,
+}
+
+local GameDataMT = {
+  __index = function(self, k) return GameDataMethods[k] or rawget(self, "_maps")[k] end,
+  -- A typed map assigned whole is copied into this GameData's own, so it is saved with it.
+  __newindex = function(self, k, v)
+    local map = rawget(self, "_maps")[k]
+    if map == nil then rawset(self, k, v) return end
+    if type(v) ~= "table" then error("map expected, got " .. type(v), 2) end
+    local values = v.toTable ~= nil and v:toTable() or v
+    map:clear()
+    for name, value in pairs(values) do map[name] = value end
+  end,
+}
+
+-- A GameData holding what __kl_gamedata_raw gave for an earlier one; empty for nil.
+local function __kl_make_gamedata(raw)
+  if type(raw) ~= "table" then raw = {} end
+  local maps = {}
+  for name in pairs(GameDataTypes) do
+    local values = raw[name]
+    maps[name] = setmetatable({ _type = name, _v = type(values) == "table" and values or {} }, GameDataMapMT)
+  end
+  return setmetatable({ _d = type(raw.values) == "table" and raw.values or {}, _maps = maps }, GameDataMT)
+end
+
+-- What a GameData holds as plain tables, the empty ones left out; nil for an empty GameData.
+local function __kl_gamedata_raw(gd)
+  local raw = {}
+  if next(gd._d) ~= nil then raw.values = gd._d end
+  for name, map in pairs(rawget(gd, "_maps")) do
+    local values = map:toTable()   -- without the removed keys, which the table itself still lists
+    if next(values) ~= nil then raw[name] = values end
+  end
+  if next(raw) == nil then return nil end
+  return raw
+end
+
+-- Hands the mod's load handlers a GameData of what its serialise handlers wrote (nil: an empty one).
+function __kl_gamedata_load(raw)
+  local gd = __kl_make_gamedata(raw)
+  __kl_dispatch("onPlayerLoadFromSerialise", getGameWorld().player, gd)
+  __kl_dispatch("PlayerInterface::loadFromSerialise", getGameWorld().player, gd)
+end
+
+-- What the mod's serialise handlers write into a new GameData, as plain tables; nil when they write nothing.
+function __kl_gamedata_serialise()
+  local gd = __kl_make_gamedata(nil)
+  __kl_dispatch("onPlayerSerialise", getGameWorld().player, gd)
+  __kl_dispatch("PlayerInterface::serialise", getGameWorld().player, gd)
+  return __kl_gamedata_raw(gd)
 end
 
 local OperatorMethods = {

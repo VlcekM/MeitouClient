@@ -188,7 +188,7 @@ public sealed class KenshiLuaTests
             FakeWorldBridge bridge = new() { Scan = SampleScan() };
             LuaHudState hud = new();
             List<string> logs = [];
-            KenshiLuaHost host = new(bridge, hud, log: logs.Add, stateDir: Path.Combine(tmp, "state"));
+            KenshiLuaHost host = new(bridge, hud, log: logs.Add);
 
             Assert.Equal(1, host.DiscoverEnabledMods([("SampleKL", modDir)]));
             Assert.Contains("SampleKL", host.StartAll());
@@ -342,7 +342,7 @@ public sealed class KenshiLuaTests
         try
         {
             List<string> logs = [];
-            using KenshiLuaHost host = new(new FakeWorldBridge(), new LuaHudState(), log: logs.Add, stateDir: Path.Combine(tmp, "state"));
+            using KenshiLuaHost host = new(new FakeWorldBridge(), new LuaHudState(), log: logs.Add);
             Assert.Equal(1, host.DiscoverEnabledMods([("HrMod", modDir)]));
             Assert.Contains("HrMod", host.StartAll());
             Assert.Contains(logs, l => l.Contains("VER:1:1"));
