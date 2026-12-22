@@ -616,11 +616,13 @@ sealed partial class PlayerInterface
         _uiHost.CharacterPanelLines(CharacterContext(character));
 
     /// <summary>
-    /// The value the interface extensions add to the character panel's status line for <paramref name="character"/>, or null
-    /// (<see cref="UiHost.CharacterStatusValue"/>).
+    /// The values the interface extensions add to the character panel's status line for <paramref name="character"/>
+    /// (<see cref="UiHost.CharacterStatusValues"/>): none unless the game shows a status without a value of its own.
     /// </summary>
-    internal string? ModCharacterStatus(CharacterSnapshot character) =>
-        _uiHost.HasCharacterStatusValues ? _uiHost.CharacterStatusValue(CharacterContext(character)) : null;
+    internal IReadOnlyList<UiCharacterStatus> ModStatusValues(CharacterSnapshot character) =>
+        _uiHost.HasCharacterStatusValues && TooltipRuntime.StatusLine(character) is { Value.Length: 0 }
+            ? _uiHost.CharacterStatusValues(CharacterContext(character))
+            : [];
 
     /// <summary>
     /// The status the interface extensions give <paramref name="character"/> when the game shows none for it (no status, slave state, kidnapping or
