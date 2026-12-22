@@ -204,7 +204,9 @@ Meitou movement picks loaded buildings' floor/stair collision up to the viewed f
 limit (engine choice). **Verified** (scratch ray probe on #2089's save, Metal Wallhouse `33.29:1391-Newwworld-INGAME`, Black Desert City): its two
 stair slabs slope 41-49°, so at 40° rays onto them dropped to the floor under them; the navmesh walks them. The flat downward faces of box/capsule/convex shapes (wound outward) are no floor: **Verified** (scratch ray probe,
 Stationhouse `Storm_House_08_BASE_COL.xml` / `_Exterior_COL_Steps.xml`) rays clipping the foundation's or steps' sloped side dropped onto their undersides
-(Y −60 / −74, floor top 15.5); triangle-mesh faces keep the file's winding (unknown, 82 of 435 building collision files), so either side counts there. Clicks, queued moves and held-button steering share this destination and marker.
+(Y −60 / −74, floor top 15.5); triangle-mesh faces keep the file's winding. A face met from behind does not stop the ray
+([collision](../formats/collision.md#rays-and-back-faces)), and one turned down is no floor. Clicks, queued moves and held-button steering share
+this destination and marker.
 A terrain hit that a building's drawn interior mask cuts (the renderer's rule, `InteriorVolume.CutsGround`; [interior cut](../render-interior-cut.md)) does not stop that pick: it looks on to where the ray leaves the room's box (`CutGroundReach`; the build ghost uses the same reach). Engine choice. **Verified** (scratch probe, feedback #712, Admag Watchtower `12.35:612-rebirth-INGAME`): its floor 0 lies at 1583-1589 under terrain at 1588-1630, so camera rays met the terrain first and a bed's ghost never reached floor 0; the game was not run.
 A building whose mask is not used (`Ground in buried ruins`, [interior cut](../render-interior-cut.md)) cuts no terrain, so the pick stops on the terrain in it, as the original's walk does in such a building.
 Buildings without a readable interior mask/floor collision still use terrain; the original's pick filters: [building picking](#building-picking-and-selection).
@@ -516,8 +518,10 @@ interior-mask hulls); the hits are sorted nearest first (**Verified**, comparato
   floor cut the ray passes the hidden roof and floors and reaches what is shown. When the viewed floor (PlayerInterface+0x1e4, PgUp/PgDn) is
   below the hit's floor, the walk skips ahead to the next hit on the same building at or below it. Such a hit ends the walk (**Verified**, decompile; but past a whole-shown
   interior of the player's, above), so nothing behind or below a shown floor or wall is taken. Meitou: `Hidden` leaves out what lies past one of a building in the interior view
-  (`WorldObjectRenderer.ShownInteriorHit`, every shown collision part up to the viewed floor: walls, floors, roofs and undersides). A level building is still hit by its whole
-  collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor, takes the click instead (furniture in a bought house, #320). A player site without rooms is hidden by a closed building only when it
+  (`WorldObjectRenderer.ShownInteriorHit`, every shown collision part up to the viewed floor: walls, floors, roofs and undersides, met
+  on its front: a face seen [from behind](../formats/collision.md#rays-and-back-faces) hides nothing, as in the original). A level building is
+  still hit by its whole collision, roof included; a player site behind that hit, inside its hull, not `Hidden` and not above the viewed floor,
+  takes the click instead (furniture in a bought house, #320). A player site without rooms is hidden by a closed building only when it
   stands outside that building's mask (`PlayerInterface.ObscuredOwn`): one inside a closed house is picked from outside, as the original's whole-shown
   interior exception (#3042).
 - A turret or lamp mounted on the hit building (its slot 135 handle) met within 12 units behind the hit is taken instead (`FUN_1407f2af0`).

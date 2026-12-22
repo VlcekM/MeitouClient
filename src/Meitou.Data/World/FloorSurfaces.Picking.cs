@@ -9,7 +9,8 @@ public sealed partial class FloorSurfaces
 {
     /// <summary>
     /// The nearest collision hit on floors up to the viewed floor. Walls drop the destination onto a floor beneath the hit;
-    /// stairs and landings retain their collision height. Hidden upper floors do not intercept the ray.
+    /// stairs and landings retain their collision height. Hidden upper floors do not intercept the ray, nor do faces met from behind
+    /// (<see cref="RayFront"/>).
     /// </summary>
     public (float Distance, Vector3 Position)? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
         FloorMoveHit(origin, direction, floor, maxDistance) is { } hit ? (hit.Distance, hit.Position) : null;
@@ -34,7 +35,7 @@ public sealed partial class FloorSurfaces
                 var a = s.Corners[i];
                 var b = s.Corners[i + 1];
                 var c = s.Corners[i + 2];
-                if (RayTriangle(origin, direction, a, b, c) is not { } t || t > maxDistance || best is { } previous && t >= previous.Distance)
+                if (RayFront(origin, direction, a, b, c) is not { } t || t > maxDistance || best is { } previous && t >= previous.Distance)
                     continue;
 
                 var hit = origin + direction * t;
@@ -74,7 +75,7 @@ public sealed partial class FloorSurfaces
                 var a = s.Corners[i];
                 var b = s.Corners[i + 1];
                 var c = s.Corners[i + 2];
-                if (RayTriangle(origin, direction, a, b, c) is not { } t || t >= nearest) continue;
+                if (RayFront(origin, direction, a, b, c) is not { } t || t >= nearest) continue;
 
                 // The same point just inside the wall as MoveHit drops to a floor.
                 var inside = origin + direction * t + new Vector3(direction.X, 0, direction.Z) * 0.1f;
@@ -95,7 +96,7 @@ public sealed partial class FloorSurfaces
 
     /// <summary>
     /// The distance at which the ray first meets any of the parts on floors up to <paramref name="floor"/> within <paramref name="maxDistance"/>
-    /// (floors, stairs, walls, unwalkable roofs and slab undersides); null when it meets none.
+    /// (floors, stairs, walls, unwalkable roofs and slab undersides) on its front (<see cref="RayFront"/>); null when it meets none.
     /// </summary>
     public float? FirstHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
     {
@@ -113,7 +114,7 @@ public sealed partial class FloorSurfaces
 
             for (int i = 0; i + 2 < s.Corners.Length; i += 3)
             {
-                if (RayTriangle(origin, direction, s.Corners[i], s.Corners[i + 1], s.Corners[i + 2]) is not { } t || t > limit) continue;
+                if (RayFront(origin, direction, s.Corners[i], s.Corners[i + 1], s.Corners[i + 2]) is not { } t || t > limit) continue;
 
                 best = t;
                 limit = t;
@@ -146,13 +147,13 @@ public sealed partial class FloorSurfaces
                 var a = s.Corners[i];
                 var b = s.Corners[i + 1];
                 var c = s.Corners[i + 2];
-                if (RayTriangle(origin, -Vector3.UnitY, a, b, c) is not { } t || t >= nearest) continue;
+                if (RayFront(origin, -Vector3.UnitY, a, b, c) is not { } t || t >= nearest) continue;
 
                 var n = Vector3.Cross(b - a, c - a);
                 if (n.LengthSquared() < 1e-12f) continue;
 
                 nearest = t;
-                normal = Vector3.Normalize(n.Y < 0 ? -n : n);
+                normal = Vector3.Normalize(n);
             }
         }
 
@@ -223,14 +224,22 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
-    /// Whether the triangle slopes at most 40°, the navigation slope limit, or 60° on <paramref name="stairs"/> (<see cref="NormalYLimit"/>);
-    /// collision meshes can have either winding.
+    /// Whether the triangle faces up (<see cref="FacesUp"/>) and slopes at most 40°, the navigation slope limit, or 60° on
+    /// <paramref name="stairs"/> (<see cref="NormalYLimit"/>). A face turned down (a ceiling's) is no floor: no ray from above meets it.
     /// </summary>
     static bool Walkable(Vector3 a, Vector3 b, Vector3 c, bool stairs)
     {
         var normal = Vector3.Cross(b - a, c - a);
-        return normal.LengthSquared() > 1e-12f && MathF.Abs(normal.Y) >= normal.Length() * NormalYLimit(stairs);
+        return normal.LengthSquared() > 1e-12f && normal.Y >= normal.Length() * NormalYLimit(stairs);
     }
+
+    /// <summary>
+    /// <see cref="RayTriangle"/> on the triangle's front alone, the side its winding's normal (b - a) x (c - a) points to; null for one met from
+    /// behind. The original's rays skip the back faces of its collision: PhysX answers them only for a shape flagged
+    /// <c>NX_MESH_DOUBLE_SIDED</c>, which its files leave off (docs/formats/collision.md "Rays and back faces").
+    /// </summary>
+    public static float? RayFront(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, Vector3 c) =>
+        Vector3.Dot(direction, Vector3.Cross(b - a, c - a)) < 0 ? RayTriangle(origin, direction, a, b, c) : null;
 
     /// <summary>
     /// The distance along <paramref name="direction"/> from <paramref name="origin"/> to triangle <paramref name="a"/>, <paramref name="b"/>,

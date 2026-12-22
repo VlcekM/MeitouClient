@@ -297,10 +297,10 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
 
 - **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
   `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4
-  overlap; the parallel pose workers only read it. Floor triangles steeper than normal Y 0.35 (walls) are skipped. Because Kenshi's building collision
-  slabs often sit 0.09–0.54 units above the drawn floor planks (**Verified** against base game `Longhouse`, `Small Shack`, `Snailhouse`, `Storm House`
-  and `Stationhouse` meshes), `BuildingFloor` also builds `FloorSurfaces.ForVisual` lazily from upward-facing render-mesh triangles, and `IkGround`
-  refines a collision floor hit onto the visual floor when one lies within 1.5 units below or 0.5 above it.
+  overlap; the parallel pose workers only read it. Floor triangles facing down or steeper than normal Y 0.35 (walls) are skipped. Because Kenshi's
+  building collision slabs often sit 0.09–0.54 units above the drawn floor planks (**Verified** against base game `Longhouse`, `Small Shack`,
+  `Snailhouse`, `Storm House` and `Stationhouse` meshes), `BuildingFloor` also builds `FloorSurfaces.ForVisual` lazily from upward-facing render-mesh
+  triangles, and `IkGround` refines a collision floor hit onto the visual floor when one lies within 1.5 units below or 0.5 above it.
 - **Rigs** (`CharacterIkRig`, cached per `SkeletonRig`): upright `Bip01` humanoids (quadrupeds on a `Bip01` skeleton, whose `Foot` is a raised hock,
   are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips (dropping short non-walking appendages under 30 % of the
   longest leg, such as a Blood Spider's hanging front claws `Hand2..FingerTip2Nub`, and intersecting all legs' ancestors for the common trunk).
