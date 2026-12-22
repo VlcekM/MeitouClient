@@ -139,6 +139,19 @@ public sealed partial class CombatSystem
     int MovesCategory(Fighter f, int own) => AnimalMovesFix && f.WeaponDrawn ? ElephantCategory : own;
 
     /// <summary>
+    /// The longest gap (<see cref="CombatTuning.Gap"/>) a swing of the fighter starts at: <see cref="CombatSlot.Reach"/>, and before its first choice
+    /// the longest its weapon's techniques reach, so a path that brings it to a first swing does not count as ending short.
+    /// </summary>
+    internal float SwingReach(in CombatSlot st, CharacterCold? cold)
+    {
+        if (st.Reach > 0) return st.Reach;
+        if (cold?.Fighter is not { } f) return CombatTuning.CloseInGap;
+
+        float longest = TechniqueChooser.LongestReach(_techniques, MovesCategory(f, f.TechniqueCategory), f.WeaponLength);
+        return MathF.Max(CombatTuning.CloseInGap, longest);
+    }
+
+    /// <summary>
     /// The seconds one swing of an animal's door bash takes (<c>Task_BashDoor</c>, <c>FUN_140887420</c>, <b>Verified</b>): the first attack
     /// technique, in data order, that fits the animal's weapon category (not <c>disabled</c>, no block or dodge) plays at speed 1; its clip's length
     /// from the animal's own skeleton over the technique's <c>anim speed mult</c>. 0 when there is none or the clip is unknown (the caller keeps the

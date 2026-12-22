@@ -153,11 +153,23 @@ public static class CombatTuning
     /// The gap a technique is chosen by (<b>Observed</b>, <c>FUN_1402b4570</c>; docs/game/combat.md "Attack technique choice"): the distance from the
     /// attacker to <paramref name="aim"/> less 1.5 x its own footprint x its size k and lerp(k, 0.45, 1) x the target's footprint, at least 0.
     /// </summary>
-    internal static float Gap(Vector3 from, Vector3 aim, CharacterCold? me, CharacterCold? target)
+    internal static float Gap(Vector3 from, Vector3 aim, CharacterCold? me, CharacterCold? target) =>
+        MathF.Max(0, Vector3.Distance(from, aim) - Radii(me, target));
+
+    /// <summary>
+    /// The part of the distance between two fighters their bodies take up (<see cref="Gap"/>).
+    /// </summary>
+    static float Radii(CharacterCold? me, CharacterCold? target)
     {
         float k = me?.Medical?.ScaleK ?? 1;
-        return MathF.Max(0, Vector3.Distance(from, aim) - 1.5f * Footprint(me) * k - WeaponStats.Lerp(k, 0.45f, 1) * Footprint(target));
+        return 1.5f * Footprint(me) * k + WeaponStats.Lerp(k, 0.45f, 1) * Footprint(target);
     }
+
+    /// <summary>
+    /// The longest distance between two fighters a swing of <paramref name="reach"/> starts at: the reach and the room of their bodies
+    /// (<see cref="Gap"/>).
+    /// </summary>
+    internal static float SwingDistance(float reach, CharacterCold? me, CharacterCold? target) => reach + Radii(me, target);
 
     /// <summary>
     /// The gap beyond the two radii a fighter walks in to (<b>Verified</b>, <c>FUN_14060cd20</c> after <c>FUN_1402ae320</c> subtracts

@@ -168,6 +168,24 @@ public static class TechniqueChooser
     public static float ReachOf(CombatTechnique t, float weaponLength) => t.AttackDistance + weaponLength * 0.5f;
 
     /// <summary>
+    /// The longest reach (<see cref="ReachOf"/>) of the enabled attack techniques of <paramref name="category"/>, whatever the skill, limbs and
+    /// posture they ask for; 0 with none.
+    /// </summary>
+    internal static float LongestReach(IReadOnlyList<CombatTechnique> all, int category, float weaponLength)
+    {
+        float longest = 0;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var t = all[i];
+            if (t.Disabled || t.IsBlock || t.IsDodge || !Fits(t, category)) continue;
+
+            longest = MathF.Max(longest, ReachOf(t, weaponLength));
+        }
+
+        return longest;
+    }
+
+    /// <summary>
     /// The front directions (1 down, 2 left, 3 right, 4 thrust, 5 up, 6 pierced, 0 default) and the rear ones (7 to 9) are two classes; a
     /// wrong-direction block stays in the blow's class.
     /// </summary>

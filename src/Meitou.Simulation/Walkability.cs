@@ -157,6 +157,12 @@ public interface IWalkability
     bool LineOfSight(Vector3 from, Vector3 to) => true;
 
     /// <summary>
+    /// <see cref="LineOfSight(Vector3, Vector3)"/> to a body that may lie off the surface (a sleeper over the hole its bed cuts): such a goal is
+    /// taken at the surface's point nearest it, when that lies within <paramref name="beside"/> units of it. A path to it may end elsewhere.
+    /// </summary>
+    bool LineOfSight(Vector3 from, Vector3 to, float beside) => LineOfSight(from, to);
+
+    /// <summary>
     /// The building whose interior navmesh holds the walkable face nearest <paramref name="at"/> within <paramref name="reach"/>, water and closed
     /// doors left out (the original's closest-point query with its door and water filter, docs/game/factions-squads-towns.md "Patrol draws"); null
     /// for an outdoor face, none in reach, or no navmesh. Default: null.
