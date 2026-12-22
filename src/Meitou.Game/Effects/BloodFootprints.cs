@@ -232,7 +232,7 @@ sealed class BloodFootprints(GameHost host)
             if (at.Y < WorldWater.Height + .5f) sole = default;
             return;
         }
-        var source = SourceColour(store, point);
+        var source = store.WetColourAt(point) & 0xFFFFFF;
         if (source is null && !Wet(sole, now)) return;
 
         // A boot prints its sole's outline. A foot, the body's or a fitted leg's, prints its skin sole, else (a robot's frame) its outline; with no
@@ -272,41 +272,6 @@ sealed class BloodFootprints(GameHost host)
     /// Whether another mark can still be transferred by this foot.
     /// </summary>
     static bool Wet(Sole sole, double now) => sole.Steps > 0 && now < sole.Until;
-
-    /// <summary>
-    /// Blood colour under a foot, from the newest still-wet pool or splash whose centre patch contains it.
-    /// </summary>
-    static uint? SourceColour(TerrainDecalStore store, Vector2 foot)
-    {
-        uint key = TerrainDecalCells.Key(foot.X, foot.Y);
-        var decals = store.In(key);
-        var (x, z) = TerrainDecalCells.Origin(key);
-        var cell = (foot - new Vector2(x, z)) / TerrainDecalCells.Size;
-        for (int i = decals.Length - 1; i >= 0; i--)
-        {
-            ref readonly var mark = ref decals[i];
-            if (mark.Type is not (TerrainDecalType.Pool or TerrainDecalType.Splash) || store.LifeLeft(mark) <= 0) continue;
-            if (Inside(mark, cell)) return mark.Colour & 0xFFFFFF;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Tests the inner ellipse of the rotated decal. The transparent fringe cannot wet a sole.
-    /// </summary>
-    static bool Inside(in TerrainDecal mark, Vector2 cell)
-    {
-        const float opaqueRadius = .65f / 40960f;
-        float width = mark.HalfWidth * opaqueRadius, height = mark.HalfHeight * opaqueRadius;
-        if (width <= 0 || height <= 0) return false;
-        var delta = cell - new Vector2(mark.LocalX, mark.LocalZ) / 1000;
-        if (delta.LengthSquared() > MathF.Max(width, height) * MathF.Max(width, height)) return false;
-
-        var (sin, cos) = MathF.SinCos(mark.Rotation / 1000f);
-        float u = (delta.X * sin + delta.Y * cos) / width;
-        float v = (delta.X * cos - delta.Y * sin) / height;
-        return u * u + v * v <= 1;
-    }
 
     /// <summary>
     /// A ground position in the X/Z plane.

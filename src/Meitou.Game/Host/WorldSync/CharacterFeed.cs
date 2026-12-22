@@ -754,14 +754,10 @@ sealed class CharacterFeed(GameHost host)
 
         if (_blendedAhead.Length < _posesBySlot.Length) Array.Resize(ref _blendedAhead, _posesBySlot.Length);
         float seconds = SnapshotSeconds();
-        RenderJobs.For((characters.Count + ChunkAhead - 1) / ChunkAhead, chunk =>
+        RenderJobs.Each(characters.Count, ChunkAhead, AheadFrom, i =>
         {
-            int to = Math.Min((chunk + 1) * ChunkAhead, characters.Count);
-            for (int i = chunk * ChunkAhead; i < to; i++)
-            {
-                var c = characters[i];
-                if (c.Appearance is not null && reachOf.InReach(EffectivePosition(c), eye, c.DrawDistanceScale)) BlendAhead(c, alpha, seconds);
-            }
+            var c = characters[i];
+            if (c.Appearance is not null && reachOf.InReach(EffectivePosition(c), eye, c.DrawDistanceScale)) BlendAhead(c, alpha, seconds);
         });
     }
 

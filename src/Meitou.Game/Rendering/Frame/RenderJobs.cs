@@ -126,6 +126,25 @@ public static class RenderJobs
     public static void RaiseRenderThread() => Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
 
     /// <summary>
+    /// Runs <paramref name="work"/> for each of 0 .. <paramref name="count"/> − 1, <paramref name="chunk"/> of them a job; on the render thread alone
+    /// while there are fewer than <paramref name="jobsFrom"/>. Returns when all are done.
+    /// </summary>
+    public static void Each(int count, int chunk, int jobsFrom, Action<int> work)
+    {
+        if (count < jobsFrom)
+        {
+            for (int i = 0; i < count; i++) work(i);
+            return;
+        }
+
+        For((count + chunk - 1) / chunk, job =>
+        {
+            int to = Math.Min((job + 1) * chunk, count);
+            for (int i = job * chunk; i < to; i++) work(i);
+        });
+    }
+
+    /// <summary>
     /// Runs <paramref name="work"/> for 0 .. <paramref name="n"/> − 1 on the render thread and the job threads; returns when all are done.
     /// </summary>
     public static void For(int n, Action<int> work)

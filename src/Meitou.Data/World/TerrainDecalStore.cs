@@ -45,6 +45,10 @@ public sealed class TerrainDecalStore
         /// The soonest <see cref="Clock"/> time a decal of the cell runs out.
         /// </summary>
         public float Soonest = float.PositiveInfinity;
+        /// <summary>
+        /// Where the cell's blood wets a foot; made at the first ask (<see cref="WetAt"/>) and dropped when decals leave.
+        /// </summary>
+        WetBloodIndex? _wet;
 
         /// <summary>
         /// Appends <paramref name="d"/>, noting it as the place's pool if it is the first there.
@@ -54,7 +58,22 @@ public sealed class TerrainDecalStore
             if (d.Type == TerrainDecalType.Pool) Pools.TryAdd(Place(d.LocalX, d.LocalZ), Decals.Count);
             Soonest = MathF.Min(Soonest, d.Life);
             Decals.Add(d);
+            _wet?.Add(d, Decals.Count - 1);
         }
+
+        /// <summary>
+        /// Puts <paramref name="d"/>, the same decal grown, in the place of the one at <paramref name="index"/>.
+        /// </summary>
+        public void Grow(int index, in TerrainDecal d)
+        {
+            Decals[index] = d;
+            _wet?.Add(d, index);
+        }
+
+        /// <summary>
+        /// The index of the newest pool or splash still wet at <paramref name="clock"/> at a place in cell lengths from the origin; -1 for none.
+        /// </summary>
+        public int WetAt(Vector2 at, float clock) => (_wet ??= new WetBloodIndex(Decals)).NewestAt(Decals, at, clock);
 
         /// <summary>
         /// The index of the first pool at the cell place (<paramref name="x"/>, <paramref name="z"/>), or −1.
@@ -68,6 +87,7 @@ public sealed class TerrainDecalStore
         {
             int removed = Decals.RemoveAll(d => d.Life <= clock);
             if (removed == 0) return false;
+            _wet = null;
             Pools.Clear();
             Soonest = float.PositiveInfinity;
             for (int i = 0; i < Decals.Count; i++)
@@ -159,6 +179,19 @@ public sealed class TerrainDecalStore
     /// The decals of a cell (empty when it has none); their <see cref="TerrainDecal.Life"/> is on <see cref="Clock"/> (<see cref="LifeLeft"/>).
     /// </summary>
     public ReadOnlySpan<TerrainDecal> In(uint key) => _cells.TryGetValue(key, out var cell) ? CollectionsMarshal.AsSpan(cell.Decals) : default;
+
+    /// <summary>
+    /// The colour (ABGR) of the newest pool or splash still wet whose opaque part holds the ground point <paramref name="at"/>; null for none.
+    /// </summary>
+    public uint? WetColourAt(Vector2 at)
+    {
+        uint key = TerrainDecalCells.Key(at.X, at.Y);
+        if (!_cells.TryGetValue(key, out var cell)) return null;
+
+        var (x, z) = TerrainDecalCells.Origin(key);
+        int i = cell.WetAt((at - new Vector2(x, z)) / TerrainDecalCells.Size, _clock);
+        return i < 0 ? null : cell.Decals[i].Colour;
+    }
 
     /// <summary>
     /// A number that changes whenever <paramref name="key"/>'s decals change (0 for a cell that never had any).
@@ -384,7 +417,7 @@ public sealed class TerrainDecalStore
                 // Meitou: a grown pool's cell is drawn again from its list (one pass a frame however often the pool grew), not with the larger copy
                 // over the old one: that stacked the pool's translucent edge a hundred times, hardening it, and showed a pop when the cell was
                 // redrawn later.
-                cell.Decals[at0] = copy with { Life = cell.Decals[at0].Life };
+                cell.Grow(at0, copy with { Life = cell.Decals[at0].Life });
                 Rewrite(key);
             }
             else { cell.Add(copy); Count++; Append(key, copy); }
