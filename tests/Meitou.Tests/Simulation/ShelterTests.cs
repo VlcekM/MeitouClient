@@ -10,6 +10,7 @@ using Meitou.Simulation.Combat;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
 using Meitou.Simulation.Weather;
 using Meitou.Tests.Combat;
@@ -20,11 +21,18 @@ namespace Meitou.Tests.Simulation;
 
 /// <summary>
 /// The code mods' shelter (<see cref="IShelterSource"/>, docs/modding.md "Shelter"): what each step keeps off a character and a machine in no
-/// building, several mods at once and one that fails.
+/// building, the lamps of a town, several mods at once and one that fails.
 /// </summary>
 public class ShelterTests
 {
-    const string RainCollector = "60-t", Lamp = "61-t";
+    /// <summary>
+    /// The BUILDING records.
+    /// </summary>
+    const string RainCollector = "80-t", Lamp = "81-t", Generator = "82-t", House = "83-t";
+
+    /// <summary>
+    /// Where the fighter and the machines stand.
+    /// </summary>
     static readonly Vector3 At = new(1000, 150, 1000);
 
     #region Test setup
@@ -59,25 +67,58 @@ public class ShelterTests
     }
 
     /// <summary>
-    /// The rain collector and the lamp, each with its functionality.
+    /// The rain collector and the lamp.
     /// </summary>
     static GameDatabase Database()
     {
         var file = new FcsFile();
-        foreach (var (id, function) in new[] { (RainCollector, MachineData.RainCollectorFunction), (Lamp, WorldLights.LightFunction) })
-        {
-            var functionality = SyntheticTown.Rec(id + "-f", FcsRecordType.BuildingFunctionality, id);
-            functionality.Ints["function"] = function;
-            var building = SyntheticTown.Rec(id, FcsRecordType.Building, id);
-            building.References["functionality"] = [SyntheticTown.Ref(id + "-f")];
-            file.Records.AddRange([functionality, building]);
-        }
-
+        file.Records.AddRange([.. Building(RainCollector, MachineData.RainCollectorFunction), .. Building(Lamp, WorldLights.LightFunction)]);
         var db = new GameDatabase();
         db.Apply(file, "test.mod");
         return db;
     }
 
+    /// <summary>
+    /// A building of <paramref name="function"/> with <paramref name="power"/> as its power output, and its functionality.
+    /// </summary>
+    static FcsRecord[] Building(string id, int function, int power = 0)
+    {
+        var functionality = SyntheticTown.Rec(id + "-f", FcsRecordType.BuildingFunctionality, id);
+        functionality.Ints["function"] = function;
+        var building = SyntheticTown.Rec(id, FcsRecordType.Building, id);
+        building.Ints["power output"] = power;
+        building.References["functionality"] = [SyntheticTown.Ref(id + "-f")];
+        return [functionality, building];
+    }
+
+    /// <summary>
+    /// A town by day with a generator of 15 and three lamps of 10 outdoors: a building of its own, one a house's layout places and one no town takes.
+    /// </summary>
+    static PopulationData LitTown()
+    {
+        var db = SyntheticTown.Database(extra:
+        [
+            .. Building(Lamp, WorldLights.LightFunction, power: -10), .. Building(Generator, function: 0, power: 15),
+            SyntheticTown.Rec(House, FcsRecordType.Building, "House"),
+        ]);
+        TownBuilding Placed(string id, string record) => new(id, record, record, SyntheticTown.Centre, 0, false, false, []);
+        var house = Placed("house", House) with
+        {
+            LayoutBuildings = [new("0.0:house/lamp", Lamp, Outdoors: true, SyntheticTown.Centre, Quaternion.Identity)],
+        };
+        var buildings = new Dictionary<string, List<TownBuilding>>
+        {
+            ["testville"] = [Placed("lamp", Lamp), Placed("generator", Generator), house],
+        };
+
+        var data = PopulationData.Create(db, [new TownPlacement("testville", "30-t", SyntheticTown.Centre, null)], buildings: buildings);
+        data.Townless = [new("0.0:townless", Lamp, SyntheticTown.Centre, Destroyed: false, default, null)];
+        return data;
+    }
+
+    /// <summary>
+    /// The machine of the one building of <paramref name="record"/>.
+    /// </summary>
     static Machine MachineOf(SimWorld world, string record) =>
         world.Machines.Find(world.Buildings.All.Single(s => s.Record == record).Id)!;
 
@@ -133,6 +174,24 @@ public class ShelterTests
         Assert.Equal(acidGround, cold.Medical!.Parts.Any(p => p.Stun > 0));
         Assert.Equal(indoors, MachineOf(world, Lamp).Active);
         Assert.Equal(indoors, CombatSystem.CloseQuarters(world, 0));
+    }
+
+    /// <summary>
+    /// By day a town's outdoor lamps draw nothing, under a roof neither; closed in, each draws and they share out what the town generates.
+    /// </summary>
+    [Theory]
+    [InlineData(Shelter.None, 0, 0)]
+    [InlineData(Shelter.Roof, 0, 0)]
+    [InlineData(Shelter.Enclosed, 10, 5)]
+    public void A_towns_lamps_draw_by_day_where_they_are_closed_in(Shelter shelter, float demand, float granted)
+    {
+        var data = LitTown();
+        var production = new ProductionSystem(data);
+        using var world = new SimWorld(new WorldSettings { Seed = 3, Threads = 1, PublishSnapshots = false },
+            new OpenGroundWalkability((_, _) => At.Y), [new PopulationSystem(data), production, new TestShelter(shelter)]) { Daytime = true };
+
+        foreach (string lamp in (string[])["0.0:lamp", "0.0:house/lamp", "0.0:townless"])
+            Assert.Equal(new LevelPowerView(lamp, demand, granted), production.LevelPowerOf(world, lamp));
     }
 
     /// <summary>
