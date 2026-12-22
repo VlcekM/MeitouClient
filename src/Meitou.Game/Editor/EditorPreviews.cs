@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using Meitou.Data;
 using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Simulation;
 using Meitou.Simulation.Editing;
@@ -53,15 +55,14 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     public Action<CharacterAppearance, bool>? PreviewWarm { get; set; }
 
     /// <summary>
-    /// What the looks prepared ahead were made for: the next click's (character, seed, race, gender, clothes) and the catalogue's (character, race,
-    /// gender, clothes).
+    /// The selected character and settings whose next clicks have been prepared.
     /// </summary>
     (CharacterId Id, int Seed, string Race, bool Female, bool Clothes)? _anticipated;
 
     /// <summary>
-    /// The pending look already handed to <see cref="PreviewFetch"/>.
+    /// Picker looks still to prepare for the selected character.
     /// </summary>
-    CharacterAppearance? _warmedPending;
+    IEnumerator<FcsRecord>? _catalogue;
 
     /// <summary>
     /// Whether the renderer has prepared a look (the host sets it); a preview is shown only once it is.
@@ -89,31 +90,8 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
             return null;
 
         bool showShapes = session.ShowModShapes;
-        if (!session.Drafts.TryGetValue(id, out var draft))
-        {
-            if (showShapes || !own.HasHideableBulges || !session.Animals.Contains(id))
-            {
-                _previews.Remove(id);
-                return null;
-            }
-            var animalEntry = _previews.TryGetValue(id, out var af) ? af : new Preview(-1, true, true, own.Bulges, own, null);
-            if (animalEntry.ShowModShapes != showShapes || !ReferenceEquals(animalEntry.OwnBulges, own.Bulges))
-            {
-                animalEntry = animalEntry with
-                {
-                    ShowModShapes = showShapes,
-                    OwnBulges = own.Bulges,
-                    Shown = own.WithoutHideableBulges(),
-                    Pending = null,
-                    From = animalEntry.Shown ?? own,
-                    Started = _previewClock.Elapsed.TotalSeconds,
-                };
-                _previews[id] = animalEntry;
-            }
-            return animalEntry.Shown ?? own;
-        }
-        if (own.Loadout is not { } loadout || PreviewSource is null)
-            return null;
+        if (!session.Drafts.TryGetValue(id, out var draft)) return AnimalPreview(session, id, own);
+        if (own.Loadout is not { } loadout || PreviewSource is null) return null;
 
         bool clothes = session.Clothes;
         if (draft.Version == 0 && clothes && (showShapes || !own.HasHideableBulges))
@@ -121,86 +99,139 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
             _previews.Remove(id);
             return null;
         }
+
         var entry = _previews.TryGetValue(id, out var found) ? found : new Preview(-1, true, true, own.Bulges, own, null);
         double now = _previewClock.Elapsed.TotalSeconds;
+
         if (entry.Pending is { } pending && (PreviewReady?.Invoke(pending) ?? true))
             entry = entry with { Shown = pending, Pending = null, From = entry.Shown ?? own, Started = now };
+
         if ((entry.Version != draft.Version || entry.Clothes != clothes || entry.ShowModShapes != showShapes
             || !ReferenceEquals(entry.OwnBulges, own.Bulges)) && now - _lastPreviewBuild >= 0.12)
         {
             _lastPreviewBuild = now;
-            if (panel.EditorData is { } data && Simulation.Saving.SavedKit.Wear(loadout, draft.Record, data.Db) is { } worn)
-            {
-                if (!clothes)
-                {
-                    worn.Clothing.Clear();
-                    worn.Backpack = null;
-                }
-                if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is { } look)
-                    entry = entry with { Pending = look.WithSimulationBulgesFrom(own, hideHideable: !showShapes) };
-            }
+
+            if (BuildLook(loadout, draft.Record, own, clothes) is { } look)
+                entry = entry with { Pending = look.WithSimulationBulgesFrom(own, hideHideable: !showShapes) };
+
             entry = entry with { Version = draft.Version, Clothes = clothes, ShowModShapes = showShapes, OwnBulges = own.Bulges };
         }
+
         _previews[id] = entry;
-        if (entry.Pending is { } waiting && !ReferenceEquals(waiting, _warmedPending))
-        {
-            _warmedPending = waiting;
-            PreviewFetch?.Invoke(waiting);
-        }
-        Anticipate(id, draft, loadout, own);
+        if (entry.Pending is { } waiting && !ReferenceEquals(waiting, found?.Pending)) PreviewFetch?.Invoke(waiting);
+
+        // Seated characters also get previews each frame. Only the selected draft can receive the next click.
+        if (session.Current == id) Anticipate(session, draft, loadout, own);
+
         return entry.Shown ?? own;
     }
 
     /// <summary>
-    /// Prepares ahead the looks the next click can give, so their meshes are ready when it comes (the original loads its meshes at once): urgently
-    /// RANDOMISE ALL's next roll (the rolls are seeded) and, at creation, the other gender and the next and previous race and subrace, again whenever
-    /// the seed, race, gender or clothes change; then, on the ordinary queue, a look with each head, hair and beard of the race and gender, once for
-    /// each. Looks whose meshes are all prepared are skipped by the renderer.
+    /// Animals have no draft, but their hideable shapes follow the editor toggle.
     /// </summary>
-    void Anticipate(CharacterId id, CharacterDraft draft, Loadout loadout, CharacterAppearance own)
+    CharacterAppearance? AnimalPreview(CharacterEditorPanel.EditorSession session, CharacterId id, CharacterAppearance own)
     {
-        if (panel.Editor is not { } s || PreviewWarm is null || PreviewSource is null || panel.EditorData is not { } data) return;
-        void Warm(IEnumerable<Data.Fcs.FcsRecord> records, bool urgent)
+        if (session.ShowModShapes || !own.HasHideableBulges || !session.Animals.Contains(id))
         {
-            foreach (var record in records)
-                if (Simulation.Saving.SavedKit.Wear(loadout, record, data.Db) is { } worn)
-                {
-                    if (!s.Clothes)
-                    {
-                        worn.Clothing.Clear();
-                        worn.Backpack = null;
-                    }
-                    if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is { } look) PreviewWarm(look, urgent);
-                }
+            _previews.Remove(id);
+            return null;
         }
-        if (_anticipated != (id, s.Seed, draft.Race.StringId, draft.Female, s.Clothes))
+
+        var entry = _previews.TryGetValue(id, out var found) ? found : new Preview(-1, true, true, own.Bulges, own, null);
+        if (entry.ShowModShapes || !ReferenceEquals(entry.OwnBulges, own.Bulges))
         {
-            _anticipated = (id, s.Seed, draft.Race.StringId, draft.Female, s.Clothes);
-            var next = new List<Data.Fcs.FcsRecord> { draft.RandomisedLook(s.Seed) };
-            if (s.Kind == EditKind.Creation)
+            entry = entry with
             {
-                if (!draft.Race.GetBool("single gender")) next.Add(draft.SwitchedLook(draft.Race, !draft.Female, s.Seed));
-                var groups = panel.EditorRaces(data.Db);
-                var (g, r) = CharacterEditorPanel.RaceSlotOf(s, groups, draft.Race);
-                if (g >= 0)
-                {
-                    var races = groups[g].Races;
-                    var neighbours = new[] { races[(r + 1) % races.Count], races[(r + races.Count - 1) % races.Count],
-                        groups[(g + 1) % groups.Count].Races[0], groups[(g + groups.Count - 1) % groups.Count].Races[0] };
-                    foreach (var race in neighbours.DistinctBy(x => x.StringId).Where(x => x.StringId != draft.Race.StringId))
-                        next.Add(draft.SwitchedLook(race, draft.Female && !race.GetBool("single gender"), s.Seed));
-                }
-            }
-            Warm(next, urgent: true);
+                ShowModShapes = false,
+                OwnBulges = own.Bulges,
+                Shown = own.WithoutHideableBulges(),
+                Pending = null,
+                From = entry.Shown ?? own,
+                Started = _previewClock.Elapsed.TotalSeconds,
+            };
+            _previews[id] = entry;
         }
-        if (_catalogued != (id, draft.Race.StringId, draft.Female, s.Clothes))
+
+        return entry.Shown ?? own;
+    }
+
+    /// <summary>
+    /// Builds a preview or a look to prepare ahead with the same clothing visibility.
+    /// </summary>
+    CharacterAppearance? BuildLook(Loadout loadout, FcsRecord record, CharacterAppearance own, bool clothes)
+    {
+        if (PreviewSource is null || panel.EditorData is not { } data) return null;
+        if (Simulation.Saving.SavedKit.Wear(loadout, record, data.Db) is not { } worn) return null;
+
+        if (!clothes)
         {
-            _catalogued = (id, draft.Race.StringId, draft.Female, s.Clothes);
-            var catalogue = new List<Data.Fcs.FcsRecord>();
-            foreach (var kind in new[] { EditorControlKind.Head, EditorControlKind.HairStyle, EditorControlKind.Beard })
-                for (int i = 0; i < draft.Options(kind).Count; i++)
-                    if (draft.Options(kind)[i] is not null) catalogue.Add(draft.WithOption(kind, i));
-            Warm(catalogue, urgent: false);
+            worn.Clothing.Clear();
+            worn.Backpack = null;
+        }
+
+        return PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved);
+    }
+
+    /// <summary>
+    /// Prioritises the next seeded choices. Prepares one ordinary picker look per frame even for races with hundreds of hairstyles.
+    /// </summary>
+    void Anticipate(CharacterEditorPanel.EditorSession session, CharacterDraft draft, Loadout loadout, CharacterAppearance own)
+    {
+        if (PreviewWarm is null || PreviewSource is null || panel.EditorData is not { } data) return;
+
+        var key = (session.Current, session.Seed, draft.Race.StringId, draft.Female, session.Clothes);
+        if (_anticipated != key)
+        {
+            _anticipated = key;
+
+            foreach (var record in NextLooks(session, draft, data.Db))
+            {
+                if (BuildLook(loadout, record, own, session.Clothes) is { } look) PreviewWarm(look, true);
+            }
+        }
+
+        var catalogueKey = (session.Current, draft.Race.StringId, draft.Female, session.Clothes);
+        if (_catalogued != catalogueKey)
+        {
+            _catalogued = catalogueKey;
+            _catalogue?.Dispose();
+            _catalogue = draft.OptionLooks().GetEnumerator();
+        }
+
+        if (_catalogue is null) return;
+        if (!_catalogue.MoveNext())
+        {
+            _catalogue.Dispose();
+            _catalogue = null;
+            return;
+        }
+
+        if (BuildLook(loadout, _catalogue.Current, own, session.Clothes) is { } option) PreviewWarm(option, false);
+    }
+
+    /// <summary>
+    /// The next RANDOMISE ALL roll and, at creation, the other gender and neighbouring races and subraces.
+    /// </summary>
+    IEnumerable<FcsRecord> NextLooks(CharacterEditorPanel.EditorSession session, CharacterDraft draft, GameDatabase db)
+    {
+        yield return draft.RandomisedLook(session.Seed);
+        if (session.Kind != EditKind.Creation) yield break;
+
+        if (!draft.Race.GetBool("single gender")) yield return draft.SwitchedLook(draft.Race, !draft.Female, session.Seed);
+
+        var groups = panel.EditorRaces(db);
+        var (g, r) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
+        if (g < 0) yield break;
+
+        var races = groups[g].Races;
+        var neighbours = new[] { races[(r + 1) % races.Count], races[(r + races.Count - 1) % races.Count],
+            groups[(g + 1) % groups.Count].Races[0], groups[(g + groups.Count - 1) % groups.Count].Races[0] };
+
+        foreach (var race in neighbours.DistinctBy(x => x.StringId))
+        {
+            if (race.StringId == draft.Race.StringId) continue;
+
+            yield return draft.SwitchedLook(race, draft.Female && !race.GetBool("single gender"), session.Seed);
         }
     }
 
@@ -226,6 +257,12 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     internal void Clear()
     {
         _previews.Clear();
+        _anticipated = null;
+        _catalogued = null;
+        _catalogue?.Dispose();
+        _catalogue = null;
+        _lastPreviewBuild = double.NegativeInfinity;
+
         ClearGridPreviews();
     }
 
@@ -302,7 +339,7 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     /// </summary>
     internal int RequestGridPreview(CharacterId id, CharacterDraft draft, EditorControlKind kind, int optionIndex, CharacterAppearance? own)
     {
-        if (own?.Loadout is not { } loadout || PreviewSource is null || panel.EditorData is not { } data) return -1;
+        if (own?.Loadout is not { } loadout || PreviewSource is null || panel.EditorData is null) return -1;
 
         int colourHash = HashCode.Combine(
             (int)MathF.Round(draft.Record.Floats.GetValueOrDefault("Hair Colour")),
@@ -313,10 +350,7 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
         if (!_gridCache.TryGetValue(cacheKey, out var entry))
         {
             var optRecord = draft.WithOption(kind, optionIndex);
-            if (Simulation.Saving.SavedKit.Wear(loadout, optRecord, data.Db) is not { } worn) return -1;
-            worn.Clothing.Clear();
-            worn.Backpack = null;
-            if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is not { } look) return -1;
+            if (BuildLook(loadout, optRecord, own, clothes: false) is not { } look) return -1;
 
             int cell = AllocateGridCell();
             long drawKey = GridKeyBit | _gridKeySeq++;
@@ -341,7 +375,7 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     /// </summary>
     internal int RequestRaceGridPreview(CharacterDraft draft, Data.GameRecord race, CharacterAppearance? own)
     {
-        if (own?.Loadout is not { } loadout || PreviewSource is null || panel.EditorData is not { } data) return -1;
+        if (own?.Loadout is not { } loadout || PreviewSource is null || panel.EditorData is null) return -1;
 
         bool female = draft.Female && !race.GetBool("single gender");
         var cacheKey = (race.StringId, female, -1, 0, 0);
@@ -349,10 +383,7 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
         if (!_gridCache.TryGetValue(cacheKey, out var entry))
         {
             var switched = draft.SwitchedLook(race, female, seed: 0);
-            if (Simulation.Saving.SavedKit.Wear(loadout, switched, data.Db) is not { } worn) return -1;
-            worn.Clothing.Clear();
-            worn.Backpack = null;
-            if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is not { } look) return -1;
+            if (BuildLook(loadout, switched, own, clothes: false) is not { } look) return -1;
 
             int cell = AllocateGridCell();
             long drawKey = GridKeyBit | _gridKeySeq++;

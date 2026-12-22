@@ -471,7 +471,8 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
   over `SandyGround.dds`, centred between the panels by a projection shift instead of the -3 offset. Orbit starts, limits and zooms are the
   exe's; drag and wheel speeds are engine choices. Its looks are close-ups: meshes without generated LOD levels, which were 99 % of a mesh's
   preparation (a hair 1-2 s; measured 2026-10-21), and the looks the next click can give (next RANDOMISE ALL roll, other gender, neighbouring
-  races, every head/hair/beard of the race) are prepared ahead; a click shows in 1-2 frames. **Blend**: a slider moves the character along: when a new preview look is ready it is drawn
+  races) are prepared ahead for the selected character only. Its head, hair and beard options warm one per frame.
+  **Blend**: a slider moves the character along: when a new preview look is ready it is drawn
   as the mix of the old and new values over 0.12 s, the interval of the throttled rebuild (`CharacterRenderer.Blend`): body shape, posture
   layers, face/body pose weights (morph set recomputed per frame in a scratch ring of `MorphArena`) and skin/hair colours; a look with another
   head, hair or clothes swaps at once.

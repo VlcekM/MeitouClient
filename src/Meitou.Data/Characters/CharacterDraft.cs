@@ -681,10 +681,28 @@ public sealed class CharacterDraft
     /// <summary>
     /// The look with a picker's choice <paramref name="index"/>, the draft unchanged (the editor prepares every choice's mesh ahead).
     /// </summary>
-    public FcsRecord WithOption(EditorControlKind kind, int index)
+    public FcsRecord WithOption(EditorControlKind kind, int index) => WithChoice(kind, Options(kind).ElementAtOrDefault(index));
+
+    /// <summary>
+    /// Yields the mesh-bearing picker choices one look at a time, resolving each picker's option list only once.
+    /// </summary>
+    public IEnumerable<FcsRecord> OptionLooks()
+    {
+        foreach (var kind in new[] { EditorControlKind.Head, EditorControlKind.HairStyle, EditorControlKind.Beard })
+        {
+            foreach (var choice in Options(kind))
+                if (choice is not null) yield return WithChoice(kind, choice);
+        }
+    }
+
+    /// <summary>
+    /// Copies the draft with one resolved picker choice, or none.
+    /// </summary>
+    FcsRecord WithChoice(EditorControlKind kind, GameRecord? choice)
     {
         var next = Copy(Record);
-        next.Strings[KeyOf(kind)] = Options(kind).ElementAtOrDefault(index)?.StringId ?? "";
+        next.Strings[KeyOf(kind)] = choice?.StringId ?? "";
+
         return next;
     }
 
