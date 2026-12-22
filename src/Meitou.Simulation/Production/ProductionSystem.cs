@@ -259,7 +259,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
             if (fertility == 0 && !world.Players.IsPlayed(site.Owner)) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
-            m.Indoors = IsIndoors(data, site);   // the power tick keeps it
+            SetCover(world, m, site);   // the power tick keeps it
             m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, InBuilding(data, site));
             m.WaterRate = farm.ConsumptionRate / MachineData.DaySeconds * _resources.WaterUsage(p.X, p.Z);
             Replant(world, m);
@@ -1083,6 +1083,19 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// the power tick, a light's work and a farm's rain (<c>FUN_1400e5580</c> rains on slot 59 null or that byte set).
     /// </summary>
     static bool IsIndoors(MachineData data, BuildSite? site) => InBuilding(data, site) && site is { Outside: false };
+
+    /// <summary>
+    /// Sets <see cref="Machine.Indoors"/> and <see cref="Machine.Roofed"/> of <paramref name="m"/> at <paramref name="site"/>: the game's own answer
+    /// (<see cref="IsIndoors"/>), else what the code mods shelter it with (<see cref="Weather.IShelterSource"/>). Any thread.
+    /// </summary>
+    static void SetCover(World world, Machine m, BuildSite? site)
+    {
+        bool inside = IsIndoors(m.Data, site);
+        var shelter = inside ? Weather.Shelter.None : world.Shelters.At(world, site?.Position ?? m.Position);
+
+        m.Indoors = inside || shelter == Weather.Shelter.Enclosed;
+        m.Roofed = inside || shelter != Weather.Shelter.None;
+    }
 
     /// <summary>
     /// <see cref="AtSite"/> for character slot <paramref name="slot"/>, reusing this tick's answer when the slot's position, path state and target
@@ -2316,7 +2329,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
     /// <summary>
     /// The farm tick (<b>Observed</b>, <c>FarmBuilding::vfunc_28</c>), every tick whether anyone is there. A farm not inside a building
-    /// (<see cref="Machine.Indoors"/>, slot 59; its own indoor flag, fertility effect 0, is not read) has its first input rained on first: level +=
+    /// (<see cref="Machine.Roofed"/>, slot 59; its own indoor flag, fertility effect 0, is not read) has its first input rained on first: level +=
     /// wetness x water rate x rate x dt x 3, at most 1 (<b>Verified</b>, <c>FUN_1400e5580</c>). An <paramref name="ignoreWater"/> farm draws none and
     /// counts as watered (<see cref="WateredFarAway"/>).
     /// </summary>
@@ -2325,7 +2338,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var f = m.Farm!;
         var fd = m.Data.Farm!;
         float h = dt / (MachineData.DaySeconds / 24);
-        if (m.Inputs.Length > 0 && !m.Indoors && world.Weather?.At(m.Position.X, m.Position.Z) is { Wetness: > 0 } rain)
+        if (m.Inputs.Length > 0 && !m.Roofed && world.Weather?.At(m.Position.X, m.Position.Z) is { Wetness: > 0 } rain)
             m.Inputs[0].Level = MathF.Min(1, m.Inputs[0].Level + rain.Wetness * m.WaterRate * m.Inputs[0].Rate * dt * RainWaterFactor);
 
         bool watered = ignoreWater || m.Inputs.Length == 0 || DrawWater(world, m, dt * m.WaterRate);

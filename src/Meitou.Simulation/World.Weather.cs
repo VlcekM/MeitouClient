@@ -51,4 +51,9 @@ public sealed partial class World
     /// How often <see cref="ForcedWeatherId"/> was changed by <see cref="DebugSetWeather"/>.
     /// </summary>
     public long ForcedWeatherRevision { get; internal set; }
+
+    /// <summary>
+    /// The systems that shelter places no building covers (<see cref="IShelterSource"/>).
+    /// </summary>
+    internal ShelterSources Shelters { get; } = new();
 }

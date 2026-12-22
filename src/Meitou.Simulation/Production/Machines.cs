@@ -574,9 +574,14 @@ public sealed class Machine : IPowerDraw
     /// Building slot 59 (<c>isIndoors</c>) is set and it is not under the open sky: its record is <c>is interior furniture</c> and it stands in a
     /// building, not on an open roof (<c>BuildSite.Outside</c>; a farm's crop match reads slot 59 alone); and slot 164: it works now
     /// (a light building outdoors only while it is not daytime, every other always). An inactive machine draws no power and its efficiency is 0.
-    /// Derived each tick; not saved, not hashed.
+    /// A place a code mod closes in counts too (<see cref="Weather.Shelter.Enclosed"/>). Derived each tick; not saved, not hashed.
     /// </summary>
     public bool Indoors { get; set; }
+    /// <summary>
+    /// No rain falls on it: it is <see cref="Indoors"/> or under a code mod's roof (<see cref="Weather.Shelter.Roof"/>). Derived each tick; not
+    /// saved, not hashed.
+    /// </summary>
+    public bool Roofed { get; set; }
     /// <summary>
     /// Whether it works now (slot 164; see <see cref="Indoors"/>): an inactive machine draws no power and its efficiency is 0.
     /// </summary>

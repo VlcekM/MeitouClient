@@ -31,7 +31,14 @@ public sealed partial class CombatSystem
     /// <c>FUN_1408862d0</c>; docs/game/combat.md "Indoors"). With fists it is the fists item's (the <c>FISTS</c> record's 8), and 8 when there is no
     /// item at all (<c>FUN_140884370</c>).
     /// </summary>
-    static int IndoorsMod(World world, int i, Fighter f) => world.Sight.Inside(i) ? (f.Weapon ?? f.Fists)?.Stats.IndoorsMod ?? 8 : 0;
+    static int IndoorsMod(World world, int i, Fighter f) => CloseQuarters(world, i) ? (f.Weapon ?? f.Fists)?.Stats.IndoorsMod ?? 8 : 0;
+
+    /// <summary>
+    /// Whether the character in slot <paramref name="i"/> fights indoors: in a building's indoor volume, or where a code mod closes the place in
+    /// (<see cref="Weather.IShelterSource"/>). Any thread.
+    /// </summary>
+    internal static bool CloseQuarters(World world, int i) =>
+        world.Sight.Inside(i) || world.Shelters.Encloses(world, world.Characters.Previous[i].Position);
 
     /// <summary>
     /// An attack bonus indoors (<c>FUN_1408844c0</c>): a positive bonus is dropped under a negative modifier, then the modifier is added.
