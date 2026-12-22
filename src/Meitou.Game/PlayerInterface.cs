@@ -951,6 +951,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         TownShops.Poll();
         MessageRoller.PollNotice();
         Chat.Poll();
+        Frontend.Poll();
         Warning.Poll();
         Motd.Poll();
         RestartOffer.Poll();

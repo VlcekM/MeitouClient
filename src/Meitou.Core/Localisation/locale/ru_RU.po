@@ -11850,3 +11850,9 @@ msgstr "Подходящих исследований не найдено"
 
 msgid "Category:"
 msgstr "Категория:"
+
+msgid "MEITOU_DIAG_FAULT is enabled"
+msgstr "MEITOU_DIAG_FAULT включён"
+
+msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
+msgstr "Переменная MEITOU_DIAG_FAULT установлена в 1.\n\nЭтот режим предназначен только для отладки и вызывает сильное снижение производительности в игре. Удалите MEITOU_DIAG_FAULT из переменных среды перед обычной игрой."

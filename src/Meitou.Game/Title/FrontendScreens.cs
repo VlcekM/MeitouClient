@@ -253,6 +253,27 @@ sealed class FrontendScreens(PlayerInterface player)
     internal string? StartNotice { get; set; }
 
     /// <summary>
+    /// Whether the startup warning for <c>MEITOU_DIAG_FAULT=1</c> is still waiting to show once no other message box is open.
+    /// </summary>
+    internal bool DiagFaultWarningPending { get; set; }
+
+    /// <summary>
+    /// Once a frame: shows the <c>MEITOU_DIAG_FAULT=1</c> startup warning once the interface is visible and no other message box is open.
+    /// </summary>
+    internal void Poll()
+    {
+        if (!DiagFaultWarningPending || !player.UiVisible || PendingConfirmation is not null) return;
+
+        DiagFaultWarningPending = false;
+        string title = Loc.Mark("MEITOU_DIAG_FAULT is enabled");
+        string text = Loc.Mark("MEITOU_DIAG_FAULT is set to 1.\n\n"
+            + "This option is meant for debugging only and will cause a huge performance decrease in play. "
+            + "Remove MEITOU_DIAG_FAULT from your environment before normal play.");
+        player.MessageBox(title, text, large: true);
+        player.UpdateMenuPause();
+    }
+
+    /// <summary>
     /// Shows <see cref="StartNotice"/> once.
     /// </summary>
     void ShowStartNotice()

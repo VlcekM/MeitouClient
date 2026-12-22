@@ -11842,3 +11842,9 @@ msgstr "일치하는 연구가 없습니다"
 
 msgid "Category:"
 msgstr "카테고리:"
+
+msgid "MEITOU_DIAG_FAULT is enabled"
+msgstr "MEITOU_DIAG_FAULT가 활성화됨"
+
+msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
+msgstr "MEITOU_DIAG_FAULT가 1로 설정되어 있습니다.\n\n이 옵션은 디버깅 전용이며 플레이 중 성능을 크게 저하시킵니다. 일반 플레이 전에 환경 변수에서 MEITOU_DIAG_FAULT를 제거하세요."

@@ -11846,3 +11846,9 @@ msgstr "Keine passende Forschung"
 
 msgid "Category:"
 msgstr "Kategorie:"
+
+msgid "MEITOU_DIAG_FAULT is enabled"
+msgstr "MEITOU_DIAG_FAULT ist aktiviert"
+
+msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
+msgstr "MEITOU_DIAG_FAULT ist auf 1 gesetzt.\n\nDiese Option ist nur zum Debuggen gedacht und verursacht im Spiel einen starken Leistungsabfall. Entferne MEITOU_DIAG_FAULT vor dem normalen Spielen aus deiner Umgebung."

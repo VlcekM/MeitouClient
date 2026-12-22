@@ -12262,3 +12262,9 @@ msgstr "Nenhuma pesquisa correspondente"
 
 msgid "Category:"
 msgstr "Categoria:"
+
+msgid "MEITOU_DIAG_FAULT is enabled"
+msgstr "MEITOU_DIAG_FAULT está ativado"
+
+msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
+msgstr "MEITOU_DIAG_FAULT está definido como 1.\n\nEsta opção é destinada apenas para depuração e causará uma grande queda de desempenho durante o jogo. Remova MEITOU_DIAG_FAULT do seu ambiente antes de jogar normalmente."
