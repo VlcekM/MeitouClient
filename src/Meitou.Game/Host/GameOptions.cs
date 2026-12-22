@@ -815,7 +815,7 @@ sealed class GameOptions
           --npc-relations-change     with --server: fights and dialogue change the relations between NPC factions, as in the original (default: they stay fixed)
           --no-boss-assassination    with --server: a unique character is never knocked out from behind or kidnapped in its sleep (docs/simulation.md)
           --no-landlords             with --server: no selling houses of outposts on their own, no eminent domain, no renting (docs/simulation.md)
-          --no-road-building         with --server: blocks placing or moving exterior buildings within 50 m of a road (docs/replication.md)
+          --no-road-building         with --server: blocks placing or moving exterior buildings within 25 m of a road (docs/replication.md)
           --no-meitou-chat-highlight with --listen: do not highlight chat names of players carrying a Meitou weapon in yellow (default: on)
           --max-houses-per-town <n>  with --server: the most houses one clan may own or rent in one town, 0-1000 (default 0: no cap)
           --characters-per-player <n> with --server: characters per player in a faction in Clans mode, 1-2048 (default 10)

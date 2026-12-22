@@ -11741,8 +11741,8 @@ msgstr "Impossible de construire trop près d'une route."
 msgid "No road building"
 msgstr "Construction sur route interdite"
 
-msgid "Blocks placing exterior buildings within 50 m of a road."
-msgstr "Empêche de placer des bâtiments extérieurs à moins de 50 m d'une route."
+msgid "Blocks placing exterior buildings within 25 m of a road."
+msgstr "Empêche de placer des bâtiments extérieurs à moins de 25 m d'une route."
 
 msgid "Road building"
 msgstr "Construction sur route"

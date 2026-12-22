@@ -191,7 +191,7 @@ static class ServerRules
         Switch("--no-boss-assassination", ServerRuleScope.Both, Loc.Mark("No boss assassination"),
             Loc.Mark("A unique character cannot be knocked out from behind or kidnapped in its sleep.")),
         Switch("--no-road-building", ServerRuleScope.Both, Loc.Mark("No road building"),
-            Loc.Mark("Blocks placing exterior buildings within 50 m of a road.")),
+            Loc.Mark("Blocks placing exterior buildings within 25 m of a road.")),
         Switch("--release-normal-speed", ServerRuleScope.Both, Loc.Mark("Release idle 1x votes"),
             Loc.Mark("A player's vote for 1x speed is withdrawn after 30 seconds out of combat.")) with
         {

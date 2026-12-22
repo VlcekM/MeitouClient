@@ -163,10 +163,10 @@ public static class PlacementRules
     public const float MinimumYield = 0.01f;
 
     /// <summary>
-    /// Clearance beyond each road's half-width kept free of exterior buildings when the server sets <c>--no-road-building</c> (50 m = 500 world
+    /// Clearance beyond each road's half-width kept free of exterior buildings when the server sets <c>--no-road-building</c> (25 m = 250 world
     /// units; 1 m = 10 world units).
     /// </summary>
-    public const float RoadBlockMargin = 500;
+    public const float RoadBlockMargin = 250;
 
     /// <summary>
     /// Whether <paramref name="building"/> is subject to the server's no-road-building rule (<c>--no-road-building</c>): anything placed on open

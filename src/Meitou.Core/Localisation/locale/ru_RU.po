@@ -11745,8 +11745,8 @@ msgstr "Нельзя строить слишком близко к дороге.
 msgid "No road building"
 msgstr "Запрет стройки у дорог"
 
-msgid "Blocks placing exterior buildings within 50 m of a road."
-msgstr "Запрещает размещать внешние постройки в пределах 50 м от дороги."
+msgid "Blocks placing exterior buildings within 25 m of a road."
+msgstr "Запрещает размещать внешние постройки в пределах 25 м от дороги."
 
 msgid "Road building"
 msgstr "Стройка у дорог"

@@ -12157,8 +12157,8 @@ msgstr "Não é possível construir perto demais de uma estrada."
 msgid "No road building"
 msgstr "Sem construção em estradas"
 
-msgid "Blocks placing exterior buildings within 50 m of a road."
-msgstr "Impede colocar construções externas a menos de 50 m de uma estrada."
+msgid "Blocks placing exterior buildings within 25 m of a road."
+msgstr "Impede colocar construções externas a menos de 25 m de uma estrada."
 
 msgid "Road building"
 msgstr "Construção em estradas"
