@@ -783,14 +783,18 @@ public sealed partial class World
     internal void PrepareSeatViewBatch() => _ = ArrivalResultOf();
 
     /// <summary>
-    /// Pre-warms shared batch caches and per-faction ordinal slots before parallel <see cref="CachedFactionViewsOf"/> calls run across distinct
-    /// factions.
+    /// Pre-warms shared batch caches, owned-property sets and per-faction ordinal slots before parallel <see cref="CachedFactionViewsOf"/> calls run
+    /// across distinct factions.
     /// </summary>
     internal void PrepareFactionViewBatch(IReadOnlyList<PlayerFaction> factions)
     {
         int maxOrdinal = -1;
         for (int i = 0; i < factions.Count; i++)
+        {
             if (factions[i].Ordinal > maxOrdinal) maxOrdinal = factions[i].Ordinal;
+
+            _ = Fixtures.OwnedProperties(factions[i].Index);
+        }
 
         if (maxOrdinal < 0) return;
 
