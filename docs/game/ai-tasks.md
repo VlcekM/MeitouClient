@@ -1062,17 +1062,20 @@ to its own end (a lift to its clip's 0.95). The decision step asks every steppin
 order step runs on every AI update, and decides it then. 31 / 289 have Following's desire (slot 15 `FUN_1405a33f0`, [shared desires](#desire-and-commitment)):
 0.5 x the followed character's `followMe` (at least 0.05), or 1 for a target that does not resolve, so a follow order never pops by it. 152 Auto-Haul (**Verified**, decompile of `FUN_140319a60`, `FUN_14060fd80`, `FUN_14060f460`, `FUN_1405a59a0`): list A empty, list B 2 and
 !hasWeaponEquipped, effect !62 with TaskData `+0x120` set (so the effect test always holds), finder the ditch finder `FUN_1405a59a0` through the stub
-`FUN_1405a70a0` (the 114 / 242 one, [ditching](#ditching)), called with the collect flag 0. Its desire half: slot 21's desire, when above 0, times 1.0 when
-the finder finds a target, else 0. At a machine (functionality, vfunc `0x3b0`, is itself) the finder's items are its output record
-(slot `0x550` `FUN_14029ba60`) when its output section is not empty (slot `0x548` `FUN_140299b00`, slot `0x580` `FUN_140296ff0`) and the machine holds
-some, or the character carries some (Character vfunc `0x300` `FUN_1405a4510`, only with an output object `+0x448`); found: the nearest storage of the
-town that takes one ([storage pick](buildings-production.md#hauling)). So the order leaves once the output holds nothing a storage takes, or nothing
-keeps the desire up; a machine with no output (a fuel generator: no `produces`, so no output object, and type `+0x440` ITEM, **Observed** in [economy](economy.md), so slot
-`0x550` gives no record) never has a finder target, so there the order leaves at its first order step. Its plan, as 114's, is 93 Filling machine at the finder's
-storage. The job pass skips a 152 job by the same score ([perma-jobs](#perma-jobs)), so its inputs are the 124 companion's work. Meitou: `OperateOrder`
-gives 152 on an automatic machine; `OrderDesire` and the job's `ProductionSystem.Blocked` weigh it by `ProductionSystem.AutoHaulScore`; the act-out
-(engine reading) carries the output, held or carried, to the storage when there is any, puts carried input items in, fetches none, and, for the order,
-ends after the trip it is on once the order has left the queue.
+`FUN_1405a70a0` (the 114 / 242 one, [ditching](#ditching)), which passes the collect flag 1 (the stub `FUN_1405a7050` passes 0). Its desire half: slot
+21's desire, when above 0, times 1.0 when the finder finds a target, else 0. With that flag the finder's items are first the character's loose
+materials (`FUN_140749490` over its inventory and backpack: ITEMs of `item function` 0 or 15, food but the first), less those an input of the machine
+or of the machine of one of its jobs takes. At a machine (functionality, vfunc `0x3b0`, is itself) they are also its output record (slot `0x550`
+`FUN_14029ba60`) when its output section is not empty (slot `0x548` `FUN_140299b00`, slot `0x580` `FUN_140296ff0`) and the machine holds some, or the
+character carries some (Character vfunc `0x300` `FUN_1405a4510`, only with an output object `+0x448`); found: the nearest storage of the town that
+takes one ([storage pick](buildings-production.md#hauling)). So the order leaves once neither the output nor the character holds one of these a
+storage takes, or nothing keeps the desire up; a machine with no output (a fuel generator: no `produces`, so no output object, and type `+0x440` ITEM,
+**Observed** in [economy](economy.md), so slot `0x550` gives no record) has a finder target only through a carried material, so without one the order
+leaves at its first order step. Its plan, as 114's, is 93 Filling machine at the finder's storage. The job pass skips a 152 job by the same score
+([perma-jobs](#perma-jobs)), so its inputs are the 124 companion's work. Meitou: `OperateOrder` gives 152 on an automatic machine; `OrderDesire` and
+the job's `ProductionSystem.Blocked` weigh it by `ProductionSystem.AutoHaulScore`, whose finder counts only the output's item, not the carried
+materials (narrower than the original's); the act-out (engine reading) carries the output, held or carried, to the storage when there is any, puts
+carried input items in, fetches none, and, for the order, ends after the trip it is on once the order has left the queue.
 
 ## Planner
 

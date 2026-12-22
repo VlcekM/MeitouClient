@@ -56,6 +56,8 @@ public sealed partial class ProductionSystem
             return Go(cold, carriedInto, null);
         }
 
+        // Read before the take, which can empty a bench's output; the trip is for this item, not for another craft the worker carries (#3291).
+        string? made = m.Output?.Recipe.Item ?? (m.Craft is { Done: [var first, ..] } ? first.Record : null);
         bool took = !fillOnly && TakeFullOutput(world, cold, inv, at, site, m, autoHaul, reach);
         took |= !fillOnly && TakeFullBench(world, cold, inv, at, site, m, reach);
         changed |= took;
@@ -64,7 +66,7 @@ public sealed partial class ProductionSystem
         // The carried output goes to the storage once a full output was taken: if nothing was taken and full/autoHaul held, OutputStorage already
         // returned null above; a non-full manual machine skips stray carried output (#388).
         bool unload = took || full || autoHaul;
-        if (took && OutputStorage(world, site, m, cold, at, reach) is { } into) return Go(cold, into, null);
+        if (took && OutputStorage(world, site, m, cold, at, reach, made) is { } into) return Go(cold, into, null);
 
         if (autoHaul || m.Craft is { Queue.Count: 0 }) return false;
 
@@ -166,19 +168,32 @@ public sealed partial class ProductionSystem
     bool CanFit(Inventory inv, string record) => _items.Create(record, 1) is { } unit && inv.HasRoomFor(unit);
 
     /// <summary>
-    /// A storage or machine that takes something <paramref name="cold"/> carries of what <paramref name="m"/> makes (<see cref="CarriedMade"/>);
-    /// null when nothing carried fits any target.
+    /// A storage or machine that takes something <paramref name="cold"/> carries of what <paramref name="m"/> makes: with <paramref name="taken"/>
+    /// that item, which it has just taken out of the machine; else the machine's current output (<see cref="IsOutput"/>), else a material
+    /// (<see cref="IsDitchable"/>) the machine can make. The original's finder looks for a storage for these with the machine as its target
+    /// (<c>FUN_1405a59a0</c>, <b>Verified</b>), and for the bench's leftovers and materials the machine does not make, left out here (engine
+    /// choice); a repair kit or a weapon the player gave the operator starts no trip while the bench makes something else (#3291). Null when nothing
+    /// of it fits any target.
     /// </summary>
-    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null)
+    string? OutputStorage(World world, BuildSite site, Machine m, CharacterCold cold, Vector3? at = null, Player.HaulReach? reach = null,
+        string? taken = null)
     {
         if (cold.Inventory is not { } inv) return null;
 
+        // One walk, as an operator at a full bench asks this on every step it stands there; the output wins wherever it lies in the inventory.
+        string? material = null;
+        bool fed = false;
         foreach (var item in inv.Searched(carriedBags: false))
         {
-            if (IsCarriedMade(item, m) && StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+            bool ditched = taken is null && material is null && IsDitchable(item, ref fed);
+            if (IsLoose(item) && (taken is null ? IsOutput(m, item.Record) : item.Record == taken))
+            {
+                if (StorageFor(world, site, item, cold, at, reach) is { } into) return into;
+            }
+            else if (ditched && IsCarriedMade(item, m)) material = StorageFor(world, site, item, cold, at, reach);
         }
 
-        return null;
+        return material;
     }
 
     /// <summary>
@@ -223,6 +238,7 @@ public sealed partial class ProductionSystem
     /// Row 152's finder (the ditch finder <c>FUN_1405a59a0</c> through the stub <c>FUN_1405a70a0</c>, <b>Verified</b>), which weighs the 152 order's
     /// desire: 1 when a storage or machine of the character's takes the machine's output item (<see cref="StorageFor"/>) and the output holds some or
     /// the character carries some; else 0, so always 0 at a machine with no output (a fuel generator) (docs/game/ai-tasks.md "Finished tests").
+    /// Narrower than the original's, which also counts the carried materials (<see cref="IsDitchable"/>).
     /// </summary>
     internal float AutoHaulFinder(World world, CharacterCold cold, string siteId, Player.HaulReach? reach = null)
     {
@@ -503,6 +519,18 @@ public sealed partial class ProductionSystem
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="record"/> is what machine <paramref name="m"/> puts out now: its output's item, or at a bench the item of its first
+    /// craft (<c>CraftingBuilding</c> slot <c>0x550</c> <c>FUN_1402b5610</c>, <b>Verified</b>) or its first finished item (<see cref="RidOf"/>).
+    /// </summary>
+    static bool IsOutput(Machine m, string record)
+    {
+        if (m.Output?.Recipe.Item == record) return true;
+        if (m.Craft is not { } craft) return false;
+
+        return craft.Queue is [var job, ..] && job.Option.Item == record || craft.Done is [var done, ..] && done.Record == record;
     }
 
     /// <summary>

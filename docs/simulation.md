@@ -3315,7 +3315,15 @@ crafting benches, generators and batteries. Facts: [production](game/buildings-p
   takes the first once the first craft's store is full and a storage takes it; with no storage it keeps the items in its inventory and works on, as the original's does, until one no longer fits (the
   job then passes on, an order ends; [blocked output](game/buildings-production.md#blocked-output), #3292); a "Hauling to" job fetches the first entry of the bench's list its storage takes, the instances themselves (quality and model
   kept) (#762). Each take moves at most the target's count ([NPC town machines](game/buildings-production.md#npc-town-machines)), 5 for a storage (with Haulers carry full loads, Meitou, what the storage has room for). Carried output
-  goes only with a full output just taken, while the output stays full, or when an empty input needs fetching and the operator has no room for it: a stray unit otherwise sends no one on a trip (#388). Fetching an empty input (and a "Hauling to" source pick) requires room for a unit in the inventory or backpack, so a full-inventory worker unloads carried output first when a storage takes it and otherwise skips the job instead of looping empty-handed. A walker
+  goes only with a full output just taken, while the output stays full, or when an empty input needs fetching and the operator has no room for
+  it: a stray unit otherwise sends no one on a trip (#388).
+  A trip goes to the nearest target for the item just taken, else for the machine's current output (at a bench its first craft's item or its first
+  finished item) or a carried material the machine makes (engine choice: the original's finder takes any carried material and the bench's leftovers
+  too, [what starts a trip](game/buildings-production.md#hauling)); a repair kit or a weapon the operator was given starts none while the bench makes
+  something else (`ProductionSystem.OutputStorage`, #3291). At the storage it puts in what it takes of all the machine makes, a carried kit the bench
+  can craft among it. Fetching an empty input (and a "Hauling to" source pick) requires room for a unit in the inventory or backpack, so a
+  full-inventory worker unloads carried output first when a storage takes it and otherwise skips the job instead of looping empty-handed.
+  A walker
   stopped within reach of a site whose height has no floor (furniture on an upper storey the navmesh lacks, the Hub's Storm House)
   counts as there (`ProductionSystem.OffFloor`). Leg beat (engine choice): a worker's walk stops where a leg ends (a pick-up, a fetch, a fill, a
   drop-off) and it stands `ProductionSystem.StepPauseSeconds` (0.5 s) before the next leg or job; a path left to finish by itself set a wanderer's 5-10 s wait.

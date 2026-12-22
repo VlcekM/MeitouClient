@@ -1699,6 +1699,15 @@ finder's inputs in list order for a "Hauling to" job (an operator's only the emp
   (93 "Filling machine", 124 "Hauling to") puts carried items, main grid and backpack, into a machine or a storage
   (`FUN_140344510`) (**Verified**, decompile and vtables): a target with no StorageBuilding cast (virtual `0x2f8` null: a plain building with an inventory) takes the character's items and its backpack's into that inventory (`FUN_140340da0`); a StorageBuilding (production buildings among them) takes them through `FUN_140340f10` when its type `+0x440` is 4 (ITEM), else `FUN_140343780`; the task ends the first update that moves nothing. GOAP rows: [ai-tasks](ai-tasks.md); states 62 machineHasEmptyInputs, 63 isMachineOutputFull,
   66 haveSomeResourcesFrom, 67 haveSomeResourcesFor, 82 gotInventoryRoomForResources, 169 isMachineInputInvalid.
+- **What starts a put-away trip, what it puts away** (**Verified**, decompile; #3291): row 113 at a machine asks the ditch finder `FUN_1405a59a0`
+  (its stub `FUN_1405a70a0` passes the collect flag 1) for the nearest storage that takes one of these: a carried ITEM of `item function` 0 or 15 or
+  food but the first (`FUN_140749490`), unless an input of this machine or of the machine of one of the character's jobs takes it; what the machine
+  wants rid of (slot `0x548`: the item its output holds; at a bench `FUN_1402b5450`, the first finished item and the first leftover of each section
+  holding another record than its ingredient); or the machine's item while the character carries some (Character vfunc `0x300`, slot `0x550`: at a
+  bench its bound craft's item, the next queued one from the update after an item is finished). A carried Skeleton Repair Kit (`item function` 12)
+  therefore starts no trip while the bench makes another item. Once at a storage of type ITEM, row 93 (`FUN_140340f10`) moves every carried item of
+  each record in its `limit inventory` (one entry per record, constructor `FUN_1402a30d0`) while there is room, whoever made it: a trip with a
+  finished Motor to `Storage: Robotics`, whose list has the kit, puts the kit away too.
 - **Option** (**Verified**, string): "If they have nothing else to do, characters will automatically put any excess
   materials they are carrying into storage."
 - **Jobs** (**Verified**, [perma-jobs](ai-tasks.md#perma-jobs)): Shift with an order on a machine adds job 87 "Operating machine";

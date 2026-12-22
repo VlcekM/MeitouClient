@@ -1509,14 +1509,23 @@ public sealed partial class ProductionSystem
         bool fed = false;
         foreach (var item in inv.Searched(carriedBags: false))
         {
-            if (item.Type != Meitou.Data.Fcs.FcsRecordType.Item) continue;
-            if (item.ItemFunction == Meitou.Simulation.Items.FeedSystem.FoodFunction)
-            {
-                if (fed) yield return item;
-                fed = true;
-            }
-            else if (item.ItemFunction is 0 or Meitou.Simulation.Items.FeedSystem.RawFoodFunction) yield return item;
+            if (IsDitchable(item, ref fed)) yield return item;
         }
+    }
+
+    /// <summary>
+    /// One step of the item collection's walk (<see cref="Ditchable(World, CharacterCold, Items.Inventory)"/>): whether it lists
+    /// <paramref name="item"/>. <paramref name="fed"/> starts false and turns true at the first food, which stays with the character.
+    /// </summary>
+    static bool IsDitchable(Items.ItemInstance item, ref bool fed)
+    {
+        if (item.Type != Meitou.Data.Fcs.FcsRecordType.Item) return false;
+        if (item.ItemFunction != Meitou.Simulation.Items.FeedSystem.FoodFunction)
+            return item.ItemFunction is 0 or Meitou.Simulation.Items.FeedSystem.RawFoodFunction;
+
+        bool spare = fed;
+        fed = true;
+        return spare;
     }
 
     /// <summary>
