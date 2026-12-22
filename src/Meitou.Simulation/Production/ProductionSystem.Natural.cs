@@ -181,7 +181,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A player site of the registry, else the rock a natural id names, else a town seat or training dummy; null for none.
     /// </summary>
-    BuildSite? Site(World world, string id) => world.Buildings.Find(id) ?? OwnSite(world, id);
+    internal BuildSite? Site(World world, string id) => world.Buildings.Find(id) ?? OwnSite(world, id);
 
     /// <summary>
     /// The site of an id the registry does not hold: the rock a natural id names, else a town seat or training dummy, else a town building's

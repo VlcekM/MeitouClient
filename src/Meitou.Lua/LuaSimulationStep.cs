@@ -20,8 +20,8 @@ public sealed record LuaKeyDown(int KeyCode) : LuaUiCommand;
 public sealed record LuaHudClick(string Owner, string Button) : LuaUiCommand;
 
 /// <summary>
-/// The KenshiLua mods stepped by the world (docs/simulation.md "Lua in the tick"): each tick's schedule phase reads the world into the bridge,
-/// runs the scripts one step of the tick's length and turns what they queued into commands for the next tick; the interface's keys and clicks
+/// The KenshiLua mods stepped by the world (docs/simulation.md "Lua in the tick"): each tick's inputs phase reads the world into the bridge
+/// and runs the scripts one step of the tick's length. It queues commands for the next tick. The interface's keys and clicks
 /// reach them as <see cref="LuaUiCommand"/>s. One per session, shared by the worlds' <see cref="LuaTickSystem"/>s; every call into the scripts
 /// holds one lock, so they never run on two threads.
 /// </summary>
@@ -97,13 +97,14 @@ public sealed class LuaSimulationStep
     }
 
     /// <summary>
-    /// One step of the scripts in <paramref name="world"/>'s schedule phase: the world read into the bridge, the mods run one tick's length with
-    /// the events recorded since the last step, their actions turned into commands.
+    /// Reads the current world once for the frame and any interface callbacks. During a paused step only commands run.
     /// </summary>
-    internal void Step(World world)
+    internal void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
         lock (_gate)
         {
+            if (world.ApplyingPausedInputs && !commands.Any(command => command is LuaUiCommand)) return;
+
             if (!ReferenceEquals(_lastWorld, world))
             {
                 _lastWorld = world;
@@ -111,30 +112,35 @@ public sealed class LuaSimulationStep
             }
 
             _bridge.Observe(world);
-            _host.Tick(TakeEvents(), world.TickSeconds);
-            Finish(world);
+            try
+            {
+                foreach (var command in commands)
+                    if (command is LuaUiCommand ui) Dispatch(ui);
+
+                if (!world.ApplyingPausedInputs) _host.Tick(TakeEvents(), world.TickSeconds);
+            }
+            finally
+            {
+                // The world already took this tick's due commands. Drain under the same lock before another world can run.
+                _bridge.ApplyQueuedActions(world);
+                _running = _host.HasRunningMods;
+            }
         }
     }
 
     /// <summary>
-    /// Hands <paramref name="command"/> to the mods in <paramref name="world"/>'s inputs phase (a tick's or the paused step's), then turns their
-    /// actions into commands.
+    /// Hands an interface command to the mods while the current world's input phase is active.
     /// </summary>
-    internal void Dispatch(World world, LuaUiCommand command)
+    void Dispatch(LuaUiCommand command)
     {
-        lock (_gate)
+        switch (command)
         {
-            switch (command)
-            {
-                case LuaKeyDown key:
-                    _host.NotifyKeyDown(key.KeyCode);
-                    break;
-                case LuaHudClick click:
-                    _host.DispatchHudClick(click.Owner, click.Button);
-                    break;
-            }
-
-            Finish(world);
+            case LuaKeyDown key:
+                _host.NotifyKeyDown(key.KeyCode);
+                break;
+            case LuaHudClick click:
+                _host.DispatchHudClick(click.Owner, click.Button);
+                break;
         }
     }
 
@@ -159,30 +165,21 @@ public sealed class LuaSimulationStep
         while (_events.TryDequeue(out var gameEvent)) (taken ??= []).Add(gameEvent);
         return taken;
     }
-
-    /// <summary>
-    /// After a call into the scripts: their actions become commands, and whether a mod still runs is noted.
-    /// </summary>
-    void Finish(World world)
-    {
-        _bridge.ApplyQueuedActions(world);
-        _running = _host.HasRunningMods;
-    }
 }
 
 /// <summary>
-/// The world's side of <see cref="LuaSimulationStep"/>: the schedule phase (serial, ticks only) steps the scripts, the inputs phase (serial, in
-/// ticks and while paused, <see cref="IPausedCommandHandler"/>) hands them the interface's <see cref="LuaUiCommand"/>s. Holds no state of its own.
+/// Runs Lua in inputs before the world builds the grid and partitions, so a factory spawn can return a live character to its caller.
+/// Between ticks only interface commands are dispatched.
 /// </summary>
 public sealed class LuaTickSystem(LuaSimulationStep step) : IPausedCommandHandler
 {
     /// <inheritdoc />
-    public void Inputs(World world, IReadOnlyList<SimCommand> commands)
-    {
-        foreach (var command in commands)
-            if (command is LuaUiCommand ui) step.Dispatch(world, ui);
-    }
+    public void Inputs(World world, IReadOnlyList<SimCommand> commands) => step.Inputs(world, commands);
 
-    /// <inheritdoc />
-    public void Schedule(World world) => step.Step(world);
+    /// <summary>
+    /// Retained for binary compatibility. The frame has already run before the spatial grid and partitions were built.
+    /// </summary>
+    public void Schedule(World world)
+    {
+    }
 }

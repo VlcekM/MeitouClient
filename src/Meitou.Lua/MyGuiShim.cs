@@ -102,6 +102,90 @@ end
 local WidgetMT = {}
 WidgetMT.__index = WidgetMT
 
+-- Each sandbox owns its widgets and focus. A script cannot focus or destroy the game's native controls.
+local widgets = {}
+local widgetCount = 0
+local widgetLimit = __kl_widget_limit
+local keyFocus
+local manager = {}
+local gui = {}
+
+local function contains(parent, widget)
+  while widget do
+    if widget == parent then return true end
+    widget = widget._parent
+  end
+  return false
+end
+
+local function interactive(widget)
+  if not widget or widget._destroyed then return false end
+  while widget do
+    if not widget._visible or widget._enabled == false then return false end
+    widget = widget._parent
+  end
+  return true
+end
+
+function manager:getKeyFocusWidget() return keyFocus end
+function manager:isFocusKey() return keyFocus ~= nil end
+function manager.setKeyFocusWidget(self, widget)
+  if self ~= manager then widget = self end
+  if widget == nil or (getmetatable(widget) == WidgetMT and interactive(widget)) then keyFocus = widget end
+end
+function manager.resetKeyFocusWidget(self, widget)
+  if self ~= manager then widget = self end
+  if not widget or contains(widget, keyFocus) then keyFocus = nil end
+end
+function manager:getMousePosition() return MyGUI.IntPoint(__kl_mouse_position()) end
+function manager:getMouseFocusWidget()
+  local x, y = __kl_mouse_position()
+  local top
+  for _, widget in pairs(widgets) do
+    if widget._mouse and interactive(widget) and (not top or widget._order > top._order)
+        and x >= widget._x and x < widget._x + widget._w and y >= widget._y and y < widget._y + widget._h then
+      top = widget
+    end
+  end
+  return top
+end
+function manager:isFocusMouse() return manager:getMouseFocusWidget() ~= nil end
+function manager:isShiftPressed() return input.isKeyDown("LeftShift") or input.isKeyDown("RightShift") end
+function manager:isControlPressed() return input.isKeyDown("LeftControl") or input.isKeyDown("RightControl") end
+function MyGUI.input() return manager end
+MyGUI.InputManager = { getInstance = MyGUI.input, getInstancePtr = MyGUI.input }
+function MyGUI.resetKeyFocus() manager:resetKeyFocusWidget() end
+manager.resetKeyFocus = MyGUI.resetKeyFocus
+function MyGUI.getMousePosition() return __kl_mouse_position() end
+
+function MyGUI.findWidget(name, prefix)
+  if type(prefix) == "string" then name = prefix .. name end
+  local widget = widgets[name]
+  if widget and widget._name == name then return widget end
+  return nil
+end
+MyGUI.findWidgetT = MyGUI.findWidget
+function gui:findWidgetT(name, prefix) return MyGUI.findWidget(name, prefix) end
+gui.findWidget = gui.findWidgetT
+function gui:destroyWidget(widget) if widget then widget:destroy() end end
+function MyGUI.gui() return gui end
+MyGUI.Gui = { getInstance = MyGUI.gui, getInstancePtr = MyGUI.gui }
+function MyGUI.destroyWidget(widget) gui:destroyWidget(widget) end
+
+function WidgetMT:getName() return self._name end
+function WidgetMT:getParent() return self._parent end
+function WidgetMT:findWidget(name)
+  local child = MyGUI.findWidget(name)
+  if contains(self, child) then return child end
+  return nil
+end
+function WidgetMT:setNeedKeyFocus(value) self._key = value == true end
+function WidgetMT:getNeedKeyFocus() return self._key end
+function WidgetMT:getRootKeyFocus() return contains(self, keyFocus) end
+function WidgetMT:getRootMouseFocus() return contains(self, manager:getMouseFocusWidget()) end
+function WidgetMT:setNeedMouseFocus(value) self._mouse = value == true end
+function WidgetMT:getNeedMouseFocus() return self._mouse end
+
 function WidgetMT:_sync()
   if self._destroyed then return end
   if not self._visible or self._alpha <= 0.005 then
@@ -144,6 +228,7 @@ function WidgetMT:setVisible(v)
   local nv = (v == true)
   if nv == self._visible and not nv then return end
   self._visible = nv
+  if not nv then manager:resetKeyFocusWidget(self) end
   self:_sync()
 end
 function WidgetMT:getVisible() return self._visible end
@@ -180,10 +265,23 @@ function WidgetMT:setImageIndex(i)
 end
 function WidgetMT:getCoord() return self._x, self._y, self._w, self._h end
 function WidgetMT:setMovable(_) end
-function WidgetMT:setEnabled(v) self._enabled = (v == true) end
+function WidgetMT:setEnabled(v)
+  self._enabled = v == true
+  if not self._enabled then manager:resetKeyFocusWidget(self) end
+end
 function WidgetMT:getEnabled() return self._enabled ~= false end
 function WidgetMT:createWidget(wtype, skin, x, y, w, h, a6, a7, a8)
-  return MyGUI.createWidget(wtype, skin, (self._x or 0) + (x or 0), (self._y or 0) + (y or 0), w, h, a6, a7, a8)
+  if self._destroyed then return nil end
+  local child = MyGUI.createWidget(wtype, skin, self._x + (x or 0), self._y + (y or 0), w, h, a6, a7, a8)
+  if child then child._parent = self end
+  return child
+end
+function WidgetMT:createWidgetT(kind, skin, x, y, w, h, align, name)
+  if type(x) == "table" then
+    align, name = y, w
+    x, y, w, h = __coord(x)
+  end
+  return self:createWidget(kind, skin, x, y, w, h, align, self.layerName, name)
 end
 function WidgetMT:setProperty(k, v)
   if k == "Caption" then self:setCaption(v)
@@ -195,17 +293,32 @@ function WidgetMT:setProperty(k, v)
 end
 function WidgetMT:setFontName(f) self._font = tostring(f or "") end
 function WidgetMT:setTextAlign(a) self._align = a; if self._visible then self:_sync() end end
-function WidgetMT:setNeedMouseFocus(_) end
 function WidgetMT:setInheritsPick(_) end
 function WidgetMT:getTextSize()
   local px = 16
   if self._font and self._font:find("Small", 1, true) then px = 13 end
   return math.max(8, #self._caption * math.floor(px * 0.56)), px + 2
 end
-function WidgetMT:destroy() self._destroyed = true; self._visible = false; __kl_mygui_remove(self._id) end
+function WidgetMT:destroy()
+  if self._destroyed then return end
+  manager:resetKeyFocusWidget(self)
+  for id, widget in pairs(widgets) do
+    if contains(self, widget) then
+      widget._destroyed = true
+      widget._visible = false
+      widgets[id] = nil
+      widgetCount = widgetCount - 1
+      __kl_mygui_remove(id)
+    end
+  end
+end
 function WidgetMT:registerCallback(ev, fn)
   if (ev == "MouseButtonClick" or ev == "WindowButtonPressed") and type(fn) == "function" then
-    self._onClick = fn
+    self._onClick = function()
+      if not self._mouse or not interactive(self) then return end
+      if self._key then manager:setKeyFocusWidget(self) end
+      fn(self)
+    end
     if self._visible then self:_sync() end
     return true
   end
@@ -223,7 +336,10 @@ end
 local function __make_widget(kind, x, y, w, h, align, layer, name)
   __kl_wid = __kl_wid + 1
   local id = (type(name) == "string" and #name > 0) and name or ("w" .. __kl_wid)
-  return setmetatable({
+  if widgets[id] then widgets[id]:destroy() end
+  if widgetCount >= widgetLimit then return nil end
+  local widget = setmetatable({
+    _name = name or "", _order = __kl_wid, _mouse = true, _key = kind == "EditBox" or kind == "Button",
     _id = id, _kind = kind, _x = x or 0, _y = y or 0, _w = w or 120, _h = h or 32,
     _caption = "", _color = (kind == "ImageBox") and "#FFFFFF" or "#F0E6D2",
     _alpha = 1, _align = align or MyGUI.Align.Center,
@@ -231,7 +347,19 @@ local function __make_widget(kind, x, y, w, h, align, layer, name)
     _visible = true, _destroyed = false, _onClick = nil,
     layerName = layer or "Back",
   }, WidgetMT)
+  widgets[id] = widget
+  widgetCount = widgetCount + 1
+  return widget
 end
+
+function gui:createWidgetT(kind, skin, x, y, w, h, align, layer, name)
+  if type(x) == "table" then
+    align, layer, name = y, w, h
+    x, y, w, h = __coord(x)
+  end
+  return MyGUI.createWidget(kind, skin, x, y, w, h, align, layer, name)
+end
+gui.createWidget = gui.createWidgetT
 
 function MyGUI.createWidget(wtype, skin, x, y, w, h, a6, a7, a8)
   local align, layer, name = __parse_tail(a6, a7, a8)
@@ -274,6 +402,7 @@ end
         string? modFolder,
         Func<(int W, int H)> viewSize)
     {
+        sandbox.Script.Globals["__kl_widget_limit"] = LuaHudState.MaxPerMod + LuaHudState.MaxImagesPerMod;
         sandbox.Expose("", "__kl_view_size", _ => ViewSizeBinding(viewSize));
         sandbox.Expose("", "__kl_mygui_text", a => TextBinding(a, ownerKey, hud, callbacks));
         sandbox.Expose("", "__kl_mygui_image", a => ImageBinding(a, ownerKey, hud, modFolder));

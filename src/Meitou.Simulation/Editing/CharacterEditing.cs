@@ -306,7 +306,7 @@ public static class CharacterEditing
     /// <summary>
     /// The typed name, trimmed and cut to <see cref="MaxNameLength"/>; an empty one leaves the name.
     /// </summary>
-    static void Rename(CharacterCold cold, string typed)
+    internal static void Rename(CharacterCold cold, string typed)
     {
         string name = typed.Trim();
         if (name.Length > MaxNameLength) name = name[..MaxNameLength];

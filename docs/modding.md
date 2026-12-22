@@ -2242,7 +2242,21 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   [MyGUI reference](https://github.com/Genpretz/KenshiLua/blob/e0833fc31c17d34a25fbe463e0fa0df41e264da7/docs/MyGUIReference.md)
   and `ActivePlatoonBinding`). The widget methods `setPosition`, `setSize` and `setCoord` take `MyGUI.IntPoint`, `MyGUI.IntSize` and
   `MyGUI.IntCoord` respectively or separate numbers. Meitou reads `getPlatoon():getSquadSize()` from the whole squad roster,
-  including members outside the Lua scan.
+  including members outside the Lua scan and births earlier in the callback. `MyGUI.Gui` finds named widgets in the mod's sandbox.
+  `MyGUI.InputManager` tracks that sandbox's key focus and reads pointer position and held modifiers from the host. `findWidget` and
+  `resetKeyFocus` also work through the legacy MyGUI helpers. A mod's own `mygui.ui` module takes precedence over the built-in shim.
+- **Observed** in [KenshiLua's bindings](https://github.com/Genpretz/KenshiLua/tree/e0833fc31c17d34a25fbe463e0fa0df41e264da7/src/Bindings/Kenshi)
+  (`Character`, `MedicalSystem`, `UseableStuff`, `StdSet`, `RootObjectFactory`). `isSlave()` gives a number, `isChained` a boolean field,
+  `isKidnapped()` and `isPrisonerFreeToGo()` booleans. Meitou reads `inWhat:getBuilding():getUseableStuff().currentOperators` as a set
+  of character handles from live fixture occupants or arrived furniture users. `pairs` yields handle and true. `size`, `has` and `toTable`
+  query that snapshot. See [script commands](simulation.md#script-commands) for `setName`, `medical:knockoutForceTimer`,
+  `medical.knockoutTimer` and `createRandomCharacter(faction, position, platoon, template, home, age)`.
+- **Observed** in Kenshi 1.0.68. `MedicalSystem::knockoutForceTimer` (0x1405c75d0) only stores the argument at +0xa0.
+  `RootObjectFactory::createRandomCharacter` (0x1405836e0) defaults a missing template to CHARACTER `random character base` for the player,
+  `random character base-copy` otherwise. The age (KenshiLua default 0) reaches the animal constructor unchanged through 0x140583400 and
+  0x140581770, stored at +0x6fc and +0x700 by 0x1405c8150. Without a platoon, `Faction::choosePlatoon` (0x1406b9c60) takes the player's
+  current platoon unless full or an NPC faction's last platoon, creating a blank one when needed. A home goes to `getOwnerships` (0x1407956a0),
+  shared by the player's faction or the NPC platoon, through `setHomeBuilding` and `addOwnedObject`.
 - **Lua bare locals:** MoonSharp 3.0.0-beta.1 (moonsharp-devs/moonsharp#263) starts a bare `local x` inside a generic `for ... in` loop with the
   loop's hidden iterator values, not `nil`. Every Lua chunk the host loads (scripts, `require`d modules, the `meitou.ui` prelude) goes through
   `LuaLocalInitializer` first, which gives each bare `local` outside strings and comments an explicit `= nil`: line numbers stay, error columns

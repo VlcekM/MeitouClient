@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation;
+using Meitou.Simulation.Scripting;
 
 namespace Meitou.Lua;
 
@@ -50,6 +52,36 @@ public sealed record LuaCharSnap(
     /// Members of the full squad, including characters outside the scan. A character without a squad counts as one.
     /// </summary>
     public int SquadSize { get; init; } = 1;
+
+    /// <summary>
+    /// Seconds remaining on the medical knockout timer.
+    /// </summary>
+    public float KnockoutTimer { get; init; }
+
+    /// <summary>
+    /// Numeric Kenshi slave state, including zero for free.
+    /// </summary>
+    public byte SlaveState { get; init; }
+
+    /// <summary>
+    /// Whether the character wears locked shackles.
+    /// </summary>
+    public bool Chained { get; init; }
+
+    /// <summary>
+    /// The original character kidnapping predicate.
+    /// </summary>
+    public bool Kidnapped { get; init; }
+
+    /// <summary>
+    /// Whether the prisoner's sentence has been served.
+    /// </summary>
+    public bool FreeToGo { get; init; }
+
+    /// <summary>
+    /// The id of the fixture or work site in use.
+    /// </summary>
+    public string? InWhat { get; init; }
 }
 
 /// <summary>
@@ -193,9 +225,34 @@ public interface ILuaWorldBridge
     LuaGameDataRecord? LookupGameDataById(string stringId, int? kind) => LookupGameData(stringId, kind);
 
     /// <summary>
+    /// Spawns during a script input callback. An unavailable or rejected spawn returns no id.
+    /// </summary>
+    CharacterId SpawnCharacter(int faction, int? squad, string record, Vector3 position, float age, string? home) => CharacterId.None;
+
+    /// <summary>
+    /// The current squad size, including characters spawned since the last scan.
+    /// </summary>
+    int? SquadSize(int squad) => null;
+
+    /// <summary>
+    /// The furniture behind a character's inWhat handle, with its current operators.
+    /// </summary>
+    ScriptFurniture? GetFurniture(string id) => null;
+
+    /// <summary>
+    /// A character outside the bounded scan, including a new arrival.
+    /// </summary>
+    LuaCharSnap? ResolveCharacter(CharacterId id) => null;
+
+    /// <summary>
     /// Enqueues a world action to be applied on the next simulation tick.
     /// </summary>
     void EnqueueAction(LuaWorldAction action);
+
+    /// <summary>
+    /// The interface's pointer in screen pixels.
+    /// </summary>
+    (int X, int Y) MousePosition => default;
 
     /// <summary>
     /// Whether the key with this Meitou key name is held now; false for an unknown name, while the player types, or without a host.
@@ -264,7 +321,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     readonly FactionRelations? _relations;
 
     /// <summary>
-    /// The world of the last <see cref="StepWorld"/>, which Lua's callbacks run right after on the same thread; <see cref="RegardsEnemy"/> asks it.
+    /// The world of the last <see cref="Observe"/>, which Lua's callbacks run right after on the same thread; <see cref="RegardsEnemy"/> asks it.
     /// </summary>
     World? _world;
 
@@ -309,6 +366,11 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     (int Width, int Height) _viewSize = (1920, 1080);
 
     /// <summary>
+    /// Pixel coordinates handed over together across the frame and tick threads.
+    /// </summary>
+    long _mouse;
+
+    /// <summary>
     /// The host's key state query by key name; null until the game host sets one, and then every key reads as up.
     /// </summary>
     Func<string, bool>? _keyDown;
@@ -345,6 +407,21 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
 
     /// <inheritdoc />
     public LuaCameraSnap? Camera => _camera;
+
+    /// <summary>
+    /// Updates the pointer position for MyGUI.InputManager.
+    /// </summary>
+    public void SetMousePosition(int x, int y) => Volatile.Write(ref _mouse, ((long)x << 32) | (uint)y);
+
+    /// <inheritdoc />
+    public (int X, int Y) MousePosition
+    {
+        get
+        {
+            long value = Volatile.Read(ref _mouse);
+            return ((int)(value >> 32), (int)value);
+        }
+    }
 
     /// <summary>
     /// Updates the viewport pixel size from the renderer/UI host.
@@ -433,6 +510,24 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
 
         return new LuaGameDataRecord(stringId, stringId, kind ?? 5);
     }
+
+    /// <inheritdoc />
+    public CharacterId SpawnCharacter(int faction, int? squad, string record, Vector3 position, float age, string? home)
+    {
+        if (_world is not { } world) return CharacterId.None;
+
+        var spawn = new ScriptSpawnCharacter(faction, squad, record, position, age, home) { Tick = world.Tick };
+        return spawn.Spawn(world);
+    }
+
+    /// <inheritdoc />
+    public int? SquadSize(int squad) => _world?.Squads.Find(squad)?.Members.Count;
+
+    /// <inheritdoc />
+    public ScriptFurniture? GetFurniture(string id) => _world is { } world ? ScriptFurniture.Find(world, id) : null;
+
+    /// <inheritdoc />
+    public LuaCharSnap? ResolveCharacter(CharacterId id) => _world is { } world ? _scanner.Resolve(world, id, PlayerFaction) : null;
 
     /// <inheritdoc />
     public void EnqueueAction(LuaWorldAction action)

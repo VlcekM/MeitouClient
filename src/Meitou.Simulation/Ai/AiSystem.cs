@@ -5664,6 +5664,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     void Rehome(World world, Squad squad, string leaving)
     {
         var home = HouseForSale(world, squad, leaving);
+        SetHome(squad, home);
+        OrderMovedOut(world, squad, home);
+    }
+
+    /// <summary>
+    /// Updates the NPC squad's home and the AI board that may already be using it.
+    /// </summary>
+    internal static void SetHome(Squad squad, TownBuilding? home)
+    {
         squad.HomeBuilding = home;
         squad.MovedOut = home is null;
         if (squad.Ai is { } board)
@@ -5673,8 +5682,6 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             if (board.Home == old) board.Home = home;
             board.Touch();
         }
-
-        OrderMovedOut(world, squad, home);
     }
 
     /// <summary>

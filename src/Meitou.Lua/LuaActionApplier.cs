@@ -34,6 +34,12 @@ internal static class LuaActionApplier
             case "item.remove" when !string.IsNullOrEmpty(act.TargetId):
                 world.Commands.Enqueue(new ScriptRemoveItems(Target(act), act.TargetId!, Count(act)) { Tick = tick });
                 break;
+            case "char.rename" when !string.IsNullOrWhiteSpace(act.Text):
+                world.Commands.Enqueue(new ScriptRename(Target(act), act.Text) { Tick = tick });
+                break;
+            case "medical.knockout_timer" when float.IsFinite((float)act.X):
+                world.Commands.Enqueue(new ScriptSetKnockoutTimer(Target(act), (float)act.X) { Tick = tick });
+                break;
             case "medical.amputate":
                 world.Commands.Enqueue(new ScriptAmputate(Target(act), act.Amount) { Tick = tick });
                 break;

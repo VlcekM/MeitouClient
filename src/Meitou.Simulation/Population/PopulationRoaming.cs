@@ -1787,22 +1787,91 @@ public sealed partial class PopulationSystem
     {
         if (world.Characters.Phase == TablePhase.Parallel) return CharacterId.None;
         if (world.Squads.Find(squadId) is not { } squad || !SquadManagement.IsPlayerSquad(world, squad)) return CharacterId.None;
-        if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !world.Walkability.IsWalkable(at.X, at.Y)) return CharacterId.None;
 
-        var effective = options ?? SpawnOptions.Default;
-        float age = effective.Age;
-        if (!float.IsFinite(age) || age < 0) return CharacterId.None;
+        return SpawnModMember(world, squad, squad.Faction, recordId, at, options ?? SpawnOptions.Default, player: true);
+    }
+
+    /// <summary>
+    /// The Lua factory adds one member to the supplied loaded squad, or lets the faction choose one (Faction::choosePlatoon).
+    /// </summary>
+    internal CharacterId SpawnScriptMember(World world, Scripting.ScriptSpawnCharacter spawn)
+    {
+        var options = new SpawnOptions(spawn.Age, IgnoreCaps: true);
+        var at = new Vector2(spawn.Position.X, spawn.Position.Z);
+        if (spawn.SquadId is { } id && world.Squads.Find(id)?.Faction != spawn.Faction) return CharacterId.None;
+
+        if (world.Players.IsHuman(spawn.Faction))
+        {
+            if (spawn.SquadId is { } playerSquad) return SpawnIntoPlayerSquad(world, playerSquad, spawn.Record, at, options);
+            if (spawn.Faction != world.Player.Faction || !world.Player.Exists || world.Player.Seat.Faction.Dissolved) return CharacterId.None;
+
+            var current = world.Squads.Find(world.Player.Squad);
+            int limit = SquadManagement.SquadSizeCap(world, _data.Bodies.MaxSquadSize);
+            if (current is not null && (current.Faction != world.Player.Faction || !SquadManagement.IsPlayerSquad(world, current)
+                || current.Members.Count >= limit)) current = null;
+
+            return SpawnModMember(world, current, spawn.Faction, spawn.Record, at, options, player: true);
+        }
+
+        if ((uint)spawn.Faction >= (uint)_data.Factions.Count) return CharacterId.None;
+
+        var squad = spawn.SquadId is { } owner
+            ? world.Squads.Find(owner)
+            : world.Squads.All.LastOrDefault(s => !s.Dead && s.Faction == spawn.Faction);
+        if (squad is not null && !CanAddMember(world, squad)) return CharacterId.None;
+
+        return SpawnModMember(world, squad, spawn.Faction, spawn.Record, at, options, player: false);
+    }
+
+    /// <summary>
+    /// A save's platoon must have all its retained members in the loaded squad before adopting the current roster.
+    /// </summary>
+    static bool CanAddMember(World world, Squad squad)
+    {
+        if (squad.Dead) return false;
+        if (world.Platoons.Find(squad.PlatoonId) is not { Saved: { } saved, Stored: null }) return true;
+
+        foreach (var member in saved.Members)
+        {
+            if (member.Gone) continue;
+            if (!squad.Members.Contains(member.Live) || !world.Characters.TryResolveNext(member.Live, out _)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Makes a member after validating all arguments. Only the ownerless factory path may create a squad.
+    /// </summary>
+    CharacterId SpawnModMember(World world, Squad? squad, int faction, string recordId, Vector2 at, SpawnOptions options, bool player)
+    {
+        if (!float.IsFinite(at.X) || !float.IsFinite(at.Y) || !world.Walkability.IsWalkable(at.X, at.Y)) return CharacterId.None;
+        if (!float.IsFinite(options.Age) || options.Age < 0) return CharacterId.None;
         if (_data.Db.Find(recordId) is not { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter } record) return CharacterId.None;
-        if (!effective.IgnoreCaps && PlayerSquadFull(world, squad)) return CharacterId.None;
+        if (!options.IgnoreCaps && (squad is null || PlayerSquadFull(world, squad))) return CharacterId.None;
         if (UniqueCharacters.IsUnique(record) && !world.Uniques.TryClaim(recordId)) return CharacterId.None;
 
         using var setup = world.BeginCharacterSetup();
-        var built = ModMember(world, squad, record, at, effective);
-        var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: false, yaw: 0, site: null);
+        squad ??= player ? NewPlayerSpawnSquad(world, at, world.Player.Seat) : NewNpcSpawnSquad(world, faction, at);
+        var built = ModMember(world, squad, record, at, options, player);
+        var site = !player && (uint)squad.Town < (uint)_data.Sites.Count ? _data.Sites[squad.Town] : null;
+        if (!player) AdoptSaved(world, squad);
+
+        var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player, idle: false, yaw: 0, site);
         squad.Members.Add(id);
         if (squad.Leader.IsNone) squad.Leader = id;
+
         setup.Complete();
         return id;
+    }
+
+    /// <summary>
+    /// A faction without a loaded squad gets a blank one. SaveCapture.WriteStraySquads keeps it as a homeless platoon.
+    /// </summary>
+    Squad NewNpcSpawnSquad(World world, int faction, Vector2 at)
+    {
+        var position = new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y), at.Y);
+        return SquadManagement.NewSquad(world, faction, _data.Db, position, _data.FactionRecord(faction).Name, []);
     }
 
     /// <summary>
@@ -1856,9 +1925,9 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// The built one-member squad <see cref="SpawnIntoPlayerSquad(World, int, string, Vector2, float)"/> makes its character from: the squad's
     /// own template (a stand-in of its id and name when the data has none), a look rolled for its faction, the new character's slot as its
-    /// member index, so its name roll is its own, and <paramref name="age"/> as an animal's age.
+    /// member index, so its name roll is its own, and the requested age for an animal.
     /// </summary>
-    BuiltSquad ModMember(World world, Squad squad, Meitou.Data.GameRecord record, Vector2 at, SpawnOptions options)
+    BuiltSquad ModMember(World world, Squad squad, Meitou.Data.GameRecord record, Vector2 at, SpawnOptions options, bool player)
     {
         var next = world.Characters.PeekNextId();
         bool animal = record.Type == FcsRecordType.AnimalCharacter;
@@ -1866,8 +1935,8 @@ public sealed partial class PopulationSystem
         ulong key = Rng.Mix(SeedSalts.ModMember ^ Rng.Key(next));
         int lookSeed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF);
         var customizers = CustomizersOf(world);
-        var look = CreateLook(record.StringId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed, templateId: null, siteIndex: -1,
-            isPlayer: true, isAnimal: animal, options, customizers, world.Tick, out var resolved);
+        var look = CreateLook(record.StringId, _data.FactionRecord(squad.Faction).Id, squad.Faction, lookSeed,
+            player ? null : squad.TemplateId, player ? -1 : squad.Town, player, animal, options, customizers, world.Tick, out var resolved);
         float age = animal ? (resolved?.Age ?? options.Age) : 1;
         var member = new MemberPlan(record.StringId, role, next.Slot, default, animal, age);
         var plan = new SquadPlan(TemplateOf(squad), [member], [], []);

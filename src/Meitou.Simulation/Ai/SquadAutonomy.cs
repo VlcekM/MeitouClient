@@ -340,8 +340,16 @@ public sealed class SquadAutonomy(PopulationData data)
     {
         if (_built.TryGetValue(site.Id, out var known)) return known;
 
+        return _built[site.Id] = BuiltHome(site);
+    }
+
+    /// <summary>
+    /// The common home representation of a player-built site for player and NPC squads.
+    /// </summary>
+    internal static TownBuilding BuiltHome(BuildSite site)
+    {
         float yaw = TownBuildings.YawOf(site.Rotation);
-        return _built[site.Id] = new TownBuilding(site.Id, site.Record, site.Name, site.Position, yaw, false, false, [])
+        return new TownBuilding(site.Id, site.Record, site.Name, site.Position, yaw, false, false, [])
         {
             RuntimeKey = site.Id,
             Zone = site.Zone,

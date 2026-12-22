@@ -315,9 +315,16 @@ public static class SquadManagement
     /// </summary>
     public static Squad NewSquad(World world, PlayerFaction faction, GameDatabase db, Vector3 at, string factionName, string? templateId = null)
     {
-        var template = templateId is not null ? db.Find(templateId)
-                : db.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
-        var squads = PlayerSquads(world, faction);
+        return NewSquad(world, faction.Index, db, at, factionName, PlayerSquads(world, faction), templateId);
+    }
+
+    /// <summary>
+    /// A faction's next group, named and numbered after its existing squads. With no template this makes a blank squad.
+    /// </summary>
+    internal static Squad NewSquad(World world, int faction, GameDatabase db, Vector3 at, string factionName,
+        List<Squad> squads, string? templateId = null)
+    {
+        var template = templateId is not null ? db.Find(templateId) : BlankSquad(db);
         int n = squads.Count;
         while (squads.Any(s => s.Name == $"{factionName}_{n}")) n++;
         var squad = new Squad
@@ -326,7 +333,7 @@ public static class SquadManagement
             TemplateId = template?.StringId ?? "blank squad",
             Name = $"{factionName}_{n}",
             Index = squads.Count == 0 ? 0 : squads[^1].Index + 1,
-            Faction = faction.Index,
+            Faction = faction,
             Position = at,
             HomeCentre = new Vector2(at.X, at.Z),
             HomeRadius = 100,
@@ -334,6 +341,11 @@ public static class SquadManagement
         world.Squads.Add(squad);
         return squad;
     }
+
+    /// <summary>
+    /// The original fallback for a platoon made without a template.
+    /// </summary>
+    static GameRecord? BlankSquad(GameDatabase? db) => db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
 
     /// <summary>
     /// Keeps every seat's active squad one of its faction's (<see cref="KeepActive(World, PlayerSeat)"/>).
@@ -902,7 +914,7 @@ public static class SquadManagement
     {
         foreach (var s in world.Squads.All)
             if (s.Dead && s.Faction == faction.Index) return s;
-        var template = db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
+        var template = BlankSquad(db);
         var squad = new Squad
         {
             Id = world.Squads.NextId(),

@@ -1,3 +1,4 @@
+using Meitou.Simulation.Scripting;
 using MoonSharp.Interpreter;
 
 namespace Meitou.Lua;
@@ -34,6 +35,12 @@ internal static class LuaSnapshotTables
         t["in_combat"] = c.InCombat;
         t["squad_id"] = c.SquadId;
         t["squad_size"] = c.SquadSize;
+        t["slave_state"] = (int)c.SlaveState;
+        t["isChained"] = c.Chained;
+        t["kidnapped"] = c.Kidnapped;
+        t["free_to_go"] = c.FreeToGo;
+        t["knockout_timer"] = c.KnockoutTimer;
+        if (c.InWhat is { } fixture) t["in_what"] = fixture;
 
         t["toughness"] = c.Toughness;
         t["blood"] = c.Blood;
@@ -169,6 +176,34 @@ internal static class LuaSnapshotTables
         pt["wearDamage"] = 0;
         pt["juryRigging"] = 0;
         return pt;
+    }
+
+    /// <summary>
+    /// A fixture's instance id, template and current operator handles.
+    /// </summary>
+    internal static Table Furniture(Script script, ScriptFurniture furniture, string name, int player)
+    {
+        Table result = new(script);
+        result["id"] = furniture.Id;
+        result["name"] = name;
+        result["record"] = furniture.Record;
+        result["owner"] = furniture.Owner;
+        result["is_player"] = player >= 0 && furniture.Owner == player;
+        result["x"] = furniture.Position.X;
+        result["y"] = furniture.Position.Y;
+        result["z"] = furniture.Position.Z;
+
+        Table operators = new(script);
+        foreach (var id in furniture.Operators)
+        {
+            Table handle = new(script);
+            handle["slot"] = id.Slot;
+            handle["gen"] = id.Generation;
+            operators.Append(DynValue.NewTable(handle));
+        }
+
+        result["operators"] = operators;
+        return result;
     }
 
     /// <summary>

@@ -930,7 +930,14 @@ public sealed class KenshiLuaHost : IDisposable
         string modName = a[0].String.Trim();
         if (m.RequireCache.TryGetValue(modName, out DynValue? cached)) return cached;
 
-        string full = ResolveModule(m, modName);
+        string? full = ResolveModule(m, modName);
+        if (full is null)
+        {
+            if (modName == "mygui.ui") return m.Sandbox.Script.Globals.Get("MyGUI");
+
+            throw new ScriptRuntimeException($"require: module '{modName}' not found inside mod '{m.Info.ModId}'");
+        }
+
         string code = File.ReadAllText(full);
         DynValue res = m.Sandbox.Run(modName, code);
         if (res.IsNil()) res = DynValue.True;
@@ -940,20 +947,15 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// The path of a module inside the mod's folder (under <c>scripts</c>, <c>lib</c>, then the root); throws when it is not there.
+    /// The path of a module inside the mod's folder (under <c>scripts</c>, <c>lib</c>, then the root), or null when absent.
     /// </summary>
-    static string ResolveModule(ModRuntime m, string modName)
+    static string? ResolveModule(ModRuntime m, string modName)
     {
         string relPath = modName.Replace('.', '/') + ".lua";
         string? full = LuaSandbox.SafePath(m.Info.ModFolder, "scripts/" + relPath)
             ?? LuaSandbox.SafePath(m.Info.ModFolder, "lib/" + relPath)
             ?? LuaSandbox.SafePath(m.Info.ModFolder, relPath);
-        if (full is null || !File.Exists(full))
-        {
-            throw new ScriptRuntimeException($"require: module '{modName}' not found inside mod '{m.Info.ModId}'");
-        }
-
-        return full;
+        return File.Exists(full) ? full : null;
     }
 
     #endregion

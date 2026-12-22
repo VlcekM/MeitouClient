@@ -149,6 +149,7 @@ sealed class LuaMods
         if (host.Player is not { } ui) return;
 
         _bridge.SetViewSize(ui.Width, ui.Height);
+        _bridge.SetMousePosition((int)ui.Mouse.X, (int)ui.Mouse.Y);
         if (host.Camera is { } cam) _bridge.SetCamera(CaptureCamera(cam, ui.Width, ui.Height));
         _bridge.SetSelectedName(SelectedName(ui, host));
         _overlay.SyncOpen(ui.FaithfulScreens);
