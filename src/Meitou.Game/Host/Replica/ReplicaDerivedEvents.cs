@@ -10,7 +10,7 @@ namespace Meitou.Game.Host.Replica;
 /// The effects a replica makes itself from the snapshots instead of receiving them (docs/replication.md "Derived effects"): what the client can see
 /// happen it produces, so the server sends only what no snapshot shows. Fed every newly shown frame (<see cref="Derive"/>), it compares each
 /// character with what it remembers of it from the frame before and makes the events the server's own kinds stand for: the impact sounds of a blow
-/// that landed or was blocked, the parry's sparks, the sound of a character going down, the pools, smears and drops of a bleeding one and the
+/// that landed, the sound of a character going down, the pools, smears and drops of a bleeding one and the
 /// splash of a hit. They are handed to the session's event queues like the server's, stamped with the tick of the frame, so the consumers
 /// (<c>CharacterAudio</c>, <c>BloodDecals</c>) cannot tell them apart.
 /// </summary>

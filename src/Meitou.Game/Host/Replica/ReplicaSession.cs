@@ -801,7 +801,7 @@ public sealed class ReplicaSession : ClientSession
     ReplicaDerivedEvents? _derived;
 
     /// <summary>
-    /// Makes the combat sounds, the parries' sparks and the blood of the characters in view from the snapshots instead of receiving them from the
+    /// Makes some sounds and blood marks of the characters in view from the snapshots instead of receiving them from the
     /// server (docs/replication.md "Derived effects"); the game data and the animation library are read when they are loaded.
     /// </summary>
     public void Derive(Func<Meitou.Data.GameDatabase?> database, Func<Meitou.Data.Gameplay.AnimationLibrary?> library)

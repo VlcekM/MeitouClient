@@ -665,8 +665,9 @@ public static class HubProtocol
     /// Version 89 adds the server's no-road-building rule (<see cref="Meitou.Simulation.Session.WorldRules.NoRoadBuilding"/>).
     /// Version 90 adds the count of unseated offline squad controllers (<see cref="SquadView.OfflineControllers"/>) and clearing them via
     /// <see cref="Factions.SquadControlCommand.OfflineMembers"/>.
+    /// Version 91 sends block sounds and sparks to clients that derive other effects from snapshots.
     /// </summary>
-    public const int Version = 90;
+    public const int Version = 91;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

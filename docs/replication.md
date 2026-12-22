@@ -693,7 +693,7 @@ events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDer
 
 | Kind | Where it comes from on the replica | Kept from the server? |
 |---|---|---|
-| `Sound` Blocked, `BlockSpark` | a block / parry clip layer (`CombatClips`: library definitions sorted through the techniques) on the victim while a blow's strike frame passes (`CombatTechnique.StrikeProgress`, 1-based) | no |
+| `Sound` Blocked, `BlockSpark` | `CombatSystem.ApplyBlocked` on the server. A visible block only ends the replica's wait for hit evidence. | yes |
 | `Sound` Hit | a blow's strike frame within reach (`max(AttackDistance, 3) + 7`, up to 3 candidate victims) followed by a hit reaction: a stumble clip layer (a definition with `Stumbles`), a rise of `BloodAmounts`, or damage; each piece of evidence is used once; a stumble with no blow seen is `hit-from-stumble` | no |
 | `Sound` Down | `Body.Unconscious` or `Dead` turning on | no |
 | `Blood` pool, smear, drip | a bleeding character (`BodyStatus.Bleeding`, new, from `Medical.Bleeding`; 0 while submerged) with the race's blood colour (`DerivedRaces`, per `CharacterAppearance`); smears only while it moves (a staggering or down character counts as still: root motion moves it with a velocity of 0) | no |
@@ -707,11 +707,11 @@ events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDer
 **Observed** (a search of the simulation and the interface): no popup is posted when a character goes unconscious or dies; the `Knockout` notice is the stealth knock-out try's result, which the server alone knows (kept), so no popup is derived.
 `BodyStatus.Bleeding` also rises with a bandage wearing off or a stun fading, so `BloodAmounts` alone is weak hit evidence and only confirms a blow seen.
 
-**Observed** (fixture, 6 aggressive "Dust Bandit"s spawned 35 m round the squad leader, about 75 s of fighting, replica `--no-gpu`, `world-events compare on`: the server keeps sending, the derived
-events are logged and paired by label, character and tick): against what the server sent, Hit 44 (server 43, 36 paired, mean gap -0.3 ticks), Down 19 (22), Blocked 7 (8) and BlockSpark 7 (8) with the same
-timing within 2.3 ticks, Pool 20,090 (18,322, 17,932 paired), Splash 44 (57), Smear 551 (876, 536 paired: the smear is the least exact). Event bytes per client: before, every stream, 440,373 bytes in about
-70 s (6.3 KB/s of 83-98 KB/s total per client in the fight); derived (the server sends only the kept kinds): 8,969 bytes in 75 s (about 0.12 KB/s). Recall of blows is about 90 %: a blow
-with no victim in reach or whose victim shows no block layer is missed (counted as `saw:blow-no-victim`, `blow-missed`).
+**Observed** in about 75 s of fighting with six aggressive Dust Bandits spawned 35 m around the squad leader (`--no-gpu`, `world-events compare on`).
+Matching strikes to block animations caught 7 of 8 blocks. A block can fall between snapshots or involve someone other than the nearest candidate.
+The replica derived 44 hits (server 43, 36 paired by character and tick, mean gap -0.3 ticks), 19 downs (22), 20,090 pools (18,322, 17,932 paired),
+44 splashes (57) and 551 smears (876, 536 paired). All event streams used 440,373 bytes in about 70 s (6.3 KB/s of 83-98 KB/s per client).
+With derived effects and excluding block sounds and sparks, events used 8,969 bytes in 75 s (about 0.12 KB/s).
 
 ## World events
 
@@ -734,7 +734,8 @@ ordered, lossless stream of immutable `WorldEvent`s, each stamped with its tick,
 | `Knockout` (9) | the player characters' stealth knock-out tries | the attacker's faction | none | `Notices` |
 | `ModFault` (10) | `World.TryTakeModFaultNotice` | public | none | `Notices` |
 
-Keys are append-only. A client that sends `Derived` (a replica) is not sent the derivable kinds ([Derived effects](#derived-effects-replica)): Sound Blocked, Hit and Down, every Blood but an explosion, and sparks. An event without a place goes to every client it is addressed to; one with a place only to the clients that have its zone in view.
+Keys are append-only. A client that sends `Derived` (a replica) receives only the [events it cannot derive](#derived-effects-replica).
+An event goes to every addressed client unless its position falls outside that client's zones in view.
 
 ### Collecting (server)
 
@@ -956,7 +957,7 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 88
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 91
 (version 4's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
@@ -992,6 +993,7 @@ Version 87 adds `SquadView.JoinedWithSeats` for the [clan leave picker](simulati
 unclaimed characters and -1 for a member without a seat. The list is null for a squad without claims. `SeatView.DepartedJoined` counts the viewer's
 departed characters that will also return.
 Version 88 adds `BaseBulgeCount` and `HideableBulges` to character appearances so the editor can hide selected simulation layers.
+Version 91 sends [block sounds and sparks](#derived-effects-replica) to replicas.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

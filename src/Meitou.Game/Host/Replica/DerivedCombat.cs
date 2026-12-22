@@ -62,8 +62,8 @@ sealed class PendingBlow(CharacterSnapshot attacker, CombatTechnique technique, 
 /// <summary>
 /// The melee of a fight, read off the replicated animation layers (docs/replication.md "Derived effects"): a swing that passes the strike progress of
 /// its technique is a blow arriving; what the character it was swung at shows decides what it was. A hit shows as damage on a part or a hit reaction
-/// clip starting, and sounds <see cref="SoundKind.Hit"/> with a splash of blood; a block clip being played makes <see cref="SoundKind.Blocked"/> and,
-/// for a weapon's parry, sparks; anything else (a dodge, a miss) is silent, as in the simulation.
+/// clip starting, and sounds <see cref="SoundKind.Hit"/> with a splash of blood. A block clip ends the wait for hit evidence. The server sends
+/// the actual block sound and sparks even when the replica misses that clip.
 /// </summary>
 sealed class DerivedCombat(CombatClips clips, DerivedRaces races, DerivedBlood blood, Action<WorldEvent> emit, Action<string> saw)
 {
@@ -221,8 +221,7 @@ sealed class DerivedCombat(CombatClips clips, DerivedRaces races, DerivedBlood b
     }
 
     /// <summary>
-    /// Makes the events of a blow when one of the characters it may have been swung at shows its outcome: the first that shows damage or a hit
-    /// reaction was hit, else the first blocks; false when none does yet.
+    /// Makes the hit events for the first candidate with damage or a hit reaction. A block on the nearest candidate settles the blow silently.
     /// </summary>
     bool Outcome(PendingBlow blow, DerivedFrame f)
     {
@@ -236,10 +235,7 @@ sealed class DerivedCombat(CombatClips clips, DerivedRaces races, DerivedBlood b
             return true;
         }
 
-        if (!f.Now.TryGetValue(blow.Victims[0], out var first) || !Blocks(first)) return false;
-
-        Blocked(blow, first, f.Step);
-        return true;
+        return f.Now.TryGetValue(blow.Victims[0], out var first) && Blocks(first);
     }
 
     /// <summary>
@@ -285,19 +281,6 @@ sealed class DerivedCombat(CombatClips clips, DerivedRaces races, DerivedBlood b
         var sound = new SoundEvent(SoundKind.Hit, victim.Id, blow.Attacker.Id, victim.Position, heavy, unarmed, robot);
         emit(new SoundWorldEvent(step.Tick, EventAudience.Public, victim.Position, in sound, 0));
         blood.Splash(victim, blow.Attacker.Position, heavy, unarmed ? null : blow.Attacker.Id, in step);
-    }
-
-    /// <summary>
-    /// A blow that was blocked: the impact on the defender, and sparks off its weapon when it was a parry (the attacker is armed or a robot,
-    /// <c>CombatSystem.IsParry</c>).
-    /// </summary>
-    void Blocked(PendingBlow blow, CharacterSnapshot victim, in FrameStep step)
-    {
-        bool robot = blow.Attacker.Appearance is { } look && races.Of(look).Robot;
-        bool parry = !Unarmed(blow.Technique) || robot;
-        var sound = new SoundEvent(SoundKind.Blocked, victim.Id, blow.Attacker.Id, victim.Position, AttackerUnarmed: !parry);
-        emit(new SoundWorldEvent(step.Tick, EventAudience.Public, victim.Position, in sound, 0));
-        if (parry) emit(new SparkWorldEvent(step.Tick, victim.Id, victim.Position));
     }
 
     /// <summary>
