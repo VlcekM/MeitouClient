@@ -5,6 +5,17 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.44.2
+
+### Multiplayer and dedicated servers
+
+- Clients and servers must both update for multiplayer protocol 90.
+- Linux servers on CPUs with P-cores and E-cores send updates more evenly: they are now built on the P-cores.
+- Servers create far less memory garbage with many players near NPCs.
+- Faction owners see how many offline members are on a squad's control list, and can clear them with one tick.
+- A squad whose control list names only former members no longer counts as unattended while the faction's owner is connected.
+- Changing a squad's control list, owner or membership brings its departed characters back at once when someone can control them again.
+
 ## v0.44.1
 
 ### Multiplayer and dedicated servers
