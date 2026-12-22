@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Silk.NET.GLFW;
 using Silk.NET.Windowing;
 using EngineKey = Meitou.Game.Host.Input.Key;
@@ -10,12 +11,18 @@ namespace Meitou.Game.Host;
 /// The current keyboard layout's printable key names. GLFW's key tokens identify physical US keyboard positions; their names follow the
 /// active layout. Keep the names separate from the engine's binding IDs and read GLFW only on the window thread.
 /// </summary>
-static class KeyboardLabels
+static unsafe class KeyboardLabels
 {
     /// <summary>
     /// The API of a GLFW window, or null when the host has no GLFW window.
     /// </summary>
     static Glfw? s_glfw;
+
+    /// <summary>
+    /// <c>glfwGetKeyName</c> itself: its names are UTF-8, and Silk's own call reads them in the system's code page on Windows, which garbles every
+    /// letter outside ASCII.
+    /// </summary>
+    static delegate* unmanaged[Cdecl]<int, int, byte*> s_getKeyName;
 
     /// <summary>
     /// The last complete snapshot of printable key names, safe to read without contacting the windowing library.
@@ -40,6 +47,7 @@ static class KeyboardLabels
         if (window?.Native?.Glfw is null) return;
 
         s_glfw ??= Glfw.GetApi();
+        s_getKeyName = (delegate* unmanaged[Cdecl]<int, int, byte*>)s_glfw.Context.GetProcAddress("glfwGetKeyName");
         s_nextRefresh = 0;
         Refresh();
     }
@@ -76,7 +84,7 @@ static class KeyboardLabels
     {
         if (api.GetKeyScancode((int)key) < 0) return null;
 
-        string? name = api.GetKeyName((int)key, 0);
+        string? name = Marshal.PtrToStringUTF8((nint)s_getKeyName((int)key, 0));
         return string.IsNullOrWhiteSpace(name) ? null : name.ToUpperInvariant();
     }
 
