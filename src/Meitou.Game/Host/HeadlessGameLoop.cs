@@ -31,7 +31,7 @@ sealed class HeadlessGameLoop(GameHost host)
     /// <summary>
     /// The exit code of a server that cannot open a port of its own (<see cref="StartServer"/>; docs/dedicated-server.md).
     /// </summary>
-    const int ListenFailedExit = 8;
+    internal const int ListenFailedExit = 8;
 
     /// <summary>
     /// The frame limit (0: uncapped).
@@ -571,7 +571,7 @@ sealed class HeadlessGameLoop(GameHost host)
     /// <summary>
     /// Whether anything may read what this frame shows (the arranged controls, the characters and ground items the interior view hides): always but
     /// on a server with a hub (<c>--listen</c>), where nobody sees the world or the interface; there only while the agent's orders can run
-    /// (<see cref="DevTools.Agents.AgentChannel.OrdersCanRun"/>; a dedicated server has no control directory), the play benchmark runs, a pointer
+    /// (<see cref="DevTools.Agents.AgentChannel.OrdersCanRun"/>; a dedicated server has no debug listener), the play benchmark runs, a pointer
     /// step waits or a screen is open.
     /// </summary>
     bool AnyoneLooks() =>

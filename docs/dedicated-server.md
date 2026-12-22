@@ -133,7 +133,7 @@ Kick (connected players), Warn (a reason, required) and Ban. The right-hand pane
 second), each with when, by whom, the reason and when the player confirmed it. A click on a player row picks that player and the warnings half shows theirs
 alone (the row filled, its name brighter); a click anywhere else but in a dialog or on selected text shows everyone's again.
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
-Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.
+Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the local TCP playtest channel. Host-game sessions and client playtests retain it.
 
 Server load draws two charts from when the server started (its last 24 hours at most): the world's average tick time in ms against the
 33.3 ms a tick has at 1x, and the updates sent to the players a second against the rate the server aims for (`--send-rate`,

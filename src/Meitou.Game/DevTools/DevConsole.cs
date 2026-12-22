@@ -120,7 +120,7 @@ public sealed class DevConsole
     public IEnumerable<ConsoleCommand> Commands => _commands.Values.OrderBy(c => c.Name, StringComparer.Ordinal);
 
     /// <summary>
-    /// Called with every non-input line printed (the agent control channel, <c>--control-dir</c>, collects a command's output through it).
+    /// Called with every non-input line printed (the agent control channel, <c>--control-port</c>, collects a command's output through it).
     /// </summary>
     public Action<string, Kind>? Tap { get; set; }
 

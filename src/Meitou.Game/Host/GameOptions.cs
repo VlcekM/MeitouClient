@@ -692,10 +692,9 @@ sealed class GameOptions
     /// </summary>
     public bool Continue;
     /// <summary>
-    /// <c>--control-dir</c> (or MEITOU_CONTROL_DIR): the folder an external agent writes console command lines to (<c>cmd</c>) and reads results from
-    /// (<c>out</c>), see AgentChannel.
+    /// Optional local TCP port for agent commands.
     /// </summary>
-    public string? ControlDir;
+    public int? ControlPort;
     /// <summary>
     /// <c>--exec "a; b"</c> (alias <c>--setup</c>): console commands run once, in order, after the world has loaded and settled (AgentChannel); the
     /// first failing command stops the list and fails the run (exit code 3).
@@ -706,7 +705,7 @@ sealed class GameOptions
     /// </summary>
     public double? ShotAfter;
     /// <summary>
-    /// <c>--screenshot-out &lt;png&gt;</c>: where <see cref="ShotAfter"/> saves (default <control-dir>/shot.png, else ./meitou-shot.png).
+    /// <c>--screenshot-out &lt;png&gt;</c>: where <see cref="ShotAfter"/> saves (default ./meitou-shot.png).
     /// </summary>
     public string? ShotOut;
     /// <summary>
@@ -916,11 +915,11 @@ sealed class GameOptions
                                      with --renderer metal the Mac's Metal GPU, else the Vulkan one
           --benchmark-baseline       the benchmarks' fixed graphics: a 1920x1080 window, the Medium tier, no GI, ground parallax or tessellation, no upscaler, SMAA;
                                      like --low-end, the saved graphics are neither applied nor overwritten
-          --control-dir <dir>        agent channel (debug): polls <dir>/cmd (lines "<id> <console command>"), appends results to <dir>/out; also MEITOU_CONTROL_DIR
+          --control-port <port>      agent TCP channel on 127.0.0.1 (debug): "<id> <console command>" lines, JSON replies; also MEITOU_CONTROL_PORT
           --exec "<cmd; cmd>"        console commands run once, in order, after the world has loaded and settled (state.screen world, a selected character, the simulation has ticked; same as wait-ready --world); also --setup.
                                      The first failing command is printed ("setup failed: ...") and skips the rest; the run then exits with code 3 (with --screenshot-after at once, no picture).
           --screenshot-after <s>     after the setup: wait s real seconds (the game keeps rendering), save one frame and quit; exit 0, 3 setup command failed (no picture), 4 picture not written
-          --screenshot-out <png>     where --screenshot-after saves (default <control-dir>/shot.png, else ./meitou-shot.png)
+          --screenshot-out <png>     where --screenshot-after saves (default ./meitou-shot.png)
           --load <save folder>       start in a save, Meitou's or the original game's (%LOCALAPPDATA%\kenshi\save\<name>), loaded as the game menu's Load does; works with --screenshot
           --continue                 start in the newest save of Meitou's and the original game's save folders, as --load would
           --renderer <vulkan|metal>  the renderer for the whole frame: vulkan (the default) or metal (macOS: the scene, HUD and faithful panels, the port's current slice)
@@ -970,6 +969,7 @@ sealed class GameOptions
             g.UiMode = Data.Ui.UiMode.Faithful;
             g.MeitouMainMenu = false;
         }
+        g.ControlPort = AgentPort(g);
         CheckBenchmark(g);
         if (g.Sweep is not null && (g.PlayBench is null || g.Benchmark is not null))
             throw new ArgumentException("--play-sweep needs --play-bench <dir> and no --benchmark");
@@ -1853,7 +1853,23 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// The agent channel's options (<c>--control-dir</c>, <c>--exec</c>, the timed screenshot); false when <paramref name="a"/> is none of them.
+    /// Resolves the local debug port, ignoring inherited playtest settings on dedicated servers.
+    /// </summary>
+    static int? AgentPort(GameOptions g)
+    {
+        if (g.Server && !g.StopWithHost) return null;
+
+        int? port = g.ControlPort;
+        if (port is null && Environment.GetEnvironmentVariable("MEITOU_CONTROL_PORT") is { Length: > 0 } value)
+            port = int.Parse(value, CultureInfo.InvariantCulture);
+
+        if (port is < 0 or > 65535) throw new ArgumentException("--control-port must be 0-65535");
+
+        return port;
+    }
+
+    /// <summary>
+    /// The agent channel's options (<c>--control-port</c>, <c>--exec</c>, the timed screenshot); false when <paramref name="a"/> is none of them.
     /// </summary>
     static bool ParseAgentOption(GameOptions g, string a, string[] args, ref int index)
     {
@@ -1861,8 +1877,8 @@ sealed class GameOptions
         string Next() => NextValue(args, ref i, a);
         switch (a)
         {
-            case "--control-dir":
-                g.ControlDir = Next();
+            case "--control-port":
+                g.ControlPort = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
             case "--screenshot-after":
                 g.ShotAfter = double.Parse(Next(), CultureInfo.InvariantCulture);

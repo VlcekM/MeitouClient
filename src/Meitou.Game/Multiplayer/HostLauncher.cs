@@ -293,7 +293,13 @@ sealed class HostLauncher
             args.AddRange(request.WorldSettingArguments);
         }
 
-        if (GameRelaunch.ValueOf("--control-dir") is { } control) args.AddRange(["--control-dir", control + "-server"]);
+        string? control = GameRelaunch.ValueOf("--control-port") ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_PORT");
+        if (int.TryParse(control, out int port))
+        {
+            int serverPort = port is > 0 and < 65535 ? port + 1 : 0;
+            args.AddRange(["--control-port", serverPort.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        }
+
         return args;
     }
 
@@ -307,7 +313,7 @@ sealed class HostLauncher
         {
             [ServerHubHost.HostTokenVariable] = _token,
             [GameConsole.LogNameVariable] = ServerLogName,
-            ["MEITOU_CONTROL_DIR"] = Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR") is { Length: > 0 } dir ? dir + "-server" : null,
+            ["MEITOU_CONTROL_PORT"] = null,
         };
 
         Relaunch.ServerDefaults((name, value) => environment[name] = value);

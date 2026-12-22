@@ -252,7 +252,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         using var input = OpenInput();
         ConnectClipboard();
         HookInput();
-        // The agent control channel (--control-dir, --exec, --screenshot-after) and the dev console's commands that read the settings dialog.
+        // The agent control channel (--control-port, --exec, --screenshot-after) and the dev console's commands that read the settings dialog.
         host.AgentChannel.SettingsPanel = _settings;
         host.AgentChannel.InitControl();
 

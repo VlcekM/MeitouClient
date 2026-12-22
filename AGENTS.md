@@ -163,10 +163,10 @@ drop-in replacement that runs original content and mods unchanged.
 
 ## Running the game
 
-- Agents run the game with `--no-gpu --low-end --texture-quality 4` and drive it through the control channel ([agent playtest](docs/agent-playtest.md),
+- Agents run the game with `--no-gpu --low-end --texture-quality 4` and drive it through the local TCP socket (`--control-port <port>`) ([agent playtest](docs/agent-playtest.md),
   [without a GPU](docs/launch-options.md#without-a-gpu)). `--headless` (drawn offscreen on the GPU) only when a picture is needed; windowed only
   when the user asks.
-- Don't use `meitou-tools probe`: to look into a save, load it in the game (`--no-gpu --load <save folder>`) and ask the control channel.
+- Don't use `meitou-tools probe`: to look into a save, load it in the game (`--no-gpu --load <save folder>`) and query the TCP socket.
 
 ## Build
 

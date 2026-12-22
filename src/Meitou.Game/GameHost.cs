@@ -789,8 +789,14 @@ sealed partial class GameHost(
 
             return WorldOptions.Screenshot is not null ? ScreenshotScenes.Screenshot() : GameLoop.Run();
         }
+        catch (ListenFailedException e)
+        {
+            Console.Error.WriteLine($"{e.Service,-10}cannot listen: {e.Message}");
+            return HeadlessGameLoop.ListenFailedExit;
+        }
         finally
         {
+            AgentChannel.Socket?.Dispose();
             Sound.DisposeAudio();
             Discord.Dispose();
             TitleScreen.DisposeTitleScene();

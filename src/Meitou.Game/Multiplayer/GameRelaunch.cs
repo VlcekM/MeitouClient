@@ -93,7 +93,7 @@ static class GameRelaunch
     }
 
     /// <summary>
-    /// The text of this run's option <paramref name="name"/> (<c>--control-dir</c>), or null without it.
+    /// The text of this run's option <paramref name="name"/> (<c>--control-port</c>), or null without it.
     /// </summary>
     public static string? ValueOf(string name)
     {

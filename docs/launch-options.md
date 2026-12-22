@@ -152,10 +152,10 @@ Used by automated playtesting ([agent playtest](agent-playtest.md)); not intende
 
 | Option | Value | Default | What it does |
 |---|---|---|---|
-| `--control-dir <dir>` | folder | `MEITOU_CONTROL_DIR` | Ignored on dedicated servers. Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
+| `--control-port <port>` | 0-65535 | `MEITOU_CONTROL_PORT` | [Agent TCP socket](agent-playtest.md#4-the-control-channel) on 127.0.0.1. Zero selects a free port. Ignored on dedicated servers. |
 | `--exec "<cmd; cmd>"` | console commands | none | Runs console commands in order once the world loads and settles. If a command fails, prints `setup failed: ...`, skips the rest, and exits with code `3`. Alias: `--setup`. |
 | `--screenshot-after <s>` | seconds | none | Waits `s` seconds after setup, saves a screenshot, and exits (`0` ok, `3` setup failed, `4` screenshot failed). |
-| `--screenshot-out <png>` | file path | `<control-dir>/shot.png` or `./meitou-shot.png` | Output file for `--screenshot-after`. |
+| `--screenshot-out <png>` | file path | `./meitou-shot.png` | Output file for `--screenshot-after`. |
 
 ### Without a GPU
 
@@ -178,7 +178,7 @@ run lists none; only their managed wrapper assemblies are mapped).
   `--no-gpu draws no picture`; a feedback report is taken without one. `--play-bench` writes its summary with the GPU columns at 0.
 - The pointer moves only through the control channel (`mouse`, `click`, `press`, `release`). The run never writes `meitou.user.json`.
 - A server with a hub (`--listen`) arranges the interface's controls only on frames something may read them: while the agent's orders can run
-  (`--control-dir`, `--exec`, the console), the play benchmark runs, a pointer step waits or a screen is open. On other frames the interface only
+  (`--control-port`, `--exec`, the console), the play benchmark runs, a pointer step waits or a screen is open. On other frames the interface only
   follows the world (`PlayerInterface.SyncUi`: the screens that open and close with it, the town panel), and code mods' interface factories are not
   called. On those frames the interior view is made and handed on as always (the buildings shown to the simulation, which its dialogue reads,
   `ModFrame.ShownFloors` and `ViewedFloor`, the camera's floors), but marks no character or ground item hidden (`InteriorView.HiddenIndoors`,
@@ -471,7 +471,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `KENSHI_PATH` | `src/Meitou.Core/Content/GameInstall.cs`, `tools/scripts/*.ps1` | Path to your Kenshi install folder. Also used by the test suite via `GameInstall.Locate`. |
 | `MEITOU_LOG_TIMES` | `src/Meitou.Game/Host/GameConsole.cs` | Any non-empty value: prefixes every log line with elapsed seconds since startup. |
 | `MEITOU_MODS_CFG` | `src/Meitou.Game/Host/Program.cs`, `tools/Meitou.ModelViewer/Program.cs` | Same as `--mods-cfg <file>` (the CLI flag wins if both are set); the model viewer reads it too. |
-| `MEITOU_CONTROL_DIR` | `src/Meitou.Game/DevTools/Agents/AgentChannel.cs` | Same as `--control-dir <dir>` (the CLI flag wins). |
+| `MEITOU_CONTROL_PORT` | `src/Meitou.Game/Host/GameOptions.cs` | Same as `--control-port <port>` (the CLI flag wins). |
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
 | `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |
 | `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token (overrides `hostToken` in `meitou.server.json`), and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |

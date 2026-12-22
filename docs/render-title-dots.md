@@ -34,7 +34,7 @@ neighbours:
 
 - Offscreen `--screenshot <png> --ui-panel title --size 1920x1080 --upscaler dlss`, with the usual caches and with an empty `--cache-root`: no dots in
   either, the pair differs only by ordinary noise. This path draws another view (the Hub's ground), not the title scene.
-- The title loop itself, hidden (`--hidden-window --no-audio --size 1920x1080 --control-dir <dir>`, pictures by the control channel's
+- The title loop itself, hidden (`--hidden-window --no-audio --size 1920x1080 --control-port <port>`, pictures by the control channel's
   `screenshot <png>`), with an empty `--cache-root` (warm-up 103 s, shaders compiled): clean 15 s and 75 s after the warm-up.
 - The same with warm caches for six minutes, seven pictures: no dots on the character; the ground's count stays level after the first picture
   (640, then 868, 961, 942, 911, 854, 902).
