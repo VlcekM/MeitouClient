@@ -3279,7 +3279,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             ? (Flat(spare.Position), true, spare.Position.Y, (float?)null, false)
             : SpotFor(world, slot, mind, board, behaviour, type);
         byte speed = SpotMode(table.Cold(slot)!, mind, type);
-        if (!GoToSpot(world, slot, mind, target, home ? GiveUp.Home : GiveUp.Post, speed, height: floor)) return;
+        bool there = GoToSpot(world, slot, mind, target, home ? GiveUp.Home : GiveUp.Post, speed, height: floor);
+
+        // The walk home is over, arrived or given up: the next one finds its town anew, as a new task of the original's (RetreatPoint).
+        if (behaviour == AiBehaviour.GoHome && (there || !mind.Walking)) mind.Target = null;
+        if (!there) return;
 
         bool liesDown = type == TaskType.SleepOnFloor && table.Next[slot].Task != (byte)CharacterTask.Rest;
         Become(world, slot, behaviour == AiBehaviour.Sleep ? CharacterTask.Rest : CharacterTask.Idle);
@@ -3799,7 +3803,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         {
             // Retreating (128) and Retreating fast (127) walk to the home town's waypoint outside its gates (FUN_14033dd70 -> Town vfunc 0x38), never
             // to a building.
-            if (type is TaskType.RetreatHometown or TaskType.RunAwayHometown && RetreatPoint(world, slot, mind.Squad, board) is { } waypoint)
+            if (type is TaskType.RetreatHometown or TaskType.RunAwayHometown && RetreatPoint(world, slot, mind, board) is { } waypoint)
                 return (waypoint, true, null, null, false);
 
             var goHome = type == TaskType.StayInHome ? board.OwnHome ?? board.Home : board.Home;
@@ -3867,14 +3871,20 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// Where Task_GoHomeTown / Task_GoHomeTownFast walk (<c>FUN_14033dd70</c>, <b>Verified</b>): the platoon's object hand (<c>+0xb8</c> of its
     /// platoon, never set here) if it resolves, else the point outside the gates (<see cref="TownExit"/>, Town vfunc <c>0x38</c>) of the
     /// ownerships' home town, else, for a <see cref="Homeless"/> squad, of the town <see cref="HomelessTown"/> finds for the character; null
-    /// otherwise.
+    /// otherwise. The homeless one's is kept in <see cref="AiMind.Target"/> while the goal runs: the task finds it once, at its start
+    /// (<c>FUN_140338910</c>, <b>Verified</b>), and found again on the way, two far corners took turns as the farthest town and turned it back.
     /// </summary>
-    Vector2? RetreatPoint(World world, int slot, Squad squad, Blackboard board)
+    Vector2? RetreatPoint(World world, int slot, AiMind mind, Blackboard board)
     {
+        var squad = mind.Squad;
         if (squad.Town >= 0 && squad.Town < data.Sites.Count) return TownExit.Of(data.Sites[squad.Town], _locks?.Regions);
-        if (!Homeless(world, squad, board) || HomelessTown(world, slot) is not { } town) return null;
+        if (!Homeless(world, squad, board)) return null;
+        if (mind.Target is { } kept) return Flat(kept);
+        if (HomelessTown(world, slot) is not { } town) return null;
 
-        return TownExit.Of(town, _locks?.Regions);
+        var point = TownExit.Of(town, _locks?.Regions);
+        mind.Target = new Vector3(point.X, float.NaN, point.Y);
+        return point;
     }
 
     /// <summary>
