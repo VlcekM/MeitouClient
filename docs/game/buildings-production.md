@@ -664,8 +664,9 @@ dispatch to slots 75 / 76 through `FUN_140313d50` / `FUN_140313d90`).
   (engine reading of the re-applied state), complete and paused cleared, progress capped at 50 / 80; a downgrade whose
   delivered materials cover the lower record finishes at once. An upgrade then pulls what is still owed from its own stock
   (`PullOwn`: the machine's storage, then input and output stock). A machine gets a new one for the new record that keeps the
-  stock of the same items, storage items that fit, a farm's growth by plant index, a bench's queue and the power switches; the
-  rest drops at the building (engine; `ProductionSystem.Rebuild`). An unfinished site's machine is saved and read. A wall
+  stock of the same items, storage items that fit, a farm's crop, a bench's queue and the power switches. The rest drops at the
+  building (engine, `ProductionSystem.Rebuild`). While the crop grows, new plants start as seedlings. Once ripe, extra slots count as
+  harvested until replanting (`TransferCrop`, #3367). An unfinished site's machine is saved and read. A wall
   (`ConstructionSystem.Upgrade`, `BuildingUpgrades.UnlockedUpgradeOf`) swaps its attached pieces first, then itself; an
   `UpgradeSite` naming a piece acts on its wall (the panel's binding). The doors stay registered while it is built (`BuildSite.Upgrading`, not
   saved: a reloaded unfinished upgrade gets its doors when finished) and keep their state by door index; the building

@@ -398,8 +398,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// The machine of a building upgraded or downgraded in place (docs/game/buildings-production.md "Upgrades"; engine reading: the original keeps
     /// the one object and its inventory) is made anew for its new record and keeps what the old one held: input and output stock of the same items,
-    /// the storage's items (what no longer fits drops at the building), a farm's growth state (plants by index; the new layout's extra plants as
-    /// replanted), a bench's queue and finished items, and the power settings. The rest drops on the ground.
+    /// the storage's items (what no longer fits drops at the building), a farm's crop (<see cref="TransferCrop"/>), a bench's queue and finished
+    /// items, and the power settings. The rest drops on the ground.
     /// </summary>
     void Rebuild(World world, Machine old, BuildSite site)
     {
@@ -434,13 +434,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 if (m.Storage is not { } into || !into.Add(item)) Drop(item);
         }
 
-        if (old.Farm is { } of && m.Farm is { } nf)
-        {
-            for (int i = 0; i < Math.Min(of.Plants.Length, nf.Plants.Length); i++) nf.Plants[i] = of.Plants[i];
-            (nf.Growth, nf.Death, nf.Start, nf.Harvested, nf.HarvestProgress, nf.ClearProgress, nf.Status, nf.Plantings, nf.Rolls)
-                = (of.Growth, of.Death, of.Start, Math.Min(of.Harvested, nf.Plants.Length), of.HarvestProgress, of.ClearProgress, of.Status,
-                    of.Plantings, of.Rolls);
-        }
+        if (old.Farm is { } crop && m.Farm is { } farm) TransferCrop(crop, farm);
 
         if (old.Craft is { } oc)
         {
@@ -2121,6 +2115,23 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The factor of the rain's water (the exe's constant at <c>14168a254</c>, <b>Verified</b>).
     /// </summary>
     const float RainWaterFactor = 3;
+
+    /// <summary>
+    /// Carries a crop into the new layout. Harvesting uses the farm's growth for every remaining plant, so once ripe, count extra slots as
+    /// already harvested until the next replant (#3367). A growing crop can still grow the new plants.
+    /// </summary>
+    static void TransferCrop(FarmState old, FarmState farm)
+    {
+        int extra = old.Growth >= 1 ? Math.Max(0, farm.Plants.Length - old.Plants.Length) : 0;
+        for (int i = 0; i < extra; i++) NextPlant(farm);
+
+        Array.Copy(old.Plants, 0, farm.Plants, extra, Math.Min(old.Plants.Length, farm.Plants.Length));
+        farm.Harvested += Math.Min(old.Harvested, farm.Plants.Length);
+
+        (farm.Growth, farm.Death, farm.Start, farm.Status) = (old.Growth, old.Death, old.Start, old.Status);
+        (farm.HarvestProgress, farm.ClearProgress) = (old.HarvestProgress, old.ClearProgress);
+        (farm.Plantings, farm.Rolls) = (old.Plantings, old.Rolls);
+    }
 
     /// <summary>
     /// Replants (<b>Observed</b>, <c>FUN_1400e48e0</c>): each plant's growth -0.2 x U[0, 1), the farm's the lowest of them, nothing harvested, no
