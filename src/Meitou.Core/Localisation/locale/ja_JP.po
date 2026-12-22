@@ -11702,3 +11702,9 @@ msgstr "新しいMODを無効のままにしました（読み込むにはチェ
 
 msgid "Shapes"
 msgstr "体型"
+
+msgid "Power output is reduced by light wind."
+msgstr "風が弱いため、出力が低下しています。"
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "損傷と弱い風のため、出力が低下しています。"

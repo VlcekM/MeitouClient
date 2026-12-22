@@ -11702,3 +11702,9 @@ msgstr "새 모드를 비활성화 상태로 두었습니다(불러오려면 체
 
 msgid "Shapes"
 msgstr "체형"
+
+msgid "Power output is reduced by light wind."
+msgstr "바람이 약해 출력이 줄었습니다."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "손상과 약한 바람 때문에 출력이 줄었습니다."

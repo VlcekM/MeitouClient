@@ -11710,3 +11710,9 @@ msgstr "Новые моды оставлены отключёнными (отм�
 
 msgid "Shapes"
 msgstr "Формы"
+
+msgid "Power output is reduced by light wind."
+msgstr "Выработка энергии снижена из-за слабого ветра."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "Выработка энергии снижена из-за повреждений и слабого ветра."

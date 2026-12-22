@@ -11706,3 +11706,9 @@ msgstr "Neue Mods deaktiviert gelassen (zum Laden aktivieren): {1}."
 
 msgid "Shapes"
 msgstr "Formen"
+
+msgid "Power output is reduced by light wind."
+msgstr "Die Leistung ist durch schwachen Wind verringert."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "Die Leistung ist durch Schäden und schwachen Wind verringert."

@@ -12122,3 +12122,9 @@ msgstr "Mods novos deixados desativados (marque-os para carregar): {1}."
 
 msgid "Shapes"
 msgstr "Formas"
+
+msgid "Power output is reduced by light wind."
+msgstr "A potência gerada está reduzida pelo vento fraco."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "A potência gerada está reduzida pelos danos e pelo vento fraco."
