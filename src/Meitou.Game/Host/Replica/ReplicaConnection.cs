@@ -452,6 +452,11 @@ public sealed class ReplicaConnection : IDisposable
     public HostReply? LastHostReply { get; private set; }
 
     /// <summary>
+    /// The last completed save answer, kept separately so a moderation reply in the same frame cannot hide it from the quicksave shortcut.
+    /// </summary>
+    internal HostReply? LastSaveReply { get; private set; }
+
+    /// <summary>
     /// The host replies so far, which numbers each (<see cref="HostReply.Serial"/>).
     /// </summary>
     int _hostReplies;
@@ -555,7 +560,10 @@ public sealed class ReplicaConnection : IDisposable
     {
         if (kind == HostRequestKind.FeedbackSave) return;   // the feedback form's, through AskHost: not a server window's request
 
-        LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
+        var reply = new HostReply(kind, result, Interlocked.Increment(ref _hostReplies));
+        if (kind == HostRequestKind.Save && result != HostResult.Soon) LastSaveReply = reply;
+
+        LastHostReply = reply;
     }
 
     /// <summary>

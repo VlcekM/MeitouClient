@@ -1888,7 +1888,9 @@ name, the channel tooltip and Metal have not run against a live server; the cont
   answered by a `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `ModeKept`); the saves are the `Query` kind `HostSaves`, answered to the host only. A save name is a
   save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves, loads and imports for its next loop frame. A save is
   answered once its write ended (`Ok`, `Failed`; `IHubHostActions.Save` with its callback), as a feedback save is, so the status line says "Saving the game."
-  from the click until then and "Saved" after; a refusal is answered at once. A load or import is answered when queued and keeps the clients ("Joining"). Local Save and Load, including F5 and F9, work only in single player. `SetMode` is the host's seat-0 mode command.
+  from the click until then and "Saved" after; a refusal is answered at once. A load or import is answered when queued and keeps the clients ("Joining").
+  The host's quicksave binding (F5 by default) sends the menu's Quick save request and shows the result during play. Local Save and Load and the quickload
+  binding (F9 by default) work only in single player. `SetMode` is the host's seat-0 mode command.
   A clans game never goes back to co-op (docs/simulation.md "Players", `PlayerModes.MayBecome`): the hub answers `ModeKept`, and the menu greys Co-op
   while the game is in clans, and Mutual war (a clans rule) while it is in co-op.
 - **Player quicksaves** (`ServerScaling.PlayerQuicksaves`, `--player-quicksaves`): a chat line that is only `/quicksave` or `/quickload` runs the

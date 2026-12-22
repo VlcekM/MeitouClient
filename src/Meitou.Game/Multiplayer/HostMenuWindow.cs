@@ -76,6 +76,11 @@ sealed class HostMenuWindow(PlayerInterface player)
     ImportOptions _importOptions = ImportOptions.Default;
 
     /// <summary>
+    /// The last reply before the host pressed quicksave. Null when no shortcut is waiting for its answer.
+    /// </summary>
+    int? _quickSaveAfter;
+
+    /// <summary>
     /// The line under the buttons.
     /// </summary>
     internal HostRequestStatus Status { get; } = new();
@@ -83,7 +88,15 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// <summary>
     /// The connection to the server this game plays on; null when it plays no server's world.
     /// </summary>
-    public ReplicaConnection? Connection { get; set; }
+    public ReplicaConnection? Connection
+    {
+        get;
+        set
+        {
+            if (field != value) _quickSaveAfter = null;
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Whether this game is the host of its server (the menu is only offered then).
@@ -427,6 +440,29 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// Saves the game as the quicksave.
     /// </summary>
     internal void QuickSave() => Request(HostRequestKind.Save, "");
+
+    /// <summary>
+    /// Gives the host the menu's save feedback during play. The server answers a host save when the write finishes or it refuses the request.
+    /// </summary>
+    internal void StepQuickSave(bool pressed)
+    {
+        if (Connection is not { IsHost: true } connection) return;
+
+        var reply = connection.LastSaveReply;
+        if (_quickSaveAfter is { } serial && reply is not null && reply.Serial != serial)
+        {
+            _quickSaveAfter = null;
+            player.Notice(Describe(reply), reply.Result != HostResult.Ok);
+        }
+
+        if (!pressed || _quickSaveAfter is not null) return;
+
+        QuickSave();
+        var (text, error) = Status.Shown;
+        if (!error) _quickSaveAfter = reply?.Serial ?? 0;
+
+        player.Notice(text, error);
+    }
 
     /// <summary>
     /// A save picked: its name goes into the name box, ready to overwrite.

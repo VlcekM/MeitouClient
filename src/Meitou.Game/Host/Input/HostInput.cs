@@ -35,7 +35,7 @@ sealed class HostInput(GameHost host)
     }
 
     /// <summary>
-    /// Only a single-player session can use the local save browser and quicksave or quickload keys.
+    /// Only a single-player session can use the local save browser and local save slots.
     /// </summary>
     internal bool CanUseLocalSaves() => host.Replica is null && !host.GameOptions.Server;
 
@@ -119,11 +119,7 @@ sealed class HostInput(GameHost host)
     /// </summary>
     internal void TakeGameActions(ActionState actions)
     {
-        if (CanUseLocalSaves())
-        {
-            if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
-            if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
-        }
+        TakeSaveActions(actions);
 
         if (actions.Pressed(InputAction.EditHud) && host.Player?.NativeMeitouHud == true) host.Player.HudComposer?.ToggleEditMode();
         if (actions.Pressed(InputAction.ToggleVoiceMute) && host.Player is { UiEditing: false } p) p.Voice.ToggleSelfMute();
@@ -133,6 +129,22 @@ sealed class HostInput(GameHost host)
         if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
 
         host.Modding.PressKeyActions(actions);
+    }
+
+    /// <summary>
+    /// The host's quicksave binding uses the server menu's slot. Quickload stays local to single player.
+    /// </summary>
+    void TakeSaveActions(ActionState actions)
+    {
+        bool save = actions.Pressed(InputAction.QuickSave);
+        if (!CanUseLocalSaves())
+        {
+            host.Player?.HostMenu.StepQuickSave(save);
+            return;
+        }
+
+        if (save) host.Saves.QuickSaveRequested = true;
+        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
     }
 
     /// <summary>
