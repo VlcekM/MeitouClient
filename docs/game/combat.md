@@ -361,9 +361,8 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   Either case forces defence before the slot check, including a second attacker caught in a sweep. Otherwise, no free slot
   (`FUN_140666310`) → 5; target stumbling (state 8, or deciding with plan 8) or `Character::stumbleState` `FUN_140435570` true (a stumble clip still playing) →
   **mass combat XP** to the target, take the slot again, +0x120 = 1 → 0; target without a target (+0x2a0 = 0xb) → plan 2, slot → 0 / 5;
-  the target fighting someone other than the asker (its target handle +0x298 `operator!=` the asker, **Verified**) with +0x144 (`inDeadTime`) clear (+0x144 is set when the defence update `FUN_14060a190` →
-  `FUN_140609c70` plays its block or dodge, and at a swing's last blow while attacked; cleared by the pause after an attack `FUN_14060d6a0`
-  and the stumble; so a fighter already blocking or dodging falls through to the roll below): target defending → XP, slot → 0 / 5; target attacking → XP, then
+  the target fighting someone other than the asker (its target handle +0x298 `operator!=` the asker, **Verified**) with +0x144 (`inDeadTime`) clear
+  (see [Pacing](#pacing)): target defending → XP, slot → 0 / 5; target attacking → XP, then
   a random contest `FUN_140665370` of the two fighting stats (each side's factor 1 + |difference| × a constant for the lower one, two uniform
   draws; true → 5), else slot → +0x120 = 1, plan 1, → 0. Other cases: +0x240 set → target plans defence, → 0; target in Block mode
   (`CharStats::isDefensiveMode` `FUN_1402b2b50`) → 0; else the same contest: asker wins with a free slot → target plans defence, → 0; target wins → it plans to attack
@@ -371,10 +370,9 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   `setAttackTargetHandle` does nothing when the asker already is its target (hand vfunc +8 is "equal"), else stores the asker's handle in +0x2a0..+0x2b0
   and notifies both characters ([being targeted](#fight-lifecycle-and-orders)). A focused fighter is turned this way too, but its next pick, at most 1 s
   later, returns the focused target.
-  Meitou (`CombatSystem.MassCombatAnswer`, `MassCombatEffect`): the three XP cases once per answered ask, on the target's stat 31 (save-only, nothing reads it); "defending" is read as blows coming at the target (engine reading of state 1) and dead time as a block or dodge playing.
 - **Mass combat XP** (`FUN_1408c5e80`) therefore fires on the *target's* stats, once per ask answered in those three cases: being hit at while
   stumbling or already fighting someone. It adds exp gain multiplier × 0.05 to the save-only stat (no consumer found), so it changes nothing
-  visible; Meitou does not call `XpService.MassCombat` (the stat is not read anywhere).
+  visible. Meitou: `CombatSystem.MassCombatAnswer` uses the same active defence check as initiative. `ApplyMassCombat` awards XP to stat 31.
 - **Target selection** (`CombatClassAI::chooseAttackTarget` `FUN_140666ee0`, from the deciding state; **Verified** decompile). The current target is kept
   while the pick timer (+0x2f0, s) is under 1 (0.3 on Hold). Then a focused target (CombatClassAI +0x2c8, set by orders 5 and 61,
   [lifecycle](#fight-lifecycle-and-orders)) is returned without scoring, unless its path is in the task system's impossible list
@@ -480,8 +478,8 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   and deciding again after a swing, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
   answer gives only after this test), so up to five (the engaged list) hit a worker, an idle character or a shooter together; such a swing holds
   no slot (`CombatSlot.SlotFree`). Before, every swing waited for a slot, one at a time in the Faithful setting.
-- **Ask while defending**: a blocking or dodging target gets the initiative roll (the +0x144 path); one that wins while still in its
-  defence leaves the loser yielding from the defence's end (engine choice; the original switches it to deciding at once only when no unfinished non-looping action clip plays, `FUN_1405b34b0`).
+- **Ask while defending** (`CombatSystem.Open`, `ReactionEnds`): only a defence still active this tick grants a free attack.
+  When the last blow frees a slot and the block ends, the next attacker contests initiative even during the defender's 0.2 s wait.
 - **Player's pick**: a target the player picked (right click, Attack Target, Attack Unprovoked; not Attack All) is kept: the winner of a
   roll does not turn on the asker while that target stands (engine choice; without it a losing old foe re-yields every exchange and the
   order never sticks). The original lets the swap happen and returns to the focused target at the next pick (above).

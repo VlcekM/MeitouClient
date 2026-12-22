@@ -1002,8 +1002,10 @@ public sealed partial class CombatSystem
         var prev = world.Characters.Previous;
         bool atMe = target.TargetSlot == i && target.TargetGeneration == prev[i].Generation;
         if (target.YieldTo == i && now < target.YieldUntil) return true;
-        if (MassCombatAnswer(in target, atMe, now)) effects.Emit(i, t, MassCombatEffect);
-        if (Open(world, t, tc, now)) return true;
+
+        bool open = Open(world, t, tc, now, out bool defending);
+        if (MassCombatAnswer(in target, atMe, now, defending)) effects.Emit(i, t, MassCombatEffect);
+        if (open) return true;
         if (s.YieldTo == t && now < s.YieldUntil) return false;
 
         // The target is free or swinging at someone else: one draw for the pair and tick, the lower slot's view.
@@ -1048,11 +1050,12 @@ public sealed partial class CombatSystem
     /// someone other than the asker with its dead-time flag clear while actively defending (state 1) or attacking (state 0). A target without a
     /// target gives none.
     /// </summary>
-    static bool MassCombatAnswer(in CombatSlot target, bool atMe, int now)
+    static bool MassCombatAnswer(in CombatSlot target, bool atMe, int now, bool defending)
     {
         if (now < target.StunUntil) return true;
         if (target.TargetSlot < 0 || atMe || target.Down) return false;
-        return target.AttackTech >= 0 || target.ReactTech >= 0;
+
+        return target.AttackTech >= 0 || defending;
     }
 
     /// <summary>
@@ -1060,14 +1063,18 @@ public sealed partial class CombatSystem
     /// fighting, shooting a crossbow, the Block order (the ask has no Passive case), actively blocking or dodging (<c>+0x144</c> is clear during a
     /// defence, <c>FUN_140609290</c>), or free of its own swing while another blow is already coming at it (<c>+0x240</c> non-empty).
     /// </summary>
-    bool Open(World world, int t, CharacterCold tc, int now)
+    bool Open(World world, int t, CharacterCold tc, int now, out bool defending)
     {
         ref readonly var target = ref _read[t];
+
+        // The last blow frees its slot on impact. On the next tick EndReaction lowers the block, but _read still shows it to the next attacker.
+        defending = target.ReactTech >= 0 && !ReactionEnds(world, t, in target, now, out _);
+
         if (now < target.StunUntil || target.Down || target.TargetSlot < 0 || target.Ranged || tc.Fighter is not { CanAttack: true }
             || Orders.Has(tc, CharacterOrders.Block))
             return true;
 
-        return target.ReactTech >= 0 || target.AttackTech < 0 && Incoming(world, t, now, out _) > 0;
+        return defending || target.AttackTech < 0 && Incoming(world, t, now, out _) > 0;
     }
 
     /// <summary>
@@ -1293,7 +1300,7 @@ public sealed partial class CombatSystem
         int generation = prev[t].Generation, holders = 0, ahead = 0;
         var at = prev[t].Position;
         var aim = AimOf(prev, t);
-        bool open = Open(world, t, tc, now);
+        bool open = Open(world, t, tc, now, out _);
         foreach (var (_, x, z, other) in _index.AttackersOf(t))
         {
             if (other == i || !range.Holds((x, z))) continue;
