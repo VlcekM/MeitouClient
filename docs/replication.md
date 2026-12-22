@@ -335,7 +335,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `TerrainPatchesRevision` | Public | `WorldTerrain.Revision` |  |
 | `MapPatches` | Public | `WorldMaps.Patches`: paint, biome, then area patches in one list (each patch has its `Kind`) | made again when the maps change |
 | `MapPatchesRevision` | Public | `WorldMaps.Revision` |  |
-| `LevelBuildings` | Public | every town building of the level data (`LevelBuildingState`): key, town, owner by the housing's rule (`PopulationData.LevelOwnerOf`), saved destroyed flag (`FixtureRegistry.SavedDestroyed`), the name and squad template a town override or the save gave it | made again when `PopulationData.BuildingsRevision`, the loaded save's states or the towns' factions change |
+| `LevelBuildings` | Public | every town building of the level data (`LevelBuildingState`): key, town, live owner (`FixtureRegistry.OwnerNow`: property/fixture owner, else saved or housing owner), saved destroyed flag (`FixtureRegistry.SavedDestroyed`), the custom name or name and squad template a town override or the save gave it | made again when `PopulationData.BuildingsRevision`, the loaded save's states, the towns' factions, `FixtureRegistry.CustomNamesRevision` or `FixtureRegistry.OwnersRevision` change |
 | `LevelBuildingsRevision` | Public | counts the changes of `LevelBuildings` |  |
 | `NavShapes` | Public | `World.NavShapes`: the mods' navmesh shapes (`ModNavigationHost`, set by the host with the mod registry) | empty without mods that place shapes |
 | `NavShapesRevision` | Public | `INavShapeSource.Revision` |  |
@@ -997,6 +997,7 @@ departed characters that will also return.
 Version 88 adds `BaseBulgeCount` and `HideableBulges` to character appearances so the editor can hide selected simulation layers.
 Version 91 sends [block sounds and sparks](#derived-effects-replica) to replicas.
 Version 92 adds `CharacterSnapshot.TradesWithoutTalk`.
+Version 94 adds per-outpost ally build access (`OutpostSnapshot.AllyBuildAccess`, `BuildingSnapshot.Town`, `SetTownAllyBuildAccess` 286).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1361,7 +1362,7 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   `SetJobHaulReach`), squads (`NewSquadCommand` with a guarded synthetic negative id until confirmed, `RenameSquadCommand`, `SquadShapeCommand`,
   `RemoveSquadCommand`, `MoveToSquadCommand`, `ReorderSquadCommand`, `DismissCommand`), faction rename (`RenameFactionCommand`), building and
   outpost controls (`PauseSite`, `RenameSite`, `SetBuildingPublic`, `SetSitePublicUse`, `SetSiteAccessTier`, `RenameTown`, `SetTownPublic`,
-  `SetTownTradeVisibility`), and map pins (`AddMapPinCommand` with a guarded synthetic negative id, `RemoveMapPinCommand`, `UpdateMapPinCommand`)
+  `SetTownTradeVisibility`, `SetTownAllyBuildAccess`), and map pins (`AddMapPinCommand` with a guarded synthetic negative id, `RemoveMapPinCommand`, `UpdateMapPinCommand`)
   apply as absolute overrides on the next frame, preserving live server progress on active front research and crafting entries. Fast-tracked UI
   overrides settle against the newest tick; 3D building overrides settle against the interpolated shown tick.
 - **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move

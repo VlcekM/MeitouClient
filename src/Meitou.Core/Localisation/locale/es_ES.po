@@ -11888,3 +11888,9 @@ msgstr "Lee y marca cada regla a medida que aparezca."
 
 msgid "Uncheck"
 msgstr "Desmarcar"
+
+msgid "Ally building"
+msgstr "Construcción aliada"
+
+msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
+msgstr "Controla si los aliados pueden construir dentro de este puesto de avanzada (las estructuras colocadas pertenecen al dueño del puesto): Desactivado, Aliado o Coalición."

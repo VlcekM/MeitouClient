@@ -117,6 +117,11 @@ public readonly record struct PlacementTown(TownData Town, Vector2 Position)
     public bool PlayerOwned { get; init; }
 
     /// <summary>
+    /// Whether an allied outpost permits the placing faction to build inside its radius (multiplayer, <c>OutpostBuildAccess</c>).
+    /// </summary>
+    public bool AllyAllowed { get; init; }
+
+    /// <summary>
     /// Its radius: <see cref="OwnRadius"/>, else the record's.
     /// </summary>
     public float Radius => OwnRadius ?? Town.Radius;
@@ -205,11 +210,11 @@ public static class PlacementRules
         bool near = close || Within(nearest, at, lenient ? 1 : OutpostRadiusFactor);
 
         float depth = lenient ? ContainedLenientFactor : ContainedFactor;
-        bool insideOwnOutpost = nearest.OwnRadius is not null && IsPlayers(nearest, playerFactionId) && Within(nearest, at, 1);
+        bool insideOwnOutpost = nearest.OwnRadius is not null && MayBuildAt(nearest, at, playerFactionId) && Within(nearest, at, 1);
         var town = Containing(towns, at, playerFactionId, skipForeignOutposts: insideOwnOutpost) is { } holder && Within(holder, at, depth)
             ? holder
             : nearest;
-        if (!near || IsPlayers(town, playerFactionId)) return PlacementFailure.None;
+        if (!near || MayBuildAt(town, at, playerFactionId)) return PlacementFailure.None;
         if (!building.CreatesPlayerTown && !Within(town, at, 1)) return PlacementFailure.None;
 
         return PlacementFailure.TooCloseToTown;
@@ -248,7 +253,7 @@ public static class PlacementRules
         float bestDistance = float.MaxValue;
         foreach (var town in towns)
         {
-            if (town.Town.Type is TownType.Nest or TownType.NestMarker || IsPlayers(town, playerFactionId)) continue;
+            if (town.Town.Type is TownType.Nest or TownType.NestMarker || MayBuildAt(town, at, playerFactionId)) continue;
             if (skipForeignOutposts && town.OwnRadius is not null) continue;
 
             float distance = Vector2.DistanceSquared(at, town.Position);
@@ -273,6 +278,13 @@ public static class PlacementRules
     /// </summary>
     static bool IsPlayers(PlacementTown town, string playerFactionId) =>
         town.PlayerOwned || playerFactionId.Length > 0 && town.Town.Faction == playerFactionId;
+
+    /// <summary>
+    /// Whether the placing faction may build at <paramref name="at"/> in <paramref name="town"/>: its own town, or an allied outpost permitting
+    /// construction when <paramref name="at"/> lies strictly inside its radius (never extending into the exterior buffer zone).
+    /// </summary>
+    static bool MayBuildAt(PlacementTown town, Vector2 at, string playerFactionId) =>
+        IsPlayers(town, playerFactionId) || town.AllyAllowed && Within(town, at, 1);
 
     /// <summary>
     /// The square of <paramref name="x"/>.

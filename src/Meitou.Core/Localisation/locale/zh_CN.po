@@ -12697,3 +12697,9 @@ msgstr "请在每条规则出现时阅读并逐条勾选。"
 
 msgid "Uncheck"
 msgstr "取消勾选"
+
+msgid "Ally building"
+msgstr "盟友建造"
+
+msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
+msgstr "控制盟友是否可在此据点内建造（放置的建筑归据点所有者所有）：关、盟友或联盟。"

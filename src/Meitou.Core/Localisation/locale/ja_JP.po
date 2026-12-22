@@ -11884,3 +11884,9 @@ msgstr "表示されるルールを順番に読み、それぞれチェックを
 
 msgid "Uncheck"
 msgstr "チェックを外す"
+
+msgid "Ally building"
+msgstr "同盟の建築"
+
+msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
+msgstr "同盟勢力がこの拠点内で建築できるかを設定します（設置した建物は拠点の所有者のものになります）：オフ、同盟、連合。"

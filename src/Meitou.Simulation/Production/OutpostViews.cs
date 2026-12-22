@@ -85,6 +85,7 @@ sealed class OutpostViews
             Site = site,
             LevelCounts = counts,
             TradeVisibility = t.TradeVisibility,
+            AllyBuildAccess = t.AllyBuildAccess,
         };
     }
 
@@ -106,6 +107,7 @@ sealed class OutpostViews
     /// </summary>
     bool Matches(OutpostSnapshot o, PlayerTown t, Dictionary<int, TownPower> power) =>
         o.Number == t.Number && o.Name == t.Name && o.Position == t.Position && o.Radius == t.Radius && o.Owner == t.Owner && o.Public == t.Public
-        && o.TradeVisibility == t.TradeVisibility && o.Twin == t.Twin && o.Power == power.GetValueOrDefault(t.Number)
+        && o.TradeVisibility == t.TradeVisibility && o.AllyBuildAccess == t.AllyBuildAccess && o.Twin == t.Twin
+        && o.Power == power.GetValueOrDefault(t.Number)
         && (o.Level, o.Site, o.LevelCounts) == _levels.GetValueOrDefault(t.Number, NoLevel);
 }

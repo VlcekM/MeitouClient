@@ -101,15 +101,15 @@ sealed class TownRangeRing(GameHost host)
     }
 
     /// <summary>
-    /// The player faction's outposts in the latest snapshot.
+    /// The player faction's outposts and any allied outposts permitting the viewer to build in the latest snapshot.
     /// </summary>
     (int Number, Vector3 Position, float Radius)[] PlayerTowns()
     {
-        int player = host.Session.CurrentSnapshot.Viewer.Faction;
+        var snapshot = host.Session.CurrentSnapshot;
         return
         [
-            .. host.Session.CurrentSnapshot.Outposts
-                .Where(o => o.Owner == player && o.Radius > 0)
+            .. snapshot.Outposts
+                .Where(o => o.Radius > 0 && Ui.DiplomacySection.CanBuildInOutpost(snapshot, o))
                 .Select(o => (o.Number, o.Position, o.Radius))
         ];
     }

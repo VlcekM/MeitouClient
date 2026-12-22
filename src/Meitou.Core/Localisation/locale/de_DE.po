@@ -11888,3 +11888,9 @@ msgstr "Bitte lies jede Regel und hake sie ab, sobald sie erscheint."
 
 msgid "Uncheck"
 msgstr "Abwählen"
+
+msgid "Ally building"
+msgstr "Verbündetenbau"
+
+msgid "Controls whether allies may build inside this outpost (placed structures belong to the outpost owner): Off, Ally, or Coalition."
+msgstr "Legt fest, ob Verbündete in diesem Außenposten bauen dürfen (platzierte Bauwerke gehören dem Besitzer des Außenpostens): Aus, Verbündete oder Koalition."

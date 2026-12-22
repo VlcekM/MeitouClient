@@ -114,6 +114,11 @@ public sealed record BuildingSnapshot(
     public Data.Gameplay.AccessTier TradeAccess { get; init; } = Data.Gameplay.AccessTier.Public;
 
     /// <summary>
+    /// The player outpost number this building (or its root building) belongs to (<see cref="BuildSite.Town"/>); 0 for none.
+    /// </summary>
+    public int Town { get; init; }
+
+    /// <summary>
     /// The name of the town it belongs to: the player's outpost, or a world town's for a building of a town (see <see cref="Public"/>).
     /// </summary>
     public string? TownName { get; init; }

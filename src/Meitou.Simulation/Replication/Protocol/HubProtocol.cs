@@ -689,8 +689,10 @@ public static class HubProtocol
     /// Version 91 sends block sounds and sparks to clients that derive other effects from snapshots.
     /// Version 92 adds the traders without a Trade line (<see cref="CharacterSnapshot.TradesWithoutTalk"/>).
     /// Version 93 adds server join rules (<see cref="ServerMessage.ServerRules"/>, <see cref="ClientMessage.RulesAccepted"/>).
+    /// Version 94 adds per-outpost ally build access (<see cref="Production.OutpostSnapshot.AllyBuildAccess"/>,
+    /// <see cref="Construction.BuildingSnapshot.Town"/>, <see cref="Construction.SetTownAllyBuildAccess"/>).
     /// </summary>
-    public const int Version = 93;
+    public const int Version = 94;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

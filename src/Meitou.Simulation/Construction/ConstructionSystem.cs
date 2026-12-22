@@ -689,16 +689,34 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Settles a batch of new sites into towns: queued walls take their town, every site its final town, walls are joined, and the last site's town
-    /// is reassessed once (FUN_1404d72a0), not once per town the batch touched. The sites are <paramref name="faction"/>'s.
+    /// Settles a batch of new sites into towns: queued walls take their town, every site its final town, walls are joined, and each touched player
+    /// town is reassessed once (FUN_1404d72a0).
     /// </summary>
     void Settle(World world, List<BuildSite> placed, int faction, PlayerSeat? seat = null)
     {
         TownForWalls(world, placed, faction, seat);
-        AssignFinalTowns(world, placed, faction);
+        AssignFinalTowns(world, placed);
         AttachWalls(world.Buildings, Data, placed);
-        if (placed.Count > 0 && !placed[^1].InNoTown)
-            TownRefit.Reassess(world, TownLookup.PlayerTownOf(world, placed[^1]), this);
+        if (placed.Count == 0) return;
+
+        HashSet<int>? reassessed = null;
+        for (int i = placed.Count - 1; i >= 0; i--)
+        {
+            var site = placed[i];
+            if (site.InNoTown || TownLookup.PlayerTownOf(world, site) is not { } town) continue;
+
+            if (reassessed is null)
+            {
+                TownRefit.Reassess(world, town, this);
+                if (placed.Count == 1) break;
+
+                reassessed = [town.Number];
+            }
+            else if (reassessed.Add(town.Number))
+            {
+                TownRefit.Reassess(world, town, this);
+            }
+        }
     }
 
     /// <summary>
@@ -859,6 +877,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (reg.FindTown(vis.Town) is { } tradeOutpost && tradeOutpost.Owner == faction && tradeOutpost.TradeVisibility != vis.Visibility)
                 {
                     tradeOutpost.TradeVisibility = vis.Visibility;
+                    reg.Touch();
+                }
+
+                break;
+            case SetTownAllyBuildAccess build:
+                if (Enum.IsDefined(build.Access) && reg.FindTown(build.Town) is { } buildOutpost && buildOutpost.Owner == faction
+                    && buildOutpost.AllyBuildAccess != build.Access)
+                {
+                    buildOutpost.AllyBuildAccess = build.Access;
                     reg.Touch();
                 }
 
@@ -1053,8 +1080,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Places a planned building as a new site of <paramref name="faction"/> (null, with the reason posted, when it is not available or the town
-    /// blocks it).
+    /// Places a planned building as a new site of <paramref name="faction"/> (or of the allied outpost owner when building inside a permitted allied
+    /// outpost; null, with the reason posted, when it is not available or the town blocks it).
     /// </summary>
     BuildSite? Place(World world, PlannedBuilding plan, int faction, PlayerSeat? seat = null)
     {
@@ -1065,24 +1092,32 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             return null;
         }
 
-        var fail = Blocked(world, data, plan, faction);
+        var allyTown = AllyBuildTown(world, plan, faction);
+        var fail = Blocked(world, data, plan, faction, allyTown);
         if (fail != PlacementFailure.None)
         {
             world.PostAbout(faction, PlacementRules.Message(fail));
             return null;
         }
 
+        if (allyTown is not null)
+        {
+            var allySite = NewSite(world, plan, data, complete: false, allyTown.Owner, assignTown: false, seat: seat);
+            JoinTown(allySite, allyTown.Number);
+            return allySite;
+        }
+
         return NewSite(world, plan, data, complete: false, faction, seat: seat);
     }
 
     /// <summary>
-    /// Whether the plan stands in another player's faction's building (<see cref="ForeignParent"/>), or a town keeps it off its ground
-    /// (<see cref="PlacementRules.TownBlock"/>, the level's towns and the outposts made in play); a plan with any other parent stands in a building
-    /// the host found ours.
+    /// Whether the plan stands in another player's faction's building (<see cref="ForeignParent"/>, unless permitted by <paramref name="allyTown"/>),
+    /// or a town keeps it off its ground (<see cref="PlacementRules.TownBlock"/>, the level's towns and the outposts made in play); a plan with any
+    /// other parent stands in a building the host found ours.
     /// </summary>
-    PlacementFailure Blocked(World world, BuildingBuildData data, PlannedBuilding plan, int faction)
+    PlacementFailure Blocked(World world, BuildingBuildData data, PlannedBuilding plan, int faction, PlayerTown? allyTown = null)
     {
-        if (ForeignParent(world, plan.Parent, plan.Position, faction)) return PlacementFailure.NotOwnedBuilding;
+        if (allyTown is null && ForeignParent(world, plan.Parent, plan.Position, faction)) return PlacementFailure.NotOwnedBuilding;
 
         // A carrier's open floor may be the player's own wherever it stands (Meitou, Carriers.CarrierSpaces.OpenAt): no town's ground.
         if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
@@ -1092,6 +1127,45 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (town != PlacementFailure.None) return town;
 
         return BlockedByRoad(world, data, plan.Position, plan.Parent is not null) ? PlacementFailure.TooCloseToRoad : PlacementFailure.None;
+    }
+
+    /// <summary>
+    /// The allied player outpost granting <paramref name="faction"/> build permission for <paramref name="plan"/>, if any: for a parented building,
+    /// the parent site's outpost when owned by that outpost's owner and permitting <paramref name="faction"/>; for an outdoor placement outside every
+    /// outpost owned by <paramref name="faction"/>, the nearest permitted allied outpost containing <paramref name="plan"/>'s position. Null when the
+    /// placement belongs to <paramref name="faction"/> itself or no allied outpost permits it.
+    /// </summary>
+    static PlayerTown? AllyBuildTown(World world, PlannedBuilding plan, int faction)
+    {
+        if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return null;
+
+        if (plan.Parent is { } parent)
+        {
+            if (world.Buildings.Find(parent) is not { } home || home.Owner == faction) return null;
+
+            return TownLookup.MemberTown(world, home) is { } hostTown
+                && hostTown.Owner == home.Owner
+                && world.Players.MayBuildInTown(world, hostTown, faction)
+                    ? hostTown
+                    : null;
+        }
+
+        PlayerTown? best = null;
+        float bestDistSq = float.MaxValue;
+        foreach (var town in world.Buildings.Towns)
+        {
+            float distSq = DistanceXzSquared(town.Position, plan.Position);
+            if (distSq >= town.Radius * town.Radius) continue;
+
+            // The placing faction's own outpost always takes precedence over an overlapping allied outpost.
+            if (town.Owner == faction) return null;
+            if (!world.Players.MayBuildInTown(world, town, faction) || distSq >= bestDistSq) continue;
+
+            best = town;
+            bestDistSq = distSq;
+        }
+
+        return best;
     }
 
     /// <summary>
@@ -1119,7 +1193,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// The level's towns and the world's outposts, an outpost of the placing <paramref name="faction"/> counting as the player's.
+    /// The level's towns and the world's outposts, an outpost of the placing <paramref name="faction"/> counting as the player's and an allied
+    /// outpost permitting <paramref name="faction"/> marked <see cref="PlacementTown.AllyAllowed"/>.
     /// </summary>
     List<PlacementTown> TownsWithOutposts(World world, int faction)
     {
@@ -1127,7 +1202,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         foreach (var town in world.Buildings.Towns)
         {
             var at = new Vector2(town.Position.X, town.Position.Z);
-            towns.Add(PlacementTown.Outpost(at, town.Radius, town.Owner == faction));
+            bool mine = town.Owner == faction;
+            bool allyAllowed = !mine && world.Players.MayBuildInTown(world, town, faction);
+            towns.Add(PlacementTown.Outpost(at, town.Radius, mine) with { AllyAllowed = allyAllowed });
         }
 
         towns.AddRange(_towns);
@@ -1298,7 +1375,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// current radius so reassessment can extend the outpost; a site with no proposed town takes the closest containing non-nest town or the canonical
     /// NO_TOWN handle. A parent in a level building keeps its existing NPC-town association.
     /// </summary>
-    void AssignFinalTowns(World world, List<BuildSite> placed, int faction)
+    void AssignFinalTowns(World world, List<BuildSite> placed)
     {
         foreach (var site in placed)
         {
@@ -1310,7 +1387,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             if (site.Parent is { } parent && KeepParentTown(world, site, parent)) continue;
 
-            int town = ProposedTownHolds(world, site, faction) ? site.Town : ClosestContainingTown(world, site.Position, faction);
+            int town = ProposedTownHolds(world, site, site.Owner) ? site.Town : ClosestContainingTown(world, site.Position, site.Owner);
             if (town != 0) JoinTown(site, Math.Max(0, town));
             else LeaveForNoTown(site);
         }
@@ -1449,7 +1526,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 count++;
                 sum += s.Position;
             }
-            else if (s.Town > 0) last = s.Town;
+            else if (s.Town > 0 && s.Owner == faction)
+            {
+                last = s.Town;
+            }
         }
 
         if (count == 0) return;
@@ -3252,7 +3332,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 for (int i = 0; i < allySites.Count; i++)
                 {
                     var site = allySites[i];
-                    if (site.Complete && site.NeedsWork && EngineerCandidate(world, cold, site))
+                    bool canBuildSite = site.Complete
+                        || TownLookup.MemberTown(world, site) is { } allyTown && world.Players.MayBuildInTown(world, allyTown, owner);
+                    if (canBuildSite && site.NeedsWork && EngineerCandidate(world, cold, site))
                         WeighSite(world, slot, cold, site, ref sources, ref search);
                     WeighDoors(world, cold, site.Id, ref search);
                 }

@@ -78,6 +78,44 @@ sealed class DiplomacySection(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether the viewer's faction in <paramref name="snapshot"/> may build inside <paramref name="outpost"/>: its own, or another human faction's
+    /// outpost whose <see cref="Simulation.Production.OutpostSnapshot.AllyBuildAccess"/> permits permanent allies or coalition mates.
+    /// </summary>
+    internal static bool CanBuildInOutpost(WorldSnapshot snapshot, Simulation.Production.OutpostSnapshot outpost)
+    {
+        int viewer = snapshot.Viewer.Faction;
+        if (outpost.Owner == viewer) return true;
+        if (outpost.AllyBuildAccess == Simulation.Construction.OutpostBuildAccess.Off) return false;
+        if (!snapshot.HumanFactions.Any(f => f.Index == outpost.Owner)) return false;
+
+        return outpost.AllyBuildAccess switch
+        {
+            Simulation.Construction.OutpostBuildAccess.Ally => TreatyOf(snapshot, viewer, outpost.Owner) == FactionTreaty.Allied,
+            Simulation.Construction.OutpostBuildAccess.Coalition => IsTacticalAlly(snapshot, viewer, outpost.Owner),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Whether the viewer's faction in <paramref name="snapshot"/> may build inside or on <paramref name="site"/>: its own, or a building owned by
+    /// an allied outpost's owner in an outpost that permits building (<see cref="CanBuildInOutpost"/>).
+    /// </summary>
+    internal static bool CanBuildInSite(WorldSnapshot snapshot, Simulation.Construction.BuildingSnapshot site)
+    {
+        int viewer = snapshot.Viewer.Faction;
+        if (site.Owner == viewer) return true;
+        if (site.Town <= 0) return false;
+
+        for (int i = 0; i < snapshot.Outposts.Count; i++)
+        {
+            var outpost = snapshot.Outposts[i];
+            if (outpost.Number == site.Town) return outpost.Owner == site.Owner && CanBuildInOutpost(snapshot, outpost);
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Computes the default Side A and Side B belligerent rosters when <paramref name="attacker"/> declares war on <paramref name="defender"/>,
     /// bringing in all permanent allies and coalition mates of both sides by default.
     /// </summary>

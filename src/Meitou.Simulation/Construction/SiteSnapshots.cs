@@ -15,7 +15,7 @@ internal sealed class SiteSnapshots
     /// What a site's snapshot shows besides its id and materials: the snapshot is made from it alone, so equal values make an equal snapshot.
     /// </summary>
     readonly record struct Shown(string Record, Vector3 Position, Quaternion Rotation, int Floor, string? Parent, int Owner, float Progress,
-        float Target, bool Complete, bool Paused, bool Dismantling, string? WallParent, bool Public, bool Outside, string? TownName,
+        float Target, bool Complete, bool Paused, bool Dismantling, string? WallParent, bool Public, bool Outside, int Town, string? TownName,
         string? TownRecord, BuildingPlacement? LevelPlacement, bool Destroyed, string Name, string? CustomName, bool TownBuilt, bool PublicUse,
         Data.Gameplay.AccessTier EntryAccess, Data.Gameplay.AccessTier UseAccess, Data.Gameplay.AccessTier TradeAccess,
         Carriers.CarrierId? Carrier, Vector3 CarriedAt, Quaternion CarriedTurn, bool Stowed);
@@ -89,8 +89,8 @@ internal sealed class SiteSnapshots
         var carried = s.Carried;
 
         return new Shown(s.Record, s.Position, s.Rotation, s.Floor, s.Parent, s.Owner, s.Progress, s.Target, s.Complete, s.Paused, s.Dismantling,
-            s.WallParent, s.Public, s.Outside, registry.TownNameOf(root), root.LevelTown?.Id, s.LevelPlacement, s.Destroyed, s.Name, s.CustomName,
-            s.TownBuilt, s.PublicUse, s.EntryAccess, s.UseAccess, s.TradeAccess, carried?.Carrier, carried?.Local ?? default,
+            s.WallParent, s.Public, s.Outside, root.Town, registry.TownNameOf(root), root.LevelTown?.Id, s.LevelPlacement, s.Destroyed, s.Name,
+            s.CustomName, s.TownBuilt, s.PublicUse, s.EntryAccess, s.UseAccess, s.TradeAccess, carried?.Carrier, carried?.Local ?? default,
             carried?.Turn ?? Quaternion.Identity, s.Stowed);
     }
 
@@ -104,6 +104,7 @@ internal sealed class SiteSnapshots
             WallParent = s.WallParent,
             Public = s.Public,
             Outside = s.Outside,
+            Town = s.Town,
             TownName = s.TownName,
             TownRecord = s.TownRecord,
             LevelPlacement = s.LevelPlacement,

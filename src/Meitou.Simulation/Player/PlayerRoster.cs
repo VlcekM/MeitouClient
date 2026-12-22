@@ -421,6 +421,24 @@ public sealed class PlayerRoster
         || IsPlayed(ownerFaction) && Relations is { } rel && rel.IsTacticalAlly(actorFaction, ownerFaction);
 
     /// <summary>
+    /// Whether faction <paramref name="actorFaction"/> may build inside outpost <paramref name="town"/>: its own, or another played human faction's
+    /// unfrozen outpost whose <see cref="Construction.PlayerTown.AllyBuildAccess"/> permits permanent treaty allies or coalition mates.
+    /// </summary>
+    internal bool MayBuildInTown(World world, Construction.PlayerTown town, int actorFaction)
+    {
+        if (town.Owner == actorFaction) return true;
+        if (town.AllyBuildAccess == Construction.OutpostBuildAccess.Off) return false;
+        if (!IsPlayed(town.Owner) || world.Offline.Frozen(town.Owner) || Relations is not { } rel) return false;
+
+        return town.AllyBuildAccess switch
+        {
+            Construction.OutpostBuildAccess.Ally => rel.Treaty(actorFaction, town.Owner) == Data.Gameplay.FactionTreaty.Allied,
+            Construction.OutpostBuildAccess.Coalition => rel.IsTacticalAlly(actorFaction, town.Owner),
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// Whether <paramref name="c"/> may take the production building or storage <paramref name="site"/> under <paramref name="reach"/>: when leased
     /// as an inn rental, only the tenant faction; else one its side owns (<see cref="SideOwns"/>), or one whose <see cref="BuildSite.UseAccess"/>
     /// and the reach both permit (<see cref="StoreReach.TakesPublic"/>). An automatic storage pick passes <see cref="StoreReachOf"/>.

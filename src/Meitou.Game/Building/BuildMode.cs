@@ -1352,12 +1352,13 @@ sealed class BuildMode(PlayerInterface player)
         _snapHostSeen.Clear();
         bool levelBuild = player.LevelEditorPanel.LevelBuild;
         int playerFaction = player.Viewer.Faction;
-        var sites = player.Session.CurrentSnapshot.Buildings;
+        var snapshot = player.Session.CurrentSnapshot;
+        var sites = snapshot.Buildings;
         float maxDistSq = radius * radius;
         foreach (var s in sites)
         {
             _snapHostSeen.Add(s.Id);
-            if (s.Destroyed || !levelBuild && s.Owner != playerFaction) continue;
+            if (s.Destroyed || !levelBuild && s.Owner != playerFaction && !Ui.DiplomacySection.CanBuildInSite(snapshot, s)) continue;
             if (player.Furniture.CarrierSiteHidden?.Invoke(s.Id) == true) continue;   // on a carrier cut away from view: the ghost passes it
             if (Vector2.DistanceSquared(new Vector2(s.Position.X, s.Position.Z), centre) > maxDistSq) continue;
 

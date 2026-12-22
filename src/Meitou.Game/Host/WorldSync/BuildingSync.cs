@@ -483,11 +483,12 @@ sealed class BuildingSync(GameHost host)
     (IReadOnlyList<LevelBuildingState>? List, Dictionary<string, LevelBuildingState> ByKey) _levelStates = (null, []);
 
     /// <summary>
-    /// The towns <see cref="PlacementTowns"/> last gave, with the population data, viewer faction, and the snapshot's outpost and town lists they were
-    /// made from.
+    /// The towns <see cref="PlacementTowns"/> last gave, with the population data, viewer faction, diplomacy lists and the snapshot's outpost and
+    /// town lists they were made from.
     /// </summary>
     (PopulationData? Data, int Player, IReadOnlyList<Simulation.Production.OutpostSnapshot>? Outposts, IReadOnlyList<SiteView>? Sites,
-        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, []);
+        IReadOnlyList<Simulation.Factions.TreatyView>? Treaties, IReadOnlyList<Simulation.Factions.CoalitionView>? Coalitions,
+        IReadOnlyList<PlacementTown> Towns) _placementTowns = (null, -1, null, null, null, null, []);
 
     /// <summary>
     /// What the player's build mode needs (docs/simulation.md "Buildings", BuildMode): the catalog of BUILDINGs, their texts and parts, the placement
@@ -591,19 +592,30 @@ sealed class BuildingSync(GameHost host)
         int player = snapshot.Viewer.Faction;
         var outposts = snapshot.Outposts;
         var sites = data is null ? snapshot.Sites : null;
+        var treaties = snapshot.Treaties;
+        var coalitions = snapshot.Coalitions;
         bool same = ReferenceEquals(data, _placementTowns.Data)
             && player == _placementTowns.Player
             && ReferenceEquals(outposts, _placementTowns.Outposts)
-            && ReferenceEquals(sites, _placementTowns.Sites);
+            && ReferenceEquals(sites, _placementTowns.Sites)
+            && ReferenceEquals(treaties, _placementTowns.Treaties)
+            && ReferenceEquals(coalitions, _placementTowns.Coalitions);
         if (same) return _placementTowns.Towns;
 
         var towns = new List<PlacementTown>();
         foreach (var outpost in outposts)
-            towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, outpost.Owner == player));
+        {
+            bool mine = outpost.Owner == player;
+            bool allyAllowed = !mine && Ui.DiplomacySection.CanBuildInOutpost(snapshot, outpost);
+            towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, mine) with
+            {
+                AllyAllowed = allyAllowed,
+            });
+        }
         foreach (var site in data?.Sites ?? []) towns.Add(new PlacementTown(site.Town, new Vector2(site.Position.X, site.Position.Z)));
         if (sites is not null) AddReplicaTowns(towns, sites);
 
-        _placementTowns = (data, player, outposts, sites, towns);
+        _placementTowns = (data, player, outposts, sites, treaties, coalitions, towns);
         return towns;
     }
 
@@ -1061,7 +1073,9 @@ sealed class BuildingSync(GameHost host)
         if (!ShownBuildings.TryGetValue(id, out var shown) || shown.LevelPlacement is not null) return false;
 
         int owner = shown.Owner;
-        return owner != snapshot.Viewer.Faction && snapshot.HumanFactions.Any(h => h.Index == owner);
+        if (owner == snapshot.Viewer.Faction || !snapshot.HumanFactions.Any(h => h.Index == owner)) return false;
+
+        return !Ui.DiplomacySection.CanBuildInSite(snapshot, shown);
     }
 
     /// <summary>

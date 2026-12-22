@@ -819,4 +819,9 @@ public sealed record OutpostSnapshot(int Number, string Name, System.Numerics.Ve
     /// Controls whether everyone or only allied factions can see this outpost's location and shop orders in multiplayer trading.
     /// </summary>
     public Construction.OutpostTradeVisibility TradeVisibility { get; init; }
+
+    /// <summary>
+    /// Controls whether allied factions may build inside this outpost in multiplayer (placed structures belong to the outpost owner).
+    /// </summary>
+    public Construction.OutpostBuildAccess AllyBuildAccess { get; init; }
 }

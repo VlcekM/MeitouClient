@@ -536,12 +536,18 @@ public static class BuildingSave
             // template's `is public`; `override` is read only for the player's own state and only when present.
             town.Public = player ? state.Bools.GetValueOrDefault("public") : templatePublic;
             if (player)
+            {
                 town.TradeVisibility = state.Ints.TryGetValue("meitou trade visibility", out int visRaw)
                     && Enum.IsDefined((OutpostTradeVisibility)visRaw)
                     ? (OutpostTradeVisibility)visRaw
                     : state.Bools.GetValueOrDefault("meitou trade allies only")
                         ? OutpostTradeVisibility.AlliesOnly
                         : OutpostTradeVisibility.Everyone;
+                town.AllyBuildAccess = state.Ints.TryGetValue("meitou ally build access", out int buildRaw)
+                    && Enum.IsDefined((OutpostBuildAccess)buildRaw)
+                    ? (OutpostBuildAccess)buildRaw
+                    : OutpostBuildAccess.Off;
+            }
             if (player && state.Floats.TryGetValue("override", out float radius)) town.Override = radius;
             else if (player && state.Ints.TryGetValue("override", out int oldRadius)) town.Override = oldRadius;   // earlier Meitou builds wrote an integer
 
@@ -1100,6 +1106,8 @@ public static class BuildingSave
         else state.Bools.Remove("meitou trade allies only");
         if (town.TradeVisibility != OutpostTradeVisibility.Everyone) state.Ints["meitou trade visibility"] = (int)town.TradeVisibility;
         else state.Ints.Remove("meitou trade visibility");
+        if (town.AllyBuildAccess != OutpostBuildAccess.Off) state.Ints["meitou ally build access"] = (int)town.AllyBuildAccess;
+        else state.Ints.Remove("meitou ally build access");
         hand.Write(state, "hand");
         state.Strings["faction"] = playerFactionId;
         state.Strings["instance"] = instanceId;

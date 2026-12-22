@@ -438,6 +438,12 @@ public sealed class PlayerTown
     /// to <see cref="OutpostTradeVisibility.Everyone"/>.
     /// </summary>
     public OutpostTradeVisibility TradeVisibility { get; set; } = OutpostTradeVisibility.Everyone;
+
+    /// <summary>
+    /// Controls whether allied factions may build inside this outpost in multiplayer (placed structures belong to this outpost's owner); defaults
+    /// to <see cref="OutpostBuildAccess.Off"/>.
+    /// </summary>
+    public OutpostBuildAccess AllyBuildAccess { get; set; } = OutpostBuildAccess.Off;
     /// <summary>
     /// The save's instance id of its town-list entry (null until a save has named it); bookkeeping for <c>Saving.BuildingSave</c>, not hashed.
     /// </summary>
@@ -467,6 +473,7 @@ public sealed class PlayerTown
     internal void GiveTo(int owner)
     {
         _owner = owner;
+        AllyBuildAccess = OutpostBuildAccess.Off;
         SaveInstance = null;
         SaveHandle = null;
     }
@@ -484,6 +491,11 @@ public sealed class PlayerTown
         if (PlacedRadius != 0) h.Add(PlacedRadius);
         if (Public) h.Add(1);
         if (TradeVisibility != OutpostTradeVisibility.Everyone) h.Add((int)TradeVisibility);
+        if (AllyBuildAccess != OutpostBuildAccess.Off)
+        {
+            h.Add(0x416C4264);
+            h.Add((int)AllyBuildAccess);
+        }
         foreach (var (mod, tag) in ModTags)
         {
             h.Add(Rng.StableHash(mod));
@@ -516,6 +528,27 @@ public enum OutpostTradeVisibility : byte
     /// Visible only to the owning faction (hidden from all other factions in the Market tab).
     /// </summary>
     Private = 3,
+}
+
+/// <summary>
+/// Who besides the owning faction may build inside a player outpost in multiplayer (structures placed by allies belong to the outpost owner).
+/// </summary>
+public enum OutpostBuildAccess : byte
+{
+    /// <summary>
+    /// Only the owning faction may build in the outpost (default).
+    /// </summary>
+    Off = 0,
+
+    /// <summary>
+    /// Permanent treaty allies may also build inside the outpost and its owner's buildings.
+    /// </summary>
+    Ally = 1,
+
+    /// <summary>
+    /// Permanent treaty allies and temporary coalition mates may also build inside the outpost and its owner's buildings.
+    /// </summary>
+    Coalition = 2,
 }
 
 /// <summary>

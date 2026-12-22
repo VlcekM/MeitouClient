@@ -107,6 +107,11 @@ sealed class ManagementEcho
         public OutpostTradeVisibility? TradeVisibility { get; set; }
 
         /// <summary>
+        /// Pending ally build access, if changed.
+        /// </summary>
+        public OutpostBuildAccess? AllyBuildAccess { get; set; }
+
+        /// <summary>
         /// Ping token of the latest edit to this outpost.
         /// </summary>
         public uint Ping { get; set; }
@@ -212,6 +217,7 @@ sealed class ManagementEcho
         or RenameTown
         or SetTownPublic
         or SetTownTradeVisibility
+        or SetTownAllyBuildAccess
         or AddMapPinCommand
         or RemoveMapPinCommand
         or UpdateMapPinCommand;
@@ -256,6 +262,7 @@ sealed class ManagementEcho
             RenameTown rename => ApplyRenameTown(rename, ping, now, shown),
             SetTownPublic open => ApplyTownPublic(open, ping, now, shown),
             SetTownTradeVisibility vis => ApplyTownTradeVisibility(vis, ping, now, shown),
+            SetTownAllyBuildAccess build => ApplyTownAllyBuildAccess(build, ping, now, shown),
             AddMapPinCommand add => ApplyAddMapPin(add, ping, now, shown),
             RemoveMapPinCommand remove => ApplyRemoveMapPin(remove, ping, now, shown),
             UpdateMapPinCommand update => ApplyUpdateMapPin(update, ping, now, shown),
@@ -537,10 +544,11 @@ sealed class ManagementEcho
             string name = patch.Name ?? o.Name;
             bool pub = patch.Public ?? o.Public;
             var vis = patch.TradeVisibility ?? o.TradeVisibility;
-            if (name == o.Name && pub == o.Public && vis == o.TradeVisibility) continue;
+            var allyBuild = patch.AllyBuildAccess ?? o.AllyBuildAccess;
+            if (name == o.Name && pub == o.Public && vis == o.TradeVisibility && allyBuild == o.AllyBuildAccess) continue;
 
             outposts ??= [.. snapshot.Outposts];
-            outposts[i] = o with { Name = name, Public = pub, TradeVisibility = vis };
+            outposts[i] = o with { Name = name, Public = pub, TradeVisibility = vis, AllyBuildAccess = allyBuild };
         }
 
         return outposts;
@@ -939,6 +947,18 @@ sealed class ManagementEcho
 
         var patch = PatchOutpost(vis.Town, ping, now);
         patch.TradeVisibility = vis.Visibility;
+        return true;
+    }
+
+    /// <summary>
+    /// Echoes <see cref="SetTownAllyBuildAccess"/> on a player-owned outpost.
+    /// </summary>
+    bool ApplyTownAllyBuildAccess(SetTownAllyBuildAccess build, uint ping, long now, WorldSnapshot shown)
+    {
+        if (!Enum.IsDefined(build.Access) || !OwnsOutpost(shown, build.Town)) return false;
+
+        var patch = PatchOutpost(build.Town, ping, now);
+        patch.AllyBuildAccess = build.Access;
         return true;
     }
 

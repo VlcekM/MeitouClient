@@ -383,6 +383,7 @@ public static class CommandTable
         new(274, typeof(Factions.ClanWithdrawInviteCommand), CommandAccess.Seat),
         new(275, typeof(Combat.SparCommand), CommandAccess.Seat),
         new(280, typeof(Items.SetItemDye), CommandAccess.Seat),
+        new(286, typeof(Construction.SetTownAllyBuildAccess), CommandAccess.Seat),
     ];
 
     /// <summary>
