@@ -337,6 +337,10 @@ static partial class WikiExport
                 ["leader"] = leader,
                 ["trader"] = squad.HasShop,
                 ["members"] = Names(db, squad.Squad.Concat(squad.Squad2).Select(l => l.Id)),
+                ["composition"] = WikiSquadComposition.Of(db, squad),
+                ["roamingMilitary"] = squad.RoamingMilitary,
+                ["dontMultiply"] = squad.DontMultiply,
+                ["worldState"] = Names(db, squad.WorldState.Select(l => l.Id)),
                 ["record"] = squad.Id,
             };
             bool home = residentOf.TryGetValue(squad.Id, out var townRecord) && townAt.ContainsKey(townRecord);
