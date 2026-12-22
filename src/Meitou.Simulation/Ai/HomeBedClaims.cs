@@ -6,11 +6,12 @@ using Meitou.Simulation.Locks;
 namespace Meitou.Simulation.Ai;
 
 /// <summary>
-/// The beds of a squad's home its sleepers take: the first step of the NPC bed search (<c>FUN_1408cfe00</c>, docs/game/locks.md "Bed search, other
+/// The beds a squad's sleepers take in the NPC bed search (<c>FUN_1408cfe00</c>, docs/game/locks.md "Bed search, other
 /// characters", <b>Verified</b>). Its candidates are the home building's BF_BED furniture (function 6, not skeleton beds) in the building's order, and
 /// a sleeper takes the first that is free and that no squad mate has as its target. A home with such beds gives no other candidates, so with all of
 /// them taken the search finds no bed and going to bed is not wanted. A bed a bed filter refuses a sleeper (<see cref="IBedFilter"/>, engine API) is
-/// not its candidate: with all of them refused it searches as a sleeper whose home has none. The thinks run in parallel, so the targets are
+/// not its candidate: with all of them refused it searches as a sleeper whose home has none. The same squad exclusion applies to the fallback
+/// search outside the home (<see cref="AiSystem.SpareBed"/>). The thinks run in parallel, so the targets are
 /// claimed on the package cadence (serial, member order, <see cref="Claim"/>) for every member that may go to bed at this hour, and the thinks only
 /// read them (engine choice for which members get the beds). An NPC member whose sleeping desire is 0 (row 98, <see cref="AiSystem.SleepingDesire"/>:
 /// danger near it, or carrying someone) runs no bed search in the original, so it holds no bed unless it lies in one: a mate away from home
@@ -47,11 +48,11 @@ sealed class HomeBedClaims
         board.BedClaims.Clear();
         board.BedAwake.Clear();
         _taken.Clear();
-        if (board.Home is not { } home) return;
+        if (board.Home is null && squad.Members.Count < 2) return;
 
         ClaimLying(world, board, squad);
-        ClaimKept(world, board, squad);
-        ClaimNew(world, board, squad, home);
+        if (board.Home is not null) ClaimKept(world, board, squad);
+        ClaimNew(world, board, squad);
     }
 
     /// <summary>
@@ -94,8 +95,8 @@ sealed class HomeBedClaims
         if (HomeFor(world, board, mind.Squad, slot) is not { } home || mind.HomeUnreachable) return null;
 
         var table = world.Characters;
-        if (board.BedClaims.TryGetValue(slot, out var id) && world.Fixtures.Find(id) is { } claimed && FreeFor(table, claimed, slot)
-            && Allows(world, slot, claimed))
+        if (board.BedClaims.TryGetValue(slot, out var id) && world.Fixtures.Find(id) is { } claimed
+            && claimed.Building == home.Key && FreeFor(table, claimed, slot) && Allows(world, slot, claimed))
             return claimed;
 
         int before = UnclaimedBefore(world, board, mind.Squad, slot);
@@ -153,10 +154,14 @@ sealed class HomeBedClaims
         var table = world.Characters;
         foreach (var id in squad.Members)
         {
-            if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s) || HomeFor(world, board, squad, s) is null
-                || !MaySleep(world, board, squad, id, s)) continue;
+            if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s)) continue;
             if (!_kept.TryGetValue(s, out var bed) || _taken.Contains(bed)) continue;
-            if (world.Fixtures.Find(bed) is not { } kept || !FixtureRegistry.IsFree(table, kept) || !Allows(world, s, kept)) continue;
+
+            // Recheck a spare bed through the finder. Its town and reach depend on where the member stands now.
+            if (HomeFor(world, board, squad, s) is not { } home) continue;
+            if (world.Fixtures.Find(bed) is not { } kept || kept.Building != home.Key) continue;
+            if (!MaySleep(world, board, squad, id, s)) continue;
+            if (!FixtureRegistry.IsFree(table, kept) || !Allows(world, s, kept)) continue;
 
             board.BedClaims[s] = bed;
             _taken.Add(bed);
@@ -164,16 +169,21 @@ sealed class HomeBedClaims
     }
 
     /// <summary>
-    /// Each other member that may sleep claims the first free bed of the home no one claimed that the bed filters let it take.
+    /// Each remaining sleeper claims a free home bed. NPCs without home beds also claim the result of the fallback search so the next
+    /// squad member skips it even while the first is still walking there.
     /// </summary>
-    void ClaimNew(World world, Blackboard board, Squad squad, TownBuilding home)
+    void ClaimNew(World world, Blackboard board, Squad squad)
     {
         var table = world.Characters;
         foreach (var id in squad.Members)
         {
             if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s)) continue;
-            if (HomeFor(world, board, squad, s) is null || !MaySleep(world, board, squad, id, s)) continue;
-            if (FirstFree(world, home, s) is not { } bed) continue;
+            if (!MaySleep(world, board, squad, id, s)) continue;
+
+            var bed = HomeFor(world, board, squad, s) is { } home ? FirstFree(world, home, s) : null;
+            if (bed is null && squad.Members.Count > 1 && table.Cold(s)?.Ai is { Player: false } mind)
+                bed = _ai!.SpareBed(world, board, mind, s, _taken);
+            if (bed is null) continue;
 
             board.BedClaims[s] = bed.Id;
             _taken.Add(bed.Id);
@@ -248,7 +258,7 @@ sealed class HomeBedClaims
     /// <summary>
     /// Whether a squad mate of the character in <paramref name="slot"/> claimed the bed.
     /// </summary>
-    static bool ClaimedByMate(Blackboard board, int slot, string bed)
+    internal static bool ClaimedByMate(Blackboard board, int slot, string bed)
     {
         foreach (var (other, claimed) in board.BedClaims)
             if (other != slot && claimed == bed) return true;

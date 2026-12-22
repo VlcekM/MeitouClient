@@ -4007,18 +4007,32 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// choice for the range). Null after giving up the walk, when the home has its own beds (<see cref="HomeBedClaims"/>) or when no bed is found.
     /// The townless limit is the search's verdict, so a bed filter (<see cref="Locks.IBedFilter"/>) may admit a bed beyond it.
     /// </summary>
-    Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot)
+    internal Locks.Fixture? SpareBed(World world, Blackboard board, AiMind mind, int slot, HashSet<string>? taken = null)
     {
         // FindBed searches the home first. After three failed walks it would send the sleeper straight back, bypassing its squad's claims.
         if (mind.HomeUnreachable || HomeBedClaims.HasBeds(world, board, mind, slot)) return null;
         if (board.Home is { } built && SquadAutonomy.HomeBed(world, built, mind, slot) is { } own) return own;
-        if (board.Home is null && OccupiedBed(world, board, mind, slot) is { } occupied) return occupied;
+
+        // The serial pass excludes earlier claims. Between passes a sleeper keeps its target while it remains eligible.
+        board.BedClaims.TryGetValue(slot, out var claim);
+        bool Skip(Locks.Fixture bed)
+        {
+            if (taken is not null) return taken.Contains(bed.Id);
+            if (mind.Player || mind.Squad.Members.Count < 2) return false;
+
+            return claim is not null ? bed.Id != claim : HomeBedClaims.ClaimedByMate(board, slot, bed.Id);
+        }
+
+        if (board.Home is null && OccupiedBed(world, board, mind, slot) is { } occupied && !Skip(occupied))
+            return occupied;
+
         if (world.Characters.Cold(slot) is not { } self) return null;
-        if (mind.Squad.Town >= 0) return world.Fixtures.FindBed(world, slot, data.Relations);
+        if (mind.Squad.Town >= 0) return world.Fixtures.FindBed(world, slot, data.Relations, Skip);
+
         var at = Flat(world.Characters.Next[slot].Position);
         var relations = data.Relations;
         bool Beyond(Locks.Fixture f) => Locks.FixtureRegistry.OutOfTownlessReach(at, self.Faction, relations, f);
-        return world.Fixtures.FindBed(world, slot, relations, refuse: Beyond);
+        return world.Fixtures.FindBed(world, slot, relations, Skip, Beyond);
     }
 
     /// <summary>

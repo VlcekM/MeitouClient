@@ -430,7 +430,7 @@ public sealed class Blackboard
     internal Dictionary<int, TownBuilding> SeatClaimBuildings { get; } = [];
 
     /// <summary>
-    /// The bed of the home (a fixture id) each member going to bed or lying in one claimed, as the last serial step found it
+    /// The bed (a fixture id) each member going to bed or lying in one claimed, as the last serial step found it
     /// (<see cref="HomeBedClaims"/>; derived, not hashed).
     /// </summary>
     public Dictionary<int, string> BedClaims { get; } = [];

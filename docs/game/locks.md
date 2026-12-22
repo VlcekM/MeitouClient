@@ -647,7 +647,8 @@ Meitou registers them as outdoor fixtures using their level placement and bed ma
   test above keeps mates out of one a mate claimed or lies in) (Meitou's thinks run in parallel, so the claims
   are made serially; which members get the beds is an engine choice). A think takes its claim, else the free unclaimed bed the next
   pass would give it, and with none the goal's desire is 0. Without such beds (homeless, or a home with none) `AiSystem.SpareBed` runs the search
-  (a squad without a town: own or allied beds within the bed search range, engine choice); with no bed found the goal's desire is 0.
+  (a squad without a town: own or allied beds within the bed search range, engine choice). The serial pass claims those beds for NPCs too.
+  The search skips squad mates' claims while they walk there. With no bed found the goal's desire is 0.
   Only 175 Sleep on floor rests without a bed.
   The finders' allies test (`FUN_1408ca5d0`, **Verified** by decompile) passes a building of the finder's faction or one `canIUseThisBuilding` accepts, which
   includes the town the squad occupies ([economy](economy.md)), so a homeless occupier sleeps in the occupied town's beds. Meitou: `AiSystem.OccupiedBed`, the
