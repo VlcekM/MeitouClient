@@ -804,7 +804,7 @@ public sealed class ModContext
     /// </summary>
     MeitouUiApi CreateMeitouUiApi()
     {
-        var api = new MeitouUiApi(Id);
+        var api = new MeitouUiApi(Id, Folder, _registry.Interface);
         Pending.MeitouUi.Add(host =>
         {
             foreach (var apply in api.Pending) apply(host);

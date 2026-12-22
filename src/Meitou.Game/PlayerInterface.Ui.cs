@@ -407,6 +407,7 @@ sealed partial class PlayerInterface
         UiTextures = new UiTextureStore(overlay, UiResources, resolve);
         HudComposer?.Dispose();
         HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
+        HudComposer.ModHost.PanelsChanged += UpdateMenuPause;
         _connectModHud?.Invoke(HudComposer.ModHost);
         CharacterEditor.FindAsset = resolve;
 
@@ -2131,9 +2132,10 @@ sealed partial class PlayerInterface
     public HashSet<Key> ReservedKeys { get; } = [];
 
     /// <summary>
-    /// Pauses the world while the settings panel or a modal screen is open.
+    /// Pauses the world while the settings panel, a modal screen or a code mod's pausing panel is open.
     /// </summary>
-    internal void UpdateMenuPause() => Session.MenuPauseRequested = SettingsOpen || FaithfulScreens.HasModal;
+    internal void UpdateMenuPause() => Session.MenuPauseRequested = SettingsOpen || FaithfulScreens.HasModal
+        || NativeMeitouHud && HudComposer!.ModHost.HoldsPause;
 
     /// <summary>
     /// A key to the interface: the chat while typing (every key), the camera grid, Esc, an edit box, the open screens, the chat's open key, then the

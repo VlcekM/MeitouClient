@@ -62,6 +62,11 @@ internal sealed class HudComposer : IDisposable
     readonly ModKitCanvasAdapter _modCanvas;
 
     /// <summary>
+    /// The image files the mods draw on <see cref="_modCanvas"/>.
+    /// </summary>
+    readonly ModImages _modImages;
+
+    /// <summary>
     /// Built-in docks.
     /// </summary>
     readonly InspectorDock _inspector = new();
@@ -336,9 +341,10 @@ internal sealed class HudComposer : IDisposable
     public HudComposer(IGpuContext gpu, MyGuiResources resources, Func<string, string?> resolve, RgbaImage? preloadedAtlas = null)
     {
         _renderer = new MeitouUiRenderer(gpu, resources, resolve, preloadedAtlas);
-        ModHost = new ModHudHost(Themes);
+        _modImages = new ModImages(_renderer);
+        ModHost = new ModHudHost(Themes, _modImages);
         _canvas = new KitCanvas(_renderer, new UiTokens(), _motion, _input);
-        _modCanvas = new ModKitCanvasAdapter(_canvas);
+        _modCanvas = new ModKitCanvasAdapter(_canvas, _modImages);
         _myGuiScreens = new MeitouMyGuiScreens(_controlPainter);
         _lastTimestamp = Stopwatch.GetTimestamp();
     }
@@ -622,7 +628,7 @@ internal sealed class HudComposer : IDisposable
         _voiceHud.Draw(_canvas, player, _chat.LastBounds, width, height, baseScale);
 
         // Mod-registered HUD docks
-        ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
+        ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale, editing: EditOverlay.Active);
 
         if (sliding)
         {
@@ -714,7 +720,7 @@ internal sealed class HudComposer : IDisposable
                     if (!md.Faulted)
                     {
                         _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId),
-                            md.EditOptions, md.Options.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
+                            md.EditOptions, md.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
                             md.Options.MinHeight, md.Options.MaxHeight));
                     }
                 }
@@ -1320,6 +1326,7 @@ internal sealed class HudComposer : IDisposable
     public void Dispose()
     {
         _loadDialog.Dispose();
+        _modImages.Dispose();
         _renderer.Dispose();
     }
 }

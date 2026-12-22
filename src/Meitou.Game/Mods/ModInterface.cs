@@ -106,6 +106,16 @@ interface IModInterfaceHost
     /// The game clock the speed buttons and keys set (the session's).
     /// </summary>
     Simulation.Session.SimulationClock Clock { get; }
+
+    /// <summary>
+    /// Whether the native Meitou UI is the interface style in use.
+    /// </summary>
+    bool MeitouUiActive { get; }
+
+    /// <summary>
+    /// Whether a mod's dock is part of the native HUD now, by its namespaced id (<see cref="MeitouUiApi.IsHudDockShown"/>).
+    /// </summary>
+    bool IsHudDockShown(string dock);
 }
 
 /// <summary>
@@ -151,6 +161,11 @@ sealed class ModInterfaceHub
 
         return _host;
     }
+
+    /// <summary>
+    /// <see cref="Host"/> for a question a run without an interface may ask too: null there, with nothing logged.
+    /// </summary>
+    internal IModInterfaceHost? HostIfAny(string mod) => _host is null ? null : Host(mod);
 
     /// <summary>
     /// Logs a refused call once per mod and problem (no interface, or a call off the host's thread); null.
