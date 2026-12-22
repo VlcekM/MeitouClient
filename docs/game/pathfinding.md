@@ -192,7 +192,8 @@ characters round its owner and tests each as a circle (its footprint radius plus
 | Sitting (resting on a seat) | no | no for the fight steering; engine choice: a walker steers past a sitter (separation) but is not blocked |
 | Beyond the LOD range (`+0x1a9` clear) | no | not modelled (depends on the camera) |
 
-Height: the list holds only bodies within 20 in height (`FUN_14085a070`, [combat](combat.md)); Meitou's separation, contact and covered goal test the same (`MovementSystem.AddSeparation`, `CoversGoal`), so a body on another floor does not push a walker.
+Height: the list holds only bodies within 20 in height (`FUN_14085a070`, [combat](combat.md)); Meitou's separation, contact and covered goal test the same (`MovementSystem.AddSeparation`, `CoversGoal`), so a body on another floor does not push a walker. The separation query looks no farther than a body can be touched
+this step (the largest footprint and the fastest speed of the last tick, `MovementSystem.SeparationReach`), which finds the same bodies as the list's 40.
 
 Not modelled: a conscious ragdolled character (a stagger that ragdolls a limb or the whole body) is left out in the original; Meitou keeps it solid unless it is incapacitated.
 

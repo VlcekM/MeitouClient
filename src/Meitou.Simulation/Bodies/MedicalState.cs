@@ -314,13 +314,14 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// Cached <see cref="LegsDown"/> result, valid while <see cref="_legsDownKnown"/> and the part version and KO point match.
+    /// The last <see cref="LegsDown"/> answer in one word, so the looks of several threads read and write it without a lock: the KO point's bits
+    /// (high half), the part version (its low 31 bits) and the answer (bit 0); <see cref="LegsDownUnknown"/> for none.
     /// </summary>
-    (int Version, float KoPoint, bool Down) _legsDownCache;
+    long _legsDownCache = LegsDownUnknown;
     /// <summary>
-    /// Whether <see cref="_legsDownCache"/> holds a valid entry.
+    /// No cached <see cref="LegsDown"/>: the KO point's half is a NaN no KO point has.
     /// </summary>
-    bool _legsDownKnown;
+    const long LegsDownUnknown = -1;
 
     /// <summary>
     /// Cached <see cref="PartVersion"/> when every part was verified pristine (full flesh, zero stun/bandage/rig/wear, original limb),
@@ -411,27 +412,26 @@ public sealed partial class MedicalState
         {
             if (!HasStatsObject || !_legKoKnown) return false;
 
-            int version = PartVersion();
             float ko = LegKoPoint;
-            lock (_summaryLock)
-            {
-                if (_legsDownKnown && _legsDownCache.Version == version && _legsDownCache.KoPoint.Equals(ko)) return _legsDownCache.Down;
+            long key = (long)BitConverter.SingleToInt32Bits(ko) << 32 | (uint)PartVersion() << 1;
+            long cached = Volatile.Read(ref _legsDownCache);
+            if ((cached & ~1L) == key) return (cached & 1) != 0;
 
-                bool down = false;
-                foreach (var p in _parts)
-                {
-                    if (p.IsLeg && p.LegDown(ko))
-                    {
-                        down = true;
-                        break;
-                    }
-                }
-
-                _legsDownCache = (version, ko, down);
-                _legsDownKnown = true;
-                return down;
-            }
+            bool down = AnyLegDown(ko);
+            Volatile.Write(ref _legsDownCache, down ? key | 1 : key);
+            return down;
         }
+    }
+
+    /// <summary>
+    /// Whether any leg is down at the KO point <paramref name="ko"/> (<see cref="HealthPart.LegDown"/>), from the parts themselves.
+    /// </summary>
+    bool AnyLegDown(float ko)
+    {
+        foreach (var p in _parts)
+            if (p.IsLeg && p.LegDown(ko)) return true;
+
+        return false;
     }
 
     /// <summary>
@@ -653,9 +653,10 @@ public sealed partial class MedicalState
         lock (_summaryLock)
         {
             _summaryKnown = false;
-            _legsDownKnown = false;
             _aidBaseKnown = false;
         }
+
+        Volatile.Write(ref _legsDownCache, LegsDownUnknown);
     }
 
     /// <summary>

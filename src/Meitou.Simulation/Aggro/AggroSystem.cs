@@ -1610,6 +1610,23 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
+    /// A squad or a fight of more than <see cref="CrowdFrom"/> is a crowd: a look visits only its nearest <see cref="CrowdVisits"/> outside the
+    /// gather's quota (engine choice), since the block keeps <see cref="SenseBlock.Cap"/> entries whatever is sensed. One up to that size is visited
+    /// whole. A battle of thousands otherwise sensed every one of them at every look.
+    /// </summary>
+    const int CrowdFrom = 256, CrowdVisits = 64;
+
+    /// <summary>
+    /// The worker thread's selection of the nearest in a crowd (made on its first use).
+    /// </summary>
+    [ThreadStatic] static NearestSlots? s_crowd;
+
+    /// <summary>
+    /// The worker thread's set of those whose fight targets the looker (<see cref="NearestFighters"/>, made on its first use).
+    /// </summary>
+    [ThreadStatic] static HashSet<int>? s_against;
+
+    /// <summary>
     /// The kin of a look: the looker's squad mates, and every other character of the player for one of the player's, are sensed at each look outside
     /// the gather's quota and may take the place of a bystander's or a farther ally's entry in a full block (<see cref="Room"/>). The original's
     /// sensed map has no bound and no quota (<b>Verified</b>), and its protect goals (143, 15) read their mates in it; Meitou's engine caps would
@@ -1618,11 +1635,40 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static void VisitKin(ref Scan s)
     {
         if (s.Squad >= 0 && s.World.Squads.Find(s.Squad) is { } squad)
-            foreach (var m in squad.Members) VisitKin(ref s, m.Slot, m.Generation, out _);
+        {
+            if (squad.Members.Count > CrowdFrom) VisitSquadCrowd(ref s, squad);
+            else foreach (var m in squad.Members) VisitKin(ref s, m.Slot, m.Generation, out _);
+        }
+
         if (!s.Player || s.PlayerSlots is not { } players) return;
 
         if (s.ClanKin) VisitClanKin(ref s, players);
         else foreach (int slot in players) VisitKin(ref s, slot, s.Table.Previous[slot].Generation, out _);
+    }
+
+    /// <summary>
+    /// The kin of a squad too large to visit whole: its <see cref="CrowdVisits"/> members nearest the looker.
+    /// </summary>
+    static void VisitSquadCrowd(ref Scan s, Squad squad)
+    {
+        var prev = s.Table.Previous;
+        var x = s.Table.PreviousX;
+        var y = s.Table.PreviousY;
+        var z = s.Table.PreviousZ;
+        var crowd = s_crowd ??= new NearestSlots();
+        crowd.Begin(CrowdVisits);
+
+        // From about the looker's own place in the list on, and round: neighbours in it tend to stand together, so the search closes in at once.
+        // The answer does not depend on the order.
+        var members = squad.Members;
+        int first = Math.Clamp(s.Self - members[0].Slot, 0, members.Count - 1);
+        for (int k = 0; k < members.Count; k++)
+        {
+            int at = first + k, slot = members[at < members.Count ? at : at - members.Count].Slot;
+            if ((uint)slot < (uint)x.Length) crowd.Add(slot, Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye));
+        }
+
+        foreach (int slot in crowd.Nearest()) VisitKin(ref s, slot, prev[slot].Generation, out _);
     }
 
     /// <summary>
@@ -1715,7 +1761,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         float reach = MathF.Max(s.Range, NoiseFar), r2 = reach * reach;
         bool onlyEnemies = false;
 
-        foreach (int slot in fighters)
+        var visited = fighters.Count > CrowdFrom ? NearestFighters(ref s, fighters, r2) : CollectionsMarshal.AsSpan(fighters);
+        foreach (int slot in visited)
         {
             if (Vector3.DistanceSquared(prev[slot].Position, s.Eye) > r2 || s.Table.Cold(slot) is not { } c) continue;
             if (s.Squad >= 0 && c.SquadId == s.Squad || onlyEnemies && c.Faction == s.Faction) continue;
@@ -1726,6 +1773,47 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             if (enemy) break;
             onlyEnemies = true;
         }
+    }
+
+    /// <summary>
+    /// The fighters a look visits when there are more than <see cref="CrowdFrom"/>: the nearest of those within the reach
+    /// (<paramref name="reach2"/>, squared) that are no squad mates of the looker, and wherever they stand the looker's own target and whoever
+    /// fights the looker, so no threat to it is missed.
+    /// </summary>
+    static ReadOnlySpan<int> NearestFighters(ref Scan s, List<int> fighters, float reach2)
+    {
+        var x = s.Table.PreviousX;
+        var y = s.Table.PreviousY;
+        var z = s.Table.PreviousZ;
+        var squads = s.Table.SquadColumn;
+        var against = s_against ??= [];
+        against.Clear();
+        s.Fights?.AttackersOn(s.Self, against);
+        if (s.FightTarget >= 0) against.Add(s.FightTarget);
+        var crowd = s_crowd ??= new NearestSlots();
+        crowd.Begin(CrowdVisits);
+
+        // Those first, the target before all (a distance below 0): the search then passes most of the others by on their distance alone.
+        var fighting = s.Table.ColumnOf(ColdColumn.InCombat);
+        foreach (int slot in against)
+        {
+            if ((uint)slot >= (uint)x.Length || fighting[slot] == 0 || s.Squad >= 0 && squads[slot] == s.Squad) continue;
+
+            if (Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye) <= reach2) crowd.Add(slot, slot == s.FightTarget ? -2 : -1);
+        }
+
+        // From the looker's own opponent on, and round, as the squad's search does.
+        int first = Math.Max(0, fighters.BinarySearch(s.FightTarget));
+        for (int k = 0; k < fighters.Count; k++)
+        {
+            int at = first + k, slot = fighters[at < fighters.Count ? at : at - fighters.Count];
+            float d2 = Vector3.DistanceSquared(new Vector3(x[slot], y[slot], z[slot]), s.Eye);
+            if (d2 > reach2 || crowd.Beyond(d2) || s.Squad >= 0 && squads[slot] == s.Squad) continue;
+
+            if (!against.Contains(slot)) crowd.Add(slot, d2);
+        }
+
+        return crowd.Nearest();
     }
 
     /// <summary>
@@ -1799,9 +1887,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     static int Oldest(List<SenseEntry> list, long tick)
     {
+        var entries = CollectionsMarshal.AsSpan(list);
         int oldest = -1;
-        for (int k = 0; k < list.Count; k++)
-            if (list[k].Tick < tick && (oldest < 0 || list[k].Tick < list[oldest].Tick)) oldest = k;
+        long best = tick;
+        for (int k = 0; k < entries.Length; k++)
+        {
+            if (entries[k].Tick < best) (oldest, best) = (k, entries[k].Tick);
+        }
 
         return oldest;
     }
@@ -1813,15 +1905,16 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     static int Farthest(List<SenseEntry> list, Vector3 eye, bool allies, float beyond)
     {
+        var entries = CollectionsMarshal.AsSpan(list);
         int farthest = -1;
         float best = beyond;
-        for (int k = 0; k < list.Count; k++)
+        for (int k = 0; k < entries.Length; k++)
         {
-            var tags = list[k].Tags;
-            bool ally = (tags & SenseTag.Ally) != 0;
-            if (allies ? !ally : ally || IsEnemy(list[k])) continue;
+            ref readonly var entry = ref entries[k];
+            bool ally = (entry.Tags & SenseTag.Ally) != 0;
+            if (allies ? !ally : ally || IsEnemy(entry)) continue;
 
-            float d2 = Vector3.DistanceSquared(list[k].Place, eye);
+            float d2 = Vector3.DistanceSquared(entry.Place, eye);
             if (d2 <= best) continue;
 
             farthest = k;

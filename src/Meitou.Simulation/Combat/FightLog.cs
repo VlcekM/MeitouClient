@@ -26,6 +26,11 @@ sealed class FightLog
     /// The tick each attacker last started a fight on each target for each cause (<see cref="Repeated"/>).
     /// </summary>
     readonly Dictionary<(CharacterId Attacker, CharacterId Target, string Cause), long> _last = [];
+    /// <summary>
+    /// How many remembered starts the next <see cref="Forget"/> waits for: twice what the last one left, so a battle whose starts are all recent
+    /// is not walked whole at every new one.
+    /// </summary>
+    int _forgetAt = MaxRemembered;
 
     /// <summary>
     /// Notes a fight <paramref name="attacker"/> started on <paramref name="target"/> for <paramref name="cause"/>.
@@ -65,7 +70,7 @@ sealed class FightLog
         long window = (long)(RepeatSeconds / world.TickSeconds);
         bool repeated = _last.TryGetValue(key, out long last) && world.Tick - last < window;
         _last[key] = world.Tick;
-        if (_last.Count > MaxRemembered) Forget(world.Tick - window);
+        if (_last.Count > _forgetAt) Forget(world.Tick - window);
         return repeated;
     }
 
@@ -76,6 +81,8 @@ sealed class FightLog
     {
         foreach (var (key, tick) in _last)
             if (tick < before) _last.Remove(key);
+
+        _forgetAt = Math.Max(MaxRemembered, _last.Count * 2);
     }
 
     /// <summary>

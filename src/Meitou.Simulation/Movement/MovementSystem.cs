@@ -1121,6 +1121,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         var next = table.Next;
         _groupSpeeds.Gather(world);
+        MeasureBodies(table);
         Paths.BeginTick(world.Settings.Server);
         _ = world.Fixtures.DoorPicks;   // the door spots and the doors by building, for the followers of a leader shut in (Think reads them)
         _ = world.Fixtures.DoorsByBuilding;
@@ -2470,6 +2471,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
+    /// The largest footprint (<see cref="Footprint"/>) and the fastest ground speed of anyone alive last tick (<see cref="MeasureBodies"/>).
+    /// </summary>
+    float _largestFootprint, _fastest;
+
+    /// <summary>
     /// The separation query's state (<see cref="AddSeparation"/>).
     /// </summary>
     struct SeparationState
@@ -3298,7 +3304,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The step itself: the walker's drive plus the separation push and the body contact, its own step alone where the push leaves it nowhere to
     /// stand, then placed where it can stand (<see cref="Place"/>).
     /// </summary>
-    static void StepBody(World world, int i, in CharacterHot p, ref CharacterHot n, CharacterCold cold, ref StepState s)
+    void StepBody(World world, int i, in CharacterHot p, ref CharacterHot n, CharacterCold cold, ref StepState s)
     {
         var walk = world.Walkability;
         float dt = s.Dt;
@@ -3310,7 +3316,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // Separation from the neighbours of the last tick, visited in the grid's fixed order.
         // Those within its radius + 40, as the original's avoidance list (FUN_14085a070): a smaller body finds a larger one round it and gives way.
         var push = new SeparationState { Table = world.Characters, Self = i, Own = Footprint(cold), Dt = dt };
-        if (!seated) world.Grid.QueryWithin(p.Position.X, p.Position.Z, push.Own + CombatSteering.FlockReach, ref push, AddSeparation);
+        if (!seated) world.Grid.QueryWithin(p.Position.X, p.Position.Z, SeparationReach(push.Own, dt), ref push, AddSeparation);
 
         // One closing on its spot is not held off by the separation of a fighter.
         bool fights = s.Steering || cold.InCombat;
@@ -3442,6 +3448,37 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Measures the largest body and the fastest mover of the last tick, which bound the separation query (<see cref="SeparationReach"/>). Serial.
+    /// </summary>
+    void MeasureBodies(CharacterTable table)
+    {
+        float largest = 0, fastest2 = 0;
+        var prev = table.Previous;
+
+        for (int i = 0; i < prev.Length; i++)
+        {
+            ref readonly var row = ref prev[i];
+            if (!row.Alive) continue;
+
+            largest = MathF.Max(largest, Footprint(table.Cold(i)));
+            fastest2 = MathF.Max(fastest2, row.Velocity.X * row.Velocity.X + row.Velocity.Z * row.Velocity.Z);
+        }
+
+        (_largestFootprint, _fastest) = (largest, MathF.Sqrt(fastest2));
+    }
+
+    /// <summary>
+    /// How far a body of radius <paramref name="own"/> stepping for <paramref name="dt"/> seconds looks for others: the original's avoidance list
+    /// (<see cref="CombatSteering.FlockReach"/>), but no farther than the largest body can touch it after the fastest one's step, since
+    /// <see cref="AddSeparation"/> turns everyone farther away. A crowd otherwise put a hundred bodies through it for the few in touch.
+    /// </summary>
+    float SeparationReach(float own, float dt)
+    {
+        const float rounding = 0.1f;
+        return own + MathF.Min(CombatSteering.FlockReach, _largestFootprint + _fastest * dt + rounding);
     }
 
     /// <summary>

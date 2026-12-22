@@ -608,6 +608,14 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
+    /// Adds to <paramref name="into"/> every character whose fight targets <paramref name="slot"/> as of the last tick. Any thread after Schedule.
+    /// </summary>
+    internal void AttackersOn(int slot, HashSet<int> into)
+    {
+        foreach (var (_, _, _, a) in _index.AttackersOf(slot)) into.Add(a);
+    }
+
+    /// <summary>
     /// The alerts' push (<c>AI::underMeleeAttack</c> <c>FUN_140999f00</c>, a harpoon's shot handler <c>FUN_140999d50</c> → <c>FUN_140666e20</c>,
     /// <b>Verified</b>): <paramref name="a"/> goes on
     /// <paramref name="t"/>'s engaged list (<see cref="AlertedAttackers"/>) unless it is in as an asker already or the list, the askers that fight

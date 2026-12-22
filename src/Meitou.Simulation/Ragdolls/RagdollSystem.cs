@@ -652,21 +652,15 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <c>Character::isRagdoll</c> (<c>FUN_1407d1440</c>): carried or whole-body ragdolled, the WHOLE or CARRY_MODE parts of <see cref="Wanted"/>;
     /// the simulation's rule, whether or not the host has the rig to show it (the original needs a visual or death to ragdoll).
     /// </summary>
-    internal static bool IsRagdoll(CharacterCold cold) => (Wanted(cold) & (RagdollPart.Whole | RagdollPart.CarryMode)) != 0;
+    internal static bool IsRagdoll(CharacterCold cold) => (WantedBody(cold) & (RagdollPart.Whole | RagdollPart.CarryMode)) != 0;
 
     /// <summary>
     /// The parts that should be a ragdoll now (docs/game/ragdolls.md "Triggers").
     /// </summary>
     static RagdollPart Wanted(CharacterCold cold)
     {
-        // A replica's shadow of a character: what the server says it wants.
-        if (cold.Remote is { } remote) return remote.Parts;
-
-        // In a bed or a cage: no ragdoll ("on" requests are refused in furniture, and using it releases all).
-        if (cold.InSomething != Locks.HeldState.None) return RagdollPart.None;
-        bool carried = !cold.CarriedBy.IsNone;
-        if (cold.Medical is { Incapacitated: true }) return carried ? RagdollPart.CarryMode : RagdollPart.Whole;
-        if (carried) return RagdollPart.CarryMode;
+        var body = WantedBody(cold);
+        if (body != RagdollPart.None || cold.Remote is not null || cold.InSomething != Locks.HeldState.None) return body;
 
         // A human's collapsed limbs, not a robotic one (animals have none).
         if (cold.Fighter is { IsAnimal: true } || cold.Medical is not { } medical || cold.Race is not { } race) return RagdollPart.None;
@@ -680,6 +674,24 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         }
 
         return parts;
+    }
+
+    /// <summary>
+    /// <see cref="Wanted"/> without the collapsed limbs of a character that stands: the whole body or the carried one, or what the server says of a
+    /// replica's shadow. Reads no body part, so the senses can ask it of everyone they look at.
+    /// </summary>
+    static RagdollPart WantedBody(CharacterCold cold)
+    {
+        // A replica's shadow of a character: what the server says it wants.
+        if (cold.Remote is { } remote) return remote.Parts;
+
+        // In a bed or a cage: no ragdoll ("on" requests are refused in furniture, and using it releases all).
+        if (cold.InSomething != Locks.HeldState.None) return RagdollPart.None;
+
+        bool carried = !cold.CarriedBy.IsNone;
+        if (cold.Medical is { Incapacitated: true }) return carried ? RagdollPart.CarryMode : RagdollPart.Whole;
+
+        return carried ? RagdollPart.CarryMode : RagdollPart.None;
     }
 
     /// <summary>

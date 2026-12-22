@@ -1561,18 +1561,23 @@ public sealed partial class CombatSystem
             Nearest = 99,
         };
         float radius = BodyRoom(cold) * CircleRoomFactor;
-        world.Grid.Query(scan.At.X, scan.At.Z, radius, ref scan, static (int c, ref FriendScan q) =>
+
+        // Nobody beyond the radius on the ground plane changes the answer the caller compares with at most that radius (HasBodyRoom).
+        world.Grid.QueryWithin(scan.At.X, scan.At.Z, radius, ref scan, static (int c, ref FriendScan q) =>
         {
             if (c == q.Me || c == q.Target) return;
             var table = q.World.Characters;
             ref readonly var p = ref table.Previous[c];
             if (!p.Alive || MathF.Abs(p.Position.Y - q.At.Y) >= FlockHeight) return;
+
+            float d = Vector3.Distance(p.Position, q.At);
+            if (d >= q.Nearest) return;
             if (table.Cold(c) is not { } oc || CombatSteering.OutOfFlock(p, oc)) return;
             ref readonly var o = ref q.Self._read[c];
             if (o.TargetSlot == q.Me && o.TargetGeneration == table.Previous[q.Me].Generation) return;
             if (CharacterFacts.RegardsEnemy(q.World, q.Self.Memory, q.Self.Relations, q.Me, q.Cold, c, oc, disguise: true)) return;
-            float d = Vector3.Distance(p.Position, q.At);
-            if (d < q.Nearest) q.Nearest = d;
+
+            q.Nearest = d;
         });
         return scan.Nearest;
     }
