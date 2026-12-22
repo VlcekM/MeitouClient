@@ -2257,6 +2257,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   0x140581770, stored at +0x6fc and +0x700 by 0x1405c8150. Without a platoon, `Faction::choosePlatoon` (0x1406b9c60) takes the player's
   current platoon unless full or an NPC faction's last platoon, creating a blank one when needed. A home goes to `getOwnerships` (0x1407956a0),
   shared by the player's faction or the NPC platoon, through `setHomeBuilding` and `addOwnedObject`.
+- **Lua globals and order** (**Observed** in KenshiLua's
+  [script loader](https://github.com/Genpretz/KenshiLua/blob/e0833fc31c17d34a25fbe463e0fa0df41e264da7/src/ScriptLoader.cpp)). Mods start,
+  and get every event, in load order; a hot reload keeps the mod's place. They share one script (`LuaRuntime`). A plain `Name = value` stays the
+  mod's own; `_G.Name = value` (or `rawset(_G, ...)`) is seen by every mod, by plain name too unless it has its own global of that name. The
+  last writer wins, and later changes are seen. A shared function runs with its own mod's globals and API, but its instructions, world actions
+  and errors count for the mod that calls it. What a mod shared outlives its stop. Meitou only: a mod's init files share their plain globals
+  (KenshiLua gives each file its own); the libraries and the API are each mod's own copy, read through `_G` but absent from `pairs(_G)` and
+  `rawget(_G, ...)`, so setting `_G.print` does not change another mod's `print`. The `string` table is one for all mods.
 - **Lua bare locals:** MoonSharp 3.0.0-beta.1 (moonsharp-devs/moonsharp#263) starts a bare `local x` inside a generic `for ... in` loop with the
   loop's hidden iterator values, not `nil`. Every Lua chunk the host loads (scripts, `require`d modules, the `meitou.ui` prelude) goes through
   `LuaLocalInitializer` first, which gives each bare `local` outside strings and comments an explicit `= nil`: line numbers stay, error columns

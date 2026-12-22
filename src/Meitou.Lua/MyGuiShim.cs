@@ -402,7 +402,7 @@ end
         string? modFolder,
         Func<(int W, int H)> viewSize)
     {
-        sandbox.Script.Globals["__kl_widget_limit"] = LuaHudState.MaxPerMod + LuaHudState.MaxImagesPerMod;
+        sandbox.Globals["__kl_widget_limit"] = LuaHudState.MaxPerMod + LuaHudState.MaxImagesPerMod;
         sandbox.Expose("", "__kl_view_size", _ => ViewSizeBinding(viewSize));
         sandbox.Expose("", "__kl_mygui_text", a => TextBinding(a, ownerKey, hud, callbacks));
         sandbox.Expose("", "__kl_mygui_image", a => ImageBinding(a, ownerKey, hud, modFolder));

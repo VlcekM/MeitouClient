@@ -98,7 +98,7 @@ internal sealed class KenshiLuaBindings
     private void RegisterEnvironment()
     {
         _sandbox.Expose("KenshiLua", "log", Log);
-        Table klTbl = _sandbox.Script.Globals.Get("KenshiLua").Table;
+        Table klTbl = _sandbox.Globals.Get("KenshiLua").Table;
         klTbl["version"] = "1.0.0-meitou";
         klTbl["isMeitou"] = true;
 
