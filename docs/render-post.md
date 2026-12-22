@@ -246,7 +246,8 @@ SSAO: radius 6 units or 3 % of the distance, fade from 1600 to 6600 units, 8, 12
 the same row as GTAO's, 12 at the default; the taps are a loop over the `uSsaoTaps` uniform, so one program serves all three, on Vulkan and Metal).
 `layer-merge`, `fog-half`, `shafts-half`, `layers-lean` combine shafts apply, placed fog and SSAO,
 using reduced targets plus depth-aware reconstruction/mask fallback. A texel that does not fit
-must use the full-resolution path. [Fog volumes](formats/fogfeatures.md), [shafts](render-shafts.md).
+must use the full-resolution path. Over water it must fit by both distances, the plane's (where the shafts end)
+and that of what lies behind it (where the fog volumes end). [Fog volumes](formats/fogfeatures.md), [shafts](render-shafts.md).
 `post-merge` fuses velocity/exposure compute groups while preserving ordering and dependencies.
 
 **Metal** (`PostComposite`, region "Merged scene layers"): the same merge, always on, with no `layers-lean` split. `RunLightShafts` builds the atlases and

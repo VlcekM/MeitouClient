@@ -19,7 +19,7 @@ internal sealed class FogVolumes
 {
     /// <summary>
     /// The lowest height a block is measured at (its box): the sea is at 100 (<see cref="WorldWater.Height"/>), with room for the sea floor seen
-    /// through the water.
+    /// through the water. Engine choice: a ray from outside a block that meets it only below this (where the ground is cut away) misses it.
     /// </summary>
     public const float SectionHeight = -1000f;
 
