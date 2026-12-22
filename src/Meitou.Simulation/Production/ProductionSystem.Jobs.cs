@@ -1355,7 +1355,7 @@ public sealed partial class ProductionSystem
         if (!o.Full) return null;
 
         var one = _items.Create(o.Recipe.Item, 1);
-        if (CarriesUnstored(world, cold, one)) return null;
+        if (CarriesUnstored(world, cold, one, m)) return null;
 
         return Unhauled(world, site, cold, one, reach);
     }
@@ -1363,10 +1363,13 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Whether an operator takes a unit <paramref name="one"/> of a full output into its own inventory whether or not a storage takes it
     /// (<see cref="World.CarryUnstoredOutput"/>, Meitou, with AutoHaul): a unit fits its inventory or backpack. The game's take moves only what
-    /// the town's storages take, so its operator stands idle at the full machine (#2428).
+    /// the town's storages take, so its operator stands idle at the full machine (#2428). At a machine <paramref name="m"/> whose goods the Loot
+    /// window would mark as stolen (<see cref="TheftMark"/>) the switch changes nothing: an operator's take is never a crime, so it would empty a
+    /// lived-in house's machine for free (engine choice).
     /// </summary>
-    bool CarriesUnstored(World world, CharacterCold cold, ItemInstance? one) =>
-        world.CarryUnstoredOutput && Settings.AutoHaul && one is not null && cold.Inventory is { } inv && inv.HasRoomFor(one);
+    bool CarriesUnstored(World world, CharacterCold cold, ItemInstance? one, Machine m) =>
+        world.CarryUnstoredOutput && Settings.AutoHaul && one is not null && cold.Inventory is { } inv && inv.HasRoomFor(one)
+        && (TheftMark(world, TownGoods(m.Site), cold) ?? StolenMark.None) == StolenMark.None;
 
     /// <summary>
     /// Why the operator cannot haul a unit <paramref name="one"/> of a full output or bench away (null: it can): only with AutoHaul (else the

@@ -187,6 +187,16 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     }
 
     /// <summary>
+    /// An order opening a town's machine makes it, as the live command does (<see cref="ContainerAccess"/>): a bench has none until an order names
+    /// it.
+    /// </summary>
+    void IOrderOwner.Restored(World world, OrderEntry order)
+    {
+        if (order.Site is { } site && Production.ProductionSystem.IsTownWork(site))
+            world.SystemOf<Production.ProductionSystem>()?.OrderedMachineSite(world, site);
+    }
+
+    /// <summary>
     /// A pick-up walks to the item, or within reach takes it where the character stands; a container order walks to it or opens it
     /// (<see cref="ContainerAccess.StartContainer"/>).
     /// </summary>

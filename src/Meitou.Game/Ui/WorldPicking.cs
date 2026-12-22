@@ -539,7 +539,7 @@ sealed class WorldPicking(PlayerInterface player)
         Seat,
 
         /// <summary>
-        /// A town building that is a machine (a farm, a mine).
+        /// A town building or a piece of a house's furniture that is a machine (a farm, a mine, a stove).
         /// </summary>
         TownMachine,
 
@@ -552,10 +552,10 @@ sealed class WorldPicking(PlayerInterface player)
     /// <summary>
     /// The right button's target under the pixel, with characters selected (docs/game/ui-input.md "Building picking and selection"): the nearest
     /// along the ray of a character with a quick order, a ground item, a container, a door, a rock, a town turret, a town machine (a farm by its
-    /// plot), a site that is an object (unfinished, a machine, storage, furnace or turret) and a code mod's object, as the original's pick walks its
-    /// hits nearest first. What a building seen from outside hides is left out (each helper's <see cref="PlayerInterface.Hidden"/> test, the
-    /// original's floor rule). A plain building is not a candidate: it takes the click only when nothing is (<see cref="BuildMode.SitePress"/>).
-    /// Hover and click share it, as in the original.
+    /// plot, a machine among a house's furniture), a site that is an object (unfinished, a machine, storage, furnace or turret) and
+    /// a code mod's object, as the original's pick walks its hits nearest first. What a building seen from outside hides is left out (each helper's
+    /// <see cref="PlayerInterface.Hidden"/> test, the original's floor rule). A plain building is not a candidate: it takes the click only when
+    /// nothing is (<see cref="BuildMode.SitePress"/>). Hover and click share it, as in the original.
     /// </summary>
     internal (Picked Kind, float T) PickAt(Vector2 p)
     {

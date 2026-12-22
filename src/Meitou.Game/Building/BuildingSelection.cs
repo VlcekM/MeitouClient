@@ -337,9 +337,19 @@ sealed class BuildingSelection(PlayerInterface player)
 
         if (best is not { } hit) return null;
 
-        var info = host.WorldInfo(hit.House);
-        var (id, record) = (hit.Piece.Id, hit.Piece.RecordId);
-        return (new SelectedBuilding(host.ShownName(record), null, info.Owner, info.Town, null, id, hit.Piece.Position, null, Record: record), hit.T);
+        return (PieceBuilding(host, hit.Piece, hit.House), hit.T);
+    }
+
+    /// <summary>
+    /// The town piece <paramref name="piece"/> of <paramref name="house"/> as the selected building: named by its record, with its house's owner and
+    /// town; <paramref name="site"/> its machine's site when an order on it selects it (null: a click).
+    /// </summary>
+    internal static SelectedBuilding PieceBuilding(BuildServices host, Data.World.TownPiece piece, Data.World.BuildingPlacement house,
+        string? site = null)
+    {
+        var info = host.WorldInfo(house);
+        return new SelectedBuilding(host.ShownName(piece.RecordId), null, info.Owner, info.Town, site, piece.Id, piece.Position, null,
+            Record: piece.RecordId);
     }
 
     /// <summary>
@@ -395,7 +405,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// is picked; null when it misses, the piece has no collision (or it is still being read), it is not drawn
     /// (<see cref="FurnitureUse.FloorHidden"/> of its <paramref name="house"/>) or a wall stands before it.
     /// </summary>
-    float? PieceRayT((Vector3 Origin, Vector3 Direction) ray, string house, Data.World.TownPiece piece, float before)
+    internal float? PieceRayT((Vector3 Origin, Vector3 Direction) ray, string house, Data.World.TownPiece piece, float before)
     {
         if (player.Furniture.FloorHidden?.Invoke(house, piece.Floor, piece.Outside) == true) return null;
         if (player.Build.Services?.Placement.Footprint(piece.RecordId) is not { } footprint) return null;

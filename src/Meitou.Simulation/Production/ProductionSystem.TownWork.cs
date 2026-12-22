@@ -130,18 +130,55 @@ public sealed partial class ProductionSystem
     internal BuildSite? TownWorkSite(string id) => _townWorkSites.GetValueOrDefault(id);
 
     /// <summary>
-    /// The site of the town building a player's order names by its <see cref="TownWorkId"/> (a turret's 146 USE_TURRET, a machine's 87 or its
-    /// loot, docs/game/ui-input.md "Context menu verbs": whoever owns it), made with its machine on the first order (serial: the commands' phase);
-    /// null for an id naming no standing town building that is a machine.
+    /// The site of the town building or layout object a player's order names by its <see cref="TownWorkId"/> (a turret's 146 USE_TURRET, a
+    /// machine's 87 or its loot, docs/game/ui-input.md "Context menu verbs": whoever owns it), made with its machine on the first order, a loaded one
+    /// included (serial phases only); null for an id naming no standing town building and no machine standing in one (<see cref="IsUsedPiece"/>).
     /// </summary>
     BuildSite? TownMachineSite(World world, string id)
     {
         if (!IsTownWork(id)) return null;
         if (TownWorkSite(id) is { } known) return known;
-        if (TownBuildingOf(id[TownWorkPrefix.Length..]) is not { } found || world.Fixtures.IsDestroyed(found.Building)) return null;
 
-        TownWork(world, found.Building, found.Owner);
+        string key = id[TownWorkPrefix.Length..];
+        if (TownBuildingOf(key) is { } found ? world.Fixtures.IsDestroyed(found.Building) : !IsUsedPiece(world, key)) return null;
+
+        TownWork(world, key);
         return TownWorkSite(id);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="key"/> names a layout object a player's order works at: a machine characters operate or that runs alone, which its
+    /// house still holds (none in a ruin or a bought house, <see cref="IsPieceGone"/>). A layout's storages are container fixtures, no machines.
+    /// </summary>
+    bool IsUsedPiece(World world, string key) =>
+        TownPieceOf(key) is { } found && Data(found.Piece.RecordId) is { OperableInTown: true }
+        && !world.Fixtures.IsDestroyed(found.House) && !world.Fixtures.IsEmptied(found.House.Key);
+
+    /// <summary>
+    /// The complete site of the machine the loot order (26) names (<see cref="MachineSite"/>), a town's made on the first order
+    /// (<see cref="TownMachineSite"/>); null when there is no such machine. Serial phases only.
+    /// </summary>
+    internal BuildSite? OrderedMachineSite(World world, string id)
+    {
+        TownMachineSite(world, id);
+        return MachineSite(world, id);
+    }
+
+    /// <summary>
+    /// The machines the player characters' jobs name in the registered towns (a loaded job at a bench, which no registration makes,
+    /// <see cref="IsTownMachine"/>), made as the order that gave the job made them. Serial.
+    /// </summary>
+    void JobMachines(World world)
+    {
+        var table = world.Characters;
+        foreach (int i in table.Slots(ColdColumn.Player))
+        {
+            foreach (var job in table.Cold(i)?.Jobs ?? [])
+            {
+                if (job.Site is { } id && IsTownWork(id) && TownSiteOf(id) is { } town && world.Fixtures.IsRegistered(town))
+                    TownMachineSite(world, id);
+            }
+        }
     }
 
     /// <summary>
@@ -370,14 +407,17 @@ public sealed partial class ProductionSystem
 
         DropGonePieces(world, data);
         DropRebuilt(world);
+        bool registered = false;
         foreach (var site in data.Sites)
         {
             if (!world.Fixtures.IsRegistered(site.Index) || !_townSitesMade.Add(site.Index)) continue;
 
+            registered = true;
             int owner = data.FactionOfSite(site.Index);
             foreach (var b in site.Buildings) WaitForMachines(b, owner);
         }
 
+        if (registered) JobMachines(world);
         if (_townWaiting.Count > 0) _townWaiting.RemoveAll(w => MadeTownMachine(world, w.Building, w.Piece, w.Owner));
     }
 
@@ -534,14 +574,26 @@ public sealed partial class ProductionSystem
         out StolenMark mark)
     {
         mark = StolenMark.None;
-        if (goods is not { Owner: >= 0 } g || g.Owner == cold.Faction || !Crime.CrimeSystem.IsStealing(world, g)) return false;
+        if (goods is not { } g || TheftMark(world, g, cold) is not { } stolen) return false;
 
-        mark = Crime.CrimeSystem.GoodsMark(world, g);
+        mark = stolen;
         bool fits = room(mark);
         if (world.SystemOf<Crime.CrimeSystem>() is not { } crimes || !world.Characters.TryResolveNext(taker, out int thief)) return !fits;
 
         if (!fits) crimes.PendSteal(world, thief, g, Crime.CrimeSystem.TakeKind.RightClick);
         return !fits || crimes.Steal(world, thief, g, Crime.CrimeSystem.TakeKind.RightClick);
+    }
+
+    /// <summary>
+    /// The mark goods get when <paramref name="cold"/> takes them out of <paramref name="goods"/> by hand
+    /// (<see cref="Crime.CrimeSystem.GoodsMark"/>; <see cref="StolenMark.None"/> with nobody living there); null when they are not another
+    /// faction's or the take is no stealing (<see cref="Crime.CrimeSystem.IsStealing(World, Crime.StealSource)"/>).
+    /// </summary>
+    static StolenMark? TheftMark(World world, Crime.StealSource? goods, CharacterCold cold)
+    {
+        if (goods is not { Owner: >= 0 } g || g.Owner == cold.Faction || !Crime.CrimeSystem.IsStealing(world, g)) return null;
+
+        return Crime.CrimeSystem.GoodsMark(world, g);
     }
 
     /// <summary>

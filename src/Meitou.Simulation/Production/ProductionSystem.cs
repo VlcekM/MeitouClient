@@ -734,12 +734,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         order.Row is TaskType.OperateMachinery or TaskType.UseTurret && !Powered(world, site, m);
 
     /// <summary>
-    /// A loaded order's machine is made as the live order makes it (<see cref="Inputs"/>): a rock's, a town dummy's or a seat's is not saved, and
-    /// without it <see cref="IOrderOwner.CanRun"/> drops the order (#598).
+    /// A loaded order's machine is made as the live order makes it (<see cref="Inputs"/>): a rock's, a town dummy's or a seat's is not saved, a
+    /// town's bench has none until an order names it (<see cref="TownMachineSite"/>), and without it <see cref="IOrderOwner.CanRun"/> drops the
+    /// order (#598).
     /// </summary>
     void IOrderOwner.Restored(World world, OrderEntry order)
     {
-        if (order.Site is { } rawId && Site(world, CanonicalSiteId(world, rawId)) is { Complete: true } site) Ensure(world, site);
+        if (order.Site is not { } rawId) return;
+
+        string id = CanonicalSiteId(world, rawId);
+        if ((Site(world, id) ?? TownMachineSite(world, id)) is { Complete: true } site) Ensure(world, site);
     }
 
     /// <summary>
@@ -3934,7 +3938,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         if (take.Slot == -2 && m.Craft is { } craft)
         {
-            TakeCrafted(world, m, craft, root, take.Index, take.Count, BagFirst(world, cold, take));
+            TakeCrafted(world, craft, root, take, mark, BagFirst(world, cold, take));
             return;
         }
 

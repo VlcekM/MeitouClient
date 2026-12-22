@@ -118,6 +118,13 @@ sealed class TownChanges(GameHost host)
     internal readonly Dictionary<string, RuinedBuilding> ShownRuins = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The town building <paramref name="key"/> as it is drawn: the world's own of <see cref="ShownRuins"/>, whose layouts can be others than the
+    /// host's population data has (a replica's data stays as its boot laid it out), else <paramref name="building"/>, that data's.
+    /// </summary>
+    internal TownBuilding? Drawn(string key, TownBuilding? building) =>
+        ShownRuins.TryGetValue(key, out var ruin) ? ruin.Building : building;
+
+    /// <summary>
     /// Once a frame, before the player's sites are diffed (a ruin the player buys becomes one of them). The navmesh takes the frame's ruins in one
     /// update, each loaded zone they reach rebuilt once.
     /// </summary>

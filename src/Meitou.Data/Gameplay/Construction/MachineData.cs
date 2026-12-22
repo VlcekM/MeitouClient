@@ -375,6 +375,17 @@ public sealed record MachineData
     public bool Operable => IsResearch || Farm is not null || IsProducer || IsCrafting || IsFuelGenerator || IsProductless;
 
     /// <summary>
+    /// <see cref="Operable"/> where another faction's town owns the building: a productless one only by <see cref="IsProductlessInTown"/>.
+    /// </summary>
+    public bool OperableInTown => Operable && (!IsProductless || IsProductlessInTown);
+
+    /// <summary>
+    /// Whether the building has an inventory the Inventory or Loot row (26) opens: input sections, an output section, a storage grid or a crafting
+    /// bench's output (a wind generator, battery, light, turret or training dummy has none).
+    /// </summary>
+    public bool OpensInventory => Inputs.Count > 0 || Output is not null || HasInventory || IsCrafting;
+
+    /// <summary>
     /// An automatic machine whose hauler fills its inputs and carries its output away (the 152 job and its 124 companion): a producer or a fuelled
     /// generator.
     /// </summary>

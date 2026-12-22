@@ -139,7 +139,7 @@ sealed class UseableLines(PlayerInterface player)
     /// <summary>
     /// The machine data of <paramref name="record"/>, asked of <see cref="MachineData"/> once and kept; null for none.
     /// </summary>
-    MachineData? DataOf(string? record)
+    internal MachineData? DataOf(string? record)
     {
         if (record is null) return null;
         if (!_data.TryGetValue(record, out var data)) _data[record] = data = MachineData?.Invoke(record);

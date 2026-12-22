@@ -115,9 +115,9 @@ public sealed class BuildMenu(IReadOnlyList<BuildingBuildData> catalog)
 /// the town gives none; <paramref name="PublicDay"/> / <paramref name="PublicNight"/> are the state's flags; <paramref name="Turret"/> marks a town's
 /// turret building (<c>TownBuilding.Turret</c>); <paramref name="Pieces"/> are the furniture standing in it that a click selects
 /// (<c>TownBuilding.Pieces</c>), none once it is bought or ruined; <paramref name="Machine"/> marks a town's building whose record is a machine
-/// its workers operate (a farm, a mine, a refinery: <c>ProductionSystem.TownWork</c>) or one worked by hand that makes nothing
-/// (<see cref="Data.Gameplay.Construction.MachineData.IsProductlessInTown"/>). The name, type, town and owner are as the mods' text sources show
-/// them (display only).
+/// characters operate or that runs alone (a farm, a mine, a refinery, a bench, a generator: <c>ProductionSystem.TownWork</c>) or one worked by hand
+/// that makes nothing (<see cref="Data.Gameplay.Construction.MachineData.IsProductlessInTown"/>). The name, type, town and owner are as the mods'
+/// text sources show them (display only).
 /// </summary>
 public sealed record WorldBuildingInfo(
     string Name,
@@ -199,6 +199,15 @@ public sealed class BuildServices
     /// What the panel shows of a level-data building: its name, type, town, owner faction and public flags.
     /// </summary>
     public Func<BuildingPlacement, WorldBuildingInfo> WorldInfo { get; init; } = p => new(p.BuildingId, null, null, null);
+    /// <summary>
+    /// Of the furniture a click selects in a level building (<see cref="WorldBuildingInfo.Pieces"/>), the machines and corpse disposals; the same
+    /// list for the same town buildings, so the pointer asks it every frame.
+    /// </summary>
+    public Func<BuildingPlacement, IReadOnlyList<TownPiece>> MachinePieces { get; init; } = _ => [];
+    /// <summary>
+    /// Whether a container is also a town's machine characters operate (a research bench): a town building or a layout object of one.
+    /// </summary>
+    public Func<Simulation.Locks.ContainerSpot, bool> IsTownBench { get; init; } = _ => false;
     /// <summary>
     /// Hands the renderer the ghosts to draw this frame (empty: none).
     /// </summary>

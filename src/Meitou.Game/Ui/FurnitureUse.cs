@@ -439,7 +439,8 @@ sealed class FurnitureUse(PlayerInterface player)
 
     /// <summary>
     /// A right press on a container (true, with a selection): released quickly, the open order, where Alt picks another faction's locked one (the sim
-    /// gives the hint without it); held, its context menu (<see cref="ContextMenuWindow.ContainerVerbs"/>).
+    /// gives the hint without it), or at a town's unlocked research bench the bench's own order (87, slot <c>0x418</c> <c>FUN_1402adde0</c>); held,
+    /// its context menu (<see cref="ContextMenuWindow.ContainerVerbs"/>).
     /// </summary>
     internal bool ContainerClick(Vector2 p, bool alt)
     {
@@ -449,8 +450,13 @@ sealed class FurnitureUse(PlayerInterface player)
         ContextMenuWindow.ContextMenu? ContainerMenu(Vector2 at) =>
             player.ContextMenuWindow.Menu(name, at, player.ContextMenuWindow.ContainerVerbs(container));
 
-        if (!player.ContextMenuWindow.ContextPressOn(p, ContainerMenu, () => player.ContextMenuWindow.OpenContainer(container.Id, alt)))
-            player.ContextMenuWindow.OpenContainer(container.Id, alt);
+        void Quick()
+        {
+            if (!container.Locked && player.TownMachines.IsBench(container)) player.TownMachines.UseBench(container, clicked: true);
+            else player.ContextMenuWindow.OpenContainer(container.Id, alt);
+        }
+
+        if (!player.ContextMenuWindow.ContextPressOn(p, ContainerMenu, Quick)) Quick();
 
         return true;
     }

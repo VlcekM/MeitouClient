@@ -2982,7 +2982,8 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// Once a frame: the machine the world has opened (<see cref="Simulation.WorldSnapshot.OpenContainer"/>) shows its window beside its opener's
-    /// inventory. A pending order is dropped once its machine is gone or another opens.
+    /// inventory. A pending order is dropped once its machine is gone or another opens; a town machine's waits, as the order itself makes a bench's
+    /// (<c>ProductionSystem.OrderedMachineSite</c>).
     /// </summary>
     void UpdateStorageOpening()
     {
@@ -2990,7 +2991,9 @@ sealed class BuildMode(PlayerInterface player)
         if (_closingStorage is { } closing && (snapshot.OpenContainer != closing.Id || snapshot.ContainerOpenings != closing.Opening))
             _closingStorage = null;
 
-        if (_storageOpening is { } pending && player.Production.Machine(pending.Id) is null) _storageOpening = null;
+        if (_storageOpening is { } pending && !Simulation.Production.ProductionSystem.IsTownWork(pending.Id)
+            && player.Production.Machine(pending.Id) is null)
+            _storageOpening = null;
         if (StorageWithInventory is not null && snapshot.OpenContainer != StorageWithInventory) StorageWithInventory = null;
 
         if (snapshot.OpenContainer is not { } open || snapshot.ContainerOpener.IsNone) return;
