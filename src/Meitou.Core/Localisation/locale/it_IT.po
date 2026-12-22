@@ -10354,6 +10354,12 @@ msgstr "Le Regine dell'Alveare possono mangiare"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "Le razze robotiche con un tasso di fame, come la Regina dell'Alveare, mangiano cibo e lo prendono dai depositi. Disattivato, le razze robotiche non mangiano mai, quindi una Regina catturata o reclutata muore di fame."
 
+msgid "Eat from a food store with a full bag"
+msgstr "Mangiare da un deposito di cibo con lo zaino pieno"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "Un personaggio affamato il cui zaino non ha posto per il cibo che un deposito gli consegnerebbe mangia un boccone dal deposito. Nel gioco il prelievo richiede posto, quindi uno zaino pieno di qualsiasi cosa (minerale, barre, raccolti) lascia il personaggio fermo e affamato."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (max {2}%)"
 

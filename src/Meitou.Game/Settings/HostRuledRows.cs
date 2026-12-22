@@ -78,6 +78,7 @@ static class HostRuledRows
         "Raids as written", "Raids keep their progress", "Guards stop passing bodies", "Guards give up lost suspects", "Turret gunners turn",
         "Weak punch reach", "Kick with an arm out", "Shots into buildings", "Gates stop shots", "Swamp turtle attacks", "Turret fire is a crime",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
+        "Eat from a food store with a full bag",
         "Guards spare their own",
         "Attackers per target", "Harpoon limit", "Late dodges and blocks",
         "Squads keep their people", "Fights far away", "Healing far away", "Wild squads stay", "Knocked out stay", "Towns keep their schedule",

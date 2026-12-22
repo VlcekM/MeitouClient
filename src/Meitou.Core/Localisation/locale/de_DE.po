@@ -10354,6 +10354,12 @@ msgstr "Hive-Königinnen können essen"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "Roboterrassen mit Hungerrate, wie die Hive-Königin, essen Nahrung und holen sie aus dem Lager. Ausgeschaltet essen Roboterrassen nie, sodass eine gefangene oder rekrutierte Hive-Königin verhungert."
 
+msgid "Eat from a food store with a full bag"
+msgstr "Bei vollem Inventar aus dem Nahrungsmittellager essen"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "Ein hungriger Charakter, dessen Tasche keinen Platz für die Nahrung hat, die ein Lager übergeben würde, beißt vom Lager. Im Spiel braucht die Entnahme Platz, sodass eine mit irgendetwas gefüllte Tasche (Erz, Barren, Ernte) den Charakter untätig und hungrig lässt."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (max. {2}%)"
 

@@ -10354,6 +10354,12 @@ msgstr "Les reines de la ruche peuvent manger"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "Les races robotiques ayant un taux de faim, comme la Reine de la Ruche, mangent et vont chercher de la nourriture dans les réserves. Désactivé, les races robotiques ne mangent jamais, et une Reine capturée ou recrutée meurt de faim."
 
+msgid "Eat from a food store with a full bag"
+msgstr "Manger dans un stock de nourriture avec un sac plein"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "Un personnage affamé dont le sac n'a pas de place pour la nourriture qu'un stock lui remettrait prend une bouchée dans le stock. Dans le jeu, la prise exige de la place, si bien qu'un sac rempli de n'importe quoi (minerai, barres, cultures) laisse le personnage inactif et affamé."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (max. {2}%)"
 

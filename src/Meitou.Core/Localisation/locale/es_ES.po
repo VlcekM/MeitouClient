@@ -10354,6 +10354,12 @@ msgstr "Las reinas del enjambre pueden comer"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "Las razas robot con tasa de hambre, como la Reina del Enjambre, comen alimentos y los recogen del almacén. Desactivado, las razas robot nunca comen, por lo que una Reina capturada o reclutada muere de hambre."
 
+msgid "Eat from a food store with a full bag"
+msgstr "Comer del almacén de comida con la mochila llena"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "Un personaje hambriento cuya bolsa no tiene sitio para la comida que el almacén le daría come un bocado del almacén. En el juego la toma necesita sitio, así que una bolsa llena de cualquier cosa (mineral, barras, cultivos) deja al personaje quieto y hambriento."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (máx. {2}%)"
 
