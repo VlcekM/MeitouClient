@@ -200,6 +200,16 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// A remote player's proposed route for the move's first path request. Not saved.
     /// </summary>
     internal byte[]? MoveRoute { get; set; }
+
+    /// <summary>
+    /// The common route for the first path requests of one squad click. Consumed on submission.
+    /// </summary>
+    internal SquadRoute? SquadRoute { get; set; }
+
+    /// <summary>
+    /// Pace shared only while running this move. Independent of the HUD's persistent speed mode.
+    /// </summary>
+    internal int RunGroup { get; set; } = -1;
     /// <summary>
     /// The owner's own data for the order (null: none); see <see cref="IOrderOwner.SaveKind"/> for how it is saved.
     /// </summary>

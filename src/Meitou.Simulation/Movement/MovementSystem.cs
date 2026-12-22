@@ -676,11 +676,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
         var routes = world.Settings.Server is not null && order.Seat > 0 ? order.Routes : null;
+        var squad = order.Points is not { Count: > 0 } && world.Players.SeatOf(order) is { } owner
+            ? SquadRoute.For(world, slots, owner)
+            : null;
+
         for (int k = 0; k < slots.Count; k++)
         {
             int slot = slots[k];
             var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
-            GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
+            GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route, squad);
         }
     }
 
@@ -744,10 +748,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The move to <paramref name="point"/> (shift + right click: after the order in hand), turning to <paramref name="facing"/> there when given;
     /// the character follows no one from then.
     /// </summary>
-    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null, byte[]? route = null)
+    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null, byte[]? route = null,
+        SquadRoute? squad = null)
     {
         world.Characters.Cold(slot)!.FollowOrder = CharacterId.None;
-        return PlayerOrders.Give(world, slot, MoveEntry(point, facing, route), queued);
+        var entry = MoveEntry(point, facing, route);
+        entry.SquadRoute = squad;
+
+        return PlayerOrders.Give(world, slot, entry, queued);
     }
 
     /// <summary>
@@ -1156,9 +1164,20 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var route = splice is null && roadWaypoints is null ? cold.MoveRoute : null;
         cold.MoveRoute = null;
 
+        SquadRoute? squad = null;
+        if (cold.OrderMove && cold.OrderQueue.Front is { SquadRoute: { } shared } order)
+        {
+            order.SquadRoute = null;
+            if (splice is null && roadWaypoints is null && shared.Register(next.Position, to, cold.EffectiveRoadPreference))
+            {
+                order.RunGroup = shared.RunGroup;
+                if (route is null) squad = shared;
+            }
+        }
+
         cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, slot, cold), next.Position, to,
             CombatSteering.Radius(cold), WaterCost.Of(cold), cold.EffectiveRoadPreference, route, roadWaypoints, roadStartIndex,
-            roadWaypoints is not null ? cold.RoadExitChecked : default);
+            roadWaypoints is not null ? cold.RoadExitChecked : default, squad);
 
         if (splice is null) cold.SplicePath = null;
         else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
@@ -3089,7 +3108,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         // Pursuit requests Free speed. Apply the group's cap after footwork without overriding a forced movement mode.
         bool groupedFight = n.Task == (byte)CharacterTask.Attack && cold.ModeOverride is null && GroupSpeeds.KeepsCombatPace(world, cold);
-        if ((mode == SpeedMode.Group || groupedFight) && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
+        bool runningTogether = mode == SpeedMode.Free && cold.ModeOverride is null && GroupSpeeds.RunsTogether(cold);
+        if ((mode == SpeedMode.Group || groupedFight || runningTogether) && cold.SpeedOverride <= 0 && n.Task != (byte)CharacterTask.Follow)
             desired = MathF.Min(desired, _groupSpeeds.Of(world, i, cold, p.Position));
 
         // A campaign member near its formation's destination keeps to the campaign leader's pace (215, Ai.MissionFormation); a travel step to the

@@ -410,6 +410,15 @@ with it; none crossed the wall. Two whose saved spots lay in the wall's footprin
 (headless probe of the same save, 6000 ticks): the same stand at the wall, longer (the leader's patrol points there are all unreachable,
 `PathResult.ShutOff`, until one lies in the canyon), and no crossing.
 
+**Squad ground clicks** (Meitou, engine choice, **Observed** in `SquadRoute` and `GroupSpeeds`). On a move of at least 200 units without
+formation points, walkers starting within 200 of the first qualifying walker and aiming within 80 of its goal share its initial route.
+The search uses the widest footprint and highest water cost at each depth. Each walker reaches the first turn and leaves the last on its own
+navmesh paths, or follows the same road stops with its own exit check. A failed join or changed mesh or doors lets it search independently.
+A client route proposal still goes through server validation. The click's Run walkers can catch up at full speed. Ahead of their centre they
+ease down to the slowest runner's pace by a lead of 30 units along their movement. The pace ends with that move and leaves the HUD mode alone.
+**Observed** (The Freedom Seekers, all six running from near (-67098, 101363) to (-65500, 100100), then 800 east). The largest sampled
+pairwise XZ distance was 59 units on both legs. All six arrived, then a single order sent just one back.
+
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
 once per frame: speed = the lowest max speed of members not down and not carried, centre = their mean position, direction = the sum

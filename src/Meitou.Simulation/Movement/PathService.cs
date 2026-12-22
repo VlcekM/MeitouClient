@@ -16,6 +16,11 @@ public readonly record struct PathRequest(
     internal byte[]? Route { get; init; }
 
     /// <summary>
+    /// The common path for nearby members of this move order.
+    /// </summary>
+    internal SquadRoute? Squad { get; init; }
+
+    /// <summary>
     /// Full road waypoints for a committed road route continuation (null for an ordinary search).
     /// </summary>
     internal RoadWaypoint[]? RoadWaypoints { get; init; }
@@ -204,11 +209,13 @@ public sealed class PathService : IDisposable
     /// Queues a request with an optional route to check or road waypoints to continue on the same worker that would search for the path.
     /// </summary>
     internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference,
-        byte[]? route, RoadWaypoint[]? roadWaypoints = null, int roadStartIndex = 0, RoadExitProof roadExitChecked = default)
+        byte[]? route, RoadWaypoint[]? roadWaypoints = null, int roadStartIndex = 0, RoadExitProof roadExitChecked = default,
+        SquadRoute? squad = null)
     {
         long id = Interlocked.Increment(ref _nextId);
         var request = new PathRequest(id, character, from, to, radius, water, roadPreference)
         {
+            Squad = squad,
             Route = route,
             RoadWaypoints = roadWaypoints,
             RoadStartIndex = roadStartIndex,
@@ -306,6 +313,8 @@ public sealed class PathService : IDisposable
     /// </summary>
     PathAnswer Answer(PathRequest r)
     {
+        if (r.Squad?.PathFor(r) is { } shared) return new(r.Id, r.Character, shared);
+
         if (r.RoadWaypoints is { } waypoints
             && NavAdapter.ContinueRoad(_walkability, r.From, r.To, waypoints, r.RoadStartIndex, r.RoadExitChecked, r.Radius, r.Water,
                 r.RoadPreference) is { } roadPath)

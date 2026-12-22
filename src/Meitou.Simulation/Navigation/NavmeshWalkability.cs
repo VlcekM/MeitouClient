@@ -885,7 +885,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// the start (<paramref name="skipClosedDoorStart"/>: used when searching from a <see cref="Toward"/> endpoint sitting on a closed door's edge so
     /// <see cref="NavQuery"/> never treats that closed door as the walker's own start door).
     /// </summary>
-    PathResult Exact(NavQuery query, Vector3 from, Vector3 to, NavAgent agent, bool skipClosedDoorStart = false)
+    internal PathResult Exact(NavQuery query, Vector3 from, Vector3 to, NavAgent agent, bool skipClosedDoorStart = false)
     {
         var w = query.World;
         Func<NavRef, bool>? skip = skipClosedDoorStart ? r => query.IsDoorClosed(w.Mesh(r.Zone), r.Polygon) : null;
