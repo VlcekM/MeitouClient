@@ -158,7 +158,11 @@ sealed class TitleScreen(GameHost host)
         if (TitleSpots.LastPlace(host.Player) is not { } at) return;
 
         var region = host.Player.BiomeBanner.RegionAt?.Invoke(at.X, at.Z);
-        string name = region?.Name ?? TitleSpots.Choose(new(at.X, at.Z), "", TitleSpots.Spots)?.Region ?? "";
+
+        // The views are listed by the regions' English names, whatever the game's language shows.
+        string name = region is { } here
+            ? host.Scene.Database?.Find(here.Id)?.BaseName ?? here.Name
+            : TitleSpots.Choose(new(at.X, at.Z), "", TitleSpots.Spots)?.Region ?? "";
         if (host.Config.LastTitleRegion == name) return;
 
         host.Config.LastTitleRegion = name;
