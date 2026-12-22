@@ -9,7 +9,8 @@ namespace Meitou.Simulation.Publishing;
 /// </summary>
 /// <param name="Key">The building's key (<see cref="TownBuilding.Key"/>).</param>
 /// <param name="Site">The town's index in the population's sites.</param>
-/// <param name="Owner">The faction owning it before any purchase (<see cref="PopulationData.LevelOwnerOf"/> of the town's faction now).</param>
+/// <param name="Owner">The faction owning it now (<see cref="Locks.FixtureRegistry.OwnerNow"/>: property or fixture owner, else saved or housing
+/// owner).</param>
 /// <param name="Destroyed">Its saved state says it is destroyed (<see cref="Locks.FixtureRegistry.SavedDestroyed"/>).</param>
 /// <param name="Name">The name its town override or its save gave it ("" none).</param>
 /// <param name="SquadTemplate">The squad template that runs it by the same ("" none).</param>
@@ -32,10 +33,10 @@ public readonly record struct SiteView(string Id, string Name, System.Numerics.V
 internal sealed class LevelViews(World world)
 {
     /// <summary>
-    /// What the list was made from: the population's building revision, the saved states, a hash of the towns' factions, and the town buildings'
-    /// custom-names revision.
+    /// What the list was made from: the population's building revision, the saved states, a hash of the towns' factions, the town buildings'
+    /// custom-names revision and their owners revision.
     /// </summary>
-    (PopulationData? Data, int Buildings, object? Saved, int SiteFactions, long CustomNames) _made = (null, -1, null, 0, -1);
+    (PopulationData? Data, int Buildings, object? Saved, int SiteFactions, long CustomNames, long Owners) _made = (null, -1, null, 0, -1, -1);
 
     /// <summary>
     /// The list as last made.
@@ -64,7 +65,8 @@ internal sealed class LevelViews(World world)
     {
         if (data is null) return _states;
 
-        var made = (data, data.BuildingsRevision, (object?)world.Fixtures.Saved, SiteFactionsHash(data), world.Fixtures.CustomNamesRevision);
+        var made = (data, data.BuildingsRevision, (object?)world.Fixtures.Saved, SiteFactionsHash(data), world.Fixtures.CustomNamesRevision,
+            world.Fixtures.OwnersRevision);
         if (made == _made) return _states;
 
         _made = made;
@@ -109,6 +111,6 @@ internal sealed class LevelViews(World world)
         string name = world.Fixtures.CustomNameOf(b.Key) ?? b.Naming?.Name ?? saved?.Strings.GetValueOrDefault(ResidentRuins.NameKey) ?? "";
         string template = b.Naming?.SquadTemplate ?? saved?.Strings.GetValueOrDefault(ResidentRuins.SquadTemplateKey) ?? "";
 
-        return new LevelBuildingState(b.Key, site, data.LevelOwnerOf(b, townFaction), world.Fixtures.SavedDestroyed(b), name, template);
+        return new LevelBuildingState(b.Key, site, world.Fixtures.OwnerNow(data, b, townFaction), world.Fixtures.SavedDestroyed(b), name, template);
     }
 }

@@ -542,8 +542,8 @@ sealed class BuildingSelection(PlayerInterface player)
         // (the original's slot 79: the owner is the player's faction).
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         bool mine = playerSite || detail is { Owned: true };
-        var worldName = site is null && detail?.Bed is null ? LiveWorldName(focus, detail) : (focus.Name, focus.Type);
-        var inspected = AddStateLines(focus, site, detail, playerSite, worldName.Type, state, stats);
+        var worldInfo = site is null && detail?.Bed is null ? LiveWorldInfo(focus, detail) : (focus.Name, focus.Type, focus.Owner);
+        var inspected = AddStateLines(focus, site, detail, playerSite, worldInfo.Type, state, stats);
 
         // Slot 114 asks slot 97 (broken, +0x3b6) before completion: a machine being dismantled reads Broken, not Under construction.
         var unfinished = site is { Complete: false } && isSite ? player.Production.Machine(focus.SiteId) : null;
@@ -571,7 +571,7 @@ sealed class BuildingSelection(PlayerInterface player)
         if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
             stats.Add(new("", Loc.Tr("Shop sign"), Tooltip: SignTip, Action: "meitou:building-sign", ButtonWidth: 0.5f));
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
-        var header = HeaderLine(focus, site, detail, rock, mine, inspected, worldName.Name);
+        var header = HeaderLine(site, detail, rock, mine, inspected, worldInfo.Name, worldInfo.Owner);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
     }
 
@@ -910,43 +910,47 @@ sealed class BuildingSelection(PlayerInterface player)
     /// The name bar: the building's (or bed's) name and its owner, the player's faction for the player's own building; a town machine's, its level
     /// building's (<see cref="WorldBuildingInfo.Owner"/>).
     /// </summary>
-    PlayerInterface.HudLine HeaderLine(SelectedBuilding focus, Simulation.Construction.BuildingSnapshot? site, Simulation.Locks.BuildingDetail? detail,
-        bool rock, bool mine, Simulation.Production.RichnessView? inspected, string worldName)
+    PlayerInterface.HudLine HeaderLine(Simulation.Construction.BuildingSnapshot? site, Simulation.Locks.BuildingDetail? detail,
+        bool rock, bool mine, Simulation.Production.RichnessView? inspected, string worldName, string? worldOwner)
     {
         // A rock (slot 113): the player's faction once a player character has worked it, else its owner nofac's name ("No Faction"; its town
         // NO_TOWN is explored, not secret).
-        string? owner = focus.Owner;
+        string? owner = worldOwner;
         if (rock)
         {
             owner = inspected is { Owner: >= 0 and var by } ? player.ShownFactionName(by)
                 : player.RecordName?.Invoke(Simulation.Factions.SquadManagement.DismissFallbackFaction);
         }
+        else if (site is not null)
+        {
+            owner = player.ShownFactionName(site.Owner);
+        }
 
-        // A site's or level building's name is read each frame, so a rename or reset shows at once.
+        // A site's or level building's name and owner are read each frame, so a rename, transfer or reset shows at once.
         var name = detail?.Bed?.Name ?? (site is not null ? player.Build.ShownSiteName(site) : worldName);
         var value = mine ? player.ShownFactionName(player.Viewer.Faction) ?? "" : owner ?? "";
         return new PlayerInterface.HudLine(name, value, PlayerInterface.TitleColour, PlayerInterface.TitleColour);
     }
 
     /// <summary>
-    /// The current display name and type of a selected level building, re-read from <see cref="PlacementServices.WorldInfo"/> so renames and
-    /// resets show on the panel at once without reselecting.
+    /// The current display name, type and owner of a selected level building, re-read from <see cref="PlacementServices.WorldInfo"/> so renames,
+    /// ownership changes and resets show on the panel at once without reselecting.
     /// </summary>
-    (string Name, string? Type) LiveWorldName(SelectedBuilding focus, Simulation.Locks.BuildingDetail? detail)
+    (string Name, string? Type, string? Owner) LiveWorldInfo(SelectedBuilding focus, Simulation.Locks.BuildingDetail? detail)
     {
         if (focus.Placement is { } placement && player.Build.Services is { } host)
         {
             var info = host.WorldInfo(placement);
             if (detail?.CustomName is { Length: > 0 } custom)
-                return (custom, info.Type ?? (custom != info.Name ? info.Name : null));
+                return (custom, info.Type ?? (custom != info.Name ? info.Name : null), info.Owner);
 
-            return (info.Name, info.Type);
+            return (info.Name, info.Type, info.Owner);
         }
 
         if (detail?.CustomName is { Length: > 0 } customName)
-            return (customName, focus.Type ?? (customName != focus.Name ? focus.Name : null));
+            return (customName, focus.Type ?? (customName != focus.Name ? focus.Name : null), focus.Owner);
 
-        return (focus.Name, focus.Type);
+        return (focus.Name, focus.Type, focus.Owner);
     }
 
     /// <summary>
@@ -1528,7 +1532,7 @@ sealed class BuildingSelection(PlayerInterface player)
         else if (action == "building-rename" && detail is { Bed: null, Lock: null })
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.RenameBuildingDialog.Ask(focus.Instance, LiveWorldName(focus, detail).Name);
+            player.RenameBuildingDialog.Ask(focus.Instance, LiveWorldInfo(focus, detail).Name);
         }
     }
 

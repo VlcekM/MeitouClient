@@ -100,6 +100,11 @@ public sealed partial class FixtureRegistry
     public long CustomNamesRevision { get; private set; }
 
     /// <summary>
+    /// Bumped whenever a town building's owner changes so <see cref="Publishing.LevelViews"/> republishes level building owners.
+    /// </summary>
+    public long OwnersRevision { get; private set; }
+
+    /// <summary>
     /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
     /// (<paramref name="takenOver"/>), that is not a gate or linked wall.
     /// </summary>
@@ -231,7 +236,12 @@ public sealed partial class FixtureRegistry
     {
         if (!_properties.TryGetValue(building, out var p)) return;
 
-        p.Owner = faction;
+        if (p.Owner != faction)
+        {
+            p.Owner = faction;
+            OwnersRevision++;
+        }
+
         if (p.Construction is { } site) site.Owner = faction;
         GiveFixtures(building, faction);
         world.ItemSlots.TransferBuilding(world, p.Building, faction);
@@ -243,7 +253,16 @@ public sealed partial class FixtureRegistry
     /// </summary>
     internal void GiveFixtures(string building, int faction)
     {
-        foreach (var f in OfBuilding(building)) f.Owner = faction;
+        bool levelChanged = false;
+        foreach (var f in OfBuilding(building))
+        {
+            if (f.Owner == faction) continue;
+
+            f.Owner = faction;
+            if (f.Site >= 0) levelChanged = true;
+        }
+
+        if (levelChanged) OwnersRevision++;
         DropDerivedLists();
     }
 
@@ -752,7 +771,12 @@ public sealed partial class FixtureRegistry
     void TakeOver(World world, Property p, int faction)
     {
         string key = p.Building.Key;
-        p.Owner = faction;
+        if (p.Owner != faction)
+        {
+            p.Owner = faction;
+            OwnersRevision++;
+        }
+
         bool ruin = IsDestroyed(p.Building);
         GiveFixtures(key, p.Owner);
 
@@ -791,6 +815,7 @@ public sealed partial class FixtureRegistry
         if (!_sites.Contains(site)) return;
 
         RegisterAgain(world, data, site, reset, rebuilt);
+        OwnersRevision++;
         Bind(world);
         DropDerivedLists();
     }
