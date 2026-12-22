@@ -933,7 +933,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         if (!faithfulLook && slider.Meitou is { } meitou) RemasterMark(slider, meitou, track, Brass);
         if (hasQuickSwitch)
         {
-            DrawQuickSwitch(slider, slider.Faithful!.Value, slider.Meitou!.Value, trackX, trackW, y);
+            DrawQuickSwitch(slider, slider.Faithful!.Value, slider.Meitou!.Value, trackX, trackW, y, entry.Locked);
         }
 
         SliderControls.Knob(menu.Controls, track, slider.Fraction, entry.Locked, hovered, Meitou, menu.Scale, menu.Viewport);
@@ -982,13 +982,13 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// The switch between the game's value and Meitou's for a slider, the one it is at marked.
     /// </summary>
-    void DrawQuickSwitch(Rendering.Frame.Slider slider, float f, float m, float trackX, float trackW, float y)
+    void DrawQuickSwitch(Rendering.Frame.Slider slider, float f, float m, float trackX, float trackW, float y, bool locked)
     {
         // The quick switch: jump to the game's value or Meitou's; the one the slider is at is marked.
         float now = slider.Get(), near = 0.002f * (slider.Max - slider.Min);
         int at = MathF.Abs(now - m) <= near ? 1 : MathF.Abs(now - f) <= near ? 0 : -1;
         float quickW = Math.Min(SegmentedWidth(["Faithful", "Meitou"], 136, 176), trackW);
-        Segmented(C(trackX, y + 2, quickW, 16), at, i => slider.Set(i == 1 ? m : f));
+        Segmented(C(trackX, y + 2, quickW, 16), at, i => slider.Set(i == 1 ? m : f), ["Faithful", "Meitou"], locked);
     }
 
     /// <summary>

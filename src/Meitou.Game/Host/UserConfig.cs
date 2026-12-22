@@ -725,7 +725,8 @@ sealed class UserConfig
     /// The setting for the combat system: null (the loaded CONSTANTS <c>max num attack slots</c>, 1 in the base game) at the Faithful value, else the
     /// chosen 1 to 5.
     /// </summary>
-    public int? AttackSlotsOption => AttackSlots == FaithfulAttackSlots ? null : Math.Clamp(AttackSlots, 1, 5);
+    public int? AttackSlotsOption =>
+        AttackSlots == FaithfulAttackSlots ? null : Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
     /// <summary>
     /// A late but successfully rolled dodge or block still counts (Advanced settings; off by default and in both presets, so fights feel as the
     /// game's): a balance change for fights against several enemies.
@@ -2133,6 +2134,7 @@ sealed class UserConfig
         ModSettings ??= [];
         ModSettingPresets ??= [];
         AdoptedMods ??= [];
+        AttackSlots = Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
         SquadXp = float.IsFinite(SquadXp) ? Math.Clamp(SquadXp, MinXpRate, MaxXpRate) : 1;
         OthersXp = float.IsFinite(OthersXp) ? Math.Clamp(OthersXp, MinXpRate, MaxXpRate) : 1;
         HealingRate = float.IsFinite(HealingRate) ? Math.Clamp(HealingRate, MinHealingRate, MaxHealingRate) : 1;
