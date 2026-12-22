@@ -281,7 +281,7 @@ original's behaviour), or is to get one.
   Steel bars (`579-gamedata.base`: `item function` 0, 6 x 1, `stackable` 1) are not food, so they fill the grid and do not count as carried
   food. A bag with no room for the take, and nowhere the ditch step will put the cargo, leaves the character idle and hungry.
 - **Fix** (Fixes setting "Eat from a food store with a full bag", `World.FullBagStoreEatFix`, on by default): when the take would not fit and
-  the store holds a meal the character would bite (`FeedSystem.StoreHasMeal`), 243 still starts (`TownDutySystem.FoodRoom`). At the store, if
+  the character is hungry and the store holds a meal it would bite (`FeedSystem.StoreBite`), 243 still starts, with no ditch first (`TownDutySystem.FoodRoom`). At the store, if
   the take still moves nothing, `FeedSystem.EatFromStore` takes one bite from the store's inventory and leaves the bag as it is. Off keeps
   the original's room test and ditch-or-idle path.
 

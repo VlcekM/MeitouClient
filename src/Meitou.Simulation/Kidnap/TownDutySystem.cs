@@ -788,15 +788,16 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// State 82 for 243's take: room for one unit of the item the take moves; a player-faction character's read on the take's own pick
-    /// (<see cref="TakeFits"/>), anyone else's on <see cref="FoodFits"/>. With <see cref="World.FullBagStoreEatFix"/> a store that holds a meal
-    /// counts as room, so a full bag still starts the run and eats at the store (<see cref="FeedSystem.EatFromStore"/>).
+    /// (<see cref="TakeFits"/>), anyone else's on <see cref="FoodFits"/>. With <see cref="World.FullBagStoreEatFix"/> a store the
+    /// character would eat from now (<see cref="FeedSystem.StoreBite"/>) counts as room, so a full bag still starts the run and eats at the store
+    /// (<see cref="FeedSystem.EatFromStore"/>).
     /// </summary>
     bool FoodRoom(World world, string storeId, CharacterCold cold)
     {
         bool fits = world.Players.Includes(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
         if (fits || !world.FullBagStoreEatFix) return fits;
 
-        return StoreInventory(world, storeId) is { } store && FeedSystem.StoreHasMeal(cold, store);
+        return StoreInventory(world, storeId) is { } store && FeedSystem.StoreBite(world, cold, store) is not null;
     }
 
     /// <summary>
@@ -2367,7 +2368,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
             bool listed = !loot && FoodToTake(store, gc) is not null;
             bool grabbed = loot || GrabFood(store, gc, into) > 0;
             bool ateFromStore = false;
-            if (!loot && listed && !grabbed) ateFromStore = FeedSystem.EatFromStore(world, g, store);
+            if (!loot && listed && !grabbed) ateFromStore = FeedSystem.EatFromStore(world, g, id, store);
             if (ateFromStore) grabbed = true;
             if (loot) LootFirstFood(store, into);
             world.Machines.Touch();

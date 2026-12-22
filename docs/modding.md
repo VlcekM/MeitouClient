@@ -799,9 +799,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Items used up:** a registered system implementing `IItemUseObserver` receives `ItemUsedUp(World, in ItemUsed)` inside the step that
   used an item, once the item has changed: the tick, the `ItemUseKind`, the item record's string id, the user (none for a machine, a
   research order or an upgrade pulling from the building's own stock), the building it went into or came from (a construction, machine or
-  research bench site, a cut fixture; else null), the amount (charges for `Eaten`, `FirstAid` and `Ammunition`, where one bolt shot is one
+  research bench site, a cut fixture, a food store bitten from; else null), the amount (charges for `Eaten`, `FirstAid` and `Ammunition`, where one bolt shot is one
   charge; else units) and whether a whole unit left the inventory or storage. The kinds: food bites (each bite, the eater's own, its
-  backpack's or a squad mate's backpack's food; a limb counts as the bite it gave), first-aid, robot and splint kit charges spent, crossbow
+  backpack's or a squad mate's backpack's food, or a food store's with a full bag; a limb counts as the bite it gave), first-aid, robot and splint kit charges spent, crossbow
   shots, building materials delivered or pulled from the building itself (a later dismantle's refund is not reported), tools broken
   cutting locks or shackles, maps read, blueprints learned, machine inputs (production, crafting, generator fuel, farm water, furnace
   smelting), research costs, and the units of the clicked stack a mod's item use took out of the user's inventory, whatever the handler
