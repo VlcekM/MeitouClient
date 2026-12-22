@@ -274,7 +274,7 @@ public sealed class CoalitionRegistry
 
         if (world.Players.SeatOf(command) is not { Faction: { Exists: true, Dissolved: false } own } seat) return;
 
-        if (!Leadership.LeadsDiplomacy(seat))
+        if (!Leadership.Leads(seat))
         {
             world.Post(command, Loc.Tr("Only a faction owner or leader can manage coalitions."));
             return;

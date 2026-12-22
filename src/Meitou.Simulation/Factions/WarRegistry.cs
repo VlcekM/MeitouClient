@@ -326,7 +326,7 @@ public sealed class WarRegistry
 
         bool needsLeader = command is WarDeclareBlocCommand or WarRespondProposalCommand or WarWithdrawProposalCommand
             or WarRequestJoinCommand or WarRespondJoinCommand;
-        if (needsLeader && !Leadership.LeadsDiplomacy(seat))
+        if (needsLeader && !Leadership.Leads(seat))
         {
             world.Post(command, Leadership.WarRefusal());
             return;

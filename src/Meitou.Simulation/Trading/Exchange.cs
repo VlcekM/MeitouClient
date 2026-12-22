@@ -259,7 +259,7 @@ internal sealed class Exchange
         if (command.Price < 0 || command.Count < 0 || string.IsNullOrEmpty(command.Site) || string.IsNullOrEmpty(command.ItemRecord)) return;
         if (world.Buildings.Find(command.Site) is not { } site || PlayerShops.CounterOf(world, site, site.Owner) is null) return;
         if (world.Players.Factions.FirstOrDefault(f => f.Index == site.Owner && f.Exists) is not { } owner || seat.Faction != owner) return;
-        if (!Leadership.Owns(world, seat)) return;
+        if (!Leadership.Leads(seat)) return;
         if (data.Db.Find(command.ItemRecord) is not { } record || !VendorList.IsItemType(record.Type)) return;
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
@@ -272,6 +272,7 @@ internal sealed class Exchange
 
         ShopVersion++;
         if (_open.TryGetValue(seat, out var panel) && panel.View.Shop && panel.View.Site == command.Site) Shop(world, seat, command.Site);
+        RefreshLeaders(world, seat, command.Site);
     }
 
     /// <summary>
@@ -473,6 +474,20 @@ internal sealed class Exchange
     internal void TouchShops() => ShopVersion++;
 
     /// <summary>
+    /// Rebuilds the menu of counter <paramref name="id"/> for the other leaders of <paramref name="seat"/>'s faction who have it open, after
+    /// <paramref name="seat"/> changed the counter: a button still showing the old state would undo the change.
+    /// </summary>
+    void RefreshLeaders(World world, PlayerSeat seat, string id)
+    {
+        foreach (var other in world.Players.Seats)
+        {
+            if (other != seat && other.Faction == seat.Faction && _open.TryGetValue(other, out var panel) && panel.View.Shop
+                && panel.View.Site == id && panel.Valid(other))
+                Shop(world, other, id);
+        }
+    }
+
+    /// <summary>
     /// Builds a counter menu for its operator or customer.
     /// </summary>
     void Shop(World world, PlayerSeat seat, string id)
@@ -486,16 +501,16 @@ internal sealed class Exchange
             return;
         }
 
-        if (owner == seat.Faction && !Leadership.Owns(world, seat))
+        if (owner == seat.Faction && !Leadership.Leads(seat))
         {
-            world.Post(seat.Faction, Loc.Tr("Only the owner of your faction can do that."));
+            world.Post(seat.Faction, Leadership.CounterRefusal());
             return;
         }
 
         if (!_shops.TryGetValue(site, out var counter) || counter.Owner != owner) _shops[site] = counter = new(owner);
         var faction = seat.Faction;
         bool Valid(PlayerSeat s) => !Disabled && s.Faction == faction && site.Owner == owner.Index && world.Buildings.Find(id) == site
-            && PlayerShops.CounterOf(world, site, site.Owner) == stock && (owner != faction || Leadership.Owns(world, s));
+            && PlayerShops.CounterOf(world, site, site.Owner) == stock && (owner != faction || Leadership.Leads(s));
 
         if (!Valid(seat)) return;
 
@@ -510,6 +525,7 @@ internal sealed class Exchange
                 action(c);
                 ShopVersion++;
                 Shop(world, seat, id);
+                if (owner == faction) RefreshLeaders(world, seat, id);
             });
         }
 
