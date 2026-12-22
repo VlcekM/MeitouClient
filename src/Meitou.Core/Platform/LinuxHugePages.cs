@@ -34,9 +34,9 @@ public sealed partial class LinuxHugePages : IDisposable
     const int MaxPaceMs = 100;
 
     /// <summary>
-    /// Linux <c>EINVAL</c> and <c>EOPNOTSUPP</c> errno values indicating kernel lack of support.
+    /// Linux memory pressure and retry errors that warrant extra pacing.
     /// </summary>
-    const int ErrnoInvalid = 22, ErrnoNotSupported = 95, ErrnoNoMem = 12, ErrnoAgain = 11;
+    const int ErrnoNoMem = 12, ErrnoAgain = 11;
 
     /// <summary>
     /// Interval between periodic follow-up passes for newly grown heap mappings.
@@ -93,8 +93,7 @@ public sealed partial class LinuxHugePages : IDisposable
 
         _disposed = true;
         _stop.Set();
-        _thread?.Join(TimeSpan.FromSeconds(2));
-        _stop.Dispose();
+        if (_thread is null || _thread.Join(TimeSpan.FromSeconds(2))) _stop.Dispose();
     }
 
     #endregion
@@ -106,71 +105,64 @@ public sealed partial class LinuxHugePages : IDisposable
     /// </summary>
     void Run()
     {
+        // A zero-length request checks the advice itself. Even on a supporting kernel an individual chunk can return EINVAL.
+        if (Madvise(0, 0, MadvCollapse) != 0)
+        {
+            int error = Marshal.GetLastPInvokeError();
+            Console.WriteLine($"hugepages MADV_COLLAPSE probe failed (errno {error}); disabling");
+            return;
+        }
+
         LinuxAffinity.PinCurrentToBackground();
 
         // Give the server a moment after boot before starting the paced collapse.
         if (_stop.Wait(TimeSpan.FromSeconds(2))) return;
 
-        while (!_disposed)
+        while (!_stop.IsSet)
         {
-            if (!CollapsePass()) return;
+            CollapsePass();
             if (_stop.Wait(RepeatInterval)) return;
         }
     }
 
     /// <summary>
     /// Walks anonymous read-write mappings in <c>/proc/self/maps</c> and collapses 2 MiB-aligned chunks with adaptive pacing.
-    /// Returns false if the kernel does not support <c>MADV_COLLAPSE</c> so the thread exits cleanly.
     /// </summary>
-    bool CollapsePass()
+    void CollapsePass()
     {
-        var ranges = ReadAnonymousRanges();
-        if (ranges.Count == 0) return true;
-
         long passStart = Stopwatch.GetTimestamp();
         long attemptedMb = 0, collapsedMb = 0;
-        int failures = 0;
 
-        foreach (var (start, end) in ranges)
+        foreach (var (start, end) in ReadAnonymousRanges())
         {
+            int pressureFailures = 0;
             for (ulong addr = start; addr + HugePageSize <= end; addr += HugePageSize)
             {
-                if (_disposed) return false;
+                if (_stop.IsSet) return;
 
                 long chunkStart = Stopwatch.GetTimestamp();
                 int rc = Madvise((nint)addr, (nuint)HugePageSize, MadvCollapse);
+                int error = rc == 0 ? 0 : Marshal.GetLastPInvokeError();
                 double chunkMs = Stopwatch.GetElapsedTime(chunkStart).TotalMilliseconds;
+
                 attemptedMb += 2;
+                if (rc == 0) collapsedMb += 2;
 
-                if (rc == 0)
+                if (error is ErrnoNoMem or ErrnoAgain)
                 {
-                    collapsedMb += 2;
-                    failures = 0;
+                    if (_stop.Wait(MaxPaceMs)) return;
+                    if (++pressureFailures >= 32) break;
                 }
-                else
-                {
-                    int err = Marshal.GetLastPInvokeError();
-                    if (err is ErrnoInvalid or ErrnoNotSupported)
-                    {
-                        Console.WriteLine($"hugepages MADV_COLLAPSE unsupported (errno {err}); disabling");
-                        return false;
-                    }
-
-                    failures++;
-                    if (err is ErrnoNoMem or ErrnoAgain && _stop.Wait(MaxPaceMs)) return false;
-                    if (failures >= 32) break;
-                }
+                else pressureFailures = 0;
 
                 int paceMs = Math.Clamp((int)Math.Ceiling(Math.Max(BasePaceMs, chunkMs * 2)), BasePaceMs, MaxPaceMs);
-                if (_stop.Wait(paceMs)) return false;
+                if (_stop.Wait(paceMs)) return;
             }
         }
 
         double elapsed = Stopwatch.GetElapsedTime(passStart).TotalSeconds;
         if (attemptedMb > 0)
             Console.WriteLine($"hugepages collapsed {collapsedMb} / {attemptedMb} MiB in {elapsed:0.1} s");
-
-        return true;
     }
 
     /// <summary>
