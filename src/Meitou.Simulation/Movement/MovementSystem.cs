@@ -1490,6 +1490,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (path.Exact > 1) cold.ProvisionalBlocked = 0;
 
         n.PathCursor = Join(walk, n.Position, path.Points[0], cold.Path);
+        cold.PathAskAhead = AskAheadFrom(cold.PathStart, cold.Path, cold.PathExact);
         n.Flags |= (ushort)MoveFlags.HasPath;
     }
 
@@ -2921,8 +2922,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 s.Desired = MathF.Min(s.Desired, StairEntrySpeed(p, cold, n.PathCursor, dist, PathAcceleration(cold)));
         }
 
-        // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes.
-        if (n.PathCursor >= cold.PathExact) Reroute(world, ref n, cold);
+        // On the provisional part of a long route: ask again (the zones ahead may have loaded), following this one until the answer comes. Once
+        // well before it too, so a way on that leads elsewhere is taken from there and not back from the navmesh part's end.
+        if (n.PathCursor >= cold.PathExact)
+        {
+            Reroute(world, ref n, cold);
+        }
+        else if (n.PathCursor >= cold.PathAskAhead)
+        {
+            cold.PathAskAhead = int.MaxValue;
+            Reroute(world, ref n, cold);
+        }
     }
 
     /// <summary>

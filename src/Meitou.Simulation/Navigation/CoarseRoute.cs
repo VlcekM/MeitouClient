@@ -55,6 +55,16 @@ public sealed class CoarseRoute
     /// town is still reached).
     /// </summary>
     public const float BuildingCost = 40;
+    /// <summary>
+    /// The cost factor of a step the slope test bars, for a goal it cuts off (engine choice, as <see cref="BuildingCost"/>): such a route crosses the
+    /// cliff once where it must and keeps to walkable ground otherwise. When every slope was free there, a trip off a plateau led straight over its
+    /// edge, and its walker to the edge and back.
+    /// </summary>
+    public const float SteepCost = 40;
+    /// <summary>
+    /// The cost factor of a step into a cell the walker is known not to reach (<see cref="Find(Vector3, Vector3, WaterCost, Func{Vector3, bool})"/>).
+    /// </summary>
+    public const float ShutCost = 40;
 
     /// <summary>
     /// The eight step directions, k = 0..7 (the first four forward, the next four their reverses). Direction k: (dx, dz). Bits 0..7 of a cell: the
@@ -499,28 +509,38 @@ public sealed class CoarseRoute
     /// A route from <paramref name="from"/> to <paramref name="to"/>: the points where it turns (X/Z, Y the terrain or the water surface), both ends
     /// included; empty when the goal cannot be reached over the terrain (or the search ran out).
     /// </summary>
-    public List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water)
+    public List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water) => Find(from, to, water, shut: null);
+
+    /// <summary>
+    /// As <see cref="Find(Vector3, Vector3, WaterCost)"/>, round the cells whose centre <paramref name="shut"/> says the walker cannot reach
+    /// (<see cref="ShutCost"/>; null: none).
+    /// </summary>
+    internal List<Vector3> Find(Vector3 from, Vector3 to, WaterCost water, Func<Vector3, bool>? shut)
     {
         var grid = CurrentGrid;
         int sx = CellOf(from.X), sz = CellOf(from.Z), gx = CellOf(to.X), gz = CellOf(to.Z);
         int start = sz * Side + sx, goal = gz * Side + gx;
 
-        // A goal the slope test cuts off (a narrow ramp the coarse grid smooths into a cliff) is still routed to, over every slope: the navmesh near
-        // the walker finds the real way up. Checking slope components first skips expanding the whole grid when no slope-walkable path exists.
+        var shutCells = shut is null ? null : new ShutCells(shut, _terrain);
+
+        // A goal the slope test cuts off (a narrow ramp the coarse grid smooths into a cliff) is still routed to, over the slopes at SteepCost: the
+        // navmesh near the walker finds the real way up. Checking slope components first skips expanding the whole grid when no slope-walkable path
+        // exists.
         if (grid.Components[start] == grid.Components[goal])
         {
-            var route = Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: true);
+            var route = Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: true, shutCells);
             if (route.Count > 0) return route;
         }
 
-        return Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: false);
+        return Find(grid.Cells, start, goal, gx, gz, from, to, water, slopes: false, shutCells);
     }
 
     /// <summary>
     /// One search between <paramref name="start"/> and <paramref name="goal"/>, with slope-barred steps kept closed when <paramref name="slopes"/> is
-    /// set: the route's turns, empty when the goal is not reached.
+    /// set (else at <see cref="SteepCost"/>): the route's turns, empty when the goal is not reached.
     /// </summary>
-    List<Vector3> Find(ushort[] map, int start, int goal, int gx, int gz, Vector3 from, Vector3 to, WaterCost water, bool slopes)
+    List<Vector3> Find(ushort[] map, int start, int goal, int gx, int gz, Vector3 from, Vector3 to, WaterCost water, bool slopes,
+        ShutCells? shut)
     {
         var crossing = Combined(_crossings, _playerCrossings);
         // By wet state 1..3, never below dry ground.
@@ -528,11 +548,11 @@ public sealed class CoarseRoute
         var buffer = Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= ShortSearch ? Acquire(_shortSearch) : AcquireLong();
         try
         {
-            var cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes);
+            var cellsOnRoute = SearchCells(buffer, start, goal, gx, gz, map, crossing, waterCost, slopes, shut);
             if (cellsOnRoute is null) return [];
 
             cellsOnRoute.Reverse();
-            return Turns(from, to, cellsOnRoute, map, crossing, slopes);
+            return Turns(from, to, cellsOnRoute, map, crossing, shut);
         }
         finally
         {
@@ -565,7 +585,7 @@ public sealed class CoarseRoute
     /// reached.
     /// </summary>
     static List<int>? SearchCells(SearchBuffer b, int start, int goal, int gx, int gz, ushort[] map, byte[] crossing, Span<float> waterCost,
-        bool slopes)
+        bool slopes, ShutCells? shut)
     {
         int generation = b.Begin();
         var open = b.Open;
@@ -598,7 +618,13 @@ public sealed class CoarseRoute
                 float step = (k & 1) == 0 ? 1 : MathF.Sqrt(2);
                 // Half the step in each cell; water cells cost the water factor.
                 float cost = step * 0.5f * (waterCost[(flags >> WetShift) & 3] + waterCost[(map[next] >> WetShift) & 3]);
-                if ((crossing[cell] & (1 << k)) != 0) cost *= BuildingCost;
+
+                // The dearest of them, not their product: a way out that is all three would have the whole world searched for a way round first.
+                float hindrance = (crossing[cell] & (1 << k)) != 0 ? BuildingCost : 1;
+                if ((flags & (1 << k)) != 0) hindrance = MathF.Max(hindrance, SteepCost);
+                if (shut is not null && shut.Contains(next)) hindrance = MathF.Max(hindrance, ShutCost);
+                cost *= hindrance;
+
                 float gn = gc + cost;
                 if (b.Stamp[next] == generation && gn >= b.G[next]) continue;
                 b.Stamp[next] = generation;
@@ -619,7 +645,7 @@ public sealed class CoarseRoute
     /// <summary>
     /// The route's points: the cells where it turns, with the real ends on it, then smoothed.
     /// </summary>
-    List<Vector3> Turns(Vector3 from, Vector3 to, List<int> cellsOnRoute, ushort[] map, byte[] crossing, bool slopes)
+    List<Vector3> Turns(Vector3 from, Vector3 to, List<int> cellsOnRoute, ushort[] map, byte[] crossing, ShutCells? shut)
     {
         // Keep only the cells where the route turns, then put the real ends on it.
         var route = new List<Vector3> { from };
@@ -633,7 +659,7 @@ public sealed class CoarseRoute
         }
 
         route.Add(to);
-        return Smooth(route, slopes ? map : null, crossing);
+        return Smooth(route, map, crossing, shut);
     }
 
     /// <summary>
@@ -652,16 +678,17 @@ public sealed class CoarseRoute
     }
 
     /// <summary>
-    /// Drops turning points the walker can skip: a straight line between the neighbours that crosses only open, dry cells and no building.
+    /// Drops turning points the walker can skip: a straight line between the neighbours that crosses only open, dry cells, no building and
+    /// none of the <paramref name="shut"/> cells.
     /// </summary>
-    static List<Vector3> Smooth(List<Vector3> route, ushort[]? map, byte[] crossing)
+    static List<Vector3> Smooth(List<Vector3> route, ushort[] map, byte[] crossing, ShutCells? shut)
     {
-        if (route.Count <= 2 || map is null) return route;
+        if (route.Count <= 2) return route;
         var result = new List<Vector3> { route[0] };
         int anchor = 0;
         for (int i = 2; i < route.Count; i++)
         {
-            if (Clear(route[anchor], route[i], map, crossing)) continue;
+            if (Clear(route[anchor], route[i], map, crossing, shut)) continue;
             result.Add(route[i - 1]);
             anchor = i - 1;
         }
@@ -670,9 +697,10 @@ public sealed class CoarseRoute
     }
 
     /// <summary>
-    /// Whether the straight line steps only between neighbouring dry cells without a barred step or a building crossing (walked cell by cell).
+    /// Whether the straight line steps only between neighbouring dry cells without a barred step, a building crossing or a
+    /// <paramref name="shut"/> cell (walked cell by cell).
     /// </summary>
-    static bool Clear(Vector3 a, Vector3 b, ushort[] map, byte[] crossing)
+    static bool Clear(Vector3 a, Vector3 b, ushort[] map, byte[] crossing, ShutCells? shut)
     {
         int x = CellOf(a.X), z = CellOf(a.Z), tx = CellOf(b.X), tz = CellOf(b.Z);
         float length = Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
@@ -685,11 +713,34 @@ public sealed class CoarseRoute
             int k = Array.IndexOf(Directions, (Math.Sign(nx - x), Math.Sign(nz - z)));
             if (Math.Abs(nx - x) > 1 || Math.Abs(nz - z) > 1 || k < 0) return false;
             if ((map[z * Side + x] & (1 << k)) != 0 || (crossing[z * Side + x] & (1 << k)) != 0
-                || (map[nz * Side + nx] & Water) != 0)
+                || (map[nz * Side + nx] & Water) != 0 || shut?.Contains(nz * Side + nx) == true)
                 return false;
             (x, z) = (nx, nz);
         }
         return x == tx && z == tz;
+    }
+
+    /// <summary>
+    /// The cells one search is told the walker cannot reach, each asked about once.
+    /// </summary>
+    sealed class ShutCells(Func<Vector3, bool> shut, Func<float, float, float> terrain)
+    {
+        /// <summary>
+        /// The answers so far by cell.
+        /// </summary>
+        readonly Dictionary<int, bool> _known = [];
+
+        /// <summary>
+        /// Whether the walker cannot reach <paramref name="cell"/>.
+        /// </summary>
+        public bool Contains(int cell)
+        {
+            if (_known.TryGetValue(cell, out bool known)) return known;
+
+            var centre = Centre(cell % Side, cell / Side);
+            var ground = new Vector3(centre.X, MathF.Max(terrain(centre.X, centre.Y), WorldWater.Height), centre.Y);
+            return _known[cell] = shut(ground);
+        }
     }
 
     /// <summary>

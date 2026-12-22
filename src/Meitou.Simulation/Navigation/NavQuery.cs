@@ -410,6 +410,11 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     }
 
     /// <summary>
+    /// Whether the last search on this thread explored all it could reach without finding its goal, so what it did not reach is proven out of reach.
+    /// </summary>
+    internal static bool LastSearchExhaustive => s_searchScratch is { Exhaustive: true };
+
+    /// <summary>
     /// The keys (<see cref="NavRef.Key"/>) of the polygons the last search on this thread closed, coalesced into sorted contiguous ranges so the
     /// remembered ground of a failed search does not allocate LOH arrays.
     /// </summary>

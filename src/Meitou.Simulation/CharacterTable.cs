@@ -380,6 +380,12 @@ public sealed class CharacterCold
     public long ProvisionalRepathTick { get; set; }
 
     /// <summary>
+    /// The path cursor from which the way past the navmesh part is asked for ahead of its end, once (<see cref="MovementSystem.AskAheadFrom"/>;
+    /// int.MaxValue: not). Set with the path, not hashed.
+    /// </summary>
+    internal int PathAskAhead { get; set; } = int.MaxValue;
+
+    /// <summary>
     /// Times the walker was stopped on the provisional part since a long route last gained a navmesh part
     /// (<see cref="MovementSystem.ProvisionalBlockedLimit"/>).
     /// </summary>
