@@ -5,6 +5,61 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.46.0
+
+### Multiplayer and dedicated servers
+
+- Clients and servers must both update for multiplayer protocol 94.
+- Added a per-outpost Ally building setting (Off, Ally, or Coalition) to control allied building in multiplayer outposts.
+- Added a server join rules prompt read from `multiplayer/rules.txt` with per-player acceptance tracking.
+- Added RCON `buildings` and `dismantle` commands for server administrators.
+- Bans now block both player identity and IP address by default, with `--no-ip` and `--ip` options.
+- Reduced `--no-road-building` (`noRoadBuilding`) exterior building clearance from 50 m to 25 m (#3400, #3414).
+- Picking up downed neutral clan members now requires a pick-up offer, AI rescue skips other clans, and Get dropped moved to stacked HUD banners.
+- Multiplayer weather now stays in step with the server across small clock corrections (#3423).
+- Downed bodies on dedicated servers fall to interior building floors instead of stopping on sunken terrain above them (#3228).
+- Normalized mod and install paths in multiplayer data fingerprints to avoid spurious mismatches and relaunch loops.
+- Fixed a race in parallel faction view capture when warming owned-property caches.
+- Fixed level building lookups on multiplayer clients joined from the title screen.
+
+### Gameplay and controls
+
+- Right-clicking player shop counters now shows the talk pointer and opens the trade menu.
+- Attackers now keep their swing heading and target list once tracking ends so swings follow the intended direction (#3322).
+- Combatants now use vanilla timing for blocks and dodges, and the late defence setting was removed.
+- Clamped combat attack slots to 1..5.
+- Fighters can now strike sleeping targets across the navmesh hole cut by their bed (#3354).
+- Right-clicking machines inside town houses now offers Use and Loot, and changes left inside them survive saving and loading (#3289).
+- Characters can now operate machines that produce no output, such as modded sitting fires and benches (#3337).
+- Traders whose dialogue has no passing Trade line no longer open a shop on right-click (#3277).
+- Hired squads now clear short-term grudges against their employer's side while still ending contracts on deliberate crimes (#3293).
+- Workers refused by a full machine now replan to another workplace instead of looping at the full slot (#3295).
+- Nearby squad members now stay together on ground moves by sharing turns and pacing faster runners.
+- Long navmesh routes now end where walkers can continue instead of running into dead ends and turning back.
+- Carried bodies stay in the world when their original squad or town unloads (#3271).
+- Unloaded sectors with Wild squads stay enabled now cap retained homeless squads per biome and preserve their town stay timer (#3324).
+- Characters inside sunken houses now stand and lie on the building floor rather than lifting toward clipped terrain (#3329, #3333).
+- Building collision rays now ignore back faces so ceilings and foundation undersides no longer block selection or placement (#3328).
+- Researchable town buildings disabled Saloon and Hive Commune Hut while keeping retired copies intact in existing saves.
+
+### Interface and graphics
+
+- Added live cross-category search to the Meitou UI tech tree.
+- Added a Roads toggle button beside Filters on the Meitou map and kept the build menu Roads toggle scoped to build mode.
+- The building selection panel now updates level building owners live when ownership changes.
+- Fixed locked settings sliders still responding to quick-switch clicks.
+- Feature requests from the in-game feedback dialog now post to Discord `#suggestions` instead of opening GitHub issues.
+- Fixed black patches on nearby smoothed rocks and extended GI world-space occlusion to 1.4 km (#3423).
+- Indoor characters keep the game's ambient light instead of turning black while Indoor GI is off (#3344).
+- Fog volumes now extend past the water plane as in the original game (#3253).
+- Studio portraits and the character editor stage now draw characters upright regardless of live body lean (#3300).
+- Sped up large crowds and battles across simulation, character posing (SIMD bone blending), blood trails, and render submission.
+
+### Modding
+
+- KenshiLua mods now run in `mods.cfg` load order (#3311).
+- KenshiLua `onPlayerSerialise` data is now saved and loaded with saves using KenshiLua's typed `GameData` maps (#3312).
+
 ## v0.45.0
 
 ### Multiplayer and dedicated servers
