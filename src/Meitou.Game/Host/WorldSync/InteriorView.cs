@@ -287,7 +287,8 @@ sealed partial class InteriorView(GameHost host)
             if (IsOwnPlayer(c)) continue;
 
             ref var cover = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_npcCover, c.Id, out _);
-            if (InClosedBuilding(objects, host.Characters.TrackedPosition(c), ref cover)) HiddenIndoors.Add(c.Id);
+            var at = host.Characters.TrackedPosition(c);
+            if (InClosedBuilding(objects, at, ref cover, character: true)) HiddenIndoors.Add(c.Id);
         }
     }
 
@@ -296,12 +297,21 @@ sealed partial class InteriorView(GameHost host)
     /// <see cref="InteriorVolume.CoveredWhenReady"/>, so a building whose floor collision is still being built answers no rather than stall the
     /// frame. <paramref name="cover"/> keeps the answer while the point moves less than <see cref="CoverMove"/> in the same building.
     /// </summary>
-    internal bool InClosedBuilding(Rendering.Objects.IObjectSpace objects, Vector3 at, ref ClosedCover cover)
+    internal bool InClosedBuilding(Rendering.Objects.IObjectSpace objects, Vector3 at, ref ClosedCover cover) =>
+        InClosedBuilding(objects, at, ref cover, character: false);
+
+    /// <summary>
+    /// A character stays visible under the canopy of an open-sided warehouse. Ground items keep the normal closed-building rule.
+    /// </summary>
+    bool InClosedBuilding(Rendering.Objects.IObjectSpace objects, Vector3 at, ref ClosedCover cover, bool character)
     {
         var room = objects is Rendering.Objects.WorldObjectRenderer renderer
             ? renderer.InteriorAt(at, InsideMargin, ref cover.Interior)
             : objects.InteriorAt(at, InsideMargin);
-        if (room is null || InteriorFloors.ContainsKey(room.PlacementId) || objects.Construction?.ContainsKey(room.PlacementId) == true) return false;
+        if (room is null || (character && room.UnmaskedTerrain)) return false;
+        if (InteriorFloors.ContainsKey(room.PlacementId)) return false;
+        if (objects.Construction?.ContainsKey(room.PlacementId) == true) return false;
+
         if (ReferenceEquals(cover.Room, room) && Vector3.DistanceSquared(at, cover.At) <= CoverMove * CoverMove) return cover.Covered;
 
         bool covered = room.CoveredWhenReady(at);

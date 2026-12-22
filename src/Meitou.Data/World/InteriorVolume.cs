@@ -48,6 +48,12 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool InteriorTerrain { get; init; }
 
     /// <summary>
+    /// Walkable terrain with no render mask (the open-sided Metal Warehouse in the base game). Its trigger covers the aisle and walkways
+    /// but the roof alone does not hide characters there from outside (#3174).
+    /// </summary>
+    public bool UnmaskedTerrain => InteriorTerrain && MaskMeshes.Count == 0;
+
+    /// <summary>
     /// An <c>interior terrain</c> building with a mask mesh reaching under the terrain it stands in (the Ash Dome Ruins): its mask holds the ground
     /// the building is walked on (docs/render-interior-cut.md, "Interior terrain").
     /// </summary>
@@ -390,10 +396,16 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// roof before the building (docs/game/ui-input.md "Character picking"; #1376), so the <see cref="MaskHit"/> met on the way to it is no wall.
     /// False while the building's collision is not known.
     /// </summary>
-    public bool InTheOpen(Vector3 origin, Vector3 direction, float distance)
+    public bool InTheOpen(Vector3 origin, Vector3 direction, float distance) => InTheOpen(origin, direction, distance, character: false);
+
+    /// <summary>
+    /// For a character over <see cref="UnmaskedTerrain"/> the ray alone decides, even under the canopy.
+    /// </summary>
+    public bool InTheOpen(Vector3 origin, Vector3 direction, float distance, bool character)
     {
         var at = origin + direction * distance;
-        if (_floors is null || !Contains(at) || Covered(at)) return false;
+        if (_floors is null || !Contains(at)) return false;
+        if (!(character && UnmaskedTerrain) && Covered(at)) return false;
 
         return _floors.Value.FirstHit(origin, direction, distance - StructureMargin) is null;
     }
