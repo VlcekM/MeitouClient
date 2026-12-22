@@ -157,16 +157,22 @@ static class ClanShield
 
     /// <summary>
     /// Applies <paramref name="command"/>: the carrier of the seat's character lets it go when the character was picked up by consent
-    /// (<see cref="CharacterCold.CarriedByConsent"/>) or mutual war keeps the carrier's faction from the seat's (inputs phase).
+    /// (<see cref="CharacterCold.CarriedByConsent"/>), is carried by another human faction that is a tactical ally (permanent ally or coalition
+    /// mate), or mutual war keeps the carrier's faction from the seat's (inputs phase).
     /// </summary>
     internal static void Release(World world, ReleaseCarriedCommand command)
     {
         var table = world.Characters;
         if (world.Players.SeatOf(command)?.Faction is not { Exists: true } own) return;
         if (!table.TryResolveNext(command.Character, out int body) || world.Players.OfCharacter(table.Cold(body)) != own) return;
+
         var bodyCold = table.Cold(body)!;
-        if (!table.TryResolveNext(bodyCold.CarriedBy, out int carrier)) return;
-        if (!bodyCold.CarriedByConsent && !Shields(world, table.Cold(carrier)!, own.Index, table.Next[carrier].Position)) return;
+        if (!table.TryResolveNext(bodyCold.CarriedBy, out int carrier) || table.Cold(carrier) is not { } carrierCold) return;
+
+        bool tacticalAlly = world.Players.OfCharacter(carrierCold) is { Exists: true, Dissolved: false } carrierFaction
+            && carrierFaction != own
+            && world.Players.Relations?.IsTacticalAlly(carrierFaction.Index, own.Index) == true;
+        if (!bodyCold.CarriedByConsent && !tacticalAlly && !Shields(world, carrierCold, own.Index, table.Next[carrier].Position)) return;
 
         world.SystemOf<Carrying.CarrySystem>()?.LetGo(world, carrier);
     }

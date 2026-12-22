@@ -103,8 +103,6 @@ internal sealed class MeitouPauseMenu
             }
         }
 
-        LastBannerBounds = bannerR;
-
         float prevScale = canvas.Scale;
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
@@ -115,8 +113,18 @@ internal sealed class MeitouPauseMenu
         canvas.Renderer.Rect(innerRimR, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
 
         canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), bannerR, 52f * s, canvas.Tokens.PaperLight, letterSpacing: 2.5f * s);
-        if (!editPreview && ClockVotes.PausedBy(player.Session.CurrentSnapshot.Clock) is { } pausedBy) DrawPausedBy(canvas, bannerR, pausedBy, s);
+        var bounds = bannerR;
+        if (!editPreview && ClockVotes.PausedBy(player.Session.CurrentSnapshot.Clock) is { } pausedBy)
+        {
+            var lineR = DrawPausedBy(canvas, bannerR, pausedBy, s);
+            float x0 = MathF.Min(bounds.X, lineR.X);
+            float y0 = MathF.Min(bounds.Y, lineR.Y);
+            float x1 = MathF.Max(bounds.X + bounds.Width, lineR.X + lineR.Width);
+            float y1 = MathF.Max(bounds.Y + bounds.Height, lineR.Y + lineR.Height);
+            bounds = new UiRect(x0, y0, x1 - x0, y1 - y0);
+        }
 
+        LastBannerBounds = bounds;
         canvas.Scale = prevScale;
         return true;
     }
@@ -125,7 +133,7 @@ internal sealed class MeitouPauseMenu
     /// The small plate under the banner <paramref name="bannerR"/> naming the players of a shared game who hold the pause
     /// (<see cref="ClockVotes.PausedBy"/>), as wide as its line needs and centred on the banner.
     /// </summary>
-    static void DrawPausedBy(KitCanvas canvas, UiRect bannerR, string line, float s)
+    static UiRect DrawPausedBy(KitCanvas canvas, UiRect bannerR, string line, float s)
     {
         float textSize = 13f * s;
         float width = MathF.Max(bannerR.Width * 0.6f, canvas.Renderer.MeasureText(line, textSize) + 24f * s);
@@ -134,6 +142,7 @@ internal sealed class MeitouPauseMenu
 
         canvas.Plate(lineR, 4f);
         canvas.DrawCenteredText(line, lineR, textSize, canvas.Tokens.PaperLight);
+        return lineR;
     }
 
     #endregion

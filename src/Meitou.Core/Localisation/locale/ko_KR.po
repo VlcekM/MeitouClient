@@ -11848,3 +11848,9 @@ msgstr "MEITOU_DIAG_FAULT가 활성화됨"
 
 msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
 msgstr "MEITOU_DIAG_FAULT가 1로 설정되어 있습니다.\n\n이 옵션은 디버깅 전용이며 플레이 중 성능을 크게 저하시킵니다. 일반 플레이 전에 환경 변수에서 MEITOU_DIAG_FAULT를 제거하세요."
+
+msgid "Being carried"
+msgstr "옮겨지는 중"
+
+msgid "{1} is carried by {2} ({3})"
+msgstr "{1}을(를) {2} ({3})이(가) 옮기는 중"

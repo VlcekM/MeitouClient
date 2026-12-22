@@ -584,12 +584,22 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Whether the viewer can offer to pick up <paramref name="target"/>: another human faction's living, non-down, non-hostile, uncaged character
-    /// that is neither carried nor carrying someone.
+    /// Whether picking up a downed <paramref name="target"/> requires a pick-up offer rather than a direct lift: another human faction's living,
+    /// uncaged, uncarried character that is neither hostile nor a tactical ally (permanent ally or coalition mate).
+    /// </summary>
+    internal bool NeedsPickUpOffer(CharacterSnapshot target) =>
+        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true }
+        && target.Prison is null && target.CarriedBy.IsNone && !player.PointerPanel.Hostile(target)
+        && !DiplomacySection.IsTacticalAlly(player.Session.CurrentSnapshot, player.Viewer.Faction, target.Faction);
+
+    /// <summary>
+    /// Whether the viewer can offer to pick up <paramref name="target"/>: another human faction's living, non-hostile, uncaged character that is
+    /// neither carried nor carrying someone; downed tactical allies use direct Pick Up instead of an offer.
     /// </summary>
     bool CanOfferPickUp(CharacterSnapshot target) =>
-        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true } && !target.Down
-        && target.Prison is null && target.CarriedBy.IsNone && target.Carrying.IsNone && !player.PointerPanel.Hostile(target);
+        target.IsPlayer && !player.IsViewers(target) && target.Body is not { Dead: true }
+        && target.Prison is null && target.CarriedBy.IsNone && target.Carrying.IsNone && !player.PointerPanel.Hostile(target)
+        && (!target.Down || !DiplomacySection.IsTacticalAlly(player.Session.CurrentSnapshot, player.Viewer.Faction, target.Faction));
 
     /// <summary>
     /// Offer a match with exactly one selected fighter, or withdraw that fighter's pending challenge.
@@ -597,7 +607,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     (string Caption, Action Give)? SparVerb(CharacterSnapshot target)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (!snapshot.Viewer.SparringEnabled || target.Animal || !CanOfferPickUp(target)) return null;
+        if (!snapshot.Viewer.SparringEnabled || target.Animal || target.Down || !CanOfferPickUp(target)) return null;
         if (player.SelectedIds().Count != 1
             || player.Selected().FirstOrDefault() is not { Animal: false, Down: false, Prison: null } fighter
             || !fighter.CarriedBy.IsNone || !fighter.Carrying.IsNone)
@@ -626,16 +636,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
     /// <summary>
     /// Whether the viewer's own carried character may ask its carrier to drop it (<see cref="Simulation.Factions.ReleaseCarriedCommand"/>): carried
-    /// by consent or under mutual war by another peaceful human faction.
+    /// by consent, by a tactical ally, or under mutual war by another peaceful human faction.
     /// </summary>
-    bool CanGetDropped(CharacterSnapshot target)
-    {
-        if (!player.IsViewers(target)) return false;
-        if (target.CarriedByConsent) return true;
-
-        var snapshot = player.Session.CurrentSnapshot;
-        return snapshot.Rules.MutualWar && DiplomacySection.CarriedByOtherPeacefulPlayer(snapshot, target);
-    }
+    bool CanGetDropped(CharacterSnapshot target) =>
+        player.IsViewers(target) && DiplomacySection.CanGetDropped(player.Session.CurrentSnapshot, target, out _, out _);
 
     /// <summary>
     /// A row's caption colour: greyed when unavailable, its own (<see cref="Inked"/>), else <paramref name="ink"/>.
@@ -819,11 +823,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (target.CanOpenInventory) verbs.Add(InventoryVerb(target));
         if (!target.CarriedBy.IsNone) return;   // no pick-up verb or Throw out of home for a carried body
 
-        verbs.Add(PickUpVerb(target));
+        bool needsOffer = NeedsPickUpOffer(target);
+        if (!needsOffer) verbs.Add(PickUpVerb(target));
         // 228 on a down character too (FUN_1407a6bc0:583-594).
         AddStealthKoVerb(verbs, target, selection);
 
-        ThrowOutVerb(verbs, target, selection);
+        if (!needsOffer) ThrowOutVerb(verbs, target, selection);
     }
 
     /// <summary>
@@ -835,8 +840,12 @@ sealed class ContextMenuWindow(PlayerInterface player)
         var id = target.Id;
         if (target.CanOpenInventory) verbs.Add(InventoryVerb(target));
 
-        verbs.Add(PickUpVerb(target));
-        ThrowOutVerb(verbs, target, selection);
+        if (!target.IsPlayer || player.PointerPanel.Hostile(target))
+        {
+            verbs.Add(PickUpVerb(target));
+            ThrowOutVerb(verbs, target, selection);
+        }
+
         AddStealthKoVerb(verbs, target, selection);
 
         if (player.PointerPanel.Hostile(target)) return;

@@ -11856,3 +11856,9 @@ msgstr "MEITOU_DIAG_FAULT включён"
 
 msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
 msgstr "Переменная MEITOU_DIAG_FAULT установлена в 1.\n\nЭтот режим предназначен только для отладки и вызывает сильное снижение производительности в игре. Удалите MEITOU_DIAG_FAULT из переменных среды перед обычной игрой."
+
+msgid "Being carried"
+msgstr "На руках"
+
+msgid "{1} is carried by {2} ({3})"
+msgstr "{1}: несёт {2} ({3})"

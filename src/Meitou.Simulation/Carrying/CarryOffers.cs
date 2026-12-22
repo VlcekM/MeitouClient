@@ -166,7 +166,7 @@ public sealed class CarryOffers
         }
 
         var carrierCold = table.Cold(carrierSlot)!;
-        if (targetCold.Medical is { Incapacitated: true }
+        if (Bodies.CharacterFacts.Down(targetCold)
             && world.Players.Relations?.IsTacticalAlly(carrierFaction.Index, targetFaction.Index) == true
             && CarrySystem.ConsentLiftable(world, targetCold, carrierCold)
             && carry.StartConsentedPickUp(world, carrierSlot, command.Target))
@@ -247,13 +247,13 @@ public sealed class CarryOffers
     }
 
     /// <summary>
-    /// Whether <paramref name="target"/> may be offered a pick-up by <paramref name="carrierFaction"/>: alive, not down, of a carriable race,
-    /// free, carrying no one, not carried, and not hostile or at war.
+    /// Whether <paramref name="target"/> may be offered a pick-up by <paramref name="carrierFaction"/>: alive, of a carriable race, free, carrying
+    /// no one, not carried, and not hostile or at war (standing or downed).
     /// </summary>
     static bool OfferableTarget(World world, CharacterCold target, int carrierFaction)
     {
         if (target is not { IsPlayer: true, Medical: { Dead: false }, Race.Carriable: true, IsImprisoned: false }) return false;
-        if (Bodies.CharacterFacts.Down(target) || !target.CarriedBy.IsNone || !target.Carrying.IsNone) return false;
+        if (!target.CarriedBy.IsNone || !target.Carrying.IsNone) return false;
 
         return !HostileFactions(world, carrierFaction, target.Faction);
     }

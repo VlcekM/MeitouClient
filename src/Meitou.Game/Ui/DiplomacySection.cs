@@ -11,9 +11,9 @@ namespace Meitou.Game.Ui;
 /// row there (<see cref="FactionWindow"/>, <c>OverviewFactionTab</c>) shows <see cref="Tag"/> and, opened, <see cref="Lines"/>: its treaty and the one
 /// button it allows: Declare war (pressed twice, as it cannot be undone alone; "Leaders only" for a member), Offer peace, Withdraw offer, or Accept
 /// peace and Decline for an offer made to the viewer's faction; with mutual war the same for war (Declare war back and Decline, Withdraw war); alliance
-/// offers between neutral factions ("Leaders only" for a member); Get dropped for each of the viewer's characters it carries while not at war; and the server's PvP zone. It reads
+/// offers between neutral factions ("Leaders only" for a member); and the server's PvP zone. It reads
 /// the snapshot (<see cref="WorldSnapshot.HumanFactions"/>, <see cref="WorldSnapshot.Treaties"/>, <see cref="SeatView.PeaceOffers"/>) and sends
-/// <see cref="DiplomacyCommand"/>s and <see cref="ReleaseCarriedCommand"/>s. An offer made to the viewer's faction is also a HUD alert
+/// <see cref="DiplomacyCommand"/>s. An offer made to the viewer's faction is also a HUD alert
 /// (<see cref="Alerts"/>) with the same Accept and Decline.
 /// </summary>
 sealed class DiplomacySection(PlayerInterface player)
@@ -21,7 +21,7 @@ sealed class DiplomacySection(PlayerInterface player)
     #region Rows
 
     /// <summary>
-    /// The prefix of the buttons' actions; the verb and the faction (for Get dropped the character's slot) follow ("diplomacy:war:3").
+    /// The prefix of the buttons' actions; the verb and the faction follow ("diplomacy:war:3").
     /// </summary>
     const string ActionPrefix = "diplomacy:";
 
@@ -123,8 +123,8 @@ sealed class DiplomacySection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The lines of <paramref name="faction"/> (none while <see cref="Shown"/> is false): its treaty with the button its state allows, the viewer's
-    /// characters it carries, and the server's PvP zone. A line with an action is a button pressed through <see cref="Press"/>.
+    /// The lines of <paramref name="faction"/> (none while <see cref="Shown"/> is false): its treaty with the button its state allows and the
+    /// server's PvP zone. A line with an action is a button pressed through <see cref="Press"/>.
     /// </summary>
     internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, int faction)
     {
@@ -133,7 +133,6 @@ sealed class DiplomacySection(PlayerInterface player)
 
         AddFaction(lines, snapshot, faction);
         AddCoalitionRow(lines, snapshot, faction);
-        AddCarried(lines, snapshot, faction);
         AddPvpZone(lines, snapshot);
 
         return lines;
@@ -688,56 +687,28 @@ sealed class DiplomacySection(PlayerInterface player)
     #region Carried
 
     /// <summary>
-    /// A row for each of the viewer's characters faction <paramref name="faction"/> carries while mutual war keeps it from doing so or following an
-    /// accepted pick-up offer, with Get dropped.
+    /// Whether <paramref name="carried"/> (belonging to the viewer's faction) is carried by another human faction that the viewer may ask to drop it
+    /// (<see cref="ReleaseCarriedCommand"/>): carried after an accepted pick-up offer (<see cref="CharacterSnapshot.CarriedByConsent"/>), by a
+    /// permanent ally or coalition mate (<see cref="IsTacticalAlly"/>), or under mutual war by a faction not at war with the viewer's.
     /// </summary>
-    void AddCarried(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot, int faction)
+    internal static bool CanGetDropped(WorldSnapshot snapshot, CharacterSnapshot carried, out CharacterSnapshot carrier, out int carrierFaction)
     {
-        bool mutualWar = snapshot.Rules.MutualWar;
-
-        foreach (var c in snapshot.Characters)
-        {
-            if (c.Faction != snapshot.Viewer.Faction) continue;
-
-            int? carrierFaction = c.CarriedByConsent ? ConsentedCarrierFaction(snapshot, c) : mutualWar ? CarrierFaction(snapshot, c) : null;
-            if (carrierFaction != faction) continue;
-
-            string text = Loc.Tr("{1} is carried by {2}", c.Name, player.ShownFactionName(faction) ?? "");
-            string action = ActionPrefix + "drop:" + c.Id.Slot.ToString(CultureInfo.InvariantCulture);
-            string tip = c.CarriedByConsent
-                ? Loc.Tr("Have the carrier put this character down.")
-                : Loc.Tr("Have the carrier put this character down. Factions not at war cannot keep each other's characters.");
-            lines.Add(new(text, Loc.Tr("Get dropped"), Action: action, ButtonWidth: 0.3f, Tooltip: tip));
-        }
-    }
-
-    /// <summary>
-    /// Whether <paramref name="carried"/> is carried by another human faction not at war with the viewer's.
-    /// </summary>
-    internal static bool CarriedByOtherPeacefulPlayer(WorldSnapshot snapshot, CharacterSnapshot carried) =>
-        CarrierFaction(snapshot, carried) is not null;
-
-    /// <summary>
-    /// The faction of the carrier of <paramref name="carried"/> when it is another human faction; null otherwise.
-    /// </summary>
-    static int? ConsentedCarrierFaction(WorldSnapshot snapshot, CharacterSnapshot carried)
-    {
-        if (carried.CarriedBy.IsNone || snapshot.Characters.FirstOrDefault(c => c.Id == carried.CarriedBy) is not { } carrier) return null;
+        carrier = default!;
+        carrierFaction = -1;
+        if (carried.Faction != snapshot.Viewer.Faction || carried.CarriedBy.IsNone) return false;
+        if (snapshot.Characters.FirstOrDefault(c => c.Id == carried.CarriedBy) is not { } found) return false;
 
         int own = snapshot.Viewer.Faction;
-        bool human = snapshot.HumanFactions.Any(f => f.Index == carrier.Faction);
-        return human && carrier.Faction != own ? carrier.Faction : null;
-    }
+        if (found.Faction == own || !snapshot.HumanFactions.Any(f => f.Index == found.Faction)) return false;
 
-    /// <summary>
-    /// The faction of the carrier of <paramref name="carried"/> when it is another human faction not at war with the viewer's; null otherwise. The
-    /// server's test is <see cref="ClanShield"/>'s.
-    /// </summary>
-    static int? CarrierFaction(WorldSnapshot snapshot, CharacterSnapshot carried)
-    {
-        if (ConsentedCarrierFaction(snapshot, carried) is not int faction) return null;
+        bool allowed = carried.CarriedByConsent
+            || IsTacticalAlly(snapshot, own, found.Faction)
+            || snapshot.Rules.MutualWar && TreatyOf(snapshot, own, found.Faction) != FactionTreaty.War;
+        if (!allowed) return false;
 
-        return TreatyOf(snapshot, snapshot.Viewer.Faction, faction) != FactionTreaty.War ? faction : null;
+        carrier = found;
+        carrierFaction = found.Faction;
+        return true;
     }
 
     #endregion
@@ -854,23 +825,9 @@ sealed class DiplomacySection(PlayerInterface player)
             case "alliance-break":
                 player.Say(new BreakAllianceCommand(faction) { Tick = tick });
                 return true;
-            case "drop":
-                Drop(faction, tick);
-                return true;
             default:
                 return false;
         }
-    }
-
-    /// <summary>
-    /// Get dropped for the viewer's character in slot <paramref name="slot"/>.
-    /// </summary>
-    void Drop(int slot, long tick)
-    {
-        var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Characters.FirstOrDefault(c => c.Id.Slot == slot && c.Faction == snapshot.Viewer.Faction) is not { } carried) return;
-
-        player.Say(new ReleaseCarriedCommand(carried.Id) { Tick = tick });
     }
 
     #endregion

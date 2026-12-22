@@ -134,14 +134,16 @@ sealed class TownShopsNotice(PlayerInterface player)
     MyGuiLayout? _bannerLayout;
 
     /// <summary>
-    /// Adds the Faithful HUD banner while it shows: the town's shop count, the list as its tooltip; the pointer over it counts as hovering it.
+    /// Adds the Faithful HUD banner while it shows at <paramref name="nextY"/> and advances it: the town's shop count, the list as its tooltip; the
+    /// pointer over it counts as hovering it.
     /// </summary>
-    internal void AddBanner(List<UiControl> controls)
+    internal void AddBanner(List<UiControl> controls, ref float nextY)
     {
         if (Current is not { } view) return;
 
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.TownShopsBanner(), player.UiResources);
         var b = new UiBindings();
+        if (_bannerLayout.Find(BannerRoot) is { } rootWidget) b.RelativePositions[rootWidget] = rootWidget.Position with { Y = nextY };
         b.Text[BannerClose] = "x";
         b.Text[BannerTitle] = Title(view.Town, view.Shops.Count);
         b.Properties[BannerTitle] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
@@ -150,6 +152,7 @@ sealed class TownShopsNotice(PlayerInterface player)
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
         controls.AddRange(arranged.Select(c => c with { Pickable = c.Name is BannerRoot or BannerClose }));
         if (arranged.FirstOrDefault(c => c.Name == BannerRoot) is { } root && MyGuiPresentation.Under(root, player.Mouse.X, player.Mouse.Y)) Hovered();
+        if (_bannerLayout.Find(BannerRoot) is { } placed) nextY += placed.Position.Height + CarryOfferBanner.FaithfulBannerGap;
     }
 
     /// <summary>

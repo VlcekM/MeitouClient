@@ -1427,11 +1427,19 @@ sealed partial class PlayerInterface
     void AddFrameControls(List<UiControl> controls, bool hud)
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
-        if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
         if (!NativeMeitouHud && Chat.Typing) ChatPanel.Add(controls);
-        if (!NativeMeitouHud && hud) Exchange.AddBanner(controls);
-        if (!NativeMeitouHud && hud) TownShops.AddBanner(controls);
-        if (!NativeMeitouHud && hud) CarryOffers.AddBanner(controls);
+        if (!NativeMeitouHud)
+        {
+            float nextY = FaithfulBannerStartY(controls);
+            if (hud)
+            {
+                Exchange.AddBanner(controls, ref nextY);
+                TownShops.AddBanner(controls, ref nextY);
+                CarryOffers.AddBanner(controls, ref nextY);
+            }
+
+            MessageRoller.AddNotice(controls, nextY);
+        }
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -1445,6 +1453,31 @@ sealed partial class PlayerInterface
         ContextMenuWindow.AddContextMenu(controls);
         FeedbackPanel.AddFeedbackButton(controls);
         MemoryWarning.AddMemoryWarning(controls);
+    }
+
+    /// <summary>
+    /// Top relative Y where Faithful HUD notification banners start, pushed below <c>PausedPanel</c> or <c>LoadingPanel</c> whenever visible in the
+    /// top-center band so banners never overlap them.
+    /// </summary>
+    float FaithfulBannerStartY(List<UiControl> controls)
+    {
+        float startY = 0.012f;
+        if (Width <= 0f || Height <= 0f) return startY;
+
+        foreach (var c in controls)
+        {
+            if (c.Name is not ("PausedPanel" or "LoadingPanel")) continue;
+            if (c.Bounds.Width <= 0f || c.Bounds.Height <= 0f) continue;
+
+            float x0 = c.Bounds.X / Width;
+            float x1 = (c.Bounds.X + c.Bounds.Width) / Width;
+            float y0 = c.Bounds.Y / Height;
+            float y1 = (c.Bounds.Y + c.Bounds.Height) / Height;
+            if (y0 < 0.35f && x0 < 0.72f && x1 > 0.28f)
+                startY = MathF.Max(startY, y1 + CarryOfferBanner.FaithfulBannerGap);
+        }
+
+        return startY;
     }
 
     /// <summary>

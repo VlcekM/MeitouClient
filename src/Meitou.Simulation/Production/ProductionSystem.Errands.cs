@@ -911,7 +911,7 @@ public sealed partial class ProductionSystem
             var id = table.IdOf(s);
             if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone) continue;
             if (kind == ErrandKind.OutOfBuilding && body.InSomething != HeldState.None) continue;
-            if (Carry!.Friendly(cold, body)) continue;
+            if (Carry!.Friendly(cold, body) || CarrySystem.NeedsConsent(world, slot, s)) continue;
             if (EnclosedAt(world, table.Next[s].Position, cold) != site) continue;
             float d = Gap(at, table.Next[s].Position);
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
@@ -938,7 +938,7 @@ public sealed partial class ProductionSystem
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical: { Unconscious: true, Dead: false } } body) continue;
             var id = table.IdOf(s);
             if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone || !CarrySystem.CanBeLifted(body)) continue;
-            if (Carry!.Friendly(cold, body) || CurrentPlayerTown(world, s, body, cold) != town) continue;
+            if (Carry!.Friendly(cold, body) || CarrySystem.NeedsConsent(world, slot, s) || CurrentPlayerTown(world, s, body, cold) != town) continue;
             if (walls is not null && !walls.AmInsideTownWalls(world, table.Next[s].Position)) continue;
             float d = Gap(at, table.Next[s].Position);
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);

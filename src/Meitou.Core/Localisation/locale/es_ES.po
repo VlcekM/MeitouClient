@@ -11852,3 +11852,9 @@ msgstr "MEITOU_DIAG_FAULT está activado"
 
 msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
 msgstr "MEITOU_DIAG_FAULT está establecido en 1.\n\nEsta opción es solo para depuración y provocará una gran caída de rendimiento al jugar. Elimina MEITOU_DIAG_FAULT de tu entorno antes de jugar con normalidad."
+
+msgid "Being carried"
+msgstr "Siendo llevado"
+
+msgid "{1} is carried by {2} ({3})"
+msgstr "{1} es llevado por {2} ({3})"

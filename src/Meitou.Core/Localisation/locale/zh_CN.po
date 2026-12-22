@@ -12661,3 +12661,9 @@ msgstr "已启用 MEITOU_DIAG_FAULT"
 
 msgid "MEITOU_DIAG_FAULT is set to 1.\n\nThis option is meant for debugging only and will cause a huge performance decrease in play. Remove MEITOU_DIAG_FAULT from your environment before normal play."
 msgstr "MEITOU_DIAG_FAULT 已设置为 1。\n\n此选项仅用于调试，会在游玩时导致性能大幅下降。正常游玩前请从环境变量中移除 MEITOU_DIAG_FAULT。"
+
+msgid "Being carried"
+msgstr "正在被搬运"
+
+msgid "{1} is carried by {2} ({3})"
+msgstr "{1} 正被 {2} ({3}) 搬运"

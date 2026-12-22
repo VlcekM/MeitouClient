@@ -220,6 +220,25 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
+    /// Whether lifting <paramref name="body"/> by <paramref name="carrier"/> requires an accepted pick-up offer (<see cref="CarryOffers"/>):
+    /// both belong to different started, undissolved human factions, <paramref name="body"/> is alive, the two factions are neither hostile/at war
+    /// nor tactical allies (permanent allies or coalition mates), they are not both inside the server's PvP zone, and <paramref name="body"/> is
+    /// not held in a cage owned by <paramref name="carrier"/>'s faction.
+    /// </summary>
+    internal static bool NeedsConsent(World world, int carrier, int body)
+    {
+        var table = world.Characters;
+        if (table.Cold(carrier) is not { IsPlayer: true } c || table.Cold(body) is not { IsPlayer: true, Medical.Dead: false } b) return false;
+        if (world.Players.OfCharacter(c) is not { Exists: true, Dissolved: false } cf) return false;
+        if (world.Players.OfCharacter(b) is not { Exists: true, Dissolved: false } bf || cf == bf) return false;
+        if (world.Players.Relations?.IsTacticalAlly(cf.Index, bf.Index) == true) return false;
+        if (CarryOffers.HostileFactions(world, cf.Index, bf.Index)) return false;
+        if (b.IsImprisoned && InOpenCage(world, b, c) is { } cage && Locks.FixtureRegistry.OwnedBy(cage, c.Faction)) return false;
+
+        return !Factions.PvpZone.HoldsBoth(world, carrier, body);
+    }
+
+    /// <summary>
     /// Whether the lift of the carrier in <paramref name="carrier"/> may still take the body in <paramref name="body"/>:
     /// <see cref="CanBeLifted(World, CharacterCold, CharacterCold)"/> or <see cref="AwakeFriend"/> (a standing squad mate or friend only for one of the player's own
     /// carriers, carry-loot.md), a snatch from another carrier, a consented player lift (<see cref="ConsentLiftable"/>), or an admin's lift of a
@@ -232,6 +251,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var c = table.Cold(carrier)!;
         if (c.AdminLift && AdminLiftable(b)) return true;
         if (c.ConsentedLift && ConsentLiftable(world, b, c)) return true;
+        if (NeedsConsent(world, carrier, body)) return false;
 
         bool liftable = c.IsPlayer
             ? CanBeLifted(world, b, c) || AwakeFriend(world, carrier, body) || NpcInBed(b)
@@ -729,6 +749,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var bc = world.Characters.Cold(body)!;
         if (lift.Detail == AdminPickUp && AdminLiftable(bc)) return true;
         if (lift.Detail == ConsentedPickUp && ConsentLiftable(world, bc, world.Characters.Cold(carrier)!)) return true;
+        if (NeedsConsent(world, carrier, body)) return false;
 
         bool kidnap = lift.Row == TaskType.KidnapOrder;
         if (CanBeLifted(world, bc, world.Characters.Cold(carrier)!) || kidnap && CanBeKidnapped(world.Characters, body)) return true;
@@ -866,7 +887,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var lift = kidnap ? TaskType.KidnapOrder : TaskType.LiftPersonPlayerOrder;
         if (!table.TryResolveNext(body, out int b) || b == carrier || table.Cold(carrier) is not { } c || table.Cold(b) is not { } bodyCold
-            || !CanCarry(world, c, lift))
+            || !CanCarry(world, c, lift) || NeedsConsent(world, carrier, b))
             return false;
 
         bool snatch = SnatchRow(row);

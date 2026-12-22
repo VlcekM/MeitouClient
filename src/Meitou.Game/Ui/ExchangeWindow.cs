@@ -357,15 +357,17 @@ sealed class ExchangeWindow(PlayerInterface player)
     #region Faithful HUD notification widget
 
     /// <summary>
-    /// Adds the Faithful HUD trade deal notification card whenever a barter trade deal is active.
+    /// Adds the Faithful HUD trade deal notification card whenever a barter trade deal is active, positioned at <paramref name="nextY"/> and
+    /// advancing it so stacked banners never overlap.
     /// </summary>
-    internal void AddBanner(List<UiControl> controls)
+    internal void AddBanner(List<UiControl> controls, ref float nextY)
     {
         if (ActiveDeal is not { } deal) return;
 
         _bannerLayout ??= MyGuiTemplates.Expand(Multiplayer.MultiplayerLayouts.TradeOfferBanner(), player.UiResources);
         var status = DescribeDeal(deal);
         var b = new UiBindings();
+        if (_bannerLayout.Find(BannerRoot) is { } root) b.RelativePositions[root] = root.Position with { Y = nextY };
         b.Text[BannerTitle] = Loc.Tr("Trade") + ": " + deal.Title;
         b.Text[BannerStatus] = status.HexColour + status.Label;
         b.Text[BannerOpenButton] = IsOpen ? Loc.Tr("Hide") : Loc.Tr("Open");
@@ -375,6 +377,7 @@ sealed class ExchangeWindow(PlayerInterface player)
 
         var arranged = MyGuiPresentation.Arrange(_bannerLayout, player.Width, player.Height, b, player.UiResources.Layers);
         controls.AddRange(arranged.Select(c => c with { Pickable = c.Name == BannerOpenButton }));
+        if (_bannerLayout.Find(BannerRoot) is { } placed) nextY += placed.Position.Height + CarryOfferBanner.FaithfulBannerGap;
     }
 
     /// <summary>

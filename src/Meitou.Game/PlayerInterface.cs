@@ -1651,7 +1651,17 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         else if (ctrl && downed is { } body && OrderTakers().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
             Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } lift && SelectedIds() is { Count: > 0 })
-            Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
+        {
+            if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == lift) is { } liftTarget
+                && ContextMenuWindow.NeedsPickUpOffer(liftTarget))
+            {
+                CarryOffers.Offer(lift);
+            }
+            else
+            {
+                Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
+            }
+        }
         else
             PickedRightDown(p, shift, alt);
         return true;
