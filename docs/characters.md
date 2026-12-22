@@ -257,7 +257,8 @@ white second colour for Bounty Hunters), which paints the colour map's second re
 Meitou (`CharacterAppearance.Build`) draws `human_male.mesh` the same way and ignores CHARACTER `mesh`. **Observed** (a 664-mod save, `draw-state`): 6 of 760 characters were of race
 `Hive Scout Drone` `16-HiverScoutmesh.mod`, a stub left by `Animation - Collection Pack.mod` changing a record of a mod that is not loaded; before
 this rule they were never drawn (the look failed to build, cached, silently). A look that still fails to build prints one
-`characters a look failed to build ...` line and is marked by the debug square (`CharacterFeed.DrawMarkers`). Reproduce with
+`characters a look failed to build ...` line. Only Vulkan's Character boxes overlay marks undrawn characters with faction-coloured
+squares (`CharacterFeed.DrawMarkers`). Reproduce with
 `spawn-at <x> <z> --race "Hive Scout Drone"` and `draw-state`. The race's texture names (empty here) are copied as they are into the character
 material's parameters (`FUN_140070790`, `diffuse` to `diffuseMap`), and `Character`'s `diffuseMap` in `character.material` names no default texture.
 
