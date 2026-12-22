@@ -261,7 +261,13 @@ local CharMethods = {
   getOrientation     = function(self) return { w = 1, x = 0, y = 0, z = 0 } end,
   getGameData        = function(self) return { id = self.template_id or self.name, stringID = self.template_id or "", name = self.name } end,
   getCharBody        = function(self) return { getPosition = function() return self:getPosition() end } end,
-  getPlatoon         = function(self) return { getSquadSize = function() return 1 end, getCharactersInArea = function() return {} end } end,
+  getPlatoon         = function(self)
+    local size = self.squad_size
+    return {
+      getSquadSize = function() return size end,
+      getCharactersInArea = function() return {} end,
+    }
+  end,
   getAppearance      = function(self)
     local cached = rawget(self, "_appearance")
     if cached then return cached end

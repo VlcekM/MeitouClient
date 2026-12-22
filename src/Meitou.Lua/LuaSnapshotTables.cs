@@ -33,6 +33,7 @@ internal static class LuaSnapshotTables
 
         t["in_combat"] = c.InCombat;
         t["squad_id"] = c.SquadId;
+        t["squad_size"] = c.SquadSize;
 
         t["toughness"] = c.Toughness;
         t["blood"] = c.Blood;

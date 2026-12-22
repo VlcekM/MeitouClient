@@ -44,7 +44,13 @@ public sealed record LuaCharSnap(
     string RaceId = "",
     string RaceStringId = "",
     bool IsFemale = false,
-    bool IsHuman = true);
+    bool IsHuman = true)
+{
+    /// <summary>
+    /// Members of the full squad, including characters outside the scan. A character without a squad counts as one.
+    /// </summary>
+    public int SquadSize { get; init; } = 1;
+}
 
 /// <summary>
 /// Door/gate snapshot exposed to Lua.

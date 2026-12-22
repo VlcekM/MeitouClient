@@ -129,7 +129,8 @@ internal sealed class LuaWorldScanner
             if (cold is null) continue;
 
             CharacterId id = table.IdOf(slot);
-            chars.Add(CharacterSnap(id, in hot, cold, playerFaction));
+            int squadSize = world.Squads.Find(cold.SquadId)?.Members.Count ?? 1;
+            chars.Add(CharacterSnap(id, in hot, cold, playerFaction, squadSize));
 
             if (cold.IsPlayer && cold.Inventory is { } inv && inv.Items.Count > 0)
                 invs[(id.Slot, id.Generation)] = ItemSnaps(inv);
@@ -139,7 +140,7 @@ internal sealed class LuaWorldScanner
     /// <summary>
     /// The snapshot of one character.
     /// </summary>
-    LuaCharSnap CharacterSnap(CharacterId id, in CharacterHot hot, CharacterCold cold, int playerFaction)
+    LuaCharSnap CharacterSnap(CharacterId id, in CharacterHot hot, CharacterCold cold, int playerFaction, int squadSize)
     {
         bool uncon = cold.Medical?.Unconscious ?? false;
         bool dead = cold.Medical?.Dead ?? false;
@@ -165,7 +166,10 @@ internal sealed class LuaWorldScanner
             RaceId: RaceName(cold.Race),
             RaceStringId: cold.Race?.StringId ?? "",
             IsFemale: cold.Appearance?.Female ?? false,
-            IsHuman: cold.Animal is null);
+            IsHuman: cold.Animal is null)
+        {
+            SquadSize = squadSize
+        };
     }
 
     /// <summary>

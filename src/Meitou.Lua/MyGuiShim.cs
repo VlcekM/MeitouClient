@@ -19,6 +19,41 @@ MyGUI.Align = {
   Default = 0, Left = 1, Right = 2, HCenter = 4, Top = 8, Bottom = 16, VCenter = 32, Center = 36, Stretch = 255
 }
 
+local function __position(x, y)
+  if type(x) == "table" then return x.left or x.x, x.top or x.y end
+  return x, y
+end
+
+local function __size(w, h)
+  if type(w) == "table" then return w.width or w.w, w.height or w.h end
+  return w, h
+end
+
+local function __coord(x, y, w, h)
+  if type(x) == "table" then w, h = __size(type(y) == "table" and y or x) end
+  x, y = __position(x, y)
+  return x, y, w, h
+end
+
+local function __value_type(make)
+  return setmetatable({ new = make }, { __call = function(_, ...) return make(...) end })
+end
+
+MyGUI.IntPoint = __value_type(function(x, y)
+  x, y = __position(x, y)
+  return { left = x or 0, top = y or 0 }
+end)
+
+MyGUI.IntSize = __value_type(function(w, h)
+  w, h = __size(w, h)
+  return { width = w or 0, height = h or 0 }
+end)
+
+MyGUI.IntCoord = __value_type(function(x, y, w, h)
+  x, y, w, h = __coord(x, y, w, h)
+  return { left = x or 0, top = y or 0, width = w or 0, height = h or 0 }
+end)
+
 local function __make_colour(r, g, b, a)
   return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 }
 end
@@ -91,10 +126,18 @@ end
 
 function WidgetMT:setCaption(txt) self._caption = tostring(txt or ""); if self._visible then self:_sync() end end
 function WidgetMT:getCaption() return self._caption end
-function WidgetMT:setPosition(x, y) self._x = x or self._x; self._y = y or self._y; if self._visible then self:_sync() end end
-function WidgetMT:setSize(w, h) self._w = w or self._w; self._h = h or self._h; if self._visible then self:_sync() end end
+function WidgetMT:setPosition(x, y)
+  self:setCoord(__position(x, y))
+end
+function WidgetMT:setSize(w, h)
+  self:setCoord(nil, nil, __size(w, h))
+end
 function WidgetMT:setCoord(x, y, w, h)
-  self._x = x or self._x; self._y = y or self._y; self._w = w or self._w; self._h = h or self._h
+  x, y, w, h = __coord(x, y, w, h)
+  self._x = x or self._x
+  self._y = y or self._y
+  self._w = w or self._w
+  self._h = h or self._h
   if self._visible then self:_sync() end
 end
 function WidgetMT:setVisible(v)
@@ -109,11 +152,8 @@ function WidgetMT:setColour(c) self._color = __col_hex(c); if self._visible then
 function WidgetMT:setAlpha(a) self._alpha = math.max(0, math.min(1, tonumber(a) or 1)); if self._visible then self:_sync() end end
 function WidgetMT:setImageTexture(tex) self._texture = tostring(tex or ""); if self._visible then self:_sync() end end
 function WidgetMT:setImageCoord(x, y, w, h)
-  if type(x) == "table" then
-    self._rect = string.format("%d %d %d %d", math.floor(x.left or x.x or 0), math.floor(x.top or x.y or 0), math.floor(x.width or x.w or 0), math.floor(x.height or x.h or 0))
-  else
-    self._rect = string.format("%d %d %d %d", math.floor(x or 0), math.floor(y or 0), math.floor(w or 0), math.floor(h or 0))
-  end
+  x, y, w, h = __coord(x, y, w, h)
+  self._rect = string.format("%d %d %d %d", math.floor(x or 0), math.floor(y or 0), math.floor(w or 0), math.floor(h or 0))
   if self._visible then self:_sync() end
 end
 function WidgetMT:setImageTile(w, h) self._tileW = w; self._tileH = h end
