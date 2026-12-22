@@ -984,7 +984,8 @@ public sealed partial class AiSystem
                     return _board.SeatClaims.TryGetValue(_slot, out var seat) && !_mind.SeatUnreachable
                         ? new PlanTarget(Targets.Seat, _mind.SeatHold?.Position ?? seat.Position) : default;
                 case TaskType.AutoLabouringMines or TaskType.AutoLabouringMinesPretend:
-                    // The building it works at: the one it walks to now, else the pick it will make (the same roll, AiMind.WorkEpoch).
+                    // The building it works at: the one it walks to now, else the one whose slot it holds, else the pick it will make (the same roll,
+                    // AiMind.WorkEpoch), its own slot counted free: a task that ended left the operators before the finder looks.
                     if (_mind.Behaviour == AiBehaviour.Work && _mind.Goal?.Task.Type == type && _mind.Target is { } current)
                         return new PlanTarget(Targets.Work, current);
 
@@ -992,7 +993,7 @@ public sealed partial class AiSystem
                         return new PlanTarget(Targets.Work, new Vector3(held.Position.X, float.NaN, held.Position.Z));
 
                     return _system.PickWork(_world, _world.Characters.IdOf(_slot), WorkTownOf(_mind),
-                            _mind.WorkEpoch + (_mind.WorkActive ? 1 : 0), type) is { } work
+                            _mind.WorkEpoch + (_mind.WorkActive ? 1 : 0), type, held: _mind.WorkPost) is { } work
                         ? new PlanTarget(Targets.Work, new Vector3(work.Position.X, float.NaN, work.Position.Z)) : default;
                 case TaskType.GetRidOfResourcesInMyInventory or TaskType.EmptyMachineOutputs or TaskType.DitchAllResources:
                     // Rows 114, 113 and 242 share the finder FUN_1405a59a0: the nearest storage taking a carried item (TownDutySystem.DitchStore, a

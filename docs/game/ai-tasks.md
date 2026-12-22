@@ -690,11 +690,16 @@ Meitou: [simulation, captives](../simulation.md#captives).
     research benches too, power as at any machine.
   - Meitou: 189 picks only a workplace it can run (`AiSystem.RealWork`): a mine, a research bench, a crafting bench whose sections draw nothing (no queued craft binds them, `CraftingBuilding::vfunc_182`, **Observed**), or a refinery with a machine
     running there that has its inputs. An NPC town's refinery counts only once it holds its inputs: the pick does not ask whether 94 / 93 could fill it (engine choice for the plan's fill-or-fail).
-    190 (pretend, no 62 in 221's B list) still picks any workplace. A member on 189 or 190 holds an operator slot (`AiMind.WorkPost`,
-    `AiSystem.ClaimWork`, serial on the package cadence, the kept slots reserved first): up to the functionality's `max operators` per
-    workplace, no limit for a building without a functionality record. `Task_OperateMachine` (87 and 221) adds the worker to the building's
-    operators at its start (`FUN_14035b430` -> `tryOperate` `FUN_1400f8030`, which refuses a new operator once the operators reach `max operators`, and the task
-    then ends) and removes it at its end (`FUN_140347350`, **Verified**), so a pretending worker takes a slot too.
+    190 (pretend, no 62 in 221's B list) still picks any workplace. `Task_OperateMachine` (87 and 221) adds the worker to the building's
+    operators at its start (`FUN_14035b430` -> `tryOperate` `FUN_1400f8030`) and removes it at its end (`FUN_140347350`, **Verified**), so a
+    pretending worker takes a slot too, and always at the building its plan works at.
+  - **A full machine** (**Verified**): `tryOperate` refuses a new operator once the operators reach `max operators`; the start then sets the failed
+    flag (`+0x26d`), before it takes up the building's special tool, and the flag's handler (`FUN_14050d080`) zeroes the goal's timer and asks a
+    replan. So the plan goes with the task: the next update plans afresh, and the finder leaves the full machine out (`couldIOperate`).
+  - Meitou: a member on 189 or 190 holds an operator slot (`AiMind.WorkPost`, `AiSystem.ClaimWork`, serial on the package cadence, the kept slots
+    reserved first; engine choice: from the claim on, not from the task's start) at the workplace its plan works at (`AiSystem.PlannedWork`): up to
+    the functionality's `max operators` per workplace, no limit for a building without a functionality record. A worker whose machine refuses it
+    (`ProductionSystem.TownOperate`), or whose claim finds no free slot there, fails its task as the original's does (`AiSystem.FailWork`).
 - **Obedient Slave** (187, flags 0x75, TaskData kind +4 = 1 and +8 = 0 like a plain job, no lists, no desire or finder of its own, task class `Task_Blank`). Meitou:
   [simulation, captives](../simulation.md#captives). A **perma-job** (it sits in the character's job list, `+0x88`), not a goal, whoever the character is.
   - **Added and removed** (**Verified**, `FUN_1405a4940` slave state setter -> `FUN_14032e0d0`): when the slave state *changes* (the setter does nothing for the same state), a change **to 1**
