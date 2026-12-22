@@ -26,19 +26,18 @@ public sealed partial class CombatSystem
     static bool Guarding(CharacterCold c) => c.Fighter!.Guarding || Orders.Has(c, CharacterOrders.Block);
 
     /// <summary>
-    /// The weapon's <c>indoors mod</c> (CharStats <c>+0x28</c>) while the fighter is in a building's indoor volume (<see cref="SightMap.Inside"/>;
-    /// the original also asks a vfunc <c>0x1e0</c> and the building's <c>+0xc2</c>, <b>Unknown</b>), else 0 (<c>FUN_1408844c0</c>,
-    /// <c>FUN_1408862d0</c>; docs/game/combat.md "Indoors"). With fists it is the fists item's (the <c>FISTS</c> record's 8), and 8 when there is no
-    /// item at all (<c>FUN_140884370</c>).
+    /// The weapon's <c>indoors mod</c> (CharStats <c>+0x28</c>) while the fighter is indoors (<see cref="CloseQuarters"/>), else 0
+    /// (<c>FUN_1408844c0</c>, <c>FUN_1408862d0</c>; docs/game/combat.md "Indoors"). With fists it is the fists item's (the <c>FISTS</c> record's
+    /// 8), and 8 when there is no item at all (<c>FUN_140884370</c>).
     /// </summary>
     static int IndoorsMod(World world, int i, Fighter f) => CloseQuarters(world, i) ? (f.Weapon ?? f.Fists)?.Stats.IndoorsMod ?? 8 : 0;
 
     /// <summary>
-    /// Whether the character in slot <paramref name="i"/> fights indoors: in a building's indoor volume, or where a code mod closes the place in
-    /// (<see cref="Weather.IShelterSource"/>). Any thread.
+    /// Whether the character in slot <paramref name="i"/> fights indoors: in the indoor volume of a building that is not cavernous
+    /// (<see cref="SightMap.InCloseQuarters"/>), or where a code mod closes the place in (<see cref="Weather.IShelterSource"/>). Any thread.
     /// </summary>
     internal static bool CloseQuarters(World world, int i) =>
-        world.Sight.Inside(i) || world.Shelters.Encloses(world, world.Characters.Previous[i].Position);
+        world.Sight.InCloseQuarters(i) || world.Shelters.Encloses(world, world.Characters.Previous[i].Position);
 
     /// <summary>
     /// An attack bonus indoors (<c>FUN_1408844c0</c>): a positive bonus is dropped under a negative modifier, then the modifier is added.
@@ -321,7 +320,7 @@ public sealed partial class CombatSystem
             Bodies.HealthObservers.After(world, i, Bodies.HealthChangeKind.Body);
         }
 
-        FollowArms(cold, ref s);
+        FollowArms(world, i, cold, ref s);
 
         // A player's character out of a fight keeps its weapon out while it walks or follows on an order, or bashes a door (the bash rows need it in
         // hand); idle or at work it sheathes (Idleness and the jobs need it away), but at a training dummy it holds what the dummy's start gave it
@@ -397,11 +396,19 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// The weapon in hand follows the arms (docs/game/combat.md "Arms"): losing one puts the weapon away and the fight goes on with what the arms
-    /// still allow.
+    /// still allow. In a melee it follows the place too: indoors the hip weapon with the better <c>indoors mod</c> takes over, outdoors the back one
+    /// again (docs/game/combat.md "Indoors").
     /// </summary>
-    void FollowArms(CharacterCold cold, ref CombatSlot s)
+    void FollowArms(World world, int i, CharacterCold cold, ref CombatSlot s)
     {
-        if (cold.Fighter!.SetArms(cold.Medical!.ArmWorks(left: false), cold.Medical.ArmWorks(left: true)))
+        // Engine choice: a swing or a block ends with the weapon it began with. After a fight the weapon still out stays the one in hand until it is
+        // put away; a door bash or a training dummy takes the usual one.
+        bool kept = cold.InCombat
+            ? s.AttackTech >= 0 || s.ReactTech >= 0
+            : cold.DrawnWeapon != WeaponKinds.None && cold.Bashing is null
+                && cold.Running is not { Row: Data.Gameplay.Ai.TaskType.UseTrainingDummy };
+        bool indoors = kept ? cold.Fighter!.FightsIndoors : cold.InCombat && !s.Ranged && CloseQuarters(world, i);
+        if (cold.Fighter!.SetHands(cold.Medical!.ArmWorks(left: false), cold.Medical.ArmWorks(left: true), indoors))
         {
             // The weapon put away ends the block it was held in (FUN_1405cc230 sheathes it on an arm's change); a dodge needs no weapon.
             if (s.ReactTech >= 0 && !cold.Fighter.CanBlock && !_techniques[s.ReactTech].IsDodge) s.ReactTech = -1;
