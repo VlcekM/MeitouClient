@@ -11777,3 +11777,60 @@ msgstr "La potenza prodotta è ridotta dal vento debole."
 
 msgid "Power output is reduced by damage and light wind."
 msgstr "La potenza prodotta è ridotta dai danni e dal vento debole."
+
+msgid "Build Rotate Left"
+msgstr "Costruzione: ruota a sinistra"
+
+msgid "Build Rotate Right"
+msgstr "Costruzione: ruota a destra"
+
+msgid "Build Move Up"
+msgstr "Costruzione: sposta su"
+
+msgid "Build Move Down"
+msgstr "Costruzione: sposta giù"
+
+msgid "Build Tilt Increase"
+msgstr "Costruzione: aumenta inclinazione"
+
+msgid "Build Tilt Decrease"
+msgstr "Costruzione: riduci inclinazione"
+
+msgid "Build Undo"
+msgstr "Costruzione: annulla"
+
+msgid "Build Apply"
+msgstr "Costruzione: conferma"
+
+msgid "Toggle Photo Mode"
+msgstr "Attiva/disattiva modalità foto"
+
+msgid "Rotate Item"
+msgstr "Ruota oggetto"
+
+msgid "Edit Hud"
+msgstr "Modifica HUD"
+
+msgid "Open or close the HUD layout editor."
+msgstr "Apre o chiude l'editor del layout HUD."
+
+msgid "Open Chat"
+msgstr "Apri chat"
+
+msgid "Toggle Players"
+msgstr "Mostra/nascondi giocatori"
+
+msgid "Attack Move"
+msgstr "Attacco in movimento"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "Ci sono altri personaggi il cui aspetto non è stato modificato. Vuoi davvero continuare?"
+
+msgid "Invalid placing floor number."
+msgstr "Numero di piano non valido per il posizionamento."
+
+msgid "That building is not available yet."
+msgstr "Questo edificio non è ancora disponibile."
+
+msgid "Secondary"
+msgstr "Secondario"

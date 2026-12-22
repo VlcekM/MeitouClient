@@ -1151,7 +1151,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         var at = R(mx, my, mw, mh);
         Surface(at, "window");
         Text(title, R(mx + 20, my + 12, mw - 40, 26), 18, LightInk);
-        menu.Controls.Add(new("settings-message", "TextBox", R(mx + 20, my + 46, mw - 40, 84), body, "", "", true,
+        menu.Controls.Add(new("settings-message", "TextBox", R(mx + 20, my + 46, mw - 40, 84), Loc.Tr(body), "", "", true,
             new Dictionary<string, string>
             {
                 ["WordWrap"] = "true",

@@ -12586,3 +12586,60 @@ msgstr "风力较弱，发电量降低。"
 
 msgid "Power output is reduced by damage and light wind."
 msgstr "因损坏和风力较弱，发电量降低。"
+
+msgid "Build Rotate Left"
+msgstr "建造：向左旋转"
+
+msgid "Build Rotate Right"
+msgstr "建造：向右旋转"
+
+msgid "Build Move Up"
+msgstr "建造：升高"
+
+msgid "Build Move Down"
+msgstr "建造：降低"
+
+msgid "Build Tilt Increase"
+msgstr "建造：增加倾斜"
+
+msgid "Build Tilt Decrease"
+msgstr "建造：减少倾斜"
+
+msgid "Build Undo"
+msgstr "建造：撤销"
+
+msgid "Build Apply"
+msgstr "建造：放置确认"
+
+msgid "Toggle Photo Mode"
+msgstr "切换拍照模式"
+
+msgid "Rotate Item"
+msgstr "旋转物品"
+
+msgid "Edit Hud"
+msgstr "编辑界面布局"
+
+msgid "Open or close the HUD layout editor."
+msgstr "打开或关闭界面布局编辑器。"
+
+msgid "Open Chat"
+msgstr "打开聊天"
+
+msgid "Toggle Players"
+msgstr "切换玩家列表"
+
+msgid "Attack Move"
+msgstr "攻击移动"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "还有其他角色尚未修改外观。确定要继续吗？"
+
+msgid "Invalid placing floor number."
+msgstr "放置楼层编号无效。"
+
+msgid "That building is not available yet."
+msgstr "该建筑尚未解锁。"
+
+msgid "Secondary"
+msgstr "副色"

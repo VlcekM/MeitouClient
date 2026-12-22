@@ -327,7 +327,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (reg.Find(id) is not { LevelPlacement: null } doomed || !world.Players.IsPlayed(doomed.Owner)) return OrderCheck.Gone;
 
                 // the builder says it (a bark), as the task's first update does
-                if (Blocker(reg, doomed) is { } refusal) return OrderCheck.Blocked(refusal);
+                if (Blocker(reg, doomed) is { } refusal) return OrderCheck.Blocked(Loc.Tr(refusal));
                 return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
             default:
                 if (reg.Find(id) is not { NeedsWork: true } site || !MayBeBuilt(site, world.Players.MayRepair(WorkOwner(cold), site.Owner)))

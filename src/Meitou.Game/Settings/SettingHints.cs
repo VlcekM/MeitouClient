@@ -296,6 +296,7 @@ static class SettingHints
         InputAction.PutDown => "The selected carriers put their bodies down.",
         InputAction.RotateItem => "Turns the inventory item on the mouse, or the one under the pointer, a quarter (needs Item rotation on the "
             + "Advanced page).",
+        InputAction.EditHud => "Open or close the HUD layout editor.",
         InputAction.TogglePhotoMode => "Photo mode: the simulation pauses, the interface hides, and a free camera with a lens, roll, exposure, "
             + "time of day and composition guides takes pictures.",
         InputAction.OpenChat => "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels).",

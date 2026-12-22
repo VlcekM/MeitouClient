@@ -11773,3 +11773,60 @@ msgstr "바람이 약해 출력이 줄었습니다."
 
 msgid "Power output is reduced by damage and light wind."
 msgstr "손상과 약한 바람 때문에 출력이 줄었습니다."
+
+msgid "Build Rotate Left"
+msgstr "건설: 왼쪽 회전"
+
+msgid "Build Rotate Right"
+msgstr "건설: 오른쪽 회전"
+
+msgid "Build Move Up"
+msgstr "건설: 위로 이동"
+
+msgid "Build Move Down"
+msgstr "건설: 아래로 이동"
+
+msgid "Build Tilt Increase"
+msgstr "건설: 기울기 늘리기"
+
+msgid "Build Tilt Decrease"
+msgstr "건설: 기울기 줄이기"
+
+msgid "Build Undo"
+msgstr "건설: 실행 취소"
+
+msgid "Build Apply"
+msgstr "건설: 배치 확정"
+
+msgid "Toggle Photo Mode"
+msgstr "포토 모드 전환"
+
+msgid "Rotate Item"
+msgstr "아이템 회전"
+
+msgid "Edit Hud"
+msgstr "HUD 편집"
+
+msgid "Open or close the HUD layout editor."
+msgstr "HUD 배치 편집기를 열거나 닫습니다."
+
+msgid "Open Chat"
+msgstr "채팅 열기"
+
+msgid "Toggle Players"
+msgstr "플레이어 창 전환"
+
+msgid "Attack Move"
+msgstr "공격 이동"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "외형을 변경하지 않은 다른 캐릭터가 있습니다. 정말 계속하시겠습니까?"
+
+msgid "Invalid placing floor number."
+msgstr "배치할 층 번호가 올바르지 않습니다."
+
+msgid "That building is not available yet."
+msgstr "해당 건물은 아직 사용할 수 없습니다."
+
+msgid "Secondary"
+msgstr "보조 색상"

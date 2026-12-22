@@ -706,7 +706,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
         if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
         if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
-            return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs));
+            return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs) is { } empty ? Loc.Tr(empty) : null);
         if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && !world.Furniture.IsSharedSeat(site.Record) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators

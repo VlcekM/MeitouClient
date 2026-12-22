@@ -11777,3 +11777,60 @@ msgstr "Die Leistung ist durch schwachen Wind verringert."
 
 msgid "Power output is reduced by damage and light wind."
 msgstr "Die Leistung ist durch Schäden und schwachen Wind verringert."
+
+msgid "Build Rotate Left"
+msgstr "Bauen: Links drehen"
+
+msgid "Build Rotate Right"
+msgstr "Bauen: Rechts drehen"
+
+msgid "Build Move Up"
+msgstr "Bauen: Nach oben"
+
+msgid "Build Move Down"
+msgstr "Bauen: Nach unten"
+
+msgid "Build Tilt Increase"
+msgstr "Bauen: Neigung erhöhen"
+
+msgid "Build Tilt Decrease"
+msgstr "Bauen: Neigung verringern"
+
+msgid "Build Undo"
+msgstr "Bauen: Rückgängig"
+
+msgid "Build Apply"
+msgstr "Bauen: Platzieren"
+
+msgid "Toggle Photo Mode"
+msgstr "Fotomodus umschalten"
+
+msgid "Rotate Item"
+msgstr "Gegenstand drehen"
+
+msgid "Edit Hud"
+msgstr "HUD bearbeiten"
+
+msgid "Open or close the HUD layout editor."
+msgstr "Öffnet oder schließt den HUD-Layout-Editor."
+
+msgid "Open Chat"
+msgstr "Chat öffnen"
+
+msgid "Toggle Players"
+msgstr "Spielerliste umschalten"
+
+msgid "Attack Move"
+msgstr "Angriffsbewegung"
+
+msgid "There are other characters whose appearance haven't been changed. Are you sure you want to continue?"
+msgstr "Es gibt weitere Charaktere, deren Aussehen noch nicht geändert wurde. Möchtest du wirklich fortfahren?"
+
+msgid "Invalid placing floor number."
+msgstr "Ungültige Stockwerknummer für die Platzierung."
+
+msgid "That building is not available yet."
+msgstr "Dieses Gebäude ist noch nicht verfügbar."
+
+msgid "Secondary"
+msgstr "Sekundär"
