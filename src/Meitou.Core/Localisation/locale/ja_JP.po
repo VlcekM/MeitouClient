@@ -11833,3 +11833,12 @@ msgstr "その建物はまだ利用できません。"
 
 msgid "Secondary"
 msgstr "サブ"
+
+msgid "Search research..."
+msgstr "研究を検索..."
+
+msgid "No matching research"
+msgstr "一致する研究がありません"
+
+msgid "Category:"
+msgstr "カテゴリー:"

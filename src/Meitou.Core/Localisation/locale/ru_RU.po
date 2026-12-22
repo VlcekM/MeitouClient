@@ -11841,3 +11841,12 @@ msgstr "Это здание пока недоступно."
 
 msgid "Secondary"
 msgstr "Дополнительный"
+
+msgid "Search research..."
+msgstr "Поиск исследований..."
+
+msgid "No matching research"
+msgstr "Подходящих исследований не найдено"
+
+msgid "Category:"
+msgstr "Категория:"

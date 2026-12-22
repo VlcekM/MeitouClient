@@ -22,12 +22,13 @@ internal sealed class OverviewTechTreeTab
     readonly record struct LayoutNode(int NodeIndex, int Column, int Row, UiRect GraphRect);
 
     /// <summary>
-    /// Cached DAG layout for the currently filtered category.
+    /// Cached DAG layout for the currently filtered category and search query.
     /// </summary>
     sealed class TreeLayout
     {
         public IReadOnlyList<ResearchTreeNode> SourceTree = [];
         public string? Category;
+        public string Search = "";
         public bool ShowThumbnails;
         public readonly List<LayoutNode> Nodes = [];
         public readonly Dictionary<string, int> ById = new(StringComparer.Ordinal);
@@ -41,6 +42,12 @@ internal sealed class OverviewTechTreeTab
     /// Sentinel category key for modded research records with an empty or whitespace category.
     /// </summary>
     const string UncategorizedKey = "\0uncategorized";
+
+    /// <summary>
+    /// Widget IDs for the top-bar live search box and its clear button.
+    /// </summary>
+    static readonly ulong IdSearchBox = KitMotion.Id(0x7804u);
+    static readonly ulong IdSearchClear = KitMotion.Id(0x7805u);
 
     /// <summary>
     /// Node card dimensions and spacing in graph units (with thumbnails vs compact text-only).
@@ -146,6 +153,26 @@ internal sealed class OverviewTechTreeTab
     readonly List<string> _queueIds = [];
 
     /// <summary>
+    /// Live search query filtering research names, categories, and unlocked buildings/items across all categories.
+    /// </summary>
+    string _search = "";
+
+    /// <summary>
+    /// Normalized search key from the previous frame, used to detect query changes and trigger auto-fit.
+    /// </summary>
+    string _lastSearch = "";
+
+    /// <summary>
+    /// Category active before the current search began, restored when the search is cleared unless the player picked a category while searching.
+    /// </summary>
+    string? _categoryBeforeSearch;
+
+    /// <summary>
+    /// True when the player explicitly selected a category pill or list category while a search query was active.
+    /// </summary>
+    bool _categoryPickedDuringSearch;
+
+    /// <summary>
     /// Ancestor and descendant node sets for the currently highlighted node (reused across frames).
     /// </summary>
     readonly HashSet<int> _upstream = [];
@@ -156,6 +183,14 @@ internal sealed class OverviewTechTreeTab
     #region Entry Point
 
     /// <summary>
+    /// Ends inline editing of the tech tree search box when the Overview window closes or switches to another tab.
+    /// </summary>
+    public void CancelEdit(KitInput input)
+    {
+        if (input.EditingId == IdSearchBox) input.CancelEdit();
+    }
+
+    /// <summary>
     /// Draws the node-based Research Tech Tree tab inside <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
@@ -164,28 +199,22 @@ internal sealed class OverviewTechTreeTab
         var tree = research.Tree;
         var categories = CollectCategories(tree);
 
-        if (!_categoryInitialized && categories.Count > 0)
-        {
-            _categoryInitialized = true;
-            _category = categories.Contains("core", StringComparer.OrdinalIgnoreCase)
-                ? categories.First(c => c.Equals("core", StringComparison.OrdinalIgnoreCase))
-                : categories[0];
-            _needsFit = true;
-        }
-        else if (_category is not null && !categories.Contains(_category, StringComparer.Ordinal))
-        {
-            _category = categories.FirstOrDefault();
-            _needsFit = true;
-        }
-
-        if (!_listView) EnsureLayout(tree, _category);
-
         float topH = 30f * s;
         float topGap = 8f * s;
         var topR = new UiRect(r.X, r.Y, r.Width, topH);
         var bodyR = new UiRect(r.X, topR.Y + topH + topGap, r.Width, MathF.Max(120f, r.Height - topH - topGap));
 
-        DrawTopControls(canvas, categories, topR, s);
+        // Draw search box first so query edits update filtering, category pills, layout, and dossier on the same frame.
+        float searchW = Math.Clamp(topR.Width * 0.20f, 175f * s, 224f * s);
+        var searchR = new UiRect(topR.X, topR.Y, searchW, topR.Height);
+        _search = MeitouPanelHelpers.DrawSearchBox(canvas, IdSearchBox, IdSearchClear, searchR, _search, Loc.Tr("Search research..."), s);
+
+        var (terms, visibleCategories, matchCount) = ReconcileSearchAndCategory(tree, categories);
+        bool searching = terms.Length > 0;
+
+        DrawTopControls(canvas, visibleCategories, searchR, searching, matchCount, topR, s);
+
+        if (!_listView) EnsureLayout(tree, _category, _lastSearch, terms);
 
         float sideGap = 10f * s;
         float sideW = Math.Clamp(bodyR.Width * 0.29f, 280f * s, 340f * s);
@@ -205,10 +234,70 @@ internal sealed class OverviewTechTreeTab
         }
 
         _hoveredId = null;
-        if (_listView) DrawListView(canvas, player, research, categories, canvasR, s);
-        else DrawTreeCanvas(canvas, player, research, canvasR, s);
+        if (_listView) DrawListView(canvas, player, research, visibleCategories, terms, canvasR, s);
+        else DrawTreeCanvas(canvas, player, research, searching, canvasR, s);
 
-        DrawSidebar(canvas, player, research, sideR, s);
+        DrawSidebar(canvas, player, research, terms, sideR, s);
+    }
+
+    /// <summary>
+    /// Updates search-to-category transitions (searching across all categories by default, restoring the prior category on clear), filters the
+    /// visible category list to categories with matches while searching, and counts visible matches.
+    /// </summary>
+    (string[] Terms, List<string> VisibleCategories, int MatchCount) ReconcileSearchAndCategory(
+        IReadOnlyList<ResearchTreeNode> tree, List<string> categories)
+    {
+        if (!_categoryInitialized && categories.Count > 0)
+        {
+            _categoryInitialized = true;
+            _category = categories.Contains("core", StringComparer.OrdinalIgnoreCase)
+                ? categories.First(c => c.Equals("core", StringComparison.OrdinalIgnoreCase))
+                : categories[0];
+            _needsFit = true;
+        }
+
+        var terms = ParseSearchTerms(_search);
+        string normalized = terms.Length == 0 ? "" : string.Join(' ', terms).ToLowerInvariant();
+        bool wasSearching = _lastSearch.Length > 0;
+        bool searching = terms.Length > 0;
+
+        if (searching && !wasSearching)
+        {
+            _categoryBeforeSearch = _category;
+            _categoryPickedDuringSearch = false;
+            _category = null;
+        }
+        else if (!searching && wasSearching)
+        {
+            if (!_categoryPickedDuringSearch) _category = _categoryBeforeSearch;
+            _categoryPickedDuringSearch = false;
+        }
+
+        if (!string.Equals(normalized, _lastSearch, StringComparison.Ordinal))
+        {
+            _lastSearch = normalized;
+            _needsFit = true;
+            _catScroll = 0f;
+        }
+
+        var visibleCategories = searching ? CollectMatchingCategories(tree, categories, terms) : categories;
+
+        if (searching)
+        {
+            if (_category is not null && !visibleCategories.Contains(_category, StringComparer.Ordinal))
+            {
+                _category = null;
+                _needsFit = true;
+            }
+        }
+        else if (_category is not null && !categories.Contains(_category, StringComparer.Ordinal))
+        {
+            _category = categories.FirstOrDefault();
+            _needsFit = true;
+        }
+
+        int matchCount = searching ? CountMatchingNodes(tree, _category, terms) : 0;
+        return (terms, visibleCategories, matchCount);
     }
 
     #endregion
@@ -216,10 +305,10 @@ internal sealed class OverviewTechTreeTab
     #region Top Category & View Controls
 
     /// <summary>
-    /// Draws the scrollable category filter pills (<c>All</c> + each research category) and right-aligned view mode toggles (Tree / List,
-    /// Thumbnails) plus <c>Fit</c> / <c>-</c> / <c>+</c> zoom controls in tree view.
+    /// Draws the right-aligned view mode toggles (Tree / List, Thumbnails, Tech levels, and <c>Fit</c> / <c>-</c> / <c>+</c> zoom controls in tree
+    /// view), the live search match counter, and the scrollable category filter pills (<c>All</c> + each matching category).
     /// </summary>
-    void DrawTopControls(KitCanvas canvas, List<string> categories, UiRect r, float s)
+    void DrawTopControls(KitCanvas canvas, List<string> categories, UiRect searchR, bool searching, int matchCount, UiRect r, float s)
     {
         float gap = 5f * s;
         float iconBtnW = r.Height;
@@ -267,22 +356,38 @@ internal sealed class OverviewTechTreeTab
             leftEnd = fitR.X - 10f * s;
         }
 
-        var railR = new UiRect(r.X, r.Y, MathF.Max(60f, leftEnd - r.X), r.Height);
+        float railStart = searchR.X + searchR.Width + 8f * s;
+        if (searching)
+        {
+            float countW = MathF.Min(78f * s, MathF.Max(0f, leftEnd - railStart));
+            if (countW > 24f * s)
+            {
+                MeitouPanelHelpers.DrawMatchCount(canvas, new UiRect(railStart, r.Y, countW, r.Height), matchCount, s);
+                railStart += countW + 8f * s;
+            }
+        }
+
+        var railR = new UiRect(railStart, r.Y, MathF.Max(0f, leftEnd - railStart), r.Height);
+        if (railR.Width < 24f * s) return;
+
         if (_listView)
         {
             string activeLabel = _category is null ? Loc.Tr("All") : CategoryDisplayName(_category);
             float ty = railR.Y + (railR.Height - canvas.Renderer.LineHeight(12f * s)) * 0.5f;
-            canvas.Renderer.DrawText(activeLabel, railR.X + 4f * s, ty, 12f * s, canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(activeLabel, railR.Width - 4f * s, 12f * s, 0.5f * s, uppercase: true),
+                railR.X + 4f * s, ty, 12f * s, canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
             return;
         }
 
-        DrawCategoryPillRail(canvas, categories, railR, gap, s);
+        if (searching && categories.Count == 0) return;
+
+        DrawCategoryPillRail(canvas, categories, searching, railR, gap, s);
     }
 
     /// <summary>
     /// Draws the horizontally scrollable category filter pill strip with <c>&lt;</c>/<c>&gt;</c> nudge buttons when mod packs overflow the bar.
     /// </summary>
-    void DrawCategoryPillRail(KitCanvas canvas, List<string> categories, UiRect railR, float gap, float s)
+    void DrawCategoryPillRail(KitCanvas canvas, List<string> categories, bool searching, UiRect railR, float gap, float s)
     {
         float padX = 10f * s;
         float chipPx = 11f * s;
@@ -332,6 +437,7 @@ internal sealed class OverviewTechTreeTab
         {
             _category = null;
             _needsFit = true;
+            if (searching) _categoryPickedDuringSearch = false;
         }
 
         x += allW + gap;
@@ -347,6 +453,7 @@ internal sealed class OverviewTechTreeTab
                 {
                     _category = cat;
                     _needsFit = true;
+                    if (searching) _categoryPickedDuringSearch = true;
                 }
             }
 
@@ -453,7 +560,7 @@ internal sealed class OverviewTechTreeTab
     /// <summary>
     /// Draws the pan/zoomable drafting-board canvas with tier columns, orthogonal dependency edges, and tactile parchment/iron research nodes.
     /// </summary>
-    void DrawTreeCanvas(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect r, float s)
+    void DrawTreeCanvas(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, bool searching, UiRect r, float s)
     {
         canvas.Well(r, 5f);
         float inset = 3f * s;
@@ -464,7 +571,8 @@ internal sealed class OverviewTechTreeTab
 
         if (_layout.Nodes.Count == 0)
         {
-            canvas.DrawCenteredText(Loc.Tr("No research available"), viewR, 13f * s, canvas.Tokens.GreyedBright);
+            string empty = searching ? Loc.Tr("No matching research") : Loc.Tr("No research available");
+            canvas.DrawCenteredText(empty, viewR, 13f * s, canvas.Tokens.GreyedBright);
             return;
         }
 
@@ -998,7 +1106,7 @@ internal sealed class OverviewTechTreeTab
     /// <summary>
     /// Draws the right sidebar: live draggable Research Queue on top, worn-parchment Research Dossier card below.
     /// </summary>
-    void DrawSidebar(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect r, float s)
+    void DrawSidebar(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, string[] searchTerms, UiRect r, float s)
     {
         float queueH = MathF.Round(r.Height * 0.36f);
         float gap = 10f * s;
@@ -1006,7 +1114,7 @@ internal sealed class OverviewTechTreeTab
         var dossierR = new UiRect(r.X, r.Y + queueH + gap, r.Width, MathF.Max(120f, r.Height - queueH - gap));
 
         DrawQueuePanel(canvas, player, research, queueR, s);
-        DrawDossierCard(canvas, player, research, dossierR, s);
+        DrawDossierCard(canvas, player, research, searchTerms, dossierR, s);
     }
 
     /// <summary>
@@ -1141,7 +1249,7 @@ internal sealed class OverviewTechTreeTab
         var hitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height);
         var (_, pressed, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x78D0u, i), hitR, silent: true);
         _queueDrag.Hold(i, pressed, canvas.Input.Pointer.Y, rowR.Y);
-        if (clicked && !dragged) JumpToNode(research.Tree, qid);
+        if (clicked && !dragged) JumpToNode(canvas, research.Tree, qid);
 
         float px = 11.5f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
@@ -1180,7 +1288,7 @@ internal sealed class OverviewTechTreeTab
     /// Draws the bottom-right worn-parchment Research Dossier for the hovered or selected tech node, with costs, clickable prerequisites, unlocks,
     /// description, and a Queue / Cancel action button.
     /// </summary>
-    void DrawDossierCard(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect r, float s)
+    void DrawDossierCard(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, string[] searchTerms, UiRect r, float s)
     {
         canvas.PaperCard(r, 5f, dropShadow: false);
 
@@ -1198,6 +1306,13 @@ internal sealed class OverviewTechTreeTab
             }
         }
 
+        // While searching without hovering another node, preview the first matching node if the prior selection is filtered out.
+        if (searchTerms.Length > 0 && _hoveredId is null && shown is { } current
+            && (!MatchesCategory(current, _category) || !MatchesSearch(current, searchTerms)))
+        {
+            shown = null;
+        }
+
         if (shown is null && !_listView && _layout.Nodes.Count > 0)
             shown = research.Tree[_layout.Nodes[0].NodeIndex];
 
@@ -1205,7 +1320,7 @@ internal sealed class OverviewTechTreeTab
         {
             for (int i = 0; i < research.Tree.Count; i++)
             {
-                if (MatchesCategory(research.Tree[i], _category))
+                if (MatchesCategory(research.Tree[i], _category) && MatchesSearch(research.Tree[i], searchTerms))
                 {
                     shown = research.Tree[i];
                     break;
@@ -1215,7 +1330,8 @@ internal sealed class OverviewTechTreeTab
 
         if (shown is not { } node)
         {
-            canvas.DrawCenteredText(Loc.Tr("Select a node to inspect its blueprint"), r, 12f * s, canvas.Tokens.Secondary with { W = 0.65f });
+            string empty = searchTerms.Length > 0 ? Loc.Tr("No matching research") : Loc.Tr("Select a node to inspect its blueprint");
+            canvas.DrawCenteredText(empty, r, 12f * s, canvas.Tokens.Secondary with { W = 0.65f });
             return;
         }
 
@@ -1231,7 +1347,7 @@ internal sealed class OverviewTechTreeTab
         float titleH = canvas.Renderer.LineHeight(titlePx) + 3f * s;
         var descLines = node.Description.Length > 0 ? canvas.Renderer.WrapText(node.Description, contentR.Width, px) : [];
 
-        float estH = titleH + lineH * (3 + node.Cost.Count + Math.Max(1, node.Requirements.Count) + node.Unlocks.Count + 2)
+        float estH = titleH + lineH * (4 + node.Cost.Count + Math.Max(1, node.Requirements.Count) + node.Unlocks.Count + 2)
             + descLines.Count * lineH + 24f * s;
         ulong scrollId = KitMotion.Id(0x7900u);
         float scroll = canvas.Input.Scroll(scrollId, new UiRect(r.X, contentR.Y, r.Width, contentR.Height), estH, viewHeight: contentR.Height,
@@ -1249,6 +1365,10 @@ internal sealed class OverviewTechTreeTab
         y += titleH;
 
         // Category + ETA
+        string catName = CategoryDisplayName(string.IsNullOrWhiteSpace(node.Category) ? UncategorizedKey : node.Category);
+        DrawDossierRow(canvas, contentR.X, y, contentR.Width, px, Loc.Tr("Category:"), catName, canvas.Tokens.Secondary, canvas.Tokens.Title);
+        y += lineH;
+
         string eta = ProductionWindows.ResearchTime(node.Hours, node.Progress, research.Rate, true);
         DrawDossierRow(canvas, contentR.X, y, contentR.Width, px, Loc.Tr("ETA:"), eta, canvas.Tokens.Secondary, canvas.Tokens.Title);
         y += lineH;
@@ -1310,7 +1430,7 @@ internal sealed class OverviewTechTreeTab
                     if (hitR.Width > 0f && hitR.Height > 0f
                         && canvas.Input.Interact(KitMotion.Id(0x7920u, i), hitR, tooltip: Loc.Tr("Jump to prerequisite")).Clicked)
                     {
-                        JumpToNode(research.Tree, node.PrerequisiteIds[i]);
+                        JumpToNode(canvas, research.Tree, node.PrerequisiteIds[i]);
                     }
                 }
 
@@ -1412,25 +1532,32 @@ internal sealed class OverviewTechTreeTab
     /// Draws the classic Kenshi-style two-column research layout: a scrollable Categories list on the left and a tier-grouped research list on the
     /// right, sharing the Queue and Research Dossier sidebar.
     /// </summary>
-    void DrawListView(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, List<string> categories, UiRect r, float s)
+    void DrawListView(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, List<string> categories, string[] searchTerms, UiRect r,
+        float s)
     {
         float gap = 8f * s;
         float catW = Math.Clamp(r.Width * 0.25f, 150f * s, 210f * s);
         var catR = new UiRect(r.X, r.Y, catW, r.Height);
         var listR = new UiRect(catR.X + catW + gap, r.Y, MathF.Max(120f, r.Width - catW - gap), r.Height);
 
-        DrawListCategories(canvas, categories, catR, s);
-        DrawListItems(canvas, player, research, listR, s);
+        DrawListCategories(canvas, categories, searchTerms.Length > 0, catR, s);
+        DrawListItems(canvas, player, research, searchTerms, listR, s);
     }
 
     /// <summary>
     /// Draws the left scrollable category rail for Classic List View.
     /// </summary>
-    void DrawListCategories(KitCanvas canvas, List<string> categories, UiRect r, float s)
+    void DrawListCategories(KitCanvas canvas, List<string> categories, bool searching, UiRect r, float s)
     {
         canvas.Well(r, 5f);
         float pad = 6f * s;
         var innerR = new UiRect(r.X + pad, r.Y + pad, r.Width - pad * 2f - 8f * s, r.Height - pad * 2f);
+
+        if (searching && categories.Count == 0)
+        {
+            canvas.DrawCenteredText(Loc.Tr("No matches"), innerR, 12f * s, canvas.Tokens.GreyedBright);
+            return;
+        }
 
         int count = categories.Count + 1;
         float rowH = 26f * s;
@@ -1457,7 +1584,11 @@ internal sealed class OverviewTechTreeTab
                     ? canvas.Input.Interact(KitMotion.Id(0x7990u, i), hitR, focusable: true)
                     : (false, false, false, false, false);
 
-                if (clicked) _category = key;
+                if (clicked)
+                {
+                    _category = key;
+                    if (searching) _categoryPickedDuringSearch = key is not null;
+                }
 
                 if (selected)
                 {
@@ -1484,7 +1615,7 @@ internal sealed class OverviewTechTreeTab
     /// <summary>
     /// Draws the scrollable, tier-grouped list of researches in the active category for Classic List View.
     /// </summary>
-    void DrawListItems(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect r, float s)
+    void DrawListItems(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, string[] searchTerms, UiRect r, float s)
     {
         canvas.Well(r, 5f);
         float pad = 8f * s;
@@ -1493,13 +1624,14 @@ internal sealed class OverviewTechTreeTab
         var items = new List<ResearchTreeNode>(research.Tree.Count);
         for (int i = 0; i < research.Tree.Count; i++)
         {
-            if (MatchesCategory(research.Tree[i], _category))
+            if (MatchesCategory(research.Tree[i], _category) && MatchesSearch(research.Tree[i], searchTerms))
                 items.Add(research.Tree[i]);
         }
 
         if (items.Count == 0)
         {
-            canvas.DrawCenteredText(Loc.Tr("No research available"), innerR, 13f * s, canvas.Tokens.GreyedBright);
+            string empty = searchTerms.Length > 0 ? Loc.Tr("No matching research") : Loc.Tr("No research available");
+            canvas.DrawCenteredText(empty, innerR, 13f * s, canvas.Tokens.GreyedBright);
             return;
         }
 
@@ -1717,12 +1849,97 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Recomputes the topological column/row DAG layout when the research snapshot tree, active category, or thumbnail mode changes.
+    /// Splits a search query into trimmed, non-empty whitespace-delimited terms.
     /// </summary>
-    void EnsureLayout(IReadOnlyList<ResearchTreeNode> tree, string? category)
+    static string[] ParseSearchTerms(string query) =>
+        string.IsNullOrWhiteSpace(query)
+            ? []
+            : query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>
+    /// Returns whether <paramref name="node"/> matches every term in <paramref name="terms"/> across its name, category, and unlocked items or
+    /// buildings.
+    /// </summary>
+    static bool MatchesSearch(ResearchTreeNode node, string[] terms)
+    {
+        if (terms.Length == 0) return true;
+
+        string categoryLabel = CategoryDisplayName(string.IsNullOrWhiteSpace(node.Category) ? UncategorizedKey : node.Category);
+        for (int t = 0; t < terms.Length; t++)
+        {
+            string term = terms[t];
+            if (node.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || categoryLabel.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || MatchesAnyUnlock(node.UnlockPreviews, term))
+            {
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns whether any unlocked building, item, or weapon grade in <paramref name="unlocks"/> contains <paramref name="term"/>.
+    /// </summary>
+    static bool MatchesAnyUnlock(IReadOnlyList<ResearchUnlockPreview> unlocks, string term)
+    {
+        for (int i = 0; i < unlocks.Count; i++)
+        {
+            if (unlocks[i].Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Collects the subset of <paramref name="categories"/> containing at least one node matching <paramref name="terms"/>, preserving their order.
+    /// </summary>
+    static List<string> CollectMatchingCategories(IReadOnlyList<ResearchTreeNode> tree, List<string> categories, string[] terms)
+    {
+        var matched = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < tree.Count; i++)
+        {
+            if (!MatchesSearch(tree[i], terms)) continue;
+
+            string key = string.IsNullOrWhiteSpace(tree[i].Category) ? UncategorizedKey : tree[i].Category;
+            matched.Add(key);
+        }
+
+        var ordered = new List<string>(matched.Count);
+        for (int i = 0; i < categories.Count; i++)
+        {
+            if (matched.Contains(categories[i])) ordered.Add(categories[i]);
+        }
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Counts nodes in <paramref name="tree"/> matching both <paramref name="category"/> and <paramref name="terms"/>.
+    /// </summary>
+    static int CountMatchingNodes(IReadOnlyList<ResearchTreeNode> tree, string? category, string[] terms)
+    {
+        int count = 0;
+        for (int i = 0; i < tree.Count; i++)
+        {
+            if (MatchesCategory(tree[i], category) && MatchesSearch(tree[i], terms)) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Recomputes the topological column/row DAG layout when the research snapshot tree, active category, search query, or thumbnail mode changes.
+    /// </summary>
+    void EnsureLayout(IReadOnlyList<ResearchTreeNode> tree, string? category, string searchKey, string[] searchTerms)
     {
         if (ReferenceEquals(_layout.SourceTree, tree)
             && string.Equals(_layout.Category, category, StringComparison.Ordinal)
+            && string.Equals(_layout.Search, searchKey, StringComparison.Ordinal)
             && _layout.ShowThumbnails == _showThumbnails)
         {
             return;
@@ -1730,6 +1947,7 @@ internal sealed class OverviewTechTreeTab
 
         _layout.SourceTree = tree;
         _layout.Category = category;
+        _layout.Search = searchKey;
         _layout.ShowThumbnails = _showThumbnails;
         _layout.Nodes.Clear();
         _layout.ById.Clear();
@@ -1739,7 +1957,7 @@ internal sealed class OverviewTechTreeTab
         var filtered = new List<int>(tree.Count);
         for (int i = 0; i < tree.Count; i++)
         {
-            if (MatchesCategory(tree[i], category))
+            if (MatchesCategory(tree[i], category) && MatchesSearch(tree[i], searchTerms))
                 filtered.Add(i);
         }
 
@@ -2014,21 +2232,29 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Selects <paramref name="nodeId"/>, switches to its category if outside the active filter, and schedules centering the viewport on it.
+    /// Selects <paramref name="nodeId"/>, clears an active search if it hides the target, switches to its category if outside the active filter, and
+    /// schedules centering the viewport on it.
     /// </summary>
-    void JumpToNode(IReadOnlyList<ResearchTreeNode> tree, string nodeId)
+    void JumpToNode(KitCanvas canvas, IReadOnlyList<ResearchTreeNode> tree, string nodeId)
     {
         _selectedId = nodeId;
-        if (_category is not null)
+        var terms = ParseSearchTerms(_search);
+        for (int i = 0; i < tree.Count; i++)
         {
-            for (int i = 0; i < tree.Count; i++)
+            if (tree[i].Id != nodeId) continue;
+
+            if (terms.Length > 0 && !MatchesSearch(tree[i], terms))
             {
-                if (tree[i].Id == nodeId && !MatchesCategory(tree[i], _category))
-                {
-                    _category = string.IsNullOrWhiteSpace(tree[i].Category) ? UncategorizedKey : tree[i].Category;
-                    break;
-                }
+                _search = "";
+                _lastSearch = "";
+                _categoryPickedDuringSearch = false;
+                CancelEdit(canvas.Input);
             }
+
+            if (_category is not null && !MatchesCategory(tree[i], _category))
+                _category = string.IsNullOrWhiteSpace(tree[i].Category) ? UncategorizedKey : tree[i].Category;
+
+            break;
         }
 
         _centerOnId = nodeId;

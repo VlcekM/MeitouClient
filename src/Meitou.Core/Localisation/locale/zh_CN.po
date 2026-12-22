@@ -12646,3 +12646,12 @@ msgstr "该建筑尚未解锁。"
 
 msgid "Secondary"
 msgstr "副色"
+
+msgid "Search research..."
+msgstr "搜索研究..."
+
+msgid "No matching research"
+msgstr "没有匹配的研究"
+
+msgid "Category:"
+msgstr "类别："

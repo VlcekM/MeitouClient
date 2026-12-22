@@ -11833,3 +11833,12 @@ msgstr "해당 건물은 아직 사용할 수 없습니다."
 
 msgid "Secondary"
 msgstr "보조 색상"
+
+msgid "Search research..."
+msgstr "연구 검색..."
+
+msgid "No matching research"
+msgstr "일치하는 연구가 없습니다"
+
+msgid "Category:"
+msgstr "카테고리:"

@@ -114,6 +114,7 @@ internal sealed class MeitouOverviewWindow
             _dragging = false;
             _openProgress = 0f;
             _marketTab.CloseDialog();
+            _techTab.CancelEdit(canvas.Input);
             return false;
         }
 
@@ -122,6 +123,7 @@ internal sealed class MeitouOverviewWindow
         {
             _dragging = false;
             _marketTab.CloseDialog();
+            _techTab.CancelEdit(canvas.Input);
         }
 
         _openProgress = canvas.Motion.Advance(_openProgress, isOpen ? OpenDuration : -CloseDuration);
@@ -138,6 +140,7 @@ internal sealed class MeitouOverviewWindow
         MarketTab.KeepSelection(player);
         int activeTab = Math.Clamp(player.FaithfulScreens.GetTab("overview", "TabsMain"), 0, MarketTab.Index);
         if (activeTab != MarketTab.Index) _marketTab.CloseDialog();
+        if (activeTab != TutorialPanel.ResearchTab) _techTab.CancelEdit(canvas.Input);
 
         bool marketModal = isOpen && activeTab == MarketTab.Index && _marketTab.HasOpenDialog;
         if (marketModal) canvas.Input.BlockedByWindow = true;

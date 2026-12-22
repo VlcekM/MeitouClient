@@ -12253,3 +12253,12 @@ msgstr "Essa construção ainda não está disponível."
 
 msgid "Secondary"
 msgstr "Secundária"
+
+msgid "Search research..."
+msgstr "Buscar pesquisa..."
+
+msgid "No matching research"
+msgstr "Nenhuma pesquisa correspondente"
+
+msgid "Category:"
+msgstr "Categoria:"

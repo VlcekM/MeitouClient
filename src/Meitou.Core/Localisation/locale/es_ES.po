@@ -11837,3 +11837,12 @@ msgstr "Ese edificio aún no está disponible."
 
 msgid "Secondary"
 msgstr "Secundario"
+
+msgid "Search research..."
+msgstr "Buscar investigación..."
+
+msgid "No matching research"
+msgstr "No hay investigaciones coincidentes"
+
+msgid "Category:"
+msgstr "Categoría:"
