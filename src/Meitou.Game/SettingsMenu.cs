@@ -671,11 +671,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<int?>? AttackSlotsChanged { get; set; }
 
     /// <summary>
-    /// Applies the late-dodges setting to the running combat system.
-    /// </summary>
-    public Action<bool>? LateDefencesChanged { get; set; }
-
-    /// <summary>
     /// Applies the turret gunner facing fix to the running combat system.
     /// </summary>
     public Action<bool>? GunnerFacingChanged { get; set; }
@@ -2292,8 +2287,6 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.KeepTexturesAtAllSquads = false;
         Config.CharacterFlightSeconds = UserConfig.DefaultFlightSeconds;
         GamePages.AttackSlotsSlider.Set(UserConfig.FaithfulAttackSlots);
-        Config.LateDefences = false;
-        LateDefencesChanged?.Invoke(false);
         Config.KeepRoamers = Config.OffscreenFights = Config.OffscreenHealing = Config.CampaignAncestorsOnce = Config.KeepWild
             = Config.ResidentSchedule = Config.OffscreenOverrides = Config.UnloadedProduction = Config.KeepDowned = true;
         Config.Decapitation = true;

@@ -1321,12 +1321,6 @@ msgstr "被选中的背负者把背的人放下。"
 msgid "How many enemies may swing at one character at once (the game: 1, plus its race's extra slots); the others wait at reach or circle."
 msgstr "同一时间能有多少敌人对同一个角色出手（游戏为 1，加上种族额外的位置）；其余的在够不到的地方等待或绕圈。"
 
-msgid "Late dodges and blocks"
-msgstr "迟到的闪避与格挡"
-
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "平衡性改动：闪避或格挡判定成功、只是稍晚一点开始的，依然有效，而不像游戏里那样算失败。多人围攻时，熟练的战士会变得更难被磨死。"
-
 msgid "Squads keep their people"
 msgstr "小队保留成员"
 

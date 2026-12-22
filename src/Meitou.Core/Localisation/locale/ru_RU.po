@@ -476,9 +476,6 @@ msgstr "Вернуть значение стиля"
 msgid "Bags in the inventory"
 msgstr "Сумки в инвентаре"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "Изменение баланса: уклонение или блок, успешно прошедшие проверку, но начатые с небольшим опозданием, всё равно срабатывают, а не проваливаются, как в оригинальной игре. Опытных бойцов становится гораздо труднее измотать, когда нападают сразу несколько врагов."
-
 msgid "Balanced"
 msgstr "Сбалансированно"
 
@@ -1934,9 +1931,6 @@ msgstr "Дальность крупных импостеров"
 
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "Дальность крупных импостеров (F7 Meitou)"
-
-msgid "Late dodges and blocks"
-msgstr "Поздние уклонения и блоки"
 
 msgid "Latest"
 msgstr "Последняя"

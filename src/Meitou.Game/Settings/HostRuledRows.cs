@@ -79,7 +79,7 @@ static class HostRuledRows
         "Weak punch reach", "Kick with an arm out", "Shots into buildings", "Gates stop shots", "Swamp turtle attacks", "Turret fire is a crime",
         "Shop restock clears all containers", "Slavers pay for slaves", "Failed stealth KO provokes retaliation", "Hive Queens can eat",
         "Guards spare their own",
-        "Attackers per target", "Harpoon limit", "Late dodges and blocks",
+        "Attackers per target", "Harpoon limit",
         "Squads keep their people", "Fights far away", "Healing far away", "Wild squads stay", "Knocked out stay", "Towns keep their schedule",
         "Towns change far away", "Production far away",
         "Decapitation", "Squad XP", "Others' XP", "Healing rate", "Max faction size", "Max squad size", "Max squads", "Animals pick up items",

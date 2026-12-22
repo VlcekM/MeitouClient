@@ -138,7 +138,6 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         this._lengths = lengths;
         Settings = settings ?? new CombatOptions();
         UseAttackSlots(Settings.AttackSlots);
-        LateDefences = Settings.LateDefences;
         GunnerFacesBarrel = Settings.GunnerFacesBarrel;
         PunchReachFix = Settings.PunchReachFix;
         AnimalMovesFix = Settings.AnimalMovesFix;
@@ -178,9 +177,14 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// A late but successfully rolled dodge or block still counts (<see cref="CombatOptions.LateDefences"/>); off is the game's rule.
+    /// Kept for compiled mods. Defences always start on the tick they are chosen.
     /// </summary>
-    public bool LateDefences { get; set; }
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public bool LateDefences
+    {
+        get => false;
+        set { }
+    }
 
     /// <summary>
     /// A turret's gunner faces along the barrel as the gun turns (<see cref="CombatOptions.GunnerFacesBarrel"/>); off is the game's facing.

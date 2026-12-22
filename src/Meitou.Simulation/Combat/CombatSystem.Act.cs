@@ -1839,16 +1839,9 @@ public sealed partial class CombatSystem
         var reaction = _techniques[pick];
         int ticks = Ticks(reaction, PlayRate(world, i, cold, reaction, attack: false), dt, cold);
 
-        // The clip starts at once. With LateDefences (Meitou balance choice, docs/simulation.md "Combat") it is never too little along for the roll
-        // it passed to count: a late one joins its clip partway.
-        int start = now;
-        if (LateDefences)
-        {
-            float least = reaction.IsBlock ? HitOutcomes.BlockProgress : HitOutcomes.DodgeFrom;
-            start = Math.Min(start, swing.Lands - (int)MathF.Ceiling(least * ticks) - 1);
-        }
+        // A successful roll can still be too late to reach the block or dodge window before impact.
         s.ReactTech = pick;
-        s.ReactStart = start;
+        s.ReactStart = now;
         s.ReactTicks = ticks;
     }
 

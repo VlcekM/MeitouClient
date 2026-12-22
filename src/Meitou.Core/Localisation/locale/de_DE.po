@@ -476,9 +476,6 @@ msgstr "Zurück zum Wert des Looks"
 msgid "Bags in the inventory"
 msgstr "Taschen im Inventar"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "Balanceänderung: Ein Ausweichen oder Blocken, das seinen Wurf schafft, aber einen Moment zu spät beginnt, wirkt trotzdem, statt wie im Spiel zu scheitern. Macht geübte Kämpfer viel schwerer zu zermürben, wenn mehrere Feinde gleichzeitig angreifen."
-
 msgid "Balanced"
 msgstr "Ausgewogen"
 
@@ -1934,9 +1931,6 @@ msgstr "Entfernung großer Impostoren"
 
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "Entfernung großer Impostoren (F7 Meitou)"
-
-msgid "Late dodges and blocks"
-msgstr "Späte Ausweichmanöver und Blocks"
 
 msgid "Latest"
 msgstr "Neueste"

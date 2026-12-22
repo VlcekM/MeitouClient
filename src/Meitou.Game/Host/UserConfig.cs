@@ -728,11 +728,6 @@ sealed class UserConfig
     public int? AttackSlotsOption =>
         AttackSlots == FaithfulAttackSlots ? null : Math.Clamp(AttackSlots, 1, Simulation.Combat.CombatSystem.MaxAttackSlots);
     /// <summary>
-    /// A late but successfully rolled dodge or block still counts (Advanced settings; off by default and in both presets, so fights feel as the
-    /// game's): a balance change for fights against several enemies.
-    /// </summary>
-    public bool LateDefences { get; set; } = false;
-    /// <summary>
     /// The off-screen switches (Advanced settings; Faithful off, Meitou on; docs/simulation.md "Off-screen tier"): roaming squads keep their
     /// characters off screen, hostile squads that meet off screen fight it out, a squad coming back has healed for the time away.
     /// </summary>

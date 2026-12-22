@@ -2062,10 +2062,9 @@ clip (through the animation system's chooser) and holds the fighter for its leng
 initiative roll 0.5 s; each blow (its packet times the hit's `power`) resolves against everyone in its attack zone, slaves in the original's case (`CombatSystem.Strike`, combat.md "Attack zone"; doors and walls are hit only by `LockSystem`'s bashing/smashing). Fighters in their footwork face their target and side-step
 ([animation](animation.md#side-steps)). Engine choices: the initiative roll is drawn per pair and tick so both
 sides agree; a target that would not swing back (stumbling, defending, not fighting, or in
-Block) is simply attacked; one that lost the roll to a fighter becomes its target; a defence that starts late
-joins its clip partway so the passed roll counts when "Late dodges and blocks" is on (Advanced setting, a balance
-change: off by default and in both presets);
-the attack technique, attack slots, the 5-fighter engaged list and circling follow combat.md "Attack technique choice" /
+Block) is simply attacked; one that lost the roll to a fighter becomes its target.
+A defence starts on the tick it is chosen and can miss the block or dodge window even after a successful roll.
+The attack technique, attack slots, the 5-fighter engaged list and circling follow combat.md "Attack technique choice" /
 "Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful 1, the
 CONSTANTS value and the default; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
 Close in, fighters move by the original's force-based fight steering (combat.md "Fight steering"), not paths; from afar or without a clear line they walk paths to their technique reach (`CombatTuning.StandGap`). A landed or

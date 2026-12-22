@@ -476,9 +476,6 @@ msgstr "Volver al valor del estilo"
 msgid "Bags in the inventory"
 msgstr "Bolsas en el inventario"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "Cambio de equilibrio: una esquiva o un bloqueo que supera su tirada pero empieza un instante tarde sigue funcionando, en lugar de fallar como en el juego. Hace que los luchadores hábiles sean mucho más difíciles de desgastar cuando varios enemigos atacan a la vez."
-
 msgid "Balanced"
 msgstr "Equilibrado"
 
@@ -1934,9 +1931,6 @@ msgstr "Distancia de impostores grandes"
 
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "Distancia de impostores grandes (F7 Meitou)"
-
-msgid "Late dodges and blocks"
-msgstr "Esquivas y bloqueos tardíos"
 
 msgid "Latest"
 msgstr "Más reciente"

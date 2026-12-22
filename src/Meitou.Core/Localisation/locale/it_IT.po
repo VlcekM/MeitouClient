@@ -476,9 +476,6 @@ msgstr "Torna al valore dello stile"
 msgid "Bags in the inventory"
 msgstr "Borse nell'inventario"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "Modifica di bilanciamento: una schivata o una parata che supera il tiro ma inizia un attimo in ritardo funziona comunque, invece di fallire come nel gioco. Rende i combattenti esperti molto più difficili da logorare quando più nemici attaccano insieme."
-
 msgid "Balanced"
 msgstr "Bilanciato"
 
@@ -1934,9 +1931,6 @@ msgstr "Distanza degli impostor grandi"
 
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "Distanza degli impostor grandi (F7 Meitou)"
-
-msgid "Late dodges and blocks"
-msgstr "Schivate e parate tardive"
 
 msgid "Latest"
 msgstr "Ultima"

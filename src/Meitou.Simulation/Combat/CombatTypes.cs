@@ -133,10 +133,14 @@ public sealed record CombatOptions
     public int? AttackSlots { get; init; }
 
     /// <summary>
-    /// A dodge or block that passed its roll but starts too late joins its clip partway so it still counts (Meitou balance choice); false: the game's
-    /// rule, it fails.
+    /// Kept for compiled mods. Defences always start on the tick they are chosen.
     /// </summary>
-    public bool LateDefences { get; init; }
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public bool LateDefences
+    {
+        get => false;
+        init { }
+    }
 
     /// <summary>
     /// A turret's gunner faces along the barrel as the gun turns (Meitou fix); false: the game's facing, toward the turret.

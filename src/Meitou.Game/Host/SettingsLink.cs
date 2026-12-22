@@ -34,7 +34,6 @@ static class SettingsLink
 
         // The settings that reach into the running world's systems.
         menu.AttackSlotsChanged = slots => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.UseAttackSlots(slots));
-        menu.LateDefencesChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.LateDefences = on);
         menu.GunnerFacingChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.GunnerFacesBarrel = on);
         menu.PunchReachChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.PunchReachFix = on);
         menu.AnimalMovesChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.AnimalMovesFix = on);

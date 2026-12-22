@@ -1373,7 +1373,7 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The fight rows: attack slots, the stuck bolt and harpoon limit and late dodges and blocks.
+    /// The fight rows: attack slots, the stuck bolt and harpoon limit and group speed.
     /// </summary>
     void AddFightRows(List<SettingsMenu.Entry> result)
     {
@@ -1388,11 +1388,6 @@ sealed class GamePages(SettingsMenu menu)
             "Characters set to Group keep pace with their group when they fight back or use Attack Move. Off lets them run at their own speed.",
             Toggle: new("Keep group speed in combat", () => menu.Config.KeepGroupSpeedInCombat,
                 v => menu.SetWorldSwitch(WorldSwitch.KeepGroupSpeedInCombat, v), Remaster: true, OnOff: true)));
-        result.Add(new("Late dodges and blocks",
-            "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, "
-            + "instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once.",
-            Toggle: new("Late dodges and blocks", () => menu.Config.LateDefences,
-                v => { menu.Config.LateDefences = v; menu.LateDefencesChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
     }
 
     /// <summary>

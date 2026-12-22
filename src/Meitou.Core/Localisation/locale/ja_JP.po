@@ -476,9 +476,6 @@ msgstr "ルックの値に戻す"
 msgid "Bags in the inventory"
 msgstr "インベントリ内のバッグ"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "バランス変更：判定に成功したが一瞬遅れて始まった回避や防御も、ゲームのように失敗せずに機能します。複数の敵に同時に攻撃されたとき、熟練の戦士がはるかに消耗しにくくなります。"
-
 msgid "Balanced"
 msgstr "バランス"
 
@@ -1934,9 +1931,6 @@ msgstr "大きなインポスターの距離"
 
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "大きなインポスターの距離（F7 Meitou）"
-
-msgid "Late dodges and blocks"
-msgstr "遅れた回避と防御"
 
 msgid "Latest"
 msgstr "最新"

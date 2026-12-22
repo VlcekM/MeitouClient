@@ -476,9 +476,6 @@ msgstr "룩 값으로 되돌리기"
 msgid "Bags in the inventory"
 msgstr "인벤토리 속 가방"
 
-msgid "Balance change: a dodge or block that succeeds its roll but starts a moment late still works, instead of failing as in the game. Makes skilled fighters much harder to wear down when several enemies attack at once."
-msgstr "밸런스 변경: 판정에는 성공했지만 한순간 늦게 시작한 회피나 방어도 게임처럼 실패하지 않고 통합니다. 여러 적이 동시에 공격할 때 숙련된 전사를 훨씬 지치게 하기 어려워집니다."
-
 msgid "Balanced"
 msgstr "균형"
 
@@ -1934,9 +1931,6 @@ msgstr "대형 임포스터 거리"
 
 msgid "Large impostor distance (F7 Meitou)"
 msgstr "대형 임포스터 거리 (F7 Meitou)"
-
-msgid "Late dodges and blocks"
-msgstr "늦은 회피와 방어"
 
 msgid "Latest"
 msgstr "최신"
