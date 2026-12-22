@@ -1185,7 +1185,8 @@ public sealed partial class ProductionSystem
     /// power; docs/game/ai-tasks.md): it has power and is not broken, and a bench a queued research or craft; a farm a dead crop to clear, a ripe
     /// one to harvest or a growing one with an empty input to fill; inputs that hold something or that the operator can fill
     /// (<see cref="Unsupplied"/>); a bench with leftovers in a drawn section, with AutoHaul, room to carry its first listed record
-    /// (<see cref="LeftoversBlock"/>); and room in the output or, with AutoHaul, a storage that takes it (<see cref="NoRoom"/>).
+    /// (<see cref="LeftoversBlock"/>); and room in the output or, with AutoHaul, a way to clear it (<see cref="NoRoom"/>,
+    /// <see cref="OutputStuck"/>).
     /// </summary>
     JobStuck? NoWork(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
     {
@@ -1211,9 +1212,39 @@ public sealed partial class ProductionSystem
         // Leftovers in a drawn section (state 169): row 92's desire (FUN_1405a6860) needs room for the bench's first listed record.
         if (Array.Exists(m.Inputs, i => i.Invalid)) return LeftoversBlock(m, cold);
 
-        // A bench held by its first craft's store works again once its first finished item, the one the take moves (TakeFullBench), can go to a
-        // storage (#762).
-        if (!CraftFull(craft)) return null;
+        return OutputStuck(world, site, m, cold, reach);
+    }
+
+    /// <summary>
+    /// Why an operator cannot work a machine whose output is full (null: it has room, or the operator can clear it), for jobs and orders alike: row
+    /// 87's <c>!63</c> <c>isMachineOutputFull</c> (<b>Verified</b>: production <c>FUN_140296fb0</c>, bench <c>FUN_1402b5320</c>, a farm only once its
+    /// harvest found no room, <c>FUN_1400deed0</c>), which row 92 meets by taking the output (docs/game/buildings-production.md "Blocked output").
+    /// </summary>
+    JobStuck? OutputStuck(World world, BuildSite site, Machine m, CharacterCold cold, HaulReach? reach = null)
+    {
+        if (!IsOutputFull(m)) return null;
+
+        return m.Craft is { } craft ? BenchStuck(world, site, craft, cold, reach) : NoRoom(world, site, m, cold, reach);
+    }
+
+    /// <summary>
+    /// Whether a full output stops a machine's operator: a bench's (<see cref="CraftFull"/>), a farm's once its harvest found no room, or a
+    /// producer's.
+    /// </summary>
+    static bool IsOutputFull(Machine m)
+    {
+        if (m.Craft is { } craft) return CraftFull(craft);
+
+        return m.Output is { Full: true } && m.Farm is null or { Status: FarmStatus.OutputFull };
+    }
+
+    /// <summary>
+    /// <see cref="OutputStuck"/> of a full bench: with AutoHaul the operator takes its finished items into its own inventory when no storage takes
+    /// them (<see cref="FitsPack"/>), else the first one has to go to a storage (#762).
+    /// </summary>
+    JobStuck? BenchStuck(World world, BuildSite site, CraftState craft, CharacterCold cold, HaulReach? reach = null)
+    {
+        if (Settings.AutoHaul && cold.Inventory is { } inv && FitsPack(craft, inv)) return null;
 
         return Unhauled(world, site, cold, craft.Done is [var done, ..] ? done : null, reach);
     }
@@ -1351,13 +1382,13 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Whether an operator can haul a full output or bench's <paramref name="item"/>: it carries some already (<see cref="StartHaul"/> takes that
-    /// to the storage) or a unit finds room in its inventory or backpack (state 82, which the original's take, row 92, needs). Without either the
-    /// haul moves nothing, so the job is skipped as the original skips operating a full machine and the character goes down its list (#1484: an
-    /// operator with a cluttered inventory stood at a full mine).
+    /// Whether an operator can haul a full output or bench's <paramref name="item"/>: it carries some loose already (<see cref="StartHaul"/> takes
+    /// that to the storage; a worn or wielded one stays on it) or a unit finds room in its inventory or backpack (state 82, which the original's
+    /// take, row 92, needs). Without either the haul moves nothing, so the job is skipped as the original skips operating a full machine and the
+    /// character goes down its list (#1484: an operator with a cluttered inventory stood at a full mine).
     /// </summary>
     static bool CanTake(CharacterCold cold, ItemInstance item) =>
-        Carries(cold, item.Record) || cold.Inventory is { } inv && inv.HasRoomFor(item);
+        cold.Inventory is { } inv && (CarriesLoose(inv, item.Record) || inv.HasRoomFor(item));
 
     /// <summary>
     /// A carried item a "Hauling to" job takes to its storage: a loose stack (not the character's own kit), that the storage takes and has room for,

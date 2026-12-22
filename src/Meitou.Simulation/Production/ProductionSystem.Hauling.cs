@@ -91,19 +91,43 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// An operator's take at a bench full on its first craft whose first finished item a storage takes (#762): that item up to the target's count
-    /// (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>). True when the finished item moved.
+    /// An operator's take at a bench full on its first craft: with a storage that takes the first finished item (#762) that item up to the target's
+    /// count (<see cref="TakeCount"/>), and the leftovers of its unused sections with it (<see cref="TakeRidOf"/>); with none it keeps what it takes
+    /// (<see cref="TakeToPack"/>). True when anything moved.
     /// </summary>
     bool TakeFullBench(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, Player.HaulReach? reach = null)
     {
         if (m.Craft is not { Done: [var done, ..] } craft || !CraftFull(craft)) return false;
-        if (StorageFor(world, site, done, cold, at, reach) is not { } target) return false;
+        if (StorageFor(world, site, done, cold, at, reach) is not { } target) return TakeToPack(world, cold, inv, at, m, craft);
+
         int count = TakeCount(world, cold, at, m, done, target, DoneCount(craft, done.Record));
         if (TakeListed(world, inv, m, null, done.Record, count) == 0) return false;
 
         TakeRidOf(world, cold, inv, at, m);
         return true;
     }
+
+    /// <summary>
+    /// Row 92 at a full bench whose finished item no storage takes (<c>Task_EmptyMachine</c>, <c>FUN_14033cd10</c>, <b>Verified</b>: a bench alone,
+    /// class 6, gives a unit nobody wants): the operator takes one after another into its own inventory (<see cref="TakeWanted"/>) until the bench
+    /// has room, and works on. True when anything moved, a leftover included.
+    /// </summary>
+    bool TakeToPack(World world, CharacterCold cold, Inventory inv, Vector3 at, Machine m, CraftState craft)
+    {
+        bool took = false;
+        while (CraftFull(craft) && FitsPack(craft, inv) && TakeWanted(world, cold, inv, at, m, RidOf(m)) > 0) took = true;
+
+        return took;
+    }
+
+    /// <summary>
+    /// Whether row 92 can run at a full bench with no storage (<b>Verified</b>): its desire (<c>FUN_1405a6860</c>, 0.1 at a bench no storage serves,
+    /// where any other machine's is 0) needs room for the first finished item, and its state 82 (<c>FUN_14059bd80</c>) room for the item the bench
+    /// makes now (slot <c>0x550</c> <c>FUN_1402b5610</c>).
+    /// </summary>
+    bool FitsPack(CraftState craft, Inventory inv) =>
+        craft is { Done: [var done, ..], Queue: [var job, ..] } && inv.HasRoomFor(done)
+            && (job.Option.Item == done.Record || CanFit(inv, job.Option.Item));
 
     /// <summary>
     /// The fill finder's walk (<see cref="Machine.FillOrder"/>): the first input in list order with a source decides, of the empty ones or, for a
@@ -352,7 +376,16 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The units of <paramref name="record"/> among a bench's finished items.
     /// </summary>
-    static int DoneCount(CraftState craft, string record) => craft.Done.Where(i => i.Record == record).Sum(i => i.Quantity);
+    static int DoneCount(CraftState craft, string record)
+    {
+        int count = 0;
+        foreach (var done in craft.Done)
+        {
+            if (done.Record == record) count += done.Quantity;
+        }
+
+        return count;
+    }
 
     /// <summary>
     /// Takes up to <paramref name="limit"/> units of <paramref name="want"/> out of a producer's output into <paramref name="inv"/>.

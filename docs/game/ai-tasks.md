@@ -2037,8 +2037,8 @@ A character's job list (the Orders menu's "Perma-Jobs"; class `OrdersReceiver`, 
   (N = list length) in list order, kept when its desire is above 0. The pick takes the highest key above 0. **So the first job that can run wins,
   and a higher job takes over as soon as it can run** at the next chooser run, which every AI update makes (`FUN_140511130`). **Observed** (vanilla, #1652's save, the owner): Manual Stone Processor listed above Stone Mine, the miner leaves the mine for the empty processor once the mine holds one stone (the fill finder takes any producer output holding the item, the one the character operates included); the key does not depend on the current task, so the running job keeps no priority beyond its place
   (**Verified**, `FUN_14050e5b0`). A job is skipped when: it has no TaskData; the switch is off and its
-  type is not 16, 31, 45, 57, 58 or 250 (`FUN_14050c1c0`, tested in both the urgent and the full pass, **Verified**: these run regardless, so the medic job ignores the switch and rescue does not); the
-  planner finds an unmet list-B state and the row has no effect (row +0x14 clear; `FUN_14060f940`); its list A holds (done; `FUN_14060f570`,
+  type is not 16, 31, 45, 57, 58 or 250 (`FUN_14050c1c0`, tested in both the urgent and the full pass, **Verified**: these run regardless, so the medic job ignores the switch and rescue does not); its
+  row can run but neither acts nor has an effect (row +0x14 clear; `FUN_14060f940`; an unmet list-B state skips nothing here, the planner looks for its provider, and a job whose plan fails passes to the next); its list A holds (done; `FUN_14060f570`,
   `FUN_14050c8e0`); or desire × target finder is 0. Type 187 (Obedient Slave) has a slave-state branch of its own: in slave state 1 and not sneaking it
   is scored by its master's Slave list before the list-B and list-A skips, which it never meets (row 187 has no lists, no effect and no +0x14, so the
   list-B skip would drop it). Meitou: `ListTests.JobSkipped`. A skipped job shows no failure text (**Verified**, `FUN_14050e5b0`: unlike the order

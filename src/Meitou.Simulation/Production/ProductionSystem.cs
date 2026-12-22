@@ -685,8 +685,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The orders of machines (operate 87, training 97, turret gunner 146, a haul trip to a storage 124) and prospecting (150), anyone's (the order
     /// giver and the tasks test no faction: a worked bench counts for the player's research only when the player owns it, the storages are the
     /// worker's faction's, <see cref="StoresFor"/>, and a prospect's result goes to the Prospecting window, <c>Task_Prospecting</c>): on a complete
-    /// site that has its machine (or a turret's post), else the order is gone (<see cref="OrderVerdict.Gone"/>); a growing watered farm needs no
-    /// work (<see cref="FarmNeedsNoWork"/>, state 73 blocked with no failure line); one already working that machine needs nothing more; the
+    /// site that has its machine (or a turret's post), else the order is gone (<see cref="OrderVerdict.Gone"/>); a machine that needs no
+    /// operator blocks it (<see cref="NoOperatorNeeded"/>, state 73, with no failure line); one already working that machine needs nothing more; the
     /// character must be able to work (<see cref="Able"/>; a gunner <see cref="AbleToMan"/>), the machine have a free operator place ("is already in
     /// use", posted) and, to operate or man it (rows 87 and 146), power (state 93, <see cref="Powered"/>; its text "It needs electricity." said); a
     /// prospector must not swim.
@@ -704,9 +704,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (!(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null || m.Closed) return OrderCheck.Gone;
             return Able(cold) ? OrderCheck.Run : OrderCheck.Blocked();
         }
-        if (order.Row == TaskType.OperateMachinery && FarmNeedsNoWork(m)) return OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateMachinery && NoOperatorNeeded(world, m)) return OrderCheck.Blocked();
+        if (order.Row == TaskType.OperateMachinery && OutputStuck(world, site, m, cold) is not null)
+            return OrderCheck.Blocked(JobStuck.StateLine(StateType.IsMachineOutputFull));
         if (order.Row == TaskType.OperateMachinery && EmptyUnfilled(world, site, m, cold))
-            return OrderCheck.Blocked(StateFailureLines.Of(StateType.MachineHasEmptyInputs) is { } empty ? Loc.Tr(empty) : null);
+            return OrderCheck.Blocked(JobStuck.StateLine(StateType.MachineHasEmptyInputs));
         if (OperatesAt(cold, id, m)) return OrderCheck.Run;
         if (order.Row == TaskType.UseTurret ? !AbleToMan(cold) : !Able(cold)) return OrderCheck.Blocked();
         if ((IsSeat(m) && !world.Furniture.IsSharedSeat(site.Record) && SeatOccupied(world, site)) || OperatorsOf(world, id) >= m.Data.MaxOperators
@@ -1790,16 +1792,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             return;
         }
 
-        // A farm needing no work ends its operator's trip and walk (row 87's !62); a "Hauling to" filler fills while the input takes more.
+        // A machine needing no operator ends his trip and walk (row 87's 73); a "Hauling to" filler fills while the input takes more.
         cold.Operating = false;
-        bool idleFarm = FarmNeedsNoWork(m) && !FillsInputs(cold, m);
+        bool idle = NoOperatorNeeded(world, m) && !FillsInputs(cold, m);
         if (Hauling(world, cold) is { } haul)
         {
             cold.OperateToolHeld = false;
             cold.OperateClipStart = null;
             cold.CoworkersSince = null;
             cold.WaitGoal = null;
-            if (cold.HaulFetch is not null && idleFarm)
+            if (cold.HaulFetch is not null && idle)
             {
                 End(world, i);
                 return;
@@ -1827,7 +1829,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             cold.OperateClipStart = null;
             cold.CoworkersSince = null;
             cold.WaitGoal = null;
-            if (idleFarm) End(world, i);
+            if (idle) End(world, i);
             return;
         }
 
@@ -1839,8 +1841,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (UseSpecial(world, i, ref n, cold, site, m, dt, spot)) return;
         if (Settings.AutoHaul && StartHaul(world, cold, n.Position, site, m)) return;
 
-        // An empty input nobody can fill ends the operating (the plan step on 87's !62): the order leaves, a job is blocked (#2084).
-        if (FarmNeedsNoWork(m) || EmptyUnfilled(world, site, m, cold, RunningJobReach(cold)))
+        // A full output still there after the haul's take, an empty input nobody can fill, or nothing to work on ends the operating (the plan step
+        // on 87's !63, !62 and 73): the order leaves, a job is blocked (#2084, #3292).
+        if (NoOperatorNeeded(world, m) || IsOutputFull(m) || EmptyUnfilled(world, site, m, cold, RunningJobReach(cold)))
         {
             End(world, i);
             return;
@@ -2447,6 +2450,21 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         return !m.HasEmptyInputs;
     }
+
+    /// <summary>
+    /// <c>dontNeedWorkRightNow</c> (vfunc <c>0x4e8</c>, <b>Verified</b>): a growing watered farm (<see cref="FarmNeedsNoWork"/>) or the player's
+    /// research bench with no current research (<c>FUN_1402995e0</c>); a constant 0 for every other machine, crafting benches included.
+    /// </summary>
+    bool NeedsNoWork(World world, Machine m) =>
+        m.Data.IsResearch && BenchResearch(world, m) is { Queue.Count: 0 } || FarmNeedsNoWork(m);
+
+    /// <summary>
+    /// Whether row 87's state 73 <c>machineHasFreeOperatorSlot</c> fails for want of work (<c>FUN_140598de0</c>, <b>Verified</b>): the machine needs
+    /// none (<see cref="NeedsNoWork"/>), or it is a crafting bench with an empty queue (status 3, <c>FUN_1402b5680</c>, which a full output
+    /// outranks), so nobody stands at it training its stat (#3292).
+    /// </summary>
+    bool NoOperatorNeeded(World world, Machine m) =>
+        NeedsNoWork(world, m) || m.Craft is { Queue.Count: 0 } && !IsOutputFull(m);
 
     /// <summary>
     /// <c>FarmBuilding::eat</c> (<c>FUN_1400e5e60</c>, docs/game/ai-tasks.md "Eating crops"): adds <paramref name="amount"/> (the eater's age, 1, x
