@@ -436,7 +436,7 @@ public sealed class Blackboard
     public Dictionary<int, string> BedClaims { get; } = [];
 
     /// <summary>
-    /// The members (slots) the last bed claim pass left out for a sleeping desire of 0 although going to bed was open to them
+    /// The members (slots) the last bed claim pass skipped because they gave up the walk home or had a sleeping desire of 0
     /// (<see cref="HomeBedClaims"/>; derived, not hashed).
     /// </summary>
     public HashSet<int> BedAwake { get; } = [];

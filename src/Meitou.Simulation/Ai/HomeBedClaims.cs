@@ -172,8 +172,7 @@ sealed class HomeBedClaims
         foreach (var id in squad.Members)
         {
             if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s)) continue;
-            if (HomeFor(world, board, squad, s) is null || table.Cold(s) is not { Ai: { HomeUnreachable: false } }
-                || !MaySleep(world, board, squad, id, s)) continue;
+            if (HomeFor(world, board, squad, s) is null || !MaySleep(world, board, squad, id, s)) continue;
             if (FirstFree(world, home, s) is not { } bed) continue;
 
             board.BedClaims[s] = bed.Id;
@@ -193,17 +192,17 @@ sealed class HomeBedClaims
     }
 
     /// <summary>
-    /// Whether the member may go to bed: its current goal is going to bed (153, 239), or the list it plans with (its role's, or its master squad's
-    /// Slave AI Goals when it obeys one) has going to bed open at this hour; and, for an NPC, its sleeping desire is above 0, without which the
-    /// original's plan for going to bed dead-ends before its bed search (<c>FUN_1405a0880</c>, docs/game/ai-tasks.md "Row 98 Sleeping's desire"); one
-    /// left out for that is noted in <see cref="Blackboard.BedAwake"/>. A player-faction member (<see cref="DecisionSystem.Decides"/>, Meitou's own
-    /// squads that run themselves) is not gated: its row 98 is the player branch, which no bed search of the original's NPC path reads.
+    /// A member going to bed (153, 239) or with that goal open in its role or master's Slave AI Goals may claim a bed until it gives up the walk.
+    /// An NPC also needs a positive sleeping desire, without which the original's plan ends before its bed search (<c>FUN_1405a0880</c>,
+    /// docs/game/ai-tasks.md "Row 98 Sleeping's desire"). A player-faction member (<see cref="DecisionSystem.Decides"/>, Meitou's own squads that
+    /// run themselves) skips that test. Its row 98 is the player branch, which no bed search of the original's NPC path reads.
     /// </summary>
     bool MaySleep(World world, Blackboard board, Squad squad, CharacterId id, int slot)
     {
         if (world.Characters.Cold(slot) is not { Ai: not null } cold) return false;
         if (!IsBedGoal(cold.Ai.Goal?.Task.Type) && !BedOpen(world, board, squad, id, cold)) return false;
-        if (DecisionSystem.Decides(cold) || _ai!.SleepingDesire(world, board, slot) > 0) return true;
+        if (!cold.Ai.HomeUnreachable && (DecisionSystem.Decides(cold) || _ai!.SleepingDesire(world, board, slot) > 0))
+            return true;
 
         board.BedAwake.Add(slot);
         return false;
