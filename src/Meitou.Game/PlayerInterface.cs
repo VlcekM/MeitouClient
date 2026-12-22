@@ -1775,8 +1775,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// (<see cref="PointerView.Hostile(CharacterSnapshot)"/>): down, loot; standing and the lead sneaking, stealth KO (or loot of a slave); fighting
     /// or without a talk, attack (with a gunner on a turret, Shoot At); a prisoner, loot. Neutral ones: down, loot (<c>search</c> pointer for a
     /// bandit, slave or not-real faction, else <c>scavenge</c>); standing and the lead sneaking, pick the shackles of a prisoner, loot a slave, else
-    /// stealth KO; else talk when it has something to say (a trader trades), otherwise nothing (<c>green</c> pointer when allied to the lead). With only
-    /// animals selected only the hostile rows apply (<see cref="HostileQuickOrder"/>).
+    /// stealth KO; else talk when it has something to say (a trader with no Trade line trades), otherwise nothing (<c>green</c> pointer when allied
+    /// to the lead). With only animals selected only the hostile rows apply (<see cref="HostileQuickOrder"/>).
     /// </summary>
     internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection)
     {
@@ -1841,8 +1841,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // Order 12 (Task_PlayerTalkto) walks over and starts the conversation, a trader's included: its trade window is a reply of that conversation
         // (DA_TRADE).
         if (c.CanTalk) return (TalkPointer(c), id, One(() => Say(new Simulation.Dialogue.TalkOrder(doer, id) { Tick = tick })));
-        // engine: a shop whose keeper has no line to say
-        if (c.IsTrader) return ("talk", id, One(() => Say(new Simulation.Trading.OpenTrade(doer, id) { Tick = tick })));
+        // engine: a trader with no Trade line. One with Trade lines but nothing to say to the lead gives no order, as in the original (#3277).
+        if (c.TradesWithoutTalk) return ("talk", id, One(() => Say(new Simulation.Trading.OpenTrade(doer, id) { Tick = tick })));
         return c.RegardsLeadFriendly ? ("green", id, null) : null;   // slot 126: the target regards the lead as friendly
     }
 

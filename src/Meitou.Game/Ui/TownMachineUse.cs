@@ -13,14 +13,14 @@ namespace Meitou.Game.Ui;
 /// <summary>
 /// What a right click does with a town's machine that characters operate or that runs alone (docs/game/ui-input.md "Context menu verbs", the Building
 /// row): a building of the town (a farm, a mine, a refinery) or a piece of a house's furniture (a cooking stove, a hemp processor, a generator),
-/// which the original makes a building of its own (docs/game/buildings-production.md "NPC town machines"), also one worked by hand that makes nothing
-/// (<see cref="MachineData.IsProductlessInTown"/>). With characters selected the pointer over
-/// one is the class's (<c>mine</c> for function 1 or 27, else <c>use</c>); a quick right click operates it (87, <see cref="OperateOrder"/> on its
-/// <c>townwork:</c> site, with Shift the Operating machine job); held, the menu offers Use and, if it has an inventory, Loot (26): the selection walks to it and its window
-/// opens beside the character's inventory, where what is taken from it is marked stolen from the town's faction (a Theft only with an owner
-/// character, a resident of the building it stands in: none for a well, a farm or a rain collector outdoors). An automatic one (max operators 0, an
-/// automatic well) has no Use: Loot takes its place, for the quick click too (the original's Auto-Haul 152 there is not made for a town machine). A
-/// corpse disposal takes order 136. A bench with a storage grid is picked as a container (<see cref="IsBench"/>).
+/// which the original makes a building of its own (docs/game/buildings-production.md "NPC town machines"), also one worked by hand that makes
+/// nothing (<see cref="MachineData.IsProductlessInTown"/>). With characters selected the pointer over one is the class's (<c>mine</c> for function
+/// 1 or 27, else <c>use</c>); a quick right click operates it (87, <see cref="OperateOrder"/> on its <c>townwork:</c> site, with Shift the
+/// Operating machine job); held, the menu offers Use and, if it has an inventory, Loot (26): the selection walks to it and its window opens beside
+/// the character's inventory, where what is taken from it is marked stolen from the town's faction (a Theft only with an owner character, a
+/// resident of the building it stands in: none for a well, a farm or a rain collector outdoors). An automatic one (max operators 0, an automatic
+/// well) has no Use: Loot takes its place, for the quick click too (the original's Auto-Haul 152 there is not made for a town machine). A corpse
+/// disposal takes order 136. A bench with a storage grid is picked as a container (<see cref="IsBench"/>).
 /// </summary>
 sealed class TownMachineUse(PlayerInterface player)
 {

@@ -695,6 +695,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Faction)]
     public bool IsTrader { get; internal set; }
     /// <summary>
+    /// An NPC trader (<see cref="IsTrader"/>) with no Trade line in its dialogue: the quick right click and the menu's Trade open its trade with no
+    /// talk. Any other NPC trades only while it answers a talk (<see cref="CanTalk"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool TradesWithoutTalk { get; internal set; }
+    /// <summary>
     /// The character's NPC class is Diplomat: <c>isDiplomaticStatus</c> with no biome test (<c>FUN_140796240</c> flag 0), as the standing Pick Up
     /// verb (<c>FUN_1407a6bc0</c>), the Kidnap branch (<c>FUN_140796f80</c>) and the quick right click's talk to a hostile
     /// (<c>FUN_1407fb410</c>) read it.

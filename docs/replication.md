@@ -136,6 +136,7 @@ answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its 
 | `SquadId` | Public | cold row |  |
 | `IsPlayer` | Public | cold row | of any human faction |
 | `IsTrader` | Faction | NPC: dialogue `Trades`, else the squad's shop; human character: `TradeSystem.KeepsFactionShop` for the viewer's faction | neutral: the NPC value, false for a human character; only a human character of a squad whose faction shop is open to the viewer's faction differs |
+| `TradesWithoutTalk` | Public | `IsTrader` of an NPC and no Trade line in its dialogue (`DialogueSystem.Trades`) | false for a human character |
 | `IsDiplomat` | Public | cold NPC class |  |
 | `WantsToTalk` | Public | `IDialogueSource.HasInterrupt`: the NPC holds a line for the player (its `s_talk` pointer) | one dictionary lookup per character |
 | `Selected` | Seat | `seat.Selection` holds the id (human characters only) | neutral false |
@@ -831,7 +832,7 @@ order, so they survive reuse of the frame buffer.
 
 **Characters** (`CharSet`, `CharSetCodec`). A character is its units (`CharacterUnit`, at most 64 in a table): each a member or a few members, written as whole bytes with a
 string table of its own, so any unit's bytes splice next to any other's. The public table has 50: position (68 bits), yaw (12 bits), draw yaw (a bit and 12 bits), animations (a
-count; each layer a clip id, its time in 16 bits over 0-256 s, its weight in 10 bits over 0-2), 29 flag bits (every public boolean and an NPC's `IsTrader`), name, record id (a
+count; each layer a clip id, its time in 16 bits over 0-256 s, its weight in 10 bits over 0-2), 30 flag bits (every public boolean and an NPC's `IsTrader`), name, record id (a
 string table id), the appearance, and one unit for each other public member by its type's generic codec (a reference that may be null behind a presence bit); a human
 character's `Activity` is a unit too. These two non-public values are the ones `CharacterSnapshot.CloneNeutral` keeps, so the public chunk must carry them. The appearance
 (about 2.8 KB by the generic codec, all 2,182 of the fixture's distinct, **Observed**) is encoded once per appearance object and its bytes are shared by every send that holds it; it is
@@ -957,7 +958,7 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, `AdminAuth` (35) and `AdminLogout` (36; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendRate`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 91
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 92
 (version 4's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
 Version 15 adds the forced camera leash to `WorldRules`. Version 16 adds `SeatView.Starter` for [first-join creation](simulation.md#players).
@@ -994,6 +995,7 @@ unclaimed characters and -1 for a member without a seat. The list is null for a 
 departed characters that will also return.
 Version 88 adds `BaseBulgeCount` and `HideableBulges` to character appearances so the editor can hide selected simulation layers.
 Version 91 sends [block sounds and sparks](#derived-effects-replica) to replicas.
+Version 92 adds `CharacterSnapshot.TradesWithoutTalk`.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of

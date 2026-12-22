@@ -868,7 +868,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
         AddTalkVerb(verbs, target);
 
         // The customer is the selected character nearest the trader that stands (as the quick order's lead), not the first selected.
-        if (target.IsTrader && !hostile && Customer(target) is { } customer)
+        // A trader with Trade lines trades only while it has something to say to that customer (#3277).
+        if (target.IsTrader && (target.TradesWithoutTalk || target.CanTalkAsCustomer) && !hostile && Customer(target) is { } customer)
             verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.CommandTick })));
 
         // A standing character only a mod's inventory access filter opens (a slave or resident the player manages, a pickpocket target).

@@ -134,6 +134,7 @@ internal static class PublicUnits
         new("HasFlies", static c => c.HasFlies, static (c, v) => c.HasFlies = v),
         new("IsPlayer", static c => c.IsPlayer, static (c, v) => c.IsPlayer = v),
         new("IsTrader", static c => c.IsTrader && !c.IsPlayer, static (c, v) => c.IsTrader = v),
+        new("TradesWithoutTalk", static c => c.TradesWithoutTalk, static (c, v) => c.TradesWithoutTalk = v),
         new("IsDiplomat", static c => c.IsDiplomat, static (c, v) => c.IsDiplomat = v),
         new("PickingLock", static c => c.PickingLock, static (c, v) => c.PickingLock = v),
         new("WorkingShackles", static c => c.WorkingShackles, static (c, v) => c.WorkingShackles = v),

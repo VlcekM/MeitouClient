@@ -643,8 +643,13 @@ public sealed class DialogueDatabase(GameDatabase db)
     /// <c>5369-gamedata.base</c>; an animal its template's <c>dialog animal</c>; an NPC leader its template's <c>dialog leader</c>, else its own
     /// <c>dialogue package</c>, else <c>dialog squad</c>; the others <c>dialog squad</c>, else the character's <c>dialogue package</c>.
     /// </summary>
-    public DialogueSet SetFor(string characterId, string? templateId, bool leader, bool player, bool animal, string? playerFactionId = null) =>
-        _sets.GetOrAdd((characterId, templateId ?? "", leader, player, animal, playerFactionId ?? ""), Make);
+    public DialogueSet SetFor(string characterId, string? templateId, bool leader, bool player, bool animal, string? playerFactionId = null)
+    {
+        var key = (characterId, templateId ?? "", leader, player, animal, playerFactionId ?? "");
+
+        // The hit first: every publish asks for each trader's set, and passing Make allocates its delegate.
+        return _sets.TryGetValue(key, out var set) ? set : _sets.GetOrAdd(key, Make);
+    }
 
     /// <summary>
     /// Builds the set of one <see cref="SetFor"/> key: the packages picked by its rule, every package's <c>inheritsFrom</c> ancestors and

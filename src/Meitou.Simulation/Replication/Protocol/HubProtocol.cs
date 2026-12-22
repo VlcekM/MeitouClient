@@ -667,8 +667,9 @@ public static class HubProtocol
     /// Version 90 adds the count of unseated offline squad controllers (<see cref="SquadView.OfflineControllers"/>) and clearing them via
     /// <see cref="Factions.SquadControlCommand.OfflineMembers"/>.
     /// Version 91 sends block sounds and sparks to clients that derive other effects from snapshots.
+    /// Version 92 adds the traders without a Trade line (<see cref="CharacterSnapshot.TradesWithoutTalk"/>).
     /// </summary>
-    public const int Version = 91;
+    public const int Version = 92;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

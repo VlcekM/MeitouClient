@@ -2198,6 +2198,9 @@ sealed class AgentOrders(PlayerInterface player)
 
         player.Say(new OpenTrade(who[0], trader) { Tick = player.Session.CommandTick });
         message = $"trade open issued: {CharacterKey(who[0])} walks to {t.Name}; step, then 'trade' shows the stock and prices";
+        // Whether it answers this customer is published only for the pointed and inspected character, so the reply states the rule.
+        if (!t.TradesWithoutTalk && !t.IsPlayer)
+            message += " (it trades through its dialogue: a line that leads to no trade opens a talk, and nothing opens when it has no line to say)";
         return true;
     }
 
