@@ -55,12 +55,27 @@ sealed class HomeBedClaims
     }
 
     /// <summary>
+    /// The home building <paramref name="slot"/> may take beds from: <see cref="Blackboard.Home"/> when it is within the 3x3 zones around the
+    /// character (matching the original's loaded-zone <c>getBuilding(homebuilding)</c>, <c>FUN_14003d654</c>, since Meitou keeps visited towns
+    /// registered in <see cref="FixtureRegistry"/>) and not an engine-choice <c>AssignHome</c> fallback while the squad runs a contract with no real
+    /// <see cref="Squad.HomeBuilding"/> (#3251).
+    /// </summary>
+    static TownBuilding? HomeFor(World world, Blackboard board, Squad squad, int slot)
+    {
+        if (board.Home is not { } home) return null;
+        if (board.Contract is not null && squad.HomeBuilding is null) return null;
+
+        var at = world.Characters.Next[slot].Position;
+        return WorldLayout.WithinOneZone(at.X, at.Z, home.Position.X, home.Position.Z) ? home : null;
+    }
+
+    /// <summary>
     /// Whether the home's beds are the candidates of the sleeper in <paramref name="slot"/>: it has a home within reach with at least one BF_BED bed
     /// the bed filters let it take.
     /// </summary>
     internal static bool HasBeds(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (board.Home is not { } home || mind.HomeUnreachable) return false;
+        if (HomeFor(world, board, mind.Squad, slot) is not { } home || mind.HomeUnreachable) return false;
 
         foreach (var f in world.Fixtures.OfBuilding(home.Key))
             if (IsHomeBed(f) && Allows(world, slot, f)) return true;
@@ -76,7 +91,7 @@ sealed class HomeBedClaims
     /// </summary>
     internal static Fixture? Of(World world, Blackboard board, AiMind mind, int slot)
     {
-        if (board.Home is not { } home || mind.HomeUnreachable) return null;
+        if (HomeFor(world, board, mind.Squad, slot) is not { } home || mind.HomeUnreachable) return null;
 
         var table = world.Characters;
         if (board.BedClaims.TryGetValue(slot, out var id) && world.Fixtures.Find(id) is { } claimed && FreeFor(table, claimed, slot)
@@ -107,6 +122,7 @@ sealed class HomeBedClaims
             if (!table.TryResolveNext(id, out int s)) continue;
             if (s == slot) return count;
             if (board.BedClaims.ContainsKey(s) || board.BedAwake.Contains(s)) continue;
+            if (HomeFor(world, board, squad, s) is null) continue;
             if (table.Cold(s) is not { Ai: not null, InSomething: not HeldState.Bed } cold) continue;
             if (BedOpen(world, board, squad, id, cold)) count++;
         }
@@ -137,7 +153,8 @@ sealed class HomeBedClaims
         var table = world.Characters;
         foreach (var id in squad.Members)
         {
-            if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s) || !MaySleep(world, board, squad, id, s)) continue;
+            if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s) || HomeFor(world, board, squad, s) is null
+                || !MaySleep(world, board, squad, id, s)) continue;
             if (!_kept.TryGetValue(s, out var bed) || _taken.Contains(bed)) continue;
             if (world.Fixtures.Find(bed) is not { } kept || !FixtureRegistry.IsFree(table, kept) || !Allows(world, s, kept)) continue;
 
@@ -155,7 +172,8 @@ sealed class HomeBedClaims
         foreach (var id in squad.Members)
         {
             if (!table.TryResolveNext(id, out int s) || board.BedClaims.ContainsKey(s)) continue;
-            if (table.Cold(s) is not { Ai: { HomeUnreachable: false } } || !MaySleep(world, board, squad, id, s)) continue;
+            if (HomeFor(world, board, squad, s) is null || table.Cold(s) is not { Ai: { HomeUnreachable: false } }
+                || !MaySleep(world, board, squad, id, s)) continue;
             if (FirstFree(world, home, s) is not { } bed) continue;
 
             board.BedClaims[s] = bed.Id;

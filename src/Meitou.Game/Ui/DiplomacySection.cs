@@ -61,14 +61,30 @@ sealed class DiplomacySection(PlayerInterface player)
         a != b && CoalitionOf(snapshot, a) is { } c && c.Members.Contains(b);
 
     /// <summary>
+    /// Whether <paramref name="a"/> and <paramref name="b"/> are the same faction, permanent treaty allies, or coalition mates.
+    /// </summary>
+    internal static bool IsTacticalAlly(WorldSnapshot snapshot, int a, int b) =>
+        a == b || TreatyOf(snapshot, a, b) == FactionTreaty.Allied || IsCoalitionMate(snapshot, a, b);
+
+    /// <summary>
+    /// Whether the viewer's faction in <paramref name="snapshot"/> may repair a building, door or gate owned by <paramref name="owner"/>: its own,
+    /// or another human faction's that is a permanent ally or coalition mate (<see cref="IsTacticalAlly"/>).
+    /// </summary>
+    internal static bool CanRepair(WorldSnapshot snapshot, int owner)
+    {
+        int viewer = snapshot.Viewer.Faction;
+        if (owner == viewer) return true;
+        return snapshot.HumanFactions.Any(f => f.Index == owner) && IsTacticalAlly(snapshot, viewer, owner);
+    }
+
+    /// <summary>
     /// Computes the default Side A and Side B belligerent rosters when <paramref name="attacker"/> declares war on <paramref name="defender"/>,
     /// bringing in all permanent allies and coalition mates of both sides by default.
     /// </summary>
     internal static (List<int> SideA, List<int> SideB) ComputeBelligerents(WorldSnapshot snapshot, int attacker, int defender)
     {
         var active = snapshot.HumanFactions.Select(static f => f.Index);
-        return WarRegistry.ComputeDefaultBelligerents(attacker, defender, active,
-            (a, b) => a == b || TreatyOf(snapshot, a, b) == FactionTreaty.Allied || IsCoalitionMate(snapshot, a, b));
+        return WarRegistry.ComputeDefaultBelligerents(attacker, defender, active, (a, b) => IsTacticalAlly(snapshot, a, b));
     }
 
     /// <summary>
@@ -365,7 +381,7 @@ sealed class DiplomacySection(PlayerInterface player)
     /// <summary>
     /// The treaty between factions <paramref name="a"/> and <paramref name="b"/> the snapshot shows (neutral unless listed).
     /// </summary>
-    static FactionTreaty TreatyOf(WorldSnapshot snapshot, int a, int b)
+    internal static FactionTreaty TreatyOf(WorldSnapshot snapshot, int a, int b)
     {
         foreach (var t in snapshot.Treaties)
         {

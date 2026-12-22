@@ -273,9 +273,10 @@ public sealed partial class FixtureRegistry
     Dictionary<long, List<(Fixture Bed, int Order)>>? _bedsByCell;
 
     /// <summary>
-    /// Lazy index of <see cref="Beds"/> grouped by <see cref="Fixture.Site"/> (town index) in registration order; cleared on fixture changes.
+    /// Lazy index of <see cref="Beds"/> grouped by world zone (<see cref="WorldLayout.ZoneOf(double, double)"/>) in registration order; cleared on
+    /// fixture changes.
     /// </summary>
-    Dictionary<int, List<Fixture>>? _bedsByTown;
+    Dictionary<ZoneCoordinate, List<Fixture>>? _bedsByZone;
 
     /// <summary>
     /// Immutable spatial door cell index paired with the grid margin it was built for, published atomically via <see cref="_doorsByCell"/>.
@@ -393,34 +394,33 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Returns (building lazily) beds grouped by <see cref="Fixture.Site"/> in registration order.
+    /// Returns (building lazily) beds grouped by world zone (<see cref="WorldLayout.ZoneOf(double, double)"/>) in registration order.
     /// </summary>
-    Dictionary<int, List<Fixture>> BedsByTown()
+    Dictionary<ZoneCoordinate, List<Fixture>> BedsByZone()
     {
-        if (Volatile.Read(ref _bedsByTown) is { } ready) return ready;
+        if (Volatile.Read(ref _bedsByZone) is { } ready) return ready;
 
         var beds = Beds;
-        var built = new Dictionary<int, List<Fixture>>();
+        var built = new Dictionary<ZoneCoordinate, List<Fixture>>();
         for (int i = 0; i < beds.Count; i++)
         {
             var f = beds[i];
-            if (f.Site < 0) continue;
-
-            if (!built.TryGetValue(f.Site, out var list)) built[f.Site] = list = [];
+            var zone = WorldLayout.ZoneOf(f.Position.X, f.Position.Z);
+            if (!built.TryGetValue(zone, out var list)) built[zone] = list = [];
             list.Add(f);
         }
 
-        Volatile.Write(ref _bedsByTown, built);
+        Volatile.Write(ref _bedsByZone, built);
         return built;
     }
 
     /// <summary>
-    /// Ensures the spatial and per-town bed caches are built on the tick thread before parallel bed searches read them.
+    /// Ensures the spatial and per-zone bed caches are built on the tick thread before parallel bed searches read them.
     /// </summary>
     internal void PrepareBedSearches()
     {
         BedsByCell();
-        BedsByTown();
+        BedsByZone();
     }
 
     /// <summary>
@@ -1268,7 +1268,7 @@ public sealed partial class FixtureRegistry
         {
             _bedSpots = null;
             _bedsByCell = null;
-            _bedsByTown = null;
+            _bedsByZone = null;
         }
         else if (f.Kind == FixtureKind.Cage) DropCageSpots();
         else if (f.Kind == FixtureKind.Training) _dummySpots = null;
@@ -1713,7 +1713,7 @@ public sealed partial class FixtureRegistry
         _bedSpots = null;
         _bedList = null;
         _bedsByCell = null;
-        _bedsByTown = null;
+        _bedsByZone = null;
         _cageList = null;
         _doorList = null;
         _gateList = null;
@@ -2737,7 +2737,7 @@ public sealed partial class FixtureRegistry
     /// an ally's within <see cref="BedSearchRange"/> (<see cref="OutOfTownlessReach"/>, the limit of the AI's sleep search,
     /// <c>AiSystem.SpareBed</c>), and never one of the player's (engine choice: a roaming squad does not fill the player's beds with its wounded);
     /// both are the search's refusals, which a bed filter (<see cref="IBedFilter"/>) may admit. Any other character searches as
-    /// <see cref="FindBed"/> does (a squad with a town keeps to its town's beds, which no player bed is).
+    /// <see cref="FindBed"/> does (within the 3x3 zones around it, restricted to its current status town when set).
     /// </summary>
     public Fixture? FindBedInReach(World world, int slot, FactionRelations relations, Func<Fixture, bool>? skip = null) =>
         FindBedInReachFor(world, slot, slot, relations, skip);
@@ -2768,16 +2768,17 @@ public sealed partial class FixtureRegistry
             && !(f.Owner >= 0 && relations.Knows(f.Owner) && relations.Knows(faction) && relations.IsAlly(f.Owner, faction));
 
     /// <summary>
-    /// The bed search of a character that is not the player's (the other half of <c>FUN_1408cfe00</c>, docs/game/locks.md "Beds", <b>Observed</b>):
-    /// the first free bed (the give-up list stands in as <see cref="Reachable"/>) of its squad's home building; with none there, those of the town's
-    /// "designated" buildings of two kinds nearest it, then any BF_BED building near it. The original takes the first in its building list's order (a
-    /// set of pointers, or the finder's cell order) and, when the squad's home is not the building the character is in, passes over a bed with a cost
-    /// above 1 (<b>Unknown</b> field); Meitou has no designated buildings, takes the nearest free bed of its town for the last two steps, and has no
-    /// cost test (engine choices). Those finders pass only an ally's building (<c>FUN_1408ca5d0</c>, <b>Verified</b>): the character's faction's or
-    /// one <see cref="CanUse(World, CharacterCold, Fixture)"/> accepts, so a homeless vagrant takes a bar's bed and never one in a private house,
-    /// where the residents would call it a trespasser (#618). With a bed filter registered (<see cref="IBedFilter"/>, engine API) a free, reachable
-    /// bed within <see cref="BedSearchRange"/> that these rules or <paramref name="refuse"/> refuse is asked too and, admitted, is a candidate as
-    /// the town's beds are (the nearest wins, after the home's).
+    /// The bed search of a character that is not the player's (the other half of <c>FUN_1408cfe00</c>, docs/game/locks.md "Beds", <b>Verified</b>):
+    /// the first free bed (the give-up list stands in as <see cref="Reachable"/>) of its squad's home building; with none there, the original calls
+    /// <c>FUN_1409fc450</c> across the 3 x 3 zone cells around the character, passing the character's current status town (<c>+0x88</c>) so
+    /// <c>FUN_1409fb880</c> keeps only buildings of that town when it is set (every building in those 3 x 3 zones when it is not). Meitou has no
+    /// designated-building steps and takes the nearest free bed among those 3 x 3 zone candidates, with no cost test (engine choices). The finders
+    /// pass only an ally's building (<c>FUN_1408ca5d0</c>, <b>Verified</b>): the character's faction's or one
+    /// <see cref="CanUse(World, CharacterCold, Fixture)"/> accepts, so a homeless vagrant takes a bar's bed and never one in a private house, where
+    /// the residents would call it a trespasser (#618), and a hired mercenary guarding a player outpost never walks across the map back to the town
+    /// it was hired in (#3251). With a bed filter registered (<see cref="IBedFilter"/>, engine API) a free, reachable bed within
+    /// <see cref="BedSearchRange"/> that these rules or <paramref name="refuse"/> refuse is asked too and, admitted, is a candidate as the nearby
+    /// beds are (the nearest wins, after the home's).
     /// </summary>
     Fixture? FindBedNpc(World world, int slot, int sleeperSlot, CharacterCold c, int function,
         Func<Fixture, bool>? skip, Func<Fixture, bool>? refuse)
@@ -2787,48 +2788,53 @@ public sealed partial class FixtureRegistry
         var at = table.Next[slot].Position;
         bool Usable(Fixture f) => f.Kind == FixtureKind.Bed && f.Bed.Function == function && IsFree(table, f)
                 && CanUseBed(world, sleeperSlot, f) && Reachable(world, f, c.Faction) && skip?.Invoke(f) != true;
-        if (squad?.HomeBuilding is { } home)
+        if (squad?.HomeBuilding is { } home && WorldLayout.WithinOneZone(at.X, at.Z, home.Position.X, home.Position.Z))
         {
             foreach (var f in OfBuilding(home.Key))
                 if (Usable(f) && world.BedFilters.Pass(world, slot, f, refuse?.Invoke(f) != true)) return f;
         }
 
+        var byZone = BedsByZone();
+        if (byZone.Count == 0) return null;
+
+        var data = UsableData(world);
+        var statusTown = data is not null ? AiSystem.HeldStatusTown(data, world, c, at) : CampaignTown.None;
+        var zone = WorldLayout.ZoneOf(at.X, at.Z);
+
         Fixture? best = null;
         float bestD = float.MaxValue, r2 = BedSearchRange * BedSearchRange;
         bool filtered = world.BedFilters.Active;
-        IReadOnlyList<Fixture> candidates;
-        if (!filtered && squad is { Town: >= 0 })
-        {
-            if (!BedsByTown().TryGetValue(squad.Town, out var townBeds)) return null;
-            candidates = townBeds;
-        }
-        else
-        {
-            candidates = Beds;
-        }
-
         var at2 = new Vector2(at.X, at.Z);
-        for (int i = 0; i < candidates.Count; i++)
+        for (int dx = -1; dx <= 1; dx++)
         {
-            var f = candidates[i];
-            if (!Usable(f)) continue;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (!byZone.TryGetValue(new ZoneCoordinate(zone.X + dx, zone.Y + dz), out var list)) continue;
 
-            float d = Vector2.DistanceSquared(at2, new Vector2(f.Position.X, f.Position.Z));
-            bool taken = TakenByNpc(world, c, squad, f) && refuse?.Invoke(f) != true;
-            if (!taken && (!filtered || d > r2)) continue;
-            if (!world.BedFilters.Pass(world, slot, f, taken)) continue;
-            if (d < bestD) (best, bestD) = (f, d);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var f = list[i];
+                    if (!Usable(f)) continue;
+
+                    float d = Vector2.DistanceSquared(at2, new Vector2(f.Position.X, f.Position.Z));
+                    bool taken = TakenByNpc(world, c, data, statusTown, f) && refuse?.Invoke(f) != true;
+                    if (!taken && (!filtered || d > r2)) continue;
+                    if (!world.BedFilters.Pass(world, slot, f, taken)) continue;
+                    if (d < bestD) (best, bestD) = (f, d);
+                }
+            }
         }
 
         return best;
     }
 
     /// <summary>
-    /// Whether the NPC bed search takes <paramref name="f"/> by its own rules: a bed of the squad's town when it has one, of no faction or one
+    /// Whether the NPC bed search takes <paramref name="f"/> by its own rules (<c>FUN_1409fb880</c> and <c>FUN_1408ca5d0</c>): in the character's
+    /// current status town when it stands in one (a placed town, player outpost or nest), of no faction or one
     /// <see cref="CanUse(World, CharacterCold, Fixture)"/> accepts.
     /// </summary>
-    bool TakenByNpc(World world, CharacterCold c, Factions.Squad? squad, Fixture f) =>
-        !(squad is { Town: >= 0 } && f.Site != squad.Town) && (f.Owner < 0 || CanUse(world, c, f));
+    bool TakenByNpc(World world, CharacterCold c, PopulationData? data, CampaignTown statusTown, Fixture f) =>
+        (statusTown.IsNone || TownOfFixture(world, f, data) == statusTown) && (f.Owner < 0 || CanUse(world, c, f));
 
     /// <summary>
     /// The sentence in game hours a bounty earns (economy.md 11.5, <b>Observed</b>): trunc(bounty x 0.02 x <c>prison time</c>), 999999 above 25000.

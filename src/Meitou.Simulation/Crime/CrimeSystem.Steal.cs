@@ -103,10 +103,16 @@ public sealed partial class CrimeSystem
     /// the holder itself), here its resident squad's (<see cref="ResidentSquad"/>) leader, whatever its faction; none when nobody lives there (a null
     /// hand leaves the item ownerless, so goods of a town mine are never stolen and no shop asks to fence them).
     /// </summary>
-    public static StolenMark GoodsMark(World world, StealSource goods)
+    public static StolenMark GoodsMark(World world, StealSource goods) => ResidentMark(world, goods.StandsIn ?? goods.Building);
+
+    /// <summary>
+    /// The stolen mark of goods or loose items in <paramref name="building"/>: the resident squad's (<see cref="ResidentSquad"/>) leader, whatever
+    /// its faction; <see cref="StolenMark.None"/> when nobody lives there.
+    /// </summary>
+    internal static StolenMark ResidentMark(World world, string building)
     {
         var table = world.Characters;
-        if (ResidentSquad(world, goods.StandsIn ?? goods.Building) is not { } squad || !table.TryResolveNext(squad.Leader, out int s))
+        if (ResidentSquad(world, building) is not { } squad || !table.TryResolveNext(squad.Leader, out int s))
             return StolenMark.None;
 
         return table.Cold(s) is { } leader ? StolenMark.Of(leader, squad.Leader) : StolenMark.None;

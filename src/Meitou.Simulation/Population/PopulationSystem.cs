@@ -1874,7 +1874,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // The town's doors, cages, containers and beds, once (they stay registered when the town unloads).
         world.Fixtures.RegisterSite(world, _data, town.Site);
-        world.ItemSlots.RegisterSite(world, _data, town.Site);
         StandTownCamp(world, site);
 
         // The artifacts go out before any home is stocked, as the original's distribution ends the resident chooser (FUN_1409370d0) and the home
@@ -1912,6 +1911,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             MakeSlaves(world, built, squad, site, radius, state);
             setup.Complete();
         }
+
+        // After residents are spawned, so loose-item slots claiming saved items see the building's resident squad.
+        world.ItemSlots.RegisterSite(world, _data, town.Site);
 
         if (town.Squads.Count > 0) MadeTown(world, town.Site, town.Squads.Where(s => s.Home is not null).Select(s => s.Members.Count));
         int housed = town.Squads.Count(s => s.Home is not null);
