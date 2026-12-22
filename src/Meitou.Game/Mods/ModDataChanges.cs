@@ -87,24 +87,99 @@ static class ModDataChanges
     }
 
     /// <summary>
+    /// A normalized local folder prefix stripped from rooted paths in <see cref="Fingerprint"/> and replaced with <paramref name="Token"/>.
+    /// </summary>
+    readonly record struct PathRoot(string Full, string Token);
+
+    /// <summary>
     /// A text that changes whenever <paramref name="changes"/> would change the merged records, and is the same on every machine and in every
     /// language for the same changes: the mod's id and a SHA-256 of every change's id, type, flags, name (only when it defines or renames the
     /// record, so a translated name copied by <see cref="ModDataContext.Edit"/> does not count), values (floats by their bits), references and
-    /// instances, in order. Numbers are written without culture and every text with its length, so no two change sets give one text.
+    /// instances, in order. Rooted paths under <paramref name="modFolder"/>, <paramref name="installRoot"/> or <paramref name="workshopRoot"/> are
+    /// rewritten to machine-independent tokens, and filename slashes normalized to <c>/</c>, so the same mod in another library or on another OS
+    /// produces the same fingerprint. Numbers are written without culture and every text with its length, so no two change sets give one text.
     /// </summary>
-    public static string Fingerprint(string modId, IReadOnlyList<FcsRecord> changes)
+    public static string Fingerprint(
+        string modId, IReadOnlyList<FcsRecord> changes, string? modFolder = null, string? installRoot = null, string? workshopRoot = null)
     {
+        var roots = Roots(modFolder, installRoot, workshopRoot);
         var text = new StringBuilder();
-        foreach (var r in changes) Append(text, r);
+        foreach (var r in changes) Append(text, r, roots);
 
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()));
         return $"data phase {modId} {Convert.ToHexString(hash)}";
     }
 
     /// <summary>
+    /// The local roots to strip from paths, in priority order (the mod's own folder first, so a Workshop copy and a local copy under <c>mods/</c>
+    /// normalize to the same token).
+    /// </summary>
+    static PathRoot[] Roots(string? modFolder, string? installRoot, string? workshopRoot)
+    {
+        var roots = new List<PathRoot>(3);
+        AddRoot(roots, modFolder, "\0mod");
+        AddRoot(roots, installRoot, "\0install");
+        AddRoot(roots, workshopRoot, "\0workshop");
+        return [.. roots];
+    }
+
+    /// <summary>
+    /// Adds <paramref name="folder"/> as a full path without a trailing separator when non-empty and valid.
+    /// </summary>
+    static void AddRoot(List<PathRoot> roots, string? folder, string token)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return;
+
+        try
+        {
+            string full = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (full.Length > 0) roots.Add(new(full, token));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Replaces a rooted path under one of <paramref name="roots"/> with its token and forward slashes; filename values also normalize backslashes
+    /// to forward slashes.
+    /// </summary>
+    static string NormalizePath(string value, PathRoot[] roots, bool isFilename)
+    {
+        if (roots.Length == 0 || !Path.IsPathFullyQualified(value)) return isFilename ? value.Replace('\\', '/') : value;
+
+        string full;
+        try
+        {
+            string normalized = value.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+            full = Path.GetFullPath(normalized).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return isFilename ? value.Replace('\\', '/') : value;
+        }
+
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        foreach (var root in roots)
+        {
+            if (full.Equals(root.Full, comparison)) return root.Token;
+            if (full.Length > root.Full.Length
+                && full.StartsWith(root.Full, comparison)
+                && full[root.Full.Length] == Path.DirectorySeparatorChar)
+            {
+                return root.Token + "/" + full[(root.Full.Length + 1)..].Replace('\\', '/');
+            }
+        }
+
+        return isFilename ? value.Replace('\\', '/') : value;
+    }
+
+    /// <summary>
     /// One record into the fingerprint's text.
     /// </summary>
-    static void Append(StringBuilder text, FcsRecord r)
+    static void Append(StringBuilder text, FcsRecord r, PathRoot[] roots)
     {
         Text(text.Append('R'), r.StringId);
         Number(text, r.Type);
@@ -115,8 +190,8 @@ static class ModDataChanges
         foreach (var (k, v) in r.Floats) Text(Text(text.Append('f'), k), Bits(v));
         foreach (var (k, v) in r.Vector3S) Text(Text(text.Append('v'), k), Bits(v.X, v.Y, v.Z));
         foreach (var (k, v) in r.Vector4S) Text(Text(text.Append('w'), k), Bits(v.X, v.Y, v.Z, v.W));
-        foreach (var (k, v) in r.Strings) Text(Text(text.Append('s'), k), v);
-        foreach (var (k, v) in r.Filenames) Text(Text(text.Append('p'), k), v);
+        foreach (var (k, v) in r.Strings) Text(Text(text.Append('s'), k), NormalizePath(v, roots, isFilename: false));
+        foreach (var (k, v) in r.Filenames) Text(Text(text.Append('p'), k), NormalizePath(v, roots, isFilename: true));
         AppendReferences(text, r);
         AppendInstances(text, r);
     }

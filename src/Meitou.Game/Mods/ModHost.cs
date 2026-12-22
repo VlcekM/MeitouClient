@@ -599,7 +599,13 @@ public sealed class ModHost
     /// dependency that was refused or skipped here, directly or through others, is skipped (its own dependency check then refuses it at
     /// <see cref="Start"/>). Never throws for a mod's fault. On the thread reading the data, before anything is built from it.
     /// </summary>
-    public void EditData(GameDatabase data, IReadOnlySet<string> phased)
+    public void EditData(GameDatabase data, IReadOnlySet<string> phased) => EditData(data, phased, null);
+
+    /// <summary>
+    /// Runs <see cref="EditData(GameDatabase, IReadOnlySet{string})"/> with <paramref name="install"/> so data-phase fingerprints normalize paths
+    /// rooted in the game install or its Workshop folder as well as the mod's own folder.
+    /// </summary>
+    internal void EditData(GameDatabase data, IReadOnlySet<string> phased, GameInstall? install)
     {
         var lost = new HashSet<LoadedMod>();
         var edited = new List<(LoadedMod Mod, int Index, IModDataPhase Editor)>();
@@ -607,18 +613,18 @@ public sealed class ModHost
         {
             if (Phased(mod, phased, lost) is not { } editor) continue;
 
-            if (TryEditData(mod, index, data, editor.EditData, late: false)) edited.Add((mod, index, editor));
+            if (TryEditData(mod, index, data, editor.EditData, late: false, install)) edited.Add((mod, index, editor));
             else lost.Add(mod);
         }
 
-        EditLateData(data, edited, lost);
+        EditLateData(data, edited, lost, install);
     }
 
     /// <summary>
     /// The late pass (<see cref="IModDataPhase.EditLateData"/>): each mod whose <see cref="IModDataPhase.EditData"/> was merged, in load order, once
     /// every mod's was; one with a required dependency refused here or before is skipped, as in the first pass.
     /// </summary>
-    void EditLateData(GameDatabase data, List<(LoadedMod Mod, int Index, IModDataPhase Editor)> edited, HashSet<LoadedMod> lost)
+    void EditLateData(GameDatabase data, List<(LoadedMod Mod, int Index, IModDataPhase Editor)> edited, HashSet<LoadedMod> lost, GameInstall? install)
     {
         foreach (var (mod, index, editor) in edited)
         {
@@ -629,7 +635,7 @@ public sealed class ModHost
                 continue;
             }
 
-            if (!TryEditData(mod, index, data, editor.EditLateData, late: true)) lost.Add(mod);
+            if (!TryEditData(mod, index, data, editor.EditLateData, late: true, install)) lost.Add(mod);
         }
     }
 
@@ -685,7 +691,7 @@ public sealed class ModHost
     /// Runs one of a mod's data passes (<paramref name="pass"/>, the late one when <paramref name="late"/>), checks its changes and merges them;
     /// false when the mod was refused (a throw, or a change that cannot be merged), with none of this pass's changes merged.
     /// </summary>
-    bool TryEditData(LoadedMod mod, int index, GameDatabase data, Action<ModDataContext> pass, bool late)
+    bool TryEditData(LoadedMod mod, int index, GameDatabase data, Action<ModDataContext> pass, bool late, GameInstall? install)
     {
         var context = new ModDataContext(mod.Info, mod.Manifest, data);
         List<FcsRecord> changes = [];
@@ -709,7 +715,7 @@ public sealed class ModHost
             context.Open = false;
         }
 
-        if (failure is null && TryApplyChanges(context, changes, data, late)) return true;
+        if (failure is null && TryApplyChanges(context, changes, data, late, install)) return true;
 
         _prepared.Remove((mod, index));
         Refuse(mod.Info.Name, failure ?? "its game data changes failed to apply");
@@ -722,7 +728,7 @@ public sealed class ModHost
     /// it rules out; the changes merged before the throw then stay (a merge cannot be undone in place), and the line says so;
     /// <paramref name="late"/> names the late pass in the log.
     /// </summary>
-    static bool TryApplyChanges(ModDataContext context, List<FcsRecord> changes, GameDatabase data, bool late)
+    static bool TryApplyChanges(ModDataContext context, List<FcsRecord> changes, GameDatabase data, bool late, GameInstall? install)
     {
         if (changes.Count == 0) return true;
 
@@ -738,7 +744,7 @@ public sealed class ModHost
             return false;
         }
 
-        data.CodeEdits.Add(ModDataChanges.Fingerprint(context.Id, changes));
+        data.CodeEdits.Add(ModDataChanges.Fingerprint(context.Id, changes, context.Folder, install?.Root, install?.WorkshopDirectory));
         Console.WriteLine(late
             ? $"mod       {context.Id}: late data pass changed {changes.Count} record(s)"
             : $"mod       {context.Id}: data phase changed {changes.Count} record(s)");

@@ -16,7 +16,7 @@ public readonly record struct ModSyncDownload(ulong WorkshopId, string Name, boo
 /// <param name="Downloads">The Workshop items missing or out of date, once each, in the server's order.</param>
 /// <param name="Unobtainable">The mods the server has that the client cannot fetch (no Workshop item, a core file, a copy of its own): the player must install them.</param>
 /// <param name="ChangesLoadOrder">Whether joining needs another load order (a mod to add, drop or move): the session's <c>mods.cfg</c> and a restart.</param>
-/// <param name="CanJoinByPlan">Whether doing the plan can make the manifests equal: nothing is unobtainable and no setting or game version differs.</param>
+/// <param name="CanJoinByPlan">Whether doing the plan can make the manifests equal: nothing is unobtainable, no setting or game version differs, and code-mod data edits are not the only difference.</param>
 public sealed record ModSyncPlan(
     IReadOnlyList<ModSyncDownload> Downloads, IReadOnlyList<string> Unobtainable, bool ChangesLoadOrder, bool CanJoinByPlan)
 {
@@ -42,7 +42,8 @@ public sealed record ModSyncPlan(
         }
 
         bool loadOrder = differences.Any(d => d.Kind is ModDifferenceKind.Missing or ModDifferenceKind.Extra or ModDifferenceKind.Order);
-        bool fixedByMods = differences.All(d => d.Kind is not (ModDifferenceKind.Engine or ModDifferenceKind.Config));
+        bool codeEditsOnly = differences.Any(d => d.Kind == ModDifferenceKind.CodeEdits) && downloads.Count == 0 && !loadOrder;
+        bool fixedByMods = !codeEditsOnly && differences.All(d => d.Kind is not (ModDifferenceKind.Engine or ModDifferenceKind.Config));
         return new(downloads, unobtainable, loadOrder, unobtainable.Count == 0 && fixedByMods);
     }
 

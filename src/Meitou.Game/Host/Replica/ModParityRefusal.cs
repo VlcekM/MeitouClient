@@ -61,7 +61,9 @@ sealed record ModParityRefusal(
         {
             ModDifferenceKind.Engine => $"game version: server {difference.Server}, yours {difference.Local}",
             ModDifferenceKind.Config => $"setting {difference.Subject}: server {difference.Server}, yours {difference.Local}",
-            ModDifferenceKind.CodeEdits => "the game data edits of code mods differ",
+            ModDifferenceKind.CodeEdits => difference.Subject.Length > 0
+                ? $"the game data edits of code mods differ ({difference.Subject})"
+                : "the game data edits of code mods differ",
             ModDifferenceKind.Missing => $"missing: {difference.Subject}{code}{Item(difference)}",
             ModDifferenceKind.Extra => $"not on the server: {difference.Subject}{code}",
             ModDifferenceKind.Changed => $"out of date: {difference.Subject}{code} ({string.Join(", ", difference.Parts)}){Item(difference)}",

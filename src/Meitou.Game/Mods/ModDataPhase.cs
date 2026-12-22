@@ -58,6 +58,6 @@ sealed class ModDataPhase(GameInstall install)
         Console.WriteLine($"mods      data phase: the code of {enabled.Count} code mod(s) loads with the game data");
         Enabled = enabled;
         Mods = ModHost.Prepare(enabled, disabled, GameMods.RunningVersion());
-        Mods.EditData(data, phased);
+        Mods.EditData(data, phased, install);
     }
 }

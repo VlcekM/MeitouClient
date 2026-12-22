@@ -17,7 +17,10 @@ public static class ModParityDiff
         differences.AddRange(Settings(server, local));
         differences.AddRange(Entries(server, local));
         if (!server.CodeEdits.SequenceEqual(local.CodeEdits, StringComparer.Ordinal))
-            differences.Add(new(ModDifferenceKind.CodeEdits, "", "", "", [], 0, false, false));
+        {
+            string[] mods = DifferingCodeEdits(server.CodeEdits, local.CodeEdits);
+            differences.Add(new(ModDifferenceKind.CodeEdits, string.Join(", ", mods), "", "", mods, 0, false, false));
+        }
 
         return differences;
     }
@@ -60,4 +63,39 @@ public static class ModParityDiff
     /// </summary>
     static ModParityDifference Of(ModDifferenceKind kind, ModParityEntry entry, ModParityEntry other, IReadOnlyList<string> parts) =>
         new(kind, entry.Name, "", "", parts, entry.WorkshopId, entry.HasCode || other.HasCode, entry.Kind == ModParityKind.Core);
+
+    /// <summary>
+    /// The distinct mod ids whose data-phase fingerprints differ between <paramref name="server"/> and <paramref name="local"/>, in order.
+    /// </summary>
+    static string[] DifferingCodeEdits(IReadOnlyList<string> server, IReadOnlyList<string> local)
+    {
+        var ids = new List<string>();
+        int count = Math.Max(server.Count, local.Count);
+        for (int i = 0; i < count; i++)
+        {
+            string s = i < server.Count ? server[i] : "";
+            string l = i < local.Count ? local[i] : "";
+            if (s == l) continue;
+
+            AddCodeEditModId(ids, s);
+            AddCodeEditModId(ids, l);
+        }
+
+        return [.. ids];
+    }
+
+    /// <summary>
+    /// Extracts the mod id from a fingerprint (<c>data phase &lt;id&gt; &lt;hash&gt;</c>) and adds it to <paramref name="ids"/> once.
+    /// </summary>
+    static void AddCodeEditModId(List<string> ids, string entry)
+    {
+        const string prefix = "data phase ";
+        if (!entry.StartsWith(prefix, StringComparison.Ordinal)) return;
+
+        int end = entry.LastIndexOf(' ');
+        if (end <= prefix.Length) return;
+
+        string id = entry[prefix.Length..end];
+        if (!ids.Contains(id, StringComparer.Ordinal)) ids.Add(id);
+    }
 }
