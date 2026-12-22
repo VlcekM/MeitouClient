@@ -236,7 +236,8 @@ sealed class PointerView(PlayerInterface player)
     }
 
     /// <summary>
-    /// The pointer with characters selected (<see cref="PickWithSelection"/>), else the quick order's under the mouse, else the arrow.
+    /// The pointer with characters selected (<see cref="PickWithSelection"/>), else the quick order's or a player shop counter's under the mouse,
+    /// else the arrow.
     /// </summary>
     (string Name, CharacterId? Target) ChoosePointer()
     {
@@ -244,6 +245,9 @@ sealed class PointerView(PlayerInterface player)
 
         // nothing selected: the pointer only, as the original sets it before it looks for orders to give
         if (player.QuickOrder(player.Mouse) is { } over0) return (over0.Pointer, over0.Target);
+        if (player.Picking.PickAt(player.Mouse).Kind == WorldPicking.Picked.Site
+            && player.Build.SitePointer(player.Mouse) is { } siteMode)
+            return (siteMode, null);
 
         return ("arrow", null);
     }

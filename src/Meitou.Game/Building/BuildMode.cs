@@ -2731,14 +2731,17 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// A finished machine's verbs: a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an inventory, a corpse machine's
-    /// Corpse Disposal, a turret's Man Turret. Auto-Haul only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>) adds 124 for a building with
-    /// the vfunc <c>0x2f8</c> cast and no production part (vfunc <c>0x3b0</c>), 152 or 87 for one with it; Shift's Inventory (26) becomes Hauling to
-    /// (124) on every building with the cast, production buildings included (the dispatch <c>FUN_1407fa650</c>, <b>Verified</b>, decompile).
+    /// A finished machine's verbs: a player shop counter's Trade, a storage's Auto-Haul and Inventory, any other machine's Inventory when it has an
+    /// inventory, a corpse machine's Corpse Disposal, a turret's Man Turret. Auto-Haul only on a function 2 storage: the menu (<c>FUN_1407a6bc0</c>)
+    /// adds 124 for a building with the vfunc <c>0x2f8</c> cast and no production part (vfunc <c>0x3b0</c>), 152 or 87 for one with it; Shift's
+    /// Inventory (26) becomes Hauling to (124) on every building with the cast, production buildings included (the dispatch <c>FUN_1407fa650</c>,
+    /// <b>Verified</b>, decompile).
     /// </summary>
     void AddMachineVerbs(List<(string, Action)> verbs, BuildingSnapshot site, IReadOnlyList<CharacterId> selection,
         Simulation.Production.MachineSnapshot machine, bool own)
     {
+        if (IsPlayerShopCounter(site)) verbs.Add(("Trade", () => OpenShopCounter(site)));
+
         if (machine.IsStorageBuilding || machine.Furnace is not null)
             // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650; FurnaceBuilding inherits StorageBuilding so vfunc 0x2f8 holds).
             verbs.Add(("Auto-Haul", () => player.Say(player.SlowModifier
@@ -2865,12 +2868,19 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right press on a site with characters selected: a click released within the hold time orders the build, held longer it opens the menu (true:
-    /// taken).
+    /// A right press on a site: on a player-owned shop counter it opens the trade menu on quick release (or the context menu when held with
+    /// characters selected); on any other site with characters selected, a quick release gives its order and holding opens the menu (true: taken).
     /// </summary>
     internal bool SitePress(Vector2 p)
     {
-        if (player.SelectedIds().Count == 0 || PickSite(p) is not { } site) return false;
+        if (PickSite(p) is not { } site) return false;
+        if (IsPlayerShopCounter(site))
+        {
+            _sitePending = (site, p, System.Diagnostics.Stopwatch.GetTimestamp());
+            return true;
+        }
+
+        if (player.SelectedIds().Count == 0) return false;
         // A finished plain building does not take the click when its interior is open (so holding right-click on its floor steers instead of
         // opening the building's context menu) or when a container, an item, a door or a character is under the cursor (a chest inside a house).
         if (!SiteIsObject(site) && (SomethingInsideAt(p) || player.Furniture.FloorHidden?.Invoke(site.Id, int.MinValue, false) == false))
@@ -2883,14 +2893,20 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// The right button let go: a press on a site released before the menu opened gives the quick order (Build; Operate a finished machine). With
-    /// Shift a finished machine or storage is added to the selection's job lists instead (the original's Perma-Jobs: Operating machine, Hauling to;
-    /// on an unfinished site, Engineer).
+    /// The right button let go: a press on a site released before the menu opened gives the quick order (Trade on a player shop counter; Build;
+    /// Operate a finished machine). With Shift a finished machine or storage is added to the selection's job lists instead (the original's
+    /// Perma-Jobs: Operating machine, Hauling to; on an unfinished site, Engineer).
     /// </summary>
     internal void SiteRelease()
     {
         if (_sitePending is not { } pending) return;
         _sitePending = null;
+        if (IsPlayerShopCounter(pending.Site))
+        {
+            OpenShopCounter(pending.Site);
+            return;
+        }
+
         if (player.SlowModifier && pending.Site.Complete && player.Production.Machine(pending.Site.Id) is { } job
             && (job.Operable || job.IsStorageBuilding || job.Furnace is not null
                 || job.Function is ObjectRanges.TurretFunction or MachineData.TrainingFunction
@@ -3048,30 +3064,64 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// Whether <paramref name="site"/> is a completed, standing indoor shop counter owned by a human faction in a multiplayer world with player
+    /// shops enabled (the counters <see cref="Simulation.Trading.Exchange"/> opens a trade menu for).
+    /// </summary>
+    internal bool IsPlayerShopCounter(BuildingSnapshot site)
+    {
+        var snapshot = player.Session.CurrentSnapshot;
+        if (snapshot.Viewer.NoPlayerShops || snapshot.HumanFactions.Count < 2) return false;
+        if (!site.Complete || site.Destroyed || site.Parent is null || site.Owner < 0) return false;
+        if (!IsHumanFaction(snapshot, site.Owner)) return false;
+
+        return player.Production.Machine(site.Id) is { Function: TownBuildings.ShopFunction, HasStorage: true };
+    }
+
+    /// <summary>
+    /// Whether faction index <paramref name="faction"/> is one of the world's human factions.
+    /// </summary>
+    static bool IsHumanFaction(WorldSnapshot snapshot, int faction)
+    {
+        for (int i = 0; i < snapshot.HumanFactions.Count; i++)
+            if (snapshot.HumanFactions[i].Index == faction) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Opens the multiplayer trade window for player-owned shop counter <paramref name="site"/>.
+    /// </summary>
+    void OpenShopCounter(BuildingSnapshot site) => player.Exchange.Open(-1, site.Id);
+
+    /// <summary>
     /// A site the quick Build order and the hammer pointer apply to: unfinished, except a purchased town ruin (level or town-built), which needs
     /// the held menu's Repair until reconstruction starts.
     /// </summary>
     static bool QuickConstruction(BuildingSnapshot site) => site.NeedsWork && !((site.LevelPlacement is not null || site.TownBuilt) && site.Destroyed);
 
     /// <summary>
-    /// Whether a site is an object to act on, not a plain building: an unfinished one, or a finished machine, storage, furnace or turret. The
-    /// original's pointer is the hammer (<c>build</c>) only for an unfinished building; a finished plain building is the arrow, and its quick order
-    /// is a move (docs/game/ui-input.md "Building hover and click").
+    /// Whether a site is an object to act on, not a plain building: an unfinished one, a player-owned shop counter, or a finished machine, storage,
+    /// furnace or turret. The original's pointer is the hammer (<c>build</c>) only for an unfinished building; a finished plain building is the
+    /// arrow, and its quick order is a move (docs/game/ui-input.md "Building hover and click").
     /// </summary>
     internal bool SiteIsObject(BuildingSnapshot site) =>
         QuickConstruction(site)
+        || IsPlayerShopCounter(site)
         || player.Production.Machine(site.Id) is { Operable: true } or { IsStorage: true }
             or { Function: MachineData.ItemFurnaceFunction or MachineData.TrainingFunction or TownBuildings.ChairFunction
                 or TownBuildings.ThroneFunction or ObjectRanges.TurretFunction };
 
     /// <summary>
-    /// The pointer over a site with characters selected: <c>build</c> while unfinished (the original's pointer mode 0xb), <c>search</c> over a
-    /// storage, else the class's slot 130 pointer (docs/game/ui-input.md, its table): <c>mine</c> over a machine of function 1 or 27, <c>use</c> over
-    /// other machines, a furnace or a turret; none over a plain building.
+    /// The pointer over a site: <c>talk</c> over a player-owned shop counter (with or without a selection), else with characters selected
+    /// <c>build</c> while unfinished (the original's pointer mode 0xb), <c>search</c> over a storage, else the class's slot 130 pointer
+    /// (docs/game/ui-input.md, its table): <c>mine</c> over a machine of function 1 or 27, <c>use</c> over other machines, a furnace or a turret;
+    /// none over a plain building.
     /// </summary>
     internal string? SitePointer(Vector2 p)
     {
-        if (player.SelectedIds().Count == 0 || PickSite(p) is not { } site) return null;
+        if (PickSite(p) is not { } site) return null;
+        if (IsPlayerShopCounter(site)) return "talk";
+        if (player.SelectedIds().Count == 0) return null;
         if (QuickConstruction(site)) return "build";
         if (player.Production.Machine(site.Id) is not { } m || !SiteIsObject(site)) return null;
         if (m.IsStorage) return "search";   // a finished storage: the original's pointer for opening it

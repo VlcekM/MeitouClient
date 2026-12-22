@@ -566,8 +566,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var snapshot = player.Session.CurrentSnapshot;
 
         // A counter trades between human factions (Exchange.Apply refuses with fewer than two): a host's seat 0 makes two seats even when alone.
-        if (!snapshot.Viewer.NoPlayerShops && snapshot.HumanFactions.Count >= 2
-            && player.Production.Machine(focus.Instance) is { Function: Data.World.TownBuildings.ShopFunction })
+        if (site is not null && player.Build.IsPlayerShopCounter(site))
             stats.Add(new("", Loc.Tr("Trade"), Action: "meitou:building-shop", ButtonWidth: 0.5f));
         if (playerSite && ShopSignPicker.SpotOf(snapshot, focus.Instance) is not null)
             stats.Add(new("", Loc.Tr("Shop sign"), Tooltip: SignTip, Action: "meitou:building-sign", ButtonWidth: 0.5f));
