@@ -286,6 +286,12 @@ internal sealed unsafe class GiScene : IDisposable
     CommandList? _seg;
 
     /// <summary>
+    /// Diagnostic (<c>MEITOU_DIAG_FAULT=1</c>): the step label pending for the next <see cref="Open"/> call and the last label marked on
+    /// <see cref="_seg"/>.
+    /// </summary>
+    string? _nextStep, _markedStep;
+
+    /// <summary>
     /// Whether this frame's list is cut into timed parts (the pass meter is on).
     /// </summary>
     bool _split;
@@ -692,18 +698,26 @@ internal sealed unsafe class GiScene : IDisposable
         _split = StageClock.OnClose is not null;
         if (_split) Open();
 
+        BeginStep("gi scene, compact");
         CompactMeshes();
+        BeginStep("gi scene, terrain");
         AddTerrain(eye, heights, commit);
         GroundHash = HashGround();
+        BeginStep("gi scene, objects");
         AddNearObjects(eye, objects, lamps, lazy);
         if (SkipWorld) foliage = null;
+        BeginStep("gi scene, foliage");
         if (foliage is not null && FoliageMinSize > 0) AddFoliageBlock(eye, foliage, lazy, commit);
         else SunChanges.ClearFoliage();
+        BeginStep("gi scene, far objects");
         if (objects is not null) AddFarObjects(objects, lamps);
         SunChanges.Finish();
+        BeginStep("gi scene, blas queries");
         _compaction.Flush(Open);
         if (LampShadows) UpdateCasters();
+        BeginStep("gi scene, grass");
         UpdateGrass(eye, foliage);
+        BeginStep("gi scene, characters");
         UpdateCharacters(eye, characters);
         Evict();
         BuildTop(slot, topSlot, top);
@@ -771,6 +785,8 @@ internal sealed unsafe class GiScene : IDisposable
         _movingSpheres.Clear();
         BuiltThisFrame = 0;
         _seg = null;
+        _nextStep = null;
+        _markedStep = null;
     }
 
     /// <summary>
@@ -1174,7 +1190,7 @@ internal sealed unsafe class GiScene : IDisposable
         TopReused = same;
         if (same) return;
 
-        var cmd = (CommandList)Open();
+        var cmd = _seg ?? OpenForTop();
 
         // The new bottom levels must be complete before the top level reads them.
         cmd.Barrier(AccelerationStructure.BuildToTrace);
@@ -1185,8 +1201,10 @@ internal sealed unsafe class GiScene : IDisposable
             StageClock.Sub("gi scene blas");
             cmd = _seg = (CommandList)_ctx.BeginNative("gi scene");
             cmd.BeginLabel("gi scene");
+            _markedStep = null;
         }
 
+        MarkNow(cmd, "gi scene, top");
         GrowUpload(ref slot.Instances, (ulong)bytes.Length, "gi instances");
         bytes.CopyTo(new Span<byte>(slot.Instances.Mapped, bytes.Length));
         var info = new BufferDeviceAddressInfo { SType = StructureType.BufferDeviceAddressInfo, Buffer = slot.Instances.Buffer };
@@ -1248,6 +1266,35 @@ internal sealed unsafe class GiScene : IDisposable
         open.EndLabel();
         _ctx.EndNative(open);
         _seg = null;
+        _nextStep = null;
+        _markedStep = null;
+    }
+
+    /// <summary>
+    /// Diagnostic (<c>MEITOU_DIAG_FAULT=1</c>): names the current update step so the next <see cref="Open"/> marks it on the segment without
+    /// opening a segment when the step records no GPU work.
+    /// </summary>
+    void BeginStep(string label) => _nextStep = label;
+
+    /// <summary>
+    /// Diagnostic (<c>MEITOU_DIAG_FAULT=1</c>): marks <paramref name="label"/> on <paramref name="cmd"/> immediately.
+    /// </summary>
+    void MarkNow(CommandList cmd, string label)
+    {
+        if (_markedStep == label) return;
+
+        _ctx.MarkStep(cmd, label);
+        _nextStep = label;
+        _markedStep = label;
+    }
+
+    /// <summary>
+    /// Opens the scene's native list for the top-level build when no earlier step opened it.
+    /// </summary>
+    CommandList OpenForTop()
+    {
+        _nextStep = "gi scene, top";
+        return Open();
     }
 
     /// <summary>
@@ -1256,19 +1303,30 @@ internal sealed unsafe class GiScene : IDisposable
     /// </summary>
     CommandList Open()
     {
-        if (_seg is not null) return _seg;
-        var c = (CommandList)_ctx.BeginNative("gi scene");
-        c.BeginLabel("gi scene");
-        c.Barrier(BarrierBatch.Full);
-        if (_split)
+        if (_seg is null)
         {
-            c.EndLabel();
-            _ctx.EndNative(c);
-            StageClock.Sub("gi scene barrier");
-            c = (CommandList)_ctx.BeginNative("gi scene");
+            var c = (CommandList)_ctx.BeginNative("gi scene");
             c.BeginLabel("gi scene");
+            c.Barrier(BarrierBatch.Full);
+            if (_split)
+            {
+                c.EndLabel();
+                _ctx.EndNative(c);
+                StageClock.Sub("gi scene barrier");
+                c = (CommandList)_ctx.BeginNative("gi scene");
+                c.BeginLabel("gi scene");
+            }
+            _seg = c;
+            _markedStep = null;
         }
-        return _seg = c;
+
+        if (_nextStep is { } step && step != _markedStep)
+        {
+            _ctx.MarkStep(_seg, step);
+            _markedStep = step;
+        }
+
+        return _seg;
     }
 
     /// <summary>

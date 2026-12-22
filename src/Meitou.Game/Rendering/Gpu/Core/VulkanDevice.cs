@@ -2430,7 +2430,12 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// <summary>
     /// Frees the buffer once every frame that could use it has finished.
     /// </summary>
-    public void DeferFree(BufferAllocation b) => Frames.DeferDelete(() => Allocator.Free(b));
+    public void DeferFree(BufferAllocation b)
+    {
+        bool inFrame = Frames.InFrame;
+        long after = Frames.DeferDeleteAfter(() => Allocator.Free(b));
+        AddressLog?.Released(ObjectType.Buffer, b.Buffer.Handle, after, inFrame);
+    }
 
     /// <summary>
     /// Frees the image once every frame that could use it has finished.

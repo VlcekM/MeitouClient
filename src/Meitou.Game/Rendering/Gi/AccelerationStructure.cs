@@ -461,11 +461,13 @@ public sealed unsafe class AccelerationStructure : IDisposable
         var handle = Handle;
         var d = _device;
         var buffer = _storage;
-        _device.Frames.DeferDelete(() =>
+        bool inFrame = _device.Frames.InFrame;
+        long after = _device.Frames.DeferDeleteAfter(() =>
         {
             ext.DestroyAccelerationStructure(d.Device, handle, null);
             d.Allocator.Free(buffer);
         });
+        _device.AddressLog?.Released(ObjectType.Buffer, buffer.Buffer.Handle, after, inFrame);
     }
 
     /// <summary>

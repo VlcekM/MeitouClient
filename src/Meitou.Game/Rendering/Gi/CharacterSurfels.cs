@@ -172,6 +172,7 @@ sealed unsafe class CharacterSurfels : IDisposable
         int count = _pending.Count;
         var made = new Map[count];
         cmd.BeginLabel("character surfel maps");
+        _ctx.MarkStep(cmd, "gi scene, character surfels");
         for (int i = 0; i < count; i++) made[i] = Make(cmd, _pending[i], _maps[_pending[i]]);
         CopyCounts(cmd, made, frame);
         cmd.EndLabel();
