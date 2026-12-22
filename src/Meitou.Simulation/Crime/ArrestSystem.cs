@@ -591,7 +591,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     /// The stand-in named by the authoritative slave list, else the saved owner character or Obedient Slave job. These are the same pending
     /// sources that <see cref="Kidnap.CaptiveSystem"/> restores when the owner spawns; no member needs to be spawned to locate its platoon.
     /// </summary>
-    static Platoon? SavedOwnerPlatoon(World world, CharacterCold c)
+    internal static Platoon? SavedOwnerPlatoon(World world, CharacterCold c)
     {
         if (world.Saved is not { } saved) return null;
 

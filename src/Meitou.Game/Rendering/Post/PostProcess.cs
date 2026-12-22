@@ -2434,8 +2434,8 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// <summary>
     /// The placed fog volumes (docs/formats/fogfeatures.md), in one full-screen pass over the finished scene: after the opaque geometry, the water
     /// and the sky, before the particles, as the game draws them (queue 82, reading the G-buffer depth). Each pixel's distance is rebuilt from the
-    /// scene's depth, else it is the sky (the far clip D); where the water plane lies in front of it, the water's. Call after the scene is drawn (the
-    /// host closed), before <see cref="End"/>. Does nothing when no volume is in view.
+    /// scene's depth, else it is the sky (the far clip D); the water, which that depth does not hold, does not count. Call after the scene is drawn
+    /// (the host closed), before <see cref="End"/>. Does nothing when no volume is in view.
     /// </summary>
     public void RunFogVolumes(bool volumes)
     {

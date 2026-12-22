@@ -295,7 +295,7 @@ public static partial class SaveCapture
 
                 writer.Write(site, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                     [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
-                    SnapshotOf(world, squad.Id), dead: dead, board: squad.Ai, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id,
+                    SnapshotOf(world, squad.Id), dead: dead, stay: Ai.TownStay.Of(squad), ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id,
                     canRegenerate: !squad.SlaveCreated, patrolGroup: squad.PatrolGroup);
             }
 
@@ -307,7 +307,8 @@ public static partial class SaveCapture
                 bool hasLeader = k.Stored.Members.Any(m => m.Leader);
                 writer.Write(site, k.TemplateId, k.Faction, k.Money, k.Stored.Package,
                     [.. k.Stored.Members.Select((m, i) => (m.Cold, m.Position, m.Yaw, CharacterId.None, m.Leader || !hasLeader && i == 0))],
-                        k.Stored.Memory, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated, patrolGroup: k.PatrolGroup);
+                        k.Stored.Memory, stay: k.Stay, ai: k.Stored.Ai, squadId: k.Stored.SquadId, canRegenerate: !k.SlaveCreated,
+                        patrolGroup: k.PatrolGroup);
             }
         }
     }
@@ -337,8 +338,8 @@ public static partial class SaveCapture
 
             writer.Write(null, squad.TemplateId, squad.Faction, squad.Money, squad.Ai?.Current?.Id,
                 [.. every.Select(id => (table.Cold(id.Slot)!, table.Previous[id.Slot].Position, table.Previous[id.Slot].Yaw, id, id == leader))],
-                SnapshotOf(world, squad.Id), persistent: true, dead: dead, board: squad.Ai, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi,
-                squadId: squad.Id, patrolGroup: squad.PatrolGroup);
+                SnapshotOf(world, squad.Id), persistent: true, dead: dead, stay: Ai.TownStay.Of(squad),
+                ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, squadId: squad.Id, patrolGroup: squad.PatrolGroup);
         }
     }
 
@@ -380,7 +381,7 @@ public static partial class SaveCapture
 
         /// <summary>
         /// A platoon of the wild <paramref name="site"/> (none: homeless) with its <paramref name="members"/>; a <paramref name="dead"/> one is
-        /// declared dead (<c>dead</c>, not persistent, as <c>Platoon::declareDead</c> leaves it); its squad's <paramref name="board"/> gives its
+        /// declared dead (<c>dead</c>, not persistent, as <c>Platoon::declareDead</c> leaves it); its squad's <paramref name="stay"/> gives its
         /// town and arrival hour (none: the new record's null handle and 0), and <paramref name="ai"/> its dialogue-given contract and
         /// <c>change AI</c>, written as every platoon's are (<see cref="WriteAi"/>), so a bought slave's contract outlives a load;
         /// <paramref name="squadId"/> is the squad whose slaves make its slave list (<see cref="NoteSlaves"/>, -1: none);
@@ -388,7 +389,7 @@ public static partial class SaveCapture
         /// </summary>
         public void Write(WildSite? site, string templateId, int factionIndex, long money, string? package,
             List<(CharacterCold Cold, Vector3 Position, float Yaw, CharacterId Id, bool Leader)> members, SquadMemoryData? memory = null,
-            bool persistent = false, bool dead = false, Ai.Blackboard? board = null, AiSave? ai = null, int squadId = -1,
+            bool persistent = false, bool dead = false, Ai.TownStay? stay = null, AiSave? ai = null, int squadId = -1,
             bool canRegenerate = true, int patrolGroup = -1)
         {
             var faction = data.FactionRecord(factionIndex);
@@ -413,7 +414,7 @@ public static partial class SaveCapture
             WriteMapArea(record, data, at, patrolGroup);
             if (package is not null) record.Strings["currentPackage"] = package;
             WriteAi(record, ai);
-            WriteCurrentTown(record, board);
+            if (stay is { } held) WriteCurrentTown(record, held.Town, held.Since);
             NoteMemory(record, memory);
             NoteSlaves(record, squadId);
 

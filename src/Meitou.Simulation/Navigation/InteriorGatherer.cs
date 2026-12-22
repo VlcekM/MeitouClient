@@ -98,15 +98,12 @@ internal sealed partial class ZoneGeometryGatherer
 
     /// <summary>
     /// None without an <c>interior</c> list; Blank when the list's first part has no <c>phs or mesh</c> and no <c>parts</c> (the "blank interior"
-    /// parts of walls, gates, the Ancient Factory, Cannibal Shack); Real otherwise.
+    /// parts of walls, gates, the Ancient Factory, Cannibal Shack); Real otherwise (<see cref="InteriorVolume.HasRealInterior"/>).
     /// </summary>
     public InteriorKind InteriorOf(GameRecord building)
     {
-        var list = building.GetReferences("interior");
-        if (list.Count == 0) return InteriorKind.None;
-        return _db.Find(list[0].TargetStringId) is { } first
-            && (first.GetPath("phs or mesh").Length > 0 || first.GetString("phs or mesh").Length > 0 || first.GetReferences("parts").Count > 0)
-            ? InteriorKind.Real : InteriorKind.Blank;
+        if (building.GetReferences("interior").Count == 0) return InteriorKind.None;
+        return InteriorVolume.HasRealInterior(_db, building) ? InteriorKind.Real : InteriorKind.Blank;
     }
 
     /// <summary>

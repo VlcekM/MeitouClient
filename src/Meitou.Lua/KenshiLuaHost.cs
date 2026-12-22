@@ -44,6 +44,12 @@ public sealed class KenshiLuaHost : IDisposable
     readonly Dictionary<string, ModRuntime> _mods = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The mods of <see cref="_mods"/> in load order (the order they were discovered in): the order they start, tick and get events in, as in
+    /// KenshiLua, which walks the game's active mods.
+    /// </summary>
+    readonly List<ModRuntime> _loadOrder = [];
+
+    /// <summary>
     /// Active file-system hot-reloader; null when hot-reload is disabled.
     /// </summary>
     LuaHotReloader? _hotReloader;
@@ -57,21 +63,19 @@ public sealed class KenshiLuaHost : IDisposable
     /// Creates a new KenshiLua runtime host.
     /// </summary>
     public KenshiLuaHost(
-        ILuaWorldBridge bridge, LuaHudState? hud = null, LuaLimits? limits = null, Action<string>? log = null, string? stateDir = null)
+        ILuaWorldBridge bridge, LuaHudState? hud = null, LuaLimits? limits = null, Action<string>? log = null)
     {
         _bridge = bridge;
         _hud = hud;
         _limits = limits ?? new LuaLimits();
         _log = log ?? Console.WriteLine;
-        _stateDir = stateDir;
     }
 
     /// <summary>
-    /// Returns all discovered Lua mods and their runtime status.
+    /// Returns all discovered Lua mods and their runtime status, in load order.
     /// </summary>
     public IReadOnlyList<(LuaModDescriptor Info, bool Running, string? Error)> List() =>
-        _mods.Values.OrderBy(m => m.Info.ModId, StringComparer.OrdinalIgnoreCase)
-            .Select(m => (m.Info, m.Running, m.Error)).ToList();
+        _loadOrder.Select(m => (m.Info, m.Running, m.Error)).ToList();
 
     /// <summary>
     /// The mutable runtime state of one discovered mod.
@@ -122,6 +126,11 @@ public sealed class KenshiLuaHost : IDisposable
         /// The results of the mod's <c>require</c> calls by module name.
         /// </summary>
         public Dictionary<string, DynValue> RequireCache { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The GameData the mod last wrote in its serialise handlers or was handed from a save, as JSON; null when it holds nothing.
+        /// </summary>
+        public string? GameData;
     }
 
     #endregion
@@ -129,7 +138,7 @@ public sealed class KenshiLuaHost : IDisposable
     #region Discovery
 
     /// <summary>
-    /// Scans the given enabled mod folders for <c>scripts/init/*.lua</c> (skipping KenshiLua itself and reparse points).
+    /// Scans the given enabled mod folders, given in load order, for <c>scripts/init/*.lua</c> (skipping KenshiLua itself and reparse points).
     /// Returns the number of discovered Lua mods.
     /// </summary>
     public int DiscoverEnabledMods(IEnumerable<(string ModId, string ModFolder)> enabledMods)
@@ -168,7 +177,9 @@ public sealed class KenshiLuaHost : IDisposable
 
             if (!_mods.ContainsKey(modId))
             {
-                _mods[modId] = new ModRuntime(new LuaModDescriptor(modId, modFolder, scripts));
+                ModRuntime mod = new(new LuaModDescriptor(modId, modFolder, scripts));
+                _mods[modId] = mod;
+                _loadOrder.Add(mod);
             }
 
             return true;
@@ -211,15 +222,15 @@ public sealed class KenshiLuaHost : IDisposable
     ulong _seed = 7001;
 
     /// <summary>
-    /// Starts all discovered enabled Lua mods.
+    /// Starts all discovered enabled Lua mods in load order.
     /// </summary>
     public IReadOnlyList<string> StartAll()
     {
         List<string> started = [];
-        foreach (string id in _mods.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        foreach (ModRuntime m in _loadOrder)
         {
-            (bool ok, _) = Start(id);
-            if (ok) started.Add(id);
+            (bool ok, _) = Start(m.Info.ModId);
+            if (ok) started.Add(m.Info.ModId);
         }
 
         return started;
@@ -248,13 +259,22 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Stops a running Lua mod, persists its GameData state, and removes all its HUD widgets.
+    /// Stops a running Lua mod, keeping its GameData for a later start, and removes all its HUD widgets.
     /// </summary>
     public (bool Ok, string Message) Stop(string modId)
     {
         if (!_mods.TryGetValue(modId, out ModRuntime? m)) return (false, $"unknown Lua mod '{modId}'");
-        if (m.Running && m.Sandbox is { Faulted: false }) FirePlayerSerialise(m);
+        if (m.Running) CollectGameData(m);
+        Halt(m);
 
+        return (true, $"stopped Lua mod '{m.Info.ModId}'");
+    }
+
+    /// <summary>
+    /// Drops the mod's sandbox, its HUD widgets and the state of its run; its GameData stays.
+    /// </summary>
+    void Halt(ModRuntime m)
+    {
         _hud?.ClearMod("kl:" + m.Info.ModId);
         m.HudCallbacks.Clear();
         m.RequireCache.Clear();
@@ -262,21 +282,19 @@ public sealed class KenshiLuaHost : IDisposable
         m.LastSelectedName = null;
         m.Sandbox = null;
         m.Running = false;
-
-        return (true, $"stopped Lua mod '{m.Info.ModId}'");
     }
 
     /// <summary>
-    /// Stops all running Lua mods.
+    /// Stops all running Lua mods in load order.
     /// </summary>
     public void StopAll()
     {
-        foreach (string id in _mods.Keys.ToList()) Stop(id);
+        foreach (ModRuntime m in _loadOrder) Stop(m.Info.ModId);
     }
 
     /// <summary>
     /// Hot-reloads a discovered Lua mod from disk: re-scans <c>scripts/init/*.lua</c>,
-    /// persists its GameData state, clears old HUD widgets, and restarts it cleanly.
+    /// keeps its GameData, clears old HUD widgets, and restarts it cleanly.
     /// </summary>
     public (bool Ok, string Message) Reload(string modId)
     {
@@ -318,7 +336,7 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Reloads any watched mod whose <c>*.lua</c> files changed and settled past the debounce window.
+    /// Reloads any watched mod whose <c>*.lua</c> files changed and settled past the debounce window, in load order.
     /// Returns the reloaded mod ids.
     /// </summary>
     public IReadOnlyList<string> PollHotReload()
@@ -329,19 +347,21 @@ public sealed class KenshiLuaHost : IDisposable
         if (ready.Count == 0) return [];
 
         List<string> reloaded = new(ready.Count);
-        foreach (string modId in ready)
+        foreach (ModRuntime m in _loadOrder)
         {
-            if (Reload(modId).Ok) reloaded.Add(modId);
+            if (ready.Contains(m.Info.ModId) && Reload(m.Info.ModId).Ok) reloaded.Add(m.Info.ModId);
         }
 
         return reloaded;
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Ends every mod and the hot reload. The serialise handlers do not run: they are for a save, not for the end of the game.
+    /// </summary>
     public void Dispose()
     {
         DisableHotReload();
-        StopAll();
+        foreach (ModRuntime m in _mods.Values) Halt(m);
     }
 
     /// <summary>
@@ -371,9 +391,9 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// The ids of all discovered mods in order.
+    /// The ids of all discovered mods in load order.
     /// </summary>
-    IReadOnlyList<string> ActiveModNames() => _mods.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+    IReadOnlyList<string> ActiveModNames() => _loadOrder.ConvertAll(m => m.Info.ModId);
 
     /// <summary>
     /// Takes one of the mod's world actions for this frame; false when it has used them all.
@@ -459,7 +479,7 @@ public sealed class KenshiLuaHost : IDisposable
 
         FrameInput frame = BeginFrame(events, seconds);
         long used = 0;
-        foreach (ModRuntime m in _mods.Values.OrderBy(x => x.Info.ModId, StringComparer.OrdinalIgnoreCase))
+        foreach (ModRuntime m in _loadOrder)
         {
             if (!m.Running || m.Sandbox is null) continue;
 
@@ -479,7 +499,7 @@ public sealed class KenshiLuaHost : IDisposable
         if (!HasRunningMods) return;
 
         int oisCode = VirtualKeyToOis(keyCode);
-        foreach (ModRuntime m in _mods.Values.OrderBy(x => x.Info.ModId, StringComparer.OrdinalIgnoreCase))
+        foreach (ModRuntime m in _loadOrder)
         {
             if (!m.Running || m.Sandbox is null) continue;
 
@@ -825,91 +845,97 @@ public sealed class KenshiLuaHost : IDisposable
     #region Persistence
 
     /// <summary>
-    /// Maximum serialized GameData JSON size per mod (256 KB).
+    /// Maximum serialized GameData JSON size per mod (256 KB), the most <see cref="LuaJson.Decode"/> reads.
     /// </summary>
     public const int MaxSaveBytes = 256 * 1024;
 
     /// <summary>
-    /// Lua run on start to hand the saved GameData to the mod's load events.
+    /// The GameData of every discovered mod, as JSON by mod id, for a save being written: a running mod's serialise handlers fill a new one now;
+    /// a stopped mod, one out of its instruction budget or one that writes too much keeps its last. Null for a mod that holds nothing.
     /// </summary>
-    const string LoadScript = "local gd = __kl_make_gamedata(__kl_gd_raw); "
-        + "__kl_dispatch('onPlayerLoadFromSerialise', getGameWorld().player, gd); "
-        + "__kl_dispatch('PlayerInterface::loadFromSerialise', getGameWorld().player, gd)";
+    public IReadOnlyDictionary<string, string?> CaptureGameData()
+    {
+        Dictionary<string, string?> captured = new(StringComparer.OrdinalIgnoreCase);
+        foreach (ModRuntime m in _mods.Values)
+        {
+            if (m.Running)
+            {
+                CollectGameData(m);
+                StopIfFaulted(m);
+            }
+
+            captured[m.Info.ModId] = m.GameData;
+        }
+
+        return captured;
+    }
 
     /// <summary>
-    /// Lua run on stop to collect the mod's GameData as JSON from its serialise events.
+    /// Hands every mod its GameData of the save just loaded (JSON by mod id) through its load handlers, an empty one when the save has none for it.
     /// </summary>
-    const string SerialiseScript = "local gd = __kl_make_gamedata('{}'); "
-        + "__kl_dispatch('onPlayerSerialise', getGameWorld().player, gd); "
-        + "__kl_dispatch('PlayerInterface::serialise', getGameWorld().player, gd); "
-        + "return json.encode(gd:toTable())";
+    public void RestoreGameData(IReadOnlyDictionary<string, string> saved)
+    {
+        foreach (ModRuntime m in _mods.Values)
+        {
+            m.GameData = saved.GetValueOrDefault(m.Info.ModId);
+            if (!m.Running) continue;
+
+            FirePlayerLoad(m);
+            StopIfFaulted(m);
+        }
+    }
 
     /// <summary>
-    /// The folder the mods' saved GameData lives in; null when saving is off.
+    /// Drops the GameData kept for the mods: it belongs to a world that is gone.
     /// </summary>
-    readonly string? _stateDir;
+    public void ForgetGameData()
+    {
+        foreach (ModRuntime m in _mods.Values) m.GameData = null;
+    }
 
     /// <summary>
-    /// The path of a mod's saved GameData file; null when saving is off.
-    /// </summary>
-    string? ModSavePath(string modId) =>
-        string.IsNullOrEmpty(_stateDir) ? null : LuaSandbox.SafePath(_stateDir, "kl_" + modId.ToLowerInvariant() + ".json");
-
-    /// <summary>
-    /// Hands the mod its saved GameData (or an empty one) through the load events.
+    /// Hands the mod its kept GameData (or an empty one) through the load events.
     /// </summary>
     void FirePlayerLoad(ModRuntime m)
     {
         if (m.Sandbox is null || m.Sandbox.Faulted) return;
 
-        string raw = ReadSavedState(ModSavePath(m.Info.ModId));
-        m.Sandbox.Script.Globals["__kl_gd_raw"] = DynValue.NewString(raw);
-        m.Sandbox.Eval(LoadScript);
-    }
-
-    /// <summary>
-    /// The saved GameData JSON at <paramref name="path"/>; <c>{}</c> when there is none, it is empty, too big or unreadable.
-    /// </summary>
-    static string ReadSavedState(string? path)
-    {
-        string raw = "{}";
-        if (path is null || !File.Exists(path)) return raw;
-
+        m.ActionsThisTick = 0;
         try
         {
-            FileInfo fi = new(path);
-            if (fi.Length > 0 && fi.Length <= MaxSaveBytes) raw = File.ReadAllText(path);
-        }
-        catch (Exception)
-        {
-            // An unreadable save starts the mod with an empty GameData.
-        }
-
-        return raw;
-    }
-
-    /// <summary>
-    /// Collects the mod's GameData through the serialise events and writes it to the mod's save file.
-    /// </summary>
-    void FirePlayerSerialise(ModRuntime m)
-    {
-        if (m.Sandbox is null || m.Sandbox.Faulted) return;
-
-        string? path = ModSavePath(m.Info.ModId);
-        if (path is null) return;
-
-        try
-        {
-            DynValue res = m.Sandbox.Eval(SerialiseScript);
-            if (res.Type == DataType.String && res.String.Length > 2 && res.String.Length <= MaxSaveBytes)
-            {
-                Directory.CreateDirectory(_stateDir!);
-                File.WriteAllText(path, res.String);
-            }
+            DynValue raw = m.GameData is { } json ? LuaJson.Decode(m.Sandbox.Script, json) : DynValue.Nil;
+            m.Sandbox.CallGlobal("__kl_gamedata_load", raw);
+            if (m.Sandbox.LastError is { } error) _log($"[Meitou.Lua:{m.Info.ModId}] save data not handed over: {error}");
         }
         catch (Exception e)
         {
-            _log($"[Meitou.Lua:{m.Info.ModId}] save failed: {e.Message}");
+            // A script never stops a load.
+            _log($"[Meitou.Lua:{m.Info.ModId}] save data not handed over: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Has the mod's serialise handlers fill a new GameData and keeps it; when they run out of the instruction budget, or it is too big, the last
+    /// one stays. A handler that throws is logged where it is called, and what it wrote before the error counts, as in KenshiLua.
+    /// </summary>
+    void CollectGameData(ModRuntime m)
+    {
+        if (m.Sandbox is null || m.Sandbox.Faulted) return;
+
+        m.ActionsThisTick = 0;
+        try
+        {
+            DynValue raw = m.Sandbox.CallGlobal("__kl_gamedata_serialise");
+            string? json = raw.Type == DataType.Table ? LuaJson.Encode(raw, 0) : null;
+            string? error = m.Sandbox.LastError
+                ?? (json?.Length > MaxSaveBytes ? $"{json.Length} bytes, at most {MaxSaveBytes} are kept" : null);
+            if (error is null) m.GameData = json;
+            else _log($"[Meitou.Lua:{m.Info.ModId}] save data not taken, the last stays: {error}");
+        }
+        catch (Exception e)
+        {
+            // A script never stops a save.
+            _log($"[Meitou.Lua:{m.Info.ModId}] save data not taken, the last stays: {e.Message}");
         }
     }
 

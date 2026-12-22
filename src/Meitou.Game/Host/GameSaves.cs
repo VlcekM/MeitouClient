@@ -871,6 +871,8 @@ sealed class GameSaves(GameHost host)
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);
         host.Session.Clock.SetTime(loaded!.Clock.Day, loaded.Clock.HourOfDay);
+        // KenshiLua's load event follows PlayerInterface::loadFromSerialise, which loadGame alone calls: not a new game, not an import.
+        if (start == WorldStartKind.Load) host.Modding.RestoreLuaData(world, read.Result);
 
         if (host.ActiveWeather is { } weather) StartWeather(weather, read.Result, loaded.Clock);
 

@@ -365,8 +365,8 @@ msgstr "Les animaux ramassent les objets"
 msgid "Animals stay out of talks"
 msgstr "Les animaux restent hors des conversations"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "Les animaux, bandits et autres escouades sauvages gardent leurs personnages, blessures et positions quand la zone autour d'eux se décharge, et sont de nouveau là à votre retour. Dans le jeu, ils sont supprimés et de nouveaux sont créés."
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "Les animaux, bandits et autres escouades sauvages gardent leurs personnages, blessures et positions quand la zone autour d'eux se décharge, et sont de nouveau là à votre retour. Chaque zone garde au plus autant d'escouades qu'elle en crée elle-même ; les autres sont supprimées. Dans le jeu, elles sont toutes supprimées et de nouvelles sont créées."
 
 msgid "Anisotropic filtering"
 msgstr "Filtrage anisotrope"

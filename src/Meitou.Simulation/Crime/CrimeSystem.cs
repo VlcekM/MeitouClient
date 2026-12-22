@@ -754,7 +754,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (!Reacts(world, w, wc, culprit, c, p, friendly, cares, v, victim, until)) return;
         if (SlaveBurglary(world, w, wf, culprit, c, p.Code)) return;
 
-        if (friendly && Betrays(p.Code)) Betrayed(world, wc, culpritId, c.Faction, p.Code);
+        if (friendly && Betrays(p.Code)) Betrayed(world, w, wc, culpritId, c.Faction, p.Code);
         // The refresh (FUN_140851f40) skips a culprit that is down: a knocked-out culprit's crime runs out under its witnesses' eyes.
         if (!Bodies.CharacterFacts.Down(c))
         {
@@ -944,31 +944,59 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// What a witness's faction loses towards a culprit it regards as friendly that it sees commit a crime against its own faction (the witness
-    /// function's ally branch, <c>FUN_140854d10</c>: slot 4 of its table, -20 x 1, <b>Observed</b>; skipped there when the witness's platoon object
-    /// <c>+0x210</c> has <c>+0xa8</c> set, not modelled). Once per witness squad while its TEMP_ENEMY tag on the culprit lasts (<see cref="Betrayed"/>).
+    /// function's ally branch, <c>FUN_140854d10</c>: slot 4 of its table, -20 x 1, <b>Observed</b>; skipped while the witness's squad runs a
+    /// contract whose employer turned on it, <see cref="Ai.Blackboard.EmployerTurned"/>). Once per witness squad while its TEMP_ENEMY tag on the
+    /// culprit lasts (<see cref="Betrayed"/>).
     /// </summary>
     public const float BetrayalDelta = -20;
 
     /// <summary>
-    /// The witness function's ally branch (<c>FUN_140854d10</c>, <b>Verified</b>): the witness's squad drops TEMP_ALLY on the culprit and tags it
-    /// TEMP_ENEMY, so the squad no longer regards it as friendly (slot 126) and the branch does not run again on the next sweep, then its faction
-    /// loses <see cref="BetrayalDelta"/> towards the culprit's (not for a player witness: <c>PlayerFactionRelations::affectRelations</c> slot 4 is
-    /// empty). Without the tag every witness took 20 off on every sweep, and a town's allies went hostile to it within seconds of one of them hitting a
-    /// townsman (#948).
+    /// The witness function's ally branch (<c>FUN_140854d10</c>, <b>Verified</b>): the witness's squad drops TEMP_ALLY on the culprit, the
+    /// contract it runs hears of it (<see cref="TellContract"/>), and it tags the culprit TEMP_ENEMY, so the squad no longer regards it as friendly
+    /// (slot 126) and the branch does not run again on the next sweep, then its faction loses <see cref="BetrayalDelta"/>
+    /// towards the culprit's (not for a player witness: <c>PlayerFactionRelations::affectRelations</c> slot 4 is empty; nor when the contract's
+    /// employer turned on it). Without the tag every witness took 20 off on every sweep, and a town's allies went hostile to it within seconds of
+    /// one of them hitting a townsman (#948).
     /// </summary>
-    void Betrayed(World world, CharacterCold witness, CharacterId culprit, int culpritFaction, CrimeCode code)
+    void Betrayed(World world, int w, CharacterCold witness, CharacterId culprit, int culpritFaction, CrimeCode code)
     {
         if (witness.SquadId >= 0 && world.SystemOf<Dialogue.DialogueSystem>() is { } talk)
         {
             talk.Memory.ClearTempAlly(world, witness.SquadId, culprit);
+            TellContract(world, talk, w, witness, culprit, culpritFaction);
             talk.Memory.Flag(world, witness.SquadId, culprit, Dialogue.MemoryTag.TempEnemy);
         }
 
-        if (witness.IsPlayer) return;
+        if (witness.IsPlayer || witness.Ai?.Squad.Ai is { EmployerTurned: true }) return;
 
         var cause = new RelationCause(RelationCauseType.Crime, culprit);
         PlayerRelations.Add(world, Relations, witness.Faction, culpritFaction, BetrayalDelta, cause, $"a friend's crime witnessed ({code})");
     }
+
+    /// <summary>
+    /// The betrayal notice of the contract the witness's squad runs (package slot +0x40, <c>FUN_140289620</c>, the other classes'
+    /// <c>FUN_140285760</c>, <b>Verified</b>): a culprit of its employer's faction means the employer turned on it
+    /// (<see cref="Ai.Blackboard.NotifyBetrayal"/>). A hired ally or a base's defender then says event 31 at the culprit, cutting into what it says
+    /// (<c>FUN_140685730</c>), and its contract ends.
+    /// </summary>
+    static void TellContract(World world, Dialogue.DialogueSystem talk, int w, CharacterCold witness, CharacterId culprit, int culpritFaction)
+    {
+        if (witness.Ai?.Squad.Ai is not { Contract: not null } board || !world.Characters.TryResolveNext(board.MissionEmployer, out int employer)
+            || world.Characters.Cold(employer)?.Faction != culpritFaction)
+        {
+            return;
+        }
+
+        if (board.NotifyBetrayal()) talk.CutIn(world, w, culprit, Dialogue.DialogueSystem.Betrayal);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="witness"/>'s squad runs a contract whose employer turned on it (<see cref="Ai.Blackboard.EmployerTurned"/>) and
+    /// <paramref name="culprit"/> has a crime pending against its faction that reaches the witness function's ally branch, which tags the culprit
+    /// TEMP_ENEMY on every look (<c>FUN_140854d10</c>; <see cref="Betrayed"/>). Reads only, for the looks' parallel pass.
+    /// </summary>
+    internal static bool HoldsBetrayal(CharacterCold witness, CharacterCold culprit) =>
+        witness.Ai?.Squad.Ai is { EmployerTurned: true } && culprit.Pending is { } p && p.VictimFaction == witness.Faction && Betrays(p.Code);
 
     /// <summary>
     /// The crimes whose witness path reaches the ally branch: every code but Burglary, Looting, Trespassing, Crop Theft and Uniform Theft (their

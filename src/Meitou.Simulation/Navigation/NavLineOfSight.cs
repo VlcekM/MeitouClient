@@ -14,7 +14,7 @@ static class NavLineOfSight
 {
     /// <summary>
     /// How far (XZ) from a character its face is looked for (engine choice: a walker may stand <see cref="NavmeshWalkability.EdgeTolerance"/> off
-    /// the mesh; the original's agent always has a face).
+    /// the mesh; the original's agent has the face in its own column, and none over a hole, <c>FUN_140147fd0</c>).
     /// </summary>
     const float FaceSnap = 2 * NavmeshWalkability.EdgeTolerance;
 
@@ -35,17 +35,33 @@ static class NavLineOfSight
     const float Epsilon = 1e-4f;
 
     /// <summary>
-    /// Whether the line from <paramref name="from"/> to <paramref name="to"/> is clear. A character with no face within <see cref="FaceSnap"/> blocks
-    /// it (the query with an invalid face key returns "not reached", <c>FUN_140d08210</c>), and so does one on a closed door's face, whatever the other
-    /// stands on.
+    /// Whether the line from <paramref name="from"/> to <paramref name="to"/> is clear. One on a closed door's face blocks it, whatever the other
+    /// stands on. A goal off the mesh (over the hole a bed cuts under its sleeper) is taken at the mesh's point nearest it, when that lies within
+    /// <paramref name="beside"/> of it. Any other character with no face within <see cref="FaceSnap"/> blocks the line (engine choice: the original
+    /// asks no line of a character without a face and counts it clear, <c>FUN_1403a56e0</c>; the path chase a blocked line keeps is what finds a
+    /// target out of reach here, as on a slope too steep to climb; <see cref="Combat.CombatSystem.ClearLine"/> adds the target within a swing).
     /// </summary>
-    public static bool Clear(NavWorld world, NavDoors doors, Vector3 from, Vector3 to)
+    public static bool Clear(NavWorld world, NavDoors doors, Vector3 from, Vector3 to, float beside)
     {
         if (!world.TryFindPolygon(from, FaceSnap, out var start, out var a)) return false;
-        if (!world.TryFindPolygon(to, FaceSnap, out var goal, out var b)) return false;
+        if (!TryFindGoal(world, to, beside, out var goal, out var b)) return false;
         if (ClosedDoor(world.Mesh(start.Zone), start.Polygon, doors)) return false;
 
         return Walk(world, doors, start, a, goal, b);
+    }
+
+    /// <summary>
+    /// The face the line to <paramref name="to"/> must reach, and its point there: the face under it, or with none on its own floor the one nearest
+    /// it (<see cref="NavWorld.TryFindGoalPolygon"/>, the path search's goal), when that point is within <paramref name="beside"/> of it.
+    /// </summary>
+    static bool TryFindGoal(NavWorld world, Vector3 to, float beside, out NavRef goal, out Vector3 at)
+    {
+        bool under = world.TryFindPolygon(to, FaceSnap, out goal, out at);
+        if (beside <= 0 || under && MathF.Abs(at.Y - to.Y) <= NavQuery.GoalFloorSlack) return under;
+        if (!world.TryFindGoalPolygon(to, out var near, out var point) || Vector3.Distance(point, to) > beside) return under;
+
+        (goal, at) = (near, point);
+        return true;
     }
 
     /// <summary>

@@ -1342,8 +1342,8 @@ msgstr "小队回到你的小队附近时，会按离开的时间完成治疗。
 msgid "Wild squads stay"
 msgstr "野生小队保留"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "动物、盗匪等野生小队在周围区域卸载时会保留成员、伤势和位置，你回来时它们仍在原处。在游戏里它们会被移除并重新生成。"
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "动物、盗匪等野生小队在周围区域卸载时会保留成员、伤势和位置，你回来时它们仍在原处。每个区域保留的小队不超过它自身生成的数量，其余会被移除。在游戏里它们会全部被移除并重新生成。"
 
 msgid "Towns keep their schedule"
 msgstr "城镇保持作息"

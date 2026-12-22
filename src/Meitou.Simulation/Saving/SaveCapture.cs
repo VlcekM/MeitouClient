@@ -1735,7 +1735,8 @@ public static partial class SaveCapture
         WriteAi(platoon.Record, squad is not null ? AiSave.Of(squad.Ai) ?? squad.SavedAi : sp.Ai);
         bool made = sp.Wild is not null && !(p is not null && PackageSave.OwnPersistent(p));
         if (squad is not null) PackageSave.Write(platoon.Record, squad.Ai, data, made);
-        if (squad is not null) WriteCurrentTown(platoon.Record, squad.Ai);
+        if (squad?.Ai is { } board) WriteCurrentTown(platoon.Record, board);
+        else if (p?.Stay is { } stay) WriteCurrentTown(platoon.Record, stay.Town, stay.Since);
         if (squad is not null) HomeLockSave.Write(platoon.Record, world, squad);
         else if (p is not null) HomeLockSave.Write(platoon.Record, world, data, sp, p);
 
@@ -2365,6 +2366,7 @@ public static partial class SaveCapture
                     into: into, missionTown: p.Target, slaveCreated: p.SlaveCreated, canRegenerate: p.CanRegenerate);
                 if (p.Persistent) _written[p.Id].Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
                 NoteSlaves(_written[p.Id].Record, stored.SquadId);
+                if (p.Stay is { } stay) WriteCurrentTown(_written[p.Id].Record, stay.Town, stay.Since);
                 WriteBaseTown(_written[p.Id].Record, p);
                 if (p.Guest) WriteGuestAnchor(_written[p.Id].Record, stored.Anchor);
                 if (p.Guest) _written[p.Id].Position = Ground(_world, p.Position);

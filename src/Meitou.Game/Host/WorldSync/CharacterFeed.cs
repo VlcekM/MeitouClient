@@ -666,6 +666,8 @@ sealed class CharacterFeed(GameHost host)
             if (place.Clip is { } clip)
                 poses = [new CharacterPose(clip, host.CharacterEditor.Bar.EditorClipTime(clip, (float)host.RealTime.Elapsed.TotalSeconds), 1)];
         }
+        // The editor's stage stands the character upright, whatever it lies in or hangs from in the world (docs/characters.md "Preview").
+        else if (editing is not null) rotation = null;
         if (c.Id == host.Sandbox.SandboxHero && host.Sandbox.SandboxPicker?.Pose() is { } forced)
             poses = forced;   // the sandbox drop-down loops a picked clip on the hero
         // Photo mode's Pose tab: drawn elsewhere, turned, in another pose or hidden (the simulation keeps it as it is).

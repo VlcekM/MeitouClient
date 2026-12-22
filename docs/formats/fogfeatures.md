@@ -15,7 +15,13 @@ beam0.8*stored despite full hulls. Cylinder start/end define axis/length, edgeBl
 
 ## Optical evaluation
 
-**Verified shaders** clip eye ray interval near/far to scene distance D; sky uses far clip.
+**Verified shaders** clip eye ray interval near/far to scene distance D; sky uses far clip. D is the G-buffer's
+(`fog.material`: `global_gbuffer 2`, filled by queues20..80 in `main.compositor`), so water (queue81) never shortens a
+volume: it runs on to the ground under the water, and to the far clip where no surface lies behind the pixel, as in a shop
+dug into a hill, where the interior mask cuts the ground away. **Verified** against a picture of the original (watchtower
+shop just west of Squin, 10:03): the hole there is flat (181-186,151-153,123-126); Squin Fog's colour * 1.6 daylight * 0.55 exposure
+/ adapted luminance1.15 (fitted, a common factor inside the game's0.8..1.2) gives (185,150,127), its alpha being1 along most
+rays at the far clip and about0.01 if cut at the water plane.
 Ease curve E(a)=2a² below0.5,1-2(a-1)² above. Block edge at interval midpoint multiplies
 saturate(plane-depth*edgeBlur*saturate(1/(far*0.00006))) over7 planes, then1+0.9*abs(rayY).
 Alpha=E(saturate(path*density*edge)). Block colour scales max(0.08,daylight*1.6*saturate(3sunY+0.2));
@@ -40,7 +46,8 @@ have special cases. Original weather particles are not automatically fogged like
 
 Meitou ray-clips and blends placed/effect volumes in matching order, with near/far depth and
 world coordinates. Fog hide distances used for culling/shadows must be conservative in all view
-directions and include colour/additive cases. Effect ground movement, exact inside-beam behaviour
+directions and include colour/additive cases. Engine choice: a block is boxed from y-1000 up, so a ray from outside it that
+meets it only below that (through cut-away ground) misses it. Effect ground movement, exact inside-beam behaviour
 and uncertain visibility flags remain scoped in source evidence/unknowns.
 
 ### File layout (Verified: FUN_14010f060, and a scratch parser that consumes the install's file exactly, 2026-10-08)

@@ -281,7 +281,8 @@ public sealed partial class CombatSystem
     /// of the collector <c>FUN_1405cb150</c> in its order, the subject's engaged list (those fighting it, then the melee alert's entries,
     /// <see cref="AlertedAttackers"/>), its threats list (<see cref="SenseBlock.Threats"/>) and its own target while it fights, the best by <see cref="TargetScore"/> for
     /// <paramref name="looker"/>; for a looker other than the subject only those that reach the subject (<see cref="ReachesSubject"/>),
-    /// and never one the looker counts as an ally (the subject's own target also only when either side regards the other as an enemy, slot 125,
+    /// and never one the looker regards as friendly (slot 126 with the disguise counted, <see cref="CharacterFacts.RegardsFriendly"/>, so none a
+    /// hired squad tags TEMP ALLY; the subject's own target also only when either side regards the other as an enemy, slot 125,
     /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, Meitou.Data.Gameplay.FactionRelations?, int, CharacterCold, int, CharacterCold)"/>:
     /// the squad memory first, so one whose squad picked the fight with the looker's is taken whatever the faction relation). -1 when none. The
     /// finder's sense tests are left out (an attacker is put in the senses of whom it attacks). <paramref name="pending"/>: fights started this tick by
@@ -318,7 +319,8 @@ public sealed partial class CombatSystem
             if (table.Cold(c) is not { } tc) return false;
             if (looker != subject && !ReachesSubject(world, c, tc, subject)) return false;
 
-            return Relations is not { } r || !(r.Knows(tc.Faction) && r.Knows(cold.Faction) && r.IsAlly(cold.Faction, tc.Faction));
+            return Relations is null
+                || !CharacterFacts.RegardsFriendly(world, Memory, Relations, table.IdOf(looker), cold, table.IdOf(c), tc, disguise: true);
         }
 
         // The subject's engaged list first (FUN_1405cb150): the fighters it lets close in, then those the melee alert put there.
@@ -721,30 +723,72 @@ public sealed partial class CombatSystem
 
     /// <summary>
     /// Whether fighter <paramref name="a"/> may steer at <paramref name="t"/> rather than walk a path (<c>CombatClassAI::vfunc_9</c>'s chase test,
-    /// docs/game/combat.md "Combat stance"): the same place (<see cref="SightMap.PlaceOf"/>) or either side of an open doorway
+    /// docs/game/combat.md "Combat stance"): the same place (<see cref="InPlaceOf"/>) or either side of an open doorway
     /// (<see cref="AcrossOpenDoor"/>), and the navmesh line of sight between them clear (<see cref="IWalkability.LineOfSight"/>, the face walk of
-    /// <c>FUN_1403a56e0</c>). Last tick's places; any thread after Sight's update.
+    /// <c>FUN_1403a56e0</c>; <see cref="ClearLine"/>). Last tick's places; any thread after Sight's update.
     /// </summary>
     public bool SteersAt(World world, int a, int t)
     {
-        if (world.Sight.PlaceOf(a) != world.Sight.PlaceOf(t) && !AcrossOpenDoor(world, a, t)) return false;
+        int place = world.Sight.PlaceOf(a);
+        bool together = InPlaceOf(world, t, place, world.Sight.LocationOf(a));
+        if (!together && !AcrossOpenDoor(world, place, t)) return false;
 
-        var prev = world.Characters.Previous;
-        return world.Walkability.LineOfSight(prev[a].Position, prev[t].Position);
+        var table = world.Characters;
+        var prev = table.Previous;
+        float swing = CombatTuning.SwingDistance(SwingReach(in _read[a], table.Cold(a)), table.Cold(a), table.Cold(t));
+        return ClearLine(world, prev[a].Position, together, t, prev[t].Position, swing);
     }
 
     /// <summary>
-    /// Whether one of the two stands outdoors and the other inside a building with a door open or broken (<see cref="FixtureRegistry.HasOpenDoor"/>):
+    /// Whether the navmesh line from <paramref name="from"/> to target <paramref name="t"/> at <paramref name="to"/> is clear
+    /// (<see cref="IWalkability.LineOfSight(Vector3, Vector3, float)"/>). For a target with no mesh under it (<see cref="OffMesh"/>) it also is from
+    /// any point of the same place (<paramref name="together"/>, <see cref="InPlaceOf"/>) within <paramref name="swing"/> of it, whatever the mesh
+    /// between: the original asks no line of a character without a face and counts it clear (<c>FUN_1403a56e0</c>, <b>Verified</b>). Engine choice:
+    /// only so near and in the same place, as here the path chase a blocked line keeps is what finds a target out of reach (a slope too steep to
+    /// climb, a locked house). A path to a sleeper ends at the hole its bed cuts, where the walker's radius lets it, and a corner of the hole can lie
+    /// between.
+    /// </summary>
+    internal static bool ClearLine(World world, Vector3 from, bool together, int t, Vector3 to, float swing)
+    {
+        if (world.Walkability.LineOfSight(from, to, swing)) return true;
+
+        return together && Vector3.DistanceSquared(from, to) <= swing * swing && OffMesh(world, t, to);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="place"/> (<see cref="SightMap.PlaceOf"/>) is where target <paramref name="t"/> is. One in a bed or cage is in its
+    /// building with no word on whether it lies on top, so whoever is in <paramref name="location"/> (<see cref="SightMap.LocationOf"/>, the roof
+    /// too) is in its place: a bed on a roof terrace is reached there.
+    /// </summary>
+    internal static bool InPlaceOf(World world, int t, int place, int location) =>
+        place == world.Sight.PlaceOf(t) || Held(world, t) && location == world.Sight.LocationOf(t);
+
+    /// <summary>
+    /// Whether character <paramref name="t"/> at <paramref name="at"/> has no mesh under it. One in a bed or cage lies where the fixture puts it, so
+    /// the mesh beside its hole does not count; any other may stand a little off the edge (<see cref="IWalkability.IsOnSurface"/>).
+    /// </summary>
+    static bool OffMesh(World world, int t, Vector3 at) => Held(world, t)
+        ? !world.Walkability.IsOnSurface(at.X, at.Z, at.Y)
+        : !world.Walkability.IsWalkable(at.X, at.Z, at.Y);
+
+    /// <summary>
+    /// Whether character <paramref name="t"/> is in a bed or cage (<see cref="CharacterCold.InSomething"/>).
+    /// </summary>
+    static bool Held(World world, int t) => world.Characters.Cold(t) is { InSomething: not HeldState.None };
+
+    /// <summary>
+    /// Whether one of <paramref name="place"/> (<see cref="SightMap.PlaceOf"/>, a fighter's) and the target <paramref name="t"/>'s place is outdoors
+    /// and the other inside a building with a door open or broken (<see cref="FixtureRegistry.HasOpenDoor"/>):
     /// the line test then decides, as the original's navmesh line query knows no places (engine reading, #632: a fighter on the step of a bar's
     /// broken door and its foe inside, 8 apart, path-chased each other on paths that ended where they stood and never swung). Across closed doors
     /// it stays a blocked line: the line test does not see doors.
     /// </summary>
-    static bool AcrossOpenDoor(World world, int a, int t)
+    internal static bool AcrossOpenDoor(World world, int place, int t)
     {
-        string? inA = world.Sight.BuildingOf(a), inT = world.Sight.BuildingOf(t);
-        if ((inA is null) == (inT is null)) return false;
+        int other = world.Sight.PlaceOf(t);
+        if (place < 0 == other < 0) return false;
 
-        return world.Fixtures.HasOpenDoor(inA ?? inT!);
+        return world.Fixtures.HasOpenDoor(world.Sight.PlaceKey(Math.Max(place, other)));
     }
 
     /// <summary>

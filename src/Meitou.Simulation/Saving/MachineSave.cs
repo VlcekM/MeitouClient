@@ -170,6 +170,19 @@ public static class MachineSave
     }
 
     /// <summary>
+    /// Whether the machine differs from one just made, which a save that names it nowhere would load: it holds items, a started unit or a drawn
+    /// input, a bench's queue, repeat switch or remembered levels, or a farm's harvested plants. A farm's growth alone does not count (its first is
+    /// random, and it grows with nobody there), nor does a battery bank's charge (its town's frame moves it).
+    /// </summary>
+    internal static bool Differs(Machine m) =>
+        Array.Exists(m.Inputs, i => i.Count > 0 || i.Level > 0 || i.Strays.Count > 0)
+        || m.Output is { } o && (o.Count > 0 || o.Progress > 0)
+        || m.Craft is { } c && (c.Queue.Count > 0 || c.Done.Count > 0 || c.Repeat || c.Partial.Count > 0)
+        || m.Farm is { Harvested: > 0 }
+        || m.Storage is { Items.Count: > 0 }
+        || m.BurnLevel > 0;
+
+    /// <summary>
     /// Notes the machine's items once its saved inventory is read (<see cref="ChangedItems"/>), using <paramref name="factions"/> so items whose
     /// stolen marks were restored on load match what a save capture builds while untouched.
     /// </summary>
@@ -422,7 +435,7 @@ public static class MachineSave
         if (state is null) return m;
 
         ReadKeys(state, m, site.Complete);
-        if (m.Craft is not null) ReadCraft(state, m, production);
+        ReadCraft(state, m, production);
         return m;
     }
 
@@ -520,11 +533,13 @@ public static class MachineSave
         section.StartsWith("in", StringComparison.Ordinal) && int.TryParse(section.AsSpan(2), CultureInfo.InvariantCulture, out int n) ? n : -1;
 
     /// <summary>
-    /// Reads a crafting bench's repeat flag, remembered ingredient levels and finished crafts.
+    /// Reads a crafting bench's repeat flag, remembered ingredient levels and queued crafts; nothing for a machine that is no bench.
     /// </summary>
-    static void ReadCraft(FcsRecord state, Machine m, ProductionSystem production)
+    internal static void ReadCraft(FcsRecord state, Machine m, ProductionSystem production)
     {
-        m.Craft!.Repeat = state.Bools.GetValueOrDefault("repeat");
+        if (m.Craft is not { } craft) return;
+
+        craft.Repeat = state.Bools.GetValueOrDefault("repeat");
 
         // The remembered ingredient levels, read before any bind so the sections keep their saved levels (consumption amount-k).
         for (int k = 0, size = state.Ints.GetValueOrDefault("craft partial item size"); k < size; k++)

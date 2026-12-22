@@ -107,7 +107,8 @@ not the game speed, so the camera works while the game is paused. Several inputs
   Large Dock Wreck02, 1193 for Flats Lagoon's Lagoon Platform, 216 of 7819 floor buildings past 400, **Verified** by making every placement's floors;
   zones searched within 2100) are the pivot's ground, a ruin's on its `destroyed collision` as the game's ray meets it ([collision](collision.md);
   without them close zoom put the eye inside a ruin's raised base, issue #483), and a building in the interior view's parts up to the viewed
-  floor (others stay at floor 0, the +0x330 re-cast read as "not the viewed building"); the highest at the point, without the 3000 cap, the sweep
+  floor (others stay at floor 0, the +0x330 re-cast read as "not the viewed building"); the highest upward-facing triangle at the point
+  (the ray goes through a face turned down, [collision](collision.md#rays-and-back-faces)), without the 3000 cap, the sweep
   or the eye's lowering ray. Engine: viewing a negative (basement) floor of an opened building, the pivot's ground is that building's floor
   (stairs included, buried map features ignored), so the pivot descends below the surrounding terrain while the eye stays above the terrain or
   sea under it (`CameraRig.BasementFloors`, `StrategyCamera.InBasement`). Engine: the eye keeps above those floors too (the game's eye sank

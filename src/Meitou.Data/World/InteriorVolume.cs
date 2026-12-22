@@ -68,6 +68,14 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool ShellHoldsRooms { get; init; }
 
     /// <summary>
+    /// A building whose <c>interior</c> list is empty or starts with a part that has neither a <c>phs or mesh</c> nor <c>parts</c>: the game gives
+    /// it no real interior (<c>FUN_140551660</c>, <b>Verified</b>; docs/game/pathfinding.md "Interior object and class"), and a body in it meets
+    /// the terrain (docs/game/ragdolls.md "Collision groups"). The Ash Dome Ruin, the Ancient Factory and the Metal Warehouse, whose floor the
+    /// terrain is, the Dome Ruin, the Cannibal Shack, the Ancient Lab Ramp and gateways; not the Ash Dome.
+    /// </summary>
+    public bool BlankInterior { get; init; }
+
+    /// <summary>
     /// The building's node (position, rotation, <c>scale</c>) the mask meshes are placed with.
     /// </summary>
     public Matrix4x4 Node { get; init; } = Matrix4x4.Identity;
@@ -591,6 +599,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             MaskMeshes = meshes,
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
+            BlankInterior = !HasRealInterior(db, building),
             ShellHoldsRooms = !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
             Node = node,
             _maskCorners = [.. corners],
@@ -615,6 +624,18 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public static InteriorVolume? For(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
         InteriorCollisions collision, bool gateways) =>
         For(db, building, placementId, position, rotation, collision, gateways, null, false);
+
+    /// <summary>
+    /// Whether the first part of <paramref name="building"/>'s <c>interior</c> list has a <c>phs or mesh</c> or <c>parts</c>: the game's test for a
+    /// real interior (<see cref="BlankInterior"/>), which its navmesh also takes the building's shapes by.
+    /// </summary>
+    public static bool HasRealInterior(GameDatabase db, GameRecord building)
+    {
+        var parts = building.GetReferences("interior");
+        if (parts.Count == 0 || db.Find(parts[0].TargetStringId) is not { } first) return false;
+
+        return first.GetPath("phs or mesh").Length > 0 || first.GetString("phs or mesh").Length > 0 || first.GetReferences("parts").Count > 0;
+    }
 
     /// <summary>
     /// Whether the part <paramref name="partId"/> or one of its <c>parts</c> (a few levels down) names a render mesh.
@@ -887,11 +908,17 @@ public sealed partial class FloorSurfaces
         // under the building.
         var kept = new List<Vector3>(mesh.Indices.Length);
         var under = new List<Vector3>();
+        bool mirrored = node.GetDeterminant() < 0;
         for (int t = 0; t + 2 < mesh.Indices.Length; t += 3)
         {
             var a = Vector3.Transform(mesh.Vertices[mesh.Indices[t]], node);
             var b = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 1]], node);
             var c = Vector3.Transform(mesh.Vertices[mesh.Indices[t + 2]], node);
+
+            // Mirroring turns the winding round: put back, the front stays the outside (engine choice: the original's handling was not read; one
+            // map feature of the base game is mirrored).
+            if (mirrored) (b, c) = (c, b);
+
             var normal = Vector3.Cross(b - a, c - a);
             bool underside = !roof && mesh.Outward[t / 3] && normal.Y < 0 && -normal.Y >= normal.Length() * NormalYLimit(stairs);
             var list = underside ? under : kept;
@@ -910,7 +937,7 @@ public sealed partial class FloorSurfaces
     void AddVisualTriangles(Vector3[] tris, Matrix4x4 transform, int floor, bool stairs)
     {
         float minNy = NormalYLimit(stairs);
-        float sign = transform.GetDeterminant() < 0 ? -1f : 1f;
+        bool mirrored = transform.GetDeterminant() < 0;
         var kept = new List<Vector3>();
 
         for (int t = 0; t + 2 < tris.Length; t += 3)
@@ -918,9 +945,11 @@ public sealed partial class FloorSurfaces
             var a = Vector3.Transform(tris[t], transform);
             var b = Vector3.Transform(tris[t + 1], transform);
             var c = Vector3.Transform(tris[t + 2], transform);
+            if (mirrored) (b, c) = (c, b);
+
             var normal = Vector3.Cross(b - a, c - a);
             float len = normal.Length();
-            if (len <= 1e-6f || normal.Y * sign < len * minNy) continue;
+            if (len <= 1e-6f || normal.Y < len * minNy) continue;
 
             kept.Add(a);
             kept.Add(b);
@@ -948,9 +977,10 @@ public sealed partial class FloorSurfaces
     }
 
     /// <summary>
-    /// The floor under <paramref name="feet"/>: a ray from <see cref="RayStart"/> above straight down, the highest hit. An ordinary part gives its
-    /// floor; stairs give the floor above theirs when the hit is in their top <see cref="StairsTop"/>, else their own (game: hits on stairs lower
-    /// down give nothing and the character keeps its floor; here, without a kept floor, their own). Nothing hit: 0.
+    /// The floor under <paramref name="feet"/>: a ray from <see cref="RayStart"/> above straight down, the highest hit on a face turned up (it goes
+    /// through a slab's underside, <see cref="FacesUp"/>). An ordinary part gives its floor; stairs give the floor above theirs when the hit is in
+    /// their top <see cref="StairsTop"/>, else their own (game: hits on stairs lower down give nothing and the character keeps its floor; here,
+    /// without a kept floor, their own). Nothing hit: 0.
     /// </summary>
     public int FloorAt(Vector3 feet) => SurfaceUnder(feet)?.Floor ?? 0;
 
@@ -967,7 +997,11 @@ public sealed partial class FloorSurfaces
             if (q.X < s.Min.X || q.Y < s.Min.Y || q.X > s.Max.X || q.Y > s.Max.Y || s.YMin > top) continue;
             foreach (int i in s.Grid.At(q))
             {
-                if (HeightAt(s.Corners[i], s.Corners[i + 1], s.Corners[i + 2], q) is not { } y || y > top || y <= best) continue;
+                var a = s.Corners[i];
+                var b = s.Corners[i + 1];
+                var c = s.Corners[i + 2];
+                if (!FacesUp(a, b, c) || HeightAt(a, b, c, q) is not { } y || y > top || y <= best) continue;
+
                 best = y;
                 floor = !s.Stairs ? s.Floor : StairsFloor(s, y);
             }

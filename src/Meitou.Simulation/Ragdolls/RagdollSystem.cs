@@ -2387,10 +2387,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is inside an intact building room (original Kenshi PhysX collision group 4: collides with buildings and
-    /// characters, not terrain or exterior map features).
+    /// Whether a body at <paramref name="at"/> is indoors (original Kenshi PhysX collision group 4: collides with buildings and characters, not
+    /// terrain or exterior map features): in a room of an intact building with a real interior (<c>FUN_1405c8740</c>, <b>Verified</b>). In one
+    /// with a blank interior it meets the terrain, which is the floor of some (the Ash Dome Ruin).
     /// </summary>
-    static bool IsIndoors(World world, Vector3 at) => world.Sight.PlaceAt(at) >= 0;
+    internal static bool IsIndoors(World world, Vector3 at) => world.Sight.InsideRealInterior(at);
 
     /// <summary>
     /// Before a step: the touches of the simulated ragdolls' bodies cleared, their indoor collision flag (<see cref="BodyTag.Indoors"/>) refreshed,

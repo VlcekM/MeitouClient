@@ -263,7 +263,7 @@ public sealed class Squad
     /// The town a squad without a board is in (a player's: the original's player platoon runs its blackboard's town step too, <c>FUN_1402688d0</c>)
     /// and the game hour it came in, as <see cref="Ai.Blackboard.InTown"/> and <see cref="Ai.Blackboard.InTownSince"/> hold them for a squad with
     /// one; handed to its board when the AI attaches one and back when it drops it. Saved as <c>currenttown</c> / <c>towntime</c>, hashed while
-    /// set.
+    /// set. An NPC squad holds them only from its return to the world (<see cref="Ai.TownStay"/>) to its board.
     /// </summary>
     public CampaignTown StayTown { get; set; } = CampaignTown.None;
     /// <summary>

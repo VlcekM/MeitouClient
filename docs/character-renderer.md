@@ -297,10 +297,23 @@ An instance gets it only when its producer asks (`CharacterInstance.Ik`, default
 
 - **Ground** (`IkGround`): captured once a frame on the render thread (`CharacterRenderer.PrepareGround`, used by that frame's update only): the terrain's
   `HeightSnapshot` plus the ready building floors, stairs and map-feature `FloorSurfaces` near the camera target, in a 32 x 32 grid when more than 4
-  overlap; the parallel pose workers only read it. Floor triangles steeper than normal Y 0.35 (walls) are skipped. Because Kenshi's building collision
+  overlap; the parallel pose workers only read it. Floor triangles facing down or steeper than normal Y 0.35 (walls) are
+  skipped. Because Kenshi's building collision
   slabs often sit 0.09–0.54 units above the drawn floor planks (**Verified** against base game `Longhouse`, `Small Shack`, `Snailhouse`, `Storm House`
   and `Stationhouse` meshes), `BuildingFloor` also builds `FloorSurfaces.ForVisual` lazily from upward-facing render-mesh triangles, and `IkGround`
   refines a collision floor hit onto the visual floor when one lies within 1.5 units below or 0.5 above it.
+  Where a floor and the terrain or a rock both lie within a probe's reach the higher one is the ground (a ramp's foot runs on under the terrain),
+  but not in a room whose interior mask cuts (`WorldObjectRenderer.CutsItsGround`): there the [interior cut](render-interior-cut.md) leaves the
+  terrain and the map features out of the picture, and a house sunk into a slope has them over its floor (**Observed**, a headless probe of the base
+  game's placements: 3 to 22 units over the Squin bar's floor, and within a standing person's reach of 7.5 over floors in 205 of the 931 standing
+  buildings whose mask cuts; the mask meshes take in 87 % of that terrain, seen from above). A character in such a room
+  (`CharacterRenderer.Live.InCutRoom`) with a building's floor at least as near its own height as the terrain and the map features there stands on
+  that floor (`IkGround.OnRoomFloor`: the simulation stands it on one of them), and its feet, or its body lying down, take building floors and
+  stairs alone; a probe past the floor's edge finds no ground. One standing on the terrain or a rock in such a room (**Observed**: the navmesh
+  stands people on a rock 30 over the floor in the volume of an Outpost s-IV), on a porch or ramp outside or in the open keeps to the higher
+  surface. So does everyone in a room that keeps its terrain in the picture: one without a mask mesh (Metal Warehouse, Dome Ruin, Cannibal Shack,
+  Ancient Lab Ramp) or whose mask holds the ground walked on (the Ash Dome Ruins, "Interior terrain" in
+  [render-interior-cut](render-interior-cut.md#meitou)).
 - **Rigs** (`CharacterIkRig`, cached per `SkeletonRig`): upright `Bip01` humanoids (quadrupeds on a `Bip01` skeleton, whose `Foot` is a raised hock,
   are not), else 2 to 8 legs of 2 or 3 segments found from the bind pose's leaf tips (dropping short non-walking appendages under 30 % of the
   longest leg, such as a Blood Spider's hanging front claws `Hand2..FingerTip2Nub`, and intersecting all legs' ancestors for the common trunk).
@@ -373,7 +386,8 @@ into a 1024 px RGBA16F square (4x its cell). `PreviewResolve` tone maps each sam
 coverage (anti-aliased edges on the transparent background), grades and dithers into the 8-bit
 picture. Atlas cells are 256 px apart; enhanced portraits fill them (the original's 128 px were stretched to the
 squad bar's 120-230 px from 1080 to 4K lines and looked soft), faithful ones keep 128 px in the corner. Portraits keep the
-original key light when `previewsun` is off. **Verified** in Kenshi's `rtt.compositor`, `deferred.material` and `rtt.hlsl`: `RTT_Portrait` resolves through `Deferred_RTT` with its defaults, a key of RGB (0.7, 0.7, 0.7) towards (1, 1, 2), the irradiance and specular cubes, and exposure 0.5; and in the exe's portrait routine: the character's node sits at the origin unrotated and the camera turns round it. Faithful
+original key light when `previewsun` is off. **Verified** in Kenshi's `rtt.compositor`, `deferred.material` and `rtt.hlsl`: `RTT_Portrait` resolves through `Deferred_RTT` with its defaults, a key of RGB (0.7, 0.7, 0.7) towards (1, 1, 2), the irradiance and specular cubes, and exposure 0.5; and in the exe's portrait routine: the character's node sits at the origin unrotated and the camera turns round it.
+Meitou places it so under the key light and the studio alike, whatever turns the live body (a leaning bed, a carrier's shoulder). Faithful
 keeps the original's direct 8-bit stage and 128 px key-lit portraits. Hide hats (Meitou, optional, `HiddenHatLooks`): a look is built again without its hat ARMOUR (`CharacterAppearance.WithoutHat`: hair, beard and the hat's `hide parts` show); On draws it in the world, Portraits only lists it hidden under draw key bit 53 and the portrait requests name that key (both loops).
 Studio (`previewsun`, Meitou, on by default; `CharacterRenderer.Studio`): enhanced previews are lit by a fixed sun instead of the key light, the same
 whatever the hour. Per view: the character's depth from the sun into a 2048 px map (an orthographic box round its sphere, the matrix relative to the

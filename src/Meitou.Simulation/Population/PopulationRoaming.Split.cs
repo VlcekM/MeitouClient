@@ -30,8 +30,27 @@ public sealed partial class PopulationSystem
     /// The split at unload of a platoon (<c>FUN_14079c1c0</c>, <b>Verified</b>; one with 2 or more members): see
     /// <see cref="SplitCaptives(World, Squad, SplitFrom)"/>, with the platoon's origin, template, faction, key and persistence.
     /// </summary>
-    void SplitCaptives(World world, Platoon p, Squad squad) =>
-        SplitCaptives(world, squad, new SplitFrom(p.Origin, p.TemplateId, p.Faction, p.Key, PersistentPlatoon(p)));
+    void SplitCaptives(World world, Platoon p, Squad squad, bool unloading = true) =>
+        SplitCaptives(world, squad, new SplitFrom(p.Origin, p.TemplateId, p.Faction, p.Key, PersistentPlatoon(p)), unloading);
+
+    /// <summary>
+    /// Whether a member is a captive the split takes out of its squad (<c>FUN_14079c1c0</c>): imprisoned or carried away (<see cref="CarriedAway"/>).
+    /// </summary>
+    bool IsCaptive(World world, CharacterCold cold) => cold.IsImprisoned || CarriedAway(world, cold);
+
+    /// <summary>
+    /// Whether the squad has a captive (<see cref="IsCaptive"/>), the look <c>FUN_14079c600</c> takes before it runs the split.
+    /// </summary>
+    bool HoldsCaptive(World world, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var m in squad.Members)
+        {
+            if (table.TryResolveNext(m, out int slot) && table.Cold(slot) is { } cold && IsCaptive(world, cold)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Entering a cage also runs the captive split (<c>FUN_140330600</c> → <c>FUN_14079c1c0</c>) so the squad can carry on immediately.
@@ -70,8 +89,9 @@ public sealed partial class PopulationSystem
     /// The split at unload (<c>FUN_14079c1c0</c>, <b>Verified</b>; a squad with 2 or more members): each imprisoned member, and each one carried
     /// away (<see cref="CarriedAway"/>) or, under <see cref="KeepDowned"/>, left knocked out in the loaded zones (<see cref="LeftDown"/>), goes into a squad and platoon of its own, same faction and template, at its place, loaded (it then keeps or
     /// loses its zone by its own test), with the captured NPC package (the slave-only one for a slave); persistent when the old platoon is or the
-    /// member is unique. A persistent platoon left with just that member keeps it (reused). At caging, read the current positions, skip slaves with a
-    /// loaded master and leave downed members alone unless they are also captives. Serial.
+    /// member is unique. A persistent platoon left with just that member keeps it (reused). With <paramref name="unloading"/> false (at caging, and
+    /// before a platoon out of the zones is thinned or kept in view), read the current positions, skip slaves with a loaded master and leave downed
+    /// members alone unless they are also captives. Serial.
     /// </summary>
     void SplitCaptives(World world, Squad squad, SplitFrom from, bool unloading = true)
     {
@@ -82,10 +102,29 @@ public sealed partial class PopulationSystem
             if (!unloading && cold.SlaveState == 1 && Kidnap.ObedientSlave.OwnerOf(world, cold) is not null) continue;
 
             var at = unloading ? table.Previous[slot].Position : table.Next[slot].Position;
-            if (!cold.IsImprisoned && !CarriedAway(world, cold) && !(unloading && LeftDown(cold, at))) continue;
+            if (!IsCaptive(world, cold) && !(unloading && LeftDown(cold, at))) continue;
             if (squad.Members.Count == 1 && from.Persistent) break;
 
             SplitOff(world, squad, from, id, cold, at);
+        }
+    }
+
+    /// <summary>
+    /// The bodies of a wiped town squad leaving the world that only the server's vendor or boss respawn keeps to be made afresh: each one in the
+    /// loaded zones or in view goes into a squad of its own, a last one too (engine choice). They stay in the world by their own places, as the
+    /// original leaves those of a platoon it declared dead (<see cref="ThinOutOfZone"/>), and the emptied home can leave, which the respawn waits
+    /// for (<see cref="BossRespawn"/>): a body held in a cage never decays. Serial.
+    /// </summary>
+    void SplitBodies(World world, Squad squad)
+    {
+        var table = world.Characters;
+        var from = FromOf(world, squad);
+        foreach (var id in squad.Members.ToArray())
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+
+            var at = table.Next[slot].Position;
+            if (!OutOfZone(at) || InView(world, slot)) SplitOff(world, squad, from, id, cold, at);
         }
     }
 

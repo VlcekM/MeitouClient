@@ -56,6 +56,11 @@ static class ModSaveFile
         {
             throw new InvalidDataException("mod data file cut short", e);
         }
+        catch (Exception e) when (e is IOException or FormatException)
+        {
+            // What BinaryReader.ReadString throws for a damaged name length.
+            throw new InvalidDataException("mod data file has a bad entry name", e);
+        }
     }
 
     /// <summary>

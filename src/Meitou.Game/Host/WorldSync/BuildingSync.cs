@@ -506,6 +506,7 @@ sealed class BuildingSync(GameHost host)
         var ghostParts = new GhostPartCache(db);
         var markers = new Dictionary<string, IReadOnlyList<PlacedMesh>>(StringComparer.Ordinal);
         var icons = new BuildingIcons(Path.Combine(host.Install.DataDirectory, "icons", "buildings"));
+        var machines = new TownMachinePieces(host, db);
         return new Building.BuildServices
         {
             Menu = new Building.BuildMenu([.. BuildData().Values]),
@@ -518,6 +519,8 @@ sealed class BuildingSync(GameHost host)
             IconFile = icons.Find,
             Placement = MakePlacementServices(db, footprints),
             WorldInfo = MakeWorldInfo(db),
+            MachinePieces = machines.PiecesOf,
+            IsTownBench = machines.IsBench,
             Towns = PlacementTowns,
             PlayerFactionId = PlayerFactionId,
             DrawGhosts = draws => host.ActiveObjects?.SetGhosts(draws),
@@ -800,7 +803,7 @@ sealed class BuildingSync(GameHost host)
     /// Whether a level building is drawn as a ruin: a town's override, else the placement's own flag or its level state's (as the object renderer
     /// reads them).
     /// </summary>
-    bool LevelDestroyed(BuildingPlacement placement)
+    internal bool LevelDestroyed(BuildingPlacement placement)
     {
         if (host.TownChanges.ShownRuins.TryGetValue(placement.Key, out var ruin)) return ruin.Destroyed;
         if (placement.DestroyedOverride is { } destroyed) return destroyed;
@@ -850,7 +853,8 @@ sealed class BuildingSync(GameHost host)
             var (town, owner) = info is { } t ? (ShownTown(t.Town, t.Site), OwnerName(t.Owner, new FixtureTown(t.Site, -1))) : (null, null);
             bool destroyed = host.TownChanges.ShownRuins.TryGetValue(placement.Key, out var ruin) ? ruin.Destroyed
                 : placement.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
-            var pieces = destroyed || host.TownChanges.IsEmptied(placement.Key) ? null : own?.Pieces;
+            var pieces = destroyed || host.TownChanges.IsEmptied(placement.Key) ? null
+                : host.TownChanges.Drawn(placement.Key, own)?.Pieces;
             bool machine = own is not null && TownMachine(db, machines, own.BuildingId);
             bool corpseDisposal = info is not null && TownCorpseDisposal(db, funcCache, corpseDisposals, placement.BuildingId);
             return new(name, type, town, owner, state?.GetBool("is public day") ?? false, state?.GetBool("is public night") ?? false,
@@ -871,15 +875,17 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
-    /// Whether a town building of record <paramref name="record"/> is a machine (a farm or a producer with an output: one its workers operate,
-    /// <c>ProductionSystem.TownOperate</c>, or one that runs alone, an automatic well), cached in <paramref name="known"/>.
+    /// Whether a town building of record <paramref name="record"/> is a machine a right click works at: one characters operate (a farm, a mine, a
+    /// refinery, a crafting bench), one that runs alone (an automatic well, a generator) or one worked by hand that makes nothing
+    /// (<see cref="MachineData.IsProductlessInTown"/>), cached in <paramref name="known"/>. A bench with a storage grid (a research bench) is picked as
+    /// the container it is (<see cref="TownMachinePieces.IsBench"/>).
     /// </summary>
-    static bool TownMachine(Data.GameDatabase db, Dictionary<string, bool> known, string record)
+    internal static bool TownMachine(Data.GameDatabase db, Dictionary<string, bool> known, string record)
     {
         if (known.TryGetValue(record, out bool machine)) return machine;
 
-        machine = db.Find(record) is { } r && MachineData.From(db, r) is { Output: not null } data
-            && (data.IsProducer || data.Farm is not null);
+        machine = db.Find(record) is { } r && MachineData.From(db, r) is { OperableInTown: true } data
+            && (!data.HasInventory || data.IsProducer || data.Farm is not null || data.IsProductless);
         known[record] = machine;
         return machine;
     }
@@ -887,7 +893,7 @@ sealed class BuildingSync(GameHost host)
     /// <summary>
     /// Whether a town building of record <paramref name="record"/> is a corpse disposal (function 11), cached in <paramref name="known"/>.
     /// </summary>
-    static bool TownCorpseDisposal(Data.GameDatabase db, Dictionary<string, Data.GameRecord?> funcCache, Dictionary<string, bool> known,
+    internal static bool TownCorpseDisposal(Data.GameDatabase db, Dictionary<string, Data.GameRecord?> funcCache, Dictionary<string, bool> known,
         string record)
     {
         if (known.TryGetValue(record, out bool disposal)) return disposal;

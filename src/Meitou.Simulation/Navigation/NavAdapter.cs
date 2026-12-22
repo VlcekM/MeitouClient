@@ -70,6 +70,9 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     public bool LineOfSight(Vector3 from, Vector3 to) => nav.LineOfSight(from, to);
 
     /// <inheritdoc/>
+    public bool LineOfSight(Vector3 from, Vector3 to, float beside) => nav.LineOfSight(from, to, beside);
+
+    /// <inheritdoc/>
     public string? InteriorNear(Vector3 at, float reach) => nav.InteriorNear(at, reach);
 
     /// <inheritdoc/>

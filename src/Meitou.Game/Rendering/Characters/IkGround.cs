@@ -28,10 +28,20 @@ internal sealed class IkGround
     const int GridThreshold = 4;
 
     /// <summary>
+    /// How far (units) under the terrain a floor still counts as level with it: the floor is taken.
+    /// </summary>
+    const float LevelSlack = 0.15f;
+
+    /// <summary>
     /// Ready building and feature floor surfaces (with optional visual floor refinements for buildings) overlapping the IK radius around the camera,
     /// refreshed on the render thread each frame.
     /// </summary>
     readonly List<(Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual)> _surfaces = [];
+
+    /// <summary>
+    /// How many of <see cref="_surfaces"/> are buildings' floors: the first ones; the map features' follow.
+    /// </summary>
+    int _floorCount;
 
     /// <summary>
     /// CSR cell start offsets (<see cref="GridCells"/> + 1 entries) into <see cref="_gridIndices"/>.
@@ -76,6 +86,7 @@ internal sealed class IkGround
         if (terrain is null)
         {
             _surfaces.Clear();
+            _floorCount = 0;
             _useGrid = false;
             Ready = false;
             return;
@@ -85,6 +96,7 @@ internal sealed class IkGround
         if (objects is null || radius <= 0) return;
 
         objects.Floors.CollectNear(centre, radius, _surfaces);
+        _floorCount = _surfaces.Count;
         objects.FeatureFloors.CollectNear(centre, radius, _surfaces);
 
         if (_surfaces.Count > GridThreshold) BuildGrid(centre, radius);
@@ -102,18 +114,48 @@ internal sealed class IkGround
     public void Capture(in HeightSnapshot terrain)
     {
         _surfaces.Clear();
+        _floorCount = 0;
         _useGrid = false;
         _terrain = terrain;
         Ready = true;
     }
 
     /// <summary>
+    /// Whether a character standing at <paramref name="feet"/> in a room whose interior mask cuts the terrain is on a building's floor, and not on
+    /// the terrain or on a map feature's rock in the room (an Outpost s-IV has one people walk on 30 over its floor): the simulation stands it on
+    /// one of them, so the nearest one is it. Safe to call from parallel pose threads.
+    /// </summary>
+    public bool OnRoomFloor(Vector3 feet)
+    {
+        if (!Ready || _floorCount == 0) return false;
+
+        float reach = MathF.Abs(_terrain.HeightAt(feet.X, feet.Z) - feet.Y) + LevelSlack;
+        float top = feet.Y + reach;
+        bool found = false;
+        while (TrySampleFloors(feet.X, feet.Z, top, feet.Y - reach, needNormal: false, 0, _floorCount, drawn: false, out float floor, out _))
+        {
+            found = true;
+            reach = MathF.Abs(floor - feet.Y);
+            if (floor <= feet.Y) break;
+
+            // The highest floor within reach is over the feet: a nearer one lies under it.
+            top = MathF.BitDecrement(floor);
+        }
+
+        reach -= LevelSlack;
+        return found && (reach <= 0 || _surfaces.Count == _floorCount || !TrySampleFloors(feet.X, feet.Z, feet.Y + reach, feet.Y - reach,
+            needNormal: false, _floorCount, _surfaces.Count, drawn: false, out _, out _));
+    }
+
+    /// <summary>
     /// Samples the walkable ground surface (terrain, building floor, stairs or map feature) at (<paramref name="x"/>, <paramref name="z"/>) within
-    /// [<paramref name="refY"/> - <paramref name="maxDown"/>, <paramref name="refY"/> + <paramref name="maxUp"/>]. When
+    /// [<paramref name="refY"/> - <paramref name="maxDown"/>, <paramref name="refY"/> + <paramref name="maxUp"/>]. With
+    /// <paramref name="roomFloor"/> (<see cref="OnRoomFloor"/>) only building floors and stairs count: the room's interior mask cuts the terrain and
+    /// the map features out of the picture (docs/render-interior-cut.md), and a house sunk into a slope has them over its floor. When
     /// <paramref name="needNormal"/> is false, skips normal math and returns <see cref="Vector3.UnitY"/>. Safe to call from parallel pose threads.
     /// </summary>
     public bool Sample(
-        float x, float z, float refY, float maxUp, float maxDown, bool needNormal, out float height, out Vector3 normal)
+        float x, float z, float refY, float maxUp, float maxDown, bool needNormal, bool roomFloor, out float height, out Vector3 normal)
     {
         if (!Ready)
         {
@@ -124,6 +166,14 @@ internal sealed class IkGround
 
         float top = refY + maxUp;
         float bottom = refY - maxDown;
+
+        if (roomFloor)
+        {
+            if (TrySampleFloors(x, z, top, bottom, needNormal, 0, _floorCount, drawn: true, out height, out normal)) return true;
+
+            height = refY;
+            return false;
+        }
 
         float terrainY;
         Vector3 terrainNormal;
@@ -138,8 +188,9 @@ internal sealed class IkGround
         }
 
         bool terrainInWindow = terrainY >= bottom && terrainY <= top;
-        if (_surfaces.Count > 0 && TrySampleFloors(x, z, top, bottom, needNormal, out float floorY, out var floorNormal)
-            && (!terrainInWindow || floorY >= terrainY - 0.15f))
+        if (_surfaces.Count > 0 && TrySampleFloors(x, z, top, bottom, needNormal, 0, _surfaces.Count, drawn: true, out float floorY,
+                out var floorNormal)
+            && (!terrainInWindow || floorY >= terrainY - LevelSlack))
         {
             height = floorY;
             normal = floorNormal;
@@ -161,8 +212,8 @@ internal sealed class IkGround
     /// <summary>
     /// Samples the walkable ground surface with its upward unit normal.
     /// </summary>
-    public bool Sample(float x, float z, float refY, float maxUp, float maxDown, out float height, out Vector3 normal) =>
-        Sample(x, z, refY, maxUp, maxDown, needNormal: true, out height, out normal);
+    public bool Sample(float x, float z, float refY, float maxUp, float maxDown, bool roomFloor, out float height, out Vector3 normal) =>
+        Sample(x, z, refY, maxUp, maxDown, needNormal: true, roomFloor, out height, out normal);
 
     /// <summary>
     /// Indexes <see cref="_surfaces"/> into the reusable 2D CSR spatial grid covering [<paramref name="centre"/> ± <paramref name="radius"/>].
@@ -236,9 +287,11 @@ internal sealed class IkGround
 
     /// <summary>
     /// Finds the highest walkable building or feature surface at (<paramref name="x"/>, <paramref name="z"/>) in [<paramref name="bottom"/>,
-    /// <paramref name="top"/>].
+    /// <paramref name="top"/>], among <see cref="_surfaces"/> from <paramref name="first"/> up to <paramref name="end"/>; without
+    /// <paramref name="drawn"/> a building's collision is taken as it is, which the simulation stands characters on.
     /// </summary>
-    bool TrySampleFloors(float x, float z, float top, float bottom, bool needNormal, out float height, out Vector3 normal)
+    bool TrySampleFloors(
+        float x, float z, float top, float bottom, bool needNormal, int first, int end, bool drawn, out float height, out Vector3 normal)
     {
         float bestY = float.NegativeInfinity;
         var bestNormal = Vector3.UnitY;
@@ -256,14 +309,21 @@ internal sealed class IkGround
             }
 
             int cell = cz * GridSide + cx;
-            int end = _cellStart[cell + 1];
-            for (int idx = _cellStart[cell]; idx < end; idx++)
-                TestSurface(_surfaces[_gridIndices[idx]], q, x, z, top, bottom, needNormal, ref bestY, ref bestNormal);
+            int cellEnd = _cellStart[cell + 1];
+            for (int idx = _cellStart[cell]; idx < cellEnd; idx++)
+            {
+                // A cell lists its surfaces in their order.
+                int i = _gridIndices[idx];
+                if (i < first) continue;
+                if (i >= end) break;
+
+                TestSurface(_surfaces[i], q, x, z, top, bottom, needNormal, drawn, ref bestY, ref bestNormal);
+            }
         }
         else
         {
-            for (int i = 0; i < _surfaces.Count; i++)
-                TestSurface(_surfaces[i], q, x, z, top, bottom, needNormal, ref bestY, ref bestNormal);
+            for (int i = first; i < end; i++)
+                TestSurface(_surfaces[i], q, x, z, top, bottom, needNormal, drawn, ref bestY, ref bestNormal);
         }
 
         if (float.IsNegativeInfinity(bestY))
@@ -281,11 +341,11 @@ internal sealed class IkGround
     /// <summary>
     /// Tests one candidate floor surface against (<paramref name="x"/>, <paramref name="z"/>) and updates the running highest hit. When a building's
     /// visual floor surface lies within 1.5 units below or 0.5 units above its collision floor, refines the hit to the drawn floor so characters do
-    /// not float above visual planks.
+    /// not float above visual planks (with <paramref name="drawn"/>).
     /// </summary>
     static void TestSurface(
         in (Vector2 Position, float ReachSq, FloorSurfaces Surfaces, FloorSurfaces? Visual) entry, Vector2 q, float x, float z, float top,
-        float bottom, bool needNormal, ref float bestY, ref Vector3 bestNormal)
+        float bottom, bool needNormal, bool drawn, ref float bestY, ref Vector3 bestNormal)
     {
         if (Vector2.DistanceSquared(entry.Position, q) > entry.ReachSq) return;
 
@@ -294,7 +354,7 @@ internal sealed class IkGround
 
         float y = hit.Height;
         var n = hit.Normal;
-        if (entry.Visual is { } visual && visual.SurfaceBelow(x, z, y + 0.5f) is { } vis && vis.Height >= y - 1.5f)
+        if (drawn && entry.Visual is { } visual && visual.SurfaceBelow(x, z, y + 0.5f) is { } vis && vis.Height >= y - 1.5f)
         {
             y = vis.Height;
             n = vis.Normal;

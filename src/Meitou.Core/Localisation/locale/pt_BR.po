@@ -1337,8 +1337,8 @@ msgstr "Um esquadrão que retorna à área ao redor dos seus esquadrões recuper
 msgid "Wild squads stay"
 msgstr "Esquadrões selvagens permanecem"
 
-msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. In the game they are removed and new ones are made."
-msgstr "Animais, bandidos e outros esquadrões selvagens mantêm seus personagens, ferimentos e posições quando a área ao redor deixa de ser carregada, e continuam lá quando você retorna. No jogo original, eles são removidos e novos são criados."
+msgid "Animals, bandits and other wild squads keep their characters, wounds and places when the area around them unloads, and are there again when you come back. Each area keeps at most as many squads as it makes itself; the rest are removed. In the game all of them are removed and new ones are made."
+msgstr "Animais, bandidos e outros esquadrões selvagens mantêm seus personagens, ferimentos e posições quando a área ao redor deixa de ser carregada, e continuam lá quando você retorna. Cada área mantém no máximo tantos esquadrões quantos ela mesma cria; os demais são removidos. No jogo original, todos são removidos e novos são criados."
 
 msgid "Towns keep their schedule"
 msgstr "Habitantes mantêm sua rotina"

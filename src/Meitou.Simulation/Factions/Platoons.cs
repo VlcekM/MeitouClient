@@ -139,6 +139,11 @@ public sealed class Platoon
     /// </summary>
     public Saving.CurrentTownSave? SavedTown { get; set; }
     /// <summary>
+    /// The stay in a town a wild platoon kept by <see cref="PopulationSystem.KeepWild"/> alone left the world with, until the AI gives its next
+    /// squad a blackboard and applies it (then null); hashed while held.
+    /// </summary>
+    internal Ai.TownStay? Stay { get; set; }
+    /// <summary>
     /// A squad the population made, kept as its characters while it is not in the world (null: none): a town's squad since its town unloaded, or (the
     /// Meitou <see cref="PopulationSystem.KeepRoamers"/> switch) a roaming one since it first left. Made of them again, never rolled anew. Set with
     /// <see cref="Saved"/> on a save's never-made platoon once made (<see cref="Unmade"/>): this holds its squad, the save's record is written with
@@ -679,6 +684,7 @@ public sealed class PlatoonRegistry
                 h.Add(saved.Touched);
             }
             p.SavedTown?.Hash(ref h);   // likewise, until the AI applies it
+            p.Stay?.Hash(ref h);
         }
     }
 

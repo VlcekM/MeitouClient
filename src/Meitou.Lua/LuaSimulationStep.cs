@@ -58,7 +58,7 @@ public sealed class LuaSimulationStep
     readonly ConcurrentQueue<LuaGameEvent> _events = new();
 
     /// <summary>
-    /// The world of the last step: another one drops the events recorded for the old one.
+    /// The world the scripts last ran in: another one drops what was kept for the old one (<see cref="Enter"/>).
     /// </summary>
     World? _lastWorld;
 
@@ -105,13 +105,7 @@ public sealed class LuaSimulationStep
         {
             if (world.ApplyingPausedInputs && !commands.Any(command => command is LuaUiCommand)) return;
 
-            if (!ReferenceEquals(_lastWorld, world))
-            {
-                _lastWorld = world;
-                _events.Clear();
-            }
-
-            _bridge.Observe(world);
+            Enter(world);
             try
             {
                 foreach (var command in commands)
@@ -122,8 +116,7 @@ public sealed class LuaSimulationStep
             finally
             {
                 // The world already took this tick's due commands. Drain under the same lock before another world can run.
-                _bridge.ApplyQueuedActions(world);
-                _running = _host.HasRunningMods;
+                Finish(world);
             }
         }
     }
@@ -145,6 +138,35 @@ public sealed class LuaSimulationStep
     }
 
     /// <summary>
+    /// The mods' GameData for a save of <paramref name="world"/> (<see cref="KenshiLuaHost.CaptureGameData"/>); between ticks. What the serialise
+    /// handlers change in the world is queued as commands for its next tick, after the save; a character they create is in the world at once.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> CaptureGameData(World world)
+    {
+        lock (_gate)
+        {
+            Enter(world);
+            var captured = _host.CaptureGameData();
+            Finish(world);
+            return captured;
+        }
+    }
+
+    /// <summary>
+    /// Hands the mods their GameData of the save <paramref name="world"/> was just loaded from (<see cref="KenshiLuaHost.RestoreGameData"/>);
+    /// between ticks, before the first.
+    /// </summary>
+    public void RestoreGameData(World world, IReadOnlyDictionary<string, string> saved)
+    {
+        lock (_gate)
+        {
+            Enter(world);
+            _host.RestoreGameData(saved);
+            Finish(world);
+        }
+    }
+
+    /// <summary>
     /// Stops every mod and its hot reload (at shutdown; waits for a step in progress).
     /// </summary>
     public void Dispose()
@@ -157,6 +179,22 @@ public sealed class LuaSimulationStep
     }
 
     /// <summary>
+    /// Reads <paramref name="world"/> into the bridge before a call into the scripts. Another world than the last drops the events recorded and the
+    /// GameData kept for the old one.
+    /// </summary>
+    void Enter(World world)
+    {
+        if (!ReferenceEquals(_lastWorld, world))
+        {
+            _lastWorld = world;
+            _events.Clear();
+            _host.ForgetGameData();
+        }
+
+        _bridge.Observe(world);
+    }
+
+    /// <summary>
     /// The events recorded since the last step, oldest first; null when there are none.
     /// </summary>
     List<LuaGameEvent>? TakeEvents()
@@ -164,6 +202,15 @@ public sealed class LuaSimulationStep
         List<LuaGameEvent>? taken = null;
         while (_events.TryDequeue(out var gameEvent)) (taken ??= []).Add(gameEvent);
         return taken;
+    }
+
+    /// <summary>
+    /// After a call into the scripts: their actions become commands, and whether a mod still runs is noted.
+    /// </summary>
+    void Finish(World world)
+    {
+        _bridge.ApplyQueuedActions(world);
+        _running = _host.HasRunningMods;
     }
 }
 

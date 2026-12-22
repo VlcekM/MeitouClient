@@ -349,8 +349,8 @@ public static class SaveLoader
     /// </summary>
     static void HookTownMachines(World world, SaveGame save, PopulationData data, SavedPopulation context, Production.ProductionSystem production)
     {
-        production.RestoreTownMachine = TownMachineSave.Restorer(save, data.Items, NoteMachine, data.Factions);
-        production.RestorePieceMachine = TownMachineSave.PieceRestorer(save, data.Items, NoteMachine, data.Factions);
+        production.RestoreTownMachine = TownMachineSave.Restorer(save, data.Items, production, NoteMachine, data.Factions);
+        production.RestorePieceMachine = TownMachineSave.PieceRestorer(save, data.Items, production, NoteMachine, data.Factions);
 
         void NoteMachine(Production.Machine m)
         {

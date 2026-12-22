@@ -816,19 +816,16 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public PopulationData? Towns;
         /// <summary>
-        /// The faction a hired squad works for (<c>Contract_HiredAlly</c> 12, its employer's) or defends (<c>Contract_DefendPlayerBase</c> 15, the
-        /// hirer's); -1: none. Its members are never enemies, nor, hired, its allies.
+        /// The faction a hired squad works for (<c>Contract_HiredAlly</c> 12, its employer's) or defends (<c>Contract_DefendPlayerBase</c> 15, its
+        /// mission town's); -1: none. Its members are never enemies, and seeing one tags it TEMP ALLY in the squad's memory (the contracts' sighting
+        /// hooks).
         /// </summary>
         public int Employer;
         /// <summary>
-        /// The employer's allies are never enemies either (a hired ally).
+        /// The slot of the character that hired the looker's squad (<see cref="Ai.Blackboard.MissionEmployer"/>); -1: none, or gone. Whoever it
+        /// regards as friendly is no enemy of the squad (<see cref="EmployerSide"/>).
         /// </summary>
-        public bool EmployerAllies;
-        /// <summary>
-        /// Seeing the employer's faction tags the character TEMP ALLY in the squad's memory (the hired ally's and the defend-base contract's sighting
-        /// hooks).
-        /// </summary>
-        public bool EmployerTags;
+        public int Hirer;
         /// <summary>
         /// The territorial circle (R2 0: none, -1: contains nobody).
         /// </summary>
@@ -1154,9 +1151,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         scan.Finder = finder;
         scan.War = war;
         scan.Towns = Towns;
-        scan.Employer = EmployerOf(world, cold, out bool allies, out bool defending);
-        scan.EmployerAllies = allies;
-        scan.EmployerTags = allies || defending;
+        scan.Employer = EmployerOf(world, cold, out scan.Hirer);
         scan.Home = finder == FoeFinder.Territory ? Territory(cold) : default;
         scan.Block = keepSenses ? _slots[i].Senses ??= new SenseBlock() : _slots[i].Senses ?? new SenseBlock();
     }
@@ -1199,30 +1194,26 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
     /// <summary>
     /// The faction <paramref name="cold"/>'s squad is contracted to (<see cref="Scan.Employer"/>): the mission employer's (the hirer) for signal 12,
-    /// the mission town's owner for 15 and 31; -1 otherwise.
+    /// the mission town's owner for 15 and 31; -1 otherwise. <paramref name="hirer"/>: the mission employer's slot (<see cref="Scan.Hirer"/>).
     /// </summary>
-    static int EmployerOf(World world, CharacterCold cold, out bool allies, out bool defending)
+    static int EmployerOf(World world, CharacterCold cold, out int hirer)
     {
-        allies = defending = false;
+        hirer = -1;
+        if (cold.Ai?.Squad.Ai is not { Contract.Signal: 12 or 15 or 31 } board) return -1;
+
         var table = world.Characters;
+        if (board.MissionEmployer is { IsNone: false } id && id.Slot < table.HighWater && table.Previous[id.Slot].Generation == id.Generation
+            && table.Cold(id.Slot) is not null)
+        {
+            hirer = id.Slot;
+        }
 
         // Contract_DefendPlayerBase (15) and Campaign_DefendPlayerBase (31, the same hook and start): the exempt faction is the owner of its mission
         // town, the player town nearest the platoon leader when it started (FUN_14028a290 against the town FUN_14028a170 set), not a stored hirer;
         // none without a player town.
-        if (cold.Ai?.Squad.Ai is { Contract.Signal: 15 or 31 } defence)
-        {
-            defending = true;
-            return world.Buildings.FindTown(defence.ContractTown.PlayerTown)?.Owner ?? -1;
-        }
+        if (board.Contract.Signal != 12) return world.Buildings.FindTown(board.ContractTown.PlayerTown)?.Owner ?? -1;
 
-        if (cold.Ai?.Squad.Ai is not { Contract.Signal: 12 } board || board.MissionEmployer is not { IsNone: false } id
-            || id.Slot >= table.HighWater || table.Previous[id.Slot].Generation != id.Generation || table.Cold(id.Slot) is not { } h)
-        {
-            return -1;
-        }
-
-        allies = true;
-        return h.Faction;
+        return hirer >= 0 ? table.Cold(hirer)!.Faction : -1;
     }
 
     /// <summary>
@@ -2090,7 +2081,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.War.IsSet && (WarEnemy(ref s, c, at) || AssaultSensed(ref s, e, c, at)))
             fx.Emit(s.Self, slot, AssaultTargetEffect, 0);
 
-        if (s.EmployerTags && s.Employer >= 0 && c.Faction == s.Employer)
+        if (s.Employer >= 0 && c.Faction == s.Employer)
             fx.Emit(s.Self, slot, TagEffect, Dialogue.MemoryTag.TempAlly);
     }
 
@@ -2121,26 +2112,58 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// The tags of a sensed character (<c>FUN_1408580d0</c>, docs/game/perception.md "Sense tags"): KO when down or dead
     /// (<see cref="CharacterFacts.Down"/>), imprisoned, and ENEMY when the looker regards it an enemy (<see cref="Regards"/>; one with diplomatic
     /// status NEUTRAL instead; the looker's own slave NEUTRAL too, <see cref="EnemyUnlessOwnSlave"/>), else ALLY when slot 126
-    /// (<see cref="CharacterFacts.RegardsFriendly"/>) holds, else NEUTRAL.
+    /// (<see cref="CharacterFacts.RegardsFriendly"/>) holds, else NEUTRAL; none of the three on the look its contract's hook spares it
+    /// (<see cref="HirerSpares"/>).
     /// </summary>
     static SenseTag TagOf(ref Scan s, ref SenseEntry e, int slot, CharacterCold c, Vector3 at)
     {
         var tags = SenseTag.None;
         if (CharacterFacts.Down(c) || c.Medical is { Dead: true }) tags |= SenseTag.Ko;
         if (c.IsImprisoned) tags |= SenseTag.Imprisoned;
-        if (Fighting(ref s, slot)) return tags | EnemyUnlessOwnSlave(ref s, slot, c);
+        if (Fighting(ref s, slot) && !EmployerSide(ref s, slot, c)) return tags | EnemyUnlessOwnSlave(ref s, slot, c);
 
         // The rest (relations, disguise, squad memory, contracts, campaigns) is worked out again on the looker's full looks only (engine choice, for
         // the look's cost; FullTags). An enemy since enslaved and chained by the looker's faction is worked out at once (#904).
         if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && OwnChained(ref s, c))
         {
-            e.Base = Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
+            e.Base = HirerSpares(ref s, slot, c, at) ? SenseTag.None
+                : Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
                 : Friendly(ref s, slot, c)
                     ? SenseTag.Ally
                     : SenseTag.Neutral;
         }
 
         return tags | e.Base;
+    }
+
+    /// <summary>
+    /// The enemy hook of the contract packages (vtable +0x58 of <c>Contract_HiredAlly</c>, <c>Contract_DefendPlayerBase</c> and
+    /// <c>Campaign_DefendPlayerBase</c>, <c>FUN_140291230</c>, <b>Verified</b>; the perception update asks it before it tags an enemy ENEMY): one the
+    /// looker regards as an enemy but its hirer as friendly (<see cref="HirerFriend"/>) is not tagged, and the squad's memory drops TEMP ENEMY,
+    /// criminal and aggressor on it and takes TEMP ALLY. So the squad's own tags of a fight before the hire go once it senses its employer's people,
+    /// who then no longer take the squad for an enemy over those tags either. The TEMP ENEMY their squad put on the hired squad's members in that
+    /// fight is not touched. A culprit of the crime that turned the employer on the squad is spared, but keeps the tags
+    /// (<see cref="Crime.CrimeSystem.HoldsBetrayal"/>).
+    /// </summary>
+    static bool HirerSpares(ref Scan s, int slot, CharacterCold c, Vector3 at)
+    {
+        if (s.Hirer < 0 || c.Faction == s.Faction || s.Cold is not { } me) return false;
+        if (!CharacterFacts.RegardsEnemy(s.World, s.Memory, s.Relations, s.Self, me, slot, c, disguise: true) || !HirerFriend(ref s, slot, c))
+            return false;
+
+        if (CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.Human) || OwnChained(ref s, c)) return false;
+        if (s.Squad < 0 || s.Memory is null || s.Effects is not { } fx) return true;
+
+        // The original's perception update runs the witness function right after this hook (FUN_1408580d0, then FUN_140854d10), which puts the
+        // culprit's tags back in the same call. Meitou's looks and witness sweeps run on different ticks, so the tags stay on it (engine choice):
+        // cleared here, they could still be gone when the contract ends, and the next sweep would take the relation loss the contract leaves out.
+        if (Crime.CrimeSystem.HoldsBetrayal(me, c)) return true;
+
+        fx.Emit(s.Self, slot, UntagEffect, Dialogue.MemoryTag.TempEnemy);
+        fx.Emit(s.Self, slot, UntagEffect, Dialogue.MemoryTag.Criminal);
+        fx.Emit(s.Self, slot, UntagEffect, Dialogue.MemoryTag.Aggressor);
+        fx.Emit(s.Self, slot, TagEffect, Dialogue.MemoryTag.TempAlly);
+        return true;
     }
 
     /// <summary>
@@ -2207,7 +2230,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// Slot 125 as the perception update asks it (<see cref="Regards"/>; <c>FUN_1408580d0</c> passes the disguise flag set): a campaign assault's
     /// extra target always is one (<see cref="WarEnemy"/>, Meitou's reading of the package's sensing hook); else the one test
     /// (<see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>);
-    /// a contract's employer, and with <see cref="Scan.EmployerAllies"/> its allies, never are (the contract packages' sensing hooks).
+    /// a contract's employer and whom it regards as friendly never are (<see cref="EmployerSide"/>).
     /// </summary>
     static bool RegardsEnemy(ref Scan s, int slot, CharacterCold c, Vector3 at)
     {
@@ -2215,15 +2238,24 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.War.IsSet && WarEnemy(ref s, c, at)) return true;
         if (!CharacterFacts.RegardsEnemy(s.World, s.Memory, s.Relations, s.Self, me, slot, c, disguise: true)) return false;
 
-        return !EmployerSide(ref s, c);
+        return !EmployerSide(ref s, slot, c);
     }
 
     /// <summary>
-    /// <paramref name="c"/> is of the looker's contract employer's faction, or of an ally of it when the contract spares the employer's allies.
+    /// <paramref name="c"/> is of the looker's contract employer's faction, or its hirer regards it as friendly (<see cref="HirerFriend"/>): the
+    /// contract packages' sensing hooks take neither for an enemy.
     /// </summary>
-    static bool EmployerSide(ref Scan s, CharacterCold c) =>
-        s.Employer >= 0
-        && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
+    static bool EmployerSide(ref Scan s, int slot, CharacterCold c) => s.Employer >= 0 && c.Faction == s.Employer || HirerFriend(ref s, slot, c);
+
+    /// <summary>
+    /// The character that hired the looker's squad regards the one in <paramref name="slot"/> as friendly: slot 126 asked of the hirer with the
+    /// disguise counted (<c>FUN_140291230</c>, <b>Verified</b>; <see cref="CharacterFacts.RegardsFriendly"/>). False without a hirer.
+    /// </summary>
+    static bool HirerFriend(ref Scan s, int slot, CharacterCold c) =>
+        s.Hirer >= 0 && s.Table.Cold(s.Hirer) is { } hirer && CharacterFacts.RegardsFriendly(
+            s.World, s.Memory, s.Relations,
+            new CharacterId(s.Hirer, s.Table.Previous[s.Hirer].Generation), hirer,
+            new CharacterId(slot, s.Table.Previous[slot].Generation), c, disguise: true);
 
     /// <summary>
     /// Slot 126 of the master squad on <paramref name="who"/> (<paramref name="c"/>; <c>FUN_1407923d0</c>, the rule of
@@ -2700,7 +2732,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool TakenAsEnemy(ref Scan s, int slot, CharacterCold c)
     {
         ref readonly var other = ref s.Table.Previous[slot];
-        if (c.Faction == s.Faction || EmployerSide(ref s, c)) return false;
+        if (c.Faction == s.Faction || EmployerSide(ref s, slot, c)) return false;
 
         bool enemy = RegardsEnemy(ref s, slot, c, other.Position);
         bool taken = s.Finder == FoeFinder.EnemiesAndNeutrals

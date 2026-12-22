@@ -114,6 +114,11 @@ public sealed partial class DialogueSystem
     /// </summary>
     public const int ContractJobEnded = 30;
     /// <summary>
+    /// The event a hired squad's member says at one of its employer's faction it sees turn on its own (the contract packages' slot +0x40,
+    /// <c>FUN_140289620</c>).
+    /// </summary>
+    internal const int Betrayal = 31;
+    /// <summary>
     /// DC 16 TARGET_IN_TALKING_RANGE's range (the squared 67600 of <c>DAT_1416fdfec</c>, 260 units).
     /// </summary>
     const float TalkingRange = 260;

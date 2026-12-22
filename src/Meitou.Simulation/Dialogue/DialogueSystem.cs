@@ -882,11 +882,24 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// members of a trader squad do not, nor does a trader held in a cage (engine choice) or a vendor the server's vendor respawn replaced
     /// (<see cref="CharacterCold.FormerVendor"/>).
     /// </summary>
-    public bool Trades(World world, int slot) =>
-        world.Characters.Cold(slot) is { IsPlayer: false, IsImprisoned: false, FormerVendor: false, SquadId: >= 0 } cold
-        && world.Squads.Find(cold.SquadId) is { } squad
-        && (squad.Shop is not null || squad.HomeBuilding is null && _data.Db.Find(squad.TemplateId)?.ReferenceCount("vendors") > 0)
-        && (_data.Db.Find(cold.RecordId)?.GetBool("is trader") == true || SetOf(world, slot).Trades);
+    public bool Trades(World world, int slot) => Trades(world, slot, out _);
+
+    /// <summary>
+    /// <see cref="Trades(World, int)"/>, with <paramref name="withoutTalk"/> set for a trader whose dialogue has no Trade line, conditions not
+    /// checked (<see cref="DialogueSet.Trades"/>): only its record says <c>is trader</c>, and its trade opens without a conversation (engine choice:
+    /// the original opens a trade from a Trade line only). One with Trade lines trades only through a talk.
+    /// </summary>
+    internal bool Trades(World world, int slot, out bool withoutTalk)
+    {
+        withoutTalk = false;
+        if (world.Characters.Cold(slot) is not { IsPlayer: false, IsImprisoned: false, FormerVendor: false, SquadId: >= 0 } cold) return false;
+        if (world.Squads.Find(cold.SquadId) is not { } squad) return false;
+        if (squad.Shop is null && (squad.HomeBuilding is not null || !(_data.Db.Find(squad.TemplateId)?.ReferenceCount("vendors") > 0))) return false;
+        if (SetOf(world, slot).Trades) return true;
+
+        withoutTalk = _data.Db.Find(cold.RecordId)?.GetBool("is trader") == true;
+        return withoutTalk;
+    }
 
     /// <summary>
     /// Whether a character of CHARACTER record <paramref name="recordId"/> would trade as a member of a squad of template
@@ -975,11 +988,14 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// Whether Meitou's Trade order may open the trade with the trader in <paramref name="slot"/> for <paramref name="talker"/> at once. The
-    /// original trades only through a dialogue line with the Trade effect (docs/game/economy.md "Who trades"), so a trader whose dialogue has such
-    /// lines opens the trade only when the line a talk would open with (a dry run of <see cref="Start"/>'s pick) leads to one: the shopkeepers'
-    /// "I ain't trading with no thief!" (DC 23 STOLE_FROM_ME on the talker) has none, so a thief gets that conversation instead (#1506). A trader
-    /// without Trade lines (<c>is trader</c>, a code mod's shop) or with nothing to say opens it.
+    /// Whether Meitou's Trade order may open the trade with the trader in <paramref name="slot"/> for <paramref name="talker"/> at once. The original
+    /// trades only through a dialogue line with the Trade effect (docs/game/economy.md "Who trades"), so a trader whose dialogue has such lines opens
+    /// the trade only when the line a talk would open with (a dry run of <see cref="Start"/>'s pick) leads to one: the shopkeepers' "I ain't trading
+    /// with no thief!" (DC 23 STOLE_FROM_ME on the talker) has none, so a thief gets that conversation instead (#1506). The conditions of the lines
+    /// below that one are not checked, since its effects and the replies chosen can change them (engine choice). With no line that passes it has
+    /// nothing to say and trades nothing, as a bar guard to whom a dialogue mod gave a Trade line for player towns (#3277). A trader without Trade
+    /// lines (<c>is trader</c>) opens it, as does a shopkeeper of the player's faction with nothing to say (a code mod's shop, Meitou only: nobody
+    /// talks to one).
     /// </summary>
     internal bool OpensTrade(World world, int slot, CharacterId talker)
     {
@@ -990,7 +1006,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var roots = set.For(DialogueEvents.PlayerTalkToMe);
         var picked = TrialPick(world, npc, talker, roots);
 
-        return picked is not { } p || LeadsToTrade(p.Line, []);
+        return picked is { } p ? LeadsToTrade(p.Line, []) : world.Characters.Cold(slot) is { IsPlayer: true };
     }
 
     /// <summary>

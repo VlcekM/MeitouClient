@@ -959,7 +959,9 @@ static class AtmosphereShaders
             // what its rays found (CharacterOcclusionPass.Apply). The sky's own colour on a face indoors was a blue veil over a room lit warm. A metal's
             // reflection stays the sky's, as without the gather: the rays' share is the light over the whole hemisphere, and on a metal, whose look is its
             // reflection, it dulled the plates in patches of the surfels' share (Observed: samurai leg plates in the open by day, front and back, char GI on and off).
-            if (atmoReceiver == 3 && (GI_BITS & 16) != 0)
+            // Where the probes do not light the fragment (useGi: indoors with Indoor GI off) nothing is gathered, and the
+            // reflection stays the game's.
+            if (useGi && atmoReceiver == 3 && (GI_BITS & 16) != 0)
             {
                 vec3 dull = envSpecular * (1.0 - atmoMetalness);
                 float envLevel = dot(envDiffuse, vec3(0.2126, 0.7152, 0.0722));

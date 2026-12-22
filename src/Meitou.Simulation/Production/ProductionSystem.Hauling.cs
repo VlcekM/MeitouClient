@@ -76,7 +76,9 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// An operator's take of its machine's output (row 92): a full one (with <paramref name="autoHaul"/> any) only when some storage or machine
     /// takes it, and only as much as that target wants (<see cref="TakeCount"/>); without one the machine stays full, unless the operator carries
-    /// it (<see cref="CarriesUnstored"/>: all of it that fits, and it works on). True when any moved.
+    /// it (<see cref="CarriesUnstored"/>: all of it that fits, and it works on). Whoever owns the machine, the take is no theft and marks
+    /// nothing (<b>Verified</b>, <c>FUN_14033cd10</c>: <c>FUN_14074ab30</c> takes a unit out, <c>FUN_1405cb400</c> puts it into the character; only
+    /// the inventory window's moves ask <c>isStealing</c>). True when any moved.
     /// </summary>
     bool TakeFullOutput(World world, CharacterCold cold, Inventory inv, Vector3 at, BuildSite site, Machine m, bool autoHaul,
         Player.HaulReach? reach = null)
@@ -87,7 +89,7 @@ public sealed partial class ProductionSystem
         int before = output.Count;
         var target = StorageFor(world, site, unit, cold, at, reach);
         if (target is not null) TakeOutput(m, unit.Record, TakeCount(world, cold, at, m, unit, target, before), inv);
-        else if (!autoHaul && CarriesUnstored(world, cold, unit)) TakeOutput(m, unit.Record, before, inv);
+        else if (!autoHaul && CarriesUnstored(world, cold, unit, m)) TakeOutput(m, unit.Record, before, inv);
 
         return output.Count != before;
     }

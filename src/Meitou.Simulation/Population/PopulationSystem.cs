@@ -1707,11 +1707,16 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     int UnloadSquad(World world, int site, Squad squad)
     {
+        // Asked before a split takes the lost vendor or unique out of the squad.
+        bool remade = AllDead(world, squad) && KeptWiped(world, squad, site);
+
         // A member carried off or jailed stays in the world as a squad of its own (FUN_14079c1c0), before the squad is placed by the rest.
         if (squad.Members.Count >= 2) SplitCaptives(world, squad, FromOf(world, squad));
 
         var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
-        bool keep = KeepLoaded(world, squad, at);
+        if (remade && !Regenerates(squad.TemplateId, site) && !KeepsPlace(world, squad, at)) SplitBodies(world, squad);
+
+        bool keep = KeepLoaded(world, squad, site, at);
         if (!keep && squad.Shop is { } openShop) Trading.TradeSystem.Settle(world, squad, openShop);
 
         var stored = TownSquadState(squad);
@@ -1722,7 +1727,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             world.Squads.Remove(squad.Id);
 
             // A wiped squad is made afresh only if its template regenerates and its town lives (CM_REFRESH).
-            if (stored.Members.Count == 0 && !KeptWiped(world, squad, site)) return -1;
+            if (stored.Members.Count == 0 && !remade && !KeptWiped(world, squad, site)) return -1;
         }
 
         var platoon = SquadPlatoon(world, squad, site, at, stored.Package, stored, loaded: keep);
@@ -1755,10 +1760,35 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// that unloads on its own, as the original checks each platoon by its place (<c>FUN_1404febd0</c>, after 4 s outside every loaded zone; a zone's
     /// unload touches no platoon, <c>FUN_1409fe980</c>), so a squad chasing the player away from home does not vanish with its town. One carrying a
     /// player character is kept wherever it is (<see cref="PlayerCarryKeepsLoaded"/>), and one with a member on screen while one is
-    /// (<see cref="MemberInView"/>: a guard carried off and put down in view stays). True when it was kept.
+    /// (<see cref="MemberInView"/>: a guard carried off and put down in view stays). One with no one alive that would not be made afresh stays while
+    /// a body of it is in the loaded zones (<see cref="BodyInZone"/>); one the server's respawns remake had such bodies split off
+    /// (<see cref="SplitBodies"/>). True when it was kept.
     /// </summary>
-    bool KeepLoaded(World world, Squad squad, Vector2 at) =>
-        ZoneActivation.InLoadedBox(at.X, at.Y, _active) || PlayerCarryKeepsLoaded(world, squad) || MemberInView(world, squad);
+    bool KeepLoaded(World world, Squad squad, int site, Vector2 at) =>
+        KeepsPlace(world, squad, at) || MemberInView(world, squad)
+        || AllDead(world, squad) && !Regenerates(squad.TemplateId, site) && BodyInZone(world, squad);
+
+    /// <summary>
+    /// The clauses of <see cref="KeepLoaded"/> that hold the squad whatever its members do: its place in the loaded box, or a player character
+    /// carried.
+    /// </summary>
+    bool KeepsPlace(World world, Squad squad, Vector2 at) =>
+        ZoneActivation.InLoadedBox(at.X, at.Y, _active) || PlayerCarryKeepsLoaded(world, squad);
+
+    /// <summary>
+    /// Whether a member of the squad is in the loaded zones (<see cref="OutOfZone"/>): a squad the original no longer keeps stays active for it
+    /// (<see cref="ThinOutOfZone"/>), as that of a lone resident whose corpse the player carries out of town.
+    /// </summary>
+    bool BodyInZone(World world, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var m in squad.Members)
+        {
+            if (table.TryResolveNext(m, out int slot) && !OutOfZone(table.Next[slot].Position)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Gives a squad its first platoon (a town squad when its town leaves, or a homeless squad a
@@ -2445,19 +2475,24 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     void ReleaseUniques(World world, Platoon p, bool killed = false)
     {
         if (world.Squads.Find(p.SquadId) is { } squad) ReleaseUniques(world, squad, killed);
-        else if (p.Stored is { } stored)
-        {
-            foreach (var m in stored.Members)
-            {
-                if (m.Cold.FormerUnique) continue;   // a returned unique's old body is nobody's entry (BossRespawn)
-
-                ReleaseUnique(world, m.Cold.RecordId, CharacterId.None, m.Cold.Medical is { Dead: true } || killed);
-            }
-        }
+        else if (p.Stored is { } stored) ReleaseUniques(world, stored, killed);
         else if (p.Saved is { } saved)
         {
             foreach (var m in saved.Members)
                 if (!m.Gone && !Saving.FormerUniqueSave.Marked(m)) ReleaseUnique(world, m.Source.RecordId, CharacterId.None, m.Dead || killed);
+        }
+    }
+
+    /// <summary>
+    /// The same for the characters of a squad kept out of the world.
+    /// </summary>
+    void ReleaseUniques(World world, StoredSquad stored, bool killed = false)
+    {
+        foreach (var m in stored.Members)
+        {
+            if (m.Cold.FormerUnique) continue;   // a returned unique's old body is nobody's entry (BossRespawn)
+
+            ReleaseUnique(world, m.Cold.RecordId, CharacterId.None, m.Cold.Medical is { Dead: true } || killed);
         }
     }
 

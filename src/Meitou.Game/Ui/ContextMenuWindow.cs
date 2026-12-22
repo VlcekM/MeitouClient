@@ -868,7 +868,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
         AddTalkVerb(verbs, target);
 
         // The customer is the selected character nearest the trader that stands (as the quick order's lead), not the first selected.
-        if (target.IsTrader && !hostile && Customer(target) is { } customer)
+        // A trader with Trade lines trades only while it has something to say to that customer (#3277).
+        if (target.IsTrader && (target.TradesWithoutTalk || target.CanTalkAsCustomer) && !hostile && Customer(target) is { } customer)
             verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.CommandTick })));
 
         // A standing character only a mod's inventory access filter opens (a slave or resident the player manages, a pickpocket target).
@@ -989,7 +990,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// A container (the original's building branch for a storage with an inventory): unlocked, Inventory (the player's) or Loot (26); one not the
     /// player's (an unowned one too) locked, Pick Lock (76). The menu's orders skip the quick click's Alt test (<c>FUN_1407fa650</c>), so Loot on
     /// another faction's container takes from it at once (a shop container's stock is stolen from); a locked one also has Use Tools and Use
-    /// Strength (285, 286). Not built: Auto-Haul (124) on an interior container.
+    /// Strength (285, 286). A town's research bench, a container by its books, also has Use (87). Not built: Auto-Haul (124) on an interior
+    /// container.
     /// </summary>
     internal List<(string Caption, Action Give)> ContainerVerbs(ContainerSpot container)
     {
@@ -1008,6 +1010,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.SelectedIds().Count == 0) return verbs;
 
         bool own = container.Owner == player.Viewer.Faction;
+        if (player.TownMachines.IsBench(container)) verbs.Add(("Use", () => player.TownMachines.UseBench(container)));
 
         if (!container.Locked) verbs.Add((own ? "Inventory" : "Loot", () => OpenContainer(container.Id, true)));
         else

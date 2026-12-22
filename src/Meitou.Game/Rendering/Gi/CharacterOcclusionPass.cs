@@ -189,6 +189,9 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
             uvec4 surface = texelFetch(uAlbedo, px, 0);
             if ((surface.w & 524288u) == 0u) discard;
+            // Indoors with Indoor GI off the pixel keeps the game's ambient, as the room's do (kenshiLight's useGi).
+            bool interior = (surface.w & 512u) != 0u;
+            if (interior && uGiParams.w <= 0.5) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;
             // The pixel's own light over its smooth sky ratio basis, read at the traced triangle under it; where its ray found none (a silhouette's
@@ -214,10 +217,9 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
 
             vec3 p = positionAt(px, z);
             vec3 n = giOctDir(vec2(surface.xy) / 65535.0 * 2.0 - 1.0);
-            bool interior = (surface.w & 512u) != 0u;
             vec3 sky = atmoIrradiance(n) * {{(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular).ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)}} * atmoAmbientMapAt(p).rgb * uAtmoLight.w;
             vec3 ambient = sky;
-            if (uGiParams.x > 0.5 && (!interior || uGiParams.w > 0.5))
+            if (uGiParams.x > 0.5)
             {
                 vec4 gi = giIrradiance(p, n, normalize(uGiEye - p), interior);
                 gi.rgb = giSurfaceIrradiance(gi.rgb, sky, interior);

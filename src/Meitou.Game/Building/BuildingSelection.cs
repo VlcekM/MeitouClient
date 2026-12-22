@@ -337,9 +337,19 @@ sealed class BuildingSelection(PlayerInterface player)
 
         if (best is not { } hit) return null;
 
-        var info = host.WorldInfo(hit.House);
-        var (id, record) = (hit.Piece.Id, hit.Piece.RecordId);
-        return (new SelectedBuilding(host.ShownName(record), null, info.Owner, info.Town, null, id, hit.Piece.Position, null, Record: record), hit.T);
+        return (PieceBuilding(host, hit.Piece, hit.House), hit.T);
+    }
+
+    /// <summary>
+    /// The town piece <paramref name="piece"/> of <paramref name="house"/> as the selected building: named by its record, with its house's owner and
+    /// town; <paramref name="site"/> its machine's site when an order on it selects it (null: a click).
+    /// </summary>
+    internal static SelectedBuilding PieceBuilding(BuildServices host, Data.World.TownPiece piece, Data.World.BuildingPlacement house,
+        string? site = null)
+    {
+        var info = host.WorldInfo(house);
+        return new SelectedBuilding(host.ShownName(piece.RecordId), null, info.Owner, info.Town, site, piece.Id, piece.Position, null,
+            Record: piece.RecordId);
     }
 
     /// <summary>
@@ -395,7 +405,7 @@ sealed class BuildingSelection(PlayerInterface player)
     /// is picked; null when it misses, the piece has no collision (or it is still being read), it is not drawn
     /// (<see cref="FurnitureUse.FloorHidden"/> of its <paramref name="house"/>) or a wall stands before it.
     /// </summary>
-    float? PieceRayT((Vector3 Origin, Vector3 Direction) ray, string house, Data.World.TownPiece piece, float before)
+    internal float? PieceRayT((Vector3 Origin, Vector3 Direction) ray, string house, Data.World.TownPiece piece, float before)
     {
         if (player.Furniture.FloorHidden?.Invoke(house, piece.Floor, piece.Outside) == true) return null;
         if (player.Build.Services?.Placement.Footprint(piece.RecordId) is not { } footprint) return null;
@@ -1215,10 +1225,10 @@ sealed class BuildingSelection(PlayerInterface player)
         player.Production.Machine(focus.SiteId) ?? TownMachine(focus);
 
     /// <summary>
-    /// The machine of a town building or layout object selected without a site: its own when it is a farm or has an output (a well, a mine, a
-    /// refinery), else for a turret, generator, battery bank, research bench or crafting bench the one the simulation publishes for the selection (its own or a view
-    /// of one, <c>WorldSnapshot.InspectedTownMachine</c>); null for any other, whose lines stay the UseableStuff ones
-    /// (<see cref="UseableLines.AddStatsLines"/>).
+    /// The machine of a town building or layout object selected without a site: its own when it is a farm, has an output (a well, a mine, a
+    /// refinery) or is a <c>ProductionBuilding</c> that makes nothing (function 1 or 4), else for a turret, generator, battery bank, research bench
+    /// or crafting bench the one the simulation publishes for the selection (its own or a view of one, <c>WorldSnapshot.InspectedTownMachine</c>);
+    /// null for any other, whose lines stay the UseableStuff ones (<see cref="UseableLines.AddStatsLines"/>).
     /// </summary>
     Simulation.Production.MachineSnapshot? TownMachine(SelectedBuilding focus)
     {
@@ -1226,7 +1236,9 @@ sealed class BuildingSelection(PlayerInterface player)
 
         string id = Simulation.Production.ProductionSystem.TownWorkPrefix + focus.Instance;
         var machine = player.Production.Machine(id);
-        if (machine is { Farm: not null } or { Output: not null }) return machine;
+        if (machine is { Farm: not null } or { Output: not null } or { Function: Data.Gameplay.Construction.MachineData.MineFunction
+                or Data.Gameplay.Construction.MachineData.RefineryFunction })
+            return machine;
 
         return player.Session.CurrentSnapshot.InspectedTownMachine is { } inspected && inspected.Site == id ? inspected : null;
     }
