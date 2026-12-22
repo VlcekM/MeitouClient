@@ -996,7 +996,13 @@ neither the original's 47.16 tile nor its 37.35 tile, where the same pair stands
 post nor the player; the original, loading the save in the harness, stood it on the ramp outside the face. Scratch probe (the 3 x 3 blocks round
 47.16, 25.33, 20.32, 35.42, 26.13, 18.35, 33.29 and 14.26 built and resolved together, each centre zone sampled against the original's tile): samples on
 both meshes and on the original's only unchanged, 47.16's on ours only 7,205 → 7,137; 35.42, 33.29 and 14.26 keep 1-2 polygons fewer with no sample
-changed. **Observed** (#1871 save, a player's
+changed. A polygon beside a point is measured at its edge nearest the point, at the edge's own height (`NavWorld.OutlinePoint`), for the authored
+seeds too: its height samples cover its box and hold what lies beside it. **Observed** (#3279's save, a player's L-House straddling 25.34/25.35 at
+z 13824): read from the samples, a slanted piece of the roof's parapet 3.8 beside the roof's border edge gave the roof's height, so the roof (1805.8)
+claimed the parapet (1815.8 to 1818.3) in both zones, 86 polygons joined to nothing, and a Nomad on it could not path off; at the edge it stays
+pruned, and the roof, stairs and ground floor stay kept. Flats Lagoon's own `44-Newwworld-INGAME` over 35.42/36.42 lost its parapet the same way (78
+polygons, 10 over the roof): the original's tiles have no face there, nor on the parapet of `38.29:3-rebirth-INGAME`.
+**Observed** (#1871 save, a player's
 Stationhouse `4078-D-TwoStorey` straddling 25.33/26.33 at x −27648): with the slack a point on its hall floor's border edge (1799) claimed the sloped
 top of the balustrade along the hall (1806..1814, `Storm_House_08_base`, area 1), 8 polygons joined to nothing, and a walker lifted onto its lip
 could not path off it; with the claim it is pruned and that walker walks down off it to the street. Off a border Meitou prunes it too (24.22 `409471-`), and the original's 23.22 and 24.22 tiles have no face on it. Over 63 zones
