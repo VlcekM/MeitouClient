@@ -281,7 +281,8 @@ public sealed partial class CombatSystem
     /// of the collector <c>FUN_1405cb150</c> in its order, the subject's engaged list (those fighting it, then the melee alert's entries,
     /// <see cref="AlertedAttackers"/>), its threats list (<see cref="SenseBlock.Threats"/>) and its own target while it fights, the best by <see cref="TargetScore"/> for
     /// <paramref name="looker"/>; for a looker other than the subject only those that reach the subject (<see cref="ReachesSubject"/>),
-    /// and never one the looker counts as an ally (the subject's own target also only when either side regards the other as an enemy, slot 125,
+    /// and never one the looker regards as friendly (slot 126 with the disguise counted, <see cref="CharacterFacts.RegardsFriendly"/>, so none a
+    /// hired squad tags TEMP ALLY; the subject's own target also only when either side regards the other as an enemy, slot 125,
     /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, Meitou.Data.Gameplay.FactionRelations?, int, CharacterCold, int, CharacterCold)"/>:
     /// the squad memory first, so one whose squad picked the fight with the looker's is taken whatever the faction relation). -1 when none. The
     /// finder's sense tests are left out (an attacker is put in the senses of whom it attacks). <paramref name="pending"/>: fights started this tick by
@@ -318,7 +319,8 @@ public sealed partial class CombatSystem
             if (table.Cold(c) is not { } tc) return false;
             if (looker != subject && !ReachesSubject(world, c, tc, subject)) return false;
 
-            return Relations is not { } r || !(r.Knows(tc.Faction) && r.Knows(cold.Faction) && r.IsAlly(cold.Faction, tc.Faction));
+            return Relations is null
+                || !CharacterFacts.RegardsFriendly(world, Memory, Relations, table.IdOf(looker), cold, table.IdOf(c), tc, disguise: true);
         }
 
         // The subject's engaged list first (FUN_1405cb150): the fighters it lets close in, then those the melee alert put there.

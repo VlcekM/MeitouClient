@@ -462,7 +462,7 @@ public sealed partial class AiSystem
     /// The update of Contract_HiredAlly (12), Contract_UntilOutOfDanger (14) and Contract_DefendPlayerBase (15) (<c>FUN_1402910e0</c>,
     /// <c>FUN_140290f90</c>, <c>FUN_140291410</c>, <b>Verified</b>): the package's mission target, when it is a character, is tagged TEMP ALLY (3)
     /// in the squad's memory each update; the defend package's is its town, so it tags nobody, and without a town it runs its start again
-    /// (<see cref="ContractStart"/>). The sensing hook (<see cref="AggroSystem"/> <c>EmployerTags</c>) tags the employer's faction as it is
+    /// (<see cref="ContractStart"/>). The sensing hook (<see cref="AggroSystem"/> <c>SenseHooks</c>) tags the employer's faction as it is
     /// seen, separately.
     /// </summary>
     void TagMissionTarget(World world, Squad squad, Blackboard board)
@@ -1232,9 +1232,10 @@ public sealed partial class AiSystem
         squad.PlatoonId < 0 || world.Platoons.Find(squad.PlatoonId)?.Campaign is null;
 
     /// <summary>
-    /// <c>Campaign_DefendPlayerBase</c>'s finished test (<c>FUN_14028a760</c>, <b>Verified</b>): its employer turned on it (not modelled, as for
-    /// <c>Contract_DefendPlayerBase</c>), or its contract hours (+0x218) have passed and no hostile campaign runs (<c>FUN_1407f2e80</c>, the same
-    /// call as the defence's phase-1 victory; <see cref="PopulationSystem.HostileAgainstPlayer"/>).
+    /// <c>Campaign_DefendPlayerBase</c>'s finished test (<c>FUN_14028a760</c>, <b>Verified</b>): its employer turned on it (asked by the
+    /// board itself, for every contract that ends so, <see cref="Blackboard.EmployerTurned"/>), or its contract hours (+0x218) have passed and no
+    /// hostile campaign runs (<c>FUN_1407f2e80</c>, the same call as the defence's phase-1 victory;
+    /// <see cref="PopulationSystem.HostileAgainstPlayer"/>).
     /// </summary>
     internal bool CampaignDefendFinished(World world, Blackboard board) =>
         world.GameHours > board.ContractEnd && world.SystemOf<PopulationSystem>()?.HostileAgainstPlayer(world) != true;
