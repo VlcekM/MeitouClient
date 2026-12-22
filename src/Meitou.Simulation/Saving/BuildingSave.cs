@@ -85,7 +85,7 @@ public static class BuildingSave
     /// <summary>
     /// Meitou's key on a GAMESTATE_BUILDING placed as an admin town expansion site (<see cref="BuildSite.TownBuilt"/>).
     /// </summary>
-    const string TownBuiltKey = "meitou town built";
+    internal const string TownBuiltKey = "meitou town built";
     /// <summary>
     /// Meitou's key on a <see cref="BuildSite.TownBuilt"/> GAMESTATE_BUILDING naming the static town site it expands.
     /// </summary>
@@ -211,7 +211,7 @@ public static class BuildingSave
     /// Resolves the static town site index of a saved <see cref="BuildSite.TownBuilt"/> site from <see cref="TownSiteKey"/>, falling back to the
     /// nearest static town in <paramref name="population"/>.
     /// </summary>
-    static int ResolveTownSite(FcsRecord state, Vector3 position, PopulationData? population)
+    internal static int ResolveTownSite(FcsRecord state, Vector3 position, PopulationData? population)
     {
         if (population is null) return -1;
 
@@ -839,7 +839,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes <see cref="TownSiteKey"/> when <paramref name="site"/> is a <see cref="BuildSite.TownBuilt"/> site referencing a live static town.
     /// </summary>
-    static void WriteTownSiteKey(World world, BuildSite site, FcsRecord state)
+    internal static void WriteTownSiteKey(World world, BuildSite site, FcsRecord state)
     {
         if (!site.TownBuilt || site.TownSiteIndex < 0) return;
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data || (uint)site.TownSiteIndex >= (uint)data.Sites.Count) return;
