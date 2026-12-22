@@ -3610,7 +3610,9 @@ after the unique states are refreshed):
 - While a unique of its template is away and timed, or held alive/imprisoned by a human player, a town squad with no one alive is kept to be made
   afresh as a `regenerates` one is (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead, `HoldsAwaited`), so the unique
   has a squad to come back to; so is one whose unique is among its dead but died since the last look, not timed yet (`LostUnique`: the unique
-  killed last). Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
+  killed last). It leaves the world without its bodies that are still in the loaded zones or in view, each split off into a squad of its own
+  (`SplitBodies`; a shop squad waiting for its vendor too), so a lone boss carried off does not hold its home in the world.
+  Once its dead are cleared away it stays a stand-in out of the world (`KeepsEmptied`, as a shop squad waiting for its vendor does)
   rather than being dropped, and is made afresh at its next activation, with the unique once due. Saved, it is a town platoon with no
   characters; with the option on, a load makes such a platoon whose template names a returning unique that is away or has no entry (the unique
   table is read before the platoons) a stand-in to be made afresh (`SaveLoader.AwaitsBoss`, as `AwaitsVendor`) instead of leaving it in the

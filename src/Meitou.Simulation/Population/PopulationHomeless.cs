@@ -173,7 +173,8 @@ public sealed partial class PopulationSystem
     /// Whether a squad standing in another sector moves to it now: at once into a loaded one; into one that is not loaded only once its leader has
     /// been outside the active zones for <see cref="PopulationSettings.RoamUnloadGraceSeconds"/> and is
     /// <see cref="PopulationSettings.HomelessPlayerDistance"/> from every player character (engine choice, as roaming squads leave the world, so it
-    /// does not vanish in view).
+    /// does not vanish in view). One that a carried player character, or a body on a departed player's shoulder, keeps loaded stays
+    /// (<see cref="PlayerCarryKeepsLoaded"/>).
     /// </summary>
     bool MayRefile(World world, int id, int to, ZoneCoordinate zone, int slot)
     {
@@ -184,6 +185,7 @@ public sealed partial class PopulationSystem
             return false;
         }
 
+        if (world.Squads.Find(id) is { } squad && PlayerCarryKeepsLoaded(world, squad)) return false;
         if (!_outsideSince.TryGetValue(id, out long since)) _outsideSince[id] = since = world.Tick;
         if (world.Tick - since < (long)Math.Ceiling(_settings.RoamUnloadGraceSeconds / world.TickSeconds)) return false;
         var p = world.Characters.Previous[slot].Position;
@@ -224,6 +226,7 @@ public sealed partial class PopulationSystem
             return;
         }
 
+        SplitLeaving(world, id);
         var one = new SiteState();
         one.Squads.Add(id);
 
@@ -240,6 +243,15 @@ public sealed partial class PopulationSystem
 
         KeepAlso(world, to, one);
         RefileSlaves(world, id, from, to, keep: true, loaded: false);
+    }
+
+    /// <summary>
+    /// A homeless squad about to leave the world splits off its captives first, as a platoon's unload does (<c>FUN_14079c1c0</c>): the body a player
+    /// carries stays when its squad mates walk out of the loaded zones.
+    /// </summary>
+    void SplitLeaving(World world, int id)
+    {
+        if (world.Squads.Find(id) is { Members.Count: >= 2 } squad) SplitCaptives(world, squad, FromOf(world, squad));
     }
 
     /// <summary>
@@ -275,6 +287,7 @@ public sealed partial class PopulationSystem
                 continue;
             }
 
+            SplitLeaving(world, sId);
             var one = new SiteState();
             one.Squads.Add(sId);
             if (keep) KeepAlso(world, to, one);
