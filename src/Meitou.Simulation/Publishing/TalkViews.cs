@@ -139,7 +139,7 @@ internal sealed class TalkViews
     /// </summary>
     static void AddFreshFact(World world, CharacterId shown, LeadCandidate[] leads, TalkCache cache, int version, long money, List<TalkFact> facts)
     {
-        if (shown.IsNone || facts.Exists(f => f.Character == shown)) return;
+        if (shown.IsNone || Has(facts, shown)) return;
         if (!world.Characters.TryResolveNext(shown, out int slot) || world.Characters.Cold(slot) is not { IsPlayer: false } cold) return;
 
         var at = world.DrawnPositionOf(slot);
@@ -218,7 +218,7 @@ internal sealed class TalkViews
 
             var id = table.IdOf(slot);
             if (id == pointed || id == inspected) continue;
-            if (checkDuplicates && facts.Exists(f => f.Character == id)) continue;
+            if (checkDuplicates && Has(facts, id)) continue;
 
             var lead = leads[Nearest(drawn, leads, customerOnly: false)];
             if (!cache.TryGet(id, lead.Id, version, money, lead.Carrying, tick, out bool canTalk))
@@ -229,6 +229,20 @@ internal sealed class TalkViews
 
             if (canTalk) facts.Add(new TalkFact(id, true, lead.CanBeCustomer, false));
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="facts"/> has one about <paramref name="character"/>. A loop and not a lambda: a lambda capturing a local of
+    /// <see cref="AddNearby"/>'s loop allocates for every slot of the table, whether it runs or not (77 MB/s on a server with 44 players).
+    /// </summary>
+    static bool Has(List<TalkFact> facts, CharacterId character)
+    {
+        foreach (var fact in facts)
+        {
+            if (fact.Character == character) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

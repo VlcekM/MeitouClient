@@ -4685,14 +4685,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// </summary>
     void StepStay(World world, Squad squad, bool cadence)
     {
-        if (squad.SavedTown is { } saved)
-        {
-            if (world.Saved is { } placed)
-                (squad.StayTown, squad.StaySince) = saved.Applied(squad.StayTown, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
-            squad.SavedTown = null;
-        }
-
+        if (squad.SavedTown is not null) RestoreStay(world, squad);
         if (cadence) UpdateStay(world, squad);
+    }
+
+    /// <summary>
+    /// Gives a loaded squad the town stay its save holds. Its own method, as its lambda's captures are allocated on entry, for every squad a tick.
+    /// </summary>
+    static void RestoreStay(World world, Squad squad)
+    {
+        if (squad.SavedTown is { } saved && world.Saved is { } placed)
+            (squad.StayTown, squad.StaySince) = saved.Applied(squad.StayTown, h => Saving.CurrentTownSave.TownOf(world, placed, h), world);
+
+        squad.SavedTown = null;
     }
 
     /// <summary>

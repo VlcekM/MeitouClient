@@ -388,13 +388,15 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns (cached).
     /// </summary>
-    public IReadOnlySet<string> OwnedProperties(int faction)
-    {
-        if (_ownedProperties.TryGetValue(faction, out var cached)) return cached;
+    public IReadOnlySet<string> OwnedProperties(int faction) =>
+        _ownedProperties.TryGetValue(faction, out var cached) ? cached : _ownedProperties[faction] = PropertiesOf(faction);
 
-        var owned = _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
-        return _ownedProperties[faction] = owned;
-    }
+    /// <summary>
+    /// The building keys of the properties <paramref name="faction"/> owns, looked up anew. Apart from <see cref="OwnedProperties"/>, whose cached
+    /// answer would otherwise allocate this lambda's capture on every call.
+    /// </summary>
+    HashSet<string> PropertiesOf(int faction) =>
+        _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
