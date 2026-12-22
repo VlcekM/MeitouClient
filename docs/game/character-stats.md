@@ -679,7 +679,8 @@ eat task, animation or player command (a right click on food does nothing, [ui-s
   not carried, not in a bed or cage, within 100, worked by no squad mate (`FUN_1402690e0`), reachable (both tests) and holding such food (`FUN_1407465d0`: function 15 the looker eats, plus 3);
   row 3 on that body is `Task_Loot_AI` ([NPC looting](carry-loot.md#33-npc-looting)). Meitou: 259 is a [captive goal](../simulation.md#captives) on the chooser's rung (`CaptiveGoals`:
   desire `FeedSystem.EatDesire`, finder `FeedSystem.GroundFood` then `FoodBody` over the sense entries in slot order; act-out row 3's pick-up, or the NPC loot of the body,
-  `CaptiveJobKind.LootFood`, a goal's loot taking the NPC loot's path for a player-side looter too).
+  `CaptiveJobKind.LootFood`, a goal's loot taking the NPC loot's path for a player-side looter too). Both passes skip food with no room for even one unit
+  in the main grid or backpack, so it cannot block a limb that needs no space (`FeedSystem.CanFetchFood`, #3074).
   Meitou (Gameplay setting "Animals eat severed limbs", `World.AnimalsEatLimbs`; off in the Faithful look): with no food found by pass 1, a player-side animal with an empty mouth
   and Feed Animals on is also given the nearest loose limb (function 17) by the same tests (`FeedSystem.EatsLimbs`); one with a `mouth` point holds it as above, any other eats it
   where it lies on arrival, whole for 30 (`FeedSystem.EatOffGround`). The original's 259 takes no limb, so only the two mouth races (goal 277) ever take one.

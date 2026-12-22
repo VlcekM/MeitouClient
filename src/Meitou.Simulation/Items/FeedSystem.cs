@@ -283,11 +283,12 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
         float d2Best = FoodOnGroundRange * FoodOnGroundRange;
         foreach (var g in world.GroundItems.All)
         {
+            float d2 = Vector3.DistanceSquared(at, g.Position);
+            if (d2 >= d2Best) continue;
+
             bool wanted = limbs ? FreeLimb(g) : FreeFood(g, cold);
             if (!wanted || world.Sight.PlaceAt(g.Position) != place) continue;
-
-            float d2 = Vector3.DistanceSquared(at, g.Position);
-            if (d2 >= d2Best || locks is not null && !locks.NotBlocked(world, at, g.Position) || !ItemOwnership.MayTake(world, data, cold, at, g)) continue;
+            if (locks is not null && !locks.NotBlocked(world, at, g.Position) || !ItemOwnership.MayTake(world, data, cold, at, g)) continue;
 
             (best, d2Best) = (g, d2);
         }
@@ -348,23 +349,30 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
 
             goals ??= SquadGoals.Of(world);
             if (goals.Working(cold.SquadId, table.IdOf(slot), GoalTarget.Of(table.IdOf(b))) > 0 || !CarrySystem.Reachable(world, slot, b)) continue;
-            if (inv.Items.Exists(item => IsFood(item) && Edible(cold, item))) return b;
+            if (inv.Items.Exists(item => CanFetchFood(cold, item))) return b;
         }
 
         return -1;
     }
 
     /// <summary>
-    /// Whether the character may eat <paramref name="item"/> (<c>FUN_14042ee50</c>): food (function 3) always, raw food (15) for an animal or when its
-    /// race's <c>special food</c> lists it.
+    /// Goal 259 needs room for at least one unit, including an animal's shut grid. Otherwise the same food wins every look ahead of a limb
+    /// that needs no inventory space (#3074). Raw food (15) requires an animal or a race whose <c>special food</c> lists it (<c>FUN_14042ee50</c>).
     /// </summary>
-    static bool Edible(CharacterCold cold, ItemInstance item) =>
-        item.ItemFunction == FoodFunction || cold.Medical is { HasStatsObject: false } || cold.Race?.SpecialFood.Contains(item.Record) == true;
+    static bool CanFetchFood(CharacterCold cold, ItemInstance item)
+    {
+        if (!IsFood(item)) return false;
+
+        bool edible = item.ItemFunction == FoodFunction || cold.Medical is { HasStatsObject: false }
+            || cold.Race?.SpecialFood.Contains(item.Record) == true;
+
+        return edible && cold.Inventory?.HasRoomFor(item) == true;
+    }
 
     /// <summary>
     /// Food the character may take to eat: a loose food item (function 3, or 15 it may eat) in no shop slot.
     /// </summary>
-    internal static bool FreeFood(GroundItem g, CharacterCold cold) => IsFood(g.Item) && Edible(cold, g.Item) && g.Slot is null;
+    internal static bool FreeFood(GroundItem g, CharacterCold cold) => g.Slot is null && CanFetchFood(cold, g.Item);
 
     /// <summary>
     /// Food or raw food (<c>item function</c> 3 or 15).
