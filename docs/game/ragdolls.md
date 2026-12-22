@@ -37,9 +37,9 @@ the file allows).
 
 ## Collision groups
 
-A ragdoll's shapes get group **3**, or **4** while character slot 103 (`0x338`, `FUN_1405c8740`:
-true roughly when inside a building) is true; `FUN_1407d3c00` swaps it as that changes (not in carry
-mode). Groups 3/4 are also items ([collision](../formats/collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)).
+A ragdoll's shapes get group **3**, or **4** while character slot 103 (`0x338`, `FUN_1405c8740`, below) is true;
+`FUN_1407d3c00` swaps it as that changes (not in carry mode). Groups 3/4 are also items
+([collision](../formats/collision.md#collision-groups-observed-fun_14055f6e0-and-the-loaders)).
 Pairs disabled in `FUN_1407dbee0` (third argument hidden on a few calls, assumed 0 like the rest):
 
 | Group | Does not collide with |
@@ -56,8 +56,20 @@ So ragdolls hit each other, items, building floors/stairs/furniture/roofs (9-22,
 (`features.dat`), walkable foliage (`FOLIAGE_MESH` `walkable` true) and foliage-placed resource buildings (`building type`, **Verified** in
 `FUN_1406d2410` and `FUN_1407dbee0`), but not doors, non-walkable foliage group 6 or passable parts. Meitou separates building statics from
 exterior group-14 statics (`StaticTiles`, `ZoneGeometryGatherer.FeatureTriangles` and `ZoneGeometryGatherer.WalkableFoliageTriangles`) and sets
-`BodyTag.Indoors` (group 4) while a non-carried ragdoll's root is inside an intact room (`SightMap.PlaceAt >= 0`), so indoor ragdolls and
-`RootProxies` collide only with building statics and skip terrain and exterior group-14 shapes poking through the interior. A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
+`BodyTag.Indoors` (group 4) while a non-carried ragdoll's root is inside an intact room of a building with a real interior
+(`RagdollSystem.IsIndoors`), so indoor ragdolls and `RootProxies` collide only with building statics and skip terrain and exterior group-14 shapes
+poking through the interior.
+
+Slot 103 (**Verified**, decompile of `FUN_1405c8740`): true when the character's building (slot `0x1d8`) is no door (`+0x1a0`), stands in no other
+building (`+0x80`, `+0x238` and its own slot `0x1d8` empty) and has an interior object (`+0x1f0`) whose blank flag `+0x2c` is clear
+([interior object](pathfinding.md#generator-runtime-and-tool-time-navmesh-building)). So the terrain counts in a building with a blank interior.
+**Verified** (merged base game records with an `interior mask`): blank are the Ash Dome Ruin, the Ancient Factory and the Metal Warehouse
+(`interior terrain`: the terrain is their floor), the Dome Ruin and the Cannibal Shack, and the Ancient Lab Ramp has no `interior` list. The Ash
+Dome's `interior` part ("dummy interior to fix terrain collision inside building") draws nothing but has a `parts` entry, so its interior is real,
+and a body in it ignores the terrain that runs through its rooms (about 40 over the ground floor of the one at 94562, 94388). Meitou:
+`InteriorVolume.BlankInterior`; a building that stands in another is not modelled.
+
+A living character's only PhysX shape is its click hull in group 0, which ragdolls skip, and a ragdolled, carried or dead
 body is left out of the movement avoidance list, so it blocks no walker
 ([pathfinding](pathfinding.md#bodies-in-the-way)).
 

@@ -2292,7 +2292,13 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   (a replica runs the articulated ragdoll, [replication](replication.md#ragdolls-on-a-replica)). The proxy starts at the animated pose's root with the blow's
   velocity (`RagdollSystem.BlowOf`, a moving box's strike, a saved ragdoll's root, a `Launch`; the get-up is `RagdollSystem.StandUp`, the same as the articulated
   body's) and each tick has: gravity; walls (`SolidHits.BuildingHit`, 0.2 of the flat speed rebounds); the floor under it (terrain, a building's floor by a ray, a
-  carrier's deck by `MovingObstacles.DeckUnder`) at the rest height of the root over it, climbing at most 4 units a tick; a touchdown keeping 0.45 of the flat speed
+  carrier's deck by `MovingObstacles.DeckUnder`) at the rest height of the root over it, climbing at most 4 units a tick (indoors never the
+  terrain, the articulated bodies' [collision group](game/ragdolls.md#collision-groups): a root with no floor within the ray's 24 units falls on;
+  the ray starts no lower than the step did, so a fast fall does not pass a floor. Terrain in the hollow
+  between a building's foundation and its lowest floor (the Bughouse, the Outpost s-V), where nobody stands, holds no root either.
+  A root that falls out of the room under the terrain is put on it and frozen at once, an engine choice: the original does so only
+  [more than 200 below](game/ragdolls.md#sleep-and-limits), but outdoors the terrain is a point's floor however far under it the point is, and one
+  put on it and left to move would be back in the room and fall again); a touchdown keeping 0.45 of the flat speed
   and a bounce of 0.15 of a fall faster than 20 units/s; the ground's `SlideDrag`; a slide down a slope steeper than 2 (rise over run: the articulated bodies'
   contact friction holds them on any ground below about 60 degrees); in water buoyancy and drag for a swimmer (`Afloat`). It freezes once landed and still at 2.15 s
   of age (at the latest `FreezeEarliest` + 5 s), a body on a deck by `SettlesOnDeck`, and an unloaded zone freezes and thaws it as the articulated ones. A frozen proxy rides

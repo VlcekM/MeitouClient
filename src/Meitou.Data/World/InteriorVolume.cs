@@ -68,6 +68,14 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public bool ShellHoldsRooms { get; init; }
 
     /// <summary>
+    /// A building whose <c>interior</c> list is empty or starts with a part that has neither a <c>phs or mesh</c> nor <c>parts</c>: the game gives
+    /// it no real interior (<c>FUN_140551660</c>, <b>Verified</b>; docs/game/pathfinding.md "Interior object and class"), and a body in it meets
+    /// the terrain (docs/game/ragdolls.md "Collision groups"). The Ash Dome Ruin, the Ancient Factory and the Metal Warehouse, whose floor the
+    /// terrain is, the Dome Ruin, the Cannibal Shack, the Ancient Lab Ramp and gateways; not the Ash Dome.
+    /// </summary>
+    public bool BlankInterior { get; init; }
+
+    /// <summary>
     /// The building's node (position, rotation, <c>scale</c>) the mask meshes are placed with.
     /// </summary>
     public Matrix4x4 Node { get; init; } = Matrix4x4.Identity;
@@ -591,6 +599,7 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             MaskMeshes = meshes,
             InteriorTerrain = interiorTerrain,
             MaskHoldsGround = holdsGround,
+            BlankInterior = !HasRealInterior(db, building),
             ShellHoldsRooms = !building.GetReferences("interior").Any(r => DrawsMesh(db, r.TargetStringId, 0)),
             Node = node,
             _maskCorners = [.. corners],
@@ -615,6 +624,18 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     public static InteriorVolume? For(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
         InteriorCollisions collision, bool gateways) =>
         For(db, building, placementId, position, rotation, collision, gateways, null, false);
+
+    /// <summary>
+    /// Whether the first part of <paramref name="building"/>'s <c>interior</c> list has a <c>phs or mesh</c> or <c>parts</c>: the game's test for a
+    /// real interior (<see cref="BlankInterior"/>), which its navmesh also takes the building's shapes by.
+    /// </summary>
+    public static bool HasRealInterior(GameDatabase db, GameRecord building)
+    {
+        var parts = building.GetReferences("interior");
+        if (parts.Count == 0 || db.Find(parts[0].TargetStringId) is not { } first) return false;
+
+        return first.GetPath("phs or mesh").Length > 0 || first.GetString("phs or mesh").Length > 0 || first.GetReferences("parts").Count > 0;
+    }
 
     /// <summary>
     /// Whether the part <paramref name="partId"/> or one of its <c>parts</c> (a few levels down) names a render mesh.

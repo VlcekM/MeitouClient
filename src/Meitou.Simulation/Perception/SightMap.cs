@@ -761,6 +761,11 @@ public sealed class SightMap
     public int PlaceAt(Vector3 at) => RoomAt(at);
 
     /// <summary>
+    /// Whether <paramref name="at"/> lies in a room of a building with a real interior (not <see cref="InteriorVolume.BlankInterior"/>).
+    /// </summary>
+    public bool InsideRealInterior(Vector3 at) => RoomAt(at) is var r and >= 0 && !_rooms[r].Volume.BlankInterior;
+
+    /// <summary>
     /// The place (<see cref="PlaceOf"/>) a character standing at <paramref name="at"/> gets, worked out afresh: the room holding it unless it is on
     /// top, else -1.
     /// </summary>
