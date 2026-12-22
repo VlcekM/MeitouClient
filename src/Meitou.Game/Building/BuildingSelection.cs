@@ -1276,14 +1276,11 @@ sealed class BuildingSelection(PlayerInterface player)
 
             var windShare = ((int)(wind.Share * 100)).ToString(CultureInfo.InvariantCulture) + "%";
             rows.Add(new(Loc.Tr("Wind"), wind.Share, 0, 0, windShare, "", false, windTip));
+
             float output = power.Demand;
-            string outputTip = !wind.PowerOn ? "Power is switched off."
-                : output <= wind.Rated - 1
-                    ? wind.Share > 0 ? "Power output is running at reduced efficiency due to damage."
-                        : "Currently not enough wind to generate any power"
-                    : "Power output is at maximum.";
+            string outputTip = WindOutputTip(wind.PowerOn, output, wind.Rated, wind.Share, fraction);
             var outputValue = ((int)output).ToString(CultureInfo.InvariantCulture);
-            rows.Add(new(Loc.Tr("Power Output"), 0, output / wind.Rated, 0, outputValue, "", false, Loc.Tr(outputTip)));
+            rows.Add(new(Loc.Tr("Power Output"), 0, output / wind.Rated, 0, outputValue, "", false, outputTip));
         }
 
         if (complete && InspectedTurret(focus) is { } gun)
@@ -1315,6 +1312,27 @@ sealed class BuildingSelection(PlayerInterface player)
         // character's health), the only one the Condition and material rows pass.
         static PlayerInterface.MedicalRow Bar(string name, float fraction, string value, string tooltip) =>
             new(name, fraction, 0, 0, value, "", false, Loc.Tr(tooltip));
+    }
+
+    /// <summary>
+    /// A wind generator's <c>Power Output</c> tooltip, translated: switched off, at maximum, or why the output falls short. The original
+    /// (<c>WindGeneratorBuilding::getGUIPower</c>) blames damage whenever there is any wind, so a generator at full condition in light wind
+    /// read as damaged; Meitou names what lowers it, from the building's <paramref name="condition"/> and the wind's
+    /// <paramref name="share"/>: damage, light wind, or both.
+    /// </summary>
+    internal static string WindOutputTip(bool powerOn, float output, float rated, float share, float condition)
+    {
+        if (!powerOn) return Loc.Tr("Power is switched off.");
+        if (output > rated - 1) return Loc.Tr("Power output is at maximum.");
+        if (share <= 0) return Loc.Tr("Currently not enough wind to generate any power");
+
+        bool damaged = condition < 1;
+        bool lightWind = share < 1;
+
+        if (damaged && lightWind) return Loc.Tr("Power output is reduced by damage and light wind.");
+        if (lightWind) return Loc.Tr("Power output is reduced by light wind.");
+
+        return Loc.Tr("Power output is running at reduced efficiency due to damage.");
     }
 
     /// <summary>

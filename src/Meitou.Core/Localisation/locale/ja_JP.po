@@ -11755,3 +11755,9 @@ msgstr "オフライン ({1})"
 
 msgid "Remove offline players from this squad's control list."
 msgstr "この部隊の操作リストからオフラインのプレイヤーを外します。"
+
+msgid "Power output is reduced by light wind."
+msgstr "風が弱いため、出力が低下しています。"
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "損傷と弱い風のため、出力が低下しています。"

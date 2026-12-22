@@ -12568,3 +12568,9 @@ msgstr "离线 ({1})"
 
 msgid "Remove offline players from this squad's control list."
 msgstr "从此小队的控制列表中移除离线玩家。"
+
+msgid "Power output is reduced by light wind."
+msgstr "风力较弱，发电量降低。"
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "因损坏和风力较弱，发电量降低。"

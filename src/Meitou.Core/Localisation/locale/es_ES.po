@@ -11759,3 +11759,9 @@ msgstr "Sin conexión ({1})"
 
 msgid "Remove offline players from this squad's control list."
 msgstr "Quitar a los jugadores desconectados de la lista de control de este escuadrón."
+
+msgid "Power output is reduced by light wind."
+msgstr "La potencia generada se reduce por el viento flojo."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "La potencia generada se reduce por los daños y el viento flojo."

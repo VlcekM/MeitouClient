@@ -11755,3 +11755,9 @@ msgstr "오프라인 ({1})"
 
 msgid "Remove offline players from this squad's control list."
 msgstr "이 분대의 제어 목록에서 오프라인 플레이어를 제거합니다."
+
+msgid "Power output is reduced by light wind."
+msgstr "바람이 약해 출력이 줄었습니다."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "손상과 약한 바람 때문에 출력이 줄었습니다."

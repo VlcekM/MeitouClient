@@ -11763,3 +11763,9 @@ msgstr "Офлайн ({1})"
 
 msgid "Remove offline players from this squad's control list."
 msgstr "Убрать игроков не в сети из списка управления этим отрядом."
+
+msgid "Power output is reduced by light wind."
+msgstr "Выработка энергии снижена из-за слабого ветра."
+
+msgid "Power output is reduced by damage and light wind."
+msgstr "Выработка энергии снижена из-за повреждений и слабого ветра."
