@@ -954,7 +954,10 @@ public sealed partial class FixtureRegistry
         }
 
         Unregister(world, building);
-        _properties.Remove(building);
+
+        // A bought house also has a runtime placement in the renderer and navmesh until PublishedEmptied drops it.
+        if (_properties.Remove(building, out var property) && property.Purchased) _emptiedRevision++;
+
         if (_customNames.Remove(building)) CustomNamesRevision++;
         _resetBuildings.Remove(building);
         _rebuilt.Remove(building);

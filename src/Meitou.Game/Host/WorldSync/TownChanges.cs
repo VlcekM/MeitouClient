@@ -69,7 +69,10 @@ sealed class TownChanges(GameHost host)
     {
         if (!_shownEmptied.Remove(key, out var building)) return;
         if (host.BuildingSync.ShownBuildings.ContainsKey(key) || ShownRuins.ContainsKey(key)) return;   // another overlay draws it now
-        EmptiedEffects(building, emptied: false);
+
+        if (host.LevelEditorHost.LevelEdits.IsCleared(key)) ReplaceEffects(building, null);
+        else EmptiedEffects(building, emptied: false);
+
         host.ObjectSpace?.RemoveRuntime(key);
         host.Nav?.RemoveRuntimeBuilding(key);
         host.ActiveLamps?.RemoveRuntime(key);
