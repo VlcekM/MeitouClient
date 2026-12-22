@@ -62,7 +62,7 @@ public sealed partial class UiPainter
         float wrap = control.Properties.GetValueOrDefault("WordWrap") == "true"
             ? UiTextLayout.ContentRect(_resources, control, Scale(viewportHeight)).Width
             : 0;
-        return MeasureText(fontName, control.Caption, viewportHeight, wrap, minimumTextPixels).Height;
+        return MeasureText(fontName, control.Caption, viewportHeight, wrap, minimumTextPixels, null, typed: IsTypedCaption(control)).Height;
     }
 
     /// <summary>
@@ -94,11 +94,18 @@ public sealed partial class UiPainter
     /// <summary>
     /// <see cref="MeasureText(string, string, int, float, float)"/> for a control with <c>TextScale</c> <paramref name="textScale"/> (null: none).
     /// </summary>
-    public TextSize MeasureText(string fontName, string text, int viewportHeight, float wrapWidth, float minimumTextPixels, float? textScale)
+    public TextSize MeasureText(string fontName, string text, int viewportHeight, float wrapWidth, float minimumTextPixels, float? textScale) =>
+        MeasureText(fontName, text, viewportHeight, wrapWidth, minimumTextPixels, textScale, typed: false);
+
+    /// <summary>
+    /// <see cref="MeasureText(string, string, int, float, float, float?)"/>, for an edit box's <paramref name="typed"/> text
+    /// (<see cref="IsTypedCaption"/>) wrapped with its spaces kept.
+    /// </summary>
+    TextSize MeasureText(string fontName, string text, int viewportHeight, float wrapWidth, float minimumTextPixels, float? textScale, bool typed)
     {
         var font = ResourceFont(fontName, textScale ?? Scale(viewportHeight), minimumTextPixels) ?? _standardFont ?? _overlay;
         float scale = font == _standardFont || font == _overlay ? textScale ?? ClampedScale(viewportHeight) : 1;
-        return Measure(font, text, wrapWidth, scale);
+        return Measure(font, text, wrapWidth, scale, typed);
     }
 
     /// <summary>
@@ -139,12 +146,13 @@ public sealed partial class UiPainter
 
     /// <summary>
     /// The size of <paramref name="text"/> (its tags taken out) in <paramref name="font"/> at <paramref name="scale"/>: wrapped to <paramref
-    /// name="wrapWidth"/> when it is above 0, else one line per break.
+    /// name="wrapWidth"/> when it is above 0 (an edit box's <paramref name="typed"/> text with its spaces kept), else one line per break.
     /// </summary>
-    static TextSize Measure(DebugOverlay font, string text, float wrapWidth, float scale)
+    static TextSize Measure(DebugOverlay font, string text, float wrapWidth, float scale, bool typed = false)
     {
         text = MyGuiTextTags.Strip(text.Replace("\\n", "\n", StringComparison.Ordinal)).ReplaceLineEndings("\n");
-        var lines = wrapWidth > 0 ? font.WrapText(text, wrapWidth, scale) : text.Split('\n');
+        var lines = wrapWidth <= 0 ? text.Split('\n')
+            : typed ? font.WrapEditText(text, wrapWidth, scale) : font.WrapText(text, wrapWidth, scale);
         float width = 0;
         foreach (string line in lines) width = Math.Max(width, font.MeasureText(line, scale));
         return new(width, Math.Max(1, lines.Count) * font.LineHeight * scale);

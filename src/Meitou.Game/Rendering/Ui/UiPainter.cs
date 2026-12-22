@@ -405,7 +405,7 @@ public sealed partial class UiPainter : IDisposable
     static readonly System.Buffers.SearchValues<char> LineEnds = System.Buffers.SearchValues.Create("\r\n\f\u0085\u2028\u2029");
 
     /// <summary>
-    /// What a text layout is made from: its font, caption, width, scale and the bits of its wrap, original, focused and numeric flags.
+    /// What a text layout is made from: its font, caption, width, scale and the bits of its wrap, original, focused, numeric and typed flags.
     /// </summary>
     readonly record struct TextLayoutKey(DebugOverlay Font, string Caption, float Width, float Scale, int Mode);
 
@@ -898,7 +898,7 @@ public sealed partial class UiPainter : IDisposable
         bool wrap = c.Properties.GetValueOrDefault("WordWrap") == "true";
         bool crop = original && c.Properties.GetValueOrDefault("Ellipsize") != "true";
         var laid = LayOutText(c.Caption, font, textArea.Width, scale, wrap, crop,
-            focused, focused && c.Properties.GetValueOrDefault("Numeric") == "true");
+            focused, focused && c.Properties.GetValueOrDefault("Numeric") == "true", wrap && IsTypedCaption(c));
         string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left VCenter";
         float y = CaptionTop(c, textArea, font, scale, laid.Lines.Count, align, original);
         var frame = new CaptionFrame(font, textArea, textClip, scale, textColour, width, height, pass);
@@ -1005,6 +1005,12 @@ public sealed partial class UiPainter : IDisposable
         || c.Properties.GetValueOrDefault("EditCaption") == "true";
 
     /// <summary>
+    /// Whether <paramref name="c"/> draws text a player can type in (<see cref="IsEditCaption"/>, not a <c>Static</c> box): it wraps with its spaces
+    /// kept (<see cref="DebugOverlay.WrapEditLines"/>).
+    /// </summary>
+    internal static bool IsTypedCaption(UiControl c) => IsEditCaption(c) && c.Properties.GetValueOrDefault("Static") != "true";
+
+    /// <summary>
     /// A focused edit box's selection and blinking caret, scrolling multi-line text up to keep the caret line in view. Returns the first line's top
     /// after any scroll.
     /// </summary>
@@ -1037,7 +1043,7 @@ public sealed partial class UiPainter : IDisposable
             return y;
         }
 
-        var map = MapLineIndices(laid.Text, laid.Lines, wrap);
+        var map = MapLineIndices(laid.Text, laid.Lines);
         var (caretLine, caretCol) = IndexToLineCol(map, caret);
         y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
 
@@ -1063,6 +1069,7 @@ public sealed partial class UiPainter : IDisposable
         {
             float caretLeft = UiTextLayout.LineLeft(textArea, laid.Widths[caretLine], align);
             float caretX = caretLeft + font.MeasureText(laid.Lines[caretLine][..caretCol], scale);
+            if (wrap) caretX = MathF.Min(caretX, textArea.X + textArea.Width - 1);
             float caretY = y + caretLine * lineHeight;
             _overlay.Rect(caretX, caretY, caretX + 1, caretY + lineHeight, frame.TextColour);
         }
@@ -1100,15 +1107,21 @@ public sealed partial class UiPainter : IDisposable
     /// (wrapped, or one per line break and shortened with "..." to <paramref name="width"/>; a font resource's long line in the Faithful mode is
     /// cropped by the widget instead, as MyGUI does) and their widths. Made once per caption, font, width and scale, not every frame.
     /// </summary>
-    TextLayout LayOutText(string caption, DebugOverlay font, float width, float scale, bool wrap, bool original, bool focused, bool numeric)
+    TextLayout LayOutText(string caption, DebugOverlay font, float width, float scale, bool wrap, bool original, bool focused, bool numeric,
+        bool typed)
     {
-        var key = new TextLayoutKey(font, caption, width, scale, (wrap ? 1 : 0) | (original ? 2 : 0) | (focused ? 4 : 0) | (numeric ? 8 : 0));
+        var key = new TextLayoutKey(font, caption, width, scale, (wrap ? 1 : 0) | (original ? 2 : 0) | (focused ? 4 : 0) | (numeric ? 8 : 0)
+            | (typed ? 16 : 0));
         if (!_textLayouts.TryGetValue(key, out var laid))
         {
             string text = caption.Replace("\\n", "\n", StringComparison.Ordinal);
             IReadOnlyList<TextColourRun> runs = [];
             if (!focused) (text, runs) = MyGuiTextTags.Parse(text);
-            IReadOnlyList<string> lines = numeric ? [text] : wrap ? font.WrapText(text, width, scale) : FitLines(text, original, font, width, scale);
+            IReadOnlyList<string> lines = numeric
+                ? [text]
+                : typed
+                    ? font.WrapEditText(text, width, scale)
+                    : wrap ? font.WrapText(text, width, scale) : FitLines(text, original, font, width, scale);
             var widths = new float[lines.Count];
             for (int i = 0; i < widths.Length; i++) widths[i] = font.MeasureText(lines[i], scale);
             _textLayouts[key] = laid = new(text, runs, lines, widths);
@@ -1172,11 +1185,10 @@ public sealed partial class UiPainter : IDisposable
     }
 
     /// <summary>
-    /// Maps each laid-out line's character gap (<c>0..line.Length</c>) to its index in <paramref name="text"/>. For wrapped text, matches
-    /// <see cref="DebugOverlay.WrapLines"/>'s paragraph splitting and space collapsing; for unwrapped text, matches <see cref="FitLines"/>'s
-    /// line-break splitting.
+    /// Maps each character gap (<c>0..line.Length</c>) of an edit box's lines to its index in <paramref name="text"/>. The lines hold every
+    /// character of the text but its line breaks (<see cref="DebugOverlay.WrapEditLines"/>, <see cref="FitLines"/>).
     /// </summary>
-    internal static int[][] MapLineIndices(string text, IReadOnlyList<string> lines, bool wrap)
+    internal static int[][] MapLineIndices(string text, IReadOnlyList<string> lines)
     {
         var map = new int[lines.Count][];
         int pos = 0;
@@ -1186,22 +1198,15 @@ public sealed partial class UiPainter : IDisposable
             string line = lines[l];
             if (l > 0)
             {
-                if (wrap) while (pos < text.Length && text[pos] == ' ') pos++;
                 if (pos < text.Length && text[pos] == '\r') pos++;
                 if (pos < text.Length && text[pos] == '\n') pos++;
             }
-
-            if (wrap) while (pos < text.Length && text[pos] == ' ') pos++;
 
             var cols = new int[line.Length + 1];
             for (int i = 0; i < line.Length; i++)
             {
                 cols[i] = pos;
-                if (wrap && line[i] == ' ')
-                {
-                    while (pos < text.Length && text[pos] == ' ') pos++;
-                }
-                else if (pos < text.Length && text[pos] != '\n' && text[pos] != '\r') pos++;
+                if (pos < text.Length && text[pos] != '\n' && text[pos] != '\r') pos++;
             }
 
             cols[line.Length] = pos;
@@ -1213,14 +1218,14 @@ public sealed partial class UiPainter : IDisposable
 
     /// <summary>
     /// Where <paramref name="index"/> in the text falls in <paramref name="map"/> (from <see cref="MapLineIndices"/>): the line and the column in
-    /// that line.
+    /// that line. Where a line was wrapped, that is the start of the next one.
     /// </summary>
     internal static (int Line, int Column) IndexToLineCol(int[][] map, int index)
     {
         for (int l = 0; l < map.Length; l++)
         {
             var cols = map[l];
-            if (index <= cols[^1] || l == map.Length - 1)
+            if (index < cols[^1] || l == map.Length - 1 || index == cols[^1] && map[l + 1][0] != index)
             {
                 int col = 0;
                 for (int i = 0; i < cols.Length; i++)
@@ -1324,14 +1329,7 @@ public sealed partial class UiPainter : IDisposable
 
         if (edit.Lines.Count == 1 && !edit.Wrap) return best;
 
-        var map = MapLineIndices(edit.Text, edit.Lines, edit.Wrap);
-        int index = map[lineIndex][best];
-        if (edit.Wrap && lineIndex == edit.Lines.Count - 1 && best == line.Length)
-        {
-            while (index < edit.Text.Length && edit.Text[index] == ' ') index++;
-        }
-
-        return index;
+        return MapLineIndices(edit.Text, edit.Lines)[lineIndex][best];
     }
 
     #endregion

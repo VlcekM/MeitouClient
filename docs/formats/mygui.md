@@ -154,6 +154,8 @@ Sources: the configured Kenshi install's `data/gui/`, the existing
     text uses the `Kenshi_StandardFont_Medium` resource's file, so a locale's font.
   Pre-built glyphs: the `Codes` ranges up to 1024 code points (Faithful), else ASCII and
   Latin-1; the rest on demand. Lines wrap at spaces and between CJK characters.
+  A box a player types in keeps every space (`DebugOverlay.WrapEditLines`): those after a word end its line, past the box if they must, and a
+  word longer than the box is cut where it is full.
   macOS key symbols: shortcuts are written there with the keyboard's own symbols (`Binding.DisplayName`: ⌃ Control, ⌥ Option, ⇧ Shift
   in Apple's order with nothing between, "⌃⇧P"; the modifier keys themselves "Left Control", "Left Option"; the config form
   `Binding.ToString` and every other system keep "Ctrl+Shift+P"). The four symbols U+2303, U+2325, U+21E7 and U+2318 are asked of a

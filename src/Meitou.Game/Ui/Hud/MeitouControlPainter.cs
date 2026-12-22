@@ -21,7 +21,7 @@ internal sealed class MeitouControlPainter
     /// Cached geometry of one edit box drawn this frame, for click-to-caret placement (<see cref="EditCaretAt"/>).
     /// </summary>
     readonly record struct EditBoxRecord(UiRect Box, float TextX, float TextY, float PixelSize, string Text, bool Focused,
-        IReadOnlyList<string>? Lines = null, float LineStep = 0f, bool Wrap = false, string Align = "Left Top");
+        IReadOnlyList<string>? Lines = null, float LineStep = 0f, string Align = "Left Top");
 
     /// <summary>
     /// Cache key for wrapped caption layout: text, quantized wrap width, quantized pixel size, and font atlas generation.
@@ -530,7 +530,9 @@ internal sealed class MeitouControlPainter
         if (isEdit && (wrap || StripTags(c.Caption).Contains('\n')))
         {
             string plain = StripTags(c.Caption);
-            var editLines = wrap ? canvas.Renderer.WrapText(plain, content.Width, px) : plain.Split('\n');
+            var editLines = !wrap
+                ? plain.Split('\n')
+                : UiPainter.IsTypedCaption(c) ? canvas.Renderer.WrapEditText(plain, content.Width, px) : canvas.Renderer.WrapText(plain, content.Width, px);
             float editLineH = canvas.Renderer.LineHeight(px);
             float editTotalH = MathF.Max(editLineH, editLines.Count * editLineH);
             float editStartY = align.Contains("Bottom", StringComparison.OrdinalIgnoreCase)
@@ -538,7 +540,7 @@ internal sealed class MeitouControlPainter
                 : align.Contains("Top", StringComparison.OrdinalIgnoreCase)
                     ? content.Y
                     : content.Y + (content.Height - editTotalH) * 0.5f;
-            int[][]? map = focused && editLines.Count > 0 ? UiPainter.MapLineIndices(plain, editLines, wrap) : null;
+            int[][]? map = focused && editLines.Count > 0 ? UiPainter.MapLineIndices(plain, editLines) : null;
             if (map is not null)
             {
                 int caret = Math.Clamp(ReadInt(c.Properties, "CaretIndex", plain.Length), 0, plain.Length);
@@ -607,7 +609,7 @@ internal sealed class MeitouControlPainter
     {
         bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
         _lastRenderer = renderer;
-        _editBoxes.Add(new EditBoxRecord(box, origin.X, origin.Y, px, plain, focused, lines, lineStep, wrap, align));
+        _editBoxes.Add(new EditBoxRecord(box, origin.X, origin.Y, px, plain, focused, lines, lineStep, align));
         if (!focused) return;
 
         int selStart = ReadInt(c.Properties, "SelectionStart");
@@ -625,7 +627,7 @@ internal sealed class MeitouControlPainter
             return;
         }
 
-        var map = precomputedMap ?? UiPainter.MapLineIndices(plain, lines, wrap);
+        var map = precomputedMap ?? UiPainter.MapLineIndices(plain, lines);
         if (selLen > 0)
         {
             var (startLine, startCol) = UiPainter.IndexToLineCol(map, Math.Clamp(selStart, 0, plain.Length));
@@ -646,6 +648,7 @@ internal sealed class MeitouControlPainter
         {
             var (caretLine, caretCol) = UiPainter.IndexToLineCol(map, caret);
             float cx = LineLeftX(lines[caretLine]) + renderer.MeasureText(lines[caretLine][..caretCol], px);
+            if (wrap) cx = MathF.Min(cx, box.X + box.Width - 1.5f);
             float cy = origin.Y + caretLine * lineStep;
             renderer.Rect(new UiRect(cx, cy + 1f, 1.5f, MathF.Max(4f, lineH - 2f)), caretColour);
         }
@@ -851,14 +854,7 @@ internal sealed class MeitouControlPainter
             ? edit.TextX
             : UiTextLayout.LineLeft(edit.Box, renderer.MeasureText(lines[lineIndex], edit.PixelSize), edit.Align);
         int col = renderer.HitCharIndex(lines[lineIndex], edit.PixelSize, p.X - lineX);
-        var map = UiPainter.MapLineIndices(edit.Text, lines, edit.Wrap);
-        int index = map[lineIndex][col];
-        if (edit.Wrap && lineIndex == lines.Count - 1 && col == lines[lineIndex].Length)
-        {
-            while (index < edit.Text.Length && edit.Text[index] == ' ') index++;
-        }
-
-        return index;
+        return UiPainter.MapLineIndices(edit.Text, lines)[lineIndex][col];
     }
 
     /// <summary>

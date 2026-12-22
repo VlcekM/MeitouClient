@@ -1161,6 +1161,12 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// An edit box's text in lines of <paramref name="maxWidth"/>, its spaces kept (<see cref="Overlays.DebugOverlay.WrapEditLines"/>).
+    /// </summary>
+    public IReadOnlyList<string> WrapEditText(string text, float maxWidth, float pixelSize) =>
+        text.Length == 0 ? [] : Overlays.DebugOverlay.WrapEditLines(text, maxWidth, s => MeasureText(s, pixelSize));
+
+    /// <summary>
     /// Draws word-wrapped <paramref name="text"/> starting at (<paramref name="x"/>, <paramref name="y"/>) within <paramref name="maxWidth"/>;
     /// returns the total vertical height consumed.
     /// </summary>
