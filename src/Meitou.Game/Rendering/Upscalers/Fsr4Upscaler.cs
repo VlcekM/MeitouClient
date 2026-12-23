@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Gpu.Core;
 using Meitou.Game.Rendering.Post;
+using Meitou.Steam;
 using static Meitou.Game.Rendering.Upscalers.FfxApi;
 
 namespace Meitou.Game.Rendering.Upscalers;
@@ -77,7 +78,7 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
             return null;
         }
 
-        Environment.SetEnvironmentVariable(VariantEnvVar, VariantEnvOf(variant));
+        SetVariantEnv(VariantEnvOf(variant));
 
         if (!TryLoad(Fsr4LibraryName, out var library, out var path, out reason)) return null;
 
@@ -97,6 +98,17 @@ internal sealed unsafe class Fsr4Upscaler : IUpscaler
         string forced = variant == Fsr4Variant.Auto ? "" : $" forced to {variant}";
         Console.WriteLine($"upscaler  FSR {provider.Name} from {path}{forced} (providers: {Listed(versions)})");
         return new Fsr4Upscaler(ctx, library, provider);
+    }
+
+    /// <summary>
+    /// Sets (null: removes) <see cref="VariantEnvVar"/> in the process's real environment, which the library reads: .NET's own setter changes only
+    /// its copy off Windows.
+    /// </summary>
+    static void SetVariantEnv(string? value)
+    {
+        if (OperatingSystem.IsWindows()) Environment.SetEnvironmentVariable(VariantEnvVar, value);
+        else if (value is null) Libc.UnsetEnvironment(VariantEnvVar);
+        else Libc.SetEnvironment(VariantEnvVar, value, 1);
     }
 
     /// <summary>

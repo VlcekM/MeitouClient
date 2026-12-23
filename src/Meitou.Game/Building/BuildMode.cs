@@ -227,6 +227,7 @@ sealed class BuildMode(PlayerInterface player)
     /// How far the ghost may still sink and rise at its last place (PlacementCheck.Margins, after the nudge); the height keys stop at them.
     /// </summary>
     PlacementCheck.VerticalMargins _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
+
     /// <summary>
     /// Step before rounding the ghost, which can move it across a camera distance threshold.
     /// </summary>
