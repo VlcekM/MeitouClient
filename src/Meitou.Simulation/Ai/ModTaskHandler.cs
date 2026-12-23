@@ -10,6 +10,11 @@ namespace Meitou.Simulation.Ai;
 internal sealed class ModTaskHandler(ITaskHandler handler, ModSystemFaults faults, int system) : ITaskHandler
 {
     /// <summary>
+    /// The mod that registered the handler.
+    /// </summary>
+    internal string? Owner => faults.OwnerOf(system);
+
+    /// <summary>
     /// The mod's start, unless its system is stopped.
     /// </summary>
     public void Start(World world, int slot, in TaskRequest request)

@@ -64,6 +64,11 @@ sealed class ModSystemFaults
     public bool IsMod(int index) => _factories[index] is not null;
 
     /// <summary>
+    /// The mod that made system <paramref name="index"/>; null for a standard system.
+    /// </summary>
+    public string? OwnerOf(int index) => _factories[index]?.Owner;
+
+    /// <summary>
     /// At a serial step (a tick's start, before and after the parallel phases): the systems that faulted stop.
     /// </summary>
     public void Settle()
