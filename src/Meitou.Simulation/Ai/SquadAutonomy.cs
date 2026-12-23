@@ -3,6 +3,7 @@ using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Ai;
@@ -119,14 +120,17 @@ public sealed class SquadAutonomy(PopulationData data)
     /// Turns the squad's autonomy on or off, and its independence with it (never for the last squad its faction leads; the selection's upkeep drops
     /// an independent squad's members and shows another squad); on notes the mod that names itself (one that names none, or an empty id, keeps the
     /// noted one), off forgets it and drops the squad's board and its saved AI. Either way the members' minds go (<see cref="Release"/>): the next
-    /// schedule step gives them fresh ones, with or without the package's roles.
+    /// schedule step gives them fresh ones, with or without the package's roles. A squad that becomes independent leaves its orders
+    /// (<see cref="DropOrders"/>).
     /// </summary>
     static void Switch(World world, Squad squad, bool on, bool independent, string? owner)
     {
+        bool led = !squad.Independent;
         squad.Independent = on && independent && world.Players.Of(squad.Faction) is { } faction
             && SquadManagement.LedSquads(world, faction).Any(s => s != squad);
         string? kept = owner is { Length: > 0 } ? owner : squad.AutonomyOwner;
         squad.AutonomyOwner = on ? kept : null;
+        if (led && squad.Independent) DropOrders(world, squad);
         if (squad.Autonomous == on) return;
 
         squad.Autonomous = on;
@@ -173,6 +177,31 @@ public sealed class SquadAutonomy(PopulationData data)
     #endregion
 
     #region Minds
+
+    /// <summary>
+    /// The members leave the orders given them while the player led the squad, as by the stop key (<see cref="PlayerOrders.Stop"/>): nobody can
+    /// select them to end one any more, and a Rest or Bodyguard order never ends by itself. One lying in a bed lies on, for its next mind to get up.
+    /// </summary>
+    static void DropOrders(World world, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var id in squad.Members)
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+            // A loaded order waits in the saved orders, then in the second list, not in the queue.
+            bool ordered = cold.OrderQueue.Count > 0 || cold.SecondList.Count > 0 || cold.SavedOrders is not null;
+            if (!ordered && cold.FollowOrder == CharacterId.None) continue;
+
+            if (cold.InSomething != Locks.HeldState.Bed)
+            {
+                PlayerOrders.Stop(world, slot, cold);
+                continue;
+            }
+
+            PlayerOrders.Wipe(cold);
+            cold.FollowOrder = CharacterId.None;
+        }
+    }
 
     /// <summary>
     /// The player-faction minds of the squad's members go (<see cref="Release"/>): its autonomy was switched.

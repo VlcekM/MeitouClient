@@ -4081,7 +4081,8 @@ Meitou only (the original's player platoon holds only its faction's `AI fallback
   inventory back: it is an own character's (`CarrySystem.CanBeOpened`), so an `OpenLootOrder` opens it beside the selection's and items move
   and are worn as between own characters, and a held item dropped on a member in the world is given to it (`HeldItems.Give`); it has
   no squad tab, is not on the squads screen or Tab, the squad commands (move, rename, reorder, remove) refuse it, and it does not count against `max squads`
-  (`SquadManagement.LedSquads`). Saved as `meitou independent`.
+  (`SquadManagement.LedSquads`). A squad that becomes independent leaves the orders it had, as by the stop key (`SquadAutonomy.DropOrders`;
+  engine choice): nobody can select its members to end one, and Rest and Bodyguard never end by themselves. Jobs stay. Saved as `meitou independent`.
 - **Owner** (`SetSquadAutonomy(..., Owner:)`, `Squad.AutonomyOwner`, saved as `meitou autonomy owner`): the manifest id of the last code mod that
   switched it on naming itself (a command naming none keeps it). After a load, before the first tick, a squad whose owner is not running (not
   installed, refused or failed to start) is switched off and loses its home, with a notice (`SquadAutonomy.DropUnowned`, from
