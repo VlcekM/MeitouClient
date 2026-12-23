@@ -87,7 +87,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         Options = options;
         var (ssao, blur) = (new AmbientOcclusion.SsaoPass(gpu), new AmbientOcclusion.BlurPass(gpu));
         (_luminancePass, _adaptPass) = (new LuminancePass(gpu), new AdaptPass(gpu));
-        _occlusion = new AmbientOcclusion(this, ssao, blur, new AmbientOcclusion.SsaoMaskPass(gpu));
+        _occlusion = new AmbientOcclusion(this, ssao, blur, new AmbientOcclusion.OccludersPass(gpu));
         (_compositePass, _fxaaPass, _hazePass) = (new CompositePass(gpu), new FxaaPass(gpu), new HeatHazePass(gpu));
         _smaaPasses = new SmaaPasses(gpu);
         _smaaLookup = new SmaaLookup(gpu);
@@ -799,7 +799,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// Every target made (the chain's own and its parts'), for freeing them.
     /// </summary>
     IEnumerable<Target2D> Targets() =>
-        new[] { _sceneColour, _sceneDepth, _motion, _upscaleDepth, _reactive, _historyA, _historyB, _occlusion.A, _occlusion.B, _occlusion.Mask,
+        new[] { _sceneColour, _sceneDepth, _motion, _upscaleDepth, _reactive, _historyA, _historyB, _occlusion.A, _occlusion.B, _occlusion.Occluders,
                 _ldr, _ldrFxaa, _smaaEdges, _smaaWeights, _luminance, _adaptA, _adaptB, _lowTargets[0].Accum, _lowTargets[0].Depth,
                 _lowTargets[0].Soft, _lowTargets[0].AccumFar, _lowTargets[0].DepthFar, _lowTargets[0].SoftFar, _lowTargets[1].Accum,
                 _lowTargets[1].Depth, _lowTargets[1].Soft, _lowTargets[1].AccumFar, _lowTargets[1].DepthFar, _lowTargets[1].SoftFar, _softDepth,
