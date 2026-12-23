@@ -280,7 +280,7 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// </summary>
     readonly ulong _blockSize;
     /// <summary>
-    /// A small integrated device-local heap with a separate system heap available to fixed resources (<see cref="IsSmallIntegratedHeap"/>).
+    /// A small integrated device-local heap with a separate system heap to share (<see cref="IsSmallIntegratedHeap"/>).
     /// </summary>
     readonly bool _smallIntegratedHeap;
     /// <summary>
@@ -371,15 +371,21 @@ public sealed unsafe class GpuAllocator : IDisposable
 
     /// <summary>
     /// An integrated GPU whose driver-reported device-local budget is at most <see cref="SmallHeapBudget"/>, with a separate system heap that has
-    /// room for that much: its fixed textures and large buffers prefer that system memory (#1805).
+    /// room for that much: its textures and large buffers prefer that system memory (#1805, #3261), and so does what the local heap has no room for.
     /// </summary>
     static bool IsSmallIntegratedHeap(VulkanDevice dev, in PhysicalDeviceMemoryProperties props)
     {
         if (!dev.IsIntegrated || !dev.HasMemoryBudget) return false;
-        if (dev.VideoMemory().Budget is 0 or > SmallHeapBudget) return false;
+        if (dev.LocalMemory().Budget is 0 or > SmallHeapBudget) return false;
 
         return SharedMemoryTypes(in props, dev.Heaps(), uint.MaxValue, SmallHeapBudget) != 0;
     }
+
+    /// <summary>
+    /// The renderer's resources are placed in the system heap besides the small device-local one (<see cref="IsSmallIntegratedHeap"/>), so both
+    /// count as its memory (<see cref="VulkanDevice.VideoMemory"/>).
+    /// </summary>
+    internal bool SharesSystemHeap => _smallIntegratedHeap;
 
     /// <summary>
     /// The size of a pooled block in bytes.
@@ -524,7 +530,7 @@ public sealed unsafe class GpuAllocator : IDisposable
     static double Mb(ulong bytes) => bytes / 1048576.0;
 
     /// <summary>
-    /// Where the room in our blocks is (device-local blocks only): empty blocks kept to grow into, spares made ahead, and free ranges inside
+    /// Where the room in our blocks is (<see cref="IsVideoMemory"/> blocks only): empty blocks kept to grow into, spares made ahead, and free ranges inside
     /// blocks that also hold allocations (fragmentation: only moving what is in them would give those back), with the count of such blocks.
     /// </summary>
     public (ulong Empty, ulong Spare, ulong Scattered, int PartBlocks) Slack()
@@ -536,8 +542,7 @@ public sealed unsafe class GpuAllocator : IDisposable
         {
             foreach (var ((type, _, _), blocks) in _pools)
             {
-                if ((_memProps.MemoryTypes[(int)type].PropertyFlags & MemoryPropertyFlags.DeviceLocalBit) == 0)
-                    continue;
+                if (!IsVideoMemory(type)) continue;
 
                 foreach (var b in blocks)
                 {
@@ -554,8 +559,7 @@ public sealed unsafe class GpuAllocator : IDisposable
 
             foreach (var ((type, _, _), b) in _spares)
             {
-                if ((_memProps.MemoryTypes[(int)type].PropertyFlags & MemoryPropertyFlags.DeviceLocalBit) != 0)
-                    spare += b.Size;
+                if (IsVideoMemory(type)) spare += b.Size;
             }
         }
 
@@ -653,6 +657,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     bool IsDeviceLocal(uint i) => (_memProps.MemoryTypes[(int)i].PropertyFlags & MemoryPropertyFlags.DeviceLocalBit) != 0;
 
     /// <summary>
+    /// Whether memory type <paramref name="i"/> is of the memory <see cref="VulkanDevice.VideoMemory"/> counts.
+    /// </summary>
+    bool IsVideoMemory(uint i) => _smallIntegratedHeap || IsDeviceLocal(i);
+
+    /// <summary>
     /// A memory type counts as resizable BAR: device-local, host visible and coherent, on a heap of at least <see cref="RebarMinHeap"/>.
     /// </summary>
     bool IsRebarType(uint i)
@@ -665,14 +674,81 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// <summary>
     /// Exposes <see cref="Candidates"/> for <see cref="TransientImagePool"/>.
     /// </summary>
-    internal List<uint> SelectMemoryTypes(uint typeBits, MemoryKind kind, ulong size) => Candidates(typeBits, kind, size);
+    /// <param name="typeBits">The types the resource accepts.</param>
+    /// <param name="kind">What the resource is for.</param>
+    /// <param name="block">The bytes the caller allocates when no block of its own has room.</param>
+    internal List<uint> SelectMemoryTypes(uint typeBits, MemoryKind kind, ulong block) =>
+        Candidates(typeBits, kind, new Placement(true, true, 0, block, block, 1));
+
+    /// <summary>
+    /// How much of a system heap's driver budget the renderer may use: half (the rest is left for the OS and other system-memory allocations).
+    /// </summary>
+    internal static ulong SharedLimit(ulong budget) => budget / 2;
+
+    /// <summary>
+    /// How much of a small integrated heap's driver budget is filled while system memory can take the rest: nine tenths. The driver allocates there
+    /// too, and an image that accepts only that heap has nowhere else to go (an engine choice).
+    /// </summary>
+    static ulong LocalLimit(ulong budget) => budget - budget / 10;
+
+    /// <summary>
+    /// How a request is placed: a dedicated block of its own, or its pool's tiling and slot size (0: no slots); the bytes a new block for it takes;
+    /// and its size and alignment.
+    /// </summary>
+    readonly record struct Placement(bool Dedicated, bool Optimal, ulong Slot, ulong NewBlock, ulong Size, ulong Alignment);
+
+    /// <summary>
+    /// Where a request of <paramref name="size"/> bytes goes (<see cref="Placement"/>): a dedicated block for a large or own-memory request, whole
+    /// slots for a streamed one, else a shared block.
+    /// </summary>
+    Placement PlacementOf(ulong size, ulong alignment, bool optimal, bool streamed, bool ownMemory)
+    {
+        bool dedicated = size > _blockSize / 2 || streamed && ownMemory && size >= OwnMemoryBytes;
+        ulong slot = streamed && !dedicated ? AlignUp(size, Math.Max(alignment, SlotGranule)) : 0;
+        if (slot > 0)
+            size = slot;   // every allocation of the pool is a whole slot: a freed one is exactly the room the next needs
+
+        ulong slotBlock = _smallIntegratedHeap ? SmallHeapSlotBlockBytes : SlotBlockBytes;
+        ulong block = dedicated ? size : slot > 0 ? slot * Math.Max(slotBlock / slot, 1) : _blockSize;
+        return new Placement(dedicated, optimal, slot, block, size, alignment);
+    }
+
+    /// <summary>
+    /// The room for <paramref name="place"/> in <paramref name="blocks"/>, its pool (caller holds <see cref="_gate"/>); null: none.
+    /// </summary>
+    static (MemoryBlock Block, int Index)? RoomIn(List<MemoryBlock> blocks, in Placement place) =>
+        place.Slot > 0 ? Fullest(blocks, place.Size, place.Alignment) : Fit(blocks, place.Size, place.Alignment);
+
+    /// <summary>
+    /// Whether <paramref name="place"/> fits what is held of memory type <paramref name="type"/> already, a block with room or a spare: it takes
+    /// nothing more from the driver.
+    /// </summary>
+    bool HasRoom(uint type, in Placement place)
+    {
+        if (place.Dedicated) return false;
+
+        var key = new PoolKey(type, place.Optimal, place.Slot);
+        lock (_gate) return _spares.ContainsKey(key) || _pools.TryGetValue(key, out var blocks) && RoomIn(blocks, in place) is not null;
+    }
+
+    /// <summary>
+    /// The types of <paramref name="typeBits"/> that hold room for <paramref name="place"/> already (<see cref="HasRoom"/>).
+    /// </summary>
+    uint HeldTypes(uint typeBits, in Placement place)
+    {
+        uint mask = 0;
+        for (uint i = 0; i < _memProps.MemoryTypeCount; i++)
+            if ((typeBits & (1u << (int)i)) != 0 && HasRoom(i, in place)) mask |= 1u << (int)i;
+
+        return mask;
+    }
 
     /// <summary>
     /// The types of <paramref name="typeBits"/> with only host flags, backed by a heap that is not device-local, where <paramref name="bytes"/> more
-    /// keeps the heap's usage within half its current driver budget (the other half is left for the OS and other system-memory allocations).
+    /// keeps the heap's usage within its <see cref="SharedLimit"/> (whatever the usage without <paramref name="limited"/>).
     /// </summary>
     internal static uint SharedMemoryTypes(in PhysicalDeviceMemoryProperties props,
-        IReadOnlyList<(MemoryHeapFlags Flags, ulong Size, ulong Usage, ulong Budget)> heaps, uint typeBits, ulong bytes)
+        IReadOnlyList<(MemoryHeapFlags Flags, ulong Size, ulong Usage, ulong Budget)> heaps, uint typeBits, ulong bytes, bool limited = true)
     {
         const MemoryPropertyFlags ordinary = MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit
             | MemoryPropertyFlags.HostCachedBit;
@@ -685,8 +761,8 @@ public sealed unsafe class GpuAllocator : IDisposable
             if ((typeBits & bit) == 0 || (type.PropertyFlags & ~ordinary) != 0) continue;
 
             var heap = heaps[(int)type.HeapIndex];
-            ulong limit = heap.Budget / 2;
-            bool room = heap.Usage <= limit && bytes <= limit - heap.Usage;
+            ulong limit = SharedLimit(heap.Budget);
+            bool room = !limited || heap.Usage <= limit && bytes <= limit - heap.Usage;
             if ((heap.Flags & MemoryHeapFlags.DeviceLocalBit) == 0 && room) mask |= bit;
         }
 
@@ -695,13 +771,24 @@ public sealed unsafe class GpuAllocator : IDisposable
 
     /// <summary>
     /// Compatible memory types, best first. GPU resources normally prefer local memory, uploads prefer coherent memory and readbacks cached memory.
+    /// On a small integrated heap a GPU resource goes to system memory with <paramref name="preferSystem"/> or when neither the local blocks held nor
+    /// the local heap (<see cref="LocalLimit"/>) have room for it, and may end there when the driver refuses it local memory.
     /// </summary>
-    List<uint> Candidates(uint typeBits, MemoryKind kind, ulong size, bool preferSystem = false)
+    List<uint> Candidates(uint typeBits, MemoryKind kind, in Placement place, bool preferSystem = false)
     {
         var scored = new List<(int Score, uint Index)>();
-        uint shared = kind == MemoryKind.DeviceLocal && preferSystem
-            ? SharedMemoryTypes(in _memProps, _dev.Heaps(), typeBits, Math.Max(size, _blockSize))
-            : 0;
+        ulong size = place.Size;
+        uint shared = 0;
+        bool sharedFirst = false;
+        if (kind == MemoryKind.DeviceLocal && _smallIntegratedHeap)
+        {
+            var heaps = _dev.Heaps();
+            uint held = HeldTypes(typeBits, in place), system = SharedMemoryTypes(in _memProps, heaps, typeBits, 0, limited: false);
+            shared = held & system | SharedMemoryTypes(in _memProps, heaps, typeBits, place.NewBlock);
+            var (used, budget) = _dev.LocalMemory();
+            bool localRoom = (held & ~system) != 0 || used + place.NewBlock <= LocalLimit(budget);
+            sharedFirst = shared != 0 && (preferSystem || !localRoom);
+        }
 
         for (uint i = 0; i < _memProps.MemoryTypeCount; i++)
         {
@@ -727,7 +814,7 @@ public sealed unsafe class GpuAllocator : IDisposable
             {
                 case MemoryKind.DeviceLocal:
                     score = visible ? 1 : 10;
-                    if ((shared & (1u << (int)i)) != 0) score = 20;
+                    if ((shared & (1u << (int)i)) != 0) score = sharedFirst ? 20 : 0;
                     else if (!local) continue;
                     break;
                 case MemoryKind.Upload:
@@ -758,6 +845,11 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// A streamed texture from this size up gets memory of its own when made on a worker (<see cref="Allocate"/>).
     /// </summary>
     public const ulong OwnMemoryBytes = 4UL << 20;
+
+    /// <summary>
+    /// The size from which a buffer on a small integrated heap prefers system memory.
+    /// </summary>
+    const ulong LargeBufferBytes = 1UL << 20;
     /// <summary>
     /// A streamed slot's size is rounded up to this; a block of slots holds about <see cref="SlotBlockBytes"/> of them (one at least).
     /// </summary>
@@ -783,7 +875,8 @@ public sealed unsafe class GpuAllocator : IDisposable
     /// </summary>
     Allocation Allocate(in MemoryRequirements req, MemoryKind kind, bool optimal, bool streamed, bool ownMemory, bool preferSystem)
     {
-        var candidates = Candidates(req.MemoryTypeBits, kind, req.Size, preferSystem);
+        var place = PlacementOf(req.Size, Math.Max(req.Alignment, 1), optimal, streamed, ownMemory);
+        var candidates = Candidates(req.MemoryTypeBits, kind, in place, preferSystem);
 
         if (candidates.Count == 0)
         {
@@ -798,7 +891,7 @@ public sealed unsafe class GpuAllocator : IDisposable
             {
                 try
                 {
-                    return AllocateFrom(type, req.Size, Math.Max(req.Alignment, 1), optimal, streamed, ownMemory);
+                    return AllocateFrom(type, in place, streamed);
                 }
                 catch (VulkanException e) when (e.OutOfMemory)
                 {
@@ -827,20 +920,24 @@ public sealed unsafe class GpuAllocator : IDisposable
     public int Failures => Volatile.Read(ref _failures);
 
     /// <summary>
-    /// Whether a buffer of <paramref name="size"/> bytes in device-local memory would be carved from free space in blocks the driver already
-    /// holds (so it takes nothing from the video memory budget): it is not a dedicated allocation and some device-local buffer block has
-    /// a free range of that size plus 64 KB for alignment.
+    /// Whether a device-local buffer of <paramref name="size"/> bytes would be carved from free space in blocks the driver already holds (so it
+    /// takes nothing from the video memory budget): it is not a dedicated allocation and some device-local buffer block has a free range of that
+    /// size plus 64 KB for alignment; on a small integrated heap, a block of the memory type such a buffer goes to first.
     /// </summary>
     public bool FitsInFreeSpace(ulong size)
     {
         if (size > _blockSize / 2) return false;
+        if (_smallIntegratedHeap)
+        {
+            var place = PlacementOf(size + 65536, 1, false, false, false);
+            return Candidates(uint.MaxValue, MemoryKind.DeviceLocal, in place, size >= LargeBufferBytes) is [var first, ..] && HasRoom(first, in place);
+        }
 
         lock (_gate)
         {
             foreach (var ((type, optimal, _), blocks) in _pools)
             {
-                if (optimal || (_memProps.MemoryTypes[(int)type].PropertyFlags & MemoryPropertyFlags.DeviceLocalBit) == 0)
-                    continue;
+                if (optimal || !IsDeviceLocal(type)) continue;
 
                 foreach (var b in blocks)
                 {
@@ -854,16 +951,12 @@ public sealed unsafe class GpuAllocator : IDisposable
     }
 
     /// <summary>
-    /// Carves an allocation from a pool of the memory type: the best fit in its blocks (the fullest block for streamed slots), else its spare, else a
-    /// new block made outside the lock; a dedicated block for a large or own-memory request.
+    /// Carves an allocation from a pool of the memory type as <paramref name="place"/> says: the best fit in its blocks (the fullest block for
+    /// streamed slots), else its spare, else a new block made outside the lock; a dedicated block for a large or own-memory request.
     /// </summary>
-    Allocation AllocateFrom(uint type, ulong size, ulong alignment, bool optimal, bool streamed, bool ownMemory)
+    Allocation AllocateFrom(uint type, in Placement place, bool streamed)
     {
-        bool dedicated = size > _blockSize / 2 || streamed && ownMemory && size >= OwnMemoryBytes;
-        ulong slot = streamed && !dedicated ? AlignUp(size, Math.Max(alignment, SlotGranule)) : 0;
-        if (slot > 0)
-            size = slot;   // every allocation of the pool is a whole slot: a freed one is exactly the room the next needs
-
+        var (dedicated, optimal, slot, blockSize, size, alignment) = place;
         var key = new PoolKey(type, optimal, slot);
         MemoryBlock? fresh = null;
 
@@ -891,7 +984,7 @@ public sealed unsafe class GpuAllocator : IDisposable
 
                 if (!dedicated)
                 {
-                    if ((slot > 0 ? Fullest(blocks, size, alignment) : Fit(blocks, size, alignment)) is { } f)
+                    if (RoomIn(blocks, in place) is { } f)
                     {
                         return Carve(f.Block, f.Index, AlignUp(f.Block.Free[f.Index].Offset, alignment), size);
                     }
@@ -910,8 +1003,6 @@ public sealed unsafe class GpuAllocator : IDisposable
             }
 
             // No room: a new block, made outside the lock so a slow vkAllocateMemory does not hold up the other threads' allocations.
-            ulong slotBlock = _smallIntegratedHeap ? SmallHeapSlotBlockBytes : SlotBlockBytes;
-            ulong blockSize = dedicated ? size : slot > 0 ? slot * Math.Max(slotBlock / slot, 1) : _blockSize;
             fresh = dedicated
                 ? CreateBlock(type, optimal, blockSize, true, slot, streamed)
                 : CreateBlockOrSmaller(type, optimal, blockSize, size, slot, streamed);
@@ -1423,7 +1514,7 @@ public sealed unsafe class GpuAllocator : IDisposable
             bool staging = kind == MemoryKind.Upload && usage == BufferUsageFlags.TransferSrcBit;
             ulong budget = staging && !Lean ? _dev.VideoMemory().Budget : 0;
             bool systemUpload = staging && (Lean || budget is > 0 and <= (8ul << 30));
-            bool largeBuffer = kind == MemoryKind.DeviceLocal && _smallIntegratedHeap && size >= (1UL << 20);
+            bool largeBuffer = kind == MemoryKind.DeviceLocal && _smallIntegratedHeap && size >= LargeBufferBytes;
             alloc = Allocate(in req, kind, false, false, false, systemUpload || largeBuffer);
         }
         catch
@@ -1487,8 +1578,7 @@ public sealed unsafe class GpuAllocator : IDisposable
 
         try
         {
-            bool fixedTexture = IsFixedTexture(in info, kind, streamed);
-            alloc = Allocate(in req, kind, info.Tiling != ImageTiling.Linear, streamed, ownMemory, fixedTexture);
+            alloc = Allocate(in req, kind, info.Tiling != ImageTiling.Linear, streamed, ownMemory, IsSharedTexture(in info, kind));
         }
         catch
         {
@@ -1534,12 +1624,12 @@ public sealed unsafe class GpuAllocator : IDisposable
     }
 
     /// <summary>
-    /// A device-local texture that is only sampled and copied, not streamed, on a small integrated heap: it prefers shared system memory.
+    /// A device-local texture that is only sampled and copied (streamed or not) on a small integrated heap: it prefers shared system memory.
     /// </summary>
-    bool IsFixedTexture(in ImageCreateInfo info, MemoryKind kind, bool streamed)
+    bool IsSharedTexture(in ImageCreateInfo info, MemoryKind kind)
     {
         const ImageUsageFlags texture = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit;
-        if (!_smallIntegratedHeap || kind != MemoryKind.DeviceLocal || streamed) return false;
+        if (!_smallIntegratedHeap || kind != MemoryKind.DeviceLocal) return false;
 
         return (info.Usage & ImageUsageFlags.SampledBit) != 0 && (info.Usage & ~texture) == 0;
     }
