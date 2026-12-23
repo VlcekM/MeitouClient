@@ -20,6 +20,11 @@ sealed class ServerWorkload(bool slowshift = true)
     const double Release = Budget * LoadSpeedLimit.ReleaseShare;
 
     /// <summary>
+    /// The ticks an overloaded loop may be late by and still make up (0.1 s of game time at full cadence).
+    /// </summary>
+    const int Backlog = 3;
+
+    /// <summary>
     /// The world observed last frame and its tick after the frame.
     /// </summary>
     (long Epoch, long Tick) _last;
@@ -112,7 +117,8 @@ sealed class ServerWorkload(bool slowshift = true)
     }
 
     /// <summary>
-    /// At 1x, give the hub a chance to process commands and send after each tick instead of alternating one and two ticks per loop.
+    /// At 1x, give the hub a chance to process commands and send after each tick instead of alternating one and two ticks per loop. The second tick
+    /// waits for the next frame (<see cref="Backlog"/>), which then starts without a sleep.
     /// </summary>
     void Set(World world, SimulationClock clock, bool busy)
     {
@@ -127,5 +133,6 @@ sealed class ServerWorkload(bool slowshift = true)
         world.SetTickSeconds(shift ? (float)clock.TickSeconds : world.Settings.TickSeconds);
         world.ReduceBackgroundWork = busy && !shift;
         clock.MaxTicksPerFrame = busy ? 1 : SimulationClock.DefaultMaxTicksPerFrame;
+        clock.MaxBacklog = busy ? Backlog : 0;
     }
 }

@@ -142,7 +142,9 @@ It is null in a single player's game, whose state hash and saves it leaves uncha
 `SendRate` (default 15) is the target number of updates per real second at every game speed ([replication](replication.md#transport-and-fan-out)).
 
 **Sustained load** (`ServerWorkload`, dedicated listener only). After 3 unpaused seconds over the 33.3 ms budget per tick
-(smoothed loop work including capture, excluding the limiter), the 1x loop runs at most one tick before servicing the hub.
+(smoothed loop work including capture, excluding the limiter), the 1x loop runs at most one tick before servicing the hub. Up to 3 further
+owed ticks wait for the next frames (`SimulationClock.MaxBacklog`), and a dedicated server's loop sleeps only until its next tick is due
+(`HeadlessGameLoop.FramePeriod`), so short frames make up for long ones.
 [Slowshift](dedicated-server.md#server-config) switches the simulation and published clock to 15 Hz by default. Each step covers 1/15 game second.
 Tick numbers still advance by one. Fixed tick counts and deadlines already expressed in ticks therefore cover more game time at 15 Hz.
 With Slowshift off, the world keeps 30 Hz and only routine NPC decisions, town, captive and loot searches count their periods at 15 Hz
