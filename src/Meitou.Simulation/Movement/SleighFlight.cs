@@ -19,7 +19,7 @@ internal sealed class SleighFlight
     /// <summary>
     /// This instance owns only this hold. Another carrier may take over before we dismount.
     /// </summary>
-    readonly CharacterHold _hold = new(CarrierId.Of("meitou.christmas", 1));
+    readonly CharacterHold _hold = new(CarrierId.Of("meitou.christmas", 1)) { Seated = true };
 
     /// <summary>
     /// Horizontal waypoints. Altitude is the carrier's, never the clicked ground height.
@@ -67,7 +67,7 @@ internal sealed class SleighFlight
     {
         var table = world.Characters;
         var state = world.Christmas;
-        if (!spawn && (_pose is null || state.Passengers.Count >= ChristmasState.Capacity - 1)) return;
+        if (!spawn && (_pose is null || !state.CanEmbark())) return;
         if (state.Aboard(id) || !table.TryResolveNext(id, out int slot)) return;
         if (table.Cold(slot) is not { ModHold: null } cold || !Eligible(cold)) return;
 
@@ -89,6 +89,26 @@ internal sealed class SleighFlight
     }
 
     /// <summary>
+    /// Transfer only the actual shoulder occupant. Check every condition before releasing the carry links.
+    /// A transferred passenger never receives a driver entry, even when the carrier and passenger share a faction.
+    /// </summary>
+    internal void LoadPassenger(World world, CharacterId carrier, CharacterId id)
+    {
+        var table = world.Characters;
+        var state = world.Christmas;
+        if (_pose is null || !state.HasPassengerSpace() || state.Aboard(id) || carrier == id) return;
+        if (!table.TryResolveNext(carrier, out int from) || table.Cold(from)?.Carrying != id) return;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { ModHold: null } cold) return;
+        if (cold.CarriedBy != carrier || !CanSit(cold)) return;
+
+        if (world.SystemOf<Carrying.CarrySystem>()?.LetGo(world, from) != true) return;
+
+        PlayerOrders.Stop(world, slot, cold);
+        cold.ModHold = _hold;
+        world.Christmas = state with { Passengers = [id] };
+    }
+
+    /// <summary>
     /// Despawning clears every seat, including an empty parked sleigh.
     /// </summary>
     internal void Land(World world)
@@ -103,7 +123,7 @@ internal sealed class SleighFlight
     }
 
     /// <summary>
-    /// Preserve the vehicle and its route on handover. An empty sleigh parks on the slope below it.
+    /// Hand over only to an admin-boarded rider. With no driver the sleigh parks below, keeping a transferred passenger aboard.
     /// </summary>
     internal void Disembark(World world, CharacterId id)
     {
@@ -117,9 +137,9 @@ internal sealed class SleighFlight
             return;
         }
 
-        if (state.Passengers.Count > 0)
+        if (state.Passengers.Count > 0 && _drivers.ContainsKey(state.Passengers[0]))
         {
-            world.Christmas = state with { Rider = state.Passengers[0], Passengers = [.. state.Passengers.Skip(1)] };
+            world.Christmas = state with { Rider = state.Passengers[0], Passengers = [] };
             return;
         }
 
@@ -200,7 +220,12 @@ internal sealed class SleighFlight
             if (!Ready(world, passenger)) Disembark(world, passenger);
 
         if (world.Christmas.Rider is { } pilot && !Ready(world, pilot)) Disembark(world, pilot);
-        if (world.Christmas.Rider is not { } rider || _pose is not { } deck) return;
+        if (_pose is not { } deck) return;
+        if (world.Christmas.Rider is not { } rider)
+        {
+            if (world.Christmas.Passengers.Count > 0) Sit(world, world.Christmas.Passengers[0], deck, -ChristmasState.SeatOffset);
+            return;
+        }
 
         float dt = world.TickSeconds;
         var at = deck.Position;
@@ -223,8 +248,13 @@ internal sealed class SleighFlight
     /// <summary>
     /// The character may have died, disappeared or been claimed by another carrier.
     /// </summary>
-    bool Ready(World world, CharacterId id) =>
-        world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } cold && cold.ModHold == _hold && Eligible(cold);
+    bool Ready(World world, CharacterId id)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold || cold.ModHold != _hold) return false;
+
+        return _drivers.ContainsKey(id) ? Eligible(cold) : CanSit(cold) && cold.CarriedBy.IsNone;
+    }
 
     /// <summary>
     /// Each rider plays the installed chair clip with the deck's bank and pitch.
@@ -296,11 +326,16 @@ internal sealed class SleighFlight
     }
 
     /// <summary>
-    /// A carried, downed or imprisoned rider cannot fly.
+    /// The chair fits living humanoids, including unconscious passengers and members of other factions.
+    /// </summary>
+    static bool CanSit(CharacterCold cold) =>
+        cold is { Animal: null, DiedTick: < 0, Aboard: null, InSomething: Locks.HeldState.None } && cold.Carrying.IsNone;
+
+    /// <summary>
+    /// Only a conscious, free player character can board independently and take over as pilot.
     /// </summary>
     static bool Eligible(CharacterCold cold) =>
-        cold is { IsPlayer: true, Animal: null, DiedTick: < 0, Aboard: null, InSomething: Locks.HeldState.None }
-        && cold.Medical is not { Incapacitated: true } && cold.CarriedBy.IsNone && cold.Carrying.IsNone;
+        CanSit(cold) && cold.IsPlayer && cold.Medical is not { Incapacitated: true } && cold.CarriedBy.IsNone;
 
     #endregion
 }

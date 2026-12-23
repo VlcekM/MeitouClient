@@ -891,7 +891,12 @@ owns the multiplayer world's schedule. Extras also contains Big Head and luckyre
 - F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
   Admins select characters they control and right-click the hull for Embark or Disembark. The original-width bench
   seats two side by side. A solo pilot sits in the middle. The top panel also disembarks selected riders.
-  The passenger takes over if the pilot leaves. An empty sleigh parks below for reboarding. Riders use the [chair animation](ai-tasks.md).
+  An independently boarded passenger takes over if the pilot leaves. With no pilot the sleigh parks for reboarding.
+  Riders use the [chair animation](ai-tasks.md).
+- **Observed** in `SleighFlight`. Select a carrier and right-click the sleigh for Load passenger. The passenger
+  seat accepts a carried living humanoid, including an unconscious NPC or another player's character. The pilot
+  seat stays reserved. A transferred passenger never takes over. Right-click for Unload passenger without needing
+  control of that character. A failed transfer leaves the carry intact.
   With the pilot selected, right-click ground to fly, Shift to queue destinations and Stop to hover. Speed ranges from 0 to 500 km/h. Height ranges from
   0 to 500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
   Ho ho ho! plays a random Santa call. Bells and twin trails accompany travel. Airborne saves resume on the ground.

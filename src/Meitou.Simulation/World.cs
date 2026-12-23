@@ -2023,7 +2023,7 @@ public sealed partial class World : IDisposable
             prof?.Lap(TickProfile.Inputs, k);
         }
 
-        if (Christmas.Rider.HasValue) Sleigh.Advance(this);
+        if (Christmas.Rider.HasValue || Christmas.Passengers.Count > 0) Sleigh.Advance(this);
     }
 
     /// <summary>

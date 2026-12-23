@@ -99,7 +99,22 @@ public sealed record ChristmasState
     /// <summary>
     /// Lateral displacement of the pilot from the deck centre. A solo pilot uses the middle of the bench.
     /// </summary>
-    public float PilotOffset() => Passengers.Count == 0 ? 0 : 3.1f;
+    public float PilotOffset() => Rider.HasValue && Passengers.Count > 0 ? SeatOffset : 0;
+
+    /// <summary>
+    /// Distance from the bench centre to either seat when occupied by two riders.
+    /// </summary>
+    internal const float SeatOffset = 3.1f;
+
+    /// <summary>
+    /// A parked sleigh reserves its pilot seat even when a carried passenger is already aboard.
+    /// </summary>
+    public bool CanEmbark() => Rider is null || HasPassengerSpace();
+
+    /// <summary>
+    /// Only the side seat accepts a character transferred from a shoulder.
+    /// </summary>
+    public bool HasPassengerSpace() => Passengers.Count < Capacity - 1;
 
     /// <summary>
     /// Other riders in boarding order. The first takes the controls when the pilot leaves.
@@ -200,6 +215,11 @@ public sealed record DebugChristmas(string Part, bool On, CharacterId? Rider) : 
     public int Value { get; init; }
 
     /// <summary>
+    /// Exact carried character seen by the admin when choosing the transfer. Rider identifies the carrier.
+    /// </summary>
+    public CharacterId? Carried { get; init; }
+
+    /// <summary>
     /// Recheck the target against the simulation when the command arrives.
     /// </summary>
     internal void Apply(World world)
@@ -212,11 +232,21 @@ public sealed record DebugChristmas(string Part, bool On, CharacterId? Rider) : 
             return;
         }
 
-        if (Part is "ride" or "embark" or "disembark")
+        if (Part == "unload")
+        {
+            if (Rider is { } passenger && world.Christmas.Passengers.Contains(passenger)) world.Sleigh.Disembark(world, passenger);
+            return;
+        }
+
+        if (Part is "ride" or "embark" or "disembark" or "load")
         {
             if (Rider is not { } id || world.Players.SeatOf(this) is not { } seat || !seat.MayOrder(world.Characters, id)) return;
 
-            if (Part == "disembark") world.Sleigh.Disembark(world, id);
+            if (Part == "load")
+            {
+                if (Carried is { } body) world.Sleigh.LoadPassenger(world, id, body);
+            }
+            else if (Part == "disembark") world.Sleigh.Disembark(world, id);
             else world.Sleigh.Mount(world, id, seat.Id, Part == "ride");
 
             return;

@@ -12026,3 +12026,9 @@ msgstr "Sali"
 
 msgid "Disembark"
 msgstr "Scendi"
+
+msgid "Load passenger"
+msgstr "Fai salire il passeggero"
+
+msgid "Unload passenger"
+msgstr "Fai scendere il passeggero"

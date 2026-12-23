@@ -12022,3 +12022,9 @@ msgstr "탑승"
 
 msgid "Disembark"
 msgstr "하차"
+
+msgid "Load passenger"
+msgstr "승객 태우기"
+
+msgid "Unload passenger"
+msgstr "승객 내리기"

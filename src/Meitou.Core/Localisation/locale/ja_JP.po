@@ -12022,3 +12022,9 @@ msgstr "乗る"
 
 msgid "Disembark"
 msgstr "降りる"
+
+msgid "Load passenger"
+msgstr "乗客を乗せる"
+
+msgid "Unload passenger"
+msgstr "乗客を降ろす"

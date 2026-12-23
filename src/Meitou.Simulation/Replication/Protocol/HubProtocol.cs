@@ -699,8 +699,9 @@ public static class HubProtocol
     /// Version 99 adds individual holiday costumes.
     /// Version 100 publishes the Local chat radius with the world rules.
     /// Version 101 adds sleigh passengers and the parked deck pose.
+    /// Version 102 identifies the carried passenger in sleigh transfers.
     /// </summary>
-    public const int Version = 101;
+    public const int Version = 102;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

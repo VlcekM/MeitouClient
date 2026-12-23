@@ -12832,3 +12832,9 @@ msgstr "上车"
 
 msgid "Disembark"
 msgstr "下车"
+
+msgid "Load passenger"
+msgstr "让乘客上车"
+
+msgid "Unload passenger"
+msgstr "让乘客下车"

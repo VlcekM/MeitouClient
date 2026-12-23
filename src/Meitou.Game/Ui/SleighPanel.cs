@@ -49,13 +49,36 @@ sealed class SleighPanel
         if (!Hits(ui, state, pixel)) return false;
 
         List<(string, Action)> rows = [];
-        if (state.Passengers.Count < ChristmasState.Capacity - 1 && ui.Selected().Any(c => CanBoard(state, c)))
+        if (state.HasPassengerSpace() && ui.Selected().FirstOrDefault(c => !c.Carrying.IsNone) is { } carrier)
+        {
+            var from = carrier.Id;
+            var body = carrier.Carrying;
+            rows.Add((Loc.Tr("Load passenger"), () => Transfer(ui, from, body)));
+        }
+
+        if (state.CanEmbark() && ui.Selected().Any(c => CanBoard(state, c)))
             rows.Add((Loc.Tr("Embark"), () => ChangeSeats(ui, true)));
         if (ui.SelectedIds().Any(state.Aboard)) rows.Add((Loc.Tr("Disembark"), () => ChangeSeats(ui, false)));
+        if (state.Passengers.Count > 0 && !ui.SelectedIds().Contains(state.Passengers[0]))
+            rows.Add((Loc.Tr("Unload passenger"), () => Transfer(ui, state.Passengers[0], null)));
+
         if (rows.Count == 0) return false;
 
         var menu = new ContextMenuWindow.ContextMenu(Loc.Tr("Santa's sleigh"), pixel, rows);
         return ui.ContextMenuWindow.ContextPressOn(pixel, _ => menu, () => ui.ContextMenuWindow.OpenMenu = menu);
+    }
+
+    /// <summary>
+    /// Keep the exact identities from menu opening, including when a player changes their selection or puts someone down.
+    /// </summary>
+    static void Transfer(PlayerInterface ui, CharacterId id, CharacterId? carried)
+    {
+        var session = ui.Session;
+        session.Enqueue(new DebugChristmas(carried.HasValue ? "load" : "unload", carried.HasValue, id)
+        {
+            Carried = carried,
+            Tick = session.CommandTick,
+        });
     }
 
     /// <summary>
@@ -79,7 +102,7 @@ sealed class SleighPanel
     /// The simulation checks eligibility and ownership again on arrival.
     /// </summary>
     static bool CanBoard(ChristmasState state, CharacterSnapshot c) =>
-        c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone && !state.Aboard(c.Id);
+        c.IsPlayer && !c.Animal && !c.Down && c.CarriedBy.IsNone && c.Carrying.IsNone && !state.Aboard(c.Id);
 
     /// <summary>
     /// A group selection fills the remaining seats or releases the selected riders.

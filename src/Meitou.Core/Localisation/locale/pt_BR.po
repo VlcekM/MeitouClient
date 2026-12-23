@@ -12442,3 +12442,9 @@ msgstr "Embarcar"
 
 msgid "Disembark"
 msgstr "Desembarcar"
+
+msgid "Load passenger"
+msgstr "Embarcar passageiro"
+
+msgid "Unload passenger"
+msgstr "Desembarcar passageiro"
