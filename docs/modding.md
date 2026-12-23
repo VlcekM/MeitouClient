@@ -2272,6 +2272,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - **Lua save data:** what a KenshiLua mod writes in its `onPlayerSerialise` (`PlayerInterface::serialise`) handler comes back in
   `onPlayerLoadFromSerialise` (`PlayerInterface::loadFromSerialise`) when that save is loaded: when each runs and what the GameData holds is in
   [Lua save data](simulation.md#lua-save-data). `settings` above is for the whole installation, not per save.
+- **Lua globals and order** (**Observed** in KenshiLua's
+  [script loader](https://github.com/Genpretz/KenshiLua/blob/e0833fc31c17d34a25fbe463e0fa0df41e264da7/src/ScriptLoader.cpp)). Mods start,
+  and get every event, in load order; a hot reload keeps the mod's place. They share one script (`LuaRuntime`). A plain `Name = value` stays the
+  mod's own; `_G.Name = value` (or `rawset(_G, ...)`) is seen by every mod, by plain name too unless it has its own global of that name. The
+  last writer wins, and later changes are seen. A shared function runs with its own mod's globals and API, but its instructions, world actions
+  and errors count for the mod that calls it. What a mod shared outlives its stop. Meitou only: a mod's init files share their plain globals
+  (KenshiLua gives each file its own); the libraries and the API are each mod's own copy, read through `_G` but absent from `pairs(_G)` and
+  `rawget(_G, ...)`, so setting `_G.print` does not change another mod's `print`. The `string` table is one for all mods.
 - **Lua bare locals:** MoonSharp 3.0.0-beta.1 (moonsharp-devs/moonsharp#263) starts a bare `local x` inside a generic `for ... in` loop with the
   loop's hidden iterator values, not `nil`. Every Lua chunk the host loads (scripts, `require`d modules, the `meitou.ui` prelude) goes through
   `LuaLocalInitializer` first, which gives each bare `local` outside strings and comments an explicit `= nil`: line numbers stay, error columns

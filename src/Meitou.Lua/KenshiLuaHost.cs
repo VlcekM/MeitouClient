@@ -10,8 +10,8 @@ public sealed record LuaModDescriptor(string ModId, string ModFolder, IReadOnlyL
 
 /// <summary>
 /// Built-in KenshiLua compatibility runtime for Meitou.
-/// Loads enabled mods that contain <c>scripts/init/*.lua</c> into isolated, instruction-budgeted
-/// MoonSharp sandboxes, dispatches KenshiLua events each frame, and stays completely idle when
+/// Loads enabled mods that contain <c>scripts/init/*.lua</c> in load order into instruction-budgeted
+/// MoonSharp sandboxes that share only <c>_G</c>, dispatches KenshiLua events each frame, and stays completely idle when
 /// no enabled mods contain Lua scripts.
 /// </summary>
 public sealed class KenshiLuaHost : IDisposable
@@ -42,6 +42,11 @@ public sealed class KenshiLuaHost : IDisposable
     /// The discovered mods by id, whether running or not.
     /// </summary>
     readonly Dictionary<string, ModRuntime> _mods = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The script the running mods share; null until the first one starts.
+    /// </summary>
+    LuaRuntime? _runtime;
 
     /// <summary>
     /// The mods of <see cref="_mods"/> in load order (the order they were discovered in): the order they start, tick and get events in, as in
@@ -285,16 +290,19 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Stops all running Lua mods in load order.
+    /// Stops all running Lua mods in load order and forgets what they shared on <c>_G</c>.
     /// </summary>
     public void StopAll()
     {
         foreach (ModRuntime m in _loadOrder) Stop(m.Info.ModId);
+
+        _runtime = null;
     }
 
     /// <summary>
     /// Hot-reloads a discovered Lua mod from disk: re-scans <c>scripts/init/*.lua</c>,
-    /// keeps its GameData, clears old HUD widgets, and restarts it cleanly.
+    /// keeps its GameData, clears old HUD widgets, and restarts it cleanly in its place in the load order. What it shared on
+    /// <c>_G</c> stays until its scripts set it again, as in KenshiLua.
     /// </summary>
     public (bool Ok, string Message) Reload(string modId)
     {
@@ -369,7 +377,7 @@ public sealed class KenshiLuaHost : IDisposable
     /// </summary>
     LuaSandbox ResetForStart(ModRuntime m)
     {
-        LuaSandbox sandbox = new(m.Info.ModId, _limits, _seed++, s => _log($"[Meitou.Lua:{m.Info.ModId}] {s}"), _log);
+        LuaSandbox sandbox = new(_runtime ??= new LuaRuntime(), m.Info.ModId, _limits, _seed++, s => _log($"[Meitou.Lua:{m.Info.ModId}] {s}"), _log);
         m.Sandbox = sandbox;
         m.Error = null;
         m.ActionsThisTick = 0;
@@ -384,10 +392,11 @@ public sealed class KenshiLuaHost : IDisposable
     /// </summary>
     void InstallApis(ModRuntime m, LuaSandbox sandbox)
     {
-        KenshiLuaApi.Install(sandbox, m.Info.ModId, m.Info.ModFolder, _bridge, ActiveModNames, () => SpendAction(m), _log);
+        KenshiLuaApi.Install(sandbox, m.Info.ModId, m.Info.ModFolder, _bridge, ActiveModNames, SpendAction, _log);
         MyGuiShim.Install(sandbox, "kl:" + m.Info.ModId, _hud, m.HudCallbacks, m.Info.ModFolder, () => _bridge.ViewSize);
         MeitouUiLuaShim.Install(sandbox, "kl:" + m.Info.ModId, _hud, m.HudCallbacks);
         sandbox.Expose("", "require", a => ScopedRequire(m, a));
+        sandbox.CaptureApi();
     }
 
     /// <summary>
@@ -396,10 +405,12 @@ public sealed class KenshiLuaHost : IDisposable
     IReadOnlyList<string> ActiveModNames() => _loadOrder.ConvertAll(m => m.Info.ModId);
 
     /// <summary>
-    /// Takes one of the mod's world actions for this frame; false when it has used them all.
+    /// Takes one world action of the running mod for this frame, also when it acts through another mod's function; false when it has used them
+    /// all.
     /// </summary>
-    static bool SpendAction(ModRuntime m)
+    bool SpendAction()
     {
+        if (_runtime?.Running is not { } running || !_mods.TryGetValue(running.Name, out ModRuntime? m)) return false;
         if (m.ActionsThisTick >= MaxActionsPerTick) return false;
 
         m.ActionsThisTick++;
@@ -959,7 +970,7 @@ public sealed class KenshiLuaHost : IDisposable
         string? full = ResolveModule(m, modName);
         if (full is null)
         {
-            if (modName == "mygui.ui") return m.Sandbox.Script.Globals.Get("MyGUI");
+            if (modName == "mygui.ui") return m.Sandbox.Globals.Get("MyGUI");
 
             throw new ScriptRuntimeException($"require: module '{modName}' not found inside mod '{m.Info.ModId}'");
         }
