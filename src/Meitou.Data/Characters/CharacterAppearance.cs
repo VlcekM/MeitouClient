@@ -430,28 +430,6 @@ public sealed class CharacterAppearance
     public GameRecord? Beard { get; private set; }
 
     /// <summary>
-    /// Optional facial hair tint independent of the scalp.
-    /// </summary>
-    public Vector3? BeardColour { get; private set; }
-
-    /// <summary>
-    /// Replace the beard on a derived look using the shared skeleton and the standard mesh even on bodies without a beard picker.
-    /// </summary>
-    public CharacterAppearance WithBeard(GameRecord beard, Vector3 colour)
-    {
-        if (Headless || beard.Type != FcsRecordType.Attachment || beard.GetInt("attach slot") != (int)AttachSlot.Beard) return this;
-        if (beard.GetPath("mesh").Length == 0) return this;
-
-        var copy = CopyFull();
-        copy.Parts.RemoveAll(part => part.Slot == AttachSlot.Beard);
-        copy.Beard = beard;
-        copy.BeardColour = colour;
-        copy.AddWorn(beard, false, []);
-
-        return copy;
-    }
-
-    /// <summary>
     /// Linear RGB multiplier the body shader gets as <c>skintone</c>: 1 − <c>Skin Tone</c> (white = no change).
     /// </summary>
     public Vector3 SkinToneParameter { get; private init; } = Vector3.Zero;
@@ -1541,7 +1519,6 @@ public sealed class CharacterAppearance
             Hair = Hair,
             Shape = Shape,
             Beard = Beard,
-            BeardColour = BeardColour,
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
             Bulges = Bulges,

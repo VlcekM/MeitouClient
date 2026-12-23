@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Meitou.Data.Characters;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Frame;
@@ -18,11 +17,6 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// Stable character renderer keys outside the simulation and title actor ranges.
     /// </summary>
     const long GarruKey = long.MinValue + (9L << 40);
-
-    /// <summary>
-    /// Cache each skinned costume only as long as its base appearance remains in use.
-    /// </summary>
-    readonly ConditionalWeakTable<CharacterAppearance, CharacterAppearance> _bearded = new();
 
     /// <summary>
     /// Keep a stable appearance while the pilot wears the same equipment.
@@ -89,7 +83,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         }
 
         if (state.Has(Lights)) Roofs(camera.Eye);
-        if (state.Has(Hats | Sleigh)) Costumes(snapshot, state);
+        if (state.Has(Hats | Beards | Sleigh)) Costumes(snapshot, state);
         if (!state.Has(Gifts)) return;
 
         foreach (var item in snapshot.GroundItems)
@@ -119,15 +113,13 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     Vector3 Ground(Vector3 at) => new(at.X, host.ActiveGround(at.X, at.Z), at.Z);
 
     /// <summary>
-    /// Dress player humanoids without changing saved sliders, facial hair or equipment.
+    /// Apply a temporary forward bulge to the drawn body and skinned layers without changing saved sliders or mod layers.
     /// </summary>
     internal CharacterAppearance Dress(CharacterSnapshot c, CharacterAppearance look)
     {
         var state = host.Session.CurrentSnapshot.Rules.Christmas;
-        if (!c.IsPlayer || c.Animal || state.Undressed.Contains(c.Faction) || host.Gpu?.MarkersHidden == true) return look;
-
-        if (state.Has(Beards)) look = _bearded.GetValue(look, WhiteBeard);
-        if (!Riding(c, state) || !state.Has(Belly)) return look;
+        if (!Riding(c, state) || !state.Has(Belly) || state.Undressed.Contains(c.Faction) || host.Gpu?.MarkersHidden == true)
+            return look;
 
         if (_pilotLook is { } cached && ReferenceEquals(cached.Base, look)) return cached.Full;
 
@@ -136,12 +128,6 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
 
         return full;
     }
-
-    /// <summary>
-    /// The base game's long Ark beard uses the wearer's skeleton even when their race has no facial hair options.
-    /// </summary>
-    CharacterAppearance WhiteBeard(CharacterAppearance look) =>
-        host.PopData?.Db.Find("59450-Ark Haircuts.mod") is { } beard ? look.WithBeard(beard, Vector3.One) : look;
 
     /// <summary>
     /// The living rider wears the pilot costume while the ride is active.
@@ -165,8 +151,11 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
             if (rider) Team(c);
             if (state.Undressed.Contains(c.Faction)) continue;
 
-            if (state.Has(Hats) && characters.CostumeFrame(key, "Bip01 Head") is { } head)
-                Draws.Add((models.Hat, head.Translation, head));
+            if (state.Has(Hats | Beards) && characters.CostumeFrame(key, "Bip01 Head") is { } head)
+            {
+                if (state.Has(Hats)) Draws.Add((models.Hat, head.Translation, head));
+                if (state.Has(Beards)) Draws.Add((models.Beard, head.Translation, head));
+            }
 
             if (rider && state.Has(Jacket)) Coat(key, state.Has(Belly));
         }
@@ -234,70 +223,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     {
         var (origin, turn) = Hitch(pilot);
         Draws.Add((models.Sleigh, origin, turn));
-        Harness(origin, turn);
-
-        if (host.Session.CurrentSnapshot.Rules.Christmas.Altitude > 0 && host.Characters.SleighMoving(pilot))
-            Sparkles(origin, turn);
-    }
-
-    /// <summary>
-    /// Shear each span vertically between the two grounded pairs. The baked traces run from the first pair to the second.
-    /// </summary>
-    void Harness(Vector3 origin, Matrix4x4 turn)
-    {
-        float previous = 0;
-        for (int row = 0; row < Rows; row++)
-        {
-            var left = Feet(origin, turn, row * 2);
-            var right = Feet(origin, turn, row * 2 + 1);
-            float lift = (left.Lift + right.Lift) / 2;
-            float gradient = (lift - previous) / (row == 0 ? FirstPair : PairSpacing);
-            var span = turn;
-            span.M32 += gradient;
-
-            var start = origin;
-            if (row > 0)
-            {
-                start += Vector3.TransformNormal(Vector3.UnitZ * ((row - 1) * PairSpacing), turn);
-                start.Y += previous - FirstPair * gradient;
-            }
-
-            Draws.Add((row == 0 ? models.Reins : models.Traces, start, span));
-            previous = lift;
-        }
-    }
-
-    /// <summary>
-    /// Blend the team's rigid flight pose into individual terrain contacts as the runners touch down.
-    /// </summary>
-    (Vector3 Position, float Lift) Feet(Vector3 origin, Matrix4x4 turn, int index)
-    {
-        var offset = new Vector3(index % 2 == 0 ? -9f : 9f, -3f, FirstPair + index / 2 * PairSpacing);
-        var position = origin + Vector3.TransformNormal(offset, turn);
-        float ground = host.ActiveGround(position.X, position.Z);
-        float clearance = origin.Y - host.ActiveGround(origin.X, origin.Z);
-        float height = float.Lerp(ground, Math.Max(position.Y, ground), Math.Clamp(clearance / 40, 0, 1));
-
-        return (position with { Y = height }, height - position.Y);
-    }
-
-    /// <summary>
-    /// Two streams of twinkling embers drift out from the runners and shrink away.
-    /// </summary>
-    void Sparkles(Vector3 origin, Matrix4x4 turn)
-    {
-        float time = (float)host.Session.ShownGameSeconds;
-        for (int i = 0; i < 44; i++)
-        {
-            float age = (time * 1.4f + i * .618034f) % 1;
-            float phase = i * 5 + age * 6;
-            float side = i % 2 == 0 ? -1 : 1;
-            var offset = new Vector3(side * (6 + age * 9 * MathF.Sin(phase)), 1 + age * 6 * MathF.Cos(phase), -12 - age * 65);
-            float size = (1 - age) * (1.25f + .7f * MathF.Sin(phase + time * 8));
-            var spin = Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationZ(phase);
-
-            Draws.Add((models.Spark, origin + Vector3.TransformNormal(offset, turn), spin * turn));
-        }
+        Draws.Add((models.Reins, origin, turn));
     }
 
     /// <summary>
@@ -309,11 +235,13 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         if (host.PopData?.Appearances?.Create("42201-rebirth.mod", null, 0) is not { } look) return;
 
         var (origin, turn) = Hitch(pilot);
-        bool running = host.Characters.SleighMoving(pilot);
+        bool running = host.Characters.PreviousById.TryGetValue(pilot.Id, out var before)
+            && (before.Position.X != pilot.Position.X || before.Position.Z != pilot.Position.Z);
 
-        for (int i = 0; i < Rows * 2; i++)
+        for (int i = 0; i < 2; i++)
         {
-            var (position, _) = Feet(origin, turn, i);
+            var offset = new Vector3(i == 0 ? -9f : 9f, -3f, 40f);
+            var position = origin + Vector3.TransformNormal(offset, turn);
             float time = (float)host.Session.ShownGameSeconds + i * .13f;
             var pose = new CharacterPose(running ? "run" : "idle1", time, 1);
 

@@ -10,9 +10,9 @@ namespace Meitou.Simulation.Movement;
 internal sealed class SleighFlight
 {
     /// <summary>
-    /// Pilot's feet above the runners and near-ground vertical speed in world units.
+    /// Height above the surface at cruise, vertical speed and forward speed in world units per second.
     /// </summary>
-    const float Deck = 2.45f, Climb = 52;
+    const float Clearance = 105, Climb = 52, Cruise = 154;
 
     /// <summary>
     /// This instance owns only this hold. Another carrier may take over before we dismount.
@@ -33,21 +33,6 @@ internal sealed class SleighFlight
     /// Forward speed of the vehicle, independent of the pilot's athletics.
     /// </summary>
     float _speed;
-
-    /// <summary>
-    /// Smoothed climb angle in radians.
-    /// </summary>
-    float _pitch;
-
-    /// <summary>
-    /// Shared render pose of pilot and team.
-    /// </summary>
-    internal ModClipPose? Pose { get; private set; }
-
-    /// <summary>
-    /// Check ownership before publishing a pose.
-    /// </summary>
-    internal bool Holds(CharacterCold cold) => cold.ModHold == _hold;
 
     /// <summary>
     /// Accept only a free, conscious player humanoid. An invalid replacement leaves the previous pilot in place.
@@ -73,8 +58,6 @@ internal sealed class SleighFlight
         if (world.Christmas.Rider is not { } id) return;
 
         Hover();
-        Pose = null;
-        _pitch = 0;
         world.Christmas = world.Christmas with { Rider = null };
 
         var table = world.Characters;
@@ -137,64 +120,29 @@ internal sealed class SleighFlight
         var next = new Vector2(at.X, at.Z);
         float ground = world.Walkability.GroundHeight(at.X, at.Z);
 
-        var settings = world.Christmas;
-        if (settings.Altitude == 0) Hover();
-        else if (settings.SpeedKmh == 0) _speed = 0;
-        else if (at.Y >= ground + 8 && _route.TryPeek(out var goal))
-            next = Fly(next, goal, ref pilot.Yaw, dt, settings.SpeedKmh / .36f);
+        if (at.Y >= ground + Clearance * .75f && _route.TryPeek(out var goal))
+            next = Fly(next, goal, ref pilot.Yaw, dt);
 
-        Pose = Place(world, next, pilot.Yaw, at.Y, settings.Altitude * 10, dt);
-        pilot.Position = Pose.Value.Position;
+        var (sin, cos) = StrictMathF.SinCos(pilot.Yaw);
+        float ahead = world.Walkability.GroundHeight(next.X + sin * 48, next.Y + cos * 48);
+        float floor = world.Walkability.GroundHeight(next.X, next.Y);
+        float height = MathF.Max(floor, ahead) + Clearance;
+        float rise = Math.Clamp(height - at.Y, -Climb * dt, Climb * dt);
+        pilot.Position = new Vector3(next.X, MathF.Max(floor, at.Y + rise), next.Y);
         pilot.Velocity = Vector3.Zero;
-    }
-
-    /// <summary>
-    /// Check the full team length in flight. Blend the rocking motion into the slope under the runners near touchdown.
-    /// </summary>
-    ModClipPose Place(World world, Vector2 at, float yaw, float previous, float clearance, float dt)
-    {
-        var (sin, cos) = StrictMathF.SinCos(yaw);
-        var forward = new Vector2(sin, cos);
-        var right = new Vector2(cos, -sin);
-
-        float Ground(Vector2 point) => world.Walkability.GroundHeight(point.X, point.Y);
-
-        float floor = Ground(at) + Deck;
-        float target = floor;
-        if (clearance > 0)
-        {
-            for (int row = 0; row < ChristmasState.Rows; row++)
-                target = MathF.Max(target, Ground(at + forward * (ChristmasState.FirstPair + ChristmasState.PairSpacing * row)) + Deck);
-        }
-
-        // Accelerate through large height changes, easing back to the original rate near the target and the ground.
-        float delta = target + clearance - previous;
-        float rate = Math.Clamp(Math.Min(Math.Abs(delta), previous - floor) * .8f, Climb, 550);
-        float rise = Math.Clamp(delta, -rate * dt, rate * dt);
-        float height = MathF.Max(floor, previous + rise);
-        float air = Math.Clamp((height - floor) / 40, 0, 1);
-        float slope = StrictMathF.Atan2(Ground(at - forward * 12) - Ground(at + forward * 12), 24);
-        float bank = StrictMathF.Atan2(Ground(at + right * 6) - Ground(at - right * 6), 12);
-
-        var (wave, _) = StrictMathF.SinCos((float)(world.Tick * (double)dt % 4) * (MathF.PI / 2));
-        _pitch += (-rise / (rate * dt) * .095f - _pitch) * Math.Min(1, dt * 4);
-        float pitch = float.Lerp(slope, wave * .052f + _pitch, air);
-        var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, bank * (1 - air));
-
-        return new ModClipPose(new Vector3(at.X, height, at.Y), rotation);
     }
 
     /// <summary>
     /// Turn towards the waypoint with the normal heading limiter. Brake as the distance runs out and snap only the last step.
     /// </summary>
-    Vector2 Fly(Vector2 at, Vector2 goal, ref float yaw, float dt, float cruise)
+    Vector2 Fly(Vector2 at, Vector2 goal, ref float yaw, float dt)
     {
-        float acceleration = Math.Max(220, cruise / 2.5f);
+        const float acceleration = 132;
         var delta = goal - at;
         float distance = delta.Length();
         if (distance > .1f)
         {
-            _speed = MathF.Min(cruise, MathF.Min(_speed + acceleration * dt, MathF.Sqrt(2 * acceleration * distance)));
+            _speed = MathF.Min(Cruise, MathF.Min(_speed + acceleration * dt, MathF.Sqrt(2 * acceleration * distance)));
             var (heading, speed) = MovementSystem.Turn(yaw, delta / distance, _speed, dt, 3.5f);
             yaw = StrictMathF.Atan2(heading.X, heading.Y);
             if (speed * dt < distance) return at + heading * (speed * dt);

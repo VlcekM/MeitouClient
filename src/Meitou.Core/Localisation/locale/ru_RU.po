@@ -11937,15 +11937,3 @@ msgstr "Покинуть текущую игру и присоединиться
 
 msgid "Leave the game in play to join {1}?"
 msgstr "Покинуть текущую игру и присоединиться к {1}?"
-
-msgid "Land"
-msgstr "Посадка"
-
-msgid "Ho ho ho!"
-msgstr "Хо-хо-хо!"
-
-msgid "{1} km/h"
-msgstr "{1} км/ч"
-
-msgid "{1} m"
-msgstr "{1} м"
