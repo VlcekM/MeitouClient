@@ -76,14 +76,17 @@ over 60 s.
 
 The FSR upscaler (`--upscaler fsr`) runs FSR 4 or FSR 3.1 by `UpscaleOptions.FsrVersion`: the Display page's "FSR version" (under
 Anti-aliasing/upscaling, shown only while that is FSR; Auto, FSR 4 or FSR 3.1, `UpscaleOptions.FsrVersions`; FSR 3.1 by default; Vulkan only),
-applied at once. It is carried in each frame's `UpscaleInputs` as the DLSS preset is and read by `Upscalers/FsrSelector.cs`, which makes
-the other one when it changes. Auto is FSR 4 on an AMD GPU whose device has the features of FSR 4's FP8 network or of every INT8 network
-enabled (`VulkanDevice.HasFsr4Fp8Features`, `HasFsr4Int8Features`), else FSR 3.1; other vendors' GPUs get FSR 3.1 under Auto. An FSR 4
-that cannot be had or fails (neither network's features enabled, library missing, no `4.` provider listed for the device, the context not made,
-a failed dispatch) gives FSR 3.1 in the same frame, logged as `upscaler  FSR 4 is not available (<reason>); using FSR 3.1`; without the
-features the library is not loaded. The FSR 4 is freed at the next dispatch, as a failed dispatch may have left its commands in the frame.
-FSR 3.1 failing gives TAA, and FSR is not tried again until another FSR version is chosen (the chain remembers a failure by the version chosen
-then, `PostProcess.UnavailableKey`). FSR is Vulkan only: the Metal chain runs MetalFX and never reads the choice (Metal: nothing to implement).
+applied at once. Which of FSR 4's networks runs is `UpscaleOptions.Fsr4Variant`: the Display page's "FSR 4 variant" (shown only while the
+version is not FSR 3.1; Auto, FP8 (RX 9000), INT8 (RX 7000), INT8 (RX 6000), Lite; `UpscaleOptions.Fsr4Variants`; Auto by default; Vulkan
+only), applied at once as the version is. Both are carried in each frame's `UpscaleInputs` as the DLSS preset is and read by
+`Upscalers/FsrSelector.cs`, which makes the upscaler again when either changes. Auto is FSR 4 on an AMD GPU whose device has the features of
+FSR 4's FP8 network or of every INT8 network enabled (`VulkanDevice.HasFsr4Fp8Features`, `HasFsr4Int8Features`), else FSR 3.1; other
+vendors' GPUs get FSR 3.1 under Auto. An FSR 4 that cannot be had or fails (neither network's features enabled, library missing, no `4.`
+provider listed for the device, the context not made, a failed dispatch) gives FSR 3.1 in the same frame, logged as
+`upscaler  FSR 4 is not available (<reason>); using FSR 3.1`; without the features the library is not loaded. The FSR 4 is freed at the next
+dispatch, as a failed dispatch may have left its commands in the frame. FSR 3.1 failing gives TAA, and FSR is not tried again until another
+FSR version or variant is chosen (the chain remembers a failure by the version and variant chosen then, `PostProcess.UnavailableKey`). FSR is
+Vulkan only: the Metal chain runs MetalFX and never reads the choice (Metal: nothing to implement).
 **Verified** (`FsrVersionTests`): the Auto rule, the pick of the newest `4.` provider, the version kept by an options copy.
 **Observed** (2026-12-18, RX 9070 XT, RADV Mesa 26.3.2, Linux): Auto ran FSR 4 on the FP8 network, FSR 3.1 ran when chosen, a render scale
 change made the context again, and without FSR 4's library FSR 4 fell back to FSR 3.1 and without either library to TAA.
@@ -122,6 +125,20 @@ FSR 3.1 do not.
   `vkCreateDevice` got the extensions and feature values of a master build, and FSR 4 chosen fell back without its library loaded.
   **Observed** (2026-12-18, RADV Mesa 26.3.2, Linux): on an RDNA 2 integrated Radeon (no FP8) Auto ran FSR 4 on `FSR4-i8`; on the RX 9070 XT
   each INT8 network ran when the library was made to pick it, and FP8 otherwise.
+- **Network:** FSR 4.1.2's four networks, all reported as `4.1.2` with one version id: FP8 (`FSR4`, RDNA 4), INT8 `FSR4-i8` (RDNA 3, Strix
+  Halo), INT8 `FSR4-i8-2` (RDNA 2, Navi 21-24) and INT8 `FSR4L-i8` (FSR 4 Lite: Steam Deck's Van Gogh, Strix Point). AMD's DLL picks one by
+  the GPU's family and revision from its Windows kernel driver, so under Wine it offers no INT8 network on Linux; fsr4up-vk reads the same
+  two numbers from the amdgpu driver and picks as AMD's DLL does, offering `FSR4-i8` where AMD's table gives none. The "FSR 4 variant"
+  forces fsr4up-vk's pick through `FSR4UP_INT8`, set before the library is loaded and read when it makes a context and lists its versions:
+  unset its own choice, `0` FP8 only, `i8`, `navi2`, `lite` that network even where FP8 runs; AMD's DLL ignores the variable. **Verified**
+  (fsr4up-vk's README and `choose_net` in its `src/fsr4up.cpp`, commit `bef0104`).
+- **Protected memory:** RADV lists device-local protected memory types after the plain ones on some APUs (Radeon 780M / PHOENIX: types 7-10),
+  and FFX keeps the last match when it picks a memory type, so FSR's device-local allocations landed in protected memory, which an ordinary
+  command buffer reads as garbage: the picture was full-screen noise. FFX resolves its device functions through the `VkDeviceContext`'s
+  `vkGetDeviceProcAddr`; `FfxApi.GuardedDeviceProcAddr` returns the loader's, with `vkAllocateMemory` wrapped so a protected type index
+  becomes a non-protected type of the same heap offering everything else it offered (`FfxApi.PlainTypeOf`); every other allocation passes
+  through. **Observed** (2026-12-21, Radeon 780M, RADV Mesa 26.3.2, Linux): FSR's 22 device-local allocations were remapped from protected
+  memory, and the scene screenshotted clean at FSR 3.1 and render scale 0.5, where without the remap the picture was full-screen noise.
 - **Lifetime:** `ffxDestroyContext` does not wait for the GPU: the context is destroyed after the device is idle, as FSR 3.1's. A context is
   single-threaded; it is made again when the render or display size changes.
 - **Frame generation** stays on SDK 1.1.4's library; it takes the chain's own depth and motion, not the upscaler's (`PostProcess.PrepareFrameGen`).

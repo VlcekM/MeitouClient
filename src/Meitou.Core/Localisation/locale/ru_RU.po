@@ -876,6 +876,9 @@ msgstr "Пресет DLSS"
 msgid "FSR version"
 msgstr "Версия FSR"
 
+msgid "FSR 4 variant"
+msgstr "Вариант FSR 4"
+
 msgid "Damage floaters"
 msgstr "Всплывающие цифры урона"
 
@@ -3497,6 +3500,9 @@ msgstr "Модель DLSS. «По умолчанию» выбирает по м�
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "Какой FSR используется. «Авто» выбирает FSR 4 на видеокартах AMD, которые его поддерживают, иначе FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Какая нейросеть FSR 4.1.2 используется. «Авто» оставляет выбор за библиотекой; выбор конкретной сети работает только с библиотекой fsr4up-vk на Linux."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "Кнопка ОТЗЫВ справа вверху во время игры. Если выключить, она всё равно показывается на титульном экране и в меню Esc."

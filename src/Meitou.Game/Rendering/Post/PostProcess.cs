@@ -1866,10 +1866,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     bool _historyValid, _warnedFallback;
     /// <summary>
-    /// The vendor upscalers that could not be made or failed, not asked for again: FSR's by the FSR version chosen then, so choosing another
-    /// version tries FSR again (<see cref="UnavailableKey"/>).
+    /// The vendor upscalers that could not be made or failed, not asked for again: FSR's by the FSR version and variant chosen then, so choosing
+    /// another version or variant tries FSR again (<see cref="UnavailableKey"/>).
     /// </summary>
-    readonly HashSet<(UpscalerKind Kind, FsrVersion Fsr)> _unavailable = [];
+    readonly HashSet<(UpscalerKind Kind, FsrVersion Fsr, Fsr4Variant Variant)> _unavailable = [];
     /// <summary>
     /// Whether the composite sharpens the upscaled picture (<see cref="UpscaleOptions.Sharpness"/>): after TAA and DLSS, which leave it soft.
     /// </summary>
@@ -2007,9 +2007,10 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     }
 
     /// <summary>
-    /// The key <paramref name="kind"/> is remembered as unavailable under: FSR's with the FSR version chosen now, the others' alone.
+    /// The key <paramref name="kind"/> is remembered as unavailable under: FSR's with the FSR version and variant chosen now, the others' alone.
     /// </summary>
-    (UpscalerKind, FsrVersion) UnavailableKey(UpscalerKind kind) => (kind, kind == UpscalerKind.Fsr ? Options.Upscale.FsrVersion : default);
+    (UpscalerKind, FsrVersion, Fsr4Variant) UnavailableKey(UpscalerKind kind) =>
+        kind == UpscalerKind.Fsr ? (kind, Options.Upscale.FsrVersion, Options.Upscale.Fsr4Variant) : (kind, default, default);
 
     /// <summary>
     /// The one projection the upscalers' depth is written for (camera near .. view distance, unjittered). Standard 0..1 depth, not the
@@ -2146,6 +2147,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         Reactive = (WaterHeight is null && !covered) || _reactive is null ? null : _reactive.Texture,
         Preset = Options.Upscale.DlssPreset,
         FsrVersion = Options.Upscale.FsrVersion,
+        Fsr4Variant = Options.Upscale.Fsr4Variant,
         RenderWidth = _width,
         RenderHeight = _height,
         DisplayWidth = _displayWidth,

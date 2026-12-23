@@ -876,6 +876,9 @@ msgstr "Preajuste de DLSS"
 msgid "FSR version"
 msgstr "Versión de FSR"
 
+msgid "FSR 4 variant"
+msgstr "Variante de FSR 4"
+
 msgid "Damage floaters"
 msgstr "Daño flotante"
 
@@ -3497,6 +3500,9 @@ msgstr "El modelo de DLSS. Predeterminado elige según la escala de renderizado;
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "Qué FSR se usa. Auto elige FSR 4 en las tarjetas gráficas AMD que lo ejecutan y, si no, FSR 3.1."
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "Qué red de FSR 4.1.2 se ejecuta. Auto deja la elección a la biblioteca; forzar una red solo funciona con la biblioteca fsr4up-vk en Linux."
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "El botón COMENTARIOS arriba a la derecha durante la partida. Desactivado, sigue apareciendo en la pantalla de título y en el menú Esc."

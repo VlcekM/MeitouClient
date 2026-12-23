@@ -876,6 +876,9 @@ msgstr "DLSS プリセット"
 msgid "FSR version"
 msgstr "FSR のバージョン"
 
+msgid "FSR 4 variant"
+msgstr "FSR 4 のバリアント"
+
 msgid "Damage floaters"
 msgstr "ダメージ表示"
 
@@ -3497,6 +3500,9 @@ msgstr "DLSS のモデル。デフォルトは描画スケールに応じて選�
 
 msgid "Which FSR runs. Auto picks FSR 4 on AMD graphics cards that run it, else FSR 3.1."
 msgstr "使う FSR。自動では、FSR 4 を実行できる AMD のグラフィックカードなら FSR 4、それ以外は FSR 3.1 を選びます。"
+
+msgid "Which FSR 4.1.2 network runs. Auto lets the library choose; forcing a network only works with the fsr4up-vk library on Linux."
+msgstr "使う FSR 4.1.2 ネットワーク。自動では、選択をライブラリに任せます。ネットワークを強制指定できるのは、Linux の fsr4up-vk ライブラリのみです。"
 
 msgid "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu."
 msgstr "プレイ中に右上に表示されるフィードバックボタン。オフでも、タイトル画面と Esc メニューには表示されます。"

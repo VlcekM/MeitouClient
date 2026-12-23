@@ -5,9 +5,10 @@ namespace Meitou.Game.Rendering.Upscalers;
 
 /// <summary>
 /// The upscaler of <see cref="UpscalerKind.Fsr"/>: FSR 4 (<see cref="Fsr4Upscaler"/>) or FSR 3.1 (<see cref="FsrUpscaler"/>) by each frame's
-/// <see cref="UpscaleInputs.FsrVersion"/> as <see cref="VendorUpscalers.FsrVersionFor"/> resolves it, made again when that changes. FSR 4 that
-/// cannot be had or fails (no library, no FSR 4 provider for the GPU, its context not made, a failed dispatch) falls back to FSR 3.1 with the
-/// reason logged; a failure of FSR 3.1 is the chain's (TAA until another FSR version is chosen). docs/render-post.md "FSR 4".
+/// <see cref="UpscaleInputs.FsrVersion"/> as <see cref="VendorUpscalers.FsrVersionFor"/> resolves it, made again when that or the frame's
+/// <see cref="UpscaleInputs.Fsr4Variant"/> changes. FSR 4 that cannot be had or fails (no library, no FSR 4 provider for the GPU, its context
+/// not made, a failed dispatch) falls back to FSR 3.1 with the reason logged; a failure of FSR 3.1 is the chain's (TAA until another FSR
+/// version is chosen). docs/render-post.md "FSR 4".
 /// </summary>
 internal sealed class FsrSelector : IUpscaler
 {
@@ -22,9 +23,9 @@ internal sealed class FsrSelector : IUpscaler
     IUpscaler? _active;
 
     /// <summary>
-    /// The resolved choice <see cref="_active"/> was made for (null: none made yet).
+    /// The resolved choice <see cref="_active"/> was made for — the version and, at FSR 4, the variant (null: none made yet).
     /// </summary>
-    FsrVersion? _madeFor;
+    (FsrVersion Version, Fsr4Variant Variant)? _madeFor;
 
     /// <summary>
     /// The FSR 4 that fell back to FSR 3.1 this frame, freed at the next dispatch: a failed dispatch may have recorded commands that use its
@@ -65,10 +66,12 @@ internal sealed class FsrSelector : IUpscaler
     {
         DisposeRetired();
         var wanted = VendorUpscalers.FsrVersionFor(i.FsrVersion, _ctx.Device);
-        if (_madeFor != wanted)
+        var variant = wanted == FsrVersion.Fsr4 ? i.Fsr4Variant : default;
+        if (_madeFor != (wanted, variant))
         {
-            Console.WriteLine($"upscaler  FSR choice {i.FsrVersion} runs {wanted}");
-            Select(wanted);
+            string choice = wanted == FsrVersion.Fsr4 ? $"{i.FsrVersion} at {variant}" : i.FsrVersion.ToString();
+            Console.WriteLine($"upscaler  FSR choice {choice} runs {wanted}");
+            Select(wanted, variant);
         }
 
         if (_active is Fsr4Upscaler fsr4)
@@ -101,19 +104,20 @@ internal sealed class FsrSelector : IUpscaler
     }
 
     /// <summary>
-    /// Makes the FSR of <paramref name="version"/> (FSR 4 or FSR 3.1) in place of the one running, FSR 3.1 when FSR 4 cannot be made.
+    /// Makes the FSR of <paramref name="version"/> (FSR 4 on the network <paramref name="variant"/> forces, or FSR 3.1) in place of the one
+    /// running, FSR 3.1 when FSR 4 cannot be made.
     /// </summary>
-    void Select(FsrVersion version)
+    void Select(FsrVersion version, Fsr4Variant variant)
     {
         Dispose();
-        _madeFor = version;
+        _madeFor = (version, variant);
         if (version != FsrVersion.Fsr4)
         {
             UseFsr31();
             return;
         }
 
-        _active = Fsr4Upscaler.TryCreate(_ctx, out string? reason);
+        _active = Fsr4Upscaler.TryCreate(_ctx, variant, out string? reason);
         if (_active is null) FallBack(reason);
     }
 
