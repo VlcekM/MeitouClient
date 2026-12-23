@@ -160,7 +160,8 @@ time that differs between the frames with and without a turn; not checked). The 
 is not on it (game clock). Meitou (`MedicalTimeBudget`, run by `BodySystem.Schedule`): one `World.FrameTick` stands for one frame of the loop (every
 tick at 1x, one of each 2 or 5 at speed), the occupied slots in slot order for its list (the original's is a hash map's order); a turn adds the frame's
 time (`TickSeconds` x `World.SpeedSteps`) to `CharacterCold.MedicalBudgetSeconds`, which the body step
-adds to its own time (`MedicalContext.BudgetSeconds`) for the part, blood and KO-timer rates. The share depends only on the counts and the order, not on how long
+adds to its own time (`MedicalContext.BudgetSeconds`) for the part, blood and KO-timer rates. A character no time passes for (its zone not loaded, or a sleeping
+squad's member without turns: `World.StandsStill`) gathers none, as the original's loop walks active characters only. The share depends only on the counts and the order, not on how long
 a frame is, so the mapping keeps the factor at any frame rate or speed. Flagged: `MedicalClock.InView`, the in-view flag with the original's immunity to off-screen mode (the player's characters, an NPC whose fight
 targets one of them, a campaign leader; [game-loop](game-loop.md#the-character-update-budget)), else on screen by `MedicalClock.OnScreen` (the
 host's camera, `CameraViewCommand` -> `World.View`; the sphere round the body is an engine choice), else within `npc range` (3250) of

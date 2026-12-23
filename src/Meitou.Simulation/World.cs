@@ -1644,6 +1644,12 @@ public sealed partial class World : IDisposable
     public int StepTicks(int slot) => _steps.Ticks(slot);
 
     /// <summary>
+    /// Whether no time passes for <paramref name="slot"/>: its zone is not loaded (<see cref="CharacterHot.Dormant"/>), or it is a sleeping squad's
+    /// member that gets no turn. A far character between two turns is not: its next step covers the time.
+    /// </summary>
+    internal bool StandsStill(int slot) => Characters.PreviousDormant[slot] != 0 || _steps.StandsStill(slot);
+
+    /// <summary>
     /// Dedicated host input, set between frames under sustained pressure. Player actions, direct interactions and combat keep the base clock.
     /// </summary>
     internal bool ReduceBackgroundWork { get; set; }
