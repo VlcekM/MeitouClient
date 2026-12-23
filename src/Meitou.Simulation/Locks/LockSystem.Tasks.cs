@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Locks;
 /// The lock system's task starts (docs/simulation.md "Task starts"): each order (and a warden's round) starts through <see cref="TaskStart.Start"/>
 /// with its row, which the lock system handles whatever the walk that acts it out: pick lock 76, unlock / cut / break shackles 201 / 185 / 186
 /// (putting shackles on, an engine stand-in for the original's inventory drag, has no row: <see cref="TaskType.None"/>), set free 110, get in 107,
-/// open / close door 72 / 73, lock / unlock door 77 / 140, cut / break lock 285 / 286, smash 226; a round (a warden goal's act-out, a gate guard's
+/// open / close door 72 / 73, lock / unlock door 77 / 140 (a cage 78), cut / break lock 285 / 286, smash 226; a round (a warden goal's act-out, a gate guard's
 /// door work) runs release 110, lock 77 or unlock 78.
 /// </summary>
 public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
@@ -222,7 +222,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
                 c.EnteringCage = request.Site;
                 MovementSystem.GoToFloor(world, slot, world.Fixtures.Find(request.Site!)!.Position, MoveStart.Start(c));
                 break;
-            case TaskType.LockDoor or TaskType.UnlockDoorPlayerOrder:
+            case TaskType.LockDoor or TaskType.UnlockDoor or TaskType.UnlockDoorPlayerOrder:
                 StartDoorLock(world, slot, world.Fixtures.Find(request.Site!)!, request.Row == TaskType.LockDoor);
                 break;
             case TaskType.CutLock or TaskType.BruteForceLock or TaskType.BashDoorPlayerOrder:
@@ -268,7 +268,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
     }
 
     /// <summary>
-    /// The walk to one of the player's doors to lock (77) or unlock (140) it.
+    /// The walk to one of the player's doors or cages to lock (77) or unlock (140, a cage 78) it; a prisoner unlocks its cage where it stands.
     /// </summary>
     static void StartDoorLock(World world, int slot, Fixture door, bool locking)
     {
@@ -281,7 +281,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         walker.BashOrdered = false;
         walker.DoorWalk = null;
         walker.DoorJob = new DoorLockJob(door.Id, locking);
-        MovementSystem.GoToFloor(world, slot, WorkPoint(world, door, at), MoveStart.Start(walker));
+        if (!walker.IsImprisoned) MovementSystem.GoToFloor(world, slot, WorkPoint(world, door, at), MoveStart.Start(walker));
     }
 
     /// <summary>
