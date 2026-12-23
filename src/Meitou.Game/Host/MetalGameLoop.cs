@@ -2519,7 +2519,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void OnTicked(ActionState actions)
     {
         if (actions.Pressed(InputAction.Screenshot)) host.ScreenshotRequested = true;
-        if (actions.Pressed(InputAction.ToggleStats)) host.DebugMenu.StatsVisible = !host.DebugMenu.StatsVisible;
+        if (actions.Pressed(InputAction.ToggleStats)) host.DebugMenu.ToggleStats();
         if (actions.Pressed(InputAction.ToggleFps)) host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
         if (actions.Pressed(InputAction.CycleProfiler) && host.DebugMenu.Profiler is { } profiler)
             profiler.Showing = (FrameProfiler.Mode)(((int)profiler.Showing + 1) % 3);
@@ -3667,6 +3667,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             panelsBottom = DrawFpsLabel(overlay, panelsBottom, textScale);
             wrote = true;
         }
+        menuTop = panelsBottom;   // the debug menu stands at the right beside the statistics, else below the panels
         if (host.DebugMenu.StatsVisible)
         {
             panelsBottom = DrawStatsPanel(overlay, size, dt, panelsBottom, textScale);
@@ -3677,7 +3678,8 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         // The debug menu is drawn last, over every other debug panel.
         if (host.DebugMenu.DebugMenuOpen && _hud is not null)
         {
-            host.DebugMenu.DrawDebugMenu(overlay, size.X, size.Y, menuTop, "Ctrl+F10", scale: textScale, pass: overlayPass);
+            host.DebugMenu.DrawDebugMenu(overlay, size.X, size.Y, menuTop, "Ctrl+F10", atRight: host.DebugMenu.StatsVisible, scale: textScale,
+                pass: overlayPass);
             wrote = true;
         }
         return wrote;
