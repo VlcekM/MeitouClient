@@ -3,9 +3,9 @@ using System.Buffers.Binary;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// The checks a code mod's map marker image file must pass before it is decoded (docs/modding.md "Map markers"): it exists, is a PNG or DDS file of
-/// at most <see cref="MaxBytes"/>, and its header gives a size of at most <see cref="MaxSide"/> pixels a side, so a mod cannot make the painter
-/// decode and upload an image of any size.
+/// The checks a code mod's map marker (docs/modding.md "Map markers") or HUD image file must pass before it is decoded: it exists, is a PNG or DDS
+/// file of at most <see cref="MaxBytes"/>, and its header gives a size of at most <see cref="MaxSide"/> pixels a side, so a mod cannot make the
+/// painter decode and upload an image of any size.
 /// </summary>
 static class MarkerImageFile
 {

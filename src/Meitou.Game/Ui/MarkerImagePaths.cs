@@ -1,9 +1,10 @@
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// Where the interface extensions' map marker images may come from (docs/modding.md "Map markers"): a path relative to the folder of the mod the
-/// extension belongs to, never outside it (no rooted path, no <c>..</c> out of it), and at most <see cref="MaxPerMod"/> different files per
-/// extension. It also remembers which problems were reported, so each is reported once.
+/// Where the interface extensions' map marker images (docs/modding.md "Map markers") and the mods' HUD images (<see cref="Hud.ModImages"/>, a mod's id
+/// for the extension's) may come from: a path relative to the folder of the mod the extension belongs to, never outside it (no rooted path, no
+/// <c>..</c> out of it), and at most <see cref="MaxPerMod"/> different files per extension. It also remembers which problems were reported, so each
+/// is reported once.
 /// </summary>
 sealed class MarkerImagePaths
 {
