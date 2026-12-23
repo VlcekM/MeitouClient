@@ -1603,8 +1603,9 @@ opens its trade menu, and holding right-click still offers `Trade`, `Inventory`,
 while the world has two or more human factions (a host alone on a
 save, or a shared co-op game, has one). The faction's owner and leaders enable it and set per-item prices and buy limits from sample
 goods in the counter or selected inventories; active sale prices and buy orders are listed in the right column with Clear / Remove
-actions. Zero stops a listing. Customers within 20 units buy or sell one unit per click, including at closed outposts: the first selected
-character with an open inventory within 20 units of the counter that holds the item (selling) or has room for it (buying) trades. A click that
+actions. Zero stops a listing. Customers in reach buy or sell one unit per click, including at closed outposts: the first selected
+character with an open inventory in [trading range](game/economy.md#trading-range) of the counter (40 of its footprint or 60 of its position, as an
+item moved by hand in or out of another faction's building) that holds the item (selling) or has room for it (buying) trades. A click that
 trades nothing posts the customer's faction a message saying why (`Counter.Terms`, `Counter.Hand`, `Exchange.Apply`): the shop is closed; the
 offer is no longer open (the menu, price or order changed since it was shown, the counter sold out, or no one in reach holds the item); the
 buyer or shopkeeper can't afford it; no character selected; it is too far away; or no room. The counter holds stock and deliveries. The faction treasury pays and receives cats.
