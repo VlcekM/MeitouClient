@@ -11160,6 +11160,12 @@ msgstr "蜂巢女王可以进食"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "具有饥饿速率的机器人种族（如蜂巢女王）会进食并从食物储存箱取食。关闭时，机器人种族从不进食，被俘或招募的蜂巢女王会饿死。"
 
+msgid "Eat from a food store with a full bag"
+msgstr "背包已满时从食物存储进食"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "饥饿角色的背包放不下储存箱会交出的食物时，会直接从储存箱咬一口。原版游戏中取出食物需要空位，因此装满矿石、金属条、作物等任何物品的背包会让角色闲着挨饿。"
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (最高 {2}%)"
 

@@ -700,6 +700,7 @@ eat task, animation or player command (a right click on food does nothing, [ui-s
   (`TownDutySystem.FoodStore`; engine reading of the resident set, not tied to having stood in it; #762); the occupied branch as above (`TownExit.HasGates`: the gate set's rule,
   [condition 49](dialogue.md)). Without room for the item the take picks ([state 82](ai-tasks.md#statetype-ids)) its plan ditches first (114, 93); a take that moves nothing at the
   store fails and replans, with no ignore (`Task_grabOneFood` `FUN_140340850` sets the failed flag, whose handler `FUN_14050d080` clears the target, **Verified**). Food in the worn bag counts as carried, so one meal takes one item ([244](ai-tasks.md#perma-jobs)).
+  With Fixes "Eat from a food store with a full bag" (`World.FullBagStoreEatFix`, on by default) a store that holds a meal counts as room, and a take that still moves nothing bites from the store (`FeedSystem.EatFromStore`); off keeps the room test ([optional-fixes](../optional-fixes.md#full-bags-cannot-eat-from-a-food-store)).
 - Meitou: `FeedSystem` (checks every 30 ticks, engine choice), squad options `SquadAi.Feed` / `Share` (CAMERA
   bools `feed`, `share`, **Verified** reader `FUN_1403ebf50`; default on). `FeedSystem.CanEat` gates eating and food fetching on `!race.IsRobot`, or
   `race.HungerRate > 0` under Fixes "Hive Queens can eat" (`World.HungryRobotsEatFix`, on by default,

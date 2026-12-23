@@ -181,6 +181,42 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     internal static void EatNow(World world, int slot) => Look(world, slot, mouth: false);
 
     /// <summary>
+    /// A bite from <paramref name="store"/> without taking the food into the character's bag (Fixes "Eat from a food store with a full bag",
+    /// <see cref="World.FullBagStoreEatFix"/>): the same choice and bite as <see cref="Look"/>, on the store's inventory. False when the fix is off,
+    /// the character is not hungry, or the store holds nothing it would bite.
+    /// </summary>
+    internal static bool EatFromStore(World world, int slot, Inventory store)
+    {
+        if (!world.FullBagStoreEatFix) return false;
+
+        var table = world.Characters;
+        if (!table.Next[slot].Alive || table.Cold(slot) is not { Medical: { Dead: false } med, Race: { } race, Mouth: null } cold
+            || !CanEat(world, race))
+        {
+            return false;
+        }
+
+        bool animal = !med.HasStatsObject;
+        if (animal && (SquadAiRules.For(world, cold) & SquadAi.Feed) == 0) return false;
+        if (!WantsFood(world, cold, med) || med.Fed > 0 || !(med.Hunger < HungryBelow)) return false;
+        if (Best(store.Items, race, animal) is not { } food) return false;
+
+        Eat(world, slot, med, store, food);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="store"/> holds food <paramref name="cold"/> would bite (<see cref="Best"/>).
+    /// </summary>
+    internal static bool StoreHasMeal(CharacterCold cold, Inventory store)
+    {
+        if (cold.Race is not { } race) return false;
+
+        bool animal = cold.Medical is { HasStatsObject: false };
+        return Best(store.Items, race, animal) is not null;
+    }
+
+    /// <summary>
     /// One character's look for a bite (<see cref="SlowWorld"/>): a limb in the mouth when it is due (only with <paramref name="mouth"/>), else
     /// the hungry bite from its own items, its backpack or a mate's.
     /// </summary>

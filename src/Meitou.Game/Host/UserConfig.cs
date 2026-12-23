@@ -1088,6 +1088,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixHungryRobotsEat { get; set; } = true;
     /// <summary>
+    /// A hungry character whose bag has no room for the food a store would hand over eats a bite from the store (Fixes settings,
+    /// <see cref="Simulation.World.FullBagStoreEatFix"/>; off: the take needs room, as in the game, so a bag filled with anything leaves the
+    /// character idle and hungry; docs/optional-fixes.md "Full bags cannot eat from a food store").
+    /// </summary>
+    public bool FixFullBagStoreEat { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>

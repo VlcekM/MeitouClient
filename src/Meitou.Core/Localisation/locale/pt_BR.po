@@ -10767,6 +10767,12 @@ msgstr "Rainhas da Colmeia podem comer"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "Raças robóticas com taxa de fome, como a Rainha da Colmeia, comem alimentos e os buscam no armazenamento. Desligado, raças robóticas nunca comem, fazendo uma Rainha capturada ou recrutada morrer de fome."
 
+msgid "Eat from a food store with a full bag"
+msgstr "Comer da loja de comida com a mochila cheia"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "Um personagem faminto cuja mochila não tem espaço para a comida que o armazenamento entregaria come um bocado do armazenamento. No jogo a retirada precisa de espaço, então uma mochila cheia de qualquer coisa (minério, barras, colheitas) deixa o personagem parado e faminto."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (máx. {2}%)"
 

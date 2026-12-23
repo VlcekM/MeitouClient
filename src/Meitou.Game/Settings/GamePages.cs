@@ -1258,6 +1258,11 @@ sealed class GamePages(SettingsMenu menu)
             + "When off, robot races never eat, so a captured or recruited Hive Queen starves.",
             Toggle: new("Hive Queens can eat", () => menu.Config.FixHungryRobotsEat,
                 v => menu.SetWorldSwitch(WorldSwitch.HungryRobotsEat, v), Remaster: true, OnOff: true)));
+        result.Add(new("Eat from a food store with a full bag",
+            "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. "
+            + "In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry.",
+            Toggle: new("Eat from a food store with a full bag", () => menu.Config.FixFullBagStoreEat,
+                v => menu.SetWorldSwitch(WorldSwitch.FullBagStoreEat, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

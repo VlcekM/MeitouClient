@@ -738,6 +738,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool HungryRobotsEatFix { get; set; } = true;
     /// <summary>
+    /// A hungry character whose bag has no room for the food a store would hand over eats a bite from the store
+    /// (<see cref="Items.FeedSystem.EatFromStore"/>; Fixes settings, Meitou); off, the take needs room, as in the game, so a bag filled with
+    /// anything leaves the character idle and hungry (docs/optional-fixes.md "Full bags cannot eat from a food store").
+    /// </summary>
+    public bool FullBagStoreEatFix { get; set; } = true;
+    /// <summary>
     /// Multiplayer's Learn in place (the server's <c>--learn-in-place</c>, Meitou, off by default; docs/game/loot-recovery.md "Learn in place"): a blueprint or map item is read
     /// where it lies, for the reader's faction, and never moves (<see cref="Trading.BlueprintReading"/>); off, they are taken and read as in the game.
     /// </summary>

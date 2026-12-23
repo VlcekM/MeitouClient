@@ -10347,6 +10347,12 @@ msgstr "하이브 여왕 식사 허용"
 msgid "Robot races with a hunger rate, such as the Hive Queen, eat food and fetch it from storage. When off, robot races never eat, so a captured or recruited Hive Queen starves."
 msgstr "하이브 여왕처럼 배고픔 비율이 있는 로봇 종족이 음식을 먹고 보관함에서 가져올 수 있게 합니다. 끄면 로봇 종족이 전혀 먹지 않아 포획하거나 영입한 하이브 여왕이 굶어 죽습니다."
 
+msgid "Eat from a food store with a full bag"
+msgstr "가방이 가득해도 음식 창고에서 먹기"
+
+msgid "A hungry character whose bag has no room for the food a store would hand over eats a bite from the store. In the game the take needs room, so a bag filled with anything (ore, bars, crops) leaves the character idle and hungry."
+msgstr "창고가 건넬 음식을 넣을 자리가 없는 배고픈 캐릭터가 창고에서 한입 먹습니다. 원작에서는 가져오려면 자리가 필요하므로, 광석이나 철괴, 작물 등 무엇이든 가방이 가득하면 캐릭터가 가만히 서서 굶주립니다."
+
 msgid "{1}% (max {2}%)"
 msgstr "{1}% (최대 {2}%)"
 
