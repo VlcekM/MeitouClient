@@ -685,13 +685,15 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Take(ReplicaFrame latest)
     {
+        if (latest.Epoch != _cameraEpoch) _npcMotion.Clear();
+
+        _npcMotion.Take(latest.Current);
         var animated = WithAnimations(latest);
         _frame = WithRagdolls(animated);
         _shown = null;
         if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
 
-        _npcMotion.Take(_frame.Previous, _frame.Current);
         TakeClock(latest.Current.Clock);
         _details.Remember(latest.Current);
         SettleVote(latest.Current);
@@ -715,7 +717,6 @@ public sealed class ReplicaSession : ClientSession
         _pinnedCharacters = [];
         _prediction = null;
         _walk.Clear();
-        _npcMotion.Clear();
         (_asked, _withdrawn) = (null, false);
         FollowNewFaction(latest.Current);
     }
@@ -756,7 +757,8 @@ public sealed class ReplicaSession : ClientSession
             (_animationEpoch, _animatedBefore) = (latest.Epoch, null);
         }
 
-        var shown = animations.Take(latest.Current, latest.Previous);
+        float tickSeconds = latest.Current.Clock.TickSeconds;
+        var shown = animations.Take(latest.Current, latest.Previous, id => _npcMotion.VelocityOf(id, tickSeconds));
         var before = _animatedBefore ?? shown;
         _animatedBefore = shown;
 

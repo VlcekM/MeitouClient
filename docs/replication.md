@@ -1379,9 +1379,12 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   **Observed** on a mid-game SharedCoop save in the South Wetlands, 22 characters given 20 alternating moves about a second apart.
   A Release server and replica ran without a GPU. Timing validation then ordinary search on the same worker for each proposal with Linux thread CPU time
   gave 11.72 ms for validation plus the 11 fallbacks and 15.30 ms for 341 fresh searches. This excludes unproposed requests, networking and client work.
-- **NPC movement** (`NpcMotion`). After repeated positions, a replica spreads the next movement over the observed gap of up to
-  15 logical ticks (covering visible, idle-town and middle busy tiers, plus single dropped frames). This affects the visual offset only. It never extrapolates beyond the server position. Forward frame gaps keep active tracks; players, combatants, carried or downed
-  characters, special poses and jumps over 100 units bypass smoothing. A pause, backwards jump or world change clears the history.
+- **NPC movement** (`NpcMotion`). A [busy server](simulation.md#server-scaling) steps an NPC every few ticks and sends do not line up with the steps, so the
+  positions stand still and leap by turns. The drawn position follows them at the mean speed of the last steps, about half a step behind and never past the
+  server's position, and `ReplicaAnimations` takes the walking speed from the drawn movement. Players, downed or carried characters and special poses are shown
+  where the server has them; an NPC that starts fighting catches up within a few ticks. A step over 20 ticks after the last starts a new walk, one over
+  150 units is a teleport; a pause, a backwards jump or a world change clears the history. **Observed** (both classes fed an NPC walking at 60 units/s, stepped every
+  3 to 15 ticks, sends 2 or 3 ticks apart): drawn speed 60 with a standard deviation of 3 to 4, against 26 to 84 when each step was spread over the gap before it.
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 16 frames (`ReplicaConnection.Recent`) and slews the shown tick towards `Delay` behind the newest (bounded playback adjustment of `-20%` to `+25%`, snapping past 0.5 s) instead of freezing or jumping when the buffer depth changes. The timeline holds an
   anchor at the fastest arrivals, following earlier frames at once and later ones by 5% of their lateness. The shown tick never goes backwards or past the newest tick.
   `ReplicaRate` fits arrival time against tick number over at least one second and four intervals. Correcting anchor drift leaves that measurement intact.
