@@ -2778,6 +2778,9 @@ msgstr "Fesseln anlegen"
 msgid "QUIT"
 msgstr "BEENDEN"
 
+msgid "Quality"
+msgstr "Qualität"
+
 msgid "Quality preset"
 msgstr "Qualitätsvoreinstellung"
 

@@ -366,7 +366,7 @@ public static class Enhancements
                 + "and leave a few fading prints on the terrain (docs/game/blood-decals.md \"Bloody footprints\")"),
         // The ground relief's settings are static (GroundRelief), so these two need no delegates. The labels are the saved keys of the on/off toggles
         // they replace.
-        new("parallax", "Ground parallax", "off", "relief march",
+        new("parallax", WorldFrame.GroundParallaxSwitch, "off", "relief march",
             () => GroundRelief.ParallaxActive, v => GroundRelief.ParallaxActive = v,
             "the game's ground is flat, its normal maps only shading it; "
                 + "Meitou marches the view ray through a height made from each layer's normal map near the eye, "

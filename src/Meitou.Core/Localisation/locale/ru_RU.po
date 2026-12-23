@@ -2778,6 +2778,9 @@ msgstr "Надеть кандалы"
 msgid "QUIT"
 msgstr "ВЫХОД"
 
+msgid "Quality"
+msgstr "Качество"
+
 msgid "Quality preset"
 msgstr "Пресет качества"
 

@@ -2778,6 +2778,9 @@ msgstr "枷をはめる"
 msgid "QUIT"
 msgstr "ゲーム終了"
 
+msgid "Quality"
+msgstr "品質"
+
 msgid "Quality preset"
 msgstr "品質プリセット"
 

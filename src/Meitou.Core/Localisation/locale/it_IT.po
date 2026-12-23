@@ -2778,6 +2778,9 @@ msgstr "Metti le catene"
 msgid "QUIT"
 msgstr "ESCI DAL GIOCO"
 
+msgid "Quality"
+msgstr "Qualità"
+
 msgid "Quality preset"
 msgstr "Preset di qualità"
 

@@ -121,6 +121,8 @@ sealed class QualityTiers(SettingsMenu menu)
         // The simple terrain material: Low only (docs/render-terrain.md "Simple material": 1.3-2.7 ms of terrain on an Iris Xe at --low-end).
         new(WorldFrame.SimpleTerrainSwitch, true, false, false, High: false),
         new("Advanced materials", false, true, true, High: true),
+        // The parallax alone was 0.3 to 0.5 ms of a 1.7 ms terrain stage near the ground at Medium (docs/render-terrain.md "Cost at Medium").
+        new(WorldFrame.GroundParallaxSwitch, false, false, true, High: true),
         new("Ground trails", false, true, true, High: true),
         new("Water contact foam, wakes and ripples", false, true, true, High: true),
         // The water surface shadows: on from Ultra. Off, the water's program has no cascade lookup (docs/render-water.md): 1.7 ms of the frame at
@@ -250,7 +252,7 @@ sealed class QualityTiers(SettingsMenu menu)
     /// the preset, unless kept on (<see cref="UserConfig.KeepAtLow"/>).
     /// </summary>
     internal static readonly string[] LowOffSwitches =
-        ["Ambient occlusion", "Light shafts", "Water", "Shadows", "Ground parallax", "Ground displacement (tessellation)"];
+        ["Ambient occlusion", "Light shafts", "Water", "Shadows", WorldFrame.GroundDisplaceSwitch];
 
     /// <summary>
     /// The on/off effects Low turns off too (the tessellation's rocks; not a Faithful / Meitou switch).
@@ -313,6 +315,20 @@ sealed class QualityTiers(SettingsMenu menu)
             start = mark;
         }
 
+        float value = TierValue(p, start, slider.Min, slider.Max, preset);
+
+        // A Faithful shadow distance stays within the game's slider.
+        if (p.Mode == "Shadows" && !SwitchOn("Shadows") && value > slider.Min) value = Math.Min(value, Data.World.KenshiShadows.MaxRange);
+
+        return value;
+    }
+
+    /// <summary>
+    /// <paramref name="p"/>'s value at <paramref name="preset"/> from the slider's start value and range (<see cref="PresetTarget"/>, and the
+    /// launcher's presets, <see cref="LauncherSchema"/>).
+    /// </summary>
+    internal static float TierValue(PresetSlider p, float start, float min, float max, int preset)
+    {
         float factor = preset switch
         {
             LowPreset => p.Low,
@@ -323,15 +339,11 @@ sealed class QualityTiers(SettingsMenu menu)
         };
         float value = preset == HighPreset ? p.High ?? start
             : float.IsNaN(factor) ? p.High ?? start
-            : float.IsNegativeInfinity(factor) ? slider.Min
+            : float.IsNegativeInfinity(factor) ? min
             : (p.Scale || p.Mode is not null) && !(preset == 0 && p.LowFixed) ? start * factor
             : factor;
 
-        // A Faithful shadow distance stays within the game's slider.
-        if (p.Mode == "Shadows" && !menu.Values.Toggles.Any(t => t.Label == "Shadows" && t.Get()) && value > slider.Min)
-            value = Math.Min(value, Data.World.KenshiShadows.MaxRange);
-
-        return Math.Clamp(value, slider.Min, slider.Max);
+        return Math.Clamp(value, min, max);
     }
 
     /// <summary>
@@ -659,6 +671,9 @@ sealed class QualityTiers(SettingsMenu menu)
             }
 
             menu.LookPresets.ApplyLowCut();
+
+            // Again after the Low cut: the traced sun needs the Meitou shadows, which a file saved at Low has off until here (#3491).
+            ApplyTracedSwitches(preset);
             if (preset == LowPreset)
             {
                 foreach (var label in LowOffToggles)
@@ -695,7 +710,7 @@ sealed class QualityTiers(SettingsMenu menu)
     readonly HashSet<string> _lowTurnedOff = [];
 
     /// <summary>
-    /// --low-end's switches outside the look (<see cref="LowOffSwitches"/> that are no look switch: the ground parallax and displacement): Low turns
+    /// --low-end's switches outside the look (<see cref="LowOffSwitches"/> that are no look switch: the ground displacement): Low turns
     /// them off, another tier turns on again those Low turned off; the look's are <see cref="LookPresets.ApplyLowCut"/>'s. Left off, a later tier
     /// read back as that tier without them (Observed, M6, Metal, High at a sea view after Low: the parallax off, 2.5 ms less terrain).
     /// </summary>

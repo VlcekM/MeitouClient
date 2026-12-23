@@ -2778,6 +2778,9 @@ msgstr "족쇄 채우기"
 msgid "QUIT"
 msgstr "게임 종료"
 
+msgid "Quality"
+msgstr "품질"
+
 msgid "Quality preset"
 msgstr "품질 프리셋"
 

@@ -217,6 +217,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     public const float DefaultGrassRange = 8;
 
     /// <summary>
+    /// The default foliage draw distance (<see cref="RangeSetting"/>).
+    /// </summary>
+    public const float DefaultRange = 4;
+
+    /// <summary>
     /// With <see cref="WorldFrame.DetailedStats"/>: the last depth draw's and the frame's main draws' CPU time by step (culling, upload, meshes,
     /// grass, TERRAIN-mode rocks).
     /// </summary>
@@ -435,7 +440,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// settings.cfg <c>foliage range</c>, <c>grass range</c> and <c>grass density</c> (the game's defaults are 1; the viewer draws foliage 4x and
     /// grass 8x as far by default).
     /// </summary>
-    public float RangeSetting { get; set; } = Env("MEITOU_FOLIAGE_RANGE", 4);
+    public float RangeSetting { get; set; } = Env("MEITOU_FOLIAGE_RANGE", DefaultRange);
     /// <summary>
     /// settings.cfg <c>grass range</c> (see <see cref="RangeSetting"/>).
     /// </summary>

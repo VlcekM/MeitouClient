@@ -2778,6 +2778,9 @@ msgstr "Mettre les fers"
 msgid "QUIT"
 msgstr "QUITTER LE JEU"
 
+msgid "Quality"
+msgstr "Qualité"
+
 msgid "Quality preset"
 msgstr "Préréglage de qualité"
 

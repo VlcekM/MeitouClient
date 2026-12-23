@@ -2778,6 +2778,9 @@ msgstr "Poner grilletes"
 msgid "QUIT"
 msgstr "SALIR DEL JUEGO"
 
+msgid "Quality"
+msgstr "Calidad"
+
 msgid "Quality preset"
 msgstr "Preajuste de calidad"
 
