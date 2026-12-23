@@ -337,13 +337,15 @@ sealed class GamePages(SettingsMenu menu)
             "0.00", Text: v => $"{v * 100:0}%", Faithful: faithful, Scale: 100);
 
     /// <summary>
-    /// The attackers per target slider, 1 to 5; a change goes to <see cref="SettingsMenu.AttackSlotsChanged"/>.
+    /// The attackers per target slider, 1 to 5, its Faithful value the loaded game data's (<see cref="SettingsMenu.LoadedAttackSlots"/>, which a mod
+    /// may raise); a change goes to <see cref="SettingsMenu.AttackSlotsChanged"/>.
     /// </summary>
-    internal Slider AttackSlotsSlider => _attackSlotsSlider ??= new("Attackers per target", 1, 5, () => menu.Config.AttackSlots, v =>
-    {
-        menu.Config.AttackSlots = Math.Clamp((int)MathF.Round(v), 1, 5);
-        menu.AttackSlotsChanged?.Invoke(menu.Config.AttackSlotsOption);
-    }, "0", Faithful: UserConfig.FaithfulAttackSlots, Meitou: UserConfig.MeitouAttackSlots);
+    internal Slider AttackSlotsSlider => _attackSlotsSlider ??= new("Attackers per target", 1, Simulation.Combat.CombatSystem.MaxAttackSlots,
+        () => menu.Config.ShownAttackSlots(menu.LoadedAttackSlots), v =>
+        {
+            menu.Config.ChooseAttackSlots((int)MathF.Round(v), menu.LoadedAttackSlots);
+            menu.AttackSlotsChanged?.Invoke(menu.Config.AttackSlotsOption);
+        }, "0", Faithful: menu.LoadedAttackSlots, Meitou: UserConfig.MeitouAttackSlots);
 
     /// <summary>
     /// The harpoon limit slider (logarithmic, whole counts), marked at the game's default.

@@ -681,6 +681,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Func<IReadOnlyList<(string Name, string? Unusable)>>? GpuCards { get; init; }
 
     /// <summary>
+    /// The attackers per target of the loaded game data (CONSTANTS <c>max num attack slots</c>, 1 to 5), the Faithful value.
+    /// </summary>
+    public int LoadedAttackSlots { get; set; } = 1;
+
+    /// <summary>
     /// Applies a new attackers-per-target setting to the running combat system.
     /// </summary>
     public Action<int?>? AttackSlotsChanged { get; set; }
@@ -2304,7 +2309,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.KeepTexturesAtCharacters = true;
         Config.KeepTexturesAtAllSquads = false;
         Config.CharacterFlightSeconds = UserConfig.DefaultFlightSeconds;
-        GamePages.AttackSlotsSlider.Set(UserConfig.FaithfulAttackSlots);
+        GamePages.AttackSlotsSlider.Set(LoadedAttackSlots);
         Config.KeepRoamers = Config.OffscreenFights = Config.OffscreenHealing = Config.CampaignAncestorsOnce = Config.KeepWild
             = Config.ResidentSchedule = Config.OffscreenOverrides = Config.UnloadedProduction = Config.KeepDowned = true;
         Config.Decapitation = true;

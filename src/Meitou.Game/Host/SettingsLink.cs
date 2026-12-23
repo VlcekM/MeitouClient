@@ -32,6 +32,8 @@ static class SettingsLink
         menu.TutorialsChanged = on => { if (host.Saves.Tutorials is { } t) t.Enabled = on; };
         menu.ResetTutorials = () => host.Saves.Tutorials?.Reset();
 
+        if (host.Scene.Database is { } data) menu.LoadedAttackSlots = Simulation.Combat.CombatSystem.LoadedAttackSlots(data);
+
         // The settings that reach into the running world's systems.
         menu.AttackSlotsChanged = slots => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.UseAttackSlots(slots));
         menu.GunnerFacingChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.GunnerFacesBarrel = on);

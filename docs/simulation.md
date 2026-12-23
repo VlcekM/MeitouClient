@@ -2121,8 +2121,8 @@ sides agree; a target that would not swing back (stumbling, defending, not fight
 Block) is simply attacked; one that lost the roll to a fighter becomes its target.
 A defence starts on the tick it is chosen and can miss the block or dodge window even after a successful roll.
 The attack technique, attack slots, the 5-fighter engaged list and circling follow combat.md "Attack technique choice" /
-"Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful 1, the
-CONSTANTS value and the default; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
+"Attack slots and circling" with the engine readings listed there (Advanced setting "Attackers per target", 1-5: Faithful, the default, the
+loaded CONSTANTS value, 1 unless a mod raises it; Meitou 3); the block break-out ignores the 10% lower bound; only a heavy bolt staggers.
 Close in, fighters move by the original's force-based fight steering (combat.md "Fight steering"), not paths; from afar or without a clear line they walk paths to their technique reach (`CombatTuning.StandGap`). A landed or
 blocked blow takes a defender fighting the attacker off the attacker's engaged list (`FUN_14060a2f0`), so it asks again.
 Target choice (`CombatSystem.ChooseTarget`, combat.md "Target selection"): a fighter whose task target goes down ends its fight at once; one whose other target goes down
