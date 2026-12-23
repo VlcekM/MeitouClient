@@ -460,18 +460,15 @@ internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationD
     }
 
     /// <summary>
-    /// Retires a vendor out of the world: a member of a platoon's stored squad (<see cref="StoredSquad"/>, living or dead), or of a save's platoon,
-    /// as it left the world or, never in it this session, in its save record (<see cref="FormerVendorSave.Mark"/>), which it is made from.
+    /// Retires a vendor out of the world: a member of a stored squad (<see cref="StoredSquad"/>, a platoon's or an unloaded wild site's, living or
+    /// dead), or of a save's platoon, as it left the world or, never in it this session, in its save record (<see cref="FormerVendorSave.Mark"/>),
+    /// which it is made from.
     /// </summary>
-    static void RetireStored(World world, LastingId vendor)
+    internal static void RetireStored(World world, LastingId vendor)
     {
-        foreach (var p in world.Platoons.All)
-        {
-            if (p.Stored is not { } stored) continue;
-
+        foreach (var stored in PopulationSystem.EveryStored(world))
             foreach (var m in stored.Members.Concat(stored.Dead))
                 if (m.Cold.LastingId == vendor) m.Cold.FormerVendor = true;
-        }
 
         foreach (var sp in world.Saved?.Platoons ?? [])
             foreach (var m in sp.Members)
