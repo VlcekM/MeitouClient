@@ -694,6 +694,18 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// </summary>
         public long Posed = -1, Seen;
         /// <summary>
+        /// Its index in <see cref="CharacterRenderer._live"/> in the update it was last seen in (<see cref="LiveIndex"/>).
+        /// </summary>
+        public int Live;
+        /// <summary>
+        /// Its capsules in the world for the ground trails, and the update stamp they were taken in (<see cref="TakeContacts"/>).
+        /// </summary>
+        public BodyCapsule[] Contacts = [];
+        /// <summary>
+        /// See <see cref="Contacts"/>.
+        /// </summary>
+        public long ContactsAt = -1;
+        /// <summary>
         /// The layer each entry of the character's poses last named, so a clip that plays on is not looked up by its name again
         /// (<see cref="LayerOf"/>).
         /// </summary>
@@ -1652,7 +1664,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     void Track(ref Live l, in CharacterInstance inst, CharacterAsset asset, bool far)
     {
         if (!_states.TryGetValue(inst.Key, out var state)) _states[inst.Key] = state = new CharState();
-        state.Seen = _updateStamp;
+        (state.Seen, state.Live) = (_updateStamp, _liveCount - 1);
         l.State = state;
         var room = !far ? InteriorObjects?.InteriorAt(l.Centre, ref state.Interior) : null;
         bool interior = room is not null && CoveredIn(room, l.Centre, state);
@@ -1851,6 +1863,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
                 new Span<Matrix4x4>((byte*)previousPointer + (long)l.BoneBase * 64, asset.PaletteCount));
             if (!l.Repose) state.Attach.CopyTo(state.PreviousAttach, 0);
         }
+
+        TakeContactsNear(in l, state);
 
         // One out of view is placed when a view asks for it after all (a far shadow cascade): most of a crowd behind the camera never is.
         if (!l.PortraitOnly && !l.OffScreen && l.Anchor is null) Place(ref l);

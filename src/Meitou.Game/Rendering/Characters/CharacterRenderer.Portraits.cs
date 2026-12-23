@@ -82,10 +82,6 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     readonly HashSet<long> _portraitKeys = [];
     /// <summary>
-    /// This frame's live index of each character, by key, for the portrait requests.
-    /// </summary>
-    readonly Dictionary<long, int> _liveByKey = [];
-    /// <summary>
     /// The live index drawn alone into a portrait, icon, stage or hover mask (-1: the world's views are drawn).
     /// </summary>
     int _portraitLive = -1;
@@ -237,9 +233,6 @@ internal sealed unsafe partial class CharacterRenderer
         }
 
         var atlas = PortraitAtlas.Texture;   // made on first use
-        _liveByKey.Clear();
-        for (int i = 0; i < _liveCount; i++) _liveByKey[_live[i].Key] = i;
-
         if (!_cleared) ClearWholeAtlas(atlas);
         ClearOtherCharactersCells(atlas);
         SelectPortraits();
@@ -609,8 +602,11 @@ internal sealed unsafe partial class CharacterRenderer
     {
         index = -1;
         refresh = false;
-        if (request.Cell < 0 || request.Cell >= PortraitColumns * PortraitRows || !_liveByKey.TryGetValue(request.Key, out index))
-            return false;
+        if (request.Cell < 0 || request.Cell >= PortraitColumns * PortraitRows) return false;
+
+        index = LiveIndex(request.Key);
+        if (index < 0) return false;
+
         ref var l = ref _live[index];
         if (!_portraitShown.TryGetValue(request.Cell, out var shown) || shown.Key != request.Key ||
             shown.Serial != request.Serial || shown.VerticalOffset != request.VerticalOffset || shown.Asset != l.Asset || shown.Radius != l.Radius)

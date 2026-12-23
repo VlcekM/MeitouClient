@@ -89,16 +89,7 @@ internal sealed unsafe partial class CharacterRenderer
         var onScreen = view * Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, width / (float)height, 0.25f, 1e5f);
         foreach (var (key, colour) in wanted)
         {
-            int index = -1;
-            for (int i = 0; i < _liveCount; i++)
-            {
-                if (_live[i].Key == key)
-                {
-                    index = i;
-                    break;
-                }
-            }
-
+            int index = LiveIndex(key);
             if (index < 0 || _live[index].PortraitOnly) continue;
             ref var l = ref _live[index];
             if (HoverOutlineRenderer.Bounds(l.Centre, l.Radius, onScreen, width, height, 0, Gpu.RenderTargetsBottomUp) is null) continue;

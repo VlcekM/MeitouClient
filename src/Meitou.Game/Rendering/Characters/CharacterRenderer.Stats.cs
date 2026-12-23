@@ -148,16 +148,7 @@ internal sealed unsafe partial class CharacterRenderer
     {
         if (_tinyNow.Contains(key)) return "tiny-culled";
 
-        int found = -1;
-        for (int i = 0; i < _liveCount; i++)
-        {
-            if (_live[i].Key == key)
-            {
-                found = i;
-                break;
-            }
-        }
-
+        int found = LiveIndex(key);
         if (found < 0)
             return _states.ContainsKey(key) ? "not live (far, hidden or asset not built)" : "never seen by the renderer";
 

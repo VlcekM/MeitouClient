@@ -395,6 +395,11 @@ public sealed unsafe class TerrainTrailRenderer : IDisposable
     readonly List<TrailImprint> _imprintRequests = [];
 
     /// <summary>
+    /// How many of <see cref="_stamps"/> are imprints.
+    /// </summary>
+    int _imprints;
+
+    /// <summary>
     /// The wearing owed, as -ln of what is left.
     /// </summary>
     float _worn;
@@ -418,7 +423,16 @@ public sealed unsafe class TerrainTrailRenderer : IDisposable
     /// <summary>
     /// Queues a mark; <see cref="Record"/> draws it. One outside a window is dropped from that level.
     /// </summary>
-    public void Stamp(in TrailStamp stamp) => _stamps.Add(stamp);
+    public void Stamp(in TrailStamp stamp)
+    {
+        _stamps.Add(stamp);
+        if (stamp.Kind == TrailKind.Imprint) _imprints++;
+    }
+
+    /// <summary>
+    /// Whether the frame has as many imprints as it can render (<see cref="ITrailImprints"/>): another one would leave nothing.
+    /// </summary>
+    internal bool ImprintsFull => _imprints >= Characters.CharacterRenderer.ImprintColumns * Characters.CharacterRenderer.ImprintColumns;
 
     /// <summary>
     /// Forgets every mark (a new world).
@@ -428,6 +442,7 @@ public sealed unsafe class TerrainTrailRenderer : IDisposable
         _coarse.Forget();
         _fine.Forget();
         _stamps.Clear();
+        _imprints = 0;
         Array.Fill(_markedAt, -1.0);
         (_markOrigin, _marksDirty) = (null, true);
     }
@@ -453,6 +468,7 @@ public sealed unsafe class TerrainTrailRenderer : IDisposable
 
         UpdateMarks(wear);
         _stamps.Clear();
+        _imprints = 0;
     }
 
     /// <summary>

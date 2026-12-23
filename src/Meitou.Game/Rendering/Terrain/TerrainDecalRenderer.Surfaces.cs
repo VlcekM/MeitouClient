@@ -4,7 +4,9 @@ using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Post;
+using Meitou.Simulation.Aggro;
 
 namespace Meitou.Game.Rendering.Terrain;
 
@@ -391,6 +393,11 @@ public sealed unsafe partial class TerrainDecalRenderer
         public float Angle, Size, Expires;
 
         /// <summary>
+        /// The radius of the sphere it is drawn in (<see cref="SphereOf"/> of its size; 0 without a texture).
+        /// </summary>
+        public float Radius;
+
+        /// <summary>
         /// Its colour (ABGR).
         /// </summary>
         public uint Colour;
@@ -481,9 +488,61 @@ public sealed unsafe partial class TerrainDecalRenderer
     readonly List<(float Distance, SurfaceDecal Decal)> _surfaceNear = [];
 
     /// <summary>
+    /// Picks the decals that look largest when more are near than a frame draws.
+    /// </summary>
+    readonly NearestSlots _largest = new();
+
+    /// <summary>
+    /// The camera may move this far before <see cref="_onObjects"/> is made again (world units), and it is made again this often (milliseconds):
+    /// objects stream in, are built and move.
+    /// </summary>
+    const float CoverSlack = 128;
+
+    /// <summary>
+    /// See <see cref="CoverSlack"/>.
+    /// </summary>
+    const long CoverHoldMs = 250;
+
+    /// <summary>
+    /// Where static objects stand within <see cref="Range"/> of the eye, as of the last <see cref="FindOnObjects"/>.
+    /// </summary>
+    readonly ObjectCover _standing = new();
+
+    /// <summary>
+    /// Their bounding spheres (scratch).
+    /// </summary>
+    readonly List<Vector4> _objectSpheres = [];
+
+    /// <summary>
+    /// The kept decals near the eye that can lie on a static object: the only ones the pass has anything to draw for.
+    /// </summary>
+    readonly List<SurfaceDecal> _onObjects = [];
+
+    /// <summary>
+    /// The eye <see cref="_onObjects"/> was made for, and when (<see cref="Environment.TickCount64"/>).
+    /// </summary>
+    Vector3 _coverEye;
+
+    /// <summary>
+    /// See <see cref="_coverEye"/>.
+    /// </summary>
+    long _coverAt = -CoverHoldMs;
+
+    /// <summary>
     /// Game seconds the surfaces have aged (<see cref="AgeSurfaces"/>); a decal's expiry is on this clock.
     /// </summary>
     float _surfaceClock;
+
+    /// <summary>
+    /// The decals are looked through for expired ones this often (seconds on <see cref="_surfaceClock"/>): one out of range may stay that much
+    /// longer.
+    /// </summary>
+    const float SweepSeconds = 1;
+
+    /// <summary>
+    /// The clock the next look through is due at.
+    /// </summary>
+    float _nextSweep;
 
     /// <summary>
     /// The surface decal program (made on the first draw).
@@ -561,38 +620,75 @@ public sealed unsafe partial class TerrainDecalRenderer
     public Func<float, float, float>? GroundHeight { get; set; }
 
     /// <summary>
-    /// Number of decals on static objects.
+    /// The static objects blood can lie on (null: none; the terrain carries its own).
+    /// </summary>
+    internal WorldObjectRenderer? Objects { get; set; }
+
+    /// <summary>
+    /// Number of decals kept for the static objects.
     /// </summary>
     public int SurfaceCount => _surfaces.Count;
 
     /// <summary>
-    /// The decal's circle round its square is within <see cref="Range"/> of the eye (the terrain's cells within the range are the ones on a
-    /// texture).
+    /// The decal's sphere is within <see cref="Range"/> of the eye (the terrain's cells within the range are the ones on a texture). Before the
+    /// first frame of a world nothing runs out: the camera is not known yet.
     /// </summary>
-    bool InRange(SurfaceDecal d)
-    {
-        if (!_surfaceEyeKnown) return true;   // no frame yet (a world just loaded): nothing runs out before the camera is known
+    bool InRange(SurfaceDecal d) => !_surfaceEyeKnown || Within(d, _surfaceEye, MathF.Max(Range, 0));
 
-        var (hw, hh) = Half(d);
-        return Vector3.Distance(d.Centre, _surfaceEye) - MathF.Sqrt(hw * hw + hh * hh) <= MathF.Max(Range, 0);
+    /// <summary>
+    /// The decal's sphere is within <paramref name="range"/> of <paramref name="eye"/>.
+    /// </summary>
+    static bool Within(SurfaceDecal d, Vector3 eye, float range) => Vector3.Distance(d.Centre, eye) - d.Radius <= range;
+
+    /// <summary>
+    /// Whether any decal that can lie on a static object is within <see cref="TerrainDecalRenderer.Range"/> of <paramref name="eye"/>.
+    /// </summary>
+    public bool SurfacesNear(Vector3 eye) => SurfacesNear(eye, null);
+
+    /// <summary>
+    /// <see cref="SurfacesNear(Vector3)"/>, of those in <paramref name="frustum"/> (null: anywhere): the frame copies the depth and splits its
+    /// passes for them only then (<see cref="RecordSurfaces"/> culls the rest per decal).
+    /// </summary>
+    internal bool SurfacesNear(Vector3 eye, Vector4[]? frustum)
+    {
+        if (!_surfacesOn) return false;
+
+        (_surfaceEye, _surfaceEyeKnown) = (eye, true);
+        FindOnObjects(eye);
+        float range = MathF.Max(Range, 0);
+        foreach (var d in _onObjects)
+            if (Seen(d, eye, range, frustum)) return true;
+
+        return false;
     }
 
     /// <summary>
-    /// Whether any decal kept for the surfaces is within <see cref="TerrainDecalRenderer.Range"/> of <paramref name="eye"/>: the frame copies the
-    /// depth and splits its passes for them only then (<see cref="RecordSurfaces"/> culls the rest per decal).
+    /// The decal has a texture, is within <paramref name="range"/> of <paramref name="eye"/> and in <paramref name="frustum"/> (null: anywhere).
     /// </summary>
-    public bool SurfacesNear(Vector3 eye)
+    static bool Seen(SurfaceDecal d, Vector3 eye, float range, Vector4[]? frustum) => d.Radius > 0 && Within(d, eye, range)
+        && (frustum is null || FrustumTests.SphereVisible(frustum, d.Centre, d.Radius * 1.01f + 0.5f));
+
+    /// <summary>
+    /// Makes <see cref="_onObjects"/> again when it is old or the camera has moved on (<see cref="CoverSlack"/>). A fight on open ground leaves
+    /// tens of thousands of decals that no object can take: they are not looked at between times, and the pass does not run for them.
+    /// </summary>
+    void FindOnObjects(Vector3 eye)
     {
-        if (!_surfacesOn) return false;
-        (_surfaceEye, _surfaceEyeKnown) = (eye, true);
-        float range = MathF.Max(Range, 0);
+        long now = Environment.TickCount64;
+        if (now - _coverAt < CoverHoldMs && Vector3.DistanceSquared(eye, _coverEye) <= CoverSlack * CoverSlack) return;
+
+        (_coverEye, _coverAt) = (eye, now);
+        float reach = MathF.Max(Range, 0) + CoverSlack;
+        _objectSpheres.Clear();
+        Objects?.StandingNear(eye, reach, _objectSpheres);
+        _standing.Begin(eye, reach);
+        foreach (var sphere in _objectSpheres) _standing.Add(sphere);
+
+        _onObjects.Clear();
+        if (_standing.Empty) return;
+
         foreach (var d in _surfaces)
-        {
-            var (hw, hh) = Half(d);
-            float radius = MathF.Sqrt(hw * hw + hh * hh);
-            if (radius > 0 && Vector3.Distance(d.Centre, eye) - radius <= range) return true;
-        }
-        return false;
+            if (Within(d, eye, reach) && _standing.Touches(d.Centre, d.Radius)) _onObjects.Add(d);
     }
 
     /// <summary>
@@ -669,6 +765,7 @@ public sealed unsafe partial class TerrainDecalRenderer
     public void ClearSurfaces()
     {
         _surfaces.Clear();
+        _onObjects.Clear();
         _cover.Clear();
         _surfacePools.Clear();
         _surfaceEyeKnown = false;
@@ -699,18 +796,17 @@ public sealed unsafe partial class TerrainDecalRenderer
             var s = saved[i];
             if (s.Type > TerrainDecalType.Smear || s.Variant >= _sprites[(int)s.Type].Length || s.Life < 0 || s.Size <= 0)
                 continue;
-            Keep(new SurfaceDecal
+            Keep(Sized(new SurfaceDecal
             {
                 Type = s.Type,
                 Variant = s.Variant,
                 Centre = s.Centre,
                 Angle = s.Angle,
-                Size = s.Size,
                 Colour = s.Colour,
                 Floor = s.Floor,
                 Expires = _surfaceClock + s.Life,
                 At = new Vector2(s.Centre.X, s.Centre.Z),
-            });
+            }, s.Size));
         }
     }
 
@@ -726,6 +822,9 @@ public sealed unsafe partial class TerrainDecalRenderer
 
         _surfaceClock += dt;
         _footprints.RemoveAll(d => d.Expires <= _surfaceClock);
+        if (_surfaceClock < _nextSweep) return;
+
+        _nextSweep = _surfaceClock + SweepSeconds;
         if (_surfaces.RemoveAll(Gone) == 0) return;
 
         var gone = _surfacePools
@@ -771,7 +870,7 @@ public sealed unsafe partial class TerrainDecalRenderer
         float grow = bleeding * dt * 0.2f;
         if (_surfacePools.TryGetValue(who, out var pool) && Vector2.DistanceSquared(pool.At, new Vector2(at.X, at.Z)) <= 10)
         {
-            pool.Size = MathF.Min(pool.Size + grow / MathF.Max(1, pool.Size * 10), TerrainDecalStore.PoolMax);
+            Sized(pool, MathF.Min(pool.Size + grow / MathF.Max(1, pool.Size * 10), TerrainDecalStore.PoolMax));
             pool.Bled = _surfaceClock;
             if (MathF.Abs(ReachOf(pool) - pool.Reach) >= CoverCell * 0.5f)
             {
@@ -796,23 +895,41 @@ public sealed unsafe partial class TerrainDecalRenderer
         _surfaceClock - d.Bled <= StillBleeding;
 
     /// <summary>
-    /// Removes the oldest decal that is not a pool still bleeding; false when there is none (remembered until the surface clock moves).
+    /// How many decals make room at a time: taking one from the front of tens of thousands moves all the others, for every new mark of a fight.
+    /// </summary>
+    const int RoomBatch = 256;
+
+    /// <summary>
+    /// Removes the oldest <see cref="RoomBatch"/> decals that are not pools still bleeding; false when there is none (remembered until the surface
+    /// clock moves).
     /// </summary>
     bool MakeRoom()
     {
         if (_fullOfBleeding == _surfaceClock) return false;
-        for (int i = 0; i < _surfaces.Count; i++)
+
+        int removed = 0;
+        _surfaces.RemoveAll(d =>
         {
-            var d = _surfaces[i];
-            if (Bleeding(d)) continue;
-            if (d.Who is long who && _surfacePools.TryGetValue(who, out var pool) && pool == d)
-                _surfacePools.Remove(who);
-            Uncount(d);
-            _surfaces.RemoveAt(i);
+            if (removed == RoomBatch || Bleeding(d)) return false;
+
+            removed++;
+            Forget(d);
             return true;
-        }
+        });
+        if (removed > 0) return true;
+
         _fullOfBleeding = _surfaceClock;
         return false;
+    }
+
+    /// <summary>
+    /// A decal about to be removed: no longer its bleeder's pool (by the key it keeps: a scan of the pools per decal took most of a frame with
+    /// thousands bleeding at the cap), nor counted in the cover.
+    /// </summary>
+    void Forget(SurfaceDecal d)
+    {
+        if (d.Who is long who && _surfacePools.TryGetValue(who, out var pool) && pool == d) _surfacePools.Remove(who);
+        Uncount(d);
     }
 
     /// <summary>
@@ -826,18 +943,28 @@ public sealed unsafe partial class TerrainDecalRenderer
         // A splash on the ground is centred above the ground at its place (the mark carries the victim's height, which a slope or a flight of up to
         // 20 units may leave behind).
         float y = floor ? at.Y : (at.Y - ground > FloorHeight ? at.Y : ground) + SplashLift;
-        return new SurfaceDecal
+        return Sized(new SurfaceDecal
         {
             Type = type,
             Variant = variant,
             Centre = new Vector3(at.X, y, at.Z),
             Angle = angle,
-            Size = size,
             Colour = abgr,
             Expires = _surfaceClock + TerrainDecalStore.NewLife,
             Floor = floor,
             At = new Vector2(at.X, at.Z),
-        };
+        }, size);
+    }
+
+    /// <summary>
+    /// Gives the decal its size and the sphere that goes with it.
+    /// </summary>
+    SurfaceDecal Sized(SurfaceDecal d, float size)
+    {
+        d.Size = size;
+        var (hw, hh) = Half(d);
+        d.Radius = SphereOf(d, hw, hh);
+        return d;
     }
 
     /// <summary>
@@ -849,14 +976,11 @@ public sealed unsafe partial class TerrainDecalRenderer
         if (!always && Soaked(decal)) return;
         if (_surfaces.Count >= MaxSurfaces && !MakeRoom())
         {
-            var oldest = _surfaces[0];
-            // Its bleeder's pool by the key it keeps: a scan of the pools per new decal took most of a frame with thousands bleeding at the cap.
-            if (oldest.Who is long who && _surfacePools.TryGetValue(who, out var pool) && pool == oldest)
-                _surfacePools.Remove(who);
-            Uncount(oldest);
+            Forget(_surfaces[0]);
             _surfaces.RemoveAt(0);
         }
         _surfaces.Add(decal);
+        if (_standing.Touches(decal.Centre, decal.Radius)) _onObjects.Add(decal);
         Count(decal);
     }
 
@@ -1060,15 +1184,11 @@ public sealed unsafe partial class TerrainDecalRenderer
         float range = MathF.Max(Range, 0);
         if (drawObjects)
         {
-            foreach (var d in _surfaces)
+            foreach (var d in _onObjects)
             {
-                var (hw, hh) = Half(d);
-                float radius = SphereOf(d, hw, hh);
                 var rel = d.Centre - eye;
-                // Past the range, or behind the eye.
-                if (radius <= 0 || rel.Length() - radius > range || Vector3.Dot(rel, back) > radius) continue;
-                if (!FrustumTests.SphereVisible(frustum, d.Centre, radius * 1.01f + 0.5f)) continue;
-                _surfaceNear.Add((rel.LengthSquared() / (radius * radius), d));
+                if (!Seen(d, eye, range, frustum) || Vector3.Dot(rel, back) > d.Radius) continue;   // or behind the eye
+                _surfaceNear.Add((rel.LengthSquared() / (d.Radius * d.Radius), d));
             }
         }
 
@@ -1081,15 +1201,22 @@ public sealed unsafe partial class TerrainDecalRenderer
             _surfaceNear.Add((distance / (radius * radius), d));
         }
 
-        int draws = SurfaceDraws;
-        if (_surfaceNear.Count > draws)
-        {
-            // More in view than the slider lets through: the ones that look smallest go (the square of distance over radius), wherever they are.
-            // The nearest to the eye were kept before, the marks lying on the terrain among them, which this pass never draws: a room's blood went
-            // and came back as the camera turned or zoomed, once a fight outside had left more than the cap in view.
-            _surfaceNear.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-            _surfaceNear.RemoveRange(draws, _surfaceNear.Count - draws);
-        }
+        if (_surfaceNear.Count > SurfaceDraws) KeepLargest(SurfaceDraws);
+    }
+
+    /// <summary>
+    /// More in view than the slider lets through: the ones that look smallest go (the square of distance over radius), wherever they are. The
+    /// nearest to the eye were kept before: a room's blood went and came back as the camera turned or zoomed, once a fight outside had left more
+    /// than the cap in view. In any order: each multiplies the colour under it.
+    /// </summary>
+    void KeepLargest(int draws)
+    {
+        _largest.Begin(draws);
+        for (int i = 0; i < _surfaceNear.Count; i++) _largest.Add(i, _surfaceNear[i].Distance);
+
+        int n = 0;
+        foreach (int i in _largest.Nearest()) _surfaceNear[n++] = _surfaceNear[i];
+        _surfaceNear.RemoveRange(n, _surfaceNear.Count - n);
     }
 
     /// <summary>

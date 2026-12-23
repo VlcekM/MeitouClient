@@ -925,6 +925,7 @@ static partial class WorldFrame
         {
             var frustum = WorldCamera.FrustumPlanes(f.Camera.View * f.Camera.Projection(aspect, f.Camera.ClipNear, f.Camera.ViewDistance));
             decals.UnderPressure = gpu.Guard?.Pressure == true;
+            decals.Objects = gpu.Objects;
             decals.Record(decalStore, f.Eye, f.Camera.Target, frustum, gpu.Terrain.Bounds);
         }
 
@@ -1187,7 +1188,7 @@ static partial class WorldFrame
 
         // Prints need only the terrain depth. Blood on walls and objects also needs the static scene's depth.
         bool surfaceBlood = gpu.Decals is { Surfaces: true, SurfaceCount: > 0 } bloodDecals
-            && gpu.DecalStore is not null && bloodDecals.SurfacesNear(f.Eye);
+            && gpu.DecalStore is not null && bloodDecals.SurfacesNear(f.Eye, s.Frustum);
         bool projectedBlood = surfaceBlood || gpu.Decals?.FootprintsNear(f.Eye, s.Frustum) == true;
 
         bool traced = MarkTracedSun(ref f);

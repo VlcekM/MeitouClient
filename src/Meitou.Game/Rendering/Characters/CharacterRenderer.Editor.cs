@@ -42,7 +42,7 @@ internal sealed unsafe partial class CharacterRenderer
     {
         if (StageDyeOverride is not { } dye) return;
 
-        int index = StageLiveIndex(dye.Key);
+        int index = LiveIndex(dye.Key);
         if (index < 0) return;
 
         var c1 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color1);
@@ -164,7 +164,7 @@ internal sealed unsafe partial class CharacterRenderer
         (StageView, StageStudio) = (null, null);
         bool hdr = _look.Enhanced;
         EnsureStageTargets(in r, hdr);
-        int index = StageLiveIndex(r.Key);
+        int index = LiveIndex(r.Key);
 
         var target = hdr ? PassTargets.Of(_stageHdr, _stageHdrDepth) : PassTargets.Of(_stageColour, _stageDepth);
         ViewConstants? constants = null;
@@ -195,20 +195,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// The live index of the character with draw key <paramref name="key"/>; -1 when it is not live.
     /// </summary>
-    int StageLiveIndex(long key)
-    {
-        int index = -1;
-        for (int i = 0; i < _liveCount; i++)
-        {
-            if (_live[i].Key == key)
-            {
-                index = i;
-                break;
-            }
-        }
-
-        return index;
-    }
+    int LiveIndex(long key) => _states.TryGetValue(key, out var state) && state.Seen == _updateStamp ? state.Live : -1;
 
     /// <summary>
     /// The stage's camera and light for live character <paramref name="index"/> (<see cref="StageView"/>), and the view constants of its draw: the
@@ -353,9 +340,8 @@ internal sealed unsafe partial class CharacterRenderer
     /// </summary>
     public (Vector3 Eye, Vector3 Pivot)? EditorCamera(long key, in EditorStageRequest request)
     {
-        for (int i = 0; i < _liveCount; i++)
-            if (_live[i].Key == key) return StageCamera(in _live[i], in request);
-        return null;
+        int index = LiveIndex(key);
+        return index < 0 ? null : StageCamera(in _live[index], in request);
     }
 
     /// <summary>
