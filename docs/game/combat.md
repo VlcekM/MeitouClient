@@ -364,11 +364,13 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
 - **Slots** (Meitou's Faithful setting, saved as 0, passes null, so the loaded `max num attack slots` is used and shown on the slider (a mod may raise it); a number chosen other than the loaded one holds over it: `UserConfig.AttackSlotsOption`, `CombatSystem.UseAttackSlots`; `FUN_1406661d0`, **Verified**) (+0x8, `FUN_140666310`): count = clamp(`max num attack slots` + RACE `extra attack slots`, 1, 5),
   `FUN_1406661d0`. It is 1 while the target is attacking (state 0) or stumbling (its AnimationClass +0x448 has a current stumble clip +0x228; **Verified**).
   The CombatClass constructor also clamps the CONSTANTS value to 1..5.
-- A slot is granted by `FUN_140666a30` and kept until the swing's last blow (`FUN_14060a590` → `FUN_140665910`).
-  Hitting someone removes them from your own slots.
+- A slot is granted by `FUN_140666a30` before its contest, and one that loses the contest keeps it (**Verified**, decompile): with one slot,
+  nobody else may ask while the loser defends. It is given back by the last blow of the holder's swing (`FUN_14060a590` → `FUN_140665910`), by any
+  blow of the owner resolved at the holder, blocked and dodged ones too (`FUN_14060a2f0`), by the Block timer below, by the slot timers and by the
+  start of the owner's next fight (`FUN_1406659b0` mode 0). A swing given up to defend does not give it back (no other caller).
 - **Slot timers** (`AttackSlotManager::periodicUpdate` `FUN_140668000`, **Verified**; dt from the AI update, seconds, game or real **Observed** only): each held slot's timer
   grows; past 5 s the holder keeps it only while it resolves and `isAttacking` the owner, past 20 s never. Quirk: the release always empties slot 0's hand and never resets slot i's
-  timer, so a stale holder in slot 1-4 keeps its slot and evicts slot 0's holder each update. Meitou (`HasSlot`) holds a slot for a swing and stops counting a holder 20 s (`SlotHoldSeconds`) after its swing began, as the 20 s rule; the 5 s rule never acts (a swing is shorter).
+  timer, so a stale holder in slot 1-4 keeps its slot and evicts slot 0's holder each update. Meitou (`HoldsSlot`): 5 s (`SlotWaitSeconds`) for a holder that is not swinging, 20 s (`SlotHoldSeconds`) for one that is; the quirk is not modelled.
 - **The answer to an ask** (`FUN_140666a30`, CombatClass vtable +0x28). `FUN_14060c670` calls it on the *target's* CombatClass with the asker, the
   asker's fighting stat (`FUN_140885e40`) and its +0x14c timer; the return value is the asker's planned next state (+0x1f4): 0 attack, 1 defend,
   5 circle. **Observed**, in order: target's fight task not running (+0x130) → 0; target attacking (state 0, or deciding with plan 0) while
@@ -483,7 +485,11 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
 
 Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 
-- **Slots**: the holders are the fighters whose swing at the target has a blow to come. On the same tick, fighters
+- **Slots**: a fighter keeps the slot it was granted on itself (`CombatSlot.HeldSlot`, `HoldsSlot`), one at a time: a holder that turns on someone
+  else no longer counts at the old target (engine choice; the original's keeps that slot up to 5 s). When the count drops, the ones granted first
+  keep theirs. Before, only a swing held a slot, so after a lost contest the other fighters round the target asked too, each with a roll of its own, and
+  a skilled fighter alone in a mob gave most swings up to defend (**Observed**, eight Hungry Bandits on a fighter with attack 48, healed for 60 s,
+  eight starts: 16.5 swings thrown a minute before, 20.6 after). On the same tick, fighters
   with lower table slots ask first (engine choice for update order). Fighters are counted within 300 units. Those
   lower asks are foreseen from the last tick's state (threads run the fighters apart), counting only those that pass
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within reach of the aim point,
@@ -513,7 +519,7 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
 - **Waiting**: fighters left out, and engaged ones in the wait after their own swing (state 6, [Pacing](#pacing)), keep the state-6 band by the [fight steering](#fight-steering); none orbits.
   n (`CombatSystem.FightersAt`) is the target's engaged list plus the askers it refused on the last tick (`CombatSlot.RefusedTick`; a path chaser does not ask, as state 11).
 - **Block-mode timer**: an engaged fighter on the Block order (standing) frees the slots on itself every 1.5–4.5 s (`CombatSlot.SlotsCleared`:
-  swings started before hold none). The +12 while running is in `CombatTuning.StandGap`.
+  a slot granted before is lost). The +12 while running is in `CombatTuning.StandGap`.
 - **Body room** (`CombatSystem.NearestFriend`, `BodyRoom`): the ask fails while a non-enemy's centre is nearer than footprint + 2.5, ×1.2 in
   state 5 (`CombatSlot.CircleState`: engaged, its last ask failed with no blow coming at it). An AI rule, not collision: Meitou bodies are solid
   only to `BodyShare` × footprint (2.4 for a human), and the separation push (within the two radii, footprint × size, 8 for two humans) spreads crowded allies until they have room. Engine
