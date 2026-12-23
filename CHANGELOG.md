@@ -5,6 +5,31 @@ notes and refuses to release a version without one: add a `## vX.Y.Z` section be
 `### Category` subheadings (as in `v0.37.0`, e.g. `### Multiplayer`, `### Gameplay and controls`, `### Graphics and loading`) rather
 than inline `Category:` prefixes.
 
+## v0.46.2
+
+### Multiplayer and dedicated servers
+
+- Fixed a server freeze for all players caused by concurrent corruption of the map pin cache during parallel seat capture (#3472).
+- Made the shown-machine view cache thread-safe during parallel seat capture.
+- Promoted clan leaders can now run their faction's shop counters (#3405).
+- Clan-owned town houses keep their town across saves (#3425).
+
+### Gameplay and controls
+
+- Hungry characters with full inventories can now eat directly from a food store (Fixes setting, on by default) (#3375).
+- Characters indoors now draw their hip weapon when it fits the space better (#3393).
+
+### Interface and graphics
+
+- Kept the inventory window within screen bounds (#3376).
+- Fixed cursor movement onto a trailing space at the end of a line in edit boxes (#3427).
+- The main menu now shows the last played region behind the title in every language (#3424).
+- Improved object and rock ground blending, lit distant rock undersides, shaded far grass, steadied lamp and leaf shadows, and fixed animal knee snapping on slopes (#3458).
+
+### Modding
+
+- `IShelterSource` is now queried only where shelter is used and preserves corpse flies under shelter (#3464).
+
 ## v0.46.1
 
 ### Multiplayer and dedicated servers
