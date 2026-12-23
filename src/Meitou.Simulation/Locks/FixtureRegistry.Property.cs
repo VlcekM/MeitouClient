@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
@@ -89,6 +90,10 @@ public sealed partial class FixtureRegistry
     /// The cache of <see cref="OwnedProperties"/>, by faction (cleared: made again).
     /// </summary>
     readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
+    /// <summary>
+    /// The cache of <see cref="OwnedPropertyKeys"/>, by faction (cleared: made again). Concurrent, so workers may ask for it.
+    /// </summary>
+    readonly ConcurrentDictionary<int, string[]> _ownedPropertyKeys = [];
     /// <summary>
     /// The cache of <see cref="PlayedProperties"/> and the <see cref="PlayerRoster.Version"/> it was made for (null: made again).
     /// </summary>
@@ -394,14 +399,18 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns, in registration order (deterministic, unlike
-    /// <see cref="OwnedProperties"/>'s set).
+    /// <see cref="OwnedProperties"/>'s set). Cached: an engineer asks for its own and each ally's at every look for work.
     /// </summary>
-    internal IEnumerable<string> OwnedPropertyKeys(int faction)
+    internal string[] OwnedPropertyKeys(int faction)
     {
-        if (faction < 0) yield break;
+        if (faction < 0) return [];
+        if (_ownedPropertyKeys.TryGetValue(faction, out var cached)) return cached;
 
+        var keys = new List<string>();
         foreach (var (key, p) in _properties)
-            if (p.Owner == faction) yield return key;
+            if (p.Owner == faction) keys.Add(key);
+
+        return _ownedPropertyKeys[faction] = [.. keys];
     }
 
     /// <summary>
@@ -434,11 +443,13 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Drops the lists built from the properties' owners (<see cref="OwnedProperties"/>, <see cref="PlayedProperties"/>).
+    /// Drops the lists built from the properties' owners (<see cref="OwnedProperties"/>, <see cref="OwnedPropertyKeys"/>,
+    /// <see cref="PlayedProperties"/>).
     /// </summary>
     void DropOwnedLists()
     {
         _ownedProperties.Clear();
+        _ownedPropertyKeys.Clear();
         _playedProperties = null;
     }
 
@@ -731,6 +742,7 @@ public sealed partial class FixtureRegistry
 
         var p = new Property(data, site, b, OwnerOf(building));
         _properties[building] = p;
+        DropOwnedLists();
         if (!_byBuilding.ContainsKey(building)) IndexBuilding(building, []);   // so a save writes it (WriteBuilding)
         return p;
     }

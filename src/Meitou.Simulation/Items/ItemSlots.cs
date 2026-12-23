@@ -290,6 +290,7 @@ public sealed class ItemSlots
         int owner = data.LevelOwnerOf(b, townFaction);
         owner = world.Fixtures.PropertyOwner(b.Key) ?? owner;
         int itemOwner = ItemOwner(world, b.Key);
+        List<GroundItem>? loose = null;
         foreach (var s in b.ItemSlots)
         {
             if (Group(data.Db, s.GroupId) is not { } group) continue;
@@ -311,7 +312,7 @@ public sealed class ItemSlots
             {
                 slot.DueAt = Math.Min(due, world.GameHours + Math.Max(group.MaxRespawnHours, group.MinRespawnHours));
             }
-            else if (Lying(world, slot, group, b) is { } found)
+            else if (Lying(loose ??= LooseNear(world, b), slot, group, b) is { } found)
             {
                 int claimedOwner = itemOwner >= 0 ? itemOwner : world.GroundItems.Find(found)?.OwnedBy ?? -1;
                 world.GroundItems.Claim(found, slot.Id, claimedOwner);
@@ -388,17 +389,48 @@ public sealed class ItemSlots
         building is null ? -1 : Crime.CrimeSystem.ResidentMark(world, building).Faction;
 
     /// <summary>
-    /// The nearest loaded ground item, of a record the group keeps, lying in <paramref name="slot"/> (within <see cref="ClaimReach"/> in XZ and 10 in
-    /// height) and nearer to it than to any other slot of its building <paramref name="b"/>, distances in 3D (slots lie closer together than the
-    /// reach: two shelf spots of the Hub's bar 1.6 apart, <b>Observed</b>, and shelves stand above one another, so an emptied slot must not take its
-    /// neighbour's item); the first found on a tie; null: none.
+    /// The loaded ground items in no slot that lie within <see cref="ClaimReach"/> in XZ of the box round <paramref name="b"/>'s slots, in the order
+    /// of <see cref="GroundItems.All"/>: every one <see cref="Lying"/> can pick for them, without a look at the whole world's items for each slot.
     /// </summary>
-    static int? Lying(World world, Slot slot, ItemPlacementGroup group, TownBuilding b)
+    static List<GroundItem> LooseNear(World world, TownBuilding b)
+    {
+        var min = new Vector2(float.MaxValue);
+        var max = new Vector2(float.MinValue);
+        foreach (var s in b.ItemSlots)
+        {
+            var at = new Vector2(s.Position.X, s.Position.Z);
+            min = Vector2.Min(min, at);
+            max = Vector2.Max(max, at);
+        }
+
+        // A little past the reach, for the rounding of the box's edges.
+        const float reach = ClaimReach + 1;
+        var near = new List<GroundItem>();
+        foreach (var g in world.GroundItems.All)
+        {
+            if (g.Slot is not null || g.Item.Saved is null) continue;
+            if (g.Position.X < min.X - reach || g.Position.X > max.X + reach) continue;
+            if (g.Position.Z < min.Y - reach || g.Position.Z > max.Y + reach) continue;
+
+            near.Add(g);
+        }
+
+        return near;
+    }
+
+    /// <summary>
+    /// The nearest of the <paramref name="loose"/> ground items (<see cref="LooseNear"/>), of a record the group keeps, lying in
+    /// <paramref name="slot"/> (within <see cref="ClaimReach"/> in XZ and 10 in height) and nearer to it than to any other slot of its building
+    /// <paramref name="b"/>, distances in 3D (slots lie closer together than the reach: two shelf spots of the Hub's bar 1.6 apart,
+    /// <b>Observed</b>, and shelves stand above one another, so an emptied slot must not take its neighbour's item); the first found on a tie;
+    /// null: none.
+    /// </summary>
+    static int? Lying(List<GroundItem> loose, Slot slot, ItemPlacementGroup group, TownBuilding b)
     {
         int? nearest = null;
         float best = float.MaxValue;
 
-        foreach (var g in world.GroundItems.All)
+        foreach (var g in loose)
         {
             if (g.Slot is not null || g.Item.Saved is null || MathF.Abs(g.Position.Y - slot.Position.Y) > 10) continue;
             if (Vector2.DistanceSquared(new(g.Position.X, g.Position.Z), new(slot.Position.X, slot.Position.Z)) > ClaimReach * ClaimReach)

@@ -126,6 +126,17 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// gathered. Without it every collision ask counted the dictionary under all its locks.
     /// </summary>
     int _evictDue = 1;
+
+    /// <summary>
+    /// The least time between two looks of <see cref="Evict"/>, in ms. A look goes through every zone, and while players spread out a zone starts or
+    /// finishes gathering several times a tick.
+    /// </summary>
+    const int EvictEveryMs = 500;
+
+    /// <summary>
+    /// When <see cref="Evict"/> may look next (<see cref="Environment.TickCount64"/>).
+    /// </summary>
+    long _nextEvict;
     /// <summary>
     /// Set by <see cref="Dispose"/> under <see cref="_gatherLock"/>: a gather again still queued then does nothing.
     /// </summary>
@@ -546,7 +557,14 @@ public sealed class RagdollGeometry : IRagdollEnvironment, IDisposable
     /// </summary>
     void Evict()
     {
+        if (Volatile.Read(ref _evictDue) == 0) return;
+
+        // A synchronous geometry looks at once: what it holds must not depend on the clock.
+        long now = Environment.TickCount64;
+        if (!Synchronous && now < Volatile.Read(ref _nextEvict)) return;
         if (Interlocked.Exchange(ref _evictDue, 0) == 0) return;
+
+        Volatile.Write(ref _nextEvict, now + EvictEveryMs);
 
         // Its own method: the lambdas' closure over the held zones is made at method entry, which here was every collision ask.
         EvictSpare(_held);

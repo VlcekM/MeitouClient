@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
@@ -368,6 +370,33 @@ public sealed class PlayerRoster
     /// (<see cref="Data.Gameplay.AccessTier"/>).
     /// </summary>
     internal Data.Gameplay.FactionRelations? Relations { get; set; }
+
+    /// <summary>
+    /// The lists of <see cref="SideOf"/> by faction, and what they were made from.
+    /// </summary>
+    sealed record Sides(FactionRelations? Relations, int Revision, int Version, ConcurrentDictionary<int, PlayerFaction[]> Lists);
+
+    /// <summary>
+    /// The sides worked out since a treaty, a coalition or the factions last changed.
+    /// </summary>
+    volatile Sides? _sides;
+
+    /// <summary>
+    /// The human factions on the side of <paramref name="faction"/> in roster order: itself, permanent allies and coalition mates
+    /// (<see cref="FactionRelations.IsTacticalAlly"/>). Kept until one of those changes; workers may ask.
+    /// </summary>
+    internal PlayerFaction[] SideOf(int faction)
+    {
+        var relations = Relations;
+        int revision = relations?.SidesRevision ?? 0;
+        var sides = _sides;
+        if (sides is null || sides.Relations != relations || sides.Revision != revision || sides.Version != Version)
+            _sides = sides = new Sides(relations, revision, Version, []);
+
+        if (sides.Lists.TryGetValue(faction, out var known)) return known;
+
+        return sides.Lists[faction] = [.. _factions.Where(f => f.Index == faction || relations?.IsTacticalAlly(f.Index, faction) == true)];
+    }
 
     /// <summary>
     /// Whether <paramref name="c"/> may use the production building or storage <paramref name="site"/> (work it, haul to and from it, move items in

@@ -630,6 +630,7 @@ public sealed class FactionRelations
         _clans = [];
         _treaties = new Dictionary<(int, int), FactionTreaty>();
         _coalitions = [];
+        SidesRevision++;
         InvalidateStandings();
     }
 
@@ -674,6 +675,12 @@ public sealed class FactionRelations
     /// Active coalition id per human faction index (temporary tactical overlay; never overwrites permanent <see cref="_treaties"/>).
     /// </summary>
     Dictionary<int, int> _coalitions = [];
+
+    /// <summary>
+    /// How many times a treaty or a coalition changed: a cache of who is on whose side (<see cref="IsTacticalAlly"/>) checks it. Unlike
+    /// <see cref="Changes"/>, NPC relations leave it alone and nothing starts it again.
+    /// </summary>
+    public int SidesRevision { get; private set; }
 
     /// <summary>
     /// The effective relation between two distinct human factions: war takes precedence (-100), then permanent alliance or shared coalition (+100),
@@ -729,6 +736,7 @@ public sealed class FactionRelations
         InvalidateMembers(_coalitions, next);
         InvalidateMembers(next, _coalitions);
         _coalitions = next;
+        SidesRevision++;
         Changes++;
     }
 
@@ -809,6 +817,7 @@ public sealed class FactionRelations
         if (treaty == FactionTreaty.Neutral) next.Remove(Pair(a, b));
         else next[Pair(a, b)] = treaty;
         _treaties = next;
+        SidesRevision++;
         InvalidateStanding(a, b);
         Changes++;
     }
