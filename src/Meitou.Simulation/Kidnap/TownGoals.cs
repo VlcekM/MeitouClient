@@ -408,7 +408,7 @@ internal sealed class TownGoals(TownDutySystem owner) : IRoundLook<TownGoals.Tow
         var table = world.Characters;
         cold ??= table.Cold(slot)!;
         var at = table.Next[slot].Position;
-        var town = AiSystem.TownAt(owner.PopulationData, world, at);
+        var town = owner.TownOf(world, slot);
         uint goals = AiSystem.WeighsMask(world, slot, GoalTypes);
         return new Looker(world, slot, table.IdOf(slot), cold, cold.Ai!.Squad, at, town, readOnly, goals);
     }

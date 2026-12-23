@@ -66,9 +66,27 @@ public sealed partial class FixtureRegistry
     {
         if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
         if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
-        if (world.Buildings.Find(f.Building) is { Town: > 0 } site && world.Buildings.FindTown(site.Town) is not null)
-            return CampaignTown.OfPlayer(site.Town);
+        if (world.Buildings.Find(f.Building) is { } site && Construction.TownLookup.MemberTown(world, site) is { } outpost)
+            return CampaignTown.OfPlayer(outpost.Number);
         return data is not null ? AiSystem.TownAt(data, world, f.Position) : CampaignTown.None;
+    }
+
+    /// <summary>
+    /// The town of the level data, or the nest, whose building <paramref name="building"/> is, from its property or its fixtures; none when it is
+    /// neither's or not registered.
+    /// </summary>
+    internal CampaignTown LevelTownOf(string building)
+    {
+        if (_properties.TryGetValue(building, out var house)) return CampaignTown.OfSite(house.Site);
+        if (!_byBuilding.TryGetValue(building, out var fixtures)) return CampaignTown.None;
+
+        foreach (var f in fixtures)
+        {
+            if (f.Site >= 0) return CampaignTown.OfSite(f.Site);
+            if (f.Wild >= 0) return CampaignTown.OfNest(f.Wild);
+        }
+
+        return CampaignTown.None;
     }
 
     /// <summary>
