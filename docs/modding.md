@@ -1612,7 +1612,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   thread each frame for each living, on-screen character within tag range (skipping characters hidden by stealth or undrawn non-viewer
   characters), so it must be cheap and must not touch the world. `UiNameTagContext` gives `Character` (`CharacterSnapshot`), `DefaultVisible`
   (whether the game shows the tag by default), `Own`, `ShowNames`, and the effective `Visible`, `Caption`, `TextColour`, `Subtitle` and
-  `SubtitleColour` after earlier sources. `UiNameTagOverride` answers `Visible` (true forces the tag on even for non-player characters such as
+  `SubtitleColour` after earlier sources. `Caption` starts as the name the tag would show, what the mods' text sources (`AddText`) made of it
+  included, so a source that adds to it keeps theirs. `UiNameTagOverride` answers `Visible` (true forces the tag on even for non-player characters such as
   player-owned slaves, quest targets or bounties; false hides it), `Caption` (display-only replacement, at most 200 characters), `TextColour`
   (RGB 0 to 1), `Subtitle` (extra line under the tag, at most 200 characters) and `SubtitleColour` (RGB 0 to 1); any null field keeps the
   previous value. Sources apply in registration order with zero per-character heap allocation; a source that throws or returns a blank/overlong

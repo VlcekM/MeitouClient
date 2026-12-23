@@ -6,7 +6,8 @@ namespace Meitou.Game.Ui;
 /// <summary>
 /// What an overhead name-tag override source is told about one character (<see cref="UiRegistration.AddNameTagOverrides"/>): its snapshot,
 /// whether the game shows its tag by default, whether it belongs to the viewer's own faction, whether the player's Show Names toggle is on, and
-/// the effective visibility, caption, colour and subtitle after earlier sources (so extensions stack).
+/// the effective visibility, caption, colour and subtitle after earlier sources (so extensions stack). <paramref name="Caption"/> starts as the name
+/// the tag would show, the mods' text sources (<c>AddText</c>) included; the other three start null.
 /// </summary>
 public readonly record struct UiNameTagContext(
     CharacterSnapshot Character,
@@ -121,6 +122,8 @@ sealed class NameTagOverrides
             {
                 if (entry.Override(current) is not { } over) continue;
 
+                // Handing the caption back as it was given keeps it, blank or long as a name may be.
+                if (ReferenceEquals(over.Caption, current.Caption)) over = over with { Caption = null };
                 Validate(in over);
                 result = Merge(result, in over);
                 current = new UiNameTagContext(
@@ -129,7 +132,7 @@ sealed class NameTagOverrides
                     initial.Own,
                     initial.ShowNames,
                     result.Value.Visible ?? initial.DefaultVisible,
-                    result.Value.Caption,
+                    result.Value.Caption ?? initial.Caption,
                     result.Value.TextColour,
                     result.Value.Subtitle,
                     result.Value.SubtitleColour);
