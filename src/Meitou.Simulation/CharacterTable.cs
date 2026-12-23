@@ -2027,7 +2027,21 @@ public sealed class CharacterCold
     /// <see cref="Crime.ArrestSystem"/> before the status tests (<see cref="Freed"/>, the slave escape). Runtime only, not saved and not hashed: none
     /// at load (whether the original's is set before a loaded character's first update is <b>Unknown</b>).
     /// </summary>
-    public CampaignTown StatusTown { get; set; } = CampaignTown.None;
+    public CampaignTown StatusTown
+    {
+        get;
+        set
+        {
+            field = value;
+            StatusTownWritten = true;
+        }
+    } = CampaignTown.None;
+
+    /// <summary>
+    /// Whether <see cref="StatusTown"/> was written since the character was made or loaded: its none then means in no town, not one still to work
+    /// out (<see cref="Ai.AiSystem.HeldStatusTown(Population.PopulationData, World, CharacterCold, Vector3)"/>). Runtime only.
+    /// </summary>
+    internal bool StatusTownWritten { get; private set; }
 
     /// <summary>
     /// The backing store of <see cref="SlaveState"/>.

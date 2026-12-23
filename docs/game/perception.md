@@ -187,7 +187,7 @@ State on the character's status object (Character `+0x1a0`): level `+0x100`, uni
 - Not traced: `sellingUniformDetectionCheck` (selling a uniform, `CRIME_UNIFORM_THEFT`), the dialogue gates of "regards as enemy".
 
 Meitou (`ArrestSystem.Disguise.cs`, every spot sweep): the level and faction from the worn head, armour and legs; lookers are awake NPCs not of the player's faction within 400 that see
-the character (`CrimeSystem.SuspectView`), with their own meter per pair (not shared with the sneak meters, engine choice), the looker's alertness as above; runs both the working-disguise branch and the escaped/ex-slave branch (`HiddenSlaveLevel`, `SpotsHiddenSlave`, overwriting m and b over a working disguise as in `FUN_140856f00`); the town tests read the town the point stands in
+the character (`CrimeSystem.SuspectView`), with their own meter per pair (not shared with the sneak meters, engine choice), the looker's alertness as above; runs both the working-disguise branch and the escaped/ex-slave branch (`HiddenSlaveLevel`, `SpotsHiddenSlave`, overwriting m and b over a working disguise as in `FUN_140856f00`); the town tests read the status town (`AiSystem.HeldStatusTown`)
 (engine reading of the status object's hysteresis), inside the walls by the gate regions. The bounty branch stays in `ArrestSystem.Spot` (any uniform piece hides the bounty
 from its spotting); `AggroSystem` and the arrest spotting take `ArrestSystem.SeenFaction`.
 

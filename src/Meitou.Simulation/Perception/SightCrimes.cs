@@ -78,10 +78,10 @@ static class SightCrimes
     }
 
     /// <summary>
-    /// The town the character stands in for its status (<c>+0x88</c>, <see cref="CharacterCold.StatusTown"/>), else the one its position is in.
+    /// The town the character stands in for its status (<c>+0x88</c>, <see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/>).
     /// </summary>
     static CampaignTown TownOf(World world, PopulationData data, int slot, CharacterCold c) =>
-        !c.StatusTown.IsNone ? c.StatusTown : Ai.AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
+        Ai.AiSystem.HeldStatusTown(data, world, c, world.Characters.Next[slot].Position);
 
     /// <summary>
     /// Slot 125 (<c>isEnemy</c>, <c>FUN_14079c950</c>, <see cref="Bodies.CharacterFacts.RegardsEnemy(World, SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold)"/>).

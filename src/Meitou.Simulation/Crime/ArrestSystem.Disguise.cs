@@ -148,7 +148,7 @@ public sealed partial class ArrestSystem
         var next = table.Next;
         var at = next[s].Position;
         var target = table.IdOf(s);
-        bool secure = SecureLocation(world, at);
+        bool secure = SecureLocation(world, c, at);
 
         var near = NearbyLookers(world, at, DisguiseRange);
         for (int k = 0; k < near.Count; k++)
@@ -156,7 +156,7 @@ public sealed partial class ArrestSystem
             int w = near[k];
             if (!CanSeeThroughLooker(world, s, w, at, out var wc)) continue;
 
-            bool inFriendlyTown = InFriendlyTown(world, next[w].Position, wc.Faction);
+            bool inFriendlyTown = InFriendlyTown(world, wc, next[w].Position);
             bool spotsSlave = hiddenSlave && SpotsHiddenSlave(world, w, wc, c, inFriendlyTown);
             if (!disguised && !spotsSlave) continue;
 
@@ -322,10 +322,21 @@ public sealed partial class ArrestSystem
     /// <c>Town::isPublic</c>, and the character is inside its walls, <c>amInsideTownWalls</c>): the town the point stands in is a placed one that is
     /// not public, or a player town that is not, and the point is inside its walls (the gate regions where known, else the town).
     /// </summary>
-    public bool SecureLocation(World world, Vector3 at)
+    public bool SecureLocation(World world, Vector3 at) =>
+        Towns is { } data && Secure(world, data, Ai.AiSystem.TownAt(data, world, at), at);
+
+    /// <summary>
+    /// <see cref="SecureLocation(World, Vector3)"/> for <paramref name="c"/> standing at <paramref name="at"/>, by its status town as the original
+    /// reads it (<see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/>).
+    /// </summary>
+    internal bool SecureLocation(World world, CharacterCold c, Vector3 at) =>
+        Towns is { } data && Secure(world, data, Ai.AiSystem.HeldStatusTown(data, world, c, at), at);
+
+    /// <summary>
+    /// Whether <paramref name="town"/> is one that is not public and <paramref name="at"/> is inside its walls.
+    /// </summary>
+    static bool Secure(World world, PopulationData data, CampaignTown town, Vector3 at)
     {
-        if (Towns is not { } data) return false;
-        var town = Ai.AiSystem.TownAt(data, world, at);
         if (town.IsNone) return false;
         bool open = Population.TownTwins.IsPublic(world, data, town) ?? true;
         if (open) return false;
@@ -334,13 +345,14 @@ public sealed partial class ArrestSystem
     }
 
     /// <summary>
-    /// The looker stands in a town of a real faction that is not the player's and is no nest, and is not hostile to that faction
-    /// (<c>disguiseMods</c>' second test; the town is the one the point stands in, <b>engine reading</b> of the status object's hysteresis).
+    /// The looker is in a town of a real faction that is not the player's and is no nest, and is not hostile to that faction
+    /// (<c>disguiseMods</c>' second test; the town is the looker's status town, <c>+0x88</c>).
     /// </summary>
-    bool InFriendlyTown(World world, Vector3 at, int faction)
+    bool InFriendlyTown(World world, CharacterCold looker, Vector3 at)
     {
         if (Towns is not { } data) return true;
-        var town = Ai.AiSystem.TownAt(data, world, at);
+        int faction = looker.Faction;
+        var town = Ai.AiSystem.HeldStatusTown(data, world, looker, at);
         if (town.Site < 0 || data.Sites[town.Site].Town.Type == TownType.Nest) return false;
         int owner = data.FactionOfSite(town.Site);
         var relations = Crimes.Relations;

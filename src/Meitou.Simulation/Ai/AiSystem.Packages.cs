@@ -129,12 +129,12 @@ public sealed partial class AiSystem
         StatusTownAt(data, world, world.Characters.Next[slot].Position, cold.StatusTown);
 
     /// <summary>
-    /// The status town a character holds (<see cref="CharacterCold.StatusTown"/>, written on the spotting pass) or, while it holds none (made or
-    /// loaded since the last pass), the one at <paramref name="at"/> (<see cref="StatusTownAt"/> with no current town). The one way to read the held
+    /// The status town a character holds (<see cref="CharacterCold.StatusTown"/>, written on the spotting pass, none in no town) or, while none was
+    /// written yet (made or loaded since the last pass, <see cref="CharacterCold.StatusTownWritten"/>), the one at <paramref name="at"/> (<see cref="StatusTownAt"/> with no current town). The one way to read the held
     /// town with that fallback; never test <c>StatusTown.IsNone</c> and call <see cref="StatusTownAt"/> inline.
     /// </summary>
     internal static CampaignTown HeldStatusTown(PopulationData data, World world, CharacterCold cold, Vector3 at) =>
-        cold.StatusTown.IsNone ? StatusTownAt(data, world, at, CampaignTown.None) : cold.StatusTown;
+        cold.StatusTownWritten ? cold.StatusTown : StatusTownAt(data, world, at, CampaignTown.None);
 
     /// <summary>
     /// The status town of the character in <paramref name="slot"/> (<see cref="HeldStatusTown(PopulationData, World, CharacterCold, Vector3)"/> from

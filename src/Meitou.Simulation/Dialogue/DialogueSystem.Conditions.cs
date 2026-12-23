@@ -339,13 +339,13 @@ public sealed partial class DialogueSystem
                 && InBuilding(home, inside));
             case 31: return Bool(dc, InNonPlayerTown(world, mc, subjectId));
             // TOWN_HAS_FORTIFICATIONS_WALLS: S's current town has a gate building (Town slot 97 FUN_140929910 finds one); S in no town reads false.
-            case 49: return Bool(dc, Position(world, subjectId) is { } gated && HasGates(world, gated));
+            case 49: return Bool(dc, HasGates(world, StatusTownOf(world, subjectId)));
             // WITHIN_TOWN_WALLS: S's gate code above 0 (Character slot 35, docs/game/pathfinding.md "Gate codes"); no gate pass yet reads as the open
             // world.
             case 57: return Bool(dc, Position(world, subjectId) is { } walled && world.SystemOf<Locks.LockSystem>()?.Regions?.CodeAt(walled) > 0);
             // TOWN_WALLS_LOCKED_UP: S's current town has gates and none of their doors is open (FUN_140929820 behind Town vfunc 0x300); S in no town
             // reads false.
-            case 58: return Bool(dc, Position(world, subjectId) is { } inTown && WallsLockedUp(world, inTown));
+            case 58: return Bool(dc, WallsLockedUp(world, StatusTownOf(world, subjectId)));
             case 60: return Bool(dc, Position(world, me) is { } here && NearestTownOf(sF, here) is { } d && d <= 23040);
             case 68: return Bool(dc, world.Characters.TryResolveNext(subjectId, out int indoors) && world.Sight.BuildingOf(indoors) is not null);
             // USING_MY_TRAINING_EQUIPMENT: S's Character +0x158 (the faction of the dummy it trains on, the same state event 59 reads) is Me's faction.
@@ -535,27 +535,25 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// DC 49: the town at <paramref name="at"/> (the placed town whose radius holds it, else the player outpost) has a building that is both in its
+    /// DC 49: <paramref name="town"/> (a placed town or a player outpost) has a building that is both in its
     /// gate set and a GatewayBuilding (Town slot 97 <c>FUN_140929910</c> finds one): built or not, damaged or not, no door tested.
     /// </summary>
-    bool HasGates(World world, Vector3 at)
+    bool HasGates(World world, CampaignTown town)
     {
-        if (TownAt(at) is >= 0 and var town) return _data.Sites[town].Buildings.Any(b => IsGateway(b.BuildingId));
-        if (PlayerTownAt(world, at) is not { } outpost) return false;
+        if (town.Site >= 0) return _data.Sites[town.Site].Buildings.Any(b => IsGateway(b.BuildingId));
 
-        return world.Buildings.All.Any(s => s.Town == outpost.Number && IsGateway(s.Record));
+        return town.PlayerTown > 0 && world.Buildings.All.Any(s => s.Town == town.PlayerTown && IsGateway(s.Record));
     }
 
     /// <summary>
-    /// DC 58: the town at <paramref name="at"/> (as <see cref="HasGates"/>) has its walls locked up (Town slot 96,
+    /// DC 58: <paramref name="town"/> (as <see cref="HasGates"/>) has its walls locked up (Town slot 96,
     /// <see cref="Locks.LockSystem.GatesLockedUp"/>): a player outpost is a town like any other, over its buildings.
     /// </summary>
-    bool WallsLockedUp(World world, Vector3 at)
+    bool WallsLockedUp(World world, CampaignTown town)
     {
-        if (TownAt(at) is >= 0 and var town) return Locks.LockSystem.TownLockedUp(world, _data.Sites[town]);
-        if (PlayerTownAt(world, at) is not { } outpost) return false;
+        if (town.Site >= 0) return Locks.LockSystem.TownLockedUp(world, _data.Sites[town.Site]);
 
-        return Locks.LockSystem.PlayerTownLockedUp(world, outpost.Number);
+        return town.PlayerTown > 0 && Locks.LockSystem.PlayerTownLockedUp(world, town.PlayerTown);
     }
 
     /// <summary>
@@ -564,15 +562,15 @@ public sealed partial class DialogueSystem
     bool IsGateway(string record) => _data.Db.Find(record) is { } r && Locks.LockSystem.InGateSet(r);
 
     /// <summary>
-    /// The nearest outpost of <paramref name="owner"/> (any human faction's when null) whose radius holds <paramref name="at"/>, or null.
+    /// The nearest outpost of <paramref name="owner"/> whose radius holds <paramref name="at"/>, or null.
     /// </summary>
-    Construction.PlayerTown? PlayerTownAt(World world, Vector3 at, PlayerFaction? owner = null)
+    Construction.PlayerTown? PlayerTownAt(World world, Vector3 at, PlayerFaction owner)
     {
         Construction.PlayerTown? best = null;
         float bestD = float.MaxValue;
         foreach (var town in world.Buildings.Towns)
         {
-            if (owner is null ? !world.Players.IsPlayed(town.Owner) : town.Owner != owner.Index) continue;
+            if (town.Owner != owner.Index) continue;
             float d = Vector2.DistanceSquared(new(at.X, at.Z), new(town.Position.X, town.Position.Z));
             if (d <= town.Radius * town.Radius && d < bestD) (best, bestD) = (town, d);
         }

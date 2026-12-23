@@ -1890,7 +1890,7 @@ public sealed partial class World
         string name = data is { Factions: { } factions } && (uint)c.DisguiseFaction < (uint)factions.Count
             ? ShownName(factions[c.DisguiseFaction])
             : "";
-        bool secure = SystemOf<Crime.ArrestSystem>()?.SecureLocation(this, at) ?? false;
+        bool secure = SystemOf<Crime.ArrestSystem>()?.SecureLocation(this, c, at) ?? false;
         return new DisguiseView(c.DisguiseLevel, name, c.RecentlyWanted, Crime.ArrestSystem.SeenFaction(c) != c.Faction, secure,
             Marked(Crime.ArrestSystem.SameFactionMark), Marked(Crime.ArrestSystem.SlaveOwnerMark), Marked(Crime.ArrestSystem.KnowsMeMark));
     }

@@ -635,7 +635,7 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The slave-defender gate of 15 / 288's finder (<c>FUN_140997e80</c>, <b>Verified</b>): whether the helper standing at <paramref name="at"/> may
-    /// come to the defence of a slave or escaped slave: its faction is a bandit one, or it stands in no town, or that town's owner books no bounties
+    /// come to the defence of a slave or escaped slave: its faction is a bandit one, or it is in no town (its status town), or that town's owner books no bounties
     /// (a lawful town's people leave slaves to their fate). True without towns or relations.
     /// </summary>
     bool SlaveHelpAllowed(World world, AggroSystem look, CharacterCold helper, System.Numerics.Vector3 at)
@@ -645,7 +645,7 @@ public sealed partial class AiSystem
         if (relations.Knows(helper.Faction) && relations.Record(helper.Faction).FundamentalType == Meitou.Data.Gameplay.FundamentalType.Bandit)
             return true;
 
-        var town = TownAt(data, world, at);
+        var town = HeldStatusTown(data, world, helper, at);
         if (town.Site < 0) return true;
 
         int owner = data.FactionOfSite(town.Site);
