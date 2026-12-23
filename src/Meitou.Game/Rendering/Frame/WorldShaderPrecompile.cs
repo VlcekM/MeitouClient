@@ -134,6 +134,7 @@ static class WorldShaderPrecompile
                 string rfs = GiResolveShaders.WithAlbedo(CharacterVisibilityShaders.ResolveFragment(charLighting), inShader: true);
                 if (fb) rfs = TextureFeedback.EnableShader(rfs, earlyDepth: false);
                 native.Add((CharacterVisibilityShaders.ResolveVertex(), rfs));
+                native.Add((CharacterVisibilityShaders.ResolveVertex(), CharacterVisibilityShaders.MotionFragment()));
             }
         }
     }

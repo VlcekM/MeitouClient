@@ -137,16 +137,16 @@ The camera reprojection (`Reprojection.ClipToPrevious`: the velocity pass, the u
 under 250 thousand: a change of way builds the materials' table anew), or `MEITOU_CHARACTER_VISIBILITY=0` / `1` for never / always. **Observed**
 (same measure as the cost below): 1.6 million triangles in a town street 1.75 -> 1.43 ms; 69 thousand in a close-up 0.53 -> 0.65 ms, 53 thousand in the
 desert 0.10 -> 0.17 ms. The main view's colour pass split in
-two so each character pixel is shaded once (Burns and Hunt 2013, JCGT 2(2)); every other view (shadows, reflection, motion, icons, portraits, stage, hover
-masks) draws forward. Needs Vulkan with ray query (meshes read by device address), `VK_KHR_fragment_shader_barycentric` and the geometry shader feature
+two so each character pixel is shaded once (Burns and Hunt 2013, JCGT 2(2)), and the upscalers' motion vectors are read from it; every other view (shadows,
+reflection, icons, portraits, stage, hover masks) draws forward. Needs Vulkan with ray query (meshes read by device address), `VK_KHR_fragment_shader_barycentric` and the geometry shader feature
 (`gl_PrimitiveID` in a fragment program), and no late-depth discard workaround.
 - **Intel**: off unless `MEITOU_CHARACTER_VISIBILITY=1` (`CharacterVisibility.LosesDevice`). **Observed** (VlcekM/MeitouClient#1973, Arc B580, driver
   101.9175): `ErrorDeviceLost` in the id pass or the resolve (the pass markers of `MEITOU_DIAG_FAULT=1` name `characters resolve`) once a crowd turned
   the buffer on, none with `MEITOU_CHARACTER_VISIBILITY=0`. On an RTX 4070 the same crowd with the buffer forced on passes core and synchronisation
   validation with 0 errors.
 - **Id pass**: outside the scene's pass, the colour pass's vertex program (plus the instance row) over the scene's depth and its shading rate attachment, with
-  the colour pass's discards at the same lookups. Per pixel: row + 1 (0: none), primitive, `gl_ShadingRateEXT`, facing, the perspective barycentrics and their
-  fine and coarse derivatives (RGBA32UI + 2 x RGBA32F: 48 bytes a pixel, 177 MB at 2560x1440).
+  the colour pass's discards at the same lookups. Per pixel: row + 1 (0: none), primitive, `gl_ShadingRateEXT` and facing (RG32UI: 8 bytes a pixel, 29 MB at
+  2560x1440, held until the post chain's motion pass).
 - **Resolve**: one triangle over the scene's colour targets (set 0 adds storage 10 `bulgeDeltas`, 11 the instance rows, and 12 each row's vertex and index addresses). Per
   pixel the triangle's corners by address (`GpuVertex` character layout), the vertex program's
   text on each, its outputs interpolated, then the colour pass's `main` text: its lookups and derivatives are macros (`TEXG`, `DFDX`, `FWIDTH`, ...) that the
@@ -154,6 +154,13 @@ masks) draws forward. Needs Vulkan with ray query (meshes read by device address
   coarse ones, `dFdx`/`fwidth` the fine ones. A hair card's mipmap bias widens the lookup's derivatives (`hairTexGrad`, by 2^bias): a gradient lookup takes no bias. **Observed**: a second texture entry with the bias in its sampler was freed under the records that held it (the cache keeps two entries a texture), and hair drew black whenever the buffer came on.
   Where the colour pass takes a derivative inside a branch the resolve applies the quad rule below: the worn items' blood splatter lookup, and the blood film's
   edge and slope, whose neighbour values come from probes (the colour pass's `main` run up to the film at the quad's three other lanes).
+- **Motion** (`CharacterVisibility.DrawMotion`, `CharacterVisibilityShaders.MotionFragment`): in the post chain's object-motion pass one triangle over the motion
+  target runs the motion vertex program's text for each pixel's three corners (this frame's and last frame's palettes; the id pass's rows carry last frame's
+  matrices) and writes the interpolated motion where the pixel still shows the character (`MotionCamera.ShownGlsl`). Without this frame's ids (the buffer off,
+  Metal, Intel) the characters are drawn again with the motion program (`CharacterRenderer.RasterMotion`). **Observed** (RTX 4070, both written into one target
+  in the same frame, 2500 against 2500, 11 frames): the drawn motion limited to the visible surface differs by more than 0.1 px on at most 22 of 655,000
+  character pixels; as it is drawn (within 0.002 of the depth + 0.05 units) a hidden layer drawn later overwrites 1 to 2 % of them. Cost there at
+  1286x712: 7 to 16 ms of GPU time and 4 ms of the render thread for drawing them again, about 1 ms from the ids.
 - **Observed** (RTX 4090, same-frame captures of both paths): an implicit lookup's level of detail is the coarse derivatives' (gradients from
   `dFdxCoarse` matched the implicit lookups bit for bit on 99.1 % of a close-up's character pixels, from `dFdx` on 91 %); `dFdx` is `dFdxFine` and `fwidth`
   the fine one (replacing them changed no pixel); inside divergent control flow a derivative is 0 for every lane of a quad unless all four lanes took the
@@ -221,6 +228,10 @@ replacements (`WorldTextureCache.AwaitedCount`: the finer image is drawn until o
 textures upload and appearances build for up to 16 ms a frame instead of the play budgets.
 A game's loading screen waits for every look within `LoadingReach` (3000) of the camera's focus, so those are built whatever the eye's draw reach
 and tiny-cull; building only the eye's reach left looks waited for but never built (the screen stayed up).
+Each level's triangles are put in `TriangleOrder`'s order when a mesh is prepared (after the disk cache; a permutation, so the picture is the same). A GPU shares a
+vertex only within a batch of neighbouring triangles (32 vertices and 96 indices are assumed). **Observed** (RTX 4070, 2500 against 2500, 22 million triangles in view):
+the lists as they came ran 1.46 vertices a triangle by that measure, ordered 1.10; the characters' GPU time went from 9.3 to 7.6 ms. The id pass there is bound by its
+triangles and vertices: 6.4 ms with nothing rasterised, the same with a pixel program without discards or a vertex program without the outputs it does not read.
 Worn items on the body's skeleton start their levels twice as far as the body (`WornLodScale`), so the body does not show through cloth at range (#1524; **Observed** report, not tested in game). Generated four-level reductions are always enabled; their index lists are cached on disk (`%LOCALAPPDATA%\Meitou\charlods`, keyed by the parts'
 vertices and indices, radius and settings; `--no-load-cache` bypasses it), as building them is most of a mesh's preparation; with 100+ characters drawn in the world, pose rates fall with the character's size on screen
 (its diameter in pixels at the view's projection, so resolution and field of view count and big animals keep their rate farther): 100 px and more every

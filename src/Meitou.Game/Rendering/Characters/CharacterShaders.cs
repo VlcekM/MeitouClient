@@ -1145,7 +1145,7 @@ static class CharacterShaders
         flat in uint vMaterial;
         in float vHidden;
         layout(location = 0) out vec4 fragColour;
-        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + """
         void main()
         {
             if (vHidden > 0.0) discard;
@@ -1157,9 +1157,7 @@ static class CharacterShaders
             else if (m.shading == 0u && (f & 512u) != 0u) { if (tex(m.tex[1], vUv).a < 0.6) discard; }
             // A see-through item writes no depth where it is blended, so the stored depth is what lies behind it, which the test below rejects.
             float stored = texelFetch(textures2D[nonuniformEXT(pc.depthIndex)], ivec2(gl_FragCoord.xy), 0).r;
-            if (depthIsSky(stored)) discard;
-            float zs = depthViewZ(stored, view.nearPlanes), zf = depthViewZ(gl_FragCoord.z, view.nearPlanes);
-            if (abs(zs - zf) > 0.002 * zs + 0.05) discard;
+            if (!motionShown(stored, depthViewZ(gl_FragCoord.z, view.nearPlanes), view.nearPlanes)) discard;
             vec2 now = vNow.xy / vNow.w - view.jitterNdc;
             fragColour = vec4(motionUv(now, vPrevious, vec2(0.0)), 0.0, 0.0);
         }

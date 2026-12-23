@@ -964,6 +964,7 @@ internal sealed class CharacterContent : IDisposable
             // Last before the parts are made: the levels, the pick boxes and the caps read the file's own bones.
             GearSway.Mass? mass = sway is { } bake ? GearSway.BakeMesh(model.Parts, bake) : null;
             var parts = model.Parts.Select(part => ObjectMeshCache.PreparePart(decoded, part, keepLevels: false)).ToArray();
+            foreach (var made in parts) OrderTriangles(made);
             return new(new PreparedMesh(parts, [.. levels.Select(l => l.Distance)], mesh.SubMeshes.FirstOrDefault()?.MaterialName, centre, radius,
                 morphs, shadowDistances, shadowFirst, pickBoxes, fileDistances, fileFirst, fileRadius, neckCap, headCap, mass), messages);
         }
@@ -972,6 +973,14 @@ internal sealed class CharacterContent : IDisposable
             messages.Add($"{Path.GetFileName(path)}: {e.Message}");
             return new(null, messages);
         }
+    }
+
+    /// <summary>
+    /// Every level's triangles in <see cref="TriangleOrder"/>'s order: a crowd's cost on the GPU is the vertices it runs.
+    /// </summary>
+    static void OrderTriangles(PreparedPart part)
+    {
+        for (int l = 0; l < part.Count.Length; l++) TriangleOrder.Apply(part.All.AsSpan(part.Offset[l], part.Count[l]));
     }
 
     /// <summary>

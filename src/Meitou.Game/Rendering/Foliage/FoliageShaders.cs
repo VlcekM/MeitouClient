@@ -463,14 +463,12 @@ static class FoliageShaders
         uniform vec2 uNearPlanes;
         uniform vec2 uJitterNdc;
         out vec4 fragColour;
-        """ + DepthConvention.Glsl + MotionCamera.Glsl + """
+        """ + DepthConvention.Glsl + MotionCamera.Glsl + MotionCamera.ShownGlsl + """
         void main()
         {
             if (texture(uSprite, vUv).a < 0.6) discard;
             float stored = texelFetch(uNearDepth, ivec2(gl_FragCoord.xy), 0).r;
-            if (depthIsSky(stored)) discard;
-            float zs = depthViewZ(stored, uNearPlanes), zf = depthViewZ(gl_FragCoord.z, uNearPlanes);
-            if (abs(zs - zf) > 0.002 * zs + 0.05) discard;
+            if (!motionShown(stored, depthViewZ(gl_FragCoord.z, uNearPlanes), uNearPlanes)) discard;
             vec2 now = vNow.xy / vNow.w - uJitterNdc;
             fragColour = vec4(motionUv(now, vPrevious, vec2(0.0)), 0.0, 0.0);
         }

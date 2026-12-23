@@ -154,6 +154,12 @@ internal sealed unsafe partial class CharacterRenderer
     bool _depthPass, _motionPass;
 
     /// <summary>
+    /// The pass being drawn has last frame's matrices in its rows: the motion pass, and the id pass whose rows the motion is read from
+    /// (<see cref="CharacterVisibility.DrawMotion"/>).
+    /// </summary>
+    bool WithPrevious => _motionPass || _visibilityPass && Motion;
+
+    /// <summary>
     /// A view the placed parts are gathered for: its frustum, the shadow LOD floor and smallest caster radius (a depth view), and its batches.
     /// </summary>
     struct GatherView
@@ -547,7 +553,7 @@ internal sealed unsafe partial class CharacterRenderer
             _depthViews[k] = new GatherView { Frustum = frustum, LodFloor = lodFloor, MinRadius = minRadius, Batches = vb };
         }
         int views = cascades.Length;
-        int chunkCount = Gather(_depthViews, views, depth: true, motion: false);
+        int chunkCount = Gather(_depthViews, views, depth: true, previous: false);
         var gathered = _depthViews;
         OnJobs(views, _liveCount * views, k => AssignSlots(gathered[k].Batches));
         for (int k = 0; k < views; k++) AllocateRows(_depthViews[k].Batches);
@@ -565,22 +571,14 @@ internal sealed unsafe partial class CharacterRenderer
     {
         var cpu = Stopwatch.StartNew();
 
-        // Drawn relative to the view's eye (the vertex program adds it back for the shading): skinned in world floats, an animated vertex far from
-        // the origin (the Hub, tens of thousands of units out) rounds to a different step every frame and the character visibly jiggles.
-        // The view-projection for those positions is the caller's rotation-only one when it has it: FromOrigin can cancel the eye's coordinates
-        // exactly, but not the rounding already in a matrix built with them (about 0.004 units at 50000, a different error every frame: 0.3 px at the
-        // closest zoom, and as much noise in the velocity).
-        var origin = worldView.Eye;
-        var view = worldView;
-        view.ViewProjection = relative ?? FromOrigin(origin, worldView.ViewProjection);
-        view.PreviousViewProjection = previousRelative ?? FromOrigin(origin, worldView.PreviousViewProjection);
+        var view = FromEye(in worldView, relative, previousRelative);
         DrawCalls = 0;
         DrawnTriangles = 0;
         Array.Clear(LevelParts);
         Array.Clear(LevelTriangles);
 
         var vb = prepared ?? _mainView;
-        if (prepared is null) Collect(vb, eye, origin, frustum, lodFloor, minRadius);
+        if (prepared is null) Collect(vb, eye, worldView.Eye, frustum, lodFloor, minRadius);
         (DrawnCharacters, DrawnParts) = (vb.Characters, vb.Parts);
         if (!_depthPass && !_motionPass && _portraitLive < 0) (_countedFrustum, _countedFog) = (frustum, FogCull);
         if (vb.Active.Count > 0) RecordDraws(in view, vb);
@@ -773,7 +771,7 @@ internal sealed unsafe partial class CharacterRenderer
     void Collect(ViewBatches vb, Vector3 eye, Vector3 origin, Vector4[] frustum, float lodFloor, float minRadius)
     {
         vb.Begin();
-        bool placed = _portraitLive < 0 && _partStamp == _updateStamp && origin == _partOrigin && eye == origin && (_partMotion || !_motionPass);
+        bool placed = _portraitLive < 0 && _partStamp == _updateStamp && origin == _partOrigin && eye == origin && (_partMotion || !WithPrevious);
         if (placed)
         {
             CollectPlaced(vb, frustum, lodFloor, minRadius);
@@ -805,7 +803,7 @@ internal sealed unsafe partial class CharacterRenderer
     void CollectPlaced(ViewBatches vb, Vector4[] frustum, float lodFloor, float minRadius)
     {
         _oneView[0] = new GatherView { Frustum = frustum, LodFloor = lodFloor, MinRadius = minRadius, Batches = vb };
-        Gather(_oneView, 1, _depthPass, _motionPass);
+        Gather(_oneView, 1, _depthPass, WithPrevious);
         _oneView[0] = default;
         AssignSlots(vb);
         if (vb.Active.Count == 0) return;
@@ -866,7 +864,7 @@ internal sealed unsafe partial class CharacterRenderer
                 MorphBase = part.Morphed ? l.Asset.MorphBase : 0,
             };
             _staleCheck?.Check(part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(_depthPass, _motionPass));
-            if (_motionPass)
+            if (WithPrevious)
             {
                 var previousWorld = Relative(l.State.PreviousWorld, origin);
                 instance.PreviousModel = part.Shared ? previousWorld : l.State.PreviousAttach[part.AttachIndex] * previousWorld;
@@ -1097,9 +1095,10 @@ internal sealed unsafe partial class CharacterRenderer
 
     /// <summary>
     /// The views' instances from the placed parts (<see cref="PartFrame"/>): chunks of characters in parallel, each character culled and its parts'
-    /// levels chosen for every view in turn. Returns the number of chunks; the views' batches are filled by <see cref="AssignSlots"/>.
+    /// levels chosen for every view in turn, with last frame's matrices when <paramref name="previous"/>. Returns the number of chunks; the views'
+    /// batches are filled by <see cref="AssignSlots"/>.
     /// </summary>
-    int Gather(GatherView[] views, int viewCount, bool depth, bool motion)
+    int Gather(GatherView[] views, int viewCount, bool depth, bool previous)
     {
         int count = (_liveCount + ChunkCharacters - 1) / ChunkCharacters;
         for (int k = 0; k < viewCount; k++)
@@ -1108,7 +1107,7 @@ internal sealed unsafe partial class CharacterRenderer
             while (chunks.Count < count) chunks.Add(new Chunk());
             views[k].Batches.ChunkCount = count;
         }
-        OnJobs(count, _liveCount * viewCount, c => GatherChunk(c, views, viewCount, depth, motion));
+        OnJobs(count, _liveCount * viewCount, c => GatherChunk(c, views, viewCount, depth, previous));
         return count;
     }
 
@@ -1131,7 +1130,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// Chunk <paramref name="c"/>'s characters (<see cref="ChunkCharacters"/> each) into each view's chunk: culled per view, then their parts.
     /// </summary>
-    void GatherChunk(int c, GatherView[] views, int viewCount, bool depth, bool motion)
+    void GatherChunk(int c, GatherView[] views, int viewCount, bool depth, bool previous)
     {
         int from = c * ChunkCharacters, to = Math.Min(_liveCount, (c + 1) * ChunkCharacters);
         for (int k = 0; k < viewCount; k++)
@@ -1153,7 +1152,7 @@ internal sealed unsafe partial class CharacterRenderer
             for (int p = 0; p < parts.Count; p++)
             {
                 ref readonly var f = ref _partFrames[l.PartBase + p];
-                if (f.Shows) GatherPart(in l, parts[p], in f, c, seen, views, viewCount, depth, motion, bias);
+                if (f.Shows) GatherPart(in l, parts[p], in f, c, seen, views, viewCount, depth, previous, bias);
             }
         }
     }
@@ -1177,7 +1176,7 @@ internal sealed unsafe partial class CharacterRenderer
     /// <summary>
     /// One placed part's instance, added to the chunk of every view in <paramref name="seen"/> at the level that view chooses.
     /// </summary>
-    void GatherPart(in Live l, AssetPart part, in PartFrame f, int c, uint seen, GatherView[] views, int viewCount, bool depth, bool motion,
+    void GatherPart(in Live l, AssetPart part, in PartFrame f, int c, uint seen, GatherView[] views, int viewCount, bool depth, bool previous,
         float bias)
     {
         uint gearFlags = 0;
@@ -1188,10 +1187,10 @@ internal sealed unsafe partial class CharacterRenderer
             Material = (uint)part.Material.Slot,
             Flags = (l.Interior ? 1u : 0u) | l.Soak | HiddenFlags(part, l.Asset) | gearFlags,
             MorphBase = part.Morphed ? l.Asset.MorphBase : 0,
-            PreviousModel = motion ? f.PreviousModel : default,
+            PreviousModel = previous ? f.PreviousModel : default,
         };
         SurfaceValue(part, in l, ref instance.PreviousModel);
-        _staleCheck?.Check(part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(depth, motion));
+        _staleCheck?.Check(part, Gpu.Frame.Number, _materialEpoch, _updateStamp, PassName(depth, _motionPass));
         float lod = f.Lod * bias;
         if (depth && HairInShadow(part, l.Asset)) lod *= CharacterContent.HairLodScale;
 
@@ -1315,6 +1314,21 @@ internal sealed unsafe partial class CharacterRenderer
             ref var g = ref chunk.Items[k];
             *(CharInstance*)(rows + (long)(byId[g.Batch]!.Offset + g.Slot) * CharInstance.Size) = g.Instance;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="worldView"/> for positions relative to its eye (the vertex program adds it back for the shading): skinned in world floats, an
+    /// animated vertex far from the origin (the Hub, tens of thousands of units out) rounds to a different step every frame and the character visibly
+    /// jiggles. The view-projections are the caller's rotation-only ones when it has them: <see cref="FromOrigin"/> can cancel the eye's coordinates
+    /// exactly, but not the rounding already in a matrix built with them (about 0.004 units at 50000, a different error every frame: 0.3 px at the
+    /// closest zoom, and as much noise in the velocity).
+    /// </summary>
+    static ViewConstants FromEye(in ViewConstants worldView, Matrix4x4? relative, Matrix4x4? previousRelative)
+    {
+        var view = worldView;
+        view.ViewProjection = relative ?? FromOrigin(worldView.Eye, worldView.ViewProjection);
+        view.PreviousViewProjection = previousRelative ?? FromOrigin(worldView.Eye, worldView.PreviousViewProjection);
+        return view;
     }
 
     /// <summary>

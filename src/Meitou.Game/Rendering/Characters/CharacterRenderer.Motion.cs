@@ -134,27 +134,46 @@ internal sealed unsafe partial class CharacterRenderer
     void DrawCharactersMotion(MotionTargets targets, Matrix4x4 previous, Matrix4x4? previousRelative)
     {
         _motionCalls++;
-        if (_motionDepthIndex is { } known && known.Texture == targets.Depth) _motionDepth = known.Index;
-        else
-        {
-            if (_motionDepthIndex is { } old) Gpu.Bindless.Free(BindlessKind.Texture2D, old.Index);
-            _motionDepthIndex = (targets.Depth, _motionDepth = Gpu.Bindless.Register(BindlessKind.Texture2D, targets.Depth));
-        }
-        _motionPass = true;
+        RegisterMotionDepth(targets.Depth);
+        var view = new ViewConstants { ViewProjection = _motionViewProjection, PreviousViewProjection = previous, Eye = _motionEye,
+            NearPlanes = targets.Planes, JitterNdc = targets.JitterNdc };
+        Matrix4x4? relative = _motionHasRelative ? _motionRelative : null;
 
         // This draw is the "characters" stage's, not the post chain's: the lap before ends the post time so far, the one after is the characters'.
         StageClock.Lap(StageClock.Post, "post to motion");
+        if (_visibility is { } ids && ids.Holds(_motionEye)) ids.DrawMotion(FromEye(in view, relative, previousRelative), _motionDepth);
+        else RasterMotion(in view, relative, previousRelative);
+        StageClock.Lap(StageClock.Characters, "characters motion");
+    }
+
+    /// <summary>
+    /// The scene depth's bindless index (<see cref="_motionDepth"/>), registered again when the texture changed.
+    /// </summary>
+    void RegisterMotionDepth(SampledTexture depth)
+    {
+        if (_motionDepthIndex is { } known && known.Texture == depth)
+        {
+            _motionDepth = known.Index;
+            return;
+        }
+
+        if (_motionDepthIndex is { } old) Gpu.Bindless.Free(BindlessKind.Texture2D, old.Index);
+        _motionDepthIndex = (depth, _motionDepth = Gpu.Bindless.Register(BindlessKind.Texture2D, depth));
+    }
+
+    /// <summary>
+    /// The motion by drawing the characters again, where the main view left no ids to read it from (<see cref="CharacterVisibility.DrawMotion"/>).
+    /// </summary>
+    void RasterMotion(in ViewConstants view, Matrix4x4? relative, Matrix4x4? previousRelative)
+    {
+        _motionPass = true;
         try
         {
-            DrawView(new ViewConstants { ViewProjection = _motionViewProjection, PreviousViewProjection = previous, Eye = _motionEye,
-                NearPlanes = targets.Planes, JitterNdc = targets.JitterNdc }, _motionEye, _motionFrustum,
-                relative: _motionHasRelative ? _motionRelative : null, previousRelative: previousRelative);
+            DrawView(in view, _motionEye, _motionFrustum, relative: relative, previousRelative: previousRelative);
         }
         finally
         {
             _motionPass = false;
         }
-
-        StageClock.Lap(StageClock.Characters, "characters motion");
     }
 }
