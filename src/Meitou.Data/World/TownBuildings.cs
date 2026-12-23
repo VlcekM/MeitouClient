@@ -259,21 +259,21 @@ public sealed record TownBuilding(string InstanceId, string BuildingId, string N
     /// </summary>
     public bool HasInterior { get; init; }
     /// <summary>
-    /// The level-data state's <c>destroyed</c>: a ruin, which has no doors (docs/game/locks.md "Doors").
+    /// The level-data state's <c>destroyed</c> once the towns are housed: a ruin, which has no doors (docs/game/locks.md "Doors").
     /// </summary>
     public bool Destroyed { get; init; }
     /// <summary>
-    /// A ruin only by its residents (<see cref="ResidentRuins.Apply"/>): its level file has it standing.
+    /// A ruin by its residents (<see cref="ResidentRuins.Apply"/>).
     /// </summary>
     public bool RuinedByResidents { get; init; }
     /// <summary>
-    /// Standing only by its residents (<see cref="ResidentRuins.Apply"/>): its level file has it destroyed.
+    /// Standing though its level file has it destroyed: not the player's, and no residents ruin it (<see cref="ResidentRuins.Apply"/>).
     /// </summary>
     public bool RestoredByResidents { get; init; }
     /// <summary>
-    /// The <c>destroyed</c> of its level file, before any residents were housed in it.
+    /// Whether it is a ruin with nobody housed in it: its level file's <c>destroyed</c>, read only for a building of the player's faction.
     /// </summary>
-    public bool LevelDestroyed => Destroyed ? !RuinedByResidents : RestoredByResidents;
+    public bool LevelDestroyed => Destroyed && !RuinedByResidents;
     /// <summary>
     /// The <c>residents template</c> of its level state (a SQUAD_TEMPLATE id; empty when none): once the boot housed the towns
     /// (<see cref="ResidentRuins.Apply"/>), the template of the residents housed in it. Later changes:
