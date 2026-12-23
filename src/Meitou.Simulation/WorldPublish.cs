@@ -1789,11 +1789,12 @@ public sealed partial class World
     static readonly string[] MainGrid = ["main"];
 
     /// <summary>
-    /// Display-only world root pose for a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
+    /// Display-only world root pose for a sleigh pilot or a character actively playing a <see cref="Carriers.ModClip"/> with <see cref="Carriers.ModClip.Drawn"/>;
     /// null otherwise. Fast-paths out with one null check when unused.
     /// </summary>
     Carriers.ModClipPose? DrawnModPose(CharacterCold? cold)
     {
+        if (cold?.ModHold is not null && Sleigh.Holds(cold)) return Sleigh.Pose;
         if (cold?.ModClip is not { Drawn: { } pose } mod) return null;
 
         long publishedTick = Tick > 0 ? Tick - 1 : 0;

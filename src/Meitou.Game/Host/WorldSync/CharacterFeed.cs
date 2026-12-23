@@ -41,7 +41,7 @@ sealed class CharacterFeed(GameHost host)
     /// <summary>
     /// The character of <paramref name="id"/> in <paramref name="now"/>, the current snapshot; null when it has none.
     /// </summary>
-    CharacterSnapshot? CurrentOf(WorldSnapshot now, CharacterId id)
+    internal CharacterSnapshot? CurrentOf(WorldSnapshot now, CharacterId id)
     {
         _currentById.Index(now);
         return _currentById.TryGetValue(id, out var found) ? found : null;
@@ -246,6 +246,23 @@ sealed class CharacterFeed(GameHost host)
     /// where its carrier stands).
     /// </summary>
     internal Vector3 TrackedPosition(CharacterSnapshot c) => DrawnPosition(Tracked(c));
+
+    /// <summary>
+    /// Resolve world cosmetics before tool variants so loading readiness and the draw list request the same appearance.
+    /// </summary>
+    internal CharacterAppearance WorldLook(CharacterSnapshot c, out CharacterAppearance? hatless)
+    {
+        var look = HatLooks.WorldLook(c, out hatless);
+
+        return host.Gpu?.Markers?.Christmas?.Dress(c, look) ?? look;
+    }
+
+    /// <summary>
+    /// The tow team's gait, particles and bells follow actual horizontal movement.
+    /// </summary>
+    internal bool SleighMoving(CharacterSnapshot pilot) =>
+        PreviousById.TryGetValue(pilot.Id, out var before)
+        && (before.Position.X != pilot.Position.X || before.Position.Z != pilot.Position.Z);
 
     /// <summary>
     /// Interpolated held pose for a carrier drawn from its pilot's replicated transform.
@@ -461,7 +478,7 @@ sealed class CharacterFeed(GameHost host)
             var bones = CharacterPoseBlending.BlendRagdoll(before is null || CharacterPoseBlending.Reanchored(before, c) ? null : before.Ragdoll,
                 c.Ragdoll, alpha, ref CharacterPoseBlending.Slot(ref _ragdollsBySlot, c.Id.Slot),
                 ref CharacterPoseBlending.Slot(ref _spareRagdollsBySlot, c.Id.Slot));
-            var look = HatLooks.WorldLook(c, out var hatless);
+            var look = WorldLook(c, out var hatless);
             var anchor = AnchorOf(before, c, alpha);
             var instance = Drawn(c, look, position, yaw, poses, rotation, bones, host.Interiors.HiddenIndoors.Contains(c.Id), c.IsPlayer)
                 with { Anchor = anchor, Ik = IkModeOf(c, anchor, inEditor: false) };
@@ -513,7 +530,7 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     CharacterInstance Drawn(CharacterSnapshot c, CharacterAppearance look, Vector3 position, float yaw,
         IReadOnlyList<CharacterPose> poses, Quaternion? rotation, BonePose? bones, bool hidden, bool fullRate) =>
-        new(DrawKey(c.Id), host.Gpu?.Markers?.Christmas?.Dress(c, look) ?? look, position, yaw, poses)
+        new(DrawKey(c.Id), look, position, yaw, poses)
         {
             WeaponDrawn = c.WeaponDrawn,
             RangedDrawn = c.RangedDrawn,
@@ -576,7 +593,7 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     void AddDistant(CharacterDrawList list, CharacterSnapshot c)
     {
-        var look = HeldLooks.HeldLook(HatLooks.WorldLook(c, out var hatless), c.HeldTool, out var heldPending);
+        var look = HeldLooks.HeldLook(WorldLook(c, out var hatless), c.HeldTool, out var heldPending);
         host.Decapitation.CutHead(c, look);
         bool hidden = host.Interiors.HiddenIndoors.Contains(c.Id);
         var pos = EffectivePosition(c);
@@ -703,7 +720,7 @@ sealed class CharacterFeed(GameHost host)
         if (photoPosed && c.Carry is null) rotation = CharacterPoseBlending.Leaning(c, yaw);
         // The editor shows the character as it is dressed; elsewhere the Hide hats setting may leave its hat out.
         CharacterAppearance? hatless = null;
-        var worn = editing is null ? HatLooks.WorldLook(c, out hatless) : c.DrawnLook()!;
+        var worn = editing is null ? WorldLook(c, out hatless) : c.DrawnLook()!;
         var held = HeldLooks.HeldLook(worn, c.HeldTool, out var heldPending);
         var look = host.Player.CharacterEditor.Previews.EditorPreview(c.Id, c.DrawnLook()) ?? held;
         if (editing is null) host.Decapitation.CutHead(c, look);

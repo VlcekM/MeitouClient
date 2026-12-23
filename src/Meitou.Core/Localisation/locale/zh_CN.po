@@ -12739,3 +12739,15 @@ msgstr "离开当前游戏并加入 {1}？你的角色正在战斗、靠近敌�
 
 msgid "Leave the game in play to join {1}?"
 msgstr "离开当前游戏并加入 {1}？"
+
+msgid "Land"
+msgstr "降落"
+
+msgid "Ho ho ho!"
+msgstr "嚯嚯嚯！"
+
+msgid "{1} km/h"
+msgstr "{1} 千米/时"
+
+msgid "{1} m"
+msgstr "{1} 米"

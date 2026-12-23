@@ -891,13 +891,18 @@ setting. Multiplayer world switches belong to the server session (`WorldRules.Ch
   Switching off the sleigh removes the ride. Enabling it alone leaves it unoccupied.
 - `christmas faction off|on` opts the issuing player's faction out of or back into costumes. Everyone starts opted in.
 - `sleigh spawn` mounts the selected free, conscious player humanoid. The camera follows the pilot. Right-click flies,
-  Shift queues destinations and Stop hovers. `sleigh despawn` lands the pilot. Airborne saves resume on the ground.
+  Shift queues destinations and Stop hovers. The admin slider sets 0-500 km/h (zero holds the route).
+  The lower slider sets 0-500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
+  Ho ho ho! plays a random Santa call. Bells and a spark trail accompany travel.
+  `sleigh despawn` lands the pilot. Airborne saves resume on the ground.
 - **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
-  walkable surface, with a 105-unit cruise clearance and 48-unit lookahead. Both Garru and the reins share the
+  walkable surface, sampling ahead at each of three rows of two Garru. The team and reins pitch with the
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
-  travel and idling in hover. The pair adds no animals to the squad. [Blender models](../formats/christmas.md).
+  travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Only the faction command is seat-accessible. The other controls
   require admin access on a server. Rides and faction preferences clear with the world.
+- **Verified** against the base ATTACHMENT records and Ogre mesh bounds. The Santa beard uses `ark_beard09`
+  (`59450-Ark Haircuts.mod`, 3.93 units tall). The shared mesh gets a separate white tint regardless of race or sex.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.
 
 **Console controls**

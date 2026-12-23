@@ -11933,3 +11933,15 @@ msgstr "Das laufende Spiel verlassen, um {1} beizutreten? Deine Charaktere befin
 
 msgid "Leave the game in play to join {1}?"
 msgstr "Das laufende Spiel verlassen, um {1} beizutreten?"
+
+msgid "Land"
+msgstr "Landen"
+
+msgid "Ho ho ho!"
+msgstr "Ho ho ho!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"

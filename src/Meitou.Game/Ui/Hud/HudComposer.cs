@@ -664,6 +664,7 @@ internal sealed class HudComposer : IDisposable
         _canvas.Tokens = ThemeTokens;
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
 
+        bool drewSleigh = !EditOverlay.Active && SleighPanel.DrawNative(player, _canvas, baseScale);
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
             Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
@@ -738,7 +739,7 @@ internal sealed class HudComposer : IDisposable
         bool drewDropdown = _canvas.Dropdowns.FlushPopup(_canvas, width, height);
         bool drewPings = player.TacticalPings.DrawMeitouMenu(_canvas, baseScale);
 
-        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewRelations || drewMyGuiScreens
+        if (flush && (drewSleigh || drewInventory || drewStats || drewOverview || drewProspect || drewExchange || drewRelations || drewMyGuiScreens
             || drewMyGuiOverlays || drewPanels || drewEdit || drewDropdown || drewPings))
             _renderer.Flush(target);
     }
