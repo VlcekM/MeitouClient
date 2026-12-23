@@ -105,7 +105,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// The listener's hearing cooldowns and alarms, in target slot order (null: none); written by its own partition only, or by
         /// <see cref="Alarm"/> in a serial phase.
         /// </summary>
-        public List<HeardPair>? Heard;
+        public HeardPairs? Heard;
         /// <summary>
         /// The characters its last look saw, for its squad's shared sightings (<see cref="SharedSightings.Pass"/>; null: none yet); written by its
         /// own partition only.
@@ -399,7 +399,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// when it sneaks, else below 0.
     /// </summary>
     static bool Hears(World world, CharacterTable table, int listener, int target, float stealth, ulong roll, EffectBuffer effects,
-        ref List<HeardPair>? heard, out bool xpCheck)
+        ref HeardPairs? heard, out bool xpCheck)
     {
         xpCheck = false;
         ref readonly var me = ref table.Previous[listener];
@@ -417,7 +417,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         float place = tc is null ? 1 : HearPlace(world, listener, target, me.Position, other.Position, combat, out sure);
         if (!(place > 0)) return false;
 
-        int k = FindHeard(heard, target, other.Generation);
+        int k = heard?.Find(target, other.Generation) ?? -1;
         var pair = k >= 0 ? heard![k] : new HeardPair { Target = target, Generation = other.Generation, Checked = -1 };
         if (pair.Checked >= 0 && world.Tick - pair.Checked < CooldownTicks(world)) return pair.Heard;
 
@@ -429,7 +429,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         pair.Heard = Roll(world, table, listener, target, stealth, roll, effects, d2, speed, place, sure, world.Tick < pair.AlarmUntil, xpGate,
             out xpCheck);
         if (k >= 0) heard![k] = pair;
-        else AddHeard(ref heard, pair);
+        else (heard ??= new HeardPairs()).Add(pair);
 
         return pair.Heard;
     }
@@ -519,87 +519,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public const float AlarmSeconds = 5, AlarmHearing = 2;
 
     /// <summary>
-    /// A listener's hearing memory of one target: the tick of its last full check (-1: none), its answer, and the tick its alarm runs out.
-    /// </summary>
-    struct HeardPair
-    {
-        /// <summary>
-        /// The heard character's slot and generation.
-        /// </summary>
-        public int Target, Generation;
-        /// <summary>
-        /// The tick of the last full check (-1: none) and the tick the alarm runs out.
-        /// </summary>
-        public long Checked, AlarmUntil;
-        /// <summary>
-        /// The last full check's answer.
-        /// </summary>
-        public bool Heard;
-    }
-
-    /// <summary>
     /// Drops expired pairs. Keep small buffers for the next hearing check and release larger ones when empty.
     /// </summary>
-    static List<HeardPair>? PruneHeard(List<HeardPair> heard, World world)
+    static HeardPairs? PruneHeard(HeardPairs heard, World world)
     {
-        long cooldown = CooldownTicks(world);
-        var prev = world.Characters.Previous;
-
-        // The kept pairs move down in order, so many expired ones cost one pass.
-        int kept = 0;
-        for (int k = 0; k < heard.Count; k++)
-        {
-            var x = heard[k];
-            bool expired = !prev[x.Target].Alive || prev[x.Target].Generation != x.Generation
-                || (x.Checked < 0 || world.Tick - x.Checked >= cooldown) && world.Tick >= x.AlarmUntil;
-            if (expired) continue;
-
-            if (kept != k) heard[kept] = x;
-            kept++;
-        }
-
-        heard.RemoveRange(kept, heard.Count - kept);
+        heard.Prune(world, CooldownTicks(world));
 
         return heard.Count > 0 || heard.Capacity <= 16 ? heard : null;
-    }
-
-    /// <summary>
-    /// The pair of <paramref name="target"/> (its generation) in the listener's list, kept in target slot order; -1 when none.
-    /// </summary>
-    static int FindHeard(List<HeardPair>? heard, int target, int generation)
-    {
-        if (heard is null) return -1;
-
-        int k = HeardBound(heard, target);
-        return k < heard.Count && heard[k].Target == target && heard[k].Generation == generation ? k : -1;
-    }
-
-    /// <summary>
-    /// The first pair at or after <paramref name="target"/> in the slot-ordered list (binary search).
-    /// </summary>
-    static int HeardBound(List<HeardPair> heard, int target)
-    {
-        int lo = 0, hi = heard.Count;
-
-        while (lo < hi)
-        {
-            int mid = (lo + hi) >> 1;
-            if (heard[mid].Target < target) lo = mid + 1;
-            else hi = mid;
-        }
-
-        return lo;
-    }
-
-    /// <summary>
-    /// Puts a new pair in slot order, over a stale one of the same slot.
-    /// </summary>
-    static void AddHeard(ref List<HeardPair>? heard, in HeardPair pair)
-    {
-        heard ??= [];
-        int k = HeardBound(heard, pair.Target);
-        if (k < heard.Count && heard[k].Target == pair.Target) heard[k] = pair;
-        else heard.Insert(k, pair);
     }
 
     /// <summary>
@@ -619,9 +545,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         ref var heard = ref _slots[listener.Slot].Heard;
         long until = world.Tick + (long)MathF.Round(AlarmSeconds / world.TickSeconds);
-        int k = FindHeard(heard, target.Slot, target.Generation);
+        int k = heard?.Find(target.Slot, target.Generation) ?? -1;
         if (k >= 0) heard![k] = heard[k] with { AlarmUntil = until };
-        else AddHeard(ref heard, new HeardPair { Target = target.Slot, Generation = target.Generation, Checked = -1, AlarmUntil = until });
+        else (heard ??= new HeardPairs()).Add(new HeardPair { Target = target.Slot, Generation = target.Generation, Checked = -1, AlarmUntil = until });
 
         Notice(world, listener, target);
     }
@@ -869,7 +795,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// <summary>
         /// The looker's hearing memory (<see cref="Slot.Heard"/>), written during the look and stored back after it.
         /// </summary>
-        public List<HeardPair>? Heard;
+        public HeardPairs? Heard;
         /// <summary>
         /// The sneakers seen this look (the thread's list; null for a forced sense).
         /// </summary>
@@ -3569,7 +3495,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (s.Heard is { Count: > 0 } heard)   // only while a listener remembers a hearing check or an alarm
         {
-            foreach (var h in heard)
+            foreach (var h in heard.InOrder())
             {
                 hasher.Add(h.Target);
                 hasher.Add(h.Generation);

@@ -119,8 +119,8 @@ internal sealed class FactionPartCache
 
     /// <summary>
     /// Thread-safe read-only lookup during parallel faction capture: returns the previously handed list for <paramref name="faction"/> when
-    /// <paramref name="indices"/> into <paramref name="machines"/> match it reference-for-reference (zero allocations); otherwise materializes a fresh
-    /// array for <see cref="KeepMachines"/> to store serially.
+    /// <paramref name="indices"/> into <paramref name="machines"/> match it reference-for-reference (zero allocations); otherwise makes a fresh
+    /// <see cref="MachinePicks"/> for <see cref="KeepMachines"/> to store serially, on the last one's places while they are the same.
     /// </summary>
     public IReadOnlyList<MachineSnapshot> MatchOrBuildMachines(int faction, IReadOnlyList<MachineSnapshot> machines, List<int> indices)
     {
@@ -129,9 +129,7 @@ internal sealed class FactionPartCache
 
         if (_machines.TryGetValue(faction, out var last) && SameViews(last, machines, indices)) return last;
 
-        var fresh = new MachineSnapshot[indices.Count];
-        for (int i = 0; i < indices.Count; i++) fresh[i] = machines[indices[i]];
-        return fresh;
+        return MachinePicks.Of(machines, indices, last as MachinePicks);
     }
 
     /// <summary>

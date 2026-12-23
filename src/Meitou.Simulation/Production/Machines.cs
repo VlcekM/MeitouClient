@@ -764,6 +764,10 @@ public sealed class MachineRegistry
     /// </summary>
     readonly List<Machine> _stores = [];
     /// <summary>
+    /// The machines of <see cref="Counters"/>.
+    /// </summary>
+    readonly List<Machine> _counters = [];
+    /// <summary>
     /// The machines the per-item storage finder may put output into (<see cref="Machine.IsPutTarget"/>), in the order they were made. Made again
     /// at each change of the set.
     /// </summary>
@@ -856,6 +860,10 @@ public sealed class MachineRegistry
     /// The machines a fetch may take from (<see cref="Machine.IsSupplier"/>), in the order they were made.
     /// </summary>
     internal IReadOnlyList<Machine> Suppliers => _suppliers;
+    /// <summary>
+    /// The shop counters (<see cref="Meitou.Data.World.TownBuildings.ShopFunction"/>), in the order they were made.
+    /// </summary>
+    internal IReadOnlyList<Machine> Counters => _counters;
 
     /// <summary>
     /// Research benches, in registry order. Callers reading storage must check <see cref="Machine.Storage"/>.
@@ -1035,6 +1043,7 @@ public sealed class MachineRegistry
     {
         _seats.Clear();
         _stores.Clear();
+        _counters.Clear();
         _putTargets.Clear();
         _suppliers.Clear();
         _researchBenches.Clear();
@@ -1050,6 +1059,7 @@ public sealed class MachineRegistry
     {
         if (m.Data.IsSeat) _seats.Add(m);
         if (m.IsStore) _stores.Add(m);
+        if (m.Data.Function == Meitou.Data.World.TownBuildings.ShopFunction) _counters.Add(m);
         if (m.IsPutTarget) _putTargets.Add(m);
         if (m.IsSupplier) _suppliers.Add(m);
         if (m.Data.IsResearch) _researchBenches.Add(m);
