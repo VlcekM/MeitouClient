@@ -367,7 +367,7 @@ public static class SquadManagement
             if (!NeedsActive(world, seat, out bool controlled)) continue;
 
             led ??= LedSquadsByFaction(world);
-            PickActive(seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
+            PickActive(world, seat, led.GetValueOrDefault(seat.Faction.Index) ?? LedSquads(world, seat.Faction), controlled);
         }
     }
 
@@ -390,7 +390,7 @@ public static class SquadManagement
     /// </summary>
     static void KeepActive(World world, PlayerSeat seat)
     {
-        if (NeedsActive(world, seat, out bool controlled)) PickActive(seat, LedSquads(world, seat.Faction), controlled);
+        if (NeedsActive(world, seat, out bool controlled)) PickActive(world, seat, LedSquads(world, seat.Faction), controlled);
     }
 
     /// <summary>
@@ -409,14 +409,34 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// Puts the seat on the first of its faction's led squads <paramref name="led"/> (in order) it may control that has members; when none has,
-    /// a controlled active squad stays, else the first it may control (none: -1). <paramref name="led"/> is only read.
+    /// Puts the seat on the first of its faction's led squads <paramref name="led"/> (in order) it may control that has members, one holding a
+    /// character of its player's before the others (<see cref="HoldsOwn"/>); when none has, a controlled active squad stays, else the first it may
+    /// control (none: -1). <paramref name="led"/> is only read.
     /// </summary>
-    static void PickActive(PlayerSeat seat, List<Squad> led, bool controlled)
+    static void PickActive(World world, PlayerSeat seat, List<Squad> led, bool controlled)
     {
         var squads = led.Where(q => seat.MayControl(q.Id)).ToList();
-        var next = squads.FirstOrDefault(q => q.Members.Count > 0);
+        var next = squads.FirstOrDefault(q => HoldsOwn(world, seat, q)) ?? squads.FirstOrDefault(q => q.Members.Count > 0);
         if (next is not null || !controlled) seat.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="squad"/> holds a character that is the seat's player's (<see cref="Clans.ClaimOf"/>), one out of the world until its
+    /// player is back too. In a faction several players share, every member may control the first squad, which is mostly another's.
+    /// </summary>
+    static bool HoldsOwn(World world, PlayerSeat seat, Squad squad)
+    {
+        var table = world.Characters;
+        foreach (var id in squad.Members)
+        {
+            if (table.TryResolveKept(id, out int slot) && table.Cold(slot) is { DiedTick: < 0 } cold
+                && Clans.ClaimOf(seat.Faction, cold) is { } member && member == seat.MemberKey)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

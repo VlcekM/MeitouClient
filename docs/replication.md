@@ -1018,7 +1018,8 @@ takes its seat back while its dropped connection still holds it, and two new pla
 retry. `MaxClients` (256) caps the connections before any hello. `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds
 the only seat. A new world (a load, a new game) keeps every connection and sends each client back to joining with its join timeout restarted (`HubClient.JoiningSince`; the
 timeout counts from the connection otherwise, which for a long-lived client has long passed): the identity finds the faction it is bound to in the loaded save's `meitou-factions` sidecar (the
-bound faction as it stands, its active squad's leader selected: `SquadManagement.SelectLeader`), an identity with no binding joins as a new seat as on a first join, a new `Welcome` follows (the seat numbers are
+bound faction as it stands, its active squad's leader selected: `SquadManagement.SelectLeader`; in a faction with other members, a squad holding a living character of the
+member's own first, else the first it may control), an identity with no binding joins as a new seat as on a first join, a new `Welcome` follows (the seat numbers are
 given again in the order the hellos are taken) and the epoch of the next send starts the replica over. The world a server loads is not paused (`PauseOnLoad` is a single player's setting): the
 clock is the players'. A paused server seats a joiner too: the paused interface step applies the host's session commands (`SeatJoinCommand`, `PlayerModeCommand`,
 `TreatyCommand`; `PopulationSystem.ApplySessionCommands`, none of the population's other inputs). **Verified** (2026-12, `--server --listen --player-mode clans` on the fixture mid-game save, replicas `alice`, `bob`, later `carol`, driven through their
@@ -2010,7 +2011,8 @@ notice.
   (`GameSaves.PrepareEmptyNavmesh`; a failure before the swap restores them and closes the connection), then `build` makes the `ReplicaSession` on the boot's ground and
   walkability (`GameBoot.SessionBase`) with the old session's bindings, swaps it in and disposes the world session, whose world stops publishing its ground patches. The
   interface (`PlayerInterface.UseSession`), the control tick's handlers (`ClientSession.HandTo`) and the camera's settings follow; the population, squad and save in use
-  are dropped; the camera goes to the seat's leader with the old heading, pitch and distance. From the Meitou title the sky flight climbs at once, as a new game's.
+  are dropped; the camera goes to the leader of the seat's active squad with the old heading, pitch and distance. When the first frame does
+  not hold that squad's characters yet, it goes to the first of the faction's it does hold and on to the active squad once those arrive. From the Meitou title the sky flight climbs at once, as a new game's.
 - **Leaving** (the Main menu, a lost link): the main menu's title load (`LoadTitleWorld`) with a new `WorldSession` of freshly built systems in place of the replica's,
   whose disposal closes the connection. Leaving a server this game hosts keeps the loading screen up until that server has saved and stopped (`--stop-with-host`),
   ending it after 75 s, so its port is free on the title. Exit and a closed window wait the same way once the session said goodbye
