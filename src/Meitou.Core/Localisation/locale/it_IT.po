@@ -11933,3 +11933,48 @@ msgstr "Lasciare la partita in corso per unirti a {1}? I tuoi personaggi sono in
 
 msgid "Leave the game in play to join {1}?"
 msgstr "Lasciare la partita in corso per unirti a {1}?"
+
+msgid "Land"
+msgstr "Atterra"
+
+msgid "Ho ho ho!"
+msgstr "Oh oh oh!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "Extra"
+
+msgid "Disable Christmas"
+msgstr "Disattiva Natale"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Nascondi gli effetti natalizi dal 23 al 31 dicembre."
+
+msgid "Christmas"
+msgstr "Natale"
+
+msgid "Spawn sleigh"
+msgstr "Chiama slitta"
+
+msgid "Despawn sleigh"
+msgstr "Rimuovi slitta"
+
+msgid "Select a conscious player character first."
+msgstr "Seleziona un personaggio giocante cosciente."
+
+msgid "Belly"
+msgstr "Pancia"
+
+msgid "Hat"
+msgstr "Cappello"
+
+msgid "Beard"
+msgstr "Barba"
+
+msgid "EXTRAS"
+msgstr "EXTRA"

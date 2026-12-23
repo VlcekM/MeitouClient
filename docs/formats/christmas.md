@@ -1,6 +1,6 @@
 # Christmas meshes
 
-**Observed** in `assets/christmas/bake.py`, `ChristmasModels` and the Vulkan [Christmas special](../game/ui-input.md#dev-console).
+**Observed** in `assets/christmas/bake.py`, `ChristmasModels` and the Vulkan [Christmas special](../game/ui-input.md#christmas-special).
 Edit `assets/christmas/Workshop.blend`. Each top-level collection has a same-named empty at its attachment pivot.
 Mesh and curve children use material viewport colours. From the repository root with Blender 5.2 on PATH, run
 

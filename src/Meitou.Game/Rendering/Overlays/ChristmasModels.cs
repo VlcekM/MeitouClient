@@ -53,7 +53,7 @@ sealed class ChristmasModels
     /// <summary>
     /// Props indexed by their Blender collection names.
     /// </summary>
-    internal readonly Surface[] Hat, Beard, Jacket, Present, Sleigh, Tree, Snowman, Garland, Reins, Sleeve, Cuff;
+    internal readonly Surface[] Hat, Jacket, Present, Sleigh, Tree, Snowman, Garland, Reins, Traces, Spark, Sleeve, Cuff;
 
     /// <summary>
     /// Read once when the shared vertex buffer is assembled, independently of the installed game and mods.
@@ -79,7 +79,6 @@ sealed class ChristmasModels
         }
 
         Hat = models[nameof(Hat)];
-        Beard = models[nameof(Beard)];
         Jacket = models[nameof(Jacket)];
         RoomyJacket = FitJacket(data, Jacket);
         Present = models[nameof(Present)];
@@ -87,6 +86,8 @@ sealed class ChristmasModels
         Tree = models[nameof(Tree)];
         Snowman = models[nameof(Snowman)];
         Garland = models[nameof(Garland)];
+        Traces = models[nameof(Traces)];
+        Spark = models[nameof(Spark)];
         Reins = models[nameof(Reins)];
         Sleeve = models[nameof(Sleeve)];
         Cuff = models[nameof(Cuff)];

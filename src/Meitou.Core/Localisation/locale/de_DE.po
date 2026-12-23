@@ -11933,3 +11933,48 @@ msgstr "Das laufende Spiel verlassen, um {1} beizutreten? Deine Charaktere befin
 
 msgid "Leave the game in play to join {1}?"
 msgstr "Das laufende Spiel verlassen, um {1} beizutreten?"
+
+msgid "Land"
+msgstr "Landen"
+
+msgid "Ho ho ho!"
+msgstr "Ho ho ho!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "Extras"
+
+msgid "Disable Christmas"
+msgstr "Weihnachten deaktivieren"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Weihnachtseffekte vom 23. bis 31. Dezember ausblenden."
+
+msgid "Christmas"
+msgstr "Weihnachten"
+
+msgid "Spawn sleigh"
+msgstr "Schlitten rufen"
+
+msgid "Despawn sleigh"
+msgstr "Schlitten entfernen"
+
+msgid "Select a conscious player character first."
+msgstr "Wähle zuerst eine wache Spielerfigur aus."
+
+msgid "Belly"
+msgstr "Bauch"
+
+msgid "Hat"
+msgstr "Mütze"
+
+msgid "Beard"
+msgstr "Bart"
+
+msgid "EXTRAS"
+msgstr "EXTRAS"

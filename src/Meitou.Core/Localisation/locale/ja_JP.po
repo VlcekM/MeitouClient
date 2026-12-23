@@ -11929,3 +11929,48 @@ msgstr "プレイ中のゲームを離れて {1} に参加しますか？キャ�
 
 msgid "Leave the game in play to join {1}?"
 msgstr "プレイ中のゲームを離れて {1} に参加しますか？"
+
+msgid "Land"
+msgstr "着陸"
+
+msgid "Ho ho ho!"
+msgstr "ホッホッホ！"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "おまけ"
+
+msgid "Disable Christmas"
+msgstr "クリスマスを無効にする"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "12月23日から31日までのクリスマス演出を非表示にします。"
+
+msgid "Christmas"
+msgstr "クリスマス"
+
+msgid "Spawn sleigh"
+msgstr "そりを呼ぶ"
+
+msgid "Despawn sleigh"
+msgstr "そりを消す"
+
+msgid "Select a conscious player character first."
+msgstr "意識のあるプレイヤーキャラクターを選択してください。"
+
+msgid "Belly"
+msgstr "お腹"
+
+msgid "Hat"
+msgstr "帽子"
+
+msgid "Beard"
+msgstr "ひげ"
+
+msgid "EXTRAS"
+msgstr "おまけ"

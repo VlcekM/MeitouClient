@@ -696,6 +696,7 @@ sealed class FrontendScreens(PlayerInterface player)
                 }
 
                 break;
+            case "ExtrasButton":
             case "OptionsButton": player.RaiseScreenAction(e); break;
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
@@ -1018,7 +1019,7 @@ sealed class FrontendScreens(PlayerInterface player)
             return;
         }
 
-        Enable(b, "ExitButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
+        Enable(b, "ExitButton", "ExtrasButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
         if (player.MeitouMainMenu)
         {
             // Import game is merged into the reworked Meitou Load Game dialog.

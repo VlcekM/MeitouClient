@@ -43,7 +43,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The pages, in their buttons' order (the indices of <see cref="Page"/>).
     /// </summary>
     internal static readonly string[] Pages =
-        ["Display", "Graphics", "Interface", "Controls", "Advanced", "Audio", "Gameplay", "Fixes", "Mods"];
+        ["Display", "Graphics", "Interface", "Controls", "Advanced", "Audio", "Gameplay", "Fixes", "Mods", "Extras"];
     /// <summary>
     /// The Graphics page, the one with tabs (<see cref="GraphicsPages"/>).
     /// </summary>
@@ -60,6 +60,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// The MODS page (<see cref="Settings.ModsPage"/>): the loaded mods, each with the settings its code registered.
     /// </summary>
     internal const int ModsPageIndex = 8;
+
+    /// <summary>
+    /// Dedicated destination for the main menu's Extras button.
+    /// </summary>
+    internal const int ExtrasPageIndex = 9;
     /// <summary>
     /// The Graphics tabs: the look tabs, then the quality tabs (<see cref="GraphicsSection"/>).
     /// </summary>
@@ -415,6 +420,16 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal string PageName => Page == GraphicsPageIndex ? "graphics:" + GraphicsPages[GraphicsPage].ToLowerInvariant()
         : Page == ControlsPageIndex ? (KeybindOverview.Open ? "controls:overview" : "controls:bindings") : Pages[Page].ToLowerInvariant();
+
+    /// <summary>
+    /// Open Extras directly and keep the normal Options entry on a settings page.
+    /// </summary>
+    internal void OpenFromMenu(string widget)
+    {
+        Visible = true;
+        if (widget == "ExtrasButton") Navigate(ExtrasPageIndex);
+        else if (Page == ExtrasPageIndex) Navigate(0);
+    }
 
     /// <summary>
     /// Switches to a page by name (see <see cref="PageNames"/>); false when there is none.
@@ -1335,6 +1350,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
                 break;
             case 6:
                 GamePages.GameplayRows(result);
+                break;
+            case ExtrasPageIndex:
+                GamePages.ExtrasRows(result);
                 break;
             case 7:
                 GamePages.FixesRows(result);
@@ -2361,6 +2379,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Player.BoxSelectInspects = Config.BoxSelectInspects = true;
         Player.AttackMove = Config.AttackMove = true;
+        Config.DisableChristmas = false;
         Config.LuckyrenMode = false;
         Rendering.Characters.BigHeadMode.Enabled = Config.BigHeadMode = false;
         Rendering.Characters.BigHeadMode.Wobble = Config.BobbleheadWobble = false;

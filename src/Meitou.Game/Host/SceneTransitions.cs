@@ -530,7 +530,7 @@ sealed class SceneTransitions(GameHost host)
         if (c.Appearance is null || !InLoadingReach(c)) return false;
 
         // The drawn look may be the one without its hat (Hide hats).
-        var look = host.Characters.HatLooks.WorldLook(c, out _);
+        var look = host.Characters.WorldLook(c, out _);
         return !characters.IsPrepared(look) && !host.Characters.HeldLooks.HeldPrepared(look, c.HeldTool, characters);
     }
 }

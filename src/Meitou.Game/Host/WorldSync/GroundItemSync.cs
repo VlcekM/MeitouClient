@@ -498,7 +498,7 @@ sealed class GroundItemSync(GameHost host)
     /// </summary>
     internal (IReadOnlyList<(Vector3[] Vertices, int[] Indices)> Mesh, Vector3 At, Quaternion Rotation)? GroundShape(GroundItemSnapshot g)
     {
-        if (Rendering.Overlays.ChristmasScene.Wrapped(g, host.Session.CurrentSnapshot))
+        if (host.Config.ChristmasMask != 0 && Rendering.Overlays.ChristmasScene.Wrapped(g, host.Session.CurrentSnapshot))
             return (GiftBox, g.Position, Rendering.Overlays.ChristmasScene.GiftRotation(g.Id));
 
         if (!_groundPoses.TryGetValue(g.Id, out var pose) || GroundCollisionOf(g.Record) is not { } collision) return null;

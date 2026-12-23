@@ -11937,3 +11937,48 @@ msgstr "Покинуть текущую игру и присоединиться
 
 msgid "Leave the game in play to join {1}?"
 msgstr "Покинуть текущую игру и присоединиться к {1}?"
+
+msgid "Land"
+msgstr "Посадка"
+
+msgid "Ho ho ho!"
+msgstr "Хо-хо-хо!"
+
+msgid "{1} km/h"
+msgstr "{1} км/ч"
+
+msgid "{1} m"
+msgstr "{1} м"
+
+msgid "Extras"
+msgstr "Дополнения"
+
+msgid "Disable Christmas"
+msgstr "Отключить Рождество"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Скрыть рождественские эффекты с 23 по 31 декабря."
+
+msgid "Christmas"
+msgstr "Рождество"
+
+msgid "Spawn sleigh"
+msgstr "Вызвать сани"
+
+msgid "Despawn sleigh"
+msgstr "Убрать сани"
+
+msgid "Select a conscious player character first."
+msgstr "Сначала выберите персонажа игрока в сознании."
+
+msgid "Belly"
+msgstr "Живот"
+
+msgid "Hat"
+msgstr "Шапка"
+
+msgid "Beard"
+msgstr "Борода"
+
+msgid "EXTRAS"
+msgstr "ДОПОЛНЕНИЯ"

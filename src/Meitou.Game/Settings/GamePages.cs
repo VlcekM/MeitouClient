@@ -1339,10 +1339,13 @@ sealed class GamePages(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The Advanced page: Meitou's gameplay changes and conveniences, under one switch for all, and the cache buttons.
+    /// Seasonal decorations and optional character effects.
     /// </summary>
-    internal void AdvancedRows(List<SettingsMenu.Entry> result)
+    internal void ExtrasRows(List<SettingsMenu.Entry> result)
     {
+        result.Add(new("Disable Christmas", "Hide Christmas effects from December 23 through December 31.",
+            Toggle: new("Disable Christmas", () => menu.Config.DisableChristmas, value => menu.Config.DisableChristmas = value)));
+
         result.Add(new("Big head mode",
             "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
             + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
@@ -1355,6 +1358,18 @@ sealed class GamePages(SettingsMenu menu)
                 Toggle: new("Bobblehead wobble", () => menu.Config.BobbleheadWobble,
                     v => Rendering.Characters.BigHeadMode.Wobble = menu.Config.BobbleheadWobble = v)));
 
+        result.Add(new("luckyren Mode",
+            "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. "
+            + "Its gear falls to the ground around the spot.",
+            Toggle: new("luckyren Mode", () => menu.Config.LuckyrenMode, v => menu.Config.LuckyrenMode = v),
+            Picture: SettingsMenuArt.LuckyrenImage));
+    }
+
+    /// <summary>
+    /// The Advanced page: Meitou's gameplay changes and conveniences, under one switch for all, and the cache buttons.
+    /// </summary>
+    internal void AdvancedRows(List<SettingsMenu.Entry> result)
+    {
         // A graphics switch that changes play: the stealth sight counts the lamps it lights, so no look preset or Faithful sets it.
         if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "Interior lamps") is { } lamps)
             result.Add(new("Interior lamps", SettingHints.ToggleHint(lamps.Label), Toggle: lamps));
@@ -1604,11 +1619,6 @@ sealed class GamePages(SettingsMenu menu)
             + "enemy to that spot. The movement marker shows red. The game has no attack move.",
             Toggle: new("Attack move", () => menu.Config.AttackMove, v => menu.Player.AttackMove = menu.Config.AttackMove = v, Remaster: true,
                 OnOff: true)));
-        result.Add(new("luckyren Mode",
-            "A character that takes a fatal hit explodes, covers everything around in blood and sends bones flying everywhere. "
-            + "Its gear falls to the ground around the spot.",
-            Toggle: new("luckyren Mode", () => menu.Config.LuckyrenMode, v => menu.Config.LuckyrenMode = v),
-            Picture: SettingsMenuArt.LuckyrenImage));
         result.Add(new(GroundItemsSlider.Label,
             "How many items dropped during play (severed limbs, luckyren Mode's gear) stay on the ground; past it the oldest disappears. "
             + "Items that were on the ground in the save always stay.",

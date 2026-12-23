@@ -286,6 +286,11 @@ public abstract class ClientSession : ISessionView, IDisposable
     #region Control tick
 
     /// <summary>
+    /// Local seasonal preference, including when connected to another player's world.
+    /// </summary>
+    internal Func<bool>? ChristmasEnabled { get; set; }
+
+    /// <summary>
     /// One control tick: the actions from the input (pause, speed), then the camera.
     /// </summary>
     public ActionState Tick()

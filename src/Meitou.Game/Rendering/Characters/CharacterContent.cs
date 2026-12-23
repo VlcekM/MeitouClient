@@ -2779,7 +2779,7 @@ internal sealed class CharacterContent : IDisposable
         m.DiffuseChannel = Channel(item.GetInt("hair diffuse channel"));
         m.AlphaChannel = Channel(item.GetInt("hair alpha channel"));
         m.AlphaThreshold = item.GetInt("alpha rejection", 128) / 255f;
-        m.HairColour = c.HairColour;
+        m.HairColour = item == c.Beard ? c.BeardColour ?? c.HairColour : c.HairColour;
         m.DoubleSided = true;
         return m;
     }

@@ -253,6 +253,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             FarTickPeriod = FarTickPeriod,
             Server = server,
             ChristmasParts = host.Config.ChristmasMask,
+            ChristmasSchedule = () => host.Config.ChristmasMask,
         };
         host.Duel.WorldSettings = settings;
 
@@ -304,6 +305,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
 
         float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
         host.Session.NearReach = () => NearReach(rendererlessRange);
+        host.Session.ChristmasEnabled = () => host.Config.ChristmasMask != 0;
         host.SyncGearDyeMode();
     }
 

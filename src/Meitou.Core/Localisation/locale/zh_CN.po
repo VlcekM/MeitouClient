@@ -12739,3 +12739,48 @@ msgstr "离开当前游戏并加入 {1}？你的角色正在战斗、靠近敌�
 
 msgid "Leave the game in play to join {1}?"
 msgstr "离开当前游戏并加入 {1}？"
+
+msgid "Land"
+msgstr "降落"
+
+msgid "Ho ho ho!"
+msgstr "嚯嚯嚯！"
+
+msgid "{1} km/h"
+msgstr "{1} 千米/时"
+
+msgid "{1} m"
+msgstr "{1} 米"
+
+msgid "Extras"
+msgstr "额外内容"
+
+msgid "Disable Christmas"
+msgstr "关闭圣诞节"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "隐藏12月23日至31日的圣诞节效果。"
+
+msgid "Christmas"
+msgstr "圣诞节"
+
+msgid "Spawn sleigh"
+msgstr "召唤雪橇"
+
+msgid "Despawn sleigh"
+msgstr "移除雪橇"
+
+msgid "Select a conscious player character first."
+msgstr "请先选择一名清醒的玩家角色。"
+
+msgid "Belly"
+msgstr "肚子"
+
+msgid "Hat"
+msgstr "帽子"
+
+msgid "Beard"
+msgstr "胡须"
+
+msgid "EXTRAS"
+msgstr "额外内容"

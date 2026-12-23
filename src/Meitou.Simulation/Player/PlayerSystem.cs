@@ -378,7 +378,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 RenameFaction(world, seat, rename.Name);
                 break;
             case ChristmasCostume costume:
-                world.Christmas = world.Christmas.Dress(faction.Index, costume.On);
+                costume.Apply(world, seat);
                 break;
             case SetFactionColourCommand colour:
                 SetFactionColour(world, seat, colour.ColourId);

@@ -471,6 +471,16 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public int Width = 1, Height = 1;
 
     /// <summary>
+    /// Pointer capture for the seasonal speed slider.
+    /// </summary>
+    readonly SleighPanel _sleighPanel = new();
+
+    /// <summary>
+    /// Side panel shared by pinned and ordinary inventory windows.
+    /// </summary>
+    internal readonly ChristmasWardrobe Wardrobe = new();
+
+    /// <summary>
     /// The picking ray through a pixel: the near-plane point and the unit direction.
     /// </summary>
     public (Vector3 Origin, Vector3 Direction)? Ray(Vector2 pixel)
@@ -533,7 +543,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// <summary>
     /// Whether a point is over the interface.
     /// </summary>
-    internal bool OverHud(Vector2 p) => ContainsUi(p);
+    internal bool OverHud(Vector2 p) => SleighPanel.Contains(this, p) || ContainsUi(p);
 
     /// <summary>
     /// The standard text's em pixels at the window's height: the Faithful mode's as the original sizes its font at that scale
@@ -939,6 +949,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
         if (LevelEditorPanel.LevelEditor) LevelEditorPanel.Transform.Draw(o, Mouse);
         DrawGameUi(o, width, height, pass);
+        _sleighPanel.Draw(this, o);
+        Wardrobe.DrawFaithful(this, o);
         o.Flush(width, height, null, pass);
     }
 
@@ -1535,6 +1547,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
         bool overPopup = OverPopupOverlay(p);
+        if (!overPopup && Wardrobe.Press(this, p, button == MouseButton.Left)) return true;
+        if (!overPopup && SleighPanel.Contains(this, p))
+        {
+            if (button == MouseButton.Left) _sleighPanel.Press(this, p);
+
+            return true;
+        }
 
         // The other buttons reach the key bindings as keys do (docs/game/ui-input.md, Mouse buttons); the players key, wherever the pointer is,
         // also closes its window.
@@ -1904,6 +1923,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public void MouseMove(Vector2 p)
     {
         Mouse = p;
+        if (_sleighPanel.Slide(this, p, false)) return;
         if (TacticalPings.Dragging)
         {
             TacticalPings.Move(p);
@@ -1929,6 +1949,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         UiInput++;
+        if (button == MouseButton.Left && _sleighPanel.Slide(this, p, true)) return;
         if (button == MouseButton.Left && TacticalPings.Dragging)
         {
             TacticalPings.Release(p);

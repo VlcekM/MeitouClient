@@ -11929,3 +11929,48 @@ msgstr "진행 중인 게임을 나가고 {1}에 참가하시겠습니까? 캐�
 
 msgid "Leave the game in play to join {1}?"
 msgstr "진행 중인 게임을 나가고 {1}에 참가하시겠습니까?"
+
+msgid "Land"
+msgstr "착륙"
+
+msgid "Ho ho ho!"
+msgstr "호호호!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "추가 기능"
+
+msgid "Disable Christmas"
+msgstr "크리스마스 비활성화"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "12월 23일부터 31일까지 크리스마스 효과를 숨깁니다."
+
+msgid "Christmas"
+msgstr "크리스마스"
+
+msgid "Spawn sleigh"
+msgstr "썰매 소환"
+
+msgid "Despawn sleigh"
+msgstr "썰매 제거"
+
+msgid "Select a conscious player character first."
+msgstr "먼저 의식이 있는 플레이어 캐릭터를 선택하세요."
+
+msgid "Belly"
+msgstr "배"
+
+msgid "Hat"
+msgstr "모자"
+
+msgid "Beard"
+msgstr "수염"
+
+msgid "EXTRAS"
+msgstr "추가 기능"

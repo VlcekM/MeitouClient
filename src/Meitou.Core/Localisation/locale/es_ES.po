@@ -11933,3 +11933,48 @@ msgstr "¿Abandonar la partida en curso para unirte a {1}? Tus personajes están
 
 msgid "Leave the game in play to join {1}?"
 msgstr "¿Abandonar la partida en curso para unirte a {1}?"
+
+msgid "Land"
+msgstr "Aterrizar"
+
+msgid "Ho ho ho!"
+msgstr "¡Jo, jo, jo!"
+
+msgid "{1} km/h"
+msgstr "{1} km/h"
+
+msgid "{1} m"
+msgstr "{1} m"
+
+msgid "Extras"
+msgstr "Extras"
+
+msgid "Disable Christmas"
+msgstr "Desactivar la Navidad"
+
+msgid "Hide Christmas effects from December 23 through December 31."
+msgstr "Oculta los efectos navideños del 23 al 31 de diciembre."
+
+msgid "Christmas"
+msgstr "Navidad"
+
+msgid "Spawn sleigh"
+msgstr "Invocar trineo"
+
+msgid "Despawn sleigh"
+msgstr "Retirar trineo"
+
+msgid "Select a conscious player character first."
+msgstr "Selecciona primero un personaje consciente del jugador."
+
+msgid "Belly"
+msgstr "Barriga"
+
+msgid "Hat"
+msgstr "Gorro"
+
+msgid "Beard"
+msgstr "Barba"
+
+msgid "EXTRAS"
+msgstr "EXTRAS"

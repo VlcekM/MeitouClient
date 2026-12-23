@@ -877,30 +877,29 @@ The menu opens on its categories, each a sub-view that takes every key on a row 
 The Tools and Overlays categories open or switch the debug tools (Enter, Space, Left or Right): the pick & collision inspector's menu (docs/viewer.md "Pick & collision inspector"),
 the interior and level editors (Shift+F12 is the original's `editor_toggle` and opens the level editor), "Action log" (off, squad, everyone: simulation.md "Action log"), "Teleport on map..." (a switch: while on, every left click on the open Map tab, a press and release within 4 px so panning works, teleports the selected characters there, with nothing selected the first player character, and puts the camera on the spot; it stays on until switched off in the menu or another world is shown (a save or new game loaded, a server joined or left); a hint line with the last result shows on the map while on. It is a cheat, gated as `DebugApply` gates the others (`ClientSession.MayCheat`): a server's client offers no row for it, the console's `tpmap on` is refused there with the admin-login error unless the connection is an admin's, and `tpmap off` always works; a click once the connection is no admin's switches it off, and such a click or one with nobody to send sends and reports nothing. The server takes the `DebugTeleport` only from an admin's connection ([replication](../replication.md#commands))), "Rebuild navmesh zone" (builds the zone under the camera's target again without its cache file; the status line gives the time and polygon count once it is live, or says the zone is not loaded; [simulation](../simulation.md) "Cache key"), then under Overlays the navmesh view, the frame statistics, the two tickboxes of the statistics' characters line (Character boxes, Walk paths; the same switches, so panel and menu stay in step, and both stay drawn with the statistics hidden), the fps counter, the VRAM pie (Ctrl+F12) and the profiler; each keeps its own key too.
 
-### Dev console
+### Christmas special
 
-**Christmas special**
+**Observed** in a Wanderer start at The Hub and in `ChristmasScene`. The local calendar enables effects from December 23
+through December 31 inclusive unless Extras > Disable Christmas is checked. This preference persists. The server
+owns the multiplayer world's schedule. Extras also contains Big Head and luckyren Mode.
 
-**Observed** in a Wanderer start at The Hub and in `ChristmasScene`. Defaults on in December. In a local game the
-console saves explicit switches in `meitou.user.json` (`christmasParts`). The Meitou title scene follows the local
-setting. Multiplayer world switches belong to the server session (`WorldRules.Christmas`).
-
-- `christmas all on|off` or replace `all` with `hats`, `beards`, `jacket`, `belly`, `gifts`, `tree`, `snowman`, `lights` or `sleigh`.
-  The pilot's open jacket and belly are independent. The belly uses a temporary spine-relative
-  [look bulge](../modding.md#look-bulges) over the existing appearance. Saved sliders and equipment stay unchanged.
-  Switching off the sleigh removes the ride. Enabling it alone leaves it unoccupied.
-- `christmas faction off|on` opts the issuing player's faction out of or back into costumes. Everyone starts opted in.
-- `sleigh spawn` mounts the selected free, conscious player humanoid. The camera follows the pilot. Right-click flies,
-  Shift queues destinations and Stop hovers. `sleigh despawn` lands the pilot. Airborne saves resume on the ground.
+- Open Christmas next to the inventory pin to toggle hat, beard and belly per character. The pilot wears an open jacket
+  and defaults to a temporary spine-relative [look bulge](../modding.md#look-bulges). Saved sliders and equipment stay unchanged.
+- F10 > Christmas > Spawn sleigh mounts the selected free, conscious player humanoid. Despawn sleigh dismounts.
+  Right-click flies, Shift queues destinations and Stop hovers. Speed ranges from 0 to 500 km/h. Height ranges from
+  0 to 500 m. Zero or Land cancels the route and settles the runners onto the slope with the pilot still mounted.
+  Ho ho ho! plays a random Santa call. Bells and a spark trail accompany travel. Airborne saves resume on the ground.
 - **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
-  walkable surface, with a 105-unit cruise clearance and 48-unit lookahead. Both Garru and the reins share the
+  walkable surface, sampling ahead at each of three rows of two Garru. The team and reins pitch with the
   interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
-  travel and idling in hover. The pair adds no animals to the squad. [Blender models](../formats/christmas.md).
-- **Observed** in `CommandGate` and `CommandTable`. Only the faction command is seat-accessible. The other controls
-  require admin access on a server. Rides and faction preferences clear with the world.
+  travel and idling in hover. The team adds no animals to the squad. [Blender models](../formats/christmas.md).
+- **Observed** in `CommandGate` and `CommandTable`. Players can dress humanoids in squads they control.
+  Sleigh commands require admin access. Rides and outfit choices clear with the world.
+- **Verified** against the base ATTACHMENT records and Ogre mesh bounds. The Santa beard uses `ark_beard09`
+  (`59450-Ark Haircuts.mod`, 3.93 units tall). The shared mesh gets a separate white tint regardless of race or sex.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.
 
-**Console controls**
+### Dev console
 
 Meitou only (no original counterpart: the install's `controls.cfg` and changelog name no console or debug-menu key, only `editor_toggle`, so Insert and Ctrl+Backquote are Meitou's choice; the Metal host has it too, drawn at the framebuffer's pixel scale). Insert or Ctrl+Backquote opens a panel over the top of the screen (the backquote alone is the game's select-all); Esc or the same key closes it. While open it takes every key, as the debug menu does on a row with a typed field
 (opening it closes the menu). The input line has a caret (Left/Right/Home/End/Delete, Ctrl+V pastes), Enter runs, Up/Down walk the history, Tab completes a command name or, for `give`, `spawn` and `tp`, a record or town name (one match is filled in whole, several as far as they agree and listed),

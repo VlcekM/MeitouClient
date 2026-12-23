@@ -74,7 +74,7 @@ sealed class GroundItemPicks(PlayerInterface player)
         float bestT = limit;
         foreach (var g in player.Session.CurrentSnapshot.GroundItems)
         {
-            bool gift = Rendering.Overlays.ChristmasScene.Wrapped(g, player.Session.CurrentSnapshot);
+            bool gift = player.Session.ChristmasEnabled?.Invoke() != false && Rendering.Overlays.ChristmasScene.Wrapped(g, player.Session.CurrentSnapshot);
             var reachKey = (g.Record, g.Fall is not null, gift);
             if (_shapeReach.TryGetValue(reachKey, out float reach) && !WorldPicking.RayPassesXz(ray, g.Position, reach, limit)) continue;
             if (GroundItemHidden?.Invoke(g.Id) == true) continue;
