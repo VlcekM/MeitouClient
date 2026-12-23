@@ -215,9 +215,9 @@ internal sealed class SleighFlight
 
         deck = Place(world, next, _yaw, at.Y, settings.Altitude * 10, dt);
         _pose = deck;
-        Sit(world, rider, deck, 0);
-        for (int i = 0; i < settings.Passengers.Count; i++)
-            Sit(world, settings.Passengers[i], deck, i == 0 ? -7 : 7);
+        float offset = settings.PilotOffset();
+        Sit(world, rider, deck, offset);
+        if (settings.Passengers.Count > 0) Sit(world, settings.Passengers[0], deck, -offset);
     }
 
     /// <summary>

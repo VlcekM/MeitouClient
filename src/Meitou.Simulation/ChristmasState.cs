@@ -94,7 +94,12 @@ public sealed record ChristmasState
     /// <summary>
     /// Seats on the upholstered bench, including the pilot.
     /// </summary>
-    public const int Capacity = 3;
+    public const int Capacity = 2;
+
+    /// <summary>
+    /// Lateral displacement of the pilot from the deck centre. A solo pilot uses the middle of the bench.
+    /// </summary>
+    public float PilotOffset() => Passengers.Count == 0 ? 0 : 3.1f;
 
     /// <summary>
     /// Other riders in boarding order. The first takes the controls when the pilot leaves.

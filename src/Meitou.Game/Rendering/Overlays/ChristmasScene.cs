@@ -15,14 +15,9 @@ namespace Meitou.Game.Rendering.Overlays;
 sealed class ChristmasScene(GameHost host, ChristmasModels models)
 {
     /// <summary>
-    /// Deck origin relative to the sitting chair root on the padded bench.
+    /// Sitting chair root relative to the runners, shared by drawing and picking.
     /// </summary>
-    internal static readonly Vector3 Bench = new(0, DeckHeight, -4.4f);
-
-    /// <summary>
-    /// Widen the original single bench to seat three humanoids.
-    /// </summary>
-    internal const float BenchScale = 1.9f;
+    internal static Vector3 Bench(ChristmasState state) => new(state.PilotOffset(), DeckHeight, -4.4f);
 
     /// <summary>
     /// Stable character renderer keys outside the simulation and title actor ranges.
@@ -165,15 +160,16 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// </summary>
     (Vector3 Origin, Matrix4x4 Turn) Hitch(CharacterSnapshot? pilot)
     {
+        var state = host.Session.CurrentSnapshot.Rules.Christmas;
         if (pilot is not null)
         {
             var (feet, turn) = host.Characters.HeldPose(pilot);
-            return (feet - Vector3.TransformNormal(Bench, turn), turn);
+            return (feet - Vector3.TransformNormal(Bench(state), turn), turn);
         }
 
-        var parked = host.Session.CurrentSnapshot.Rules.Christmas.Parked!.Value;
+        var parked = state.Parked!.Value;
         var rotation = Matrix4x4.CreateFromQuaternion(parked.Rotation);
-        return (parked.Position - Vector3.TransformNormal(Bench, rotation), rotation);
+        return (parked.Position - Vector3.TransformNormal(Bench(state), rotation), rotation);
     }
 
     /// <summary>
@@ -182,7 +178,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     void Team(CharacterSnapshot? pilot)
     {
         var (origin, turn) = Hitch(pilot);
-        Draws.Add((models.Sleigh, origin, Matrix4x4.CreateScale(BenchScale, 1, 1) * turn));
+        Draws.Add((models.Sleigh, origin, turn));
         if ((host.Session.ChristmasParts & Garru) != 0) Harness(origin, turn);
 
         if (pilot is null) _trail.Clear();

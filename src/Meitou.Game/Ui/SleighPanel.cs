@@ -35,7 +35,7 @@ sealed class SleighPanel
     /// <summary>
     /// Bench and hull footprint relative to the runners.
     /// </summary>
-    static readonly Vector2[] Hull = [new(-12, -22), new(12, -22), new(12, 4), new(-12, 4)];
+    static readonly Vector2[] Hull = [new(-6.5f, -22), new(6.5f, -22), new(6.5f, 4), new(-6.5f, 4)];
 
     /// <summary>
     /// Right-clicking the sleigh offers the selected characters their available actions.
@@ -70,7 +70,7 @@ sealed class SleighPanel
 
         var inverse = Quaternion.Conjugate(deck.Rotation);
         var centre = pilot is null ? deck.Position : ui.Where(pilot);
-        var origin = Vector3.Transform(ray.Origin - centre, inverse) + ChristmasScene.Bench;
+        var origin = Vector3.Transform(ray.Origin - centre, inverse) + ChristmasScene.Bench(state);
         var direction = Vector3.Transform(ray.Direction, inverse);
         return BuildMode.RayPrism(origin, direction, Hull, 0, 13) is { } t && !ui.Obscured(ray, t);
     }
