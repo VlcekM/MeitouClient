@@ -362,6 +362,8 @@ static class LauncherSchema
         yield return Switch(WorldFrame.BloomSwitch, "Off", "On", false);
         yield return Switch(WorldFrame.CameraEffectsSwitch, "Off", "On", false);
         yield return Switch(WorldFrame.SimpleTerrainSwitch, "Off", "On", false);
+        yield return Switch(WorldFrame.SimpleShadowsSwitch, "Off", "On", false) with
+            { ShownWhen = new SettingCondition { Key = WorldFrame.SunShadowsChoice, Value = 1 } };
         // A Faithful / Meitou switch whose game side is off; it starts off (Ultra turns it on).
         yield return Switch(WorldFrame.RockSmoothingSwitch, "Off", "Meitou: on", false);
     }

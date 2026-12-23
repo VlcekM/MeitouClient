@@ -954,8 +954,8 @@ msgstr "Distance à laquelle la végétation passe en images billboard."
 msgid "Distances"
 msgstr "Distances"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Distances, ombres, détail et effets de Meitou ensemble, par classe de carte graphique. Bas équivaut à --low-end."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Distances, ombres, détail et effets de Meitou ensemble, par classe de carte graphique. Patate équivaut à --low-end."
 
 msgid "Distant towns"
 msgstr "Villes lointaines"
@@ -1085,6 +1085,9 @@ msgstr "Exposition"
 
 msgid "Extreme"
 msgstr "Extrême"
+
+msgid "Potato"
+msgstr "Patate"
 
 msgid "Eye catchlights"
 msgstr "Reflets dans les yeux"
@@ -2061,8 +2064,8 @@ msgstr "Regarder la caméra"
 msgid "Loot into backpack"
 msgstr "Butin dans le sac à dos"
 
-msgid "Low holds off: {1}."
-msgstr "Bas laisse désactivé : {1}."
+msgid "{1} holds off: {2}."
+msgstr "{1} laisse désactivé : {2}."
 
 msgid "Low impact"
 msgstr "Faible impact"
@@ -2070,8 +2073,8 @@ msgstr "Faible impact"
 msgid "Low power"
 msgstr "Énergie faible"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Qualité Basse appliquée : {1} désactivés jusqu'à ce que vous les gardiez activés."
+msgid "{1} quality applied: {2} off until you keep them on."
+msgstr "Qualité {1} appliquée : {2} désactivés jusqu'à ce que vous les gardiez activés."
 
 msgid "Lower is cheaper and softer."
 msgstr "Plus bas coûte moins et adoucit."
@@ -2514,8 +2517,8 @@ msgstr "Objets"
 msgid "Off (flat ambient)"
 msgstr "Désactivé (ambiance uniforme)"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Désactivé en qualité Basse. Choisissez Meitou pour le garder activé en Basse."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Désactivé en qualité Patate et Basse. Choisissez Meitou pour le garder activé."
 
 msgid "Offline: saved posts"
 msgstr "Hors ligne : publications enregistrées"
@@ -5258,6 +5261,12 @@ msgstr "Rendu du terrain simplifié"
 #. machine-translated
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Sol plus rapide pour les cartes graphiques modestes : un biome et deux couches de texture par pixel, sans détail de relief. Les transitions entre biomes ont des bords plus nets."
+
+msgid "Simple shadow filter"
+msgstr "Filtre des ombres simplifié"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Des ombres plus rapides pour les petites cartes graphiques : 4 échantillons par pixel au lieu de 12. Les bords sont lisses au lieu d'être granuleux."
 
 #. machine-translated
 msgid "Loading the target builds..."

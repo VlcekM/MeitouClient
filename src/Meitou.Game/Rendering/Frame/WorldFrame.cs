@@ -548,8 +548,11 @@ static partial class WorldFrame
         GroundDisplaceSwitch = "Ground displacement (tessellation)",
         RockSmoothingSwitch = "Rock smoothing (tessellation)",
 
-        // The simple terrain material for weak GPUs (TerrainSimpleShading), on at Low.
+        // The simple terrain material for weak GPUs (TerrainSimpleShading), on at Potato.
         SimpleTerrainSwitch = "Simple terrain shading",
+
+        // The Faithful cascades' cheaper filter (ShadowPass.SimpleFilter), on at Low.
+        SimpleShadowsSwitch = "Simple shadow filter",
 
         // The optional volumetric haze switch (Enhancements "volhaze"), off by default; renamed from "Volumetric haze" so existing configs reset to off.
         VolumetricHazeSwitch = "Volumetric haze (optional)";
@@ -1091,6 +1094,12 @@ static partial class WorldFrame
     }
 
     /// <summary>
+    /// The switch of the Faithful cascades' cheaper filter, shared by the Vulkan and Metal panels.
+    /// </summary>
+    internal static Toggle SimpleShadows(ShadowPass shadow) => new(SimpleShadowsSwitch, () => shadow.SimpleFilter, v => shadow.SimpleFilter = v,
+        Remaster: true, OnOff: true, Optional: true);
+
+    /// <summary>
     /// The Meitou cascade count row (also the Metal panel's): <see cref="ShadowPass.MinCascadeSetting"/> to <see cref="ShadowPass.MaxCascadeSetting"/>,
     /// five by default. The atlas is made again at the new count on the next frame.
     /// </summary>
@@ -1352,6 +1361,7 @@ static partial class WorldFrame
         if (g.Characters is not null && g.Options is { } materials) AddMaterialToggles(toggles, g, materials);
         toggles.Add(new Toggle(SimpleTerrainSwitch, () => TerrainSimpleShading.Enabled, v => TerrainSimpleShading.Enabled = v, Remaster: true,
             OnOff: true, Optional: true));
+        if (g.Shadow is { } shadow) toggles.Add(SimpleShadows(shadow));
         if (tessellation)
         {
             toggles.Add(new Toggle(RockSmoothingSwitch, () => RockSmoothing.TessellateActive, v => RockSmoothing.TessellateActive = v, Remaster: true,

@@ -1041,6 +1041,24 @@ public sealed partial class MainWindow
         foreach (var (key, value) in faithful ? preset.Faithful : preset.Meitou) _game.SetGraphics(key, value);
         foreach (var follow in preset.When.Where(w => w.When.Holds(ValueOf))) _game.SetGraphics(follow.Key, follow.Value);
         if (!faithful) ReturnSwitches(p, preset, before);
+        ReturnSliders(p, preset, before, faithful);
+    }
+
+    /// <summary>
+    /// The sliders only preset <paramref name="before"/> sets (Potato's render scale, say) back to their start value, as the game gives them back;
+    /// one moved since is kept.
+    /// </summary>
+    void ReturnSliders(SettingsPresets p, SettingsPreset preset, string before, bool faithful)
+    {
+        if (p.Values.FirstOrDefault(v => v.Name == before) is not { } left || left == preset) return;
+
+        var now = faithful ? preset.Faithful : preset.Meitou;
+        foreach (var (key, held) in faithful ? left.Faithful : left.Meitou)
+        {
+            if (now.ContainsKey(key) || preset.When.Any(w => w.Key == key)) continue;
+            if (!_settingByKey.TryGetValue(key, out var s) || s.Kind == SettingKind.Toggle) continue;
+            if (ValueOf(key) is { } value && MathF.Abs(value - held) <= s.Step / 2) _game.SetGraphics(key, s.Shown);
+        }
     }
 
     /// <summary>

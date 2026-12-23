@@ -37,7 +37,7 @@ sealed class FeatureGrouping(SettingsMenu menu)
         new("Shadows", WorldFrame.SunShadowsChoice, [SettingsMenu.TechniqueKey(WorldFrame.SunShadowsChoice), WorldFrame.TracedGrassSwitch,
             "Light through grass", WorldFrame.SunSizeSlider,
             WorldFrame.ShadowDistanceSlider, WorldFrame.ShadowMapSlider, WorldFrame.ShadowFilterSlider, WorldFrame.ShadowCascadesSlider,
-            "Contact shadows", "Moving shadows", "Lamp shadows"]),
+            WorldFrame.SimpleShadowsSwitch, "Contact shadows", "Moving shadows", "Lamp shadows"]),
         new("Soft grazing sun", "Soft grazing sun", []),
         new("PBR highlights", "PBR highlights", []),
         new("Linear lighting", "Linear lighting", []),

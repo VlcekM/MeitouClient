@@ -948,7 +948,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             "Interior lamps" or "Lamp warmth" or "People in closed buildings" => "Advanced",
             "Anti-aliasing" or "Weather particles" or "Haze" => "Hidden",
             "Shadows" or "Traced sun shadows" or "Contact shadows" or "Moving shadows" or "Lamp shadows" or "Soft grazing sun"
-                or WorldFrame.TracedGrassSwitch or "Light through grass" or "PBR highlights"
+                or WorldFrame.SimpleShadowsSwitch or WorldFrame.TracedGrassSwitch or "Light through grass" or "PBR highlights"
                 or "Linear lighting" or "Fires by day" => "Lighting",
             "Indirect light" or "Indoor GI" or "Hybrid GI" or "Ambient occlusion" or "Ground-truth occlusion" or "Light shafts" or "Planetshine"
                 or WorldFrame.GiRelocateSwitch or WorldFrame.GiCloudShadowsSwitch or WorldFrame.GiCacheSwitch
@@ -1154,6 +1154,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             WorldFrame.ShadowMapSlider => sun is not (0 or 3),
             WorldFrame.ShadowFilterSlider => sun is -1 or 2 or 4,
             WorldFrame.ShadowCascadesSlider => sun is -1 or 2,
+            WorldFrame.SimpleShadowsSwitch => sun is -1 or 1,
             "Contact shadows" => sun is not (3 or 4),
             "Moving shadows" => sun is -1 or 2,
             WorldFrame.TracedGrassSwitch or "Light through grass" or WorldFrame.SunSizeSlider => sun is -1 or 3 or 4,
@@ -1351,12 +1352,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         var changes = LookPresets.LookChanges();
         bool faithfulLook = LookPresets.FaithfulLook;
-        var switches = faithfulLook
-            ? Enumerable.Empty<Entry>()
-            : Values.Toggles
-                .Where(toggle => ToggleSection(toggle.Label) == section && ShownSwitch(toggle.Label))
-                .OrderBy(toggle => LauncherSchema.Order(SwitchKey(toggle.Label)))
-                .Select(toggle => LookSwitchRow(toggle, changes));
+        var switches = Values.Toggles
+            .Where(toggle => ToggleSection(toggle.Label) == section && ShownSwitch(toggle.Label)
+                && (!faithfulLook || QualityTiers.InBothLooks(toggle.Label)))
+            .OrderBy(toggle => LauncherSchema.Order(SwitchKey(toggle.Label)))
+            .Select(toggle => LookSwitchRow(toggle, changes));
         var sliders = Values.Sliders
             .Where(s => GraphicsSliderShown(s, section) && (!faithfulLook || FaithfulGraphicsSliders.Contains(s.Label)))
             .OrderBy(s => LauncherSchema.Order(s.Label))

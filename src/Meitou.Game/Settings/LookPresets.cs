@@ -490,11 +490,12 @@ sealed class LookPresets(SettingsMenu menu)
     }
 
     /// <summary>
-    /// Whether Low quality holds this look switch off: one of <see cref="QualityTiers.LowOffSwitches"/> the preset has on, at Low, not kept on.
+    /// Whether the quality tier holds this look switch off: one of <see cref="QualityTiers.LowOffSwitches"/> the preset has on, at Potato or Low, not
+    /// kept on.
     /// </summary>
     bool CutAtLow(string label) =>
         QualityTiers.LowOffSwitches.Contains(label) && !menu.Config.KeepAtLow.Contains(label) && !FaithfulLook && PresetHas(label)
-        && menu.Tiers.Tier == QualityTiers.LowPreset;
+        && QualityTiers.HoldsLookOff(menu.Tiers.Tier);
 
     /// <summary>
     /// The switches Low holds off now.
@@ -694,6 +695,7 @@ sealed class LookPresets(SettingsMenu menu)
         if (look.Faithful)
         {
             SetFaithfulSwitchesAndSliders();
+            if (tier < QualityTiers.CustomPreset) menu.Tiers.ApplyFaithfulSwitches(tier);
             SetLookValues(look);
             return;
         }
@@ -922,7 +924,7 @@ sealed class LookPresets(SettingsMenu menu)
             return entry with
             {
                 Warn = true,
-                Hint = "Off at Low quality. Choose Meitou to keep it on at Low.",
+                Hint = "Off at Potato and Low quality. Choose Meitou to keep it on there.",
                 Toggle = cut with
                 {
                     Set = v =>

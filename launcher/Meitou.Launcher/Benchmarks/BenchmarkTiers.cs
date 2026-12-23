@@ -9,7 +9,7 @@ static class BenchmarkTiers
     /// <summary>
     /// Every tier, cheapest first.
     /// </summary>
-    public static readonly string[] All = ["low", "medium", "high", "ultra", "extreme"];
+    public static readonly string[] All = ["potato", "low", "medium", "high", "ultra", "extreme"];
 
     /// <summary>
     /// The tier ticked by default besides the recommended one.
@@ -42,6 +42,7 @@ static class BenchmarkTiers
     /// </summary>
     public static string Label(string tier) => tier switch
     {
+        "potato" => LauncherText.Translate("Potato"),
         "low" => LauncherText.Translate("Low"),
         "medium" => LauncherText.Translate("Medium"),
         "high" => LauncherText.Translate("High"),

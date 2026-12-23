@@ -43,6 +43,14 @@ the offset, `dot(o, slope)` in tile UV. `ReceiverTile` flips v on Metal, so ligh
 tile's v axis against the light's y axis (-1 on Metal, +1 on Vulkan, whose slope is unchanged). Without it, taps on one side of a lit slope on Metal compared against a reference
 up to 2 x radius x tilt too deep, beyond the bias.
 
+### Simple filter
+
+Not in the game: "Simple shadow filter" (`ShadowPass.SimpleFilter`, on at the Low preset in either look) replaces the game's receiver filter, 12
+jittered point compares, with 4 bilinear ones on a fixed ring of the same radius. Edges come out smooth instead of grainy. A lighting variant of
+the lit programs (`LightingMode.SimpleShadows`, `SHADOW_SIMPLE`) and of the grass (`LeanLighting.FilterMode`), so the others pay nothing for it;
+debris and water keep the 12. The Meitou cascades have their own filter. **Observed** (Low, 1080p, switched in one session): GPU frame -0.5 to
+-0.7 ms on an M6 (Metal, a town), 0 to -0.2 ms on a Radeon 8060S (Vulkan, three views).
+
 ## Scheduling and casters
 
 Near cascades refresh rapidly; far cascades cache/stagger according to camera/sun changes (`ShadowPass.Cadence`: 1, 4, 16, 32 frames with

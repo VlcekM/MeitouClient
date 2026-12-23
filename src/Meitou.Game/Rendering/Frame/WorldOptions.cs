@@ -251,6 +251,12 @@ sealed class WorldOptions
     public float? GrassDensity;
 
     /// <summary>
+    /// The foliage and grass draw distance settings and the generated foliage levels' distance factor (null: the defaults; only <c>--low-end</c>
+    /// sets them).
+    /// </summary>
+    public float? FoliageRange, GrassRange, FoliageLodScale;
+
+    /// <summary>
     /// The shadow distance for the shadows switch's mode: <c>--shadow-range</c> when given, else the game's default (5000) in Faithful and
     /// <see cref="Enhancements.MeitouShadowRange"/> in Meitou. The game's slider ends at 9000 (<see cref="KenshiShadows.MaxRange"/>); with the
     /// Meitou shadows the option may go to <see cref="Enhancements.MeitouShadowRangeMax"/> (the cascades are fitted to the view, and far foliage
@@ -654,7 +660,7 @@ sealed class WorldOptions
     /// <summary>
     /// <c>--low-end</c>: the potato-PC settings, applied where it stands among the options (so any option after it overrides one of them).
     /// Short draw distances, no GI (flat ambient; the device is made without ray queries), reflections, shadows, ground relief or light shafts,
-    /// the game's FXAA turned off too, 0.83 render scale, quarter-size particles.
+    /// the game's FXAA turned off too, 0.75 render scale, quarter-size particles. The Potato quality tier sets the same.
     /// </summary>
     internal void ApplyLowEnd()
     {
@@ -663,6 +669,8 @@ sealed class WorldOptions
         (ObjectDistance, ObjectLod) = (LowEndObjectDistance, LowEndObjectLod);
         (LargeRange, ImpostorDistance, LargeImpostorDistance) = (LowEndLargeRange, LowEndImpostorDistance,
             LowEndLargeImpostorDistance);   // the medium and small ranges follow the large one
+        (FoliageRange, GrassRange, FoliageLodScale) = (LowEndFoliageRange, LowEndGrassRange, LowEndFoliageLod);
+        (TerrainError, DistantZones) = (LowEndTerrainError, LowEndDistantZones);
         GrassDensity = LowEndGrassDensity;
         WaterReflection = 0;
         (ShadowsOff, ShadowFilter) = (true, 0);   // --shadow-range 0
@@ -702,35 +710,38 @@ sealed class WorldOptions
 
     /// <summary>
     /// <c>--benchmark &lt;tier&gt;</c>: the parts of the launcher benchmark's tier that must be set before the device and the post chain exist, after
-    /// the whole command line (docs/bench.md "Launcher benchmark"): a 1920x1080 window, the tier's <paramref name="textureQuality"/>, no GI (the
-    /// device is made without ray queries) unless the tier's table turns it or a traced switch on (<paramref name="rays"/>), and the anti-aliasing: Low's none at its render scale,
-    /// else TAA at scale 1. The game sets the rest of the tier through the settings (QualityTiers.ApplyBenchmarkTier). <paramref name="windowed"/>:
+    /// the whole command line (docs/bench.md "Launcher benchmark"): a 1920x1080 window, the tier's <paramref name="textureQuality"/> and <paramref
+    /// name="terrainTextureQuality"/> (the ground's arrays are sized at start), no GI (the
+    /// device is made without ray queries) unless the tier's table turns it or a traced switch on (<paramref name="rays"/>), and the anti-aliasing: none at Potato and Low (their
+    /// own is set with the tier) at the tier's <paramref name="scale"/>, else TAA at scale 1. The game sets the rest of the tier through the settings (QualityTiers.ApplyBenchmarkTier). <paramref name="windowed"/>:
     /// the Vulkan runs' window; the Metal run is not (it runs in a full-screen Space and draws at that size itself, MetalBenchmark).
     /// </summary>
-    internal void ApplyBenchmarkTier(bool low, bool rays, int textureQuality, bool windowed)
+    internal void ApplyBenchmarkTier(bool rays, int textureQuality, int terrainTextureQuality, float? scale, bool windowed)
     {
         (Width, Height) = BenchmarkBaselineSize;
         (SizeGiven, Windowed) = (true, windowed);
         VSync = false;
         TextureQuality = textureQuality;
-        CharacterTextureQuality = TerrainTextureQuality = ObjectTextureQuality = null;
+        CharacterTextureQuality = ObjectTextureQuality = null;
+        TerrainTextureQuality = terrainTextureQuality;
         if (!rays)
         {
             Gi = false;
             Enhancements.Apply(Switches(this), "gi,interiorgi,gihybrid", meitou: false);
         }
 
-        var upscale = low ? (UpscalerKind.Off, LowEndRenderScale) : (UpscalerKind.Taa, 1f);
+        var upscale = scale is { } own ? (UpscalerKind.Off, own) : (UpscalerKind.Taa, 1f);
         (Post.Upscale.Kind, Post.Upscale.Scale, Post.Upscale.Explicit) = (upscale.Item1, upscale.Item2, true);
     }
 
     /// <summary>
-    /// <c>--low-end</c>'s values, which the Low graphics preset sets too (<c>SettingsMenu.Presets</c>). The large impostor distance stays past the
+    /// <c>--low-end</c>'s values, which the Potato quality tier sets too (<c>QualityTiers</c>). The large impostor distance stays past the
     /// camera's 2000 boom, or the boulders round the pivot are billboards (docs/impostors.md, #2044).
     /// </summary>
-    public const float LowEndObjectDistance = 5000, LowEndObjectLod = 0.25f, LowEndLargeRange = 5050,
+    public const float LowEndObjectDistance = 4000, LowEndObjectLod = 0.25f, LowEndLargeRange = 5050,
         LowEndImpostorDistance = 1150, LowEndLargeImpostorDistance = 4000,
-        LowEndGrassDensity = 0.1f, LowEndRenderScale = 0.83f, LowEndParticleDensity = 0.1f, LowEndMaterialDistance = 15000;
+        LowEndGrassDensity = 0.1f, LowEndRenderScale = 0.75f, LowEndParticleDensity = 0.1f, LowEndMaterialDistance = 10000,
+        LowEndTerrainError = 28, LowEndDistantZones = 3, LowEndFoliageRange = 1, LowEndGrassRange = 2, LowEndFoliageLod = 0.4f;
 
     /// <summary>
     /// The texture quality <c>--low-end</c> sets (Low).

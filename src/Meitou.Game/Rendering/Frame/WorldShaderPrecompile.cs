@@ -52,6 +52,7 @@ static class WorldShaderPrecompile
         LeanLighting.ProbesIdle = LeanLighting.Enabled && probesIdle;
         LeanLighting.Active = LeanLighting.Enabled && probesIdle && world.Shadow is not { Enabled: true };
         LeanLighting.ShadowMeitou = LeanLighting.Enabled && world.Shadow is { Enabled: true } s ? s.Meitou : null;
+        LeanLighting.SimpleShadows = world.Shadow is { SimpleFilter: true };
         LeanLighting.NoWetWorld = LeanLighting.Enabled && world.Surfaces is not { WetWorld: true };
     }
 
@@ -107,6 +108,9 @@ static class WorldShaderPrecompile
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: true, lighting)));
                 native.Add((fvs, FoliageShaders.MeshFragmentNative(true, true, groundBlend: false, lighting)));
             }
+
+            if (LeanLighting.FilterMode is var filter && filter != LightingMode.Full)
+                native.Add((FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(filter)));
 
             string ivs = ImpostorShaders.VertexNative();
             LightingMode impostorLighting = LeanLighting.ModeFor(usesWetWorld: false);

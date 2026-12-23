@@ -25,15 +25,17 @@ static class HardwareProbe
 
     /// <summary>
     /// The preset for the hardware. A judgement, not measured, but for the classes the tiers are meant for (<see cref="QualityTiers.LowPreset"/>):
-    /// Apple silicon by its GPU (<see cref="AppleTier"/>); an integrated GPU, under 3 GB of video memory, under 8 GB of memory or under 4 cores is
-    /// Low; a GeForce by its model (<see cref="GeForceTier"/>); any other card by its video memory (under 6 GB Medium, under 12 GB High, under
+    /// Apple silicon by its GPU (<see cref="AppleTier"/>); an Intel integrated GPU, a card under 3 GB of video memory, under 8 GB of memory or under 4
+    /// cores is Potato, any other integrated GPU Low; a GeForce by its model (<see cref="GeForceTier"/>); any other card by its video memory (under 6 GB Medium, under 12 GB High, under
     /// 24 GB Ultra, else Extreme); under 12 GB of memory or 6 cores is Medium at most.
     /// </summary>
     public static string Recommend(bool integrated, bool apple, long videoMemoryMb, long memoryMb, int cores, string gpu = "")
     {
-        var names = QualityTiers.PresetChoices;   // Low, Medium, High, Ultra, Extreme
+        var names = QualityTiers.PresetChoices;   // Potato, Low, Medium, High, Ultra, Extreme
         if (apple) return names[AppleTier(gpu, memoryMb)];
-        if (integrated || videoMemoryMb < 3 * 1024 || memoryMb < 8 * 1024 || cores < 4) return names[QualityTiers.LowPreset];
+        if (memoryMb < 8 * 1024 || cores < 4) return names[QualityTiers.PotatoPreset];
+        if (integrated) return names[gpu.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? QualityTiers.PotatoPreset : QualityTiers.LowPreset];
+        if (videoMemoryMb < 3 * 1024) return names[QualityTiers.PotatoPreset];
 
         int tier = GeForceTier(gpu) ?? RadeonTier(gpu) ?? (videoMemoryMb < 6 * 1024 ? QualityTiers.MediumPreset
             : videoMemoryMb < 12 * 1024 ? QualityTiers.HighPreset
@@ -44,12 +46,12 @@ static class HardwareProbe
     }
 
     /// <summary>
-    /// An Apple-silicon Mac's tier: its GPU's (<see cref="AppleGpuTiers"/>), under 12 GB of memory Medium at most, under 8 GB Low; a GPU name
+    /// An Apple-silicon Mac's tier: its GPU's (<see cref="AppleGpuTiers"/>), under 12 GB of memory Medium at most, under 8 GB Potato; a GPU name
     /// Metal did not give (or not an Apple chip's) goes by the memory alone: Medium from 16 GB, else Low.
     /// </summary>
     static int AppleTier(string gpu, long memoryMb)
     {
-        if (memoryMb < 8 * 1024) return QualityTiers.LowPreset;
+        if (memoryMb < 8 * 1024) return QualityTiers.PotatoPreset;
         if (AppleGpuTiers.Score(gpu) is not { } score)
             return memoryMb >= 16 * 1024 ? QualityTiers.MediumPreset : QualityTiers.LowPreset;
 
@@ -190,7 +192,7 @@ static class HardwareProbe
         if (gpu.Length == 0 && appleSilicon) gpu = MetalGpuName();
         bool apple = appleSilicon || gpu.StartsWith("Apple", StringComparison.Ordinal);
         // A software renderer's "video memory" is the system's: Low, whatever it reports.
-        string preset = software ? QualityTiers.PresetChoices[QualityTiers.LowPreset] : Recommend(integrated, apple, videoMemoryMb, memoryMb, cores, gpu);
+        string preset = software ? QualityTiers.PresetChoices[QualityTiers.PotatoPreset] : Recommend(integrated, apple, videoMemoryMb, memoryMb, cores, gpu);
         // An integrated GPU's device-local heap is a share of the system's memory, not memory of its own.
         string what = gpu.Length == 0 ? NoDevice(problem)
             : software ? $"{gpu} (software renderer: the CPU draws, not the graphics card; install or update its driver)"

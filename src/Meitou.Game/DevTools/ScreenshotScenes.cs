@@ -6,6 +6,7 @@ using Meitou.Game.Rendering.Display;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Settings;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 
@@ -731,8 +732,8 @@ sealed class ScreenshotScenes(GameHost host)
         });
         Shot("preset-list", Tab("Colour"), menu.LookBar.ShowcaseOpenLooks);
         Shot("save-as", Tab("Colour"), menu.LookBar.ShowcaseNaming);
-        Shot("low-quality", Tab("Lighting"), () => menu.Tiers.ShowcaseTier(0));
-        Shot("faithful", Tab("Lighting"), () => { menu.Tiers.ShowcaseTier(2); menu.LookPresets.ShowcaseFaithful(true); });
+        Shot("low-quality", Tab("Lighting"), () => menu.Tiers.ShowcaseTier(QualityTiers.LowPreset));
+        Shot("faithful", Tab("Lighting"), () => { menu.Tiers.ShowcaseTier(QualityTiers.HighPreset); menu.LookPresets.ShowcaseFaithful(true); });
         Shot("faithful-objects", Tab("Objects"));
         Shot("faithful-changed", Tab("Lighting"), () => menu.ShowcaseSwitch("Ambient occlusion", true));
         Shot("faithful-preset", Tab("Lighting"), () => menu.LookPresets.SaveLook("Bare bones"));

@@ -2778,8 +2778,8 @@ msgstr "各档位默认都是 MetalFX 时域；空间重建的条目是显式备
 msgid "Minutes of unpaused play between autosaves (the game: 10)."
 msgstr "两次自动保存之间不暂停的游戏分钟数（游戏：10）。"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "低画质下关闭。选择 Meitou 可在低画质下保持开启。"
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "“老爷机”和低画质下关闭。选择 Meitou 可保持开启。"
 
 msgid "Saves the game on its own every few minutes of unpaused play, into three slots in turn (autosave0 to autosave2)."
 msgstr "每隔几分钟不暂停的游戏时间就自动保存一次，轮流写入三个存档位（autosave0 到 autosave2）。"
@@ -2958,11 +2958,11 @@ msgstr "有医疗工作的角色会救治任何倒下的人，包括敌人"
 msgid "Shows a generated frame between each two rendered ones: nearly twice the frames shown, with a little more input delay. FSR 3 (AMD's, any GPU) needs the FidelityFX library; DLSS (NVIDIA's, Windows, RTX 40 or later) needs Streamline's frame generation DLLs and turns Reflex on. Both work with TAA, FSR and DLSS upscaling. A change takes effect after a restart. Now: {1}"
 msgstr "在每两帧渲染画面之间生成一帧：显示帧数接近翻倍，输入延迟略增。FSR 3（AMD 的方案，任何显卡）需要 FidelityFX 库；DLSS（NVIDIA 的方案，Windows，RTX 40 系列或更新）需要 Streamline 的帧生成 DLL，并会开启 Reflex。两者都支持 TAA、FSR 与 DLSS 放大。更改需重启后生效。当前：{1}"
 
-msgid "Low holds off: {1}."
-msgstr "低画质下会关闭：{1}。"
+msgid "{1} holds off: {2}."
+msgstr "{1}画质下会关闭：{2}。"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "已应用低画质：{1} 会关闭，直到你手动打开。"
+msgid "{1} quality applied: {2} off until you keep them on."
+msgstr "已应用{1}画质：{2} 会关闭，直到你手动打开。"
 
 msgid "{1} quality applied."
 msgstr "已应用{1}画质。"
@@ -4826,10 +4826,13 @@ msgid "There are no problems to copy."
 msgstr "没有可复制的问题。"
 
 msgid "Extreme"
-msgstr "极高"
+msgstr "极致"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。低与 --low-end 相同。"
+msgid "Potato"
+msgstr "老爷机"
+
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "距离、阴影、细节和 Meitou 的效果一起设置，按显卡档次划分。“老爷机”与 --low-end 相同。"
 
 msgid "The most blood marks on walls and objects and bloody footprints drawn in a frame, the ones that look largest first."
 msgstr "一帧中绘制的墙壁和物体上的血迹及血脚印的最大数量，看起来最大的优先。"
@@ -6098,6 +6101,12 @@ msgstr "简易地形着色"
 #. machine-translated
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "为性能较弱的显卡加快地面渲染：每个像素只用一个生物群系和两层纹理，没有凹凸细节。生物群系之间的过渡边缘会更硬。"
+
+msgid "Simple shadow filter"
+msgstr "简易阴影过滤"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "为性能较弱的显卡加快阴影渲染：每个像素采样 4 次而不是 12 次。阴影边缘平滑，不再有颗粒感。"
 
 #. machine-translated
 msgid "Loading the target builds..."

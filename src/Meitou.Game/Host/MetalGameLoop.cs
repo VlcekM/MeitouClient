@@ -1758,6 +1758,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         WorldFrame.AddShadowSliders(sliders, _shadow);
         toggles.Add(SwitchToggle("shadows"));
         toggles.Add(SwitchToggle("movers"));
+        toggles.Add(WorldFrame.SimpleShadows(_shadow));
         WorldFrame.AddSkySliders(sliders, _sky, host.WorldOptions);
         if (_worldGpu.ProbeGi is { } probeGi)
         {
@@ -1766,6 +1767,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             AddTracedSettings(toggles);
         }
         toggles.Add(SwitchToggle("ssr"));
+        toggles.Add(SwitchToggle("shafts"));   // without it Low, which draws shadows, could not hold the shafts off
         foreach (string id in (string[])["volhaze", "cloudshadows", "night", "planetshine", "stars", "clouds", "highclouds"]) toggles.Add(SwitchToggle(id));
     }
 

@@ -98,6 +98,11 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     readonly ReflectedProgram _depthMesh, _prepassMesh, _prepassSolidMesh, _grassProgram, _grassMotionProgram;
 
     /// <summary>
+    /// <see cref="_grassProgram"/> with the simple shadow filter (<see cref="LeanLighting.FilterMode"/>), made on first use.
+    /// </summary>
+    ReflectedProgram? _grassSimpleProgram;
+
+    /// <summary>
     /// The meshes' colour programs. Solid: without the discards (EarlyDepth). With the texture feedback writes (only with
     /// <see cref="_feedback"/>): drawn only by the view that samples the feedback (<see cref="FeedbackView"/>); a fragment program that stores to
     /// a buffer is tested for depth after it ran unless it forces the early tests, which the one with the discards cannot, so every other view
@@ -4713,7 +4718,9 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     /// </summary>
     void RecordGrass(Matrix4x4 viewProjection, Vector3 eye, Vector3 light, Vector3 fogColour, float fogDistance, bool coverage)
     {
-        var gp = _grassProgram;
+        var filter = LeanLighting.FilterMode;
+        var gp = filter == LightingMode.Full ? _grassProgram : _grassSimpleProgram ??= new ReflectedProgram(Gpu, _nativeFrame,
+            FoliageShaders.GrassVertexNative(), FoliageShaders.GrassFragmentNative(filter), "foliage grass simple-filter", FoliageShaders.InstanceLocation);
         var p = gp.P;
 
         // Prepare (wave 4, docs/renderer-native.md 6.2): the pass state, the sets, and per draw the push block with its bindless indices.
@@ -5430,6 +5437,7 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
         _prepassMesh.Dispose();
         _prepassSolidMesh.Dispose();
         _grassProgram.Dispose();
+        _grassSimpleProgram?.Dispose();
         _grassMotionProgram.Dispose();
         GrassBend.Dispose();
         _grass.Dispose();

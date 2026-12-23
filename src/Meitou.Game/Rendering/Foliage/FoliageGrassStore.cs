@@ -89,6 +89,19 @@ sealed class FoliageGrassStore
     public ReflectedProgram? GpuProgram { get; }
 
     /// <summary>
+    /// <see cref="GpuProgram"/> for this frame's shadow filter (<see cref="LeanLighting.FilterMode"/>), the simple one made on first use.
+    /// </summary>
+    public ReflectedProgram ColourProgram => LeanLighting.FilterMode is var filter && filter == LightingMode.Full
+        ? GpuProgram!
+        : _simpleProgram ??= new ReflectedProgram(_gpu, Frame!, FoliageGrassShaders.GrassVertexGpu(), FoliageGrassShaders.GrassFragmentGpu(filter),
+            "foliage grass gpu simple-filter", FoliageShaders.InstanceLocation);
+
+    /// <summary>
+    /// The program behind <see cref="ColourProgram"/> with the simple shadow filter.
+    /// </summary>
+    ReflectedProgram? _simpleProgram;
+
+    /// <summary>
     /// The GPU path's blade program of the motion pass (null without the kernels).
     /// </summary>
     public ReflectedProgram? MotionGpuProgram { get; }
@@ -576,6 +589,7 @@ sealed class FoliageGrassStore
     {
         Disposing = true;
         GpuProgram?.Dispose();
+        _simpleProgram?.Dispose();
         MotionGpuProgram?.Dispose();
         Frame?.Dispose();
         Store.Dispose();

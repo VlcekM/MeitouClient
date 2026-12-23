@@ -954,8 +954,8 @@ msgstr "植生がビルボード画像に切り替わる距離。"
 msgid "Distances"
 msgstr "距離"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。低は --low-end と同じです。"
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "距離、影、詳細、Meitou のエフェクトをまとめて、グラフィックカードのクラスごとに設定します。「ポンコツ」は --low-end と同じです。"
 
 msgid "Distant towns"
 msgstr "遠くの町"
@@ -1085,6 +1085,9 @@ msgstr "露出"
 
 msgid "Extreme"
 msgstr "エクストリーム"
+
+msgid "Potato"
+msgstr "ポンコツ"
 
 msgid "Eye catchlights"
 msgstr "瞳のキャッチライト"
@@ -2061,8 +2064,8 @@ msgstr "カメラを見る"
 msgid "Loot into backpack"
 msgstr "略奪品をバックパックへ"
 
-msgid "Low holds off: {1}."
-msgstr "低ではオフのまま：{1}。"
+msgid "{1} holds off: {2}."
+msgstr "{1} ではオフのまま：{2}。"
 
 msgid "Low impact"
 msgstr "影響小"
@@ -2070,8 +2073,8 @@ msgstr "影響小"
 msgid "Low power"
 msgstr "電力不足"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "低品質を適用しました：オンに保つまで {1} はオフです。"
+msgid "{1} quality applied: {2} off until you keep them on."
+msgstr "{1} の品質を適用しました：オンに保つまで {2} はオフです。"
 
 msgid "Lower is cheaper and softer."
 msgstr "低いほど軽く柔らかくなります。"
@@ -2514,8 +2517,8 @@ msgstr "オブジェクト"
 msgid "Off (flat ambient)"
 msgstr "オフ（平坦な環境光）"
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "低品質ではオフ。低でもオンにするには Meitou を選んでください。"
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "「ポンコツ」と「低」の品質ではオフ。オンのままにするには Meitou を選んでください。"
 
 msgid "Offline: saved posts"
 msgstr "オフライン：保存済みの投稿"
@@ -5256,6 +5259,12 @@ msgstr "簡易地形シェーディング"
 #. machine-translated
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "性能の低いグラフィック向けに地面を高速化します。1ピクセルあたり1つのバイオームと2つのテクスチャ層のみで、凹凸の詳細はありません。バイオームの境目がくっきりします。"
+
+msgid "Simple shadow filter"
+msgstr "簡易影フィルター"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "性能の低いグラフィック向けに影を高速化します。1ピクセルあたりのサンプル数が12から4に減ります。影の縁はざらつかず滑らかになります。"
 
 #. machine-translated
 msgid "Loading the target builds..."

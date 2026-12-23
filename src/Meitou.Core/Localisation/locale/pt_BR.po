@@ -4033,8 +4033,8 @@ msgstr "Ilimitado"
 msgid "Delete preset?"
 msgstr "Excluir predefinição?"
 
-msgid "Low holds off: {1}."
-msgstr "Baixo mantém desligado: {1}."
+msgid "{1} holds off: {2}."
+msgstr "{1} mantém desligado: {2}."
 
 msgid "Sky"
 msgstr "Céu"
@@ -4114,8 +4114,8 @@ msgstr "A área de transferência não contém código de predefinição (MT1:�
 msgid "Could not write the preset: "
 msgstr "Não foi possível gravar a predefinição: "
 
-msgid "Off at Low quality. Choose Meitou to keep it on at Low."
-msgstr "Desligado na qualidade Baixa. Escolha Meitou para mantê-lo ligado no Baixo."
+msgid "Off at Potato and Low quality. Choose Meitou to keep it on there."
+msgstr "Desligado na qualidade Batata e Baixa. Escolha Meitou para mantê-lo ligado."
 
 msgid "Copy"
 msgstr "Copiar"
@@ -4155,11 +4155,14 @@ msgstr "Digite um nome ou pressione Esc para cancelar."
 msgid "Extreme"
 msgstr "Extremo"
 
-msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Low is the same as --low-end."
-msgstr "Distâncias, sombras, detalhe e os efeitos do Meitou juntos, por classe de placa de vídeo. Baixo é o mesmo que --low-end."
+msgid "Potato"
+msgstr "Batata"
 
-msgid "Low quality applied: {1} off until you keep them on."
-msgstr "Qualidade Baixa aplicada: {1} desligados até você mantê-los ligados."
+msgid "Distances, shadows, detail and Meitou's effects together, by class of graphics card. Potato is the same as --low-end."
+msgstr "Distâncias, sombras, detalhe e os efeitos do Meitou juntos, por classe de placa de vídeo. Batata é o mesmo que --low-end."
+
+msgid "{1} quality applied: {2} off until you keep them on."
+msgstr "Qualidade {1} aplicada: {2} desligados até você mantê-los ligados."
 
 msgid "{1} quality applied."
 msgstr "Qualidade {1} aplicada."
@@ -5697,6 +5700,12 @@ msgstr "Sombreamento de terreno simples"
 #. machine-translated
 msgid "Faster ground for weak graphics: one biome and two texture layers a pixel, no bump detail. Blends between biomes show harder edges."
 msgstr "Chão mais rápido para gráficos fracos: um bioma e duas camadas de textura por pixel, sem detalhe de relevo. As transições entre biomas mostram bordas mais marcadas."
+
+msgid "Simple shadow filter"
+msgstr "Filtro de sombras simples"
+
+msgid "Faster shadows for weak graphics: 4 samples a pixel instead of 12. Edges are smooth instead of grainy."
+msgstr "Sombras mais rápidas para placas de vídeo fracas: 4 amostras por pixel em vez de 12. As bordas ficam suaves em vez de granuladas."
 
 #. machine-translated
 msgid "Loading the target builds..."
