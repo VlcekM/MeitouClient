@@ -8,7 +8,7 @@ public sealed record ChristmasState
     /// <summary>
     /// Each part can be turned off separately.
     /// </summary>
-    public const int Hats = 1, Beards = 2, Gifts = 4, Tree = 8, Snowman = 16, Lights = 32, Sleigh = 64, Belly = 128;
+    public const int Hats = 1, Beards = 2, Gifts = 4, Tree = 8, Snowman = 16, Lights = 32, Sleigh = 64, Belly = 128, Jacket = 256;
 
     /// <summary>
     /// Names accepted by the developer console.
@@ -23,7 +23,8 @@ public sealed record ChristmasState
         "lights" => Lights,
         "sleigh" => Sleigh,
         "belly" => Belly,
-        "all" => Hats | Beards | Gifts | Tree | Snowman | Lights | Sleigh | Belly,
+        "jacket" => Jacket,
+        "all" => Hats | Beards | Gifts | Tree | Snowman | Lights | Sleigh | Belly | Jacket,
         _ => 0,
     };
 

@@ -36,10 +36,16 @@ internal sealed record MeshEdits(ArmourClipFix.Spec? Fit)
     static MeshBulge InBindSpace(LookBulge b, SkeletonRig rig, int bone)
     {
         var at = rig.BindPosition[bone];
-        if (!b.AlongBone) return new MeshBulge(at + b.Offset, b.Direction, b.Radius, b.Push) { Stretch = b.Stretch };
+        if (!b.AlongBone) return ModelBulge(b, at);
 
         var turn = Quaternion.Normalize(Quaternion.Inverse(rig.BindRotationInverse[bone]));
         var side = Vector3.Transform(b.Direction, turn);
         return new MeshBulge(at + Vector3.Transform(b.Offset, turn), side, b.Radius, b.Push) { Stretch = b.Stretch, Axes = turn };
     }
+
+    /// <summary>
+    /// Apply a model-axis look edit relative to a skeleton joint or a rigid attachment's local pivot.
+    /// </summary>
+    internal static MeshBulge ModelBulge(LookBulge b, Vector3 at) =>
+        new(at + b.Offset, b.Direction, b.Radius, b.Push) { Stretch = b.Stretch };
 }

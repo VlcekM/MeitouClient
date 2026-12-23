@@ -43,7 +43,7 @@ def finish(material, prop):
         return 1
     if material == 'Walnut':
         return 2
-    if prop in {'Hat', 'Beard', 'Sleeve', 'Cuff', 'Belly', 'Present'}:
+    if prop in {'Hat', 'Beard', 'Sleeve', 'Cuff', 'Jacket', 'Present'}:
         return 3
     return 0
 

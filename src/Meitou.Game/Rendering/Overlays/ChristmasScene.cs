@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data.Characters;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Simulation;
@@ -16,6 +17,11 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     /// Stable character renderer keys outside the simulation and title actor ranges.
     /// </summary>
     const long GarruKey = long.MinValue + (9L << 40);
+
+    /// <summary>
+    /// Keep a stable appearance while the pilot wears the same equipment.
+    /// </summary>
+    (CharacterAppearance Base, CharacterAppearance Full)? _pilotLook;
 
     /// <summary>
     /// Visible prop instances for this frame.
@@ -77,7 +83,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
         }
 
         if (state.Has(Lights)) Roofs(camera.Eye);
-        if (state.Has(Hats | Beards | Sleigh | Belly)) Costumes(snapshot, state);
+        if (state.Has(Hats | Beards | Sleigh)) Costumes(snapshot, state);
         if (!state.Has(Gifts)) return;
 
         foreach (var item in snapshot.GroundItems)
@@ -107,6 +113,29 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     Vector3 Ground(Vector3 at) => new(at.X, host.ActiveGround(at.X, at.Z), at.Z);
 
     /// <summary>
+    /// Apply a temporary forward bulge to the drawn body and skinned layers without changing saved sliders or mod layers.
+    /// </summary>
+    internal CharacterAppearance Dress(CharacterSnapshot c, CharacterAppearance look)
+    {
+        var state = host.Session.CurrentSnapshot.Rules.Christmas;
+        if (!Riding(c, state) || !state.Has(Belly) || state.Undressed.Contains(c.Faction) || host.Gpu?.MarkersHidden == true)
+            return look;
+
+        if (_pilotLook is { } cached && ReferenceEquals(cached.Base, look)) return cached.Full;
+
+        var full = look.WithBulges([.. look.Bulges, ChristmasModels.BellyShape]);
+        _pilotLook = (look, full);
+
+        return full;
+    }
+
+    /// <summary>
+    /// The living rider wears the pilot costume while the ride is active.
+    /// </summary>
+    static bool Riding(CharacterSnapshot c, ChristmasState state) =>
+        state.Rider == c.Id && state.Has(Sleigh) && c.Body is not { Dead: true };
+
+    /// <summary>
     /// Draw on posed, visible humanoids only.
     /// </summary>
     void Costumes(WorldSnapshot snapshot, ChristmasState state)
@@ -118,23 +147,38 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
             if (!VisiblePlayer(c)) continue;
 
             long key = host.Characters.DrawKey(c.Id);
-            bool rider = state.Rider == c.Id && state.Has(Sleigh) && c.Body is not { Dead: true };
+            bool rider = Riding(c, state);
             if (rider) Team(c);
             if (state.Undressed.Contains(c.Faction)) continue;
 
-            if (characters.CostumeFrame(key, "Bip01 Head") is { } head)
+            if (state.Has(Hats | Beards) && characters.CostumeFrame(key, "Bip01 Head") is { } head)
             {
                 if (state.Has(Hats)) Draws.Add((models.Hat, head.Translation, head));
                 if (state.Has(Beards)) Draws.Add((models.Beard, head.Translation, head));
             }
 
-            if (rider && state.Has(Belly) && characters.CostumeFrame(key, "Bip01 Spine") is { } spine)
-            {
-                Draws.Add((models.Belly, spine.Translation, spine));
-                Sleeve(key, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand");
-                Sleeve(key, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand");
-            }
+            if (rider && state.Has(Jacket)) Coat(key, state.Has(Belly));
         }
+    }
+
+    /// <summary>
+    /// Stretch the six-unit jacket up the posed torso to keep the collar at the neck as the pilot leans.
+    /// </summary>
+    void Coat(long key, bool roomy)
+    {
+        if (host.ActiveCharacters is not { } characters || characters.CostumeFrame(key, ChristmasModels.BellyShape.Bone) is not { } spine) return;
+
+        if (characters.BonePosition(key, "Bip01 Neck") is { } neck)
+        {
+            var axis = (neck - spine.Translation) / 6;
+            spine.M21 = axis.X;
+            spine.M22 = axis.Y;
+            spine.M23 = axis.Z;
+        }
+
+        Draws.Add((roomy ? models.RoomyJacket : models.Jacket, spine.Translation, spine));
+        Sleeve(key, "Bip01 L UpperArm", "Bip01 L Forearm", "Bip01 L Hand");
+        Sleeve(key, "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 R Hand");
     }
 
     /// <summary>

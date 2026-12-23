@@ -513,7 +513,7 @@ sealed class CharacterFeed(GameHost host)
     /// </summary>
     CharacterInstance Drawn(CharacterSnapshot c, CharacterAppearance look, Vector3 position, float yaw,
         IReadOnlyList<CharacterPose> poses, Quaternion? rotation, BonePose? bones, bool hidden, bool fullRate) =>
-        new(DrawKey(c.Id), look, position, yaw, poses)
+        new(DrawKey(c.Id), host.Gpu?.Markers?.Christmas?.Dress(c, look) ?? look, position, yaw, poses)
         {
             WeaponDrawn = c.WeaponDrawn,
             RangedDrawn = c.RangedDrawn,

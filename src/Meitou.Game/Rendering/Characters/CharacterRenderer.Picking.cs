@@ -91,7 +91,34 @@ internal sealed partial class CharacterRenderer
 
         var frame = s.Bones[h] * s.World;
         frame.Translation = at;
+        if (h == s.Asset.HeadBone) return HeadFit(s.Asset, h) * frame;
+
         return frame;
+    }
+
+    /// <summary>
+    /// Fit the workshop head pieces to the body mesh's bind-space head bounds, excluding hair and equipment.
+    /// </summary>
+    static Matrix4x4 HeadFit(CharacterAsset asset, int head)
+    {
+        foreach (var part in asset.Parts)
+        {
+            if (!part.IsBody) continue;
+
+            foreach (var box in part.PickBoxes)
+            {
+                if (box.Bone != head) continue;
+
+                var size = box.Max - box.Min;
+                var fit = Vector3.Clamp(size / new Vector3(1.9f, 2.5f, 2.37f), new Vector3(.8f), new Vector3(1.25f));
+                var front = box.Max - asset.Rig.BindPosition[head];
+                var offset = new Vector3(0, front.Y - 1.94f * fit.Y, front.Z - .93f * fit.Z);
+
+                return Matrix4x4.CreateScale(fit) * Matrix4x4.CreateTranslation(offset);
+            }
+        }
+
+        return Matrix4x4.Identity;
     }
 
     /// <summary>

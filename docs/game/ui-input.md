@@ -885,7 +885,9 @@ the interior and level editors (Shift+F12 is the original's `editor_toggle` and 
 console saves explicit switches in `meitou.user.json` (`christmasParts`). The Meitou title scene follows the local
 setting. Multiplayer world switches belong to the server session (`WorldRules.Christmas`).
 
-- `christmas all on|off` or replace `all` with `hats`, `beards`, `belly`, `gifts`, `tree`, `snowman`, `lights` or `sleigh`.
+- `christmas all on|off` or replace `all` with `hats`, `beards`, `jacket`, `belly`, `gifts`, `tree`, `snowman`, `lights` or `sleigh`.
+  The pilot's open jacket and belly are independent. The belly uses a temporary spine-relative
+  [look bulge](../modding.md#look-bulges) over the existing appearance. Saved sliders and equipment stay unchanged.
   Switching off the sleigh removes the ride. Enabling it alone leaves it unoccupied.
 - `christmas faction off|on` opts the issuing player's faction out of or back into costumes. Everyone starts opted in.
 - `sleigh spawn` mounts the selected free, conscious player humanoid. The camera follows the pilot. Right-click flies,

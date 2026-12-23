@@ -456,7 +456,7 @@ sealed class DevConsoleHost(GameHost host)
             + "crossbows, limbs); one unit is worn when its slot is free; --equip also wears it when the slot is taken (the worn item goes to the "
             + "inventory, else the ground)", ConsoleGive, (i, typed) => i == 0 ? ConsoleMatch(ConsoleRecordNames(character: false), typed) : []);
 
-        Add("christmas", "christmas all|hats|beards|belly|gifts|tree|snowman|lights|sleigh|faction on|off",
+        Add("christmas", "christmas all|hats|beards|jacket|belly|gifts|tree|snowman|lights|sleigh|faction on|off",
             "set decorations as admin, or toggle your own faction's costumes", ConsoleChristmas);
         Add("sleigh", "sleigh spawn|despawn", "admin: fly the selected character with move orders or land and remove the sleigh", ConsoleSleigh);
 
