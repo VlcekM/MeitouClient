@@ -8789,6 +8789,12 @@ msgstr "Chefs seulement"
 msgid "Leave"
 msgstr "Quitter"
 
+msgid "Let yourself control this squad."
+msgstr "Vous laisser contrôler cette escouade."
+
+msgid "You chose not to control this squad."
+msgstr "Vous avez choisi de ne pas contrôler cette escouade."
+
 msgid "Let {1} control this squad."
 msgstr "Laisser {1} contrôler cette escouade."
 

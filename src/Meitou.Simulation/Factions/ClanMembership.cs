@@ -715,15 +715,22 @@ static class ClanMembership
 
     /// <summary>
     /// A delegated squad follows its delegates who are still in the faction even when its owner can also give it orders; a list naming only former
-    /// members falls back to <see cref="PlayerSeat.MayControl"/>.
+    /// members falls back to <see cref="PlayerSeat.MayControl"/>. An owner who stepped back from the squad gives it no orders but still counts here,
+    /// so stepping back never takes its characters out of the world.
     /// </summary>
     internal static bool Commands(World world, PlayerSeat seat, int squad)
     {
-        if (seat.Faction.Roles.ControllersOf(squad) is not { Count: > 0 } controllers) return seat.MayControl(squad);
+        if (seat.Faction.Roles.ControllersOf(squad) is not { Count: > 0 } controllers) return Answers(seat, squad);
         if (controllers.Contains(seat.MemberKey)) return true;
 
-        return !HasActiveDelegate(world, seat.Faction, controllers) && seat.MayControl(squad);
+        return !HasActiveDelegate(world, seat.Faction, controllers) && Answers(seat, squad);
     }
+
+    /// <summary>
+    /// Whether <paramref name="seat"/>'s player may control <paramref name="squad"/>, or could as the owner had they not stepped back from it.
+    /// </summary>
+    static bool Answers(PlayerSeat seat, int squad) =>
+        seat.MayControl(squad) || seat.Faction.Roles.SteppedBack(squad, seat.MemberKey);
 
     /// <summary>
     /// Whether any member key on <paramref name="controllers"/> still belongs to <paramref name="faction"/>.

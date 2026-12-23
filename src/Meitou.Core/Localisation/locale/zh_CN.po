@@ -9601,6 +9601,12 @@ msgstr "仅限首领"
 msgid "Leave"
 msgstr "退出"
 
+msgid "Let yourself control this squad."
+msgstr "允许自己控制这支小队。"
+
+msgid "You chose not to control this squad."
+msgstr "你已选择不控制这支小队。"
+
 msgid "Let {1} control this squad."
 msgstr "允许{1}控制这支小队。"
 

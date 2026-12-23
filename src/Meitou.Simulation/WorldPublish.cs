@@ -1054,6 +1054,7 @@ public sealed partial class World
             Leader = squad.Leader,
             Controllers = ControllersOf(squad, faction),
             OfflineControllers = OfflineControllersOf(squad, faction),
+            OwnerSteppedBack = faction.Roles.OwnerSteppedBack(squad.Id),
             JoinedWithSeats = joined,
         };
     }

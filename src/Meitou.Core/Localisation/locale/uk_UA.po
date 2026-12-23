@@ -8767,6 +8767,12 @@ msgstr "Лише лідери"
 msgid "Leave"
 msgstr "Вийти"
 
+msgid "Let yourself control this squad."
+msgstr "Дозволити собі керувати цим загоном."
+
+msgid "You chose not to control this squad."
+msgstr "Ви вирішили не керувати цим загоном."
+
 msgid "Let {1} control this squad."
 msgstr "Дозволити {1} керувати цим загоном."
 

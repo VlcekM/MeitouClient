@@ -109,7 +109,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         IsViewers(c) ? !LeftToOthers(c) : Viewer.ControlNpcs && Session.MayCheat && !c.IsPlayer;
 
     /// <summary>
-    /// Whether <paramref name="c"/> is in a squad the viewer's faction left to other players only (<see cref="Simulation.SquadView.Controllers"/>).
+    /// Whether <paramref name="c"/> is in a squad the viewer's faction left to other players only (<see cref="Simulation.SquadView.Controllers"/>)
+    /// or the viewer stepped back from as its owner (<see cref="Simulation.SquadView.OwnerSteppedBack"/>).
     /// The server refuses the viewer such a character's selection and orders, so a click on it shows it as another faction's.
     /// </summary>
     bool LeftToOthers(Simulation.CharacterSnapshot c)
@@ -117,7 +118,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         var snapshot = Session.CurrentSnapshot;
         foreach (var squad in snapshot.PlayerSquads)
         {
-            if (squad.Controllers is not null && squad.Id == c.SquadId) return !ClanSection.ViewerControls(snapshot, squad);
+            if (squad.Id == c.SquadId) return !ClanSection.ViewerControls(snapshot, squad);
         }
 
         return false;

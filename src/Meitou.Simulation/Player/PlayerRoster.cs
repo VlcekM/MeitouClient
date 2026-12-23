@@ -296,7 +296,7 @@ public sealed class PlayerRoster
     /// <summary>
     /// The characters <paramref name="command"/> orders: the ones it names (<paramref name="named"/>), else its seat's selection (a copy, so the
     /// order may change the selection), a carried one's carrier in its place for the interface's orders (<see cref="OrderGiver.ToCarriers"/>). Seat 0
-    /// (the host's and the world's own commands) orders anybody but another human faction's characters (a single player's game: anybody); another
+    /// (the host's and the world's own commands) orders anybody but another human faction's characters and squads the host stepped back from; another
     /// seat only its faction's characters (<see cref="PlayerSeat.MayOrder"/>). None for a seat not at the world.
     /// </summary>
     internal IReadOnlyList<CharacterId> Ordered(CharacterTable table, SimCommand command, IReadOnlyList<CharacterId> named)
@@ -305,16 +305,22 @@ public sealed class PlayerRoster
 
         var who = named.Count > 0 ? named : seat.Selection.ToArray();
         if (OrderGiver.Ordered(command) is not null) who = OrderGiver.ToCarriers(table, who, id => Orders(table, seat, id));
-        if (seat.Id == 0 && _factions.Count == 1) return who;
-
         return [.. who.Where(id => Orders(table, seat, id))];
     }
 
     /// <summary>
     /// Whether <paramref name="seat"/> may order the character in <paramref name="id"/>'s slot: seat 0 anybody but another human faction's
-    /// characters, another seat its own (<see cref="PlayerSeat.MayOrder"/>).
+    /// characters and those of a squad the host stepped back from (<see cref="PlayerSeat.MayControl"/>), another seat its own
+    /// (<see cref="PlayerSeat.MayOrder"/>).
     /// </summary>
-    bool Orders(CharacterTable table, PlayerSeat seat, CharacterId id) => seat.Id != 0 ? seat.MayOrder(table, id) : !OfOtherHuman(table, seat, id);
+    bool Orders(CharacterTable table, PlayerSeat seat, CharacterId id) =>
+        seat.Id != 0 ? seat.MayOrder(table, id) : !OfOtherHuman(table, seat, id) && !SteppedBack(table, seat, id);
+
+    /// <summary>
+    /// Whether the character in <paramref name="id"/>'s slot is of a squad <paramref name="seat"/>'s player stepped back from as the faction's owner.
+    /// </summary>
+    static bool SteppedBack(CharacterTable table, PlayerSeat seat, CharacterId id) =>
+        id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { IsPlayer: true } c && !seat.MayControl(c.SquadId);
 
     /// <summary>
     /// Whether the character in <paramref name="id"/>'s slot is of a human faction other than <paramref name="seat"/>'s: seat 0, the host and the

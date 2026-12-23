@@ -8786,6 +8786,12 @@ msgstr "リーダーのみ"
 msgid "Leave"
 msgstr "脱退"
 
+msgid "Let yourself control this squad."
+msgstr "自分がこの部隊を操作できるようにします。"
+
+msgid "You chose not to control this squad."
+msgstr "この部隊を操作しないように設定しています。"
+
 msgid "Let {1} control this squad."
 msgstr "{1}にこの部隊を操作させます。"
 

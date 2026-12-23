@@ -8789,6 +8789,12 @@ msgstr "Solo i capi"
 msgid "Leave"
 msgstr "Lascia"
 
+msgid "Let yourself control this squad."
+msgstr "Permetti a te stesso di controllare questa squadra."
+
+msgid "You chose not to control this squad."
+msgstr "Hai scelto di non controllare questa squadra."
+
 msgid "Let {1} control this squad."
 msgstr "Lascia che {1} controlli questa squadra."
 

@@ -9210,6 +9210,12 @@ msgstr "Só líderes"
 msgid "Leave"
 msgstr "Sair"
 
+msgid "Let yourself control this squad."
+msgstr "Permitir que você controle este esquadrão."
+
+msgid "You chose not to control this squad."
+msgstr "Você escolheu não controlar este esquadrão."
+
 msgid "Let {1} control this squad."
 msgstr "Deixar {1} controlar este esquadrão."
 
