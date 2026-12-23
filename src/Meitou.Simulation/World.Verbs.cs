@@ -81,8 +81,8 @@ public sealed partial class World
 
     /// <summary>
     /// The facts the pick-up verb reads (<see cref="VerbFacts"/>), the host asking between ticks; null when the world has no population data or a
-    /// character is gone. The town a character stands in is the one its point is in (<c>AiSystem.TownAt</c>, <b>engine reading</b> of the status
-    /// object's <c>+0x88</c>, docs/game/ui-input.md).
+    /// character is gone. The town is the target's status town (the status object's <c>+0x88</c>, <see cref="Ai.AiSystem.HeldStatusTown(PopulationData, World, int)"/>,
+    /// docs/game/ui-input.md).
     /// </summary>
     public VerbFacts? VerbFactsOf(CharacterId lead, CharacterId target)
     {
@@ -93,14 +93,13 @@ public sealed partial class World
             || Characters.Cold(t) is not { } tc)
             return null;
 
-        var town = Ai.AiSystem.TownAt(data, this, Characters.Next[t].Position);
+        var town = Ai.AiSystem.HeldStatusTown(data, this, t);
         int owner = town.Owner(this, data);
         bool leadsTown = owner >= 0 && owner == Players.OfOrFirst(Characters.Cold(l)).Index;
         var ownership = town.IsNone ? TownOwnership.None : leadsTown ? TownOwnership.Player : TownOwnership.Other;
 
-        // The ledger entry of the booking faction of the town's owner (FUN_140852010 with no faction given);
-        // a caged target gets Pick Up whatever this says, so its prison owner is not asked.
-        int bounty = tc.Bounties is { } ledger && owner >= 0 ? ledger.BookedAmount(data.Relations, owner) : 0;
+        // The local bounty (FUN_140854080 with no faction given).
+        int bounty = Crime.CrimeSystem.LocalBounty(this, t);
         // A vendor the server's vendor respawn replaced is no trader (CharacterCold.FormerVendor, Meitou).
         bool squadTrader = !tc.FormerVendor && tc.SquadId >= 0 && Squads.Find(tc.SquadId) is { } squad
             && data.Db.Find(squad.TemplateId)?.GetBool("is trader") == true;

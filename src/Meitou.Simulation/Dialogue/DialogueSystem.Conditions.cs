@@ -196,18 +196,18 @@ public sealed partial class DialogueSystem
             case 4 or 5:
                 return Bool(dc,
                     Cold(world, s.Carrying) is { } body && (body.Medical?.Dead ?? false) == (dc.Condition == 5)
-                    && TurnsIn(body, meF));
+                    && TurnsIn(world, s.Carrying, body, meF));
             case 14: return Bool(dc, s.IsImprisoned);
             case 33: return Bool(dc, CopsAround(world, me));
             // Perceived (FUN_140853fd0, never the null key's entry) and actual (FUN_140854080) bounty.
-            case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? s.Bounties?.PerceivedAmount(_data.Relations, meF) ?? 0 : 0);
+            case 40: return Num2(dc, s.RecentlyWanted > 0 || s.Recognition >= 1 ? PerceivedBounty(world, subjectId, meF) : 0);
             // Carrying nobody it is the value's negation (value 0 true); carrying someone only value 1 can pass (FUN_140676950 case 0x2e).
             case 46:
                 return Cold(world, s.Carrying) is not { } carried ? !b
                 : b && CanOfferBody(world, me, s.Carrying, carried);
-            case 47: return Num2(dc, s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0);
+            case 47: return Num2(dc, Bounty(world, subjectId, meF));
             case 63: return Bool(dc, s.IsImprisoned && s.InWhat is { } cage && world.Fixtures.Find(cage)?.Lock is { EffectivelyLocked: true });
-            case 66: return Bool(dc, s.IsPlayer && world.Players.OfOrFirst(s).Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
+            case 66: return Bool(dc, s.IsPlayer && world.Players.OfOrFirst(s).Money >= Bounty(world, subjectId, meF));
             default: return Bool(dc, false);
         }
     }
@@ -217,13 +217,26 @@ public sealed partial class DialogueSystem
     /// <paramref name="meF"/>, claimed or not, or it is a diplomat (<c>NPC class</c> 5) of a faction the speaker's own is hostile to
     /// (<see cref="CharacterFacts.FactionEnemy"/>).
     /// </summary>
-    bool TurnsIn(CharacterCold body, int meF)
+    bool TurnsIn(World world, CharacterId carried, CharacterCold body, int meF)
     {
-        var relations = _data.Relations;
-        if ((body.Bounties?.BookedAmount(relations, meF) ?? 0) > 0) return true;
+        if (Bounty(world, carried, meF) > 0) return true;
 
-        return body.NpcClass == FundamentalType.Diplomat && CharacterFacts.FactionEnemy(relations, meF, body.Faction);
+        return body.NpcClass == FundamentalType.Diplomat && CharacterFacts.FactionEnemy(_data.Relations, meF, body.Faction);
     }
+
+    /// <summary>
+    /// The bounty <paramref name="faction"/> has on <paramref name="subject"/> (<see cref="Crime.CrimeSystem.BountyWith"/>); 0 for one that does
+    /// not resolve.
+    /// </summary>
+    static int Bounty(World world, CharacterId subject, int faction) =>
+        world.Characters.TryResolveNext(subject, out int s) ? Crime.CrimeSystem.BountyWith(world, s, faction) : 0;
+
+    /// <summary>
+    /// The amount of the bounty <paramref name="faction"/> perceives on <paramref name="subject"/>
+    /// (<see cref="Crime.CrimeSystem.PerceivedBountyWith"/>); 0 for one that does not resolve.
+    /// </summary>
+    static int PerceivedBounty(World world, CharacterId subject, int faction) =>
+        world.Characters.TryResolveNext(subject, out int s) ? Crime.CrimeSystem.PerceivedBountyWith(world, s, faction) : 0;
 
     /// <summary>
     /// DC 46's carried body: a living eligible class that the buyer does not regard as friendly (slot 126, vfunc <c>0x3f0</c> with 1,

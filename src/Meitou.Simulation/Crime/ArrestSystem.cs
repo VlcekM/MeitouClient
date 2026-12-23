@@ -750,7 +750,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
                 }
                 float d2 = Vector3.DistanceSquared(next[w].Position, at);
                 if (d2 > range2) continue;
-                int bounty = Crimes.BountyOf(c, wc.Faction);
+                int bounty = CrimeSystem.BountyWith(world, s, wc.Faction, Crimes.Factions);
                 // Any uniform piece hides the bounty, a partial or blown disguise too: FUN_140856f00's bounty branch needs the level at 0, and only
                 // a looker that sees through a working disguise recognises it (Disguise).
                 bool bare = c.DisguiseLevel <= 0;
@@ -1041,7 +1041,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         if (world.SystemOf<CombatSystem>() is { } combat)
             PlayerOrders.Give(world, g, new OrderEntry(TaskType.MeleeAttack, combat) { Target = target }, queued: false);
 
-        int bounty = Crimes.BountyOf(table.Cold(t)!, gc.Faction);
+        int bounty = CrimeSystem.BountyWith(world, t, gc.Faction, Crimes.Factions);
         Note(world, ArrestEventKind.Attack, guard, target, gc.Faction, bounty);
     }
 
@@ -1152,7 +1152,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
             world.PostAbout(table.Cold(t), Loc.Tr("{1} is arresting {2}!", guardName, targetName));
         }
         Note(world, ArrestEventKind.Arrest, arrest.Guard, arrest.Target, arrest.Faction,
-            Crimes.BountyOf(table.Cold(t)!, arrest.Faction));
+            CrimeSystem.BountyWith(world, t, arrest.Faction, Crimes.Factions));
     }
 
     /// <summary>
