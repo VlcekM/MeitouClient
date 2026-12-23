@@ -1,12 +1,17 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Data.World;
 
 namespace Meitou.Game.Building;
 
 /// <summary>
+/// A building standing or queued whose snap sockets a ghost may join: its data, place and turn, and a queued ghost's footprint boxes.
+/// </summary>
+readonly record struct SocketHost(BuildingBuildData Building, Vector3 Position, Quaternion Rotation, FootprintBox[]? Boxes = null);
+
+/// <summary>
 /// The snap of a building with snap sockets (<see cref="SnapSocket"/>; engine extension, docs/modding.md "Snap sockets"): the ghost, or a piece being
-/// moved, takes the place and turn at which one of its sockets meets a free one of a building already standing or queued in the same place (the
-/// terrain, or the same floor of the same building). A building without sockets is never looked at.
+/// moved, takes the place and turn at which one of its sockets meets a free one of a building already standing or queued in the same place.
 /// </summary>
 static class SocketSnap
 {
@@ -23,9 +28,21 @@ static class SocketSnap
     const float RayReach = 9;
 
     /// <summary>
-    /// How much further the pointer may go before the ghost lets go of the socket it holds (engine choice), so it does not flicker at the edge.
+    /// How much nearer than it is the socket the ghost holds counts, so the ghost does not flicker between two or at the edge of reach (engine choice).
     /// </summary>
-    const float ReleaseMargin = 3;
+    const float HeldEase = 3;
+
+    /// <summary>
+    /// The most a socket may stand above or below the ghost's own to be picked across the ground (engine choice: under a level's height, over the
+    /// rise of a slope along one piece); the view ray picks at any height.
+    /// </summary>
+    const float MostRise = 40;
+
+    /// <summary>
+    /// How far round the ghost's own sockets the level data's buildings are looked at (engine choice: past a large piece's sockets), and how far back
+    /// along the pointer's view ray, for a raised edge seen at a low angle.
+    /// </summary>
+    const float LevelReach = 300, LevelViewReach = 1000;
 
     /// <summary>
     /// The most the ghost may be turned from facing a socket for its own end to pick that socket (engine choice); the cursor picks at any turn.
@@ -33,55 +50,60 @@ static class SocketSnap
     const float MostTurn = MathF.PI / 4;
 
     /// <summary>
-    /// The furthest two sockets may be apart to count as already joined (engine choice).
+    /// The furthest two sockets may be apart to count as joined (engine choice).
     /// </summary>
     const float JoinedWithin = 1;
 
     /// <summary>
-    /// The most two footprints may overlap past the joint and still count as only touching there (engine choice).
+    /// The most two pieces may overlap past the joint and still count as only touching there (engine choice).
     /// </summary>
     const float SeamTolerance = 0.25f;
 
     /// <summary>
-    /// How far round the ghost's own sockets the level data's buildings are looked at (engine choice: past a large piece's sockets).
+    /// How far a building's foot may stand from the raised surface under the cursor and still count as standing on it (engine choice).
     /// </summary>
-    const float LevelReach = 300;
+    const float SurfaceReach = 8;
 
     /// <summary>
-    /// A socket of a building standing or queued, in the world: the building's record, place and turn, the socket, its point and the yaw out of it.
+    /// What the pointer is on: the view ray under it and the point it meets.
     /// </summary>
-    readonly record struct Edge(string Record, Vector3 Position, Quaternion Rotation, SnapSocket Socket, Vector3 At, float Yaw);
+    internal readonly record struct Pointer(Vector3 Origin, Vector3 Direction, Vector3 Hit);
 
     /// <summary>
-    /// The held piece's place and turn on <paramref name="Edge"/>, and how good a match it is (smallest first): the socket already held, then the
-    /// nearest to the view ray, then the nearest across the ground, then the least turn.
+    /// A socket of a host, in the world: its point and the yaw out of it.
     /// </summary>
-    readonly record struct Match(Edge Edge, Vector3 Position, Quaternion Rotation, (bool New, float Ray, float Flat, float Turn) Rank);
+    readonly record struct Edge(SocketHost Host, SnapSocket Socket, Vector3 At, float Yaw);
+
+    /// <summary>
+    /// The held piece's place and turn on <paramref name="Edge"/>, and how good a match it is (smallest first): the nearest to the view ray, then the
+    /// nearest across the ground, then the least turn.
+    /// </summary>
+    readonly record struct Match(Edge Edge, Vector3 Position, Quaternion Rotation, (float Ray, float Flat, float Turn) Rank);
+
+    #region Snapping
 
     /// <summary>
     /// The query at the best socket that lets it stand (the nearest when none does, so the ghost shows why) and the point it snapped to; null when
     /// none is in reach.
     /// </summary>
     /// <param name="query">The ghost where it would stand by itself.</param>
-    /// <param name="buildingOf">A building's data by record id, null when unknown.</param>
-    /// <param name="owner">Whose sites it may join; null for any (the level editor).</param>
-    /// <param name="cursor">The point under the cursor; null when only the piece's own ends pick a socket (a piece being moved).</param>
-    /// <param name="ray">The view ray under the cursor.</param>
-    /// <param name="held">The point snapped to last frame, kept <see cref="ReleaseMargin"/> longer.</param>
-    internal static (PlacementQuery Query, Vector3 At)? Find(PlacementQuery query, Func<string, BuildingBuildData?> buildingOf, int? owner,
-        Vector3? cursor = null, (Vector3 Origin, Vector3 Direction)? ray = null, Vector3? held = null)
+    /// <param name="hosts">The buildings it may join.</param>
+    /// <param name="partsAt">A building's parts as they are at a place (a record may pick its meshes by where it stands).</param>
+    /// <param name="pointer">The pointer; null when only the piece's own ends pick a socket (a piece being moved).</param>
+    /// <param name="held">The point snapped to last frame, which counts as <see cref="HeldEase"/> nearer.</param>
+    internal static (PlacementQuery Query, Vector3 At)? Find(PlacementQuery query, IEnumerable<SocketHost> hosts,
+        Func<string, Vector3, IReadOnlyList<PlacedMesh>> partsAt, Pointer? pointer = null, Vector3? held = null)
     {
-        if (query.Building.SnapSockets.Count == 0) return null;
-
-        var edges = Edges(query, buildingOf, owner);
+        var edges = Edges(hosts);
         var matches = new List<Match>();
         foreach (var edge in edges)
         {
             foreach (var socket in query.Building.SnapSockets)
             {
-                if (!edge.Socket.Takes(socket) || Rank(query, edge, socket, cursor, ray, held) is not { } rank || Taken(edge, edges)) continue;
+                if (!edge.Socket.Takes(socket) || Rank(query, edge, socket, pointer, held) is not { } rank || Taken(edge, edges)) continue;
 
-                var rotation = Quaternion.Normalize(edge.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, LocalTurn(edge.Socket, socket)));
+                var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, LocalTurn(edge.Socket, socket));
+                var rotation = Quaternion.Normalize(PlacementCheck.Normalised(edge.Host.Rotation) * turn);
                 var position = edge.At - Vector3.Transform(socket.Position * query.Building.Scale, rotation);
                 matches.Add(new Match(edge, position, rotation, rank));
             }
@@ -89,81 +111,112 @@ static class SocketSnap
         if (matches.Count == 0) return null;
 
         matches.Sort((a, b) => a.Rank.CompareTo(b.Rank));
+        PlacementQuery? nearest = null;
         foreach (var match in matches)
         {
-            var at = AtMatch(query, match, edges);
+            var at = AtMatch(query, match, edges, partsAt);
             if (PlacementCheck.Evaluate(at) == PlacementFailure.None) return (at, match.Edge.At);
+
+            nearest ??= at;
         }
 
-        return (AtMatch(query, matches[0], edges), matches[0].Edge.At);
+        return (nearest!, matches[0].Edge.At);
     }
 
     /// <summary>
-    /// The sockets of every building the ghost could join: <paramref name="owner"/>'s standing sites and the queued ghosts on the same floor of the
-    /// same building (or on the terrain, or the same carrier), and on the terrain the level data's buildings. Furniture of the level data inside a
-    /// building is not covered.
+    /// The circle (X, Z) in which the level data's buildings can offer <paramref name="query"/> a socket: round the ghost and back along the view ray.
     /// </summary>
-    static List<Edge> Edges(PlacementQuery query, Func<string, BuildingBuildData?> buildingOf, int? owner)
+    internal static (Vector2 Centre, float Radius) LevelArea(PlacementQuery query, Pointer? pointer)
+    {
+        var ghost = new Vector2(query.Position.X, query.Position.Z);
+        float reach = LevelReach + query.Building.SnapSockets.Max(s => s.Position.Length()) * query.Building.Scale;
+        if (pointer is not { } view) return (ghost, reach);
+
+        var back = new Vector2(view.Origin.X, view.Origin.Z) - ghost;
+        back *= MathF.Min(1, LevelViewReach / MathF.Max(1, back.Length()));
+        return (ghost + back / 2, reach + back.Length() / 2);
+    }
+
+    /// <summary>
+    /// The query passing every piece of <paramref name="hosts"/> its own sockets meet where it stands, however it came there.
+    /// </summary>
+    internal static PlacementQuery Touching(PlacementQuery query, IEnumerable<SocketHost> hosts) => PassMet(query, Edges(hosts));
+
+    /// <summary>
+    /// The query at the joint's exact place and turn (leaning as the building it joins does), at the joint's height whatever the ground, passing
+    /// every building it meets there. It keeps the raised surface or carrier's floor under the cursor only when the joined building stands on it too.
+    /// </summary>
+    static PlacementQuery AtMatch(PlacementQuery query, Match match, List<Edge> edges, Func<string, Vector3, IReadOnlyList<PlacedMesh>> partsAt)
+    {
+        bool raised = query.Carrier is not null
+            || query.Surface is { } surface && MathF.Abs(surface - match.Edge.Host.Position.Y) <= SurfaceReach;
+        return PassMet(query with
+        {
+            Position = match.Position,
+            Rotation = match.Rotation,
+            Yaw = PlacementCheck.YawOf(match.Rotation),
+            Parts = partsAt(query.Building.Id, match.Position),
+            Surface = raised ? match.Position.Y : null,
+            PassThrough = raised ? query.PassThrough : null,
+            StoodOn = null,
+            Joined = true,
+        }, edges);
+    }
+
+    #endregion
+
+    #region Picking
+
+    /// <summary>
+    /// Every socket of <paramref name="hosts"/> in the world.
+    /// </summary>
+    static List<Edge> Edges(IEnumerable<SocketHost> hosts)
     {
         var edges = new List<Edge>();
-        foreach (var site in query.Sites)
+        foreach (var host in hosts)
         {
-            if (owner is { } faction && site.Owner != faction || site.Destroyed || site.Carrier != query.Carrier) continue;
-            if (SamePlace(query, site.Parent, site.Floor)) Add(site.Record, site.Position, site.Rotation);
-        }
-        foreach (var queued in query.Queued)
-            if (SamePlace(query, queued.Parent, queued.Floor)) Add(queued.Building.Id, queued.Position, queued.Rotation);
-
-        if (query.On is null && query.Carrier is null)
-        {
-            float reach = LevelReach + query.Building.SnapSockets.Max(s => s.Position.Length()) * query.Building.Scale;
-            foreach (var (_, record, position, rotation) in query.Services.PlacedAround(new Vector2(query.Position.X, query.Position.Z), reach,
-                record => buildingOf(record) is { SnapSockets.Count: > 0 }))
-                Add(record, position, rotation);
+            float yaw = PlacementCheck.YawOf(host.Rotation);
+            foreach (var socket in host.Building.SnapSockets)
+                edges.Add(new Edge(host, socket, InWorld(socket, host.Building, host.Position, host.Rotation), yaw + socket.Yaw));
         }
 
         return edges;
-
-        void Add(string record, Vector3 position, Quaternion rotation)
-        {
-            if (buildingOf(record) is not { SnapSockets: { Count: > 0 } sockets } building) return;
-
-            float yaw = PlacementCheck.YawOf(rotation);
-            foreach (var socket in sockets)
-                edges.Add(new Edge(record, position, rotation, socket, position + Vector3.Transform(socket.Position * building.Scale, rotation),
-                    yaw + socket.Yaw));
-        }
     }
-
-    /// <summary>
-    /// Whether a building with this parent and floor stands where the ghost does: both on the terrain, or on the same floor of the same building.
-    /// </summary>
-    static bool SamePlace(PlacementQuery query, string? parent, int floor) =>
-        string.Equals(parent, query.On?.Parent, StringComparison.Ordinal) && (parent is null || floor == query.Floor);
 
     /// <summary>
     /// How well the held piece's <paramref name="socket"/> matches <paramref name="edge"/>, or null out of reach: by the pointer, or by that socket's
     /// own place on the unsnapped ghost while it roughly faces the edge.
     /// </summary>
-    static (bool New, float Ray, float Flat, float Turn)? Rank(PlacementQuery query, Edge edge, SnapSocket socket, Vector3? cursor,
-        (Vector3 Origin, Vector3 Direction)? ray, Vector3? held)
+    static (float Ray, float Flat, float Turn)? Rank(PlacementQuery query, Edge edge, SnapSocket socket, Pointer? pointer, Vector3? held)
     {
-        bool current = held is { } at && Vector3.DistanceSquared(at, edge.At) < JoinedWithin * JoinedWithin;
-        float margin = current ? ReleaseMargin : 0;
-        float reach = Reach + margin, rayReach = RayReach + margin;
+        float ease = held is { } at && Vector3.Distance(at, edge.At) < JoinedWithin ? HeldEase : 0;
+        var end = InWorld(socket, query.Building, query.Position, query.Rotation);
         float turn = MathF.Abs(MathF.IEEERemainder(edge.Yaw + MathF.PI - socket.Yaw - query.Yaw, MathF.Tau));
+        float rise = MathF.Abs(end.Y - edge.At.Y);
 
-        float seen = ray is { } view ? RaySquared(view, edge.At) : float.PositiveInfinity;
-        if (seen > rayReach * rayReach) seen = float.PositiveInfinity;
+        float seen = pointer is { } view ? SeenFrom(view, edge.At) - ease : float.PositiveInfinity;
+        if (seen > RayReach) seen = float.PositiveInfinity;
 
-        float flat = cursor is { } point ? FlatSquared(point, edge.At) : float.PositiveInfinity;
-        if (turn <= MostTurn)
+        float flat = float.PositiveInfinity;
+        if (rise <= MostRise)
         {
-            var end = query.Position + Vector3.Transform(socket.Position * query.Building.Scale, query.Rotation);
-            flat = MathF.Min(flat, FlatSquared(end, edge.At));
+            if (pointer is { } on) flat = BuildMode.FlatDistance(on.Hit, edge.At);
+            if (turn <= MostTurn) flat = MathF.Min(flat, BuildMode.FlatDistance(end, edge.At));
         }
+        flat -= ease;
+        if (flat > Reach) flat = float.PositiveInfinity;
 
-        return float.IsPositiveInfinity(seen) && flat > reach * reach ? null : (!current, seen, flat, turn);
+        bool outOfReach = float.IsPositiveInfinity(seen) && float.IsPositiveInfinity(flat);
+        return outOfReach ? null : (MathF.Max(0, seen), MathF.Max(0, flat) + rise, turn);
+    }
+
+    /// <summary>
+    /// The distance of <paramref name="point"/> from the pointer's view ray, infinite behind the camera and past what the ray meets.
+    /// </summary>
+    static float SeenFrom(Pointer pointer, Vector3 point)
+    {
+        var (distance, along) = GhostSnap.FromRay((pointer.Origin, pointer.Direction), point);
+        return along > 0 && along <= Vector3.Distance(pointer.Origin, pointer.Hit) + RayReach ? distance : float.PositiveInfinity;
     }
 
     /// <summary>
@@ -173,7 +226,7 @@ static class SocketSnap
     {
         foreach (var other in edges)
         {
-            if (other.Position != edge.Position && Vector3.DistanceSquared(other.At, edge.At) < JoinedWithin * JoinedWithin
+            if (other.Host.Position != edge.Host.Position && Vector3.DistanceSquared(other.At, edge.At) < JoinedWithin * JoinedWithin
                 && edge.Socket.Takes(other.Socket)) return true;
         }
 
@@ -186,71 +239,66 @@ static class SocketSnap
     static float LocalTurn(SnapSocket host, SnapSocket socket) => MathF.IEEERemainder(host.Yaw + MathF.PI - socket.Yaw, MathF.Tau);
 
     /// <summary>
-    /// The query at the joint's exact place and turn (leaning as the building it joins does), at the joint's height whatever the ground, passing
-    /// every building it meets there.
+    /// The point of <paramref name="socket"/> on a building standing at <paramref name="position"/>, turned by <paramref name="rotation"/>.
     /// </summary>
-    static PlacementQuery AtMatch(PlacementQuery query, Match match, List<Edge> edges)
-    {
-        var at = query with
-        {
-            Position = match.Position,
-            Rotation = match.Rotation,
-            Yaw = PlacementCheck.YawOf(match.Rotation),
-            Surface = null,
-            StoodOn = null,
-            Joined = true,
-        };
-        var met = Met(at, edges);
-        if (met.Count == 0) return at;
+    static Vector3 InWorld(SnapSocket socket, BuildingBuildData building, Vector3 position, Quaternion rotation) =>
+        position + Vector3.Transform(socket.Position * building.Scale, PlacementCheck.Normalised(rotation));
 
-        return at with
+    #endregion
+
+    #region Pieces met at a joint
+
+    /// <summary>
+    /// The query passing the piece it snapped to and any other its far ends happen to close on (the last piece of a ring), each only where the two do
+    /// no more than touch.
+    /// </summary>
+    static PlacementQuery PassMet(PlacementQuery query, List<Edge> edges)
+    {
+        var met = new List<SocketHost>();
+        foreach (var socket in query.Building.SnapSockets)
         {
-            Ignore = (record, position, rotation) => met.Any(e => record == e.Record && position == e.Position && rotation == e.Rotation)
+            var at = InWorld(socket, query.Building, query.Position, query.Rotation);
+            foreach (var edge in edges)
+            {
+                if (Vector3.DistanceSquared(at, edge.At) < JoinedWithin * JoinedWithin && edge.Socket.Takes(socket) && OnlyTouches(query, edge))
+                    met.Add(edge.Host);
+            }
+        }
+        if (met.Count == 0) return query;
+
+        return query with
+        {
+            Ignore = (record, position, rotation) =>
+                met.Any(h => record == h.Building.Id && position == h.Position && rotation == h.Rotation)
                 || query.Ignore?.Invoke(record, position, rotation) == true,
         };
     }
 
     /// <summary>
-    /// The edges the snapped ghost's own sockets meet: the one it snapped to, and any other its far ends happen to close (the last piece of a ring),
-    /// each only where the two footprints do no more than touch.
-    /// </summary>
-    static List<Edge> Met(PlacementQuery query, List<Edge> edges)
-    {
-        var met = new List<Edge>();
-        foreach (var socket in query.Building.SnapSockets)
-        {
-            var at = query.Position + Vector3.Transform(socket.Position * query.Building.Scale, query.Rotation);
-            foreach (var edge in edges)
-                if (Vector3.DistanceSquared(at, edge.At) < JoinedWithin * JoinedWithin && edge.Socket.Takes(socket) && OnlyTouches(query, edge)) met.Add(edge);
-        }
-
-        return met;
-    }
-
-    /// <summary>
-    /// Whether the footprints of the ghost and of the building it joins reach at most <see cref="SeamTolerance"/> past each other at the joint.
+    /// Whether the ghost and the building it joins reach at most <see cref="SeamTolerance"/> past each other at the joint, by their collision or, for
+    /// one without any, by its footprint boxes; a building with neither blocks nothing.
     /// </summary>
     static bool OnlyTouches(PlacementQuery query, Edge edge)
     {
-        if (query.Services.Footprint(edge.Record) is not { } host || PlacementCheck.Hull(query) is not { } hull) return false;
-
         var outward = new Vector2(MathF.Sin(edge.Yaw), MathF.Cos(edge.Yaw));
-        float hostEdge = host.Place(edge.Position, edge.Rotation).Max(p => Vector2.Dot(p, outward));
-        return hostEdge - hull.Min(p => Vector2.Dot(p, outward)) <= SeamTolerance;
+        float? host = Furthest(query, edge.Host.Building.Id, edge.Host.Position, edge.Host.Rotation, edge.Host.Boxes, outward);
+        float? ghost = Furthest(query, query.Building.Id, query.Position, query.Rotation, PlacementCheck.FootprintBoxes(query), -outward);
+        return host is null || ghost is null || host + ghost <= SeamTolerance;
     }
 
     /// <summary>
-    /// The squared distance across the ground.
+    /// How far a building reaches along <paramref name="direction"/> (X, Z): its collision's footprint, else its footprint <paramref name="boxes"/>;
+    /// null without either.
     /// </summary>
-    static float FlatSquared(Vector3 a, Vector3 b) => Vector2.DistanceSquared(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
-
-    /// <summary>
-    /// The squared distance of <paramref name="point"/> from a view ray, infinite behind it.
-    /// </summary>
-    static float RaySquared((Vector3 Origin, Vector3 Direction) ray, Vector3 point)
+    static float? Furthest(PlacementQuery query, string record, Vector3 position, Quaternion rotation, FootprintBox[]? boxes, Vector2 direction)
     {
-        var to = point - ray.Origin;
-        float along = Vector3.Dot(ray.Direction, to);
-        return along > 0 ? (to - ray.Direction * along).LengthSquared() : float.PositiveInfinity;
+        if (query.Services.Footprint(record) is { } footprint) return footprint.Place(position, rotation).Max(p => Vector2.Dot(p, direction));
+        if (boxes is not { Length: > 0 }) return null;
+
+        var along = new Vector3(direction.X, 0, direction.Y);
+        return boxes.Max(b => Vector3.Dot(b.Centre, along) + MathF.Abs(Vector3.Dot(b.Axes.X, along)) * b.Half.X
+            + MathF.Abs(Vector3.Dot(b.Axes.Y, along)) * b.Half.Y + MathF.Abs(Vector3.Dot(b.Axes.Z, along)) * b.Half.Z);
     }
+
+    #endregion
 }

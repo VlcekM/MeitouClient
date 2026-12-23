@@ -1101,7 +1101,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        var query = ControlBuildQuery(host, data, x, z, yawDegrees, top, out var position, out var rotation);
+        var query = player.Build.AtJoints(ControlBuildQuery(host, data, x, z, yawDegrees, top, out var position, out var rotation));
 
         var failure = PlacementCheck.Evaluate(query, out var refusal);
         if (failure != PlacementFailure.None)

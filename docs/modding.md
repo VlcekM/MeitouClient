@@ -1111,15 +1111,18 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   Two edges join when their joints have the same name, so mods that agree on a name fit each other's pieces; a name ending in `+` joins only the one
   ending in `-` (a plug and its socket). A straight wall 32 long is `16,0,0,90;-16,0,0,-90` with a kit name.
   - A ghost with sockets, brought near a free edge of a piece that stands (the player's own) or is queued, takes the place and turn at which the two
-    edges meet, face to face at the same height, leaning as the other piece leans. The cursor picks the edge (14 units across the ground, or 9 from
-    the view ray, for an edge high above the ground), or the ghost's own end does (14, turned within 45 degrees of it); of the ends that could join,
-    the one needing the least turn is taken, so turning the ghost chooses. An edge two pieces already share is passed over, and an edge where the piece
+    edges meet, face to face at the same height, leaning as the other piece leans. The view ray picks the edge first (within 9 units, up to what the
+    pointer rests on, so a raised edge can be pointed at), then the cursor (within 14 across the ground) or the ghost's own end (within 14, turned
+    within 45 degrees of it), both only for edges less than 40 above or below; of the ends that could join, the one needing the least turn is taken,
+    so turning the ghost chooses. An edge two pieces already share is passed over, and an edge where the piece
     would be refused gives way to the next.
   - It joins pieces in the same place only: on the terrain (there the level data's buildings too), on the same carrier, or on the same floor of the
-    same building. Furniture the level data puts inside a town's house is not joined.
-  - Holding Shift, or the Meitou HUD's Precision switch, places freely. The gizmo's ground handle joins a moved piece the same way.
-  - Every placement rule still applies at the joint, with two differences: the pieces met at a joint may touch (footprints 0.25 past each other at most;
-    a footprint box is the bounds stored in the part's mesh file), and the joint's height stands, so ground too low or too high for the piece refuses
+    same building. Furniture the level data puts inside a town's house is not joined. A `links together` wall joins by its line and ignores its own
+    sockets, though other pieces may join them.
+  - Holding Shift, or the Meitou HUD's Precision switch, places freely. The gizmo's ground handle joins a moved piece the same way;
+    its arrows and rings, the nudge keys and the `build` command never pull a piece to a joint, but let one stand at a joint it meets exactly.
+  - Every placement rule still applies at the joint, with two differences: the pieces met at a joint may touch (their collision, or the footprint
+    boxes of a piece without any, at most 0.25 past each other), and the joint's height stands, so ground too low or too high for the piece refuses
     it instead of moving it. The placed piece is an ordinary one: nothing of the joint is saved, and the original game ignores both fields.
   - To enter the fields in the construction set, add `meitou snap sockets: "" "Meitou: x,y,z,yaw[,joint]; ..."` and `meitou snap kit: "" "Meitou: the
     joint's name"` under `[BUILDING]` in the install's `fcs.def` (kept as the weapon fields above are). Runs each frame while a ghost with sockets is
