@@ -13,6 +13,11 @@ namespace Meitou.Game.Rendering.Overlays;
 sealed class ChristmasScene(GameHost host, ChristmasModels models)
 {
     /// <summary>
+    /// Stable character renderer keys outside the simulation and title actor ranges.
+    /// </summary>
+    const long GarruKey = long.MinValue + (9L << 40);
+
+    /// <summary>
     /// Visible prop instances for this frame.
     /// </summary>
     internal readonly List<(ChristmasModels.Surface[] Mesh, Vector3 At, Matrix4x4 Turn)> Draws = [];
@@ -110,7 +115,7 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
 
         foreach (var c in snapshot.Characters)
         {
-            if (!c.IsPlayer || c.Animal || host.Interiors.HiddenIndoors.Contains(c.Id)) continue;
+            if (!VisiblePlayer(c)) continue;
 
             long key = host.Characters.DrawKey(c.Id);
             bool rider = state.Rider == c.Id && state.Has(Sleigh) && c.Body is not { Dead: true };
@@ -158,45 +163,57 @@ sealed class ChristmasScene(GameHost host, ChristmasModels models)
     }
 
     /// <summary>
-    /// The pilot's feet rest on the deck. Both traces run to the inner collar rings of the paired Garru.
+    /// Use the same interpolated pilot transform for the deck, traces and animals.
+    /// </summary>
+    (Vector3 Origin, Matrix4x4 Turn) Hitch(CharacterSnapshot pilot)
+    {
+        var (feet, turn) = host.Characters.HeldPose(pilot);
+
+        return (feet - Vector3.TransformNormal(new Vector3(0, 2.45f, 0), turn), turn);
+    }
+
+    /// <summary>
+    /// The pilot's feet rest on the deck.
     /// </summary>
     void Team(CharacterSnapshot pilot)
     {
-        var (feet, turn) = host.Characters.HeldPose(pilot);
-        var origin = feet - Vector3.TransformNormal(new Vector3(0, 2.45f, 0), turn);
+        var (origin, turn) = Hitch(pilot);
         Draws.Add((models.Sleigh, origin, turn));
         Draws.Add((models.Reins, origin, turn));
+    }
 
-        float phase = (float)(host.Session.ShownGameSeconds % 1) * MathF.Tau;
-        for (int side = -1; side <= 1; side += 2)
+    /// <summary>
+    /// Stage the installed pack beasts through the normal skinned character pass, without creating simulation characters.
+    /// </summary>
+    internal void AddGarru(CharacterDrawList list, CharacterSnapshot pilot)
+    {
+        if (host.Gpu?.MarkersHidden == true || host.TitleScreen.TitleVisible || !VisiblePlayer(pilot) || pilot.Body is { Dead: true }) return;
+        if (host.PopData?.Appearances?.Create("42201-rebirth.mod", null, 0) is not { } look) return;
+
+        var (origin, turn) = Hitch(pilot);
+        bool running = host.Characters.PreviousById.TryGetValue(pilot.Id, out var before)
+            && (before.Position.X != pilot.Position.X || before.Position.Z != pilot.Position.Z);
+
+        for (int i = 0; i < 2; i++)
         {
-            var centre = origin + Vector3.TransformNormal(new Vector3(side * 11.2f, -1.25f, 28.35f), turn);
-            Draws.Add((models.Garru, centre, turn));
-            Legs(centre, turn, phase + side * .56f);
+            var offset = new Vector3(i == 0 ? -9f : 9f, -3f, 40f);
+            var position = origin + Vector3.TransformNormal(offset, turn);
+            float time = (float)host.Session.ShownGameSeconds + i * .13f;
+            var pose = new CharacterPose(running ? "run" : "idle1", time, 1);
+
+            list.Add(new CharacterInstance(GarruKey + i, look, position, 0, [pose])
+            {
+                Rotation = Quaternion.CreateFromRotationMatrix(turn),
+                Scale = .65f,
+                FullRateAnimation = true,
+            });
         }
     }
 
     /// <summary>
-    /// Opposite fore and hind legs swing together from the four hip joints. The clock stops with the world.
+    /// A player humanoid visible outside the interior cutaway.
     /// </summary>
-    void Legs(Vector3 centre, Matrix4x4 turn, float phase)
-    {
-        for (int side = -1; side <= 1; side += 2)
-        {
-            for (int end = -1; end <= 1; end += 2)
-            {
-                var joint = new Vector3(side * 2.68f, 8, end * 4.65f);
-                float swing = .53f * side * end * MathF.Sin(phase) - end * .16f;
-                var hip = centre + Vector3.TransformNormal(joint, turn);
-                var thigh = Matrix4x4.CreateRotationX(swing) * turn;
-                Draws.Add((models.Leg, hip, thigh));
-
-                var knee = hip + Vector3.TransformNormal(new Vector3(0, -3.69f, -.55f), thigh);
-                float flex = .66f * MathF.Max(0, side * end * MathF.Cos(phase));
-                Draws.Add((models.Shin, knee, Matrix4x4.CreateRotationX(flex) * thigh));
-            }
-        }
-    }
+    bool VisiblePlayer(CharacterSnapshot c) => c.IsPlayer && !c.Animal && !host.Interiors.HiddenIndoors.Contains(c.Id);
 
     /// <summary>
     /// Run one or more scallops along each loaded exterior edge near the camera.

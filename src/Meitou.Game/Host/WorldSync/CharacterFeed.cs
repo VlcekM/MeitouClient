@@ -468,6 +468,18 @@ sealed class CharacterFeed(GameHost host)
             list.Add(instance);
             if (hatless is not null) HatLooks.ListHidden(list.Items, in instance, hatless);
         }
+
+        AddGarru(list, current);
+    }
+
+    /// <summary>
+    /// Include the tow team in both world draw paths.
+    /// </summary>
+    void AddGarru(CharacterDrawList list, WorldSnapshot current)
+    {
+        var christmas = current.Rules.Christmas;
+        if (christmas.Rider is { } rider && christmas.Has(ChristmasState.Sleigh) && CurrentOf(current, rider) is { } pilot)
+            host.Gpu?.Markers?.Christmas?.AddGarru(list, pilot);
     }
 
     /// <summary>
@@ -611,6 +623,7 @@ sealed class CharacterFeed(GameHost host)
         }
         if (editing is null)
         {
+            AddGarru(list, current);
             host.Decapitation.AddHeads(list);
             host.CustomStartPreview.AddInstances(list, eye);
             if (host.Player.UiVisible && !host.Player.TitleOpen)

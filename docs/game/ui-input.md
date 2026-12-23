@@ -892,7 +892,8 @@ setting. Multiplayer world switches belong to the server session (`WorldRules.Ch
   Shift queues destinations and Stop hovers. `sleigh despawn` lands the pilot. Airborne saves resume on the ground.
 - **Observed** in `SleighFlight`. The server uses a [character hold](../modding.md#carriers) and flies above the
   walkable surface, with a 105-unit cruise clearance and 48-unit lookahead. Both Garru and the reins share the
-  interpolated pilot pose. The team is visual and adds no animals to the squad. [Blender models](../formats/christmas.md).
+  interpolated pilot pose. The team uses the installed [Garru](animals.md) at 65% scale, running during horizontal
+  travel and idling in hover. The pair adds no animals to the squad. [Blender models](../formats/christmas.md).
 - **Observed** in `CommandGate` and `CommandTable`. Only the faction command is seat-accessible. The other controls
   require admin access on a server. Rides and faction preferences clear with the world.
 - Gifts wrap dropped items visually. Their names and contents remain available for pickup.
