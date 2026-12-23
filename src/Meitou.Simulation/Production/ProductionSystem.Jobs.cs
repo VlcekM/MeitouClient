@@ -1599,7 +1599,8 @@ public sealed partial class ProductionSystem
         if (job.Type is TaskType.OperateMachinery or TaskType.ManATurretPlayerJob or TaskType.UseTrainingDummy or TaskType.OperateAutomaticMachinery
             || !(m.Data.IsStorage || m.Data.IsFurnace) || m.Storage is null)
         {
-            if (cold.OperateSite != site.Id) TaskStart.Start(world, slot, request with { Task = CharacterTask.Operate });
+            bool there = cold.OperateSite == site.Id && table.Next[slot].Task == (byte)CharacterTask.Operate;
+            if (!there) TaskStart.Start(world, slot, request with { Task = CharacterTask.Operate });
             else if (cold.Running is { } running && running.Runs(CharacterTask.Operate))
                 cold.Running = running with { Source = TaskSource.Job, Row = job.Type, Job = k, Implicit = false, Resume = CharacterTask.Idle };
         }

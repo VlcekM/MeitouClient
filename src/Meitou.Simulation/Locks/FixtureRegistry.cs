@@ -1894,6 +1894,11 @@ public sealed partial class FixtureRegistry
         foreach (var (s, f) in boundBeds)
         {
             var c = table.Cold(s)!;
+
+            // One that took up a job or an order before its bed registered gets up for it (BedSystem). Put back to sleep, it lay there for good: the
+            // job counted as started (#3438).
+            if ((CharacterTask)next[s].Task is not (CharacterTask.Sleep or CharacterTask.Idle) && BedSystem.CanLeave(world, c)) continue;
+
             var id = table.IdOf(s);
             if (BedSpot(world, s, f, claim: true) is { } spot)
             {
