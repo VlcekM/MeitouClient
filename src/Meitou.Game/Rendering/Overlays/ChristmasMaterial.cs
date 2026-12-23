@@ -39,7 +39,7 @@ sealed class ChristmasMaterial : IDisposable
         """;
 
     /// <summary>
-    /// Paint, tarnished metal, wood, textile and coloured lights share a packed mask. Finish numbers come from bake.py.
+    /// Finishes 5 and 6 use the painted planks and raw deck grain. The remaining finishes share the weathering masks.
     /// </summary>
     const string Fragment = """
         #version 330 core
@@ -57,7 +57,10 @@ sealed class ChristmasMaterial : IDisposable
             vec3 w = vWeight * vWeight;
             w /= max(dot(w, vec3(1.0)), 0.0001);
             vec3 p = vLocal * (uPaint.a == 3.0 ? 0.42 : 0.114);
-            vec4 mask = texture(uMasks, p.zy) * w.x + texture(uMasks, p.xz) * w.y + texture(uMasks, p.xy) * w.z;
+            // Wrap the horizontal seams around the corners. The deck runs lengthwise along the five 2.15-unit boards.
+            if (uPaint.a == 5.0) p = (vLocal - vec3(0.0, 1.89, 0.0)) / 16.0;
+            vec2 top = uPaint.a == 6.0 ? vec2(vLocal.z, vLocal.x / 2.15 + 0.5) / 16.0 : p.xz;
+            vec4 mask = texture(uMasks, p.zy) * w.x + texture(uMasks, top) * w.y + texture(uMasks, p.xy) * w.z;
             float scene = texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy * uDepthScale), 0).r;
             if (depthNearerThan(scene, gl_FragCoord.z)) discard;
 
@@ -72,6 +75,19 @@ sealed class ChristmasMaterial : IDisposable
             if (uPaint.a == 3.0)
                 colour = worn * (0.76 + mask.a * 0.48);
             colour = (colour * (1.0 + dust * 0.59) + vec3(0.065, 0.045, 0.028)) * vLight.x;
+            if (uPaint.a == 5.0)
+            {
+                float grime = smoothstep(1.88, 2.62, vLocal.y);
+                colour = mask.rgb * (0.66 + 0.34 * grime) * vLight.x;
+            }
+            if (uPaint.a == 6.0)
+                colour = vec3(0.91, 0.55, 0.31) * mask.a * vLight.x;
+            if (uPaint.a == 7.0)
+            {
+                float tarnish = clamp(0.28 - dust * 0.85 + mask.g * 0.45, 0.0, 1.0);
+                vec3 metal = mix(base, vec3(0.22, 0.19, 0.13), tarnish);
+                colour = metal * vLight.x + vec3(0.64, 0.53, 0.34) * pow(vLight.y, 22.0) * (1.0 - tarnish);
+            }
             fragColour = vec4(uPaint.a == 4.0 ? base : colour, 1.0);
         }
         """;
@@ -99,10 +115,20 @@ sealed class ChristmasMaterial : IDisposable
     /// <summary>
     /// The repeating detail map with a full mip chain.
     /// </summary>
-    readonly GpuTexture _texture;
+    readonly GpuTexture _texture, _boards;
 
     /// <summary>
-    /// Bind the common texture once.
+    /// Shared binding for the two repeating maps.
+    /// </summary>
+    readonly SamplerSlot _masks;
+
+    /// <summary>
+    /// Views with the same linear mip-filtering sampler.
+    /// </summary>
+    readonly SampledTexture _weathering, _timber;
+
+    /// <summary>
+    /// Prepare the tile views once for both backends.
     /// </summary>
     internal ChristmasMaterial(IGpuContext gpu, ChristmasModels models)
     {
@@ -116,23 +142,25 @@ sealed class ChristmasMaterial : IDisposable
         _paint = _program.Uniform("uPaint");
         _depth = _program.Sampler("uSceneDepth");
 
-        _texture = Upload(gpu, models.Masks);
+        _texture = Upload(gpu, models.Masks, ChristmasModels.Size, "Christmas weathering");
+        _boards = Upload(gpu, models.Boards, ChristmasModels.BoardSize, "Sleigh planks");
         const TextureWrapMode wrap = TextureWrapMode.Repeat;
         var sampler = gpu.Samplers.Get(SamplerDesc.FromGl(TextureMinFilter.LinearMipmapLinear, TextureMagFilter.Linear,
             wrap, wrap, wrap, false, DepthFunction.Lequal, false, 1, false, 0));
-        _program.Bind(_program.Sampler("uMasks"), new SampledTexture(sampler, _texture.View()));
+        _masks = _program.Sampler("uMasks");
+        _weathering = new SampledTexture(sampler, _texture.View());
+        _timber = new SampledTexture(sampler, _boards.View());
     }
 
     /// <summary>
     /// Average each channel independently as linear data.
     /// </summary>
-    static GpuTexture Upload(IGpuContext gpu, byte[] masks)
+    static GpuTexture Upload(IGpuContext gpu, byte[] masks, int size, string name)
     {
-        const int size = ChristmasModels.Size;
         var levels = TerrainTextures.Mips(masks, size);
         using var batch = gpu.Uploads.Begin();
         var texture = batch.Create(new TextureDesc(InternalFormat.Rgba8, size, size, levels.Length,
-            Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "Christmas weathering"));
+            Use: TextureUse.Sampled | TextureUse.TransferDst, Name: name));
 
         for (int i = 0; i < levels.Length; i++)
         {
@@ -162,6 +190,7 @@ sealed class ChristmasMaterial : IDisposable
         _program.Set(_offset, relative);
         _program.Set(_rotation, in turn);
         _program.Set(_paint, surface.Paint);
+        _program.Bind(_masks, surface.Paint.W is 5 or 6 ? _timber : _weathering);
         _program.Flush(cmd);
         cmd.Draw((uint)surface.Count, 1, (uint)surface.First, 0);
     }
@@ -173,5 +202,6 @@ sealed class ChristmasMaterial : IDisposable
     {
         _program.Dispose();
         _texture.Dispose();
+        _boards.Dispose();
     }
 }

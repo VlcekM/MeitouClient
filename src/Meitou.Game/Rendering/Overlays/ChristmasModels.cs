@@ -28,6 +28,16 @@ sealed class ChristmasModels
     internal readonly byte[] Masks = new byte[Size * Size * 4];
 
     /// <summary>
+    /// Size of the painted board texture, with bare timber in alpha.
+    /// </summary>
+    internal const int BoardSize = 512;
+
+    /// <summary>
+    /// Sleigh panels and deck share one wood grain.
+    /// </summary>
+    internal readonly byte[] Boards = new byte[BoardSize * BoardSize * 4];
+
+    /// <summary>
     /// The jacket pivot is the spine joint, so the same model-space offset fits both the skinned body and the baked jacket.
     /// </summary>
     internal static readonly LookBulge BellyShape = new("Bip01 Spine", new Vector3(0, 2.08f, -.55f), 5, 2.05f)
@@ -54,8 +64,9 @@ sealed class ChristmasModels
             ?? throw new InvalidDataException("Missing Christmas mesh pack.");
         using var stream = new GZipStream(pack, CompressionMode.Decompress);
         using var reader = new BinaryReader(stream);
-        if (reader.ReadUInt32() != 0x3258544d) throw new InvalidDataException("Expected MTX2 mesh pack.");
+        if (reader.ReadUInt32() != 0x3358544d) throw new InvalidDataException("Expected MTX3 mesh pack.");
         stream.ReadExactly(Masks);
+        stream.ReadExactly(Boards);
 
         var models = new Dictionary<string, Surface[]>(StringComparer.Ordinal);
         for (int length = stream.ReadByte(); length >= 0; length = stream.ReadByte())
