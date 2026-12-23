@@ -9,6 +9,11 @@ namespace Meitou.Game.Rendering.Gi;
 static class GiCacheShaders
 {
     /// <summary>
+    /// How high over a surface a plane the eye sees it through is looked for (<c>overlayOver</c>), in units.
+    /// </summary>
+    const float OverlayReach = 12;
+
+    /// <summary>
     /// A float as a GLSL literal (invariant culture, always with a decimal point).
     /// </summary>
     static string F(float v) => v.ToString("0.0########", System.Globalization.CultureInfo.InvariantCulture);
@@ -183,9 +188,13 @@ static class GiCacheShaders
                 pFace = p;
                 nFace = flatN;
                 faceShare = 1.0 - float(surface.z >> 24) / 255.0;
-                if (side > 0.5) p += vec3(flatN.x, 0.0, flatN.z) / side * max(drop, stepOff) - vec3(0.0, drop, 0.0);
-                else p += flatN * stepOff;
                 n = filletGround(shading, flatN, 1.0 - faceShare);
+                if (side > 0.5)
+                {
+                    vec2 away = flatN.xz / side * max(drop, stepOff);
+                    p += vec3(away.x, -drop, away.y);
+                }
+                else p += flatN * stepOff;
             }
             else n = flatN;
             interior = (surface.w & 512u) != 0u;
@@ -438,6 +447,13 @@ static class GiCacheShaders
         {
             vec4 cache = giIrradiance(end, dir, -dir);
             vec3 sky = skyIrradiance(dir) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(end).rgb * lightDir.w;
+            // Below the horizon the ray ends over ground that it did not reach, lit by the sun (giFarBounce).
+            if (albedo.w > 0.5 && dir.y < 0.0)
+            {
+                vec3 ground = textureLod(uGround, (end.xz + maps.w) / (2.0 * maps.w), GI_GROUND_LOD).rgb;
+                vec3 sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * max(lightDir.y, 0.0) * sunLight.rgb * ambientMap(end).a * 2.0;
+                sky += giFarBounce(ground, sun, dir.y);
+            }
             return mix(sky, cache.rgb, cache.a);
         }
         // The probes as a radiance cache: the light coming from dir, read at the ray's end (radianceFrom: their irradiance towards dir and away from
@@ -447,18 +463,37 @@ static class GiCacheShaders
             return radianceFrom(giDecode(probeOrSky(end, dir)), giDecode(probeOrSky(end, -dir)));
         }
         // The room probes as a radiance cache at p towards dir (no sky fallback): used when an interior ray passes a cut-away hidden roof or wall and
-            // Below the horizon the ray ends over ground that it did not reach, lit by the sun (giFarBounce).
-            if (albedo.w > 0.5 && dir.y < 0.0)
-            {
-                vec3 ground = textureLod(uGround, (end.xz + maps.w) / (2.0 * maps.w), GI_GROUND_LOD).rgb;
-                vec3 sun = {{F(MathF.PI * (1 - Meitou.Data.World.KenshiLighting.DielectricSpecular))}} * max(lightDir.y, 0.0) * sunLight.rgb * ambientMap(end).a * 2.0;
-                sky += giFarBounce(ground, sun, dir.y);
-            }
         // misses all drawn geometry, so it receives indoor bounce instead of leaking bright outdoor sky into a cut-away room.
         vec3 cachedRoom(vec3 p, vec3 dir)
         {
             return radianceFrom(giDecode(giRoomIrradiance(p, dir, -dir).rgb), giDecode(giRoomIrradiance(p, -dir, dir).rgb));
         }
+        // The plane of the triangle a query's committed hit is on, turned as its front (not normalised).
+        #define HIT_PLANE(rq, record) hitPlane(record, rayQueryGetIntersectionPrimitiveIndexEXT(rq, true), mat3(rayQueryGetIntersectionWorldToObjectEXT(rq, true)))
+        vec3 hitPlane(int record, int primitive, mat3 toObject)
+        {
+            Geometry g = geometries[record];
+            uvec3 tri = Triangle(offsetBy(g.indices, uint(primitive) * 12u)).v;
+            vec3 a = Position(offsetBy(g.vertices, tri.x * g.stride)).v;
+            vec3 b = Position(offsetBy(g.vertices, tri.y * g.stride)).v;
+            vec3 c = Position(offsetBy(g.vertices, tri.z * g.stride)).v;
+            return cross(b - a, c - a) * toObject;
+        }
+        // How high over the surface at world (its normal n) a one-sided plane lies that the eye sees the surface through, its back to the eye (0: none
+        // within OverlayReach). Such a plane is not drawn from there, but a ray from the surface meets its front at once.
+        float overlayOver(vec3 world, vec3 n)
+        {
+            vec3 to = vEye.xyz - world;
+            float d = length(to), rise = dot(to, n) / max(d, 1e-3);
+            if (rise < 0.05) return 0.0;
+            rayQueryEXT rq;
+            rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask}}, world - origin.xyz, 0.0, to / d,
+                min(d, {{F(OverlayReach)}} / rise));
+            TRACE(rq)
+            return rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT ? 0.0 : rayQueryGetIntersectionTEXT(rq, true) * rise;
+        }
+        shared float overlay;   // the group's cell's overlayOver
+
         // One ray's light: a hit lit as a probe ray's, on either side (the underside of a tent's canvas is a surface: it is drawn one-sided and the probes where the ray
         // started moved from frame to frame, docs/render-gi.md "Radiance cache"); a miss, the probes at its end (or the room probes at start when an
         // interior ray passed floor-view-hidden geometry). Clamped per channel (KenshiNative's firefly clamp).
@@ -467,7 +502,8 @@ static class GiCacheShaders
         // never cast ghost shadows or blacken wall cells.
         // under: how far along dir the ray may still be inside a smoothed rock (RockSmoothing), drawn under the flat triangles the rays see where its
         // relief sinks it: it passes the rock's own back face. Kept inside, every ray of the cell ended there and the rock had black patches.
-        vec3 rayLight(vec3 world, vec3 dir, float reach, bool open, float under)
+        // over: how high over the start the ray passes a front turned away from the eye (overlayOver; 0: none), up the start's normal.
+        vec3 rayLight(vec3 world, vec3 dir, float reach, bool open, float under, float over, vec3 up)
         {
             rayQueryEXT rq;
             vec3 start = world;
@@ -483,7 +519,10 @@ static class GiCacheShaders
                 under -= through;
                 bool leaves = under > 0.0 && geometries[hidden].kind == {{GeometryRecord.Terrain}}u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);
                 bool skipHidden = (geometries[hidden].interior & 2u) != 0u;
-                if (!leaves && !skipHidden) break;
+                bool overlaid = false;
+                if (over > 0.0 && dot(world + dir * through - start, up) < over)
+                    overlaid = dot(HIT_PLANE(rq, hidden), vEye.xyz - world - dir * through) < 0.0;
+                if (!leaves && !skipHidden && !overlaid) break;
                 if (skipHidden) passedHidden = true;
                 world += dir * (through + 0.05);
                 reach = max(reach - through - 0.05, 0.01);
@@ -571,13 +610,20 @@ static class GiCacheShaders
             {
                 // Off the surface by what the depth's precision and the traced geometry's difference from the drawn one call for.
                 vec3 world = point + n * (0.05 + distance(point, vEye.xyz) * 0.002);
+                // The plane may be tilted: twice its height here, and a margin.
+                if (i == 0u)
+                {
+                    float high = overlayOver(world, n);
+                    overlay = high > 0.0 ? 2.0 * high + 0.5 : 0.0;
+                }
+                barrier();
                 vec2 shift = vec2(cacheMix(seed), cacheMix(seed ^ 0x68bc21ebu)) / 4294967296.0;
                 uint baseSlot = warming ? (vFrame.z * uint(subsets)) % RING : (stride == 1u ? vFrame.z : (turn % RING));
                 for (int j = 0; j < subsets; j++)
                 {
                     uint k = (baseSlot + RING - uint(j)) % RING;
                     vec3 dir = cosineDirection(n, rayPoint(i, k, shift));
-                    partial[i] = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2));
+                    partial[i] = rayLight(world, dir, max(cacheReach.x, cacheReach.w * s), axis < 6, cacheReach.z / max(dot(n, dir), 0.2), overlay, n);
                     barrier();
                     for (uint step = gl_WorkGroupSize.x / 2u; step > 0u; step >>= 1u)
                     {

@@ -1099,6 +1099,15 @@ static class GiShaders
         {{DepthConvention.Glsl}}
         {{SsrShaders.Common}}
 
+        float reflectionDepth(ivec2 px) { return texelFetch(uNearDepth, clamp(px, ivec2(0), ivec2(cam.sizes.xy) - 1), 0).r; }
+        vec3 reflectionPoint(ivec2 px, float depth)
+        {
+            vec2 ndc = (vec2(px) + 0.5) / cam.sizes.xy * 2.0 - 1.0;
+            float z = depthViewZ(depth, cam.view.zw);
+            return cam.eye.xyz + (cam.right.xyz * ndc.x * cam.view.x + cam.up.xyz * ndc.y * cam.view.y - cam.back.xyz) * z;
+        }
+        vec3 reflectionPointBeside(ivec2 px, ivec2 step) { return reflectionPoint(px + step, reflectionDepth(px + step)); }
+
         void main()
         {
             ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
@@ -1109,13 +1118,18 @@ static class GiShaders
             if (px.x < 0) return;
             float gloss = storedGloss(surface);
             if (ssrWeight(gloss) <= 0.0) return;
-            float depth = texelFetch(uNearDepth, px, 0).r;
+            float depth = reflectionDepth(px);
             if (depthIsSky(depth)) return;
             float z = depthViewZ(depth, cam.view.zw);
-            vec2 ndc = (vec2(px) + 0.5) / cam.sizes.xy * 2.0 - 1.0;
-            vec3 surfacePoint = cam.eye.xyz + (cam.right.xyz * ndc.x * cam.view.x + cam.up.xyz * ndc.y * cam.view.y - cam.back.xyz) * z;
-            vec3 surfaceNormal = ssrNormal(surface);
-            vec3 dir = ssrDirection(surfaceNormal, normalize(cam.eye.xyz - surfacePoint), gloss);
+            vec3 surfacePoint = reflectionPoint(px, depth);
+            vec3 surfaceNormal = ssrNormal(surface), toEye = normalize(cam.eye.xyz - surfacePoint);
+            vec3 dir = ssrDirection(surfaceNormal, toEye, gloss);
+            if (ssrFillet(surface))
+            {
+                surfaceNormal = ssrFace(surfacePoint, reflectionPointBeside(px, ivec2(-1, 0)), reflectionPointBeside(px, ivec2(1, 0)),
+                    reflectionPointBeside(px, ivec2(0, -1)), reflectionPointBeside(px, ivec2(0, 1)), toEye);
+                dir = ssrOutward(dir, surfaceNormal);
+            }
             vec3 world = surfacePoint + surfaceNormal * (1.0 + z * 0.001);
 
             rayQueryEXT rq;

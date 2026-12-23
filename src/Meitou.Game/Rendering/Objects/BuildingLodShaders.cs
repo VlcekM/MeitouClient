@@ -670,7 +670,7 @@ static class BuildingLodShaders
                     float bandDistSq = dot(bandEye, bandEye);
                     float bandAbove = vWorld.y - groundBlendHeight(vWorld.xz);
                     if (bandDistSq > 3600.0 * 3600.0 || bandAbove < span.x || bandAbove > span.y) discard;
-                    float maxDisp = uGroundDisplace.x > 0.0 && bandDistSq < uGroundDisplace.y * uGroundDisplace.y ? 2.5 : 0.35;
+                    float maxDisp = uGroundDisplace.x > 0.0 && bandDistSq < uGroundDisplace.y * uGroundDisplace.y ? GROUND_DISPLACE_MOST : 0.35;
                     float bNoise = tobNoise(vWorld, max(bandH, TOB_HEIGHT));
                     float bStart = max(0.0, tobTop(bNoise, bandH) - min(2.0 * 0.3 * bandH, 3.5));
                     float bVisReach = mix(bStart, tobReach(bNoise, bandH), 0.87);
@@ -695,7 +695,8 @@ static class BuildingLodShaders
             float h = max(float((uFadeMode >> 8) & 255), 1.0) * (1.0 / 16.0);
             float start = max(0.0, tobTop(1.0, h) - min(2.0 * 0.3 * h, 3.5));
             float visTop = mix(start, tobReach(1.0, h), 0.87);
-            return vec2(-max(2.0, 0.5 * h) - 2.5, visTop + 2.5);
+            float most = uGroundDisplace.x <= 0.0 ? 2.5 : 10.0;   // GROUND_DISPLACE_MOST
+            return vec2(-max(2.0, 0.5 * h) - most, visTop + most);
         }
 
         """;
@@ -715,7 +716,7 @@ static class BuildingLodShaders
     public static string BandVertexNative()
     {
         string v = Vertex();
-        string declarations = Shaders.GroundHeight + "\n" + GroundBandShaders.ReachFunctions + "\n" + BandSpan;
+        string declarations = "uniform vec4 uGroundDisplace;\n" + Shaders.GroundHeight + "\n" + GroundBandShaders.ReachFunctions + "\n" + BandSpan;
         v = Replace(v, @"invariant\s+gl_Position\s*;", declarations + "invariant gl_Position;");
         v = Literal(v, "gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);", $$"""
             gl_Position = uViewProjection * vec4(mat3(uModel) * local.xyz + (aInstance3.xyz - uEye), 1.0);

@@ -148,6 +148,7 @@ static class Shaders
         uniform sampler2D uGroundRelief;
         uniform vec4 uGroundDisplace;
         uniform vec4 uGroundReliefTune;
+        uniform vec4 uGroundCliff;
         #endif
 
         out vec4 fragColour;
@@ -158,7 +159,7 @@ static class Shaders
 
         // groundGridHeight with the four heights fetched and blended here, as the terrain's gridHeightExact (a copy: the terrain program has its own
         // helpers): the sampler blends with 8 bits of a cell, so along a wall, where the point moves slowly through the cell, the height climbed in
-        // steps, and the band's ground, read off the face in proportion to the height (tobFoldOut), drew them as teeth along the contact
+        // steps, and the band's ground, read off the face in proportion to the height (tobUnder), drew them as teeth along the contact
         // (**Observed**, Sho Battai's walls at 17:30).
         float groundGridHeightExact(sampler2D s, vec2 p, vec4 rect, vec2 cells)
         {
@@ -167,31 +168,6 @@ static class Shaders
             float h00 = texelFetch(s, q, 0).r, h10 = texelFetch(s, q + ivec2(1, 0), 0).r;
             float h01 = texelFetch(s, q + ivec2(0, 1), 0).r, h11 = texelFetch(s, q + ivec2(1, 1), 0).r;
             return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y) * 9800.0;
-        }
-
-        // groundGridHeightExact plus its analytic bilinear normal from the same four corner fetches (avoids 16 extra heightmap taps per band pixel).
-        vec4 groundGridHeightNormalExact(sampler2D s, vec2 p, vec4 rect, vec2 cells)
-        {
-            vec2 step = (rect.zw - rect.xy) / max(cells, vec2(1.0));
-            vec2 t = clamp((p - rect.xy) / (rect.zw - rect.xy), 0.0, 1.0) * cells, cell = min(floor(t), cells - 1.0), f = t - cell;
-            ivec2 q = ivec2(cell);
-            float h00 = texelFetch(s, q, 0).r * 9800.0, h10 = texelFetch(s, q + ivec2(1, 0), 0).r * 9800.0;
-            float h01 = texelFetch(s, q + ivec2(0, 1), 0).r * 9800.0, h11 = texelFetch(s, q + ivec2(1, 1), 0).r * 9800.0;
-            float h = mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
-            float dhdx = mix(h10 - h00, h11 - h01, f.y) / max(step.x, 1e-4);
-            float dhdz = mix(h01 - h00, h11 - h10, f.x) / max(step.y, 1e-4);
-            return vec4(normalize(vec3(-dhdx, 1.0, -dhdz)), h);
-        }
-
-        // Exact ground height (w) and cell normal (xyz) from one fine/coarse heightmap lookup.
-        vec4 groundBlendHeightNormalExact(vec2 p)
-        {
-            float w = groundFineWeight(p);
-            if (w >= 1.0) return groundGridHeightNormalExact(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells);
-            vec4 c = groundGridHeightNormalExact(uGroundHeightCoarse, p, uGroundCoarseRect, uGroundCoarseCells);
-            if (w <= 0.0) return c;
-            vec4 fn = groundGridHeightNormalExact(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells);
-            return vec4(normalize(mix(c.xyz, fn.xyz, w)), mix(c.w, fn.w, w));
         }
 
         // groundBlendHeight from groundGridHeightExact.
@@ -203,6 +179,8 @@ static class Shaders
             return w <= 0.0 ? c : mix(c, groundGridHeightExact(uGroundHeightFine, p, uGroundFineRect, uGroundFineCells), w);
         }
 
+        // The ground's normal as the terrain shades it (TerrainShaders terrainNormal). A height cell's own normal steps at each cell's edge: on uneven
+        // ground the band ran in hard-edged light and dark blocks along a wall (**Observed**, a concrete wall behind a slope at Mongrel, 12:00).
         vec3 groundBlendNormal(vec2 p)
         {
             float coarse = (uGroundCoarseRect.z - uGroundCoarseRect.x) / max(uGroundCoarseCells.x, 1.0);
@@ -221,76 +199,7 @@ static class Shaders
             return normalize(vec3(hx, 2.0 * e, hz));
         }
 
-        float groundReliefLayerOffset(vec2 xz, float layer, vec2 scale, float share, float segment, float texels)
-        {
-            if (share <= 0.0) return 0.0;
-            float r = texelFetch(uGroundRelief, ivec2(int(layer), 0), 0).r;
-            if (r <= 0.0) return 0.0;
-            float tile = 5000.0 / max(0.5 * (scale.x + scale.y), 1e-3);
-            float depth = min(pow(uGroundReliefTune.x * r * tile / 2.0, uGroundReliefTune.y), uGroundReliefTune.z);
-            if (depth <= 0.0) return 0.0;
-            float texelsPerUnit = 0.5 * (scale.x + scale.y) * texels / 5000.0;
-            vec3 c = vec3(xz / 5000.0 * scale, layer);
-            float lod = segment > 0.0 ? max(0.0, log2(2.0 * segment * texelsPerUnit)) : 0.0;
-            float broad = uGroundDisplace.w > 0.0 ? textureLod(uGroundHeightArray, c, max(0.0, log2(0.5 * uGroundDisplace.w * texelsPerUnit))).r : 0.5;
-            return share * depth * (textureLod(uGroundHeightArray, c, lod).r - broad);
-        }
-
-        float groundDisplaceOffset(vec2 xz, vec3 planeN, float dist)
-        {
-            if (uGroundDisplace.x <= 0.0 || dist >= uGroundDisplace.y || uGroundCellGrid.x <= 0.0) return 0.0;
-            float fade = 1.0 - smoothstep(0.6 * uGroundDisplace.y, uGroundDisplace.y, dist);
-            if (fade <= 0.0) return 0.0;
-            vec2 world01 = (xz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w);
-            ivec2 cell = clamp(ivec2(floor(world01 * uGroundCellGrid)), ivec2(0), ivec2(uGroundCellGrid) - 1);
-            uvec4 slots = texelFetch(uGroundCells, ivec2(cell.x * 2, cell.y), 0);
-            uint slot4 = texelFetch(uGroundCells, ivec2(cell.x * 2 + 1, cell.y), 0).r;
-            vec4 weights = textureLod(uGroundBlendMap, world01, 0.0);
-            float rest = max(0.0, 1.0 - dot(weights, vec4(1.0)));
-            vec4 overlay = vec4(0.0);
-            if (uGroundRegion.z > 0.0)
-            {
-                vec2 wuv = (xz - uGroundRegion.xy) * uGroundRegion.zw;
-                if (all(greaterThan(wuv, vec2(0.0))) && all(lessThan(wuv, vec2(1.0))))
-                {
-                    overlay = textureLod(uGroundOverlay, fract((xz + uAtmoMaps.w) * uGroundRegion.zw), 0.0);
-                    overlay.r = max(overlay.r, overlay.g);
-                }
-            }
-            float slope = 1.0 - planeN.y;
-            float segment = max(0.6, dist * 0.004) / max(abs(uGroundReliefTune.w), 0.1);
-            float texels = float(textureSize(uGroundHeightArray, 0).x);
-            float ground = 0.0, total = 0.0;
-            for (int k = 0; k < 5; k++)
-            {
-                uint b = k == 0 ? slots.x : k == 1 ? slots.y : k == 2 ? slots.z : k == 3 ? slots.w : slot4;
-                float wk = k == 0 ? weights.x : k == 1 ? weights.y : k == 2 ? weights.z : k == 3 ? weights.w : rest;
-                if (b >= 254u || wk < 0.01) continue;
-                total += wk;
-                int bi = int(b);
-                vec4 smin = texelFetch(uGroundParams, ivec2(5, bi), 0);
-                vec4 smax = texelFetch(uGroundParams, ivec2(6, bi), 0);
-                vec4 sblend = texelFetch(uGroundParams, ivec2(7, bi), 0);
-                vec4 w = smoothstep(smin - sblend, smin, vec4(slope)) * smoothstep(smax + sblend, smax, vec4(slope));
-                float top = 1.0 - w.y, aboveDirt = top * (1.0 - overlay.a), aboveSlope = aboveDirt * (1.0 - overlay.b);
-                if (top <= 0.0) continue;
-                vec4 la = texelFetch(uGroundParams, ivec2(0, bi), 0);
-                vec4 lb = texelFetch(uGroundParams, ivec2(1, bi), 0);
-                vec4 sA = texelFetch(uGroundParams, ivec2(2, bi), 0);
-                vec4 sB = texelFetch(uGroundParams, ivec2(3, bi), 0);
-                vec4 sC = texelFetch(uGroundParams, ivec2(4, bi), 0);
-                float sum = groundReliefLayerOffset(xz, la.x, sB.xy, aboveSlope * (1.0 - w.x) * (1.0 - overlay.r), segment, texels);
-                if (uGroundDisplace.z > 0.0)
-                {
-                    sum += groundReliefLayerOffset(xz, la.w, sB.zw, uGroundDisplace.z * aboveSlope * (1.0 - w.x) * overlay.r, segment, texels)
-                         + groundReliefLayerOffset(xz, la.y, sA.xy, uGroundDisplace.z * aboveSlope * w.x, segment, texels)
-                         + groundReliefLayerOffset(xz, lb.x, sC.xy, uGroundDisplace.z * aboveDirt * overlay.b, segment, texels)
-                         + groundReliefLayerOffset(xz, lb.y, sC.zw, uGroundDisplace.z * top * overlay.a, segment, texels);
-                }
-                ground += wk * sum * lb.w;
-            }
-            return total > 0.0 ? (ground / total) * uGroundDisplace.x * fade : 0.0;
-        }
+        """ + Terrain.TerrainShaders.CliffStrataFunctions + GroundDisplaceShaders.Functions + """
 
         // The far-array level a layer sample takes before its bias, as the terrain's gradCoord: a sample past uGroundFarLod reads the far arrays,
         // tier-independently because every near tier shares the far array's size.
@@ -377,12 +286,14 @@ static class Shaders
             normal = nSum;
         }
 
-        // Samples the exact local terrain diffuse, gloss and world-space normal at sampleXz (mirror-folded on walls, straight down on flat ledges)
-        // from the
-        // resident terrain layer arrays and overlay/colour maps (falls back to uGroundColour outside the loaded terrain region).
-        void groundSampleMaterial(vec2 sampleXz, vec3 gn, float dist, vec2 gDx, vec2 gDy, out vec4 gAlbedo, out vec3 gNormal, out float gAbsorb)
+        // Samples the local terrain diffuse, gloss and world-space normal from the resident terrain layer arrays and overlay/colour maps (falls back to
+        // uGroundColour outside the loaded terrain region). The layers' textures are read at sampleXz, under the face (tobUnder); which soil lies there
+        // and its tint (biome weights, overlay and colour maps) at groundXz, the pixel's own place: read under the face as well, a band took on the
+        // soil hidden beneath a boulder, a pale patch over brown ground (**Observed**, a red boulder in Shem, 12:00).
+        void groundSampleMaterial(vec2 sampleXz, vec2 groundXz, vec3 gn, float dist, vec2 gDx, vec2 gDy,
+            out vec4 gAlbedo, out vec3 gNormal, out float gAbsorb)
         {
-            vec2 world01 = (sampleXz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w);
+            vec2 world01 = (groundXz + uAtmoMaps.w) / (2.0 * uAtmoMaps.w);
             gNormal = gn;
             gAbsorb = 0.5;   // the ground colour's, as the terrain's untextured ground (TerrainShaders absorbance)
             if (uGroundCellGrid.x <= 0.0) { gAlbedo = vec4(textureLod(uGroundColour, world01, 0.0).rgb, 0.16); return; }
@@ -397,10 +308,10 @@ static class Shaders
             vec4 colour = vec4(1.0);
             if (uGroundRegion.z > 0.0)
             {
-                vec2 wuv = (sampleXz - uGroundRegion.xy) * uGroundRegion.zw;
+                vec2 wuv = (groundXz - uGroundRegion.xy) * uGroundRegion.zw;
                 if (all(greaterThan(wuv, vec2(0.0))) && all(lessThan(wuv, vec2(1.0))))
                 {
-                    vec2 ruv = fract((sampleXz + uAtmoMaps.w) * uGroundRegion.zw);
+                    vec2 ruv = fract((groundXz + uAtmoMaps.w) * uGroundRegion.zw);
                     map = textureGrad(uGroundOverlay, ruv, gDx * 5000.0 * uGroundRegion.zw, gDy * 5000.0 * uGroundRegion.zw);
                     map.r = max(map.r, map.g);
                     colour = textureGrad(uGroundColourMap, ruv, gDx * 5000.0 * uGroundRegion.zw, gDy * 5000.0 * uGroundRegion.zw) * 1.2;
@@ -514,13 +425,56 @@ static class Shaders
         // World-space terrain-object contact blend (Meitou look): mirror-folds ground texture across the wall/ground bisector over the displaced 3D
         // ground
         // surface and slerps normals onto a terminator-clamped fillet frame with displaced ripple detail.
-        // The ground's rain absorbance the contact band brings to the surface's (its share w of it), for makeWet: the terrain adds its layers' to
-        // 1 - gloss, and makeWet's dry term brightens by it, so the band without it was darker than the ground at the contact (**Observed**, raw
-        // albedo of Sho Battai's walls at 17:30, 15 % darker).
-        float groundBlendAbsorb = 0.0;
         float groundBlendCachedNoise = -1.0;
 
-        float groundBlendSurface(float bandH, vec3 geomN, vec3 dWorldDx, vec3 dWorldDy, vec3 dNormalDx, vec3 dNormalDy,
+        // The ground the band shows on a face of normal nFace, height over the smooth ground (tobUnder): fixed in the world, for carried along the
+        // view ray it slid as the eye moved. The height is the smooth ground's: the displaced ripples moved the read to and fro along the wall in
+        // teeth. The footprint keeps its own shape (tobGroundWiden): the ground's taken whole, the texture stood smeared upright against the
+        // ground beside it (**Observed**, Sho Battai's walls at 17:30 in raw albedo).
+        void groundUnderFace(vec3 nFace, vec3 nGround, float height, float dist, vec3 view, vec3 dWorldDx, vec3 dWorldDy,
+            out vec4 gAlb, out vec3 gNorm, out float gAbsorb)
+        {
+            vec3 shares = tobUnderShares(nFace);
+            float invGy = 1.0 / max(nGround.y, 0.25);
+            float dhDx = dWorldDx.y + dot(dWorldDx.xz, nGround.xz) * invGy;
+            float dhDy = dWorldDy.y + dot(dWorldDy.xz, nGround.xz) * invGy;
+            vec2 groundDx = tobGroundFootprint(dWorldDx, view, nGround).xz, groundDy = tobGroundFootprint(dWorldDy, view, nGround).xz;
+
+            gAlb = vec4(0.0);
+            gNorm = vec3(0.0);
+            gAbsorb = 0.0;
+            for (int k = 0; k < 3; k++)
+            {
+                if (shares[k] <= 0.0) continue;
+
+                vec2 step = tobUnder(nFace, k);
+                vec2 dx = dWorldDx.xz + step * dhDx, dy = dWorldDy.xz + step * dhDy;
+                float widen = tobGroundWiden(dx, dy, groundDx, groundDy) / 5000.0;
+                vec4 alb;
+                vec3 norm;
+                float absorb;
+                groundSampleMaterial(vWorld.xz + step * height, vWorld.xz, nGround, dist, dx * widen, dy * widen, alb, norm, absorb);
+                gAlb += alb * shares[k];
+                gNorm += norm * shares[k];
+                gAbsorb += absorb * shares[k];
+            }
+            gNorm = normalize(gNorm);
+        }
+
+        """ + Terrain.TerrainShaders.WetHollow("groundBlendHollow", "groundBlendHeightExact") + """
+
+        // The band's ground as wet as the terrain beside it (TerrainShaders.Fragment): its layers' absorbance, the terrain's 2-unit water line and the
+        // soaked soil of a puddle at the face's foot, less up the drift (rise).
+        void wetGroundBand(inout vec4 ground, vec3 level, float absorbance, float rise, float dist)
+        {
+            float wet = uWeatherWet.x;
+            makeWet(ground, wet, 1.0 - ground.a + absorbance, uWeatherWet.w - vWorld.y, 2.0);
+            float shown = (1.0 - smoothstep(1200.0, 3000.0, dist)) * (1.0 - rise);
+            if (uWetWorld > 0.5 && vWorld.y > uWeatherWet.w + 2.0 && wetGroundShows(level, wet, shown))
+                wetGroundSoak(ground, wetPuddleOver(vWorld.xz, level, absorbance, wet, groundBlendHollow(vWorld.xz), 0.0), 0.0, shown);
+        }
+
+        float groundBlendSurface(float bandH, vec3 geomN, vec3 dWorldDx, vec3 dWorldDy,
             inout vec3 n, inout vec3 albedo, inout float glossLit)
         {
             vec3 eyeDelta = uEye - vWorld;
@@ -529,19 +483,17 @@ static class Shaders
 
             float below = max(2.0, 0.5 * bandH);
             float reachMax = tobReach(1.0, bandH);   // the band's highest sand
-            vec4 exactHN = groundBlendHeightNormalExact(vWorld.xz);
-            float baseH = exactHN.w;
+            float baseH = groundBlendHeightExact(vWorld.xz);
             float roughAbove = vWorld.y - baseH;
-            if (roughAbove < -below - 2.0 || roughAbove > reachMax + 2.5) return 0.0;
+            if (roughAbove < -below - GROUND_DISPLACE_MOST || roughAbove > reachMax + GROUND_DISPLACE_MOST) return 0.0;
 
             // The band's own top here before the costly reads: the displacement moves the ground ~2 units at most.
             float bandNoise = groundBlendCachedNoise >= 0.0 ? groundBlendCachedNoise : tobNoise(vWorld, max(bandH, TOB_HEIGHT));
             float reach = tobReach(bandNoise, bandH);
-            float maxDisp = uGroundDisplace.x > 0.0 && distSq < uGroundDisplace.y * uGroundDisplace.y ? 2.5 : 0.0;
-            if (roughAbove >= reach + maxDisp) return 0.0;
-
             float dist = sqrt(distSq);
-            vec3 nGround = exactHN.xyz;
+            vec3 nGround = groundBlendNormal(vWorld.xz);
+            float maxDisp = groundDisplaceMost(nGround, dist);
+            if (roughAbove >= reach + maxDisp) return 0.0;
 
             // Unweld vertical normal corruption where mesh welding averaged a wall vertex with a horizontal plinth shelf or bottom cap, while keeping
             // smooth
@@ -573,14 +525,14 @@ static class Shaders
             float rockShare = smoothstep(TOB_HEIGHT, TOB_HEIGHT + 0.5, bandH);
             if (rockShare > 0.0)
             {
-                leanShare = mix(leanShare, smoothstep(-0.25, 0.05, foldN.y), rockShare);
+                leanShare = mix(leanShare, tobRockShare(foldN.y), rockShare);
                 lieShare *= 1.0 - rockShare;
             }
             float faceShare = leanShare + lieShare;
             if (faceShare <= 0.002) return 0.0;
 
             // The band over the drawn ground (GroundBandShaders tobFade); larger formations take the broader drift scale.
-            float above = vWorld.y - (baseH + groundDisplaceOffset(vWorld.xz, nGround, dist));
+            float above = vWorld.y - (baseH + groundDisplaceOffset(vWorld.xz, baseH, nGround, dist));
             if (above < -below - 0.8 || above >= reach) return 0.0;
 
             // A flat top (a bedroll, a step, a platform) takes sand only where it lies flush with the ground: the band over it was a bedroll buried.
@@ -608,35 +560,15 @@ static class Shaders
             float turn = groundFilletTurn(geomN, gGeomN, toSun, haveSun) * tobRise(above, bandNoise, bandH);
             if (wShape > 0.0)
             {
-                atmoFilletDrop = max(above, 0.0) * (1.0 - tobCoord(above, bandNoise, bandH));
+                atmoFilletDrop = tobDrop(above, bandNoise, bandH, foldN, nGround);
                 atmoShadowLift = max(atmoShadowLift, (max(baseH - vWorld.y, 0.0) + 0.6) * wShape);
             }
-
-            // The band shows the ground folded up the face (tobFoldOut), fixed in the world: carried along the view ray it slid as the eye moved.
-            // Its footprint keeps its own shape (tobGroundWiden): the ground's taken whole, the texture stood smeared upright against the ground
-            // beside it, a line along the contact (**Observed**, Sho Battai's walls at 17:30 in raw albedo).
-            // The height is the smooth ground's: the displaced ripples moved the sample to and fro along the wall in teeth.
-            vec2 foldOut = tobFoldOut(foldN);
-            // Under the smooth ground (a displaced trough shows the face lower) the read goes on in under the face: held at the foot, the
-            // face's height read one point of the ground and drew it as upright streaks (**Observed**, Squin's pebbled ground).
-            vec2 sampleXz = vWorld.xz + foldOut * roughAbove;
-            float invGy = 1.0 / max(nGround.y, 0.25);
-            float dhDx = dWorldDx.y + dot(dWorldDx.xz, nGround.xz) * invGy;
-            float dhDy = dWorldDy.y + dot(dWorldDy.xz, nGround.xz) * invGy;
-            vec2 sDx = (dWorldDx.xz + foldOut * dhDx + tobFoldOutDelta(foldN, dNormalDx) * roughAbove) / 5000.0;
-            vec2 sDy = (dWorldDy.xz + foldOut * dhDy + tobFoldOutDelta(foldN, dNormalDy) * roughAbove) / 5000.0;
-            vec3 view = normalize(-eyeDelta);
-            vec2 groundDx = tobGroundFootprint(dWorldDx, view, nGround).xz / 5000.0;
-            vec2 groundDy = tobGroundFootprint(dWorldDy, view, nGround).xz / 5000.0;
-            float widen = tobGroundWiden(sDx, sDy, groundDx, groundDy);
-            sDx *= widen;
-            sDy *= widen;
 
             vec4 gAlb;
             vec3 gNorm;
             float gAbsorb;
-            groundSampleMaterial(sampleXz, gGeomN, dist, sDx, sDy, gAlb, gNorm, gAbsorb);
-            groundBlendAbsorb = gAbsorb * w;
+            groundUnderFace(foldN, gGeomN, roughAbove, dist, normalize(-eyeDelta), dWorldDx, dWorldDy, gAlb, gNorm, gAbsorb);
+            wetGroundBand(gAlb, gGeomN, gAbsorb, tobRise(above, bandNoise, bandH), dist);
 
             float indirectShare = tobIndirectShare(w, albedo, gAlb.rgb);
             albedo = mix(albedo, gAlb.rgb, w);
@@ -655,8 +587,6 @@ static class Shaders
             groundBandNormals(n, geomN, gGeomN, blendGroundN, indirectShare, turn, atmoSurfaceNormal, atmoIndirectNormal);
             return w;
         }
-        #else
-        const float groundBlendAbsorb = 0.0;
         #endif
 
         vec4 sampleMap(sampler2D map, vec2 uv, vec3 n)
@@ -732,10 +662,6 @@ static class Shaders
             vec3 worldDx = dFdxCoarse(vWorld);
             vec3 worldDy = dFdyCoarse(vWorld);
             #endif
-            #ifndef NO_GROUND_BLEND
-            vec3 normalDx = dFdxCoarse(geometricNormal);
-            vec3 normalDy = dFdyCoarse(geometricNormal);
-            #endif
             #ifdef TEXTURE_FEEDBACK
             if (frame.texFeedbackSeed > 0.5)
             {
@@ -791,23 +717,24 @@ static class Shaders
                     albedo = mix(albedo, dustColour(vWorld), dust);
                     n = normalize(mix(n, geometricNormal, clamp(dust * 0.5, 0.0, 1.0)));   // flatten the normal map
                 }
+                if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
+                {
+                    // Absorbance (1 - gloss)(1 - metalness) for objects (the viewer has no metalness map), 0.9 for foliage; called dry too (objects.hlsl).
+                    vec4 wetSurface = vec4(albedo, glossLit);
+                    makeWet(wetSurface, inside ? 0.0 : uWeatherWet.x, (uSurface & 2u) != 0u ? 0.9 : 1.0 - glossLit,
+                        uWeatherWet.w - vWorld.y, 0.5);
+                    albedo = wetSurface.rgb;
+                    glossLit = wetSurface.a;
+                }
+                // After the surface's own wetness: the band's ground comes wetted as the terrain is (wetGroundBand).
                 #ifndef NO_GROUND_BLEND
                 bool groundBlendOn = (uSurface & (1u | 16u)) != 0u && !inside && !giInterior;
                 float groundBlendBand = TOB_HEIGHT;
                 if (groundBlendOn && uGroundBlend > 0.5 && uFogDistance > 0.0 && uAtmoParams.x > 0.5
                     && uAlphaSource != 4 && !uEmissive && (uSurface & (2u | 64u | 128u)) == 0u
                     && uGroundHasFine != 0 && uGroundFineCells.x > 0.0 && uAtmoMaps.w > 0.0)
-                    groundBlend = groundBlendSurface(groundBlendBand, geometricNormal, worldDx, worldDy, normalDx, normalDy, n, albedo, glossLit);
+                    groundBlend = groundBlendSurface(groundBlendBand, geometricNormal, worldDx, worldDy, n, albedo, glossLit);
                 #endif
-                if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
-                {
-                    // Absorbance (1 - gloss)(1 - metalness) for objects (the viewer has no metalness map), 0.9 for foliage; called dry too (objects.hlsl).
-                    vec4 wetSurface = vec4(albedo, glossLit);
-                    makeWet(wetSurface, inside ? 0.0 : uWeatherWet.x, (uSurface & 2u) != 0u ? 0.9 : 1.0 - glossLit + groundBlendAbsorb,
-                        uWeatherWet.w - vWorld.y, 0.5);
-                    albedo = wetSurface.rgb;
-                    glossLit = wetSurface.a;
-                }
             }
 
             vec3 l = normalize(uLightDir);

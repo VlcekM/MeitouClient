@@ -757,6 +757,8 @@ public sealed unsafe class TerrainRenderer : IDisposable
         g.PublishUniform("uGroundReliefTune", () => new Vector4(
             GroundRelief.TargetSlope, GroundRelief.ScaleFollow, GroundRelief.MaxDepth / GroundRelief.ReferenceDepth,
             NormalFrame.Fix ? GroundRelief.TessDetail : -GroundRelief.TessDetail));
+        g.PublishUniform("uGroundCliff", () => new Vector4(
+            GroundRelief.CliffDisplaceDepth, GroundRelief.CliffDisplaceDistance, GroundRelief.CliffSlopeStart, GroundRelief.CliffScale));
     }
 
     #endregion
