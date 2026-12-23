@@ -422,7 +422,7 @@ pairwise XZ distance was 59 units on both legs. All six arrived, then a single o
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
-once per frame: speed = the lowest max speed of members not down and not carried, centre = their mean position, direction = the sum
+once per frame: speed = the lowest max speed of members not down and not carried, whatever their own speed mode (**Verified**, decompile), centre = their mean position, direction = the sum
 of their velocities. A member ahead of the centre (positive dot with the direction) gets speed × max(0.8, 1 − 0.001 × XZ distance to
 the centre); others the plain group speed. `CharMovement::update` (`14065ffa0`:85-88) and `AbstractMovementBase::update` (`14065ef80`:18-21)
 read `SpeedGroup::getSpeed` only when `speedMode == 3` and `speedGroup != null`; when `speedGroup == null` (after a load, after leaving a group,
@@ -442,8 +442,10 @@ any task other than row 29 (`0x1d`, `MoveCusOrdered`) becomes the current action
 non-move-order walk leaves its speed group and moves at its own speed, and a follower is never in the group of the leader it was ordered to
 follow (#1236). Meitou regroups the ordered characters on each right-click order through `OrderGiver.AssignSpeedGroup` (run from
 `PlayerSystem.Inputs`, or from `MovementSystem` when `PlayerSystem` is absent), leaves the speed group in `TaskStart.Start` on any task other
-than `MoveCusOrdered` (and in `TaskStart.End` when stopped/done), and gives a player character with no group (`SpeedGroup < 0`) no group cap
-(`GroupSpeeds.Of` returns `float.MaxValue`).
+than `MoveCusOrdered`, and in `TaskStart.End` unless a move ended with another move queued (the original's `leaveSpeedGroup` has no other
+caller, so queued moves keep their group's speed), and gives a player character with no group (`SpeedGroup < 0`) no group cap
+(`GroupSpeeds.Of` returns `float.MaxValue`). All seats of a server take their group keys from one counter (`PlayerSeat.TakeSpeedGroup`); a key
+below 0 means no group.
 **Meitou** (Advanced, **Keep group speed in combat**, on by default, #2733) retains Group speed for attacks. Retaliation and the individual attacks
 at the end of Attack Move keep the existing selection. Pursuit respects the group cap alongside combat footwork. A new player order still regroups
 its selection. Turning the option off restores the original rule.

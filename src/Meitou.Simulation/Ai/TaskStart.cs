@@ -761,7 +761,8 @@ public static class TaskStart
         if (current != CharacterTask.Attack) world.Tasks.Of(cold, current)?.End(world, slot, current, reason);
         if (reason != TaskEnd.Replaced)
         {
-            cold.SpeedGroup = -1;
+            // The end of a move does not leave the speed group, only another row's start does (FUN_1405c6ec0): the next queued move keeps the pace.
+            if (reason != TaskEnd.Done || cold.OrderQueue.Front is not { IsMove: true }) cold.SpeedGroup = -1;
             MovementSystem.Stop(table, slot);
         }
         if (reason == TaskEnd.Done)
