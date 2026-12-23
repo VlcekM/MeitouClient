@@ -994,14 +994,19 @@ public sealed partial class UiPainter : IDisposable
     static float CaptionTop(UiControl c, UiRect textArea, DebugOverlay font, float scale, int lineCount, string align, bool original)
     {
         // An EditBox scrolled by its bar (MyGuiPresentation: TextScroll pixels); the client clips the lines.
-        string? scroll = c.Properties.GetValueOrDefault("TextScroll");
-        float scrolled = float.TryParse(scroll, NumberStyles.Float, CultureInfo.InvariantCulture, out float textScroll) ? textScroll : 0;
+        float scrolled = TextScroll(c) ?? 0;
         float space = Math.Max(0, textArea.Height - font.LineHeight * scale * lineCount);
         return -scrolled + textArea.Y
             + (align.Contains("Bottom", StringComparison.Ordinal) ? space
                 : UiTextLayout.HasAlignWord(align, "Center", "VCenter") ? HalfSpace(space, original)
                 : 0);
     }
+
+    /// <summary>
+    /// How far <paramref name="c"/>'s bar scrolled its text (<c>TextScroll</c>); null without a bar.
+    /// </summary>
+    static float? TextScroll(UiControl c) =>
+        float.TryParse(c.Properties.GetValueOrDefault("TextScroll"), NumberStyles.Float, CultureInfo.InvariantCulture, out float scroll) ? scroll : null;
 
     /// <summary>
     /// Half of <paramref name="space"/>, the room a centred text leaves in its box (or lacks, when taller). MyGUI halves it in whole pixels
@@ -1029,8 +1034,8 @@ public sealed partial class UiPainter : IDisposable
     internal static bool IsTypedCaption(UiControl c) => IsEditCaption(c) && c.Properties.GetValueOrDefault("Static") != "true";
 
     /// <summary>
-    /// A focused edit box's selection and blinking caret, scrolling multi-line text up to keep the caret line in view. Returns the first line's top
-    /// after any scroll.
+    /// A focused edit box's selection and blinking caret, scrolling multi-line text to keep the caret line in view (with a bar, while the box follows
+    /// its caret: <see cref="MyGuiPresentation.FollowCaretProperty"/>). Returns the first line's top after any scroll.
     /// </summary>
     float PaintEditSelection(UiControl c, TextLayout laid, CaptionFrame frame, float y, string align, bool wrap)
     {
@@ -1063,7 +1068,9 @@ public sealed partial class UiPainter : IDisposable
 
         var map = MapLineIndices(laid.Text, laid.Lines);
         var (caretLine, caretCol) = IndexToLineCol(map, caret);
-        y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
+        if (TextScroll(c) is not { } scrolled) y -= Math.Max(0, (caretLine + 1) * lineHeight - textArea.Height);
+        else if (c.Properties.GetValueOrDefault(MyGuiPresentation.FollowCaretProperty) == "true")
+            y += scrolled - MyGuiPresentation.KeepInView(scrolled, caretLine * lineHeight, lineHeight, textArea.Height);
 
         if (length > 0)
         {

@@ -263,9 +263,12 @@ public static partial class MyGuiPresentation
                 client = client with { Bounds = client.Bounds with { Width = Math.Max(0, client.Bounds.Width - widen) } };
                 float content = measure(client), max = Math.Max(0, content - view);
                 float offset = Math.Clamp(b.ScrollOffsets.GetValueOrDefault(w.Name), 0, max);
+                if (client.Properties.GetValueOrDefault(FollowCaretProperty) == "true")
+                    offset = Math.Clamp(CaretOffset(client, offset, view, measure), 0, max);
+
                 result[ci] = client with
                 {
-                    Properties = new Dictionary<string, string>(client.Properties, StringComparer.Ordinal) { ["TextScroll"] = N(offset) }
+                    Properties = new Dictionary<string, string>(client.Properties, StringComparer.Ordinal) { ["TextScroll"] = N(offset), ["TextScrollMax"] = N(max) }
                 };
                 LayoutBar(result, b, barWidget, true, max, offset, view / content, ScrollViewPage * b.TemplateScale, view,
                     ScrollViewWheel * b.TemplateScale, true, w.Name, w.Name, false, true);
@@ -281,6 +284,33 @@ public static partial class MyGuiPresentation
         if ((ci = IndexOfPart(result, w, "Client")) >= 0)
             result[ci] = result[ci] with { Bounds = result[ci].Bounds with { Width = result[ci].Bounds.Width + widen } };
     }
+
+    /// <summary>
+    /// The property of a focused edit box whose text scrolls to its caret (set while the caret moved after the player last scrolled the box).
+    /// </summary>
+    public const string FollowCaretProperty = "FollowCaret";
+
+    /// <summary>
+    /// <paramref name="offset"/> moved as little as keeps the caret's line (<c>CaretIndex</c>) of <paramref name="client"/>'s text in its
+    /// <paramref name="view"/>: the line ends where the text up to the caret's word does.
+    /// </summary>
+    static float CaretOffset(UiControl client, float offset, float view, Func<UiControl, float> measure)
+    {
+        string text = client.Caption;
+        int caret = Math.Clamp((int)Num(client.Properties, "CaretIndex", text.Length), 0, text.Length), end = caret;
+        while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+
+        float line = measure(client with { Caption = "X" });
+        float bottom = Math.Min(measure(client with { Caption = text[..end] }), measure(client with { Caption = text[..caret] }) + line);
+        return KeepInView(offset, bottom - line, line, view);
+    }
+
+    /// <summary>
+    /// The scroll <paramref name="offset"/> moved as little as keeps the line at <paramref name="top"/>, <paramref name="line"/> tall, in a view of
+    /// <paramref name="view"/>. The one way to scroll a text box to its caret.
+    /// </summary>
+    public static float KeepInView(float offset, float top, float line, float view) =>
+        Math.Min(Math.Max(offset, top + line - view), Math.Max(0, top));
 
     /// <summary>
     /// A ListBox's rows (Verified against MyGUI 3.2.2 ListBox.cpp): <c>HeightLine</c> tall, scrolled in pixels; the VScroll shows when the lines

@@ -401,6 +401,7 @@ public sealed partial class MyGuiScreenHost
         if (v == BarPosition(id, root)) return;
 
         _screens[id].Scroll[root.Properties["BarKey"]] = v;
+        StopFollowingCaret(root.Properties["BarKey"]);
         if (root.Properties.GetValueOrDefault("BarOwned") != "true")
             Activated?.Invoke(new(id, root.Properties.GetValueOrDefault("BarName") ?? root.Name, "scroll", "", v));
     }
@@ -520,8 +521,9 @@ public sealed partial class MyGuiScreenHost
     /// <summary>
     /// Scrolls offset <paramref name="key"/> by <paramref name="delta"/>, within 0 and <paramref name="max"/>.
     /// </summary>
-    static void Scroll(Screen s, string key, float max, float delta)
+    void Scroll(Screen s, string key, float max, float delta)
     {
+        StopFollowingCaret(key);
         float position = Math.Clamp(s.Scroll.GetValueOrDefault(key), 0, max);
         s.Scroll[key] = Math.Clamp(position + delta, 0, max);
     }
