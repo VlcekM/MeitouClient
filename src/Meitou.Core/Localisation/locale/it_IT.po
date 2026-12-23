@@ -7548,6 +7548,9 @@ msgstr "Fazione di {1}"
 msgid "Not every character could join {1}."
 msgstr "Non tutti i personaggi hanno potuto unirsi a {1}."
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1} non ha posto per tutti i tuoi personaggi. Deve avere meno personaggi o squadre prima che tu possa unirti."
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "I personaggi selezionati da un altro giocatore della tua fazione restano indietro."
 

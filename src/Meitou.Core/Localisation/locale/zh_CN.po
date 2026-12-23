@@ -8366,6 +8366,9 @@ msgstr "{1}的帮派"
 msgid "Not every character could join {1}."
 msgstr "并非所有角色都能加入{1}。"
 
+msgid "{1} has no room for all your characters. It must have fewer characters or squads before you can join."
+msgstr "{1}没有足够的空位容纳你的所有角色。该派系需要先减少角色或小队数量，你才能加入。"
+
 msgid "Characters another player of your faction has selected stay behind."
 msgstr "本势力其他玩家选中的角色会留下。"
 

@@ -113,6 +113,18 @@ static class Clans
             && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 } cold && seat.Faction.Includes(cold) && cold.JoinedWith == seat.MemberKey;
 
     /// <summary>
+    /// The member whose <paramref name="cold"/> is (<see cref="CharacterCold.JoinedWith"/>), null when nobody's. The owner's characters in a squad only
+    /// one other member controls are given to that member, so they are nobody's while it stays so. The one way to read whose a character is for
+    /// taking, trading or dismissing it; never test the mark alone.
+    /// </summary>
+    internal static string? ClaimOf(PlayerFaction faction, CharacterCold cold)
+    {
+        if (cold.JoinedWith is not { } member || member != faction.Roles.Owner) return cold.JoinedWith;
+
+        return faction.Roles.ControllersOf(cold.SquadId) is { Count: 1 } only && only[0] != member ? null : member;
+    }
+
+    /// <summary>
     /// A character who joined with a member can leave with that member even after reassignment. Others follow normal squad control.
     /// </summary>
     internal static bool CanTake(CharacterTable table, PlayerSeat seat, CharacterId id)
@@ -120,7 +132,7 @@ static class Clans
         if (!AvailableForSplit(table, seat, id)) return false;
 
         var cold = table.Cold(id.Slot)!;
-        return cold.JoinedWith is { } member ? member == seat.MemberKey : seat.MayControl(cold.SquadId);
+        return ClaimOf(seat.Faction, cold) is { } member ? member == seat.MemberKey : seat.MayControl(cold.SquadId);
     }
 
     /// <summary>
